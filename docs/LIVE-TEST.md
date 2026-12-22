@@ -8,6 +8,8 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java       
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...          # B4: platform CPU
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lag -Dlive.java=...           # setbacks under lag, 29 bots
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=...  # shaded PacketEvents, /reload
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=via -Dlive.java17=...         # 1.12.2/1.16.5/1.20.1/1.21.4 bots via ViaVersion
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modern -Dlive.modernJava=...  # Paper 1.21.11 (Java 21)
 ```
 
@@ -26,6 +28,8 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.perf.baseline` | true | perf scenario: `false` skips the plain-Paper run (when profiling the plugin) |
 | `live.lag.seconds` | 60 | lag scenario: play time |
 | `live.serverArgs` | none | extra JVM options for the server, e.g. `-XX:StartFlightRecording=...` |
+| `live.humans.seconds` | 120 | play time of the `humans` and `via` scenarios |
+| `live.java17` | the test JVM | Java 17+ for the `via` scenario's server (ViaVersion 5) |
 
 Output in `live-test/build/live/`: `live-test-report.md` (table per bot, problems, violations.log), `live-perf-report.md`,
 `live-lag-report.md` (table, problems, known gaps, the legit bots' own violation lines with how many confirmed, where
@@ -106,18 +110,23 @@ minimum RTO and up). TCP stays in order: a held read holds everything behind it,
 never a reorder or a drop. Profiles: 100 ms (50 +-10 each way), 200 ms (100 +-20), 300 ms (150 +-30), all 2 % loss.
 Checked with an echo client at 300 ms, 400 messages: 0 out of order, RTT min 247, median 310, p95 576, max 729 ms.
 
-Bots (29), seeded per role:
+Bots (31), seeded per role:
 - Legit at each profile, each profile in its own row: a walker (sprint, jump, sneak, inventory), a fighter and its
   target (knockback both ways), a builder.
 - Courses along +x, each cheat next to a legit twin with the same profile, seed and script but no cheat (`script/Runner`):
   Speed (1.3 times the move) at all three profiles; Timer (1.05), NoSlow (blocking at full speed) and a glide (no fall
   after a jump) at 300 ms.
 - At 300 ms: Phase through a 1-block wall (`Cheats.phase`), and anti-knockback (`Cheats.velocity`) against a legit
-  dummy hit by the same kind of fighter.
+  dummy hit by the same kind of fighter. A second anti-knockback pair (`LagVeloFixed6`, twin `LagFixedTwin6`) is pushed
+  by the helper plugin instead (`livekb`: the punch's velocity, 0.4 away and 0.36 up, at the same server ticks for
+  both, gaps 10, 10, 8, 8, 12, 10, 9 and 14 ticks, the direction turned after every 6), so both get the same pushes
+  whatever the fighters do.
 
-Run: join through the proxies, teleport, setup, a count, `livepos reset`, play `live.lag.seconds`, then every cheat
-stops (script hooks and bot flags), 2.5 s to settle, a count, 5 s, a second count. Server-side positions and the
-highest y the server held come from the helper plugin's `livepos` (sampled every tick from the reset), setbacks from
+Run: join through the proxies, teleport, setup, a count, `livepos reset`, `livekb start`, play `live.lag.seconds`,
+`livekb stop`, then every cheat stops (script hooks and bot flags), 2.5 s to settle, a count, 5 s, a second count.
+Server-side positions and the highest y the server held come from the helper plugin's `livepos` (sampled every tick
+from the reset; also the knockbacks taken, the horizontal way held, and the rise over the 20 ticks after each hit, so
+the report gives path and rise per hit for the anti-knockback pairs), setbacks from
 `/ac info` (`setbacks N`, and where the requested ones went), teleports from the bot's own `S08` count, the server's
 own corrections from its console ("<name> moved wrongly!", "moved too quickly!").
 
@@ -127,8 +136,10 @@ Fails when:
   (`LiveLagTest.SETBACK_CHECKS`: TimerA, SpeedA/B, FlyA/B, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB-F;
   not SpeedC, GroundSpoofA, which do not mitigate by default, nor the log-only StepA/B, BlinkA);
 - a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
-  held it more than 0.05 higher than its twin; Phase ends past the wall; anti-knockback is pushed less than half as far
-  as its twin (when the twin moved more than 3 blocks) or held more than 0.05 higher than it;
+  held it more than 0.05 higher than its twin; Phase ends past the wall; anti-knockback is held less than 80 % of its
+  twin's horizontal way per knockback taken (`LiveLagTest.PUSH_PER_HIT`; the net way depends on where the fighters
+  stand and, for the fixed pair, is a small difference of large ones), takes fewer than 10 knockbacks, or is held more
+  than 0.05 higher than its twin;
 - between the two counts a legit bot gets any setback or `S08`, or a cheat more than one of either (a setback loop:
   a loop repeats itself a round trip apart; a single late one is a check's memory, such as TimerA's buffer keeping a
   timer cheat confirmed for about a minute, and is listed in the report); any bot loses its connection; or the plugin
@@ -137,8 +148,76 @@ Fails when:
 Flags of other checks on legit bots are listed in the report but do not fail it: `LiveServerTest` judges those
 without lag. Known gaps open in their own issue (`LiveLagTest.KNOWN`, each tied to a bot, the problem's wording and,
 for a false positive, the failures behind it; `LiveLagRulesTest`) are listed under "Kendte" and do not fail it:
-#172 (the anti-knockback bot's push and height still vary from run to run under 300 ms lag). Remove an entry
-with its fix (#173, the sprint-sized PredictionA failure on a legit fighter, was fixed on 2026-12-21).
+#172 (only the fighter pair: each twin is hit by its own fighter, at its own times, so neither its way per knockback nor
+its arcs are the anti-knockback bot's; the fixed pair, with the same pushes at the same ticks, fails the run on either).
+Remove an entry with its fix (#173, the sprint-sized PredictionA failure on a legit fighter, was fixed on 2026-12-21).
+
+## Human-like legit bots, synthetic legit corpus (`LiveHumansTest`, #275)
+
+Legit 1.8.9 bots that play like people, each behaviour on four links: straight to the server, and through
+`net/LagProxy` at 60 ms (+-5 jitter each way, 0.5 % loss), 150 ms (+-15, 1 %) and 300 ms (+-40, 3 %). 20 bots,
+`live.humans.seconds` (120). Every bot draws its frame rate (40-144 fps) and sensitivity, and carries the fraction of a
+mouse count a turn leaves over to the next tick (`Bot.carrySubCounts`, a sensor does the same) instead of rounding each
+tick. Movement is the core's `PlayerPhysics`, the same code the physics oracle holds to vanilla 1.8.8 at 1E-9.
+
+| Behaviour | Script | Must |
+|---|---|---|
+| bridge | `Bridger`: sneak bridging backwards along +x two blocks above the ground; sneaks from about half a block before the edge, looks 81-84 deg down at the last block's east face, clicks once the pick lands on it; pauses and looks around now and then | 15+ blocks |
+| parkour | `Parkour`: a seeded lane (`Parkour.course`) of platforms one block up with gaps of 1-4 and one-block steps, there and back; jumps somewhere in the last half block before an edge, walks short gaps now and then, climbs back on after a miss | 8+ gap jumps landed |
+| swim | `Swimmer`: a 10 x 6 pool three deep; swims with jump held, sinks now and then, climbs out against the bank, walks and sprints on it | 200+ ticks in water |
+| pvp, pvp-blockhit | two `Fighter`s against each other: click rate drifting every second (5.5-12 and 7-14 CPS), motor noise that grows with the turn (`Aim.motorNoise`), jump approaches, block-hits with a sword | 15+ attacks each |
+
+Fails on any confirmed violation of any bot (all are legit), too little activity, a lost connection, a missing trace
+or a plugin error. Unconfirmed failures are listed in the report (`live-humans-report.md`) but do not fail it.
+
+Each bot's trace is copied to `live-test/build/live/humans/corpus/synthetic-legit_<behaviour>_<link>_s<seed>.actrace`
+with `manifest.tsv` (behaviour, client, link, RTT, jitter, loss, seed, fps, sensitivity, activity, failures, confirmed).
+CI uploads the folder in artifact `live-test-build<run>`; sets of it are kept in the private data repository under
+`synthetic/` (labelled synthetic: scripted clients, no real players). `live.humans.debug=true` prints every bot's
+position every 5 s.
+
+### Newer clients through ViaVersion (`-Dlive.scenario=via`)
+
+The same server with ViaVersion 5.13.1 (GitHub release, SHA-256 checked, `TestServer.via`). ViaVersion 5 needs Java
+17+, so the server runs on `live.java17` (default: the test JVM) with `use-native-transport=false` (the 1.8 server's
+Netty 4.0 epoll transport cannot read buffers on Java 17+). Bots (`ModernBot`) join as 1.12.2 (protocol 340), 1.16.5
+(754), 1.20.1 (763) or 1.21.4 (769): their own handshake and login, 1.21.4's configuration phase (brand, client information, known packs,
+keep-alive, ping, finish), and packet ids taken from ViaVersion's own packet enums (`ClientboundPackets1_12_1`,
+`ServerboundPackets1_12_1`, `ClientboundPackets1_16_2`, `ServerboundPackets1_16_2`, `ClientboundPackets1_19_4`,
+`ServerboundPackets1_19_4`, `ClientboundPackets1_21_2`, `ServerboundPackets1_21_4`, the 1.20.5/1.21 configuration
+enums). The game logic is `Bot`'s; packets are read into the 1.8 layout and written in the release's own. Rules of the
+release (`Protocols`, `docs/CLIENT-1.9.md`):
+
+- `LocalPlayer.sendPosition`: the reminder counts first (a position every 20 ticks, 1.8 every 21), the move threshold,
+  a rotation when it changed, a status-only packet only when onGround (1.21.4: or the horizontal collision) changed,
+  otherwise nothing; 1.21.4 ends every tick with `CLIENT_TICK_END` and sends `PLAYER_INPUT` when the keys change,
+  before the sprint/sneak commands.
+- Physics: the core's `PlayerPhysics` with the release's own movement branches (`ClientWorld.protocol`), so PredictionA
+  and VelocityD judge these bots too.
+- Combat: attack, then swing; the sprint hit's slowdown only with the attack charged above 0.9 (ViaVersion gives the
+  attack speed 20, so it always is); the pick without the 0.1 border, with the current yaw, 1.21.4 with the 1.13+ look
+  formula.
+- Teleports confirmed before their answer, transactions answered as 1.12 transactions or 1.21.4 pongs, keep-alives
+  on the network thread, chunk batches acknowledged, `PLAYER_LOADED` after the first position (1.21.4), and the own
+  entity's sprint flag and movement speed attribute (1.21.4: registry id with the player's base 0.1, modifier
+  `minecraft:sprinting`) from the server.
+
+Worlds (`ModernChunks`): chunk data of each format (1.12 values spanning longs; 1.16 packed per long with heightmap
+NBT and biome array; 1.18+ paletted block and biome containers per section, NBT without root name from 1.20.2), block
+updates (1.14+ position layout) and section updates (1.12 multi-block, 1.16.2+ section position and varlongs, 1.16.x's
+trust-edges flag). 1.13+ state ids map to 1.8 blocks with tables generated from vanilla's `blocks.json` report
+(`live-test/tools/modern_blocks.py` → `src/main/resources/modern-blocks/<release>.tsv`); unknown states count as
+stone. Ticks of unloaded chunks are skipped like the client does. 1.8 builds courses only in loaded chunks, so a bot
+stands in the middle of its course while it is built (`setupX`).
+
+Roster: PvP pairs of every release and a 1.21.4 player against a 1.8.9 one; sneak bridging and parkour of every
+release, a walker per release (and 1.8.9), and swimming on 1.12.2, all straight; at 150 ms the PvP pairs and the
+1.16.5 and 1.21.4 bridgers and parkour runners; and two controls (a 3.4-block reach cheat on 1.12.2 and on 1.21.4
+against a dummy of the same release), which must be caught by ReachA/B or HitboxA/B and stay out of the corpus.
+Swimming stays on 1.12.2: 1.13+ water (swimming pose, the water-drag changes) is not in `PlayerPhysics`. Report
+`live-via-report.md` (it also lists the 1.21.4 attribute ids and bases the bot saw), traces in `via/corpus/`.
+`-Dlive.humans.blocks=true` prints the blocks around each bot and every chunk and block update with
+`live.humans.debug`.
 
 ## Platform CPU (`LivePerfTest`, B4)
 

@@ -14,3 +14,8 @@ Bigger heals (instant health, /heal) are not judged. Requires TimerA. `mitigatio
 
 **False positives.** Older traces have no S06, so RegenA is only simulated (`RegenChecksTest`: natural regen
 passes, 60 extra packets per heart are caught). Needs legit and Regen traces recorded after 2026-11-19.
+
+## 1.9+ clients (2026-12-22)
+
+Judged for every 1.9+ client: it reads TimerA's extra ticks, which judges them as a version branch.
+Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).

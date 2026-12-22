@@ -293,7 +293,11 @@ Why only up to 10.5 CPS: at 11-12.5 CPS a hand's gaps fall on 1 and 2 ticks just
 
 Simulated hand clicks with Gaussian jitter: 10 CPS with sd 20 ms gives a median excess of 0.28, sd 10 ms 0.14.
 **Known false-positive risk:** a metronomic hand (sd under ~12 ms) clicking 5-10 CPS for 17+ s without a pause. No legit
-trace comes near; raise `margin` if one shows up. Log and alert only (ban-vl 0).
+trace comes near; raise `margin` if one shows up. Log and alert only (ban-vl 0). The simulator's human model
+(`docs/HUMAN-MODEL.md`, 2026-12-22) puts the steadiest corpus clicker (`velocity-LEGITCPS029`: 14 CPS rested, 9 tired)
+there: replayed through its own 197 intervals it stays at excess 0.32 or more, but kept clicking for 10 minutes of
+10-25 s fights at its tired 8.5 CPS it reaches 0.14 over 170+ intervals and fails G. Beyond what that trace measured, so
+no margin change; a long trace of such a clicker decides it.
 
 ## AutoClickerH (gaps between fixed bounds; 2026-12-15)
 

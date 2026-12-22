@@ -75,8 +75,9 @@ import java.util.function.Supplier;
  * client look slower, so TimerA (clamped to {@code clock}: idle time is never banked beyond one catch-up frame, as
  * after any stall) and TimerC (a skipped tick only raises the offset) need
  * nothing else. TimerB judges only ticks that the client's own motion proves came right after the previous packet
- * ({@link TickGaps#adjacent}: a fall); any other tick starts its balance again at no more than 0 with the clock as it
- * is, so time the client spent idle never counts as missing ticks, and its whole margin applies (not the calm share).
+ * ({@link TickGaps#adjacentInFreeFall}: a fall, proven free by the two moves before it, since a hover in flight or a
+ * 1.13+ sink in water moves less than the threshold and may skip ticks); any other tick starts its balance again at no
+ * more than 0 with the clock as it is, so time the client spent idle never counts as missing ticks, and its whole margin applies (not the calm share).
  * The status-only packets a translator writes for skipped ticks ({@code PlayerContext.tickStatusOnly}: ViaVersion on a
  * proxy, or with {@code nms-player-ticking: false}, on its own 50 ms clock) are not the client's ticks and are left out.
  *
@@ -731,7 +732,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
 
     private void slow(PlayerContext player, CheckConfig cfg, long nanos, long gap, long clock) {
         CheckSettings s = cfg.get(CheckType.TIMER_B);
-        if (player.skipsTicks() && !gaps.adjacent()) {
+        if (player.skipsTicks() && !gaps.adjacentInFreeFall()) {
             // Ticks may have been skipped since the previous packet (idle: nothing to send):
             // forget the time before this tick, and judge again from here. The balance keeps a debt, never a lead.
             lastClock = clock;

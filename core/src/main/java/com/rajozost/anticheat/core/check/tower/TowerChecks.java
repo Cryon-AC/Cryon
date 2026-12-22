@@ -36,7 +36,13 @@ import java.util.function.Supplier;
  * Not judged, and the run restarts: a teleport, a server velocity or explosion until 40 ticks after the client applied
  * it, a rise faster than a jump in one tick (slime bounce: the first boost, the ticks of its throw, and a new boost
  * {@value #BOOST_WINDOW} ticks or more after the last; a clip up between blocks keeps the run), riding, creative/spectator, flight allowed (S39), Jump
- * Boost II+. O(1) per packet, no allocation unless it reports.
+ * Boost II+.
+ *
+ * <p>1.9+ clients ({@code docs/CLIENT-1.9.md}) jump the same arc: the motion cutoff of 0.003 keeps the apex tick's
+ * 0.003 rise the 1.8.9 client zeroes, which the arc above already counts, so the bound is theirs too. A client that
+ * skips idle ticks ({@link PlayerContext#tickGap}, the apex tick of a jump without turning is one) is counted with
+ * every tick its spans may hold, and a placement is judged when its span ends, with the most ticks it may have taken.
+ * O(1) per packet, no allocation unless it reports.
  */
 public final class TowerChecks implements PlayerContext.PlaceListener, PlayerContext.TickListener,
         PlayerContext.MotionListener {
@@ -94,6 +100,8 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
     private long lastBoostTick = Long.MIN_VALUE / 2;
     private double prevY;
     private long placementsJudged;
+    /** A client that skips ticks placed the run's newest block in this span: judged when the span ends. */
+    private boolean judgeAtTickEnd;
 
     public TowerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -145,8 +153,14 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
         runY = y;
         runSlack[runLength] = self.y() - (y + 2);
         runTicks[runLength++] = tick;
+        judgeAtTickEnd = false;
         if (runLength >= 2 && !exempt(player)) {
-            judge(player);
+            if (player.skipsTicks()) {
+                // The span may hold more ticks than one; the newest block may have been placed in the last of them.
+                judgeAtTickEnd = true;
+            } else {
+                judge(player, 0);
+            }
         }
     }
 
@@ -192,7 +206,8 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
                 || player.riding().possiblyRiding(player.selfEntityId(), acked);
     }
 
-    private void judge(PlayerContext player) {
+    /** {@code late}: ticks the newest placement may lie after its counted tick. */
+    private void judge(PlayerContext player, int late) {
         CheckSettings s = config.get().get(CheckType.TOWER_A);
         if (!s.enabled) {
             return;
@@ -203,7 +218,7 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
         long worstTicks = 0;
         double[] rise = Math.max(jumpLevel, jumpLevelBefore) >= 1 ? RISE_BOOST : RISE;
         for (int n = 2; n <= runLength; n++) {
-            long took = runTicks[runLength - 1] - runTicks[runLength - n];
+            long took = runTicks[runLength - 1] + late - runTicks[runLength - n];
             double slack = runSlack[runLength - n];
             int levels = n - 1;
             int need;
@@ -265,7 +280,15 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        tick++;
+        int gap = player.tickGap();
+        if (judgeAtTickEnd) {
+            judgeAtTickEnd = false;
+            if (runLength >= 2) {
+                judge(player, gap);
+            }
+        }
+        // Every tick the span may hold: a placement's ticks are never undercounted.
+        tick += 1 + gap;
         pendingFace = -1;
         if (ticksSinceMotion < MOTION_GRACE_TICKS && player.latency().ackedSequence() > motionSeq) {
             ticksSinceMotion++;

@@ -558,7 +558,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "info":
-                info.show(sender, session);
+                info.show(sender, session, args.length > 2 && InfoCommand.verbose(args[2]));
                 return true;
             case "debug":
                 toggleDebug(sender, session);

@@ -8,6 +8,7 @@ import com.github.retrooper.packetevents.event.UserLoginEvent;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
@@ -16,6 +17,7 @@ import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClickWindow;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientChatMessage;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientTabComplete;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClientStatus;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCloseWindow;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSettings;
@@ -150,6 +152,12 @@ final class InboundBridge implements PacketListener {
                 }
             });
         }
+    }
+
+    /** The client may be in creative, or its game mode is not known yet (seeded from Bukkit right after the join). */
+    private static boolean creativePossible(Session session) {
+        GameModeTracker mode = session.context().gameMode();
+        return !mode.known() || mode.possibly(GameModeTracker.CREATIVE);
     }
 
     /** The protocol id of a Bukkit game mode (S01/S2B value), or -1. */
@@ -489,10 +497,25 @@ final class InboundBridge implements PacketListener {
                         ? CrasherChecks.CHAT_COMMAND : CrasherChecks.CHAT_MESSAGE;
                 if (crasher.onChat(session.context(), now, kind) && checks.punishments().mitigate(CheckType.CRASHER_E)) {
                     event.setCancelled(true);
+                } else if (kind == CrasherChecks.CHAT_TAB && crasher.onTabText(session.context(),
+                        new WrapperPlayClientTabComplete(event).getText().length(),
+                        session.versionPending() || creativePossible(session))
+                        && checks.punishments().mitigate(CheckType.CRASHER_F)) {
+                    // CrasherF: longer than GuiChat's field; every tab completion runs on the main thread.
+                    event.setCancelled(true);
                 }
+            }
+        } else if (type == PacketType.Play.Client.CREATIVE_INVENTORY_ACTION) {
+            // CrasherF: the client sends it only in creative; the server ignores it otherwise (after decoding the item).
+            if (crasher != null && crasher.onCreativeAction(session.context(), creativePossible(session))
+                    && checks.punishments().mitigate(CheckType.CRASHER_F)) {
+                event.setCancelled(true);
             }
         } else if (type == PacketType.Play.Client.ANIMATION) {
             sink.clientSwing(now);
+        } else if (type == PacketType.Play.Client.SPECTATE) {
+            // BadPacketsW: only the spectator menu sends it.
+            sink.clientRawFields(now, ConnectionEvents.RAW_SPECTATE, 0, 0, 0, 0, 0);
         } else if (type == PacketType.Play.Client.ENTITY_ACTION) {
             WrapperPlayClientEntityAction action = new WrapperPlayClientEntityAction(event);
             WrapperPlayClientEntityAction.Action a = action.getAction();
@@ -552,6 +575,10 @@ final class InboundBridge implements PacketListener {
             Vector3f rawCursor = place.getCursorPosition();
             int cursorBytes = (Math.round(rawCursor.getX() * 16.0F) & 0xFF) << 16
                     | (Math.round(rawCursor.getY() * 16.0F) & 0xFF) << 8 | (Math.round(rawCursor.getZ() * 16.0F) & 0xFF);
+            ItemStack carried = place.getItemStack().orElse(null);
+            if (carried == null || carried.getType() == null || carried.getType() == ItemTypes.AIR) {
+                cursorBytes |= ConnectionEvents.RAW_PLACE_NO_ITEM;
+            }
             sink.clientRawFields(now, ConnectionEvents.RAW_PLACE, face, rawPos.getX(), rawPos.getY(), rawPos.getZ(),
                     cursorBytes);
             if (face == ConnectionEvents.PLACE_FACE_USE_ITEM) {

@@ -67,8 +67,12 @@ final class ReactionCheck {
     private long judged;
     private double maxLead = Double.NEGATIVE_INFINITY;
 
-    /** Called once per tick-ending flying with the first player attacked in the tick, or -1. */
-    void onTick(PlayerContext player, CheckSettings s, int attacked, boolean unknown, boolean forced,
+    /**
+     * Called once per tick-ending flying with the first player attacked in the tick, or -1. {@code gap}: the most ticks
+     * beyond one since the last call ({@link PlayerContext#tickGap}); {@code sinceAttack} counts the most ticks, and a
+     * span that may hold more than one tick breaks the run (the lags are ticks).
+     */
+    void onTick(PlayerContext player, CheckSettings s, int attacked, boolean unknown, boolean forced, int gap,
                 ViolationSink sink) {
         if (attacked >= 0) {
             if (attacked != target) {
@@ -77,7 +81,7 @@ final class ReactionCheck {
             }
             sinceAttack = 0;
         } else if (sinceAttack < Integer.MAX_VALUE) {
-            sinceAttack++;
+            sinceAttack = (int) Math.min(Integer.MAX_VALUE, sinceAttack + 1L + gap);
         }
         if (!s.enabled) {
             return;
@@ -103,6 +107,10 @@ final class ReactionCheck {
         if (distance < MIN_DISTANCE || distance > MAX_DISTANCE) {
             breakRun();
             return;
+        }
+        if (gap > 0) {
+            // A new run starts with this tick.
+            breakRun();
         }
         float yawNow = self.yaw();
         if (hasPrevious) {

@@ -1,5 +1,10 @@
 package com.rajozost.anticheat.core.sim;
 
+import java.util.Random;
+import com.rajozost.anticheat.geometry.Vec3;
+import com.rajozost.anticheat.geometry.Intersections;
+import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import org.junit.jupiter.api.Test;
@@ -170,6 +175,208 @@ class AttackGeometrySimulationTest {
                 assertTrue(caught > 0, protocol + ": " + caught + " of " + judged);
             }
             assertTrue(ok > 100, protocol + ": legit hits judged " + ok);
+        }
+    }
+
+    /**
+     * Every release's own handling of the target's updates (1.7's lifted teleports, the near-teleport rule up to 1.16.1,
+     * rotation-only packets that restart, stop or keep the interpolation, 1.20.2+ rounding, 1.21.9+ restated targets,
+     * ViaVersion's rotation-only packet after a teleport to 1.9-1.14.4): slow and fast targets, frequent teleports and
+     * rotation-only packets. A legitimate client's hits are never out of reach or off its box, and every one is judged on
+     * the target's exact view.
+     */
+    @Test
+    void everyReleaseSeesTheTargetWhereTheModelDoes() {
+        int[] protocols = {5, 47, 107, 340, 498, 573, 578, 736, 751, 754, 763, 764, 765, 767, 768, 769, 770, 772, 773, 774};
+        for (int protocol : protocols) {
+            int judged = 0;
+            java.util.Map<AttackResult.Status, Integer> statuses = new java.util.EnumMap<>(AttackResult.Status.class);
+            for (double[] net : NETWORK_PROFILES) {
+                for (int variant = 0; variant < 4; variant++) {
+                    VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                    cfg.protocol = protocol;
+                    cfg.tickEnd = protocol >= 768;
+                    cfg.seed = 7919L * protocol + 31L * (long) net[0] + variant;
+                    cfg.baseLatencyMs = net[0];
+                    cfg.jitterMs = net[1];
+                    cfg.ticks = 1200;
+                    cfg.targetSpeed = (variant & 1) == 0 ? 0.22 : 0.012;
+                    cfg.teleportChance = 0.12;
+                    cfg.rotationChance = 0.35;
+                    cfg.viaTeleportRotation = (variant & 2) != 0;
+                    for (AttackResult r : run(cfg).results) {
+                        statuses.merge(r.status, 1, Integer::sum);
+                        if (r.status != AttackResult.Status.OK) {
+                            continue;
+                        }
+                        judged++;
+                        String at = protocol + " net " + net[0] + "/" + net[1] + " variant " + variant;
+                        assertTrue(r.minRayDistance <= 3.0, at + " legit ray " + r.minRayDistance);
+                        assertTrue(r.minPointDistance <= 3.0, at + " legit point " + r.minPointDistance);
+                        assertEquals(0.0, r.requiredExpansion, at + " legit expansion");
+                    }
+                }
+            }
+            System.out.printf("protocol %d: %d judged %s%n", protocol, judged, statuses);
+            // Only the attacker's own state may be unknown (its teleports), never the target's view.
+            int attacker = statuses.getOrDefault(AttackResult.Status.NO_ATTACKER_STATE, 0)
+                    + statuses.getOrDefault(AttackResult.Status.NOT_ON_CLIENT, 0);
+            assertEquals(judged + attacker, statuses.values().stream().mapToInt(Integer::intValue).sum(),
+                    protocol + ": every attack judged " + statuses);
+            assertTrue(attacker <= 20, protocol + ": " + statuses);
+        }
+    }
+
+    /**
+     * 1.21.11 and 26.4.1 holding an item: ViaVersion's attack range (Protocols.picksWithItemRange) picks first, with the
+     * head yaw, the box grown by 0.1, a ray of 3 plus the client's motion along the look and the hit point within 3.1
+     * (VanillaCombatSimulation.itemPick, the client's own code). Standing, walking and sprinting at the target, with and
+     * without the tick-end packet: never out of reach or off the box, though many hits land beyond 3.0. With fists the
+     * normal pick holds alone.
+     */
+    @Test
+    void itemPickOfNewClientsIsLegit() {
+        int beyond = 0;
+        int ok = 0;
+        for (int protocol : new int[]{774, 779}) {
+            for (boolean item : new boolean[]{true, false}) {
+                for (double accel : new double[]{0.0, 0.13}) {
+                    for (boolean tickEnd : new boolean[]{true, false}) {
+                        for (double[] net : NETWORK_PROFILES) {
+                            VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                            cfg.protocol = protocol;
+                            cfg.holdsItem = item;
+                            cfg.tickEnd = tickEnd;
+                            cfg.moveAccel = accel;
+                            cfg.idleChance = tickEnd ? 0.0 : 0.05;
+                            cfg.seed = 29 * protocol + (long) net[0] + (item ? 7 : 0) + (long) (accel * 1000)
+                                    + (tickEnd ? 0 : 3);
+                            cfg.baseLatencyMs = net[0];
+                            cfg.jitterMs = net[1];
+                            cfg.ticks = 1200;
+                            VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
+                            Collected c = runSim(sim, tickEnd);
+                            String at = protocol + (item ? " item" : " fist") + " accel " + accel + " tickEnd "
+                                    + tickEnd + " net " + net[0];
+                            for (AttackResult r : c.results) {
+                                if (r.status != AttackResult.Status.OK) {
+                                    continue;
+                                }
+                                ok++;
+                                assertTrue(r.minRayDistance <= 3.0, at + " legit ray " + r.minRayDistance);
+                                assertTrue(r.minPointDistance <= 3.0, at + " legit point " + r.minPointDistance);
+                                assertEquals(0.0, r.requiredExpansion, at + " legit expansion");
+                            }
+                            for (VanillaCombatSimulation.TrueAttack a : sim.attacks()) {
+                                if (a.distance > 3.0) {
+                                    assertTrue(item, at + ": a fist hit beyond 3.0 " + a.distance);
+                                    beyond++;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        System.out.printf("1.21.11+ item pick: %d legit hits judged, %d of them beyond 3.0%n", ok, beyond);
+        assertTrue(ok > 1000, "judged " + ok);
+        assertTrue(beyond > 50, "hits beyond 3.0 " + beyond);
+    }
+
+    /**
+     * {@code AttackGeometry.itemHitDistance} against the client's own item pick ({@code VanillaCombatSimulation.itemPick})
+     * on random eyes, boxes, looks and ray lengths 3 to 4 (the motion along the look): every attack the client sends
+     * (hit point within 3.1F) is within that limit for the geometry too.
+     */
+    @Test
+    void itemHitDistanceAdmitsEveryClientAttack() {
+        Random random = new Random(1211);
+        Aabb scratch = new Aabb();
+        int sent = 0;
+        int margin = 0;
+        int lenient = 0;
+        for (int i = 0; i < 400_000; i++) {
+            double angle = random.nextDouble() * 2.0 * Math.PI;
+            double far = 1.0 + random.nextDouble() * 3.0;
+            double fx = Math.cos(angle) * far;
+            double fz = Math.sin(angle) * far;
+            double fy = (random.nextDouble() - 0.5) * 4.0;
+            Aabb real = new Aabb().setPlayer(fx, fy, fz);
+            double ey = (double) 1.62F;
+            // Aim at a point around the box, often just beside it (the margin).
+            double tx = fx + (random.nextDouble() - 0.5) * 1.0;
+            double ty = fy + random.nextDouble() * 2.2 - 0.2;
+            double tz = fz + (random.nextDouble() - 0.5) * 1.0;
+            double dx = tx;
+            double dy = ty - ey;
+            double dz = tz;
+            double n = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            Vec3 look = new Vec3();
+            look.x = dx / n;
+            look.y = dy / n;
+            look.z = dz / n;
+            double length = 3.0 + random.nextDouble();
+            double[] p = VanillaCombatSimulation.itemPick(0.0, ey, 0.0, look, real, length);
+            if (p == null) {
+                continue;
+            }
+            double client = Math.sqrt(p[0] * p[0] + (p[1] - ey) * (p[1] - ey) + p[2] * p[2]);
+            double model = AttackGeometry.itemHitDistance(0.0, ey, 0.0, look.x,
+                    look.y, look.z, real, scratch);
+            if (client <= AttackGeometry.ITEM_LIMIT) {
+                sent++;
+                if (Intersections.rayEntryDistance(0.0, ey, 0.0, look.x, look.y, look.z, real) == Intersections.MISS) {
+                    margin++;
+                }
+                assertTrue(model <= AttackGeometry.ITEM_LIMIT + 1.0e-12,
+                        "client sent a hit at " + client + ", model " + model);
+            } else if (model <= AttackGeometry.ITEM_LIMIT) {
+                lenient++;
+            }
+        }
+        System.out.printf("item pick: %d attacks the client sends (%d on the margin only), all admitted; %d more admitted"
+                + " for another ray length%n", sent, margin, lenient);
+        assertTrue(sent > 50_000 && margin > 5_000, sent + " / " + margin);
+    }
+
+    /**
+     * Cheats on top of the item pick are caught: a longer reach (3.4, only its hits beyond 3.15 taken: a vanilla hit
+     * point is within 3.1) nearly always, and a box grown by 0.15 more than the margin now and then (most of its hits
+     * land inside the legitimate envelope anyway).
+     */
+    @Test
+    void cheatsOnTheItemPickAreCaught() {
+        for (int protocol : new int[]{774, 779}) {
+            for (double[] cheat : new double[][]{{3.4, 0.0, 3.15}, {3.0, 0.15, 0.0}}) {
+                int caught = 0;
+                int judged = 0;
+                for (double[] net : NETWORK_PROFILES) {
+                    VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                    cfg.protocol = protocol;
+                    cfg.tickEnd = true;
+                    cfg.seed = 41 * protocol + (long) net[0] + (long) (cheat[1] * 100);
+                    cfg.baseLatencyMs = net[0];
+                    cfg.jitterMs = net[1];
+                    cfg.ticks = 1500;
+                    cfg.reach = cheat[0];
+                    cfg.hitboxExpand = cheat[1];
+                    cfg.minHitDistance = cheat[2];
+                    for (AttackResult r : run(cfg).results) {
+                        if (r.status != AttackResult.Status.OK) {
+                            continue;
+                        }
+                        judged++;
+                        if (r.requiredExpansion > 0.0 || r.minRayDistance > 3.0) {
+                            caught++;
+                        }
+                    }
+                }
+                System.out.printf("protocol %d reach %.1f hitbox +%.2f over the item pick: %d of %d hits caught%n",
+                        protocol, cheat[0], cheat[1], caught, judged);
+                assertTrue(judged > 50, protocol + " judged " + judged);
+                assertTrue(caught > (cheat[2] > 0 ? 0.8 : 0.0) * judged, protocol + " " + cheat[0] + "/" + cheat[1]
+                        + ": " + caught + " of " + judged);
+            }
         }
     }
 

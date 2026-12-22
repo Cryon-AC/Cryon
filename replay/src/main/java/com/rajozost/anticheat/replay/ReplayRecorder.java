@@ -2,6 +2,7 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.self.InputKeys;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -344,6 +345,15 @@ public final class ReplayRecorder implements ConnectionEvents {
         if (ctx.tickRate() != null) {
             w.serverTickRate(now, ctx.tickRate().rate(), ctx.tickRate().frozen());
         }
+        if (ctx.viaSettingsReported()) {
+            w.clientViaSettings(now, ctx.viaSettings());
+        }
+        if (ctx.inputReported()) {
+            w.clientInput(now, InputKeys.STATE | ctx.inputKeys());
+        }
+        if (ctx.attackCharge().viaSpeed() > 0.0F) {
+            w.serverViaAttackSpeed(now, ctx.attackCharge().viaSpeed());
+        }
         if (ctx.selfFlagsReported()) {
             w.serverSelfFlags(now, -1);
         }
@@ -580,6 +590,15 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.serverEntityRelativeMove(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntityRotation(long nanos, int entityId, boolean onGround) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityRotation(nanos, entityId, onGround);
         end(nanos);
     }
 
@@ -935,6 +954,24 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void clientInput(long nanos, int flags) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientInput(nanos, flags);
+        end(nanos);
+    }
+
+    @Override
+    public void clientViaSettings(long nanos, int settings) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientViaSettings(nanos, settings);
+        end(nanos);
+    }
+
+    @Override
     public void serverEntityFlags(long nanos, int entityId, int flags) {
         if (!begin(nanos)) {
             return;
@@ -1061,6 +1098,24 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void serverSlotItem(long nanos, int windowId, int slot, int item) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverSlotItem(nanos, windowId, slot, item);
+        end(nanos);
+    }
+
+    @Override
+    public void serverViaAttackSpeed(long nanos, float speed) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverViaAttackSpeed(nanos, speed);
+        end(nanos);
+    }
+
+    @Override
     public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
         if (!begin(nanos)) {
             return;
@@ -1103,6 +1158,15 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.traceEntityView(nanos, entityId, minX, minY, minZ, maxX, maxY, maxZ);
+        end(nanos);
+    }
+
+    @Override
+    public void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.traceScan(nanos, reset, x0, y0, z0, x1, y1, z1);
         end(nanos);
     }
 

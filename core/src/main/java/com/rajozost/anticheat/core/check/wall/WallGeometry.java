@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.wall;
 
+import com.rajozost.anticheat.core.util.Cells;
 import java.util.Arrays;
 
 /**
@@ -284,7 +285,7 @@ final class WallGeometry {
         int b1 = (int) Math.floor(bMax + EPSILON);
         int c0 = (int) Math.floor(cMin - EPSILON);
         int c1 = (int) Math.floor(cMax + EPSILON);
-        if (((long) b1 - b0 + 1L) * ((long) c1 - c0 + 1L) > MAX_LAYER_BLOCKS) {
+        if (Cells.more(b0, b1, c0, c1, 0, 0, MAX_LAYER_BLOCKS)) {
             return 0L;
         }
         long mask = 0L;
@@ -384,8 +385,7 @@ final class WallGeometry {
         int bx = (int) Math.floor(Math.max(x0, x1) + TOUCH);
         int by = (int) Math.floor(Math.max(y0, y1) + TOUCH);
         int bz = (int) Math.floor(Math.max(z0, z1) + TOUCH);
-        // In long: saturated coordinates (a position beyond the int range) must not overflow into a small count.
-        if (((long) bx - ax + 1L) * ((long) by - ay + 1L) * ((long) bz - az + 1L) > MAX_CLEAR_CELLS) {
+        if (Cells.more(ax, bx, ay, by, az, bz, MAX_CLEAR_CELLS)) {
             return false;
         }
         double dx = x1 - x0;
@@ -520,7 +520,7 @@ final class WallGeometry {
         int b1 = (int) Math.floor(bMax);
         int c0 = (int) Math.floor(cMin);
         int c1 = (int) Math.floor(cMax);
-        if (((long) b1 - b0 + 1L) * ((long) c1 - c0 + 1L) > MAX_LAYER_BLOCKS) {
+        if (Cells.more(b0, b1, c0, c1, 0, 0, MAX_LAYER_BLOCKS)) {
             return false;
         }
         boolean shapes = blocks.shapes();

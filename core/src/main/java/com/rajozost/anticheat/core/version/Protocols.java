@@ -17,20 +17,27 @@ public final class Protocols {
     public static final int V1_8 = 47;
     public static final int V1_9 = 107;
     public static final int V1_11 = 315;
+    public static final int V1_12 = 335;
     public static final int V1_13 = 393;
     public static final int V1_14 = 477;
     public static final int V1_14_4 = 498;
     public static final int V1_15 = 573;
+    public static final int V1_16 = 735;
     public static final int V1_16_2 = 751;
     public static final int V1_17 = 755;
+    public static final int V1_18 = 757;
     public static final int V1_18_2 = 758;
+    public static final int V1_19_3 = 761;
     public static final int V1_19_4 = 762;
     public static final int V1_20 = 763;
+    public static final int V1_20_2 = 764;
     public static final int V1_20_5 = 766;
     public static final int V1_21 = 767;
     public static final int V1_21_2 = 768;
     public static final int V1_21_4 = 769;
     public static final int V1_21_5 = 770;
+    /** 1.21.9/1.21.10: a screen also lets go of toggled sprint and sneak ({@code ToggleKeyMapping.release}). */
+    public static final int V1_21_9 = 773;
     public static final int V1_21_11 = 774;
 
     private static final int[] NUMBERS = {
@@ -86,6 +93,16 @@ public final class Protocols {
         return protocol >= V1_14 ? (double) 1.27F : (double) (1.62F - 0.08F);
     }
 
+    /**
+     * The lowest box the client may move with (width 0.6F always): 1.8F up to 1.8.9; 1.9-1.12.2 1.65F while sneaking
+     * ({@code EntityPlayer.updateSize}, kept under a low ceiling until the standing box fits); 1.13 0.6F while swimming
+     * (kept likewise out of the water), 1.14+ also crawling ({@code Pose.SWIMMING}, when neither the standing nor the
+     * crouching 1.5F box fits).
+     */
+    public static double lowestBox(int protocol) {
+        return protocol >= V1_13 ? (double) 0.6F : protocol >= V1_9 ? (double) 1.65F : (double) 1.8F;
+    }
+
     /** 1.13+: sprinting in water swims, with the swimming pose's eye height 0.4F. */
     public static boolean swims(int protocol) {
         return protocol >= V1_13;
@@ -113,6 +130,17 @@ public final class Protocols {
         return protocol < V1_11;
     }
 
+    /**
+     * 1.21.11+: ViaVersion 5.7.0+ ({@code use-1_8-hitbox-margin}, on by default) gives every item such a client holds
+     * on a 1.8 server an {@code attack_range} component (reach 3, creative 4, margin 0.1), and with one in its hand the
+     * client picks with it first ({@code LocalPlayer.raycastHitResult}): the head yaw, the box grown by the margin, the
+     * hit point on the real box within 3.1 ({@code AttackRange.isInRange}). Fists have no component and keep the normal
+     * pick. Assumed on: a server that turned the option off only makes this lenient.
+     */
+    public static boolean picksWithItemRange(int protocol) {
+        return protocol >= V1_21_11;
+    }
+
     /** The {@link LookVector} formula of the client's look vector. */
     public static int lookFormula(int protocol) {
         return protocol >= V1_21_11 ? LookVector.FORMULA_DOUBLE_INDEX
@@ -122,6 +150,11 @@ public final class Protocols {
     /** Smallest move the client reports: {@code sqrt(9.0E-4) = 0.03} up to 1.18.1, {@code 2.0E-4} from 1.18.2. */
     public static double movementThreshold(int protocol) {
         return protocol >= V1_18_2 ? 2.0E-4D : 0.03D;
+    }
+
+    /** 1.21.9+: an entity velocity arrives rounded to 15 bits of the vector's scale ({@link LowPrecisionVelocity}). */
+    public static boolean lowPrecisionVelocity(int protocol) {
+        return protocol >= V1_21_9;
     }
 
     /** The client's own test, on the squared move: {@code > 9.0E-4}, from 1.18.2 {@code > Mth.square(2.0E-4)}. */
@@ -227,6 +260,24 @@ public final class Protocols {
         return protocol >= V1_14;
     }
 
+    /**
+     * Sneaking stops a running sprint before the move: up to 1.13.2 the shift key scales {@code moveForward} below the
+     * 0.8 the sprint needs; 1.21.4 stops it for the crouching pose ({@code shouldStopSprinting}: {@code isMovingSlowly}).
+     * 1.14-1.21.3 and 1.21.5+ keep it while any forward impulse is left ({@code hasForwardImpulse}) and only refuse to
+     * start it crouched ({@code forwardImpulse >= 0.8} after the 0.3, 1.21.5+ {@code canStartSprinting}).
+     */
+    public static boolean sneakStopsSprint(int protocol) {
+        return protocol < V1_14 || protocol == V1_21_4;
+    }
+
+    /**
+     * 1.18+: a wall stops the sprint only if the move it left is more than 8 degrees off the keys' direction
+     * ({@code LocalPlayer.isHorizontalCollisionMinor}: {@code acos < 0.13962634F}); before, any wall did.
+     */
+    public static boolean minorWallKeepsSprint(int protocol) {
+        return protocol >= V1_18;
+    }
+
     /** How far below the box the sneak edge looks for ground: 1.0 up to 1.10, the step height 0.6F from 1.11. */
     public static double sneakEdgeDrop(int protocol) {
         return protocol >= V1_11 ? (double) 0.6F : 1.0D;
@@ -285,6 +336,24 @@ public final class Protocols {
     }
 
     /**
+     * The id of the serverbound {@code PLAYER_INPUT} packet (keys, one byte) in the client's own protocol, or -1 before
+     * 1.21.2 and for a number not listed (ViaVersion's {@code ServerboundPackets1_21_2}, {@code 1_21_4},
+     * {@code 1_21_5}, {@code 1_21_6} and {@code 26_1}/{@code 26_3}; the same packet in each).
+     */
+    public static int playerInputPacketId(int protocol) {
+        if (protocol < V1_21_2 || protocol > 779) {
+            return -1;
+        }
+        if (protocol == V1_21_2) {
+            return 0x28;
+        }
+        if (protocol <= V1_21_5) {
+            return 0x29;
+        }
+        return protocol <= V1_21_11 ? 0x2A : 0x2B;
+    }
+
+    /**
      * 1.9+: a tick without movement or rotation sends no packet, so a flying packet does not end every tick. Not when
      * the translator turns the tick end into a flying packet for such a tick ({@code tickEnd}: ViaVersion 5.13+ on
      * this server for a 1.21.2+ client, {@code PlayerContext.clientTickEnd}).
@@ -301,8 +370,266 @@ public final class Protocols {
         return newerThan18(protocol);
     }
 
+    /**
+     * Up to 1.12.2 the camera turns once per frame by {@code (float) counts * f1} degrees times 0.15 in double, rounded
+     * to float ({@code EntityRenderer.updateCameraAndRender}, {@code Entity.turn}/{@code setAngles}), with
+     * {@code f1 = f * f * f * 8.0F} and {@code f = sensitivity * 0.6F + 0.2F} in float, as 1.8.9.
+     */
+    public static final int MOUSE_FRAME_FLOAT_F1 = 0;
+    /**
+     * 1.13-1.16.5: on every cursor event of GLFW ({@code MouseHandler.onMove} calls {@code turnPlayer}) and once per
+     * frame, by {@code counts * d1 * 0.15} in double, rounded to float on the sum ({@code Entity.turn(double, double)}),
+     * with {@code d1 = d * d * d * 8.0} and {@code d = sensitivity * 0.6F + 0.2F} in double; the counts are the
+     * cursor's double positions.
+     */
+    public static final int MOUSE_EVENT_DOUBLE = 1;
+    /** 1.17-1.20.4: on every cursor event, by {@code (float) (counts * d1) * 0.15F} added in float. */
+    public static final int MOUSE_EVENT_FLOAT = 2;
+    /** 1.20.5+: once per frame ({@code MouseHandler.handleAccumulatedMovement}), by the same float arithmetic. */
+    public static final int MOUSE_FRAME_FLOAT = 3;
+
+    /** How the release turns the camera with the mouse (decompiled clients, docs/CLIENT-1.9.md). */
+    public static int mouseTurn(int protocol) {
+        return protocol >= V1_20_5 ? MOUSE_FRAME_FLOAT : protocol >= V1_17 ? MOUSE_EVENT_FLOAT
+                : protocol >= V1_13 ? MOUSE_EVENT_DOUBLE : MOUSE_FRAME_FLOAT_F1;
+    }
+
+    /**
+     * 1.13-1.20.4 turn the camera on every cursor event, so a tick's turn is the sum of one rounded turn per event: with
+     * a mouse that reports one count at a time, every count of a tick adds the same float increment (within one binade
+     * of the angle), and turns of the same count total are the same float whatever the frames.
+     */
+    public static boolean turnsPerCursorEvent(int protocol) {
+        int m = mouseTurn(protocol);
+        return m == MOUSE_EVENT_DOUBLE || m == MOUSE_EVENT_FLOAT;
+    }
+
+    /**
+     * Up to 1.12.2 the sensitivity is a float the options slider sets to {@code (float) k / 142.0F} (whole pixels of
+     * a 150-wide slider, {@code GuiOptionSlider}) and turns use 1.8.9's float arithmetic ({@link #MOUSE_FRAME_FLOAT_F1}).
+     * 1.13+ keep it as a double the slider sets from the scaled double cursor position, so it takes any value.
+     */
+    public static boolean sliderSensitivity(int protocol) {
+        return protocol < V1_13;
+    }
+
     /** 1.21.11+: a spectator's attack comes without a swing. */
     public static boolean spectatorAttacksWithoutSwing(int protocol) {
         return protocol >= V1_21_11;
+    }
+
+    // Block picks (place and dig checks, BlockPick).
+
+    /**
+     * 1.14+: a block pick that starts inside the block's outline hits it there ({@code VoxelShape.clip}: the start plus
+     * 0.001 of the ray, the face opposite the ray's nearest direction, {@code inside}). Up to 1.12 the ray leaves
+     * through a face ({@code calculateIntercept} takes both planes of each axis); 1.13 only enters (no hit).
+     */
+    public static boolean insideHits(int protocol) {
+        return protocol >= V1_14;
+    }
+
+    /**
+     * 1.16+: fire has an outline ({@code BaseFireBlock}: a 1/16 layer on the floor, or on the faces it burns on), so the
+     * block pick stops at it and a click or dig can name it. Up to 1.15.2 its shape is empty, as 1.8's
+     * {@code canCollideCheck}.
+     */
+    public static boolean picksFire(int protocol) {
+        return protocol >= V1_16;
+    }
+
+    // Packet facts per release for the packet checks (BadPackets, PacketOrder), from the decompiled clients and
+    // ViaVersion 5.13's rewriters (docs/CLIENT-1.9.md, "BadPackets and PacketOrder").
+
+    /**
+     * Up to 1.12.2 the open screen's mouse and keys are handled inside the tick ({@code runTick}:
+     * {@code currentScreen.handleInput()}), so a window click ({@code C0E}) belongs to a tick. From 1.13 they come from
+     * GLFW callbacks ({@code MouseHandler.onPress}, {@code KeyboardHandler.keyPress}) while the frame polls its events,
+     * after the frame's ticks: a window click belongs to no tick.
+     */
+    public static boolean windowClicksInTick(int protocol) {
+        return protocol < V1_13;
+    }
+
+    /**
+     * Up to 1.11.2 the inventory key sends {@code C16 OPEN_INVENTORY_ACHIEVEMENT} right before it shows the own
+     * inventory ({@code Minecraft.processKeyBinds}, as 1.8.9's {@code runTick}). 1.12 made the achievement an
+     * advancement and dropped the action ({@code CPacketClientStatus.State}: respawn and stats only): the own inventory
+     * opens without a packet.
+     */
+    public static boolean announcesInventory(int protocol) {
+        return protocol < V1_12;
+    }
+
+    /**
+     * The click number of a {@code C0E} is the container's own counter ({@code AbstractContainerMenu.backup}:
+     * {@code ++changeUid}) up to 1.16.5. From 1.17 the click carries a state id instead and ViaVersion writes 0
+     * ({@code ItemPacketRewriter1_17}: "doesn't matter").
+     */
+    public static boolean clickCarriesCounter(int protocol) {
+        return protocol < V1_17;
+    }
+
+    /**
+     * 1.14-1.16.5: for every trade a client selects ({@code SELECT_TRADE}), ViaVersion writes a window click of its own
+     * to resync the merchant window ({@code ItemPacketRewriter1_14}): slot -999, button 2, mode 5 (the end of a left
+     * drag) with a random click number. From 1.17 no click carries a number ({@link #clickCarriesCounter}).
+     */
+    public static boolean translatorClicksForTrades(int protocol) {
+        return protocol >= V1_14 && protocol < V1_17;
+    }
+
+    /**
+     * 1.20.5-1.21.4 with ViaVersion's {@code ignore-1_20_5-1_21_4-click-items} (on by default): right after every
+     * window click ViaVersion writes its own transaction answer for that window with number 0
+     * ({@code ItemPacketRewriter1_17}), which the client never sent.
+     */
+    public static boolean translatorAnswersClicks(int protocol) {
+        return protocol >= V1_20_5 && protocol < V1_21_5;
+    }
+
+    /**
+     * The client answers an {@code S32} that is not accepted and ignores an accepted one
+     * ({@code handleConfirmTransaction}, 1.9-1.16.5 {@code handleContainerAck}: the same rule). From 1.17 ViaVersion
+     * turns only the unaccepted ones into pings and drops the accepted ones, so they never reach the client.
+     */
+    public static boolean readsAcceptedTransactions(int protocol) {
+        return protocol < V1_17;
+    }
+
+    /**
+     * Using an item scales the forward impulse by 0.2 and running sprint stops below 0.8 up to 1.13.2
+     * ({@code moveForward < 0.8F}); from 1.14 it stops only without any forward impulse ({@code hasForwardImpulse}),
+     * so a 1.14+ client keeps sprinting while it uses an item.
+     */
+    public static boolean itemUseStopsSprint(int protocol) {
+        return protocol < V1_14;
+    }
+
+    /**
+     * 1.16+ with ViaVersion's {@code cancel-swing-in-inventory} (on by default): an arm swing sent while a window the
+     * server opened is open (from the {@code S2D} ViaVersion passed on until a close either way) is dropped.
+     */
+    public static boolean swingDroppedInWindow(int protocol) {
+        return protocol >= V1_16;
+    }
+
+    /**
+     * The yaw a client answers an absolute teleport rotation with: 1.8.9 {@code setPositionAndRotation} and 1.9-1.19.2
+     * {@code Entity.absMoveTo} store {@code yaw % 360}; from 1.19.3 {@code handleMovePlayer} sets it as sent
+     * ({@code setYRot}). 1.7.10 (ViaRewind) answers with the S08's own value.
+     */
+    public static float teleportYaw(int protocol, float yaw) {
+        return legacy(protocol) || protocol >= V1_19_3 ? yaw : yaw % 360.0F;
+    }
+
+    /**
+     * The pitch a client answers an absolute teleport rotation with: 1.8.9 {@code pitch % 360}; 1.9-1.19.2
+     * {@code Mth.clamp(pitch, -90, 90) % 360} ({@code absMoveTo}); 1.19.3-1.21.1 as sent ({@code setXRot}); from 1.21.2
+     * {@code setXRot} clamps {@code pitch % 360} to +-90. 1.7.10 (ViaRewind) answers with the S08's own value.
+     */
+    public static float teleportPitch(int protocol, float pitch) {
+        if (legacy(protocol)) {
+            return pitch;
+        }
+        if (protocol >= V1_21_2) {
+            return Math.max(-90.0F, Math.min(90.0F, pitch % 360.0F));
+        }
+        if (protocol >= V1_19_3) {
+            return pitch;
+        }
+        if (newerThan18(protocol)) {
+            return Math.max(-90.0F, Math.min(90.0F, pitch)) % 360.0F;
+        }
+        return pitch % 360.0F;
+    }
+
+    /**
+     * 1.21.2+: a client riding something does not apply a teleport and answers at its own seat
+     * ({@code handleMovePlayer}: {@code if (!player.isPassenger())}); ViaVersion 5.13.1+ ({@code TeleportPositionStorage})
+     * confirms the target itself with a position packet ({@code C04}, onGround false) and drops the client's answer.
+     */
+    public static boolean ridingTeleportConfirmedByTranslator(int protocol) {
+        return protocol >= V1_21_2;
+    }
+
+    // Other entities: how a release applies the server's position updates to what it shows (docs/CLIENT-1.9.md, "Other
+    // entities"), read from each release's packet listener and interpolation code. Used by TrackedPlayer.
+
+    /** A rotation-only packet restarts the 3 steps towards the server position (as a move without delta). */
+    public static final int ROTATION_TO_SERVER = 0;
+    /** A rotation-only packet restarts the 3 steps towards the shown position: the entity stops where it is. */
+    public static final int ROTATION_STOPS = 1;
+    /** A rotation-only packet restarts the 3 steps towards the running target, or the shown position without one. */
+    public static final int ROTATION_TO_TARGET = 2;
+
+    /**
+     * How far above {@code y / 32} a teleport ({@code S18}) puts its target: 1.7.10's {@code handleEntityTeleport} adds
+     * {@code 0.015625D} (1/64; ViaRewind passes the position on unchanged), 1.8+ adds nothing. Relative moves and spawns
+     * add nothing in either.
+     */
+    public static double teleportLift(int protocol) {
+        return legacy(protocol) ? 0.015625D : 0.0D;
+    }
+
+    /**
+     * 1.8-1.16.1: a teleport whose target is within 1/32 (y: 1/64) of the shown position keeps the shown position
+     * ({@code handleEntityTeleport}: 1.8 and 1.15-1.16.1 three steps towards it, 1.9-1.14.4 none). 1.7.10 and 1.16.2+
+     * always interpolate to the target.
+     */
+    public static boolean nearTeleportStays(int protocol) {
+        return !legacy(protocol) && protocol < V1_16_2;
+    }
+
+    /**
+     * What a rotation-only packet ({@code S16}) does to the position: up to 1.14.4 {@link #ROTATION_TO_SERVER}
+     * ({@code handleEntityMovement} with no delta), 1.15-1.20.1 {@link #ROTATION_STOPS} ({@code lerpTo(getX(), ...)}),
+     * 1.20.2-1.21.4 {@link #ROTATION_TO_TARGET} ({@code lerpTargetX()}: the running target while steps are left),
+     * 1.21.5-1.21.8 {@link #ROTATION_STOPS} again ({@code moveOrInterpolateTo(position(), ...)}), 1.21.9+
+     * {@link #ROTATION_TO_TARGET} ({@code moveOrInterpolateTo} without a position: {@code InterpolationHandler.position()}).
+     */
+    public static int rotationOnly(int protocol) {
+        if (protocol < V1_15) {
+            return ROTATION_TO_SERVER;
+        }
+        if (protocol < V1_20_2 || protocol >= V1_21_5 && protocol < V1_21_9) {
+            return ROTATION_STOPS;
+        }
+        return ROTATION_TO_TARGET;
+    }
+
+    /**
+     * 1.20.2+: an interpolation step is {@code Mth.lerp(1.0 / n, p, t)} ({@code lerpPositionAndRotationStep}, from
+     * 1.21.5 {@code InterpolationHandler.interpolate}); up to 1.20.1 {@code p + (t - p) / n}. Only the first of the three
+     * steps rounds differently (a half and a whole are exact in both).
+     */
+    public static boolean lerpsByFraction(int protocol) {
+        return protocol >= V1_20_2;
+    }
+
+    /**
+     * 1.21.2+: ViaVersion sends teleports as {@code ENTITY_POSITION_SYNC} ({@code EntityPacketRewriter1_21_2}), which the
+     * client applies at once, without interpolation, when the shown position is more than 64 blocks from the target
+     * ({@code distanceToSqr > 4096}).
+     */
+    public static boolean teleportSnapsFar(int protocol) {
+        return protocol >= V1_21_2;
+    }
+
+    /**
+     * 1.21.9+: an update that restates the running interpolation (its target position and rotation) changes nothing
+     * ({@code InterpolationHandler.interpolateTo}); before, every update restarts the 3 steps.
+     */
+    public static boolean keepsRestatedTarget(int protocol) {
+        return protocol >= V1_21_9;
+    }
+
+    /**
+     * ViaVersion 5.13.0+ (#5149) follows every teleport of a living entity to a 1.9-1.14.4 client with a rotation-only
+     * packet, which restarts the 3 steps towards the teleport's position: a near teleport then moves the entity after
+     * all. Whether the translating ViaVersion (on this server or a proxy) does is not known, so both are kept.
+     */
+    public static boolean teleportMayAddRotation(int protocol) {
+        return protocol >= V1_9 && protocol < V1_15;
     }
 }

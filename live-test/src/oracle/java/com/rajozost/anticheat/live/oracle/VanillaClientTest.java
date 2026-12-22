@@ -2,6 +2,7 @@ package com.rajozost.anticheat.live.oracle;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ViolationSink;
@@ -76,14 +77,22 @@ class VanillaClientTest {
         DispenserRegistry.c();
     }
 
-    /** The predictor's view of the scenario's blocks: all known, no entities. */
+    /**
+     * The predictor's view of the scenario's blocks: all known, no entities; the world border as the connection's
+     * {@link ClientBorder} has it at the tick (as {@code BukkitPredictionWorld}).
+     */
     static final class World implements PredictionWorld {
         final PhysicsOracleTest.States states;
         final int depthStrider;
+        final boolean hasBorder;
+        ClientBorder border;
+        int inside = ClientBorder.NOT_KNOWN;
+        final double[] bounds = new double[8];
 
-        World(PhysicsOracleTest.States states, int depthStrider) {
+        World(PhysicsOracleTest.States states, int depthStrider, boolean hasBorder) {
             this.states = states;
             this.depthStrider = depthStrider;
+            this.hasBorder = hasBorder;
         }
 
         @Override
@@ -93,6 +102,19 @@ class VanillaClientTest {
 
         @Override
         public void at(long ackedSequence) {
+        }
+
+        @Override
+        public void at(long ackedSequence, long tickNanos) {
+            inside = border == null ? ClientBorder.NOT_KNOWN : border.at(tickNanos, bounds);
+        }
+
+        @Override
+        public int borderWall(int x, int z) {
+            if (inside == ClientBorder.NOT_KNOWN) {
+                return hasBorder ? -1 : 0;
+            }
+            return ClientBorder.wall(inside, bounds, x, z);
         }
 
         @Override
@@ -164,6 +186,11 @@ class VanillaClientTest {
             ctx.addTickListener((p, n) -> prediction.drain(world));
 
             ctx.serverJoinGame(nanos, SELF);
+            if (s.borderSize > 0.0D) {
+                ctx.serverWorldBorder(nanos, ClientBorder.INITIALIZE, s.borderX, s.borderZ, s.borderSize, s.borderSize,
+                        0L, 29999984);
+            }
+            world.border = ctx.border();
             ctx.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
             ctx.serverHealth(nanos, 20.0F, 20);
             ctx.serverAbilities(nanos, s.flying ? ABILITY_ALLOW | ABILITY_FLYING : 0, 0.05F, 0.1F);
@@ -370,7 +397,7 @@ class VanillaClientTest {
         PhysicsOracleTest.States states = new PhysicsOracleTest.States();
         VanillaPlayer v = PhysicsOracleTest.setUp(s, r, vw, states);
         Scenario.Keys keys = s.new Keys(r);
-        World world = new World(states, s.depthStrider);
+        World world = new World(states, s.depthStrider, s.borderSize > 0.0D);
         int up = 1 + r.nextInt(2);
         int down = 1 + r.nextInt(2);
 
@@ -605,7 +632,7 @@ class VanillaClientTest {
         VanillaPlayer v = PhysicsOracleTest.setUp(s, r, vw, states);
         v.clientFlight = true;
         Scenario.Keys keys = s.new Keys(r);
-        World world = new World(states, s.depthStrider);
+        World world = new World(states, s.depthStrider, s.borderSize > 0.0D);
 
         long nanos = 1_000_000_000L;
         Judge judge = new Judge(s, seed, result, v, world, nanos);

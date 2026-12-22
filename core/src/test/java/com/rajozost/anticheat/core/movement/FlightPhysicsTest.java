@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.movement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -172,5 +173,68 @@ class FlightPhysicsTest {
         assertEquals(-0.07548179853450783, p.motionX, 1.0E-12);
         assertEquals(-0.005545692075651816, p.motionY, 1.0E-12);
         assertEquals(0.12458754033872697, p.motionZ, 1.0E-12);
+    }
+
+    /**
+     * A still stone floor at y 4 with flowing water (level 1) at (0, 5, 0) and a lower level (2) east of it: the flow
+     * pushes east, 0.014 a tick ({@code World.handleMaterialAcceleration}).
+     */
+    private static final BlockStates FLOW = (x, y, z) -> y <= 4 ? 1 << 4
+            : y == 5 && z == 0 && x == 0 ? 8 << 4 | 1 : y == 5 && z == 0 && x == 1 ? 8 << 4 | 2 : 0;
+
+    /**
+     * {@code handleMaterialAcceleration} pushes only an entity that {@code isPushedByWater}, which {@code EntityPlayer}
+     * answers with {@code !capabilities.isFlying}: a flying player in flowing water is in the water but not pushed.
+     * (Found by the oracle's flying-fluids scenario: 1,421 of 7,200 ticks differed.)
+     */
+    @Test
+    void flyingInFlowingWaterIsNotPushed() {
+        PlayerPhysics p = flyer(5.0);
+        p.tick(FLOW, 0, 0, false, false);
+        assertTrue(p.inWater);
+        assertEquals(0.5, p.x, 0.0);
+        assertEquals(0.0, p.motionX, 0.0);
+        assertEquals(5.0, p.y, 0.0);
+    }
+
+    /**
+     * A double tap starts the flight in {@code onLivingUpdate}, after the water test of {@code onEntityUpdate}: that
+     * tick's push is the walking player's, and the move then flies with it.
+     */
+    @Test
+    void flightStartedInFlowingWaterIsPushedThatTick() {
+        PlayerPhysics p = flyer(5.0);
+        p.flyToggle = PlayerPhysics.TOGGLE_START;
+        p.tick(FLOW, 0, 0, false, false);
+        assertTrue(p.inWater);
+        assertEquals(0.5 + 0.014, p.x, 1.0E-15);
+        assertEquals((0.0 + 0.014) * 0.91F, p.motionX, 1.0E-15);
+        // The next tick starts flying: no push.
+        p.flyToggle = 0;
+        double x = p.x;
+        double m = p.motionX;
+        p.tick(FLOW, 0, 0, false, false);
+        assertEquals(x + m, p.x, 1.0E-15);
+    }
+
+    /** {@code EntityPlayer.setInWeb} does nothing while flying: a flying player is never caught by a cobweb. */
+    @Test
+    void flyingThroughACobwebIsNotCaught() {
+        BlockStates w = (x, y, z) -> y <= 4 ? 1 << 4 : x == 0 && y == 5 && z == 0 ? 30 << 4 : 0;
+        PlayerPhysics p = flyer(5.0);
+        p.motionX = 0.1;
+        p.tick(w, 0, 0, false, false);
+        assertFalse(p.inWeb);
+        assertEquals(0.6, p.x, 1.0E-15);
+        assertEquals(0, p.webAt(w));
+        p.tick(w, 0, 0, false, false);
+        assertEquals(0.6 + 0.1 * 0.91F, p.x, 1.0E-15);
+        // Walking, the same move is caught: the next one is a quarter.
+        PlayerPhysics q = flyer(5.0);
+        q.flying = false;
+        q.motionX = 0.1;
+        q.tick(w, 0, 0, false, false);
+        assertTrue(q.inWeb);
+        assertEquals(1, q.webAt(w));
     }
 }

@@ -37,3 +37,10 @@ faster item in the next tick counts as a dig switched at its start. A hand that 
 ticks later (a reaction), which is not counted. `AutoToolChecksTest`: one tick late fails from the 2nd dig; a hand
 switching 3-6 ticks late 0 flags. Corpus and simulator unchanged.
 
+## 1.9+ clients (2026-12-22, #303)
+
+Only flags (`docs/CLIENT-1.9.md`). From 1.14 `startDestroyBlock` does not sync the slot: a number key in the click's
+tick sends its `C09` after START, and a switch while the button holds sends `C09`, ABORT, START, as on 1.8.9; both count
+as the start's switch. A client that skips idle ticks may send a switch and a later tick's START
+between two flying packets: a switch is taken as the START's own only where the span is certainly one tick
+(`PlayerContext.tickGapAt`), otherwise the start is not judged.

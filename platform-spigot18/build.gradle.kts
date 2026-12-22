@@ -71,6 +71,8 @@ dependencies {
     "testRuntimeOnly"("com.google.guava:guava:17.0")
     // Bukkit's YamlConfiguration (CheckFileValuesTest) needs commons-lang, which the server bundles.
     "testRuntimeOnly"("commons-lang:commons-lang:2.6")
+    // ViaInputTapTest runs on the Netty the 1.8.8 server bundles (the code compiles against PacketEvents' 4.1).
+    "testRuntimeOnly"("io.netty:netty-all:4.0.23.Final")
 }
 
 // ServerApiGuardTest: the Bukkit API of the oldest and the newest modern server Cryon is designed for

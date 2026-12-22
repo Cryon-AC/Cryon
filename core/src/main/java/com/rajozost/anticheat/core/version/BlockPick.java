@@ -1,0 +1,172 @@
+package com.rajozost.anticheat.core.version;
+
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.geometry.LookVector;
+
+/**
+ * The block pick of the client's release, for the checks that replay it at a block click or dig (Scaffold, Interact):
+ * the eye heights it may have picked from, the slack on the eye's position, the look formula and the rotations of the
+ * pick. The pick runs at the start of the tick ({@code getMouseOver(1.0F)} up to 1.8.9, {@code GameRenderer.pick(1.0F)}
+ * from 1.9) from the position at the end of the previous tick, up to the block reach (4.5, 5.0 creative, in every
+ * release: 1.20.5+ {@code blockInteractionRange}). Facts per release: {@link Protocols}, {@code docs/CLIENT-1.9.md}.
+ *
+ * <ul>
+ *   <li>Eye: standing 1.62; sneaking 1.54, or the 1.14+ crouching pose's 1.27 (both while the sneak state may have
+ *       changed since the pick, or while a 1.14+ player may fly: shift then keeps the standing pose); 1.13+ swims with
+ *       the eye at 0.4 while it may sprint (the server does not know whether it is in water).</li>
+ *   <li>Position: exact after a flying packet with a position; within the release's move threshold (0.03, 2.0E-4 from
+ *       1.18.2) when the last one omitted it, and always for a client that skips idle ticks (the pick's tick may have
+ *       followed ticks that moved less than that without a packet).</li>
+ *   <li>Rotation: up to 1.10 the head yaw of the previous tick with the live pitch (every combination of the previous
+ *       tick's, this tick's and the last tick-ending packet's); from 1.11 the tick's own rotation, which its flying
+ *       packet carries (the mouse turns between ticks), and the previous packet's whole rotation when the tick may have
+ *       been an idle one without a packet of its own.</li>
+ * </ul>
+ * One instance per check, network thread; {@link #follow} reads the context's release, so a version learnt late (from
+ * the proxy) applies from the next click. No allocation.
+ */
+public final class BlockPick {
+
+    /** Most eye heights one pick may have used: swimming, sneaking, standing. */
+    public static final int MAX_EYES = 3;
+    /** Most rotations one pick may have used (up to 1.10: three yaws by three pitches). */
+    public static final int MAX_ROTATIONS = 9;
+    /** The 1.13+ swimming pose's eye height. */
+    public static final double SWIM_EYE_HEIGHT = (double) 0.4F;
+
+    private int protocol = Integer.MIN_VALUE;
+    private boolean tickEnd;
+    private boolean modern;
+    private double sneakEye = SelfState.EYE_HEIGHT_SNEAKING;
+    private boolean swims;
+    private boolean flyingShiftStands;
+    private int lookFormula = LookVector.FORMULA_LEGACY;
+    private boolean headYaw = true;
+    private boolean skipsTicks;
+    private boolean insideHits;
+    private double threshold = SelfState.OMITTED_POSITION_RADIUS;
+
+    /** Takes the facts of the context's release (and whether its ticks end with a flying packet). */
+    public void follow(PlayerContext player) {
+        follow(player.protocol(), player.tickEndReported());
+    }
+
+    /** Takes the facts of {@code protocol}; {@code tickEnd}: every tick ends with a flying packet. */
+    public void follow(int protocol, boolean tickEnd) {
+        if (protocol == this.protocol && tickEnd == this.tickEnd) {
+            return;
+        }
+        this.protocol = protocol;
+        this.tickEnd = tickEnd;
+        modern = Protocols.newerThan18(protocol);
+        sneakEye = modern ? Protocols.sneakEyeHeight(protocol) : SelfState.EYE_HEIGHT_SNEAKING;
+        swims = Protocols.swims(protocol);
+        flyingShiftStands = Protocols.flyingShiftStands(protocol);
+        lookFormula = Protocols.lookFormula(protocol);
+        headYaw = !modern || Protocols.picksWithHeadYaw(protocol);
+        skipsTicks = Protocols.skipsTicks(protocol, tickEnd);
+        insideHits = Protocols.insideHits(protocol);
+        threshold = modern ? Protocols.movementThreshold(protocol) : SelfState.OMITTED_POSITION_RADIUS;
+    }
+
+    /** A 1.9+ client (ViaVersion). */
+    public boolean modern() {
+        return modern;
+    }
+
+    /** A client that may run a tick without a flying packet ({@link Protocols#skipsTicks}). */
+    public boolean skipsTicks() {
+        return skipsTicks;
+    }
+
+    /** 1.14+: a pick from inside the block hits it at the eye, on no face ({@link Protocols#insideHits}). */
+    public boolean insideHits() {
+        return insideHits;
+    }
+
+    /** The {@link LookVector} formula of the release's look vector. */
+    public int lookFormula() {
+        return lookFormula;
+    }
+
+    /** The release's sneaking eye height: 1.54 up to 1.13.2, 1.27 from 1.14. */
+    public double sneakEye() {
+        return sneakEye;
+    }
+
+    /** The release's move threshold: how far the eye may lie from the last reported position when it was omitted. */
+    public double threshold() {
+        return threshold;
+    }
+
+    /**
+     * Writes the eye heights the pick may have used, lowest first, into {@code out} from {@code offset}; returns how
+     * many (1 to {@link #MAX_EYES}). Up to 1.8.9 exactly as before the version branches: the sneak state's, or 1.54 and
+     * 1.62 while it is uncertain.
+     */
+    public int eyes(PlayerContext player, double[] out, int offset) {
+        SelfState self = player.self();
+        int n = 0;
+        if (swims && (self.sprinting() || !self.sprintKnown() || self.sprintChangedWithin(1))) {
+            out[offset + n++] = SWIM_EYE_HEIGHT;
+        }
+        boolean sneaking = self.sneaking();
+        if (self.eyeHeightUncertain() || sneaking && flyingShiftStands && player.possiblyMayFly()) {
+            out[offset + n++] = sneakEye;
+            out[offset + n++] = SelfState.EYE_HEIGHT;
+        } else {
+            out[offset + n++] = sneaking ? sneakEye : SelfState.EYE_HEIGHT;
+        }
+        return n;
+    }
+
+    /**
+     * How far the pick's eye may lie from the last reported position: 0 when it is that position, else the release's
+     * move threshold.
+     */
+    public double positionSlack(SelfState self) {
+        return self.positionExact() && !skipsTicks ? 0.0D : threshold;
+    }
+
+    /**
+     * The rotations the pick may have used, as pairs into {@code yawOut}/{@code pitchOut}; returns how many (1 to
+     * {@link #MAX_ROTATIONS}). {@code prev*}: the rotation when the click arrived (the last packet's), {@code cur*}: the
+     * rotation of the flying packet that ended the click's tick, {@code tick*}: the last tick-ending packet's before
+     * the click (differs from {@code prev*} after a teleport answer). {@code idlePossible}: the click's tick may have
+     * been one without a flying packet ({@code PlayerContext.tickGap() > 0}), whose rotation is the previous packet's.
+     * Up to 1.10 (and 1.7, 1.8) the yaws {@code prev, cur, tick} by the pitches {@code cur, prev, tick}, repeats left
+     * out, in that order.
+     */
+    public int rotations(float prevYaw, float prevPitch, float curYaw, float curPitch, float tickYaw, float tickPitch,
+                         boolean idlePossible, float[] yawOut, float[] pitchOut) {
+        if (headYaw) {
+            int n = 0;
+            for (int a = 0; a < 3; a++) {
+                float yaw = a == 0 ? prevYaw : a == 1 ? curYaw : tickYaw;
+                if (a > 0 && (yaw == prevYaw || (a == 2 && tickYaw == curYaw))) {
+                    continue;
+                }
+                for (int b = 0; b < 3; b++) {
+                    float pitch = b == 0 ? curPitch : b == 1 ? prevPitch : tickPitch;
+                    if (b > 0 && (pitch == curPitch || (b == 2 && tickPitch == prevPitch))) {
+                        continue;
+                    }
+                    yawOut[n] = yaw;
+                    pitchOut[n] = pitch;
+                    n++;
+                }
+            }
+            return n;
+        }
+        yawOut[0] = curYaw;
+        pitchOut[0] = curPitch;
+        int n = 1;
+        if (idlePossible && (prevYaw != curYaw || prevPitch != curPitch)) {
+            yawOut[n] = prevYaw;
+            pitchOut[n] = prevPitch;
+            n++;
+        }
+        return n;
+    }
+}

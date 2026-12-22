@@ -107,6 +107,23 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void scanRecordRoundTrips() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "scan", uuid, "")) {
+            writer.traceScan(3L, true, -12, 0, 7, -4, 255, 15);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
+                seen.add(nanos + " " + reset + " " + x0 + " " + y0 + " " + z0 + " " + x1 + " " + y1 + " " + z1);
+            }
+        });
+        assertEquals(java.util.Collections.singletonList("3 true -12 0 7 -4 255 15"), seen);
+    }
+
+    @Test
     void entityViewRoundTripsAndWidensASnapshotSpawn() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -143,6 +160,10 @@ class TraceRoundTripTest {
             writer.serverEntityFlags(2L, 42, 0xAA);
             writer.clientTickEnd(3L);
             writer.clientUseRotation(4L, 1.5D, 64.0D, -2.25D, 90.5F, -12.0F, true);
+            writer.clientViaSettings(5L, 0x5A5A);
+            writer.clientInput(6L, 0x100);
+            writer.clientInput(7L, 0x7F);
+            writer.clientInput(8L, 0x1FF);
         }
         List<String> seen = new ArrayList<>();
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
@@ -161,9 +182,45 @@ class TraceRoundTripTest {
                                           boolean onGround) {
                 seen.add(nanos + " " + x + " " + y + " " + z + " " + yaw + " " + pitch + " " + onGround);
             }
+
+            @Override
+            public void clientViaSettings(long nanos, int settings) {
+                seen.add(nanos + " via " + settings);
+            }
+
+            @Override
+            public void clientInput(long nanos, int flags) {
+                seen.add(nanos + " input " + flags);
+            }
         });
-        assertEquals(java.util.Arrays.asList("1 42 2", "2 42 170", "3 tick end", "4 1.5 64.0 -2.25 90.5 -12.0 true"),
-                seen);
+        assertEquals(java.util.Arrays.asList("1 42 2", "2 42 170", "3 tick end", "4 1.5 64.0 -2.25 90.5 -12.0 true",
+                "5 via 23130", "6 input 256", "7 input 127", "8 input 511"), seen);
+    }
+
+    @Test
+    void attackChargeRecordsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "charge", uuid, "")) {
+            writer.serverViaAttackSpeed(1L, 20.0F);
+            writer.serverSlotItem(2L, 0, 36, 276 << 16);
+            writer.serverSlotItem(3L, 0, 44, ConnectionEvents.ITEM_EMPTY);
+            writer.serverSlotItem(4L, 0, 40, 373 << 16 | 16421);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverViaAttackSpeed(long nanos, float speed) {
+                seen.add(nanos + " speed " + speed);
+            }
+
+            @Override
+            public void serverSlotItem(long nanos, int windowId, int slot, int item) {
+                seen.add(nanos + " " + windowId + " " + slot + " " + item);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("1 speed 20.0", "2 0 36 " + (276 << 16), "3 0 44 -1",
+                "4 0 40 " + (373 << 16 | 16421)), seen);
     }
 
     @Test
@@ -200,6 +257,32 @@ class TraceRoundTripTest {
             }
         });
         assertEquals(java.util.Collections.singletonList("1 4242 120 -3200 2048 99"), seen);
+    }
+
+    @Test
+    void rotationOnlyRecordRoundTripsAndOldReadersSeeAMoveOfZero() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "look", uuid, "")) {
+            writer.serverEntityRotation(5L, 77, true);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverEntityRotation(long nanos, int entityId, boolean onGround) {
+                seen.add(nanos + " " + entityId + " " + onGround);
+            }
+        });
+        assertEquals(java.util.Collections.singletonList("5 77 true"), seen);
+        // A sink that only knows moves (the default) gets the S16 as a move of 0, as before the record existed.
+        List<String> moves = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverEntityRelativeMove(long nanos, int entityId, int dx, int dy, int dz, boolean onGround) {
+                moves.add(entityId + " " + dx + " " + dy + " " + dz + " " + onGround);
+            }
+        });
+        assertEquals(java.util.Collections.singletonList("77 0 0 0 true"), moves);
     }
 
     @Test

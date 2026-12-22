@@ -73,6 +73,15 @@ the tick closest on both axes, which with ping and a wall on one axis could be t
     after attack slowdowns, plus input and sprint jump) without touching a block, on the side that motion points
     to; z likewise after the observed x move. A wall behind a player knocked away from it does not hide the
     knockback, and a wall on one axis still leaves the other judged.
+  - Both from where the tick may have started: when the tick before left its position out (a move under the 0.03
+    threshold), the start may be up to 0.03 off the last sent position on every axis, plus the drift of skipped idle
+    ticks on 1.9+. Before 2026-12-22 (#252) each sweep had it along its own axis, and the z sweep on its x side, but
+    the x sweep's z side (1.8 order) and VelocityA's column (in the air none, on the ground only its 0.05 margin) took
+    the last sent box, so a block 0.01-0.03 beside it could stop the knockback while the axis counted as clear.
+    Packet fuzzer (the earlier generator, seed 337, 1 in 600): a client 0.018 off its sent position was knocked into
+    the block beside it and VelocityB failed it ("moved 0.237 along 0.400 velocity"). `VelocityOmittedStartTest`: the
+    knockback into the block and the rise under a ceiling beside an omitted start are not judged (each failed 4 of 4
+    before); the same cuts from a sent start still fail.
   - Walls, ceilings, liquids, cobwebs, ladders, vines, snow layers, carpets and anything else with a collision box or
     a movement effect count; fences and walls in the layer below too. Blocks must also be settled on the client
     (`BlockSync`) and unchanged recently. Unclear boxes are neither a pass nor a failure.
@@ -279,11 +288,14 @@ ticks right around it. A module hits it far more often than its own rhythm allow
   tick an infinite tail). The ticks after
   are too soon for a reaction; ticks further away were dropped because a hand's rhythm locked to the previous hit (the
   opponent hits every 10+ ticks) made them differ from the knockback tick in the simulator.
-- **Judged** at every knockback once 20 are recorded, over the last 40: the binomial tail P(hits in the knockback tick
-  >= observed) under the baseline raised by two standard errors (half of the baseline ticks counted as independent).
-  A hit in the knockback tick fails when the tail is below 10^-`margin` (6), weight 1; a knockback tick without a hit
-  takes `decay` (0.25) off. Threshold 2.5. Alerts only, ban-vl 0. O(1) per tick, fixed arrays; the tail is 40 terms
-  once per knockback.
+- **Judged** at every knockback once 20 are recorded, over the last 40, and from 2026-12-22 (#248) also over the
+  last 120 and the last 300 once that many are recorded: the binomial tail P(hits in the knockback tick >= observed)
+  under the baseline raised by two standard errors (half of the baseline ticks counted as independent). The least
+  likely window counts. A hit in the knockback tick fails when the tail is below 10^-`margin` (6), weight 1; a
+  knockback tick without a hit takes `decay` (0.25) off. Threshold 2.5. Alerts only, ban-vl 0. O(1) per tick, fixed
+  arrays (one ring of 300 knockbacks, a sum per window); once per knockback the tails sum at most 40 + 120 + 300
+  terms (binomial coefficients from a table of ln i!), and a long window at or below its expected count is skipped:
+  0.2 µs per knockback for the 40 window alone, 1.1-1.8 µs when all three are judged.
 
 **Measured** on all 169 traces in `/mnt/project-files/traces` (`VelocityHitDumpTest`, 1233 knockbacks in fights):
 humans hit the knockback tick in 49.5 % of them against 50.4 % of the ticks around (no reaction spike, the model
@@ -300,8 +312,28 @@ Simulation (`VelocityHitChecksTest`, opponent hitting every 10-14 ticks, 2400 ti
 
 Hands (200 sessions, 5-17 cps, click jitter, burst or pause 3-9 ticks after each hit): 0 failures, worst 10^-3.2.
 
+**Longer windows (#248, 2026-12-22).** The red team of modern anti-knockback modes found the reduce module the one
+that still held: every coordinate is vanilla, so PredictionA and VelocityA-F accept it, and with 40 knockbacks a
+module that adds its hit to part of the knockback ticks, or over a fast hand, moves the rate too little. Fights caught
+out of 10 (`VelocityHitChecksTest` hand, module share of the knockback ticks the hand would miss):
+
+| cps, module share | 40 only, 2 min | 40/120/300, 2 min | 40 only, 5 min | 40/120/300, 5 min |
+|---|---|---|---|---|
+| 6, 30 % | 0 | 3 | 0 | 10 |
+| 9, 40 % | 1 | 6 | 1 | 10 |
+| 12, 50 % | 0 | 1 | 0 | 10 |
+| 12, 60 % | 0 | 6 | 0 | 10 |
+| 15, 60 % | 0 | 3 | 0 | 10 |
+| 15, 80 % | 0 | 10 | 0 | 10 |
+
+Hands over long fights (300 sessions of 10 min, about 1000 knockbacks each, 5-17 cps): 0 failures, worst 10^-3.55,
+the same as with 40 alone. `CorpusTest`, `SimulatorTest` and the packet fuzzer unchanged (see the PR). The traces in
+the repository hold few long fights (2 with 200+ placed knockbacks, worst 10^-1.0); the 169-trace set above is the
+one to rerun (`VelocityHitDumpTest -Dvgdump=<dirs>`) when it is at hand. Each window is the same test at the same
+margin, so three windows at most triple the chance of a false flag per knockback (10^-6 each).
+
 **Not caught**: a module over a clicker hitting 75 %+ of all ticks (the knockback tick is then hit anyway; the gain
-is small), and a module that adds its hit in fewer than about half the knockbacks it would miss.
+is small), and a module on a small share of the knockbacks, which needs a long fight to show.
 
 **Known risks**: none seen. A hand whose hits are locked to the opponent's hits within one tick (not possible within
 50 ms) would fail. No attack-reduce trace and no live test yet. Wanted: `velocity-reduce-<client>` (an attack-reduce
@@ -481,7 +513,7 @@ too), and what passes now:
 | Cut behind a sneak tap in the knockback tick | without PredictionA: no flag from A/B/C/F | 0 % | PredictionA, VelocityD; B/F on a full floor |
 | Jump reset with random jumps | every knockback reset | 20 % of knockbacks reset | VelocityI |
 | Knockback Delay, rare long holds | 1 s on 4 % (39 ms per knockback) | 1 s on 0.8 % (7.7 ms) | KnockbackDelayC |
-| Timer slow after the hit | 97 ms stretched | 7.8 ms (93 ms before KnockbackDelayD) | KnockbackDelayD, TimerA |
+| Timer slow after the hit | 97 ms stretched | 9.7 ms (7.8 ms before #239; 93 ms before KnockbackDelayD) | KnockbackDelayD, TimerA |
 | Sprint jump's 0.2 without a jump on high knockbacks | 7.3 % of the horizontal knockback (PredictionA caught it, B did not) | 0 % | PredictionA, VelocityB/F/D |
 | Cut on HCF knockback, burning, self-punch | - | 0 % | PredictionA, VelocityB/D/F |
 | Cut one or more ticks after the knockback tick, horizontal (2026-12-21) | without PredictionA: passed on ground hits (VelocityC skips the first air tick after the ground) | 0 % | PredictionA, VelocityD; VelocityH/J/C without it |
@@ -654,9 +686,14 @@ Measured: `modernClientsAreJudgedOnTheirOwnRules` (1.12.2, 1.18.2, 1.21.5; 0/0, 
 legit clients let go of the keys a third of the time and hold the yaw half of it): 0 legit failures. 1.12.2 skipped
 35-46 of 2,400 ticks per run, 1.18.2/1.21.5 1-3. Confirmed at 1.12.2: 0/0 A 99 B 79, horizontal 50 % B 96, 80 % B 96,
 vertical 50 % A 104; at 1.18.2/1.21.5 B confirms less often (36-50 per run), not explained yet.
-The 1.8 baseline (`reducedKnockbackIsConfirmed`) is unchanged. The real 1.12.2 trace (`ViaTraceTest`): 0 failures over
-1,438 judgements; read as a 1.8 client it failed VelocityH 2 and VelocityJ 1, and a simulated legit 1.12.2 client read
+The 1.8 baseline (`reducedKnockbackIsConfirmed`) is unchanged. The real 1.21.9+ trace (`ViaTraceTest`): 0 failures over
+1,442 judgements; read as a 1.8 client it failed VelocityH 2 and VelocityJ 1, and a simulated legit 1.12.2 client read
 as 1.8 failed B/C/J 10 times in one seed.
+
+**1.21.9+ knockback (2026-12-22).** The client reads an entity velocity as an `LpVec3`: 15 bits of a scale shared by the
+vector, so 0.385 arrives as 0.38497 (up to 6E-5 off for a normal knockback, `docs/CLIENT-1.9.md`). VelocityA-J, PredictionA and
+VelocityD judge the rounded value (`LowPrecisionVelocity`; explosions stay exact). On the real 1.21.9+ trace VelocityD
+judged one knockback and failed it before, and now judges 9 with 0 failures.
 
 ## Still needed
 

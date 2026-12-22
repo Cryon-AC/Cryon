@@ -475,6 +475,26 @@ hit; such a cheat is still caught, but may be named after another of the three. 
 nearest-point-beyond-reach hits and is named Reach until a block-hit shows the grown box. The first hits of a fight,
 before any evidence, can still alert in another family.
 
+## The target's view per client release (2026-12-22)
+
+The 1.8.9 model was checked against the decompiled 1.8.9 client and is exact (relative moves, teleports and their
+near rule, rotation-only restarts, `p + (t - p) / n`). Other releases apply the same packets differently, so
+`TrackedPlayer` now follows the viewer's own release (`UpdateRules`; facts, sources and measurements in
+`docs/CLIENT-1.9.md` "Other entities" and `docs/CLIENT-1.7.md`): 1.7's teleports 1/64 higher and without the near
+rule, no near rule from 1.16.2, a rotation-only packet that stops the entity (1.15-1.20.1, 1.21.5-1.21.8) or keeps it
+going (1.20.2-1.21.4, 1.21.9+), 1.20.2+ rounding, 1.21.2+ far teleports put there at once, 1.21.9+ updates that
+restate the target, and ViaVersion's rotation-only packet after a teleport on 1.9-1.14.4. The rotation-only packet
+(`S16`) is its own event and trace record (75) for this. Simulated, with each release's own client code: 0 legitimate
+hits out of reach or off the box on 20 releases (about 290,000 hits); judged with 1.8.9's rules, about 100 per 14,000
+were off the box on the releases whose entity stops.
+
+Also fixed: a 1.9-1.21.1 client that may have run ticks without a flying packet (`coverUnseenTicks`) made each such
+branch the ball around the box of the balls, whose radius grows by up to `sqrt(3)` every time. An entity at rest under
+an idling client grew without bound (over 10,000 blocks in `longIdleStretchesAndStallsFailNothing`), so its hits were
+judged on a ball that held any reach. Now the ball holds the same balls and targets with the radius they need, and
+covering them again keeps it. Simulated 1.12.2 reach cheat leaving out flying packets: reach 3.6 walking, every 5
+ticks, 42 % → 45 % of hits beyond 3.0; sprinting 55 % → 56 %; 0 legitimate failures.
+
 ## Limitations
 
 - The legit corpus is still small: one 25-minute trace at ~200 ms ping (447 hits, 0 failures), the rest low ping.
@@ -491,7 +511,15 @@ before any evidence, can still alert in another family.
   the crouching eye 1.27 from 1.14 (standing too while it may fly), the swimming eye 0.4 for a 1.13+ client that may
   sprint, the current rotation only from 1.11 (head yaw up to 1.10), the 1.13+ look formula and the 1.21.11+ double
   table index, an omitted position within 0.0002 from 1.18.2, and a sneaking target 1.5 high from 1.14 (once its flag
-  is certainly processed). 1.9-1.21.1 skip idle ticks: their eye is never
+  is certainly processed), and for 1.21.11+ the item pick ViaVersion 5.7+ switches on (from 2026-12-22, details in
+  `docs/CLIENT-1.9.md`): with the head yaw into the box grown by 0.1F, the client's own hit point within 3.1F, every
+  attack's nearest point 0.1F farther; before, such hits beyond 3.0 failed ReachA (simulation: the first legit run
+  failed at 3.04). Measured (`AttackGeometrySimulationTest`): 1.21.11 and 26.4.1 standing, walking and sprinting with
+  and without the tick-end packet over six networks, with an item and with fists: 0 of 52,733 judged hits fail, 806 of
+  them beyond 3.0; 400,000 random rays: every one of 240,076 attacks the client's own code sends (53,873 on the margin
+  only) is admitted. Cheats over it: reach 3.4 (hits beyond 3.15) 90 % of hits caught, a box grown 0.15 more 4 %.
+  Known leniency: the ray length (3 plus the motion along the look) is not bounded, so a hit point up to 3.1 counts
+  even where the client's ray was too short. 1.9-1.21.1 skip idle ticks: their eye is never
   exact, the previous tick's whole rotation is a further look, and every attack is judged (from 2026-12-21; before,
   `SteadyTickGate` dropped every attack after a tick without a flying packet, so leaving out one packet a second hid
   every hit). 1.21.2+ end every tick with a flying packet when ViaVersion 5.13+ on this server turns
@@ -530,8 +558,8 @@ before any evidence, can still alert in another family.
   when it may have been an idle tick's only packet, lets the entities be a tick on or not (`optionalTick`).
   With ViaVersion on the proxy the same rules apply once the proxy names the version (`LateViaCombat`, idle until
   then; attacks in the first ≤2 s before that are not judged). No impossible-hit cancelling for them. Measured: the
-  Foxtrotplayer trace (1.9+ client, 2026-10-26, replayed as 1.12.2) has all 529 attacks judged, ReachA 244 failed /
-  243 flags, ReachB 239/238 (through the gate: 503 judged, ReachA 214/213). No legit 1.7 or 1.9+ trace yet.
+  Foxtrotplayer trace (1.9+ client, 2026-10-26, replayed as 1.21.9) has all 529 attacks judged, ReachA 252 failed /
+  251 flags, ReachB 245/244 (through the gate: 503 judged, ReachA 214/213). No legit 1.7 or 1.9+ trace yet.
 - Citizens NPCs are checked like players (they are spawned as players); this is useful for testing and has shown no
   false flags. Block occlusion (hits through walls) is not modelled.
 - Camera: attacks are not judged when the client may have been looking through another entity (`S43`, spectating

@@ -16,6 +16,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -38,19 +42,10 @@ class RedTeamTest {
     @Test
     void redTeam() throws IOException {
         CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
-        RedTeam team = new RedTeam(cfg, Integer.getInteger("redteam.budget", 150));
+        int budget = Integer.getInteger("redteam.budget", 150);
         String match = System.getProperty("redteam.match", ".*");
-        List<RedTeam.Hole> holes = new ArrayList<>();
         long start = System.nanoTime();
-        for (RedTeam.Attack a : RedTeam.all()) {
-            if (!a.id.matches(match)) {
-                continue;
-            }
-            RedTeam.Hole h = team.search(a);
-            holes.add(h);
-            System.out.println(String.format(Locale.ROOT, "redteam %-28s %s  (%d evalueringer, %.1f s)", a.id,
-                    line(h), h.evaluations, h.seconds));
-        }
+        List<RedTeam.Hole> holes = searchAll(cfg, budget, match);
         double seconds = (System.nanoTime() - start) / 1e9;
         OUT.mkdirs();
         Files.write(new File(OUT, "holes.tsv").toPath(), tsv(holes).getBytes(StandardCharsets.UTF_8));
@@ -84,6 +79,42 @@ class RedTeamTest {
         if (!problems.isEmpty() && !Boolean.getBoolean("redteam.update")) {
             fail("red team:\n  " + String.join("\n  ", problems)
                     + "\nBevidst? ./gradlew :replay:redTeam -Dredteam.update=true");
+        }
+    }
+
+    /**
+     * Searches the attacks side by side ({@code -Dredteam.threads}, default one per core), each with its own
+     * {@link RedTeam}: a search depends only on its attack (its seeds and random come from the id), so the holes are the
+     * same for any number of threads. Returned in {@link RedTeam#all}'s order.
+     */
+    private static List<RedTeam.Hole> searchAll(CheckConfig cfg, int budget, String match) throws IOException {
+        int threads = Integer.getInteger("redteam.threads", Runtime.getRuntime().availableProcessors());
+        ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, threads));
+        try {
+            List<Future<RedTeam.Hole>> searches = new ArrayList<>();
+            for (RedTeam.Attack a : RedTeam.all()) {
+                if (!a.id.matches(match)) {
+                    continue;
+                }
+                searches.add(pool.submit(() -> {
+                    RedTeam.Hole h = new RedTeam(cfg, budget).search(a);
+                    System.out.println(String.format(Locale.ROOT, "redteam %-28s %s  (%d evalueringer, %.1f s)", a.id,
+                            line(h), h.evaluations, h.seconds));
+                    return h;
+                }));
+            }
+            List<RedTeam.Hole> holes = new ArrayList<>();
+            for (Future<RedTeam.Hole> f : searches) {
+                holes.add(f.get());
+            }
+            return holes;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException(e);
+        } catch (ExecutionException e) {
+            throw new IOException("red team search failed", e.getCause());
+        } finally {
+            pool.shutdownNow();
         }
     }
 

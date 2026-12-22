@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.prediction;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * FastLadderA's bound, fed the same ticks as PredictionA. See {@code docs/checks/fastladder.md}.
@@ -12,7 +13,10 @@ import com.rajozost.anticheat.core.movement.PlayerPhysics;
  * gravity and drag. In the air (no jump, no step: neither end of the move on the ground) a move up is therefore at most
  * {@link #CLIMB} (0.1176) or the last move after gravity, whichever is more; a ceiling or the 0.005 cut only lower it.
  * Water lifts 0.3 at a wall and velocity anything: not judged then, nor where PredictionA does not judge (other
- * entities near, effect changes, teleports, riding, flying). PredictionA cannot judge a climb itself: every tick against
+ * entities near, effect changes, teleports, riding, flying). A 1.9+ client climbs by the same code (1.14+ also with
+ * the jump key, which sets the same 0.2); one that skips idle ticks may have run some before a packet
+ * ({@link MovementPredictor.Tick#ghosts}), which adds at most the move threshold to the rise.
+ * PredictionA cannot judge a climb itself: every tick against
  * the wall is a bump, which it only judges strictly, and the keys that climb and those that do not end at the same
  * position, so it never gets strict. Exact; O(1) per tick plus a 3x4x3 liquid scan on ladder ticks.
  */
@@ -53,6 +57,12 @@ public final class LadderClimb {
                 rise = dy;
                 vine = id == 106;
                 limit = Math.max(CLIMB, (prevRise - 0.08D) * 0.9800000190734863D) + EPSILON;
+                if (t.ghosts > 0) {
+                    // A client that skips idle ticks (1.9+) may have run some before this packet, each ending within
+                    // the move threshold of the last sent position: their rise is at most that, and the last tick's
+                    // at most CLIMB (the ticks before it rose under 0.08 twice the threshold, so gravity left nothing).
+                    limit = Math.max(limit, CLIMB + Protocols.movementThreshold(t.protocol) + EPSILON);
+                }
                 result = dy - limit;
             }
         }

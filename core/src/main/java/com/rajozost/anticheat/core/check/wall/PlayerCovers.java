@@ -32,6 +32,8 @@ public final class PlayerCovers {
     public static final int NOT_AIMED = -4;
 
     private final Aabb box = new Aabb();
+    /** The pick border of the viewer's release ({@code Protocols.pickBorder}): 0.1 up to 1.8, 0 from 1.9. */
+    private double border = Aabb.COLLISION_BORDER;
     private final List<double[]> covers = new ArrayList<>();
     private final List<TrackedPlayer> coverPlayers = new ArrayList<>();
     private final WallGeometry.Blocker blocker = this::cover;
@@ -51,6 +53,11 @@ public final class PlayerCovers {
     private long visitAcked;
     private boolean visitInside;
     private final java.util.function.Consumer<TrackedPlayer> visitor = this::visit;
+
+    /** Sets the pick border of the viewer's release for the following calls (default 0.1F, 1.8). */
+    public void setBorder(double border) {
+        this.border = border;
+    }
 
     /**
      * The entity id of a player that takes every line of sight from {@code eye} to every box of {@code targets} first,
@@ -212,12 +219,14 @@ public final class PlayerCovers {
         for (int c = 0; c < p.branchCount(); c++) {
             double r = p.branchRadius(c);
             // Any box the client may show, whether or not it has the entity: the eye must be outside all.
-            p.branchBox(c, box).expand(r + Aabb.COLLISION_BORDER + AttackGeometry.NUMERIC_SLACK);
+            p.branchBox(c, box).expand(r + border + AttackGeometry.NUMERIC_SLACK);
             if (overlaps(eye, box)) {
                 visitInside = true;
                 return;
             }
-            p.branchBox(c, box).expand(Aabb.COLLISION_BORDER - r - AttackGeometry.NUMERIC_SLACK);
+            p.branchBox(c, box);
+            box.maxY = box.minY + p.minHeight(); // a 1.14+ viewer may show the crouching box
+            box.expand(border - r - AttackGeometry.NUMERIC_SLACK);
             core[0] = Math.max(core[0], box.minX);
             core[1] = Math.max(core[1], box.minY);
             core[2] = Math.max(core[2], box.minZ);

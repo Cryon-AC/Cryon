@@ -32,6 +32,7 @@ com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.Material.WORKBENCH:Lorg
 com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.Material.getId()I	legacy-only
 com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.World.getBlockTypeIdAt(III)I	missing
 com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.block.Block.getData()B	legacy-only
+com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.BED_BLOCK:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.COBBLE_WALL:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.CROPS:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.DOUBLE_PLANT:Lorg/bukkit/Material;	missing
@@ -68,6 +69,7 @@ com.rajozost.anticheat.spigot.BukkitPredictionWorld	org.bukkit.potion.PotionEffe
 com.rajozost.anticheat.spigot.FishBaitService	org.bukkit.Material.STATIONARY_WATER:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.FishBaitService	org.bukkit.event.player.PlayerFishEvent.getHook()Lorg/bukkit/entity/Fish;	missing
 com.rajozost.anticheat.spigot.FishHooks	org.bukkit.event.player.PlayerFishEvent.getHook()Lorg/bukkit/entity/Fish;	missing
+com.rajozost.anticheat.spigot.ItemKeys	org.bukkit.Material.getMaterial(I)Lorg/bukkit/Material;	legacy-only
 com.rajozost.anticheat.spigot.TraceBlocks	org.bukkit.block.Block.getData()B	legacy-only
 com.rajozost.anticheat.spigot.TraceBlocks	org.bukkit.block.Block.getTypeId()I	missing
 com.rajozost.anticheat.spigot.VelocityProbe	org.bukkit.Material.STATIONARY_LAVA:Lorg/bukkit/Material;	missing

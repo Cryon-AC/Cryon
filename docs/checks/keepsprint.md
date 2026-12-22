@@ -164,6 +164,40 @@ KeepSprintB, same runs (KeepSprintA confirms none of them):
 
 The simulator is written from the same facts, so this proves consistency, not real-world accuracy.
 
+## 1.9+ clients (from 2026-12-22)
+
+A 1.9+ client slows x0.6 and ends its sprint on a sprint hit on a player only when its attack charge was above 0.9
+(`Player.attack`; facts in `docs/CLIENT-1.9.md`, "The attack charge"). `AttackCharge` follows the charge from the packets
+and marks each attack `FULL`, `LOW` or `UNKNOWN`; a tick is judged only when its first attack was `FULL` (an attack on a
+mob or an entity only the client has resets the charge, so a player hit after it is not judged). From 1.21 a later hit
+in the same tick never slows (no enchantment counts on the client), before 1.21 it may with Knockback, which the
+factors already allow. The rest is the 1.8 model with the release's motion cutoff (0.003, by length from 1.21.5) and
+sneak rule (held back at edges in the air from 1.16.2). Only through this server's ViaVersion (the attack speed it
+gives is read at startup); flags only (`CheckService.viaFlagOnly`).
+
+Measured (`ModernKeepSprintTest`: a 1.9+ client with the decompiled charge, ViaVersion's own `S20` processed as late as
+possible, hotbar switches between two swords, an axe and an empty hand, misses, two clicks in a tick, `C02` before
+`C0A`, the server's durability `S2F` after each hit; 1.9, 1.16.2, 1.21, 1.21.5 and 1.21.11):
+
+| Client | Speed | Judged | Failed | Confirmed |
+|---|---|---|---|---|
+| Legit, 4 networks (10+0 to 150+250 ms), 6 seeds, key held / W-tap, 60 s each | 20 or 15.9 | 2,496-2,497 per release (of 11,030 charged and 772 uncharged sprint hits) | 0 | 0 |
+| Legit, same runs | none (4) | 1,031 per release (of 2,604 charged and 12,816 uncharged) | 0 | 0 |
+| KeepSprint 100 % x1.00 | 20 | 46 | 46 | 45 |
+| KeepSprint 100 % x0.80 | 20 | 33 | 33 | 31 |
+| KeepSprint 50 % x1.00 | 20 | 36-42 | 18-21 | 17-20 |
+| KeepSprint 100 % x1.00, 120 s | none (4) | 46 | 46 | 45 |
+
+KeepSprintB confirms x0.00 in each release; KeepSprintA confirms no stronger slowdown. With the charge ignored the same
+legit runs fail (the uncharged sprint hits do not slow), so the test needs the model.
+
+Real trace: `via/reach-via-foxtrotplayer` (a 1.21.9+ reach client through ViaVersion, recorded before records 78 and 79:
+judged with the speed-4 rule and an unknown hotbar): 528 attacks, 74 `FULL`, 2 `LOW`, 452 `UNKNOWN`; 6 sprint hits
+judged, all kept x1.00 of the motion (moved 0.35-0.39 blocks; slowed, the previous motion leaves 0.10-0.13 plus the
+input): KeepSprintA confirmed from the
+second (`ViaTraceTest`). Whether its reach sends attacks without the client's attack code or it has a KeepSprint module
+is not known; a vanilla client slows on each of them. No legit 1.9+ PvP trace yet (wish list N1-N6).
+
 ## Known false-positive risks
 
 - Server-side flag echoes from causes the plugin cannot see (being set on fire, invisibility from another plugin):
@@ -173,6 +207,9 @@ The simulator is written from the same facts, so this proves consistency, not re
   (a block always slows, never speeds up).
 
 ## Still needed
+
+- Legit 1.9+ PvP traces through ViaVersion (1.21.x and 1.12.2/1.16.5), sprint key held and W-tap, with this build
+  (records 78 and 79).
 
 - Vape Reset sprint OFF with two hits in one tick (high CPS), and a Drip KeepSprint.
 - Slinky Retained 0-30 % in a longer fight, and legit fights along walls and in corners (for KeepSprintB).

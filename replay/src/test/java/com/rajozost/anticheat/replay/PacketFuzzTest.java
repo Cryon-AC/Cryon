@@ -5,6 +5,16 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.client.ClientChecks;
+import com.rajozost.anticheat.core.check.client.ClientRules;
+import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
+import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
+import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
+import com.rajozost.anticheat.core.check.phase.PhaseChecks;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -23,6 +33,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
 import java.util.TreeMap;
 import java.util.UUID;
 
@@ -37,7 +48,11 @@ import static org.junit.jupiter.api.Assertions.fail;
  *   <li>{@link #vanilla}: what an unmodified 1.8.9 client sends may raise no violation in the checks the model covers.</li>
  *   <li>{@link #chaos}: protocol-valid noise may raise anything, but nothing may throw.</li>
  *   <li>{@link #memory}: under chaos, what the context and its checks hold stops growing.</li>
+ *   <li>{@link #versions}, {@link #versionsChaos}, {@link #versionsMemory}: the same for 1.7.10 (ViaRewind) and the
+ *       1.9-1.21 releases (ViaVersion, {@link #VERSIONS}), wired as the plugin wires each.</li>
  * </ul>
+ * Besides {@link CorpusTest#run}'s checks, every run carries the ones it leaves out ({@link #EXTRA}): PredictionA and
+ * its relatives, Phase, Inventory, AuraBait, GuardClone and Client.
  * {@code -Dfuzz.seeds=N} sets the number of seeds (default 24), {@code -Dfuzz.seed=S} runs one seed, {@code
  * -Dfuzz.ticks=T} the ticks per seed. A failing seed writes its trace to {@code build/fuzz/} for {@code
  * :replay:traceSummary}; {@code build/fuzz-report.md} lists every run.
@@ -94,14 +109,73 @@ class PacketFuzzTest {
                 + "from TCP retransmission (STATUS.md)"));
         KNOWN.put("CriticalsC", new Known(2, "#82: low frame rates; flying packets on the frame grid stretch the "
                 + "median fall"));
-        KNOWN.put("KnockbackDelayD", new Known(1, "#124: a frame hitch right after a knockback at high ping"));
-        KNOWN.put("VelocityB", new Known(0, "#124: knockback into a block placed a few ticks before, during a "
-                + "downlink stall"));
+    }
+
+    /** A client version: its protocol, and for 1.21.2+ whether ViaVersion 5.13+ ends its ticks. */
+    static final class Client {
+        final int protocol;
+        final boolean tickEnd;
+        final String name;
+
+        Client(int protocol, boolean tickEnd) {
+            this.protocol = protocol;
+            this.tickEnd = tickEnd;
+            this.name = Protocols.name(protocol).replace(' ', '_') + (tickEnd ? "+tickend" : "");
+        }
+
+        boolean via() {
+            return Protocols.newerThan18(protocol);
+        }
+
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    static final Client V1_8 = new Client(Protocols.V1_8, false);
+
+    /**
+     * The versions {@link #versions} cycles through by seed: 1.7.10 and one release per step in the 1.9+ facts
+     * ({@code docs/CLIENT-1.9.md}: pick yaw 1.11, look 1.13, eye 1.14, threshold 1.18.2, use rotation 1.21, tick end
+     * 1.21.2 with and without ViaVersion 5.13, cutoff 1.21.5, sine 1.21.11).
+     */
+    static final Client[] VERSIONS = {
+            new Client(Protocols.V1_7_6, false), new Client(Protocols.V1_9, false), new Client(340, false),
+            new Client(404, false), new Client(498, false), new Client(754, false), new Client(756, false),
+            new Client(Protocols.V1_18_2, false), new Client(763, false), new Client(Protocols.V1_21, false),
+            new Client(Protocols.V1_21_2, true), new Client(Protocols.V1_21_2, false),
+            new Client(Protocols.V1_21_5, true), new Client(Protocols.V1_21_11, true)};
+
+    static Client version(long seed) {
+        return VERSIONS[(int) Math.floorMod(seed, (long) VERSIONS.length)];
+    }
+
+    /** Open false positives of the version runs ({@link #versions}), as {@link #KNOWN}, capped on CI's run. */
+    static final Map<String, Known> KNOWN_VERSIONS = new TreeMap<>();
+
+    static {
+        KNOWN_VERSIONS.put("BacktrackE", new Known(9, "#132, #261: a TCP stall in a fight, as on 1.8.9"));
+        KNOWN_VERSIONS.put("PredictionA", new Known(2, "#212: 1.12.2 and 1.14.4 walking along a just-placed block, a "
+                + "sub-millimetre offset along the wall"));
+        KNOWN_VERSIONS.put("TimerB", new Known(1, "#261: a 1.9 client skipping idle ticks, ticks 396 ms behind the "
+                + "client's clock"));
+    }
+
+    /**
+     * True for a flag a version run expects by design: ClientE reports every 1.9+ client once at the join ("joined as
+     * 1.12.2 through ViaVersion").
+     */
+    static boolean byDesign(CheckType t, Client c) {
+        return t == CheckType.CLIENT_E && c.via();
     }
 
     static final class Run {
         final long seed;
         final PacketFuzzer.Mode mode;
+        Client client = V1_8;
+        /** Violations of checks the plugin does not register for this client's version (1.9+), by check id. */
+        final TreeMap<String, Integer> unregistered = new TreeMap<>();
         final TreeMap<String, Integer> flags = new TreeMap<>();
         final TreeMap<String, Integer> confirmed = new TreeMap<>();
         final TreeMap<String, Long> firstAt = new TreeMap<>();
@@ -123,16 +197,20 @@ class PacketFuzzTest {
         }
 
         String id() {
-            return mode.name().toLowerCase(Locale.ROOT) + "-" + seed;
+            return mode.name().toLowerCase(Locale.ROOT) + "-" + seed + (client == V1_8 ? "" : "-" + client);
         }
     }
 
     static byte[] trace(long seed, PacketFuzzer.Mode mode, int ticks, Run into) {
+        return trace(seed, mode, V1_8, ticks, into);
+    }
+
+    static byte[] trace(long seed, PacketFuzzer.Mode mode, Client client, int ticks, Run into) {
         ByteArrayOutputStream out = new ByteArrayOutputStream(1 << 20);
         String name = "fuzz-" + mode.name().toLowerCase(Locale.ROOT) + "-" + seed;
         try (TraceWriter w = new TraceWriter(out, "fuzz", UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)),
                 name)) {
-            PacketFuzzer f = new PacketFuzzer(seed, mode, ticks);
+            PacketFuzzer f = new PacketFuzzer(seed, mode, ticks, client.protocol, client.tickEnd);
             f.run(w);
             if (into != null) {
                 System.arraycopy(f.counts, 0, into.counts, 0, into.counts.length);
@@ -154,8 +232,12 @@ class PacketFuzzTest {
      * stack it was in (the thread is left behind, so the caller stops after the first hang).
      */
     static Run run(long seed, PacketFuzzer.Mode mode, int ticks, int[] samples) {
+        return run(seed, mode, V1_8, ticks, samples);
+    }
+
+    static Run run(long seed, PacketFuzzer.Mode mode, Client client, int ticks, int[] samples) {
         Run[] out = new Run[1];
-        Thread worker = new Thread(() -> out[0] = runInline(seed, mode, ticks, samples), "fuzz-" + seed);
+        Thread worker = new Thread(() -> out[0] = runInline(seed, mode, client, ticks, samples), "fuzz-" + seed);
         worker.setDaemon(true);
         worker.start();
         try {
@@ -167,46 +249,79 @@ class PacketFuzzTest {
             return out[0];
         }
         Run hung = new Run(seed, mode);
+        hung.client = client;
         hung.counts = new int[PacketFuzzer.KINDS.length];
         Throwable where = new IllegalStateException("still running after " + BUDGET_SECONDS + " s (hang)");
         where.setStackTrace(worker.getStackTrace());
         hung.failure = where;
         hung.hung = true;
-        hung.trace = trace(seed, mode, ticks, null);
+        hung.trace = trace(seed, mode, client, ticks, null);
         hung.seconds = BUDGET_SECONDS;
         return hung;
     }
 
     /** One seed through every check; {@code samples}: client ticks at which the reachable state is measured. */
-    static Run runInline(long seed, PacketFuzzer.Mode mode, int ticks, int[] samples) {
+    static Run runInline(long seed, PacketFuzzer.Mode mode, Client client, int ticks, int[] samples) {
         Run run = new Run(seed, mode);
+        run.client = client;
         long start = System.nanoTime();
         run.counts = new int[PacketFuzzer.KINDS.length];
         try {
-            run.trace = trace(seed, mode, ticks, run);
+            run.trace = trace(seed, mode, client, ticks, run);
             CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
             byte[] bytes = run.trace;
             long[] clock = new long[1];
+            ViolationSink record = v -> {
+                String id = v.check.id();
+                run.flags.merge(id, 1, Integer::sum);
+                if (v.confirmed) {
+                    run.confirmed.merge(id, 1, Integer::sum);
+                }
+                if (!run.firstAt.containsKey(id)) {
+                    run.firstAt.put(id, clock[0]);
+                    run.firstDetail.put(id, String.valueOf(v.detail));
+                }
+            };
+            ViolationSink unregistered = v -> run.unregistered.merge(v.check.id(), 1, Integer::sum);
+            Extra extra = new Extra(() -> cfg, v -> {
+                if (client.via() && !CorpusTest.registeredForVia(v.check)) {
+                    unregistered.onViolation(v);
+                } else {
+                    record.onViolation(v);
+                }
+            }, client, new Random(seed * 31L + mode.ordinal()), mode == PacketFuzzer.Mode.CHAOS);
             ConnectionEvents tap = new NoOpConnectionEvents() {
                 @Override
                 public void clientFlying(long nanos, boolean hasPos, double x, double y, double z, boolean hasLook,
                                          float yaw, float pitch, boolean onGround) {
                     clock[0] = nanos;
                 }
+
+                @Override
+                public void traceBlock(long nanos, int x, int y, int z, int state) {
+                    extra.block(nanos, x, y, z, state);
+                }
+
+                @Override
+                public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
+                    extra.chunk(kind, chunkX, chunkZ);
+                }
             };
             CorpusTest.run("", run.id(), () -> new ByteArrayInputStream(bytes), "legit", "-", () -> cfg,
                     new CorpusTest.Probe() {
                         @Override
                         public void onViolation(Violation v) {
-                            String id = v.check.id();
-                            run.flags.merge(id, 1, Integer::sum);
-                            if (v.confirmed) {
-                                run.confirmed.merge(id, 1, Integer::sum);
-                            }
-                            if (!run.firstAt.containsKey(id)) {
-                                run.firstAt.put(id, clock[0]);
-                                run.firstDetail.put(id, String.valueOf(v.detail));
-                            }
+                            record.onViolation(v);
+                        }
+
+                        @Override
+                        public int protocol() {
+                            return client.protocol;
+                        }
+
+                        @Override
+                        public void unregistered(Violation v) {
+                            unregistered.onViolation(v);
                         }
 
                         @Override
@@ -216,6 +331,7 @@ class PacketFuzzTest {
 
                         @Override
                         public void attach(PlayerContext ctx) {
+                            extra.attach(ctx);
                             if (samples == null) {
                                 return;
                             }
@@ -243,6 +359,134 @@ class PacketFuzzTest {
         return run;
     }
 
+    /**
+     * The checks {@link CorpusTest#run} leaves out, wired as {@code CheckService.attach} and {@code WallService} wire
+     * them (WallService drains Phase before PredictionA, which leaves Phase's moves to it): PredictionA (with
+     * GroundSpoof, Jump, Sprint, NoSlowB, VelocityD, ...) and PhaseA-D in the fuzzer's recorded world, Inventory,
+     * AuraBait, GuardClone (with a quiet WallB of its own) and Client. ClientChecks reads plugin messages and the
+     * settings packet, which traces do not carry: fed here from the seed, at the join, as the 1.8.9 client sends them
+     * ({@code C15} then {@code MC|Brand} "vanilla"); under chaos any channel, brand and settings, now and then again.
+     * Their violations are recorded with the rest, but do not feed the run's rating or adaptive strictness.
+     */
+    static final class Extra {
+        final TraceWorld world = new TraceWorld();
+        final TraceBlockView view = new TraceBlockView(world);
+        final PredictionChecks prediction;
+        final PhaseChecks phase;
+        final ClientChecks client;
+        final InventoryChecks inventory;
+        final AuraBaitChecks auraBait;
+        final EntityWallChecks quietWallB;
+        final GuardCloneChecks guardClone;
+        private final Random r;
+        private final boolean chaos;
+        private PlayerContext ctx;
+        private int ticks;
+
+        Extra(java.util.function.Supplier<CheckConfig> cfg, ViolationSink sink, Client version, Random r,
+              boolean chaos) {
+            this.r = r;
+            this.chaos = chaos;
+            prediction = new PredictionChecks(cfg, sink);
+            phase = new PhaseChecks(cfg, sink);
+            prediction.setMoveOwner(phase);
+            client = new ClientChecks(cfg, () -> ClientRules.DEFAULTS, sink, version.protocol, null);
+            inventory = new InventoryChecks(cfg, sink);
+            auraBait = new AuraBaitChecks(cfg, sink);
+            quietWallB = new EntityWallChecks(cfg, v -> { });
+            guardClone = new GuardCloneChecks(cfg, sink, quietWallB, EntityWallChecks.Occluders.PACKETS_ONLY);
+        }
+
+        void attach(PlayerContext ctx) {
+            this.ctx = ctx;
+            ctx.addTickListener((p, nanos) -> {
+                if (ticks++ == 0) {
+                    join(p);
+                } else if (chaos && r.nextInt(400) == 0) {
+                    noise(p);
+                }
+            });
+            ctx.addListeners(client);
+            ctx.addListeners(inventory);
+            ctx.addListeners(auraBait);
+            ctx.addListeners(quietWallB);
+            ctx.addListeners(guardClone);
+            ctx.addListeners(phase);
+            ctx.addListeners(prediction);
+            // WallService's drain, once per tick here: the world as the server has it, Phase first.
+            ctx.addTickListener((p, nanos) -> {
+                if (p.self().hasPosition() && p.self().positionExact()) {
+                    world.position(p.self().x(), p.self().y(), p.self().z(), p.self().onGround());
+                }
+                view.at(nanos);
+                phase.drain(view, world, false);
+                prediction.drain(world);
+            });
+        }
+
+        void block(long nanos, int x, int y, int z, int state) {
+            if (ctx != null && ticks > 0 && state != 0) {
+                // The client's own placement (the fuzzer writes it right behind its C08), as the plugin's BlockSync
+                // knows it: air for ticks before the click, then the block once the next transaction is answered.
+                world.placement(x, y, z, state, nanos, ctx.latency().sentSequence() + 1);
+            } else if (ctx != null && ticks > 0) {
+                world.dig(x, y, z, nanos, ctx.latency().sentSequence() + 1); // its own dig, written behind its C07
+            } else {
+                world.block(x, y, z, state);
+            }
+            view.written(nanos, x, y, z);
+        }
+
+        void chunk(int kind, int chunkX, int chunkZ) {
+            world.chunk(kind, chunkX, chunkZ, ctx == null ? 0 : ctx.latency().sentSequence());
+        }
+
+        private void join(PlayerContext p) {
+            if (!chaos) {
+                // handleJoinGame: the settings, then the brand.
+                client.onSettings(p, "en_US", 2 + r.nextInt(31), 0x7F);
+                client.onPluginMessage(p, ClientChecks.BRAND, string("vanilla"));
+                return;
+            }
+            noise(p);
+        }
+
+        private static final String[] CHANNELS = {ClientChecks.BRAND, "REGISTER", "UNREGISTER", ClientChecks.FML_HANDSHAKE,
+                "MC|BOpen", "WDL|INIT", "LOLIMAHCKER", "5zig_Set", "BSM", "LMC", "", null};
+
+        /** Any channel with any bytes, any settings (chaos). */
+        private void noise(PlayerContext p) {
+            int n = 1 + r.nextInt(4);
+            for (int i = 0; i < n; i++) {
+                String channel = CHANNELS[r.nextInt(CHANNELS.length)];
+                byte[] data;
+                int k = r.nextInt(4);
+                if (k == 0) {
+                    data = null;
+                } else if (k == 1) {
+                    data = string(r.nextBoolean() ? "vanilla" : "fml,forge" + r.nextInt(100));
+                } else {
+                    data = new byte[r.nextInt(k == 2 ? 8 : 300)];
+                    r.nextBytes(data);
+                }
+                client.onPluginMessage(p, channel, data);
+            }
+            if (r.nextBoolean()) {
+                String[] locales = {"en_US", "da_DK", "", "xx", "en_us_extra_long_locale", null};
+                client.onSettings(p, locales[r.nextInt(locales.length)], r.nextInt(70) - 4, r.nextInt(256));
+            }
+        }
+
+        /** A plugin-message string: VarInt length, then UTF-8. */
+        private static byte[] string(String s) {
+            byte[] b = s.getBytes(StandardCharsets.UTF_8);
+            byte[] out = new byte[b.length + 1];
+            out[0] = (byte) b.length;
+            System.arraycopy(b, 0, out, 1, b.length);
+            return out;
+        }
+    }
+
     static long[] seeds(long base) {
         String one = System.getProperty("fuzz.seed");
         if (one != null) {
@@ -264,13 +508,28 @@ class PacketFuzzTest {
 
     @Test
     void vanilla() {
+        vanillaRuns("Vanilla", "vanilla", 1, seed -> V1_8, KNOWN);
+    }
+
+    /**
+     * Vanilla clients of every other version ({@link #VERSIONS}, one per seed): the checks the plugin registers for
+     * that version may not flag (1.7: all of them; 1.9+: {@link CorpusTest#registeredForVia}), except the capped
+     * {@link #KNOWN_VERSIONS}. The flags of checks not yet registered for 1.9+ are a table for #261, not failures.
+     */
+    @Test
+    void versions() {
+        vanillaRuns("Versions", "versions", 3_000_001, PacketFuzzTest::version, KNOWN_VERSIONS);
+    }
+
+    private static void vanillaRuns(String title, String test, long base, java.util.function.LongFunction<Client> pick,
+                                    Map<String, Known> knownChecks) {
         List<String> problems = new ArrayList<>();
         List<String> known = new ArrayList<>();
         Map<String, Integer> knownSeeds = new TreeMap<>();
         List<Run> runs = new ArrayList<>();
         int[] total = new int[PacketFuzzer.KINDS.length];
-        for (long seed : seeds(1)) {
-            Run r = run(seed, PacketFuzzer.Mode.VANILLA, ticks(2400), null);
+        for (long seed : seeds(base)) {
+            Run r = run(seed, PacketFuzzer.Mode.VANILLA, pick.apply(seed), ticks(2400), null);
             progress(r);
             runs.add(r);
             for (int i = 0; i < total.length; i++) {
@@ -287,14 +546,14 @@ class PacketFuzzTest {
             boolean bad = false;
             for (Map.Entry<String, Integer> e : r.flags.entrySet()) {
                 CheckType t = CheckType.byId(e.getKey());
-                if (t != null && notModelled(t)) {
+                if (t != null && (notModelled(t) || byDesign(t, r.client))) {
                     continue;
                 }
                 long at = r.firstAt.get(e.getKey());
                 String line = String.format(Locale.ROOT, "%s: %s %d (%d confirmed; first at %.2f s during %s: %s)",
                         r.id(), e.getKey(), e.getValue(), r.confirmed.getOrDefault(e.getKey(), 0), at / 1e9,
                         during(r, at), r.firstDetail.get(e.getKey()));
-                if (KNOWN.containsKey(e.getKey())) {
+                if (knownChecks.containsKey(e.getKey())) {
                     dump(r);
                     known.add(line);
                     knownSeeds.merge(e.getKey(), 1, Integer::sum);
@@ -310,16 +569,17 @@ class PacketFuzzTest {
         }
         if (ciRun()) {
             for (Map.Entry<String, Integer> e : knownSeeds.entrySet()) {
-                Known k = KNOWN.get(e.getKey());
+                Known k = knownChecks.get(e.getKey());
                 if (e.getValue() > k.maxSeeds) {
                     problems.add(String.format(Locale.ROOT, "%s: known false positive grew: %d of %d seeds flagged, "
                             + "at most %d allowed (%s)", e.getKey(), e.getValue(), CI_SEEDS, k.maxSeeds, k.why));
                 }
             }
         }
-        report("Vanilla", runs, total, problems);
-        note(known, knownSeeds);
-        if (System.getProperty("fuzz.seed") == null) {
+        report(title, runs, total, problems);
+        note(known, knownSeeds, knownChecks);
+        unregisteredTable(runs);
+        if (System.getProperty("fuzz.seed") == null && base == 1) {
             // Every requested packet type is in the streams.
             // C03-C06, C0F, C00, C02 (attack and interact), C08 (block and use), C07, C09, C13, C0B, C0E, and the
             // packets around them (C0A, C0D, C16) and from the server (S08, S12).
@@ -333,18 +593,28 @@ class PacketFuzzTest {
             }
         }
         if (!problems.isEmpty()) {
-            fail("vanilla fuzz (reproduce one: ./gradlew :replay:fuzz --tests '*PacketFuzzTest.vanilla' "
+            fail(test + " fuzz (reproduce one: ./gradlew :replay:fuzz --tests '*PacketFuzzTest." + test + "' "
                     + "-Dfuzz.seed=<n>):\n  " + String.join("\n  ", problems));
         }
     }
 
     @Test
     void chaos() {
+        chaosRuns("Chaos", "chaos", 1_000_001, seed -> V1_8);
+    }
+
+    /** {@link #chaos} for every other version ({@link #VERSIONS}, one per seed). */
+    @Test
+    void versionsChaos() {
+        chaosRuns("Versions chaos", "versionsChaos", 4_000_001, PacketFuzzTest::version);
+    }
+
+    private static void chaosRuns(String title, String test, long base, java.util.function.LongFunction<Client> pick) {
         List<String> problems = new ArrayList<>();
         List<Run> runs = new ArrayList<>();
         int[] total = new int[PacketFuzzer.KINDS.length];
-        for (long seed : seeds(1_000_001)) {
-            Run r = run(seed, PacketFuzzer.Mode.CHAOS, ticks(2400), null);
+        for (long seed : seeds(base)) {
+            Run r = run(seed, PacketFuzzer.Mode.CHAOS, pick.apply(seed), ticks(2400), null);
             progress(r);
             runs.add(r);
             for (int i = 0; i < total.length; i++) {
@@ -359,9 +629,9 @@ class PacketFuzzTest {
             }
             r.trace = null;
         }
-        report("Chaos", runs, total, problems);
+        report(title, runs, total, problems);
         if (!problems.isEmpty()) {
-            fail("chaos fuzz (reproduce one: ./gradlew :replay:fuzz --tests '*PacketFuzzTest.chaos' "
+            fail(test + " fuzz (reproduce one: ./gradlew :replay:fuzz --tests '*PacketFuzzTest." + test + "' "
                     + "-Dfuzz.seed=<n>):\n  " + String.join("\n  ", problems));
         }
     }
@@ -372,14 +642,26 @@ class PacketFuzzTest {
      */
     @Test
     void memory() {
+        memoryRuns("Memory", new long[]{2_000_001, 2_000_002}, seed -> V1_8);
+    }
+
+    /** {@link #memory} for a 1.7.10, a skipping 1.12.2 and a tick-ending 1.21.11 client. */
+    @Test
+    void versionsMemory() {
+        memoryRuns("Versions memory", new long[]{5_000_001, 5_000_002, 5_000_003}, seed ->
+                seed == 5_000_001 ? VERSIONS[0] : seed == 5_000_002 ? VERSIONS[2] : VERSIONS[VERSIONS.length - 1]);
+    }
+
+    private static void memoryRuns(String title, long[] ciSeeds, java.util.function.LongFunction<Client> pick) {
         int ticks = Integer.getInteger("fuzz.memory.ticks", 24_000);
         List<String> problems = new ArrayList<>();
         List<Run> runs = new ArrayList<>();
         int[] total = new int[PacketFuzzer.KINDS.length];
         String one = System.getProperty("fuzz.seed");
-        long[] seeds = one != null ? new long[]{Long.parseLong(one)} : new long[]{2_000_001, 2_000_002};
+        long[] seeds = one != null ? new long[]{Long.parseLong(one)} : ciSeeds;
         for (long seed : seeds) {
-            Run r = run(seed, PacketFuzzer.Mode.CHAOS, ticks, new int[]{ticks / 4, ticks / 2, ticks * 3 / 4, ticks});
+            Run r = run(seed, PacketFuzzer.Mode.CHAOS, pick.apply(seed), ticks,
+                    new int[]{ticks / 4, ticks / 2, ticks * 3 / 4, ticks});
             runs.add(r);
             if (r.failure != null) {
                 problems.add(r.id() + ": threw " + stack(r.failure));
@@ -396,7 +678,7 @@ class PacketFuzzTest {
                         warm, end, r.memoryTop.get(0), r.memoryTop.get(r.memoryTop.size() - 1)));
             }
         }
-        report("Memory", runs, total, problems);
+        report(title, runs, total, problems);
         if (!problems.isEmpty()) {
             fail("memory fuzz:\n  " + String.join("\n  ", problems));
         }
@@ -406,9 +688,11 @@ class PacketFuzzTest {
     @Test
     void deterministic() {
         for (PacketFuzzer.Mode m : PacketFuzzer.Mode.values()) {
-            byte[] a = trace(42, m, 600, null);
-            byte[] b = trace(42, m, 600, null);
-            assertArrayEquals(sha(a), sha(b), m + ": seed 42 wrote two different streams");
+            for (Client c : new Client[]{V1_8, VERSIONS[0], VERSIONS[2], VERSIONS[VERSIONS.length - 1]}) {
+                byte[] a = trace(42, m, c, 600, null);
+                byte[] b = trace(42, m, c, 600, null);
+                assertArrayEquals(sha(a), sha(b), m + " " + c + ": seed 42 wrote two different streams");
+            }
         }
     }
 
@@ -479,12 +763,51 @@ class PacketFuzzTest {
     }
 
     /** Known false positives (not failed), listed under the vanilla report. */
-    private static synchronized void note(List<String> known, Map<String, Integer> seeds) {
+    /**
+     * The checks the plugin does not register yet for a 1.9+ client, as a table for #261: per check, the seeds it
+     * flagged and the versions. These run on the version streams (and must not throw), but do not count.
+     */
+    private static synchronized void unregisteredTable(List<Run> runs) {
+        TreeMap<String, TreeMap<String, Integer>> byCheck = new TreeMap<>();
+        int via = 0;
+        for (Run r : runs) {
+            if (r.client.via()) {
+                via++;
+            }
+            for (String id : r.unregistered.keySet()) {
+                byCheck.computeIfAbsent(id, k -> new TreeMap<>()).merge(r.client.name, 1, Integer::sum);
+            }
+        }
+        if (via == 0) {
+            return;
+        }
+        StringBuilder b = new StringBuilder("Not registered for 1.9+ yet (#261; not failed): seeds flagged of ")
+                .append(via).append(" 1.9+ seeds\n\n");
+        if (byCheck.isEmpty()) {
+            b.append("none\n");
+        } else {
+            b.append("| check | seeds | by version |\n|---|---|---|\n");
+            byCheck.forEach((id, v) -> b.append("| ").append(id).append(" | ")
+                    .append(v.values().stream().mapToInt(Integer::intValue).sum()).append(" | ").append(v)
+                    .append(" |\n"));
+        }
+        b.append('\n');
+        System.out.print(b);
+        try {
+            Files.write(REPORT.toPath(), b.toString().getBytes(StandardCharsets.UTF_8),
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static synchronized void note(List<String> known, Map<String, Integer> seeds,
+                                          Map<String, Known> knownChecks) {
         if (known.isEmpty()) {
             return;
         }
         StringBuilder b = new StringBuilder("Known false positives (not failed; seeds flagged / allowed on CI's run): ");
-        seeds.forEach((k, v) -> b.append(k).append(' ').append(v).append('/').append(KNOWN.get(k).maxSeeds)
+        seeds.forEach((k, v) -> b.append(k).append(' ').append(v).append('/').append(knownChecks.get(k).maxSeeds)
                 .append("  "));
         b.append('\n');
         for (String k : known) {
@@ -535,7 +858,7 @@ class PacketFuzzTest {
                 packets > 0 && seconds > 0 ? String.format(Locale.ROOT, ": %.1f us per packet", seconds * 1e6 / packets)
                         : "", all.isEmpty() ? "-" : all.toString()));
         b.append("| seed | s | flags | memory |\n|---|---|---|---|\n");
-        boolean vanilla = title.equals("Vanilla");
+        boolean vanilla = title.equals("Vanilla") || title.equals("Versions");
         for (Run r : runs) {
             if (r.failure == null && r.memory.isEmpty() && !(vanilla && !r.flags.isEmpty())) {
                 continue;

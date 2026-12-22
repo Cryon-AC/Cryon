@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.geometry.Aabb;
 
 import java.util.function.Supplier;
 
@@ -131,6 +132,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private long noSwingSeen;
     /** 1.9+: the last tick was the translator's idle packet ({@link PlayerContext#tickStatusOnly}). */
     private boolean afterIdlePacket;
+    /** Attacks kept from the translator's idle filler for the next tick's aim checks ({@link #modernTick}). */
+    private int carried;
 
     // The previous tick-ending flying packet.
     private long ackedAtLastTick;
@@ -380,37 +383,68 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         releaseThisTick = false;
         useThisTick = false;
         tickIndex++;
-        rotation.onTick(player, cfg, sink, knownAttack, unknown, forced);
-        // SnapCheck only counts an attack on the player it snapped onto (a tracked one).
-        snap.onTick(player, cfg, targets, count, unknown, forced, sink);
-        trigger.onTick(player, cfg, unknown || spectator, forced, sink);
-        multiTick.onTick(player, cfg, unknown, forced, sink);
-        aim.onTick(player, cfg, knownAttack, unknown, forced, rotation.step(), sink);
-        overshoot.onTick(player, cfg.get(CheckType.AIM_F), firstPlayer >= 0, unknown, forced, sink);
-        silent.onTick(player, cfg, firstPlayer, unknown, forced, sink);
-        spread.onTick(player, cfg.get(CheckType.AIM_I), firstPlayer, unknown, forced, sink);
-        reaction.onTick(player, cfg.get(CheckType.AIM_J), firstPlayer, unknown || spectator, forced, sink);
-        statistics.onTick(player, cfg.get(CheckType.AIM_N), knownAttack, unknown, forced, rotation.step(), sink);
-        correction.onTick(player, cfg.get(CheckType.AIM_M), firstPlayer, unknown || spectator, forced, sink);
-        frozenPitch.onTick(player, cfg.get(CheckType.AIM_O), firstPlayer, unknown || spectator, forced,
-                rotation.step(), sink);
-        switchAim.onTick(player, cfg.get(CheckType.KILLAURA_N), firstPlayer, unknown, forced, rotation.step(), sink);
+        aimTick(player, cfg, unknown, spectator, forced, true, 0, unknown || spectator);
         count = 0;
         knownAttack = false;
         firstPlayer = -1;
     }
 
     /**
+     * Half the width the crosshair hits on a player, seen from the eye: {@code legacy} (the 0.6 box plus the 0.1 the
+     * 1.8 pick adds on each side) up to 1.8, the box's own {@link Aabb#PLAYER_HALF_WIDTH} from 1.9 (no pick border,
+     * {@link Protocols#pickBorder}).
+     */
+    static double crosshairHalfWidth(PlayerContext player, double legacy) {
+        return Protocols.newerThan18(player.protocol()) ? Aabb.PLAYER_HALF_WIDTH : legacy;
+    }
+
+    /**
+     * The aim checks (KillAuraD, F, G, M, N, AimA-O) for one tick. {@code gap}: the most ticks beyond one since the
+     * previous call ({@link PlayerContext#tickGap}, 0 for a client that ends every tick with a flying packet). A tick
+     * without a flying packet did not turn, so each call's turn is one tick's; the checks count ticks with it, judge
+     * what lies within a number of ticks only where it surely does, and join turns into runs of consecutive ticks only
+     * across spans of one tick. KillAuraI ({@code triggerUnknown}: its span is not judged) runs between them in every
+     * call; the rest only on a {@code clientTick} (not on the translator's idle filler).
+     */
+    private void aimTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean spectator, boolean forced,
+                         boolean clientTick, int gap, boolean triggerUnknown) {
+        if (clientTick) {
+            rotation.onTick(player, cfg, sink, knownAttack, unknown, forced, gap);
+            // SnapCheck only counts an attack on the player it snapped onto (a tracked one).
+            snap.onTick(player, cfg, targets, count, unknown, forced, gap, sink);
+        }
+        trigger.onTick(player, cfg, triggerUnknown, forced, sink);
+        if (!clientTick) {
+            return;
+        }
+        multiTick.onTick(player, cfg, unknown, forced, gap, sink);
+        aim.onTick(player, cfg, knownAttack, unknown, forced, gap, rotation.step(), sink);
+        overshoot.onTick(player, cfg.get(CheckType.AIM_F), firstPlayer >= 0, unknown, forced, gap, sink);
+        silent.onTick(player, cfg, firstPlayer, unknown, forced, gap, sink);
+        spread.onTick(player, cfg.get(CheckType.AIM_I), firstPlayer, unknown, forced, sink);
+        reaction.onTick(player, cfg.get(CheckType.AIM_J), firstPlayer, unknown || spectator, forced, gap, sink);
+        statistics.onTick(player, cfg.get(CheckType.AIM_N), knownAttack, unknown, forced, gap, rotation.step(),
+                sink);
+        correction.onTick(player, cfg.get(CheckType.AIM_M), firstPlayer, unknown || spectator, forced, gap, sink);
+        frozenPitch.onTick(player, cfg.get(CheckType.AIM_O), firstPlayer, unknown || spectator, forced, gap,
+                rotation.step(), sink);
+        switchAim.onTick(player, cfg.get(CheckType.KILLAURA_N), firstPlayer, unknown, forced, gap, rotation.step(),
+                sink);
+    }
+
+    /**
      * A 1.9+ client (ViaVersion), as a version branch: KillAuraA with the 1.9+ order (each attack directly followed by
      * its swing, {@link PlayerContext#attacksWithoutSwing}), KillAuraB on a span proven to be one tick
      * ({@link PlayerContext#skippedBeforeTick}: several ticks without a flying packet may each pick another player),
-     * and KillAuraI with the release's pick on such spans. The rest is 1.8.9's mouse, use and packet-order model and
-     * waits for the 1.9+ aim (docs/research/1.9-combat.md).
+     * KillAuraI with the release's pick on such spans, and the aim checks with the span's tick gap ({@link #aimTick}).
+     * KillAuraE, J and the rest of A are 1.8.9's use and packet-order model (docs/research/1.9-combat.md).
      */
     private void modernTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean spectator,
                             boolean forced, int noSwing) {
-        if (!unknown) {
-            judgeModernOrder(player, cfg.get(CheckType.KILLAURA_A), noSwing);
+        // ViaVersion (1.16+) drops swings while a window the server opened is open in its view, which starts before the
+        // client processed the S2D: that tick's attacks are not judged.
+        if (!unknown && !player.swingMayBeDroppedInTick()) {
+            judgeModernOrder(player, cfg.get(CheckType.KILLAURA_A), noSwing, carried);
         }
         // The translator's idle packet (ViaVersion on a proxy, or without nms-player-ticking) comes on its own clock:
         // the attacks on either side of it may lie in one tick of the client's or in several.
@@ -420,7 +454,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         if (count > 0 && !unknown && oneTick) {
             judgeTargets(player, cfg.get(CheckType.KILLAURA_B), forced);
         }
-        trigger.onTick(player, cfg, unknown || spectator || !oneTick, forced, sink);
+        // The translator's idle filler is no tick of the client's: the next packet's gap covers it.
+        aimTick(player, cfg, unknown, spectator, forced, !idle, player.tickGap(), unknown || spectator || !oneTick);
         jCount = 0;
         eCount = 0;
         openAt = -1;
@@ -428,17 +463,27 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         releaseThisTick = false;
         useThisTick = false;
         tickIndex++;
+        if (idle) {
+            // Its attacks belong to a tick of the client's that ends with a later packet: the aim checks take them
+            // there (KillAuraB is not judged on that span either, and KillAuraA has judged them).
+            carried = count;
+            return;
+        }
+        carried = 0;
         count = 0;
         knownAttack = false;
         firstPlayer = -1;
     }
 
-    /** KillAuraA for 1.9+: every attack of the tick passes, but those that came without their swing. */
-    private void judgeModernOrder(PlayerContext player, CheckSettings s, int noSwing) {
+    /**
+     * KillAuraA for 1.9+: every attack of the tick passes, but those that came without their swing. The first
+     * {@code carried} attacks were judged at the translator's idle filler before.
+     */
+    private void judgeModernOrder(PlayerContext player, CheckSettings s, int noSwing, int carried) {
         if (!s.enabled) {
             return;
         }
-        for (int i = noSwing; i < count; i++) {
+        for (int i = carried + noSwing; i < count; i++) {
             judgedAttacks++;
             order.pass(s);
         }

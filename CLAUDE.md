@@ -2,9 +2,13 @@
 
 Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 1.7.10 via ViaRewind (protokol 4/5,
 1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox, Timer, Velocity, KillAura (A, B, I),
-AutoClicker, AutoBlock og PredictionA/VelocityD (som versionsgrene, kun flag; sværdblok: `C/version/SwordBlocking`;
-PredictionA kun på blokke `C/movement/ModernBlocks` modellerer; `Session.fullChecks()`; Via på proxyen:
-`C/check/LateViaCombat`), med versionens egen geometri (`C/version/Protocols`, `AttackGeometry.setVersion`; fakta fra
+AutoClicker, AutoBlock, KeepSprint, Criticals (A, B, D, E), Aim, PredictionA/VelocityD, GroundSpoof/Jump/Sprint/
+FastLadderA, Phase, Speed, Fly, Step, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets,
+PacketOrder og inventar-familierne (InventoryWalk A/B, ChestStealer, Refill, AutoPot, FastEat, FastBow, Regen) (som
+versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`; sværdblok: `C/version/SwordBlocking`; attack charge:
+`C/combat/AttackCharge`; blokvalg: `C/version/BlockPick`; PredictionA og PhaseC/D kun på blokke
+`C/movement/ModernBlocks` modellerer; `Session.fullChecks()`; Via på proxyen: `C/check/LateViaCombat`), med versionens
+egen geometri (`C/version/Protocols`, `AttackGeometry.setVersion`; fakta fra
 dekompilerede klienter i `docs/CLIENT-1.9.md`); ticks uden flying-pakke følges af `C/tracking/SkippedTicks` og
 `IdleSkips` (hvert angreb dømmes, `docs/checks/reach-hitbox.md`). GPL-3.0.
 Versionen: PacketEvents (Via på serveren) eller proxyen (`P/ClientVersions`: `vv:proxy_details`/Cryon-Proxy;
@@ -46,6 +50,8 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
   Interact, Velocity, KeepSprint, NoSlow mod Bukkit-verdenen (BukkitBlockView, BukkitPredictionWorld, BukkitMotionView)
   → P/ReplayService: blokke om flaggede spillere (P/TraceBlocks, læst i lanes).
 ```
+- `P/ViaInputTap`: Netty-handler lige foran ViaVersions `via-decoder` (kun Via på serveren, 1.21.2+): læser
+  `PLAYER_INPUT` (taster), før Via smider den væk → `Session.clientInput`; ser to bytes pr. frame, sender alle videre.
 - `C/ConnectionEvents`: pakke-kontrakten. `client*` = inbound, `server*` = outbound, `trace*` = kun til traces.
   Positioner i fixed-point (1/32). `nanos` = `System.nanoTime()` ved læsning/skrivning. Alt, et check skal bruge,
   skal komme ind her (samme kontrakt optages og afspilles). Nye metoder: `default` + ny record i trace-formatet.
@@ -144,6 +150,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - `SimulatorTest` (`docs/SIMULATOR.md`): corpus + arkiv + syntetiske mønstre mod
   `replay/src/test/resources/simulator/baseline.tsv`; fejler ved nye FP eller tabte detektioner. Bevidst ændring
   eller ny trace: `./gradlew :replay:test --tests '*SimulatorTest*' -Dsimulator.update=true` og commit baselinen.
+- Human model (`docs/HUMAN-MODEL.md`): `HumanHand`/`HumanClicks` (testFixtures `sim/`) fittet pr. legit-trace,
+  `HumanModelTest` validerer mod corpus (også AimM's regression og AutoClickerG's excess), legit-scenarier i
+  `SimScenarios.humans` (`KillAuraSimulation.Profile.human`, `NetworkSimulation.Clicker.HUMAN`); refit `HumanFitTool`.
 - `RedTeamTest` (`./gradlew :replay:redTeam`, eget CI-job, `docs/REDTEAM.md`): søger hver snydetypes indstillinger mod
   simulatoren efter den stærkeste, intet check flagger (hulkort); fejler, hvis et hul vokser mod
   `replay/src/test/resources/redteam/holes.tsv`. Bevidst ændring: `-Dredteam.update=true` og commit filen.
@@ -182,7 +191,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   `Cryon-0.1.0-build<run>-<sha7>.jar` + `Cryon-Proxy-0.1.0-build<run>-<sha7>.jar`; lokalt
   `0.1.0-SNAPSHOT`), Unit-tests, Corpus og simulator (summary + PR-kommentar med flyttede flag mod `main`),
   Testdækning (`coverage-build<run>`), Belastningstest, Live-test (`live-test-build<run>`: rapporter, server-log,
-  violations.log, traces). Kompilering fra Gradles build-cache; tests kører altid.
+  violations.log, traces). Kompilering fra Gradles build-cache; tests kører altid, dog springer en PR uden ændringer i
+  `geometry`/`core`/`replay`/byggefiler Red team og JMH-budget over (`.github/scripts/heavy-needed.sh`); `main` kører alt.
 - Versionen vises i startup-log (`Build: ...`), `/ac version` og menuen. Installationsvejledninger (dansk) nævner
   den præcise fil; ligger i `/mnt/project-files/builds/<emne>/INSTALLATION.md`.
 - Hver ændring: egen branch fra opdateret `main`, egen PR; merges selv, når buildet er grønt.

@@ -63,16 +63,26 @@ final class SwitchAimCheck implements Consumer<TrackedPlayer> {
         }
     }
 
-    /** Called once per tick-ending flying with the first player attacked in the tick, or -1. */
-    void onTick(PlayerContext player, CheckSettings s, int attacked, boolean unknown, boolean forced,
+    /**
+     * Called once per tick-ending flying with the first player attacked in the tick, or -1. {@code gap}: the most ticks
+     * beyond one since the last call ({@link PlayerContext#tickGap}); the windows count the most ticks, and the runs
+     * start again after a gap (the error at the tick before is not known).
+     */
+    void onTick(PlayerContext player, CheckSettings s, int attacked, boolean unknown, boolean forced, int gap,
                 double mouseStep, ViolationSink sink) {
-        tick++;
+        tick += 1L + gap;
         SelfState self = player.self();
         boolean usable = self.hasLook() && self.hasPosition() && !unknown && !forced && !player.selfPossiblyRiding();
         float yaw = self.yaw();
         if (!usable || !havePrev) {
             clearSlots();
         } else if (tick - lastAttackTick <= COMBAT_TICKS && mouseStep > 0.0D) {
+            if (gap > 0) {
+                for (int i = 0; i < SLOTS; i++) {
+                    slotHaveError[i] = false;
+                    slotRun[i].clear();
+                }
+            }
             scanX = self.x();
             scanZ = self.z();
             scanYaw = yaw;

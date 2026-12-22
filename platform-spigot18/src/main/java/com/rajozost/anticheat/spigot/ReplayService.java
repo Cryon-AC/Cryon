@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.perf.ParallelDrain;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.util.Stamps;
 import com.rajozost.anticheat.replay.ReplayRecorder;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -260,7 +261,15 @@ final class ReplayService {
     private void scanItem(int lane, int i) {
         TraceBlocks b = scanBlocks[i];
         int n = b.scan();
-        if (n == 0) {
+        boolean box = b.takeNewBox();
+        boolean scanReset = b.boxReset();
+        int bx0 = b.boxX0();
+        int by0 = b.boxY0();
+        int bz0 = b.boxZ0();
+        int bx1 = b.boxX1();
+        int by1 = b.boxY1();
+        int bz1 = b.boxZ1();
+        if (n == 0 && !box) {
             return;
         }
         Session s = scanSessions[i];
@@ -271,6 +280,9 @@ final class ReplayService {
                 return;
             }
             long t = System.nanoTime();
+            if (box) {
+                r.traceScan(t, scanReset, bx0, by0, bz0, bx1, by1, bz1);
+            }
             for (int k = 0; k < cells.length; k += 4) {
                 r.traceBlock(t, cells[k], cells[k + 1], cells[k + 2], cells[k + 3]);
             }
@@ -279,7 +291,7 @@ final class ReplayService {
 
     private static boolean warm(Session s, long now, boolean test) {
         ReplayRecorder r = s.replay();
-        return r != null && (test || r.capturing() || now - s.lastFlagNanos() < WARM_NANOS);
+        return r != null && (test || r.capturing() || Stamps.within(s.lastFlagNanos(), now, WARM_NANOS));
     }
 
     /** Network thread: a capture is done; the file is written on the background thread. */

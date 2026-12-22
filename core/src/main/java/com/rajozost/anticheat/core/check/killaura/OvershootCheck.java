@@ -73,9 +73,15 @@ final class OvershootCheck {
         target = targetId;
     }
 
-    void onTick(PlayerContext player, CheckSettings s, boolean attacked, boolean unknown, boolean forced,
+    /**
+     * {@code gap}: the most ticks beyond one since the last call ({@link PlayerContext#tickGap}); {@link #tick} counts
+     * the most ticks, so combat and the approach count only what surely lies within their ticks. The tick that enters
+     * the box and the ticks watched after it must each be one tick: in a tick without a flying packet the yaw stood
+     * still while the target moved, so a crossing could have come and gone unseen.
+     */
+    void onTick(PlayerContext player, CheckSettings s, boolean attacked, boolean unknown, boolean forced, int gap,
                 ViolationSink sink) {
-        tick++;
+        tick += 1L + gap;
         if (attacked) {
             lastAttackTick = tick;
         }
@@ -101,10 +107,10 @@ final class OvershootCheck {
         }
         double targetYaw = Math.toDegrees(Math.atan2(dz, dx)) - 90.0D;
         double error = Math.IEEEremainder(targetYaw - yaw, 360.0D);
-        double halfWidth = Math.toDegrees(Math.atan(HALF_WIDTH / distance));
+        double halfWidth = Math.toDegrees(Math.atan(KillAuraChecks.crosshairHalfWidth(player, HALF_WIDTH) / distance));
 
         if (watch > 0) {
-            if (target != watchTarget) {
+            if (target != watchTarget || gap > 0) {
                 drop();
                 return;
             }
@@ -121,7 +127,7 @@ final class OvershootCheck {
                 && (Math.abs(error) <= halfWidth || side != farSide);
         if (entered) {
             farTick = Long.MIN_VALUE / 2;
-            if (Math.abs(dYaw) < SLOW_ENTRY * halfWidth) {
+            if (Math.abs(dYaw) < SLOW_ENTRY * halfWidth && gap == 0) {
                 watch = WATCH_TICKS;
                 watchSide = farSide;
                 watchTarget = target;

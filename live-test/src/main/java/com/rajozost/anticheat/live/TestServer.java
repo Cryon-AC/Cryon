@@ -45,6 +45,10 @@ public final class TestServer implements Closeable {
             + "2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1/paper-1.21.11-133.jar";
     public static final String MODERN_SHA256 = "2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1";
 
+    /** ViaVersion 5.13.1 (GitHub release; needs Java 17+ on the server). */
+    public static final String VIA_URL =
+            "https://github.com/ViaVersion/ViaVersion/releases/download/5.13.1/ViaVersion-5.13.1.jar";
+    public static final String VIA_SHA256 = "93ec06d08a0c7d7e8bc869125d24ce43f155057c3ab74d41d0f6e06095944676";
     public final Path dir;
     public final int port;
     private final Path java;
@@ -178,6 +182,14 @@ public final class TestServer implements Closeable {
         return this;
     }
 
+    /** Also installs ViaVersion (downloaded into {@code cache}), for 1.9+ clients. The server must run on Java 17+. */
+    public TestServer via(Path cache) throws IOException {
+        this.via = download(VIA_URL, VIA_SHA256, cache.resolve("ViaVersion-5.13.1.jar"));
+        return this;
+    }
+
+    private Path via;
+
     /** Also loads the LiveHelper plugin (a spawn plugin and slow join handlers, as on a real server). */
     public TestServer helper(Path jar) {
         this.helper = jar;
@@ -207,6 +219,9 @@ public final class TestServer implements Closeable {
         if (helper != null) {
             Files.copy(helper, plugins.resolve(helper.getFileName()));
         }
+        if (via != null) {
+            Files.copy(via, plugins.resolve(via.getFileName()));
+        }
         write("eula.txt", "eula=true\n");
         write("server.properties", String.join("\n",
                 "online-mode=false",
@@ -227,7 +242,9 @@ public final class TestServer implements Closeable {
                 "announce-player-achievements=false",
                 "network-compression-threshold=256",
                 "allow-flight=true",
-                "motd=Cryon live test", ""));
+                "motd=Cryon live test",
+                // The 1.8 server's Netty 4.0 epoll transport cannot read buffers on Java 17+ (ViaVersion needs it).
+                "use-native-transport=" + (via == null), ""));
         write("bukkit.yml", "settings:\n  allow-end: false\n  connection-throttle: -1\n"
                 + "ticks-per:\n  autosave: 0\n");
         write("plugins/bStats/config.yml", "enabled: false\n");

@@ -32,6 +32,16 @@ Slack: 0.03 when the last flying packet omitted the position (`OMITTED_POSITION_
 Every rotation candidate is tried with the vanilla table, OptiFine Fast Math (up to 3.2e-3 rad off, Lunar/Badlion) and
 accurate sine, each exactly (since 2026-11-19; before, Fast Math could fail ScaffoldB at 4+ blocks). `margin` (blocks) adds to it.
 
+## 1.9+ clients (2026-12-22, #303)
+
+Judged as version branches of the same model, only flags (`docs/CLIENT-1.9.md`, Scaffold, Tower and FastPlace):
+`version.BlockPick` gives the release's eye heights (1.27 crouching from 1.14, 0.4 swimming from 1.13), look formula,
+pick yaw (head yaw up to 1.10, the current yaw from 1.11) and move threshold; a client that skips idle ticks never has
+an exact eye and may have picked with the previous tick's rotation. E needs one certain eye, D and G do not compare
+turns across a span that may hold skipped ticks, H accepts the 1.14+ hit at the eye inside the clicked block, F
+accepts fire from 1.16. The bridging simulator as a vanilla client of 13 releases: 0 failures; a scaffold module is
+confirmed on every release; a 1.14.4 ninja bridge judged as 1.8.9 fails ScaffoldB about 130 times a run.
+
 ## Skipped (honest limits)
 
 - ScaffoldA is skipped while the eye (with slack) may be inside the clicked block: the ray then starts inside it (tall
@@ -163,7 +173,9 @@ click's arrival and the server tick; one such click is one unconfirmed failure.
 `-Dairstats=<dirs>`): 192 block clicks whose block was known and untouched for 3 s (traces in both the corpus and the project folder count twice), 0 on air or a liquid. No
 AirPlace/LiquidPlace trace. Unit tests: `BlockSyncTest` (air with a sword and a block, a block, the own refused
 block, a liquid the placement replaced, every foreign change), `ScaffoldChecksTest.clickOnAirOrLiquidFailsScaffoldF`.
-Live only (the replay has no chunk/block packet record for `BlockSync`). +2 per failure, `decay` 0.05 per click on a
+Replay: traces from 2026-12-22 also record the box the platform read each tick (`traceScan`), so a cell with no block
+record there is confirmed air; `CorpusTest` judges F and H on a click whose cell has been known for 3 s (older traces
+have no scan box and are not judged). +2 per failure, `decay` 0.05 per click on a
 real block, threshold 2.5: the second within 30 clicks is confirmed. Alerts, ban-vl 0. Cost: the click and one map
 lookup on the network thread, one block read per click on the main thread; fixed arrays (16 clicks per tick).
 
@@ -230,8 +242,8 @@ the client may predict differently for a moment). Judged on the main thread when
 **Measured.** Unit tests: `ScaffoldFaceSpoofTest` (the bridge with the off-face cursor fails H on all 40 clicks, A/B/C
 pass; the honest cursor passes H and fails A; every face with the other bytes at 0, 8 and 16 passes; slab, farmland,
 chest not judged), `BlockSyncTest` (own placement reported with face and cursor; grass, refused, air echo, other
-block, foreign event not reported). Live only (the replay has no block records for `BlockSync`), so the corpus and
-simulator are unchanged. **Needs** a live run with the legit builder bots and bridging traces.
+block, foreign event not reported). Replayed by `CorpusTest` on traces with `traceScan` boxes (from
+2026-12-22); older traces are not judged. **Needs** a live run with the legit builder bots and bridging traces.
 
 ## ScaffoldI: the exact look back after the click (2026-12-21, #126)
 

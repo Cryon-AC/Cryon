@@ -47,6 +47,13 @@ clicks) 0 failures over 30 layers; a tower module (jumping again in the air ever
 traces towers, so legit traces (the fastest possible manual tower, also with Jump Boost I) and Tower cheat traces are
 missing.
 
+## 1.9+ clients (2026-12-22, #303)
+
+A 1.9+ jump is the arc above (the 0.003 cutoff keeps the apex rise 1.8.9 zeroes, so the bound is exact for them and
+slightly loose for 1.8.9). A client that skips idle ticks (the apex tick of a jump without turning is one) is counted
+with every tick its spans may hold (`PlayerContext.tickGap`), and a placement is judged when its span ends with the
+most ticks it may have taken. Unit tests: a skipping vanilla tower passes, a fast tower fails. Only flags.
+
 ## Scaffold otherwise
 
 ScaffoldA-C (`scaffold.md`) judge every block click geometrically (face behind the eye, no ray hits, reach) and

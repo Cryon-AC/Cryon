@@ -44,6 +44,16 @@ public interface BlockStates {
     }
 
     /**
+     * True if the fences, walls and panes a 1.13+ client ({@link ModernBlocks}) sees are joined as ViaVersion joins them
+     * from the blocks it sent ({@code serverside-blockconnections}, packet method, on this server): the client does not
+     * join them itself from 1.13. False if that is not known (ViaVersion on a proxy, a replay): their shapes are then
+     * uncertain for a 1.13+ client.
+     */
+    default boolean viaJoins() {
+        return false;
+    }
+
+    /**
      * The bounds chests (54, 146) and anvils (145) collide with on this client: {@link #OWN_BOUNDS}, or a variant
      * ({@link BlockShapes#CHEST_VARIANTS}, {@link BlockShapes#ANVIL_VARIANTS}). In 1.7 and 1.8 these blocks set their
      * shape on the shared {@code Block} object ({@code setBlockBoundsBasedOnState}) and do not override
@@ -63,6 +73,17 @@ public interface BlockStates {
      */
     default boolean columnLoaded(int x, int z) {
         return true;
+    }
+
+    /**
+     * The world border in {@code World.getCollidingBoundingBoxes} at the block column {@code x, z}: 1 if the client
+     * gives every cell of it a stone box (outside the border while it counts the player inside,
+     * {@code World.isInsideBorder}, even where it has no chunk), 0 if its blocks collide as they are, -1 if not known.
+     * Only collision sees the wall: every other read ({@link #state}: liquids, ladders, the neighbours a fence joins)
+     * gets the block itself.
+     */
+    default int borderWall(int x, int z) {
+        return 0;
     }
 
     /**

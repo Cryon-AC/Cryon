@@ -36,6 +36,8 @@ final class MultiTargetCheck {
     private long failedAt = Long.MIN_VALUE / 2;
     private long judged;
     private boolean pending;
+    /** Attacks added since the last {@link #onTick}, stamped there. */
+    private int unstamped;
     // Scratch for the distinct count, no allocation.
     private final int[] distinct = new int[KEEP];
 
@@ -44,17 +46,29 @@ final class MultiTargetCheck {
         if (!swung || !ok) {
             return;
         }
-        attackTick[head] = tick;
         attackTarget[head] = target;
         head = (head + 1) % KEEP;
         if (size < KEEP) {
             size++;
         }
+        if (unstamped < KEEP) {
+            unstamped++;
+        }
         pending = true;
     }
 
-    /** Closes a tick; a tick whose rotation or camera is unknown clears the window. */
-    void onTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean forced, ViolationSink sink) {
+    /**
+     * Closes a tick; a tick whose rotation or camera is unknown clears the window. {@code gap}: the most ticks beyond
+     * one since the last call ({@link PlayerContext#tickGap}); {@link #tick} counts the most ticks, so the window holds
+     * only attacks surely within {@link #WINDOW} ticks.
+     */
+    void onTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean forced, int gap, ViolationSink sink) {
+        tick += gap;
+        // The attacks since the last call are this tick's: stamped once its gap is known.
+        for (int k = 1; k <= unstamped; k++) {
+            attackTick[Math.floorMod(head - k, KEEP)] = tick;
+        }
+        unstamped = 0;
         boolean attacked = pending;
         pending = false;
         if (unknown || forced) {
