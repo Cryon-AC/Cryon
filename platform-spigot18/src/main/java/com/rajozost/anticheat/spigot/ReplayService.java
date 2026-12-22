@@ -260,7 +260,14 @@ final class ReplayService {
     private void scanItem(int lane, int i) {
         TraceBlocks b = scanBlocks[i];
         int n = b.scan();
-        if (n == 0) {
+        boolean box = b.takeNewBox();
+        int bx0 = b.boxX0();
+        int by0 = b.boxY0();
+        int bz0 = b.boxZ0();
+        int bx1 = b.boxX1();
+        int by1 = b.boxY1();
+        int bz1 = b.boxZ1();
+        if (n == 0 && !box) {
             return;
         }
         Session s = scanSessions[i];
@@ -271,6 +278,9 @@ final class ReplayService {
                 return;
             }
             long t = System.nanoTime();
+            if (box) {
+                r.traceScan(t, bx0, by0, bz0, bx1, by1, bz1);
+            }
             for (int k = 0; k < cells.length; k += 4) {
                 r.traceBlock(t, cells[k], cells[k + 1], cells[k + 2], cells[k + 3]);
             }

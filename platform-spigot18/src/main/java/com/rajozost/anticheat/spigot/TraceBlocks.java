@@ -53,6 +53,15 @@ final class TraceBlocks {
     private int z0;
     private int z1;
     private UUID world;
+    /** All of the prepared box's chunks are loaded, so every cell of it was read. */
+    private boolean boxRead;
+    /** The box last reported by {@link #takeNewBox()}; {@code reportedY0} -1: none. */
+    private int reportedX0;
+    private int reportedY0 = -1;
+    private int reportedZ0;
+    private int reportedX1;
+    private int reportedY1;
+    private int reportedZ1;
     private int[] out = new int[256];
     private int count;
 
@@ -90,6 +99,50 @@ final class TraceBlocks {
             boolean inBox = cx <= x1 >> 4 && cz <= z1 >> 4;
             chunks[i] = inBox && w.isChunkLoaded(cx, cz) ? w.getChunkAt(cx, cz) : null;
         }
+        boxRead = chunks[0] != null && (x1 >> 4 == baseX || chunks[2] != null) && (z1 >> 4 == baseZ || chunks[1] != null)
+                && (x1 >> 4 == baseX || z1 >> 4 == baseZ || chunks[3] != null);
+    }
+
+    /**
+     * After a scan: true once for each new box whose cells were all read (every chunk loaded), which the trace then
+     * names ({@code traceScan}, the box in {@link #boxX0()} .. {@link #boxZ1()}): air inside it is known.
+     */
+    boolean takeNewBox() {
+        if (!boxRead || (x0 == reportedX0 && y0 == reportedY0 && z0 == reportedZ0 && x1 == reportedX1
+                && y1 == reportedY1 && z1 == reportedZ1)) {
+            return false;
+        }
+        reportedX0 = x0;
+        reportedY0 = y0;
+        reportedZ0 = z0;
+        reportedX1 = x1;
+        reportedY1 = y1;
+        reportedZ1 = z1;
+        return true;
+    }
+
+    int boxX0() {
+        return x0;
+    }
+
+    int boxY0() {
+        return y0;
+    }
+
+    int boxZ0() {
+        return z0;
+    }
+
+    int boxX1() {
+        return x1;
+    }
+
+    int boxY1() {
+        return y1;
+    }
+
+    int boxZ1() {
+        return z1;
     }
 
     /**
@@ -139,6 +192,7 @@ final class TraceBlocks {
     private void forget() {
         written.clear();
         generation++;
+        reportedY0 = -1;
     }
 
     /** Forget what was written: the next scan writes the whole (wider) surroundings again. */

@@ -155,6 +155,13 @@ public final class TraceFormat {
      */
     public static final byte TRACE_ENTITY_VIEW = 72;
 
+    /**
+     * Trace-only record (not a packet): {@code int x0, short y0, int z0, int x1, short y1, int z1}, the box of cells the
+     * platform scans around the player from now on; a cell in it with no {@code TRACE_BLOCK} is air (from 2026-12-22).
+     * See {@code ConnectionEvents.traceScan}.
+     */
+    public static final byte TRACE_SCAN = 73;
+
     private TraceFormat() {
     }
 }

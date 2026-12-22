@@ -277,6 +277,15 @@ public interface ConnectionEvents {
     }
 
     /**
+     * Trace-only: the platform read every cell of the box {@code x0..x1, y0..y1, z0..z1} (inclusive) around the player
+     * in this server tick and wrote each block there that was new or changed ({@link #traceBlock}); a cell in the box
+     * that no block was written for is air. Written when the box moves (from 2026-12-22), so a replay knows which air
+     * the server had, and since when.
+     */
+    default void traceScan(long nanos, int x0, int y0, int z0, int x1, int y1, int z1) {
+    }
+
+    /**
      * {@code S06 UpdateHealth}: the player's health (without absorption) and food level as the server sent them. The
      * 1.8 server sends it from its world tick whenever either changed.
      */

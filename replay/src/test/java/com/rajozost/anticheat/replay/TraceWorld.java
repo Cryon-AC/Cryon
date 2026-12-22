@@ -119,6 +119,24 @@ final class TraceWorld implements PredictionWorld {
         return !chunksReported || column(x, z) != BlockSync.COLUMN_EMPTY;
     }
 
+    /**
+     * {@code traceScan} (from 2026-12-22): the platform read every cell of the box, so one with no block written is
+     * air, not inferred.
+     */
+    void scan(int x0, int y0, int z0, int x1, int y1, int z1) {
+        recorded = true;
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                for (int y = y0; y <= y1; y++) {
+                    long k = key(x, y, z);
+                    if (cells.get(k, UNKNOWN) < 0) {
+                        cells.put(k, COVERED_AIR);
+                    }
+                }
+            }
+        }
+    }
+
     void block(int x, int y, int z, int state) {
         if (state < 0) {
             throw new IllegalArgumentException("block state " + state);

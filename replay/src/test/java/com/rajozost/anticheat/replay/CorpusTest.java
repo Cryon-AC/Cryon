@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.replay;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -495,6 +496,17 @@ class CorpusTest {
                 walls.drain(wallView, nanos, WallChecks.NEVER, ++wallMark[0], wallMark[0]);
                 interact.drain(wallView, nanos, InteractChecks.NEVER, wallMark[0], wallMark[0]);
             });
+            // ScaffoldF/H and NukerB on traces that name their scan boxes (from 2026-12-22): the clicked or dug block's
+            // state the client certainly had, as the plugin's BlockSync passes it on the main thread.
+            WorldClicks clicks = new WorldClicks();
+            ctx.addPlaceListener(clicks);
+            ctx.addDigListener(clicks);
+            ctx.addTickListener((p, nanos) -> {
+                if (wallView.scans()) {
+                    clicks.judge(p, wallView, scaffold, nuker);
+                }
+                clicks.n = 0;
+            });
             ctx.addAttackListener(velocity);
             ctx.addTickListener(velocity);
             ctx.addMotionListener(velocity);
@@ -642,6 +654,13 @@ class CorpusTest {
                 public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
                     super.traceChunk(nanos, kind, chunkX, chunkZ);
                     blocks.chunk(kind, chunkX, chunkZ, ctx.latency().sentSequence());
+                }
+
+                @Override
+                public void traceScan(long nanos, int x0, int y0, int z0, int x1, int y1, int z1) {
+                    super.traceScan(nanos, x0, y0, z0, x1, y1, z1);
+                    blocks.scan(x0, y0, z0, x1, y1, z1);
+                    wallView.scan(nanos, x0, y0, z0, x1, y1, z1);
                 }
 
                 @Override
@@ -1193,5 +1212,69 @@ class CorpusTest {
         InputStream in = CorpusTest.class.getResourceAsStream("/corpus/" + name);
         assertNotNull(in, name);
         return in;
+    }
+
+    /** The block clicks and digs of one tick, for ScaffoldF/H and NukerB. */
+    static final class WorldClicks implements PlayerContext.PlaceListener, PlayerContext.DigListener {
+        private static final int MAX = 8;
+        final int[] x = new int[MAX];
+        final int[] y = new int[MAX];
+        final int[] z = new int[MAX];
+        /** Click: {@code face << 24 | cursor}; dig: -1 START, -2 FINISH. */
+        final int[] info = new int[MAX];
+        int n;
+        private int face = -1;
+        private int dig = -1;
+
+        @Override
+        public void onBlockPlace(PlayerContext player, int face, long nanos) {
+            this.face = face;
+        }
+
+        @Override
+        public void onPlaceTarget(PlayerContext player, int bx, int by, int bz, int cx, int cy, int cz) {
+            int f = face;
+            face = -1;
+            if (f >= 0 && f <= 5 && n < MAX) {
+                add(bx, by, bz, f << 24 | (cx & 0xFF) << 16 | (cy & 0xFF) << 8 | (cz & 0xFF));
+            }
+        }
+
+        @Override
+        public void onDig(PlayerContext player, int action, long nanos) {
+            dig = action == ConnectionEvents.DIG_START ? -1 : action == ConnectionEvents.DIG_FINISH ? -2 : 0;
+        }
+
+        @Override
+        public void onDigTarget(PlayerContext player, int bx, int by, int bz, int blockId, int itemId,
+                                int efficiency) {
+            int d = dig;
+            dig = 0;
+            if (d < 0 && n < MAX) {
+                add(bx, by, bz, d);
+            }
+        }
+
+        private void add(int bx, int by, int bz, int i) {
+            x[n] = bx;
+            y[n] = by;
+            z[n] = bz;
+            info[n] = i;
+            n++;
+        }
+
+        void judge(PlayerContext p, TraceBlockView view, ScaffoldChecks scaffold, NukerChecks nuker) {
+            for (int i = 0; i < n; i++) {
+                int state = view.certainState(x[i], y[i], z[i]);
+                if (state < 0) {
+                    continue;
+                }
+                if (info[i] >= 0) {
+                    scaffold.clickedBlock(p, x[i], y[i], z[i], state, info[i]);
+                } else {
+                    nuker.dugBlock(p, x[i], y[i], z[i], state, info[i] == -2);
+                }
+            }
+        }
     }
 }

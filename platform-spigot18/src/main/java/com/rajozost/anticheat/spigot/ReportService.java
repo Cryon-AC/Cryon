@@ -257,7 +257,14 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
             }
             player.getLocation(at);
             int n = b.scan(player.getWorld(), at.getX(), at.getY(), at.getZ());
-            if (n == 0) {
+            boolean box = b.takeNewBox();
+            int bx0 = b.boxX0();
+            int by0 = b.boxY0();
+            int bz0 = b.boxZ0();
+            int bx1 = b.boxX1();
+            int by1 = b.boxY1();
+            int bz1 = b.boxZ1();
+            if (n == 0 && !box) {
                 continue;
             }
             int[] cells = Arrays.copyOf(b.result(), n * 4);
@@ -266,6 +273,9 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
                     return;
                 }
                 long t = System.nanoTime();
+                if (box) {
+                    r.traceScan(t, bx0, by0, bz0, bx1, by1, bz1);
+                }
                 for (int k = 0; k < cells.length; k += 4) {
                     r.traceBlock(t, cells[k], cells[k + 1], cells[k + 2], cells[k + 3]);
                 }

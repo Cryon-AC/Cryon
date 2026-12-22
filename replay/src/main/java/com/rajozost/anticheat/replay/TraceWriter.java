@@ -801,6 +801,21 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void traceScan(long nanos, int x0, int y0, int z0, int x1, int y1, int z1) {
+        try {
+            head(TraceFormat.TRACE_SCAN, nanos);
+            out.writeInt(x0);
+            out.writeShort(y0);
+            out.writeInt(z0);
+            out.writeInt(x1);
+            out.writeShort(y1);
+            out.writeInt(z1);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
         try {
             head(TraceFormat.SERVER_ABILITIES, nanos);

@@ -106,6 +106,23 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void scanRecordRoundTrips() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "scan", uuid, "")) {
+            writer.traceScan(3L, -12, 0, 7, -4, 255, 15);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void traceScan(long nanos, int x0, int y0, int z0, int x1, int y1, int z1) {
+                seen.add(nanos + " " + x0 + " " + y0 + " " + z0 + " " + x1 + " " + y1 + " " + z1);
+            }
+        });
+        assertEquals(java.util.Collections.singletonList("3 -12 0 7 -4 255 15"), seen);
+    }
+
+    @Test
     void entityViewRoundTripsAndWidensASnapshotSpawn() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
