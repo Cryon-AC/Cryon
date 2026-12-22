@@ -725,6 +725,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void serverRespawnKeeps(long nanos, int kept) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverRespawnKeeps(nanos, kept);
+        end(nanos);
+    }
+
+    @Override
     public void serverRespawn(long nanos) {
         if (!begin(nanos)) {
             return;

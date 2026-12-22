@@ -192,7 +192,7 @@ class PacketFuzzTest {
         }
 
         Client withWorldEvents() {
-            Client c = new Client(protocol, tickEnd, fills);
+            Client c = modernServer() ? new Client(protocol, server, tickCommands) : new Client(protocol, tickEnd, fills);
             c.worldEvents = true;
             return c;
         }
@@ -326,6 +326,10 @@ class PacketFuzzTest {
         java.util.List<long[]> conditions = new ArrayList<>();
         int frameRateChanges;
         int serverLagSpikes;
+        /** {@link PacketFuzzer#stateErrors}, {@link PacketFuzzer#stateKnown}. */
+        int stateErrors;
+        String firstStateError;
+        int stateKnown;
         /** Teleports answered wrongly ({@link PacketFuzzer.TeleportAnswer}). */
         int wrongAnswers;
         byte[] trace;
@@ -363,6 +367,9 @@ class PacketFuzzTest {
                 System.arraycopy(f.counts, 0, into.counts, 0, into.counts.length);
                 into.frameRateChanges = f.frameRateChanges;
                 into.serverLagSpikes = f.serverLagSpikes;
+                into.stateErrors = f.stateErrors;
+                into.firstStateError = f.firstStateError;
+                into.stateKnown = f.stateKnown;
                 into.conditions = f.conditions;
                 into.wrongAnswers = f.cheated;
             }
@@ -716,6 +723,16 @@ class PacketFuzzTest {
     }
 
     /**
+     * {@link #modernServer} with deaths, respawns and world changes: what a respawn keeps, the server says
+     * ({@code ConnectionEvents.serverRespawnKeeps}); on half of the seeds without a death screen.
+     */
+    @Test
+    void modernServerWorlds() {
+        vanillaRuns("Modern server, world changes", "modernServerWorlds", 9_500_001, seed -> modern(seed).withWorldEvents(),
+                KNOWN_MODERN);
+    }
+
+    /**
      * {@link #versions} with ViaVersion on the proxy: its status-only packet for each idle tick ({@code simulate-pt})
      * comes between any two of the client's packets and is none of its ticks.
      */
@@ -801,7 +818,8 @@ class PacketFuzzTest {
     void modernServerTickCommands() {
         vanillaRuns("Modern server, /tick", "modernServerTickCommands", 8_000_001, seed -> {
             Client c = modern(seed);
-            return new Client(c.protocol, c.server, true);
+            c = new Client(c.protocol, c.server, true);
+            return (seed / 5 & 1L) == 0L ? c : c.withWorldEvents();
         }, KNOWN_MODERN);
     }
 
@@ -827,7 +845,11 @@ class PacketFuzzTest {
                 }
                 continue;
             }
-            boolean bad = false;
+            boolean bad = r.stateErrors != 0;
+            if (bad) {
+                problems.add(r.id() + ": the kernel had " + r.stateErrors + " movement packets' keys otherwise, first at "
+                        + r.firstStateError);
+            }
             for (Map.Entry<String, Integer> e : r.flags.entrySet()) {
                 CheckType t = CheckType.byId(e.getKey());
                 if (t != null && (notModelled(t) || byDesign(t, r.client))) {
@@ -907,10 +929,11 @@ class PacketFuzzTest {
                 .withWorldEvents());
     }
 
-    /** {@link #chaos} on a modern server, with what only such a server sends. */
+    /** {@link #chaos} on a modern server, with what only such a server sends; every other seed with world changes. */
     @Test
     void modernServerChaos() {
-        chaosRuns("Modern server chaos", "modernServerChaos", 7_000_001, PacketFuzzTest::modern);
+        chaosRuns("Modern server chaos", "modernServerChaos", 7_000_001,
+                seed -> (seed / 7 & 1L) == 0L ? modern(seed) : modern(seed).withWorldEvents());
     }
 
     private static void chaosRuns(String title, String test, long base, java.util.function.LongFunction<Client> pick) {
@@ -964,11 +987,11 @@ class PacketFuzzTest {
                         .withWorldEvents());
     }
 
-    /** {@link #memory} for 1.20.5 and 1.21.11 on servers of their own. */
+    /** {@link #memory} for 1.20.5 and 1.21.11 on servers of their own, 1.21.11 with world changes. */
     @Test
     void modernServerMemory() {
         memoryRuns("Modern server memory", new long[]{8_000_001, 8_000_002}, seed ->
-                seed == 8_000_001 ? MODERN[0] : MODERN[6]);
+                seed == 8_000_001 ? MODERN[0] : MODERN[6].withWorldEvents());
     }
 
     private static void memoryRuns(String title, long[] ciSeeds, java.util.function.LongFunction<Client> pick) {

@@ -104,8 +104,13 @@ client and server from 1.20.5 to 26.4) as `ModernInboundBridge` and `ModernOutbo
 the version's client: teleports with ids, confirmation and answer in one flush; `/rotate` and look-at; poses, `scale` and
 `entity_interaction_range` of both players; shields and swords in either hand; drops; blocks that break at once; double
 clicks; entity positions in 1/4096. `modernServer` (0 flags but `KNOWN_MODERN`), `modernServerChaos` (every field any
-value, also teleport, rotation and attribute ones) and `modernServerMemory` run in `:replay:test` and `:replay:fuzz`. Only
-the checks `CheckService.attachModern` registers count.
+value, also teleport, rotation and attribute ones) and `modernServerMemory` run in `:replay:test` and `:replay:fuzz`.
+`modernServerWorlds` adds the world events, with what each respawn keeps, half of them without a death screen. Only the
+checks `CheckService.attachModern` registers count.
+
+**The kernel's keys.** In the runs on a modern server and in `worlds` every movement packet carries what the client had
+sent of sneak, sprint and keys, and a second kernel on the same stream must agree wherever it calls them known
+(`PacketFuzzer.compareState`): a wrong state fails the run although no check reads it yet.
 
 2,000 seeds (2026-12-22, about 66 hours of play): BacktrackE on 40 (TCP stalls, #132 and #261; capped at 11 of 300),
 nothing else.
@@ -136,7 +141,8 @@ also written as packets: `ModernEncoder` turns each event into the bytes a vanil
 `ModernOutboundBridge`, and the core's events are compared with the sent ones, times included. Runs in
 `:platform-spigot18:test` (5 seeds for each of the 16 client and server pairs, six of them a newer client on an older modern server); `-Dbridge.fuzz.seeds=60` for a sweep.
 
-- **Legit**: every event arrives as it was sent, and no check flags (but BacktrackE, capped by `modernServer`).
+- **Legit**: every event arrives as it was sent, and no check flags (but BacktrackE, capped by `modernServer`). On half of
+  the connections the player dies, respawns and changes worlds.
 - **Hostile**: between a chaos client's packets, one packet in eight is of edge numbers (NaN, infinite, any id or slot),
   cut short, or random bytes. PacketEvents may throw while it reads one (vanilla kicks for it); the bridges and the core
   never do, and no position outside the world and no slot outside the hotbar reaches the core.
@@ -187,6 +193,9 @@ None (2026-12-22, CI's 300 version seeds).
 | WallChecks held the last attack's look proofs (up to 32 candidates times 64 parts, about 70 kB) until the next one (versions memory, seed 5000003) | `WallChecks.dropBeams` (#323) | `versionsMemory`: 57,934 → 71,708 units before, within the limit after |
 | BadPacketsX and AutoClickerI/D flagged a held attack button that leaves a block and comes back: ABORT keeps `currentBlock`, so the client digs on without a START, swings every tick and sends the FINISH (37 of 100 vanilla seeds) | `PlayerContext.strayDig`, `ResumedDig` (#319) | `BadPacketsChecksTest`, `AutoClickerChecksTest`; 0 of 600 seeds after |
 | 1.9 and 1.12.2-1.14.4: TimerB behind skipped idle ticks, PredictionA along a just-placed block (3 of 300 version seeds) | `TickGaps.adjacentInFreeFall` (#306); the ties kept from skipped ticks (#310) | 0 of 300 version seeds after |
+| 1.21.2-1.21.5 clients after a world change, also on 1.8.8: the kernel kept keys the new player never sent | `PlayerContext.respawnProcessed`, `Protocols.respawnKeepsInput`; SprintA leaves out a world that loads | `RespawnKeysTest`; `worlds` and `modernServerWorlds` compare the keys, 0 of 1,000 and 1,500 seeds after |
+| 1.21.6+ clients through ViaVersion: sneaking for good after a world change with shift held, as ViaVersion sends no stop | `SelfState.onShiftKey`, `newEntityMayStand` | as above |
+| Modern servers: HitboxA on a first hit after a world change when the player's own `scale` had changed while it loaded | `ModernSelf.newPlayer`; no scale is taken in a tick without the player | `SyncedValueTest.startsOver`; 0 of 1,500 seeds after |
 | ClientChecks threw a NullPointerException on the network thread for a second `MC|Brand` whose bytes are no string | `ClientChecks.clean` (#266) | `ClientChecksTest.unreadableSecondBrandIsASecondBrand` |
 | A 26.4 client was judged as 26.3 (false HitboxA/B on legit hits): PacketEvents names every release newer than it knows as its newest | `Session.clientProtocol`: ViaVersion's own number | `ClientProtocolTest`, `ModernBridgeFuzzTest` |
 | KillAuraI flagged legit 1.9+ clients that click on blocks around their target: the START comes before the swing and was no missed click | `KillAuraChecks.digStarted`, `TriggerCheck` | `TriggerTest.humanWhoseMissesClickOnABlockPasses`; 0 of 2,000 modern-server seeds after |

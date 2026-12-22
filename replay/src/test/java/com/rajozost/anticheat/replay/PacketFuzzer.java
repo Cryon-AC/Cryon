@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.self.InputKeys;
+import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.sim.ClientEntityView;
 import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -14,6 +15,7 @@ import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
 
 import java.util.Random;
+import java.util.UUID;
 
 /**
  * Seed-based packet fuzzer (docs/FUZZ.md): one connection of a 1.8.9 client (protocol 47) on a small recorded world,
@@ -208,10 +210,16 @@ final class PacketFuzzer {
     boolean tickCommands;
     private float serverRate = 20.0F;
     private boolean serverFrozen;
+    private int serverSteps;
     private final TickTimer tickTimer = new TickTimer();
     /** Seed statistics for the report: frame-rate changes and server lag spikes. */
     int frameRateChanges;
     int serverLagSpikes;
+    /** Movement packets whose sprint, sneak or keys the kernel ({@link #core}) had otherwise than the client sent them. */
+    int stateErrors;
+    String firstStateError;
+    /** Those it had an opinion on, of the sprint. */
+    int stateKnown;
     /**
      * The network and timing conditions of the run, each {@code {start, end, kind, value}} in stream nanos, for the
      * report on a flag (what was going on when a check fired). Test code: a few hundred entries per seed.
@@ -355,6 +363,8 @@ final class PacketFuzzer {
     /** Ticks since the client's death, -1 while it lives. */
     private int deadTicks = -1;
     private int respawnClickIn;
+    /** Dead without a death screen: the keys stay as they were sent, until the new player sends its own. */
+    private boolean deadHoldingKeys;
     /** The world screen let go of the keys: a block being dug is let go at the next tick. */
     private boolean keysUp;
     private float mouseStep;
@@ -420,6 +430,10 @@ final class PacketFuzzer {
     /** True if this server reads the client's keys before ViaVersion (1.21.2+, ViaInputTap), and the last ones sent. */
     private final boolean keys;
     private int sentKeys;
+    /** 1.21.6+: the client says that it sneaks with its keys only, and ViaVersion makes the action for an older server. */
+    private final boolean keySneaks;
+    /** ViaVersion's SneakStorage. */
+    private boolean viaSneaking;
     private int blockHitDelay;
     private boolean screen;
     private int screenLeft;
@@ -475,11 +489,16 @@ final class PacketFuzzer {
         this.w = new Random(seed * 0xD1B54A32D192ED03L ^ mode.ordinal());
         this.digRandom = new Random(~seed * 0x9E3779B97F4A7C15L + mode.ordinal());
         this.keys = tickEnd && namedAfter == 0L && Protocols.playerInputPacketId(protocol) >= 0;
+        this.keySneaks = protocol >= Protocols.V1_21_6;
     }
 
     /** Writes the whole connection to {@code out}. */
     void run(ConnectionEvents out) {
         this.sink = out;
+        if (onModern || worldEvents) {
+            core = new PlayerContext(UUID.randomUUID(), "bridge");
+            this.sink = new ConnectionEventsTee(out, core);
+        }
         long t = 1_000_000_000L;
         upBase = (5 + r.nextInt(140)) * MS;
         downBase = (5 + r.nextInt(140)) * MS;
@@ -791,6 +810,7 @@ final class PacketFuzzer {
             int k = n.nextInt(6);
             if (k == 0 && serverFrozen) {
                 int steps = 1 + n.nextInt(40);
+                serverSteps = steps;
                 sink.serverTickSteps(t, steps);
                 down(t, D_TICK_STEP, steps, 0, 0, 0, 0);
             } else {
@@ -798,6 +818,7 @@ final class PacketFuzzer {
                     serverFrozen = !serverFrozen;
                     if (serverFrozen) {
                         // ServerTickRateManager.stopStepping.
+                        serverSteps = 0;
                         sink.serverTickSteps(t, 0);
                         down(t, D_TICK_STEP, 0, 0, 0, 0, 0);
                     }
@@ -838,6 +859,13 @@ final class PacketFuzzer {
         void state(float rate, boolean freeze) {
             msPerTick = (long) (1.0E9D / Math.max(rate, 1.0F)) / 1.0E6F;
             frozen = freeze;
+        }
+
+        /** A new {@code ClientLevel} has a manager of its own. */
+        void newLevel() {
+            msPerTick = 50.0F;
+            frozen = false;
+            steps = 0;
         }
 
         void tick() {
@@ -907,10 +935,13 @@ final class PacketFuzzer {
 
     /** {@link #worldEvents}: one server tick. */
     private void worldTick(long t) {
+        if (serverSteps > 0) {
+            serverSteps--;
+        }
         if (respawnAsked) {
             respawnAsked = false;
             serverDead = false;
-            newWorld(t);
+            newWorld(t, keptByDeath());
             sink.serverHealth(t, 20.0F, 20);
             return;
         }
@@ -920,9 +951,7 @@ final class PacketFuzzer {
             chunks(t, ConnectionEvents.CHUNK_LOAD);
             down(t, D_CHUNKS, 0, 0, 0, 0, 0);
             // The player sank into the floor meanwhile: "moved wrongly", back to where it was.
-            sink.serverPlayerPosLook(t, spawnX, 64.0D, spawnZ, spawnYaw, 0.0F, 0);
-            count(K_TELEPORT);
-            down(t, D_POSLOOK, 0, spawnX, 64.0D, spawnZ, spawnYaw);
+            teleport(t, spawnX, 64.0D, spawnZ, spawnYaw, 0);
         }
         if (serverDead || chunksAt != 0) {
             return;
@@ -939,7 +968,7 @@ final class PacketFuzzer {
             down(t, D_DEATH, 0, 0, 0, 0, 0);
             transaction(t);
         } else if (k == 1) {
-            newWorld(t); // a plugin's world change
+            newWorld(t, KEEPS_ALL); // a plugin's world change
         } else if (k == 2) {
             // Out of view distance and back, or a plugin that sends the columns again (/chunk refresh): S21 and S26.
             if (w.nextBoolean()) {
@@ -953,12 +982,21 @@ final class PacketFuzzer {
     }
 
     /** {@code PlayerList.moveToWorld}: S07, the abilities, the S08, the slot; the entities and columns come later. */
-    private void newWorld(long t) {
+    private void newWorld(long t, int kept) {
         respawns++;
+        viaSneaking = false; // EntityPacketRewriter1_21_6: with every respawn packet
+        if (onModern) {
+            sink.serverRespawnKeeps(t, kept);
+        }
         sink.serverRespawn(t);
+        if (core != null) {
+            respawnSeq = core.latency().sentSequence();
+        }
         sink.serverGameMode(t, ConnectionEvents.GAME_MODE_SURVIVAL);
-        sink.traceChunk(t, ConnectionEvents.CHUNK_NEW_WORLD, 0, 0);
-        down(t, D_NEW_WORLD, 0, 0, 0, 0, 0);
+        if (!onModern) {
+            sink.traceChunk(t, ConnectionEvents.CHUNK_NEW_WORLD, 0, 0);
+        }
+        down(t, D_NEW_WORLD, kept, 0, 0, 0, 0);
         targetSpawned = false;
         double x;
         double z;
@@ -967,9 +1005,7 @@ final class PacketFuzzer {
             z = w.nextInt(17) - 8 + 0.5D;
         } while (!world.free(x, 64.0D, z));
         float toYaw = w.nextFloat() * 360.0F - 180.0F;
-        sink.serverPlayerPosLook(t, x, 64.0D, z, toYaw, 0.0F, 0);
-        count(K_TELEPORT);
-        down(t, D_POSLOOK, 0, x, 64.0D, z, toYaw);
+        teleport(t, x, 64.0D, z, toYaw, 0);
         spawnX = x;
         spawnZ = z;
         spawnYaw = toYaw;
@@ -978,10 +1014,31 @@ final class PacketFuzzer {
         }
         sink.serverHeldItemChange(t, serverSlot);
         down(t, D_SLOT, serverSlot, 0, 0, 0, 0);
+        if (tickCommands) {
+            // PlayerList.sendLevelInfo: ServerTickRateManager.updateJoiningPlayer.
+            sink.serverTickRate(t, serverRate, serverFrozen);
+            down(t, D_TICK_STATE, serverFrozen ? 1 : 0, serverRate, 0, 0, 0);
+            sink.serverTickSteps(t, serverSteps);
+            down(t, D_TICK_STEP, serverSteps, 0, 0, 0, 0);
+        }
         chunksAt = serverTicks + 1 + (w.nextInt(3) == 0 ? w.nextInt(40) : w.nextInt(3));
     }
 
+    private static final int KEEPS_ALL = ConnectionEvents.RESPAWN_KEEPS_ATTRIBUTES | ConnectionEvents.RESPAWN_KEEPS_DATA;
+
+    /**
+     * What the respawn after a death keeps: on a modern server nothing, or the attributes with {@code keepInventory}. A
+     * 1.20.5 client here always the latter: without, it starts from the default attributes ({@code OwnAttributesTest}).
+     */
+    private int keptByDeath() {
+        return !onModern ? KEEPS_ALL
+                : protocol < Protocols.V1_21 || (seed & 4L) == 0L ? ConnectionEvents.RESPAWN_KEEPS_ATTRIBUTES : 0;
+    }
+
     private void chunks(long t, int kind) {
+        if (onModern) {
+            return;
+        }
         for (int x = -R - 2 >> 4; x <= R + 1 >> 4; x++) {
             for (int z = -R - 2 >> 4; z <= R + 1 >> 4; z++) {
                 sink.traceChunk(t, kind, x, z);
@@ -1011,13 +1068,19 @@ final class PacketFuzzer {
             othersBlocks.addLast(at);
         }
         blockChanges++;
-        sink.traceBlock(t, at[0], at[1], at[2], state);
+        if (!onModern) {
+            sink.traceBlock(t, at[0], at[1], at[2], state);
+        }
         down(t, D_BLOCK, state, at[0], at[1], at[2], 0);
     }
 
-    /** {@code handleRespawn}: a new world and a new player, which knows nothing of the old one. */
-    private void clientNewWorld() {
+    /** {@code handleRespawn}: a new world and a new player, which knows of the old one what the packet keeps. */
+    private void clientNewWorld(int kept) {
         chunksHere = false;
+        deadHoldingKeys = false;
+        if (kept == KEEPS_ALL) {
+            tickTimer.newLevel(); // another dimension; after a death it is the same one
+        }
         world.missing = true; // the player ticks on, in air (chunkExists/hasChunk are always true on the client)
         waited = 0;
         deadTicks = -1;
@@ -1034,9 +1097,15 @@ final class PacketFuzzer {
         p.motionZ = 0.0D;
         p.onGround = false;
         // 1.16+ createPlayer(..., wasShiftKeyDown, wasSprinting): the new player ends the old one's with its first tick.
-        sentSprint = Protocols.respawnKeepsKeys(protocol) && p.sprinting;
-        sentSneak = Protocols.respawnKeepsKeys(protocol) && p.sneaking;
-        p.sprinting = false;
+        boolean keepsKeys = Protocols.respawnKeepsKeys(protocol, kept);
+        sentSprint = keepsKeys && p.sprinting;
+        sentSneak = keepsKeys && p.sneaking;
+        if (!Protocols.respawnKeepsInput(protocol, kept)) {
+            sentKeys = 0;
+        }
+        if (!keepsKeys) {
+            p.sprinting = false; // otherwise the new player has the old one's flags (SynchedEntityData.assignValues)
+        }
         p.airSprinting = false;
         p.sneaking = false;
         p.crouched = false;
@@ -1044,6 +1113,7 @@ final class PacketFuzzer {
         p.collidedHorizontally = false;
         p.fallDistance = 0.0F;
         crouchedPose = false;
+        selfScale = 1.0F; // its dimensions follow its attributes from its first tick on
         sentX = Double.NaN;
         sentYaw = 0.0F;
         sentPitch = 0.0F;
@@ -1445,7 +1515,7 @@ final class PacketFuzzer {
                     }
                     break;
                 case D_NEW_WORLD:
-                    clientNewWorld();
+                    clientNewWorld((int) a);
                     break;
                 case D_CHUNKS:
                     chunksHere = true;
@@ -1457,6 +1527,11 @@ final class PacketFuzzer {
                 case D_DEATH:
                     deadTicks = 0;
                     respawnClickIn = 22 + w.nextInt(80); // GuiGameOver: its buttons work after 20 ticks
+                    if (onModern && (seed & 2L) == 0L) {
+                        // Gamerule doImmediateRespawn (handlePlayerCombatKill: respawn()).
+                        respawnClickIn = 1;
+                        deadHoldingKeys = true;
+                    }
                     break;
                 case D_SLOT:
                     slot = (int) a;
@@ -2339,29 +2414,20 @@ final class PacketFuzzer {
         if (jumpBefore && !p.flying) {
             jumpKey = false;
         }
-        boolean viaSneak = protocol >= Protocols.V1_21_6 && server < Protocols.V1_21_6;
-        if (viaSneak && onModern && keySneak != sentSneak) {
-            // The client sends its keys only: ViaVersion's SneakStorage writes the action, before them.
-            sentSneak = keySneak;
-            send(at, Pk.action(keySneak ? ConnectionEvents.ACTION_START_SNEAKING
-                    : ConnectionEvents.ACTION_STOP_SNEAKING));
-        }
-        if (keys) {
+        boolean told = !deadHoldingKeys;
+        if (told && (keys || keySneaks)) {
             sendKeys(at, keyForward, keyStrafe, keyJump, keySneak);
         }
         // onUpdateWalkingPlayer: sprint, sneak, then the flying packet (M2, M3).
-        if (sprint != sentSprint) {
+        if (told && sprint != sentSprint) {
             sentSprint = sprint;
             send(at, Pk.action(sprint ? ConnectionEvents.ACTION_START_SPRINTING
                     : ConnectionEvents.ACTION_STOP_SPRINTING));
         }
-        if (keySneak != sentSneak) {
+        if (told && !keySneaks && keySneak != sentSneak) {
             sentSneak = keySneak;
-            if (!onModern || server < Protocols.V1_21_6) {
-                // On a 1.21.6+ server the keys alone say so (ModernInboundBridge.input: with them, before the sprint).
-                send(at, Pk.action(keySneak ? ConnectionEvents.ACTION_START_SNEAKING
-                        : ConnectionEvents.ACTION_STOP_SNEAKING));
-            }
+            send(at, Pk.action(keySneak ? ConnectionEvents.ACTION_START_SNEAKING
+                    : ConnectionEvents.ACTION_STOP_SNEAKING));
         }
         sinceSent++;
         double dx = p.x - sentX;
@@ -2669,6 +2735,10 @@ final class PacketFuzzer {
                 } else if (k == 1) {
                     sink.serverSelfDeath(t);
                 } else if (k == 2) {
+                    viaSneaking = false;
+                    if (onModern) {
+                        sink.serverRespawnKeeps(t, n.nextInt(4));
+                    }
                     sink.serverRespawn(t);
                 } else {
                     sink.serverHealth(t, 20.0F, 20);
@@ -3056,6 +3126,9 @@ final class PacketFuzzer {
                 viaZ = k.z;
             }
             viaGround = k.b3;
+            k.a = sentSprint ? 1 : 0;
+            k.b = (keySneaks ? (sentKeys & InputKeys.SHIFT) != 0 : sentSneak) ? 1 : 0;
+            k.c = sentKeys;
         }
         sendAt(sentAt, k);
     }
@@ -3163,6 +3236,9 @@ final class PacketFuzzer {
                     break;
                 }
                 sink.clientFlying(t, k.b1, k.x, k.y, k.z, k.b2, k.f1, k.f2, k.b3);
+                if (core != null) {
+                    compareState(k, t);
+                }
                 if (fills) {
                     if (nextFill == Long.MAX_VALUE) {
                         nextFill = t;
@@ -3256,8 +3332,7 @@ final class PacketFuzzer {
                 sink.traceBlock(t, k.b, k.c, k.d, k.e);
                 break;
             case Pk.INPUT:
-                sink.clientInput(t, k.b);
-                count(K_INPUT);
+                input(k.b, t);
                 break;
             case Pk.USE_ROTATION:
                 if (bridgeStops(k)) {
@@ -3272,7 +3347,57 @@ final class PacketFuzzer {
         }
     }
 
-    private boolean wroteSneak;
+    /**
+     * The kernel behind a modern server's bridge: a 1.21.6+ server's makes a sneak action of keys that differ from its
+     * state, and that state must be the client's ({@link #compareState}).
+     */
+    private PlayerContext core;
+    /** The last transaction before the last respawn packet. */
+    private long respawnSeq = -1L;
+
+    /**
+     * PLAYER_INPUT, and the sneak action made of it: by ViaVersion on an older server (SneakStorage: on a modern one the
+     * bridge sees it first, on 1.8.8 ViaInputTap reads the keys before), or by the bridge ({@code
+     * ModernInboundBridge.input}).
+     */
+    private void input(int held, long t) {
+        boolean shift = (held & InputKeys.SHIFT) != 0;
+        boolean via = keySneaks && server < Protocols.V1_21_6 && shift != viaSneaking;
+        viaSneaking = shift;
+        if (via && onModern) {
+            sneakAction(shift, t);
+        }
+        boolean bridge = server >= Protocols.V1_21_6 && shift != core.self().sneaking();
+        if (keys) {
+            sink.clientInput(t, held);
+            count(K_INPUT);
+        }
+        if (via && !onModern || bridge) {
+            sneakAction(shift, t);
+        }
+    }
+
+    private void sneakAction(boolean start, long t) {
+        sink.clientEntityAction(t, start ? ConnectionEvents.ACTION_START_SNEAKING : ConnectionEvents.ACTION_STOP_SNEAKING);
+        count(K_ACTION);
+    }
+
+    private void compareState(Pk k, long t) {
+        SelfState self = core.self();
+        if (core.latency().ackedSequence() <= respawnSeq) {
+            return; // the old player or the new one: no answer tells yet
+        }
+        boolean sprintKnown = self.sprintKnown() && !self.keysUnsure();
+        if (sprintKnown) {
+            stateKnown++;
+        }
+        String wrong = sprintKnown && self.sprinting() != (k.a != 0) ? "sprint " + self.sprinting()
+                : !self.keysUnsure() && self.sneaking() != (k.b != 0) ? "sneak " + self.sneaking()
+                : keys && core.inputReported() && core.inputKeys() != k.c ? "keys " + core.inputKeys() + " of " + k.c : null;
+        if (wrong != null && ++stateErrors == 1) {
+            firstStateError = String.format(java.util.Locale.ROOT, "%.3f s: %s", t / 1e9, wrong);
+        }
+    }
 
     /** The packets the modern bridge writes otherwise than the 1.8 one ({@code ModernInboundBridge}). */
     private boolean writeModern(Pk k, long t) {
@@ -3313,17 +3438,6 @@ final class PacketFuzzer {
                 sink.clientWindowClick(t, k.b, k.c, k.d, k.e);
                 count(K_CLICK);
                 return true;
-            case Pk.INPUT: {
-                sink.clientInput(t, k.b);
-                boolean shift = (k.b & InputKeys.SHIFT) != 0;
-                if (server >= Protocols.V1_21_6 && shift != wroteSneak) {
-                    sink.clientEntityAction(t, shift ? ConnectionEvents.ACTION_START_SNEAKING
-                            : ConnectionEvents.ACTION_STOP_SNEAKING);
-                    wroteSneak = shift;
-                }
-                count(K_INPUT);
-                return true;
-            }
             case Pk.STEER:
             case Pk.BLOCK:
                 return true; // not read

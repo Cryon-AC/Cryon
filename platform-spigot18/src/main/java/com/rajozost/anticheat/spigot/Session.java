@@ -326,6 +326,8 @@ public final class Session {
 
     /** Modern servers: who rides what for this client. Network thread only. */
     private final Riders riders = new Riders();
+    /** A modern server's: the client's own scale and reach. Network thread. */
+    final OwnAttributes ownAttributes = new OwnAttributes();
 
     Riders riders() {
         return riders;
