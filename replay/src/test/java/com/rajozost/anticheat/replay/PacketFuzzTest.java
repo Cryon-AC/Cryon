@@ -95,8 +95,6 @@ class PacketFuzzTest {
         KNOWN.put("CriticalsC", new Known(2, "#82: low frame rates; flying packets on the frame grid stretch the "
                 + "median fall"));
         KNOWN.put("KnockbackDelayD", new Known(1, "#124: a frame hitch right after a knockback at high ping"));
-        KNOWN.put("NoSlowA", new Known(1, "#41: motion kept under the sneak-edge clamp carries into a jump while "
-                + "blocking with the sword"));
         KNOWN.put("VelocityB", new Known(0, "#124: knockback into a block placed a few ticks before, during a "
                 + "downlink stall"));
     }
