@@ -241,11 +241,16 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     }
 
     @Override
+    public void onServerSlot(PlayerContext player) {
+        use.slotSet();
+    }
+
+    @Override
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
         if (cause == PlayerContext.FlagCause.ATTACK && SureUse.judged(use.kind())) {
             // A 1.8.9 client drops every attack click while it uses an item (Minecraft.runTick): it released first.
             attacksWhileUsing++;
-        } else if (cause == PlayerContext.FlagCause.HELD_ITEM && pending != null && player.heldSlot() != pendingSlot
+        } else if (cause == PlayerContext.FlagCause.HELD_ITEM && pending != null && player.reportedSlot() != pendingSlot
                 && use.switchedBeforeMove(player)) {
             // The client switched slots in the tick of the pending move and stopped using its item before it.
             pending = null;
@@ -342,9 +347,9 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         ppExact = prevExact;
         ppOnGround = prevOnGround;
         hasPrev = self.hasPosition();
-        prevX = self.x();
-        prevY = self.y();
-        prevZ = self.z();
+        prevX = self.baseX();
+        prevY = self.baseY();
+        prevZ = self.baseZ();
         prevExact = self.positionExact();
         prevOnGround = self.onGround();
         prevTeleportAnswers = player.placements();
@@ -378,8 +383,8 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
      */
     private void boundMotion(SelfState self, boolean usable, boolean held) {
         double slack = (prevExact ? 0.0D : radius) + (self.positionExact() ? 0.0D : radius);
-        double x = Math.abs(self.x() - prevX) + slack;
-        double z = Math.abs(self.z() - prevZ) + slack;
+        double x = Math.abs(self.baseX() - prevX) + slack;
+        double z = Math.abs(self.baseZ() - prevZ) + slack;
         if (!held) {
             boundX = x;
             boundZ = z;
@@ -410,11 +415,11 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
      */
     private void observeSpeed(SelfState self) {
         if (!ppOnGround || !prevOnGround || !ppExact || !prevExact || !self.positionExact()
-                || Math.abs(self.y() - prevY) > EPSILON) {
+                || Math.abs(self.baseY() - prevY) > EPSILON) {
             return;
         }
-        double rx = (self.x() - prevX) - zeroSmall((prevX - ppX) * GROUND_FRICTION, (prevZ - ppZ) * GROUND_FRICTION);
-        double rz = (self.z() - prevZ) - zeroSmall((prevZ - ppZ) * GROUND_FRICTION, (prevX - ppX) * GROUND_FRICTION);
+        double rx = (self.baseX() - prevX) - zeroSmall((prevX - ppX) * GROUND_FRICTION, (prevZ - ppZ) * GROUND_FRICTION);
+        double rz = (self.baseZ() - prevZ) - zeroSmall((prevZ - ppZ) * GROUND_FRICTION, (prevX - ppX) * GROUND_FRICTION);
         double factor = Math.sqrt(rx * rx + rz * rz) / SPRINT_ACCEL;
         if (factor > groundAccel() / WALK_ACCEL + EPSILON) {
             learnedFactor = Math.min(MAX_LEARNED_FACTOR, Math.max(learnedFactor, factor));
@@ -437,8 +442,8 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         double friction = ppOnGround ? GROUND_FRICTION : AIR_FRICTION;
         double fx = (prevX - ppX) * friction;
         double fz = (prevZ - ppZ) * friction;
-        double dx = self.x() - prevX;
-        double dz = self.z() - prevZ;
+        double dx = self.baseX() - prevX;
+        double dz = self.baseZ() - prevZ;
         if (Math.abs(dx) <= STILL && zeroSmall(fx, fz) != 0.0D || Math.abs(dz) <= STILL && zeroSmall(fz, fx) != 0.0D) {
             // A component that did not move at all while the motion had one: a block stopped that axis.
             return;
@@ -451,7 +456,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
                 : prevOnGround ? speed.maxSprint() * GROUND_MULTIPLIER : (double) Protocols.airSpeed(protocol, true, true);
         double allowed = accel * USE_INPUT;
         boolean mayBoost = sprint && prevOnGround
-                && (self.y() > prevY || self.y() == prevY && !self.onGround());
+                && (self.baseY() > prevY || self.baseY() == prevY && !self.onGround());
         double jx = 0.0D;
         double jz = 0.0D;
         if (mayBoost) {
@@ -494,19 +499,19 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
 
         double margin = HALF_WIDTH + 0.05D;
         double[] box = {
-                Math.min(ppX, Math.min(prevX, self.x())) - margin, Math.min(ppY, Math.min(prevY, self.y()))
+                Math.min(ppX, Math.min(prevX, self.baseX())) - margin, Math.min(ppY, Math.min(prevY, self.baseY()))
                         + Protocols.insideMargin(protocol),
-                Math.min(ppZ, Math.min(prevZ, self.z())) - margin,
-                Math.max(ppX, Math.max(prevX, self.x())) + margin,
-                Math.max(ppY, Math.max(prevY, self.y())) + PLAYER_HEIGHT + 0.05D,
-                Math.max(ppZ, Math.max(prevZ, self.z())) + margin};
+                Math.min(ppZ, Math.min(prevZ, self.baseZ())) - margin,
+                Math.max(ppX, Math.max(prevX, self.baseX())) + margin,
+                Math.max(ppY, Math.max(prevY, self.baseY())) + PLAYER_HEIGHT + 0.05D,
+                Math.max(ppZ, Math.max(prevZ, self.baseZ())) + margin};
         self.addWebReach(protocol, box, margin, 0.0D, PLAYER_HEIGHT);
         String detail = excess <= 0.0D ? null : String.format("moved %.3f using %s, vanilla at most %.3f + %.4f "
                         + "input (%s, input %.4f = x%.1f)", Math.sqrt(dx * dx + dz * dz), kindName(use.kind()),
                 Math.sqrt(bx * bx + bz * bz), allowed, prevOnGround ? "ground" : "air", input, input / allowed);
         pending = new Judgement(excess, detail, box, protocol, ppOnGround, ppX, ppY, ppZ, prevOnGround,
                 prevX, prevY, prevZ, acked, player.uuid(), player.name(), player.latency().medianRttNanos());
-        pendingSlot = player.heldSlot();
+        pendingSlot = player.reportedSlot();
     }
 
     /** The least input that explains the move if this one, or the one before, may have been held at an edge. */
