@@ -171,6 +171,15 @@ class LiveServerTest {
                 "BlinkA", "BlinkB", "BlinkC", "BlinkD", "BlinkE", "BlinkF", "FakeLagA", "FakeLagB", "FakeLagC"));
         r.add(new Role("CheatFly", false, 400.5, GROUND, 300.5, 0.0F, Cheats.fly(400.5, 300.5),
                 "FlyA", "FlyB", "PredictionA", "GroundSpoofA", "GroundSpoofB"));
+        // Brought down 14 blocks by setbacks alone: they must count as its fall (11 half hearts, #334).
+        Role hover = new Role("CheatHover", false, 400.5, GROUND, 400.5, -90.0F, Cheats.hover(402.0), "PredictionA");
+        hover.setup.add("fill 399 " + (GROUND + 13) + " 399 401 " + (GROUND + 13) + " 401 stone");
+        hover.setup.add("tp CheatHover 400.5 " + (GROUND + 14) + " 400.5 -90 0");
+        hover.setup.add("effect CheatHover clear");
+        hover.activity = "half hearts of fall damage";
+        hover.activityCount = () -> (int) hover.bot.healthLost;
+        hover.activityMin = 8;
+        r.add(hover);
         Role phase = new Role("CheatPhase", false, 500.5, GROUND, 0.5, -90.0F, Cheats.phase(503, 0.5),
                 "PhaseA", "PhaseB", "PredictionA");
         phase.setup.add("fill 503 " + GROUND + " -3 503 " + (GROUND + 2) + " 4 stone");

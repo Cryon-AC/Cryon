@@ -134,6 +134,8 @@ public class Bot {
     /** Respawn packets ({@code S07}) received. */
     public volatile int respawns;
     public float health = 20.0F;
+    /** Health lost in all (half hearts; healing in between does not count). */
+    public volatile float healthLost;
     public int food = 20;
     public boolean allowFlying;
     public long ticks;
@@ -1161,7 +1163,9 @@ public class Bot {
                 chat.add(in.readString());
                 break;
             case 0x06: { // Update Health
-                health = in.readFloat();
+                float now = in.readFloat();
+                healthLost += Math.max(0.0F, health - now);
+                health = now;
                 food = in.readVarInt();
                 if (health <= 0.0F && respawnIn < 0) {
                     // GuiGameOver enables its buttons after 20 ticks; a person clicks Respawn a while after that.
