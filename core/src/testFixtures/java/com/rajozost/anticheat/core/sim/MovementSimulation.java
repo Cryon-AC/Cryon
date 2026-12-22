@@ -264,6 +264,9 @@ public final class MovementSimulation {
     public double jesusChance;
     /** Ticks jesusChance held the client on the water. */
     public int jesusTicks;
+    /** Ticks a screen stays open and ticks between two (0: 20-39 and 60-139); 1 and 1: open, close, open, ... */
+    public int screenTicks;
+    public int screenGap;
     /** Omission cheat: every this many ticks a moved position is sent look-only (0: never). */
     public int omitEvery;
     /** Burst cheat: stops the keys for 4 ticks every this many (0: never), so that the client leaves positions out. */
@@ -1028,10 +1031,10 @@ public final class MovementSimulation {
                 screenLeft--;
                 if (screenLeft == 0) {
                     sink.clientCloseWindow(at, 0);
-                    nextScreen = 60 + r.nextInt(80);
+                    nextScreen = screenGap > 0 ? screenGap : 60 + r.nextInt(80);
                 }
             } else if (--nextScreen <= 0) {
-                screenLeft = 20 + r.nextInt(20);
+                screenLeft = screenTicks > 0 ? screenTicks : 20 + r.nextInt(20);
                 opened = true;
             }
             boolean screen = screenLeft > 0;
