@@ -239,7 +239,8 @@ class TimerModernClientTest {
 
     /**
      * A 1.9+ client answers a teleport with onGround false and keeps its own: the next idle packet is still idle, with
-     * either (ViaVersion up to 5.13.0 repeats the answer's).
+     * either (ViaVersion up to 5.13.0 repeats the answer's). Except where it stood when it answered: its next tick has
+     * no motion left to touch the ground with and is too short for a position, so the client itself sends the answer's.
      */
     @Test
     void anIdlePacketAfterATeleportIsNoTick() {
@@ -257,9 +258,14 @@ class TimerModernClientTest {
         proxied.clientFlying(100 * MS, false, 0, 0, 0, false, 0F, 0F, true);
         assertEquals(2, idle[0]);
         proxied.clientFlying(110 * MS, false, 0, 0, 0, false, 0F, 0F, false);
+        assertEquals(2, idle[0]);
+        proxied.serverPlayerPosLook(120 * MS, 5.5D, 64.0D, 0.5D, 0F, 0F, 0);
+        proxied.clientFlying(130 * MS, true, 5.5D, 64.0D, 0.5D, true, 0F, 0F, false);
+        assertEquals(2, proxied.teleportAnswers());
+        proxied.clientFlying(135 * MS, false, 0, 0, 0, false, 0F, 0F, false);
         assertEquals(3, idle[0]);
         // Its ground changed: a tick of its own.
-        proxied.clientFlying(140 * MS, true, 0.6D, 64.0D, 0.5D, false, 0F, 0F, true);
+        proxied.clientFlying(140 * MS, true, 5.6D, 64.0D, 0.5D, false, 0F, 0F, true);
         proxied.clientFlying(190 * MS, false, 0, 0, 0, false, 0F, 0F, false);
         assertEquals(3, idle[0]);
         // 1.8 sends one in every idle tick.

@@ -128,6 +128,11 @@ final class TraceWorld implements PredictionWorld {
         return !chunksReported || column(x, z) != BlockSync.COLUMN_EMPTY;
     }
 
+    /** The client certainly has the column at the tick set by {@link #at}. */
+    boolean columnCertain(int x, int z) {
+        return !chunksReported || column(x, z) == BlockSync.COLUMN_LOADED;
+    }
+
     /**
      * {@code traceScan} (from 2026-12-22): the platform read every cell of the box, so one with no block written is
      * air, not inferred.

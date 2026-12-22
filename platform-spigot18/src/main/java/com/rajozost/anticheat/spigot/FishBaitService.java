@@ -16,6 +16,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSo
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -84,7 +85,8 @@ final class FishBaitService implements Listener {
     enum Variant {
         /**
          * Splash at volume 0 and a dip of {@link #SILENT_PULSE} held for one server tick, then the 1/8000 nudge: the
-         * one-tick dip is too small to see, but a client tick sees it, and the nudge keeps x = z = 0, y != 0.
+         * one-tick dip is too small to see, but a client tick sees it, and the nudge keeps x = z = 0, y != 0. Without
+         * the splash for a 1.9+ client.
          */
         SILENT("silent", false, "silent splash + dip of 0.06 for one tick + 1/8000 nudge (invisible)"),
         /** The hook moved 1/32 block down and back up in the same flush. */
@@ -338,7 +340,7 @@ final class FishBaitService implements Listener {
 
     private String send(Player target, Session session, CommandSender staff, Variant variant, double pulse) {
         if (session.check(AutoFishChecks.class) == null) {
-            return "only native 1.8 clients can be tested";
+            return "AutoFish does not judge this client";
         }
         Entity hook = session.fishHook();
         if (hook != null && hook.isValid()) {
@@ -381,15 +383,19 @@ final class FishBaitService implements Listener {
      * Event loop: writes the variant's packets and flushes them at once, so the client handles them in one frame (a
      * dip overwritten in the same flush never reaches a client tick, only a listener on the packets).
      */
-    private static void write(User user, Variant variant, Sound sound, int hookId, double x, double y, double z,
-                              float pitch, double pulse) {
+    private static void write(User user, Variant variant, Sound sound, boolean modern, int hookId, double x, double y,
+                              double z, float pitch, double pulse) {
         Vector3d at = new Vector3d(x, y, z);
         switch (variant) {
             case PULSE:
                 user.writePacketSilently(new WrapperPlayServerEntityVelocity(hookId, new Vector3d(0.0D, -pulse, 0.0D)));
                 break;
             case SILENT:
-                user.writePacketSilently(new WrapperPlayServerSoundEffect(sound, SoundCategory.NEUTRAL, at, 0.0F, pitch));
+                if (!modern) {
+                    // A 1.9+ client shows the subtitle of a sound it does not play for its volume.
+                    user.writePacketSilently(new WrapperPlayServerSoundEffect(sound, SoundCategory.NEUTRAL, at, 0.0F,
+                            pitch));
+                }
                 user.writePacketSilently(new WrapperPlayServerEntityVelocity(hookId,
                         new Vector3d(0.0D, -SILENT_PULSE, 0.0D)));
                 break;
@@ -505,6 +511,7 @@ final class FishBaitService implements Listener {
             }
             return;
         }
+        boolean modern = session.versionPending() || Protocols.newerThan18(session.protocol());
         int hookId = hook.getEntityId();
         Integer heldTicks = variant == Variant.PULSE && staff != null ? pulseTicks.remove(id) : null;
         int ticks = heldTicks == null ? 1 : heldTicks;
@@ -522,7 +529,7 @@ final class FishBaitService implements Listener {
                 }
                 return;
             }
-            write(user, variant, sound, hookId, x, y, z, pitch, pulse);
+            write(user, variant, sound, modern, hookId, x, y, z, pitch, pulse);
             session.sink().serverFishSignal(System.nanoTime(), ConnectionEvents.FISH_BAIT, hookId, variant.ordinal(),
                     staff == null ? 0 : 1, (int) Math.round((variant == Variant.SILENT ? SILENT_PULSE : pulse) * 8000.0D));
             fish.baitSent(session.context(), staff == null ? null

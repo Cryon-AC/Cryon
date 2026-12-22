@@ -187,7 +187,7 @@ final class RotationCheck {
         boolean pitchUsable = pitchFine && dPitch != 0.0D;
         if (Protocols.sliderSensitivity(player.protocol())) {
             // The exact sensitivity and the float of one frame (AimK, AimL) are 1.8.9's arithmetic, which 1.9-1.12.2
-            // share; 1.13+ turn in doubles from a free double sensitivity (Protocols.mouseTurn).
+            // share; 1.13+ turn with a free double sensitivity (Protocols.mouseTurn): AimL by the step below.
             if (calm && pitchFine && Math.abs(dPitch) > MouseFloat.MIN_SAMPLE) {
                 mouseFloat.calmPitch(fromPitch[slot], toPitch[slot]);
             }
@@ -214,6 +214,13 @@ final class RotationCheck {
             // Rare (a sensitivity change): the fight's step is learnt again against the new calm one.
             combatMouse = new MouseStep();
             combatFits = 0;
+        }
+        if (!Protocols.sliderSensitivity(player.protocol())) {
+            CheckSettings frames = cfg.get(CheckType.AIM_L);
+            if (pitchFine) {
+                gcdFix.oneFrame().turnAtOnce(player, frames, sink, mouse, fromPitch[slot], toPitch[slot], calm, between);
+            }
+            gcdFix.oneFrame().turnAtOnce(player, frames, sink, mouse, fromYaw[slot], toYaw[slot], calm, between);
         }
         if (!calm && pitchUsable && Math.abs(dPitch) > 2.0D * MouseStep.PITCH_TOLERANCE) {
             combatMouse.add(Math.abs(dPitch));
@@ -508,9 +515,11 @@ final class RotationCheck {
         return gcdFix.oneFrame().longest();
     }
 
-    /** F8: the player's exact sensitivity and how the floats of their calm turns were made. */
-    String floatProfile() {
-        return gcdFix.profile(mouseFloat);
+    /** F8: the player's exact sensitivity (1.13+: the mouse step) and how the floats of their calm turns were made. */
+    String floatProfile(int protocol) {
+        return Protocols.sliderSensitivity(protocol) ? gcdFix.profile(mouseFloat) : mouse.known()
+                ? String.format("mouse step %.5f deg, ", mouse.step()) + gcdFix.oneFrame().describe()
+                : "mouse step not found yet";
     }
 
     /** AimG: fits of the fight's step compared with the calm step. */

@@ -15,8 +15,8 @@ feet per air tick: 0.42, 0.7532, 1.0013, 1.1661, 1.2492, 1.2522, 1.1767, 1.0247,
 
 The click in tick `t` uses the position from tick `t-1`, so a layer can be placed from the 3rd air tick's click to the
 landing tick's click, and the next jump starts the tick after landing: one layer per jump, at least 4 ticks between two
-placements and 8 more for each further layer. The chain fails when its last 2, 3 or 4 placements took fewer ticks
-(exact, `margin` ticks are subtracted from the requirement). Jump Boost I peaks under 2 blocks with a longer arc, so the
+placements and 8 more for each further layer. The chain fails when its last 2, 3 or 4 placements, or all since its
+first one, took fewer ticks (exact, `margin` ticks are subtracted from the requirement). Jump Boost I peaks under 2 blocks with a longer arc, so the
 limit holds; Jump Boost II+ is not judged. Climbing and swimming only rise slower. Ticks are counted, not time: lag
 means nothing.
 
@@ -50,9 +50,9 @@ missing.
 ## 1.9+ clients (2026-12-22, #303)
 
 A 1.9+ jump is the arc above (the 0.003 cutoff keeps the apex rise 1.8.9 zeroes, so the bound is exact for them and
-slightly loose for 1.8.9). A client that skips idle ticks (the apex tick of a jump without turning is one) is counted
-with every tick its spans may hold (`PlayerContext.tickGap`), and a placement is judged when its span ends with the
-most ticks it may have taken. Unit tests: a skipping vanilla tower passes, a fast tower fails. Only flags.
+slightly loose for 1.8.9). A client that skips idle ticks (the apex tick of a jump without turning is one): a placement
+takes the skipped ticks its jump needs (`SkipClock`, `docs/CLIENT-1.9.md`), each once, and fails when they are not there.
+Unit tests: a skipping vanilla tower passes, a fast tower fails. Only flags.
 
 ## Scaffold otherwise
 

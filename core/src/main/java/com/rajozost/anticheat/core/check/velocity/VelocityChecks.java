@@ -236,7 +236,13 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     /** The client's movement speed attribute: Speed, Slowness and plugin walk speeds arrive with the S20. */
     private final ClientSpeed clientSpeed = new ClientSpeed();
     private final Effect jump = new Effect();
-    private long explosionSeq = -1;
+    /**
+     * Explosions that may not have been applied yet: from the first one's transaction to the last one's. A second
+     * explosion before the first was answered (two TNT in a tick) keeps the first's start: the client may take them in
+     * different ticks.
+     */
+    private long explosionFrom = -1;
+    private long explosionTo = -1;
     /** Velocities dropped from a full {@link #pending}: from the first to the last one's transaction. */
     private long lostFrom = -1;
     private long lostTo = -1;
@@ -402,7 +408,11 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     @Override
     public void onServerExplosion(PlayerContext player, double x, double y, double z) {
         // Added to a motion this check does not know exactly: velocities around it are not judged.
-        explosionSeq = player.latency().sentSequence();
+        long seq = player.latency().sentSequence();
+        if (explosionTo < 0) {
+            explosionFrom = seq;
+        }
+        explosionTo = seq;
     }
 
     @Override
@@ -494,10 +504,10 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !(player.selfEntityId() != -1 && player.riding().possiblyRiding(player.selfEntityId(), acked))
                 && !player.possiblyDead(acked) && !player.loadingWorld()
-                && !(explosionSeq >= 0 && explosionSeq <= acked)
+                && !(explosionTo >= 0 && explosionFrom <= acked)
                 && !(lostTo >= 0 && lostFrom <= acked);
-        if (explosionSeq >= 0 && explosionSeq < acked) {
-            explosionSeq = -1;
+        if (explosionTo >= 0 && explosionTo < acked) {
+            explosionTo = -1;
         }
         if (lostTo >= 0 && lostTo < acked) {
             lostTo = -1;
@@ -1077,6 +1087,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double accel = prevOnGround ? GROUND_ACCEL * ((double) clientSpeed.maxSprint() / SPRINT_ATTRIBUTE) : AIR_ACCEL;
         double jumpTop = JUMP_MOTION + 0.1D * jump.max();
         boolean jumpTooHigh = dy > jumpTop + slack;
+        // 1.21.2+ LivingEntity.jumpFromGround: the higher of the jump motion and the motion it has, so a jump may hide
+        // under a higher knockback; a sprint jump's push along the yaw comes all the same.
+        boolean jumpKeepsHigher = jumped && protocol >= Protocols.V1_21_2;
         float yawRad = self.yaw() * (float) Math.PI / 180.0F;
         float sin = VanillaMath.sin(yawRad);
         float cos = VanillaMath.cos(yawRad);
@@ -1124,8 +1137,10 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             if (p.horizontal()) {
                 // With both axes clear nothing stepped up, so the height is the plain move: a jump only when it is
                 // the jump motion (or under it: a ceiling), never the knockback's own height above it (a sprint hit
-                // or a custom knockback sends 0.43-0.5 up). One axis alone may have stepped and hide the jump.
-                boolean jumpBoth = jumpExact || (jumped && !jumpTooHigh && Math.abs(dy - p.vy) > slack);
+                // or a custom knockback sends 0.43-0.5 up) before 1.21.2 (jumpKeepsHigher).
+                // One axis alone may have stepped and hide the jump.
+                boolean jumpBoth = jumpExact || (jumped && !jumpTooHigh && Math.abs(dy - p.vy) > slack)
+                        || (jumpKeepsHigher && Math.abs(dy - p.vy) <= slack);
                 double[] bound = boundMisses;
                 horizontalMisses(p, dx, dz, slack, jumpBoth, jumped, accel, sin, cos, attacks, null, null, bound);
                 double miss = bound[0];

@@ -19,6 +19,11 @@ row is confirmed.
 **Not judged:** reeling in before the client answered (the click before the bite was heard), slot switch (the hook
 disappears), another item in use (sword, bow, food), and bites not reeled in within 40 ticks.
 
+**1.9+ clients (from 2026-12-22).** The bite, the hook and the order of the use packet are the same, but a player who
+stands still sends no flying packets, so ticks cannot be counted. The reaction took at most `arrival of the C08 - writing
+of the bite - fastest recent round trip`; up to 110 ms fails. Late packets only make it longer. A bite not answered
+within 2 s is dropped. Flags only.
+
 **Known gaps.** AutoFish with a random delay of 150 ms+ looks like a human and is not caught. A client that freezes
 right after the bite runs several ticks at once; the time requirement (≤ 110 ms) keeps it out.
 
@@ -52,7 +57,11 @@ real bite is pending, and a real bite after the bait cancels it (the reel-in may
 nothing: a reel-in without a bite just gives no fish.
 
 **Not judged:** reeling in before the client answered the transaction, slot switch, another item in use and a real bite
-before the reel-in. Native 1.8 clients only (like AutoFishA).
+before the reel-in.
+
+**1.9+ clients (from 2026-12-22).** The bait is the hook's motion alone: these clients show the subtitle of a sound they do
+not play for its volume, so a player with subtitles on would see "Bobber splashes". The window is 500 ms by the same
+bound as for AutoFishA; a reel-in that may have come later says nothing.
 
 **Known gaps.** An AutoFish that requires volume above 0 or a clear dip movement (e.g. vertical velocity below -0.02)
 does not take the bait; AutoFishA can still catch it on the reaction time. A fishing "notifier" mod that reacts to the

@@ -110,6 +110,10 @@ public final class FlushChecks implements PlayerContext.TickListener, AttackList
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (player.skipsTicks() && player.tickStatusOnly()) {
+            // ViaVersion's idle packet for a 1.9+ client: written on the translator's clock, not a tick of the client.
+            return;
+        }
         boolean attacked = attackInTick;
         attackInTick = false;
         long gap = lastFlying == Long.MIN_VALUE ? 0L : nanos - lastFlying;

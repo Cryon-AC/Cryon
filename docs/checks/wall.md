@@ -4,8 +4,8 @@ A kill aura can attack a player the attacker cannot see, through a wall or from 
 its mouse-over picks an entity only if the look ray reaches it before any block (T9 in
 `docs/reference/client-1.8.9.md`). WallA fails an attack when a wall of full opaque blocks hides the whole target from
 every point the attacker's eyes could have been at. **A legitimate failure is a model bug and becomes a regression
-test, never a reason to raise a threshold.** Only native 1.8.x clients are checked, and nothing is punished yet (alerts
-only).
+test, never a reason to raise a threshold.** Nothing is punished yet (alerts only). 1.9+ clients are judged by the same
+proofs with their release's facts ("1.9+ clients" at the end, 2026-12-22); the hit gate is for 1.8.x clients only.
 
 | Check | Fails when | Judged per | Magnitude |
 |---|---|---|---|
@@ -478,3 +478,74 @@ Flag and log only (`NO_BAN`, `NO_MITIGATE`).
 2. Legit control: the same line, hit the target on its visible side while the front player strafes and jumps. No
    WallE.
 3. `/ac info <player>`: WallE judged and failures.
+
+# 1.9+ clients (2026-12-22, #261)
+
+WallA to WallE judge every 1.9+ client as version branches of the same proofs, only flags (`CheckService.viaFlagOnly`).
+A 1.9+ client picks by the same rule: the block trace first, then the nearest entity before it. What differs, per
+release (decompiled clients; `RayShapes.*(..., protocol)`, `AttackResult`, `Protocols`):
+
+| | 1.8 | 1.9-1.12.2 | 1.13-1.13.2 | 1.14+ |
+|---|---|---|---|---|
+| Border around entity boxes | 0.1 | 0 | 0 | 0 |
+| Eye standing / sneaking / swimming | 1.62 / 1.54 | 1.62 / 1.54 | 1.62 / 1.54 / 0.4 | 1.62 / 1.27 / 0.4 |
+| Box of a sneaking player | 1.8 | 1.65 | 1.65 | 1.5 |
+| Joins of fences, panes, walls | its own | its own | the ones ViaVersion sends | the ones ViaVersion sends |
+| Joined outline | one hull | one hull | a cross of its two runs | a cross of its two runs |
+
+- **Joins.** A 1.13+ client keeps the block states it is sent, so its joins are what ViaVersion computed
+  (`serverside-blockconnections` with the method `packet`, on by default; `reduce-blockstorage-memory` leaves only
+  doors): read at the start (`AntiCheatPlugin.viaLinks`). Without them, and behind a proxy's ViaVersion (settings
+  unknown), only what every state has in common counts: the post, a closed door's lower half.
+- **Only certain states.** A join counts when the neighbour certainly joins, a corner stair's step when the block
+  ahead certainly makes no corner, a gate's upper part when no cobblestone wall is at its ends, a wall's post when
+  exactly one side of an axis is joined. A neighbour the client may not have had joins nothing.
+- **No shape on 1.9+:** flowers (drawn and traced with an offset per position).
+- **Swimming.** A 1.13+ client's eye may be 0.4 high while it sprints in water or lies under a low ceiling. The
+  proofs start from the upright eyes; an attack they prove is judged again with the low eye if there is water within a
+  block of the player, something in the way of a standing one, or a block the client may not have had (`SwimPose`). Asked
+  only for attacks that would fail, and again at the confirmation. WallB and WallE run on the network thread without
+  the world and keep the low eye for every sprinting 1.13+ client.
+- **1.21.11+ with an item in hand.** The look only has to reach the target's box grown by 0.1 (ViaVersion's attack
+  range, `docs/CLIENT-1.9.md`, "The 1.21.11+ item pick"), along the yaw of the previous tick too. Another player covers
+  with its real box, and only from up to 0.27 before the target's margin on (less along a known look): the nearest hit
+  point wins, and the target's lies up to a quarter of the way to its centre before where the look entered the margin.
+- **Eye and look.** The exact eye and the tick's own look in a span proven one tick, every eye and look a skipped idle
+  tick allows otherwise (`docs/CLIENT-1.9.md`, "Reach, Hitbox, Misplace").
+
+## Checked against vanilla
+
+The outlines were compared with Mojang's own code, never committed: our boxes must lie inside the release's real outline
+in every state the client can hold. 1.14.4, 1.16.5 and 1.21.11 (server jars, `VoxelShape` of every state ViaVersion can
+send): 49,596 cases each, 0 deviations. 1.9.4, 1.11.2 and 1.12.2 (`getSelectedBoundingBox`/`collisionRayTrace` with
+random neighbours): 415,975 cases each, 0 deviations. 1.13.2 is read from the decompiled client only.
+`RayShapesVersionTest` keeps the results.
+
+## Measured (`ViaWallFightTest`)
+
+Simulated fights with each release's tick, look and pick code among random blocks of 28 kinds, and beside another
+player who sneaks now and then; six network profiles (0-300 ms, jitter to 200 ms), ViaVersion with and without joins.
+12 seeds per profile:
+
+| Release | Legit attacks judged | Failures | Through blocks: WallA/C + WallD | Fights caught | Through a player: WallB/E | Fights caught |
+|---|---|---|---|---|---|---|
+| 1.8.9 | 88,290 | 0 | 456 + 4,326 | 70 of 72 | 3,506 | 71 of 72 |
+| 1.9 | 75,103 | 0 | 445 + 2,478 | 66 of 72 | 1,361 | 70 of 72 |
+| 1.11.2 | 76,428 | 0 | 593 + 2,787 | 67 of 72 | 1,489 | 71 of 72 |
+| 1.12.2 | 77,474 | 0 | 404 + 3,130 | 71 of 72 | 1,631 | 71 of 72 |
+| 1.13.2 | 237,317 | 0 | 302 + 1,573 | 65 of 72 | 1,372 | 70 of 72 |
+| 1.14.4 | 238,325 | 0 | 566 + 1,334 | 68 of 72 | 1,228 | 70 of 72 |
+| 1.16.5 | 240,263 | 0 | 460 + 1,661 | 61 of 72 | 1,279 | 69 of 72 |
+| 1.20.1 | 242,782 | 0 | 556 + 2,353 | 69 of 72 | 1,691 | 70 of 72 |
+| 1.21.1 | 244,675 | 0 | 422 + 2,005 | 68 of 72 | 1,611 | 72 of 72 |
+| 1.21.4 | 264,366 | 0 | 476 + 2,800 | 69 of 72 | 2,488 | 71 of 72 |
+| 1.21.11 | 266,409 | 0 | 537 + 2,571 | 71 of 72 | 2,739 | 72 of 72 |
+
+A fight is 75 s with only a few attacks through something. The drain costs the same per attack as for 1.8.9. No real
+trace of a 1.9+ client among blocks yet.
+
+## Limitations
+
+- Fewer shapes count than on 1.8.9: joined fences are thinner crosses, and a state that is not certain counts nothing.
+- A client of ViaVersion on the proxy gets no joins, no doors that are open or upper halves.
+- A 1.14+ player that lies under a low ceiling without sprinting: WallB and WallE judge it with the upright eye.
