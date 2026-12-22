@@ -1,6 +1,6 @@
-name: False positive
-description: A legitimate player was flagged.
-labels: ["false positive"]
+name: False flag
+description: A legitimate player was flagged. Please attach a /cryon report trace.
+labels: ["false positive", "needs-trace"]
 body:
   - type: input
     id: check
@@ -20,7 +20,9 @@ body:
     id: client
     attributes:
       label: Client
-      description: Vanilla 1.8.9, OptiFine (Fast Math on/off), Lunar, Badlion, Forge + mods, ...
+      description: >-
+        Version and client: vanilla 1.8.9, OptiFine (Fast Math on/off), Lunar, Badlion, Forge + mods, 1.7.10 through
+        ViaRewind, 1.9+ through ViaVersion (which version, and is Via on the server or the proxy?), ...
     validations:
       required: true
   - type: textarea
@@ -43,12 +45,19 @@ body:
     attributes:
       label: Trace
       description: >-
-        Attach a trace (`/ac trace <player>`, zipped) if you can; it is the fastest way to a fix. A trace contains the
-        player's name and UUID, so only attach traces of players who agreed. See docs/TRACING.md.
+        The fastest way to a fix. Preferred: the player (or a tester with `cryon.report`) runs `/cryon report <reason>`
+        right after the false flag; attach the file from `plugins/Cryon/reports/` (`*.actrace.gz`). It is
+        pseudonymized: no name, UUID or IP (docs/REPORT.md). A `/ac trace` file from `plugins/Cryon/traces/` contains
+        the player's name and UUID: only attach one of a player who agreed, or send it privately instead. Drag the
+        file into this box (zip it first if GitHub refuses the extension).
+    validations:
+      required: false
   - type: checkboxes
     id: checks
     attributes:
       label: Server
       options:
-        - label: The server runs PaperSpigot/Spigot 1.8.8 and the player used a 1.8.9 client.
+        - label: The server runs PaperSpigot/Spigot 1.8.8 with the newest Cryon build or release.
+          required: true
+        - label: The alert lines and trace contain no IP addresses, tokens or webhook URLs.
           required: true

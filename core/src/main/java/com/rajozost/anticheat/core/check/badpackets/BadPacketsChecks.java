@@ -38,8 +38,8 @@ import java.util.function.Supplier;
  * {@code PlayerControllerMP.syncCurrentPlayItem}, judged on tick-ending flying packets (teleport answers are sent
  * from the packet handler and follow none of them):
  * <ul>
- *   <li><b>BadPacketsC</b>, a value the client cannot hold: a pitch beyond +-90 (the mouse clamps it; only a server
- *       teleport can set one, so a pitch already out of range is not judged until it is back), a {@code C09} slot
+ *   <li><b>BadPacketsC</b>, a value the client cannot hold: a pitch beyond +-90 (the mouse clamps it in every frame; only a
+ *       server teleport can set one, so the pitch of the last teleport answer is not judged), a {@code C09} slot
  *       outside 0-8, or an attack on its own entity (the mouse-over never returns the camera entity; not judged
  *       while the camera may be another entity or spectator mode is possible).</li>
  *   <li><b>BadPacketsD</b>, a repeat: a {@code C05}/{@code C06} rotation equal to the last one sent (the client sends
@@ -238,6 +238,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private boolean rotationKnown;
     private float lastYaw;
     private float lastPitch;
+    /** C: the pitch of the last teleport answer (what the client holds until a frame with focus clamps it). */
+    private float teleportPitch = Float.NaN;
     private int noPositionRun;
     /** V: the yaw turn of the previous tick-ending flying packet (0 for a tick without a look), if known. */
     private boolean turnKnown;
@@ -393,7 +395,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             judge(player, O, String.format("sent abilities (flying %b, may fly %b) without being allowed to fly",
                     (abilities & 2) != 0, (abilities & 4) != 0));
         }
-        long ignored = player.unansweredTeleports() - seenUnansweredTeleports;
+        // Teleports proven only by an answer that skipped transactions are left to BadPacketsA: packets were lost there.
+        long ignored = player.unansweredTeleports() - player.unansweredTeleportsAfterSkip() - seenUnansweredTeleports;
         if (ignored > 0) {
             seenUnansweredTeleports += ignored;
             for (long i = 0; i < ignored; i++) {
@@ -586,7 +589,9 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         float yaw = player.self().yaw();
         float pitch = player.self().pitch();
         if (rotationKnown && !forced && !riding) {
-            if (Math.abs(pitch) > 90.0F && Math.abs(lastPitch) <= 90.0F) {
+            // Entity.setAngles clamps the pitch in every frame with focus; only a teleport sets one beyond +-90, which
+            // the client then reports unchanged until the next frame with focus clamps it.
+            if (Math.abs(pitch) > 90.0F && pitch != teleportPitch) {
                 judge(player, C, String.format("pitch %.3f (the mouse clamps it to +-90)", pitch));
             }
             if (yaw == lastYaw && pitch == lastPitch) {
@@ -692,6 +697,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     public void onTeleportAnswer(PlayerContext player, long nanos, boolean judged, boolean matched, float yaw,
                                  float pitch, float expectedYaw, float expectedPitch, int relativeFlags) {
         pass(M);
+        teleportPitch = pitch;
         if (!judged) {
             return;
         }

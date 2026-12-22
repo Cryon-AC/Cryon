@@ -68,10 +68,13 @@ class SetbackLoadTest {
         assertEquals(0, legit[2], "legit players set back");
         assertEquals(0, mixed[3], "legit players set back next to cheaters");
         assertTrue(mixed[2] > 100, "setbacks " + mixed[2]);
-        // A server tick is 50 ms; the whole check side of 100 players stays far below 1 ms of it, and 10 cheaters with
-        // their setbacks add at most a fraction of a millisecond (ceiling with room for a slow CI runner).
+        // A server tick is 50 ms. 10 cheaters with their setbacks add at most a fraction of a millisecond to 100
+        // players' drains (about 2 ms of CPU time per tick here). The absolute ceiling only catches an order of
+        // magnitude: on CI four test forks share the runner's CPUs with their JIT and GC threads, and the same code
+        // measured 5.0 ms (main ac873c0). The per-check budget against the base commit on the same runner is the
+        // JMH-budget job's.
         assertTrue(mixedMs - legitMs < 1.0D, "cheaters add " + (mixedMs - legitMs) + " ms per tick");
-        assertTrue(mixedMs < 5.0D, mixedMs + " ms per tick");
+        assertTrue(mixedMs < 10.0D, mixedMs + " ms per tick");
         // Legit ticks allocate next to nothing (PerfGuardTest's alloc.prediction: about 8 B/tick). A cheater's extra
         // bytes are its failures' alert texts (String.format per failure, as for every check), not the setbacks.
         assertTrue(legit[1] < 32L * PLAYERS * TICKS, "legit allocated " + legit[1] + " bytes");
