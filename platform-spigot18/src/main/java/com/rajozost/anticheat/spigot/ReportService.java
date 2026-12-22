@@ -415,7 +415,7 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
         }
         int number = nextNumber++;
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
-        File file = new File(dir, String.format("%04d_%s-%s%s", number, pseudonym, stamp, SUFFIX));
+        File file = new File(dir, String.format(java.util.Locale.ROOT, "%04d_%s-%s%s", number, pseudonym, stamp, SUFFIX));
         try {
             File tmp = new File(dir, file.getName() + ".tmp");
             Files.write(tmp.toPath(), gzip);

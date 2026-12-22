@@ -20,7 +20,8 @@ import java.util.function.Supplier;
  * when the number key (or scroll) came in the same tick; a hand mostly picks the tool a tick or more before it clicks.
  * AutoTool hooks the dig start and switches in that tick every time. Judged are fresh starts (no {@code ABORT} in the
  * same tick: switching while holding the button on a block aborts and restarts it) that came with a slot change in the
- * last {@value #RECENT_TICKS} ticks; a start counts as "switched in the same tick" only when the item dug with breaks
+ * last {@value #RECENT_TICKS} ticks; a switch to a better tool in the tick after a fresh START, which restarts the same
+ * block (ABORT, C09, START), counts as switched at the start too (AutoTool that switches on the dig, a tick late); a start counts as "switched in the same tick" only when the item dug with breaks
  * the block faster than a hand. {@value #STREAK} such starts in a row fail, every further one too; one start whose
  * switch came earlier ends the streak. Corpus and archive: legit maximum 1 in a row (33 switched digs). O(1) per
  * packet, no allocation unless it reports.
@@ -44,6 +45,17 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
     private boolean switchedThisTick;
     private boolean abortThisTick;
     private boolean pendingStart;
+    /** The START of this tick came with an ABORT before it (the held button restarted the block). */
+    private boolean pendingRestart;
+    // A fresh START without a same-tick switch, judged at the end of the next tick (a switch then may still belong).
+    private boolean held;
+    private long heldTick;
+    private int heldX;
+    private int heldY;
+    private int heldZ;
+    private int heldBlock;
+    private double heldDamage;
+    private boolean heldRecent;
     private int streak;
     private int longestStreak;
     private long judged;
@@ -72,7 +84,8 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
         if (action == ConnectionEvents.DIG_ABORT) {
             abortThisTick = true;
         } else if (action == ConnectionEvents.DIG_START) {
-            pendingStart = !abortThisTick;
+            pendingStart = true;
+            pendingRestart = abortThisTick;
         }
     }
 
@@ -82,16 +95,51 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
             return;
         }
         pendingStart = false;
-        if (tick - switchTick > RECENT_TICKS || blockId < 0
-                || player.gameMode().possibly(GameModeTracker.CREATIVE)) {
+        if (pendingRestart) {
+            // Switching while the button holds on a block aborts and restarts it (PlayerControllerMP.clickBlock):
+            // a switch to the tool one tick after the fresh START is the module that switches on the dig.
+            if (held && tick == heldTick + 1 && x == heldX && y == heldY && z == heldZ && blockId == heldBlock
+                    && switchedThisTick && BreakSpeed.damage(blockId, itemId, efficiency) > heldDamage) {
+                held = false;
+                judge(player, true, true, itemId, blockId);
+            }
             return;
         }
+        if (blockId < 0 || player.gameMode().possibly(GameModeTracker.CREATIVE)) {
+            return;
+        }
+        if (switchedThisTick) {
+            boolean tool = BreakSpeed.damage(blockId, itemId, efficiency) > BreakSpeed.damage(blockId, 0, 0);
+            judge(player, true, tool, itemId, blockId);
+            return;
+        }
+        resolveHeld(player);
+        held = true;
+        heldRecent = tick - switchTick <= RECENT_TICKS;
+        heldTick = tick;
+        heldX = x;
+        heldY = y;
+        heldZ = z;
+        heldBlock = blockId;
+        heldDamage = BreakSpeed.damage(blockId, itemId, efficiency);
+    }
+
+    /** A fresh START no switch followed in the next tick: picked a tick or more before the click. */
+    private void resolveHeld(PlayerContext player) {
+        if (held) {
+            held = false;
+            if (heldRecent) {
+                judge(player, false, false, 0, heldBlock);
+            }
+        }
+    }
+
+    private void judge(PlayerContext player, boolean switched, boolean tool, int itemId, int blockId) {
         CheckSettings s = config.get().get(CheckType.AUTOTOOL_A);
         if (!s.enabled) {
             return;
         }
-        boolean tool = BreakSpeed.damage(blockId, itemId, efficiency) > BreakSpeed.damage(blockId, 0, 0);
-        if (!switchedThisTick || !tool) {
+        if (!switched || !tool) {
             // Picked a tick or more before the click, or switched to something that is no tool for this block.
             streak = 0;
             judged++;
@@ -104,17 +152,21 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
         int limit = STREAK + (int) s.margin;
         if (streak >= limit) {
             sub.fail(player, s, sink, 0.0D, String.format(
-                    "switched to the tool (item %d for block %d) in the tick it started digging, %d digs in a row",
+                    "switched to the tool (item %d for block %d) at the tick it started digging, %d digs in a row",
                     itemId, blockId, streak));
         }
     }
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (held && tick > heldTick) {
+            resolveHeld(player);
+        }
         tick++;
         switchedThisTick = false;
         abortThisTick = false;
         pendingStart = false;
+        pendingRestart = false;
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------

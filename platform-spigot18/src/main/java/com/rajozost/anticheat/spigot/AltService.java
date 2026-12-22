@@ -415,7 +415,7 @@ public final class AltService {
                 lines.add(ChatColor.WHITE + "No alt data on " + nameOrUuid + " (seen in the last "
                         + TimeUnit.MILLISECONDS.toDays(retentionMillis) + " days?).");
             } else {
-                lines.add(ChatColor.GOLD + "Alts for " + ChatColor.AQUA + r.name + ChatColor.WHITE + " (last seen "
+                lines.add(ChatTheme.PREFIX + "Alts for " + ChatColor.AQUA + r.name + ChatColor.WHITE + " (last seen "
                         + date(r.lastMillis) + describe(r) + (r.banned() ? ChatColor.RED + ", banned: "
                         + r.banReason : "") + ChatColor.WHITE + ")");
                 if (store.ipBanned(r)) {

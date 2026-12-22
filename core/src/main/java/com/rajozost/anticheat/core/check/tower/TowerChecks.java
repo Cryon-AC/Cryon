@@ -17,8 +17,10 @@ import java.util.function.Supplier;
  *
  * <p>A tower placement is a click on the top face of block {@code (x, y, z)} while the player's box (the last sent
  * position, as the client's own {@code canBlockBePlaced} sees it) overlaps that column and its feet are at or above
- * {@code y + 2}, the top of the new block. A run is a chain of such placements in one column, each one level above the
- * last. The player must be above every new block, so the run rises only as fast as the 1.8.9 player can:
+ * {@code y + 2}, the top of the new block. A run is a chain of such placements, each one level above the last and
+ * stacked on a block the run placed: in one column, or in the columns next to it under the same player (a tower two
+ * blocks wide, built one column after the other; a block no higher than the run's top there keeps the run). The
+ * player must be above every new block, so the run rises only as fast as the 1.8.9 player can:
  * <pre>
  *   jump (0.42F) feet per air tick: 0.42, 0.7532, 1.0013, 1.1661, 1.2492, 1.2522, 1.1767, 1.0247, lands at 1.0
  * </pre>
@@ -32,7 +34,8 @@ import java.util.function.Supplier;
  * <p>PredictionA does not judge ticks while a block the client placed itself is not yet confirmed by the server, which
  * is every tick of a fast tower; TowerA closes that hole with tick counting alone (no timing, lag does not matter).
  * Not judged, and the run restarts: a teleport, a server velocity or explosion until 40 ticks after the client applied
- * it, a rise faster than a jump in one tick (slime bounce), riding, creative/spectator, flight allowed (S39), Jump
+ * it, a rise faster than a jump in one tick (slime bounce: the first boost, the ticks of its throw, and a new boost
+ * {@value #BOOST_WINDOW} ticks or more after the last; a clip up between blocks keeps the run), riding, creative/spectator, flight allowed (S39), Jump
  * Boost II+. O(1) per packet, no allocation unless it reports.
  */
 public final class TowerChecks implements PlayerContext.PlaceListener, PlayerContext.TickListener,
@@ -44,6 +47,8 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
     static final int PERIOD = 8;
     static final int MOTION_GRACE_TICKS = 40;
     static final int JUMP_BOOST = 8;
+    /** Ticks after a boost in which a new one (not the same throw) does not restart the run. */
+    static final int BOOST_WINDOW = 40;
     private static final int FACE_TOP = 1;
     private static final double HALF_WIDTH = 0.3D;
     private static final double EPS = 1e-6D;
@@ -67,6 +72,14 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
     private int runZ;
     private int runY;
     private final long[] runTicks = new long[4];
+    /**
+     * The run's columns (the player's box overlaps at most four) and the level of the highest block the run placed in
+     * each: a run goes on when the next block stacks on one of them at the run's top level.
+     */
+    private final int[] colX = new int[4];
+    private final int[] colZ = new int[4];
+    private final int[] colTop = new int[4];
+    private int columns;
     /** Feet (last sent) at each of those placements, minus the top of the new block: how far above it the player was. */
     private final double[] runSlack = new double[4];
 
@@ -77,6 +90,8 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
     private long jumpSeq = -1;
     private long lastTeleportAnswers;
     private boolean hasPrevY;
+    private double lastRise;
+    private long lastBoostTick = Long.MIN_VALUE / 2;
     private double prevY;
     private long placementsJudged;
 
@@ -107,25 +122,63 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
                 || self.y() < y + 2 - EPS) {
             return;
         }
-        if (runLength > 0 && x == runX && z == runZ && y == runY) {
-            return; // The same block clicked again.
-        }
-        if (runLength > 0 && x == runX && z == runZ && y == runY + 1) {
+        int column = column(x, z);
+        if (runLength > 0 && column >= 0 && colTop[column] == y && y == runY + 1) {
+            // Stacked on a block of the run at its top level: one level higher.
             if (runLength == runTicks.length) {
                 System.arraycopy(runTicks, 1, runTicks, 0, runTicks.length - 1);
                 System.arraycopy(runSlack, 1, runSlack, 0, runSlack.length - 1);
                 runLength--;
             }
+        } else if (runLength > 0 && y <= runY && Math.abs(x - runX) <= 1 && Math.abs(z - runZ) <= 1) {
+            // A block no higher than the run's top, next to it under the same player (the same block again, or a
+            // second column of the tower): the run goes on and may continue on top of it.
+            remember(x, y + 1, z);
+            return;
         } else {
             runLength = 0;
-            runX = x;
-            runZ = z;
+            columns = 0;
         }
+        remember(x, y + 1, z);
+        runX = x;
+        runZ = z;
         runY = y;
         runSlack[runLength] = self.y() - (y + 2);
         runTicks[runLength++] = tick;
         if (runLength >= 2 && !exempt(player)) {
             judge(player);
+        }
+    }
+
+    /** Index of column {@code (x, z)} among the run's columns, or -1. */
+    private int column(int x, int z) {
+        for (int i = 0; i < columns; i++) {
+            if (colX[i] == x && colZ[i] == z) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Block {@code level} of column {@code (x, z)} was placed by the run; the lowest column gives way when full. */
+    private void remember(int x, int level, int z) {
+        int i = column(x, z);
+        if (i < 0) {
+            if (columns < colX.length) {
+                i = columns++;
+            } else {
+                i = 0;
+                for (int k = 1; k < columns; k++) {
+                    if (colTop[k] < colTop[i]) {
+                        i = k;
+                    }
+                }
+            }
+            colX[i] = x;
+            colZ[i] = z;
+            colTop[i] = level;
+        } else if (level > colTop[i]) {
+            colTop[i] = level;
         }
     }
 
@@ -225,10 +278,22 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
             return;
         }
         double y = self.y();
-        if (teleported || (hasPrevY && y - prevY > MAX_RISE)) {
-            // A teleport, or a rise no jump gives (slime bounce, piston, a boost we did not see): start over.
+        double rise = hasPrevY ? y - prevY : 0.0D;
+        boolean boost = rise > MAX_RISE;
+        if (teleported) {
+            // A teleport: start over.
             runLength = 0;
+        } else if (boost) {
+            // A rise no jump gives (slime bounce, piston, a boost we did not see): start over, once per boost. The
+            // ticks after it rise as a throw does (each at most (rise - 0.08) * 0.98); a new boost within
+            // BOOST_WINDOW ticks of the last is a clip, not a bounce, and keeps the run.
+            boolean thrown = lastRise > MAX_RISE && rise <= (lastRise - 0.08D) * 0.98D + EPS;
+            if (thrown || tick - lastBoostTick > BOOST_WINDOW) {
+                runLength = 0;
+            }
+            lastBoostTick = tick;
         }
+        lastRise = rise;
         prevY = y;
         hasPrevY = true;
     }
