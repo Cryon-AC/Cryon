@@ -553,12 +553,21 @@ or `STOP_DESTROY_BLOCK` (FINISH) on their own, every tick or at will. No other c
 FastBreakA times only a FINISH after its START, NukerC compares the stop's block with the started one and learns it
 from the first stop.
 
-**The proof.** `PlayerControllerMP` sends ABORT from `clickBlock` (for the block it was hitting, right before a new
-START) and from `resetBlockRemoving`, and FINISH from `onPlayerDamageBlock`, each only while `isHittingBlock`. Only a
-survival START sets it, and ABORT and FINISH clear it. So two stops with no START between them never come from a 1.8.9
-client; 1.7.10 does the same. Any START counts (also creative, or a block broken at once), so the rule never needs to
-know whether the block broke. The state is learned from the first C07 START, ABORT or FINISH after a join or trace
-start. Exact.
+**The proof** (1.8.9 bytecode). `PlayerControllerMP` sends ABORT from `clickBlock` (for the block it was hitting, right
+before a new START) and from `resetBlockRemoving`, both only while `isHittingBlock`. Only a survival START sets it, and
+ABORT and FINISH clear it, in every release. So an ABORT with no START since the last ABORT or FINISH never comes from
+the client.
+
+FINISH is weaker: `onPlayerDamageBlock` asks `isHittingPosition` (the block and item of the last START), not
+`isHittingBlock`. When the crosshair leaves the block for the air, an entity or beyond the reach with the button held,
+`resetBlockRemoving` sends the ABORT but keeps the block; back on it, the client digs on from zero without a new START.
+START, ABORT, FINISH is therefore vanilla. After a FINISH `onPlayerDestroyBlock` sets the block's y to -1, so the next
+one needs a START: FINISH after FINISH fails up to 1.13.2 (`Protocols.keepsBrokenBlock`: from 1.14 the client keeps the
+block, and digs on when it comes back), and not where adventure mode is possible (there it returns before that; a player
+may be switched to it in the middle of a dig).
+
+Any START counts (also creative, or a block broken at once), so the rule never needs to know whether the block broke.
+The state is learned from the first C07 START, ABORT or FINISH after a join or trace start. Exact.
 
 **Buffer.** Like U: each failure adds 2, alerts only, ban-vl 0.
 

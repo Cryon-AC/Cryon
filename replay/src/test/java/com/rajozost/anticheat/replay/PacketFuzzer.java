@@ -1068,6 +1068,10 @@ final class PacketFuzzer {
                 world.set(digX, digY, digZ, 0);
                 send(at, Pk.block(digX, digY, digZ, 0));
                 digDamage = 0.0F;
+                if (!modern) {
+                    // onPlayerDestroyBlock: currentBlock's y becomes -1, so a block put back there needs a START.
+                    digItem = Integer.MIN_VALUE;
+                }
                 blockHitDelay = 5;
             }
         } else {
