@@ -325,13 +325,13 @@ public final class PlayerContext implements ConnectionEvents {
     /** Flags of a {@code C13} sent this span while the client certainly could not fly, or -1. */
     private int illegalAbilitiesThisTick = -1;
     /**
-     * A {@code C07 START} since the last ABORT or FINISH (any game mode, also one that broke the block at once), and
-     * whether that is known: from the first C07 START, ABORT or FINISH of the session (a trace or registration that
-     * began mid-game, or a new controller after a join, may follow a START it did not see).
+     * The last C07 START, ABORT or FINISH (any game mode, also a START that broke the block at once), or -1 while it is
+     * not known: before the first one of the session (a trace or registration that began mid-game, or a new controller
+     * after a join, may follow one it did not see).
      */
-    private boolean startSinceStop;
-    private boolean digStopKnown;
-    /** A C07 ABORT ({@code 1}) or FINISH ({@code 2}) sent this span with no START since the last one, or -1. */
+    private int lastDig = -1;
+    private final ResumedDig resumedDig = new ResumedDig();
+    /** A C07 ABORT ({@code 1}) or FINISH ({@code 2}) sent this span that no dig of the client allows, or -1. */
     private int strayDigThisTick = -1;
     /** Teleport answers matched by the previous tick-ending flying packet ({@link #teleportedAfterPick}). */
     private long answersAtTickEnd;
@@ -876,6 +876,8 @@ public final class PlayerContext implements ConnectionEvents {
             } else {
                 tickGap = skippedBeforeTick;
             }
+            clicksThisTick = resumedDig.clicks(this, clicksThisTick, attacksThisTick + hiddenAttacksThisTick,
+                    hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             // A click without a dig: did the tick's mouse-over certainly hold the probed player (HitSelectA)?
             clickPickedProbe = pickProbe >= 0 && clicksThisTick > 0 && ticksSinceDig > 0
                     && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
@@ -1132,17 +1134,18 @@ public final class PlayerContext implements ConnectionEvents {
         // No vanilla C07 comes between clickMouse's C0A and C02.
         swingArmed = false;
         startPending = false;
-        if (action == DIG_START) {
-            startSinceStop = true;
-            digStopKnown = true;
-        } else if (action == DIG_ABORT || action == DIG_FINISH) {
-            // BadPacketsX: PlayerControllerMP sends ABORT (clickBlock, resetBlockRemoving) and FINISH
-            // (onPlayerDamageBlock) only while isHittingBlock, which only a START sets and both of them clear.
-            if (digStopKnown && !startSinceStop && strayDigThisTick < 0) {
+        if (action == DIG_START || action == DIG_ABORT || action == DIG_FINISH) {
+            if (strayDigThisTick < 0 && strayDig(action)) {
                 strayDigThisTick = action;
             }
-            startSinceStop = false;
-            digStopKnown = true;
+            lastDig = action;
+            if (action == DIG_START) {
+                resumedDig.started();
+            } else if (action == DIG_ABORT || Protocols.keepsBrokenBlock(protocol)) {
+                resumedDig.stopped();
+            } else {
+                resumedDig.ended();
+            }
         }
         if (action == DIG_START) {
             // clickBlock sends ABORT for the block it was hitting right before the START and keeps isHittingBlock.
@@ -1175,10 +1178,27 @@ public final class PlayerContext implements ConnectionEvents {
         }
     }
 
+    /**
+     * BadPacketsX: no dig of the client allows this ABORT or FINISH after {@link #lastDig}. {@code PlayerControllerMP}
+     * sends ABORT ({@code clickBlock}, {@code resetBlockRemoving}) only while {@code isHittingBlock}, which only a START
+     * sets and every ABORT and FINISH clears. FINISH ({@code onPlayerDamageBlock}) asks {@code isHittingPosition}
+     * instead: after an ABORT (the crosshair left the block, the button stayed down) the client goes on with the same
+     * block without a new START. A FINISH ends that too up to 1.13.2 ({@link Protocols#keepsBrokenBlock}), but not in
+     * adventure mode, where {@code onPlayerDestroyBlock} returns before that.
+     */
+    private boolean strayDig(int action) {
+        if (action == DIG_ABORT) {
+            return lastDig == DIG_ABORT || lastDig == DIG_FINISH;
+        }
+        return action == DIG_FINISH && lastDig == DIG_FINISH && !Protocols.keepsBrokenBlock(protocol)
+                && !gameMode.possibly(GameModeTracker.ADVENTURE);
+    }
+
     @Override
     public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
         if (startPending) {
             startPending = false;
+            resumedDig.target(x, y, z);
             int id = legacyClient() && blockId > 0 && blockId < 4096 ? LegacyBlocks.map(blockId << 4) >>> 4 : blockId;
             if (BreakSpeed.damage(id, itemId, efficiency) == Double.POSITIVE_INFINITY) {
                 // Hardness 0 breaks at once whatever the tool and effects (getPlayerRelativeBlockHardness is infinite).
@@ -1984,7 +2004,8 @@ public final class PlayerContext implements ConnectionEvents {
         cameraEntityId = -1;
         // The new controller is not hitting a block (isHittingBlock false); a respawn keeps the controller.
         digging = false;
-        digStopKnown = false;
+        lastDig = -1;
+        resumedDig.ended();
         startPending = false;
         // A new player (rotation 0/0, reporting from 0, 0, 0). The session starts in PlayerJoinEvent, after JoinGame: an
         // S08 a spawn plugin wrote earlier in that event is applied (and answered) unseen, before any transaction the
@@ -2364,6 +2385,14 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /**
+     * The attack button may still be down since the last dig's ABORT: the client then digs on at the same block, with a
+     * swing and a slot sync every tick, without a new START ({@link ResumedDig}).
+     */
+    public boolean mayResumeDig() {
+        return resumedDig.possible();
+    }
+
+    /**
      * True if a {@code C0A} arrived since the previous flying packet. {@code clickMouse} swings before its
      * {@code C02} or {@code C07} START; holding the button swings after the START it sends.
      */
@@ -2382,6 +2411,11 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public boolean swingMayBeDroppedInTick() {
         return swingDropInTick && Protocols.swingDroppedInWindow(protocol);
+    }
+
+    /** Between flying packets: ViaVersion may have dropped an arm swing since the last one ({@link #swingMayBeDroppedInTick}). */
+    public boolean swingMayBeDropped() {
+        return swingDropThisTick && Protocols.swingDroppedInWindow(protocol);
     }
 
     /** The hotbar slot (0-8) the client holds in wire order, or -1 before the first slot change was seen. */
@@ -2801,7 +2835,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     /**
      * Valid during {@link TickListener} callbacks: a {@code C07} ABORT ({@code 1}) or FINISH ({@code 2}) sent this span
-     * with no START since the previous ABORT or FINISH, or -1 (BadPacketsX).
+     * that no dig of the client allows ({@link #strayDig}), or -1 (BadPacketsX).
      */
     public int strayDigThisTick() {
         return strayDigThisTick;

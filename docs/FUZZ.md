@@ -73,13 +73,13 @@ hand moves a mouse; the fuzzer's mouse is a controller (vanilla-valid steps, no 
 
 ## Client versions
 
-`PacketFuzzer(seed, mode, ticks, protocol, tickEnd)`; the 1.8.9 streams are byte for byte what they were before the
-versions came. `versions` cycles through 1.7.10, 1.9, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.17.1, 1.18.2, 1.20.1, 1.21,
-1.21.2 with and without the tick end, 1.21.5 (tick end) and 1.21.11 (tick end): one per step in the facts of
-`docs/CLIENT-1.9.md`.
+`PacketFuzzer(seed, mode, ticks, protocol, tickEnd)`. `versions` cycles through 1.7.10, 1.9, 1.12.2, 1.13.2, 1.14.4,
+1.16.5, 1.17.1, 1.18.2, 1.20.1, 1.21, 1.21.2 with and without the tick end, 1.21.5 (tick end) and 1.21.11 (tick end):
+one per step in the facts of `docs/CLIENT-1.9.md`. Every 15th seed is a 26.3 or 26.4 client instead (tick end).
 
 | Client | What the generator does differently (`docs/CLIENT-1.7.md`, `docs/CLIENT-1.9.md`) |
 |---|---|
+| All | The other player as the client's release shows it (`ClientEntityView`, shared with `VanillaCombatSimulation`): teleports, rounding, 26.3's queue, 26.4's steps. |
 | 1.7.10 (ViaRewind) | 1.7.10 movement (`World.legacy`: step 0.5, the `ySize` gate); the pick along the current look from the `ySize` eye; a right click on a player sends only `INTERACT`. |
 | 1.9+ (ViaVersion) | The release's pick: border 0, look formula (1.13+), current yaw (1.11+), crouching eye 1.27 (1.14+). Attack, block click or miss first, the swing after. No sword block. No `C16` when the inventory opens (1.12+). The movement by `PlayerPhysics`' version branches (`World.protocol`), the sneak slowdown by the last tick's pose (1.14+, `crouched`). |
 | 1.9-1.21.1, and 1.21.2+ without ViaVersion 5.13 | A tick sends a flying packet only when it moved past the release's threshold (0.03, 0.0002 from 1.18.2) or 20 ticks passed, turned, or changed onGround (1.21.2+: or its wall contact). |
@@ -119,18 +119,19 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)
 
-Measured 2026-12-22 on CI's 300 version seeds.
+Measured 2026-12-22 on CI's 300 version seeds, with digs that go off a block and back.
 
 | Check | Cause | Cap (of 300) | Issue |
 |---|---|---|---|
-| BacktrackE | A TCP stall in a fight, as on 1.8.9. | 9 | #132, #261 |
-| PredictionA | 1.12.2 and 1.14.4: walking along a just-placed block, a sub-millimetre offset on the axis along the wall (0 confirmed). | 2 | #212 |
-| TimerB | 1.9 skipping idle ticks: ticks 396 ms behind the client's clock, no stall around it. | 1 | #261 |
+| BacktrackE | A TCP stall in a fight, as on 1.8.9 (10 seeds, and one of the 20 on 26.3 and 26.4). | 11 | #132, #261 |
+| InteractD | With a coarse mouse (steps of 0.4 degrees and more) the look can come back to the exact angles of an earlier dig by chance (one failure each, 0 confirmed). | 2 | #325 |
 
 ## Found and fixed
 
 | Finding | Where | Proof |
 |---|---|---|
+| BadPacketsX and AutoClickerI/D flagged a held attack button that leaves a block and comes back: ABORT keeps `currentBlock`, so the client digs on without a START, swings every tick and sends the FINISH (37 of 100 vanilla seeds) | `PlayerContext.strayDig`, `ResumedDig` (#319) | `BadPacketsChecksTest`, `AutoClickerChecksTest`; 0 of 600 seeds after |
+| 1.9 and 1.12.2-1.14.4: TimerB behind skipped idle ticks, PredictionA along a just-placed block (3 of 300 version seeds) | `TickGaps.adjacentInFreeFall` (#306); the ties kept from skipped ticks (#310) | 0 of 300 version seeds after |
 | ClientChecks threw a NullPointerException on the network thread for a second `MC|Brand` whose bytes are no string | `ClientChecks.clean` (#266) | `ClientChecksTest.unreadableSecondBrandIsASecondBrand` |
 | PredictionA hung on a 1.14+ client's move of millions of blocks (a server velocity or a far claimed position): every block on the way was read | `PlayerPhysics.moveModern`: not simulated above `MAX_MOVE`, as in `move` (#257) | `PlayerPhysicsTest.aMotionNoPlayerHasIsNotModelledAndReadsNoBlocksOnItsWay` (1.8 and 1.21.11) |
 | WallD hung on a target candidate with a radius of 1.4E17 (seed 4000029): 2^32 x 2^32 cells are 0 in a `long`, below the limit | `Cells.more` compares each side first (WallGeometry, PhaseChecks). The radius itself grows by sqrt(3) per covered tick for a target at rest under a 1.9+ client: fixed in #297 | `WallGeometryTest.aTargetThatMayBeAnywhereCostsBoundedWork`, `CellsTest`; versionsChaos 300 seeds, 0 hangs after |

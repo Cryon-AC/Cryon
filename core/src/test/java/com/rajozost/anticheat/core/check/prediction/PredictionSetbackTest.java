@@ -619,7 +619,8 @@ class PredictionSetbackTest {
      * or early, and each guessed arrival of a knockback, shifted every arc after it), and no target is above the
      * twin's highest point (it was up to 1.3 blocks above). Turned every 6 pushes (the live pair), the way per push is
      * measured: a target is placed once a round trip, so it cuts the corner where a push turns (82-97 %, lowest with
-     * the most lag; it was 78-96 % and above the twin too); LiveLagTest's floor is 80 %.
+     * the most lag; it was 78-96 % and above the twin too); LiveLagTest's floor is 70 % (live setbacks come less
+     * often).
      */
     @ParameterizedTest(name = "transaction first: {0}, turned every {1}")
     @CsvSource({"false, 0", "true, 0", "false, 6", "true, 6"})
