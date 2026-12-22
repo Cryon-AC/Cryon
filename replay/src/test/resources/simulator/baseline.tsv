@@ -450,13 +450,15 @@ sim19-legit-crystal-spam-1.12	legit	-
 sim19-legit-crystal-hold	legit	-
 sim19-legit-crystal-track-swing	legit	-
 sim19-legit-crystal-react-proxy	legit	-
-sim19-crystalaura	cheat	AutoClickerA=1 AutoClickerB=35 AutoClickerD=74 AutoClickerE=34 AutoClickerH=5 AutoClickerI=43 AutoClickerJ=4 BadPacketsV=3 CrystalAuraA=260 FastPlaceA=422 InteractF=45 KillAuraI=5
-sim19-crystalaura-random-delay	cheat	AutoClickerH=4 BadPacketsV=26 CrystalAuraA=1251 InteractF=37
+sim19-legit-crystal-flick	legit	-
+sim19-crystalaura	cheat	AutoClickerA=1 AutoClickerB=35 AutoClickerD=74 AutoClickerE=34 AutoClickerH=5 AutoClickerI=43 AutoClickerJ=4 BadPacketsV=3 CrystalAuraA=260 FastPlaceA=422 InteractF=45 KillAuraG=1 KillAuraI=5
+sim19-crystalaura-random-delay	cheat	AutoClickerH=4 BadPacketsV=26 CrystalAuraA=1251 InteractF=37 KillAuraG=31
 sim19-crystalaura-1.12	cheat	AutoClickerB=32 AutoClickerD=56 AutoClickerH=1 AutoClickerI=31 BadPacketsV=10 CrystalAuraA=180 FastPlaceA=335 InteractF=859 KillAuraI=7
 sim19-crystal-triggerbot	cheat	CrystalAuraA=10 KillAuraI=4
-sim19-crystalaura-slow	cheat	BadPacketsV=208 CrystalAuraA=756 InteractF=1
+sim19-crystalaura-slow	cheat	BadPacketsV=208 CrystalAuraA=756 InteractF=1 KillAuraG=281
 sim19-crystalaura-no-rotations	cheat	InteractF=277
-sim19-crystalaura-offhand	cheat	AutoClickerJ=11 BadPacketsV=82 InteractF=1615
+sim19-crystalaura-offhand	cheat	AutoClickerJ=11 BadPacketsV=82 InteractF=1615 KillAuraG=218
+sim19-crystalaura-inexact	cheat	BadPacketsV=171 KillAuraG=243
 sim19-legit-anchor	legit	-
 sim19-legit-anchor-roll	legit	-
 sim19-legit-anchor-fast-jitter	legit	-

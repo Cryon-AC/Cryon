@@ -108,6 +108,8 @@ public final class CrystalSimulation {
         public boolean repeat;
         /** A module that turns to its target ({@link #rotate}) misses the middle by this much, degrees (one sigma). */
         public double aimError;
+        /** Chance per tick that the hand flicks to another block, mostly the one it came from. */
+        public double flicks;
         /** Spread of the spots a hand, or a module with {@link #aimSpeed}, aims at, in blocks (one sigma). */
         public double aimSpread = 0.2D;
         /** ViaVersion serves the client: it gives the items an attack range and a 1.21.11 client picks with it first. */
@@ -963,6 +965,8 @@ public final class CrystalSimulation {
         return Math.max(45D, 1000D / cfg.cps + cfg.spread * r.nextGaussian());
     }
 
+    private int lastBase;
+
     private void newAim() {
         aimX = BASES[base][0] + 0.5D + cfg.aimSpread * r.nextGaussian();
         aimZ = BASES[base][1] + 0.5D + cfg.aimSpread * r.nextGaussian();
@@ -977,6 +981,11 @@ public final class CrystalSimulation {
         if (++onBase > 40 && r.nextInt(60) == 0) {
             onBase = 0;
             base = r.nextInt(BASES.length);
+            newAim();
+        } else if (cfg.flicks > 0D && r.nextDouble() < cfg.flicks) {
+            int back = lastBase;
+            lastBase = base;
+            base = r.nextInt(3) > 0 ? back : r.nextInt(BASES.length);
             newAim();
         } else if (r.nextInt(15) == 0) {
             newAim();

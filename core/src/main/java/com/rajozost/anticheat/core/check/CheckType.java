@@ -400,7 +400,7 @@ public enum CheckType {
     TICKBASE_A("TickBase", "A", "skipped ticks while running, then made them up and hit"),
     /** TickBaseA's pause with a shorter lead: 2 ticks, or more at a high ping. */
     TICKBASE_B("TickBase", "B", "skipped ticks while running (short pause), then made them up and hit"),
-    /** Rotation jumped onto the attacked player only for the attack and straight back (silent aura). */
+    /** Rotation jumped onto the attacked player, on 1.9+ also an end crystal, only for the attack and straight back. */
     KILLAURA_G("KillAura", "G", "turned onto its target only for the attack and straight back"),
     /** Keys turned against every turn of the sent yaw: the walk follows a hidden camera (Movement fix). */
     /** Every click next to a player hit, though the crosshair kept leaving it: clicks only on target (triggerbot). */

@@ -145,6 +145,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
      * server ignores it, so it must not move their target or break their runs.
      */
     private int firstPlayer = -1;
+    /** The same for an end crystal of a 1.9+ client. */
+    private int firstCrystal = -1;
     private final int[] targets = new int[MAX_TICK_ATTACKS];
     private final boolean[] opensUp = new boolean[MAX_TICK_ATTACKS];
     private final int[] orderFlags = new int[MAX_TICK_ATTACKS];
@@ -266,6 +268,9 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         int i = count++;
         targets[i] = a.targetId;
         opensUp[i] = mob != null && HitCrystals.opensUp(player, a.targetId);
+        if (opensUp[i] && firstCrystal < 0) {
+            firstCrystal = a.targetId;
+        }
         // KillAuraB holds whatever the geometry (degraded, held, a vehicle, a mob): one mouse-over per tick.
         known[i] = a.status != AttackResult.Status.UNKNOWN_TARGET && a.status != AttackResult.Status.NOT_ON_CLIENT
                 || mob != null && mob.spawnedOnClient(player.latency().ackedSequence());
@@ -554,6 +559,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         count = 0;
         knownAttack = false;
         firstPlayer = -1;
+        firstCrystal = -1;
     }
 
     /**
@@ -622,7 +628,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         multiTick.onTick(player, cfg, unknown, forced, gap, sink);
         aim.onTick(player, cfg, knownAttack, unknown, forced, gap, rotation.step(), sink);
         overshoot.onTick(player, cfg.get(CheckType.AIM_F), firstPlayer >= 0, unknown, forced, gap, sink);
-        silent.onTick(player, cfg, firstPlayer, unknown, forced, gap, sink);
+        silent.onTick(player, cfg, firstPlayer >= 0 ? firstPlayer : firstCrystal, unknown, forced, gap, sink);
         spread.onTick(player, cfg.get(CheckType.AIM_I), firstPlayer, unknown, forced, sink);
         statistics.onTick(player, cfg.get(CheckType.AIM_N), knownAttack, unknown, forced, gap, rotation.step(),
                 sink);
@@ -663,6 +669,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         count = 0;
         knownAttack = false;
         firstPlayer = -1;
+        firstCrystal = -1;
     }
 
     /** KillAuraA for 1.9+: every attack of the tick passes, but those that came without their swing. */

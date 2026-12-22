@@ -1065,6 +1065,11 @@ final class SimScenarios {
                 }));
         s.add(crystal("sim19-legit-crystal-react-proxy", "legit", "-", "1.20 behind a proxy, waits for each crystal", 405,
                 Protocols.V1_20, Hand.REACT, Aura.NONE, c -> c.proxy = true));
+        s.add(crystal("sim19-legit-crystal-flick", "legit", "-", "1.21.11 with a crystal optimizer, flicks between two"
+                + " blocks and back twice a second", 429, Protocols.V1_21_11, Hand.TRACK, Aura.NONE, c -> {
+                    c.flicks = 0.1D;
+                    c.optimizer = true;
+                }));
         s.add(crystal("sim19-crystalaura", "cheat", "CrystalAuraA", "1.21.11, places and hits on four"
                 + " blocks around it as soon as it can", 406, Protocols.V1_21_11, Hand.RHYTHM, Aura.FULL,
                 c -> c.jitter = 3D));
@@ -1100,6 +1105,12 @@ final class SimScenarios {
                     c.hitDelayMax = c.placeDelayMax = 6;
                     c.aimError = 1D;
                     c.offhandOnly = true;
+                }));
+        s.add(crystal("sim19-crystalaura-inexact", "cheat", "KillAuraG", "1.21.11, 3-6 ticks before each hit and each place,"
+                + " one degree off", 430, Protocols.V1_21_11, Hand.RHYTHM, Aura.FULL, c -> {
+                    c.hitDelayMin = c.placeDelayMin = 3;
+                    c.hitDelayMax = c.placeDelayMax = 6;
+                    c.aimError = 1D;
                 }));
         s.add(anchor("sim19-legit-anchor", "legit", "-", "1.21.11, anchors by hand, 50 ms from key to click", 410, c -> {
             c.gap = 50D;
@@ -1530,9 +1541,9 @@ final class SimScenarios {
      * {@link CrystalSimulation} models a 1.9+ client's clicks, picks and slots tick by tick; its aim is not a human's, so
      * the checks that count what an aim does are out ({@code CrystalPvpTest} has them).
      */
-    static final String[] CRYSTAL_SCOPE = {"CrystalAura", "AnchorAura", "KillAuraA", "KillAuraB", "KillAuraI",
-            "AutoClicker", "FastPlace", "FastBreak", "AutoTool", "Nuker", "InteractB", "InteractC", "InteractF", "BadPackets",
-            "PacketOrder"};
+    static final String[] CRYSTAL_SCOPE = {"CrystalAura", "AnchorAura", "KillAuraA", "KillAuraB", "KillAuraG",
+            "KillAuraI", "AutoClicker", "FastPlace", "FastBreak", "AutoTool", "Nuker", "InteractB", "InteractC", "InteractF",
+            "BadPackets", "PacketOrder"};
 
     private static Scenario crystal(String name, String label, String expected, String notes, long seed, int protocol,
                                     Hand hand, Aura aura, Consumer<CrystalSimulation.Config> tweak) {

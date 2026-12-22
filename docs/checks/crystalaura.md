@@ -8,8 +8,8 @@ CrystalAuraA fails a player who places, hits or aims at end crystals as no hand 
 triggerbots. One check with one pool of evidence, whatever the module's delays are.
 
 Only 1.9+ clients on a modern server: a 1.8 client has no end crystal item, and on a 1.8.8 server crystals stand in the
-End only. The rules a crystal aura breaks in one packet or one tick have their own checks (PacketOrderA, BadPacketsC,
-KillAuraB/F, InteractB, Reach and Hitbox: `docs/research/modern-clients.md`, section 5). This one looks at what is left
+End only. The rules a crystal aura breaks in one packet or one tick have their own checks (BadPacketsC, KillAuraB/F/G,
+InteractB/F, PacketOrderA, Reach and Hitbox: `docs/research/modern-clients.md`, section 5). This one looks at what is left
 when a module keeps every one of them.
 
 ## Aim
