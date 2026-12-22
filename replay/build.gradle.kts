@@ -67,6 +67,9 @@ tasks.register<Test>("redTeam") {
     listOf("redteam.match", "redteam.update", "redteam.budget", "redteam.threads").forEach { k ->
         System.getProperty(k)?.let { systemProperty(k, it) }
     }
+    // Not part of the coverage report, and the probes (one shared array per class, written on every branch) make the
+    // parallel searches fight over the same cache lines: 13 times slower per attack than one at a time.
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
     testLogging { showStandardStreams = true }
     outputs.upToDateWhen { false }
 }
