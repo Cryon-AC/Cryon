@@ -35,6 +35,8 @@ final class TeleportQueue {
     private int count;
 
     private long unanswered;
+    /** Of {@link #unanswered}: proven only by an answer that skipped transactions (their answers may be lost too). */
+    private long unansweredAfterSkip;
     /** A C06 at the first pending teleport's position, in another rotation, from where the client already stood. */
     private boolean answerDeferred;
     /**
@@ -139,8 +141,12 @@ final class TeleportQueue {
         return teleportAnswer;
     }
 
-    /** An own transaction was answered: {@code acked} is the new acknowledged sequence. */
-    void onAcked(long acked) {
+    /**
+     * An own transaction was answered: {@code acked} is the new acknowledged sequence; {@code skipped} if that answer
+     * skipped older pending transactions (inbound packets lost before they reached us, BadPacketsA).
+     */
+    void onAcked(long acked, boolean skipped) {
+        long before = unanswered;
         if (answeredSeq >= 0 && acked > answeredSeq) {
             answeredSeq = -1;
         }
@@ -157,6 +163,9 @@ final class TeleportQueue {
             // A 1.21.2+ client riding answers at its seat, which only ViaVersion 5.13.1+ turns into the target:
             // with an older translator nothing matches, so such a teleport is not counted as ignored.
             removeFirst();
+        }
+        if (skipped) {
+            unansweredAfterSkip += unanswered - before;
         }
     }
 
@@ -326,6 +335,10 @@ final class TeleportQueue {
 
     long unanswered() {
         return unanswered;
+    }
+
+    long unansweredAfterSkip() {
+        return unansweredAfterSkip;
     }
 
     long answers() {
