@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.LateVersion;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
@@ -60,6 +61,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  *   <li>{@link #versions}, {@link #versionsChaos}, {@link #versionsMemory}: the same for 1.7.10 (ViaRewind) and the
  *       1.9-1.21 releases (ViaVersion, {@link #VERSIONS}), wired as the plugin wires each.</li>
  *   <li>{@link #filled}: the 1.9-1.21.1 releases with ViaVersion on the proxy, which fills their idle ticks.</li>
+ *   <li>{@link #proxied}: the 1.9-1.21 releases with ViaVersion on a proxy, which names the version after the join; the
+ *       checks {@link LateVersion} counts then.</li>
  *   <li>{@link #modernServer}, {@link #modernServerChaos}, {@link #modernServerMemory}: the same for a modern server
  *       and its 1.20.5+ clients ({@link #MODERN}), with the checks {@code CheckService.attachModern} registers.</li>
  * </ul>
@@ -113,20 +116,24 @@ class PacketFuzzTest {
     static final Map<String, Known> KNOWN = new TreeMap<>();
 
     static {
-        KNOWN.put("BacktrackE", new Known(8, "#132: a TCP stall in a fight: a downlink stall is a held view (counted "
-                + "once), an uplink stall longer than two retransmission timeouts is judged by arrival"));
         KNOWN.put("BlinkA", new Known(0, "an uplink TCP stall of about a second; log only by design: cannot be told "
                 + "from TCP retransmission (STATUS.md)"));
     }
 
     /**
      * A client version: its protocol, for 1.21.2+ whether ViaVersion 5.13+ ends its ticks, for one that skips idle ticks
-     * whether ViaVersion on the proxy fills them, and the server it is on.
+     * whether ViaVersion on the proxy fills them, and the server it is on; with {@link #teleports}, one the server
+     * teleports all the time and how it answers.
      */
     static final class Client {
         final int protocol;
         final boolean tickEnd;
         final boolean fills;
+        /** {@link PacketFuzzer#namedAfter}: above 0 for a client whose version the proxy names after the join. */
+        final long namedAfter;
+        final PacketFuzzer.TeleportAnswer teleports;
+        /** {@link PacketFuzzer#worldEvents}. */
+        boolean worldEvents;
         final int server;
         final String name;
         /** {@link PacketFuzzer#tickCommands}. */
@@ -137,13 +144,25 @@ class PacketFuzzTest {
         }
 
         Client(int protocol, boolean tickEnd, boolean fills) {
+            this(protocol, tickEnd, fills, 0L, null);
+        }
+
+        Client(int protocol, boolean tickEnd, boolean fills, long namedAfter) {
+            this(protocol, tickEnd, fills, namedAfter, null);
+        }
+
+        private Client(int protocol, boolean tickEnd, boolean fills, long namedAfter,
+                       PacketFuzzer.TeleportAnswer teleports) {
             this.protocol = protocol;
             this.tickEnd = tickEnd;
             this.fills = fills;
+            this.namedAfter = namedAfter;
+            this.teleports = teleports;
             this.server = Protocols.V1_8;
-            this.name = Protocols.name(protocol).replace(' ', '_') + (tickEnd ? "+tickend" : "")
-                    + (fills ? "+filled" : "");
             this.tickCommands = false;
+            this.name = Protocols.name(protocol).replace(' ', '_') + (tickEnd ? "+tickend" : "")
+                    + (fills ? "+filled" : "") + (namedAfter > 0L ? "+late" : "")
+                    + (teleports == null ? "" : "+teleports-" + teleports.name().toLowerCase(Locale.ROOT));
         }
 
         /** On a modern server: a 1.21.2+ one sees each tick end of a 1.21.2+ client. */
@@ -155,14 +174,31 @@ class PacketFuzzTest {
             this.protocol = protocol;
             this.tickEnd = Protocols.sendsTickEnd(protocol) && Protocols.sendsTickEnd(server);
             this.fills = false;
+            this.namedAfter = 0L;
+            this.teleports = null;
             this.server = server;
+            this.tickCommands = tickCommands;
             this.name = Protocols.name(protocol).replace(' ', '_') + "-on-" + Protocols.name(server).replace(' ', '_')
                     + (tickCommands ? "+tick" : "");
-            this.tickCommands = tickCommands;
         }
 
         boolean modernServer() {
             return server != Protocols.V1_8;
+        }
+
+        boolean counts(CheckType t) {
+            return namedAfter > 0L ? LateVersion.judged(t)
+                    : modernServer() || !via() || CorpusTest.registeredForVia(t);
+        }
+
+        Client withWorldEvents() {
+            Client c = new Client(protocol, tickEnd, fills);
+            c.worldEvents = true;
+            return c;
+        }
+
+        Client teleported(PacketFuzzer.TeleportAnswer answer) {
+            return new Client(protocol, tickEnd, fills, 0L, answer);
         }
 
         boolean via() {
@@ -220,10 +256,6 @@ class PacketFuzzTest {
     /** Open false positives of {@link #modernServer}, as {@link #KNOWN}. */
     static final Map<String, Known> KNOWN_MODERN = new TreeMap<>();
 
-    static {
-        KNOWN_MODERN.put("BacktrackE", new Known(11, "#132, #261: a TCP stall in a fight, as on 1.8.9"));
-    }
-
     /** The releases {@link #filled} cycles through: those whose idle ticks ViaVersion on the proxy fills. */
     static final Client[] FILLED = {
             new Client(Protocols.V1_9, false, true), new Client(340, false, true), new Client(404, false, true),
@@ -238,18 +270,36 @@ class PacketFuzzTest {
     /** Open false positives of the version runs ({@link #versions}), as {@link #KNOWN}, capped on CI's run. */
     static final Map<String, Known> KNOWN_VERSIONS = new TreeMap<>();
 
-    static {
-        KNOWN_VERSIONS.put("BacktrackE", new Known(9, "#132, #261: a TCP stall in a fight, as on 1.8.9"));
-    }
-
     /** Those of {@link #filled}: {@link #KNOWN_VERSIONS}' and its own. */
     static final Map<String, Known> KNOWN_FILLED = new TreeMap<>(KNOWN_VERSIONS);
 
     static {
-        KNOWN_FILLED.put("BacktrackE", new Known(13, "#132, #261: a TCP stall in a fight, not the filler: the "
-                + "version run flags 11 of 300 on these seeds"));
         KNOWN_FILLED.put("PredictionA", new Known(1, "1.14.4: a jump lands 0.00002 beside the prediction (tolerance "
                 + "0.00001), one failure, nothing confirmed; not from the filler, PredictionA's own"));
+    }
+
+    /** The same for {@link #proxied}. */
+    static final Map<String, Known> KNOWN_PROXIED = new TreeMap<>();
+
+    static {
+        KNOWN_PROXIED.put("BlinkA", KNOWN.get("BlinkA"));
+    }
+
+    /** Those of {@link #worlds}: {@link #KNOWN_VERSIONS}' and its own. */
+    static final Map<String, Known> KNOWN_WORLDS = new TreeMap<>(KNOWN_VERSIONS);
+
+    static {
+        KNOWN_WORLDS.put("BlinkA", new Known(1, KNOWN.get("BlinkA").why));
+        KNOWN_WORLDS.put("PredictionA", new Known(1, "1.12.2 with the filler: two attacks and a sprint stop between two "
+                + "flying packets of a slow frame, two failures, nothing confirmed; not from a world event"));
+    }
+
+    /** Those of {@link #teleports}. */
+    static final Map<String, Known> KNOWN_TELEPORTS = new TreeMap<>();
+
+    static {
+        KNOWN_TELEPORTS.put("PredictionA", new Known(1, "1.12.2: six S08s to one place answered within a frame, then a "
+                + "jump; one failure, nothing confirmed (#391 follows teleports exactly)"));
     }
 
     /**
@@ -276,6 +326,8 @@ class PacketFuzzTest {
         java.util.List<long[]> conditions = new ArrayList<>();
         int frameRateChanges;
         int serverLagSpikes;
+        /** Teleports answered wrongly ({@link PacketFuzzer.TeleportAnswer}). */
+        int wrongAnswers;
         byte[] trace;
         Throwable failure;
         boolean hung;
@@ -300,14 +352,19 @@ class PacketFuzzTest {
         try (TraceWriter w = new TraceWriter(out, "fuzz", UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)),
                 name)) {
             PacketFuzzer f = new PacketFuzzer(seed, mode, ticks, client.protocol, client.tickEnd, client.fills,
-                    client.server);
+                    client.namedAfter, client.server);
+            f.worldEvents = client.worldEvents;
             f.tickCommands = client.tickCommands;
+            if (client.teleports != null) {
+                f.teleports(client.teleports);
+            }
             f.run(w);
             if (into != null) {
                 System.arraycopy(f.counts, 0, into.counts, 0, into.counts.length);
                 into.frameRateChanges = f.frameRateChanges;
                 into.serverLagSpikes = f.serverLagSpikes;
                 into.conditions = f.conditions;
+                into.wrongAnswers = f.cheated;
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -362,8 +419,17 @@ class PacketFuzzTest {
             CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
             byte[] bytes = run.trace;
             long[] clock = new long[1];
+            // Reports count from here: a second after the version is known, if it came late (VersionHold).
+            long[] countsFrom = {client.namedAfter == 0L ? Long.MIN_VALUE : Long.MAX_VALUE};
             ViolationSink record = v -> {
                 String id = v.check.id();
+                if (clock[0] < countsFrom[0]) {
+                    return;
+                }
+                if (!client.counts(v.check)) {
+                    run.unregistered.merge(id, 1, Integer::sum);
+                    return;
+                }
                 run.flags.merge(id, 1, Integer::sum);
                 if (v.confirmed) {
                     run.confirmed.merge(id, 1, Integer::sum);
@@ -378,19 +444,19 @@ class PacketFuzzTest {
                 run.seconds = (System.nanoTime() - start) / 1e9;
                 return run;
             }
-            ViolationSink unregistered = v -> run.unregistered.merge(v.check.id(), 1, Integer::sum);
-            Extra extra = new Extra(() -> cfg, v -> {
-                if (client.via() && !CorpusTest.registeredForVia(v.check)) {
-                    unregistered.onViolation(v);
-                } else {
-                    record.onViolation(v);
-                }
-            }, client, new Random(seed * 31L + mode.ordinal()), mode == PacketFuzzer.Mode.CHAOS);
+            Extra extra = new Extra(() -> cfg, record, client, new Random(seed * 31L + mode.ordinal()), mode == PacketFuzzer.Mode.CHAOS);
             ConnectionEvents tap = new NoOpConnectionEvents() {
                 @Override
                 public void clientFlying(long nanos, boolean hasPos, double x, double y, double z, boolean hasLook,
                                          float yaw, float pitch, boolean onGround) {
                     clock[0] = nanos;
+                }
+
+                @Override
+                public void clientVersion(long nanos, int protocol) {
+                    if (client.namedAfter > 0L) {
+                        countsFrom[0] = nanos + 1_000_000_000L;
+                    }
                 }
 
                 @Override
@@ -417,7 +483,7 @@ class PacketFuzzTest {
 
                         @Override
                         public void unregistered(Violation v) {
-                            unregistered.onViolation(v);
+                            record.onViolation(v);
                         }
 
                         @Override
@@ -468,7 +534,7 @@ class PacketFuzzTest {
         ctx.addTickListener((p, nanos) -> clock[0] = nanos);
         ctx.addListeners(new TimerChecks(cfg, sink));
         new BadPacketsChecks(cfg, sink).addAnswerListeners(ctx);
-        CombatChecks combat = new CombatChecks(cfg, sink, false);
+        CombatChecks combat = new CombatChecks(cfg, sink);
         ctx.addAttackListener(combat);
         ctx.addTickListener(combat);
         ctx.addListeners(new KillAuraChecks(cfg, sink));
@@ -659,6 +725,77 @@ class PacketFuzzTest {
                 KNOWN_FILLED);
     }
 
+    /**
+     * {@link #versions} with ViaVersion on a proxy that names the version after the join ({@link
+     * PacketFuzzer#namedAfter}) and fills idle ticks: the checks were attached as for 1.8 and learn the release 0.1-2 s
+     * after the join. What they report until a second after that is dropped, then the checks of {@link LateVersion} count.
+     */
+    @Test
+    void proxied() {
+        vanillaRuns("Versions named late by the proxy", "proxied", 7_000_001, seed -> {
+            Client[] releases = Arrays.stream(VERSIONS).filter(Client::via).toArray(Client[]::new);
+            Client release = releases[(int) Math.floorMod(seed, (long) releases.length)];
+            return new Client(release.protocol, release.tickEnd, Protocols.skipsTicks(release.protocol, release.tickEnd),
+                    (100L + Math.floorMod(seed * 7919L, 1900L)) * 1_000_000L);
+        }, KNOWN_PROXIED);
+    }
+
+    /**
+     * Every kind of client through deaths, respawns, world changes, chunks sent again and blocks others change, mixed
+     * with the lag of the other runs.
+     */
+    @Test
+    void worlds() {
+        vanillaRuns("World changes", "worlds", 9_000_001, seed -> (seed % 5 == 0 ? V1_8 : seed % 5 == 1 ? filled(seed / 5)
+                : version(seed)).withWorldEvents(), KNOWN_WORLDS);
+    }
+
+    /**
+     * Vanilla clients of every version that are teleported about 280 times in two minutes: warps, setbacks in place and
+     * in the air, in series of up to 30 ticks, several within one tick, with ping, stalls and server lag in between.
+     */
+    @Test
+    void teleports() {
+        vanillaRuns("Teleports", "teleports", 7_000_001, seed -> teleportedClient(seed)
+                .teleported(PacketFuzzer.TeleportAnswer.VANILLA), KNOWN_TELEPORTS);
+    }
+
+    /** 1.8.9 every third seed, one with filled idle ticks every sixth, the other versions in between. */
+    private static Client teleportedClient(long seed) {
+        return seed % 3 == 0 ? V1_8 : seed % 6 == 1 ? filled(seed / 6) : version(seed);
+    }
+
+    /** Every other way to answer a teleport is caught in every run, on every kind of client. */
+    @Test
+    void wrongTeleportAnswers() {
+        List<String> missed = new ArrayList<>();
+        Client[] clients = {V1_8, new Client(763, false), new Client(Protocols.V1_21_11, true)};
+        for (PacketFuzzer.TeleportAnswer answer : PacketFuzzer.TeleportAnswer.values()) {
+            if (answer == PacketFuzzer.TeleportAnswer.VANILLA) {
+                continue;
+            }
+            for (int i = 0; i < clients.length; i++) {
+                Run r = run(7_500_001L + i, PacketFuzzer.Mode.VANILLA, clients[i].teleported(answer), ticks(2400), null);
+                progress(r);
+                if (r.failure != null) {
+                    fail(r.id() + " threw " + stack(r.failure));
+                }
+                int most = 0;
+                for (Map.Entry<String, Integer> e : r.flags.entrySet()) {
+                    CheckType t = CheckType.byId(e.getKey());
+                    if (t != null && !notModelled(t) && !byDesign(t, r.client)) {
+                        most = Math.max(most, e.getValue());
+                    }
+                }
+                assertTrue(r.wrongAnswers > 0, r.id());
+                if (most < Math.min(5, r.wrongAnswers)) {
+                    missed.add(r.id() + " (" + r.wrongAnswers + " wrong answers): " + r.flags);
+                }
+            }
+        }
+        assertTrue(missed.isEmpty(), "teleport answers not caught:\n  " + String.join("\n  ", missed));
+    }
+
     /** {@link #modernServer} while an operator uses {@code /tick rate}, {@code freeze} and {@code step} all along. */
     @Test
     void modernServerTickCommands() {
@@ -763,6 +900,13 @@ class PacketFuzzTest {
         chaosRuns("Versions chaos", "versionsChaos", 4_000_001, PacketFuzzTest::version);
     }
 
+    /** As {@link #versionsChaos} through deaths, world changes, columns sent again and other players' blocks. */
+    @Test
+    void worldsChaos() {
+        chaosRuns("Worlds chaos", "worldsChaos", 10_000_001, seed -> (seed % 5 == 0 ? V1_8 : version(seed))
+                .withWorldEvents());
+    }
+
     /** {@link #chaos} on a modern server, with what only such a server sends. */
     @Test
     void modernServerChaos() {
@@ -810,6 +954,14 @@ class PacketFuzzTest {
     void versionsMemory() {
         memoryRuns("Versions memory", new long[]{5_000_001, 5_000_002, 5_000_003}, seed ->
                 seed == 5_000_001 ? VERSIONS[0] : seed == 5_000_002 ? VERSIONS[2] : VERSIONS[VERSIONS.length - 1]);
+    }
+
+    /** World changes must not leave anything behind either: entities, blocks, columns, window and key state. */
+    @Test
+    void worldsMemory() {
+        memoryRuns("Worlds memory", new long[]{11_000_001, 11_000_002, 11_000_003}, seed ->
+                (seed == 11_000_001 ? V1_8 : seed == 11_000_002 ? VERSIONS[0] : VERSIONS[VERSIONS.length - 1])
+                        .withWorldEvents());
     }
 
     /** {@link #memory} for 1.20.5 and 1.21.11 on servers of their own. */

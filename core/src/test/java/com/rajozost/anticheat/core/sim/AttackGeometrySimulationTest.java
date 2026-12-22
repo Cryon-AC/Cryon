@@ -622,9 +622,9 @@ class AttackGeometrySimulationTest {
                         assertEquals(0.0, r.requiredExpansion, protocol + " legit expansion");
                         if (!r.attackerPositionApproximate) {
                             VanillaCombatSimulation.TrueAttack truth = sim.attacks().get((int) r.serial - 1);
-                            assertEquals(truth.feetX, r.baseX, protocol + " eye x");
-                            assertEquals(truth.feetY, r.baseY, protocol + " eye y");
-                            assertEquals(truth.feetZ, r.baseZ, protocol + " eye z");
+                            assertEquals(truth.feetX, r.eyeX, protocol + " eye x");
+                            assertEquals(truth.feetY, r.eyeY, protocol + " eye y");
+                            assertEquals(truth.feetZ, r.eyeZ, protocol + " eye z");
                             exact++;
                         }
                     }

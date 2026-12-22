@@ -178,6 +178,21 @@ as before, plus 2 more failures on Charli's velocity test 3, which already had r
 `AimAssistTest`: a share of 0.2 turned only every second tick now fails (passed before); hand-like shares with the
 same pauses pass.
 
+**How often, not how many (2026-12-22, #331).** A run of 5 turns within one mouse step each fits any hand now and then,
+and only a turn that no share explains took from the buffer, so long fights added runs up. Fourteen hands fitted to
+the corpus (`docs/HUMAN-MODEL.md`), ten minutes against a strafing player, 42 sessions per sensitivity:
+
+| Sensitivity | 70 % | 100 % | 120 % | 150 % | 200 % |
+|---|---|---|---|---|---|
+| Runs per 1,000 judged turns | 0.0 | 0.2 | 0.5 | 1.7 | 7.9 |
+| Sessions confirmed before | 1 | 6 | 7 | 16 | 27 |
+| Now | 0 | 0 | 0 | 0 | 0 |
+
+Smoothing cheats make 4-34 runs per 1,000 at 100 %. So every judged turn that does not complete a run takes 0.01, a
+run weighs 2 up to a step of 0.155 degree (about 102 %) and `2 x (0.155 / step)^2` above it, and the threshold is 4:
+three runs within about 200 judged turns confirm. The cost, in 432 short simulated smoothing sessions of all
+kinds: AimH confirms 77 instead of 97, some aim check 342 instead of 353. No red team hole grew. `AimSensitivityTest`.
+
 **Not caught by this rule:** smoothing with a share that varies more than a mouse step's worth per tick (the second rule
 below), or a capped constant turn speed (exact repeats of that speed are AimD).
 
@@ -197,7 +212,7 @@ that player was attacked during it or within 20 ticks. It started at full speed 
 and covered at least the share of the move that the second covered of the rest. It started as a hand's when the largest
 turn came 1-3 ticks later. Anything else says nothing: a hand's quick flick with a correction behind it, or a flick over
 in two ticks (a real one covered 97 % in its first). While 7 of the last 12 judged moves started at full speed, each such
-move fails. A failure weighs 2.25 against AimH's threshold (3.5), and every other judged move takes its decay (0.02): the
+move fails. A failure weighs 2.25 against AimH's threshold (4), and every other judged move takes its decay (0.01): the
 second failure confirms. Alerts only, as AimH.
 
 A tick closer than 35 ms to the one before leaves the move out: below about 40 FPS a tick gets the mouse of one frame or
@@ -415,6 +430,16 @@ at 20 FPS everywhere is never judged; once-per-tick counts at every sensitivity 
 Red team: `aim-smoothing-mouse` 0.826 -> 0.016 of the angle per tick (caught above by AimD and AimL), the same floor
 as the GCD-fix variant.
 
+**1.13+ clients (2026-12-22).** The sensitivity is any double there, so its exact step cannot be looked up and AimK does
+not judge. `OneTurnFit` keeps the interval of steps that make every turn of the fight at once: a turn of `k` counts
+rounded once allows `(to - from ± half an ulp) / k`. An aura that turns at once, by whole counts or with a GCD fix, keeps
+a step for the whole run; a hand's turn, rounded per cursor event (1.13-1.20.4) or per frame (1.20.5+), empties the
+interval every few turns. Turns whose float one-count events make as well are left out. Judged only while 40 % of the
+last telling calm turns missed the step; run and buffer as above. `ViaAimSimulationTest`: 40 legit profiles x 20 seeds on
+1.14.4, 1.20.1 and 1.21.1: 0 failures, longest run of a judged player 144 (300 fail). The same rule on all 206 real
+1.8.9 traces with their exact sensitivity hidden: 0 failures, longest run 43. Smoothing auras at four shares, 64 fights of
+2 minutes each: failed / confirmed 53 / 39 on 1.14.4, 56 / 45 on 1.20.1, 61 / 54 on 1.21.1.
+
 **Not caught:** an assist that spreads its counts over the frames of the tick (Vape AimAssist; the red team's
 `aim-smoothing-frames`): bit-exact vanilla, so it is left to AimF, AimI, AimP, KillAuraI and (from 2026-12-20) AimM. An assist that adds its
 counts once per tick on top of a hand that keeps turning (the hand's frames put the sum off one frame). An aura that
@@ -608,9 +633,7 @@ up to 498 times per profile at 200 %, 139-297 at 180 %, 10-51 at 150 %. Since 20
 step is 0.25 degree or more (about 130 % and up) AimD counts only turns of 8 steps or more; below that nothing changed
 (every corpus player is at 87 % or lower, the simulator baseline and the red-team holes are unchanged). Left at high
 sensitivity: AimD 2-13 confirmed with cinematic camera in fights or 20 FPS, more with a zoom that scales the mouse in
-fights; AimH also rises with sensitivity on the simulated hand (its slack is one mouse step), but that hand is
-exponential by construction (AimH's own pattern), so it needs a real trace. Wanted: a legit trace at 150-200 %
-sensitivity.
+fights (AimH rose with sensitivity too, see its section). Wanted: a legit trace at 150-200 % sensitivity.
 
 
 ## AimN: statistical acceleration over combat windows

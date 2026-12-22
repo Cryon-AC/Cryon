@@ -246,4 +246,5 @@ a model without the wall and one with the wall's stone to every query are caught
   are not judged; the oracle only has still borders.
 - In the vanilla client: latency for effects and velocity (attributes, flag echoes and server setbacks are covered
   above), knockback, items in use, attacks, blocks changing. The simulator and the replay tests cover those.
-- Riding, boats and minecarts (not judged by PredictionA).
+- Riding, boats and minecarts (not judged by PredictionA). Vehicles on modern servers have an oracle of their own,
+  `:live-test:oracle20Test` ([vehicle.md](checks/vehicle.md)).

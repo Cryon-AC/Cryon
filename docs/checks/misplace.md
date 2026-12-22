@@ -40,7 +40,9 @@ So the client tells the server exactly where its ray met the box it showed, *rel
   (ReachA, HitboxB/C, MisplaceB) stay quiet while MisplaceA catches it: `reach-hitbox.md`, "One cheat, one family".
 - Resolved like an attack: queued at arrival, judged at the next flying (its rotation), same status rules (unknown
   target, not on the client, no attacker state, degraded tracking, vehicle, camera, spectator: not judged). Players
-  only. Skipped for 1.7 clients (the 1.7 protocol has no hit point) and Via 1.9+ clients (other aim code).
+  only. Skipped for 1.7 clients (the 1.7 protocol has no hit point). 1.9+ clients from 2026-12-22, on their release's
+  pick box and look (`reach-hitbox.md`, "1.9+ hit points and edges"); a 1.13+ hit point from an eye inside the box is
+  the eye and not judged.
 - Weight `1 + min(1, magnitude / 0.25)`, threshold 2.01, decay 0.01: two failures within ~100 right clicks confirm.
   Margin 0.
 
@@ -50,7 +52,8 @@ Every attack beyond reach under the aim reading the player's own hits have narro
 all readings when none is known yet, and the nearest point when no ray hits) adds 1; every other hit takes 0.002.
 Threshold 2.01: three such hits within about 500 confirm. ReachA/HitboxB/HitboxC judge the same hits with decay 0.01
 and split them between themselves, so a sparse small misplace never builds up any one of their buffers. Margin 0.
-Judged on mobs too (with all readings); not on Via 1.9+ clients. Since 2026-12-20 MisplaceB fails quietly while
+Judged on mobs too (with all readings); on 1.9+ clients from 2026-12-22 with their release's readings. Since
+2026-12-20 MisplaceB fails quietly while
 another family owns the player's hits and catches the cheat (a reach cheat's hits beyond 3.0 are Reach's); it reports
 when no one else does, so a fight it confirms is still reported confirmed (`MisplaceChecksTest`).
 

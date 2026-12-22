@@ -85,7 +85,7 @@ final class SwimHits {
             AttackResult hit = hits[i];
             boolean upright = false;
             try {
-                upright = world.upright(hit.baseX, hit.baseY, hit.baseZ, hit.ackedSequenceAtArrival);
+                upright = world.upright(hit.eyeX, hit.eyeY, hit.eyeZ, hit.ackedSequenceAtArrival);
             } finally {
                 asked.decrementAndGet();
                 states.set(i, upright ? UPRIGHT : SWAM);

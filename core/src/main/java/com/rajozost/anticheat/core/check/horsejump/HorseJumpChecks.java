@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.function.Supplier;
 
@@ -25,12 +26,20 @@ import java.util.function.Supplier;
  * The {@code C0C} sent at the end of every riding tick carries that tick's jump key, so the server replays the
  * counter exactly from the press it saw. Fails, each exact:
  * <ul>
- *   <li>a power no counter gives (only 0, 10-100 in tens, 90, 86, 85, 84, ... down to 80 exist);</li>
+ *   <li>a power no counter gives (only 0, 10-100 in tens, 90, 86, 85, 84, ... down to 80 exist; a negative one, which the
+ *   server takes as 0, comes from a key held while mounting again within ten ticks of a jump);</li>
  *   <li>a jump sent in a tick where the key was not released (it was not down the tick before, or is still down);</li>
  *   <li>a power other than the one the key's held ticks charged (a tap that jumps at full power).</li>
  * </ul>
  * The counter is known only after a press seen in the same ride (a ride is a run of ticks with {@code C0C}). Each
  * failure adds 2 (threshold 2.5): the second is confirmed. O(1) per packet, no allocation unless it reports.
+ *
+ * <p>Every release up to 1.21.11 charges and sends the jump the same way and ends each riding tick with a rotation packet,
+ * so none of its riding ticks is skipped. Up to 1.21.1 the client sends its keys every riding tick, as 1.8.9 does. From
+ * 1.21.2 it sends them only when one changes, and ViaVersion repeats the last ones after each rotation, starting from
+ * "no key" when the player mounts ({@code ClientVehicleStorage}): the keys are the client's own from the first
+ * {@code C0C} with one down, and unknown again when the jump key goes up without a jump (the passengers were sent
+ * again).
  */
 public final class HorseJumpChecks implements PlayerContext.VehicleListener, PlayerContext.TickListener {
 
@@ -59,6 +68,12 @@ public final class HorseJumpChecks implements PlayerContext.VehicleListener, Pla
     /** The pending jump already failed on its own (one report per packet). */
     private boolean pendingFailed;
 
+    /** Ticks of {@link PlayerContext#tickStatusOnly} in a row that end a 1.9+ client's ride (a riding tick turns). */
+    private static final int IDLE_TICKS = 10;
+    /** 1.9+: status-only packets in a row, which are the translator's idle filler and no riding tick. */
+    private int idle;
+    /** 1.21.2+: a {@code C0C} of this ride had a key down, so they repeat what the client sent. */
+    private boolean keysSent;
     private long judged;
     private final SubCheck a = new SubCheck(CheckType.HORSEJUMP_A);
 
@@ -84,13 +99,24 @@ public final class HorseJumpChecks implements PlayerContext.VehicleListener, Pla
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (Protocols.newerThan18(player.protocol())) {
+            if (player.tickStatusOnly() && ++idle < IDLE_TICKS) {
+                return;
+            }
+            idle = 0;
+        }
         if (!steered) {
             // Not riding in the last tick: the key history and the counter are unknown again.
-            wasJumpKnown = false;
-            known = false;
+            forget();
             pendingBoost = -1;
         }
         steered = false;
+    }
+
+    private void forget() {
+        wasJumpKnown = false;
+        known = false;
+        keysSent = false;
     }
 
     @Override
@@ -102,7 +128,7 @@ public final class HorseJumpChecks implements PlayerContext.VehicleListener, Pla
         pendingFailed = true;
         if (pendingBoost >= 0) {
             fail(player, s, "sent two horse jumps in one tick");
-        } else if (!validBoost(boost)) {
+        } else if (boost >= 0 && !validBoost(boost)) {
             fail(player, s, String.format("sent horse jump power %d, which no held jump key gives", boost));
         } else {
             pendingFailed = false;
@@ -114,6 +140,14 @@ public final class HorseJumpChecks implements PlayerContext.VehicleListener, Pla
     public void onSteerVehicle(PlayerContext player, long nanos, float strafe, float forward, boolean jump,
                                boolean unmount) {
         steered = true;
+        if (Protocols.sendsKeysOnChange(player.protocol())) {
+            keysSent |= jump || unmount || strafe != 0.0F || forward != 0.0F;
+            if (!keysSent || wasJumpKnown && wasJump && !jump && pendingBoost < 0) {
+                forget();
+                pendingBoost = -1;
+                return;
+            }
+        }
         if (pendingBoost >= 0) {
             judgeRelease(player, jump);
         }

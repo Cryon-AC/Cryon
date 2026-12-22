@@ -138,11 +138,16 @@ public final class TrackedPlayer implements PickTarget {
     private double height;
     /** A 1.14+ player's box in the crouching pose ({@code Player.POSES}: 0.6 by 1.5F). */
     public static final double CROUCHING_HEIGHT = (double) 1.5F;
+    /** A sneaking player's box in 1.9-1.13.2 ({@code EntityPlayer.updateSize}). */
+    public static final double SNEAKING_HEIGHT = (double) 1.65F;
     /** Flag byte last sent ({@link #onFlags}), the transaction before its last sneak change, and if that is acked. */
     private int flags;
     private long flagsSeq;
     private boolean flagsAcked = true;
     private boolean poses;
+    /** The viewer's client shrinks sneaking players (1.9-1.13.2), and whether this one was ever shown sneaking. */
+    private boolean shrinks;
+    private boolean sneaked;
     /** A modern server's pose and scale of this entity ({@link #onPose}, {@link #onScale}), as last sent. */
     private int shownPose;
     private float scale = 1.0F;
@@ -215,6 +220,12 @@ public final class TrackedPlayer implements PickTarget {
 
     /** Transaction sequence before the destroy packet, or -1 while alive in the client's world. */
     private long destroySeq = -1;
+    /**
+     * The view of a client that answers within its window, from the first tick on which this one held an answer beyond
+     * it ({@link #startFresh}) until both show the same again. Kept for the next time.
+     */
+    private TrackedPlayer fresh;
+    private boolean freshActive;
     private boolean attacked;
 
     /**
@@ -273,6 +284,10 @@ public final class TrackedPlayer implements PickTarget {
             height = standingHeight;
         }
         this.flags = flags;
+        sneaked |= (flags & SNEAKING) != 0;
+        if (freshActive) {
+            fresh.onFlags(flags, seqBefore);
+        }
     }
 
     /** The flag byte last sent ({@link #onFlags}), 0 before any. */
@@ -286,6 +301,11 @@ public final class TrackedPlayer implements PickTarget {
         height = pose();
     }
 
+    /** Whether the viewer shrinks a sneaking player to {@link #SNEAKING_HEIGHT} (1.9-1.13.2); never a mob. */
+    public void setShrinks(boolean on) {
+        shrinks = on && mobType < 0;
+    }
+
     /**
      * The pose from a modern server's metadata ({@link ConnectionEvents#serverEntityPose}), written after transaction
      * {@code seqBefore}. Until the client has certainly processed it, the box is the larger of both.
@@ -293,12 +313,18 @@ public final class TrackedPlayer implements PickTarget {
     public void onPose(int pose, long seqBefore) {
         this.shownPose = pose;
         resize(seqBefore);
+        if (freshActive) {
+            fresh.onPose(pose, seqBefore);
+        }
     }
 
     /** The {@code scale} attribute ({@link ConnectionEvents#ATTRIBUTE_SCALE}), as {@link #onPose}. */
     public void onScale(double scale, long seqBefore) {
         this.scale = (float) scale;
         resize(seqBefore);
+        if (freshActive) {
+            fresh.onScale(scale, seqBefore);
+        }
     }
 
     private void resize(long seqBefore) {
@@ -365,19 +391,25 @@ public final class TrackedPlayer implements PickTarget {
         }
     }
 
-    private double pose() {
-        return poses && flagsAcked && (flags & SNEAKING) != 0 ? CROUCHING_HEIGHT : standingHeight;
+    /**
+     * The least height the client may show the box with now, for proofs that the box is in the way ({@link #height} is
+     * the greatest, for proofs that a ray missed it). 1.14+: the crouching one from the sneak flag until the client has
+     * certainly processed its end. 1.9-1.13.2 grow the box back only once it is free of blocks
+     * ({@code EntityPlayer.updateSize}), which a box 1/32 inside the wall it stands at is not: the sneaking one from the
+     * first sneak on.
+     */
+    public double certainHeight() {
+        if (lowHeight != 0.0D) {
+            return lowHeight; // a modern server's pose and scale
+        }
+        if (poses) {
+            return (flags & SNEAKING) != 0 || !flagsAcked ? CROUCHING_HEIGHT : standingHeight;
+        }
+        return shrinks && sneaked ? SNEAKING_HEIGHT : standingHeight;
     }
 
-    /**
-     * The lowest height the client may show now: the crouching one while the viewer gives poses and the sneak bit is
-     * set or its last change may not be processed yet, else standing (a cover must hold in either pose).
-     */
-    public double minHeight() {
-        if (lowHeight != 0.0D) {
-            return lowHeight;
-        }
-        return poses && ((flags & SNEAKING) != 0 || !flagsAcked) ? CROUCHING_HEIGHT : standingHeight;
+    private double pose() {
+        return poses && flagsAcked && (flags & SNEAKING) != 0 ? CROUCHING_HEIGHT : standingHeight;
     }
 
     private static final int SNEAKING = 2;
@@ -424,6 +456,11 @@ public final class TrackedPlayer implements PickTarget {
     /** Ticks of steps a queue that was not followed may have left: more than any burst that is not degraded. */
     private static final double UNKNOWN_WORK = 3.0D * StepRows.MAX_STEPS;
 
+    /** Whether the viewer walks a queue of steps (26.3), whose fresh view is not followed ({@link #startFresh}). */
+    public boolean queued() {
+        return steps != null;
+    }
+
     /** {@code S0F} type if this is a mob, -1 for a player. */
     public int mobType() {
         return mobType;
@@ -453,6 +490,7 @@ public final class TrackedPlayer implements PickTarget {
         serverY += dy / 32.0D;
         serverZ += dz / 32.0D;
         enqueue(KIND_MOVE, seq);
+        mirror(KIND_MOVE, seq);
     }
 
     /**
@@ -464,6 +502,7 @@ public final class TrackedPlayer implements PickTarget {
         serverY = decode(serverY, dy);
         serverZ = decode(serverZ, dz);
         enqueue(KIND_MOVE, seq);
+        mirror(KIND_MOVE, seq);
     }
 
     private static double decode(double base, int delta) {
@@ -477,6 +516,7 @@ public final class TrackedPlayer implements PickTarget {
      */
     public void onRotation(long seq) {
         enqueue(KIND_ROTATION, seq);
+        mirror(KIND_ROTATION, seq);
     }
 
     /**
@@ -509,7 +549,9 @@ public final class TrackedPlayer implements PickTarget {
     void onTarget(double x, double y, double z, long seq) {
         boolean placed = putOff;
         putOff = false;
-        enqueue(placed ? KIND_PLACED : KIND_TELEPORT, x, y, z, seq);
+        byte kind = placed ? KIND_PLACED : KIND_TELEPORT;
+        enqueue(kind, x, y, z, seq);
+        mirror(kind, x, y, z, seq);
         // (A snap to the first place after a vehicle is in the ball of its steps.)
         if (!placed && rules.teleportSnapsFar && mayBeFarFrom(x, y, z)) {
             // The client puts it there at once when it handles the update, not over 3 ticks: until the box of where
@@ -518,6 +560,7 @@ public final class TrackedPlayer implements PickTarget {
         }
         if (rules.teleportMayAddRotation) {
             enqueue(KIND_MAYBE_ROTATION, seq);
+            mirror(KIND_MAYBE_ROTATION, seq);
         }
     }
 
@@ -628,6 +671,126 @@ public final class TrackedPlayer implements PickTarget {
             hullWork += 3.0D;
             include(x, clientTargetY(slot), z, slotRadius(slot));
         }
+    }
+
+    /**
+     * From now on also follows the view of a client that answers within its window ({@link #tickFresh}), starting from
+     * what this one shows: called before the first tick on which it holds an answer beyond the window. False when that
+     * cannot be followed (lost updates; a 26.3 viewer's queue of steps).
+     */
+    boolean startFresh() {
+        if (degraded || hullActive || steps != null) {
+            return false;
+        }
+        if (fresh == null) {
+            fresh = new TrackedPlayer(entityId, mobType, serverX, serverY, serverZ, spawnSeq);
+        }
+        fresh.copyFrom(this);
+        freshActive = true;
+        return true;
+    }
+
+    private void copyFrom(TrackedPlayer from) {
+        rules = from.rules;
+        halfWidth = from.halfWidth;
+        standingHeight = from.standingHeight;
+        height = from.height;
+        flags = from.flags;
+        flagsSeq = from.flagsSeq;
+        flagsAcked = from.flagsAcked;
+        poses = from.poses;
+        shrinks = from.shrinks;
+        sneaked = from.sneaked;
+        shownPose = from.shownPose;
+        scale = from.scale;
+        sizeSeq = from.sizeSeq;
+        lowHeight = from.lowHeight;
+        serverX = from.serverX;
+        serverY = from.serverY;
+        serverZ = from.serverZ;
+        if (kinds.length != from.kinds.length) {
+            kinds = new byte[from.kinds.length];
+            targetX = new double[from.kinds.length];
+            targetY = new double[from.kinds.length];
+            targetZ = new double[from.kinds.length];
+            seqBefore = new long[from.kinds.length];
+            queueMask = from.queueMask;
+        }
+        queueHead = from.queueHead;
+        queueTail = from.queueTail;
+        for (long u = queueHead; u < queueTail; u++) {
+            int slot = (int) u & queueMask;
+            kinds[slot] = from.kinds[slot];
+            targetX[slot] = from.targetX[slot];
+            targetY[slot] = from.targetY[slot];
+            targetZ[slot] = from.targetZ[slot];
+            seqBefore[slot] = from.seqBefore[slot];
+        }
+        if (key.length < from.branchCount) {
+            growBranches(from.branchCount);
+        }
+        branchCount = from.branchCount;
+        System.arraycopy(from.state, 0, state, 0, branchCount * STRIDE);
+        System.arraycopy(from.key, 0, key, 0, branchCount);
+        maxRadius = from.maxRadius;
+        degraded = false;
+        hullActive = false;
+        cleanTicks = 0;
+        offPath = false;
+    }
+
+    /** The update just queued, for {@link #fresh}. */
+    private void mirror(byte kind, long seq) {
+        mirror(kind, serverX, serverY, serverZ, seq);
+    }
+
+    private void mirror(byte kind, double x, double y, double z, long seq) {
+        if (freshActive) {
+            fresh.serverX = serverX;
+            fresh.serverY = serverY;
+            fresh.serverZ = serverZ;
+            fresh.enqueue(kind, x, y, z, seq);
+        }
+    }
+
+    /**
+     * After this entity's own tick: the same tick for a client that had answered through {@code freshSeq} by then;
+     * {@code held}: this one had not. Ends once both show the same.
+     */
+    void tickFresh(long freshSeq, boolean held, Generation next) {
+        fresh.tick(freshSeq, false, next, false);
+        if (degraded || fresh.degraded || !held && fresh.shows(this)) {
+            freshActive = false;
+        }
+    }
+
+    /** Whether every branch here stands within {@link #MERGE_DISTANCE} of one of {@code other}'s on the same step. */
+    private boolean shows(TrackedPlayer other) {
+        if (branchCount != other.branchCount) {
+            return false;
+        }
+        for (int b = 0; b < branchCount; b++) {
+            int o = b * STRIDE;
+            boolean found = false;
+            for (int c = 0; c < other.branchCount && !found; c++) {
+                int p = c * STRIDE;
+                found = key[b] == other.key[c] && state[o + TX] == other.state[p + TX]
+                        && state[o + TY] == other.state[p + TY] && state[o + TZ] == other.state[p + TZ]
+                        && squared(state[o + X] - other.state[p + X], state[o + Y] - other.state[p + Y],
+                        state[o + Z] - other.state[p + Z]) <= MERGE_DISTANCE * MERGE_DISTANCE;
+            }
+            if (!found) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * What a client that answers within its window would show now, or null when this client's own view is no older.
+     */
+    public TrackedPlayer fresh() {
+        return freshActive ? fresh : null;
     }
 
     /**
@@ -1952,6 +2115,13 @@ public final class TrackedPlayer implements PickTarget {
         double y = state[o + Y];
         double z = state[o + Z];
         return out.set(x - halfWidth, y, z - halfWidth, x + halfWidth, y + height, z + halfWidth);
+    }
+
+    /** {@link #branchBox} with {@link #certainHeight}: the box the client shows at least. */
+    public Aabb certainBox(int index, Aabb out) {
+        branchBox(index, out);
+        out.maxY = state[index * STRIDE + Y] + certainHeight();
+        return out;
     }
 
     public double branchX(int index) {

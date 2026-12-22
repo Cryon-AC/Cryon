@@ -8,8 +8,6 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
-import com.rajozost.anticheat.geometry.Aabb;
-import com.rajozost.anticheat.geometry.Intersections;
 
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -49,12 +47,13 @@ import java.util.function.Supplier;
  *
  * <p>1.9+ clients: the 1.8 server's hurt resistance is the same, and with ViaVersion's attack speed 20 (or the default
  * 4) the client's own charge is full within 5 ticks, so it gives no reason to stay silent for 9. A hand that keeps the
- * 12.5 tick rhythm of a 1.9 sword is why on time ends at tick 11 for them. Their pick ray hits the bare box ({@link
- * Protocols#pickBorder}), so reach is certain only on that one. A client that skips idle ticks may have run more ticks
- * than it sent packets: an age is a range from the packets to the packets plus {@link PlayerContext#skippedSince}. A
- * sample counts only where all of its range is early, on time or late; HitSelectB takes a reaction as fast only at its
- * most and as slow only at its least, and asks for {@value #FIRST_SILENT_MODERN} silent ticks: 10 without a click are the
- * rhythm of every 1.9 sword, and a hit just before the next click is due would look like a reaction to it.
+ * 12.5 tick rhythm of a 1.9 sword is why on time ends at tick 11 for them. Reach is certain only
+ * where every eye of the release has it to the release's pick box, a sneaking target's lower one too ({@link
+ * PlayerContext#maxPointDistance}). A client that skips idle ticks may have run more ticks than it sent packets: an age
+ * is a range from the packets to the packets plus {@link PlayerContext#skippedSince}. A sample counts only where all of
+ * its range is early, on time or late; HitSelectB takes a reaction as fast only at its most and as slow only at its
+ * least, and asks for {@value #FIRST_SILENT_MODERN} silent ticks: 10 without a click are the rhythm of every 1.9 sword,
+ * and a hit just before the next click is due would look like a reaction to it.
  */
 public final class HitSelectChecks implements PlayerContext.TickListener, PlayerContext.FlagListener,
         PlayerContext.MotionListener, PlayerContext.ItemUseListener, Consumer<TrackedPlayer> {
@@ -112,10 +111,9 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     private int fastInWindow;
     private long engagements;
     private boolean anyNear;
+    /** The player {@link #accept} scans for; set for the scan only. */
+    private PlayerContext scanPlayer;
     private double scanX;
-    private double scanY;
-    /** The other sneak state's eye while the eye height is uncertain, else {@link #scanY}. */
-    private double scanOtherY;
     private double scanZ;
     private long scanAcked;
 
@@ -124,7 +122,6 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     private long gaps;
     /** {@link #gaps} before the span this tick closes. */
     private long gapsBefore;
-    private double border = Aabb.COLLISION_BORDER;
     private final int[] targetIds = new int[TARGETS];
     /** Tick of the last hit that landed, or that may have. */
     private final long[] landedTicks = new long[TARGETS];
@@ -160,8 +157,6 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     private long nextFail;
     private int bestOnTime;
 
-    private final Aabb box = new Aabb();
-
     public HitSelectChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
@@ -192,7 +187,6 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
             // Not for the translator's idle packet, which is no tick of the client.
             tick++;
         }
-        border = Protocols.pickBorder(player.protocol());
         boolean usable = player.self().hasPosition() && !player.selfPossiblyRiding()
                 && player.cameraEntityId() < 0;
         boolean clicked = player.clicksThisTick() > 0 || knownAttacks > 0;
@@ -292,13 +286,13 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
             silent = 0;
             return;
         }
+        scanPlayer = player;
         scanX = player.self().x();
-        scanY = player.self().eyeY();
-        scanOtherY = player.self().otherEyeY();
         scanZ = player.self().z();
         scanAcked = player.latency().ackedSequence();
         anyNear = false;
         player.entities().forEach(this);
+        scanPlayer = null;
         silent = anyNear ? silent + 1 : 0;
     }
 
@@ -314,18 +308,9 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
             if (dx * dx + dz * dz > 16.0D) {
                 return;
             }
-            box.setPlayer(target.branchX(b), target.branchY(b), target.branchZ(b));
-            box.expand(border);
-            // Certainly within reach from either eye the client may have had.
-            double d = Intersections.pointDistance(scanX, scanY, scanZ, box);
-            if (scanOtherY != scanY) {
-                d = Math.max(d, Intersections.pointDistance(scanX, scanOtherY, scanZ, box));
-            }
-            if (d + target.branchRadius(b) > REACH) {
-                return;
-            }
         }
-        anyNear = true;
+        // Certainly within reach from every eye the client may have had.
+        anyNear = scanPlayer.maxPointDistance(target) <= REACH;
     }
 
     private static int firstSilent(PlayerContext player) {
@@ -398,26 +383,9 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     /** Every lag branch of the target within {@link #REACH} of the eye; false for anything not a tracked player. */
     private boolean certainlyInReach(PlayerContext player, int id) {
         TrackedPlayer target = player.entities().get(id);
-        if (target == null || target.degraded() || target.branchCount() == 0
-                || !target.spawnedOnClient(player.latency().ackedSequence())) {
-            return false;
-        }
-        double ex = player.self().x();
-        double ey = player.self().eyeY();
-        double oy = player.self().otherEyeY();
-        double ez = player.self().z();
-        for (int b = 0; b < target.branchCount(); b++) {
-            box.setPlayer(target.branchX(b), target.branchY(b), target.branchZ(b));
-            box.expand(border);
-            double d = Intersections.pointDistance(ex, ey, ez, box);
-            if (oy != ey) {
-                d = Math.max(d, Intersections.pointDistance(ex, oy, ez, box));
-            }
-            if (d + target.branchRadius(b) > REACH) {
-                return false;
-            }
-        }
-        return true;
+        return target != null && !target.degraded() && target.branchCount() > 0
+                && target.spawnedOnClient(player.latency().ackedSequence())
+                && player.maxPointDistance(target) <= REACH;
     }
 
     private static int slack(PlayerContext player) {
