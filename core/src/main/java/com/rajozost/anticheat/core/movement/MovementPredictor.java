@@ -59,6 +59,11 @@ public final class MovementPredictor {
      * 0.16277136 / 0.546^3 over 1 - 0.546, with room for a Speed effect.
      */
     private static final double EDGE_SLACK = 0.15D;
+    /**
+     * The same for a 1.13+ client that swims along the bottom: neither slowed nor stopped from sprinting by the key.
+     * The most is Depth Strider I: 0.98 x (0.02 + (0.13 - 0.02) / 3) x 0.782 over 1 - 0.782.
+     */
+    private static final double SWIM_EDGE_SLACK = 0.2D;
     /** How much farther a fall is followed to see whether a floor stops it on the sent position. */
     private static final double INTO_FLOOR = 0.001D;
     /** Motion a wrong Depth Strider level can leave in one water tick: friction 0.8 to 0.546, speed 0.02 to 0.13. */
@@ -1352,10 +1357,14 @@ public final class MovementPredictor {
             // Held at an edge by sneaking: the motion keeps growing behind a position that does not move.
             state.copyFrom(trial);
             settle = 0;
-            motionSlack = Math.max(motionSlack * SLACK_DECAY, EDGE_SLACK);
+            motionSlack = Math.max(motionSlack * SLACK_DECAY, start.inWater && Protocols.swims(t.protocol)
+                    ? SWIM_EDGE_SLACK * Math.max(1.0D, t.sprintSpeed / 0.13D) : EDGE_SLACK);
             if (!exactStart && mayJump && offset > LANDED) {
                 // From a start the client left out: a jump the slack hid leaves up to 0.42 more (as below).
                 motionSlack = MAX_SLACK;
+            }
+            if (offset > LANDED && !strict && !pinned) {
+                wallUnsure(w);
             }
         } else if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED) {
             plainLanded = true;
@@ -1400,15 +1409,7 @@ public final class MovementPredictor {
                 }
             }
             if (offset > LANDED && !strict && !pinned) {
-                // Followed by a correction to a place against a wall: the client may have run into it there (its
-                // motion that way is then 0), which the closest input, from a wrong motion, did not reach. In a
-                // liquid or on a ladder the wall also lifts it after the move, or did not.
-                otherStart = trial.wallsAhead(w);
-                if ((start.inWater || start.inLava || trial.onLadder || trial.endsOnLadder(w))
-                        && trial.touchesWall(w)) {
-                    otherStart |= OTHER_LIFT;
-                    liftedY = trial.otherMotionY;
-                }
+                wallUnsure(w);
             }
             if (trial.liftEither) {
                 otherStart |= OTHER_LIFT;
@@ -1522,6 +1523,19 @@ public final class MovementPredictor {
         return spread;
     }
 
+    /**
+     * Followed by a correction to a place against a wall: the client may have run into it there (its motion that way is
+     * then 0), which the closest input, from a wrong motion, did not reach. In a liquid or on a ladder the wall also lifts
+     * it after the move, or did not.
+     */
+    private void wallUnsure(BlockStates w) {
+        otherStart = trial.wallsAhead(w);
+        if ((start.inWater || start.inLava || trial.onLadder || trial.endsOnLadder(w)) && trial.touchesWall(w)) {
+            otherStart |= OTHER_LIFT;
+            liftedY = trial.otherMotionY;
+        }
+    }
+
     /** After a tick whose position the client left out: {@link #state} becomes the chosen tick, within {@link #posSlack}. */
     private void followLeftOut(BlockStates w, Tick t, double bestScore, double startSlack) {
         // Judged as how far beyond the 0.03 sphere around the last sent position the closest tick ends.
@@ -1610,13 +1624,15 @@ public final class MovementPredictor {
         }
         int most = Math.min(t.ghosts, MAX_GHOSTS);
         if (first < 0) {
-            return idleRuns(from, w, t, flyFirst, trig, groundSetback, most, -1);
+            return idleRuns(from, w, t, flyFirst, trig, groundSetback, most, -1, lastSprinting);
         }
         boolean improved = false;
         idleFirst.copyFrom(from);
         for (int n = 1; n < most && this.bestScore > LANDED; n++) {
             ghostPrev.copyFrom(idleFirst);
-            prepareIdle(idleFirst, t, lastSprinting && FORWARD[first] == 1, lastSneaking, trig);
+            boolean sprint = lastSprinting && FORWARD[first] == 1;
+            prepareIdle(idleFirst, t, sprint, lastSneaking, trig);
+            idleFirst.airSprinting = n == 1 ? lastSprinting : sprint;
             idleFirst.crouched = ghostPrev.sneaking;
             idleFirst.tick(w, FORWARD[first], STRAFE[first], false, t.itemUse == 1);
             idleFirst.endPose(w);
@@ -1624,7 +1640,7 @@ public final class MovementPredictor {
             if (!idles(idleFirst) || sameState(idleFirst, ghostPrev)) {
                 break;
             }
-            improved |= idleRuns(idleFirst, w, t, flyFirst, trig, groundSetback, most - n, first);
+            improved |= idleRuns(idleFirst, w, t, flyFirst, trig, groundSetback, most - n, first, sprint);
         }
         return improved;
     }
@@ -1657,10 +1673,10 @@ public final class MovementPredictor {
 
     /**
      * The runs of {@link #ghostSearch} from {@code from}, at most {@code most} idle ticks; {@code before}: the keys
-     * that led there (-1 none), of which the same ones on are a run tried already.
+     * that led there (-1 none), of which the same ones on are a run tried already, and {@code sprintBefore} their sprint.
      */
     private boolean idleRuns(PlayerPhysics from, BlockStates w, Tick t, boolean flyFirst, int trig,
-                             boolean groundSetback, int most, int before) {
+                             boolean groundSetback, int most, int before, boolean sprintBefore) {
         boolean improved = false;
         boolean itemEither = t.itemUse == 2;
         boolean wet = from.inWater || from.inLava || nearLiquid(w, from);
@@ -1697,10 +1713,11 @@ public final class MovementPredictor {
                             ghost.motionZ *= HIT_SLOWDOWN;
                         }
                         prepareIdle(ghost, t, sprint, sneak, trig);
-                        for (int n = 1; n <= (run < 9 ? most : Math.min(most, MAX_HIT_GHOSTS)); n++) {
+                        for (int n = 1; n <= (run < inputs ? most : Math.min(most, MAX_HIT_GHOSTS)); n++) {
                             ghostPrev.copyFrom(ghost);
                             // The key of the tick before the run counts in its first tick: that one is not slowed yet.
                             ghost.crouched = n == 1 ? from.sneaking : sneak;
+                            ghost.airSprinting = n == 1 ? sprintBefore : sprint;
                             ghost.dry = !wet;
                             ghost.tick(w, FORWARD[keys], STRAFE[keys], jump, item);
                             ghost.endPose(w);
