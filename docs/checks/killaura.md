@@ -319,7 +319,7 @@ standard 2 is in `RETIRED_DEFAULTS`.
 **End crystals (1.9+, 2026-12-22).** An end crystal the client hits counts like a player, its box 2 blocks wide: a
 crystal aura shows the server a look at the crystal only for the tick of the hit, however long it waits and however
 roughly it aims. `CrystalSimulation`: an aura with 3-6 ticks before every click, one degree off, is confirmed in 40 of 40
-fights, 7 s (median) after the start; hands that fight with crystals 0 of 1,940, also hands that flick between two blocks
+fights, 7 s (median) after the start; hands that fight with crystals 0 of 1,580, also hands that flick between two blocks
 up to five times a second (at most 13 single failures in 3,195 turns onto a crystal). No real trace yet. `SnapTest`,
 `sim19-crystalaura-inexact`, `sim19-legit-crystal-flick`.
 
