@@ -16,7 +16,7 @@ Code: `core/.../check/killaura/AimHeuristics.java`, run by `KillAuraChecks`. Uni
 | AimA | the yaw turns (1+ degree each, same direction) with a constant non-zero acceleration (within 0.02 degree) 4 ticks in a row | 2 | auras/aim assists with linear easing |
 | AimB | each yaw turn is the same fraction of the previous one (within 0.01) 4 ticks in a row | 2 | exponential "smooth" rotations (turn k % of the remaining angle) |
 | AimC | while the attacked player's horizontal angle moves 1+ degree per tick, the yaw follows it within 0.05 degree 4 ticks in a row | 2 | aim lock / tracking aim assist |
-| AimD | 6 of the last 20 combat yaw turns of 0.5+ degree are the exact same float | 4 | fixed-speed rotations |
+| AimD | 6 of the last 20 combat yaw turns of 0.5+ degree are the exact same float; 7 from about 97 % sensitivity, 9 from about 102 % (from about 130 % only turns of 8+ mouse steps) | 4 | fixed-speed rotations |
 | AimE | the pitch aims at the same height on the attacked player (within 0.001 block) at a distance changed by 0.02+, 3 times within 200 ticks | 1 per trace | auras computing pitch with `atan2` to a fixed point |
 
 Buffer: a failure weighs 2, a pass takes 0.02, threshold 3.5 (a second failure within 25 passes is confirmed).
@@ -30,6 +30,21 @@ Buffer: a failure weighs 2, a pass takes 0.02, threshold 3.5 (a second failure w
   steps with irregular sizes and looks like a human on all five.
 - No trace yet holds an aura with smooth (linear/exponential) rotations, so A, B and C have only unit tests on the
   cheat side.
+
+**AimD by sensitivity (2026-12-22).** The coarser the mouse step, the fewer counts a hand's turns differ by, and the more
+of them are equal by chance. The first grid (2026-12-20) had no sensitivity between 100 % and 150 %; the live test's legit
+fighter at 120 % found the gap. Simulated hand, 16 two-minute fights each, fights with a confirmed AimD at 60 / 144 / 300
+FPS, and slow fixed-speed auras (1 and 2 degrees per tick) caught in 8 fights:
+
+| Equal turns | 100 %: hand | 100 %: auras | 120 %: hand | 120 %: auras |
+|---|---|---|---|---|
+| 6 (before) | 0 / 0 / 1 | 7, 0 | 10 / 16 / 16 | 8, 8 |
+| 7 | **0 / 0 / 0** | **6, 0** | 2 / 6 / 11 | 8, 7 |
+| 8 | 0 / 0 / 0 | 3, 0 | 0 / 0 / 3 | 8, 3 |
+| 9 | 0 / 0 / 0 | 0, 0 | **0 / 0 / 0** | **8, 0** |
+
+`AimSensitivityTest` now covers 104, 120 and 130 %. Faster auras close the angle in one or two ticks, so their turns differ;
+they are the other checks' part at every limit. Real players in the corpus are all at 87 % or less (limit 6, unchanged).
 
 ## Known false positives and risks
 
