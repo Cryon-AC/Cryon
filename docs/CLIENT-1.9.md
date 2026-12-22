@@ -268,6 +268,11 @@ idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a ski
 
 - Knockback of 1.21.9+ clients is rounded as their packet rounds it before any check sees it (`LowPrecisionVelocity`,
   `PlayerContext.serverEntityVelocity`).
+- KnockbackDelay (from 2026-12-22, #384): the answers around the `S12` as for 1.8.9; the translator's idle packets are
+  no ticks of the client, and KnockbackDelayD counts a window only over ticks `movedEveryTick` proves on a client that
+  skips idle ticks (`docs/checks/knockback-delay.md`). On a 1.8.8 server the only pushes are `S12` and `S27` (wind
+  charges, the mace and shields push only on 1.9+ servers); `ModernVelocityTest` plays both, two in a tick and fights
+  on 12 releases.
 
 Measured: `ViaTraceTest` replays the only real 1.9+ trace (a reach client recorded in October 2026, 2,821 ticks, all of
 them skipping: before ViaVersion 5.13). The trace names no version; its knockbacks move the client by the values an

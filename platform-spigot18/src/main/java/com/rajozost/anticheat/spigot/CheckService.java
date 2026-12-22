@@ -1462,6 +1462,9 @@ public final class CheckService implements ViolationSink {
             // Knockback, judged on the main thread like a 1.8 client's (WallService drains every VelocityChecks).
             session.register(new VelocityChecks(cfg, sink));
             session.register(new VelocityHitChecks(cfg, sink));
+            // Held knockbacks by the answers around the S12, as for 1.8; KnockbackDelayD only over ticks the client's
+            // motion proves it sent (every tick with the 1.21.2+ tick end).
+            session.register(new KnockbackDelayChecks(cfg, sink));
             // PredictionA and VelocityD with the release's movement code (PlayerPhysics version branches, the blocks it
             // models: ModernBlocks; idle ticks the client skipped are tried), drained by WallService, and with them
             // JumpA, GroundSpoofA/B, SprintA-C and FastLadderA by the release's rules. Only flags (no NoFall debt).
@@ -1942,7 +1945,7 @@ public final class CheckService implements ViolationSink {
 
     /** Families that judge 1.9+ clients through version branches ({@link #viaFlagOnly(Session, CheckType)}); Reach and Hitbox are not new. */
     private static final Set<String> VIA_FLAG_ONLY = new java.util.HashSet<>(java.util.Arrays.asList(
-            "Timer", "Velocity", "Prediction",
+            "Timer", "Velocity", "KnockbackDelay", "Prediction",
             "GroundSpoof", "Jump", "Sprint", "FastLadder", "Phase", "Speed", "Fly", "Step", "NoSlow",
             "KillAura", "Aim", "AutoClicker", "AutoBlock", "KeepSprint", "Criticals",
             "WTap", "BlockHit", "HitSelect", "Shift",

@@ -301,6 +301,7 @@ class CorpusTest {
             case "Hitbox":
             case "Misplace":
             case "Timer":
+            case "KnockbackDelay":
             case "Client":
             case "Crasher":
             case "Prediction":

@@ -270,6 +270,26 @@ What it means:
   one was sent (`sim.bursts + sim.clips`), and a clip counts only where every 1.8.9 path is blocked by 0.05 or more (x
   then z, every step lift on the ground): a corner shaved within the client's own 0.03 left-out slack is no phase.
 
+## Velocity on 1.9+ clients (2026-12-22, #384)
+
+Generator: `ModernMovementSimulation` (core `testFixtures`), a 1.9+ client of one release through ViaVersion with its
+own sprint, sneak, jump and send rules (skipped idle ticks up to 1.21.1, the tick end from 1.21.2, the `LpVec3`
+knockback from 1.21.9). New knobs, all off by default (the earlier runs are unchanged): `velocityEvery` (a fight, a
+knockback about every second), `explosionEvery` (an `S27` push), `pairShare` (a second push in the same server tick: a
+knockback, which replaces the first, or an explosion, which adds), `bracketKnockback` (the plugin's transactions around
+each `S12` and after each `S27`, one flush), and the cheats `velocityHorizontal` / `velocityVertical` /
+`velocityChance` / `velocityGroundOnly`, `velocityExplosions` / `velocityKnockbacks` (what the cut applies to),
+`velocityDelayTicks` / `velocityCutTicks`, `kbHoldMs` / `kbHoldChance`, `txHoldMs` / `txHoldChance` and
+`jumpResetChance`. The trace replays into the movement checks the plugin registers for a 1.9+ client
+(`ModernMovementRig`: Timer, Velocity, VelocityHit, KnockbackDelay, Phase, PredictionA, Speed, Fly, BadPackets,
+PacketOrder) against the run's arena (`ModernMovementReplay`; `ModernMovementReplayTest`: the replay flags exactly
+what the run flags, a legit fight nothing). Rows `via-velocity-*-<release>` for 1.12.2, 1.21.1 and 1.21.11 (tick end):
+both axes, horizontal only, Chance, explosions only, Delay 1, Knockback Delay, held transaction answers and the jump
+reset module, with the 1.8.9 rows' units and scopes (the answer-hold rows without PingSpoof, Blink and FakeLag, which
+judge 1.8.9 clients only) and the same floor (0 slack). First run (2 threads, 24 attacks, 556 s): every cut at the
+search's resolution on all three releases; the jump reset module and rare long holds below their 1.8.9 rows. Before
+this, a held knockback passed on every release (KnockbackDelay was not registered for 1.9+).
+
 ## Scaffold, telly, keep-Y, eagle and tower (2026-12-21, #126)
 
 Generator: `BridgeSimulation` (core `testFixtures`). A 1.8.9 client on a bridge out over the void: vanilla physics
