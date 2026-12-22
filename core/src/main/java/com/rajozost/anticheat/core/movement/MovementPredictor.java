@@ -1659,15 +1659,17 @@ public final class MovementPredictor {
         } else {
             poseLost = false;
         }
-        if (best.uncertain || tieUncertain && Protocols.cornerKeepsX(t.protocol)) {
-            // Something the model does not reproduce touched the tick (a moving piston, a block not known): it may
-            // have moved the player without its motion, which the correction would then learn as motion.
-            settle = 0;
-            motionSlack = MAX_SLACK;
-        }
         state.x = t.x;
         state.y = t.y;
         state.z = t.z;
+        if (best.uncertain || tieUncertain && Protocols.cornerKeepsX(t.protocol)
+                || missed && state.carriedFrom(w, start.x, start.y, start.z)) {
+            // Something the model does not reproduce touched the tick (a moving piston, a block not known, the cells of
+            // a bubble column on a path not known): it may have moved the player without its motion, which the
+            // correction would then learn as motion.
+            settle = 0;
+            motionSlack = MAX_SLACK;
+        }
         if (missed) {
             // The client's own move ended at the sent position, which decides its cobweb for the next tick.
             int web = state.webAt(w);

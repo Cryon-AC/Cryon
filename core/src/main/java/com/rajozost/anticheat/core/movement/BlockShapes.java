@@ -155,7 +155,7 @@ public final class BlockShapes {
         int id = state >>> 4;
         int meta = state & 15;
         if (id >= 256) {
-            table(w.table(), state, x, y, z, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, out);
+            table(w, w.table(), state, x, y, z, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, out);
             return;
         }
         if (id == 36) {
@@ -186,7 +186,7 @@ public final class BlockShapes {
     }
 
     /** A modern server's block: its boxes are asked of the server itself, joined and turned as the state says. */
-    private static void table(BlockTable table, int state, int x, int y, int z, double qMinX, double qMinY,
+    private static void table(BlockStates w, BlockTable table, int state, int x, int y, int z, double qMinX, double qMinY,
                               double qMinZ, double qMaxX, double qMaxY, double qMaxZ, BoxList out) {
         if (table == null || !BlockTable.holds(state) || table.is(state, BlockTable.UNSURE)) {
             out.markUncertain();
@@ -198,6 +198,31 @@ public final class BlockShapes {
         for (int i = 0; i < b.length; i += 6) {
             a.box(b[i], b[i + 1], b[i + 2], b[i + 3], b[i + 4], b[i + 5]);
         }
+        if (table.is(state, BlockTable.PISTON)) {
+            arm(w, table, table.facing(state), x, y, z, a);
+        }
+    }
+
+    /** The quarter of the head's arm in the cell of its piston, which faces {@code facing}. */
+    private static void arm(BlockStates w, BlockTable table, int facing, int x, int y, int z, Adder a) {
+        int way = (facing & 1) == 0 ? -1 : 1;
+        int dx = facing >= 4 ? way : 0;
+        int dy = facing < 2 ? way : 0;
+        int dz = facing >> 1 == 1 ? way : 0;
+        int head = w.state(x + dx, y + dy, z + dz);
+        if (head == BlockStates.UNKNOWN || BlockStates.twoStates(head)) {
+            a.uncertain();
+        } else if (BlockTable.holds(head) && table.is(head, BlockTable.PISTON_HEAD) && table.facing(head) == facing) {
+            a.box(low(dx), low(dy), low(dz), high(dx), high(dy), high(dz));
+        }
+    }
+
+    private static double low(int way) {
+        return way == 0 ? 0.375D : way < 0 ? 0.0D : 0.75D;
+    }
+
+    private static double high(int way) {
+        return way == 0 ? 0.625D : way < 0 ? 0.25D : 1.0D;
     }
 
     private static void special(BlockStates w, int x, int y, int z, int id, int meta, Adder a) {

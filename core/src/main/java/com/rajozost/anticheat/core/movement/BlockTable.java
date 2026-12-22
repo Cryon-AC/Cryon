@@ -67,6 +67,12 @@ public final class BlockTable {
     public static final int OPEN = 1 << 27;
     /** A liquid's own block (or a bubble column), not a block that holds one: found by {@link Builder#add}. */
     public static final int LIQUID = 1 << 28;
+    /**
+     * An extended piston. The arm of its {@link #PISTON_HEAD}, if that is there, reaches a quarter into its cell: the only
+     * shape that leaves its own cell sideways, so it is not in the head's boxes ({@code BlockShapes.table}).
+     */
+    public static final int PISTON = 1 << 29;
+    public static final int PISTON_HEAD = 1 << 30;
     private static final int EFFECTS = CLIMBABLE | TRAPDOOR_OPEN | COBWEB | BERRY_BUSH | SLIME | BED | HONEY
             | BUBBLES_UP | BUBBLES_DOWN | UNSURE;
 
@@ -146,7 +152,7 @@ public final class BlockTable {
         return (traits[state - FIRST] & trait) != 0;
     }
 
-    /** The way a {@link #LADDER} or {@link #TRAPDOOR_OPEN} faces: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east. */
+    /** The way a {@link #LADDER}, {@link #TRAPDOOR_OPEN} or {@link #PISTON} faces: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east. */
     public int facing(int state) {
         return traits[state - FIRST] >>> FACING & 7;
     }

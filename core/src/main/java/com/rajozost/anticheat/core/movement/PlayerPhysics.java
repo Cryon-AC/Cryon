@@ -1350,6 +1350,11 @@ public final class PlayerPhysics {
                 && webNear(w, Math.max(Math.abs(x - x0), Math.max(Math.abs(y - y0), Math.abs(z - z0))));
     }
 
+    /** A move from {@code x0, y0, z0} to here met a block whose effect counts the cells of the exact path. */
+    boolean carriedFrom(BlockStates w, double x0, double y0, double z0) {
+        return w.table() != null && !flying && effectsNear(w, w.table(), x0, y0, z0);
+    }
+
     /** {@code World.getCollidingBoundingBoxes} for the query box (blocks only). */
     private void collide(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY,
                          double maxZ) {
@@ -2269,7 +2274,8 @@ public final class PlayerPhysics {
         if ((body & SWIMS) != 0) {
             // The server's own flags (sent back to the player after a sprint or a sneak, without the swimming bit) stop
             // a swim, which only shows where the eyes are over the water.
-            return body & ~SWIMS;
+            // In a tick that is not exact this may be the wrong one of the two: the swim stays open.
+            return body & ~SWIMS | SWIM_UNSEEN;
         }
         return (body & SWIM_UNSEEN) != 0 ? body & ~(POSE | SWIM_UNSEEN) | SWIMMING | SWIMS | EYES_WET : body;
     }
