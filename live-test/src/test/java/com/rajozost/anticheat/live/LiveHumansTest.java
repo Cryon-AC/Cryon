@@ -5,6 +5,7 @@ import com.rajozost.anticheat.live.script.Bridger;
 import com.rajozost.anticheat.live.script.Fighter;
 import com.rajozost.anticheat.live.script.Parkour;
 import com.rajozost.anticheat.live.script.Swimmer;
+import com.rajozost.anticheat.live.script.Walker;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -68,6 +69,8 @@ class LiveHumansTest {
         final double z;
         final float yaw;
         final Bot.Script script;
+        /** Client protocol: 47 (1.8.9, {@link Bot}) or a {@link ModernBot} release. */
+        int protocol = 47;
         final List<String> setup = new ArrayList<>();
         String activity;
         IntSupplier activityCount;
@@ -86,6 +89,15 @@ class LiveHumansTest {
             this.z = z;
             this.yaw = yaw;
             this.script = script;
+        }
+
+        Human client(int p) {
+            protocol = p;
+            return this;
+        }
+
+        String clientName() {
+            return protocol == ModernBot.V1_12_2 ? "1.12.2" : protocol == ModernBot.V1_21_4 ? "1.21.4" : "1.8.9";
         }
 
         Human activity(String what, int min, IntSupplier count) {
@@ -159,18 +171,83 @@ class LiveHumansTest {
         return h;
     }
 
+    /**
+     * Newer clients through ViaVersion on the server (scenario {@code via}): 1.12.2 and 1.21.4 PvP pairs, a 1.21.4
+     * player against a 1.8.9 one, and walkers of each release, straight and at 150 ms. Flat ground only
+     * ({@link ModernBot} does not read newer chunk formats).
+     */
+    static List<Human> viaHumans() {
+        List<Human> h = new ArrayList<>();
+        long seed = 0x5649;
+        Link[] links = {LINKS[0], LINKS[2]};
+        int[][] pairs = {{ModernBot.V1_12_2, ModernBot.V1_12_2}, {ModernBot.V1_21_4, ModernBot.V1_21_4},
+            {ModernBot.V1_21_4, 47}};
+        String[] tags = {"12", "21", "21v8"};
+        for (int i = 0; i < links.length; i++) {
+            Link l = links[i];
+            String t = l.profile == null ? "c" : l.tag.replace("ms", "");
+            int row = i * 200;
+            for (int k = 0; k < pairs.length; k++) {
+                int z = row + k * 40;
+                String an = "V" + tags[k] + "A" + t;
+                String bn = "V" + tags[k] + "B" + t;
+                Fighter a = new Fighter(bn);
+                a.cps = 8.5D;
+                a.cpsDrift = 1.2D;
+                a.cpsMin = 5.5D;
+                a.cpsMax = 13.0D;
+                a.jumpChance = 0.04D;
+                a.motorNoise = 0.35D;
+                Fighter b = new Fighter(an);
+                b.cps = 10.0D;
+                b.cpsDrift = 1.5D;
+                b.cpsMin = 6.5D;
+                b.cpsMax = 14.0D;
+                b.keepDistance = 2.7D;
+                b.motorNoise = 0.35D;
+                Human ha = new Human(an, "pvp", l, seed++, 0.5, GROUND, z + 0.5, -90.0F, a).client(pairs[k][0]);
+                Human hb = new Human(bn, "pvp", l, seed++, 4.5, GROUND, z + 0.5, 90.0F, b).client(pairs[k][1]);
+                ha.activity("attacks", 15, () -> ha.bot.attacksSent);
+                hb.activity("attacks", 15, () -> hb.bot.attacksSent);
+                h.add(ha);
+                h.add(hb);
+            }
+            int[] walkers = {ModernBot.V1_12_2, ModernBot.V1_21_4, 47};
+            String[] wt = {"12", "21", "8"};
+            for (int k = 0; k < walkers.length; k++) {
+                int z = row + 120 + k * 25;
+                Walker w = new Walker(0.5, z + 0.5, 8);
+                Human hw = new Human("VWalk" + wt[k] + t, "walk", l, seed++, 0.5, GROUND, z + 0.5, 0.0F, w)
+                        .client(walkers[k]);
+                hw.activity("ticks", 600, () -> (int) hw.bot.ticks);
+                h.add(hw);
+            }
+        }
+        return h;
+    }
+
     @Test
     void live() throws Exception {
-        if (!"humans".equals(System.getProperty("live.scenario"))) {
-            return;
+        String scenario = System.getProperty("live.scenario");
+        if ("humans".equals(scenario)) {
+            run(humans(), false, "humans", "live-humans-report.md",
+                    "Menneskelige bots (syntetisk legit-corpus, rigtig Paper 1.8.8, ");
+        } else if ("via".equals(scenario)) {
+            run(viaHumans(), true, "via", "live-via-report.md",
+                    "1.12.2- og 1.21.4-bots gennem ViaVersion 5.13.1 (syntetisk legit-corpus, Paper 1.8.8, ");
         }
+    }
+
+    private void run(List<Human> humans, boolean via, String outName, String reportName, String title)
+            throws Exception {
         Path dir = Paths.get(System.getProperty("live.dir"));
         Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
-        Path java = Paths.get(System.getProperty("live.java",
-                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
+        String testJava = Paths.get(System.getProperty("java.home"), "bin", "java").toString();
+        // ViaVersion 5 needs Java 17+: the via scenario runs the server on live.java17 (default: the test JVM).
+        Path java = Paths.get(via ? System.getProperty("live.java17", testJava)
+                : System.getProperty("live.java", testJava));
         Path plugin = Paths.get(System.getProperty("live.plugin"));
         long seconds = Long.getLong("live.humans.seconds", 120L);
-        List<Human> humans = humans();
         String only = System.getProperty("live.only");
         if (only != null && !only.isEmpty()) {
             List<String> names = Arrays.asList(only.split(","));
@@ -178,18 +255,25 @@ class LiveHumansTest {
         }
         List<String> problems = new ArrayList<>();
         StringBuilder report = new StringBuilder();
-        Path out = dir.resolve("humans");
+        Path out = dir.resolve(outName);
         try (TestServer server = new TestServer(out.resolve("server"), cache, java, plugin)) {
             String helper = System.getProperty("live.helper");
             if (helper != null) {
                 server.helper(Paths.get(helper));
+            }
+            if (via) {
+                server.via(cache);
             }
             server.start(null);
             for (Human x : humans) {
                 server.command("ac trace " + x.name);
             }
             for (Human x : humans) {
-                x.bot = new Bot(x.name, x.seed, x.script);
+                x.bot = x.protocol == 47 ? new Bot(x.name, x.seed, x.script)
+                        : new ModernBot(x.name, x.seed, x.script, x.protocol);
+                for (Human other : humans) {
+                    x.bot.knowPlayer(other.name);
+                }
                 x.bot.sensitivity = 0.3F + (float) x.bot.random.nextInt(9) * 0.05F;
                 x.bot.fps = FPS[x.bot.random.nextInt(FPS.length)];
                 x.bot.carrySubCounts = true;
@@ -255,10 +339,10 @@ class LiveHumansTest {
             StringBuilder manifest = new StringBuilder(
                     "file\tbehaviour\tclient\tlink\trtt_ms\tjitter_ms\tloss_pct\tseed\tfps\tsensitivity\tseconds"
                             + "\tactivity\tfailures\tconfirmed\n");
-            report.append("## Menneskelige bots (syntetisk legit-corpus, rigtig Paper 1.8.8, ").append(humans.size())
+            report.append("## ").append(title).append(humans.size())
                     .append(" bots, ").append(seconds).append(" s)\n\n");
-            report.append("| Bot | Adfærd | Link | FPS | Aktivitet | Fejl (ubekræftet) | Bekræftet | Resultat |\n")
-                    .append("|---|---|---|---|---|---|---|---|\n");
+            report.append("| Bot | Klient | Adfærd | Link | FPS | Aktivitet | Fejl (ubekræftet) | Bekræftet | Resultat |\n")
+                    .append("|---|---|---|---|---|---|---|---|---|\n");
             for (Human x : humans) {
                 int confirmed = 0;
                 Map<String, Integer> all = v.byCheck(x.name);
@@ -282,8 +366,8 @@ class LiveHumansTest {
                             + ")");
                     result = "FEJL: for lidt aktivitet";
                 }
-                String file = String.format(Locale.ROOT, "synthetic-legit_%s_%s_s%d.actrace", x.behaviour, x.link.tag,
-                        x.seed);
+                String file = String.format(Locale.ROOT, "synthetic-legit_%s_%s_%s_s%d.actrace", x.clientName(),
+                        x.behaviour, x.link.tag, x.seed);
                 Path trace = findTrace(server.dataFolder().resolve("traces"), x.name);
                 if (trace != null) {
                     Files.copy(trace, corpus.resolve(file), StandardCopyOption.REPLACE_EXISTING);
@@ -292,7 +376,7 @@ class LiveHumansTest {
                     file = "-";
                 }
                 LagProxy.Profile pr = x.link.profile;
-                manifest.append(file).append('\t').append(x.behaviour).append("\t1.8.9\t").append(x.link.tag)
+                manifest.append(file).append('\t').append(x.behaviour).append('\t').append(x.clientName()).append('\t').append(x.link.tag)
                         .append('\t').append(pr == null ? 0 : 2 * pr.oneWayMs)
                         .append('\t').append(pr == null ? 0 : pr.jitterMs)
                         .append('\t').append(pr == null ? "0" : String.format(Locale.ROOT, "%.1f", pr.lossPercent))
@@ -301,7 +385,8 @@ class LiveHumansTest {
                         .append('\t').append(seconds).append('\t').append(n).append(' ').append(x.activity)
                         .append('\t').append(all.isEmpty() ? "-" : all.toString().replaceAll("[{} ]", ""))
                         .append('\t').append(confirmed).append('\n');
-                report.append("| ").append(x.name).append(" | ").append(x.behaviour).append(" | ")
+                report.append("| ").append(x.name).append(" | ").append(x.clientName()).append(" | ")
+                        .append(x.behaviour).append(" | ")
                         .append(x.link.describe()).append(" | ").append(x.bot.fps).append(" | ").append(n).append(' ')
                         .append(x.activity).append(" | ").append(all.isEmpty() ? "-" : all.toString()
                                 .replaceAll("[{}]", "")).append(" | ").append(conf.length() == 0 ? "-" : conf)
@@ -314,14 +399,23 @@ class LiveHumansTest {
                     report.append("- ").append(p.replace("|", "\\|")).append('\n');
                 }
             }
-            report.append("\nTraces: artifact `live-test-build<run>`, `humans/corpus/` (manifest.tsv). Alle bots er")
+            report.append("\nTraces: artifact `live-test-build<run>`, `").append(outName).append("/corpus/` (manifest.tsv). Alle bots er")
                     .append(" syntetiske (scriptede klienter), ingen rigtige spillere.\n");
             report.append("\n<details><summary>violations.log</summary>\n\n```\n");
             for (Violations.Entry e : v.entries) {
                 report.append(e.line).append('\n');
             }
             report.append("```\n</details>\n");
-            Files.write(dir.resolve("live-humans-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
+            if (via) {
+                for (Human x : humans) {
+                    if (x.bot instanceof ModernBot && x.protocol == ModernBot.V1_21_4) {
+                        report.append("\n").append(x.name).append(" attributes (1.21.4 registry id = base): ")
+                                .append(((ModernBot) x.bot).attributeBases).append('\n');
+                        break;
+                    }
+                }
+            }
+            Files.write(dir.resolve(reportName), report.toString().getBytes(StandardCharsets.UTF_8));
             System.out.println(report);
         } finally {
             for (Human x : humans) {

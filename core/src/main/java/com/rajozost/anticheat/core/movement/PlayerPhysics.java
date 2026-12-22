@@ -94,6 +94,11 @@ public final class PlayerPhysics {
      */
     public boolean legacy;
     /**
+     * {@code onLivingUpdate}: a motion component under this is zeroed before the move, 0.005 up to 1.8, 0.003 from 1.9
+     * ({@code Protocols.motionCutoff}). Set by the caller that models a newer client; 1.8 and 1.7 keep 0.005.
+     */
+    public double motionCutoff = 0.005D;
+    /**
      * 1.7.10 only ({@link #legacy}): {@code Entity.ySize} at the end of the last move. {@code EntityPlayerSP} raises it
      * to 0.2 while the sneak key is held and {@code moveEntity} multiplies it by 0.4 first, so it is 0.08 after a
      * sneaking tick and falls by 0.4 a tick after. The step needs it below 0.05 (or sneaking on the ground), and the
@@ -152,6 +157,7 @@ public final class PlayerPhysics {
         ceilingHeld = o.ceilingHeld;
         trig = o.trig;
         legacy = o.legacy;
+        motionCutoff = o.motionCutoff;
         ySize = o.ySize;
         exactBox = o.exactBox;
         corrX = o.corrX;
@@ -197,13 +203,13 @@ public final class PlayerPhysics {
         if (jumpTicks > 0) {
             jumpTicks--;
         }
-        if (Math.abs(motionX) < 0.005D) {
+        if (Math.abs(motionX) < motionCutoff) {
             motionX = 0.0D;
         }
-        if (Math.abs(motionY) < 0.005D) {
+        if (Math.abs(motionY) < motionCutoff) {
             motionY = 0.0D;
         }
-        if (Math.abs(motionZ) < 0.005D) {
+        if (Math.abs(motionZ) < motionCutoff) {
             motionZ = 0.0D;
         }
         // MovementInputFromOptions + EntityPlayerSP.onLivingUpdate (sneak x0.3, item in use x0.2).

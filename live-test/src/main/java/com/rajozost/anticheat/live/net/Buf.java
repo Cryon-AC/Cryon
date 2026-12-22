@@ -196,6 +196,10 @@ public final class Buf {
         return s;
     }
 
+    public Buf writeUuid(UUID u) {
+        return writeLong(u.getMostSignificantBits()).writeLong(u.getLeastSignificantBits());
+    }
+
     public UUID readUuid() {
         return new UUID(readLong(), readLong());
     }
