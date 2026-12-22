@@ -30,6 +30,8 @@ public final class ModernClientSimulation {
     public static final int JOINS = 2;
     /** {@link Arena} feature: a stair field, chests, doors, trapdoors (one open over a ladder) and farmland. */
     public static final int SHAPES = 4;
+    /** Client feature: sprint hits followed by an S-tap without turning; the hit's tick may move too little to send. */
+    public static final int HIT_TAPS = 8;
 
     /** Receives each packet; {@code t} is reused for the next one. */
     public interface Sink {
@@ -306,6 +308,9 @@ public final class ModernClientSimulation {
         boolean surfaces = (features & SURFACES) != 0;
         boolean joins = (features & JOINS) != 0;
         boolean shapes = (features & SHAPES) != 0;
+        boolean hitTaps = (features & HIT_TAPS) != 0;
+        int tapLeft = 0;
+        int attacksSinceSent = 0;
         Random r = new Random(seed * 1_000_003L + protocol);
         Arena arena = new Arena(seed, features);
         ModernBlocks w = new ModernBlocks().of(arena, protocol, via);
@@ -422,6 +427,22 @@ public final class ModernClientSimulation {
             boolean wall = client.collidedHorizontally;
             boolean sprint = forward > 0 && !sneak && !item && r.nextInt(20) != 0 && !wall;
             int attacks = idleLeft == 0 && r.nextInt(25) == 0 ? 1 : 0;
+            if (hitTaps && tapLeft == 0 && prevSprint && client.onGround && climbs.nextInt(6) == 0) {
+                tapLeft = 4;
+                attacks = 1;
+            } else if (tapLeft > 0) {
+                attacks = 0;
+            }
+            if (tapLeft > 0) {
+                tapLeft--;
+                idleLeft = 0;
+                yaw = sentYaw;
+                forward = -1;
+                strafe = 0;
+                jump = false;
+                sprint = false;
+            }
+            attacksSinceSent += attacks;
             if (cheat == Cheat.MINI_JUMP) {
                 // One hop every 16 ticks; its fourth packet goes down, the attack comes in the next tick.
                 hopTick = client.onGround && i % 16 == 0 ? 1 : hopTick == 0 ? 0 : hopTick + 1;
@@ -555,7 +576,8 @@ public final class ModernClientSimulation {
             t.sneaking = sneak;
             // PredictionChecks: an item may be in use the server does not see for 1.9+ (both are tried).
             t.itemUse = 2;
-            t.attacks = attacks;
+            t.attacks = hitTaps ? attacksSinceSent : attacks;
+            attacksSinceSent = 0;
             // The timing bound is at least the ticks skipped; now and then one more.
             t.ghosts = skipped == 0 ? (r.nextInt(10) == 0 ? 1 : 0) : skipped + r.nextInt(2);
             t.ghostSneakEither = sneakChanges >= 2;
