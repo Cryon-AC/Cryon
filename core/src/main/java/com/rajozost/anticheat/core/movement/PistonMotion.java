@@ -554,6 +554,11 @@ public final class PistonMotion implements BlockStates {
     }
 
     @Override
+    public boolean ultraWarm() {
+        return world.ultraWarm();
+    }
+
+    @Override
     public int borderWall(int x, int z) {
         return world.borderWall(x, z);
     }

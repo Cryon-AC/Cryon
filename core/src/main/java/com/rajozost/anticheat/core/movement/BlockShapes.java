@@ -1048,6 +1048,47 @@ public final class BlockShapes {
         return fullCube(id) && (id != FARMLAND || protocol < Protocols.V1_10);
     }
 
+    /**
+     * 1.12 and 1.12.2: a horizontal side of the block that lets a waterfall beside it pull down
+     * ({@code BlockLiquid.causesDownwardCurrent}: {@code BlockFaceShape.SOLID} and not one of
+     * {@code Block.isExceptBlockForAttachWithPiston}): cubes and soul sand, not ice, leaves, glass, glowstone, beacon,
+     * sea lantern or farmland. Read from the client for every id.
+     */
+    static boolean solidFace(int id) {
+        switch (id) {
+            case 88:
+                return true;
+            case 18: case 161: // leaves
+            case 20: case 95: // glass
+            case 60: case 79: case 89: case 138: case 169:
+                return false;
+            default:
+                return fullCube(id) && blocksMovement(id);
+        }
+    }
+
+    /**
+     * 1.14+ {@code BlockState.isFaceSturdy} (the whole side has a support shape) for side {@code d}: 0 north, 1 east,
+     * 2 south, 3 west. The support shape is the collision shape but for leaves (none) and, from 1.16, soul sand and eight
+     * layers of snow (a whole block). {@code boxes} is scratch, uncertain where the block is not known.
+     */
+    static boolean sturdySide(BlockStates w, int x, int y, int z, int id, int meta, int d, BoxList boxes) {
+        switch (id) {
+            case 18: case 161:
+                return false;
+            case 78:
+                return (meta & 7) == 7 && w.protocol() >= Protocols.V1_16;
+            case 88:
+                return w.protocol() >= Protocols.V1_16;
+            case 118: case 154:
+                // Cauldron, hopper: open between the feet, or under the rim.
+                return false;
+            default:
+                collect(w, x, y, z, x, y, z, x + 1.0D, y + 1.0D, z + 1.0D, boxes);
+                return boxes.coversSide(x, y, z, d);
+        }
+    }
+
     /** The anvil's own bounds ({@code BlockAnvil.setBlockBoundsBasedOnState}). */
     private static int anvilVariant(int meta) {
         int f = meta & 3;
