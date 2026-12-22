@@ -30,6 +30,9 @@ import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
+import com.rajozost.anticheat.core.check.jump.JumpChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
+import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
@@ -88,8 +91,29 @@ final class InfoCommand {
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
                 : version + ", via-translated, only Reach/Hitbox, Timer and Velocity (flag only)"
                 + (ctx.skipsTicks() ? ", skips idle ticks" : "")
-                + (ctx.inputReported() ? ", keys read (" + ctx.inputPackets() + " input packets)" : ""))
+                + (ctx.inputReported() ? ", keys read (" + ctx.inputPackets() + " input packets; JumpA, InventoryWalkC and"
+                + " SprintA judge them)" : ""))
                 + "; version from " + session.versionSource() + ")");
+        JumpChecks keyedJump = session.check(JumpChecks.class);
+        if (keyedJump != null && ctx.inputReported()) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Jump (keys) %d jumps proven, %d early with "
+                            + "the key held; JumpA %d failed / %d flags (buffer %.2f)", keyedJump.jumps(),
+                    keyedJump.earlyJumps(), keyedJump.failures(), keyedJump.violations(), keyedJump.buffer()));
+        }
+        InventoryWalkChecks keyedWalk = session.check(InventoryWalkChecks.class);
+        if (keyedWalk != null && ctx.inputReported()) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " InventoryWalk (keys) %d ticks with a proven "
+                            + "window, %d with keys down; InventoryWalkC %d failed / %d flags (buffer %.2f)",
+                    keyedWalk.judged(), keyedWalk.keyTicks(), keyedWalk.failures(), keyedWalk.violations(),
+                    keyedWalk.buffer()));
+        }
+        SprintChecks keyedSprint = session.check(SprintChecks.class);
+        if (keyedSprint != null && ctx.inputReported()) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Sprint (keys) %d sprinting ticks judged, %d "
+                            + "without forward out of water, %d hungry; SprintA %d failed / %d flags (buffer %.2f)",
+                    keyedSprint.judged(), keyedSprint.omniTicks(), keyedSprint.hungryTicks(), keyedSprint.failures(),
+                    keyedSprint.violations(), keyedSprint.buffer()));
+        }
         ClientChecks client = session.check(ClientChecks.class);
         if (client != null) {
             // The client's own word (brand, Forge mods, channels): evidence, not proof.

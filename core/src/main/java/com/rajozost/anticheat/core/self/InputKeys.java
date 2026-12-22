@@ -38,6 +38,22 @@ public final class InputKeys {
         return impulse(keys & LEFT, keys & RIGHT);
     }
 
+    private static final String[] NAMES = {"forward", "backward", "left", "right", "jump", "shift", "sprint"};
+
+    /** The keys as words ({@code "forward+jump"}, {@code "none"}), for alert details (allocates). */
+    public static String names(int keys) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < NAMES.length; i++) {
+            if ((keys & (1 << i)) != 0) {
+                if (b.length() > 0) {
+                    b.append('+');
+                }
+                b.append(NAMES[i]);
+            }
+        }
+        return b.length() == 0 ? "none" : b.toString();
+    }
+
     private static int impulse(int positive, int negative) {
         if ((positive != 0) == (negative != 0)) {
             return 0;

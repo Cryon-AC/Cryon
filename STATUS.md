@@ -261,7 +261,12 @@ proven one tick) and AutoClickerA-J (only intervals of known length; skipped tic
 counted once; D and G count intervals of unknown length with the window's tick budget), only flags: legit
 1.12.2/1.21.1 in 23 simulated profiles x 20 seeds 0 failures; every-tick, bounded and tight clickers caught as on 1.8.9
 at 40 ms, the every-tick clicker (a cooldown aura on ViaVersion) also under 80 ms of jitter (`docs/CLIENT-1.9.md`). Version branches for the
-other checks follow in phases (aim, movement, live test per version); 1.21.x first.
+other checks follow in phases (aim, movement, live test per version); 1.21.x first. From 2026-12-22 the keys of
+1.21.2+ clients are read in front of ViaVersion (`ViaInputTap`, Via on this server) and judged exactly: JumpA
+(NoJumpDelay: a ground jump under 10 ticks after the last with the jump key down in every tick between), InventoryWalkC
+(keys down behind a proven window; sneak/sprint keys from 1.21.9) and SprintA (sprint without the forward impulse out
+of water, or with food certainly 6 or less), only flags; simulated 1.21.11 clients 0 legit failures, each cheat
+caught (`docs/checks/jump.md`, `inventory.md`, `sprint.md`). Needs a real 1.21.x trace with keys.
 
 Not checks, but in `main`:
 

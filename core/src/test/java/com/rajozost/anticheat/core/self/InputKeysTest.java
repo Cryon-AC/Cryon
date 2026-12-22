@@ -21,6 +21,8 @@ class InputKeysTest {
         assertEquals(1, InputKeys.strafe(InputKeys.LEFT | InputKeys.JUMP));
         assertEquals(-1, InputKeys.strafe(InputKeys.RIGHT | InputKeys.SPRINT));
         assertEquals(0, InputKeys.strafe(InputKeys.LEFT | InputKeys.RIGHT));
+        assertEquals("none", InputKeys.names(0));
+        assertEquals("forward+jump+sprint", InputKeys.names(InputKeys.FORWARD | InputKeys.JUMP | InputKeys.SPRINT));
         assertEquals(0x7F, InputKeys.FORWARD | InputKeys.BACKWARD | InputKeys.LEFT | InputKeys.RIGHT | InputKeys.JUMP
                 | InputKeys.SHIFT | InputKeys.SPRINT);
     }

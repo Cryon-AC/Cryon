@@ -65,6 +65,27 @@ ticks with a window open while the move was strict (`legit-hitflick-delta002` 2,
 `backtrack-peterpleb` 7), 0 failures; `PredictionTraceTest` asserts 0 on every legit trace. Needs an InvMove trace and
 a legit trace with much chest/inventory use while moving.
 
+### InventoryWalkC on 1.21.2+ (from 2026-12-22): the keys behind a screen
+
+A 1.21.2+ client sends its keys (`PLAYER_INPUT`, read in front of ViaVersion: `ViaInputTap`, `docs/CLIENT-1.9.md`), so
+no movement engine is needed (`check/inventory/InventoryWalkChecks`, Via on this server only). Decompiled 1.21.11:
+`Minecraft.setScreen` lets go of every key (`KeyMapping.releaseAll`), and while a screen is open a press never reaches a
+key mapping (`KeyboardHandler.keyPress` sets them only without a screen). A click proves the window open; the screen
+opened before it, so every tick that ends after the click ran behind the screen until the client's `C0D` (the server's
+`S2E` counts from when it is sent). Its keys (sent before its movement packet) are all up:
+
+- Movement keys down at the end of such a tick fail (weight 1). A click before any tick ran behind the screen (a frame
+  without a tick) is judged at the next tick end, after the keys it lets go of.
+- The jump key from the second tick in a row: auto-jump armed before the screen opened presses it once
+  (`LocalPlayer.aiStep: input.makeJump()`).
+- Sneak and sprint keys only from 1.21.9 (protocol 773): before it a toggled one stays down behind a screen
+  (`ToggleKeyMapping.release` lets go of it from 1.21.9; Grim's `MultiActionsC` counts sneaking only there too).
+
+Flag only (`CheckService.viaFlagOnly`). Measured (`InventoryWalkChecksTest`): a vanilla client opening chests 20 times
+(clicks before and after the first tick behind the screen, closes with keys pressed again) 0 failures in 220 judged ticks;
+InvMove (forward+sprint) every tick; jumping in the inventory from the second tick; toggles before 1.21.9 0; an
+unproven or server-closed window not judged. Needs a real 1.21.x trace with keys.
+
 ## Sword block fix (`mitigation.sword-block-fix`)
 
 A 1.8.9 client releases a sword block (`C07 RELEASE_USE_ITEM`) before it attacks: while the use key is held, attack

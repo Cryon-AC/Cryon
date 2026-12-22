@@ -67,7 +67,7 @@ Nothing was copied; Grim and ViaVersion are named in `CREDITS.md` already.
 | 1.20.5 | Item components | Via translates items; `ignore-1_20_5-1_21_4-click-items`, `emulate-negative-jump-boost` | `ExploitB` (books) | Crasher is version-free | - |
 | 1.21 | Use-item carries the rotation; duplicate packet gone | Via writes a `C06` before each use (`fix-1_21-placement-rotation`, on) | `BadPacketsJ` | `clientUseRotation` | - |
 | 1.21.2 | `CLIENT_TICK_END` every tick | Via 5.13+: a status-only flying packet when the tick sent no movement | `TickTimer`, `PacketOrderO`, `BadPacketsR` (native packets only) | `sendsTickEnd`, `skipsTicks`; exact ticks for these clients | - |
-| 1.21.2 | `PLAYER_INPUT` with every key | Cancelled by Via unless riding (then a steer packet) | Grim's movement and sprint checks use it on 1.21.2+ servers | Read before Via (`ViaInputTap`, `clientInput`, from 2026-12-22); no check reads them yet | G7 (data) |
+| 1.21.2 | `PLAYER_INPUT` with every key | Cancelled by Via unless riding (then a steer packet) | Grim's movement and sprint checks use it on 1.21.2+ servers | Read before Via (`ViaInputTap`, `clientInput`, from 2026-12-22); JumpA, InventoryWalkC and SprintA judge them | G7 |
 | 1.21.2 | Status-only flying also on horizontal collision; boats lerp 3 steps | Passed | `BadPacketsW`, `ReachInterpolationData` | Status-only rule in `CLIENT-1.9.md` | - |
 | 1.21.4 | `PLAYER_LOADED`; sword blocks as a consumable | Loaded cancelled; Via gives swords a block-animation consumable, no shield | sprint checks 1.21.4 branch | AutoBlock/NoSlow off for 1.9+ | G8 |
 | 1.21.5 | Horizontal cutoff by length; new input normalisation; swords get `blocks_attacks`; minecarts lerp 3 | Via adds `blocks_attacks` to swords | `InputTransformer`, `TeleportData` | `horizontalCutoffByLength`; PredictionA in #222 | - |
@@ -189,8 +189,9 @@ Owners: "1.9+ thread" = the `ai:claude` thread of #261 (every family on 1.9+), "
 - **G7. 1.21.2+ key state.** ViaVersion drops `PLAYER_INPUT` on a 1.8 backend. Read before ViaVersion's decoder, it
   gives PredictionA, Sprint, NoSlow and InventoryWalk the exact keys of 1.21.2+ clients, more than Grim has on a 1.8
   server. Done 2026-12-22 as data (`ViaInputTap` in front of `via-decoder`, `clientInput`, trace record 73,
-  `PlayerContext.inputKeys()`, `docs/CLIENT-1.9.md`). Open: the checks that use them (PredictionA: Claude 3; Sprint,
-  NoSlow, InventoryWalk: the 1.9+ thread).
+  `PlayerContext.inputKeys()`, `docs/CLIENT-1.9.md`). The 1.21.2+ branches of JumpA, InventoryWalkC and SprintA use
+  them (2026-12-22, `checks/jump.md`, `checks/inventory.md`, `checks/sprint.md`). Open: PredictionA (Claude 3), NoSlow
+  and KeepSprint (need the 1.9+ movement engine).
 - **G8. Facts for the families still off**, per #261 part: AutoBlock/BlockHit/NoSlow (shield in the off hand up to
   1.21.3, sword consumable on 1.21.4, `blocks_attacks` from 1.21.5, `no-delay-shield-blocking`), inventory families
   (no open status from 1.12, swings cancelled in containers from 1.16), Sprint/Shift/WTap (sneak from the input from

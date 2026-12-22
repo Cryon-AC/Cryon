@@ -206,11 +206,14 @@ public final class PlayerContext implements ConnectionEvents {
     private int hiddenAttacksThisTick;
     /** {@link #clientUseRotation} packets that may have been the only flying packet of their tick. */
     private long useTicks;
+    private long stillUseRotations;
     /** {@link #useTicks} counted since the previous tick-ending flying packet. */
     private boolean useTickThisTick;
     private boolean tickEnd;
     /** {@link #clientInput}: the keys ({@code InputKeys}) held, whether they are reported, and the packets so far. */
     private int inputKeys;
+    /** {@link #inputKeysThroughout}: the keys of every input state since the last tick-ending flying packet (AND). */
+    private int inputKeysThroughout;
     private boolean inputReported;
     private long inputPackets;
     /** {@link #clientViaSettings}: ViaVersion on this server's options ({@code ViaSettings} bits). */
@@ -866,6 +869,7 @@ public final class PlayerContext implements ConnectionEvents {
             deadActionThisTick = -1;
             illegalAbilitiesThisTick = -1;
             window.endTick();
+            inputKeysThroughout = inputKeys;
         }
     }
 
@@ -1324,6 +1328,9 @@ public final class PlayerContext implements ConnectionEvents {
         inputKeys = flags & InputKeys.ALL;
         if ((flags & InputKeys.STATE) == 0) {
             inputPackets++;
+            inputKeysThroughout &= inputKeys;
+        } else {
+            inputKeysThroughout = inputKeys;
         }
     }
 
@@ -1343,7 +1350,11 @@ public final class PlayerContext implements ConnectionEvents {
             coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
         }
         attacks.resolve(yaw, pitch);
-        if (Protocols.useCarriesRotation(protocol) && !useTickThisTick && yaw == self.yaw() && pitch == self.pitch()) {
+        boolean still = Protocols.useCarriesRotation(protocol) && yaw == self.yaw() && pitch == self.pitch();
+        if (still) {
+            stillUseRotations++;
+        }
+        if (still && !useTickThisTick) {
             // ViaVersion's (1.21+) with the rotation last sent: the tick may move nothing, and then ViaVersion sends no
             // other flying packet for it (a turn would have sent one). Entities may have advanced a tick here. Once per
             // tick (a click's main and off hand each get one). A 1.17-1.20.6 client's own never stands for its tick.
@@ -1421,6 +1432,15 @@ public final class PlayerContext implements ConnectionEvents {
         return useTicks;
     }
 
+    /**
+     * {@link #clientUseRotation} packets so far with the rotation last sent, each counted ({@link #useTicks} counts one
+     * per span between tick-ending flying packets): at least as many as the ticks they stood for, also when such ticks
+     * follow each other (right clicks in consecutive ticks), so a check that must never count too few ticks adds these.
+     */
+    public long stillUseRotations() {
+        return stillUseRotations;
+    }
+
     /** {@link #clientTickEnd} was reported: the translator ends each tick with a flying packet. */
     public boolean tickEndReported() {
         return tickEnd;
@@ -1442,6 +1462,15 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public int inputKeys() {
         return inputKeys;
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: the keys held in every input state since the previous tick-ending
+     * flying packet, that one's included (the AND). A key missing here was up in some tick of the span, also in a tick
+     * without a flying packet of its own (a use rotation that was the tick's only one, {@link #useTicks}).
+     */
+    public int inputKeysThroughout() {
+        return inputKeysThroughout;
     }
 
     /** {@link #clientInput} packets so far (not the state records at the start of a stream). */

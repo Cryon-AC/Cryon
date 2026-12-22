@@ -11,6 +11,9 @@ import com.rajozost.anticheat.core.check.LateViaCombat;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.jump.JumpChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
+import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
@@ -1427,6 +1430,14 @@ public final class CheckService implements ViolationSink {
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
+            if (Protocols.playerInputPacketId(session.protocol()) >= 0) {
+                // 1.21.2+ keys (ViaInputTap, Via on this server; nothing to judge without them): JumpA (NoJumpDelay
+                // from the jump key), InventoryWalkC (keys behind a screen) and SprintA (sprint without the forward
+                // impulse out of water, drained by WallService, or hungry) as exact version branches.
+                session.register(new JumpChecks(cfg, sink));
+                session.register(new InventoryWalkChecks(cfg, sink));
+                session.register(new SprintChecks(cfg, sink));
+            }
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
@@ -1830,9 +1841,9 @@ public final class CheckService implements ViolationSink {
     }
 
     /**
-     * Timer, Velocity, KillAura and AutoClicker on a 1.9+ client (ViaVersion, on this server or the proxy) only alert
-     * and log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or
-     * ban comes from them.
+     * Timer, Velocity, KillAura, AutoClicker, Jump, InventoryWalk and Sprint on a 1.9+ client (ViaVersion, on this
+     * server or the proxy) only alert and log: their version branches are new (CLAUDE.md: a new check is flag/log
+     * only), so no setback, hit cancel or ban comes from them.
      */
     static boolean viaFlagOnly(Session session, CheckType check) {
         if (!Protocols.newerThan18(session.protocol())) {
@@ -1840,7 +1851,8 @@ public final class CheckService implements ViolationSink {
         }
         String family = check.family();
         return family.equals("Timer") || family.equals("Velocity") || family.equals("KillAura")
-                || family.equals("AutoClicker");
+                || family.equals("AutoClicker") || family.equals("Jump") || family.equals("InventoryWalk")
+                || family.equals("Sprint");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */

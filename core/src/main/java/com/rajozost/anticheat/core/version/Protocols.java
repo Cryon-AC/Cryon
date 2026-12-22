@@ -25,6 +25,8 @@ public final class Protocols {
     public static final int V1_21 = 767;
     public static final int V1_21_2 = 768;
     public static final int V1_21_5 = 770;
+    /** 1.21.9/1.21.10: a screen also lets go of toggled sprint and sneak ({@code ToggleKeyMapping.release}). */
+    public static final int V1_21_9 = 773;
     public static final int V1_21_11 = 774;
 
     private static final int[] NUMBERS = {
