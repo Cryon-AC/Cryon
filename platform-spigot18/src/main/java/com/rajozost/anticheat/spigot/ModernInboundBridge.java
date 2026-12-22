@@ -29,6 +29,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPo
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientTeleportConfirm;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientUseItem;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -92,6 +93,10 @@ final class ModernInboundBridge implements PacketListener {
             Location loc = flying.getLocation();
             boolean hasPos = flying.hasPositionChanged();
             boolean hasLook = flying.hasRotationChanged();
+            if (CrasherChecks.invalidNumbers(hasPos, loc.getX(), loc.getY(), loc.getZ(), hasLook, loc.getYaw(),
+                    loc.getPitch())) {
+                return; // CrasherD: not a number or outside the world: kept out of the checks' models
+            }
             if (hasPos && hasLook && session.protocol() < Protocols.V1_21 && session.offerUse(now, loc.getX(),
                     loc.getY(), loc.getZ(), loc.getYaw(), loc.getPitch(), flying.isOnGround())) {
                 // 1.20.5-1.20.6: maybe the client's own before a use-item packet (UseRotations): the next packet tells.
@@ -159,6 +164,9 @@ final class ModernInboundBridge implements PacketListener {
             input(session, new WrapperPlayClientPlayerInput(event), now);
         } else if (type == PacketType.Play.Client.HELD_ITEM_CHANGE) {
             int slot = new WrapperPlayClientHeldItemChange(event).getSlot();
+            if (slot < 0 || slot > 8) {
+                return; // the server keeps the slot it had
+            }
             session.setHeldSlot(slot);
             sink.clientHeldItemChange(now, slot);
         } else if (type == PacketType.Play.Client.PONG) {
