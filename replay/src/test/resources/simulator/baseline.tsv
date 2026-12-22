@@ -293,7 +293,7 @@ sim-scaffold-telly-90	cheat	ScaffoldI=291
 sim-tower-motion	cheat	TowerA=1379
 sim-legit-pots	legit	-
 sim-legit-pots-150ms	legit	-
-sim-autopot	cheat	AutoPotA=78 AutoPotB=78 AutoPotC=4 BadPacketsK=77 PacketOrderC=78
+sim-autopot	cheat	AutoPotA=70 AutoPotB=70 AutoPotC=4 BadPacketsK=68 PacketOrderC=70
 sim-autopot-spread	cheat	AutoPotC=3
 sim-legit-soup	legit	-
 sim-autosoup	cheat	AutoPotA=75 AutoPotC=4 PacketOrderC=75
@@ -302,22 +302,26 @@ sim-refill-no-open	cheat	RefillA=4
 sim-refill-simulated	cheat	RefillB=69
 sim-legit-eat	legit	-
 sim-legit-eat-300ms	legit	-
-sim-fastuse-instant	cheat	BadPacketsE=26 FastEatA=13 TimerA=451 TimerC=2
-sim-fastuse-ncp	cheat	BadPacketsE=12 FastEatA=12 TimerA=235 TimerC=2
+sim-fastuse-instant	cheat	BadPacketsE=26 FastEatA=13 TimerA=450 TimerC=1
+sim-fastuse-ncp	cheat	BadPacketsE=12 FastEatA=12 TimerA=235 TimerC=1
 sim-fastuse-timer	cheat	FastEatA=12 TimerA=64 TimerC=2
 sim-legit-regen	legit	-
-sim-regen-100	cheat	BadPacketsE=149 RegenA=41 TimerA=2995 TimerC=1
-sim-regen-10	cheat	BadPacketsE=132 RegenA=43 TimerA=2586 TimerC=1
+sim-regen-100	cheat	BadPacketsE=149 RegenA=41 TimerA=2996 TimerC=1
+sim-regen-10	cheat	BadPacketsE=131 RegenA=43 TimerA=2576 TimerC=1
 sim-legit-bow	legit	-
 sim-fastbow	cheat	AutoBlockA=27 BadPacketsD=6700 BadPacketsE=335 BadPacketsI=27 FastBowA=335 TimerA=6695 TimerC=1
 sim-bowaimbot-silent	cheat	FastBowB=21
 sim-legit-fish	legit	-
 sim-legit-fish-150ms	legit	-
-sim-autofish	cheat	AutoFishA=42
+sim-autofish	cheat	AutoFishA=44
 sim-legit-deaths	legit	-
 sim-legit-deaths-300ms	legit	-
 sim-autorespawn	cheat	AutoRespawnA=10
 sim-legit-horse	legit	-
+sim-legit-idle	legit	-
+sim-legit-teleports	legit	-
+sim-norotate	cheat	BadPacketsJ=16
+sim-derp	cheat	BadPacketsC=5
 sim-perfect-horse-jump	cheat	HorseJumpA=61
 sim17-legit-combat-40ms	legit	-
 sim17-legit-combat-150ms-jitter	legit	-

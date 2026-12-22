@@ -52,7 +52,11 @@ public final class AutomationSimulation {
         /** Dies now and then and respawns. */
         DEATHS,
         /** Rides a horse and jumps it. */
-        HORSE
+        HORSE,
+        /** Stands on a stone floor and looks around now and then. */
+        IDLE,
+        /** Stands and is teleported now and then by the server (spawn, warps, setbacks), with a new rotation. */
+        TELEPORTS
     }
 
     /**
@@ -88,7 +92,11 @@ public final class AutomationSimulation {
         /** AutoRespawn: respawns in the first tick after the death is seen. */
         AUTORESPAWN,
         /** PerfectHorseJump: jump power set to full every tick, whatever the key held. */
-        PERFECT_HORSE_JUMP
+        PERFECT_HORSE_JUMP,
+        /** NoRotate (NoRotateSet): answers a teleport with its own rotation and keeps the camera. */
+        NO_ROTATE,
+        /** Derp, headless and spinning, toggled on 20 s of every 60 s: server-side pitch 180, yaw 30 degrees further every tick. */
+        DERP
     }
 
     public static final class Config {
@@ -155,6 +163,8 @@ public final class AutomationSimulation {
         final int c;
         final float yaw;
         final float pitch;
+        /** The player's x (flying packets, teleports). */
+        double x = 0.5D;
 
         Packet(int kind, long a, int b, int c, float yaw, float pitch) {
             this.kind = kind;
@@ -163,6 +173,11 @@ public final class AutomationSimulation {
             this.c = c;
             this.yaw = yaw;
             this.pitch = pitch;
+        }
+
+        Packet at(double x) {
+            this.x = x;
+            return this;
         }
     }
 
@@ -196,12 +211,16 @@ public final class AutomationSimulation {
     private long biteAt = -1;
     private long biteUntil = -1;
     private int serverSlot;
+    private double serverX = 0.5D;
+    private long nextTeleportAt = 5_000;
 
     // Client.
     private double frameAt;
     private double tickBase;
     private float yaw;
     private float pitch = 8.0F;
+    private double x = 0.5D;
+    private double sentX = 0.5D;
     private float sentYaw = Float.NaN;
     private float sentPitch = Float.NaN;
     private int positionTicks = 20;
@@ -248,9 +267,21 @@ public final class AutomationSimulation {
         sink.serverJoinGame(n0, SELF);
         sink.serverGameMode(n0, ConnectionEvents.GAME_MODE_SURVIVAL);
         sink.serverHealth(n0, health, food);
+        // The join's spawn teleport: the client ticks once it has answered it.
+        sink.serverPlayerPosLook(n0, 0.5D, 64.0D, 0.5D, 0.0F, 0.0F, 0);
+        send(down, 0, new Packet(DOWN_TELEPORT, 0, 0, 0, 0.0F, 0.0F));
+        awaitingTeleport = true;
         if (cfg.activity == Activity.HORSE) {
             sink.serverSpawnMob(n0, HORSE, 100, 16, 64 * 32, 16);
             sink.serverAttachEntity(n0, SELF, HORSE);
+        }
+        if (cfg.activity == Activity.IDLE) {
+            // A stone floor under the player (the plugin writes the blocks it knows).
+            for (int x = -3; x <= 3; x++) {
+                for (int z = -3; z <= 3; z++) {
+                    sink.traceBlock(n0, x, 63, z, 1 << 4);
+                }
+            }
         }
         for (long t = 0; t < cfg.durationMs; t++) {
             long nanos = n0 + t * MS + 1;
@@ -304,6 +335,14 @@ public final class AutomationSimulation {
         }
         if (!serverDead && t >= nextHitAt) {
             hitsDue(t, nanos);
+        }
+        if (cfg.activity == Activity.TELEPORTS && t >= nextTeleportAt) {
+            float toYaw = (float) Math.floor(hand.nextDouble() * 360.0D) - 180.0F;
+            float toPitch = 0.0F;
+            serverX = serverX == 0.5D ? 20.5D : 0.5D;
+            sink.serverPlayerPosLook(nanos, serverX, 64.0D, 0.5D, toYaw, toPitch, 0);
+            send(down, t, new Packet(DOWN_TELEPORT, 0, 0, 0, toYaw, toPitch).at(serverX));
+            nextTeleportAt = t + 8_000 + hand.nextInt(20_000);
         }
         if (cfg.activity == Activity.FISH && hookOut) {
             if (biteAt >= 0 && t >= biteAt && biteUntil < 0) {
@@ -415,7 +454,7 @@ public final class AutomationSimulation {
             case UP_FLYING:
                 boolean hasPos = (p.b & 1) != 0;
                 boolean hasLook = (p.b & 2) != 0;
-                sink.clientFlying(nanos, hasPos, hasPos ? 0.5D : 0, hasPos ? 64.0D : 0, hasPos ? 0.5D : 0, hasLook,
+                sink.clientFlying(nanos, hasPos, hasPos ? p.x : 0, hasPos ? 64.0D : 0, hasPos ? 0.5D : 0, hasLook,
                         hasLook ? p.yaw : 0F, hasLook ? p.pitch : 0F, true);
                 serverUpdate(t, nanos);
                 break;
@@ -428,7 +467,7 @@ public final class AutomationSimulation {
                 serverUpdate(t, nanos);
                 break;
             case UP_TELEPORT_ANSWER:
-                sink.clientFlying(nanos, true, 0.5D, 64.0D, 0.5D, true, p.yaw, p.pitch, false);
+                sink.clientFlying(nanos, true, p.x, 64.0D, 0.5D, true, p.yaw, p.pitch, false);
                 break;
             case UP_TX:
                 sink.clientTransaction(nanos, 0, (short) p.a, true);
@@ -463,7 +502,7 @@ public final class AutomationSimulation {
                     sink.serverHealth(nanos, health, food);
                     send(down, t, DOWN_HEALTH, Float.floatToIntBits(health));
                     sink.serverPlayerPosLook(nanos, 0.5D, 64.0D, 0.5D, yaw, 8.0F, 0);
-                    send(down, t, DOWN_TELEPORT, 0);
+                    send(down, t, new Packet(DOWN_TELEPORT, 0, 0, 0, yaw, 8.0F));
                 }
                 break;
             case UP_CLICK:
@@ -570,12 +609,15 @@ public final class AutomationSimulation {
                     knownHealth = 20.0F;
                     break;
                 case DOWN_TELEPORT:
-                    // NetHandlerPlayClient.handlePlayerPosLook answers at once, with the server's rotation.
-                    pitch = 8.0F;
-                    sentYaw = yaw;
-                    sentPitch = pitch;
+                    // NetHandlerPlayClient.handlePlayerPosLook takes the server's rotation and answers at once with it;
+                    // the last reported rotation stays, so the next tick sends the new one again.
                     awaitingTeleport = false;
-                    send(up, t, new Packet(UP_TELEPORT_ANSWER, 0, 0, 0, yaw, pitch));
+                    x = p.x;
+                    if (cfg.module != Module.NO_ROTATE || tick == 0) {
+                        yaw = p.yaw;
+                        pitch = p.pitch;
+                    }
+                    send(up, t, new Packet(UP_TELEPORT_ANSWER, 0, 0, 0, yaw, pitch).at(x));
                     break;
                 default:
                     break;
@@ -653,6 +695,16 @@ public final class AutomationSimulation {
             case HORSE:
                 horse(t);
                 return;
+            case IDLE:
+            case TELEPORTS:
+                lookAround();
+                sendPitch = pitch;
+                if (cfg.module == Module.DERP && t % 60_000 >= 20_000 && t % 60_000 < 40_000) {
+                    derpYaw += 30.0F;
+                    sendYaw = derpYaw;
+                    sendPitch = 180.0F;
+                }
+                break;
             default:
                 sendPitch = pitch;
                 break;
@@ -664,21 +716,24 @@ public final class AutomationSimulation {
     }
 
     /**
-     * {@code EntityPlayerSP.onUpdateWalkingPlayer} standing still: the position every 21st tick
-     * ({@code positionUpdateTicks >= 20}), the rotation when it changed since it was last sent.
+     * {@code EntityPlayerSP.onUpdateWalkingPlayer} standing still: the position when it moved since it was last sent
+     * (a teleport) or every 21st tick ({@code positionUpdateTicks >= 20}), the rotation when it changed since it was
+     * last sent (a teleport's answer does not count as sent).
      */
     private void flying(long t, float sendYaw, float sendPitch) {
-        boolean hasPos = positionTicks >= 20;
+        boolean hasPos = (x - sentX) * (x - sentX) > 9.0E-4D || positionTicks >= 20;
         boolean hasLook = sendYaw != sentYaw || sendPitch != sentPitch;
         positionTicks++;
         if (hasPos) {
             positionTicks = 0;
+            sentX = x;
         }
         if (hasLook) {
             sentYaw = sendYaw;
             sentPitch = sendPitch;
         }
-        send(up, t, new Packet(UP_FLYING, 0, (hasPos ? 1 : 0) | (hasLook ? 2 : 0), 0, sendYaw, sendPitch));
+        send(up, t, new Packet(UP_FLYING, 0, (hasPos ? 1 : 0) | (hasLook ? 2 : 0), 0, sendYaw, sendPitch)
+                .at(x));
     }
 
     /** {@code C09} only for another slot ({@code PlayerControllerMP.syncCurrentPlayItem}); a module sends it anyway. */
@@ -962,6 +1017,16 @@ public final class AutomationSimulation {
     private void burst(long t, int n) {
         for (int i = 0; i < n; i++) {
             out(t, UP_BARE, 0, 0, 0);
+        }
+    }
+
+    private float derpYaw;
+
+    private void lookAround() {
+        if (tick >= nextActionTick) {
+            yaw += (hand.nextFloat() - 0.5F) * 40.0F;
+            pitch = 4.0F + hand.nextFloat() * 14.0F;
+            nextActionTick = tick + ticks(1_000, 4_000);
         }
     }
 

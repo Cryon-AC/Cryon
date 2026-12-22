@@ -724,6 +724,14 @@ final class SimScenarios {
                 323, Activity.DEATHS, Module.AUTORESPAWN, c -> c.durationMs = 300_000));
         s.add(automation("sim-legit-horse", "legit", "-", "riding a horse, jump key held 1-25 ticks", 324,
                 Activity.HORSE, Module.NONE, c -> { }));
+        s.add(automation("sim-legit-idle", "legit", "-", "standing on a stone floor, looking around", 329,
+                Activity.IDLE, Module.NONE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-legit-teleports", "legit", "-", "teleported by the server every 8-28 s with a new"
+                + " rotation", 330, Activity.TELEPORTS, Module.NONE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-norotate", "cheat", "BadPacketsJ", "NoRotate: teleports answered with the own rotation", 331,
+                Activity.TELEPORTS, Module.NO_ROTATE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-derp", "cheat", "BadPacketsC", "Derp: headless (pitch 180) and spinning, toggled on 20 s"
+                + " of every 60 s", 332, Activity.IDLE, Module.DERP, c -> c.durationMs = 300_000));
         s.add(automation("sim-perfect-horse-jump", "cheat", "HorseJumpA", "PerfectHorseJump: full power whatever the key", 325,
                 Activity.HORSE, Module.PERFECT_HORSE_JUMP, c -> { }));
 
