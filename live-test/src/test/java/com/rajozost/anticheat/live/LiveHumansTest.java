@@ -715,12 +715,6 @@ class LiveHumansTest {
         if (unsteady && (check.equals("KnockbackDelayA") || check.equals("KnockbackDelayB"))) {
             return "jitter alone holds 3 of 10 knockbacks now and then (#441)";
         }
-        if (check.equals("CriticalsD") && unsteady) {
-            return "the ground's held share, read from few ticks, is low by chance (#428)";
-        }
-        if (check.equals("TimerA") && fps <= 75) {
-            return "adaptive strictness tightens the margin to 15 ms, about this client's own frame (#428)";
-        }
         if (check.equals("CriticalsC") && fps <= 35) {
             return "low frame rates, as in PacketFuzzTest.KNOWN (#82)";
         }

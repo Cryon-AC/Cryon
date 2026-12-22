@@ -268,10 +268,11 @@ Found by these bots (2026-12-22), all fixed with a regression test:
 | VelocityB/F: a 1.21.2+ jump keeps a higher knockback, but still adds the sprint jump's push | VelocityB failed on jump resets |
 | A sprint hit in a tick that moved too little to send a packet was not tried before the next one | PredictionA confirmed an S-tap |
 | 1.14-1.18.1: a sideways move near zero counted as a wall (`Entity.move` compares with `Mth.equal`) | the bots' own physics stopped the sprint: WTapC |
+| CriticalsD took the ground's held share, read from at most 40 ticks, for the line's exact rate (#428) | CriticalsD confirmed on unsteady lines |
+| Adaptive strictness tightened TimerA to 15 ms, under a slow client's frame (`TimerChecks.frameFloor`, #428) | TimerA confirmed for low-fps players another check had flagged |
 
 `LiveHumansTest.known()` lists what may still confirm: BacktrackG at exactly 20 fps (#402),
-CriticalsC at 35 fps or less (#82), CriticalsD on lines with jitter or loss and TimerA at 75 fps or less
-(#428), KnockbackDelayA and B on lines with jitter or loss (#441).
+CriticalsC at 35 fps or less (#82), KnockbackDelayA and B on lines with jitter or loss (#441).
 
 ## Platform CPU (`LivePerfTest`, B4)
 
