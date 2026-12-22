@@ -1,22 +1,24 @@
 name: Test build
-run-name: Test build ${{ github.event.workflow_run.run_number || 'by hand' }}
+run-name: Test build${{ github.event_name == 'workflow_dispatch' && (inputs.dry_run && ' (dry run)' || ' by hand') || '' }}
 
-# Every build of main whose jobs all passed goes to the Discord test-builds channel with the jars attached. The Tester
-# role (secret DISCORD_TESTER_ROLE_ID) is pinged once a day at most; by hand, ping=always marks a beta worth testing.
+# At most one test build a day in the Discord test-builds channel, right after the daily dev log: the newest build of
+# main whose jobs all passed, with the jars attached. Skipped when that build was already posted or when a post went out
+# in the last 12 hours (GitHub starts the nightly dev log up to five hours late, so a longer window would lose days).
 # Webhook: repository secret DISCORD_TESTBUILD_WEBHOOK (never in the repo). By hand: Actions → Test build → Run
-# workflow with the run id of a green "build" run on main.
+# workflow; it always posts. The Tester role (secret DISCORD_TESTER_ROLE_ID) is pinged by ping=auto unless a post went
+# out in the last 12 hours.
 on:
   workflow_run:
-    workflows: [build]
+    workflows: [Dev log]
     types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
       run_id:
-        description: "Run id of a green build run on main (the number in its URL)"
-        required: true
+        description: "Run id of a green build run on main (the number in its URL; empty = the newest)"
+        required: false
       ping:
-        description: "Ping the Tester role: auto (first post of the day), always (a beta worth testing), never"
+        description: "Ping the Tester role: auto (no post in the last 12 hours), always (a beta worth testing), never"
         type: choice
         default: auto
         options: [auto, always, never]
@@ -35,9 +37,7 @@ concurrency:
 
 jobs:
   post:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -46,25 +46,15 @@ jobs:
           ref: main
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - id: run
+      - name: Pick the build
+        id: run
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > run.json
-          {
-            echo "id=$RUN_ID"
-            echo "number=$(jq -r .run_number run.json)"
-            echo "sha=$(jq -r .head_sha run.json)"
-            echo "url=$(jq -r .html_url run.json)"
-            echo "artifact=Cryon-build$(jq -r .run_number run.json)-$(jq -r '.head_sha[:7]' run.json)"
-          } >> "$GITHUB_OUTPUT"
-          {
-            echo "message<<COMMIT_EOF"
-            jq -r '.head_commit.message | split("\n")[0]' run.json
-            echo "COMMIT_EOF"
-          } >> "$GITHUB_OUTPUT"
+          RUN_ID: ${{ inputs.run_id }}
+          AUTOMATIC: ${{ github.event_name == 'workflow_run' && '1' || '' }}
+        run: bash .github/scripts/testbuild-pick.sh
       - uses: actions/download-artifact@v4
+        if: steps.run.outputs.post == '1'
         with:
           name: ${{ steps.run.outputs.artifact }}
           path: build-artifact
@@ -72,23 +62,22 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Post to Discord
         id: post
+        if: steps.run.outputs.post == '1'
         env:
           DISCORD_TESTBUILD_WEBHOOK: ${{ secrets.DISCORD_TESTBUILD_WEBHOOK }}
           DISCORD_TESTER_ROLE_ID: ${{ secrets.DISCORD_TESTER_ROLE_ID }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          POSTED_RECENTLY: ${{ steps.run.outputs.recent }}
           PING: ${{ inputs.ping || 'auto' }}
           BUILD_DIR: build-artifact
           BUILD_NUMBER: ${{ steps.run.outputs.number }}
           BUILD_SHA: ${{ steps.run.outputs.sha }}
-          COMMIT_MESSAGE: ${{ steps.run.outputs.message }}
           RUN_URL: ${{ steps.run.outputs.url }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
         run: python3 .github/scripts/testbuild.py
-      # The day's marker: later builds that day post without pinging the testers.
-      - name: Mark today's tester ping
-        if: steps.post.outputs.pinged_day != ''
+      - name: Mark the build as posted
+        if: steps.post.outputs.posted == '1'
         uses: actions/upload-artifact@v4
         with:
-          name: testbuild-pinged-${{ steps.post.outputs.pinged_day }}
-          path: testbuild-pinged.txt
-          retention-days: 2
+          name: testbuild-posted
+          path: testbuild-posted.txt
+          retention-days: 90

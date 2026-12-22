@@ -173,7 +173,6 @@ class ProfileStoreTest {
         ProfileTotals t = again.find("clicks");
         assertEquals(400, t.fastClickWindows);
         assertEquals(80, t.nearTightClickWindows);
-        assertEquals(0.2D, t.nearTightShare(), 1e-9);
     }
 
     @Test

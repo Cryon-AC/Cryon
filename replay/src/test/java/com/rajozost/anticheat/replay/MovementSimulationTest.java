@@ -55,7 +55,7 @@ class MovementSimulationTest {
         expect(Cheat.HIGHJUMP, CheckType.PREDICTION_A);
         expect(Cheat.SPIDER, CheckType.PREDICTION_A);
         expect(Cheat.JESUS, CheckType.PREDICTION_A);
-        expect(Cheat.VELOCITY, CheckType.VELOCITY_D);
+        expect(Cheat.VELOCITY, CheckType.PREDICTION_A);
         expect(Cheat.TIMER, CheckType.TIMER_A);
         expect(Cheat.NOSLOW, CheckType.NOSLOW_B);
         expect(Cheat.TIMER_SLOW, CheckType.TIMER_C);
@@ -112,10 +112,10 @@ class MovementSimulationTest {
                 MovementSimulation sim = ran[0];
                 did += mode.equals("txhold") ? sim.txHeld : mode.equals("where") ? sim.whereKnockbacks
                         : sim.delayedCuts;
-                seen += flags.getOrDefault(CheckType.PREDICTION_A, 0) + flags.getOrDefault(CheckType.VELOCITY_D, 0);
+                seen += flags.getOrDefault(CheckType.PREDICTION_A, 0);
             }
             assertTrue(did > 0, mode + ": the mode never applied");
-            assertTrue(seen > 0, mode + " not flagged by PredictionA or VelocityD");
+            assertTrue(seen > 0, mode + " not flagged by PredictionA");
         }
     }
 
@@ -309,7 +309,7 @@ class MovementSimulationTest {
 
     /**
      * A lobby with a double-jump plugin (flight allowed on the ground, every double jump cancelled and launched): the
-     * checks on PredictionA's prediction judge there as everywhere (before 2026-12-17 VelocityD, SprintA/B and
+     * checks on PredictionA's prediction judge there as everywhere (before 2026-12-17 SprintA/B and
      * GroundSpoofA/B skipped every tick the server allowed flight and 5 s after).
      */
     /**
@@ -351,7 +351,7 @@ class MovementSimulationTest {
             assertTrue(flags.isEmpty(), "legit hub seed " + seed + " flagged " + flags);
         }
         expectHub(Cheat.NOFALL, CheckType.GROUNDSPOOF_A);
-        expectHub(Cheat.VELOCITY, CheckType.VELOCITY_D);
+        expectHub(Cheat.VELOCITY, CheckType.PREDICTION_A);
         expectHub(Cheat.OMNI_SPRINT, CheckType.SPRINT_A);
         expectHub(Cheat.HUNGRY_SPRINT, CheckType.SPRINT_A);
         expectHub(Cheat.SPEED, CheckType.PREDICTION_A);
@@ -373,7 +373,7 @@ class MovementSimulationTest {
             seen += flags.getOrDefault(type, 0);
             if (cheat == Cheat.TIMER || cheat == Cheat.TIMER_SLOW) {
                 // A timer moves like a legit client, tick for tick: the movement checks have nothing to see.
-                assertTrue(!flags.containsKey(CheckType.PREDICTION_A) && !flags.containsKey(CheckType.VELOCITY_D),
+                assertTrue(!flags.containsKey(CheckType.PREDICTION_A),
                         cheat + " seed " + seed + " " + flags);
             }
         }
@@ -430,9 +430,8 @@ class MovementSimulationTest {
         tweak.accept(sim);
         sim.run();
         System.out.println(String.format((hub ? "HUB " + sim.doubleJumps + " jumps " + sim.flyingTicks + " flying "
-                + sim.allowedSprintTicks + " allowed sprint " : "") + "SIM %-12s seed %3d water %4d ladder %4d block %4d tp %2d judged %6d strict %6d failed %4d kb %4d/%3d noslow %4d ladder judged %4d max %.6f flags %s %s", cheat, seed,
-                sim.waterTicks, sim.ladderTicks, sim.usingTicks, sim.teleports, prediction.judged(), prediction.strict(), prediction.failures(), prediction.knockbackJudged(),
-                prediction.knockbackFailures(), prediction.noSlowJudged(), prediction.ladderJudged(), prediction.ladderMaxPassed(),
+                + sim.allowedSprintTicks + " allowed sprint " : "") + "SIM %-12s seed %3d water %4d ladder %4d block %4d tp %2d judged %6d strict %6d failed %4d noslow %4d ladder judged %4d max %.6f flags %s %s", cheat, seed,
+                sim.waterTicks, sim.ladderTicks, sim.usingTicks, sim.teleports, prediction.judged(), prediction.strict(), prediction.failures(), prediction.noSlowJudged(), prediction.ladderJudged(), prediction.ladderMaxPassed(),
                 flags, details));
         return flags;
     }

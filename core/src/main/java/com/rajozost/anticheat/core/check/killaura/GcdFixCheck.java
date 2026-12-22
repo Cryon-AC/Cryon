@@ -15,9 +15,9 @@ import java.util.Arrays;
  * fix ("sensitivity fix") makes an aura's turn a whole number of mouse steps and applies it once per tick from the last
  * sent angle, so it passes KillAuraD and AimG. Its float is the angle plus the steps, rounded once or twice in its own
  * way ({@link MouseFloat#formula}). For most turns that is the same float one frame of the mouse makes; for some (a
- * tenth of the larger pitch turns) it is not. Only those turns tell: on them a mouse lands on the fix's float at
- * most 42 % of the time in the corpus (several frames per tick spread its float over a few ulps), an aura with that fix
- * every time.
+ * tenth of the larger pitch turns) it is not. Only those turns tell, and only where the same counts spread over several
+ * frames mostly miss the fix's float too ({@link #framesMakeIt}): on them a mouse lands on it now and then (several
+ * frames per tick spread its float over a few ulps), an aura with that fix every time.
  *
  * <p>For every formula, the telling turns away from calm (an attack within 20 ticks) fill windows of
  * {@value #WINDOW}; a window with at least {@code margin} of them on the formula's float fails, or more where the
@@ -29,12 +29,14 @@ import java.util.Arrays;
  */
 final class GcdFixCheck {
 
-    static final int WINDOW = 32;
+    static final int WINDOW = 24;
     static final int CALM_WINDOW = 16;
     static final int CALM_MIN = 4;
     static final double CALM_MAX_SHARE = 0.75D;
     /** Standard deviations a failing window lies over the player's own chance share. */
     private static final double CHANCE_SD = 4.0D;
+    /** Most frames of one tick a turn is spread over to see what the mouse makes of it (160 FPS). */
+    private static final int SPLIT_FRAMES = 8;
     /** Turns of at least this many counts make up the frames profile. */
     static final int BIG_TURN = 4;
 
@@ -93,11 +95,11 @@ final class GcdFixCheck {
             float fixed = MouseFloat.formula(c, f, from, k, pitch);
             boolean match = fixed == to;
             if (calm) {
-                calm(f, from, to, fixed, frame, match);
+                calm(f, from, to, fixed, fixed != frame && !framesMakeIt(c, from, k, pitch, fixed), match);
                 continue;
             }
-            if (fixed == frame) {
-                // The float one frame of the mouse makes too: tells nothing.
+            if (fixed == frame || framesMakeIt(c, from, k, pitch, fixed)) {
+                // The float the mouse makes too: tells nothing.
                 continue;
             }
             fight[f]++;
@@ -115,12 +117,12 @@ final class GcdFixCheck {
      * (any turn: a client that turns by it lands on it every time) or {@value #CALM_MIN} telling turns came in, and at
      * most {@value #CALM_MAX_SHARE} of the last telling ones landed on it.
      */
-    private void calm(int f, float from, float to, float fixed, float frame, boolean match) {
+    private void calm(int f, float from, float to, float fixed, boolean telling, boolean match) {
         if (!match && calmMisses[f] < CALM_MIN
                 && Math.abs((double) to - (double) fixed) <= MouseFloat.FIT_ULPS * MouseFloat.ulp(from, to)) {
             calmMisses[f]++;
         }
-        if (fixed != frame) {
+        if (telling) {
             calmBits[f] = ((calmBits[f] << 1) | (match ? 1 : 0)) & CALM_MASK;
             if (calmCount[f] < CALM_WINDOW) {
                 calmCount[f]++;
@@ -134,6 +136,29 @@ final class GcdFixCheck {
         if (share && (calmMisses[f] >= CALM_MIN || calmCount[f] >= CALM_MIN)) {
             armed |= 1 << f;
         }
+    }
+
+    /**
+     * True if the mouse's own turn of {@code k} counts lands on {@code fixed} in at least half of the ways to spread it
+     * evenly over 2 to {@value #SPLIT_FRAMES} frames. Every frame rounds the same small counts the same way, so at some
+     * sensitivities a hand that turns by the same few counts lands there tick after tick.
+     */
+    static boolean framesMakeIt(int c, float from, int k, boolean pitch, float fixed) {
+        int frames = Math.min(Math.abs(k), SPLIT_FRAMES);
+        int made = 0;
+        for (int n = 2; n <= frames; n++) {
+            float a = from;
+            int done = 0;
+            for (int i = 1; i <= n; i++) {
+                int upTo = k * i / n;
+                a = MouseFloat.frame(c, a, upTo - done, pitch);
+                done = upTo;
+            }
+            if (a == fixed) {
+                made++;
+            }
+        }
+        return made > 0 && 2 * made >= frames - 1;
     }
 
     /** True if the window failed (and every window started over). */

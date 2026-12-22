@@ -554,7 +554,7 @@ reminder, tick end, idle filler, use rotations, teleports; freezes, stalls on ei
   idling.
 - **Packets that tick the player without being a tick.** Paper 1.8.8 runs a player tick for every flying packet, so
   extra ones speed up eating, bow draw and regeneration. Each counts as an extra tick (a TimerA failure) and in
-  `excessTicks()`, which FastEatA, FastBowA and RegenA take off:
+  `excessTicks()`:
   - a status-only packet that changes nothing (`IdlePacketListener`), when ViaVersion's filler is off or hidden from the
     plugin, or more than ViaVersion's own rule allows (one per 50 ms without a flying packet, counted from the clock
     the client's last answer proved, 1 s and 50 ms of slack. Not the client's own: after a teleport answer

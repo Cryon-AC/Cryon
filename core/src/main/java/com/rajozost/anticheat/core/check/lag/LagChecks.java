@@ -15,7 +15,8 @@ import java.util.function.Supplier;
 
 /**
  * BacktrackA and FakeLagA: packets held back on purpose while fighting; BacktrackB: incoming packets held back for a
- * large share of the time while fighting (own hit or knockback within 10 s); BacktrackC: short inbound holds from one hit to the next; FakeLagB, BlinkA and BlinkB: own packets held back at any time; FakeLagC: a keep-alive answered ahead of own packets held back. See {@code docs/checks/backtrack-fakelag.md}.
+ * large share of the time while fighting (own hit or knockback within 10 s); BacktrackC: short inbound holds from
+ * one hit to the next; Blink: own packets held back at any time; FakeLagC: a keep-alive answered ahead of own packets held back. See {@code docs/checks/backtrack-fakelag.md}.
  *
  * <h2>Model</h2>
  * A hold shows up as own transactions answered later than the connection's <em>floor</em> (the fastest round trip in
@@ -101,9 +102,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private static final long SHORT_FRAMES_NANOS = 1_000_000_000L;
     /** Standard deviations the combat holds must lie above the calm rate's expectation (see aboveBaseline). */
     static final double SIGNIFICANCE = 3.0D;
-    /** BlinkA: shortest stall judged; TCP retransmissions after packet loss stall the uplink for a few hundred ms. */
-    static final int BLINK_MIN_STALL_MS = 1000;
-    /** BlinkA needs this many answers to transactions sent during the stall, ... */
+    /** BlinkE needs this many answers to transactions sent during the stall, ... */
     static final int BLINK_MIN_ANSWERS = 8;
     /** ... and this share of them processed on time, between the client ticks they belong to. */
     static final double BLINK_ON_TIME = 0.9D;
@@ -140,14 +139,15 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      */
     static final int BLINKB_MIN_PROOF_MS = 150;
     /**
-     * BlinkC: a stall of at least this long whose burst brought {@value #BLINKC_BURST_SHARE} of its ticks. A frozen
+     * BlinkD, E and F look at stalls whose burst brought {@value #FULL_BURST_SHARE} of their ticks; BlinkD at those
+     * under this. A frozen
      * client catches up at most 10 ticks per frame, so a full burst after a long stall means the ticks were written on
      * time and held back somewhere: by the network (TCP retransmission) or by a cheat.
      */
-    static final int BLINKC_MIN_STALL_MS = 1000;
-    static final double BLINKC_BURST_SHARE = 0.9D;
+    static final int BLINKD_MAX_STALL_MS = 1000;
+    static final double FULL_BURST_SHARE = 0.9D;
     /**
-     * BlinkE: one long silence the client did not lose. The burst brings {@value #BLINKC_BURST_SHARE} of its ticks
+     * BlinkE: one long silence the client did not lose. The burst brings {@value #FULL_BURST_SHARE} of its ticks
      * (a frozen client catches up 10 per frame) and {@value #BLINK_ON_TIME} of the answers sit one round trip after
      * their transaction, between the ticks they belong to. A real uplink outage cannot give that for long: the server
      * gets no ACKs, its retransmission timer collapses the window and the downlink stops within a few hundred ms, so
@@ -213,25 +213,17 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final int BLINKG_CONFIRM_MS = 150;
     /** BlinkG: the client's ticks must still be coming (a frozen game handles nothing). */
     static final int BLINKG_TICK_GAP_MS = 150;
+    static final int BLINKD_WINDOW_SECONDS = 30;
     /**
-     * BlinkC fails a full-burst stall when at least {@value #BLINKC_MATCHES} earlier ones of the last
-     * {@value #BLINKC_WINDOW_SECONDS} s lasted the same within {@value #BLINKC_SPREAD_MS} ms. A blink set to a fixed
-     * duration (Slinky's "Maximum duration") repeats its length to a few ms; network outages of a second or more do
-     * not repeat like that.
-     */
-    static final int BLINKC_MATCHES = 2;
-    static final long BLINKC_SPREAD_MS = 10L;
-    static final int BLINKC_WINDOW_SECONDS = 30;
-    /**
-     * BlinkC only counts stalls that follow each other with at most this much normal play between them: a blink set
+     * BlinkD only counts stalls (under {@value #BLINKD_SPACED_MIN_STALL_MS} ms) that follow each other with at most this much normal play between them: a blink set
      * to a fixed duration restarts right after its flush, while TCP retransmission timeouts (which can repeat a
      * length) come with the loss bursts of a bad connection, not back to back.
      */
-    static final int BLINKC_CHAIN_GAP_MS = 3000;
-    static final int BLINKC_CAPACITY = 16;
+    static final int BLINKD_CHAIN_GAP_MS = 3000;
+    static final int BLINKD_CAPACITY = 16;
     /**
-     * BlinkD: BlinkC for blinks under a second (Slinky's "Maximum duration" 0.25-0.5 s, Blink in Vape's HitFlick).
-     * A full-burst stall of {@value #BLINKD_MIN_STALL_MS} ms up to BlinkC's minimum fails when at least
+     * BlinkD: a blink set to a fixed duration under a second repeats its length (Slinky's "Maximum duration" 0.25-0.5 s, Blink in Vape's HitFlick).
+     * A full-burst stall of {@value #BLINKD_MIN_STALL_MS} ms up to {@value #BLINKD_MAX_STALL_MS} ms fails when at least
      * {@value #BLINKD_MATCHES} earlier ones in the same back-to-back chain lasted the same within
      * {@value #BLINKD_SPREAD_MS} ms. Lost uplink segments stall a low-ping connection for a few hundred ms too, but
      * their length follows the retransmission (fast retransmit after three later segments, or a timeout): legit
@@ -251,51 +243,12 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * stalls for one retransmission timeout (200 ms on Linux, 300 ms on Windows) plus the floor and a tick: legit
      * traces stall at most 345 ms. Longer needs the retransmission lost too, and then the doubled timeout does not
      * repeat a length to 8 ms five times in a minute. A blink of 0.6 s every 4 s leaves 3.4 s of play between its holds,
-     * past {@value #BLINKC_CHAIN_GAP_MS} ms.
+     * past {@value #BLINKD_CHAIN_GAP_MS} ms.
      */
     static final int BLINKD_SPACED_MIN_STALL_MS = 500;
     static final int BLINKD_SPACED_WINDOW_SECONDS = 60;
     /** Attacks arriving after this much proven silence, or in the burst after it, were held back (hit cancelling). */
     static final int HELD_HIT_LEAD_MS = 150;
-    /**
-     * FakeLagB looks at the answers of the last {@value #PULSE_WINDOW_SECONDS} s: at least {@value #PULSE_HELD_SHARE}
-     * of them more than {@value #PULSE_HELD_MS} ms above the floor while at least {@value #PULSE_FLOOR_SHARE} still
-     * come within {@value #PULSE_FLOOR_MS} ms of it. A cheat that holds its packets and flushes them every few ticks
-     * answers the transactions sent just before a flush at once; a connection whose ping really rose answers none at
-     * the old floor, and a bad connection is not held most of the time.
-     */
-    static final int PULSE_WINDOW_SECONDS = 5;
-    static final double PULSE_HELD_SHARE = 0.6D;
-    static final long PULSE_HELD_MS = 60L;
-    static final double PULSE_FLOOR_SHARE = 0.05D;
-    static final long PULSE_FLOOR_MS = 10L;
-    /** Answers needed in the window before it is judged. */
-    static final int PULSE_MIN_ANSWERS = 60;
-    /** How long the pattern must last before FakeLagB fails, and then at most once per {@link #PULSE_REPEAT_SECONDS}. */
-    static final int PULSE_RUN_SECONDS = 8;
-    static final int PULSE_REPEAT_SECONDS = 5;
-    private static final int PULSE_CAPACITY = 1024;
-    /**
-     * FakeLagB and frames. A 1.8.9 client answers a transaction at the start of its next frame, so below ~16 fps (a
-     * tabbed-out client with an unfocused FPS cap) its answers wait up to a whole frame and pulse like a FakeLag: a
-     * frame that starts just after a transaction came answers it at the floor, the others wait up to the frame. Its
-     * keep-alives do not wait: they are answered at once on the network thread. A FakeLag holds them with the rest, so
-     * more than {@value #PULSE_KEEPALIVE_HELD_SHARE} of the keep-alives of the run {@value #PULSE_HELD_MS} ms above the
-     * floor (at least {@value #PULSE_MIN_KEEPALIVES}) keep the run judged. One that lets keep-alives through and holds
-     * the rest shows frames it skipped: a flying packet that comes more than {@value #FRAME_SKIP_AFTER_MS} ms after a
-     * keep-alive answer and more than {@value #FRAME_SKIP_GAP_MS} ms after the flying before it, before the answer to a
-     * transaction that keep-alive overtook. A vanilla client answers that transaction at the start of the next frame,
-     * before its ticks; only the rest of the frame running when it came can come between, written at once. At least
-     * {@value #FRAME_MIN_SKIPS} such and {@value #FRAME_SKIP_SHARE} of the overtakes keep the run judged too, and so
-     * does an answer of the window held more than {@value #FRAME_MAX_WAIT_MS} ms (no frame is that long; a Blink).
-     */
-    static final double PULSE_KEEPALIVE_HELD_SHARE = 0.25D;
-    static final int PULSE_MIN_KEEPALIVES = 2;
-    static final long FRAME_SKIP_AFTER_MS = 20L;
-    static final long FRAME_SKIP_GAP_MS = 30L;
-    static final int FRAME_MIN_SKIPS = 3;
-    static final double FRAME_SKIP_SHARE = 0.1D;
-    static final long FRAME_MAX_WAIT_MS = 1000L;
     /**
      * BacktrackB adds up the inbound holds of {@value #SHARE_MIN_HOLD_MS} ms or more (excess above the floor, smooth
      * ticks, as BacktrackA) that began in the last {@value #SHARE_WINDOW_SECONDS} s. It fails when they add up to
@@ -432,21 +385,14 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private long blinkEnd;
     private int blinkTicks;
     private int blinkAnswers;
-    private int blinkOnTime;
     private long blinkFloor;
     private long blinkProofSent;
     private int blinkProven;
-    private int blinkOnTimeB;
+    private int blinkOnTime;
 
-    // BlinkC: start and length of the recent full-burst stalls of BLINKC_MIN_STALL_MS or more, newest at
-    // repeatNext - 1.
-    private final long[] repeatStart = new long[BLINKC_CAPACITY];
-    private final long[] repeatLength = new long[BLINKC_CAPACITY];
-    private int repeatNext;
-    private int repeatCount;
-    // BlinkD: the same for the full-burst stalls under BLINKC_MIN_STALL_MS.
-    private final long[] shortStart = new long[BLINKC_CAPACITY];
-    private final long[] shortLength = new long[BLINKC_CAPACITY];
+    // BlinkD: the same for the full-burst stalls under BLINKD_MAX_STALL_MS.
+    private final long[] shortStart = new long[BLINKD_CAPACITY];
+    private final long[] shortLength = new long[BLINKD_CAPACITY];
     private int shortNext;
     private int shortCount;
     private boolean blinkFloorLow;
@@ -472,23 +418,6 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
 
     // Proof that the connection works during the current silence (since lastFlying); reset by every tick.
     private long proofSent = -1;
-
-    // FakeLagB: answers of the last PULSE_WINDOW_SECONDS, oldest at pulseHead.
-    private final long[] pulseNanos = new long[PULSE_CAPACITY];
-    private final byte[] pulseKind = new byte[PULSE_CAPACITY];
-    private int pulseHead;
-    private int pulseSize;
-    private int pulseHeld;
-    private int pulseAtFloor;
-    /** Answers of the window held longer than any frame ({@link #FRAME_MAX_WAIT_MS}). */
-    private int pulseBeyondFrame;
-    private long pulseRunStart = -1;
-    private long pulseLastFail;
-    // FakeLagB: what the current run shows about frames (keep-alives, overtakes and the frames skipped in them).
-    private int pulseKeepAlives;
-    private int pulseKeepAlivesHeld;
-    private int pulseOvertakes;
-    private int pulseSkips;
 
     // The player's own baseline (decayed): holds per second of fighting vs. per second out of combat, judged time only.
     private final double[] combatRateHolds = new double[2];
@@ -522,13 +451,12 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private long overtakeFirstTick;
     private long overtakeLastTick;
     private long overtakeAnswered;
-    private boolean overtakeSkipped;
 
     /** The checks in {@link #index} order. */
-    private final SubCheck[] checks = SubCheck.of(CheckType.BACKTRACK_A, CheckType.FAKELAG_A, CheckType.BLINK_A,
-            CheckType.FAKELAG_B, CheckType.BLINK_B, CheckType.BACKTRACK_B, CheckType.BLINK_C, CheckType.BACKTRACK_C,
-            CheckType.BLINK_D, CheckType.FAKELAG_C, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G);
-    private final long[] combatHolds = new long[13];
+    private final SubCheck[] checks = SubCheck.of(CheckType.BACKTRACK_A, CheckType.FAKELAG_A, CheckType.BLINK_B,
+            CheckType.BACKTRACK_C, CheckType.BLINK_D, CheckType.FAKELAG_C, CheckType.BLINK_E, CheckType.BLINK_F,
+            CheckType.BLINK_G, CheckType.BACKTRACK_B);
+    private final long[] combatHolds = new long[10];
 
     // Hits made on a held-back view of the target (AttackResult.heldAdvantage), shown in the Backtrack alerts.
     private static final int ADVANTAGE_HITS = 32;
@@ -629,14 +557,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         }
         if (floor < 0 || floor > MAX_FLOOR_MS * MS) {
             inbound = false;
-            pulseSize = 0;
-            pulseHeld = 0;
-            pulseAtFloor = 0;
-            pulseBeyondFrame = 0;
-            pulseRunStart = -1;
             return;
         }
-        pulse(player, nanos, rttNanos - floor, floor);
         hitHold(player, nanos, rttNanos, floor);
         CheckSettings s = config.get().get(CheckType.BACKTRACK_A);
         long excess = rttNanos - floor;
@@ -697,33 +619,23 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             overtakeSeq = before;
             overtakeTicks = 0;
             overtakeAnswered = nanos;
-            overtakeSkipped = false;
-        }
-        if (pulseRunStart >= 0) {
-            long floor = floor(nanos);
-            pulseKeepAlives++;
-            pulseKeepAlivesHeld += floor >= 0 && rttNanos - floor > PULSE_HELD_MS * MS ? 1 : 0;
         }
     }
 
     /** FakeLagC: the transaction a keep-alive overtook is answered; judge the ticks that came in between. */
     private void overtaken(PlayerContext player, long nanos) {
         overtakeSeq = -1;
-        if (pulseRunStart >= 0) {
-            pulseOvertakes++;
-            pulseSkips += overtakeSkipped ? 1 : 0;
-        }
         CheckSettings s = config.get().get(CheckType.FAKELAG_C);
         long spread = overtakeTicks > 1 ? overtakeLastTick - overtakeFirstTick : 0;
         if (overtakeTicks < OVERTAKE_MIN_TICKS + Math.round(s.margin)
                 || overtakeTicks <= OVERTAKE_FRAME_TICKS && spread < OVERTAKE_SPREAD_MS * MS) {
             return;
         }
-        combatHolds[9]++;
+        combatHolds[5]++;
         if (!s.enabled) {
             return;
         }
-        checks[9].failWeighted(player, s, sink, 1.0D + Math.min(1.0D, overtakeTicks / OVERTAKE_FULL_WEIGHT_TICKS),
+        checks[5].failWeighted(player, s, sink, 1.0D + Math.min(1.0D, overtakeTicks / OVERTAKE_FULL_WEIGHT_TICKS),
                 overtakeTicks, String.format(
                         "keep-alive answered %.0fms before a transaction sent before it; %d ticks over %.0fms came between",
                         (nanos - overtakeAnswered) / 1e6, overtakeTicks, spread / 1e6));
@@ -750,7 +662,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             return;
         }
         inFlagged = sent;
-        blinkFailure(player, CheckType.BLINK_G, 12, age, String.format(
+        blinkFailure(player, CheckType.BLINK_G, 8, age, String.format(
                 "a transaction unanswered for %.0fms (floor %.0fms) although the client's machine had acknowledged it"
                         + " %.0fms earlier, while its ticks kept coming", age / 1e6, floor / 1e6,
                 (nanos - inFirstProof) / 1e6));
@@ -799,10 +711,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             return false;
         }
         CheckConfig cfg = config.get();
-        if (!confirmed(cfg, CheckType.BACKTRACK_A, 0) && !confirmed(cfg, CheckType.BACKTRACK_B, 5)
-                && !confirmed(cfg, CheckType.BACKTRACK_C, 7)
-                && !confirmed(cfg, CheckType.FAKELAG_A, 1) && !confirmed(cfg, CheckType.FAKELAG_B, 3)
-                && !confirmed(cfg, CheckType.FAKELAG_C, 9)) {
+        if (!confirmed(cfg, CheckType.BACKTRACK_A, 0)
+                && !confirmed(cfg, CheckType.BACKTRACK_B, 9)
+                && !confirmed(cfg, CheckType.BACKTRACK_C, 3)
+                && !confirmed(cfg, CheckType.FAKELAG_A, 1)
+                && !confirmed(cfg, CheckType.FAKELAG_C, 5)) {
             return false;
         }
         if (player.latency().oldestPendingAgeNanos(nanos) > floor + INBOUND_EXCESS_MS * MS) {
@@ -844,18 +757,13 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             blinkEnd = nanos;
             blinkTicks = 1;
             blinkAnswers = 0;
-            blinkOnTime = 0;
             blinkFloor = Math.max(0L, floor);
             blinkProofSent = proofSent;
             blinkProven = 0;
-            blinkOnTimeB = 0;
+            blinkOnTime = 0;
         }
         proofSent = -1;
         if (overtakeSeq >= 0) {
-            if (nanos - overtakeAnswered > FRAME_SKIP_AFTER_MS * MS
-                    && (lastFlying < 0 || nanos - lastFlying > FRAME_SKIP_GAP_MS * MS)) {
-                overtakeSkipped = true;
-            }
             if (overtakeTicks == 0) {
                 overtakeFirstTick = nanos;
             }
@@ -890,17 +798,14 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         CheckConfig cfg = config.get();
         decay(cfg.get(CheckType.BACKTRACK_A), 0);
         decay(cfg.get(CheckType.FAKELAG_A), 1);
-        decay(cfg.get(CheckType.BLINK_A), 2);
-        decay(cfg.get(CheckType.FAKELAG_B), 3);
-        decay(cfg.get(CheckType.BLINK_B), 4);
-        decay(cfg.get(CheckType.BACKTRACK_B), 5);
-        decay(cfg.get(CheckType.BLINK_C), 6);
-        decay(cfg.get(CheckType.BACKTRACK_C), 7);
-        decay(cfg.get(CheckType.BLINK_D), 8);
-        decay(cfg.get(CheckType.FAKELAG_C), 9);
-        decay(cfg.get(CheckType.BLINK_E), 10);
-        decay(cfg.get(CheckType.BLINK_F), 11);
-        decay(cfg.get(CheckType.BLINK_G), 12);
+        decay(cfg.get(CheckType.BLINK_B), 2);
+        decay(cfg.get(CheckType.BACKTRACK_C), 3);
+        decay(cfg.get(CheckType.BLINK_D), 4);
+        decay(cfg.get(CheckType.FAKELAG_C), 5);
+        decay(cfg.get(CheckType.BLINK_E), 6);
+        decay(cfg.get(CheckType.BLINK_F), 7);
+        decay(cfg.get(CheckType.BLINK_G), 8);
+        decay(cfg.get(CheckType.BACKTRACK_B), 9);
     }
 
     private void finishStall(PlayerContext player) {
@@ -932,14 +837,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         blinkAnswers++;
         long tick = blinkStart + blinkTicks * TICK_NANOS;
         long lag = tick - sent;
-        if (lag >= -(blinkFloor + BLINK_SLACK_NANOS) && lag <= BLINK_SLACK_NANOS) {
-            blinkOnTime++;
-        }
         // Without the hold, the tick before the answer would have arrived one round trip after the transaction was
-        // sent, less up to one tick. BlinkA's window above is mirrored (it only fits round trips under ~100 ms); it is
-        // kept as published.
+        // sent, less up to one tick.
         if (lag >= -BLINK_SLACK_NANOS && lag <= blinkFloor + BLINK_SLACK_NANOS) {
-            blinkOnTimeB++;
+            blinkOnTime++;
             if (blinkProofSent >= 0 && sent - blinkProofSent <= 0) {
                 blinkProven++;
             }
@@ -951,22 +852,21 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * came through while ticks did not), the burst brought the ticks of the whole stall (a frozen or dead client, or
      * one in an unloaded chunk, brings few or none) and the client handled the server's packets between them on time
      * (a client that only hitched answers them before its catch-up ticks). BlinkE judges the stalls of 2 s or more
-     * that BlinkB did not fail, then BlinkF (a second long full-burst stall within 30 s), BlinkA (log only) the rest.
+     * that BlinkB did not fail, then BlinkF (a second long full-burst stall within 30 s).
      */
     private void finishBlink(PlayerContext player) {
         blink = false;
         long stalled = blinkEnd - blinkStart;
-        boolean onTime = blinkAnswers > 0 && blinkOnTime >= BLINK_ON_TIME * blinkAnswers;
-        boolean onTimeB = blinkAnswers > 0 && blinkOnTimeB >= BLINK_ON_TIME * blinkAnswers;
+        boolean onTimeB = blinkAnswers > 0 && blinkOnTime >= BLINK_ON_TIME * blinkAnswers;
         boolean fullBurst = blinkTicks >= BLINKB_BURST_SHARE * (stalled / TICK_NANOS);
         // The server's own standstill (its transactions stopped too): the client's ticks waited unread on the server,
-        // then came in at once. Only the rest of the silence can be the client's (BlinkA, E, F); C and D skip it.
+        // then came in at once. Only the rest of the silence can be the client's (BlinkE, F); D skips it.
         long paused = player.latency().serverPausedNanos(blinkStart, blinkEnd);
         long own = stalled - paused;
         // BlinkF: judged after B and E, so one stall gives one Blink failure.
         boolean repeatedLong = false;
         boolean steadyBlinks = false;
-        if (blinkFloorKnown && blinkTicks >= BLINKC_BURST_SHARE * (stalled / TICK_NANOS)) {
+        if (blinkFloorKnown && blinkTicks >= FULL_BURST_SHARE * (stalled / TICK_NANOS)) {
             boolean over = own >= BLINKF_MIN_STALL_MS * MS
                     + BLINKF_STALL_PER_FLOOR * Math.max(0L, blinkFloor - MAX_FLOOR_MS * MS);
             boolean steady = own >= blinkFloor + BLINKF_ABOVE_FLOOR_MS * MS && onTimeB && blinkAnswers >= BLINKF_ANSWERS;
@@ -981,7 +881,6 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             steadyBlinks = steady && steadyStalls >= BLINKF_STEADY_NEED[steadyOf];
         }
         if (paused < TICK_NANOS) {
-            repeatedStall(player, stalled);
             repeatedShortStall(player, stalled);
         }
         // An answer in the silence proves the player's uplink was not blocked up to that response. The
@@ -993,7 +892,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         boolean beyondCatchup = paused < TICK_NANOS && blinkTicks > possibleTicks;
         if (stalled >= BLINKB_MIN_STALL_MS * MS && fullBurst && blinkProofSent >= 0
                 && blinkProofSent - blinkStart >= BLINKB_MIN_PROOF_MS * MS && beyondCatchup) {
-            blinkFailure(player, CheckType.BLINK_B, 4, stalled, String.format(
+            blinkFailure(player, CheckType.BLINK_B, 2, stalled, String.format(
                     "%.0fms without ticks with an answer in the silence; %d burst ticks exceed conservative catch-up bound %d",
                     stalled / 1e6, blinkTicks, possibleTicks));
             return;
@@ -1002,38 +901,32 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 && blinkProofSent - blinkStart >= BLINKB_MIN_PROOF_MS * MS && onTimeB && blinkProven >= BLINKB_MIN_PROVEN_ANSWERS) {
             String detail = String.format("%.0fms without ticks while answers still came through (%.0fms into it), then"
                     + " %d ticks at once with %d of %d transactions handled on time", stalled / 1e6,
-                    (blinkProofSent - blinkStart) / 1e6, blinkTicks, blinkOnTimeB, blinkAnswers);
-            blinkFailure(player, CheckType.BLINK_B, 4, stalled, detail);
+                    (blinkProofSent - blinkStart) / 1e6, blinkTicks, blinkOnTime, blinkAnswers);
+            blinkFailure(player, CheckType.BLINK_B, 2, stalled, detail);
             return;
         }
-        if (own >= BLINKE_MIN_STALL_MS * MS && blinkTicks >= BLINKC_BURST_SHARE * (stalled / TICK_NANOS)
+        if (own >= BLINKE_MIN_STALL_MS * MS && blinkTicks >= FULL_BURST_SHARE * (stalled / TICK_NANOS)
                 && blinkAnswers >= BLINK_MIN_ANSWERS && onTimeB) {
-            blinkFailure(player, CheckType.BLINK_E, 10, stalled, String.format(
+            blinkFailure(player, CheckType.BLINK_E, 6, stalled, String.format(
                     "%.0fms without ticks, then %d ticks at once; %d of %d transactions sent meanwhile were handled on"
-                            + " time", stalled / 1e6, blinkTicks, blinkOnTimeB, blinkAnswers));
+                            + " time", stalled / 1e6, blinkTicks, blinkOnTime, blinkAnswers));
             return;
         }
         if (repeatedLong) {
-            blinkFailure(player, CheckType.BLINK_F, 11, stalled, String.format(
+            blinkFailure(player, CheckType.BLINK_F, 7, stalled, String.format(
                     "%.0fms without ticks, then %d ticks at once, %.1fs after another such stall (%d of %d"
                             + " transactions on time)%s", stalled / 1e6, blinkTicks,
-                    (blinkStart - prevLongStall) / 1e9, blinkOnTimeB, blinkAnswers, pausedNote(paused)));
+                    (blinkStart - prevLongStall) / 1e9, blinkOnTime, blinkAnswers, pausedNote(paused)));
             return;
         }
         if (steadyBlinks) {
-            blinkFailure(player, CheckType.BLINK_F, 11, stalled, String.format(
+            blinkFailure(player, CheckType.BLINK_F, 7, stalled, String.format(
                     "%.0fms without ticks, then %d ticks at once (%d of %d transactions on time); %d of the last %d"
                             + " stalls lasted over %.0fms, longer than a lost packet at a %.0fms floor%s",
-                    stalled / 1e6, blinkTicks, blinkOnTimeB, blinkAnswers, steadyStalls, steadyOf,
+                    stalled / 1e6, blinkTicks, blinkOnTime, blinkAnswers, steadyStalls, steadyOf,
                     blinkFloor / 1e6 + BLINKF_ABOVE_FLOOR_MS, blinkFloor / 1e6, pausedNote(paused)));
             return;
         }
-        if (own < BLINK_MIN_STALL_MS * MS || blinkAnswers < BLINK_MIN_ANSWERS || !onTime) {
-            return;
-        }
-        blinkFailure(player, CheckType.BLINK_A, 2, stalled, String.format(
-                "%.0fms without packets while %d of %d transactions were handled on time, then %d ticks at once",
-                stalled / 1e6, blinkOnTime, blinkAnswers, blinkTicks));
     }
 
     /** BlinkF: remembers the full-burst stall that just ended and counts the steady blinks. O(capacity), no allocation. */
@@ -1092,71 +985,30 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     }
 
     /**
-     * BlinkC: the stall that just ended brought (almost) all its ticks at once and lasted as long as at least
-     * {@value #BLINKC_MATCHES} other such stalls of the last {@value #BLINKC_WINDOW_SECONDS} s. Judged on its own, next
-     * to BlinkA and BlinkB: it needs no answers, so it also sees a blink that holds the server's packets too.
-     */
-    private void repeatedStall(PlayerContext player, long stalled) {
-        if (stalled < BLINKC_MIN_STALL_MS * MS || blinkTicks < BLINKC_BURST_SHARE * (stalled / TICK_NANOS)) {
-            return;
-        }
-        int matches = 0;
-        long shortest = stalled;
-        long longest = stalled;
-        long chainStart = blinkStart;
-        for (int k = 1; k <= repeatCount; k++) {
-            int at = Math.floorMod(repeatNext - k, BLINKC_CAPACITY);
-            if (blinkStart - repeatStart[at] > BLINKC_WINDOW_SECONDS * 1000L * MS
-                    || chainStart - (repeatStart[at] + repeatLength[at]) > BLINKC_CHAIN_GAP_MS * MS) {
-                break;
-            }
-            chainStart = repeatStart[at];
-            long length = repeatLength[at];
-            if (Math.abs(length - stalled) <= BLINKC_SPREAD_MS * MS) {
-                matches++;
-                shortest = Math.min(shortest, length);
-                longest = Math.max(longest, length);
-            }
-        }
-        repeatStart[repeatNext] = blinkStart;
-        repeatLength[repeatNext] = stalled;
-        repeatNext = (repeatNext + 1) % BLINKC_CAPACITY;
-        repeatCount = Math.min(BLINKC_CAPACITY, repeatCount + 1);
-        if (matches < BLINKC_MATCHES) {
-            return;
-        }
-        blinkFailure(player, CheckType.BLINK_C, 6, stalled, String.format(
-                "%.0fms without ticks, then %d ticks at once; %d earlier stalls of the last %ds lasted the same"
-                        + " (%.0f-%.0fms)", stalled / 1e6, blinkTicks, matches, BLINKC_WINDOW_SECONDS,
-                shortest / 1e6, longest / 1e6));
-    }
-
-    /**
      * BlinkD: a full-burst stall under a second, at a low floor, that lasted as long as at least
-     * {@value #BLINKD_MATCHES} earlier ones in the same back-to-back chain. Same ring logic as BlinkC, own ring, so
-     * short stalls never bridge or crowd out BlinkC's chain. O(capacity), no allocation.
+     * {@value #BLINKD_MATCHES} earlier ones in the same back-to-back chain. O(capacity), no allocation.
      */
     private void repeatedShortStall(PlayerContext player, long stalled) {
         // Any answer the server sent 100 ms+ into the silence that arrived before the burst means the client was still
         // reading and writing: a frozen game or one capped to a few frames per second while tabbed out (keep-alives on
         // the network thread, transactions at the start of each frame, before its ticks), or a Blink that lets
         // keep-alives through (BlinkB). A short blink that holds everything, and a lost uplink segment, never give one.
-        if (stalled < BLINKD_MIN_STALL_MS * MS || stalled >= BLINKC_MIN_STALL_MS * MS || !blinkFloorKnown
+        if (stalled < BLINKD_MIN_STALL_MS * MS || stalled >= BLINKD_MAX_STALL_MS * MS || !blinkFloorKnown
                 || !blinkFloorLow && stalled < blinkFloor + BLINKF_ABOVE_FLOOR_MS * MS
-                || blinkProofSent >= 0 || blinkTicks < BLINKC_BURST_SHARE * (stalled / TICK_NANOS)) {
+                || blinkProofSent >= 0 || blinkTicks < FULL_BURST_SHARE * (stalled / TICK_NANOS)) {
             return;
         }
         boolean spaced = !blinkFloorLow || stalled >= BLINKD_SPACED_MIN_STALL_MS * MS;
-        long window = (spaced ? BLINKD_SPACED_WINDOW_SECONDS : BLINKC_WINDOW_SECONDS) * 1000L * MS;
+        long window = (spaced ? BLINKD_SPACED_WINDOW_SECONDS : BLINKD_WINDOW_SECONDS) * 1000L * MS;
         int matches = 0;
         int recentEqual = 1;
         long shortest = stalled;
         long longest = stalled;
         long chainStart = blinkStart;
         for (int k = 1; k <= shortCount; k++) {
-            int at = Math.floorMod(shortNext - k, BLINKC_CAPACITY);
+            int at = Math.floorMod(shortNext - k, BLINKD_CAPACITY);
             if (blinkStart - shortStart[at] > window
-                    || !spaced && chainStart - (shortStart[at] + shortLength[at]) > BLINKC_CHAIN_GAP_MS * MS) {
+                    || !spaced && chainStart - (shortStart[at] + shortLength[at]) > BLINKD_CHAIN_GAP_MS * MS) {
                 break;
             }
             chainStart = shortStart[at];
@@ -1170,13 +1022,13 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         }
         shortStart[shortNext] = blinkStart;
         shortLength[shortNext] = stalled;
-        shortNext = (shortNext + 1) % BLINKC_CAPACITY;
-        shortCount = Math.min(BLINKC_CAPACITY, shortCount + 1);
+        shortNext = (shortNext + 1) % BLINKD_CAPACITY;
+        shortCount = Math.min(BLINKD_CAPACITY, shortCount + 1);
         // Above the low floors the equal ones must also stand out from all recent full-burst stalls (as in BlinkF).
         if (matches < BLINKD_MATCHES || !blinkFloorLow && recentEqual < BLINKF_STEADY_NEED[steadyOf]) {
             return;
         }
-        blinkFailure(player, CheckType.BLINK_D, 8, stalled, String.format(
+        blinkFailure(player, CheckType.BLINK_D, 4, stalled, String.format(
                 "%.0fms without ticks, then %d ticks at once; %d earlier stalls %s lasted the same (%.0f-%.0fms)",
                 stalled / 1e6, blinkTicks, matches, spaced ? "of the last " + BLINKD_SPACED_WINDOW_SECONDS + "s"
                         : "in a row", shortest / 1e6, longest / 1e6));
@@ -1194,61 +1046,6 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         }
         double weight = 1.0D + Math.min(1.0D, stalled / 1e6 / BLINK_FULL_WEIGHT_MS);
         checks[i].failWeighted(player, s, sink, weight, stalled / 1e6, detail);
-    }
-
-    private void pulse(PlayerContext player, long nanos, long excess, long floor) {
-        while (pulseSize > 0 && (pulseSize == PULSE_CAPACITY
-                || nanos - pulseNanos[pulseHead] > PULSE_WINDOW_SECONDS * 1_000_000_000L)) {
-            byte old = pulseKind[pulseHead];
-            pulseHeld -= old == 1 || old == 3 ? 1 : 0;
-            pulseAtFloor -= old == 2 ? 1 : 0;
-            pulseBeyondFrame -= old == 3 ? 1 : 0;
-            pulseHead = (pulseHead + 1) % PULSE_CAPACITY;
-            pulseSize--;
-        }
-        byte kind = excess > FRAME_MAX_WAIT_MS * MS ? (byte) 3 : excess > PULSE_HELD_MS * MS ? (byte) 1
-                : excess <= PULSE_FLOOR_MS * MS ? (byte) 2 : (byte) 0;
-        int slot = (pulseHead + pulseSize) % PULSE_CAPACITY;
-        pulseNanos[slot] = nanos;
-        pulseKind[slot] = kind;
-        pulseSize++;
-        pulseHeld += kind == 1 || kind == 3 ? 1 : 0;
-        pulseAtFloor += kind == 2 ? 1 : 0;
-        pulseBeyondFrame += kind == 3 ? 1 : 0;
-        boolean pulsing = pulseSize >= PULSE_MIN_ANSWERS && pulseHeld >= PULSE_HELD_SHARE * pulseSize
-                && pulseAtFloor >= PULSE_FLOOR_SHARE * pulseSize;
-        if (!pulsing) {
-            pulseRunStart = -1;
-            return;
-        }
-        if (pulseRunStart < 0) {
-            pulseRunStart = nanos;
-            pulseKeepAlives = 0;
-            pulseKeepAlivesHeld = 0;
-            pulseOvertakes = 0;
-            pulseSkips = 0;
-        }
-        long run = nanos - pulseRunStart;
-        if (run < PULSE_RUN_SECONDS * 1_000_000_000L
-                || checks[3].failures() > 0 && nanos - pulseLastFail < PULSE_REPEAT_SECONDS * 1_000_000_000L) {
-            return;
-        }
-        if (pulseKeepAlives >= PULSE_MIN_KEEPALIVES && pulseBeyondFrame == 0
-                && pulseKeepAlivesHeld <= PULSE_KEEPALIVE_HELD_SHARE * pulseKeepAlives
-                && (pulseSkips < FRAME_MIN_SKIPS || pulseSkips < FRAME_SKIP_SHARE * pulseOvertakes)) {
-            return; // frame waits: keep-alives answered at once, no frame skipped
-        }
-        pulseLastFail = nanos;
-        combatHolds[3]++;
-        CheckSettings s = config.get().get(CheckType.FAKELAG_B);
-        if (!s.enabled) {
-            return;
-        }
-        checks[3].failWeighted(player, s, sink, 1.5D, run / 1e6, String.format(
-                "%.0fs of held packets: %d of %d answers %dms+ above the %.0fms floor, %d at the floor; keep-alives held"
-                        + " in %d of %d, frames skipped in %d of %d overtakes",
-                run / 1e9, pulseHeld, pulseSize, PULSE_HELD_MS, floor / 1e6, pulseAtFloor, pulseKeepAlivesHeld,
-                pulseKeepAlives, pulseSkips, pulseOvertakes));
     }
 
     /** BacktrackB: an inbound hold has ended; fails if the recent long holds add up to a large share of the time. */
@@ -1283,11 +1080,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (shareCalmSeconds < SHARE_MIN_CALM_SECONDS || held / 1e9 < SHARE_RATIO * calmShare * SHARE_WINDOW_SECONDS) {
             return;
         }
-        combatHolds[5]++;
+        combatHolds[9]++;
         if (!s.enabled) {
             return;
         }
-        checks[5].failWeighted(player, s, sink, 1.0D + Math.min(1.0D, excess / 1e6 / FULL_WEIGHT_AT_MS), held / 1e6,
+        checks[9].failWeighted(player, s, sink, 1.0D + Math.min(1.0D, excess / 1e6 / FULL_WEIGHT_AT_MS), held / 1e6,
                 String.format("incoming packets held %.0fms of the last %ds in %d holds (this one %.0fms) above the "
                                 + "%.0fms floor with smooth ticks", held / 1e6, SHARE_WINDOW_SECONDS, holds,
                         excess / 1e6, floor / 1e6) + advantageNote());
@@ -1345,12 +1142,12 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 held += heldPerSecond[k];
             }
         }
-        combatHolds[7]++;
+        combatHolds[3]++;
         if (!s.enabled || recent < FLUSH_HOLDS || recent < FLUSH_SHARE * held) {
             return;
         }
         // Holds are short (the cheat's delay), so a flat weight: the second failure within ~25 s is confirmed.
-        checks[7].failWeighted(player, s, sink, FLUSH_WEIGHT, excess / 1e6, String.format(
+        checks[3].failWeighted(player, s, sink, FLUSH_WEIGHT, excess / 1e6, String.format(
                 "incoming packets held %.0fms above the %.0fms floor from %.0fms after a hit until the next hit;"
                         + " %d such holds in %ds, %d held batches in all", excess / 1e6, floor / 1e6,
                 (sent - attack) / 1e6, recent, FLUSH_WINDOW_SECONDS, held) + advantageNote());
@@ -1552,49 +1349,40 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (type == CheckType.FAKELAG_A) {
             return 1;
         }
-        if (type == CheckType.BLINK_A) {
+        if (type == CheckType.BLINK_B) {
             return 2;
         }
-        if (type == CheckType.FAKELAG_B) {
+        if (type == CheckType.BACKTRACK_C) {
             return 3;
         }
-        if (type == CheckType.BLINK_B) {
+        if (type == CheckType.BLINK_D) {
             return 4;
         }
-        if (type == CheckType.BACKTRACK_B) {
+        if (type == CheckType.FAKELAG_C) {
             return 5;
         }
-        if (type == CheckType.BLINK_C) {
+        if (type == CheckType.BLINK_E) {
             return 6;
         }
-        if (type == CheckType.BACKTRACK_C) {
+        if (type == CheckType.BLINK_F) {
             return 7;
         }
-        if (type == CheckType.BLINK_D) {
+        if (type == CheckType.BLINK_G) {
             return 8;
         }
-        if (type == CheckType.FAKELAG_C) {
+        if (type == CheckType.BACKTRACK_B) {
             return 9;
-        }
-        if (type == CheckType.BLINK_E) {
-            return 10;
-        }
-        if (type == CheckType.BLINK_F) {
-            return 11;
-        }
-        if (type == CheckType.BLINK_G) {
-            return 12;
         }
         throw new IllegalArgumentException(type.id() + " is not a lag check");
     }
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.BACKTRACK_A || type == CheckType.FAKELAG_A || type == CheckType.BLINK_A
-                || type == CheckType.FAKELAG_B || type == CheckType.BLINK_B || type == CheckType.BACKTRACK_B
-                || type == CheckType.BLINK_C || type == CheckType.BACKTRACK_C || type == CheckType.BLINK_D
+        return type == CheckType.BACKTRACK_A || type == CheckType.FAKELAG_A
+                || type == CheckType.BLINK_B || type == CheckType.BACKTRACK_C || type == CheckType.BLINK_D
                 || type == CheckType.FAKELAG_C || type == CheckType.BLINK_E
-                || type == CheckType.BLINK_F || type == CheckType.BLINK_G;
+                || type == CheckType.BLINK_F || type == CheckType.BLINK_G
+                || type == CheckType.BACKTRACK_B;
     }
 
     public double buffer(CheckType type) {
@@ -1612,8 +1400,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     }
 
     /**
-     * Combat holds seen, failed or not; for BlinkA and BlinkB the stalls that looked like Blink, for FakeLagB the judged
-     * held stretches, for BacktrackB the holds that ended above its share.
+     * Combat holds seen, failed or not; for Blink the stalls that looked like one, for
+     * BacktrackB the holds that ended above its share.
      */
     public long combatHolds(CheckType type) {
         return combatHolds[index(type)];

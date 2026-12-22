@@ -8,31 +8,21 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
-import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.version.TickSpans;
 
 import java.util.function.Supplier;
 
 /**
- * FastBowA: a bow released ({@code C07 RELEASE_USE_ITEM}) after the client ran more ticks while drawing than its real
- * time allows. See {@code docs/checks/fastbow.md}.
- *
- * <p>The 1.8 server takes the draw from its own use counter ({@code ItemBow.onPlayerStoppedUsing}: 72000 minus the
- * remaining count), and counts it down once per flying packet ({@code EntityPlayerMP.onUpdateEntity}). So FastBow on
- * 1.8 sends extra flying packets between {@code C08} and the release to fire a full-power arrow at once: a timer
- * burst. TimerA proves each extra tick and timer mitigation drops it; this check names the module. A release fails
- * when at least one tick of the draw failed TimerA (plus {@code margin}). Needs TimerA enabled. O(1).
- *
- * <p>FastBowB (silent bow aimbot): a bow release after a tick whose rotation jumped {@value #MIN_JUMP_DEGREES} degrees
+ * FastBowB (silent bow aimbot): a bow release after a tick whose rotation jumped {@value #MIN_JUMP_DEGREES} degrees
  * or more from the tick before, and the release tick's rotation is back within {@code margin} degrees of that earlier
  * one (raw yaw, not wrapped). {@code runTick} sends the {@code C07} before the tick's flying packet, so the server shoots the arrow with the
  * previous flying packet's rotation: the jumped one, where the camera never was. Same rule as AutoPotB, for the
  * release. Not judged while the camera may be on another entity, after a server rotation, or in creative/spectator.
- * O(1), no allocation unless it reports.
+ * O(1), no allocation unless it reports. See {@code docs/checks/fastbow.md}.
  *
  * <p>1.9+ clients (ViaVersion) release the bow from {@code handleKeybinds} before the tick's movement packet, as 1.8.9.
- * FastBowA reads TimerA, which judges every 1.9+ client. A client that skips idle ticks
+ * A client that skips idle ticks
  * ({@link PlayerContext#skipsTicks}, 1.9-1.21.1) may send no flying packet for a tick: FastBowB judges a release only
  * when its span and the jump's span are proven one tick ({@link TickSpans}), as AutoPotB.
  */
@@ -41,17 +31,11 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
-    private final TimerChecks timer;
     static final float MIN_JUMP_DEGREES = 20.0F;
 
-    private final SubCheck check = new SubCheck(CheckType.FASTBOW_A);
     private final SubCheck aim = new SubCheck(CheckType.FASTBOW_B);
 
     private boolean drawing;
-    private int ticks;
-    /** {@link TimerChecks#excessTicks()} when the draw began. */
-    private long excessBefore;
-    private long judged;
 
     // FastBowB: rotations of the last two ticks and whether a bow release followed the last one.
     private boolean have0;
@@ -67,28 +51,18 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
     private final TickSpans spans = new TickSpans();
     private long releasesJudged;
 
-    public FastBowChecks(Supplier<CheckConfig> config, ViolationSink sink, TimerChecks timer) {
+    public FastBowChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
-        this.timer = timer;
     }
 
     @Override
     public void onItemUse(PlayerContext player, int kind) {
-        boolean draws = kind == ConnectionEvents.USE_BOW;
-        if (!draws || !drawing) {
-            ticks = 0;
-            excessBefore = timer.excessTicks();
-        }
-        // Another use of the bow in use restarts nothing on the server (EntityHuman.a): the count goes on.
-        drawing = draws;
+        drawing = kind == ConnectionEvents.USE_BOW;
     }
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        if (drawing) {
-            ticks++;
-        }
         judgeAim(player);
     }
 
@@ -138,18 +112,6 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
         }
         drawing = false;
         releaseAfterLast = true;
-        CheckSettings s = config.get().get(CheckType.FASTBOW_A);
-        if (!s.enabled) {
-            return;
-        }
-        judged++;
-        long excess = timer.excessTicks() - excessBefore;
-        if (excess > s.margin) {
-            check.fail(player, s, sink, excess, String.format("%d of %d ticks while drawing beyond real time",
-                    excess, ticks));
-        } else {
-            check.pass(s);
-        }
     }
 
     @Override
@@ -160,12 +122,7 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
     }
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.FASTBOW_A || type == CheckType.FASTBOW_B;
-    }
-
-    /** Bow releases that were judged. */
-    public long judged() {
-        return judged;
+        return type == CheckType.FASTBOW_B;
     }
 
     /** Bow releases judged by FastBowB. */
@@ -173,31 +130,15 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
         return releasesJudged;
     }
 
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
-    }
-
     public long failures(CheckType type) {
-        return sub(type).failures();
+        return aim.failures();
     }
 
     public int violations(CheckType type) {
-        return sub(type).violations();
+        return aim.violations();
     }
 
     public double buffer(CheckType type) {
-        return sub(type).buffer();
-    }
-
-    private SubCheck sub(CheckType type) {
-        return type == CheckType.FASTBOW_A ? check : aim;
+        return aim.buffer();
     }
 }

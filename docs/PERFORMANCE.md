@@ -348,7 +348,7 @@ check code changed (corpus, simulator and live test as before).
 
 - `ReplayBench`: the corpus's legit traces (69,252 client ticks; `-p set=all` adds the cheat traces) replayed through
   `BenchSession`, which wires every check `CheckService.attach` registers for a native 1.8 client in its order (as
-  `ServerLoadTest` does, plus ShiftA) and runs the main-thread drains after every client tick against the trace's
+  `ServerLoadTest` does) and runs the main-thread drains after every client tick against the trace's
   blocks. `-p family=<X>` registers only one check class (simple name without `Checks`: `Wall`, `Prediction`,
   `Combat`, `HitValidator`, ...); `none` is the context alone (trace decoding, `PlayerContext`, entity tracking, the
   test's block world) and `all` everything. A family's cost is its row minus `none`.
@@ -626,3 +626,26 @@ what two runs differ by. A CPU profile finds no hot spot in Cryon's code: its li
 threads take extra (about 90 us per player and tick, a third of it `PlayerContext.clientFlying`). The rest is
 PacketEvents around every outgoing packet, the ping per tick and its answer. Limits: a flat world, clients without
 physics, and only the checks of `CheckService.attachModern`.
+
+## Live server after #380, #386, #389, #391 (2026-12-22)
+
+60 fighting bots on Paper 1.8.8 (Java 21, ViaVersion), 45 s, one run per row; the machine's noise is about 10-15 %.
+
+| main at | Clients | Main thread per tick | PredictionChecks per call | Client packet |
+|---|---|---|---|---|
+| 9f8d5d37 | 1.8.9 | 3.3 ms | 29 us | 42.9 us |
+| 43670815 | 1.8.9 | 1.9 ms | 10.5 us | 36.1 us |
+| 9f8d5d37 | 1.12.2-1.21.4 | 14.2 ms | 376 us | 56.2 us |
+| 43670815 | 1.12.2-1.21.4 | 2.7 ms | 16.2 us | 40.1 us |
+
+Then, on top of 43670815:
+
+- `/ac perf detail` booked the whole motion drain on `VelocityChecks`. Each check now has its own time, and setting up
+  the view is `BukkitMotionView`. Shares for 1.8.9: PredictionA 22 %, KillAura 14 %, Speed 7 %, Phase 6 %, Velocity 5 %,
+  Timer 4 %; every other class at most 3 %.
+- SpeedA-C scan for boats and minecarts last, and only when a tick exceeds a limit or a buffer is above 0; a plain pass
+  changes no verdict. The scans take a global lock (`EntityScans`) that the drain lanes wait for. Main-thread allocation
+  42 -> 35 KB per tick (1.9+: 56 -> 47). The time per tick did not change measurably (1.9 and 2.1 ms).
+- The replay buffer's doubling arrays wasted up to half their size; with chunks the live heap after 95 s was
+  172 -> 166 MB (about 100 KB per player). Heap with against without the plugin: about 100 MB for 60 players, part of it
+  fixed (PacketEvents' registries). It levels off after a few minutes; no leak in 7 minutes.

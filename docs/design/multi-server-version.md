@@ -112,7 +112,7 @@ These are server behaviour, not client behaviour, so a modern server changes the
 
 | Rule on 1.8.8 | Checks | Modern server |
 |---|---|---|
-| The player ticks once per flying packet (`PlayerConnection` runs `EntityPlayer` per packet) | FastEat, FastBow, Regen, `TimerA` drop of excess ticks | Ticks per server tick: timer gives no extra eating, drawing or regeneration; the drop is not needed |
+| The player ticks once per flying packet (`PlayerConnection` runs `EntityPlayer` per packet) | `TimerA` drop of excess ticks | Ticks per server tick: timer gives no extra eating, drawing or regeneration; the drop is not needed |
 | Moves are ignored until one matches the teleport | `SetbackGovernor`, BadPacketsM | Moves ignored until the teleport id is confirmed |
 | Sprint knockback once per sprint start | WTap, KeepSprint | Also needs an attack charge above 0.9 |
 | Hurt resistance halves damage, 10 ticks | HitSelect | Same timer, plus attack charge and sweep |

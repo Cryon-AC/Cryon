@@ -591,4 +591,216 @@ class PhaseChecksTest {
             }
         }
     }
+
+    // ---- a failure counts on a later drain ---------------------------------------------------------------------
+
+    /** The platform's order: one drain per server tick, the marks run on the network thread before the next. */
+    private static final class Later implements PhaseChecks.Marks {
+        long queued;
+        long done;
+        boolean stuck;
+
+        @Override
+        public long queue() {
+            return ++queued;
+        }
+
+        @Override
+        public long done() {
+            return done;
+        }
+
+        void ran() {
+            if (!stuck) {
+                done = queued;
+            }
+        }
+    }
+
+    /** Positions as sent, drained by a rule-abiding platform: {@code blocks} may be ahead of the client. */
+    private static final class Drained {
+        final List<Violation> flags = new ArrayList<>();
+        final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+        final PhaseChecks checks = new PhaseChecks(CheckConfig::defaults, flags::add);
+        final Later marks = new Later();
+        final BlockView blocks;
+        long now = TICK;
+
+        Drained(BlockView blocks) {
+            this.blocks = blocks;
+            ctx.addTickListener(checks);
+            ctx.serverJoinGame(0L, SELF);
+        }
+
+        void send(double x, double y, double z) {
+            now += TICK;
+            ctx.clientFlying(now, true, x, y, z, true, 0.0F, 0.0F, false);
+        }
+
+        void drain() {
+            checks.drain(blocks, null, false, false, marks);
+            marks.ran();
+        }
+
+        List<String> details() {
+            List<String> out = new ArrayList<>();
+            for (Violation v : flags) {
+                out.add(v.check + " " + v.detail);
+            }
+            return out;
+        }
+    }
+
+    /**
+     * {@code /fill} and {@code /tp} in one server tick (or a rescue platform): the world has the blocks a tick before
+     * the server writes them. The player falls into them, and on through them once its client has them.
+     */
+    @Test
+    void aBlockTheServerHasNotSentYetIsNoPhase() {
+        for (int recordedAt = 1; recordedAt <= 2; recordedAt++) {
+            World world = new World();
+            boolean[] recorded = new boolean[1];
+            // Once its packet is recorded, the block was not on the client for the moves that did not answer it.
+            Drained d = new Drained((x, y, z, acked) -> world.has(x, y, z) && !recorded[0]);
+            d.send(0.5D, 81.0D, 0.5D);
+            d.drain();
+            for (int x = -1; x <= 1; x++) {
+                for (int z = -1; z <= 1; z++) {
+                    world.set(x, 80, z);
+                }
+            }
+            double y = 81.0D;
+            double motion = 0.0D;
+            for (int tick = 1; tick <= 30; tick++) {
+                motion = (motion - 0.08D) * (double) 0.98F;
+                y += motion;
+                d.send(0.5D, y, 0.5D);
+                d.drain();
+                recorded[0] |= tick >= recordedAt;
+                assertEquals(0, d.flags.size(), "tick " + tick + " " + d.details());
+            }
+            assertTrue(!d.checks.waiting());
+            assertEquals(0, d.checks.failures(CheckType.PHASE_A) + d.checks.failures(CheckType.PHASE_B));
+        }
+    }
+
+    /** The move that waited turned out clean: the next is judged from it, inside the block the client has by then. */
+    @Test
+    void theMoveThatWaitedIsTheReferenceOfTheNext() {
+        World world = new World();
+        world.set(0, 80, 0);
+        BlockView[] now = {new World()};
+        Drained d = new Drained((x, y, z, acked) -> now[0].solid(x, y, z, acked));
+        d.send(0.5D, 81.0D, 0.5D);
+        d.drain();
+        BlockView empty = now[0];
+        now[0] = world;
+        d.send(0.5D, 80.9D, 0.5D);
+        d.drain();
+        assertTrue(d.checks.waiting());
+        now[0] = empty;
+        d.drain();
+        assertTrue(!d.checks.waiting());
+        // The client has the block now, and moves on inside it.
+        now[0] = world;
+        for (int i = 0; i < 5; i++) {
+            d.send(0.5D, 80.8D - 0.1D * i, 0.5D);
+            d.drain();
+        }
+        d.drain();
+        d.drain();
+        assertEquals(0, d.flags.size(), d.details().toString());
+    }
+
+    /** The same moves, judged at once and on later drains: the same flags, two drains later, none lost. */
+    @Test
+    void aPhaseFailsAsBeforeTwoDrainsLater() {
+        int flagged = 0;
+        for (int seed = 0; seed < 200; seed++) {
+            Random r = new Random(seed);
+            World world = new World();
+            arena(world, r);
+            Drained later = new Drained(world);
+            Drained once = new Drained(world);
+            double x = 0.5D;
+            double y = 64.0D;
+            double z = 0.5D;
+            for (int tick = 0; tick < 120; tick++) {
+                // NoClip, HClip and VClip at random, also standing still in a block.
+                double far = r.nextInt(12) == 0 ? 3.0D : 0.3D;
+                if (r.nextInt(5) != 0) {
+                    x = Math.max(-11.0D, Math.min(11.0D, x + (r.nextDouble() - 0.5D) * far));
+                    z = Math.max(-11.0D, Math.min(11.0D, z + (r.nextDouble() - 0.5D) * far));
+                    y = Math.max(62.0D, Math.min(69.0D, y + (r.nextDouble() - 0.5D) * far));
+                }
+                later.send(x, y, z);
+                once.send(x, y, z);
+                once.checks.drain(world, false);
+                if (r.nextInt(6) != 0) {
+                    later.drain();
+                }
+            }
+            for (int i = 0; i < 4; i++) {
+                later.drain();
+            }
+            assertEquals(once.details(), later.details(), "seed " + seed);
+            flagged += once.flags.size();
+        }
+        assertTrue(flagged > 1000, "only " + flagged);
+    }
+
+    @Test
+    void aPhaseCountsTwoDrainsAfterItsFirstLook() {
+        World world = new World();
+        world.set(0, 80, 0);
+        Drained d = new Drained(world);
+        d.send(0.5D, 81.0D, 0.5D);
+        d.drain();
+        d.send(0.5D, 80.5D, 0.5D);
+        d.drain();
+        assertTrue(d.checks.waiting() && d.checks.hasQueued() && d.checks.owns(0.5D, 80.5D, 0.5D));
+        d.drain();
+        assertEquals(0, d.flags.size());
+        d.drain();
+        assertEquals(1, d.flags.size());
+        assertTrue(!d.checks.waiting());
+    }
+
+    /** The network thread is behind: nothing counts, nothing is lost, and what waits stays bounded. */
+    @Test
+    void aStuckNetworkThreadLosesNothingAndStaysBounded() {
+        World world = new World();
+        world.set(0, 80, 0);
+        Drained d = new Drained(world);
+        d.marks.stuck = true;
+        d.send(0.5D, 81.0D, 0.5D);
+        d.drain();
+        for (int i = 0; i < 200; i++) {
+            d.send(0.5D, 80.5D + 0.001D * i, 0.5D);
+            d.drain();
+        }
+        assertEquals(0, d.flags.size());
+        d.marks.stuck = false;
+        for (int i = 0; i < 20; i++) {
+            d.drain();
+        }
+        assertEquals(200, d.checks.failures(CheckType.PHASE_A));
+    }
+
+    /** In bed or offline: what waits is dropped with the queue. */
+    @Test
+    void aFrozenDrainDropsWhatWaits() {
+        World world = new World();
+        world.set(0, 80, 0);
+        Drained d = new Drained(world);
+        d.send(0.5D, 81.0D, 0.5D);
+        d.drain();
+        d.send(0.5D, 80.5D, 0.5D);
+        d.drain();
+        d.checks.drain(world, null, true, false, d.marks);
+        assertTrue(!d.checks.waiting() && !d.checks.hasQueued());
+        d.drain();
+        d.drain();
+        assertEquals(0, d.flags.size());
+    }
 }
