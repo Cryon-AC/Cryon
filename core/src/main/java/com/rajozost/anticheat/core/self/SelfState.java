@@ -35,6 +35,10 @@ public final class SelfState {
     private boolean hasLook;
     private boolean onGround;
     private boolean tickGround;
+    /** More than any first step from standing (0.13 sprinting on the ground, Speed II 0.18). */
+    private static final double STEP = 0.2D;
+    /** The last flying packet answered a teleport. */
+    private boolean answered;
     private long lastFlyingNanos;
     private float tickYaw;
     private float tickPitch;
@@ -78,10 +82,23 @@ public final class SelfState {
             this.hasLook = true;
         }
         this.onGround = onGround;
+        answered = teleportAnswer;
         if (!teleportAnswer) {
             tickGround = onGround;
         }
         this.lastFlyingNanos = nanos;
+    }
+
+    /**
+     * The last flying packet answered a teleport to so near the position the client reported in a tick last that its next
+     * tick, a step from standing at most, may send no position (within the omission threshold of that one).
+     */
+    public boolean stoodAtAnswer(double thresholdSquared) {
+        double reach = Math.sqrt(thresholdSquared) + STEP;
+        double dx = x - omitX;
+        double dy = y - omitY;
+        double dz = z - omitZ;
+        return answered && hasOmitReference && dx * dx + dy * dy + dz * dz <= reach * reach;
     }
 
     /**

@@ -318,7 +318,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         if (Protocols.newerThan18(player.protocol())) {
             // Uses come after a tick's attacks and drop those of every later tick, so its own tick needs no exception.
             usingKind = modernUse.sureKind();
-            return modernUse.goesOn(acked) && !player.gameMode().possibly(GameModeTracker.CREATIVE);
+            return modernUse.goesOn(player, acked) && !player.gameMode().possibly(GameModeTracker.CREATIVE);
         }
         usingKind = useKind;
         return useKind != ConnectionEvents.USE_NONE && useTick < tickIndex && player.handClicksThisTick() == 0
@@ -590,11 +590,16 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
 
     /**
      * Half the width the crosshair hits on a player, seen from the eye: {@code legacy} (the 0.6 box plus the 0.1 the
-     * 1.8 pick adds on each side) up to 1.8, the box's own {@link Aabb#PLAYER_HALF_WIDTH} from 1.9 (no pick border,
-     * {@link Protocols#pickBorder}).
+     * 1.8 pick adds on each side) up to 1.8, the target's own from 1.9 (no pick border, {@link Protocols#pickBorder}),
+     * with the same 0.1 margin again for 1.21.11+, whose items pick with it ({@link Protocols#picksWithItemRange}).
      */
-    static double crosshairHalfWidth(PlayerContext player, double legacy) {
-        return Protocols.newerThan18(player.protocol()) ? Aabb.PLAYER_HALF_WIDTH : legacy;
+    static double crosshairHalfWidth(PlayerContext player, TrackedPlayer target, double legacy) {
+        int protocol = player.protocol();
+        if (!Protocols.newerThan18(protocol)) {
+            return legacy;
+        }
+        return Protocols.picksWithItemRange(protocol) ? target.halfWidth() + (legacy - Aabb.PLAYER_HALF_WIDTH)
+                : target.halfWidth();
     }
 
     /**
@@ -967,7 +972,11 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     }
 
     /** The exact sensitivity and the float profile of the player's calm turns (see {@code docs/checks/aim.md}, AimK). */
+    public String floatProfile(int protocol) {
+        return rotation.floatProfile(protocol);
+    }
+
     public String floatProfile() {
-        return rotation.floatProfile();
+        return floatProfile(Protocols.V1_8);
     }
 }

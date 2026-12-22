@@ -31,7 +31,28 @@ class TraceRoundTripTest {
         cfg.jitterMs = 60;
         cfg.ticks = 1200;
         cfg.reach = 3.5;
+        replaysLikeLive(cfg);
+    }
 
+    /** A modern server's spawns, exact moves, syncs, poses, reach and scale: the same verdicts from the trace. */
+    @Test
+    void replayedModernTraceProducesIdenticalResults() throws Exception {
+        VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+        cfg.seed = 12;
+        cfg.protocol = 774;
+        cfg.serverProtocol = 774;
+        cfg.tickEnd = true;
+        cfg.baseLatencyMs = 120;
+        cfg.jitterMs = 60;
+        cfg.ticks = 1200;
+        cfg.reach = 3.5;
+        cfg.teleportChance = 0.12;
+        cfg.poseChance = 0.1;
+        cfg.attributeChance = 0.1;
+        replaysLikeLive(cfg);
+    }
+
+    private static void replaysLikeLive(VanillaCombatSimulation.Config cfg) throws Exception {
         UUID uuid = UUID.randomUUID();
         PlayerContext live = new PlayerContext(uuid, "sim");
         List<String> liveAttacks = attacks(live);
@@ -207,6 +228,27 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void offhandRecordRoundTrips() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "offhand", uuid, "")) {
+            writer.clientOffhand(1L, ConnectionEvents.OFFHAND_USE_ON, ConnectionEvents.ITEM_RESPAWN_ANCHOR,
+                    ConnectionEvents.USE_NONE, -30_000_000, -64, 30_000_000, 5);
+            writer.clientOffhand(2L, ConnectionEvents.OFFHAND_USE, -1, ConnectionEvents.USE_UNKNOWN, 0, 0, 0, 0);
+            writer.clientOffhand(3L, ConnectionEvents.OFFHAND_SWAP, -1, ConnectionEvents.USE_NONE, 0, 0, 0, 0);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
+                seen.add(nanos + " " + kind + " " + item + " " + use + " " + x + " " + y + " " + z + " " + face);
+            }
+        });
+        assertEquals(java.util.Arrays.asList("1 2 2001 0 -30000000 -64 30000000 5", "2 1 -1 -1 0 0 0 0",
+                "3 4 -1 0 0 0 0 0"), seen);
+    }
+
+    @Test
     void attackChargeRecordsRoundTrip() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -348,6 +390,42 @@ class TraceRoundTripTest {
         PlayerContext legacy = new PlayerContext(uuid, "old");
         new TraceReader(new ByteArrayInputStream(old.toByteArray())).replay(legacy);
         assertEquals(47, legacy.serverProtocol());
+    }
+
+    @Test
+    void teleportRecordsWithIdsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "modern", uuid, "")) {
+            writer.serverTeleport(1L, 7, 1.5, 64.0, -2.5, 0.1, -0.2, 0.3, 90.0F, -10.0F, 0x1E0);
+            writer.clientTeleportConfirm(2L, 7);
+            writer.serverRotation(3L, -45.5F, 12.25F, 0x18);
+        }
+        List<String> seen = new ArrayList<>();
+        ConnectionEvents sink = (ConnectionEvents) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{ConnectionEvents.class}, (proxy, method, args) -> {
+                    seen.add(method.getName() + Arrays.toString(args));
+                    return null;
+                });
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(sink);
+        assertEquals(Arrays.asList("serverTeleport[1, 7, 1.5, 64.0, -2.5, 0.1, -0.2, 0.3, 90.0, -10.0, 480]",
+                "clientTeleportConfirm[2, 7]", "serverRotation[3, -45.5, 12.25, 24]"), seen);
+    }
+
+    /** The contract's events are default methods: one left out of the tee or a recorder would be lost without a word. */
+    @Test
+    void everyEventReachesTracesAndReplays() {
+        List<String> missing = new ArrayList<>();
+        for (java.lang.reflect.Method event : ConnectionEvents.class.getMethods()) {
+            for (Class<?> sink : new Class<?>[]{ConnectionEventsTee.class, TraceWriter.class, ReplayRecorder.class}) {
+                try {
+                    sink.getDeclaredMethod(event.getName(), event.getParameterTypes());
+                } catch (NoSuchMethodException e) {
+                    missing.add(sink.getSimpleName() + "." + event.getName());
+                }
+            }
+        }
+        assertEquals(new ArrayList<>(), missing);
     }
 
     @Test

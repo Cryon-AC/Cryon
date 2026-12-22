@@ -468,7 +468,8 @@ and its swing counts as digging, so a miss that landed on the floor or on a wall
 Packet fuzzer, seed 5740 (1.8.9): a hand that clicks through every slip was confirmed, "50 clicks next to a player in
 12.7 s all hit, while the crosshair left it 4 times (69 ticks off, 13.6 clicks expected there, none came)", with about
 20 clicks on blocks in those ticks. A tick with a `START` next to a player is now one click that missed. No detection
-moves on the corpus and the simulator baseline. `TriggerTest.humanWhoseMissesHitAWallPasses` failed before.
+moves on the corpus and the simulator baseline. `TriggerTest.humanWhoseMissesHitAWallPasses` failed before. Over 12,000
+seeds KillAuraI failed on 11 before and on none now (#336); a triggerbot over a floor still fails (`TriggerTest`).
 
 **End crystals (1.9+ clients, 2026-12-22, `CrystalRhythmCheck`).** A crystal aura hits when the spawn arrives, or a fixed
 delay later. The first tick a crystal can be clicked in is exact: packets are processed and answered between ticks, so
@@ -581,6 +582,12 @@ the first tick, against the look at the spawn), turning to the bait first, a sna
 a last tick only 100 degrees off, no tick since the spawn and a disabled check never fail, one judgement per bait, the
 late window and decay. No trace holds a bait (the packets are silent). Wanted: a live test with Vape/Drip/Raven
 KillAura (360 FOV) and a legit fight with the bait on.
+
+**1.9+ clients (2026-12-22, only flags).** The same two rules, over every eye height the release and pose allow (sneaking
+1.27 from 1.14, swimming 0.4 from 1.13 while it may sprint): behind and snap count only when all agree. Up to 1.21.1 a
+tick without a move or a turn sends no flying packet: the last reported look still stands then, also when none came since
+the bait appeared (behind is judged as usual), but a snap counts only if no such tick can lie between the turn and the
+click (`PlayerContext.skippedSince`), or the hand had the bait in view for longer.
 
 ## KillAuraL: the guard clone (2026-11-29)
 
@@ -744,8 +751,22 @@ live pitch, 3.0 reach), the guard strafing 0.2 blocks/tick, the attacker strafin
 | Legit, attacker standing, RTT 0-200 ms | 0 hits on the clone with the move in the guard's flush, 94 without |
 | Lowest-health aura on the clone: RTT 20/100/250 ms, rotating to it or not, range 3.0/3.4/4.2, standing or strafing (36 runs, 600 ticks) | all 36 confirmed; per run 102-188 aimed through, 0-107 no look ray, 62-132 open (the look on a peeking clone) |
 
-Wanted: a with a FOV-limited, friends-filtering aura (Vape/Raven/Drip, lowest health) and a legit fight around a guard
-with the clone on.
+**1.9+ clients (2026-12-22, only flags).** The clone goes through the same tracker as every real player
+(`PlayerContext.decoys`), so it is ticked with the release's own interpolation, the ticks the client may have skipped
+and the lower box of a sneaking guard. A hit is judged with the release's pick (`PlayerContext.clickFacts`: no border
+around boxes from 1.9, its look formula, every eye height, an eye within the move threshold unless the tick is proven).
+A 1.21.11+ item picks 0.1 beside the box, so the clone's margin always peeks out beside the guard: no hit is dropped as
+hidden there, the look of the tick decides (`docs/CLIENT-1.9.md`, "The 1.21.11+ item pick"). The same simulation with
+each release's tick, pick, sneaking and idle ticks, attacker and guard sneaking now and then, on 1.9, 1.11, 1.12.2,
+1.13.2, 1.14.4, 1.16.5, 1.20.1, 1.21.1, 1.21.4 and 1.21.11:
+
+| Run | Result |
+|---|---|
+| Legit, aiming at the guard or at the clone, RTT 0/100/300 ms, jitter 0/30 ms, 4 seeds, 1,200 ticks each | 287,280 clicks, 4,418 hits on a peeking clone, 3,331 of them judged, all open: 0 failures |
+| Lowest-health aura, RTT 20/100/250 ms, rotating to the clone or not, standing or strafing (12 runs a release, 600 ticks) | all 120 confirmed; failures per run 14-81 up to 1.21.1, 85-156 on 1.21.4, 33-134 on 1.21.11 |
+
+Wanted: a fight with a FOV-limited, friends-filtering aura (Vape/Raven/Drip, lowest health) and a legit fight around a
+guard with the clone on.
 
 ## Alerts, buffer and confirmation
 
@@ -851,6 +872,35 @@ fighting.
   the tick gap of each flying packet (KillAuraF and G: a one-frame snap of a 1.11+ client at a low frame rate is not
   judged), and (#390) KillAuraE, J and KillAuraA's attack in the middle of a dig, with the use a 1.9+ client surely goes
   on with (`SureUse`). Facts, rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and AutoClicker" and "Aim".
+
+## Modern servers (from 2026-12-22)
+
+On a modern server (`docs/design/multi-server-version.md`; behind `-Dcryon.modernServer=true`, only flags) A, B, D, F, G,
+I, M and N and every Aim check judge 1.20.5+ clients by the same version branches, on what that server itself says:
+
+- **Turns by the server.** `ClientboundPlayerRotationPacket` (1.21.2+) turns the player without a teleport id and is
+  answered at once with a look packet; `ServerTurns` matches the answer by the transactions around it, so neither the
+  turn nor the answer is the player's hand. `ClientboundPlayerLookAtPacket` has no answer: the next turn is unknown.
+- **Size.** Aim, snaps and the triggerbot look from the eye and at the box as the server's pose, `scale` and
+  `entity_interaction_range` make them, for the player and for the target.
+- **KillAuraI counts a click on a block.** A 1.9+ client sends the START of a dig before its swing, and a block that
+  breaks at once gives no ABORT. Such a click missed the player next to it, as a click into the air does. Without it
+  the packet fuzzer's legit clients were flagged (they click on blocks around their target); also right for 1.9+
+  clients on a 1.8 server.
+
+E and J need the modern shield and item uses (phase 5).
+
+Measured:
+
+- `PacketFuzzTest.modernServer`, 2,000 connections of 1.20.5-26.4 clients (about 66 hours of play, with `/rotate`, look-at,
+  scale and reach changes): 0 flags of KillAuraA, B, D, I, M and N. The fuzzer's mouse is no hand, so it says nothing
+  about F, G and Aim.
+- `ModernServerAuraTest` (simulated hands and auras, 1.20.5 and 1.21.11): every legit profile and mouse x 3 seeds without
+  a failure; every aura of the 1.9+ aim simulation, no swing (A) and two players a tick (B) confirmed. It does not turn
+  or resize the player.
+- Paper 1.21.11 (`LiveModernServerTest`): no swing gives KillAuraA, everyone near in one tick KillAuraB, a look at the
+  target only for the tick of the hit KillAuraG; no flag on the two legit clients, which the server turns 5 times in the
+  fight. One single AimD failure by chance was seen in a run (equal small turns, not confirmed).
 
 ## Ideas from other anticheats
 

@@ -1,0 +1,88 @@
+package com.rajozost.anticheat.spigot.engine.modern;
+
+import com.github.retrooper.packetevents.protocol.ConnectionState;
+import com.github.retrooper.packetevents.protocol.player.User;
+import com.github.retrooper.packetevents.util.Vector3i;
+import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
+import org.bukkit.entity.Player;
+
+/**
+ * Paper 1.20.5-26.x ({@code docs/design/multi-server-version.md}), compiled against the Spigot API 1.17.1 for Java
+ * 17 and loaded only on such a server ({@code ServerEngines}), behind {@code -Dcryon.modernServer=true}. A check runs on
+ * it once the engine and its bridges have the server's facts that it judges by ({@code CheckService.attachModern}).
+ */
+public final class ModernEngine implements ServerEngine {
+
+    private final int protocol;
+    private final String release;
+
+    public ModernEngine(int protocol, String release) {
+        this.protocol = protocol;
+        this.release = release;
+    }
+
+    @Override
+    public int protocol() {
+        return protocol;
+    }
+
+    @Override
+    public String describe() {
+        return release + " (protocol " + protocol + "), experimental";
+    }
+
+    @Override
+    public boolean fullPlatform() {
+        return false;
+    }
+
+    @Override
+    public void start() {
+        ModernItems.load();
+    }
+
+    @Override
+    public PacketWrapper<?> transaction(short id) {
+        return new WrapperPlayServerPing(id);
+    }
+
+    @Override
+    public PacketWrapper<?> canary(short id) {
+        return null;
+    }
+
+    @Override
+    public void send(User user, PacketWrapper<?> packet) {
+        // PacketEvents switches the encoder's state as it writes CONFIGURATION_START, on this same thread. 2.14.0 also
+        // drops a play packet sent after that; nothing here relies on it.
+        if (user.getEncoderState() == ConnectionState.PLAY) {
+            user.sendPacket(packet);
+        }
+    }
+
+    @Override
+    public int heldItem(Object bukkitPlayer, int heldSlot) {
+        int id = ModernItems.id(bukkitPlayer, heldSlot);
+        return id < 0 ? -1 : id << 16;
+    }
+
+    @Override
+    public int heldItemId(Object bukkitPlayer, int heldSlot) {
+        return ModernItems.id(bukkitPlayer, heldSlot);
+    }
+
+    @Override
+    public int itemUse(Object bukkitPlayer, int heldSlot) {
+        return ModernItems.use(bukkitPlayer, heldSlot);
+    }
+
+    @Override
+    public int digTarget(ConnectionEvents sink, long now, Player player, int wireSlot, Vector3i p) {
+        // Which block it is comes with the modern server's own block model (phase 3): unknown is judged by no check.
+        sink.digTarget(now, p.getX(), p.getY(), p.getZ(), -1, Math.max(0, ModernItems.id(player, wireSlot)), 0);
+        return -1;
+    }
+}

@@ -1,6 +1,6 @@
 # TickBaseA, TickBaseB
 
-`core/.../check/tickbase/TickBaseChecks.java`. Native 1.8.x clients and 1.7 through ViaRewind. Alerts, no ban
+`core/.../check/tickbase/TickBaseChecks.java`. 1.8.x, 1.7 through ViaRewind, 1.9+ as flags. Alerts, no ban
 (`ban-vl: 0`), no mitigation.
 
 | Check | Cheat it targets | Fails when |
@@ -112,3 +112,12 @@ blocks beyond the target shown at release in the simulator). Measurements in `do
   were measured and rejected on 2026-11-16 (`backtrack-fakelag.md`).
 - **Knockback acknowledged but the movement delayed**: KnockbackDelayA/B (all 6 KB-delay traces confirmed).
 - **FakeLag released in fixed bundles**: BlinkC/BlinkD (same-length holds), FakeLagB (pulsing).
+
+## 1.9+ clients (2026-12-22)
+
+TickBaseA and B judge 1.9+ clients as a version branch, only flags. A 1.9-1.21.1 client sends nothing for a tick in which
+nothing changed, so the due tick of the proof may have run there. No later tick makes up for one that ran: such a pause counts
+when every tick of it was made up, or as on 1.8.9 when the first move after it is too far for a tick after an idle one
+(`PlayerContext.tickGap` 0). A TickBase that loses ticks is missed there while it does not run. Simulated
+matrix (charge, past, future, past by 2 ticks in aimed fights, 1.12.2-1.21.4 with and without the idle packet):
+caught as on 1.8.9, 0 legit confirmations. `docs/CLIENT-1.9.md`, "Lag families".

@@ -22,6 +22,7 @@ public final class Protocols {
     public static final int V1_12 = 335;
     public static final int V1_13 = 393;
     public static final int V1_14 = 477;
+    public static final int V1_14_4 = 498;
     public static final int V1_15 = 573;
     public static final int V1_16 = 735;
     /** 1.16.4 and 1.16.5. */
@@ -39,6 +40,8 @@ public final class Protocols {
     public static final int V1_21_2 = 768;
     public static final int V1_21_4 = 769;
     public static final int V1_21_5 = 770;
+    /** 1.21.6: sneaking is reported by {@code PLAYER_INPUT} alone. */
+    public static final int V1_21_6 = 771;
     /** 1.21.9/1.21.10: a screen also lets go of toggled sprint and sneak ({@code ToggleKeyMapping.release}). */
     public static final int V1_21_9 = 773;
     public static final int V1_21_11 = 774;
@@ -94,6 +97,17 @@ public final class Protocols {
         return newerThan18(protocol) ? 0.0D : (double) 0.1F;
     }
 
+    /**
+     * A right click whose pick eye lies inside the target's box sends the eye as its hit point. Up to 1.12.2 the box's
+     * {@code calculateIntercept} tries all six faces, so from inside it returns the exit face and that is the hit point;
+     * from 1.13 ({@code AABB.clip}) only the faces the ray enters through are tried, nothing is found from inside, and
+     * the pick keeps the eye ({@code raytraceresult == null ? eye : hitVec}; 1.14+ {@code ProjectileUtil
+     * .getEntityHitResult}: {@code clip.orElse(from)}).
+     */
+    public static boolean hitPointAtEyeInside(int protocol) {
+        return protocol >= V1_13;
+    }
+
     /** Eye height while sneaking: 1.62F - 0.08F up to 1.13.2, the crouching pose's 1.27F from 1.14. */
     public static double sneakEyeHeight(int protocol) {
         return protocol >= V1_14 ? (double) 1.27F : (double) (1.62F - 0.08F);
@@ -126,6 +140,14 @@ public final class Protocols {
      */
     public static boolean othersCrouch(int protocol) {
         return protocol >= V1_14;
+    }
+
+    /**
+     * 1.9-1.13.2: every player whose sneak flag is set has a 1.65-high box ({@code EntityPlayer.updateSize}, run at the
+     * end of each of its updates), others too; 1.8.9 keeps it 1.8 high.
+     */
+    public static boolean othersShrink(int protocol) {
+        return newerThan18(protocol) && protocol < V1_14;
     }
 
     /**
@@ -342,6 +364,36 @@ public final class Protocols {
     }
 
     /**
+     * 1.21.2+: the keys are sent when one changes, not with every riding tick; ViaVersion repeats the last ones it saw
+     * since the player mounted after each rotation packet ({@code ClientVehicleStorage}).
+     */
+    public static boolean sendsKeysOnChange(int protocol) {
+        return protocol >= V1_21_2;
+    }
+
+    /**
+     * 1.9+: the combat event that names the own player dead ({@code S42} ENTITY_DIED) opens the death screen; 1.8.9
+     * opens it only in a tick with the health at 0.
+     */
+    public static boolean combatEventKills(int protocol) {
+        return newerThan18(protocol);
+    }
+
+    /** 1.15+: the server can have the client respawn at once, without the death screen. */
+    public static boolean respawnsAtOnce(int protocol) {
+        return protocol >= V1_15;
+    }
+
+    /**
+     * 1.12.2+ (1.12.2, 1.14.4, 1.20.5 and 1.21.11 read): the client's timer only divides elapsed time by the tick length
+     * ({@code Timer.updateTimer}, later {@code advanceTime}), without 1.8's {@code timeSyncAdjustment}, so no freeze makes
+     * it run slow afterwards.
+     */
+    public static boolean steadyTimer(int protocol) {
+        return protocol >= 340;
+    }
+
+    /**
      * 1.21.4+: for at most how many ticks after a join or respawn the client does not tick its player ({@code
      * LocalPlayer.tick}: only once {@code hasClientLoaded}), 0 for the releases that always do. Up to 1.21.8 the player
      * counts them ({@code clientLoadedTimeoutTimer} 60: the 60th tick runs), from 1.21.9 the wait ends after 30 s
@@ -376,6 +428,17 @@ public final class Protocols {
      */
     public static boolean skipsTicks(int protocol, boolean tickEnd) {
         return newerThan18(protocol) && !(tickEnd && sendsTickEnd(protocol));
+    }
+
+    /**
+     * 1.19.4+: a keep-alive that arrives while the game has been inside {@code glfwPollEvents} for over 200 ms (a window
+     * dragged or resized) is answered in the first client tick after it, not at once on the network thread
+     * ({@code handleKeepAlive}: {@code sendWhen(..., () -> !RenderSystem.isFrozenAtPollEvents(), 1 min)}; the deferred
+     * answers go in {@code ClientPacketListener.tick} from {@code MultiPlayerGameMode.tick}, after the frame's own
+     * transaction answers). 1.19-1.19.3 and older answer at once.
+     */
+    public static boolean defersKeepAliveWhileFrozen(int protocol) {
+        return protocol >= V1_19_4;
     }
 
     /**

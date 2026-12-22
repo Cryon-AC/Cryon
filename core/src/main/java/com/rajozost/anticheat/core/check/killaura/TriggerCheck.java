@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -60,7 +61,8 @@ import java.util.function.Consumer;
  * "on", so off is off for all of them. A span that may hold ticks without a flying packet is not judged
  * ({@code unknown}): its clicks may have come from any of them. A 1.21.11+ client holding an item picks first with
  * its attack range ({@code AttackGeometry.itemHitDistance}): with the previous tick's yaw, into the box grown by 0.1,
- * its hit point within 3.1; that is on too.
+ * its hit point within 3.1; that is on too. On a modern server the reach, the player's scale and the others' poses and
+ * scales are the ones it sent; a pose with a low eye, or a scale on its way, is not judged.
  */
 final class TriggerCheck implements Consumer<TrackedPlayer> {
 
@@ -83,7 +85,8 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     /** Clicks between two failures. */
     static final int FAIL_EVERY = 10;
     static final double NEAR = 3.0D;
-    private static final double SCAN = 6.0D;
+    /** Players farther away than the reach and this (their width, a branch's radius) are not looked at. */
+    private static final double SCAN_MARGIN = 3.0D;
     /**
      * Longest pause in ticks between the last click and the crosshair leaving, and between its return and the next
      * click, for a span off the crosshair without clicks to count: a player who stopped clicking before looking away
@@ -139,11 +142,16 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     private boolean itemPick;
     private int boxCount;
     private boolean boxOverflow;
+    private double scan;
     private double eyeX;
     private double eyeZ;
     private float scanYaw;
     private long scanAcked;
     private double nearest;
+    /** How far the client may hit a player: {@link #NEAR}, or what a modern server tells it. */
+    private double near = NEAR;
+    /** A modern server's scale of the player, times its eye heights. */
+    private double eyeScale = 1.0D;
 
     // The client's release (version): 1.8.9's pick by default.
     private boolean modern;
@@ -165,7 +173,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         tick++;
         version(player);
         boolean usable = player.self().hasLook() && player.self().hasPosition() && !unknown
-                && !player.selfPossiblyRiding();
+                && !player.selfPossiblyRiding() && eyeScale == eyeScale;
         if (!usable || forced) {
             prevKnown = false;
             prevOn = false;
@@ -196,7 +204,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         }
         scan(player);
         prevKnown = true;
-        prevNear = nearest <= NEAR;
+        prevNear = nearest <= near;
     }
 
     /**
@@ -240,6 +248,13 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         swimEye = Protocols.swims(protocol);
         grow = player.skipsTicks() ? Protocols.movementThreshold(protocol) : 0.0D;
         itemPick = Protocols.picksWithItemRange(protocol);
+        ModernSelf self = player.modernSelf();
+        if (self != null) {
+            // Its own items have no attack range (ViaVersion gives 1.8's one).
+            itemPick = false;
+            near = self.entityRange(-1L);
+            eyeScale = self.eyeScale(player.latency().sentSequence());
+        }
     }
 
     /**
@@ -269,7 +284,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     }
 
     /**
-     * True if the look ray from a scanned eye enters a scanned box within {@link #NEAR}; overflow counts as on.
+     * True if the look ray from a scanned eye enters a scanned box within {@link #near}; overflow counts as on.
      */
     private boolean crosshairOn(float yaw, float pitch) {
         if (boxOverflow) {
@@ -280,7 +295,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
             int o = i * 6;
             box.set(boxes[o], boxes[o + 1], boxes[o + 2], boxes[o + 3], boxes[o + 4], boxes[o + 5]);
             for (int e = 0; e < eyeCount; e++) {
-                if (Intersections.rayEntryDistance(eyeX, eyes[e], eyeZ, look.x, look.y, look.z, box) <= NEAR) {
+                if (Intersections.rayEntryDistance(eyeX, eyes[e], eyeZ, look.x, look.y, look.z, box) <= near) {
                     return true;
                 }
             }
@@ -375,11 +390,11 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         if (modern) {
             // The pose follows a tick late and a 1.14+ ceiling may keep a player crouched: every height is possible.
             double feet = player.self().y();
-            eyes[0] = feet + (double) 1.62F;
-            eyes[1] = feet + sneakEye;
+            eyes[0] = feet + (double) 1.62F * eyeScale;
+            eyes[1] = feet + sneakEye * eyeScale;
             eyeCount = 2;
             if (swimEye) {
-                eyes[eyeCount++] = feet + (double) 0.4F;
+                eyes[eyeCount++] = feet + (double) 0.4F * eyeScale;
             }
         } else {
             // The reported pose's eye, and the other sneak state's while the eye height is uncertain.
@@ -393,6 +408,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         scanYaw = player.self().yaw();
         scanAcked = player.latency().ackedSequence();
         nearest = Double.POSITIVE_INFINITY;
+        scan = near + SCAN_MARGIN;
         boxCount = 0;
         boxOverflow = false;
         player.entities().forEach(this);
@@ -407,10 +423,10 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         for (int b = 0; b < target.branchCount(); b++) {
             double dx = target.branchX(b) - eyeX;
             double dz = target.branchZ(b) - eyeZ;
-            if (dx * dx + dz * dz > SCAN * SCAN) {
+            if (dx * dx + dz * dz > scan * scan) {
                 continue;
             }
-            box.setPlayer(target.branchX(b), target.branchY(b), target.branchZ(b));
+            target.branchBox(b, box);
             box.expand(border + grow + target.branchRadius(b));
             for (int e = 0; e < eyeCount; e++) {
                 nearest = Math.min(nearest, Intersections.pointDistance(eyeX, eyes[e], eyeZ, box));

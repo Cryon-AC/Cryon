@@ -376,15 +376,20 @@ public final class CrasherChecks {
         return config.get().get(CheckType.CRASHER_D).enabled;
     }
 
+    /** CrasherD's rule alone: a position or rotation that is not finite, or a position outside the world. */
+    public static boolean invalidNumbers(boolean hasPos, double x, double y, double z, boolean hasLook, float yaw,
+                                         float pitch) {
+        return hasPos && !(Math.abs(x) <= MAX_XZ && Math.abs(z) <= MAX_XZ && Math.abs(y) <= MAX_Y)
+                || hasLook && !(Float.isFinite(yaw) && Float.isFinite(pitch));
+    }
+
     /**
      * CrasherD: the numbers of a flying packet. True if one is not finite or outside the world, also with CrasherD off:
      * such a packet never reaches the checks' models (a NaN rotation would stay in every rotation-based check).
      */
     public boolean onFlying(PlayerContext player, boolean hasPos, double x, double y, double z, boolean hasLook,
                             float yaw, float pitch) {
-        boolean bad = hasPos && !(Math.abs(x) <= MAX_XZ && Math.abs(z) <= MAX_XZ && Math.abs(y) <= MAX_Y)
-                || hasLook && !(Float.isFinite(yaw) && Float.isFinite(pitch));
-        if (!bad) {
+        if (!invalidNumbers(hasPos, x, y, z, hasLook, yaw, pitch)) {
             return false;
         }
         CheckSettings s = config.get().get(CheckType.CRASHER_D);

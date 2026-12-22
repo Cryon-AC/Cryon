@@ -25,7 +25,7 @@ class SwimHitsTest {
 
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> flags = new ArrayList<>();
-    private final CombatChecks checks = new CombatChecks(CheckConfig::defaults, flags::add, false);
+    private final CombatChecks checks = new CombatChecks(CheckConfig::defaults, flags::add);
     private short nextTx = -1;
     private long now = 1;
 
@@ -115,6 +115,19 @@ class SwimHitsTest {
         checks.drain(world(true, new ArrayList<>()));
         tick();
         assertEquals(SwimHits.SIZE, checks.failedAttacks(CheckType.HITBOX_A));
+    }
+
+    /** A modern server's blocks are not looked up: its hits are judged with the swimming eye and never wait. */
+    @Test
+    void onAModernServerNothingWaits() {
+        ctx.serverVersion(0, 774);
+        start();
+        for (int i = 0; i < 20; i++) {
+            attack();
+            assertFalse(checks.hasQueued());
+        }
+        assertEquals(20, checks.evaluatedAttacks());
+        assertEquals(0, checks.failedAttacks(CheckType.HITBOX_A));
     }
 
     /** A hit the standing eye explains does not wait. */

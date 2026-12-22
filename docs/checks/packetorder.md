@@ -10,7 +10,7 @@ Code: `core/.../check/packetorder/PacketOrderChecks.java`; unit tests `PacketOrd
 | PacketOrderA | one tick names two different things the crosshair can point at: an entity (attack, `C02` right click) and a block (`C07` START/FINISH, `C08` with a position), or two different entities across attack and right click, or two different blocks across dig and block click | multi-aura, aura + Scaffold/Nuker/ChestAura in the same tick, AutoBlock that clicks a block while hitting |
 | PacketOrderB | a `C07` START or FINISH in a tick without a `C0A` arm swing | packet Nuker/FastBreak/GhostHand that send digs without the click |
 | PacketOrderC | a `C09` slot change after other actions of its tick that is not directly followed by the attack, right click, dig, release or `C08` it synced for | NoSlow and AutoBlock "switch" modes (`C09` to another slot and straight back) |
-| PacketOrderD | a `C16` open inventory after a swing, attack, right click, `C08`, release, dig, drop or window click/close of its tick; a `C07` drop after a swing, attack, right click, `C08`, release, dig or window click/close; a window click or close after the tick's `C16` | AutoArmor, InventoryCleaner and AutoPot modules that open the inventory and click at once, or drop and open around their own clicks |
+| PacketOrderD | a `C16` open inventory after a swing, attack, right click, `C08`, release, dig, drop or window click/close of its tick; a `C07` drop after a swing, attack, right click, `C08`, release, dig or window click/close; a window click or close after the tick's `C16` or after its clicks; an attack, swing, right click, `C08` or dig after the tick's `C0D` | AutoArmor, InventoryCleaner, AutoPot and ChestStealer modules that open the inventory and click at once, drop and open around their own clicks, or fight on in the tick they close it |
 | PacketOrderE | one tick holds a pickup (`C0E` mode 0 on a slot, or the double click's mode 6) and a shift-click (mode 1) | AutoArmor, InventoryCleaner, Refill and ChestStealer modules that mix both kinds of click |
 
 ## Rules
@@ -102,11 +102,27 @@ same order:
 
 So in one tick a `C16` never follows a swing, attack, right click, `C08`, release, dig, drop or window click/close; a
 drop never follows those (except `C16`); and no window click or close follows the tick's `C16` (the new screen takes
-input from the next tick). A tick that opens the inventory or drops is judged at its flying packet; the first broken
-rule fails (weight 2, threshold 2.5, decay 0.05; alerts only).
+input from the next tick). A tick that opens the inventory, closes a window or drops is judged at its flying packet;
+the first broken rule fails (weight 2, threshold 2.5, decay 0.05; alerts only).
+
+**The tick a window closes** (same rule, from 2026-12-22). Step 2 empties both queues into the screen, the mouse first
+and the keyboard, whose key closes it, last (`GuiScreen.handleInput`), and LWJGL fills them only in `Display.update()`,
+after the frame's ticks. `displayGuiScreen` let every key go when the screen opened. So behind a `C0D` step 3 finds no
+click: no attack, swing, right click, `C08` or dig START/FINISH until the next tick, and none of them can stand before
+a `C0E` or `C0D` of its own tick either. `leftClickCounter = 10000` says the same for the attack key, but the
+click-delay fix every PvP client has takes that away; the empty queues stay. A release (`C07`) and an `ABORT` may follow
+the `C0D`: a server window that opened during a use or a dig keeps step 3 from running, and it catches up in the tick
+the window closes. A window the server closes sends no `C0D` and is not judged.
+
+1.9+ clients (this rule only, spans proven one tick, attacks only: from 1.9 closing a screen reads the held keys again,
+`KeyBinding.updateKeyBindState`, so a held use may follow at once):
+- 1.9-1.12.2: as 1.8.9 (`GuiScreen.handleInput`, read in 1.9.4 and 1.12.2).
+- 1.13+: keys and clicks come from GLFW callbacks between the ticks, and the attack behind a closed screen is stopped by
+  `Minecraft.missTime = 10000` (`MouseHandler.grabMouse`). Mods that bring 1.8's click-delay fix to these clients take
+  that away, and a hand may press the inventory key and click inside 50 ms, so the tick must also hold a window click.
 
 - Not judged: a tick with an action sent after the previous flying packet (BadPacketsK's "post"), a camera on another
-  entity, possible spectator mode (hotbar keys and middle click drive the spectator menu), 1.9+ clients.
+  entity, possible spectator mode (hotbar keys and middle click drive the spectator menu), 1.9+ clients except above.
 - Only robust rules: with the game window unfocused and pause-on-lost-focus off (F3+P), `displayGuiScreen` keeps the
   keys pressed, so attacks and drops after the tick's `C16` are not judged.
 
@@ -115,6 +131,12 @@ inventory open or a drop judged on 32 traces, 0 failures. `PacketOrderInventoryT
 drop, attack, abort; click, close, release in `GuiInventory`; drop then item use), each broken rule fails, spectator
 not judged. 24-seed packet fuzzer: 0 flags. Wanted: AutoArmor/InventoryCleaner traces. Source: GrimAC's PacketOrderG,
 K and L (idea only, no code copied; the order there is a newer client's).
+
+With the closing tick: 192 traces, 168 judged ticks on 34 of them, 0 failures. Over all 354 recorded traces (1.8.9)
+clients closed 86 windows; the first click came one tick later twice, two ticks later twice, never in the same tick, and
+no window click or close followed a click of its tick (206 ticks with window input). 24-seed packet fuzzer and simulator:
+0 flags. An item use (`C08` with face 255) now counts as a click here as the table says; it was left out. Source of the
+closing tick: TotemGuard's InventoryF (idea only, no code copied).
 
 ## PacketOrderE: pickup and shift-click in one tick (2026-12-22, #268)
 
@@ -157,6 +179,12 @@ only a pick block could change the slot, on the client up to 1.21.3 (`Inventory.
 1.21.4. A drop is no click (it does not sync the slot), so a hotbar key and a drop before an attack pass. Judged on
 spans proven one tick, also while a block is dug (the held button digs after every click). This is an anchor aura that
 charges and sets off in one tick, or a weapon swap around a second hit. `PacketOrderVersionTest`; no trace yet.
+
+## Modern servers (from 2026-12-22)
+
+A, B and C also judge clients on a modern server (only flags): the client's own packets arrive untranslated, so B needs no
+exception for a dropped swing there. D and E are 1.8's. 2,000 fuzzed connections and the live test on Paper 1.21.11: 0
+flags.
 
 ## Known false positives and risks
 

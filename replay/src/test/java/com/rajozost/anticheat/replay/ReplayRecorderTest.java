@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.version.ViaSettings;
 import org.junit.jupiter.api.Test;
@@ -79,6 +80,53 @@ class ReplayRecorderTest {
         }
         // Every attack in the window resolves as it did live (the keyframe restores the targets).
         assertEquals(results.size(), same, same + " of " + results.size() + " attacks identical");
+    }
+
+    /** A modern server's capture starts with every player's exact position, pose and scale and the client's own reach. */
+    @Test
+    void modernCaptureReplaysLikeTheLiveConnection() throws Exception {
+        VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+        cfg.seed = 5;
+        cfg.protocol = 774;
+        cfg.serverProtocol = 774;
+        cfg.tickEnd = true;
+        cfg.ticks = 1200;
+        cfg.teleportChance = 0.12;
+        cfg.poseChance = 0.1;
+        cfg.attributeChance = 0.1;
+        UUID uuid = UUID.randomUUID();
+        PlayerContext live = new PlayerContext(uuid, "live");
+        List<ReplayRecorder.Capture> out = new ArrayList<>();
+        ReplayRecorder recorder = new ReplayRecorder(live, out::add, 5 * SECOND, 5 * SECOND, 30 * SECOND, 1 << 20);
+        Map<Long, String> liveAttacks = new HashMap<>();
+        int[] judged = {0};
+        live.addAttackListener((p, a) -> {
+            liveAttacks.put(a.arrivalNanos, a.toString());
+            if (++judged[0] == 250) {
+                assertTrue(recorder.trigger(a.arrivalNanos, "ReachA"));
+            }
+        });
+        new VanillaCombatSimulation(cfg).run(new ConnectionEventsTee(recorder, live));
+        assertEquals(1, out.size(), judged[0] + " attacks");
+
+        PlayerContext replayed = new PlayerContext(uuid, "replayed");
+        List<String> differ = new ArrayList<>();
+        int[] seen = {0};
+        long[] start = {0};
+        replayed.addTickListener((p, nanos) -> start[0] = start[0] == 0 ? nanos : start[0]);
+        replayed.addAttackListener((p, a) -> {
+            // Where the client showed the target at the start is a box (traceEntityView) until its next updates arrive.
+            if (start[0] == 0 || a.arrivalNanos < start[0] + 2 * SECOND) {
+                return;
+            }
+            seen[0]++;
+            if (!a.toString().equals(liveAttacks.get(a.arrivalNanos))) {
+                differ.add(a + " live " + liveAttacks.get(a.arrivalNanos));
+            }
+        });
+        new TraceReader(new ByteArrayInputStream(out.get(0).trace)).replay(replayed);
+        assertTrue(seen[0] >= 50, "attacks in capture: " + seen[0]);
+        assertEquals(new ArrayList<String>(), differ, differ.size() + " of " + seen[0] + " differ");
     }
 
     /** The keys of a 1.21.2+ client are sent only when they change: a capture starts with the ones held then. */

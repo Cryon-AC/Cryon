@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.killaura.MouseStep;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Intersections;
 
 import java.util.function.Supplier;
@@ -51,6 +52,17 @@ import java.util.function.Supplier;
  *
  * <p>Ticks in which the server may have set the rotation (S08, respawn) or the camera was on another entity are not
  * judged. Every other evaluated attack on a player passes and removes {@code decay}.
+ *
+ * <h2>1.9+ clients</h2>
+ * The server knocks back with the yaw of the last flying packet before the attack for every client. Up to 1.10 the
+ * client also aims with it (the head yaw, MC-67665), so A-C judge as for 1.8.9. From 1.11 it aims with the yaw it sends
+ * after the attack ({@code Protocols.picksWithHeadYaw}): a hand that looks away for a tick and snaps back to hit sends
+ * the yaws of a displacing client, so A and B (the flicked ray missing) do not judge it, and C judges the added angle
+ * without them when the attack's tick is proven to be the one that sent the yaw after it ({@link PlayerContext#oneTick}). C
+ * needs whole mouse steps, which every release turns by. 1.13-1.20.4 round once per cursor event and, at one count per
+ * event, always the same way: every event a mouse can have sent in the time of the turn may be off by half an ulp
+ * ({@link #eventRounding}). Holds are counted in the most ticks they may span (a 1.9-1.21.1
+ * client sends nothing in an idle tick), and ViaVersion's idle packet is no tick.
  */
 public final class KnockbackDisplaceChecks implements AttackListener, PlayerContext.TickListener {
 
@@ -67,9 +79,13 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
     static final int MAX_HOLD_TICKS = 5;
     /** KnockbackDisplaceC: longest hold. The mouse steps tell a legit hitflick apart, so it may be longer. */
     static final int MAX_HOLD_TICKS_C = 10;
-    private static final int HISTORY = MAX_HOLD_TICKS_C + 1;
+    private static final int HISTORY = MAX_HOLD_TICKS_C + 2;
     /** Pitch changes this many ticks after an attack or later feed the mouse step. */
     static final int CALM_TICKS = 10;
+    /** Most frames per tick a client that turns once per frame is taken to have (1000 fps). */
+    private static final double MAX_FRAMES = 50.0D;
+    /** Most cursor events per nanosecond: the fastest mice report 8000 times a second. */
+    private static final double EVENTS_PER_NANO = 8.0e-6D;
     /** Pitch closer than this to +-90 degrees is not used for the mouse step (a frame may have been clamped). */
     static final double PITCH_LIMIT = 75.0D;
     /** Smallest rounding allowed for one tick's yaw change, in degrees (legit traces stay below 0.0015 at any yaw). */
@@ -93,6 +109,10 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
     // them or the client had no look yet.
     private final float[] yaws = new float[HISTORY];
     private final boolean[] usable = new boolean[HISTORY];
+    /** When each packet arrived. */
+    private final long[] arrivals = new long[HISTORY];
+    /** The most ticks each packet's span may hold (1 unless the client skips idle ticks, see the class comment). */
+    private final int[] spans = new int[HISTORY];
     private int historyNext;
     private int historyCount;
 
@@ -102,6 +122,8 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
     private long refinedCount;
     private double sumKD;
     private double sumKK;
+    /** Of the multiples times the most each turn's rounding can have moved it ({@link #refine}). */
+    private double sumKE;
     private double sumDD;
     private boolean havePitch;
     // Bit j: the turn that ended j + 1 ticks ago had a small part that was not whole mouse steps.
@@ -147,14 +169,20 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (player.skipsTicks() && player.tickStatusOnly()) {
+            // ViaVersion's idle packet for a 1.9+ client: no tick of its own; the tick's attacks wait for the next one.
+            return;
+        }
         boolean forced = player.rotationForcedThisTick() || player.cameraAwayThisTick();
         float yaw = player.self().yaw();
         if (pending && !forced && historyCount >= 2 && usable[slot(1)] && attackYaw == yaws[slot(1)]) {
-            judge(player, yaw);
+            judge(player, yaw, nanos);
         }
         pending = false;
-        feedMouse(player, forced, yaw);
+        feedMouse(player, forced, yaw, nanos);
         yaws[historyNext] = yaw;
+        arrivals[historyNext] = nanos;
+        spans[historyNext] = 1 + Math.min(player.tickGap(), MAX_HOLD_TICKS_C);
         usable[historyNext] = !forced && player.self().hasLook();
         historyNext = (historyNext + 1) % HISTORY;
         historyCount = Math.min(HISTORY, historyCount + 1);
@@ -169,7 +197,7 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
      * Feeds the pitch change of the tick that just ended to the mouse step when no attack was near, and records whether
      * a small turn of it (under {@value #SMALL_TURN} deg) was not whole steps.
      */
-    private void feedMouse(PlayerContext player, boolean forced, float yaw) {
+    private void feedMouse(PlayerContext player, boolean forced, float yaw, long nanos) {
         float pitch = player.self().pitch();
         boolean look = !forced && player.self().hasLook();
         boolean off = false;
@@ -178,12 +206,14 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
             double err = stepError(s);
             float prevYaw = yaws[slot(1)];
             double dYaw = (double) yaw - (double) prevYaw;
-            double yawRounding = Math.max(MIN_ROUNDING, ROUNDING_ULPS * Math.ulp(Math.max(Math.abs(yaw),
-                    Math.abs(prevYaw))));
-            off = offSteps(dYaw, s, yawRounding + Math.abs(dYaw) / s * err);
+            float larger = Math.max(Math.abs(yaw), Math.abs(prevYaw));
+            double yawRounding = Math.max(MIN_ROUNDING, ROUNDING_ULPS * Math.ulp(larger));
+            double events = mouseEvents(events(player), nanos, 2);
+            off = offSteps(dYaw, s, yawRounding + Math.abs(dYaw) / s * err + eventRounding(dYaw, s, events, larger));
             if (Math.abs(pitch) < PITCH_LIMIT && Math.abs(lastPitch) < PITCH_LIMIT) {
                 double dPitch = (double) pitch - (double) lastPitch;
-                off |= offSteps(dPitch, s, MIN_ROUNDING + Math.abs(dPitch) / s * err);
+                off |= offSteps(dPitch, s, MIN_ROUNDING + Math.abs(dPitch) / s * err
+                        + eventRounding(dPitch, s, events, (float) PITCH_LIMIT));
             }
         }
         offMask = (offMask << 1) | (off ? 1L : 0L);
@@ -195,14 +225,16 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
             if (d > 2.0D * MouseStep.PITCH_TOLERANCE) {
                 mouse.add(d);
                 mouse.update();
-                refine(d);
+                refine(d, Math.max(Math.abs(pitch), Math.abs(lastPitch)), events(player)
+                        ? mouseEvents(true, nanos, 2) : MAX_FRAMES);
             }
         }
         havePitch = look;
         lastPitch = pitch;
     }
 
-    private void refine(double d) {
+    /** {@code d}: a calm turn, up to pitch {@code larger}, made and rounded in up to {@code parts} parts. */
+    private void refine(double d, float larger, double parts) {
         if (!mouse.known()) {
             return;
         }
@@ -211,6 +243,7 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
             refinedCount = 0;
             sumKD = 0.0D;
             sumKK = 0.0D;
+            sumKE = 0.0D;
             sumDD = 0.0D;
         }
         double k = Math.rint(d / mouse.step());
@@ -220,6 +253,7 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
         refinedCount++;
         sumKD += k * d;
         sumKK += k * k;
+        sumKE += k * Math.min(k, parts) * 0.5D * Math.ulp(larger);
         sumDD += d * d;
     }
 
@@ -231,10 +265,33 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
         return refinedCount >= MIN_REFINED ? sumKD / sumKK : mouse.step();
     }
 
-    /** Error bound of {@link #step()} per step: three times the fit's RMS over the root of the summed multiples. */
+    /**
+     * Error bound of {@link #step()} per step: three times the fit's RMS over the root of the summed multiples, and the
+     * most the turns' own rounding can have moved it. Slow turns of the same few counts all round the same way.
+     */
     private double stepError(double s) {
         double sq = Math.max(0.0D, sumDD - 2.0D * s * sumKD + s * s * sumKK);
-        return 3.0D * Math.sqrt(sq / refinedCount) / Math.sqrt(sumKK) + 1.0e-9D;
+        return 3.0D * Math.sqrt(sq / refinedCount) / Math.sqrt(sumKK) + sumKE / sumKK + 1.0e-9D;
+    }
+
+    /** 1.13-1.20.4: the camera turns, and rounds, on every cursor event. */
+    private static boolean events(PlayerContext player) {
+        return Protocols.turnsPerCursorEvent(player.protocol());
+    }
+
+    /**
+     * Most cursor events whose turns the packet that arrived at {@code nanos} was the first to send: those since the
+     * packet {@code back} packets ago, the one before the packet before it. The client polls them at the end of the frame
+     * that sent the packet before, and a stall may have held that one up. 0 for a client that turns once per frame.
+     */
+    private double mouseEvents(boolean events, long nanos, int back) {
+        return !events ? 0.0D : historyCount < back ? Double.POSITIVE_INFINITY
+                : (double) (nanos - arrivals[slot(back)]) * EVENTS_PER_NANO;
+    }
+
+    /** The most the turn {@code delta}, made in up to {@code events} parts, may be off whole steps {@code s}. */
+    private static double eventRounding(double delta, double s, double events, float angle) {
+        return Math.min(Math.abs(delta) / s, events) * 0.5D * Math.ulp(angle);
     }
 
     /** A small, nonzero turn that is not whole steps (and whose rounding allows telling). */
@@ -250,9 +307,10 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
 
     /**
      * True if the jump away ({@code from} to {@code to}) or the jump back ({@code to2} to {@code back}) is not whole
-     * mouse steps, with the rounding of both well below a step.
+     * mouse steps, with the rounding of both well below a step. {@code eventsOut} and {@code eventsBack}: {@link
+     * #mouseEvents} of the two.
      */
-    private boolean addedAngle(float from, float to, float to2, float back) {
+    private boolean addedAngle(float from, float to, float to2, float back, double eventsOut, double eventsBack) {
         if (!mouse.known() || refinedCount < MIN_REFINED) {
             return false;
         }
@@ -260,17 +318,25 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
         double err = stepError(s);
         double out = (double) to - (double) from;
         double ret = (double) back - (double) to2;
-        double rounding = Math.max(MIN_ROUNDING, ROUNDING_ULPS * Math.ulp(Math.max(Math.max(Math.abs(from),
-                Math.abs(to)), Math.max(Math.abs(to2), Math.abs(back)))));
-        double outTolerance = rounding + Math.abs(out) / s * err;
-        double retTolerance = rounding + Math.abs(ret) / s * err;
+        float larger = Math.max(Math.max(Math.abs(from), Math.abs(to)), Math.max(Math.abs(to2), Math.abs(back)));
+        double rounding = Math.max(MIN_ROUNDING, ROUNDING_ULPS * Math.ulp(larger));
+        double outTolerance = rounding + Math.abs(out) / s * err + eventRounding(out, s, eventsOut, larger);
+        double retTolerance = rounding + Math.abs(ret) / s * err + eventRounding(ret, s, eventsBack, larger);
         if (outTolerance >= s / 4.0D || retTolerance >= s / 4.0D) {
             return false;
         }
         return residual(out, s) > outTolerance || residual(ret, s) > retTolerance;
     }
 
-    private void judge(PlayerContext player, float yaw) {
+    private void judge(PlayerContext player, float yaw, long nanos) {
+        int protocol = player.protocol();
+        // Up to 1.10 the client aims with the yaw of the tick before (the head yaw), the one the server knocks back
+        // with; from 1.11 with the yaw sent after the attack, so a hand that looks away for a tick and snaps back to
+        // hit sends the same yaws as a displacing client (A and B need the flicked ray to be the aim).
+        boolean headYaw = Protocols.picksWithHeadYaw(protocol);
+        // C: from 1.11 the flicked yaw is not the aim when the attack's tick is the one that sent the yaw after it
+        // (proven one tick).
+        boolean judgeC = headYaw || player.oneTick();
         // The turned yaw may have been held for some ticks before the hit (Vape HitFlick): the yaw before the flick is
         // the first one further back that is not near the yaw of the hit.
         int hold = 1;
@@ -278,13 +344,18 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
                 && Math.abs(wrap(yaws[slot(hold + 1)] - attackYaw)) <= HOLD_TOLERANCE) {
             hold++;
         }
+        // In ticks: a client that skips idle ticks may have held the turned yaw in ticks it did not send.
+        int holdTicks = 1;
+        for (int j = 1; j < hold; j++) {
+            holdTicks += spans[slot(j)];
+        }
         int holdC = hold;
         if (hold >= historyCount || !usable[slot(hold + 1)]) {
             hold = 1;
             holdC = 1;
-        } else if (hold > MAX_HOLD_TICKS) {
+        } else if (holdTicks > MAX_HOLD_TICKS) {
             hold = 1;
-            if (holdC > MAX_HOLD_TICKS_C) {
+            if (holdTicks > MAX_HOLD_TICKS_C) {
                 holdC = 1;
             }
         }
@@ -314,7 +385,11 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
         // Armed: no small turn off the steps in the ARM_TICKS ticks before the jump away (no smoothed camera, zoom or
         // aim assist). Bit j of offMask is the turn that ended j + 1 ticks ago; the jump away ended holdC ticks ago.
         boolean armed = ((offMask >>> holdC) & ARM_MASK) == 0L;
-        boolean addedAngle = returnedC && flickedMissed && armed && addedAngle(beforeC, yaws[slot(holdC)], attackYaw, yaw);
+        // The flicked ray missing ties the added angle to the knockback: the client cannot have aimed along it. From
+        // 1.11 the aim is the yaw after the attack whatever the flicked ray does.
+        boolean addedAngle = judgeC && returnedC && (flickedMissed || !headYaw) && armed
+                && addedAngle(beforeC, yaws[slot(holdC)], attackYaw, yaw,
+                mouseEvents(events(player), arrivals[slot(holdC)], holdC + 2), mouseEvents(events(player), nanos, 2));
         if (addedAngle) {
             addedAngles++;
         }
@@ -327,6 +402,9 @@ public final class KnockbackDisplaceChecks implements AttackListener, PlayerCont
                 continue;
             }
             boolean c = type == CheckType.KNOCKBACK_DISPLACE_C;
+            if (c ? !judgeC : !headYaw) {
+                continue;
+            }
             boolean fails = c ? addedAngle && flickC >= s.margin
                     : type == failedAB && returned && flickedMissed && flick >= s.margin;
             if (!fails) {

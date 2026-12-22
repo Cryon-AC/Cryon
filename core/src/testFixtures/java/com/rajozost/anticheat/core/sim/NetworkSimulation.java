@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.sim;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -29,6 +30,17 @@ import java.util.SplittableRandom;
  * jitter; a lost one is resent after the retransmission timeout (at least 200 ms, doubling while losses repeat), and
  * everything behind it waits (head-of-line blocking). Bursts hold a direction for a while and release it at once (Wi-Fi
  * power save, a busy access point, a moving phone). A cheat adds its own holds on top, see {@link Cheat}.
+ *
+ * <h2>1.9+ clients ({@link Config#protocol}, through ViaVersion)</h2>
+ * Each tick decides its movement packet as {@code LocalPlayer.sendPosition} does: a position when the player moved more
+ * than the release's threshold from the last one sent or 20 ticks after it, a rotation when it turned, a status-only
+ * packet when only onGround changed, nothing otherwise (1.9-1.21.1 skip idle ticks). With {@link Config#stepping} the
+ * player stands still and does not turn for {@link Config#idleShare} of its 1-4 s spans (never while it aims at a
+ * moving target) and steps 0.05 blocks to and fro in the rest (also a 1.8 client, for comparisons). ViaVersion's
+ * idle task ({@link Config#viaFiller}) fills ticks without a movement packet on the server's side, on its own 50 ms
+ * clock; 1.21.2+ with ViaVersion 5.13 ({@link Config#tickEnd}) end every tick with one. The attack comes before its
+ * swing. 1.19.4+ defer a keep-alive answer while the game has been frozen in {@code glfwPollEvents} for over 200 ms
+ * (a dragged window, {@link Config#freezes}) to the first tick after it ({@code sendWhen}, {@code isFrozenAtPollEvents}).
  */
 public final class NetworkSimulation {
 
@@ -122,7 +134,26 @@ public final class NetworkSimulation {
          * attack, a target update that would show the target farther than it is shown is held (the first held one at
          * most {@code cheatMs}); one that would show it closer flushes the held ones.
          */
-        SELECTIVE_BACKTRACK
+        SELECTIVE_BACKTRACK,
+        /**
+         * Backtrack that starts every hold with a target update and lets everything through {@code cheatMs} after it:
+         * the update and the transaction behind it are held together, so the answers fit the view, while the
+         * transactions written before an update keep the connection's own round trip (below 100 ms at least every
+         * other tick's). Within 1 s of an own attack.
+         */
+        SPLIT_BACKTRACK,
+        /**
+         * Backtrack that lets everything through once every {@code pulseEveryMs} while fighting, so the fastest answer
+         * of every second is the connection's own.
+         */
+        PULSE_BACKTRACK,
+        /**
+         * Backtrack that catches up right before its own hits: every incoming packet is held at most {@code cheatMs}
+         * while fighting, and all of them are handled (and answered) in the tick of an attack just before it is sent.
+         * The hit is still aimed at the old view, which only moves on at the end of the tick, while no answer is
+         * outstanding any more.
+         */
+        FLUSH_ON_HIT
     }
 
     /** How the client decides to attack while fighting and in reach. */
@@ -232,6 +263,10 @@ public final class NetworkSimulation {
         public long blinkEveryMs = 4_000;
         /** BLINK: hold the keep-alive answers too (Slinky); off, they pass ahead of the held packets (Vape). */
         public boolean blinkHoldsKeepAlives;
+        /** BLINK: the transaction answers pass too, only the client's own packets are held (LiquidBounce, Rise). */
+        public boolean blinkPassesAnswers;
+        /** BLINK: the held packets leave this many flying packets per 50 ms after the blink (0: all at once). */
+        public int blinkDrain;
         /** BLINK: the server's packets wait for the end of the blink too (Slinky "Both", a lag switch that cuts the line). */
         public boolean blinkHoldsIncoming;
         /** BLINK: only blinks that start in a fight (a lag switch pressed in combat). */
@@ -248,6 +283,11 @@ public final class NetworkSimulation {
          * only attacks while that is within reach. Off: the target stands still and the client looks straight ahead.
          */
         public boolean movingTarget;
+        /** PULSE_BACKTRACK: how often, and for how long, everything passes at once. */
+        public long pulseEveryMs = 1_000;
+        public long pulseOpenMs = 50;
+        /** movingTarget: a transaction right after every target update, as the platform writes one. */
+        public boolean postTransaction;
         /** movingTarget: distance from the player's feet to the target's feet along z. */
         public double targetDistance = 2.6;
         /** movingTarget: blocks per tick (sprinting 0.28). */
@@ -339,6 +379,21 @@ public final class NetworkSimulation {
          * z = {@link #targetDistance}.
          */
         public int[][] blocks = new int[0][];
+        /** The client's protocol ({@link Protocols}); 47 is 1.8.x, anything newer comes through ViaVersion. */
+        public int protocol = Protocols.V1_8;
+        /** 1.9+: ViaVersion fills ticks without a movement packet from its 50 ms idle task (proxy, or nms ticking off). */
+        public boolean viaFiller;
+        /** 1.21.2+: ViaVersion 5.13+ turns {@code CLIENT_TICK_END} into a movement packet for every tick. */
+        public boolean tickEnd;
+        /**
+         * The player steps 0.05 blocks to and fro along x every tick (any protocol), except in idle spans; off, it
+         * stands at x 0 and a 1.9+ client sends only what turning and knockback make it send.
+         */
+        public boolean stepping;
+        /** Share of the 1-4 s spans in which the player stands still and does not turn (never while it aims). */
+        public double idleShare = 0.5D;
+        /** 1.9+: the same while fighting; negative: {@link #idleShare}. */
+        public double fightIdleShare = -1.0D;
     }
 
     private static final int SELF = 1;
@@ -404,6 +459,32 @@ public final class NetworkSimulation {
     private final ArrayDeque<long[]> received = new ArrayDeque<>();
     /** The y of each flying packet written and not yet read by the server, in order (TCP keeps it). */
     private final ArrayDeque<Double> flyingY = new ArrayDeque<>();
+    /** What each flying packet written and not yet read carries ({@link #POS}, {@link #LOOK}, {@link #GROUND}, {@link #STEP}). */
+    private final ArrayDeque<Integer> flyingShape = new ArrayDeque<>();
+    private static final int POS = 1;
+    private static final int LOOK = 2;
+    private static final int GROUND = 4;
+    /** The position is 0.05 blocks along x (1.9+ clients step to and fro while not idle). */
+    private static final int STEP = 8;
+    /** 1.9+: draws of the idle spans (the older scenarios' draws stay as they were). */
+    private final Random viaRandom;
+    private long idleUntil = -1;
+    private boolean idle;
+    private boolean stepped;
+    /** 1.9+ {@code LocalPlayer}: the last position, rotation and ground sent, and the ticks since the last position. */
+    private boolean sentAny;
+    private double sentX;
+    private double sentY;
+    private float sentYaw;
+    private float sentPitch;
+    private boolean sentGround;
+    private int positionReminder;
+    /** ViaVersion's idle task: the next time it may write a packet, and the ground of the last movement it read. */
+    private long nextIdle;
+    private boolean fillerGround = true;
+    /** 1.19.4+: keep-alives whose answers wait for the first tick after a freeze in {@code glfwPollEvents}. */
+    private final ArrayDeque<Long> deferredKeepAlives = new ArrayDeque<>();
+    private long frozenSince = -1;
     /** knockbackMoves: the client's y (feet) and vertical motion. */
     private double clientY = 64.0D;
     private double clientMotionY;
@@ -440,6 +521,7 @@ public final class NetworkSimulation {
         this.cfg = cfg;
         this.random = new Random(cfg.seed);
         this.cheatRandom = new Random(cfg.seed * 7919L + 17);
+        this.viaRandom = new Random(cfg.seed * 104_729L + 3);
         this.sink = sink;
         this.downBursts = bursts(cfg.down);
         this.upBursts = bursts(cfg.up);
@@ -464,6 +546,9 @@ public final class NetworkSimulation {
             case BACKTRACK_ON_HIT:
             case SMART_BACKTRACK:
             case SELECTIVE_BACKTRACK:
+            case SPLIT_BACKTRACK:
+            case PULSE_BACKTRACK:
+            case FLUSH_ON_HIT:
                 if (kind == MOVE) {
                     holds.add(ms);
                 }
@@ -608,7 +693,9 @@ public final class NetworkSimulation {
         if (kind == KEEPALIVE_ANSWER && cfg.cheat == Cheat.KEEPALIVE_DROP && t >= 10_000) {
             return;
         }
-        if (cfg.cheat == Cheat.BLINK && blinking(t) && (kind != KEEPALIVE_ANSWER || cfg.blinkHoldsKeepAlives)) {
+        if (cfg.cheat == Cheat.BLINK && (blinking(t) || cfg.blinkDrain > 0 && !outGate.isEmpty())
+                && (kind != KEEPALIVE_ANSWER || cfg.blinkHoldsKeepAlives)
+                && (kind != TX_ANSWER || !cfg.blinkPassesAnswers)) {
             // Held in the cheat's queue until the blink ends; a keep-alive answer it lets through goes on the wire
             // ahead of them (Vape).
             outGate.add(new long[]{t, kind, id});
@@ -653,10 +740,26 @@ public final class NetworkSimulation {
         }
     }
 
+    /** BLINK, {@link Config#blinkDrain}: what was held up to and including the next flying packet. */
+    private void drainOut(long t) {
+        while (!outGate.isEmpty()) {
+            long[] p = outGate.poll();
+            long out = Math.max(outLast, t);
+            outLast = out;
+            held((int) p[1], out - p[0]);
+            upQueue.add(new long[]{upArrival(out), p[1], p[2]});
+            if (p[1] == FLYING) {
+                return;
+            }
+        }
+    }
+
     private double lastDrop = -1.0E9D;
 
     private boolean gatesIncoming() {
-        return cfg.cheat == Cheat.SMART_BACKTRACK || cfg.cheat == Cheat.SELECTIVE_BACKTRACK || cfg.cheat == Cheat.PINGSPOOF
+        return cfg.cheat == Cheat.SMART_BACKTRACK || cfg.cheat == Cheat.SELECTIVE_BACKTRACK
+                || cfg.cheat == Cheat.SPLIT_BACKTRACK || cfg.cheat == Cheat.FLUSH_ON_HIT
+                || cfg.cheat == Cheat.PINGSPOOF
                 || cfg.cheat == Cheat.PINGSPOOF_KEEPALIVE || cfg.cheat == Cheat.TRANSACTION_DELAY;
     }
 
@@ -696,6 +799,25 @@ public final class NetworkSimulation {
 
     /** A packet reached the client at {@code t} while a cheat that holds incoming packets is on. */
     private void gateIn(long[] p, long t) {
+        if (cfg.cheat == Cheat.FLUSH_ON_HIT) {
+            if (fighting(t)) {
+                p[0] = t;
+                inGate.add(p);
+            } else {
+                flushIn(t);
+                deliver(p, t);
+            }
+            return;
+        }
+        if (cfg.cheat == Cheat.SPLIT_BACKTRACK) {
+            if (inGate.isEmpty() && (p[1] != MOVE || !fighting(t) || t - lastAttack >= 1_000)) {
+                deliver(p, t);
+            } else {
+                p[0] = t;
+                inGate.add(p);
+            }
+            return;
+        }
         if (cfg.cheat == Cheat.SELECTIVE_BACKTRACK) {
             if (p[1] != MOVE) {
                 deliver(p, t);
@@ -740,7 +862,7 @@ public final class NetworkSimulation {
 
     /** Lets held incoming packets through as the cheat's rule allows at {@code t}. */
     private void gateRelease(long t) {
-        if (cfg.cheat == Cheat.SELECTIVE_BACKTRACK) {
+        if (cfg.cheat == Cheat.SELECTIVE_BACKTRACK || cfg.cheat == Cheat.SPLIT_BACKTRACK) {
             if (!inGate.isEmpty() && t - inGate.peek()[0] >= cfg.cheatMs) {
                 flushIn(t);
             }
@@ -765,6 +887,10 @@ public final class NetworkSimulation {
         switch (cfg.cheat) {
             case BACKTRACK:
                 return fighting(t) ? t + cfg.cheatMs : t;
+            case PULSE_BACKTRACK:
+                // Held until the pulse at the latest: the pulse's own packets pass at once.
+                return !fighting(t) ? t : Math.min(t + cfg.cheatMs, t % cfg.pulseEveryMs < cfg.pulseOpenMs ? t
+                        : t - t % cfg.pulseEveryMs + cfg.pulseEveryMs);
             case BACKTRACK_ON_HIT:
                 return t < holdUntil ? holdUntil : t;
             case BLINK:
@@ -802,6 +928,12 @@ public final class NetworkSimulation {
 
     public void run() {
         if (!cfg.noSetup) {
+            if (cfg.protocol != Protocols.V1_8) {
+                sink.clientVersion(cfg.offsetNanos, cfg.protocol);
+            }
+            if (tickEnds()) {
+                sink.clientTickEnd(cfg.offsetNanos);
+            }
             sink.serverJoinGame(cfg.offsetNanos, SELF);
             int targetZ = cfg.movingTarget ? (int) Math.round(cfg.targetDistance * 32.0D) : 64;
             if (cfg.mobType >= 0) {
@@ -841,6 +973,11 @@ public final class NetworkSimulation {
                         }
                         serverTargetX = fixed;
                         downQueue.add(new long[]{downArrival(t), MOVE, fixed});
+                        if (cfg.postTransaction) {
+                            sink.serverTransaction(nanos, 0, txId, false);
+                            downQueue.add(new long[]{downArrival(t), TX, txId});
+                            txId = (short) (txId == -30_000 ? -1 : txId - 1);
+                        }
                     }
                 }
                 if (fighting(t) && random.nextDouble() < cfg.knockbackPerSecond / 20.0) {
@@ -861,13 +998,25 @@ public final class NetworkSimulation {
             while (!upQueue.isEmpty() && upQueue.peek()[0] <= t) {
                 long[] p = upQueue.poll();
                 switch ((int) p[1]) {
-                    case FLYING:
+                    case FLYING: {
                         lastFlyingAtServer = t;
                         double y = flyingY.poll();
-                        sink.clientFlying(nanos, true, 0, y, 0, true, Float.intBitsToFloat((int) (p[2] >> 32)),
-                                Float.intBitsToFloat((int) p[2]), y <= 64.0D);
+                        int shape = flyingShape.poll();
+                        boolean ground = (shape & GROUND) != 0;
+                        sink.clientFlying(nanos, (shape & POS) != 0, (shape & STEP) != 0 ? 0.05D : 0, y, 0,
+                                (shape & LOOK) != 0, Float.intBitsToFloat((int) (p[2] >> 32)),
+                                Float.intBitsToFloat((int) p[2]), ground);
+                        // ViaVersion's MovementTracker: every movement packet moves its next idle time on.
+                        nextIdle = Math.max(nextIdle + 50, t - 1000);
+                        fillerGround = ground;
                         break;
+                    }
                     case ATTACK:
+                        if (Protocols.swingsAfterAttack(cfg.protocol)) {
+                            sink.clientAttack(nanos, cfg.twinTarget && (twinNext = !twinNext) ? TWIN : TARGET);
+                            sink.clientSwing(nanos);
+                            break;
+                        }
                         sink.clientSwing(nanos);
                         sink.clientAttack(nanos, cfg.twinTarget && (twinNext = !twinNext) ? TWIN : TARGET);
                         break;
@@ -875,6 +1024,11 @@ public final class NetworkSimulation {
                         sink.clientSwing(nanos);
                         break;
                     case FILLER_ATTACK:
+                        if (Protocols.swingsAfterAttack(cfg.protocol)) {
+                            sink.clientAttack(nanos, FILLER);
+                            sink.clientSwing(nanos);
+                            break;
+                        }
                         sink.clientSwing(nanos);
                         sink.clientAttack(nanos, FILLER);
                         break;
@@ -887,6 +1041,13 @@ public final class NetworkSimulation {
                     default:
                         break;
                 }
+            }
+            // ViaVersion's idle task (MovementTransmitterTask) on its own 50 ms clock: a status-only packet with the
+            // last ground once the next idle time has come; it moves that time on like a movement packet.
+            if (cfg.viaFiller && Protocols.skipsTicks(cfg.protocol, tickEnds()) && t % 50 == 25 && t >= nextIdle
+                    && lastFlyingAtServer >= 0) {
+                nextIdle = Math.max(nextIdle + 50, t - 1000);
+                sink.clientFlying(nanos, false, 0, 0, 0, false, 0F, 0F, fillerGround);
             }
             // The server's packets reach the client; keep-alives are answered on the network thread.
             while (!downQueue.isEmpty() && downQueue.peek()[0] <= t) {
@@ -906,7 +1067,11 @@ public final class NetworkSimulation {
             }
             if (cfg.cheat == Cheat.RANDOM_FAKELAG && !outGate.isEmpty() && t - outGate.peek()[0] >= gateDelay
                     || cfg.cheat == Cheat.BLINK && !outGate.isEmpty() && t >= blinkEnd(outGate.peek()[0])) {
-                flushOut(t);
+                if (cfg.blinkDrain == 0) {
+                    flushOut(t);
+                } else if (t % (50 / cfg.blinkDrain) == 0 && !blinking(t)) {
+                    drainOut(t);
+                }
             }
             for (java.util.Iterator<long[]> it = received.iterator(); it.hasNext(); ) {
                 long[] p = it.next();
@@ -915,15 +1080,22 @@ public final class NetworkSimulation {
                 }
                 if (p[1] == KEEPALIVE) {
                     it.remove();
-                    send(t, KEEPALIVE_ANSWER, p[2]);
+                    if (frozenSince >= 0 && t - frozenSince > 200 && Protocols.defersKeepAliveWhileFrozen(cfg.protocol)) {
+                        // ClientCommonPacketListenerImpl.sendWhen: !RenderSystem.isFrozenAtPollEvents().
+                        deferredKeepAlives.add(p[2]);
+                    } else {
+                        send(t, KEEPALIVE_ANSWER, p[2]);
+                    }
                 }
             }
             // A frame.
             if (t >= frameAt) {
                 if (inside(cfg.freezes, t)) {
                     frameAt = release(cfg.freezes, t);
+                    frozenSince = t;
                     continue;
                 }
+                frozenSince = -1;
                 double interval = inside(cfg.slowFrames, t) ? cfg.slowFrameMs
                         : 1000.0 / (cfg.fightFps > 0 && fighting(t) ? cfg.fightFps : cfg.fps);
                 if (cfg.longFramesPerSecond > 0 && fighting(t)
@@ -935,20 +1107,7 @@ public final class NetworkSimulation {
                 if (releasesOnTick() && t - tickBase >= tickMs) {
                     gateRelease(t);
                 }
-                while (!received.isEmpty() && received.peek()[0] <= t) {
-                    long[] p = received.poll();
-                    if (p[1] == TX) {
-                        send(t, TX_ANSWER, p[2]);
-                    } else if (p[1] == KEEPALIVE) {
-                        send(t, KEEPALIVE_ANSWER, p[2]);
-                    } else if (p[1] == MOVE) {
-                        clientTargetX = p[2] / 32.0D;
-                        increments = 3;
-                    } else if (p[1] == OTHER && cfg.knockbackMoves) {
-                        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
-                        clientMotionY = 3000 / 8000.0D;
-                    }
-                }
+                handleReceived(t);
                 if (shiftsTicks()) {
                     shiftedFrame(t);
                     continue;
@@ -962,6 +1121,24 @@ public final class NetworkSimulation {
                     tickBase += tickMs;
                     tick(t);
                 }
+            }
+        }
+    }
+
+    /** The client's main thread handles what it has received by {@code t}: answers go out, updates set the target. */
+    private void handleReceived(long t) {
+        while (!received.isEmpty() && received.peek()[0] <= t) {
+            long[] p = received.poll();
+            if (p[1] == TX) {
+                send(t, TX_ANSWER, p[2]);
+            } else if (p[1] == KEEPALIVE) {
+                send(t, KEEPALIVE_ANSWER, p[2]);
+            } else if (p[1] == MOVE) {
+                clientTargetX = p[2] / 32.0D;
+                increments = 3;
+            } else if (p[1] == OTHER && cfg.knockbackMoves) {
+                // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
+                clientMotionY = 3000 / 8000.0D;
             }
         }
     }
@@ -1022,6 +1199,10 @@ public final class NetworkSimulation {
             send(t, FILLER_ATTACK, 0);
             lastSent = t;
         }
+        if (attacks > 0 && cfg.cheat == Cheat.FLUSH_ON_HIT) {
+            flushIn(t);
+            handleReceived(t);
+        }
         for (int i = 0; i < attacks; i++) {
             send(t, ATTACK, 0);
             lastAttack = t;
@@ -1044,13 +1225,74 @@ public final class NetworkSimulation {
             clientY = y;
             clientMotionY = (m - 0.08D) * 0.9800000190734863D;
         }
-        flyingY.add(clientY);
-        send(t, FLYING, ((long) Float.floatToIntBits(yaw) << 32)
-                | (Float.floatToIntBits(pitch) & 0xFFFFFFFFL));
+        // ClientCommonPacketListenerImpl.tick (in MultiPlayerGameMode.tick, before the movement packet): deferred
+        // keep-alive answers go once the game is no longer frozen.
+        while (!deferredKeepAlives.isEmpty()) {
+            send(t, KEEPALIVE_ANSWER, deferredKeepAlives.poll());
+        }
+        int shape = shape(t);
+        if (shape >= 0) {
+            flyingY.add(clientY);
+            flyingShape.add(shape);
+            send(t, FLYING, ((long) Float.floatToIntBits(yaw) << 32)
+                    | (Float.floatToIntBits(pitch) & 0xFFFFFFFFL));
+        }
         if (increments > 0) {
             shownX += (clientTargetX - shownX) / increments;
             increments--;
         }
+    }
+
+    /** 1.21.2+ whose ticks ViaVersion 5.13+ ends with a movement packet. */
+    private boolean tickEnds() {
+        return cfg.tickEnd && Protocols.sendsTickEnd(cfg.protocol);
+    }
+
+    /**
+     * The movement packet of this tick ({@link #POS}, {@link #LOOK}, {@link #GROUND}, {@link #STEP}), or -1 for none:
+     * a 1.8 client sends a position and look every tick; a 1.9+ one as {@code LocalPlayer.sendPosition} does.
+     */
+    private int shape(long t) {
+        boolean ground = clientY <= 64.0D;
+        if (cfg.protocol == Protocols.V1_8 && !cfg.stepping) {
+            return POS | LOOK | (ground ? GROUND : 0);
+        }
+        boolean aiming = cfg.movingTarget && fighting(t);
+        if (!aiming && t >= idleUntil) {
+            idle = viaRandom.nextDouble() < (fighting(t) && cfg.fightIdleShare >= 0 ? cfg.fightIdleShare : cfg.idleShare);
+            idleUntil = t + 1000 + viaRandom.nextInt(3001);
+        }
+        if (cfg.stepping && (aiming || !idle)) {
+            stepped = !stepped;
+        }
+        double x = stepped ? 0.05D : 0.0D;
+        if (cfg.protocol == Protocols.V1_8) {
+            return POS | LOOK | (ground ? GROUND : 0) | (stepped ? STEP : 0);
+        }
+        double dx = x - sentX;
+        double dy = clientY - sentY;
+        positionReminder++;
+        boolean move = !sentAny || dx * dx + dy * dy > Protocols.movementThresholdSquared(cfg.protocol)
+                || positionReminder >= 20;
+        boolean rot = !sentAny || yaw != sentYaw || pitch != sentPitch;
+        boolean groundChanged = ground != sentGround;
+        sentAny = true;
+        if (move) {
+            sentX = x;
+            sentY = clientY;
+            positionReminder = 0;
+        }
+        if (rot) {
+            sentYaw = yaw;
+            sentPitch = pitch;
+        }
+        sentGround = ground;
+        int flags = (ground ? GROUND : 0) | (stepped ? STEP : 0);
+        if (move || rot) {
+            return (move ? POS : 0) | (rot ? LOOK : 0) | flags;
+        }
+        // A status-only packet when onGround changed, or ViaVersion's for the tick end.
+        return groundChanged || tickEnds() ? flags : -1;
     }
 
     // LOGNORMAL clicker.

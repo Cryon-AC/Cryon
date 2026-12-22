@@ -124,6 +124,12 @@ class CorpusTest {
                 CheckType.KNOCKBACK_DISPLACE_C}) {
             c = c.with(t, c.get(t).withEnabled(true));
         }
+        for (String id : System.getProperty("checks.off", "").split(",")) {
+            if (!id.isEmpty()) {
+                CheckType t = CheckType.byId(id);
+                c = c.with(t, c.get(t).withEnabled(false));
+            }
+        }
         return c;
     }
 
@@ -303,7 +309,6 @@ class CorpusTest {
             case "Hitbox":
             case "Misplace":
             case "Timer":
-            case "KnockbackDelay":
             case "Client":
             case "Crasher":
             case "Prediction":
@@ -337,9 +342,23 @@ class CorpusTest {
             case "FastEat":
             case "FastBow":
             case "Regen":
+            case "Wall":
+            case "Backtrack":
+            case "FakeLag":
+            case "Blink":
+            case "TickBase":
+            case "PingSpoof":
+            case "KnockbackDelay":
+            case "LagScore":
+            case "KnockbackDisplace":
+            case "HitSelect":
+            case "Shift":
+            case "AutoFish":
+            case "HorseJump":
+            case "AutoRespawn":
                 return true;
             default:
-                return t == CheckType.BACKTRACK_E || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
+                return WTapChecks.judges(t) || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
                         || KillAuraChecks.judges(t) || PredictionChecks.judges(t);
         }
     }
@@ -403,7 +422,7 @@ class CorpusTest {
             if (firstFlagAt[0] < 0 && v.confirmed) {
                 firstFlagAt[0] = holder[0].evaluatedAttacks();
             }
-        }, !via);
+        });
         holder[0] = checks;
         TimerChecks timer = new TimerChecks(cfg, rate);
         KillAuraChecks killAura = new KillAuraChecks(cfg, rate);
@@ -970,8 +989,10 @@ class CorpusTest {
                 summary.append(String.format(" %s %d/%d (%d packets, %d clicks)", t.id(), crasher.failures(t),
                         crasher.violations(t), crasher.packets(), crasher.clicksJudged()));
             } else if (BacktrackWaitChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d pairs, max t %.1f)", t.id(), backtrackWait.failures(),
-                        backtrackWait.violations(), backtrackWait.pairs(), backtrackWait.maxZ()));
+                summary.append(String.format(" %s %d/%d (%d pairs, max t %.1f; %d of %d answers after moves late, evidence"
+                        + " %d)", t.id(), backtrackWait.failures(), backtrackWait.violations(), backtrackWait.pairs(),
+                        backtrackWait.maxZ(), backtrackWait.splitLate(), backtrackWait.splitJudged(),
+                        backtrackWait.splitEvidence()));
             } else if (BacktrackStepChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d of %d fights stepped)", t.id(), backtrackStep.failures(),
                         backtrackStep.violations(), backtrackStep.steppedFights(), backtrackStep.judgedFights()));
@@ -1256,7 +1277,9 @@ class CorpusTest {
                         : VelocityHitChecks.judges(t) ? velocityHit.failures()
                         : BlockHitChecks.judges(t) ? blockHit.failures()
                         : t == CheckType.WALL_B ? entityWalls.failures()
-                        : AutoClickerChecks.judges(t) ? clicker.failures(t) : checks.failedAttacks(t);
+                        : AutoClickerChecks.judges(t) ? clicker.failures(t)
+                        // A hit on a view one lost segment held back is a failure too, but adds up to no report.
+                        : t == CheckType.BACKTRACK_E ? combatReports[t.ordinal()] : checks.failedAttacks(t);
                 assertEquals(0, failed, t.id() + " failed legit play");
             }
         } else if (label.equals("cheat")) {

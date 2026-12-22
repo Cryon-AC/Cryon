@@ -1,0 +1,322 @@
+package com.rajozost.anticheat.spigot;
+
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.PacketEventsAPI;
+import com.github.retrooper.packetevents.event.PacketReceiveEvent;
+import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.injector.ChannelInjector;
+import com.github.retrooper.packetevents.manager.player.PlayerManager;
+import com.github.retrooper.packetevents.manager.protocol.ProtocolManager;
+import com.github.retrooper.packetevents.manager.server.ServerManager;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import com.github.retrooper.packetevents.netty.NettyManager;
+import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
+import com.github.retrooper.packetevents.protocol.ConnectionState;
+import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.protocol.player.User;
+import com.github.retrooper.packetevents.protocol.player.UserProfile;
+import com.github.retrooper.packetevents.util.Vector3i;
+import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
+import io.github.retrooper.packetevents.impl.netty.NettyManagerImpl;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.channel.embedded.EmbeddedChannel;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import org.bukkit.entity.Player;
+
+/**
+ * One connection to a modern server from the bytes up: packets as PacketEvents hands them to the two modern bridges, a
+ * session with the checks of {@code CheckService.attachModern}, at times the test chooses.
+ */
+final class ModernWire {
+
+    /** The packet writer of a client packet: the body after the packet id. */
+    interface Body {
+        void write(ByteBuf out);
+    }
+
+    private static final MethodHandle RECEIVE = handle(ModernInboundBridge.class, "handleReceive",
+            PacketReceiveEvent.class, long.class);
+    private static final MethodHandle SEND = handle(ModernOutboundBridge.class, "handleSend", PacketSendEvent.class,
+            long.class);
+
+    final int serverProtocol;
+    final ServerVersion serverVersion;
+    final Session session;
+    final Engine engine;
+    private final User user;
+    private final Player player;
+    private final EmbeddedChannel channel = new EmbeddedChannel(new ChannelInboundHandlerAdapter());
+    private final ModernInboundBridge inbound;
+    private final ModernOutboundBridge outbound;
+
+    ModernWire(int clientProtocol, int serverProtocol, int self, ViolationSink sink) {
+        this.serverProtocol = serverProtocol;
+        this.serverVersion = ClientVersion.getById(serverProtocol).toServerVersion();
+        Api.install(serverVersion);
+        this.engine = new Engine(serverProtocol);
+        UUID uuid = new UUID(1L, 2L);
+        this.user = new User(channel, ConnectionState.PLAY, ClientVersion.getById(clientProtocol),
+                new UserProfile(uuid, "fuzz"));
+        this.player = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[]{Player.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("getEntityId")) {
+                        return self;
+                    }
+                    throw new UnsupportedOperationException(method.toString());
+                });
+        this.session = new Session(user, true, -1, 0.0F, engine);
+        if (session.protocol() != clientProtocol) {
+            // Newer than PacketEvents knows: ViaVersion on the server tells it (Session.clientProtocol).
+            session.settleVersion(clientProtocol, Protocols.name(clientProtocol), "test", true);
+        }
+        SessionRegistry sessions = new SessionRegistry(null);
+        sessions.engine(engine);
+        try {
+            Method attach = CheckService.class.getDeclaredMethod("attachModern", Session.class, Supplier.class,
+                    ViolationSink.class);
+            attach.setAccessible(true);
+            CheckConfig config = CheckConfig.defaults();
+            attach.invoke(null, session, (Supplier<CheckConfig>) () -> config, sink);
+            Field byUser = SessionRegistry.class.getDeclaredField("byUser");
+            byUser.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            Map<User, Session> users = (Map<User, Session>) byUser.get(sessions);
+            users.put(user, session);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        this.inbound = new ModernInboundBridge(sessions, serverProtocol);
+        this.outbound = new ModernOutboundBridge(sessions, serverProtocol);
+        session.sink().serverJoinGame(System.nanoTime(), self);
+    }
+
+    /** Whether the server's release has this packet. */
+    boolean has(PacketTypeCommon type) {
+        return type.getId(serverVersion.toClientVersion()) >= 0;
+    }
+
+    /** A packet from the client, read by the bridge at {@code nanos}; what the bridge throws comes out of here. */
+    PacketReceiveEvent receive(PacketTypeCommon type, long nanos, Body body) {
+        ByteBuf buf = Unpooled.buffer();
+        ByteBufHelper.writeVarInt(buf, type.getId(serverVersion.toClientVersion()));
+        body.write(buf);
+        Received event = new Received(channel, user, player, buf);
+        if (event.getPacketType() != type) {
+            throw new IllegalStateException(event.getPacketType() + " for " + type);
+        }
+        call(RECEIVE, inbound, event, nanos);
+        return event;
+    }
+
+    /** A packet to the client: written by PacketEvents' own wrapper. */
+    void send(PacketWrapper<?> packet, long nanos) {
+        send(packet.getPacketTypeData().getPacketType(), nanos, buf -> {
+            packet.buffer = buf;
+            packet.write();
+        }, null);
+    }
+
+    /** A packet to the client; {@code before} is another listener that reads the event ahead of the bridge, or null. */
+    void send(PacketTypeCommon type, long nanos, Body body, Consumer<PacketSendEvent> before) {
+        ByteBuf buf = Unpooled.buffer();
+        ByteBufHelper.writeVarInt(buf, type.getId(serverVersion.toClientVersion()));
+        body.write(buf);
+        Sent event = new Sent(channel, user, player, buf);
+        if (event.getPacketType() != type) {
+            throw new IllegalStateException(event.getPacketType() + " for " + type);
+        }
+        if (before != null) {
+            before.accept(event);
+        }
+        call(SEND, outbound, event, nanos);
+        if (event.hasTasksAfterSend()) {
+            for (Runnable task : event.getTasksAfterSend()) {
+                task.run();
+            }
+            channel.runPendingTasks();
+        }
+    }
+
+    private static void call(MethodHandle handle, Object bridge, Object event, long nanos) {
+        try {
+            handle.invoke(bridge, event, nanos);
+        } catch (RuntimeException | Error e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static MethodHandle handle(Class<?> owner, String name, Class<?>... args) {
+        try {
+            Method m = owner.getDeclaredMethod(name, args);
+            m.setAccessible(true);
+            return MethodHandles.lookup().unreflect(m);
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    private static final class Received extends PacketReceiveEvent {
+        Received(Object channel, User user, Object player, Object buf) {
+            super(channel, user, player, buf, true);
+        }
+    }
+
+    private static final class Sent extends PacketSendEvent {
+        Sent(Object channel, User user, Object player, Object buf) {
+            super(channel, user, player, buf, true);
+        }
+    }
+
+    /** The modern engine without a server: the test says what the hands hold. */
+    static final class Engine implements ServerEngine {
+        final int protocol;
+        int mainHand;
+        int offHand;
+        int use;
+
+        Engine(int protocol) {
+            this.protocol = protocol;
+        }
+
+        @Override
+        public int protocol() {
+            return protocol;
+        }
+
+        @Override
+        public String describe() {
+            return "test";
+        }
+
+        @Override
+        public boolean fullPlatform() {
+            return false;
+        }
+
+        @Override
+        public PacketWrapper<?> transaction(short id) {
+            return new WrapperPlayServerPing(id);
+        }
+
+        @Override
+        public PacketWrapper<?> canary(short id) {
+            return null;
+        }
+
+        @Override
+        public void send(User user, PacketWrapper<?> packet) {
+        }
+
+        @Override
+        public int heldItem(Object bukkitPlayer, int heldSlot) {
+            return mainHand << 16;
+        }
+
+        @Override
+        public int heldItemId(Object bukkitPlayer, int heldSlot) {
+            return heldSlot == SLOT_OFFHAND ? offHand : mainHand;
+        }
+
+        @Override
+        public int itemUse(Object bukkitPlayer, int heldSlot) {
+            return use;
+        }
+
+        @Override
+        public int digTarget(ConnectionEvents sink, long now, Player player, int wireSlot, Vector3i p) {
+            // As ModernEngine.
+            sink.digTarget(now, p.getX(), p.getY(), p.getZ(), -1, Math.max(0, mainHand), 0);
+            return -1;
+        }
+    }
+
+    /** PacketEvents without a server, for one release at a time. */
+    private static final class Api extends PacketEventsAPI<Object> {
+        private static final Api INSTANCE = new Api();
+        private final NettyManager netty = new NettyManagerImpl();
+        private ServerVersion version;
+        private final ProtocolManager protocols = (ProtocolManager) Proxy.newProxyInstance(
+                ProtocolManager.class.getClassLoader(), new Class<?>[]{ProtocolManager.class}, (p, m, a) -> null);
+
+        static void install(ServerVersion version) {
+            INSTANCE.version = version;
+            PacketEvents.setAPI(INSTANCE);
+        }
+
+        @Override
+        public ServerManager getServerManager() {
+            return () -> version;
+        }
+
+        @Override
+        public NettyManager getNettyManager() {
+            return netty;
+        }
+
+        @Override
+        public ProtocolManager getProtocolManager() {
+            return protocols;
+        }
+
+        @Override
+        public void load() {
+        }
+
+        @Override
+        public boolean isLoaded() {
+            return true;
+        }
+
+        @Override
+        public void init() {
+        }
+
+        @Override
+        public boolean isInitialized() {
+            return true;
+        }
+
+        @Override
+        public void terminate() {
+        }
+
+        @Override
+        public boolean isTerminated() {
+            return false;
+        }
+
+        @Override
+        public Object getPlugin() {
+            return this;
+        }
+
+        @Override
+        public PlayerManager getPlayerManager() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public ChannelInjector getInjector() {
+            throw new UnsupportedOperationException();
+        }
+    }
+}

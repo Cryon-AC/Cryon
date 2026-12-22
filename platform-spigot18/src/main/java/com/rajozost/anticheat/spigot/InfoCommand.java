@@ -84,7 +84,7 @@ final class InfoCommand {
 
 
     /** What judges a 1.9+ client (version branches, {@code Session.fullChecks()} false). */
-    private static final String VIA_CHECKS = "Reach/Hitbox and the checks with version branches (flag only)";
+    private static final String VIA_CHECKS = "every check family (flag only)";
 
     /** {@code verbose}, {@code v} or {@code all} after the player name. */
     static boolean verbose(String arg) {
@@ -103,8 +103,8 @@ final class InfoCommand {
         sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.WHITE + " (client "
                 + (session.versionPending() ? "1.8.x, waiting for the proxy to name the version"
                 : session.nativeClient() ? "1.8.x" : session.versionMisjudged()
-                ? version + " via ViaVersion on the proxy, only Client, Reach/Hitbox and the checks that follow"
-                        + " the version by themselves (flag only)"
+                ? version + " via ViaVersion on the proxy, every check family but KeepSprint"
+                        + " (flag only)"
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
                 : version + ", via-translated, " + VIA_CHECKS
                 + (ctx.skipsTicks() ? ", skips idle ticks" : "")
@@ -264,7 +264,7 @@ final class InfoCommand {
             }
             double step = aura.mouseStep();
             b.append(step > 0 ? String.format(Locale.ROOT, " mouse step %.5f deg", step) : " mouse step not learned yet");
-            b.append("; ").append(aura.floatProfile());
+            b.append("; ").append(aura.floatProfile(session.protocol()));
             AuraBaitChecks bait = session.check(AuraBaitChecks.class);
             if (bait != null) {
                 b.append(String.format(Locale.ROOT, "; KillAuraK %d baits shown, %d hits, %d failed (%d behind, %d snap) / %d flags"
@@ -914,8 +914,9 @@ final class InfoCommand {
         }
         BacktrackWaitChecks backtrackWait = session.check(BacktrackWaitChecks.class);
         if (backtrackWait != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BacktrackF %d pairs (t %.1f), %d failed / %d flags"
-                    + " (buffer %.2f)", backtrackWait.pairs(), backtrackWait.lastZ(), backtrackWait.failures(),
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BacktrackF %d pairs (t %.1f), %d of %d answers after"
+                    + " moves late, %d failed / %d flags (buffer %.2f)", backtrackWait.pairs(), backtrackWait.lastZ(),
+                    backtrackWait.splitLate(), backtrackWait.splitJudged(), backtrackWait.failures(),
                     backtrackWait.violations(), backtrackWait.buffer()));
         }
         BacktrackStepChecks backtrackStep = session.check(BacktrackStepChecks.class);

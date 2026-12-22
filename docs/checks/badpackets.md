@@ -86,6 +86,14 @@ answers, 0 failures**. `CorpusTest` asserts 0 failures on every corpus trace.
 Synthetic (`BadPacketsChecksTest`): skipped answers, a repeated answer and a made-up id fail; the second failure is
 confirmed.
 
+## Modern servers (from 2026-12-22)
+
+A, B and M also judge clients on a modern server (only flags): pings (`ClientboundPingPacket`, 1.17+) are answered on
+the main thread in the order they came, and each teleport is confirmed by its id, so the rules are the same. The other
+letters are 1.8.9 rules and not registered there yet. `LiveModernServerTest` on Paper 1.21.11: 0 flags for legit
+clients through teleports, a second configuration phase and `/tick`; a client that leaves every 20th ping out gives
+BadPacketsA, one that ignores a teleport BadPacketsM, and neither gives anything else.
+
 ## Known false positives and gaps
 
 - None measured. In theory: a proxy that reorders one connection, or a client mod that answers transactions off the
@@ -619,7 +627,9 @@ filler does not count as a packet of the client.
 
 **Not judged:** dead (the client stops ticking 20 ticks after the death), riding, a camera on another entity, a respawn or
 world change since the last tick, until the first tick after a teleport, and right after entering a chunk (1.14+ clients
-stop in one they do not have).
+stop in one they do not have). Nor from the moment a proxy names the release until the client's next own packets: a 1.21.4+
+client sends none while it loads its world after the join (up to 30 s from 1.21.9), and the packets ViaVersion wrote for it
+before the naming had started the count (packet fuzzer, `proxied`: 17 of 300 seeds before, 0 after).
 
 **Buffer.** Each failure adds 2, a flying packet removes 0.05 (threshold 2.5): the second failure of one silence confirms,
 after about 1.2 s. Alerts only, ban-vl 0.

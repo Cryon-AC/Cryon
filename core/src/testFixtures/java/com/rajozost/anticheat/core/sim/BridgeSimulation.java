@@ -607,7 +607,7 @@ public final class BridgeSimulation {
                     p.x = qPos[qHead * 3];
                     p.y = qPos[qHead * 3 + 1];
                     p.z = qPos[qHead * 3 + 2];
-                    camYaw = (float) qA[qHead];
+                    camYaw = (float) qA[qHead] % 360.0F; // Entity.setPositionAndRotation
                     p.motionX = 0.0D;
                     p.motionY = 0.0D;
                     p.motionZ = 0.0D;

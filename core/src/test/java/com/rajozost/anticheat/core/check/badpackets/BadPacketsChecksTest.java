@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -174,6 +175,21 @@ class BadPacketsChecksTest {
         player.serverCamera(60 * MS, 99);
         silence(100, 5000, 10);
         assertEquals(0, checks.failures(CheckType.BADPACKETS_Y));
+    }
+
+    /** A proxy names a 1.21.11 client that still loads its world: what it sends until its first tick is dropped. */
+    @Test
+    void aClientNamedWhileItLoadsItsWorldIsNoSilenceY() {
+        player.clientFlying(MS, false, 0, 0, 0, false, 0, 0, true);
+        player.clientFlying(51 * MS, false, 0, 0, 0, false, 0, 0, true);
+        player.clientVersion(80 * MS, Protocols.V1_21_11);
+        silence(100, 8000, 10);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_Y));
+        // Once it ticks, 2.5 s without a packet fail as for every client that skips idle ticks.
+        player.clientFlying(8200 * MS, true, 1, 70, 1, true, 0, 0, true);
+        player.clientFlying(8250 * MS, true, 1.1D, 70, 1, false, 0, 0, true);
+        silence(8300, 6000, 10);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_Y));
     }
 
     /** Transactions from 0 ms, answered until 2 s, ticks throughout, a keep-alive every 2 s that is always answered. */
@@ -865,6 +881,10 @@ class BadPacketsChecksTest {
         teleportAnswer(-1, 5, 12.5F, 10.0F);
         teleport(-2, 6, 90.0F, 10.0F, 0);
         teleportAnswer(-2, 6, 12.5F, 3.0F);
+        // A tick may end there in the client's own rotation: judged when no answer comes before the next transaction's.
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_J));
+        player.serverTransaction(0, 0, (short) -3, false);
+        answer(-3);
         assertEquals(2, checks.failures(CheckType.BADPACKETS_J));
         assertTrue(violations.get(violations.size() - 1).confirmed);
     }

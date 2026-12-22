@@ -254,9 +254,9 @@ class GuardCloneChecksTest {
     @Test
     void removedCloneStillCountsLateHitsThenStops() {
         spawnBehind();
-        checks.removed(now, CLONE + 1);
+        checks.removed(ctx, now, CLONE + 1);
         assertTrue(checks.active(), "an older clone's removal does not end this one");
-        checks.removed(now, CLONE);
+        checks.removed(ctx, now, CLONE);
         assertFalse(checks.active());
         assertTrue(checks.isClone(CLONE, now + GuardCloneChecks.LATE_NANOS));
         assertFalse(checks.isClone(CLONE, now + GuardCloneChecks.LATE_NANOS + 1));
@@ -312,7 +312,6 @@ class GuardCloneChecksTest {
     void placementIsAlwaysHiddenBehindTheGuard() {
         Random r = new Random(189);
         double[] at = new double[3];
-        double b = Aabb.COLLISION_BORDER;
         int rays = 0;
         for (int n = 0; n < 4000; n++) {
             double ex = r.nextDouble() * 10 - 5;
@@ -322,7 +321,9 @@ class GuardCloneChecksTest {
             double gy = 64;
             double ey = gy + (n % 4 == 0 ? r.nextDouble() * 8 - 4 : r.nextDouble() * 2.0 - 0.1) ;
             double depth = 0.05 + r.nextDouble() * 1.45;
-            if (!GuardCloneChecks.behindGuard(ex, ey, ez, gx, gy, gz, depth, at)) {
+            // The border of the 1.8 pick, and none as from 1.9.
+            double b = n % 2 == 0 ? Aabb.COLLISION_BORDER : 0.0D;
+            if (!GuardCloneChecks.behindGuard(ex, ey, ez, gx, gy, gz, depth, b, at)) {
                 continue;
             }
             double[] guard = {gx - 0.3 - b, gy - b, gz - 0.3 - b, gx + 0.3 + b, gy + 1.8 + b, gz + 0.3 + b};

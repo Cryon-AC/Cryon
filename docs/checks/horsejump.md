@@ -45,10 +45,28 @@ mount while holding the key is only judged on the release itself. TCP keeps the 
 nothing. Each failure adds 2 to a buffer with threshold 2.5 (decay 0.25 per legit jump): the second failure is
 confirmed. O(1) per packet, no allocation unless it reports.
 
+A key held from before the mount can give a negative power (a jump, a dismount and a new mount within ten ticks); the
+server takes it as 0, so it is not a failure by itself.
+
+## 1.9+ clients (from 2026-12-22)
+
+The counter, the power and the packet order are the same in every release up to 1.21.11 (1.9+ clients also move the
+horse themselves, but ViaVersion does not pass that on to a 1.8 server). Every riding tick sends a rotation, so none is
+skipped; the translator's idle filler between them is not taken for a tick.
+
+- Up to 1.21.1 the `C0C` comes every riding tick with that tick's keys, as in 1.8.9: judged the same way.
+- From 1.21.2 the client sends its keys only when one changes. ViaVersion keeps the last ones and writes a `C0C` after
+  each rotation, starting from "no key" when the player mounts or the passengers are sent again. So the keys count
+  from the first `C0C` of the ride with one down, and are forgotten when the jump key goes up without a jump packet.
+
+Flags only (`CheckService.VIA_FLAG_ONLY`).
+
 ## Results
 
 - Unit test (`HorseJumpChecksTest`): a vanilla client model over 20 000 random riding ticks, with dismounts, 0 failures;
   a tap at 100, a power of 55 and a jump without release fail.
+- 1.9+ (`ViaHorseJumpTest`): ten releases, ViaVersion's key copy, passengers sent again, mounts with the key held: 0
+  failures in 40 000 riding and walking ticks per run; full power from any press is confirmed on each.
 - Corpus: traces before 2026-11-22 record neither `C0B` nor `C0C`, so the check judges nothing in them yet. Needs a
   legit trace of riding and jumping a horse (short taps and long holds), and one with a horse-jump cheat.
 
