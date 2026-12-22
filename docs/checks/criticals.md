@@ -73,6 +73,24 @@ a failure at 22 fps 37 before, 0 after; 28 fps 26 and 0; 34 fps 14 and 0; 0 at e
 0.8x is confirmed at every rate, 0.9x from 23 fps, 0.95x from 60 fps in every session (below that a fall of 0.95x is
 within a frame of real time).
 
+**Frame rate on a shaky line (2026-12-22).** Jitter near the frame time runs the two heaps into one, and a legit player at
+22-45 fps with 18-25 ms of jitter was judged without the frame rule (packet fuzzer, vanilla seed 5000404, 32 fps). Three
+facts are left when the heaps are not: two heaps `f` apart deviate by at most `f / 2`, so the frame is at least twice the
+deviation of the 24 intervals; jitter is even to both sides, so a long tail (skewness 0.8 or more) is the odd tick of two
+frames where most took one: a frame just under 50 ms; and a short tail (-0.8 or less) is the odd frame with two ticks: a
+frame of `50 + deviation^2 / 50`. The fall may then be late by that frame. Below 11 ms of deviation (high frame rates up
+to about 25 ms of jitter) and above 110 ms of frame nothing changes, and the margin is the same.
+Simulated as above, 40 sessions a rate, sessions with a confirmed flag before and after:
+
+| Jitter | 22 fps | 28 fps | 32 fps | 34 fps | 36 fps | 45 fps | after, every rate |
+|---|---|---|---|---|---|---|---|
+| 12 ms or less | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 18 ms | 1 | 2 | 2 | 0 | 0 | 4 | 0 |
+| 25 ms | 9 | 14 | 20 | 3 | 6 | 4 | 0 |
+
+At most 1 of 40 sessions still has a single failure. Slowed falls: 0.8x is confirmed at every rate and 0.9x from 22 fps,
+as before. On such a line 0.95x (16 ms a fall) is within a frame of real time below 45 fps.
+
 ## CriticalsD: attacks let through while the movement is held
 
 Slinky's own documentation (docs.slinky.gg, Criticals) says the Packets mode does not change movement and is "entirely
