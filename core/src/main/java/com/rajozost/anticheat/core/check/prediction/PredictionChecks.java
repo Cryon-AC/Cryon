@@ -306,8 +306,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     // JumpA (main thread)
     /**
      * Client ticks drained: one per flying packet, plus for a client that skips idle ticks the most it may have run
-     * without one before it ({@link MovementPredictor.Tick#ghosts}, 0 for 1.8). A skipped tick stood still: counting
-     * every one that may have run only makes the gap between two jumps longer, never shorter.
+     * without one before it ({@link MovementPredictor#idleBound}: the timing bound unless the search proved no idle tick
+     * ends there; 0 for 1.8). Counting every one that may have run only makes the gap between two jumps longer.
      */
     private long drained;
     private long lastJump = NO_JUMP;
@@ -975,7 +975,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * knockback and steps never do.
      */
     private void jumpTick(CheckSettings s) {
-        drained += 1 + tick.ghosts;
+        drained += 1 + predictor.idleBound();
         MovementPredictor.Tick t = tick;
         if (t.unknown || t.reset) {
             lastJump = NO_JUMP;
