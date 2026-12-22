@@ -3,6 +3,8 @@ package com.rajozost.anticheat.replay;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.ClientSpeed;
+import com.rajozost.anticheat.core.movement.MoveSpeed;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.self.SelfState;
@@ -137,6 +139,10 @@ final class PacketFuzzer {
     private final boolean onModern;
     /** Choices of a modern server and its clients only, so the other seeds' streams do not depend on them. */
     private final Random n;
+    /** What a modern server tells its client about its own movement ({@link #ownState}). */
+    private final Random o;
+    private double ownSpeed = ClientSpeed.DEFAULT_BASE;
+    private double[] ownSpeedMods = {};
     private final boolean legacy;
     private final boolean modern;
     /** 1.9+ without {@link #tickEnd}: a tick that moved nothing sends nothing. */
@@ -477,6 +483,7 @@ final class PacketFuzzer {
         this.server = server;
         this.onModern = server != Protocols.V1_8;
         this.n = new Random(seed * 0xD1B54A32D192ED03L + mode.ordinal());
+        this.o = new Random(seed * 0x9E3779B97F4A7C15L + mode.ordinal());
         this.legacy = Protocols.legacy(protocol);
         this.modern = Protocols.newerThan18(protocol);
         this.skips = Protocols.skipsTicks(protocol, tickEnd);
@@ -766,6 +773,9 @@ final class PacketFuzzer {
                 shape(t + 3);
             }
         }
+        if (onModern && !serverDead && o.nextInt(mode == Mode.CHAOS ? 20 : 200) == 0) {
+            ownState(t + 3);
+        }
         if (teleports != null) {
             manyTeleports(t + 3);
         }
@@ -777,7 +787,9 @@ final class PacketFuzzer {
             int vz = (int) (Math.cos(a) * 0.4D * 8000.0D);
             int vy = p.onGround ? 3200 : (int) (r.nextDouble() * 3000.0D);
             transaction(t + 4);
-            if (!onModern) {
+            if (onModern) {
+                sink.serverOwnMotion(t + 4, false, vx / 8000.0D, vy / 8000.0D, vz / 8000.0D);
+            } else {
                 sink.serverEntityVelocity(t + 4, SELF, vx, vy, vz);
             }
             count(K_VELOCITY);
@@ -928,6 +940,66 @@ final class PacketFuzzer {
         }
     }
 
+    /** Effects, speed, own flags, motion and the world border: any values in chaos, else ones that move nobody here. */
+    private void ownState(long t) {
+        boolean any = mode == Mode.CHAOS;
+        count(K_SHAPE);
+        switch (o.nextInt(7)) {
+            case 0:
+                sink.serverSelfFlags(t, any ? o.nextInt(256) : (p.sneaking ? 2 : 0) | (p.sprinting ? 8 : 0));
+                break;
+            case 1:
+                sink.serverSelfUse(t, any ? o.nextInt(256) : 0);
+                break;
+            case 2:
+                sink.serverEntityEffect(t, SELF, 1 + o.nextInt(39), o.nextInt(any ? 256 : 4));
+                break;
+            case 3:
+                sink.serverRemoveEntityEffect(t, SELF, 1 + o.nextInt(39));
+                break;
+            case 4:
+                ownSpeed = any ? o.nextGaussian() : ClientSpeed.DEFAULT_BASE;
+                ownSpeedMods = new double[o.nextInt(any ? 20 : 4)];
+                for (int i = 0; i < ownSpeedMods.length; i++) {
+                    ownSpeedMods[i] = any ? o.nextGaussian() * 10.0D : 0.0D;
+                }
+                tellSpeed(t);
+                break;
+            case 5:
+                if (any) {
+                    sink.serverOwnMotion(t, false, o.nextGaussian(), o.nextGaussian(), o.nextGaussian());
+                } else {
+                    sink.serverOwnMotion(t, true, 0.0D, 1.0E-9D, 0.0D);
+                }
+                break;
+            default: {
+                int action = o.nextInt(4);
+                boolean centre = action > 1;
+                boolean size = action != 2;
+                boolean both = (action & 1) != 0;
+                sink.serverWorldBorder(t, action, centre ? o.nextInt(100) : 0.0D, centre ? -o.nextInt(100) : 0.0D,
+                        both ? 1000.0D + o.nextInt(1000) : 0.0D, size ? 1000.0D + o.nextInt(1000) : 0.0D,
+                        both ? o.nextInt(200) * 50L : 0L, action == 3 ? 29999984 : 0);
+                break;
+            }
+        }
+    }
+
+    /** {@link #ownSpeedMods}: the sprint modifier, powder snow's and others, in turn. */
+    private void tellSpeed(long t) {
+        int k = ownSpeedMods.length;
+        long[] most = new long[k];
+        long[] least = new long[k];
+        int[] ops = new int[k];
+        for (int i = 0; i < k; i++) {
+            UUID id = i % 3 == 0 ? MoveSpeed.SPRINT : i % 3 == 1 ? MoveSpeed.FROST : new UUID(0L, 0L);
+            most[i] = id.getMostSignificantBits();
+            least[i] = id.getLeastSignificantBits();
+            ops[i] = i % 3;
+        }
+        sink.serverMovementSpeed(t, ownSpeed, most, least, ownSpeedMods, ops);
+    }
+
     /** {@link #worldEvents}: one server tick. */
     private void worldTick(long t) {
         if (serverSteps > 0) {
@@ -988,7 +1060,16 @@ final class PacketFuzzer {
             respawnSeq = core.latency().sentSequence();
         }
         sink.serverGameMode(t, ConnectionEvents.GAME_MODE_SURVIVAL);
-        if (!onModern) {
+        if (onModern) {
+            // OwnAttributes: the core takes a new player's speed for the default.
+            if ((kept & ConnectionEvents.RESPAWN_KEEPS_ATTRIBUTES) == 0) {
+                ownSpeedMods = new double[0];
+                ownSpeed = protocol < Protocols.V1_21 ? ClientSpeed.DEFAULT_BASE : ownSpeed;
+            }
+            if (ownSpeedMods.length > 0 || ownSpeed != ClientSpeed.DEFAULT_BASE) {
+                tellSpeed(t);
+            }
+        } else {
             sink.traceChunk(t, ConnectionEvents.CHUNK_NEW_WORLD, 0, 0);
         }
         down(t, D_NEW_WORLD, kept, 0, 0, 0, 0);

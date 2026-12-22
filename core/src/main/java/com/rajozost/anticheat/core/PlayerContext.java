@@ -59,6 +59,9 @@ public final class PlayerContext implements ConnectionEvents {
     private static final int FLAG_USING_ITEM = 0x10;
     /** X (1), Y (2) and Z (4) bits of the S08 relative-flags field. */
     public static final int RELATIVE_POSITION = 0x07;
+    /** 1.21.2+: the motion axes' bits are the position's, this far up; and the bit that turns the motion. */
+    private static final int RELATIVE_MOTION_SHIFT = 5;
+    private static final int ROTATE_MOTION = 1 << 8;
     /** C07 actions START_DESTROY_BLOCK, ABORT_DESTROY_BLOCK, STOP_DESTROY_BLOCK. */
     private static final int DIG_START = 0;
     private static final int DIG_ABORT = 1;
@@ -528,6 +531,10 @@ public final class PlayerContext implements ConnectionEvents {
          * before it.
          */
         default void onServerSelfFlags(PlayerContext player, int flags) {
+        }
+
+        /** {@link ConnectionEvents#serverSelfUse} ({@code USE_FLAG} bits). */
+        default void onServerSelfUse(PlayerContext player, int flags) {
         }
     }
 
@@ -2433,11 +2440,22 @@ public final class PlayerContext implements ConnectionEvents {
                                float yaw, float pitch, int relativeFlags) {
         serverMotionSeq = latency.sentSequence();
         recordServerRotation();
-        if ((relativeFlags & RELATIVE_POSITION) != 0) {
-            self.reset();
+        teleports.addWithId(latency.sentSequence(), id, x, y, z, relativeFlags & RELATIVE_POSITION,
+                keptMotion(serverProtocol, relativeFlags, vx, vy, vz), serverMotions);
+    }
+
+    /**
+     * The axes whose motion a modern server's teleport leaves alone; it clears the others'. Up to 1.21.1 the relative
+     * coordinates, from 1.21.2 on the relative motions ({@code PositionMoveRotation.calculateAbsolute}), if it adds
+     * nothing to them and does not turn them with the rotation.
+     */
+    private static int keptMotion(int serverProtocol, int flags, double vx, double vy, double vz) {
+        if (serverProtocol < Protocols.V1_21_2) {
+            return flags & RELATIVE_POSITION;
         }
-        // Also a relative one: its id, not its position, tells the answer.
-        teleports.addWithId(latency.sentSequence(), id, serverMotions);
+        int kept = flags >> RELATIVE_MOTION_SHIFT & RELATIVE_POSITION;
+        return vx != 0.0D || vy != 0.0D || vz != 0.0D || kept != 0 && (flags & ROTATE_MOTION) != 0
+                ? TeleportQueue.UNKNOWN_MOTION : kept;
     }
 
     @Override
@@ -2471,7 +2489,10 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverSelfFlags(long nanos, int flags) {
         selfFlagsReported = true;
-        staleUse.onServerFlags(Math.max(0, flags));
+        boolean modern = modernSelf != null;
+        if (!modern) {
+            staleUse.onServerFlags(Math.max(0, flags));
+        }
         if (flags < 0) {
             return;
         }
@@ -2482,12 +2503,29 @@ public final class PlayerContext implements ConnectionEvents {
                 ListenerFailures.failed(listener, failure);
             }
         }
-        if (!Protocols.newerThan18(protocol)) {
-            return;
+        if (!modern && Protocols.newerThan18(protocol)) {
+            serverUseFlag((flags & FLAG_USING_ITEM) != 0);
         }
+    }
+
+    @Override
+    public void serverSelfUse(long nanos, int flags) {
+        boolean using = (flags & USE_FLAG_USING) != 0;
+        staleUse.onServerFlags(using ? FLAG_USING_ITEM : 0);
+        for (MotionListener listener : listeners.motion) {
+            try {
+                listener.onServerSelfUse(this, flags);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+        serverUseFlag(using);
+    }
+
+    private void serverUseFlag(boolean using) {
         for (ItemUseListener listener : listeners.itemUse) {
             try {
-                listener.onServerUseFlag(this, (flags & FLAG_USING_ITEM) != 0);
+                listener.onServerUseFlag(this, using);
             } catch (Throwable failure) {
                 ListenerFailures.failed(listener, failure);
             }
@@ -2752,14 +2790,25 @@ public final class PlayerContext implements ConnectionEvents {
             fireballs.onVelocity(entityId, velX, velY, velZ, latency.sentSequence());
             return;
         }
+        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
+        ownVelocity(nanos, velX / 8000.0D, velY / 8000.0D, velZ / 8000.0D);
+    }
+
+    @Override
+    public void serverOwnMotion(long nanos, boolean adds, double x, double y, double z) {
+        if (adds) {
+            ownExplosion(nanos, x, y, z);
+        } else {
+            ownVelocity(nanos, x, y, z);
+        }
+    }
+
+    private void ownVelocity(long nanos, double x, double y, double z) {
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
         serverMotions++;
-        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D); 1.21.9+ gets it rounded.
-        double x = velX / 8000.0D;
-        double y = velY / 8000.0D;
-        double z = velZ / 8000.0D;
-        if (Protocols.lowPrecisionVelocity(protocol)) {
+        if (Protocols.lowPrecisionVelocity(protocol) && !Protocols.lowPrecisionVelocity(serverProtocol)) {
+            // The translator sends it on in the client's rounding; a 1.21.9+ server's has it already.
             double scale = LowPrecisionVelocity.scale(x, y, z);
             x = LowPrecisionVelocity.component(x, scale);
             y = LowPrecisionVelocity.component(y, scale);
@@ -2776,6 +2825,10 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
+        ownExplosion(nanos, motionX, motionY, motionZ);
+    }
+
+    private void ownExplosion(long nanos, double motionX, double motionY, double motionZ) {
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
         serverMotions++;
@@ -3624,6 +3677,14 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public int teleportAnswerKeeps() {
         return teleports.answerKeeps();
+    }
+
+    /**
+     * During {@link TickListener} callbacks: a teleport answered since the last tick set a motion of its own (1.21.2+:
+     * {@link ConnectionEvents#serverTeleport}).
+     */
+    public boolean teleportMotionUnknown() {
+        return teleports.answerMotionUnknown();
     }
 
     /** During {@link TickListener} callbacks: the tick's packet may have been the last teleport's answer instead. */

@@ -81,6 +81,19 @@ public interface PredictionWorld extends BlockStates {
         return true;
     }
 
+    /** Whether the player wears something it can glide with, or did moments ago (modern servers). */
+    default boolean glider() {
+        return false;
+    }
+
+    /**
+     * Whether the player holds a trident with Riptide, or did moments ago (modern servers): letting go of it throws
+     * the client forward.
+     */
+    default boolean riptide() {
+        return false;
+    }
+
     /** Depth Strider: the highest level on any armor piece (0-3), or -1 if not known (every level is tried in water). */
     default int depthStrider() {
         return -1;

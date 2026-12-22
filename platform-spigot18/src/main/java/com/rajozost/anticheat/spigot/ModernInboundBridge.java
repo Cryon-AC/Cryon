@@ -21,6 +21,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEn
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientHeldItemChange;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientKeepAlive;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerAbilities;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerBlockPlacement;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
@@ -183,6 +184,9 @@ final class ModernInboundBridge implements PacketListener {
             }
             session.setHeldSlot(slot);
             sink.clientHeldItemChange(now, slot);
+        } else if (type == PacketType.Play.Client.PLAYER_ABILITIES) {
+            // Only whether it flies (from 1.16 on the packet says nothing else).
+            sink.clientAbilities(now, new WrapperPlayClientPlayerAbilities(event).isFlying() ? 2 : 0);
         } else if (type == PacketType.Play.Client.PONG) {
             int id = new WrapperPlayClientPong(event).getId();
             if (ownPing(id)) {

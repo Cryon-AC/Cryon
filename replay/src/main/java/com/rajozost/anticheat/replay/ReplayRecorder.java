@@ -58,7 +58,7 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     public static final int SEGMENTS = 3;
-    private static final int EFFECTS = 32;
+    private static final int EFFECTS = 48;
     private static final int MAX_LABEL = 64;
 
     private static final class Segment {
@@ -1032,6 +1032,24 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.serverSelfFlags(nanos, flags);
+        end(nanos);
+    }
+
+    @Override
+    public void serverSelfUse(long nanos, int flags) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverSelfUse(nanos, flags);
+        end(nanos);
+    }
+
+    @Override
+    public void serverOwnMotion(long nanos, boolean adds, double x, double y, double z) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverOwnMotion(nanos, adds, x, y, z);
         end(nanos);
     }
 

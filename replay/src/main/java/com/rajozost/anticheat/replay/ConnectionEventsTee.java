@@ -296,6 +296,18 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverSelfUse(long nanos, int flags) {
+        first.serverSelfUse(nanos, flags);
+        second.serverSelfUse(nanos, flags);
+    }
+
+    @Override
+    public void serverOwnMotion(long nanos, boolean adds, double x, double y, double z) {
+        first.serverOwnMotion(nanos, adds, x, y, z);
+        second.serverOwnMotion(nanos, adds, x, y, z);
+    }
+
+    @Override
     public void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
         first.clientUseRotation(nanos, x, y, z, yaw, pitch, onGround);
         second.clientUseRotation(nanos, x, y, z, yaw, pitch, onGround);

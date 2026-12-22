@@ -206,6 +206,9 @@ public final class MovementPredictor {
         public float altWalkSpeed;
         public float altSprintSpeed;
         public int altJumpBoost;
+        /** 1.21+ attributes ({@code PlayerPhysics.sneakSpeed}, {@code efficiency}). */
+        public float sneakSpeed = 0.3F;
+        public float efficiency;
         /** Level on the boots; -1 if not known: each of {@link #striders} is tried. */
         public int depthStrider;
         /** With {@link #depthStrider} -1: the levels the client may have, one bit each (0 always). */
@@ -1896,6 +1899,8 @@ public final class MovementPredictor {
         p.flying = false;
         p.moveSpeed = sprint ? t.sprintSpeed : t.walkSpeed;
         p.jumpBoost = t.jumpBoost;
+        p.sneakSpeed = t.sneakSpeed;
+        p.efficiency = t.efficiency;
         p.trig = trig;
         p.corrX = 0.0D;
         p.corrY = 0.0D;
@@ -2113,6 +2118,8 @@ public final class MovementPredictor {
         start.sprinting = t.sprinting;
         start.sneaking = t.sneaking;
         start.jumpBoost = t.jumpBoost;
+        start.sneakSpeed = t.sneakSpeed;
+        start.efficiency = t.efficiency;
         start.flySpeed = t.flySpeed;
         start.flying = flyFirst;
         start.flyToggle = t.flyToggle;

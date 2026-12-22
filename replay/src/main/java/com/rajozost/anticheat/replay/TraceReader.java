@@ -284,6 +284,12 @@ public final class TraceReader {
             case TraceFormat.SERVER_SELF_FLAGS:
                 sink.serverSelfFlags(nanos, in.readShort());
                 break;
+            case TraceFormat.SERVER_SELF_USE:
+                sink.serverSelfUse(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.SERVER_OWN_MOTION:
+                sink.serverOwnMotion(nanos, in.readBoolean(), in.readDouble(), in.readDouble(), in.readDouble());
+                break;
             case TraceFormat.CLIENT_USE_ROTATION:
                 sink.clientUseRotation(nanos, in.readDouble(), in.readDouble(), in.readDouble(), in.readFloat(),
                         in.readFloat(), in.readBoolean());

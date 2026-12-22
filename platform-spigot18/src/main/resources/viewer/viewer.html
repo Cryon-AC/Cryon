@@ -152,7 +152,8 @@ const REC = {
   SERVER_ENTITY_ROTATION: 75, SERVER_VERSION: 76, TRACE_SCAN: 77, SERVER_VIA_ATTACK_SPEED: 78, SERVER_SLOT_ITEM: 79,
   SERVER_TELEPORT: 80, CLIENT_TELEPORT_CONFIRM: 81, SERVER_TICK_RATE: 82, SERVER_TICK_STEPS: 83, SERVER_SPAWN_OBJECT: 84,
   SERVER_ENTITY_SPAWN: 85, SERVER_ENTITY_DELTA: 86, SERVER_ENTITY_POSITION: 87, SERVER_ENTITY_POSE: 88,
-  SERVER_ENTITY_ATTRIBUTE: 89, CLIENT_OFFHAND: 90, SERVER_ROTATION: 91, SERVER_RESPAWN_KEEPS: 96,
+  SERVER_ENTITY_ATTRIBUTE: 89, CLIENT_OFFHAND: 90, SERVER_ROTATION: 91, SERVER_OWN_MOTION: 92, SERVER_RESPAWN_KEEPS: 96,
+  SERVER_SELF_USE: 97,
   SERVER_VEHICLE: 100, CLIENT_VEHICLE_MOVE: 101, SERVER_VEHICLE_MOVE: 102, SERVER_VEHICLE_MOTION: 103
 };
 const MAGIC = 0x41435452;
@@ -416,6 +417,7 @@ function parseTrace(buf, fileName) {
         case REC.SERVER_TICK_RATE: { const rate = r.f32(); ev(t, "mode", "tick rate " + rate + (r.u8() ? ", frozen" : "")); break; }
         case REC.SERVER_TICK_STEPS: r.i32(); break;
         case REC.SERVER_RESPAWN_KEEPS: r.u8(); break;
+        case REC.SERVER_SELF_USE: r.u8(); break;
         case REC.SERVER_RESPAWN: ev(t, "respawn", "respawn / world change"); break;
         case REC.SERVER_GAME_MODE: ev(t, "mode", "game mode " + (MODES[r.u8()] || "?")); break;
         case REC.SERVER_JOIN_GAME: m.selfId = r.i32(); break;
@@ -424,6 +426,12 @@ function parseTrace(buf, fileName) {
         case REC.SERVER_ENTITY_VELOCITY: {
           const id = r.i32(), vx = r.i16() / 8000, vy = r.i16() / 8000, vz = r.i16() / 8000;
           if (id === m.selfId) ev(t, "kb", "knockback " + Math.hypot(vx, vz).toFixed(3) + " / " + vy.toFixed(3) + " up", { v: [vx, vy, vz] });
+          break;
+        }
+        case REC.SERVER_OWN_MOTION: {
+          const adds = r.bool(), v = [r.f64(), r.f64(), r.f64()];
+          ev(t, "kb", adds ? "explosion push " + v.map(n => n.toFixed(2)).join(" ")
+            : "knockback " + Math.hypot(v[0], v[2]).toFixed(3) + " / " + v[1].toFixed(3) + " up", { v });
           break;
         }
         case REC.SERVER_EXPLOSION: { const a = r.f32(), b = r.f32(), c = r.f32(); ev(t, "kb", "explosion push " + [a, b, c].map(v => v.toFixed(2)).join(" ")); break; }

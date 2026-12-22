@@ -264,8 +264,17 @@ public final class TraceFormat {
      */
     public static final byte SERVER_ROTATION = 91;
 
+    /**
+     * {@code boolean adds, double x, y, z}: the motion a modern server gave the client (from 2026-12-23). See {@code
+     * ConnectionEvents.serverOwnMotion}.
+     */
+    public static final byte SERVER_OWN_MOTION = 92;
+
     /** {@code byte kept}: what the next respawn keeps (from 2026-12-22). See {@code ConnectionEvents.serverRespawnKeeps}. */
     public static final byte SERVER_RESPAWN_KEEPS = 96;
+
+    /** {@code byte flags}: the own item use of a modern server (from 2026-12-23), {@code ConnectionEvents.USE_FLAG}s. */
+    public static final byte SERVER_SELF_USE = 97;
 
     /**
      * {@code int entityId, byte kind, float width, float height, float speed, double gravity}: the vehicle this client

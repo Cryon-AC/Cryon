@@ -11,18 +11,23 @@ import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.protocol.potion.PotionType;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCamera;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCloseWindow;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityPositionSync;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerExplosion;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerHeldItemChange;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerInitializeWorldBorder;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenHorseWindow;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenWindow;
@@ -30,6 +35,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPi
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerAbilities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerPositionAndLook;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerRotation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRemoveEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRespawn;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
@@ -37,9 +43,13 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTi
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingStep;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateHealth;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWorldBorderCenter;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWorldBorderSize;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayWorldBorderLerpSize;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -47,7 +57,8 @@ import com.rajozost.anticheat.core.version.Protocols;
  * {@link OutboundBridge} of a modern server, its own class for the same reason as {@link ModernInboundBridge}: the
  * 1.8.8 bridge reads several packets straight from their 1.8 bytes. So far our pings, teleports, the server's
  * keep-alives and {@code /tick}, the windows and slots, end crystals, and what decides an attack: other players with
- * their moves, poses and scales, and the client's own reach, scale, pose, vehicle, game mode, abilities and camera.
+ * their moves, poses and scales, and the client's own reach, scale, pose, vehicle, game mode, abilities and camera. And
+ * what moves the client: knockback, effects, attributes, its flags and the world border.
  */
 final class ModernOutboundBridge implements PacketListener {
 
@@ -55,10 +66,16 @@ final class ModernOutboundBridge implements PacketListener {
     private static final double DELTA_STEPS = 4096.0D;
     /** {@code Entity.DATA_POSE}. */
     private static final int POSE_INDEX = 6;
+    /** {@code Entity.DATA_SHARED_FLAGS_ID}. */
+    private static final int FLAGS_INDEX = 0;
+    /** {@code LivingEntity.DATA_LIVING_ENTITY_FLAGS}. */
+    private static final int USE_INDEX = 8;
     /** {@code LivingEntity.DATA_HEALTH_ID}. */
     private static final int HEALTH_INDEX = 9;
     /** The pose ids since 1.17, which {@link ConnectionEvents#serverEntityPose} uses. */
     private static final ClientVersion POSE_IDS = ClientVersion.V_1_20_5;
+    /** Effects are numbered from 0 since 1.20.5, one less than {@link ConnectionEvents#serverEntityEffect} counts. */
+    private static final ClientVersion EFFECT_IDS = ClientVersion.V_1_20_5;
     private static final int RELATIVE_X = 1;
     private static final int RELATIVE_Y = 2;
     private static final int RELATIVE_Z = 4;
@@ -153,11 +170,74 @@ final class ModernOutboundBridge implements PacketListener {
                 sink.serverRespawnKeeps(now, respawn.getKeptData());
                 sink.serverRespawn(now);
                 sink.serverGameMode(now, respawn.getGameMode().getId());
-                if ((respawn.getKeptData() & ConnectionEvents.RESPAWN_KEEPS_ATTRIBUTES) == 0
-                        && session.ownAttributes.newPlayer(sink, now, session.context().selfEntityId(), session.protocol())) {
+                if (session.ownAttributes.respawn(sink, now, session.context().selfEntityId(), session.protocol(),
+                        (respawn.getKeptData() & ConnectionEvents.RESPAWN_KEEPS_ATTRIBUTES) != 0)) {
                     OutboundBridge.schedulePostTransaction(event, session);
                 }
                 break;
+            case ENTITY_VELOCITY:
+                if (own(event, session)) {
+                    WrapperPlayServerEntityVelocity velocity = new WrapperPlayServerEntityVelocity(event);
+                    if (velocity.getEntityId() == session.context().selfEntityId()) {
+                        // Between two pings, as in OutboundBridge: which tick takes it is known best then.
+                        session.writeTransactionBeforeSend();
+                        Vector3d v = velocity.getVelocity();
+                        sink.serverOwnMotion(now, false, v.getX(), v.getY(), v.getZ());
+                        OutboundBridge.schedulePostTransaction(event, session);
+                    }
+                }
+                break;
+            case EXPLOSION: {
+                Vector3d push = new WrapperPlayServerExplosion(event).getKnockback();
+                if (push != null && (push.getX() != 0.0D || push.getY() != 0.0D || push.getZ() != 0.0D)) {
+                    session.writeTransactionBeforeSend();
+                    sink.serverOwnMotion(now, true, push.getX(), push.getY(), push.getZ());
+                    OutboundBridge.schedulePostTransaction(event, session);
+                }
+                break;
+            }
+            case ENTITY_EFFECT:
+                if (own(event, session)) {
+                    WrapperPlayServerEntityEffect effect = new WrapperPlayServerEntityEffect(event);
+                    int id = effect(effect.getPotionType());
+                    if (id > 0) {
+                        sink.serverEntityEffect(now, effect.getEntityId(), id, effect.getEffectAmplifier());
+                        OutboundBridge.schedulePostTransaction(event, session);
+                    }
+                }
+                break;
+            case REMOVE_ENTITY_EFFECT:
+                if (own(event, session)) {
+                    WrapperPlayServerRemoveEntityEffect effect = new WrapperPlayServerRemoveEntityEffect(event);
+                    int id = effect(effect.getPotionType());
+                    if (id > 0) {
+                        sink.serverRemoveEntityEffect(now, effect.getEntityId(), id);
+                        OutboundBridge.schedulePostTransaction(event, session);
+                    }
+                }
+                break;
+            case INITIALIZE_WORLD_BORDER: {
+                WrapperPlayServerInitializeWorldBorder border = new WrapperPlayServerInitializeWorldBorder(event);
+                sink.serverWorldBorder(now, ClientBorder.INITIALIZE, border.getX(), border.getZ(),
+                        border.getOldDiameter(), border.getNewDiameter(), borderMillis(border.getSpeed()),
+                        border.getPortalTeleportBoundary());
+                break;
+            }
+            case WORLD_BORDER_CENTER: {
+                WrapperPlayServerWorldBorderCenter border = new WrapperPlayServerWorldBorderCenter(event);
+                sink.serverWorldBorder(now, ClientBorder.SET_CENTER, border.getX(), border.getZ(), 0.0D, 0.0D, 0L, 0);
+                break;
+            }
+            case WORLD_BORDER_SIZE:
+                sink.serverWorldBorder(now, ClientBorder.SET_SIZE, 0.0D, 0.0D, 0.0D,
+                        new WrapperPlayServerWorldBorderSize(event).getDiameter(), 0L, 0);
+                break;
+            case WORLD_BORDER_LERP_SIZE: {
+                WrapperPlayWorldBorderLerpSize border = new WrapperPlayWorldBorderLerpSize(event);
+                sink.serverWorldBorder(now, ClientBorder.LERP_SIZE, 0.0D, 0.0D, border.getOldDiameter(),
+                        border.getNewDiameter(), borderMillis(border.getSpeed()), 0);
+                break;
+            }
             case UPDATE_HEALTH: {
                 WrapperPlayServerUpdateHealth health = new WrapperPlayServerUpdateHealth(event);
                 sink.serverHealth(now, health.getHealth(), health.getFood());
@@ -306,6 +386,14 @@ final class ModernOutboundBridge implements PacketListener {
             case SET_SLOT:
             case SET_PLAYER_INVENTORY:
             case WINDOW_ITEMS:
+            case ENTITY_VELOCITY:
+            case EXPLOSION:
+            case ENTITY_EFFECT:
+            case REMOVE_ENTITY_EFFECT:
+            case INITIALIZE_WORLD_BORDER:
+            case WORLD_BORDER_CENTER:
+            case WORLD_BORDER_SIZE:
+            case WORLD_BORDER_LERP_SIZE:
                 return true;
             case SPAWN_ENTITY:
             case ENTITY_RELATIVE_MOVE:
@@ -328,6 +416,22 @@ final class ModernOutboundBridge implements PacketListener {
         // -1 once another listener has read the packet: then its wrapper decodes for free.
         int id = EspShield.peekEntityId(event);
         return id == -1 || id == session.context().selfEntityId() || session.context().entities().get(id) != null;
+    }
+
+    /** Whether the packet, which starts with an entity id, may be about the client itself. */
+    private static boolean own(PacketSendEvent event, Session session) {
+        int id = EspShield.peekEntityId(event);
+        return id == -1 || id == session.context().selfEntityId();
+    }
+
+    /** 0 for an effect that is newer than 1.20.5 and moves nobody. */
+    private static int effect(PotionType type) {
+        return type == null ? 0 : type.getId(EFFECT_IDS) + 1;
+    }
+
+    /** 1.21.11+ write the time of a moving border in ticks ({@code WorldBorder.MovingBorderExtent}). */
+    private long borderMillis(long time) {
+        return serverProtocol >= Protocols.V1_21_11 ? time * 50L : time;
     }
 
     /** {@code ClientboundMoveEntityPacket.Pos} and {@code .PosRot}: one for every moving entity in sight, read raw. */
@@ -408,12 +512,19 @@ final class ModernOutboundBridge implements PacketListener {
 
     private static void metadata(PacketSendEvent event, Session session, long now) {
         WrapperPlayServerEntityMetadata metadata = new WrapperPlayServerEntityMetadata(event);
+        boolean self = metadata.getEntityId() == session.context().selfEntityId();
         for (EntityData<?> data : metadata.getEntityMetadata()) {
-            if (data.getIndex() == POSE_INDEX && data.getValue() instanceof EntityPose) {
+            if (self && data.getIndex() == FLAGS_INDEX && data.getValue() instanceof Byte) {
+                session.sink().serverSelfFlags(now, (Byte) data.getValue() & 0xFF);
+                OutboundBridge.schedulePostTransaction(event, session);
+            } else if (self && data.getIndex() == USE_INDEX && data.getValue() instanceof Byte) {
+                session.sink().serverSelfUse(now, (Byte) data.getValue() & 0xFF);
+                OutboundBridge.schedulePostTransaction(event, session);
+            } else if (data.getIndex() == POSE_INDEX && data.getValue() instanceof EntityPose) {
                 session.sink().serverEntityPose(now, metadata.getEntityId(), ((EntityPose) data.getValue()).getId(POSE_IDS));
                 OutboundBridge.schedulePostTransaction(event, session);
             } else if (data.getIndex() == HEALTH_INDEX && data.getValue() instanceof Float
-                    && (Float) data.getValue() <= 0.0F && metadata.getEntityId() == session.context().selfEntityId()) {
+                    && (Float) data.getValue() <= 0.0F && self) {
                 died(event, session, now);
             }
         }
@@ -430,9 +541,12 @@ final class ModernOutboundBridge implements PacketListener {
         boolean self = attributes.getEntityId() == session.context().selfEntityId();
         for (WrapperPlayServerUpdateAttributes.Property p : attributes.getProperties()) {
             Attribute a = p.getAttribute();
-            int attribute = a == Attributes.SCALE ? ConnectionEvents.ATTRIBUTE_SCALE
-                    : self && a == Attributes.ENTITY_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_ENTITY_RANGE
-                    : self && a == Attributes.STEP_HEIGHT ? ConnectionEvents.ATTRIBUTE_STEP_HEIGHT : -1;
+            if (self && a == Attributes.MOVEMENT_SPEED) {
+                session.ownAttributes.speed(session.sink(), now, p);
+                OutboundBridge.schedulePostTransaction(event, session);
+                continue;
+            }
+            int attribute = a == Attributes.SCALE ? ConnectionEvents.ATTRIBUTE_SCALE : self ? OwnAttributes.of(a) : -1;
             if (attribute != -1) {
                 if (self) {
                     session.ownAttributes.set(attribute, p.calcValue(), p.getValue());

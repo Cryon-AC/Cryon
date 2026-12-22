@@ -13,6 +13,10 @@ public final class SpecialState {
     /** Potion ids as 1.9-1.20.4 send them (1-based); a 1.20.5+ bridge passes the same numbers. */
     public static final int LEVITATION = 25;
     public static final int SLOW_FALLING = 28;
+    /** Changes the drag of a swim. */
+    public static final int DOLPHINS_GRACE = 30;
+    /** 1.20.5+: a cobweb slows less. */
+    public static final int WEAVING = 37;
 
     /** {@code S1C} shared flag 7 ({@code 0x80}): fall flying (gliding with an elytra). */
     public static final int FLAG_FALL_FLYING = 0x80;
@@ -24,13 +28,17 @@ public final class SpecialState {
     /** 1 while gliding. */
     public static final int GLIDING = 2;
 
-    private static final int VALUES = 3;
+    /** Amplifier + 1 (0 = none). */
+    public static final int DOLPHINS_GRACE_LEVEL = 3;
+    public static final int WEAVING_LEVEL = 4;
+
+    private static final int VALUES = 5;
 
     private final int[] held = new int[VALUES];
     private final int[] lo = new int[VALUES];
     private final int[] hi = new int[VALUES];
     private final int[] latest = new int[VALUES];
-    private final long[] seq = {-1L, -1L, -1L};
+    private final long[] seq = {-1L, -1L, -1L, -1L, -1L};
     /** Transaction before the oldest change still on its way. */
     private final long[] first = new long[VALUES];
 
@@ -41,6 +49,25 @@ public final class SpecialState {
             send(LEVITATION_LEVEL, level, sentSeq, acked);
         } else if (effectId == SLOW_FALLING) {
             send(SLOW_FALLING_LEVEL, level, sentSeq, acked);
+        } else if (effectId == DOLPHINS_GRACE) {
+            send(DOLPHINS_GRACE_LEVEL, level, sentSeq, acked);
+        } else if (effectId == WEAVING) {
+            send(WEAVING_LEVEL, level, sentSeq, acked);
+        }
+    }
+
+    /** Whether the client may hold one of the effects, all of which the movement code has no rule for yet. */
+    public boolean effectPossible(long acked) {
+        return high(LEVITATION_LEVEL, acked) > 0 || high(SLOW_FALLING_LEVEL, acked) > 0
+                || high(DOLPHINS_GRACE_LEVEL, acked) > 0 || high(WEAVING_LEVEL, acked) > 0;
+    }
+
+    /** A new player entity, which the client has once it processed what was written after {@code sentSeq}: no effects. */
+    public void newEntity(long sentSeq, long acked) {
+        for (int i = 0; i < VALUES; i++) {
+            if (held[i] != 0 || seq[i] >= 0) {
+                send(i, 0, sentSeq, acked);
+            }
         }
     }
 
