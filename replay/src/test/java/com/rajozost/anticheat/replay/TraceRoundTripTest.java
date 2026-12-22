@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -236,6 +237,25 @@ class TraceRoundTripTest {
         PlayerContext legacy = new PlayerContext(uuid, "old");
         new TraceReader(new ByteArrayInputStream(old.toByteArray())).replay(legacy);
         assertEquals(47, legacy.serverProtocol());
+    }
+
+    @Test
+    void teleportRecordsWithIdsRoundTrip() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "modern", uuid, "")) {
+            writer.serverTeleport(1L, 7, 1.5, 64.0, -2.5, 0.1, -0.2, 0.3, 90.0F, -10.0F, 0x1E0);
+            writer.clientTeleportConfirm(2L, 7);
+        }
+        List<String> seen = new ArrayList<>();
+        ConnectionEvents sink = (ConnectionEvents) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{ConnectionEvents.class}, (proxy, method, args) -> {
+                    seen.add(method.getName() + Arrays.toString(args));
+                    return null;
+                });
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(sink);
+        assertEquals(Arrays.asList("serverTeleport[1, 7, 1.5, 64.0, -2.5, 0.1, -0.2, 0.3, 90.0, -10.0, 480]",
+                "clientTeleportConfirm[2, 7]"), seen);
     }
 
     @Test

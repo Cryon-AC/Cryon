@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot.engine.legacy;
 
+import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
@@ -37,6 +38,11 @@ public final class LegacyEngine implements ServerEngine {
     @Override
     public PacketWrapper<?> canary(short id) {
         return new WrapperPlayServerWindowConfirmation(0, id, true);
+    }
+
+    @Override
+    public void send(User user, PacketWrapper<?> packet) {
+        user.sendPacket(packet);
     }
 
     @Override

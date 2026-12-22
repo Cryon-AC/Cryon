@@ -263,12 +263,14 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 .registerListener(new ModernOutboundBridge(sessions), PacketListenerPriority.MONITOR);
         mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks));
         mainTick.start();
-        // What the engine is judged by until checks run on it: did the client answer every ping, and nothing else?
+        // What the engine is judged by until checks run on it: did the client answer every ping and teleport, and nothing else?
         sessions.onRemove(s -> {
             LatencyTracker latency = s.context().latency();
-            getLogger().info("Session closed: client protocol " + s.context().protocol() + ", "
+            getLogger().info("Session of " + s.context().name() + " closed: client protocol " + s.context().protocol() + ", "
                     + latency.ackedSequence() + " of " + latency.sentSequence() + " pings answered, median "
-                    + latency.medianRttNanos() / 1000 + " us, " + latency.anomalyCount() + " anomalies");
+                    + latency.medianRttNanos() / 1000 + " us, " + latency.anomalyCount() + " anomalies, "
+                    + s.context().teleportAnswers() + " teleports answered, " + s.context().unansweredTeleports()
+                    + " not, " + s.context().unknownTeleportConfirms() + " unknown");
         });
         getLogger().warning("Experimental: on this server Cryon only follows connections and pings; no check runs and"
                 + " nobody is flagged. Use a 1.8.8 server for the anticheat.");

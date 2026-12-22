@@ -16,15 +16,15 @@ import static org.junit.jupiter.api.Assertions.fail;
 /**
  * The same jar on a modern server (Paper 1.21.11, Java 21) with the experimental engine turned on
  * ({@code docs/design/multi-server-version.md}, phase 2): it enables without an error, two 1.21.11 clients join and
- * walk near each other, and each session gets exactly the pings its client answered, in order. Without the flag the
- * same server is refused. {@code -Dlive.scenario=modern -Dlive.modernJava=<Java 21>}; report
+ * walk near each other through teleports and a second configuration phase, and each session gets exactly the pings and
+ * teleports its client answered. Without the flag the same server is refused. {@code -Dlive.scenario=modern -Dlive.modernJava=<Java 21>}; report
  * {@code live-test/build/live/live-modern-report.md}.
  */
 class LiveModernServerTest {
 
     private static final int SECONDS = 15;
-    private static final Pattern CLOSED = Pattern.compile("\\[Cryon\\] Session closed: client protocol (\\d+), (\\d+)"
-            + " of (\\d+) pings answered, median (\\d+) us, (\\d+) anomalies");
+    private static final String SESSION = " closed: client protocol (\\d+), (\\d+) of (\\d+) pings answered, median"
+            + " (\\d+) us, (\\d+) anomalies, (\\d+) teleports answered, (\\d+) not, (\\d+) unknown";
     private static final Pattern PLUGIN_ERROR = Pattern.compile("at com\\.rajozost\\.|\\[Cryon\\].*(Exception|Error)"
             + "|(ERROR|SEVERE)\\]: \\[Cryon\\]|Could not pass event .* to Cryon|packetevents.*(Exception|ERROR)");
 
@@ -38,6 +38,7 @@ class LiveModernServerTest {
         Path java = Paths.get(System.getProperty("live.modernJava",
                 Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
         Path plugin = Paths.get(System.getProperty("live.plugin"));
+        String helper = System.getProperty("live.helper");
         List<String> problems = new ArrayList<>();
         StringBuilder report = new StringBuilder("## Moderne server (Paper 1.21.11, eksperimentel motor)\n\n");
 
@@ -50,7 +51,10 @@ class LiveModernServerTest {
             }
         }
         try (TestServer server = TestServer.modern(dir.resolve("server-modern"), cache, java, plugin)
-                .jvmArg("-Dcryon.modernServer=true")) {
+                .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=-60")) {
+            if (helper != null) {
+                server.helper(Paths.get(helper));
+            }
             server.start(null);
             run(server, problems, report);
             server.close();
@@ -75,37 +79,64 @@ class LiveModernServerTest {
         List<ModernClient> clients = new ArrayList<>();
         clients.add(new ModernClient("127.0.0.1", server.port, "Modern1"));
         clients.add(new ModernClient("127.0.0.1", server.port, "Modern2"));
-        Thread.sleep(SECONDS * 1000L);
+        Thread.sleep(SECONDS * 500L);
+        // Teleports in play: absolute, and relative (the answer is then wherever the client stands).
+        server.command("tp Modern1 -195.5 -60 -195.5");
+        server.command("execute as Modern2 at @s run tp @s ~3 ~ ~3");
+        Thread.sleep(500L);
+        // Back to the configuration phase for two seconds: no ping may reach the client there, and the join after it is
+        // a new session.
+        server.command("livereconfigure");
+        Thread.sleep(SECONDS * 500L);
         for (ModernClient c : clients) {
             if (c.closed() != null) {
                 problems.add(c.name + " lost its connection: " + c.closed());
             }
+            Pattern closed = Pattern.compile("Session of " + c.name + SESSION);
             int from = server.lines();
             // Its last answers are on the wire: the server reads them before the connection's end.
             c.disconnect();
-            String line = server.output(server.waitFor(CLOSED, 20, from)).get(0);
-            Matcher m = CLOSED.matcher(line);
-            m.find();
-            int answered = Integer.parseInt(m.group(2));
-            int sent = Integer.parseInt(m.group(3));
-            report.append("- ").append(c.name).append(": protokol ").append(m.group(1)).append(", ").append(c.ticks())
-                    .append(" ticks, ").append(sent).append(" pings sendt, ").append(answered).append(" besvaret (klienten: ")
-                    .append(c.pings()).append("), median ").append(m.group(4)).append(" us, anomalier ")
-                    .append(m.group(5)).append('\n');
-            if (!"774".equals(m.group(1))) {
-                problems.add(c.name + ": client protocol " + m.group(1) + ", not 774");
+            server.waitFor(closed, 20, from);
+            // Protocol, pings answered and sent, median, anomalies, teleports answered, not answered and unknown.
+            int[] sum = new int[8];
+            int sessions = 0;
+            for (String line : server.output(0)) {
+                Matcher m = closed.matcher(line);
+                if (m.find()) {
+                    sessions++;
+                    for (int i = 0; i < sum.length; i++) {
+                        sum[i] += Integer.parseInt(m.group(i + 1));
+                    }
+                }
+            }
+            report.append("- ").append(c.name).append(": ").append(sessions).append(" sessioner, ").append(c.ticks())
+                    .append(" ticks; pings: ").append(sum[2]).append(" sendt, ").append(sum[1])
+                    .append(" besvaret (klienten: ").append(c.pings()).append("), median ").append(sum[3] / sessions)
+                    .append(" us, anomalier ").append(sum[4]).append("; teleports: ").append(sum[5])
+                    .append(" besvaret (klienten: ").append(c.teleports()).append("), ").append(sum[6])
+                    .append(" ikke, ").append(sum[7]).append(" ukendte\n");
+            // The join, and the join after the second configuration phase.
+            if (sessions != 2 || c.configurations() != 1) {
+                problems.add(c.name + ": " + sessions + " sessions, " + c.configurations() + " configuration phases");
+            }
+            if (sum[0] != 774 * sessions) {
+                problems.add(c.name + ": a client protocol other than 774");
             }
             // One ping per tick from the first movement packet on; a slow runner may miss some ticks.
-            if (sent < SECONDS * 10) {
-                problems.add(c.name + ": only " + sent + " pings in " + SECONDS + " s");
+            if (sum[2] < SECONDS * 10) {
+                problems.add(c.name + ": only " + sum[2] + " pings in " + SECONDS + " s");
             }
             // The last few can still be on their way when the client leaves.
-            if (answered < sent - 5 || answered > c.pings()) {
-                problems.add(c.name + ": " + answered + " of " + sent + " pings answered, the client answered "
+            if (sum[1] < sum[2] - 5 || sum[1] > c.pings() || sum[1] < c.pings() - 5) {
+                problems.add(c.name + ": " + sum[1] + " of " + sum[2] + " pings answered, the client answered "
                         + c.pings());
             }
-            if (!"0".equals(m.group(5))) {
-                problems.add(c.name + ": " + m.group(5) + " latency anomalies");
+            if (sum[4] != 0) {
+                problems.add(c.name + ": " + sum[4] + " latency anomalies");
+            }
+            if (sum[5] != c.teleports() || sum[6] != 0 || sum[7] != 0) {
+                problems.add(c.name + ": the client answered " + c.teleports() + " teleports, its sessions saw " + sum[5]
+                        + " answered, " + sum[6] + " not and " + sum[7] + " unknown");
             }
         }
     }

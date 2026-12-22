@@ -105,6 +105,19 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverTeleport(long nanos, int id, double x, double y, double z, double vx, double vy, double vz,
+                               float yaw, float pitch, int relativeFlags) {
+        first.serverTeleport(nanos, id, x, y, z, vx, vy, vz, yaw, pitch, relativeFlags);
+        second.serverTeleport(nanos, id, x, y, z, vx, vy, vz, yaw, pitch, relativeFlags);
+    }
+
+    @Override
+    public void clientTeleportConfirm(long nanos, int id) {
+        first.clientTeleportConfirm(nanos, id);
+        second.clientTeleportConfirm(nanos, id);
+    }
+
+    @Override
     public void serverRespawn(long nanos) {
         first.serverRespawn(nanos);
         second.serverRespawn(nanos);

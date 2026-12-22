@@ -10,13 +10,14 @@ import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPong;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientTeleportConfirm;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.perf.Perf;
 
 /**
  * {@link InboundBridge} of a modern server ({@code docs/design/multi-server-version.md}). Its own class, because the
  * packets differ in kind and layout: a 1.8.8 server never loads it, and {@link InboundBridge} has no branch for it.
- * So far the client's own state and its answers to our pings; the rest of the wire table comes with the checks.
+ * So far the client's own state, its teleports and its answers to our pings; the rest of the wire table comes with the checks.
  */
 final class ModernInboundBridge implements PacketListener {
 
@@ -75,6 +76,12 @@ final class ModernInboundBridge implements PacketListener {
                 sink.clientTransaction(now, 0, (short) id, true);
                 event.setCancelled(true);
             }
+        } else if (type == PacketType.Play.Client.TELEPORT_CONFIRM) {
+            sink.clientTeleportConfirm(now, new WrapperPlayClientTeleportConfirm(event).getTeleportId());
+        } else if (type == PacketType.Play.Client.CONFIGURATION_ACK) {
+            // The client left the play phase, after its answers to everything before: the server takes it out of the
+            // world, and joins it again (a new session) once it is configured.
+            sessions.remove(event.getUser());
         } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
             sink.clientKeepAlive(now, new WrapperPlayClientKeepAlive(event).getId());
         }

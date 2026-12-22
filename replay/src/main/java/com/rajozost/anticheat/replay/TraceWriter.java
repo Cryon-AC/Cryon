@@ -258,6 +258,36 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverTeleport(long nanos, int id, double x, double y, double z, double vx, double vy, double vz,
+                               float yaw, float pitch, int relativeFlags) {
+        try {
+            head(TraceFormat.SERVER_TELEPORT, nanos);
+            out.writeInt(id);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+            out.writeDouble(vx);
+            out.writeDouble(vy);
+            out.writeDouble(vz);
+            out.writeFloat(yaw);
+            out.writeFloat(pitch);
+            out.writeInt(relativeFlags);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientTeleportConfirm(long nanos, int id) {
+        try {
+            head(TraceFormat.CLIENT_TELEPORT_CONFIRM, nanos);
+            out.writeInt(id);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverRespawn(long nanos) {
         try {
             head(TraceFormat.SERVER_RESPAWN, nanos);

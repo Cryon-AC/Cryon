@@ -6,12 +6,17 @@ import com.rajozost.anticheat.core.self.SelfState;
 
 /**
  * Teleports ({@code S08}) of one {@link PlayerContext} the client has not confirmed yet, as the transaction sequence
- * written before each, and the matching of the client's {@code C06} answers to them.
+ * written before each, and the matching of the client's {@code C06} answers to them. A 1.8.8 server's teleports have
+ * no id, so an answer is told by its position and rotation; a modern server's have one ({@link #addWithId}), and the
+ * position right after its confirmation ({@link #onConfirm}) is the answer, wherever it is.
  */
 final class TeleportQueue {
 
     private static final int CAPACITY = 16;
     private static final int ROTATIONS = 4;
+    private static final int NO_ID = -1;
+    /** At most this many teleports before the session, so that invented confirmations cannot hide more ticks. */
+    private static final int JOIN_TELEPORTS = 4;
     private static final int RELATIVE_ROTATION = PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH;
 
     private final PlayerContext owner;
@@ -31,7 +36,21 @@ final class TeleportQueue {
     private final float[] pitches = new float[CAPACITY * ROTATIONS];
     private final int[] rotations = new int[CAPACITY];
     private final int[] rotationFlags = new int[CAPACITY];
+    /** The teleport's id, {@link #NO_ID} from a 1.8.8 server. */
+    private final int[] ids = new int[CAPACITY];
     private int count;
+
+    /** The head's id was confirmed: the next flying packet is its answer. */
+    private boolean confirmed;
+    /**
+     * A teleport written before the session existed was confirmed (a modern server writes the join's one before the join
+     * event): its answer follows as any other. The server numbers each join's teleports 1, 2, 3, ...
+     * ({@code ServerGamePacketListenerImpl.awaitingTeleport}), so those are the ids below {@link #firstId}, in order.
+     */
+    private boolean joinConfirmed;
+    private int joinConfirms;
+    private int firstId = Integer.MAX_VALUE;
+    private long unknownConfirms;
 
     private long unanswered;
     /** A C06 at the first pending teleport's position, in another rotation, from where the client already stood. */
@@ -74,13 +93,16 @@ final class TeleportQueue {
      */
     boolean onFlying(long nanos, boolean hasPos, double x, double y, double z,
                      boolean hasLook, float yaw, float pitch, boolean onGround) {
+        if (confirmed || joinConfirmed) {
+            return onConfirmedFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
+        }
         boolean teleportAnswer = false;
         // The client answers a processed teleport immediately from the packet handler with a C06 at exactly the
         // teleport position and onGround=false (NetHandlerPlayClient.handlePlayerPosLook). It can only do so after
         // processing the transaction written before the teleport; the one written after it is answered later. 1.7.10
         // echoes the S08's onGround instead, which ViaRewind fills with the last one the client sent.
         boolean answerShape = hasPos && hasLook && (!onGround || owner.legacyClient());
-        boolean atHead = answerShape && count > 0 && latency.ackedSequence() >= seqs[0]
+        boolean atHead = answerShape && count > 0 && ids[0] == NO_ID && latency.ackedSequence() >= seqs[0]
                 && x == xs[0] && z == zs[0] && (y == ys[0] || owner.legacyClient() && y == legacyAnswerY(ys[0]));
         // The pending teleport comes first when this C06 is also exactly its answer: at join a plugin's teleport and the
         // join S08 go to the same place within one server tick (no transaction between), the client answers the first
@@ -135,6 +157,59 @@ final class TeleportQueue {
         return teleportAnswer;
     }
 
+    /** The flying packet right after a confirmation: the teleport's answer, if it has the shape of one. */
+    private boolean onConfirmedFlying(long nanos, boolean hasPos, double x, double y, double z,
+                                      boolean hasLook, float yaw, float pitch, boolean onGround) {
+        boolean answer = hasPos && hasLook && !onGround;
+        if (joinConfirmed) {
+            joinConfirmed = false;
+        } else {
+            if (answer) {
+                if (respawnEntry >= 0 && removedEntries >= respawnEntry) {
+                    respawnAnswered = true;
+                }
+                answerRotation(nanos, yaw, pitch);
+            } else {
+                unanswered++;
+            }
+            removeFirst();
+        }
+        if (answer) {
+            answers++;
+            answerX = x;
+            answerY = y;
+            answerZ = z;
+        }
+        return answer;
+    }
+
+    /** The client confirmed the teleport with this id: it handles teleports in order, so earlier ones were skipped. */
+    void onConfirm(int id) {
+        joinConfirmed = false;
+        if (confirmed) {
+            // Two confirmations with no position between: the first teleport was never answered.
+            unanswered++;
+            removeFirst();
+        }
+        for (int i = 0; i < count; i++) {
+            if (ids[i] == id) {
+                for (; i > 0; i--) {
+                    unanswered++;
+                    removeFirst();
+                }
+                confirmed = true;
+                return;
+            }
+        }
+        if (id == joinConfirms + 1 && id < firstId && id <= JOIN_TELEPORTS) {
+            joinConfirms++;
+            joinConfirmed = true;
+        } else {
+            // Never sent, or given up on: what follows is an ordinary movement packet, so no tick can hide behind it.
+            unknownConfirms++;
+        }
+    }
+
     /** An own transaction was answered: {@code acked} is the new acknowledged sequence. */
     void onAcked(long acked) {
         if (answeredSeq >= 0 && acked > answeredSeq) {
@@ -168,6 +243,7 @@ final class TeleportQueue {
         if (count == CAPACITY) {
             removeFirst();
         }
+        ids[count] = NO_ID;
         repeats[count] = 0;
         rotations[count] = 0;
         rotationFlags[count] = relativeFlags & RELATIVE_ROTATION;
@@ -176,6 +252,26 @@ final class TeleportQueue {
         xs[count] = x;
         ys[count] = y;
         zs[count] = z;
+        count++;
+        addedEntries++;
+    }
+
+    /**
+     * A modern server's teleport, written after transaction {@code seq}. Its rotation is not judged yet: what the
+     * client answers with depends on its release.
+     */
+    void addWithId(long seq, int id) {
+        if (count == CAPACITY) {
+            removeFirst();
+        }
+        if (firstId == Integer.MAX_VALUE) {
+            firstId = id;
+        }
+        ids[count] = id;
+        repeats[count] = 0;
+        rotations[count] = -1;
+        rotationFlags[count] = 0;
+        seqs[count] = seq;
         count++;
         addedEntries++;
     }
@@ -201,11 +297,13 @@ final class TeleportQueue {
 
     private void removeFirst() {
         answerDeferred = false;
+        confirmed = false;
         removedEntries++;
         System.arraycopy(seqs, 1, seqs, 0, count - 1);
         System.arraycopy(xs, 1, xs, 0, count - 1);
         System.arraycopy(ys, 1, ys, 0, count - 1);
         System.arraycopy(zs, 1, zs, 0, count - 1);
+        System.arraycopy(ids, 1, ids, 0, count - 1);
         System.arraycopy(repeats, 1, repeats, 0, count - 1);
         System.arraycopy(rotations, 1, rotations, 0, count - 1);
         System.arraycopy(rotationFlags, 1, rotationFlags, 0, count - 1);
@@ -310,6 +408,10 @@ final class TeleportQueue {
 
     long unanswered() {
         return unanswered;
+    }
+
+    long unknownConfirms() {
+        return unknownConfirms;
     }
 
     long answers() {

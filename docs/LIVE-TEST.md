@@ -175,7 +175,9 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
 
 - Without `-Dcryon.modernServer=true` the plugin must refuse the server.
 - With it, two 1.21.11 clients (`ModernClient`: login, configuration phase, teleports, a circle at 20 ticks per second)
-  play 15 s. Each session's pings must be answered (the last five may be on their way when the client leaves), never
-  more than the client itself answered, with no latency anomaly and no plugin error in the server log.
+  play 15 s, are teleported (at join, by a spawn plugin, absolute and relative) and sent back to the configuration
+  phase for two seconds (LiveHelper's `livereconfigure`), which ends the session and starts a new one. Every ping and
+  teleport the client answered must be in its sessions (the last five pings may be on their way when it leaves), with
+  no latency anomaly, no packet of another phase and no plugin error in the server log.
 
 Report: `live-test/build/live/live-modern-report.md`.

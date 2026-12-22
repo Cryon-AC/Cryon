@@ -161,6 +161,17 @@ public final class TraceFormat {
      */
     public static final byte SERVER_VERSION = 76;
 
+    // 77: reserved (#289).
+
+    /**
+     * {@code int id, double x, y, z, vx, vy, vz, float yaw, pitch, int relativeFlags}: a modern server's teleport (from
+     * 2026-12-22). See {@code ConnectionEvents.serverTeleport}.
+     */
+    public static final byte SERVER_TELEPORT = 78;
+
+    /** {@code int id}: the client confirmed a teleport (from 2026-12-22). See {@code ConnectionEvents.clientTeleportConfirm}. */
+    public static final byte CLIENT_TELEPORT_CONFIRM = 79;
+
     private TraceFormat() {
     }
 }

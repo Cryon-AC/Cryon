@@ -131,6 +131,23 @@ public interface ConnectionEvents {
     /** {@code S08 PlayerPosLook} sent to this player. {@code relativeFlags} is the protocol bit set. */
     void serverPlayerPosLook(long nanos, double x, double y, double z, float yaw, float pitch, int relativeFlags);
 
+    /**
+     * {@link #serverPlayerPosLook} of a modern server ({@link #serverVersion}): with the id the client confirms
+     * ({@link #clientTeleportConfirm}) and the motion it sets ({@code vx, vy, vz}, blocks per tick; 1.21.2+).
+     * {@code relativeFlags} is the protocol's bit set: 1.8's five bits, then 5-7 for each motion axis and 8 for a
+     * motion turned with the rotation.
+     */
+    default void serverTeleport(long nanos, int id, double x, double y, double z, double vx, double vy, double vz,
+                                float yaw, float pitch, int relativeFlags) {
+    }
+
+    /**
+     * {@code ACCEPT_TELEPORTATION} (1.9+): the client handled the teleport with this id. Vanilla sends its position
+     * right after it, with nothing between ({@code ClientPacketListener.handleMovePlayer}, 1.21.11).
+     */
+    default void clientTeleportConfirm(long nanos, int id) {
+    }
+
     /** {@code S07 Respawn} (death respawn or world change). */
     void serverRespawn(long nanos);
 

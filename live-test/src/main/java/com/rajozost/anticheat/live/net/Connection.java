@@ -109,21 +109,34 @@ public final class Connection implements Closeable {
                 .writeVarInt(1).writeBoolean(false).writeBoolean(true).writeVarInt(0));
         while (true) {
             Buf p = c.readPacket();
-            int id = p.readVarInt();
-            if (id == 0x03) {
-                c.send(0x03, new Buf()); // Finish Configuration: play starts
+            if (c.answerConfiguration(p.readVarInt(), p)) {
                 return c;
-            } else if (id == 0x04) {
-                c.send(0x04, new Buf().writeLong(p.readLong())); // Keep Alive
-            } else if (id == 0x05) {
-                c.send(0x05, new Buf().writeInt(p.readInt())); // Ping
-            } else if (id == 0x0E) {
-                c.send(0x07, new Buf().writeVarInt(0)); // Known Packs: none
-            } else if (id == 0x02) {
-                c.close();
-                throw new IOException("disconnected in configuration");
             }
         }
+    }
+
+    /**
+     * Answers one packet of the configuration phase (protocol 774) as a vanilla client does; true once it ended and
+     * play starts.
+     */
+    public boolean answerConfiguration(int id, Buf p) throws IOException {
+        if (id == 0x03) {
+            send(0x03, new Buf()); // Finish Configuration
+            return true;
+        } else if (id == 0x04) {
+            send(0x04, new Buf().writeLong(p.readLong())); // Keep Alive
+        } else if (id == 0x05) {
+            send(0x05, new Buf().writeInt(p.readInt())); // Ping
+        } else if (id == 0x0E) {
+            send(0x07, new Buf().writeVarInt(0)); // Known Packs: none
+        } else if (id == 0x02) {
+            close();
+            throw new IOException("disconnected in configuration");
+        } else if (id > 0x13) {
+            close();
+            throw new IOException("a packet of another phase in configuration: " + id);
+        }
+        return false;
     }
 
     /** Reads play packets on a new daemon thread until the connection closes. */

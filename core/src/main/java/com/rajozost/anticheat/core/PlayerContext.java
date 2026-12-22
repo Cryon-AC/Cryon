@@ -1569,6 +1569,23 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void serverTeleport(long nanos, int id, double x, double y, double z, double vx, double vy, double vz,
+                               float yaw, float pitch, int relativeFlags) {
+        serverMotionSeq = latency.sentSequence();
+        recordServerRotation();
+        if ((relativeFlags & RELATIVE_POSITION_FLAGS) != 0) {
+            self.reset();
+        }
+        // Also a relative one: its id, not its position, tells the answer.
+        teleports.addWithId(latency.sentSequence(), id);
+    }
+
+    @Override
+    public void clientTeleportConfirm(long nanos, int id) {
+        teleports.onConfirm(id);
+    }
+
+    @Override
     public void serverSelfDeath(long nanos) {
         // The first death packet counts (S19 or S1C, then S06); onDeath sets the motion.
         serverMotionSeq = latency.sentSequence();
@@ -2506,6 +2523,11 @@ public final class PlayerContext implements ConnectionEvents {
     /** Teleports the client processed without the exact vanilla answer (a protocol anomaly). */
     public long unansweredTeleports() {
         return teleports.unanswered();
+    }
+
+    /** Teleport ids the client confirmed that no pending teleport has (a vanilla client confirms each one once). */
+    public long unknownTeleportConfirms() {
+        return teleports.unknownConfirms();
     }
 
     /**

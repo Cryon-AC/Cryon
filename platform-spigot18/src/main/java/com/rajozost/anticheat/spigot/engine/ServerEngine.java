@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot.engine;
 
+import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.rajozost.anticheat.core.ConnectionEvents;
@@ -37,6 +38,12 @@ public interface ServerEngine {
      * server has none (1.17+ pings are always answered).
      */
     PacketWrapper<?> canary(short id);
+
+    /**
+     * Sends an own {@link #transaction} or {@link #canary}, on the connection's network thread. A modern server skips it
+     * while the connection is not in the play phase, where the client has no such packet.
+     */
+    void send(User user, PacketWrapper<?> packet);
 
     /**
      * The held item as {@code id << 16 | damage} in 1.8 ids (0 for an empty hand), -1 if not known; {@code heldSlot}

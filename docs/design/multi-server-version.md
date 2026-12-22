@@ -177,8 +177,8 @@ it (signatures are decided there):
 |---|---|
 | `serverVersion(protocol)` | Before every other record, like `clientVersion`; absent means 1.8.8, so every existing trace replays as before |
 | Exact entity positions (1/4096 deltas, absolute doubles) | 1/32 loses the precision modern clients see; with #280's model, positions become 1/4096 internally (1/32 is 128/4096, exact for 1.8) |
-| Teleport id and confirm | `TeleportQueue` matches by id, exact |
-| Configuration start/end | No pongs while configuring; nothing is judged |
+| Teleport id and confirm (`serverTeleport`, `clientTeleportConfirm`; done) | `TeleportQueue` matches by id, exact. 1.21.11's `handleMovePlayer` sends `ACCEPT_TELEPORTATION` and its position (on ground false) right after it, wherever it stands; the server numbers each join's teleports from 1 |
+| Configuration start/end (done, no event) | The server takes the player out of the world and joins it again (new entity id, teleports numbered from 1), so the session ends at `CONFIGURATION_ACKNOWLEDGED` and the join starts a new one; no ping is sent in between |
 | Tick rate and steps | Timer and the lag checks count server ticks, not 50 ms |
 | Block sequence ack | The client's own predicted block changes end exactly at the ack |
 | Object entities (crystals, boats, minecarts) | Collision and crystal hits |

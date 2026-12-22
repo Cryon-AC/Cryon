@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.spigot.engine.modern;
 
+import com.github.retrooper.packetevents.protocol.ConnectionState;
+import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
@@ -45,6 +47,15 @@ public final class ModernEngine implements ServerEngine {
     @Override
     public PacketWrapper<?> canary(short id) {
         return null;
+    }
+
+    @Override
+    public void send(User user, PacketWrapper<?> packet) {
+        // PacketEvents switches the encoder's state as it writes CONFIGURATION_START, on this same thread. 2.14.0 also
+        // drops a play packet sent after that; nothing here relies on it.
+        if (user.getEncoderState() == ConnectionState.PLAY) {
+            user.sendPacket(packet);
+        }
     }
 
     @Override

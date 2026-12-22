@@ -174,6 +174,13 @@ public final class TraceReader {
                 sink.serverPlayerPosLook(nanos, in.readDouble(), in.readDouble(), in.readDouble(),
                         in.readFloat(), in.readFloat(), in.readUnsignedByte());
                 break;
+            case TraceFormat.SERVER_TELEPORT:
+                sink.serverTeleport(nanos, in.readInt(), in.readDouble(), in.readDouble(), in.readDouble(),
+                        in.readDouble(), in.readDouble(), in.readDouble(), in.readFloat(), in.readFloat(), in.readInt());
+                break;
+            case TraceFormat.CLIENT_TELEPORT_CONFIRM:
+                sink.clientTeleportConfirm(nanos, in.readInt());
+                break;
             case TraceFormat.SERVER_RESPAWN:
                 sink.serverRespawn(nanos);
                 break;
