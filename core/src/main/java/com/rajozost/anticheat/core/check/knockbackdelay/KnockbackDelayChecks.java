@@ -175,7 +175,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     /** Whether each of the latest ticks is proven to follow its predecessor by one tick (1.9+, see the class comment). */
     private final boolean[] lateProven = new boolean[LATE_RING];
     private final TickGaps gaps = new TickGaps();
-    private long gapAnswers;
+    private long gapAnswers = -1;
     private int gapRespawns;
     private final long[] lateOffsets = new long[LATE_RING];
     private final long[] pendingBase = new long[LATE_PENDING];
@@ -239,13 +239,16 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
         flyingCount++;
         lateTick++;
         lateOffsets[(int) (lateTick & (LATE_RING - 1))] = nanos - lateTick * TICK_NANOS;
-        boolean skips = player.skipsTicks();
-        boolean reset = player.teleportAnswers() != gapAnswers || player.respawns() != gapRespawns;
-        gapAnswers = player.teleportAnswers();
-        gapRespawns = player.respawns();
-        gaps.onTick(skips, player.protocol(), player.self(), 0, reset);
-        // A 1.9+ client's tick proven one tick after the previous by its move alone, never by its arrival time.
-        lateProven[(int) (lateTick & (LATE_RING - 1))] = !skips || gaps.exactFall() || gaps.adjacent();
+        boolean proven = true;
+        if (player.skipsTicks()) {
+            // A 1.9+ client's tick proven one tick after the previous by its move alone, never by its arrival time.
+            boolean reset = player.teleportAnswers() != gapAnswers || player.respawns() != gapRespawns;
+            gapAnswers = player.teleportAnswers();
+            gapRespawns = player.respawns();
+            gaps.onTick(true, player.protocol(), player.self(), 0, reset);
+            proven = gaps.exactFall() || gaps.adjacent();
+        }
+        lateProven[(int) (lateTick & (LATE_RING - 1))] = proven;
         if (player.possiblyDead(player.latency().ackedSequence())) {
             lateDeadTick = lateTick;
         }

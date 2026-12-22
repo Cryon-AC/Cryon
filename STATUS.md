@@ -241,7 +241,7 @@ KnockbackDelayD #124), 300 chaos connections may not throw or hang, and long run
 **1.7 clients (ViaRewind, protocol 4/5):** from 2026-12-13 every check, with the 1.7.10 movement and packet rules
 (`docs/CLIENT-1.7.md`). 11 synthetic 1.7 patterns in the simulator (0 false flags in scope). Needs legit 1.7.10 traces.
 
-**1.9+ clients (ViaVersion):** get ReachA/B, HitboxA/B, Timer and Velocity (below). All other checks are skipped for them. Foxtrotplayer
+**1.9+ clients (ViaVersion):** get ReachA/B, HitboxA/B, Timer, Velocity and the checks below as version branches; the rest is skipped for them. Foxtrotplayer
 trace (1.9+, 2026-10-26): ReachA 213 flags. Needs legit 1.9+ traces. From 2026-12-20 the version is also known with
 ViaVersion on the proxy (`docs/checks/client.md`), and Reach/Hitbox use each release's own geometry (border, eye
 heights per pose, look formula and rotation, move threshold; read from the decompiled clients, `docs/CLIENT-1.9.md`);
@@ -266,7 +266,13 @@ the most ticks a span may hold, runs break at a possible skipped tick; crosshair
 1.11+ one-frame snaps at low FPS not judged (KillAuraF/G), AimD 7 of 20 for 1.13-1.20.4 (a turn per cursor event),
 AimK/L up to 1.12.2. The simulation turns as each release's decompiled mouse code (1.12.2, 1.16.5, 1.20.1, 1.21.1,
 1.21.4): legit no more failures than 1.8.9 with the same hand, rotation auras, switch, smoothing and yaw-only assists
-confirmed on every release. The work goes on per the matrix in #261 (movement, inventory, building, packets).
+confirmed on every release. From 2026-12-22 (#261) also the lag families (Backtrack but E, FakeLag, Blink, TickBase,
+PingSpoof, KnockbackDelay, LagScore), only flags, with ViaVersion on the server or the proxy: ViaVersion's idle packet
+is no tick, stalls and slowed ticks of a client that skips idle ticks are told from idle spans, 1.19.4+ keep-alive
+answers deferred behind a frozen window are not PingSpoofA, KnockbackDelayD counts ticks proven by their moves. The
+simulated matrix (1.12.2-1.21.4, with and without the idle packet): 0 legit confirmations, every cheat the 1.8.9
+matrix catches caught as often (TimerRange excepted on 1.9-1.21.1, a Timer limit). The work goes on per the matrix in
+#261 (movement, inventory, building, packets).
 
 Not checks, but in `main`:
 

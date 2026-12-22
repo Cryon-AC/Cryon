@@ -85,3 +85,9 @@ every 55 ms and every answer in the pause at most 20 ms over the floor, no hitch
 Not caught: Past 1 and Future 1. They move one tick by up to 50 ms, inside what one tick plus a frame allows.
 Known risk: a client whose network thread answers transactions while the game thread is stalled would look
 prompt during a hitch (the reason TickBaseA keeps 100 ms). None of the traces shows it with the gates above.
+
+## 1.9+ clients (2026-12-22)
+
+TickBaseA and B judge 1.9+ clients as a version branch, only flags; ViaVersion's idle packet is no tick. Simulated
+matrix (charge, past, future, past by 2 ticks in aimed fights, 1.12.2-1.21.4 with and without the idle packet):
+caught as on 1.8.9, 0 legit confirmations. `docs/CLIENT-1.9.md`, "Lag families".

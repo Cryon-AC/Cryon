@@ -1034,7 +1034,9 @@ public final class Session {
      * connection works (BlinkB). If {@code steady}: also one at least every {@value #PROBE_STEADY_MS} ms while the
      * player ticks. A keep-alive the client answers ahead of a transaction written before it, while held ticks keep
      * coming, shows a client that holds its own packets and lets keep-alives through (FakeLagC); the server writes one
-     * only every 2 s. The answers are dropped before the server sees them. Returns the keep-alive for the
+     * only every 2 s. The answers are dropped before the server sees them. A 1.9+ client answers them the same way
+     * (1.19.4+ hold them while the window is frozen, {@code Protocols.defersKeepAliveWhileFrozen}); it sends nothing
+     * while it stands still, and ViaVersion's idle packets do not count as its flying packets ({@code InboundBridge}). Returns the keep-alive for the
      * {@link Pinger} to write, or null.
      */
     PacketWrapper<?> probePacket(long now, boolean silent, boolean steady) {
