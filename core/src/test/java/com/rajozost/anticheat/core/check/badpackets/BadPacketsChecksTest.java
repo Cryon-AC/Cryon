@@ -544,6 +544,21 @@ class BadPacketsChecksTest {
     }
 
     @Test
+    void teleportLostWithSkippedTransactionsIsLeftToA() {
+        teleport(-1, 5, 90.0F, 10.0F, 0);
+        teleportAnswer(-1, 5, 90.0F, 10.0F);
+        teleport(-2, 6, 90.0F, 10.0F, 0);
+        player.serverTransaction(-110 * MS, 0, (short) -3, false);
+        player.serverTransaction(-105 * MS, 0, (short) -4, false);
+        // A stretch of inbound packets was lost: the answers to -2, -3 and the C06 never arrive.
+        answer(-4);
+        player.clientFlying(-100 * MS, true, 1, 70, 5, true, 12.0F, 10.0F, true);
+        assertEquals(1, player.unansweredTeleports());
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_M));
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_A));
+    }
+
+    @Test
     void attackWhileDeadFailsN() {
         player.serverTransaction(-500 * MS, 0, (short) -1, false);
         player.serverSelfDeath(-500 * MS);
