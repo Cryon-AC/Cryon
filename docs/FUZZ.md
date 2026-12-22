@@ -114,7 +114,6 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 | Check | Cause | Cap (of 300) | 1,300 seeds | Issue |
 |---|---|---|---|---|
 | BacktrackE | A TCP stall in a fight. Uplink: a burst after a silence longer than two retransmission timeouts (2 × (floor + 200 ms); the generator draws 200-800 ms at any floor) is judged by arrival, and its answers read as a held view; shorter uplink stalls are dated by the tick clock (`UplinkClock`). Downlink: the client really sees the target late, as a hold does; counted once per held view. Since #207 (tracking survives a near teleport and a full set of branches instead of giving up) BacktrackE judges stalls it used to skip on a lost target: 23 → 31 seeds of 1,300. | 6 | 31 | #132 |
-| CriticalsC | Low frame rates (mostly 25-35 fps): flying packets on the frame grid stretch the median fall past the margin. | 2 | 9 | #82 |
 | BlinkA | An uplink TCP stall of about a second. Log only by design (STATUS.md: cannot be told from TCP retransmission). | 0 | 1 | - |
 
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)

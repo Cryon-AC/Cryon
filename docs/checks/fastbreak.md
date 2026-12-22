@@ -28,8 +28,10 @@ damage per tick = f / hardness / (canHarvest ? 30 : 100)
 
 Each client tick between START and FINISH gets the **most** damage it could have dealt:
 
-- the better of the items held at START and FINISH (a `C09` the main thread processed late), and the server reads the
-  item in the slot the client holds in wire order as well as the server's own held item;
+- the better of the items held at START and FINISH, if the slot is still the one held when the START's tick ended
+  (`clickBlock` sends START before `onPlayerDamageBlock` syncs the slot; the main thread may also move an item late).
+  A slot changed later in the dig does not count: `isHittingPosition` compares the held item, so the client starts the
+  dig again. The server reads the item in the slot the client holds in wire order as well as its own held item;
 - on the ground if either of the last two flying packets said so; never in water (only makes legit slower);
 - the highest possible Haste and lowest possible Mining Fatigue. A tick is credited at its flying packet or FINISH.
   Both clients process effect changes before clicks. Both old and new levels count until a later transaction is
@@ -52,6 +54,9 @@ or position at FINISH produce no verdict.
 An ABORT does not always end the dig: when the crosshair leaves the block with the button held, the client keeps the
 block, and back on it digs on from 0 without a new START (`isHittingPosition`). From an ABORT on, the ticks count anew
 from the next one (from the ABORT's own tick on 1.9+), and a FINISH without a START is judged against them.
+An instant START of another block (grass) starts the count over the same way: the server keeps the block it was
+digging, the client drops it. Unit tests: FINISH right after an ABORT, one tick early after looking away and back (exact
+time passes), an instant START in between, a tool taken out only for the FINISH.
 
 ## 1.9+ clients (2026-12-22, #303)
 

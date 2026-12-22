@@ -145,6 +145,7 @@ public final class BanRules {
             case AUTOCLICKER_I:
             case AUTOCLICKER_J:
             case AUTOTOOL_A:
+            case AUTOTOOL_B:
             case FASTLADDER_A:
             case SCAFFOLD_A:
             case SCAFFOLD_B:

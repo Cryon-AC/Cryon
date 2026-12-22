@@ -78,6 +78,18 @@ public class ModernMovementBench {
         return predictor.offset();
     }
 
+    /** One-tick simulations per packet over the whole stream ({@link BenchMain}'s budget): exact, no timing in it. */
+    static double work(int protocol, String client) {
+        List<MovementPredictor.Tick> t = new ArrayList<>();
+        List<ModernBlocks> w = new ArrayList<>();
+        stream(protocol, client, t, w);
+        MovementPredictor predictor = new MovementPredictor();
+        for (int i = 0; i < t.size(); i++) {
+            predictor.tick(w.get(i), t.get(i));
+        }
+        return (double) predictor.simulations() / t.size();
+    }
+
     /** The packets of {@code client} for {@code protocol}, each with its world (the arena of its seed). */
     static void stream(int protocol, String client, List<MovementPredictor.Tick> ticks, List<ModernBlocks> worlds) {
         Cheat cheat = client.equals("legit") ? Cheat.NONE : Cheat.SPEED_TINY;

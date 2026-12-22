@@ -3,17 +3,19 @@ package com.rajozost.anticheat.core.check.autotool;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** AutoToolA on hand-written dig sequences (stone = 1, diamond pickaxe = 278, sword = 276). */
+/** AutoToolA on hand-written dig sequences (stone = 1, diamond pickaxe = 278, sword = 276), AutoToolB on hits. */
 class AutoToolChecksTest {
 
     private static final long MS = 1_000_000L;
@@ -30,6 +32,7 @@ class AutoToolChecksTest {
     AutoToolChecksTest() {
         ctx.addFlagListener(checks);
         ctx.addDigListener(checks);
+        ctx.addPlaceListener(checks);
         ctx.addTickListener(checks);
         ctx.serverJoinGame(0, 1);
         ctx.clientHeldItemChange(t, 0);
@@ -168,5 +171,95 @@ class AutoToolChecksTest {
             tick(10);
         }
         assertEquals(0, raised.size(), raised.toString());
+    }
+
+    // ---- AutoToolB -------------------------------------------------------------------------------------------------
+
+    private void spawnTarget() {
+        ctx.serverSpawnPlayer(t, 7, 16, 64 * 32, 80);
+        ctx.serverTransaction(t, 0, (short) -1, false);
+        ctx.clientTransaction(t, 0, (short) -1, true);
+        tick(1);
+    }
+
+    private void hit() {
+        ctx.clientSwing(t);
+        ctx.clientAttack(t, 7);
+    }
+
+    @Test
+    void aSwitchInTheTickOfEveryHitFails() {
+        spawnTarget();
+        for (int i = 0; i < 20; i++) {
+            // The weapon for the hit, the other item back after it.
+            ctx.clientHeldItemChange(t, 2);
+            hit();
+            tick(1);
+            ctx.clientHeldItemChange(t, 0);
+            tick(9);
+        }
+        assertEquals(20, checks.hits());
+        assertEquals(16, checks.mostSwaps());
+        assertEquals(7, checks.failures(CheckType.AUTOTOOL_B));
+        assertTrue(raised.get(raised.size() - 1).confirmed);
+    }
+
+    @Test
+    void aSwitchWithinTheTickAndBackFails() {
+        spawnTarget();
+        for (int i = 0; i < 20; i++) {
+            ctx.clientHeldItemChange(t, 2);
+            hit();
+            ctx.clientHeldItemChange(t, 0);
+            tick(10);
+        }
+        assertEquals(7, checks.failures(CheckType.AUTOTOOL_B));
+    }
+
+    @Test
+    void aSwitchATickBeforeTheHitPasses() {
+        spawnTarget();
+        for (int i = 0; i < 40; i++) {
+            ctx.clientHeldItemChange(t, i % 2);
+            tick(1);
+            hit();
+            tick(9);
+        }
+        assertEquals(0, checks.mostSwaps());
+    }
+
+    @Test
+    void aRodOrSoupBetweenTheHitsPasses() {
+        spawnTarget();
+        for (int i = 0; i < 40; i++) {
+            // Rod out, cast, back to the sword and hit in the same tick.
+            ctx.clientHeldItemChange(t, 1);
+            ctx.clientBlockPlace(t, 255);
+            tick(4);
+            ctx.clientHeldItemChange(t, 0);
+            hit();
+            tick(5);
+        }
+        assertEquals(0, checks.mostSwaps());
+        assertEquals(0, raised.size(), raised.toString());
+    }
+
+    @Test
+    void playingWithTheWheelWhileClickingPasses() {
+        spawnTarget();
+        Random r = new Random(5);
+        int slot = 0;
+        for (int i = 0; i < 20 * 60 * 30; i++) {
+            // 7 notches and 10 clicks a second for half an hour.
+            if (r.nextInt(20) < 7) {
+                slot = (slot + (r.nextBoolean() ? 1 : 8)) % 9;
+                ctx.clientHeldItemChange(t, slot);
+            }
+            if (r.nextInt(2) == 0) {
+                hit();
+            }
+            tick(1);
+        }
+        assertEquals(0, checks.violations(CheckType.AUTOTOOL_B), "most " + checks.mostSwaps());
     }
 }
