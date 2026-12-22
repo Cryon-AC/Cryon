@@ -674,6 +674,10 @@ final class WallService implements Listener {
         if (!SetbackTeleport.send(player, to, here, keepRotation(session))) {
             // PredictionA lets the target go after SETBACK_HOLD_TICKS without an answer.
             session.setbackCancelled++;
+            PredictionChecks prediction = session.check(PredictionChecks.class);
+            if (prediction != null) {
+                prediction.setbackNotSent();
+            }
             return;
         }
         double mx = setbackTarget[3];

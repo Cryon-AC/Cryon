@@ -42,13 +42,21 @@ class LiveLagRulesTest {
         assertNull(LiveLagTest.known(bot("LagTwinHitter6", true), "legit, set back 2 times while playing"));
     }
 
-    /** #172 covers the anti-knockback bot's push and height measures, nothing else of it or of another bot. */
+    /**
+     * #172 is fixed for the push: both anti-knockback bots fail the run again when held short of their twin's way per
+     * knockback. Only the fighter pair's height stays known (each twin is hit by its own fighter, at its own times).
+     */
     @Test
-    void theKnockbackGapIsKnownOnlyForItsPushMeasure() {
+    void theKnockbackGapIsKnownOnlyForTheFightersHeight() {
         LiveLagTest.Lagged velo = bot("LagVelocity6", false);
-        assertTrue(LiveLagTest.known(velo, "pushed 10.5, its legit twin 85.9").startsWith("#172"));
+        LiveLagTest.Lagged fixed = bot("LagVeloFixed6", false);
+        assertNull(LiveLagTest.known(velo, "pushed 1.80 per hit, its legit twin 2.46"));
+        assertNull(LiveLagTest.known(fixed, "pushed 1.68 per hit, its legit twin 2.24"));
+        assertNull(LiveLagTest.known(velo, "pushed 10.5, its legit twin 85.9"));
+        assertNull(LiveLagTest.known(fixed, "too few knockbacks to judge: 3, its twin 40"));
         assertTrue(LiveLagTest.known(velo, "the server held it at y 7.267, its twin at most 6.231")
                 .startsWith("#172"));
+        assertNull(LiveLagTest.known(fixed, "the server held it at y 7.267, its twin at most 6.231"));
         assertNull(LiveLagTest.known(bot("LagGlide6", false),
                 "the server held it at y 6.342, its twin at most 5.249"));
         assertNull(LiveLagTest.known(velo, "cheat never set back"));
