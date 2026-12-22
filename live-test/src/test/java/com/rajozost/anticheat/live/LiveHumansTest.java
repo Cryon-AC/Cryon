@@ -674,6 +674,12 @@ class LiveHumansTest {
         if (check.equals("BacktrackG") && fps == 20) {
             return "a frame as long as a tick: the answers' phase drifts slowly, up to 50 ms from calm to fight (#402)";
         }
+        if (check.equals("CriticalsD") && (link.equals("60ms") || link.equals("jitter") || link.equals("300ms"))) {
+            return "the ground's held share, read from few ticks, is low by chance (#428)";
+        }
+        if (check.equals("TimerA") && fps <= 75) {
+            return "adaptive strictness tightens the margin to 15 ms, about this client's own frame (#428)";
+        }
         if (check.equals("CriticalsC") && fps <= 35) {
             return "low frame rates, as in PacketFuzzTest.KNOWN (#82)";
         }

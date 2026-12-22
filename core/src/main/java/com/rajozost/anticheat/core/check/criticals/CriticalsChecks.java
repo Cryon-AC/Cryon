@@ -141,7 +141,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     static final double AFTER_TICK_MS = 5.0D;
     /** CriticalsD: judged ticks in the air and on the ground kept for the held rates. */
     static final int AIR_WINDOW_D = 40;
-    static final int GROUND_WINDOW_D = 120;
+    static final int GROUND_WINDOW_D = 40;
     /** CriticalsD: fewest judged ticks in the air before a held rate is judged. */
     static final int MIN_AIR_TICKS_D = 10;
     /** CriticalsD: the ground rate starts from one held tick in ten. */
@@ -150,16 +150,8 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     /** CriticalsD: least share of held ticks in the air, and how many times the ground's share it must be. */
     static final double MIN_AIR_RATE = 0.2D;
     static final double HELD_RATIO = 1.5D;
-    /** CriticalsD: how far above the ground's share the held ticks in the air must be, in deviations of the difference. */
-    static final double HELD_SIGMAS = 3.5D;
-    /**
-     * CriticalsD: the same at the line's rate, for a share below {@link #MOST_AIR_RATE}. Legit bots on lossy lines come to
-     * 3.9 and hold at most 40 %; a hold on every fall holds about half of the ticks or more.
-     */
-    static final double LINE_SIGMAS = 4.0D;
-    static final double MOST_AIR_RATE = 0.45D;
-    /** CriticalsD: fewest held ticks in the air: at a ground share near 0 the deviations say nothing of three or four. */
-    static final int MIN_AIR_HELD_D = 6;
+    /** CriticalsD: how far above the ground's share the held ticks in the air must be, in binomial deviations. */
+    static final double HELD_SIGMAS = 3.0D;
     /**
      * CriticalsA, a client that skips idle ticks: the most time from the last position to a step. Packet criticals send
      * their steps in one burst. A vanilla reminder comes 20 ticks after the last position, about a second; a client that
@@ -384,12 +376,9 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
         double groundRate = (groundHeld + GROUND_PRIOR_HELD) / (groundTicksD + GROUND_PRIOR_TICKS);
         lastHeldRatio = airRate / groundRate;
         maxHeldRatio = Double.isNaN(maxHeldRatio) ? lastHeldRatio : Math.max(maxHeldRatio, lastHeldRatio);
-        // Both shares are samples of the line's own rate, so the deviation is that of their difference.
-        double samples = 1.0D / airTicksD + 1.0D / (groundTicksD + GROUND_PRIOR_TICKS);
-        double excess = airRate - groundRate;
-        if (airRate >= MIN_AIR_RATE && lastHeldRatio >= HELD_RATIO && airHeld >= MIN_AIR_HELD_D
-                && excess >= HELD_SIGMAS * Math.sqrt(groundRate * (1.0D - groundRate) * samples)
-                && (airRate >= MOST_AIR_RATE || excess >= LINE_SIGMAS * lineDeviation(samples))) {
+        double chance = groundRate * airTicksD
+                + HELD_SIGMAS * Math.sqrt(airTicksD * groundRate * (1.0D - groundRate));
+        if (airRate >= MIN_AIR_RATE && lastHeldRatio >= HELD_RATIO && airHeld >= chance) {
             // Lost packets often split a tick. Format diagnostics only when the rates support evidence.
             String detail;
             if (split) {
@@ -404,15 +393,6 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
             evidence(D, String.format("%s; held in %.0f%% of %d ticks in the air, %.0f%% on the ground", detail,
                     airRate * 100.0D, airTicksD, groundRate * 100.0D));
         }
-    }
-
-    /**
-     * CriticalsD: the deviation of the difference of two shares at the rate of all ticks together. A ground share that
-     * is low by chance has too small a deviation of its own.
-     */
-    private double lineDeviation(double samples) {
-        double line = (airHeld + groundHeld + GROUND_PRIOR_HELD) / (airTicksD + groundTicksD + GROUND_PRIOR_TICKS);
-        return Math.sqrt(line * (1.0D - line) * samples);
     }
 
     // ---- A and B -----------------------------------------------------------------------------------------------

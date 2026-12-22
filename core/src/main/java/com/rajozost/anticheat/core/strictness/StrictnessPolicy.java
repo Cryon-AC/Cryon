@@ -26,9 +26,9 @@ public final class StrictnessPolicy {
     static final double MIN_THRESHOLD = 2.01D;
     /**
      * Margins that tighten (index = {@link CheckType#ordinal()}, NaN = unchanged): the value at full strictness, the
-     * most extreme value measured on legit traces (docs/checks): AutoClickerA 19 clicks/s
-     * (autoclicker.md: legit max 18.6 over 5 s), AutoClickerD 0.81 (legit corpus at most 0.80). TimerA 15 ms (0 legit
-     * failures on the corpus); the check itself never goes under the client's own frame, up to a tick (timer.md).
+     * most extreme value measured on legit traces (docs/checks): TimerA 15 ms (timer.md: 0 legit failures on every
+     * trace, 5 ms fails two), AutoClickerA 19 clicks/s (autoclicker.md: legit max 18.6 over 5 s), AutoClickerD 0.81
+     * (legit corpus at most 0.80).
      */
     static final double[] TIGHT = tightMargins();
 
