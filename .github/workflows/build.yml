@@ -293,7 +293,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/anticheat-live
-          key: live-paper-1.8.8-445-pe-2.14.0-oracle-2
+          key: live-paper-1.8.8-445-pe-2.14.0-oracle-2-via-5.13.1
           restore-keys: live-paper-1.8.8-445-pe-2.14.0
       - name: Live-test (21 bots, 60 s)
         env:
@@ -314,6 +314,11 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=humans -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
+      - name: 1.12.2- og 1.21.4-bots gennem ViaVersion (Java 17-server, 22 bots, 120 s)
+        if: always()
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=via -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java17=$JAVA_HOME_17_X64/bin/java
       - name: Live-test af indbygget PacketEvents (alene, med standalone PacketEvents, 3x /reload)
         if: always()
         env:
@@ -334,7 +339,7 @@ jobs:
         run: cat live-test/build/live/live-lag-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Live-rapport, menneskelige bots
         if: always()
-        run: cat live-test/build/live/live-humans-report.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat live-test/build/live/live-humans-report.md live-test/build/live/live-via-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Live-rapport, 1.7-orakel
         if: always()
         run: cat live-test/build/oracle/physics-oracle-1.7-report.md >> "$GITHUB_STEP_SUMMARY" || true
@@ -357,4 +362,7 @@ jobs:
             live-test/build/live/humans/corpus/
             live-test/build/live/humans/server/console.log
             live-test/build/live/humans/server/plugins/Cryon/violations.log
+            live-test/build/live/via/corpus/
+            live-test/build/live/via/server/console.log
+            live-test/build/live/via/server/plugins/Cryon/violations.log
           if-no-files-found: ignore

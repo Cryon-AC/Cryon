@@ -69,6 +69,8 @@ class LiveHumansTest {
         final double z;
         final float yaw;
         final Bot.Script script;
+        /** A control cheat (not in the corpus): one of these must flag it. Empty: legit. */
+        final List<String> expected = new ArrayList<>();
         /** Client protocol: 47 (1.8.9, {@link Bot}) or a {@link ModernBot} release. */
         int protocol = 47;
         final List<String> setup = new ArrayList<>();
@@ -211,6 +213,23 @@ class LiveHumansTest {
                 hb.activity("attacks", 15, () -> hb.bot.attacksSent);
                 h.add(ha);
                 h.add(hb);
+            }
+            if (l.profile == null) {
+                // Controls: a reach cheat of each newer release must be caught (so the checks do judge them).
+                int[] rel = {ModernBot.V1_12_2, ModernBot.V1_21_4};
+                for (int k = 0; k < rel.length; k++) {
+                    int z = row + 200 + k * 40;
+                    String dn = "VDummy" + (k == 0 ? "12" : "21");
+                    Human c = new Human("VReach" + (k == 0 ? "12" : "21"), "cheat-reach", l, seed++, 0.5, GROUND,
+                            z + 0.5, -90.0F, com.rajozost.anticheat.live.script.Cheats.reach(dn)).client(rel[k]);
+                    c.expected.addAll(Arrays.asList("ReachA", "ReachB", "HitboxA", "HitboxB"));
+                    c.activity("attacks", 10, () -> c.bot.attacksSent);
+                    Human d = new Human(dn, "dummy", l, seed++, 4.5, GROUND, z + 0.5, 90.0F,
+                            new com.rajozost.anticheat.live.script.Dummy()).client(rel[k]);
+                    d.activity("ticks", 600, () -> (int) d.bot.ticks);
+                    h.add(c);
+                    h.add(d);
+                }
             }
             int[] walkers = {ModernBot.V1_12_2, ModernBot.V1_21_4, 47};
             String[] wt = {"12", "21", "8"};
@@ -356,7 +375,16 @@ class LiveHumansTest {
                     }
                 }
                 String result = "OK";
-                if (confirmed > 0) {
+                if (!x.expected.isEmpty()) {
+                    boolean caught = false;
+                    for (String c : x.expected) {
+                        caught |= all.containsKey(c);
+                    }
+                    result = caught ? "OK (snyd fanget)" : "FEJL: snyd ikke fanget";
+                    if (!caught) {
+                        problems.add(x.name + " (control cheat) was not caught by " + x.expected + "; flags: " + all);
+                    }
+                } else if (confirmed > 0) {
                     problems.add(x.name + " (legit, " + x.behaviour + ", " + x.link.tag + ") confirmed: " + conf);
                     result = "FEJL: bekræftet flag";
                 }
@@ -368,8 +396,10 @@ class LiveHumansTest {
                 }
                 String file = String.format(Locale.ROOT, "synthetic-legit_%s_%s_%s_s%d.actrace", x.clientName(),
                         x.behaviour, x.link.tag, x.seed);
-                Path trace = findTrace(server.dataFolder().resolve("traces"), x.name);
-                if (trace != null) {
+                Path trace = x.expected.isEmpty() ? findTrace(server.dataFolder().resolve("traces"), x.name) : null;
+                if (!x.expected.isEmpty()) {
+                    file = "-"; // control cheats are not part of the legit corpus
+                } else if (trace != null) {
                     Files.copy(trace, corpus.resolve(file), StandardCopyOption.REPLACE_EXISTING);
                 } else {
                     problems.add(x.name + ": no trace written");

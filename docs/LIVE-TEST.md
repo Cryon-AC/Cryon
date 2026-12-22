@@ -9,6 +9,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...      
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lag -Dlive.java=...           # setbacks under lag, 29 bots
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=...  # shaded PacketEvents, /reload
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=via -Dlive.java17=...         # 1.12.2/1.21.4 bots via ViaVersion
 ```
 
 The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`) lives in the same module (source set
@@ -25,6 +26,8 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.perf.baseline` | true | perf scenario: `false` skips the plain-Paper run (when profiling the plugin) |
 | `live.lag.seconds` | 60 | lag scenario: play time |
 | `live.serverArgs` | none | extra JVM options for the server, e.g. `-XX:StartFlightRecording=...` |
+| `live.humans.seconds` | 120 | play time of the `humans` and `via` scenarios |
+| `live.java17` | the test JVM | Java 17+ for the `via` scenario's server (ViaVersion 5) |
 
 Output in `live-test/build/live/`: `live-test-report.md` (table per bot, problems, violations.log), `live-perf-report.md`,
 `live-lag-report.md` (table, problems, known gaps, the legit bots' own violation lines with how many confirmed, where
@@ -162,6 +165,37 @@ with `manifest.tsv` (behaviour, client, link, RTT, jitter, loss, seed, fps, sens
 CI uploads the folder in artifact `live-test-build<run>`; sets of it are kept in the private data repository under
 `synthetic/` (labelled synthetic: scripted clients, no real players). `live.humans.debug=true` prints every bot's
 position every 5 s.
+
+### Newer clients through ViaVersion (`-Dlive.scenario=via`)
+
+The same server with ViaVersion 5.13.1 (GitHub release, SHA-256 checked, `TestServer.via`). ViaVersion 5 needs Java
+17+, so the server runs on `live.java17` (default: the test JVM) with `use-native-transport=false` (the 1.8 server's
+Netty 4.0 epoll transport cannot read buffers on Java 17+). Bots (`ModernBot`) join as 1.12.2 (protocol 340) or
+1.21.4 (769): their own handshake and login, 1.21.4's configuration phase (brand, client information, known packs,
+keep-alive, ping, finish), and packet ids taken from ViaVersion's own packet enums (`ClientboundPackets1_12_1`,
+`ServerboundPackets1_12_1`, `ClientboundPackets1_21_2`, `ServerboundPackets1_21_4`, the 1.20.5/1.21 configuration
+enums). The game logic is `Bot`'s; packets are read into the 1.8 layout and written in the release's own. Rules of the
+release (`Protocols`, `docs/CLIENT-1.9.md`):
+
+- `LocalPlayer.sendPosition`: the reminder counts first (a position every 20 ticks, 1.8 every 21), the move threshold,
+  a rotation when it changed, a status-only packet only when onGround (1.21.4: or the horizontal collision) changed,
+  otherwise nothing; 1.21.4 ends every tick with `CLIENT_TICK_END` and sends `PLAYER_INPUT` when the keys change,
+  before the sprint/sneak commands.
+- Physics: the core's `PlayerPhysics` with `motionCutoff` 0.003 (1.9+). On flat ground nothing else differs (the
+  1.14+ axis order and the 1.16.2+ sneak edge need walls and edges).
+- Combat: attack, then swing; the sprint hit's slowdown only with the attack charged above 0.9 (ViaVersion gives the
+  attack speed 20, so it always is); the pick without the 0.1 border, with the current yaw, 1.21.4 with the 1.13+ look
+  formula.
+- Teleports confirmed before their answer, transactions answered as 1.12 transactions or 1.21.4 pongs, keep-alives
+  on the network thread, chunk batches acknowledged, `PLAYER_LOADED` after the first position (1.21.4), and the own
+  entity's sprint flag and movement speed attribute (1.21.4: registry id with the player's base 0.1, modifier
+  `minecraft:sprinting`) from the server.
+
+`ModernBot` does not decode newer chunk formats: the world is flat (`ClientWorld.flatTop`), so these bots only fight
+and walk on flat ground. Roster: 1.12.2 and 1.21.4 PvP pairs, a 1.21.4 player against a 1.8.9 one, a walker per
+release, each straight and at 150 ms; and two controls (a 3.4-block reach cheat on 1.12.2 and on 1.21.4 against a
+dummy of the same release), which must be caught by ReachA/B or HitboxA/B and stay out of the corpus. Report
+`live-via-report.md` (it also lists the 1.21.4 attribute ids and bases the bot saw), traces in `via/corpus/`.
 
 ## Platform CPU (`LivePerfTest`, B4)
 
