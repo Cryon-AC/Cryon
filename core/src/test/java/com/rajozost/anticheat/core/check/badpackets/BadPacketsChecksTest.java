@@ -85,6 +85,60 @@ class BadPacketsChecksTest {
     }
 
     @Test
+    void oneSkippedAnswerEveryTenSecondsConfirmsA() {
+        send(-1, -500);
+        for (int id = -1; id >= -500; id--) {
+            if (id % 200 != 0) {
+                answer(id);
+            }
+        }
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_A));
+        assertEquals(1, checks.violations(CheckType.BADPACKETS_A));
+    }
+
+    /** Transactions from 0 ms, answered until 2 s, ticks throughout, a keep-alive every 2 s that is always answered. */
+    private void stopAnswering(long untilMs) {
+        int id = -1;
+        for (long t = 0; t < untilMs; t += 50, id--) {
+            player.serverTransaction(t * MS, 0, (short) id, false);
+            if (t % 2000 == 1000) {
+                player.serverKeepAlive(t * MS + MS, t);
+                player.clientKeepAlive(t * MS + 15 * MS, t);
+            }
+            if (t < 2000) {
+                player.clientTransaction(t * MS + 20 * MS, 0, (short) id, true);
+            }
+            player.clientFlying(t * MS + 25 * MS, true, t / 1000.0D, 0, 0, false, 0, 0, true);
+        }
+    }
+
+    @Test
+    void aFrameIsLeftToAnswerB() {
+        stopAnswering(3900); // the keep-alive of 3 s, then 19 ticks
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_B));
+    }
+
+    @Test
+    void stoppedTransactionsFailAgainB() {
+        stopAnswering(9100);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_B));
+        assertEquals(1, checks.violations(CheckType.BADPACKETS_B));
+    }
+
+    @Test
+    void ignoredTeleportWithADroppedAnswerFailsM() {
+        teleport(-1, 5, 90.0F, 10.0F, 0);
+        teleportAnswer(-1, 5, 90.0F, 10.0F);
+        teleport(-2, 5, 90.0F, 10.0F, 0);
+        player.serverTransaction(-110 * MS, 0, (short) -3, false);
+        player.serverTransaction(-105 * MS, 0, (short) -4, false);
+        answer(-4);
+        player.clientFlying(-100 * MS, true, 1, 70, 5, true, 12.0F, 10.0F, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_M));
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_A));
+    }
+
+    @Test
     void repeatedOrMadeUpAnswersFail() {
         send(-1, -5);
         answer(-1);
@@ -530,18 +584,21 @@ class BadPacketsChecksTest {
     }
 
     @Test
-    void teleportLostWithSkippedTransactionsIsLeftToA() {
+    void setbackBurstLostWithSkippedTransactionsIsNoEvidence() {
         teleport(-1, 5, 90.0F, 10.0F, 0);
         teleportAnswer(-1, 5, 90.0F, 10.0F);
-        teleport(-2, 6, 90.0F, 10.0F, 0);
+        player.serverTransaction(-112 * MS, 0, (short) -2, false);
+        for (int i = 0; i < 5; i++) {
+            player.serverPlayerPosLook(-111 * MS, 5, 70, 5, 90.0F, 10.0F, 0); // stuck in a block, back to the same place
+        }
         player.serverTransaction(-110 * MS, 0, (short) -3, false);
         player.serverTransaction(-105 * MS, 0, (short) -4, false);
-        // A stretch of inbound packets was lost: the answers to -2, -3 and the C06 never arrive.
         answer(-4);
         player.clientFlying(-100 * MS, true, 1, 70, 5, true, 12.0F, 10.0F, true);
-        assertEquals(1, player.unansweredTeleports());
+        assertEquals(5, player.unansweredTeleports());
         assertEquals(0, checks.failures(CheckType.BADPACKETS_M));
         assertEquals(1, checks.failures(CheckType.BADPACKETS_A));
+        assertEquals(0.0D, checks.buffer(CheckType.BADPACKETS_A), 0.0D);
     }
 
     @Test

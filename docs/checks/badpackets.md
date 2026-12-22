@@ -53,10 +53,22 @@ traces, which were recorded with Clumsy on a fast line. Grim does not flag a lat
 after 60 s without an answer. The limit is now 10 s: a client that stops answering (a disabler) still fails, holds of
 a few seconds are left to BacktrackB (Slinky Blink In 2.0 s: BacktrackB 9/8; BadPacketsB 0, was 11/10).
 
+## BadPacketsB: overtaken by a keep-alive (2026-12-22)
+
+The 10 s rule fails once per unanswered transaction, so a client that stops answering for good failed once and was never
+confirmed. The second rule needs no clock: the client answered a keep-alive written after the oldest unanswered
+transaction, so it has read both (one TCP stream). It handles the transaction at the start of its next frame, and one
+frame runs at most ten ticks. After 20 ticks it dropped the transaction. Weight 2, again every 100 ticks while it stays
+unanswered, so it is confirmed about 5 s after the first failure. It also judges a client that never answered at all.
+
+Simulator: `sim-disabler-transaction-stop` B; all legit network patterns (loss, bursts, freezes, 4-20 fps, 300 ms) and
+all legit traces 0.
+
 ## Buffer and cost
 
-A failure adds 2, each answer in order removes `decay` (0.05, so 20 answers or one second). Threshold 2.5: the second
-failure within a few seconds is confirmed. `margin` is unused. Cost: O(1) per answer, no memory beyond the existing
+A failure adds 2, each answer in order removes `decay` (0.0005, about 0.01 a second). Threshold 2.5: the second failure
+within about 150 s is confirmed. Until 2026-12-22 `decay` was 0.05, which forgot a failure within two seconds; the rule is
+exact, so there is no noise to forget (`sim-disabler-transaction-drop`). `margin` is unused. Cost: O(1) per answer, no memory beyond the existing
 pending ring, nothing allocated unless a failure is reported.
 
 ## Measured BadPacketsB (2026-10-29)
@@ -277,16 +289,17 @@ they are now matched exactly too.
 Live test: a helper plugin teleports at join (`LOWEST`) and holds the join for 150 ms, with rejoin and respawn bots.
 Old code: 6 BadPacketsM on 4 legit and cheat bots. New code: 0, and 0 on the corpus.
 
-### Lost packets in setback bursts (2026-12-22)
+### Setback bursts and teleports dropped with an answer (2026-12-22)
 
 `legit-stuck-in-block-setbacks` (a legit player stuck in a block, the server sends 10-40 identical `S08`s per burst)
-failed M 272 times (266 confirmed). Every rise in unanswered teleports in that trace comes with a transaction answer
-that skipped older ones (6 times, BadPacketsA): a stretch of inbound packets, answers and `C06`s alike, never reached
-the bridge. A 1.8.9 client cannot skip a transaction, so the loss is upstream of us (the stream, not the client's
-choice), and the teleport answers were in it. Now a teleport proven ignored only by such a skipping answer is left to
-BadPacketsA (one failure per skip instead of one per `S08`); a cheat that cancels `S08`s and answers transactions in
-order still fails M. That trace: M 0 (A 6 unconfirmed, unchanged). The D and L failures at its start are answers to
-`S08`s written before the trace began (a trace artefact; a live session sees every `S08`).
+failed M 272 times (266 confirmed). Every rise in unanswered teleports there comes with a transaction answer that skipped
+older ones: a stretch of inbound packets, answers and `C06`s alike, is missing from the trace. Why is not known.
+
+Only that pattern is exempt: five or more unanswered `S08`s, all to the place of the last teleport answer, lost together
+with transaction answers. BadPacketsA logs such a skip with weight 0. For a few hours every teleport proven by a skipping
+answer was left to BadPacketsA, which also excused a single ignored `S08`; any other one fails M again. That trace: M 0,
+A 6 (weight 0). The D and L failures at its start are answers to `S08`s written before the trace began (a trace artefact;
+a live session sees every `S08`).
 
 ## BadPacketsN: actions while dead (2026-11-22)
 

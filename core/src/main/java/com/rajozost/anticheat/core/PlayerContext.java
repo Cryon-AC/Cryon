@@ -399,6 +399,13 @@ public final class PlayerContext implements ConnectionEvents {
         /** A keep-alive answer whose id matches no pending keep-alive. */
         default void onUnknownKeepAlive(PlayerContext player, long id, long nanos) {
         }
+
+        /**
+         * A keep-alive is still unanswered although the client answered {@code later} transactions written after it (see
+         * {@link LatencyTracker#ignoredKeepAlive()}).
+         */
+        default void onIgnoredKeepAlive(PlayerContext player, long later, long nanos) {
+        }
     }
 
     public void addKeepAliveListener(KeepAliveListener listener) {
@@ -1276,6 +1283,16 @@ public final class PlayerContext implements ConnectionEvents {
                 for (TransactionListener listener : listeners.transaction) {
                     try {
                         listener.onTransactionAck(this, latency.ackedSequence(), latency.lastRttNanos(), nanos);
+                    } catch (Throwable failure) {
+                        ListenerFailures.failed(listener, failure);
+                    }
+                }
+            }
+            long later = latency.ignoredKeepAlive();
+            if (later > 0) {
+                for (KeepAliveListener listener : listeners.keepAlive) {
+                    try {
+                        listener.onIgnoredKeepAlive(this, later, nanos);
                     } catch (Throwable failure) {
                         ListenerFailures.failed(listener, failure);
                     }
@@ -2759,12 +2776,19 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /**
-     * Of {@link #unansweredTeleports()}: those proven only by a transaction answer that skipped older ones. The inbound
-     * stream lost a stretch of packets there (a vanilla client never skips; BadPacketsA judges that), and the teleport
-     * answers may have been in it.
+     * Of {@link #unansweredTeleports()}: those in a burst of setbacks to the place the client had already answered, lost
+     * together with transaction answers ({@link #setbackBurstLost()}).
      */
-    public long unansweredTeleportsAfterSkip() {
+    public long unansweredTeleportsInLostBurst() {
         return teleports.unansweredAfterSkip();
+    }
+
+    /**
+     * In {@link TransactionListener#onTransactionAnomaly}: the skipped stretch held a burst of five or more setbacks to the
+     * place the client had already answered (seen on a legit player stuck in a block).
+     */
+    public boolean setbackBurstLost() {
+        return teleports.burstLost(latency.ackedSequence());
     }
 
     /**
