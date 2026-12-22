@@ -186,6 +186,11 @@ public final class MovementPredictor {
         public final double[] altZ = new double[MAX_VELOCITY_ALTS];
         /** {@link ClientFlight#WALKING}, {@link ClientFlight#FLYING}, {@link ClientFlight#LANDING}: how it may have moved. */
         public int fly = ClientFlight.WALKING;
+        /**
+         * The flight the tick began with, where the client changed it itself ({@link ClientFlight#toggle()}): 0 the one
+         * it moved with, {@link PlayerPhysics#TOGGLE_START} walking, {@link PlayerPhysics#TOGGLE_STOP} flying.
+         */
+        public int flyToggle;
         /** The fly speed ({@code capabilities.getFlySpeed()}). */
         public float flySpeed = ClientFlight.DEFAULT_SPEED;
     }
@@ -1052,6 +1057,7 @@ public final class MovementPredictor {
         start.jumpBoost = t.jumpBoost;
         start.flySpeed = t.flySpeed;
         start.flying = flyFirst;
+        start.flyToggle = t.flyToggle;
         start.jumpTicks = 0;
         // Right after a teleport the client's box is the one setPosition rebuilt from the position (PlayerPhysics).
         start.exactBox = t.reset;

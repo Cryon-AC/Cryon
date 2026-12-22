@@ -302,6 +302,32 @@ final class Scenario {
         s.add(new Scenario("speed-ice", 0.5, 64, 0.5, floor(174, 0, 63, 12)).effects(2, -1, 3));
         s.add(new Scenario("flying", 0.5, 70, 0.5, both(floor(1, 0, 63, 12), scatter(64, 12, 0.3, SOLIDS)))
                 .flying().keys(0.35, 0.3, 0.5, 0.0));
+        s.add(new Scenario("flying-fluids", 0.5, 61, 0.5, both(floor(1, 0, 58, 12), (b, r) -> {
+            // Flight through still and flowing water and lava (a flying player is not pushed by the flow,
+            // EntityPlayer.isPushedByWater), with cobwebs, ladders, vines and soul sand on the way.
+            for (int x = -12; x <= 12; x++) {
+                for (int z = -12; z <= 12; z++) {
+                    double f = r.nextDouble();
+                    int depth = 1 + r.nextInt(5);
+                    for (int k = 0; k < depth; k++) {
+                        if (f < 0.55) {
+                            b.put(x, 59 + k, z, r.nextInt(3) == 0 ? 9 : 8, r.nextInt(3) == 0 ? 0 : 1 + r.nextInt(7));
+                        } else if (f < 0.7) {
+                            b.put(x, 59 + k, z, r.nextInt(3) == 0 ? 11 : 10, r.nextInt(3) == 0 ? 0 : 1 + r.nextInt(7));
+                        }
+                    }
+                    if (f >= 0.7 && f < 0.75) {
+                        b.put(x, 59 + r.nextInt(4), z, 30, 0);
+                    } else if (f >= 0.75 && f < 0.8) {
+                        b.put(x, 59 + r.nextInt(4), z, 65, 2 + r.nextInt(4));
+                    } else if (f >= 0.8 && f < 0.83) {
+                        b.put(x, 59 + r.nextInt(4), z, 106, 1 + r.nextInt(15));
+                    } else if (f >= 0.83 && f < 0.88) {
+                        b.put(x, 59, z, 88, 0);
+                    }
+                }
+            }
+        })).flying().keys(0.35, 0.35, 0.5, 0.0));
         s.add(new Scenario("fall-on-slime-sneak", 0.5, 75, 0.5, both(floor(165, 0, 63, 12),
                 scatter(64, 12, 0.2, new int[][]{{165, 0, 0, 2}, {1, 0, 0}}))).keys(0.5, 0.5, 0.3, 0.0));
         s.add(new Scenario("ladder-shaft", 0.5, 64, 0.5, (b, r) -> {

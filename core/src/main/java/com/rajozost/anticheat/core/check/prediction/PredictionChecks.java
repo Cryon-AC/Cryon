@@ -206,6 +206,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final int[] qAltJump = new int[MAX_QUEUED];
     private final int[] qFly = new int[MAX_QUEUED];
     private final float[] qFlySpeed = new float[MAX_QUEUED];
+    private final int[] qFlyToggle = new int[MAX_QUEUED];
     /** The highest Haste level (amplifier + 1, 0 none) the client may hold in the tick. */
     private final int[] qHaste = new int[MAX_QUEUED];
     // Haste (network thread): the level the client certainly has, and one sent it may not have processed yet.
@@ -740,6 +741,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             qAltJump[i] = effectUnsure ? jumpPending : jumpLevel;
             qFly[i] = flight.mask();
             qFlySpeed[i] = flight.speed();
+            qFlyToggle[i] = flight.toggle();
             if (hasteSeq >= 0 && acked > hasteSeq) {
                 hasteLevel = hastePending;
                 hasteSeq = -1;
@@ -1418,6 +1420,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.altJumpBoost = qAltJump[i];
         t.fly = qFly[i];
         t.flySpeed = qFlySpeed[i];
+        t.flyToggle = qFlyToggle[i];
         mayFly = ClientFlight.mayFly(t.fly);
         // The server's armor now; the client's changes at its own time (an equip it did itself, an S2F it processes):
         // every level is tried for a while after a change.

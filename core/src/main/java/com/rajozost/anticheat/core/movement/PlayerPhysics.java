@@ -51,12 +51,21 @@ public final class PlayerPhysics {
     public float moveSpeed = 0.1F;
     /** Jump Boost amplifier + 1, 0 without; negative for 128-255 (the S1D amplifier is a signed byte). */
     public int jumpBoost;
-    /** Depth Strider level of the boots (0-3). */
+    /** Depth Strider: the highest level on any armor piece ({@code EnchantmentHelper.getDepthStriderModifier}), 0-3. */
     public int depthStrider;
     /** {@code capabilities.isFlying} during this tick's move. */
     public boolean flying;
     /** {@code capabilities.getFlySpeed()}. */
     public float flySpeed = 0.05F;
+    /**
+     * The client's own flight toggle in this tick, before the move ({@code EntityPlayerSP.onLivingUpdate}'s double
+     * tap): 0 none, {@link #TOGGLE_START} it started flying, {@link #TOGGLE_STOP} it stopped. The water test at the
+     * tick's start ({@code onEntityUpdate}) ran before it, with the flight the tick began with: a flying player is not
+     * pushed by the flow ({@code EntityPlayer.isPushedByWater}).
+     */
+    public int flyToggle;
+    public static final int TOGGLE_START = 1;
+    public static final int TOGGLE_STOP = 2;
     // ---- results of the last tick -----------------------------------------------------------------------------------
     public boolean inWater;
     public boolean inLava;
@@ -77,7 +86,11 @@ public final class PlayerPhysics {
     public boolean edged;
     /** {@link #bumped} only because a fall was stopped by the floor (no step tried, no wall, no edge). */
     public boolean floorOnly;
-    /** Flying into a ceiling: the position no longer shows the vertical motion, which goes on. */
+    /**
+     * Flying into a ceiling, or on a ladder that clamped the vertical move (below -0.15, or below 0 sneaking): the
+     * position no longer shows the vertical motion, which goes on ({@code EntityPlayer.moveEntityWithHeading} keeps 0.6
+     * of the motion from before the move).
+     */
     public boolean ceilingHeld;
     // ---- predictor controls -----------------------------------------------------------------------------------------
     /** Vanilla's sine table. */
@@ -138,6 +151,7 @@ public final class PlayerPhysics {
         depthStrider = o.depthStrider;
         flying = o.flying;
         flySpeed = o.flySpeed;
+        flyToggle = o.flyToggle;
         inWater = o.inWater;
         inLava = o.inLava;
         onLadder = o.onLadder;
@@ -170,8 +184,10 @@ public final class PlayerPhysics {
         edged = false;
         floorOnly = false;
         ceilingHeld = false;
-        // Entity.onEntityUpdate: handleWaterMovement (also pushes along the flow).
-        inWater = handleWater(w);
+        // Entity.onEntityUpdate: handleWaterMovement (also pushes along the flow, unless the flight the tick began
+        // with holds the player: EntityPlayer.isPushedByWater).
+        boolean flewBefore = flyToggle == 0 ? flying : flyToggle == TOGGLE_STOP;
+        inWater = handleWater(w, !flewBefore);
         ySizeAtPosY = ySize;
         if (legacy && sneaking && ySize < 0.2F) {
             // 1.7.10 EntityPlayerSP.onLivingUpdate.
@@ -335,19 +351,27 @@ public final class PlayerPhysics {
             f4 = slipperiness(w) * 0.91F;
         }
         onLadder = onLadder(w);
+        boolean ladderHeld = false;
         if (onLadder) {
             float f6 = 0.15F;
             motionX = clamp(motionX, -f6, f6);
             motionZ = clamp(motionZ, -f6, f6);
+            double free = motionY;
             if (motionY < -0.15D) {
                 motionY = -0.15D;
             }
             if (sneaking && motionY < 0.0D) {
                 motionY = 0.0D;
             }
+            ladderHeld = flying && motionY != free;
         }
         correct();
         move(w, motionX, motionY, motionZ);
+        if (ladderHeld) {
+            // Flying, the move took the clamped motion but the flight keeps 0.6 of the one before it: as a ceiling.
+            bumped = true;
+            ceilingHeld = true;
+        }
         if (collidedHorizontally && onLadder(w)) {
             motionY = 0.2D;
         }
@@ -733,7 +757,7 @@ public final class PlayerPhysics {
         int underId = under >>> 4;
         // EntityLivingBase.updateFallState: out of water, the moved box is tested again (and pushed along the flow)
         // before the collided axes stop; the push then takes the branch's friction. A fall into water is pushed twice.
-        if (!inWater && waterPush(w)) {
+        if (!inWater && waterPush(w, !flying)) {
             inWater = true;
         }
         if (ox != dx) {
@@ -763,7 +787,10 @@ public final class PlayerPhysics {
         blockCollisions(w);
     }
 
-    /** {@code Entity.doBlockCollisions}: soul sand slows, cobweb catches, for blocks inside the box shrunk by 0.001. */
+    /**
+     * {@code Entity.doBlockCollisions}: soul sand slows, cobweb catches (not a flying player:
+     * {@code EntityPlayer.setInWeb}), for blocks inside the box shrunk by 0.001.
+     */
     private void blockCollisions(BlockStates w) {
         int x0 = floor(bMinX + 0.001D);
         int y0 = floor(bMinY + 0.001D);
@@ -783,7 +810,8 @@ public final class PlayerPhysics {
                     if (id == 88) {
                         motionX *= 0.4D;
                         motionZ *= 0.4D;
-                    } else if (id == 30) {
+                    } else if (id == 30 && !flying) {
+                        // BlockWeb calls setInWeb, which EntityPlayer ignores while flying.
                         inWeb = true;
                     }
                 }
@@ -793,9 +821,13 @@ public final class PlayerPhysics {
 
     /**
      * The cobweb test of {@code Entity.doBlockCollisions} for the box at {@link #x}, {@link #y}, {@link #z}: 1 in a
-     * web, 0 not, -1 a block there is unknown. For a position moved after the tick (the client's, sent).
+     * web, 0 not (or flying: {@code EntityPlayer.setInWeb} ignores the web), -1 a block there is unknown. For a
+     * position moved after the tick (the client's, sent).
      */
     public int webAt(BlockStates w) {
+        if (flying) {
+            return 0;
+        }
         int x0 = floor(x - HALF_WIDTH + 0.001D);
         int y0 = floor(y + 0.001D);
         int z0 = floor(z - HALF_WIDTH + 0.001D);
@@ -1035,13 +1067,16 @@ public final class PlayerPhysics {
      * vertically and 0.001 everywhere, up to its
      * surface height; adds 0.014 along the normalised sum of the flows. Also decides lava for this tick.
      */
-    private boolean handleWater(BlockStates w) {
+    private boolean handleWater(BlockStates w, boolean pushed) {
         inLava = lavaAround(w);
-        return waterPush(w);
+        return waterPush(w, pushed);
     }
 
-    /** {@code Entity.handleWaterMovement} without the lava test: the water test and its push, for the current box. */
-    private boolean waterPush(BlockStates w) {
+    /**
+     * {@code Entity.handleWaterMovement} without the lava test: the water test and its push, for the current box. The
+     * push only if {@code pushed} ({@code isPushedByWater}: not flying); the water counts either way.
+     */
+    private boolean waterPush(BlockStates w, boolean pushed) {
         box();
         double minX = bMinX + 0.001D;
         double minY = bMinY + 0.4000000059604645D + 0.001D;
@@ -1084,7 +1119,7 @@ public final class PlayerPhysics {
             }
         }
         double len = (double) (float) Math.sqrt(fx * fx + fy * fy + fz * fz);
-        if (len > 0.0D) {
+        if (len > 0.0D && pushed) {
             if (len < 1.0E-4D) {
                 fx = fy = fz = 0.0D;
             } else {

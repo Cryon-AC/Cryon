@@ -184,7 +184,10 @@ class PhysicsOracleTest {
             double dPos = Math.max(Math.abs(v.locX - p.x), Math.max(Math.abs(v.locY - p.y), Math.abs(v.locZ - p.z)));
             double dMot = Math.max(Math.abs(v.motX - p.motionX),
                     Math.max(Math.abs(v.motY - p.motionY), Math.abs(v.motZ - p.motionZ)));
-            boolean same = dPos <= TOLERANCE && dMot <= TOLERANCE && v.onGround == p.onGround;
+            // The flags the next tick starts from count too: a cobweb or water the model alone saw changes nothing
+            // until a later tick.
+            boolean same = dPos <= TOLERANCE && dMot <= TOLERANCE && v.onGround == p.onGround
+                    && v.inWeb() == p.inWeb && v.inWater() == p.inWater;
             if (p.uncertain) {
                 result.uncertain++;
             } else {
