@@ -93,7 +93,7 @@ public final class ModernMovementSimulation {
         ConnectionEvents.USE_BLOCK};
     private static final int FLAG_SPRINT = 8;
     private static final int FLAG_USE = 16;
-    private static final int KIND_EXPLOSION = 6;
+    private static final int KIND_EXPLOSION = 7;
     private static final int HOVER_TICKS = 8;
 
     public final Arena arena;

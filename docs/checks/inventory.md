@@ -57,7 +57,9 @@ Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.
 `GuiScreen` opening (`Minecraft.displayGuiScreen`) calls `KeyBinding.unPressAllKeys`, and while a screen is open key
 events go to the screen, so `MovementInputFromOptions` reads forward 0, strafe 0, no jump and no sneak. A tick a
 proven window was on screen for its whole span (InventoryWalkB's rule: open at the end of the last tick and of this
-one, proven by `C16` or a click since it opened) can therefore only coast. PredictionA's engine judges it: when the
+one, proven by `C16` or a click since it opened) can therefore only coast. From 2026-12-22 (#369) so can the tick of the
+proof itself, if the window is still open at its end: `runTick` opens the inventory and handles a screen's clicks before
+the move, so a screen that is closed again one tick later is judged too. PredictionA's engine judges it: when the
 strict, exact tick was explained with keys or a jump, `MovementPredictor.noKeys` runs every start the search tries
 (Depth Strider, on-ground, velocity, its alternative, attack slowdowns, effect alternatives) without input; if none
 ends within the tolerance, it fails. Knockback, ice, water, falling and coasting after a sprint pass, since they need
@@ -72,7 +74,8 @@ blocks). Cost: only in judged ticks with a window open, one more search without 
 opened now and then for 10-50 ticks, with knockback, slabs, stairs, ice, soul sand, webs, water): legit 0 of 15,022
 screen ticks; InvMove 8,240 of 15,022 (the rest are ticks the cheat's keys were up anyway). Real traces: only a few
 ticks with a window open while the move was strict (`legit-hitflick-delta002` 2, `blink-eat-alfa-03` 2,
-`backtrack-india` 7), 0 failures; `PredictionTraceTest` asserts 0 on every legit trace. Needs an InvMove trace and
+`backtrack-india` 7), 0 failures. Inventory opened and closed again in the next tick (`MovementSimulationTest`): legit 0,
+InvMove flagged on every seed (none judged before); `PredictionTraceTest` asserts 0 on every legit trace. Needs an InvMove trace and
 a legit trace with much chest/inventory use while moving.
 
 ### InventoryWalkC on 1.21.2+ (from 2026-12-22): the keys behind a screen

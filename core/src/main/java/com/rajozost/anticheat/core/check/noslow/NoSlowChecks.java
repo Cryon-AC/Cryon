@@ -240,7 +240,8 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         if (cause == PlayerContext.FlagCause.ATTACK && SureUse.judged(use.kind())) {
             // A 1.8.9 client drops every attack click while it uses an item (Minecraft.runTick): it released first.
             attacksWhileUsing++;
-        } else if (cause == PlayerContext.FlagCause.HELD_ITEM && pending != null && player.heldSlot() != pendingSlot) {
+        } else if (cause == PlayerContext.FlagCause.HELD_ITEM && pending != null && player.heldSlot() != pendingSlot
+                && use.switchedBeforeMove(player)) {
             // The client switched slots in the tick of the pending move and stopped using its item before it.
             pending = null;
             switchedTicks++;

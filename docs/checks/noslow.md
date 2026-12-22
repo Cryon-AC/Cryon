@@ -56,15 +56,18 @@ use while the client moves at full speed.
 `C08` uses without a `traceItemUse` record (traces before this check) are never judged.
 
 **Race rule.** A server end (`S09`, `S2F`, `S30`, respawn) only reaches the client after it answered the transaction
-written before it. A `C08` that arrives while such an end is still in flight may be ended by it on the client, so the
-use is not judged (`racedUses`). The typical case is the `S2F` for sword durability right after a hit, followed by a
-block-hit.
+written before it. Until that answer the client has certainly not processed the end, so the use goes on and is judged
+(1.7 and 1.8 clients, from 2026-12-22); from the answer on it is over. The same holds for a `C08` that arrives while such
+an end is still in flight (`racedUses`): it is judged up to the oldest end under way. The typical case is the `S2F` for
+sword durability right after a hit, followed by a block-hit. 1.9+ clients: a server end counts from when it is written.
 
 **Slot switch.** A number key or the mouse wheel changes the slot during `runTick`'s input; `EntityPlayer.onUpdate`
 then sees another stack in hand and stops using the item before that tick's move, sprint included. The `C09` is only
 sent by `updateController` at the start of the next tick, after that move's flying packet. Every tick is therefore
 judged only when the next flying packet arrives, and dropped when a `C09` to another slot came before it
-(`switchedTicks`). A `C09` to the same slot keeps the stack and the item use, on the server and in the check.
+(`switchedTicks`). `runTick` handles the wheel and the number keys before the use click, so in the tick of the `C08`
+itself only a pick block click (middle button) can still change the slot: that is taken once in 40 ticks, and a tick with
+a new use is otherwise judged whatever `C09` follows it (1.7 and 1.8 clients). A `C09` to the same slot keeps the stack and the item use, on the server and in the check.
 
 Trace records (from this build): `traceItemUse` (42) right before each `C08` item use, `S2F` (39) and `S30` (43).
 
@@ -127,6 +130,10 @@ counters. The sword block fix (`mitigation.sword-block-fix`) already ends blocks
   ticks. Fuzzer: 0 of 1,300 vanilla seeds (2 before). NoSlow in the same harness, Speed 0-II and explosions, 0-450 ms:
   confirmed more than 100 times a minute.
 
+- 2026-12-22 (#369): `NoSlowLagTest` with a sword that wears every 3-13 ticks and pick block clicks, 0-500 ms, 54 runs of
+  2 min: 0 failed ticks. NoSlow in a fight (the sword worn every 5 ticks) at 150 ms: over 500 judged ticks in 2 min, 266
+  before. Corpus, simulator and 300 vanilla fuzz seeds: no new failure.
+
 - 2026-12-22, 1.9+ (`ModernItemUseTest`): clients of 13 releases that draw, eat and block with taps, holds and slot
   changes, 50-200 ms ping with jitter, knockback, sneaking at edges, skipped idle ticks, and the flag byte starting and
   stopping their uses. 816 legit runs of 6,000 ticks (48 seeds each): 0 failures. The first 408 found one, a motion kept
@@ -154,7 +161,7 @@ no-item input.
 
 NoSlowB marks a tick as **surely in use** on the network thread with NoSlowA's rules: a `C08` of a judged kind (sword,
 bow with arrows, food at hunger 18 or less, drink), ended by `C07`, a server end (`S09`, `S2F`, `S30`, respawn) or a
-slot switch; a use sent while a server end is in flight is not sure (race rule); food and drink only for 30 answered
+slot switch, both with its race rule and slot-switch rule; food and drink only for 30 answered
 transactions; never with a window open. The slot-switch tick is cleared from the queue when its `C09` arrives after
 the flying packet (the prediction runs 3 ticks behind).
 
