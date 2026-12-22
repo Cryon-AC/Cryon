@@ -248,6 +248,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      */
     private volatile int protocol = Protocols.V1_8;
     private final ModernBlocks modernWorld = new ModernBlocks();
+    /** What is known of the ViaVersion that translates for a 1.9+ client ({@link ModernBlocks#VIA_JOINS}, ...). */
+    private volatile int via;
     /** A check that does not run (the 1.8.9-only checks for a 1.9+ client). */
     private static final CheckSettings OFF = new CheckSettings(false, false, 10.0D, 0.0D, 0.0D);
     /** Network thread: translator idle packets since the last tick of a client that skips idle ticks. */
@@ -287,6 +289,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     public interface MoveOwner {
         /** Main thread: true if the owner failed the sent position {@code x, y, z} (already judged). */
         boolean owns(double x, double y, double z);
+    }
+
+    /**
+     * Any thread: what is known of the ViaVersion that translates for this client, if it is 1.9+
+     * ({@link ModernBlocks#of(PredictionWorld, int, int)} flags; 0, the default, knows nothing).
+     */
+    public void setVia(int flags) {
+        this.via = flags;
     }
 
     /** Main thread (or before the first drain): see {@link MoveOwner}. */
@@ -816,7 +826,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         int version = protocol;
         boolean modern = Protocols.newerThan18(version);
         PredictionWorld world = legacy ? legacyWorld.of(serverWorld)
-                : modern ? modernWorld.of(serverWorld, version) : serverWorld;
+                : modern ? modernWorld.of(serverWorld, version, via) : serverWorld;
         CheckSettings s = config.get().get(CheckType.PREDICTION_A);
         CheckSettings jumpSettings = config.get().get(CheckType.JUMP_A);
         boolean jumps = jumpSettings.enabled;

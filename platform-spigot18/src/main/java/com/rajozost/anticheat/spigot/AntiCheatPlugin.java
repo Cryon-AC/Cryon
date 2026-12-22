@@ -124,6 +124,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         sessions.viaTickEnd(tickEnd);
         int viaSettings = ViaConfig.read(via);
         sessions.viaSettings(viaSettings);
+        checks.viaBlocks(viaBlocks(via));
         if (via != null) {
             getLogger().info(tickEnd
                     ? "Client versions: this server's ViaVersion ends every 1.21.2+ client tick with a flying packet:"
@@ -260,6 +261,14 @@ public final class AntiCheatPlugin extends JavaPlugin {
         } catch (ReflectiveOperationException | LinkageError e) {
             return false;
         }
+    }
+
+    /**
+     * What this server's ViaVersion does to the blocks of 1.13+ clients ({@link ViaBlockSettings}: from the
+     * configuration it has loaded, 0 if that cannot be read). Read once at enable.
+     */
+    static int viaBlocks(Plugin via) {
+        return via == null ? 0 : ViaBlockSettings.read(via.getClass().getClassLoader());
     }
 
     /**
