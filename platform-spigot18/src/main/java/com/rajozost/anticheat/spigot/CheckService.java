@@ -1420,12 +1420,15 @@ public final class CheckService implements ViolationSink {
             // AutoBlock (the sword block ViaVersion gives the release, B on spans proven one tick), Scaffold, Tower,
             // FastPlace, Interact, FastBreak, AutoTool and Nuker (BlockPick: the release's eye heights, look and
             // inside hits; BreakSpeed: its tool rules; spans that may hold skipped ticks counted at their most and never
-            // taken for one tick). HitboxC's aim interpretations are still 1.8-specific.
+            // taken for one tick). BadPackets and PacketOrder too: each rule with the release's packet facts (Protocols,
+            // TickSpans; docs/CLIENT-1.9.md). So do the inventory families (InventoryWalk A/B, ChestStealer, Refill,
+            // AutoPot, FastEat, FastBow, Regen): tick counts and same-tick rules on spans proven one tick, the C16 only
+            // up to 1.11.2. HitboxC's aim interpretations are still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
             CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
             session.context().addTickListener(checks); // releases held reports (CombatChecks.hold)
-            session.register(new TimerChecks(cfg, sink));
+            TimerChecks modernTimer = session.register(new TimerChecks(cfg, sink));
             // Knockback, judged on the main thread like a 1.8 client's (WallService drains every VelocityChecks).
             session.register(new VelocityChecks(cfg, sink));
             session.register(new VelocityHitChecks(cfg, sink));
@@ -1451,6 +1454,16 @@ public final class CheckService implements ViolationSink {
             session.register(new InteractChecks(cfg, sink, obstacles.view(session)));
             session.register(new TowerChecks(cfg, sink));
             session.register(new NukerChecks(cfg, sink));
+            session.register(new BadPacketsChecks(cfg, sink));
+            session.register(new PacketOrderChecks(cfg, sink));
+            session.register(new InventoryChecks(cfg, sink));
+            session.register(new ChestStealerChecks(cfg, sink));
+            session.registerAutoPot(new AutoPotChecks(cfg, sink));
+            session.register(new RefillChecks(cfg, sink));
+            // Registered after TimerA, which marks the tick (as for 1.8).
+            session.register(new FastEatChecks(cfg, sink, modernTimer));
+            session.register(new FastBowChecks(cfg, sink, modernTimer));
+            session.register(new RegenChecks(cfg, sink, modernTimer));
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
@@ -1858,7 +1871,9 @@ public final class CheckService implements ViolationSink {
             "Timer", "Velocity", "Prediction",
             "GroundSpoof", "Jump", "Sprint", "FastLadder",
             "KillAura", "Aim", "AutoClicker", "AutoBlock",
-            "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker"));
+            "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
+            "BadPackets", "PacketOrder",
+            "InventoryWalk", "ChestStealer", "Refill", "AutoPot", "FastEat", "FastBow", "Regen"));
 
     /**
      * The families in {@link #VIA_FLAG_ONLY} on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and
@@ -1870,6 +1885,13 @@ public final class CheckService implements ViolationSink {
             return false;
         }
         return VIA_FLAG_ONLY.contains(check.family());
+    }
+
+    /** The inventory families with 1.9+ version branches (InventoryWalkC is PredictionChecks', judged for 1.8 only). */
+    static boolean inventoryFamily(String family) {
+        return family.equals("InventoryWalk") || family.equals("ChestStealer") || family.equals("Refill")
+                || family.equals("AutoPot") || family.equals("FastEat") || family.equals("FastBow")
+                || family.equals("Regen");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */

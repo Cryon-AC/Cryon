@@ -982,12 +982,13 @@ public final class Session {
     /**
      * Main thread, every tick: now and then (every {@value #CANARY_MIN_TICKS}-{@value #CANARY_MAX_TICKS} ticks, at
      * random) writes a canary for BadPacketsQ: an {@code S32} with the next own id, but accepted. The 1.8.9 client
-     * reads and ignores it (1.7.10 too); a client that makes its own transaction answers answers it. 1.7 and 1.8
-     * clients only (ViaVersion turns {@code S32} into pings for 1.17+). Returns the canary for the {@link Pinger} to
+     * reads and ignores it (1.7.10 too, and 1.9-1.16.5, whose {@code handleContainerAck} answers only an unaccepted
+     * one); a client that makes its own transaction answers answers it. Not for 1.17+, where ViaVersion drops an
+     * accepted {@code S32} ({@link Protocols#readsAcceptedTransactions}). Returns the canary for the {@link Pinger} to
      * write, or null.
      */
     PacketWrapper<?> canaryPacket() {
-        if (!inWorld || !fullChecks || --canaryCountdown > 0) {
+        if (!inWorld || !Protocols.readsAcceptedTransactions(context.protocol()) || --canaryCountdown > 0) {
             return null;
         }
         canaryCountdown = CANARY_MIN_TICKS

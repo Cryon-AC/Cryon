@@ -39,3 +39,9 @@ before a release, and twice, before it is confirmed.
 **False positives.** A human flicking ≥20° and back within 2° in exactly the tick before the release (rare, see
 above). No silent bow traces yet; simulated in `FastBowAimTest`. Non-silent bow aim (the camera follows the target) is
 not caught here.
+
+## 1.9+ clients (2026-12-22)
+
+A reads TimerA's extra ticks, which judges every 1.9+ client. B judges a release only when its span and the jump's span
+are proven one tick for a client that skips idle ticks (1.9-1.21.1), as AutoPotB.
+Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).

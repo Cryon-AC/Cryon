@@ -71,6 +71,13 @@ judging off until the next slow dig ends. A `C09` directly followed by a hit on 
 the checks) is that hit's sync, not a lone slot change: a legit hit on a clone that peeked out after a hotbar key no
 longer fails.
 
+## 1.9+ clients (from 2026-12-22)
+
+Version branches, flags only (`docs/CLIENT-1.9.md`, "BadPackets and PacketOrder"): a 1.9-1.21.1 client sends nothing in
+an idle tick, so A and C are judged only on spans proven one tick (`TickSpans`, as KillAuraB); B is not judged in a tick
+in which ViaVersion's `cancel-swing-in-inventory` (1.16+) may have dropped the swing (a window the server opened was
+open in its view). `PacketOrderVersionTest`; 300 fuzzer version seeds without a flag.
+
 ## Known false positives and risks
 
 None in the traces. Risks: a client mod that clicks outside `runTick` (none known for 1.8.9); a lossy uplink cannot

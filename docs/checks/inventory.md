@@ -42,6 +42,16 @@ Measured: 0 failures on all corpus and project traces (~860 judged ticks with a 
 use). Known false-positive risks: none in the client code; a mod that turns the camera inside a GUI would flag. Needs
 a legit trace with much inventory and chest use while running, being hit and teleported, and an InvMove trace.
 
+## 1.9+ clients (2026-12-22)
+
+InventoryWalkA and B judge 1.9+ clients (C does not). Screens release keys and mouse as in 1.8.9; a 1.12+ client opens
+its own inventory without `C16`, so the first click proves it open. A client that skips idle ticks (1.9-1.21.1) is
+judged by A only on ticks whose span and the previous one's are proven one tick (`TickSpans`). For 1.13+ clients a
+walking tick must also be faster than `0.9 * previous + 0.015`: swimming along the ground in a current keeps that much
+without input. For every version, B no
+longer judges a tick with a client close (`C0D`): a 1.13+ client closes, turns and reopens between two ticks.
+Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).
+
 ## InventoryWalkC (2026-12-11)
 
 `GuiScreen` opening (`Minecraft.displayGuiScreen`) calls `KeyBinding.unPressAllKeys`, and while a screen is open key

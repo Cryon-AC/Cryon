@@ -80,6 +80,12 @@ public final class SelfState {
         this.lastFlyingNanos = nanos;
     }
 
+    /** The client reported this rotation in a packet that was not applied as a flying packet. */
+    public void turned(float yaw, float pitch) {
+        this.yaw = yaw;
+        this.pitch = pitch;
+    }
+
     /**
      * Marks the flying packet just applied as tick-ending. A teleport answer also carries a rotation (the S08's), but
      * {@code handlePlayerPosLook} sets it with {@code setPositionAndRotation}, which leaves {@code rotationYawHead}

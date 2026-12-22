@@ -26,6 +26,13 @@ C16 tick, the mouse starts in the middle, and a human needs 150 ms+ to see and h
 **Buffer.** A failure adds 1, a slower first click subtracts 1. Threshold 2.5: the third fast opening in a row is
 confirmed. A click pressed right before the screen appeared lands once.
 
+## 1.9+ clients (2026-12-22)
+
+1.9-1.11.2 send `C16` before the own inventory as 1.8.9 does and are judged by A alike; 1.12+ send none (1.12.2's
+`CPacketClientStatus.State`: respawn and stats only) and are not judged by A. B counts the ticks between `C16` and the
+click and judges only clients that send a flying packet every tick, so no 1.9+ client.
+Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).
+
 ## Name in the alert (AutoArmor, Refill, InvManager)
 
 From 2026-11-23 the bridge sends the item `C0E` carries (in 1.8 the stack in the clicked slot) as the 1.8 item id

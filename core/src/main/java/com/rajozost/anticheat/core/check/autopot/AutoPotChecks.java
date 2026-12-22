@@ -8,6 +8,8 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.TickSpans;
 
 import java.util.function.Supplier;
 
@@ -43,11 +45,34 @@ import java.util.function.Supplier;
  *
  * <p>Not judged while the camera may be on another entity (ticks are not delimited), while the client may have applied a
  * server rotation, or in creative/spectator. O(1) per packet, no allocation unless it reports.
+ *
+ * <p>1.9+ clients (ViaVersion): {@code handleKeybinds} keeps 1.8.9's order (hotbar keys and drop before the attack and
+ * use loops; {@code ensureHasSentCarriedItem} sends the slot before the use; a 1.13+ scroll is sent by the next tick's
+ * {@code MultiPlayerGameMode.tick}), and the slot ViaVersion picks for a 1.21.4+ pick-block is set by the server, not
+ * sent by the client. A client that skips idle ticks ({@link PlayerContext#skipsTicks}, 1.9-1.21.1) may send no flying
+ * packet for a tick, so a span between two of them can hold the next tick's slot change: AutoPotA judges only spans
+ * proven one tick, AutoPotB only a use whose span and the jump's span are proven one tick ({@link TickSpans}; a slower
+ * flick down and back can share a longer span). AutoPotC counts the most ticks each span may hold
+ * ({@link PlayerContext#skippedBeforeTick}), so a heal is never counted closer to the drop than it was.
+ *
+ * <p>1.17+ clients aim a use with its own rotation ({@link PlayerContext.UseRotationListener}): the camera's in the key
+ * handling. Nothing turns the camera between that and the tick's movement packet, and {@code LocalPlayer.sendPosition}
+ * sends every changed rotation, so a use that turned from the last rotation is followed by a flying packet with exactly
+ * the use's rotation. AutoPotB fails any other one (exact, no {@code margin}), at any angle. Riding (a boat turns its
+ * passenger after the keys) and {@value #FORCED_GRACE_TICKS} ticks after a server rotation are not judged.
  */
 public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerContext.PlaceListener,
-        PlayerContext.DigListener, PlayerContext.TickListener, PlayerContext.HealthListener {
+        PlayerContext.DigListener, PlayerContext.TickListener, PlayerContext.HealthListener,
+        PlayerContext.UseRotationListener {
 
     static final float MIN_JUMP_DEGREES = 20.0F;
+    /** AutoPotB, 1.17+: ticks after a server rotation a use is not judged (the client may still load chunks). */
+    static final int FORCED_GRACE_TICKS = 20;
+    /**
+     * AutoPotB, 1.21+: uses in a row that came with a rotation before one is judged. ViaVersion writes it before every
+     * use unless {@code fix-1_21-placement-rotation} is off; then only a turn sent at an unchanged position looks like it.
+     */
+    static final int ROTATED_USES = 4;
 
     /** AutoPotC: mushroom stew. */
     static final int SOUP = 282;
@@ -68,6 +93,7 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     private final SubCheck order = new SubCheck(CheckType.AUTOPOT_A);
     private final SubCheck rotation = new SubCheck(CheckType.AUTOPOT_B);
     private final SubCheck reaction = new SubCheck(CheckType.AUTOPOT_C);
+    private final TickSpans spans = new TickSpans();
 
     private static final String[] USES = {null, "attack", "item use", "block click"};
     private static final String[] AFTERS = {null, "slot change", "item drop", "stack drop"};
@@ -87,7 +113,26 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     private float pitch1;
     private boolean useAfterLast;
     private boolean forcedLast;
+    /** The span that ended with the last tick (the jump's) was proven one tick. */
+    private boolean oneTickLast;
     private long usesJudged;
+
+    // AutoPotB, 1.17+: the rotation of the use packet itself, and the one sent before it.
+    private boolean rotationKnown;
+    private float lastYaw;
+    private float lastPitch;
+    /** A use rotation came and its use has not yet. */
+    private boolean useRotated;
+    private boolean useTurned;
+    private float useYaw;
+    private float usePitch;
+    /** The rotation sent before the use's. */
+    private float fromYaw;
+    private float fromPitch;
+    /** The next rotation must be {@link #useYaw}/{@link #usePitch}. */
+    private boolean useOpen;
+    private int rotatedUses;
+    private int ticksSinceForced;
 
     // AutoPotC: the last health drop (transaction written before its S06, earliest client tick it was handled).
     private float lastHealth = Float.NaN;
@@ -111,6 +156,7 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
         } else if (cause == PlayerContext.FlagCause.USE_ITEM) {
             used(2);
             useAfterLast = true;
+            useWithRotation(player);
             if (heal(player.usedItemId(), player.usedItemData())) {
                 healed(player);
             }
@@ -139,6 +185,65 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
 
     @Override
     public void onDigTarget(PlayerContext player, int x, int y, int z, int blockId, int itemId, int efficiency) {
+    }
+
+    // ---- AutoPotB, 1.17+: the use's own rotation -------------------------------------------------------------------
+
+    @Override
+    public void onUseRotation(PlayerContext player, float yaw, float pitch) {
+        useTurned = rotationKnown && (yaw != lastYaw || pitch != lastPitch);
+        fromYaw = lastYaw;
+        fromPitch = lastPitch;
+        useRotated = true;
+        // A second use in the tick, or the tick's own packet if it was taken for one: the turn is not judged twice.
+        useOpen = false;
+        lastYaw = useYaw = yaw;
+        lastPitch = usePitch = pitch;
+        rotationKnown = true;
+    }
+
+    private void useWithRotation(PlayerContext player) {
+        if (!useRotated) {
+            rotatedUses = 0;
+            useOpen = false;
+            return;
+        }
+        useRotated = false;
+        rotatedUses = Math.min(ROTATED_USES, rotatedUses + 1);
+        useOpen = useTurned && (rotatedUses == ROTATED_USES || !Protocols.useCarriesRotation(player.protocol()));
+    }
+
+    /** The first flying packet after a use that turned: in vanilla it has the use's rotation. */
+    private void judgeUseRotation(PlayerContext player, float yaw, float pitch, boolean skip, boolean forced) {
+        ticksSinceForced = forced ? 0 : Math.min(FORCED_GRACE_TICKS, ticksSinceForced + 1);
+        if (useOpen && player.skipsTicks() && player.tickStatusOnly()) {
+            // The translator's idle filler, which may come between any two packets: the client's own is still to come.
+            return;
+        }
+        boolean judged = useOpen && !skip && ticksSinceForced == FORCED_GRACE_TICKS && !player.selfPossiblyRiding();
+        if (useOpen && !player.tickHadLook()) {
+            // The tick kept the rotation from before the use.
+            yaw = fromYaw;
+            pitch = fromPitch;
+        }
+        useOpen = false;
+        useRotated = false;
+        lastYaw = yaw;
+        lastPitch = pitch;
+        rotationKnown = true;
+        if (!judged) {
+            return;
+        }
+        CheckSettings s = config.get().get(CheckType.AUTOPOT_B);
+        if (!s.enabled) {
+            return;
+        }
+        usesJudged++;
+        if (yaw != useYaw || pitch != usePitch) {
+            rotation.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, String.format("used an item at %.1f/%.1f, but the"
+                    + " tick ended at %.1f/%.1f (%.2f degrees away)", useYaw, usePitch, yaw, pitch,
+                    distance(useYaw, usePitch, yaw, pitch)));
+        }
     }
 
     private void used(int what) {
@@ -234,11 +339,12 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         noteDropHandled(player);
-        ticks++;
+        ticks += player.skipsTicks() ? 1 + player.skippedBeforeTick() : 1;
+        boolean oneTick = spans.next(player);
         boolean skip = player.cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.CREATIVE)
                 || player.gameMode().possibly(GameModeTracker.SPECTATOR);
-        judgeOrder(player, skip);
-        judgeRotation(player, skip);
+        judgeOrder(player, skip || !oneTick);
+        judgeRotation(player, skip, oneTick);
     }
 
     private void judgeOrder(PlayerContext player, boolean skip) {
@@ -262,11 +368,14 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
         }
     }
 
-    private void judgeRotation(PlayerContext player, boolean skip) {
+    private void judgeRotation(PlayerContext player, boolean skip, boolean oneTick) {
         float yaw = player.self().yaw();
         float pitch = player.self().pitch();
         boolean forced = player.rotationForcedThisTick();
-        if (useAfterLast && have0 && have1 && !skip && !forced && !forcedLast) {
+        judgeUseRotation(player, yaw, pitch, skip, forced);
+        boolean spansOneTick = oneTick && oneTickLast;
+        oneTickLast = oneTick;
+        if (useAfterLast && have0 && have1 && !skip && !forced && !forcedLast && spansOneTick) {
             CheckSettings s = config.get().get(CheckType.AUTOPOT_B);
             if (s.enabled) {
                 usesJudged++;

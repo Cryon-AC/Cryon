@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.version.TickSpans;
 
 import java.util.function.Supplier;
 
@@ -35,7 +36,10 @@ import java.util.function.Supplier;
  *       bypass the slowdown.</li>
  * </ul>
  * Exact: no margin. Not judged in a tick the camera may have been on another entity or spectator mode is possible.
- * O(1) per packet, no allocation unless it reports.
+ * 1.9+ (version branches, {@code docs/CLIENT-1.9.md}): a span between two flying packets may hold several ticks of a
+ * client that skips idle ticks, each with its own pick and its own {@code updateController}, so A and C are judged only
+ * on spans of one tick ({@link TickSpans}); B is not judged in a tick ViaVersion may have dropped the swing in
+ * ({@link PlayerContext#swingMayBeDroppedInTick}). O(1) per packet, no allocation unless it reports.
  */
 public final class PacketOrderChecks implements PlayerContext.DigListener, PlayerContext.PlaceListener,
         PlayerContext.InteractListener, PlayerContext.FlagListener, PlayerContext.TickListener {
@@ -53,6 +57,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     private final SubCheck target = new SubCheck(CheckType.PACKETORDER_A);
     private final SubCheck swing = new SubCheck(CheckType.PACKETORDER_B);
     private final SubCheck slot = new SubCheck(CheckType.PACKETORDER_C);
+    private final TickSpans spans = new TickSpans();
 
     // C: the latest C09 that must be followed directly by its action (client packet number), else -1.
     private long loneSlotPacket = -1;
@@ -226,8 +231,9 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        boolean oneTick = spans.next(player);
         closeLoneSlot(player, "the tick's movement packet");
-        judgeSlot(player);
+        judgeSlot(player, oneTick);
         boolean hadTarget = entityKind != NONE || blockKind != NONE;
         String failedTarget = conflict;
         int dug = digs;
@@ -243,7 +249,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         }
         CheckConfig cfg = config.get();
         CheckSettings a = cfg.get(CheckType.PACKETORDER_A);
-        if (a.enabled) {
+        if (a.enabled && oneTick) {
             judgedTargetTicks++;
             if (failedTarget != null) {
                 target.fail(player, a, sink, 1.0D, failedTarget);
@@ -252,7 +258,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
             }
         }
         CheckSettings b = cfg.get(CheckType.PACKETORDER_B);
-        if (b.enabled && dug > 0) {
+        if (b.enabled && dug > 0 && !player.swingMayBeDroppedInTick()) {
             judgedDigTicks++;
             if (!player.swungInTick()) {
                 swing.fail(player, b, sink, 1.0D, String.format("sent %d dig %s without an arm swing in its tick"
@@ -264,7 +270,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         }
     }
 
-    private void judgeSlot(PlayerContext player) {
+    private void judgeSlot(PlayerContext player, boolean oneTick) {
         int checks = slotChecks;
         String failure = slotFailure;
         slotChecks = 0;
@@ -276,7 +282,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         if (ticksSinceDig < Integer.MAX_VALUE) {
             ticksSinceDig++;
         }
-        if (checks == 0 || holdOnBlock || player.gameMode().possibly(GameModeTracker.ADVENTURE)
+        if (checks == 0 || !oneTick || holdOnBlock || player.gameMode().possibly(GameModeTracker.ADVENTURE)
                 || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;
         }
