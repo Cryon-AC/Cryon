@@ -33,8 +33,8 @@ block. The same eye and rotation candidates as Scaffold are used.
   100 ms after arrival and confirmed on a later tick only if the same wall still stands; dropped within 3 s of a
   teleport, respawn or world change. Rotation-free and reach-free: a wall on the line to a point within reach is
   within reach too. From 2026-12-22 (#225) a dig also fails when every candidate look ray (InteractD's rotations,
-  both eye heights, all trig variants) that enters the block within reach enters a full block first (walls shrunk by
-  the eye's slack): the pick stops at the first block it enters, so a Nuker/GhostHand that looks through a low wall
+  both eye heights, all trig variants) that enters the block (grown by the eye's slack) within reach enters a full block first (walls shrunk by
+  the slack; an omitted position puts the real eye up to 0.03 away, found by the packet fuzzer, seed 128): the pick stops at the first block it enters, so a Nuker/GhostHand that looks through a low wall
   at a block whose top shows over it is caught although some line of sight is open. Judged and confirmed as above;
   not when the server set the look. `InteractChecksTest` (low wall: through it fails, over it passes).
   From the same day `CorpusTest` replays InteractA on every trace with blocks (`TraceBlockView`, as WallA): 49

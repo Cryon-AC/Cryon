@@ -181,6 +181,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private final long[] acked = new long[MAX_PENDING];
     private final long[] arrival = new long[MAX_PENDING];
     private final Aabb cell = new Aabb();
+    private final Aabb reachCell = new Aabb();
     private final Aabb scratch = new Aabb();
     private final Aabb work = new Aabb();
     private final Vec3 look = new Vec3();
@@ -573,11 +574,15 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     /**
      * A dig: every candidate look (both eye heights, the rotations of InteractD, all trig variants) that enters the
      * block's cell within the block reach, up to where it enters. The pick stops at the first block the ray enters, so
-     * one of them must reach the block unblocked. Null if none reaches it (InteractC/D judge that).
+     * one of them must reach the block unblocked. Null if none reaches it (InteractC/D judge that). The eye may lie
+     * up to the slack from the reported one, so a look counts when it enters the cell grown by the slack, and walls
+     * are shrunk by it: the ray from the real eye is this one shifted by at most the slack.
      */
     private double[] lookRays(int i) {
         double[] out = rayScratch;
         int n = 0;
+        reachCell.set(cell.minX - slack[i], cell.minY - slack[i], cell.minZ - slack[i], cell.maxX + slack[i],
+                cell.maxY + slack[i], cell.maxZ + slack[i]);
         int eyeCount = eyeHigh[i] == eyeLow[i] ? 1 : 2;
         for (int e = 0; e < eyeCount; e++) {
             double ey = eyeBaseY[i] + (e == 0 ? eyeLow[i] : eyeHigh[i]);
@@ -591,7 +596,8 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
                     }
                     for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
                         LookVector.variant(trig, yaws[a], pitches[b], look);
-                        double d = Intersections.rayEntryDistance(eyeX[i], ey, eyeZ[i], look.x, look.y, look.z, cell);
+                        double d = Intersections.rayEntryDistance(eyeX[i], ey, eyeZ[i], look.x, look.y, look.z,
+                                reachCell);
                         if (d == Intersections.MISS || d > reach[i] + slack[i]) {
                             continue;
                         }
