@@ -26,6 +26,7 @@ CI's run. Output: `replay/build/fuzz-report.md` (CI step summary), the traces of
 | `chaos` | 1000001, ... | Protocol-valid noise and a broken stream: nothing throws, nothing hangs (`fuzz.budget` s per seed; the stack of a hang is reported). Flags are expected. |
 | `memory` | 2000001, 2000002 | Chaos for `fuzz.memory.ticks`: the state reachable from the `PlayerContext` (its parts, listeners, checks; counted in elements, `ReachableState`) at the end is at most 10 % + 2,000 above its value at 1/4 of the run. |
 | `deterministic` | 42 | Both modes: same seed, same bytes. |
+| `trackedViewHoldsWhatTheClientShows` | 1, 2, ... | At the end of every tick the position the client shows the other player at lies in one of the tracked view's branches (`TrackedPlayer`), within 1e-9: Reach, Hitbox, Misplace and Backtrack are exact only while it does. 1,300 seeds, 3.06 million ticks: 0 misses. |
 
 Packets the vanilla streams must contain (the test fails if one is missing over the run): C03, C04, C05, C06, C0F, C00,
 C02 attack and interact, C08 on a block and use, C07, C09, C13, C0B, C0E, C0A, C0D, C16, and from the server S08 and S12.
@@ -54,7 +55,7 @@ Everything follows `docs/reference/client-1.8.9.md`:
   sprint toggles and the vanilla sprint rules (sprint continues only forward, not sneaking, not using an item, not into
   a wall; a hit while sprinting slows ×0.6 and stops sprint), sneak.
 - **Intents:** walk, fight (clicks at 4-9 CPS, mouse-over by vanilla ray: entity box +0.1, 3.0 reach, miss lock 10
-  ticks; a click on a block starts and aborts a dig), build (C08 with vanilla face and cursor, local placement, at most
+  ticks; a click on a block starts and aborts a dig, a held button resumes an aborted one without a START), build (C08 with vanilla face and cursor, local placement, at most
   48 blocks), dig (vanilla `blockHitDelay` 5, damage from the start tick, `/5` off the ground), block with the sword
   (INTERACT_AT + INTERACT or C08 on a block, then C08 255; C07 release), inventory (C16 open, window clicks with a
   persistent action counter, C0D close), flight when allowed (C13).
@@ -78,13 +79,13 @@ does: 1 in 300 client packets is dropped, sent twice, or swapped with the one qu
 
 Reported under the vanilla report, not failed, but capped: on CI's run (300 seeds) more flagged seeds than the cap
 fail the test, so none can grow. A fix that removes one lowers its cap in the same PR. Measured with the generator
-of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
+of 2026-12-22; CI seeds 1-300, and 1,300 seeds for the rate.
 
 | Check | Cause | Cap (of 300) | 1,300 seeds | Issue |
 |---|---|---|---|---|
 | BacktrackA | A steady 10-20 fps in a fight with jitter: answers wait up to a frame (P1) while about one tick per frame still looks smooth. | 2 | 8 | #131 |
-| BacktrackE | A TCP stall in a fight. Uplink: a burst after a silence longer than two retransmission timeouts (2 × (floor + 200 ms); the generator draws 200-800 ms at any floor) is judged by arrival, and its answers read as a held view; shorter uplink stalls are dated by the tick clock (`UplinkClock`). Downlink: the client really sees the target late, as a hold does; counted once per held view. Since #207 (tracking survives a near teleport and a full set of branches instead of giving up) BacktrackE judges stalls it used to skip on a lost target: 23 → 31 seeds of 1,300. | 6 | 31 | #132 |
-| CriticalsC | Low frame rates (mostly 25-35 fps): flying packets on the frame grid stretch the median fall past the margin. | 2 | 9 | #82 |
+| BacktrackE | A TCP stall in a fight. Uplink: a burst after a silence longer than two retransmission timeouts (2 × (floor + 200 ms); the generator draws 200-800 ms at any floor) is judged by arrival, and its answers read as a held view; shorter uplink stalls are dated by the tick clock (`UplinkClock`). Downlink: the client really sees the target late, as a hold does; counted once per held view. Since #207 (tracking survives a near teleport and a full set of branches instead of giving up) BacktrackE judges stalls it used to skip on a lost target: 23 → 31 seeds of 1,300. | 7 | 31 | #132 |
+| CriticalsC | Low frame rates (mostly 25-35 fps): flying packets on the frame grid stretch the median fall past the margin. | 3 | 8 | #82 |
 | BlinkA | An uplink TCP stall of about a second. Log only by design (STATUS.md: cannot be told from TCP retransmission). | 0 | 1 | - |
 | VelocityB | Knockback into a block placed a few ticks before, during a downlink stall. | 0 | 0 (1 in 600 with the earlier generator) | #124 |
 
@@ -97,6 +98,8 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 | NoSlowA flagged a jump out of a sneak at a block edge while raising the sword (2 of 1,300 vanilla seeds): vanilla shortens that move but keeps its motion | `NoSlowChecks`: the kept motion is bounded over the held moves (#41) | `VanillaMovementTest.blockingNeverFlags` (block edges, one block path; both fail without the fix); 0 of 1,300 seeds after |
 | Harness: speed/no-slow/keep-sprint views judged moves while flight was allowed; unbounded block loops for huge boxes and saturated coordinates | `CorpusTest` (as the plugin's `BukkitMotionView`: `mayFly`, `MAX_BLOCKS`, chunks only inside the world) | chaos seeds hung before |
 | KnockbackDelayD flagged three frame hitches that fell in 3 of 4 judged knockback windows (seed 16, 1 of 1,300 seeds) | `KnockbackDelayChecks`: the reference rate's prior counts independent windows (the references overlap 9 of 10 ticks), #239 | `KnockbackDelayChecksTest.aFewHitchesInKnockbackWindowsDoNotFailKnockbackDelayD` (fails before); 0 of 1,300 seeds after |
+| BadPacketsX, AutoClickerI and HitSelectB flagged a held button that came back on the block it had aborted (44, 7 and 1 of 150 seeds once the generator resumed digs) | `ResumedDig`: one FINISH after an ABORT is vanilla, the resumed dig's swings are not clicks (#323) | `BadPacketsChecksTest`, `DigClickTest`; 0 of 1,300 seeds after |
+| Generator: teleported entities (S18) were lifted 1/64 block, which only 1.7.10 does (1,124 ticks outside the tracked view, 1 MisplaceA flag) | `PacketFuzzer` | `trackedViewHoldsWhatTheClientShows`: 0 misses after |
 | Generator: one-tick W-taps every time (WTapA read them as automated resets); server catch-up ran ahead of the schedule | `PacketFuzzer` | WTapA 1 of 1,300 seeds before, 0 after |
 
 ## Cost

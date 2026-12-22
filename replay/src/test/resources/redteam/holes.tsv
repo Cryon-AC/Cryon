@@ -158,9 +158,17 @@ hitselect-servertime-14	100.000000	% af slagene	chance 1	5/5	-
 aura-eating-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
 aura-blocking-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
 aura-digging-40ms	0.000000	slag/min	chance 0	5/5	0.6: FastBreakA 3 KillAuraA 3
+aura-blocking-click-40ms	0.000000	slag/min	chance 0	5/5	0.2: KillAuraE 1
+aura-eating-click-40ms	0.000000	slag/min	chance 0	5/5	1.4: KillAuraE 6
+aura-eating-swap-40ms	8.000000	slag/min	chance 0.09	5/5	9.2: KillAuraE 2
+aura-eating-resync-40ms	3.000000	slag/min	chance 0.098	5/5	3.2: KillAuraE 2
 aura-eating-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
 aura-blocking-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
 aura-digging-250ms	0.000000	slag/min	chance 0	5/5	0.6: FastBreakA 3 KillAuraA 3
+aura-blocking-click-250ms	0.000000	slag/min	chance 0	5/5	0.4: KillAuraE 2
+aura-eating-click-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
+aura-eating-swap-250ms	9.000000	slag/min	chance 0.09	3/5	10.4: KillAuraE 1
+aura-eating-resync-250ms	2.800000	slag/min	chance 0.109	4/5	3.4: KillAuraE 1
 scaffold-silent	0.000000	placeringer/min	turnSpeed 0, steer 0	5/5	0.4: ScaffoldI 1
 scaffold-telly	0.000000	placeringer/min	turnSpeed 0	5/5	38.4: ScaffoldI 39
 scaffold-keepy	0.000000	placeringer/min	turnSpeed 0	5/5	0.4: ScaffoldI 1

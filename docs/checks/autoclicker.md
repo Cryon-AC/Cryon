@@ -9,6 +9,7 @@ A 1.8.9 client sends one `C0A` swing per left click (`clickMouse`), also when it
 | Swing | Excluded by |
 |-------|-------------|
 | Holding the button on a block: one swing per tick while breaking, through the 5-tick `blockHitDelay` after a break, and per tick when instant-breaking (a new `C07 START` each tick) | any `C07` in the last 6 client ticks, or a dig still running (`PlayerControllerMP.isHittingBlock`: START without ABORT/FINISH) |
+| A held button back on the block whose dig it aborted: one swing per tick, no new START (`ResumedDig`, #323) | no attack in the tick, the last START's dig ended in an ABORT, and the look meets that block (grown 0.1) within 4.6 |
 
 A START that breaks at once (hardness 0: grass, flowers, torches; any block in creative) leaves `isHittingBlock` as it
 was, and no ABORT follows. Before 2026-12-20 such a START counted as a running dig until the next slow dig ended, so

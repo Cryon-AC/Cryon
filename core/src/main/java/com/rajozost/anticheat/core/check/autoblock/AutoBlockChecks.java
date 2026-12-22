@@ -23,8 +23,9 @@ import java.util.function.Supplier;
  * item is in use. So:
  * <ul>
  *   <li><b>AutoBlockA</b>: a {@code C08} (item use or block click) while a sword block or bow draw started in an
- *       earlier tick surely still goes on: no release, slot change, click on the slot in hand, death or server packet that may
- *       have replaced the stack in hand since (the client then ends the use without a packet). Auras that re-send the
+ *       earlier tick surely still goes on: no release, slot change, click on the slot in hand (from 1.9; before, the
+ *       release comes first), death or server packet that may have replaced the stack in hand since (the client then
+ *       ends the use without a packet). Auras that re-send the
  *       block every tick or after every hit without unblocking ("packet"/"fake" AutoBlock).</li>
  *   <li><b>AutoBlockB</b>: a release and a {@code C08} in the same tick, in either order. After a release the use key
  *       is up, so nothing right-clicks in that tick; a {@code C08} starts the use only after the release point of

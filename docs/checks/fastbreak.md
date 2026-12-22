@@ -36,6 +36,11 @@ Each client tick between START and FINISH gets the **most** damage it could have
   answered. The 1.7 estimate floors negative speed at zero so uncertain Haste cannot subtract progress.
 - the START tick only after a swing in that tick (`clickMouse` swings before `clickBlock`; holding the button sends
   START from `onPlayerDamageBlock`, which deals no damage that tick, and swings after it);
+- a tick with an attack deals nothing (1.8.x, camera on the player): its one mouse-over was the entity, not the block;
+- an ABORT sets the damage back to 0 but does not end the dig (2026-12-22, #323): `resetBlockRemoving` keeps the
+  block, so the held button back on it goes on with no new START and ends in a FINISH (BadPacketsX,
+  `docs/checks/badpackets.md`). The damage counts from the tick after the last ABORT. Before, such a FINISH was not
+  judged, so an ABORT right before it hid any speed;
 - after every FINISH, the next 5 ticks deal nothing (`blockHitDelay = 5`), assuming the button was held on a block in
   each of them (the delay only runs down then).
 

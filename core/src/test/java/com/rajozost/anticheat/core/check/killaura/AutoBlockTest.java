@@ -227,19 +227,105 @@ class AutoBlockTest {
     }
 
     @Test
-    void clicksOnTheSwordEndTheBlock() {
+    void clicksOnTheSwordDoNotEndTheBlock() {
+        // Red team 2026-12-22: runTick releases the item in the tick that opens the inventory, so a click comes after a
+        // C07; one click without effect on the server (mode 3 in survival) hid the whole block.
         ctx.clientHeldItemChange(t++, 2);
         block();
         tick();
-        ctx.clientWindowClick(t++, 0, 38, 0, 0); // picks up the sword in hand (hotbar slot 2)
+        ctx.clientWindowClick(t++, 0, 38, 2, 3);
         ctx.clientCloseWindow(t++, 0);
+        tick();
         attack();
         tick();
-        block();
+        assertEquals(1, failures(), raised.toString());
+        release();
+        ctx.clientWindowClick(t++, 0, 38, 0, 0);
+        ctx.clientCloseWindow(t++, 0);
         tick();
-        ctx.clientWindowClick(t++, 0, 12, 2, 2); // number key 3: swaps slot 12 with the sword in hand
         attack();
         tick();
+        assertEquals(1, failures(), raised.toString());
+    }
+
+    /** A meal of 30 server ticks; {@code end} is what makes the client's use look over, {@code attacks} what follows. */
+    private void meal(Runnable end, boolean serverGoesOn, boolean attacks) {
+        eat();
+        tick();
+        serverTick();
+        ctx.serverSelfFlags(t++, 16);
+        end.run();
+        tick();
+        for (int i = 0; i < 28; i++) {
+            serverTick();
+            if (i == 1 && !serverGoesOn) {
+                ctx.serverSelfFlags(t++, 0);
+            }
+            if (attacks) {
+                attack();
+            }
+            tick();
+        }
+        ctx.serverSetSlot(t++, 0, 36);
+        ctx.serverSelfFlags(t++, 0);
+        serverTick();
+        serverTick();
+        tick();
+    }
+
+    /** Another slot, held since the last tick, and back with the click: one server tick, so its meal goes on. */
+    private void flickSlot() {
+        ctx.clientHeldItemChange(t++, 1);
+        ctx.clientSwing(t++);
+        ctx.clientHeldItemChange(t++, 0);
+        ctx.clientAttack(t++, TARGET);
+    }
+
+    @Test
+    void attacksInMealsOnlyTheServerEatsFail() {
+        ctx.clientHeldItemChange(t++, 0);
+        meal(this::flickSlot, true, true);
+        meal(this::flickSlot, true, true);
+        assertEquals(0, failures(), raised.toString()); // luck so far
+        meal(this::flickSlot, true, true);
+        assertTrue(failures() > 20, "" + failures());
+        assertTrue(raised.get(0).detail.contains("server still eats"), raised.get(0).detail);
+    }
+
+    @Test
+    void attacksAfterAResentInventoryInMealsOnlyTheServerEatsFail() {
+        Runnable resend = () -> {
+            ctx.serverWindowItems(t++, 0);
+            serverTick();
+        };
+        meal(resend, true, true);
+        meal(resend, true, true);
+        assertEquals(0, failures(), raised.toString());
+        meal(resend, true, true);
+        assertTrue(failures() > 20, "" + failures());
+    }
+
+    @Test
+    void aFewLuckyFlicksAmongMealsPass() {
+        ctx.clientHeldItemChange(t++, 0);
+        for (int i = 0; i < 60; i++) {
+            boolean luck = i % 5 == 2;
+            meal(luck ? this::flickSlot : () -> { }, true, luck);
+        }
+        assertEquals(0, failures(), raised.toString());
+    }
+
+    @Test
+    void attacksAfterAGivenUpMealPass() {
+        ctx.clientHeldItemChange(t++, 0);
+        for (int i = 0; i < 20; i++) {
+            meal(this::release, false, i % 2 == 0);
+            meal(() -> {
+                ctx.clientHeldItemChange(t++, 1);
+                tick();
+                ctx.clientHeldItemChange(t++, 0);
+            }, false, true);
+        }
         assertEquals(0, failures(), raised.toString());
     }
 

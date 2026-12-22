@@ -120,7 +120,7 @@ and closed source: ideas only, own implementation from the 1.8.9 client code).
 
 | Check | Fails | Client rule |
 |---|---|---|
-| BadPacketsG | sprinting at the end of a tick while blocking with a sword (`C08`, no release since), unless the next tick brings a `C09` or a click on the slot in hand (2026-12-20: any window click; the durability `S2F` ends the block only once the client may have processed it) | `onLivingUpdate` scales `moveForward` by 0.2 while an item is used; sprinting needs 0.8, so `setSprinting(false)` runs in the tick the block starts and `C0B STOP_SPRINTING` goes out before that tick's flying packet. A slot change ends the use in the client's tick, but its `C09` is only sent by `updateController` at the start of the next tick |
+| BadPacketsG | sprinting at the end of a tick while blocking with a sword (`C08`, no release since), unless the next tick brings a `C09` or, from 1.9, a click on the slot in hand (until 2026-12-22 also up to 1.8.9, where the release comes before any click: `docs/checks/killaura.md`, KillAuraE; the durability `S2F` ends the block only once the client may have processed it) | `onLivingUpdate` scales `moveForward` by 0.2 while an item is used; sprinting needs 0.8, so `setSprinting(false)` runs in the tick the block starts and `C0B STOP_SPRINTING` goes out before that tick's flying packet. A slot change ends the use in the client's tick, but its `C09` is only sent by `updateController` at the start of the next tick |
 | BadPacketsH | an attack, arm swing, `C07 START_DESTROY_BLOCK` or `C08` while a window is proven open | `displayGuiScreen` calls `KeyBinding.unPressAllKeys()` and mouse input goes to the screen until `closeScreen` sends `C0D` |
 
 BadPacketsG judges swords only: a bow is drawn only when the client has arrows, and an arrow pickup may reach the
@@ -510,15 +510,20 @@ FastBreakA times only a FINISH after its START, NukerC compares the stop's block
 from the first stop.
 
 **The proof.** `PlayerControllerMP` sends ABORT from `clickBlock` (for the block it was hitting, right before a new
-START) and from `resetBlockRemoving`, and FINISH from `onPlayerDamageBlock`, each only while `isHittingBlock`. Only a
-survival START sets it, and ABORT and FINISH clear it. So two stops with no START between them never come from a 1.8.9
-client; 1.7.10 does the same. Any START counts (also creative, or a block broken at once), so the rule never needs to
+START) and from `resetBlockRemoving`, both only while `isHittingBlock`, which only a survival START sets and ABORT and
+FINISH clear. FINISH comes from `onPlayerDamageBlock`, which does **not** ask `isHittingBlock` but `isHittingPosition`:
+the block of the last START (`currentBlock`) and the same item in hand. An ABORT keeps `currentBlock`, a FINISH sets
+its y to -1. So a held button that leaves the block and comes back (a player walks through the crosshair) sends START,
+ABORT, FINISH: one FINISH after an ABORT is vanilla. Any other stop with no START since the last one (ABORT after ABORT,
+ABORT or FINISH after FINISH) never comes from a 1.8.9 client; 1.7.10 does the same. Any START counts (also creative, or a block broken at once), so the rule never needs to
 know whether the block broke. The state is learned from the first C07 START, ABORT or FINISH after a join or trace
 start. Exact.
 
 **Buffer.** Like U: each failure adds 2, alerts only, ban-vl 0.
 
-**Known false positives.** None.
+**Known false positives.** None. Until #323 the resumed dig above failed: 44 of 150 fuzz seeds once the fuzzer's client
+resumed digs as vanilla does (its swings also counted as clicks: AutoClickerI 7, HitSelectB 1); 0 of 1,300 after.
+What FINISH after one ABORT now lets through is timed by FastBreakA (damage from the ABORT).
 
 **Measured (2026-12-22).** Corpus and archive (122 traces, 47 of them with digs: 1,063 STARTs, 571 ABORTs, 418
 FINISHes): 0 failures. The packet fuzzer's vanilla client (24 seeds) and every simulator pattern: 0. Caught:

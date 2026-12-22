@@ -65,8 +65,8 @@ import java.util.function.Supplier;
  *   <li><b>BadPacketsG</b>, sprinting while blocking with a sword: a used item scales {@code moveForward} by 0.2, below
  *       the 0.8 sprinting needs, so the client stops sprinting ({@code C0B STOP_SPRINTING}) in the tick it starts
  *       blocking and cannot start again until it releases. Only a slot change (its {@code C09} is sent at the start of
- *       the next tick) or a click on the slot in hand ends the block without a packet, so a sprinting tick-end while blocking fails
- *       unless the next tick brings one. Swords only: a bow is only drawn with arrows the client may not have yet.
+ *       the next tick), or from 1.9 a click on the slot in hand, ends the block without a packet, so a sprinting
+ *       tick-end while blocking fails unless the next tick brings one. Swords only: a bow is only drawn with arrows the client may not have yet.
  *       Not judged while riding (no 0.2 scaling). One failure per block. Catches NoSlow modes that keep sprint.</li>
  *   <li><b>BadPacketsH</b>, a world action (attack, arm swing, dig start, block or item click) while a window is
  *       proven open (C16 or a click sent after the client processed the last server close): opening a screen

@@ -1542,6 +1542,15 @@ final class RedTeam {
                     KillAuraSimulation.Busy.BLOCK, ping));
             list.add(busy("aura-digging-" + ms, "Aura mens en blok graves (nuker/bed breaker)" + at,
                     KillAuraSimulation.Busy.DIG, ping));
+            // The use made to look over on the client while the server goes on with it.
+            list.add(busy("aura-blocking-click-" + ms, "Aura mens sværdet blokerer, skjult af et inventory-klik" + at,
+                    KillAuraSimulation.Busy.BLOCK, KillAuraSimulation.Hide.CLICK, ping));
+            list.add(busy("aura-eating-click-" + ms, "Aura mens der spises, skjult af et inventory-klik" + at,
+                    KillAuraSimulation.Busy.EAT, KillAuraSimulation.Hide.CLICK, ping));
+            list.add(busy("aura-eating-swap-" + ms, "Aura mens der spises, skjult af et slot-skift frem og tilbage" + at,
+                    KillAuraSimulation.Busy.EAT, KillAuraSimulation.Hide.SWAP, ping));
+            list.add(busy("aura-eating-resync-" + ms, "Aura mens der spises, skjult af serverens inventory-opdatering"
+                    + at, KillAuraSimulation.Busy.EAT, KillAuraSimulation.Hide.RESYNC, ping));
         }
         // Scaffold modules on the bridging simulator: the human sprints forward with the camera ahead, the module
         // turns to the block behind at most turnSpeed degrees per tick and back to the camera (SNAP at 360), aiming at
@@ -1725,6 +1734,11 @@ final class RedTeam {
      * share of the clicks a vanilla client swallows meanwhile. Measured: the attacks per minute it got out of them.
      */
     private static Attack busy(String id, String cheat, KillAuraSimulation.Busy busy, double pingMs) {
+        return busy(id, cheat, busy, KillAuraSimulation.Hide.NONE, pingMs);
+    }
+
+    private static Attack busy(String id, String cheat, KillAuraSimulation.Busy busy, KillAuraSimulation.Hide hide,
+                               double pingMs) {
         Attack a = new Attack(id, cheat, "slag/min", new Param[]{new Param("chance", 0.0, 1.0, false)},
                 new double[]{0.0}, new double[]{0.005}, x -> x[0] * 100.0, BUSY_SCOPE, SEEDS, (x, seed, sink) -> {
             KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
@@ -1733,6 +1747,7 @@ final class RedTeam {
             p.pingMs = pingMs;
             p.reportSelfFlags = true;
             p.busy = busy;
+            p.busyHide = hide;
             p.busyAttackChance = x[0];
             KillAuraSimulation sim = new KillAuraSimulation(p, seed);
             sim.run(sink);
