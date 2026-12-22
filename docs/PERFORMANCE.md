@@ -472,3 +472,10 @@ context with every check is 361 KB of it (JOL): PredictionA 75 KB, LagChecks 51 
 Conclusion: the platform layer has little left to cut. What the plugin adds on the network threads is the core's
 work (entity tracking and the checks, see the 100-player profile above); the largest single cost on them is vanilla's
 flush per packet, which a plugin should not change.
+### Entity tracking: the same-clock scan only where it is used (2026-12-22, #226)
+
+`TrackedPlayer.insert` looked for the nearest member with the same skip clock (a second compare and square root per
+member) on every insert, but only the coarse merge reads it. Now only with `coarse`. `TrackedPlayerBench` (lag 1, not
+coarse, 2 forks): 2,201 → 1,863 ns per entity tick (-15 %); coarse unchanged (121 ns). `ServerLoadTest` 100 players,
+99 visible: packets 15.8-17.0 → 14.6-16.1 ms per server tick, fingerprint identical (`f21bce6b2e7c595d`).
+Tried and dropped: remembering the last merge group (no gain); deferring the nearest root to after the scan (slower).
