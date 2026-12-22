@@ -28,7 +28,7 @@ class ViaAimSimulationTest {
     static final CheckType[] AIM = {CheckType.KILLAURA_D, CheckType.KILLAURA_F, CheckType.KILLAURA_G,
             CheckType.KILLAURA_M, CheckType.KILLAURA_N, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C,
             CheckType.AIM_D, CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I,
-            CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_O};
+            CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_P};
 
     static Run run(Profile p, int protocol, long seed) {
         p.tickEnd = Protocols.sendsTickEnd(protocol);
@@ -72,7 +72,7 @@ class ViaAimSimulationTest {
      * seeds, give or take {@value #SLACK_RUNS} runs or a third (the runs diverge once a packet differs).
      */
     static final CheckType[] ZERO = {CheckType.KILLAURA_D, CheckType.KILLAURA_M, CheckType.KILLAURA_N,
-            CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_N, CheckType.AIM_O};
+            CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_N, CheckType.AIM_P};
     private static final int SLACK_RUNS = 4;
 
     @Test
@@ -80,6 +80,8 @@ class ViaAimSimulationTest {
         List<Profile> all = new ArrayList<>(KillAuraChecksTest.legitProfiles());
         all.addAll(CorrectionTest.lowFps());
         all.addAll(mice());
+        all.add(AimReflexTest.hand(0, 0.0, 1, 5));
+        all.add(AimReflexTest.hand(6, 0.0, 2, 5));
         int[] protocols = new int[PROTOCOLS.length + 1];
         protocols[0] = Protocols.V1_8;
         System.arraycopy(PROTOCOLS, 0, protocols, 1, PROTOCOLS.length);
@@ -186,7 +188,8 @@ class ViaAimSimulationTest {
         p.switchGcd = true;
         list.add(new Object[]{p, new CheckType[]{CheckType.KILLAURA_F, CheckType.KILLAURA_G}});
         list.add(new Object[]{CorrectionTest.assist(0.4, 0.4, 1.5), new CheckType[]{CheckType.AIM_M}});
-        list.add(new Object[]{FrozenPitchCheckTest.yawOnly(0.4, 0.5, true, true), new CheckType[]{CheckType.AIM_O}});
+        list.add(new Object[]{FrozenPitchCheckTest.yawOnly(0.4, 0.5, true, true), new CheckType[]{CheckType.AIM_P}});
+        list.add(new Object[]{AimReflexTest.hand(0, 0.4, 1, 5), new CheckType[]{CheckType.AIM_P}});
         if (!Protocols.sliderSensitivity(protocol)) {
             // The exact sensitivity is unknown: AimL also judges the turns AimK does up to 1.12.2 (a GCD fix).
             list.add(new Object[]{smooth("smoothing in mouse counts", true), new CheckType[]{CheckType.AIM_L}});
