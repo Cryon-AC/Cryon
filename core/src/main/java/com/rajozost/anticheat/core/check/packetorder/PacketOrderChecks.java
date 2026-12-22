@@ -431,7 +431,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         attackedThisTick = false;
         // onPlayerDamageBlock syncs without a packet while the button is held on a block; adventure mode may refuse
         // the dig after the sync (clickBlock), spectator mode has no hotbar.
-        boolean holdOnBlock = player.digging() || ticksSinceDig <= DIG_HOLD_TICKS;
+        boolean holdOnBlock = player.digging() || player.mayResumeDig() || ticksSinceDig <= DIG_HOLD_TICKS;
         if (ticksSinceDig < Integer.MAX_VALUE) {
             ticksSinceDig++;
         }

@@ -88,11 +88,14 @@ class LiveLagTest {
      * Anti-knockback against its twin: the horizontal way the server held it per knockback taken, at least this share
      * of the twin's. The net way is no measure: the fighters stand where they happen to (the twin alone 25-106 blocks
      * between runs), and the fixed pair turns every 6 pushes (a small difference of large ones). A setback target is
-     * placed once a round trip, so its path cuts the corners where a push turns: 82-97 % offline over lines with jitter
-     * and stalls at 200-400 ms, 83-95 % at 300 ms (PredictionSetbackTest); live before the setback chains went on from
-     * the exact state (#172) 75-86 %. The fixed pair is the measure; the fighter pair's is known (KNOWN).
+     * placed at most once a round trip, and only after a failure, so its path cuts the corners where a push turns:
+     * 82-97 % offline over lines with jitter and stalls at 200-400 ms, 83-95 % at 300 ms (PredictionSetbackTest). Live
+     * the setbacks come less often (85-102 for 122 pushes): 75-86 % before the setback chains went on from the exact
+     * state (#172), 80 % after; the way per knockback is the setback rate's, the target's accuracy shows in the height.
+     * The floor catches a target that does not follow the push (one tick of it per round trip, the first #172: 18-47 %
+     * offline). The fixed pair is the measure; the fighter pair's is known (KNOWN).
      */
-    static final double PUSH_PER_HIT = 0.80D;
+    static final double PUSH_PER_HIT = 0.70D;
 
     private static final int GROUND = 4;
 

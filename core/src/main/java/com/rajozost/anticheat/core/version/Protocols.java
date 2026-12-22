@@ -431,6 +431,15 @@ public final class Protocols {
         return protocol >= V1_16;
     }
 
+    /**
+     * From 1.14 the client keeps the block it dug after a break ({@code destroyBlockPos}); up to 1.13.2
+     * {@code onPlayerDestroyBlock} sets its y to -1. With the button held, a block that comes back (a refused break, a
+     * cobblestone generator) is then dug on without a new START.
+     */
+    public static boolean keepsBrokenBlock(int protocol) {
+        return protocol >= V1_14;
+    }
+
     // Packet facts per release for the packet checks (BadPackets, PacketOrder), from the decompiled clients and
     // ViaVersion 5.13's rewriters (docs/CLIENT-1.9.md, "BadPackets and PacketOrder").
 

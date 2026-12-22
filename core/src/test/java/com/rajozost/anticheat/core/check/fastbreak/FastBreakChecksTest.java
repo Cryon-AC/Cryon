@@ -411,4 +411,40 @@ class FastBreakChecksTest {
         mineFastMine(STONE, DIAMOND_PICKAXE, 3, 2.0D, 0, 5);
         assertEquals(8, checks.failures());
     }
+
+    /** START, 3 ticks, the crosshair slips off (ABORT) and is back 2 ticks later; FINISH after {@code damageTicks}. */
+    private void mineResumed(int block, int item, int damageTicks) {
+        int x = nextX++;
+        ctx.clientSwing(nanos);
+        ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
+        ctx.digTarget(nanos, x, 64, 0, block, item, 0);
+        ticks(3);
+        ctx.clientDigging(nanos, ConnectionEvents.DIG_ABORT);
+        ticks(2);
+        for (int i = 1; i < damageTicks; i++) {
+            ctx.clientSwing(nanos);
+            tick(true);
+        }
+        ctx.clientDigging(nanos, ConnectionEvents.DIG_FINISH);
+        ctx.digTarget(nanos, x, 64, 0, block, item, 0);
+        ctx.clientSwing(nanos);
+        tick(true);
+    }
+
+    /** With the button held the client digs on from 0 after an ABORT, without a new START. */
+    @Test
+    void digResumedAfterAnAbortIsTimedFromTheAbort() {
+        int n = vanillaTicks(STONE, IRON_PICKAXE, 0, 1.0F);
+        for (int i = 0; i < 10; i++) {
+            mineResumed(STONE, IRON_PICKAXE, n);
+            ticks(DELAY);
+        }
+        assertEquals(10, checks.judged());
+        assertEquals(0, checks.failures(), "max x" + checks.maxSpeed());
+        for (int i = 0; i < 10; i++) {
+            mineResumed(STONE, IRON_PICKAXE, n - 4);
+            ticks(DELAY);
+        }
+        assertEquals(10, checks.failures());
+    }
 }
