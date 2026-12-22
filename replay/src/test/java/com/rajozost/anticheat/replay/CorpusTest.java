@@ -698,9 +698,7 @@ class CorpusTest {
             ctx.addListeners(backtrackWait);
             ctx.addListeners(backtrackStep);
             ctx.addListeners(flush);
-            ctx.addFlagListener(wtap);
-            ctx.addTickListener(wtap);
-            ctx.addMotionListener(wtap);
+            ctx.addListeners(wtap);
             ctx.addFlagListener(hitSelect);
             ctx.addTickListener(hitSelect);
             ctx.addMotionListener(hitSelect);

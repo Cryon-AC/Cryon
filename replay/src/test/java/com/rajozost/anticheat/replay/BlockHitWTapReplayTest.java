@@ -26,9 +26,7 @@ class BlockHitWTapReplayTest {
                 "/blockhit/vape-autoclicker20-blockhit100-25.actrace")) {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
-            ctx.addFlagListener(wtap);
-            ctx.addTickListener(wtap);
-            ctx.addMotionListener(wtap);
+            ctx.addListeners(wtap);
             reader.replay(ctx);
         }
         assertTrue(wtap.itemResets() >= 10, "blockhit resets: " + wtap.itemResets());
