@@ -250,6 +250,12 @@ public final class TraceFormat {
      */
     public static final byte CLIENT_OFFHAND = 90;
 
+    /**
+     * {@code float yaw, pitch, byte flags}: a modern server's rotation of the player without a teleport (from
+     * 2026-12-22). See {@code ConnectionEvents.serverRotation}.
+     */
+    public static final byte SERVER_ROTATION = 91;
+
     private TraceFormat() {
     }
 }

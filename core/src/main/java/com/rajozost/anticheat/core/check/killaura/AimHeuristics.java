@@ -175,7 +175,11 @@ final class AimHeuristics {
             propRun.clear();
             return;
         }
-        double eyeY = self.y() + (self.sneaking() ? Protocols.sneakEyeHeight(player.protocol()) : SelfState.EYE_HEIGHT);
+        double eye = self.sneaking() ? Protocols.sneakEyeHeight(player.protocol()) : SelfState.EYE_HEIGHT;
+        if (player.modernSelf() != null) {
+            eye *= player.modernSelf().eyeScale(player.latency().sentSequence());
+        }
+        double eyeY = self.y() + eye;
         double dx = t.branchX(0) - self.x();
         double dz = t.branchZ(0) - self.z();
         double distance = Math.sqrt(dx * dx + dz * dz);
@@ -198,7 +202,9 @@ final class AimHeuristics {
         }
         haveError = true;
         prevError = error;
-        if (pitchChanged && Math.abs(Math.IEEEremainder(yaw - targetYaw, 360.0D)) <= 1.0D) {
+        if (eyeY != eyeY) {
+            haveHeight = false; // a modern server's player whose eye height is not sure
+        } else if (pitchChanged && Math.abs(Math.IEEEremainder(yaw - targetYaw, 360.0D)) <= 1.0D) {
             double aimHeight = eyeY - distance * Math.tan(Math.toRadians(pitch)) - t.branchY(0);
             heightLock(player, cfg.get(CheckType.AIM_E), aimHeight, distance, sink);
         }

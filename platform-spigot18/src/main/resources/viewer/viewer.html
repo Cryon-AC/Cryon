@@ -152,7 +152,7 @@ const REC = {
   SERVER_ENTITY_ROTATION: 75, SERVER_VERSION: 76, TRACE_SCAN: 77, SERVER_VIA_ATTACK_SPEED: 78, SERVER_SLOT_ITEM: 79,
   SERVER_TELEPORT: 80, CLIENT_TELEPORT_CONFIRM: 81, SERVER_TICK_RATE: 82, SERVER_TICK_STEPS: 83,
   SERVER_ENTITY_SPAWN: 85, SERVER_ENTITY_DELTA: 86, SERVER_ENTITY_POSITION: 87, SERVER_ENTITY_POSE: 88,
-  SERVER_ENTITY_ATTRIBUTE: 89, CLIENT_OFFHAND: 90
+  SERVER_ENTITY_ATTRIBUTE: 89, CLIENT_OFFHAND: 90, SERVER_ROTATION: 91
 };
 const MAGIC = 0x41435452;
 
@@ -401,6 +401,11 @@ function parseTrace(buf, fileName) {
           const rel = r.i32();
           ev(t, "tp", "server teleport to " + [rel & 1 ? x + px : px, rel & 2 ? y + py : py, rel & 4 ? z + pz : pz].map(v => v.toFixed(2)).join(" "),
              { to: [rel & 1 ? x + px : px, rel & 2 ? y + py : py, rel & 4 ? z + pz : pz] });
+          break;
+        }
+        case REC.SERVER_ROTATION: {
+          const ry = r.f32(), rp = r.f32(), f = r.u8();
+          ev(t, "tp", f & 1 ? "server turned the player to a point" : "server rotation " + (f & 8 ? "+" : "") + ry.toFixed(1) + " / " + (f & 16 ? "+" : "") + rp.toFixed(1));
           break;
         }
         case REC.CLIENT_TELEPORT_CONFIRM: r.i32(); break;

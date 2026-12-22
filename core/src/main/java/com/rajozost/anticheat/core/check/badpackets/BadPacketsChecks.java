@@ -478,7 +478,9 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         if (ignored > 0) {
             seenUnansweredTeleports += ignored;
             for (long i = 0; i < ignored; i++) {
-                judge(player, M, "ignored a teleport (answered a later transaction without answering the S08)");
+                judge(player, M, player.modernSelf() == null
+                        ? "ignored a teleport (answered a later transaction without answering the S08)"
+                        : "ignored a teleport or a rotation (answered a later ping without answering it)");
             }
         }
         // A translator's idle filler (1.9+ on a proxy's ViaVersion) comes on its own 50 ms clock, also while the game

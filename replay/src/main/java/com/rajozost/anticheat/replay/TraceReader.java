@@ -199,6 +199,9 @@ public final class TraceReader {
                 sink.serverTeleport(nanos, in.readInt(), in.readDouble(), in.readDouble(), in.readDouble(),
                         in.readDouble(), in.readDouble(), in.readDouble(), in.readFloat(), in.readFloat(), in.readInt());
                 break;
+            case TraceFormat.SERVER_ROTATION:
+                sink.serverRotation(nanos, in.readFloat(), in.readFloat(), in.readUnsignedByte());
+                break;
             case TraceFormat.CLIENT_TELEPORT_CONFIRM:
                 sink.clientTeleportConfirm(nanos, in.readInt());
                 break;

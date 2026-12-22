@@ -206,6 +206,21 @@ public interface ConnectionEvents {
     }
 
     /**
+     * {@link #serverRotation}: the client turns to look at a point ({@code ClientboundPlayerLookAtPacket}) and sends no
+     * packet for it; {@code yaw} and {@code pitch} are 0.
+     */
+    int ROTATION_LOOK_AT = 0x01;
+
+    /**
+     * A modern server set the player's rotation without a teleport (from 2026-12-22): {@code
+     * ClientboundPlayerRotationPacket} (1.21.2+), which the client answers with a movement packet in its new rotation at
+     * once, outside its ticks; or {@link #ROTATION_LOOK_AT}. {@code flags} may also hold
+     * {@code PlayerContext.RELATIVE_YAW} and {@code RELATIVE_PITCH} (1.21.9+: added to the client's own).
+     */
+    default void serverRotation(long nanos, float yaw, float pitch, int flags) {
+    }
+
+    /**
      * {@code ACCEPT_TELEPORTATION} (1.9+): the client handled the teleport with this id. Vanilla sends its position
      * right after it, with nothing between ({@code ClientPacketListener.handleMovePlayer}, 1.21.11).
      */

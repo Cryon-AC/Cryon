@@ -29,6 +29,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOp
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerAbilities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerPositionAndLook;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRespawn;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
@@ -36,6 +37,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTi
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingStep;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -120,6 +122,17 @@ final class ModernOutboundBridge implements PacketListener {
                         motion.getY(), motion.getZ(), to.getYaw(), to.getPitch(), to.getRelativeFlags().getFullMask());
                 break;
             }
+            case PLAYER_ROTATION: {
+                WrapperPlayServerPlayerRotation to = new WrapperPlayServerPlayerRotation(event);
+                sink.serverRotation(now, to.getYaw(), to.getPitch(), (to.isRelativeYaw() ? PlayerContext.RELATIVE_YAW : 0)
+                        | (to.isRelativePitch() ? PlayerContext.RELATIVE_PITCH : 0));
+                OutboundBridge.schedulePostTransaction(event, session);
+                break;
+            }
+            case FACE_PLAYER:
+                sink.serverRotation(now, 0F, 0F, ConnectionEvents.ROTATION_LOOK_AT);
+                OutboundBridge.schedulePostTransaction(event, session);
+                break;
             case TICKING_STATE: {
                 WrapperPlayServerTickingState state = new WrapperPlayServerTickingState(event);
                 sink.serverTickRate(now, state.getTickRate(), state.isFrozen());
@@ -254,6 +267,8 @@ final class ModernOutboundBridge implements PacketListener {
             case PING:
             case KEEP_ALIVE:
             case PLAYER_POSITION_AND_LOOK:
+            case PLAYER_ROTATION:
+            case FACE_PLAYER:
             case TICKING_STATE:
             case TICKING_STEP:
             case RESPAWN:

@@ -1636,7 +1636,8 @@ public final class CheckService implements ViolationSink {
     }
 
     /** What {@link #attachModern} registers, for the server log. */
-    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, TimerA-C and BadPacketsA, B and M";
+    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, KillAuraA, B, D, F, G, I, M and N, AimA-O,"
+            + " AutoClicker, PacketOrderA-C, TimerA-C and BadPacketsA, B and M";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -1656,7 +1657,13 @@ public final class CheckService implements ViolationSink {
             CombatChecks combat = session.keep(new CombatChecks(cfg, sink, false));
             session.context().addAttackListener(combat);
             session.context().addTickListener(combat); // releases held reports (CombatChecks.hold)
+            // The 1.9+ branches of KillAura and Aim, on the server's own poses, scales, reach and rotations.
+            session.register(new KillAuraChecks(cfg, sink, session.camera()));
         }
+        // Clicks need no position: right clicks, digs and drops that swing are told apart by their packets.
+        session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
+        // One crosshair pick per tick, the swing of every dig, the slot changes of a tick (D and E are 1.8's).
+        session.register(new PacketOrderChecks(cfg, sink));
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------

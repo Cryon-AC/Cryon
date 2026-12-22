@@ -149,6 +149,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverRotation(long nanos, float yaw, float pitch, int flags) {
+        first.serverRotation(nanos, yaw, pitch, flags);
+        second.serverRotation(nanos, yaw, pitch, flags);
+    }
+
+    @Override
     public void clientTeleportConfirm(long nanos, int id) {
         first.clientTeleportConfirm(nanos, id);
         second.clientTeleportConfirm(nanos, id);

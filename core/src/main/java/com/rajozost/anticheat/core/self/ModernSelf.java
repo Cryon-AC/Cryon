@@ -74,6 +74,13 @@ public final class ModernSelf {
         return lowPose.high() > 0.0D || glideSeq != Long.MIN_VALUE && sentSeq - glideSeq <= GLIDE_ANSWER;
     }
 
+    /**
+     * What its eye height is multiplied by, or NaN while that is not sure: a new scale on its way, or a low pose.
+     */
+    public double eyeScale(long sentSeq) {
+        return lowPosePossible(sentSeq) || scale.latest() != scale.applied() ? Double.NaN : scale.applied();
+    }
+
     public SyncedValue scale() {
         return scale;
     }

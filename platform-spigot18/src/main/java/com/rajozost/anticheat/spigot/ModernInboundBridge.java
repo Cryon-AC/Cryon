@@ -97,11 +97,11 @@ final class ModernInboundBridge implements PacketListener {
                 // 1.20.5-1.20.6: maybe the client's own before a use-item packet (UseRotations): the next packet tells.
                 return;
             }
-            long answers = session.context().teleportAnswers();
+            long answers = session.context().packetAnswers();
             sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
                     hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
-            if (session.context().teleportAnswers() == answers) {
-                // Not a teleport answer, which the client sends from its packet handler: this tick's movement.
+            if (session.context().packetAnswers() == answers) {
+                // Not an answer to a teleport or a rotation, which the client sends from its packet handler: this tick's movement.
                 session.tickMoved(true);
             }
         } else if (type == PacketType.Play.Client.CLIENT_TICK_END) {

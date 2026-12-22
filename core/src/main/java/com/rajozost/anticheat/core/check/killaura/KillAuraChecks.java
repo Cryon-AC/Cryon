@@ -14,7 +14,6 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
-import com.rajozost.anticheat.geometry.Aabb;
 
 import java.util.function.Supplier;
 
@@ -391,11 +390,10 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
 
     /**
      * Half the width the crosshair hits on a player, seen from the eye: {@code legacy} (the 0.6 box plus the 0.1 the
-     * 1.8 pick adds on each side) up to 1.8, the box's own {@link Aabb#PLAYER_HALF_WIDTH} from 1.9 (no pick border,
-     * {@link Protocols#pickBorder}).
+     * 1.8 pick adds on each side) up to 1.8, the target's own from 1.9 (no pick border, {@link Protocols#pickBorder}).
      */
-    static double crosshairHalfWidth(PlayerContext player, double legacy) {
-        return Protocols.newerThan18(player.protocol()) ? Aabb.PLAYER_HALF_WIDTH : legacy;
+    static double crosshairHalfWidth(PlayerContext player, TrackedPlayer target, double legacy) {
+        return Protocols.newerThan18(player.protocol()) ? target.halfWidth() : legacy;
     }
 
     /**
