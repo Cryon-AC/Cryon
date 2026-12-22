@@ -276,17 +276,18 @@ final class BenchSession {
                 if (sp) {
                     sprint.drain(view);
                 }
-                if (ph) {
+                if (ph && phase.hasQueued()) {
                     phase.drain(wallView, false);
                 }
-                if (pr) {
+                if (pr && prediction.hasQueued()) {
                     prediction.drain(world);
                 }
                 mark[0]++;
-                if (w) {
+                // WallService asks first: an empty drain would only add the two iterators it makes to these rows.
+                if (w && walls.hasQueued()) {
                     walls.drain(wallView, nanos, WallChecks.NEVER, mark[0], mark[0]);
                 }
-                if (in) {
+                if (in && interact.hasQueued()) {
                     interact.drain(wallView, nanos, WallChecks.NEVER, mark[0], mark[0]);
                 }
             });

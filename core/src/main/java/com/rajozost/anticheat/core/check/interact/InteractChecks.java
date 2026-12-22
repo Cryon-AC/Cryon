@@ -237,6 +237,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private final ArrayDeque<Query> proven = new ArrayDeque<>();
     private final BlockCache cache = new BlockCache();
     private final Without without = new Without();
+    private final LineOfSight sight = new LineOfSight();
     private long wallJudged;
 
     /** For replays and tests: every other player counts as cover. */
@@ -833,7 +834,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
                 continue;
             }
             BlockView view = view(blocks, q);
-            q.proof = LineOfSight.hiddenByBlocks(q.eye, q.target, view, q.ackedSequence);
+            q.proof = sight.hiddenByBlocks(q.eye, q.target, view, q.ackedSequence);
             if (q.proof == null && !raysBlocked(q, view)) {
                 wallJudged++;
                 wallCheck.pass(s);
