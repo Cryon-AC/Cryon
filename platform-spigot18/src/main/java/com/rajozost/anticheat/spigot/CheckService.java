@@ -1498,8 +1498,6 @@ public final class CheckService implements ViolationSink {
             session.register(new FlyChecks(cfg, sink));
             // NoSlowA (and NoSlowB in PredictionChecks): an item use counts from the flag byte that proves it.
             session.register(new NoSlowChecks(cfg, sink, via));
-            // The horse jump is charged alike; 1.21.2+ by the keys ViaInputTap reads.
-            session.register(new HorseJumpChecks(cfg, sink));
             // KeepSprint: a hit whose first attack of the tick was surely charged must slow the sprint as for 1.8
             // (AttackCharge: ViaVersion's attack speed, resets, item changes); judged on the main thread like 1.8.
             session.register(new KeepSprintChecks(cfg, sink));
@@ -1959,7 +1957,6 @@ public final class CheckService implements ViolationSink {
     private static final Set<String> VIA_FLAG_ONLY = new java.util.HashSet<>(java.util.Arrays.asList(
             "Timer", "Velocity", "KnockbackDelay", "Prediction",
             "GroundSpoof", "Jump", "Sprint", "FastLadder", "Phase", "Speed", "Fly", "Step", "NoSlow",
-            "HorseJump",
             "KillAura", "Aim", "AutoClicker", "AutoBlock", "KeepSprint", "Criticals",
             "WTap", "BlockHit", "HitSelect", "Shift",
             "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",

@@ -493,15 +493,15 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         return cache[i];
     }
 
-    /**
-     * False where the client certainly has no chunk ({@link BlockSync#column}): an empty one, all air, in which
-     * 1.8.9 lets the player sink at 0.1 a tick. Cached for the last column asked in this generation.
-     */
     @Override
     public boolean ultraWarm() {
         return world.getEnvironment() == org.bukkit.World.Environment.NETHER;
     }
 
+    /**
+     * False where the client certainly has no chunk ({@link BlockSync#column}): an empty one, all air, in which
+     * 1.8.9 lets the player sink at 0.1 a tick. Cached for the last column asked in this generation.
+     */
     @Override
     public boolean columnLoaded(int x, int z) {
         long key = (long) (x >> 4) << 32 | ((z >> 4) & 0xFFFFFFFFL);
