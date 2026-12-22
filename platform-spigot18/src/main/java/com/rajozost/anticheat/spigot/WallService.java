@@ -72,6 +72,7 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import com.rajozost.anticheat.core.punish.SetbackGovernor;
+import com.rajozost.anticheat.core.punish.SetbackRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 
 /**
@@ -500,7 +501,7 @@ final class WallService implements Listener {
                 back.setPitch(here.getPitch());
                 player.setFallDistance(0.0F);
                 resyncBlocks(session, player, back.getX(), back.getY(), back.getZ(), now);
-                if (SetbackTeleport.send(player, back, here)) {
+                if (SetbackTeleport.send(player, back, here, keepRotation(session))) {
                     setbackSent(session, now);
                     session.setbackOnItsWay();
                     // Where the server put the player (another plugin may have redirected the teleport).
@@ -546,7 +547,7 @@ final class WallService implements Listener {
                 to.setYaw(here.getYaw());
                 to.setPitch(here.getPitch());
                 resyncBlocks(session, player, to.getX(), to.getY(), to.getZ(), now);
-                if (SetbackTeleport.send(player, to, here)) {
+                if (SetbackTeleport.send(player, to, here, keepRotation(session))) {
                     setbackSent(session, now);
                     session.setbackOnItsWay();
                 } else {
@@ -584,6 +585,15 @@ final class WallService implements Listener {
     }
 
     private static final long STALL_LOG_NANOS = 60_000_000_000L;
+
+    /**
+     * The session's {@link Session#setbackRotation} if this setback keeps the client's look
+     * ({@code mitigation.setback-keep-rotation}), else null. 1.7 clients keep the absolute rotation: ViaRewind's
+     * handling of relative {@code S08} flags is not verified.
+     */
+    private SetbackRotation keepRotation(Session session) {
+        return setbackRules.get().keepRotation && !session.context().legacyClient() ? session.setbackRotation : null;
+    }
 
     /** After a setback teleport went out: counts it for the loop limit and the stats. */
     private void setbackSent(Session session, long now) {
@@ -667,7 +677,7 @@ final class WallService implements Listener {
         Location to = new Location(player.getWorld(), setbackTarget[0], setbackTarget[1], setbackTarget[2],
                 here.getYaw(), here.getPitch());
         resyncBlocks(session, player, setbackTarget[0], setbackTarget[1], setbackTarget[2], now);
-        if (!SetbackTeleport.send(player, to, here)) {
+        if (!SetbackTeleport.send(player, to, here, keepRotation(session))) {
             // PredictionA lets the target go after SETBACK_HOLD_TICKS without an answer.
             session.setbackCancelled++;
             return;

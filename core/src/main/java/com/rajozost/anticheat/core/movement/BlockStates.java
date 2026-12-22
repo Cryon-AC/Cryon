@@ -35,6 +35,15 @@ public interface BlockStates {
     }
 
     /**
+     * The client's protocol ({@code Protocols}): the movement code {@link PlayerPhysics} plays. 1.7.6 for a
+     * {@link #legacy} view, 1.8 unless a view for a newer client says otherwise ({@link ModernBlocks}).
+     */
+    default int protocol() {
+        return legacy() ? com.rajozost.anticheat.core.version.Protocols.V1_7_6
+                : com.rajozost.anticheat.core.version.Protocols.V1_8;
+    }
+
+    /**
      * The bounds chests (54, 146) and anvils (145) collide with on this client: {@link #OWN_BOUNDS}, or a variant
      * ({@link BlockShapes#CHEST_VARIANTS}, {@link BlockShapes#ANVIL_VARIANTS}). In 1.7 and 1.8 these blocks set their
      * shape on the shared {@code Block} object ({@code setBlockBoundsBasedOnState}) and do not override

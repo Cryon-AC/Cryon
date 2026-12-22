@@ -1,8 +1,9 @@
 # CLAUDE.md
 
 Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 1.7.10 via ViaRewind (protokol 4/5,
-1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox, Timer, Velocity, KillAura (A, B, I)
-og AutoClicker (de sidste fire som versionsgrene, kun flag; `Session.fullChecks()`; Via på proxyen:
+1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox, Timer, Velocity, KillAura (A, B, I),
+AutoClicker og PredictionA/VelocityD (som versionsgrene, kun flag; PredictionA kun på blokke `C/movement/ModernBlocks`
+modellerer; `Session.fullChecks()`; Via på proxyen:
 `C/check/LateViaCombat`), med versionens egen geometri (`C/version/Protocols`, `AttackGeometry.setVersion`; fakta fra
 dekompilerede klienter i `docs/CLIENT-1.9.md`); ticks uden flying-pakke følges af `C/tracking/SkippedTicks` og
 `IdleSkips` (hvert angreb dømmes, `docs/checks/reach-hitbox.md`). GPL-3.0.
@@ -182,6 +183,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Versionen vises i startup-log (`Build: ...`), `/ac version` og menuen. Installationsvejledninger (dansk) nævner
   den præcise fil; ligger i `/mnt/project-files/builds/<emne>/INSTALLATION.md`.
 - Hver ændring: egen branch fra opdateret `main`, egen PR; merges selv, når buildet er grønt.
+- Release (`docs/RELEASING.md`): tag `vX.Y.Z` på et grønt `main`-commit → `.github/workflows/release.yml` bygger
+  `Cryon-X.Y.Z.jar` (`RELEASE_VERSION`) + changelog (`.github/scripts/changelog.py`, dev-loggens regler) som draft-release;
+  ejeren publicerer. Uden tag (hånd-kørsel): dry run som artifact.
 - Discord #dev-log (offentlig, engelsk): `.github/workflows/devlog.yml` (dagligt + ved tags), stil og regler i
   `docs/DEVLOG-STYLE.md`. PR-titler på engelsk, eller en `Devlog: <engelsk sætning>`-linje i PR-teksten.
 - Discord test-builds (`.github/workflows/testbuild.yml`, `.github/scripts/testbuild.py`): hvert grønt build af `main`

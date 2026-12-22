@@ -63,9 +63,11 @@ class VersionHoldTest {
         assertEquals(CheckType.CLIENT_B, back.get(0).check);
         assertEquals(CheckType.CLIENT_A, back.get(1).check);
         assertTrue(hold.misjudged());
-        // Its 1.8 checks keep running but do not count; the Client checks (ClientE names the version) do.
+        // Its 1.8 checks keep running but do not count; the Client checks (ClientE names the version) do, and so do
+        // the families whose version branches follow the release by themselves (PredictionA from #212).
         assertFalse(hold.admit(v(CheckType.REACH_A)));
-        assertFalse(hold.admit(v(CheckType.PREDICTION_A)));
+        assertFalse(hold.admit(v(CheckType.SPRINT_A)));
+        assertTrue(hold.admit(v(CheckType.PREDICTION_A)));
         assertTrue(hold.admit(v(CheckType.CLIENT_E)));
     }
 }
