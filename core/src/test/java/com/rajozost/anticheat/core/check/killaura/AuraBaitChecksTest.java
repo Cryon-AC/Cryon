@@ -1,9 +1,11 @@
 package com.rajozost.anticheat.core.check.killaura;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -210,5 +212,96 @@ class AuraBaitChecksTest {
         assertTrue(results.get(1).startsWith("NOT"), results.get(1));
         assertEquals(0, off.failures());
         assertTrue(raised.isEmpty());
+    }
+
+    // ---- 1.9+ clients -----------------------------------------------------------------------------------------------
+
+    /** 1.12.2 and 1.18.2 send nothing for a tick without a move or a turn; 1.21.4 ends each with ViaVersion's packet. */
+    private static final int[] MODERN = {340, 758, 769};
+
+    private void modern(int protocol) {
+        ctx.clientVersion(t, protocol);
+        if (protocol >= Protocols.V1_21_2) {
+            ctx.clientTickEnd(t);
+        }
+        for (int i = 0; i < 40; i++) {
+            step(0F);
+        }
+    }
+
+    /** One tick with its flying packet (a client that skips idle ticks sends one when it moved or turned). */
+    private void step(float yaw) {
+        t += TICK;
+        ctx.clientFlying(t, true, 0.5, 64, 0.5, true, yaw, 0F, true);
+    }
+
+    @Test
+    void behindIsConfirmedOnEveryReleaseEvenStandingStill() {
+        for (int protocol : MODERN) {
+            AuraBaitChecksTest c = new AuraBaitChecksTest();
+            c.modern(protocol);
+            for (int i = 0; i < 3; i++) {
+                c.show();
+                if (i == 0) {
+                    c.step(0F);
+                }
+                // Else no packet at all from a client that skips idle ticks, the tick's own from the others.
+                for (int j = 0; j < 4; j++) {
+                    if (i > 0 && !c.ctx.skipsTicks()) {
+                        c.step(0F);
+                    } else {
+                        c.t += TICK;
+                    }
+                }
+                c.hit();
+                c.checks.baitRemoved(c.t);
+                c.step(0F);
+            }
+            assertEquals(3, c.checks.behindFailures(), "" + protocol);
+            assertTrue(c.raised.get(2).confirmed);
+        }
+    }
+
+    @Test
+    void snapCountsOnlyWithoutASkippedTickBeforeTheClick() {
+        for (int protocol : MODERN) {
+            AuraBaitChecksTest c = new AuraBaitChecksTest();
+            c.modern(protocol);
+            c.show();
+            c.step(0F);
+            c.step(180F);
+            c.hit();
+            assertEquals(1, c.checks.snapFailures(), "" + protocol);
+            c.checks.baitRemoved(c.t);
+            c.t += 48_000_000L;
+            c.modern(protocol);
+            c.show();
+            c.step(0F);
+            c.step(180F);
+            if (c.ctx.skipsTicks()) {
+                // Six ticks looking at it without a packet: time enough for a hand.
+                c.t += 6 * TICK;
+                c.hit();
+                assertEquals(1, c.checks.failures(), "" + protocol);
+            }
+        }
+    }
+
+    /** A sprinting 1.13+ client may be swimming, its eye 0.4 above its feet: judged only where every eye agrees. */
+    @Test
+    void everyEyeHeightMustAgree() {
+        for (int protocol : new int[]{340, 758}) {
+            AuraBaitChecksTest c = new AuraBaitChecksTest();
+            c.modern(protocol);
+            c.ctx.clientEntityAction(c.t, ConnectionEvents.ACTION_START_SPRINTING);
+            c.t += TICK;
+            // Looking up 60 degrees: 138 degrees from the bait's middle for an eye 1.62 high, 107 for one at 0.4.
+            c.ctx.clientFlying(c.t, true, 0.5, 64, 0.5, true, 0F, -60F, true);
+            c.show();
+            c.t += TICK;
+            c.ctx.clientFlying(c.t, true, 0.5, 64, 0.5, true, 0F, -60F, true);
+            c.hit();
+            assertEquals(protocol == 340 ? 1 : 0, c.checks.failures(), "" + protocol);
+        }
     }
 }

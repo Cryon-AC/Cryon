@@ -229,6 +229,9 @@ public final class BanRules {
             case ANTIFIREBALL_A:
             case ANTIFIREBALL_B:
             case HORSEJUMP_A:
+            case VEHICLE_A:
+            case VEHICLE_B:
+            case VEHICLE_C:
             case AUTORESPAWN_A:
             case CRASHER_A:
             case CRASHER_B:

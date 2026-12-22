@@ -32,6 +32,7 @@ import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
+import com.rajozost.anticheat.core.check.vehicle.VehicleChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
@@ -83,7 +84,7 @@ final class InfoCommand {
 
 
     /** What judges a 1.9+ client (version branches, {@code Session.fullChecks()} false). */
-    private static final String VIA_CHECKS = "Reach/Hitbox and the checks with version branches (flag only)";
+    private static final String VIA_CHECKS = "every check family (flag only)";
 
     /** {@code verbose}, {@code v} or {@code all} after the player name. */
     static boolean verbose(String arg) {
@@ -102,8 +103,8 @@ final class InfoCommand {
         sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.WHITE + " (client "
                 + (session.versionPending() ? "1.8.x, waiting for the proxy to name the version"
                 : session.nativeClient() ? "1.8.x" : session.versionMisjudged()
-                ? version + " via ViaVersion on the proxy, only Client, Reach/Hitbox and the checks that follow"
-                        + " the version by themselves (flag only)"
+                ? version + " via ViaVersion on the proxy, every check family but KeepSprint"
+                        + " (flag only)"
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
                 : version + ", via-translated, " + VIA_CHECKS
                 + (ctx.skipsTicks() ? ", skips idle ticks" : "")
@@ -225,7 +226,8 @@ final class InfoCommand {
                     || ChestStealerChecks.judges(type) || AutoPotChecks.judges(type) || RefillChecks.judges(type)
                     || FastEatChecks.judges(type) || FastBowChecks.judges(type)
                     || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type) || BacktrackWaitChecks.judges(type) || BacktrackStepChecks.judges(type) || FlushChecks.judges(type)
-                    || AntiFireballChecks.judges(type) || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
+                    || AntiFireballChecks.judges(type) || VehicleChecks.judges(type)
+                    || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
                     || AutoRespawnChecks.judges(type)
                     || CrasherChecks.judges(type)) {
                 continue;
@@ -262,7 +264,7 @@ final class InfoCommand {
             }
             double step = aura.mouseStep();
             b.append(step > 0 ? String.format(Locale.ROOT, " mouse step %.5f deg", step) : " mouse step not learned yet");
-            b.append("; ").append(aura.floatProfile());
+            b.append("; ").append(aura.floatProfile(session.protocol()));
             AuraBaitChecks bait = session.check(AuraBaitChecks.class);
             if (bait != null) {
                 b.append(String.format(Locale.ROOT, "; KillAuraK %d baits shown, %d hits, %d failed (%d behind, %d snap) / %d flags"
@@ -896,6 +898,14 @@ final class InfoCommand {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " HorseJumpA %d horse jumps judged, %d failed / %d flags"
                     + " (buffer %.2f)", horseJump.judged(), horseJump.failures(), horseJump.violations(), horseJump.buffer()));
         }
+        VehicleChecks vehicle = session.check(VehicleChecks.class);
+        if (vehicle != null) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Vehicle %d moves judged (%d in free air):"
+                    + " A %d failed / %d flags, B %d / %d, C %d / %d", vehicle.judged(), vehicle.judgedAir(),
+                    vehicle.failures(CheckType.VEHICLE_A), vehicle.violations(CheckType.VEHICLE_A),
+                    vehicle.failures(CheckType.VEHICLE_B), vehicle.violations(CheckType.VEHICLE_B),
+                    vehicle.failures(CheckType.VEHICLE_C), vehicle.violations(CheckType.VEHICLE_C)));
+        }
         AutoRespawnChecks autoRespawn = session.check(AutoRespawnChecks.class);
         if (autoRespawn != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " AutoRespawnA %d respawns judged (fewest %d ticks dead),"
@@ -904,8 +914,9 @@ final class InfoCommand {
         }
         BacktrackWaitChecks backtrackWait = session.check(BacktrackWaitChecks.class);
         if (backtrackWait != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BacktrackF %d pairs (t %.1f), %d failed / %d flags"
-                    + " (buffer %.2f)", backtrackWait.pairs(), backtrackWait.lastZ(), backtrackWait.failures(),
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BacktrackF %d pairs (t %.1f), %d of %d answers after"
+                    + " moves late, %d failed / %d flags (buffer %.2f)", backtrackWait.pairs(), backtrackWait.lastZ(),
+                    backtrackWait.splitLate(), backtrackWait.splitJudged(), backtrackWait.failures(),
                     backtrackWait.violations(), backtrackWait.buffer()));
         }
         BacktrackStepChecks backtrackStep = session.check(BacktrackStepChecks.class);

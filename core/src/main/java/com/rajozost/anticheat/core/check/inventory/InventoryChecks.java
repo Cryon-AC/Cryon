@@ -113,7 +113,9 @@ public final class InventoryChecks implements PlayerContext.TickListener, Player
         boolean pending = player.latency().ackedSequence() < player.serverMotionSeq();
         ticksSinceMotion = pending ? 0 : Math.min(MOTION_GRACE_TICKS, ticksSinceMotion + 1);
 
-        int open = player.windowProven() ? player.openWindow() : -1;
+        // Not a click that was in flight when the server closed the window (S2E, S07): the client sends no C0D for that
+        // close, so nothing would end the window again.
+        int open = player.windowCertainlyOpen() ? player.openWindow() : -1;
         if (open != window) {
             endWindow(open);
         }

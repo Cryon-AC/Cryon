@@ -146,6 +146,10 @@ mitigation:
   # releases the block before it attacks and after a window; a player who skips that (a bug or NoItemRelease) would
   # take half damage from every hit while running and attacking.
   sword-block-fix: true
+  # End a meal, drink or bow draw the server still holds when the player attacks in it. A client drops its attack clicks
+  # while it uses an item, so its own use is already over (a slot flicked out and back, a resent inventory): without
+  # this the player would eat and hit at the same time.
+  item-use-fix: true
   # Cancel every attack of a player for cancel-hits-ms after a combat check (`mitigate: true`) confirmed cheating.
   # Legit traces never confirm a check, so this never costs a legit player a hit.
   cancel-hits: true
@@ -463,4 +467,4 @@ migrations:
   cancel-hits-on: true
   guard-clone-max-clones: true
   anti-esp-names-on: true
-  retired-defaults: 62
+  retired-defaults: 64

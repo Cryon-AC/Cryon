@@ -7,6 +7,7 @@ attack. Only native 1.8.x clients are checked.
 | Check | Cheats it targets | Fails when |
 |---|---|---|
 | BacktrackA | Backtrack (client sits on the server's packets, so it sees and hits the target at an old position) | the 3rd *inbound* combat hold within 20 s, at 4x the player's calm hold rate |
+| BacktrackF | Smart Backtrack; Backtrack or an ack-only hold that delays only what comes after the other players' moves | the answers wait for the target's next move: later when it goes away than when it comes closer (t 4.0, 12 ms+); or the answer to the transaction written right after a tick's moves comes 28 ms+ later than the one written right before them, on more than two thirds of the ticks of a fight |
 | BacktrackG | Backtrack with a constant delay that is only on while fighting, from 10 ms up | the median of each fight's per-second fastest round trip is 10 ms+ above the calm median before it, in 3 fights (and half of all judged fights) within 5 min; or 60 ms+ in 2 fights within 5 min (BacktrackD's rule, retired into G 2026-12-20) |
 | FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, at 3x the player's calm hold rate |
 | FakeLagD | FakeLag/Blink that flushes on an own attack (LiquidBounce, Vape, Drip LagRange, HitFlick + Blink); LagRange, holding packets or putting the client to sleep; an aura in a client that froze | stall after stall ends in a burst whose only attack is in its last tick, far more often than the player's own clicking explains (Poisson tail ≤ 1e-5 over the last 16 stalls); or the target comes into reach during the stalls, far more often than during as many ticks of the fight at any other time (chance ≤ 1e-4 over the last 64); or an attack is proven to be behind the first tick of its frame |
@@ -414,6 +415,72 @@ before 15 answers in the same burst). Simulator: Vape Backtrack Latency 100 11 �
 `sim-blink-600-every-8s` 10 → 9, `sim-fakelag-300` 176 → 0 (still caught by FakeLagA and BlinkD);
 legit `sim-legit-net-300ms-loss` 5 → 1. Corpus 0 legit refused.
 
+**Exact fresh view, hits right after catching up, lost segments (2026-12-22, #336, #132).** A red team round built
+Backtracks that know this check (`flush-*`, `split-*` and `pulse-backtrack-*` in `docs/REDTEAM.md`). What changed:
+
+- *The fresh view is the client's own model.* Until now it was the target's positions within the window, joined by
+  balls. Now a second copy of the target (`TrackedPlayer.fresh`) steps through the same queue as the client's, but with
+  the transactions a client answering within its window had answered by each tick: same interpolation, same branches,
+  same version rules (`docs/checks/reach-hitbox.md`). It starts when an answer is first held beyond the window and ends
+  when both show the same again, so a line that answers on time costs one comparison per tick. The views the copy does
+  not follow (a 26.3 viewer's step queue, a hit while the answer to a spawn is held) keep the points.
+- *A hit right after the client caught up is judged.* A client that answers everything just before its hit had no
+  answer outstanding, so its view counted as fresh, while the target it aimed at was still on its way from the old
+  position. The copy is not: it has been moving for as long as the window allows. A lost segment that has just come in
+  leaves the same view, so hit validation refuses such a hit only from a client that holds more often than its line.
+- *One hold tells nothing, holds in hit after hit do.* A failure is reported only when the buffer reaches the
+  threshold. The first failure on a hold counts a fifth (`STALL_WEIGHT`), the same hold again after 400 ms counts fully.
+  A hit on a view that is not held back passes. Before, such a hit was not judged at all, so on a good line the buffer
+  never fell and the second stall of a session confirmed, however long after the first.
+- *Holds that come with the fights count fully* (`C/latency/HoldRate`, `AttackResult.heldOften`). A lost segment or a
+  Wi-Fi pause holds the answers as a Backtrack does; what differs is when: a line's pauses come at the same rate while
+  the player walks around. Calm time gives the line's rate `r` (holds that begin beyond the window, one per 400 ms; 2
+  holds in 20 s on top of what was seen, at least 0.02/s; the last 5 s before a fight are left out, as LagRange holds from
+  when an opponent is near). Each hold that begins in a fight, `t` seconds of fighting
+  after the one before, adds `-ln(1 - e^(-r t)) - 2`. That is -1 on average for the line itself and grows with every hold
+  that comes too soon, so the sum (never below 0, a CUSUM) stays near 0 on any line, however bad, and reaches the limit
+  of 10 after some 8-15 holds of a client that holds in its fights only. From there a failure counts fully, gives back
+  what the failures of the last minute were discounted by, and the hits in between pass nothing. Its hits are then also
+  judged on the points the target passed within the window at the hit's arrival, not only on the copy: a lag switch holds
+  the client's own packets as well, so the tick the copy steps with is itself late.
+
+| Sessions BacktrackE confirms (network simulator, 3 min with 90 s of fighting; legit 300-600 seeds, cheats 100) | A fixed limit of 12 holds a minute | `HoldRate` |
+|---|---|---|
+| legit, 20-80 ms lines that pause for 100-400 ms every 5-10 s | 4-12 % (30-45 % before this change) | 0 |
+| legit, loss up to 4 %, 20-300 ms lines | 0 | 0 |
+| Smart Backtrack 500 ms after 8 % of the hits, 20 / 80 / 150 ms line | | 96 / 73 / 72 % |
+| the same after 12 % | | 100 / 99 / 100 % |
+| the same after 17 % and more | | 100 % |
+
+- *An uplink silence of up to three retransmission timeouts* (at most 1 s; the first retransmission lost as well) is
+  dated by the tick clock when no silence over two of them came in the last 30 s (`UplinkClock.LONG_EVERY_SECONDS`). A
+  Blink of that length repeats and keeps its arrival.
+
+| Sessions BacktrackE confirms (network simulator, 60 seeds each; 3 min, long 30 min) | Before | Now |
+|---|---|---|
+| legit, 30 kinds of lines: 20-300 ms, jitter 5-40 ms, loss 0.2-4 % | 0-27 % | 0 |
+| legit, long sessions on clean 20 / 40 / 80 / 160 ms lines, loss 0.03-0.1 % | 2 / 47 / 35-82 / 72-100 % | 0 |
+| Backtrack, smart, from hit to hit, split or pulsed, 200 / 300 ms on 20 / 80 / 160 ms lines | 100 %, after 0-2 s of fight | 100 %, after 1-4 s |
+| Backtrack / smart / split / pulsed 100 ms on a 20 ms line | 0 | 100 %, after 1-6 s |
+| from hit to hit, 100 ms on a 20 ms line | 0 | 73 % |
+| Backtrack that catches up right before its hits, 100 / 200 / 300 ms on a 20 ms line | 0 | 100 %, after 3-11 s |
+| the same, 200 / 300 ms on 80 and 160 ms lines | 0 | 100 %, after 5-7 s |
+| 100 ms on an 80 ms line, smart / pulsed / split (BacktrackA, F and G judge it too) | 0 | 30 / 60 / 6 % |
+| 100 ms on a 160 ms line (inside the window) | 0 | 0 |
+
+The price is a hold by chance in a short session. Smart Backtrack 500 ms after 12 / 17 / 25 % of the hits for 60 s of
+fighting is confirmed in 87 / 99 / 100 % of the sessions on a 20 ms line, 23 / 83 / 100 % at 80 ms and 17 / 65 / 99 % at
+150 ms (90 s of fighting: the table above). Before, 91-98 % at 12 %, by the rule that also confirmed up to a quarter of the lossy legit sessions and every
+long one. A lag switch (the line held both ways every 1.5 s for up to the setting) is confirmed in 35 / 88 / 100 % of the
+sessions at 150 / 173 / 200 ms on a 20 ms line, 33 / 85 / 100 % at 220 / 250 / 300 ms on a 150 ms line.
+
+Packet fuzzer: 0 failures of BacktrackE on 4,800 legit connections (3,000 of 1.8.x, 1,800 of every other version; 31 of
+1,300 before). Simulator: each cheat loses the first, now quiet, failures
+(`backtrack-vape-latency100` 29 → 28, `lagrange-drip-delay300` 11 → 9); `lagrange-drip-delay302`,
+`sim-blink-600-every-8s` and `sim-blink-both-150ms` lose E's 2-4 failures and stay caught by FakeLagA, BlinkD and
+BlinkF; `sim-legit-net-300ms-loss` 1 → 0. Hit validation refuses a hit on a held
+view whatever its weight here, except the ones right after catching up (above).
+
 ## FakeLagB
 
 Drip LagRange holds the client's own packets for its Delay and flushes them, again and again, whenever a player is
@@ -580,6 +647,8 @@ came into it within `N` more. It needs no model of the line and no floor.
 - `q(N)` follows the fight (halved every 3,000 ticks), starts from a prior of 200 ticks at 0.05 per tick, and is raised
   by a quarter for fights that run in and out more just while the line is bad. The tail is a binomial at the average
   chance, which is an upper bound when the chances differ.
+- Only clients that send a packet every tick. One that skips idle ticks (1.9+) has gaps while the player stands still and
+  waits for the target.
 
 **Third sign.** Vanilla 1.8.9 handles the packets at the start of a frame, runs every tick that is due and reads the
 mouse once per frame, so every click of a frame is in its *first* tick. An answer to a transaction written at `s` comes
@@ -1175,7 +1244,7 @@ every lag cheat caught before is caught again.
   round trip instead. Reach
   still judges every hit against what the client had been sent, so the gain is limited to what real ping gives.
 - **Slow connections are not judged by BacktrackA/B and FakeLagA/B.** Above an 80 ms floor, real jitter (and Clumsy)
-  produces holds of hundreds of milliseconds in every fight, so a hold cannot be told apart from it. BacktrackE-G,
+  produces holds of hundreds of milliseconds in every fight, so a hold cannot be told apart from it. BacktrackE-H,
   FakeLagD and BlinkB-F judge at any floor (BlinkD and BlinkF since 2026-12-22).
 - **Low-ping packet loss.** One real bad-wifi trace (delta002) is covered by the baseline. A Clumsy trace with Drop only
   (no Lag) is still wanted before these checks count towards punishment.
@@ -1198,7 +1267,7 @@ every lag cheat caught before is caught again.
 - **Bad wifi only while fighting** is the same signal as a lag cheat and cannot be told apart.
 - **Uplink credit (BacktrackE, 2026-12-21).** A tick in an uplink burst is dated by the client's tick clock, so a
   client that sends fewer ticks than time passed during a hold gets its hit dated up to the silence (at most twice
-  floor + 200 ms) too early. A 1.8 client sends a flying packet every tick, and 1.9+ clients (which may skip ticks) are never dated;
+  floor + 200 ms, once in 30 s three times) too early. A 1.8 client sends a flying packet every tick, and 1.9+ clients (which may skip ticks) are never dated;
   a cheat that drops ticks to earn the credit still has to hold its uplink, which FakeLagA-D and the Blink checks
   judge on their own.
 
@@ -1235,7 +1304,8 @@ ping, jitter or loss, produces that; only a client that decides when to process 
 between "next farther" and "next closer", separately for the direction of the move before (the target's motion
 carries on, so this keeps the current direction, which the 2026-12-08 attempt was confounded by, out of the
 comparison). Welch t per stratum, combined (Stouffer), over an exponentially weighted window of ~600 pairs. Fails
-from the 400th pair at t ≥ 4.0 (+ `margin`) with a mean difference of at least 20 ms, at most once per 200 pairs;
+from the 400th pair at t ≥ 4.0 (+ `margin`) with a mean difference of at least 12 ms, of which at least 6 ms must show
+in the client's ticks (2026-12-22, below; before: 20 ms and no ticks), at most once per 200 pairs;
 buffer threshold 2.5, so the second failure confirms. O(1) per packet, a ring of 128 transactions, no allocation.
 
 | Traces | Largest t / difference | BacktrackF |
@@ -1248,8 +1318,8 @@ buffer threshold 2.5, so the second failure confirms. O(1) per packet, a ring of
 | Legit (corpus, archive, simulator incl. bad wifi, Clumsy 75-330 ms, loss) | t up to 6.5, difference at most 12.7 ms | 0 |
 
 Legit play reaches high t with a small difference (`velocity-drip-legit-alfa` 6.5 at 10.7 ms, `legit-lag75-delta002-02`
-5.7 at 12.7 ms): with thousands of pairs a few ms of systematic difference is significant. The 20 ms difference is
-the rule that separates; an early version without the warm-up failed `legit-lag75-delta002-02` once at 289 pairs.
+5.7 at 12.7 ms): with thousands of pairs a few ms of systematic difference is significant. The size of the difference
+is the rule that separates; an early version without the warm-up failed `legit-lag75-delta002-02` once at 289 pairs.
 
 Not caught: Backtrack that holds a constant delay whatever the target does (BacktrackA-D's), and a Backtrack that holds
 only the target's own moves and lets transactions through (Selective Backtrack, judged by the branch model of
@@ -1282,6 +1352,51 @@ t 2.4, before 4.9). Cheat traces: Vape Backtrack Latency 100 2 → 9 failures, 0
 Backtrack 20/80/150 ms 5/5/3 unchanged. Lost: Drip LagRange 100/300 (2/2) and Vape HitFlick + Blink (4). Those hold
 the *uplink* (their expected checks, FakeLagA/B and BlinkD/KnockbackDisplace, still catch them); F caught them by the
 frozen-position artefact that also flagged the legit hitter. O(1) per answer and move, no allocation.
+
+**Slow frames (2026-12-22, #336).** The packet fuzzer failed 5 of 4,800 legit connections (4 vanilla, 1 of another
+version) at 10-21 fps with a difference of 20-30 ms. An answer waits for its frame there, and what the player does in a
+fight ties its frames to the target's steps for a while. The cause is the one of BacktrackA above, and so is the proof:
+answers come before the ticks of their frame, so a client that ran a tick after the answer was due (written + floor) and
+before it came sat on the packet. For each answer F now also keeps how long after it was due the client's last tick came,
+and the mean of that must differ between the two sides by 6 ms (`MIN_SKIPPED_MS`). Over 3,000 fuzzer seeds, the corpus
+and the archive with the limits lowered to 3 ms and t 3.5, the legit cases reach -3.5 to 3.7 ms, and every failure on a
+cheat has 10.3 ms or more, so none is lost. With that proof the 20 ms are not needed any more: 12 ms.
+
+### BacktrackF's second rule: only what comes after the moves is held (2026-12-22, #336)
+
+`core/.../check/lag/SplitHold.java`, owned by `BacktrackWaitChecks`, same buffer. The server writes a transaction at the start of its tick and one more
+right after the tick's entity moves (`OutboundBridge.schedulePostTransaction`), 0-15 ms later. A client that lets the
+first through at once and holds the second (with the moves before it, or only its answer) keeps its ping: the floor,
+the calm jitter and BacktrackE's window follow the fast answers.
+
+**Signal.** Both come through the same TCP stream milliseconds apart and are answered in the first frame that has them.
+So the second answer comes with the first, or one frame later when a frame began between the two. Jitter, loss and Wi-Fi
+delay the first as much: TCP delivers in order.
+
+**Rule.** While fighting (2 s after an own attack), a pair is late when the second answer comes more than 28 ms
+(+ `margin`) after the first, loses more to it than the two were written apart, and the first did not come with a
+client tick (5 ms) unless another tick came well between them. Late counts +1, on time -2, on time with a tick -1,
+never below 0; the rule fails at 15 and starts over, and two failures confirm. Pairs written more than 24 ms apart are not judged. O(1) per move, answer and
+tick, no allocation.
+
+**Why these conditions.** A client at 60, 40 or 20 fps runs in step with the server's 20 ticks: its frames can begin
+between the two transactions in every tick for minutes. The packet fuzzer found this at exactly 20 fps with the first
+version of the rule (25 ms, no tick condition: 1 of 300 seeds). Below 40 fps, a frame of `T` ms begins between packets
+`g` ms apart in `g` of `T` ticks and costs `T - g`, so with `T - g > g` at most half of the pairs are late; at 20 fps in
+step, the answers come with the client's ticks.
+
+| Measured | Failures | Highest evidence (fails at 15) |
+|---|---|---|
+| Packet fuzzer, 5,000 seeds (1.8.x and every other version), 2.9 million pairs | 0 | 5 |
+| Legit simulator lines, 10-144 fps, 20-300 ms, jitter up to 80 ms, loss up to 4 % | 0 | 7 |
+| Legit corpus and archive | 0 | - |
+| Only the answers held 25 / 40 ms+ after the moves (`ackhold-split`), 40 and 80 ms lines | caught in 4 / 5 of 5 seeds | |
+| Moves and answers held 50-200 ms, transactions before them passed, 20 / 40 ms lines | caught in 5 of 5 seeds | |
+| The same on an 80 ms line | caught in 5 of 5 seeds from 52-75 ms | |
+
+Known false positives: none known; a client whose frames are in step with the server's ticks and whose own ticks fall
+between two answers more than 28 ms apart would be one. Not caught: a second answer held for less than 28 ms; a hold of both
+answers is the other Backtrack checks'. Registered for every client version. Alerts and log only (no ban, no mitigation).
 
 ## BacktrackG: a small step in fight after fight (2026-12-19)
 
@@ -1366,6 +1481,17 @@ no answer left without a tick for 15 ms counts for the 60 ms rule only, unless m
 Known false positive: a client at exactly 20 fps in its fights and faster outside them (every frame runs one tick, as a
 cheat that flushes its queue on the tick does).
 
+**Seconds with few answers (2026-12-22, #336).** The narrow filing keeps the answers sent after the newest hit, so at 12
+CPS some 5-8 of a second's 20-40 are left. The fastest of 8 draws from a jittery line is slower than the fastest of 40
+from the same line, so quick clicking looked like a step (fuzzer seed 251), and a real one often had no second with
+enough answers. Now a fighting second uses the narrow filing only when it kept at least half of the second's answers, and
+every answer sent while fighting otherwise, as the 60 ms rule does.
+
+| Simulator (300 s, 7 fights, 60 seeds; 20-300 ms lines, jitter 3-40 ms, slow to 12 CPS clicking) | before | now |
+|---|---|---|
+| Legit, 60 configurations | up to 5 of 60 fail | 0, no stepped fight |
+| Backtrack 25 ms | 0-1 of 60 at 190-300 ms and 12 CPS | 60 of 60 everywhere |
+
 **Stalled lines and jitter at any floor (2026-12-20).** The per-answer gap drop (review fix above) and judging floors
 over 80 ms (#27) each passed alone; together they failed two legit cases, so `main` went red and #30 put the 80 ms
 gate back. Two changes bring G back above 80 ms without them:
@@ -1410,8 +1536,6 @@ gate back. Two changes bring G back above 80 ms without them:
 | F: drop instead of cap answers over 500 ms; `strata == 0` skips the pass | would hide long holds; nothing to decay while there is no verdict |
 | Performance (sqrt, `String.format` on failure) | negligible: per pair, not per packet; formatting only on a failure. F now compares squared distances |
 
-
-
 ## Outgoing coverage audit (#81)
 
 Positive examples from a 120-second `NetworkSimulation` sweep, six deterministic seeds per combination, base RTT
@@ -1437,3 +1561,13 @@ The `LagNetworkSimulationTest.matrix` includes jitter up to 150 ms, loss, Wi-Fi 
 All asserted network profiles remained free of new confirmed flags in the run; raw failures on unchanged checks
 and the deliberately indistinguishable connection profiles are not zero by design. Actual client traces and the
 server network path remain important controls. No incoming Backtrack or Timer changes in this audit.
+
+## 1.9+ clients (2026-12-22)
+
+Every check here but BacktrackE (judged with the hits, `docs/checks/reach-hitbox.md`) judges 1.9+ clients as a
+version branch, only flags. A 1.9-1.21.1 client sends no flying packet in an idle tick and ViaVersion may fill them
+with its own idle packet: that packet is no tick for any of these checks or the silence probes, a FakeLagA stall
+needs a burst of at least two ticks, BacktrackA counts fight and calm time only over spans without a gap above
+110 ms, and BacktrackG keeps calm answers that came in a tick gap. Rules, facts and the simulated matrix (0 legit
+confirmations on 1.12.2-1.21.4, every cheat of the 1.8.9 matrix caught as often): `docs/CLIENT-1.9.md`, "Lag
+families".

@@ -39,7 +39,8 @@ import java.util.function.Supplier;
  * when few packets went out behind the lost one.</li>
  * <li><b>The target comes into reach during the stall</b>, stall after stall, far more often than during as many ticks
  * of the fight at any other time ({@link ReachStalls}): fails at a chance of 10^-{@value #REACH_LOG} (margin on top),
- * and the next failure needs new stalls.</li>
+ * and the next failure needs new stalls. Only for clients that send a packet every tick: one that skips idle ticks
+ * (1.9+) has gaps while the player stands and waits for the target.</li>
  * <li><b>The attack comes behind the first tick of a frame.</b> Vanilla handles packets at the start of a frame, then
  * runs every tick that is due, and reads the mouse once per frame: every click of a frame is in its first tick. An
  * answer to a transaction written at {@code s} is from a frame that began after {@code s + floor} (the line's fastest
@@ -182,6 +183,10 @@ public final class FlushChecks implements PlayerContext.TickListener, PlayerCont
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (player.skipsTicks() && player.tickStatusOnly()) {
+            // ViaVersion's idle packet for a 1.9+ client: written on the translator's clock, not a tick of the client.
+            return;
+        }
         boolean attacked = attackInTick;
         attackInTick = false;
         long gap = lastFlying == Long.MIN_VALUE ? 0L : nanos - lastFlying;
@@ -236,7 +241,7 @@ public final class FlushChecks implements PlayerContext.TickListener, PlayerCont
                 patternTicks[n] *= 0.5D;
             }
         }
-        boolean fighting = tick - targetTick <= ReachStalls.FIGHT_TICKS;
+        boolean fighting = tick - targetTick <= ReachStalls.FIGHT_TICKS && !player.skipsTicks();
         reach.tick(fighting ? targetDistance(player) : Double.NaN);
     }
 

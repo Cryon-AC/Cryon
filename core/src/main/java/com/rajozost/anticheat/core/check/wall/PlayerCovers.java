@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.wall;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -16,11 +17,13 @@ import java.util.List;
  * entity whose box (grown by the collision border) the look ray enters before anything else it would select, so a
  * player that takes every line of sight from the eye to the target is what a vanilla client clicks instead.
  *
- * <p>The cover of a player is the part every candidate position shares: its boxes grown by the border, shrunk by each
- * candidate's radius and {@link AttackGeometry#NUMERIC_SLACK}. Players the client may not have, may have removed, or
- * may show elsewhere do not count: spawn not certainly processed, a destroy written, degraded tracking, possibly
- * ridden by the eye's owner, or reported by the platform as unreliable (dead, spectator, sleeping). The ray must enter
- * the cover at least {@link #GAP} before the target. Not thread-safe; one per check, on the network thread.
+ * <p>The cover of a player is the part every candidate position shares: its boxes grown by the release's pick border
+ * ({@link #setBorder}), as high as the client certainly shows them ({@link TrackedPlayer#certainHeight}: newer releases
+ * shrink a sneaking player), shrunk by each candidate's radius and {@link AttackGeometry#NUMERIC_SLACK}. Players the
+ * client may not have, may have removed, or may show elsewhere do not count: spawn not certainly processed, a destroy
+ * written, degraded tracking, possibly ridden by the eye's owner, or reported by the platform as unreliable (dead,
+ * spectator, sleeping). The ray must enter the cover at least {@link #GAP} before the target ({@link #setPick}). Not
+ * thread-safe; one per check, on the network thread.
  *
  * <p>For a 1.9+ client the end crystals it surely shows are covers too: pickable like a player, 2 x 2 blocks, and never
  * moved, so the cover is the whole box whatever ticks the client skipped. Its box takes the click until the client
@@ -33,6 +36,14 @@ public final class PlayerCovers {
 
     /** The ray must enter the cover at least this much earlier along the axis than the target. */
     static final double GAP = 1.0e-3D;
+    /**
+     * The same for an item pick: the greatest {@code |u_axis| * AttackGeometry.itemDepth(u)} of any unit look
+     * {@code u}, 0.1936 on a horizontal axis and 0.2686 on the vertical one.
+     */
+    static final double ITEM_GAP_FLAT = 0.195D;
+    static final double ITEM_GAP_UP = 0.27D;
+    /** The look vector is unit only to float precision, and the trig variants differ by less than this. */
+    private static final double ITEM_ROUNDING = 1.0e-3D;
     /** Outcomes of {@link #hiddenBehind}; a cover's entity id (0 or more) means every line is covered. */
     public static final int PASS = -1;
     public static final int SKIP = -2;
@@ -43,6 +54,8 @@ public final class PlayerCovers {
     private final Aabb box = new Aabb();
     /** The pick border of the viewer's release ({@code Protocols.pickBorder}): 0.1 up to 1.8, 0 from 1.9. */
     private double border = Aabb.COLLISION_BORDER;
+    /** The pick takes the nearest hit point, not the nearest entry ({@link #setPick}). */
+    private boolean itemPick;
     private final List<double[]> covers = new ArrayList<>();
     private final List<TrackedPlayer> coverPlayers = new ArrayList<>();
     private final WallGeometry.Blocker blocker = this::cover;
@@ -68,9 +81,35 @@ public final class PlayerCovers {
     /** Index in {@link #covers} of a crystal the eye is surely inside, or -1. */
     private int around;
 
-    /** Sets the pick border of the viewer's release for the following calls (default 0.1F, 1.8). */
+    /**
+     * The border the client's release grows entity boxes by for the calls that follow ({@code AttackResult.pickBorder}):
+     * 0.1 (the default) up to 1.8, 0 from 1.9.
+     */
     public void setBorder(double border) {
         this.border = border;
+        this.itemPick = false;
+    }
+
+    /**
+     * The border for the pick of {@code a}. An item pick (1.21.11+) takes the nearest hit point, and the target's may
+     * lie {@link AttackGeometry#itemDepth} nearer than where the look enters its margin, so a cover counts from that
+     * far before the target on ({@link #ITEM_GAP_FLAT}, {@link #ITEM_GAP_UP} along an axis, whatever the look). The
+     * cover's own margin never counts: only its real box is surely hit where the look enters it.
+     */
+    public void setPick(AttackResult a) {
+        border = a.pickBorder;
+        itemPick = a.itemPick;
+    }
+
+    /** The gap a cover needs before the target along {@code axis} for a look in any direction. */
+    private double gap(int axis) {
+        return !itemPick ? GAP : axis == 1 ? ITEM_GAP_UP : ITEM_GAP_FLAT;
+    }
+
+    /** As above, for looks along {@code dir}. */
+    private double gap(double[] dir, int axis) {
+        return !itemPick ? GAP
+                : Math.max(GAP, Math.abs(dir[axis]) * AttackGeometry.itemDepth(dir[0], dir[1], dir[2]) + ITEM_ROUNDING);
     }
 
     /**
@@ -183,15 +222,16 @@ public final class PlayerCovers {
         for (int i = 0; i < covers.size(); i++) {
             double[] o = covers.get(i);
             for (int axis = 0; axis < 3; axis++) {
+                double gap = gap(dir, axis);
                 double k;
                 if (dir[axis] > 0.0D) {
                     k = o[axis];
-                    if (eye[axis + 3] > k || k > part[axis] - GAP) {
+                    if (eye[axis + 3] > k || k > part[axis] - gap) {
                         continue;
                     }
                 } else if (dir[axis] < 0.0D) {
                     k = o[axis + 3];
-                    if (eye[axis] < k || k < part[axis + 3] + GAP) {
+                    if (eye[axis] < k || k < part[axis + 3] + gap) {
                         continue;
                     }
                 } else {
@@ -260,7 +300,7 @@ public final class PlayerCovers {
                 return;
             }
             p.branchBox(c, box);
-            box.maxY = box.minY + p.minHeight(); // a 1.14+ viewer may show the crouching box
+            box.maxY = box.minY + p.certainHeight();
             box.expand(border - r - AttackGeometry.NUMERIC_SLACK);
             core[0] = Math.max(core[0], box.minX);
             core[1] = Math.max(core[1], box.minY);
@@ -350,15 +390,16 @@ public final class PlayerCovers {
         for (int i = 0; i < covers.size(); i++) {
             double[] o = covers.get(i);
             for (int axis = 0; axis < 3; axis++) {
+                double gap = gap(axis);
                 // Eye before the plane, part after it: the plane anywhere in the cover between them.
                 double low = Math.max(eye[axis + 3], o[axis]);
-                double high = Math.min(part[axis] - GAP, o[axis + 3]);
+                double high = Math.min(part[axis] - gap, o[axis + 3]);
                 if (low <= high && (WallGeometry.crossesInside(eye, part, axis, low, o)
                         || WallGeometry.crossesInside(eye, part, axis, high, o))) {
                     return i;
                 }
                 // Part before the plane, eye after it.
-                low = Math.max(part[axis + 3] + GAP, o[axis]);
+                low = Math.max(part[axis + 3] + gap, o[axis]);
                 high = Math.min(eye[axis], o[axis + 3]);
                 if (low <= high && (WallGeometry.crossesInside(eye, part, axis, high, o)
                         || WallGeometry.crossesInside(eye, part, axis, low, o))) {

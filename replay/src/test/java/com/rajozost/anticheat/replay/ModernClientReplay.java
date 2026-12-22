@@ -56,7 +56,7 @@ final class ModernClientReplay {
         TraceReader reader = new TraceReader(new ByteArrayInputStream(trace));
         PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
         ctx.setTrackMobs(false);
-        CombatChecks combat = new CombatChecks(() -> cfg, sink, false);
+        CombatChecks combat = new CombatChecks(() -> cfg, sink);
         ctx.addTickListener(combat);
         ctx.addListeners(new TimerChecks(() -> cfg, sink));
         ctx.addAttackListener(combat);

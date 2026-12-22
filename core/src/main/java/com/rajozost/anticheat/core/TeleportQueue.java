@@ -13,7 +13,8 @@ import com.rajozost.anticheat.core.version.Protocols;
  */
 final class TeleportQueue {
 
-    private static final int CAPACITY = 16;
+    /** A server that catches up on 1.5 s of ticks can write a setback in each of 30, all before the first answer. */
+    private static final int CAPACITY = 64;
     private static final int ROTATIONS = 4;
     private static final int NO_ID = -1;
     /** At most this many teleports before the session, so that invented confirmations cannot hide more ticks. */
@@ -28,10 +29,13 @@ final class TeleportQueue {
     private final ContextListeners listeners;
 
     private final long[] seqs = new long[CAPACITY];
+    // The transaction before the last teleport folded into an entry: seqs' own, unless the queue was full.
+    private final long[] lastSeqs = new long[CAPACITY];
     private final double[] xs = new double[CAPACITY];
     private final double[] ys = new double[CAPACITY];
     private final double[] zs = new double[CAPACITY];
-    // Further identical teleports (same position, no transaction between) folded into an entry; each gets an answer.
+    // Further identical teleports (same position, no transaction between unless the queue is full) folded into an
+    // entry; each gets an answer.
     private final int[] repeats = new int[CAPACITY];
     // The rotations an S08 (and its merged repeats) set: up to ROTATIONS distinct ones, -1 when more or when the
     // repeats' relative flags differ. Flags are the S08's relative rotation bits.
@@ -58,13 +62,14 @@ final class TeleportQueue {
     private long unanswered;
     /** Of {@link #unanswered}: in a lost setback burst ({@link #burstLost}), with skipped transactions. */
     private long unansweredAfterSkip;
-    /** A C06 at the first pending teleport's position, in another rotation, from where the client already stood. */
+    /** A C06 at the first pending teleport's position, in another rotation: a tick, or a wrong answer. */
     private boolean answerDeferred;
     /**
      * The last teleport matched to an answer, until the transaction written after it is answered: its sequence (-1
-     * none), position and the answer's rotation ({@link #lateAnswer}).
+     * none), position, the answer's rotation and which axes the S08 left alone ({@link #lateAnswer}).
      */
     private long answeredSeq = -1;
+    private int answeredFlags;
     private double answeredX;
     private double answeredY;
     private double answeredZ;
@@ -94,10 +99,12 @@ final class TeleportQueue {
 
     /**
      * A flying packet arrived (before {@code self} saw it): true if it answers a teleport, which then counts in
-     * {@link #answers()}.
+     * {@link #answers()}. {@code acted}: the client sent an action since the last flying packet, in a tick that
+     * certainly ends with one, so this is that one (answers go out at the start of a frame, before its ticks). Not
+     * certain for a client that skips idle ticks, nor for a 1.21.2+ one after an answer, which stands for the tick's.
      */
     boolean onFlying(long nanos, boolean hasPos, double x, double y, double z,
-                     boolean hasLook, float yaw, float pitch, boolean onGround) {
+                     boolean hasLook, float yaw, float pitch, boolean onGround, boolean acted) {
         if (confirmed || joinConfirmed) {
             return onConfirmedFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
         }
@@ -119,13 +126,13 @@ final class TeleportQueue {
                 && !(atHead && rotationMatches(yaw, pitch))) {
             teleportAnswer = true;
             answeredSeq = -1;
-        } else if (atHead) {
-            if (!seatConfirmed && self.hasPosition() && self.x() == x && self.y() == y && self.z() == z
-                    && !rotationMatches(yaw, pitch)) {
-                // The client already stood at the teleport position: a tick with no movement and no ground
-                // (the first tick after its chunk loads at join) sends this same C06 in its current rotation,
-                // between the frame that processed the transaction before the S08 and the frame that processes
-                // the S08. The answer follows; judge this one only if none does before the next transaction.
+        } else if (atHead && !(acted && self.hasPosition() && self.x() == x && self.y() == y && self.z() == z)) {
+            if (!seatConfirmed && !rotationMatches(yaw, pitch)) {
+                // A tick may end at the teleport's place by itself, in the client's own rotation, between the frame
+                // that processed the transaction before the S08 and the frame that processes the S08: one with no
+                // movement and no ground (the first tick after its chunk loads at join), or a jump on the spot, which
+                // passes the same heights every time, set back to one of them. The answer follows; judge this one
+                // only if none does before the next transaction.
                 if (!answerDeferred) {
                     answerDeferred = true;
                     deferredAnswerNanos = nanos;
@@ -145,7 +152,8 @@ final class TeleportQueue {
                 if (repeats[0] > 0) {
                     repeats[0]--;
                 } else {
-                    answeredSeq = seqs[0];
+                    answeredSeq = lastSeqs[0];
+                    answeredFlags = rotationFlags[0];
                     answeredX = x;
                     answeredY = y;
                     answeredZ = z;
@@ -231,7 +239,7 @@ final class TeleportQueue {
         }
         // A transaction written after a teleport is answered after the teleport answer (TCP keeps the order).
         // If that answer never matched, the client did not answer as vanilla does; stop waiting for it.
-        while (count > 0 && acked > seqs[0]) {
+        while (count > 0 && acked > lastSeqs[0]) {
             if (answerDeferred) {
                 // No answer in the teleport's rotation followed: that C06 was the answer, in the client's own.
                 answerRotation(deferredAnswerNanos, true, deferredAnswerYaw, deferredAnswerPitch);
@@ -266,11 +274,14 @@ final class TeleportQueue {
     /** An {@code S08} with an absolute position, written after transaction {@code seq}. */
     void add(long seq, double x, double y, double z, float yaw, float pitch, int relativeFlags) {
         int last = count - 1;
-        if (last >= 0 && seqs[last] == seq && respawnEntry != addedEntries
+        if (last >= 0 && (lastSeqs[last] == seq || count == CAPACITY) && respawnEntry != addedEntries
                 && xs[last] == x && ys[last] == y && zs[last] == z) {
             // A plugin that keeps setting the player back can send dozens in one burst (a player stuck in a block);
-            // the client answers every one, and none of those answers may count as a tick.
+            // the client answers every one, and none of those answers may count as a tick. Spigot does so by itself, over
+            // many transactions: it repeats a teleport for each packet that reaches it 20 ticks later still unanswered,
+            // so a client on a slow line owes more answers than the queue holds entries.
             repeats[last]++;
+            lastSeqs[last] = seq;
             addRotation(last, yaw, pitch, relativeFlags);
             return;
         }
@@ -283,6 +294,7 @@ final class TeleportQueue {
         rotationFlags[count] = relativeFlags & RELATIVE_ROTATION;
         addRotation(count, yaw, pitch, relativeFlags);
         seqs[count] = seq;
+        lastSeqs[count] = seq;
         xs[count] = x;
         ys[count] = y;
         zs[count] = z;
@@ -306,6 +318,7 @@ final class TeleportQueue {
         rotations[count] = -1;
         rotationFlags[count] = 0;
         seqs[count] = seq;
+        lastSeqs[count] = seq;
         count++;
         addedEntries++;
     }
@@ -334,6 +347,7 @@ final class TeleportQueue {
         confirmed = false;
         removedEntries++;
         System.arraycopy(seqs, 1, seqs, 0, count - 1);
+        System.arraycopy(lastSeqs, 1, lastSeqs, 0, count - 1);
         System.arraycopy(xs, 1, xs, 0, count - 1);
         System.arraycopy(ys, 1, ys, 0, count - 1);
         System.arraycopy(zs, 1, zs, 0, count - 1);
@@ -393,10 +407,13 @@ final class TeleportQueue {
      * A C06 at the last answered teleport's position, in its rotation, after the client moved away from it, before the
      * transaction written after that teleport: the real answer to it, late. The C06 matched before was the client's
      * first tick after the answer to an earlier teleport to the same place (the S08 zeroed the motion, so that tick
-     * does not move, and the handler's C06 left lastReportedPos behind, so it is sent; replay #26 on mc-test).
+     * does not move, and the handler's C06 left lastReportedPos behind, so it is sent; replay #26 on mc-test). An axis
+     * the S08 leaves alone (a setback) keeps what the client last reported, however it turned since that tick.
      */
     private boolean lateAnswer(double x, double y, double z, float yaw, float pitch) {
-        return x == answeredX && y == answeredY && z == answeredZ && yaw == answeredYaw && pitch == answeredPitch
+        return x == answeredX && y == answeredY && z == answeredZ
+                && yaw == ((answeredFlags & PlayerContext.RELATIVE_YAW) != 0 ? self.yaw() : answeredYaw)
+                && pitch == ((answeredFlags & PlayerContext.RELATIVE_PITCH) != 0 ? self.pitch() : answeredPitch)
                 && latency.ackedSequence() <= answeredSeq
                 && self.hasPosition() && (self.x() != x || self.y() != y || self.z() != z);
     }

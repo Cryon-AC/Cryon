@@ -130,6 +130,11 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         final long nanos;
         final int targetId;
         final double[] eye;
+        /**
+         * The bottom of the eye box in the swimming pose, or NaN if {@link #eye} covers every pose: {@link #eye} has the
+         * upright ones, and an attack it proves is judged again with {@link #lowered} if {@link LowPose} allows it.
+         */
+        final double lowEye;
         final double[][] targets;
         /** Unit look directions the client may have aimed along, 3 numbers each ({@code x, y, z}). */
         final double[] looks;
@@ -140,11 +145,12 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         final String name;
         final long pingNanos;
 
-        Query(long nanos, int targetId, double[] eye, double[][] targets, double[] looks, double reach,
+        Query(long nanos, int targetId, double[] eye, double lowEye, double[][] targets, double[] looks, double reach,
               long ackedSequence, boolean creative, UUID player, String name, long pingNanos) {
             this.nanos = nanos;
             this.targetId = targetId;
             this.eye = eye;
+            this.lowEye = lowEye;
             this.targets = targets;
             this.looks = looks;
             this.reach = reach;
@@ -153,6 +159,20 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             this.player = player;
             this.name = name;
             this.pingNanos = pingNanos;
+        }
+
+        /** The same attack with the swimming pose among the ones the client may have picked from. */
+        Query lowered() {
+            double[] all = eye.clone();
+            all[1] = Math.min(all[1], lowEye);
+            return new Query(nanos, targetId, all, Double.NaN, targets, looks, reach, ackedSequence, creative, player, name,
+                    pingNanos);
+        }
+
+        /** True if the client may have picked from a lower pose than {@link #eye} covers. */
+        boolean mayLie(BlockView blocks) {
+            return !Double.isNaN(lowEye) && LowPose.possible(blocks, (eye[0] + eye[3]) * 0.5D,
+                    lowEye + EYE_SLACK - AttackGeometry.SWIM_EYE_HEIGHT, (eye[2] + eye[5]) * 0.5D, ackedSequence);
         }
     }
 
@@ -284,14 +304,19 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         if (target == null) {
             return null;
         }
-        double[] eye = eyeBox(player.self());
-        double[][] targets = targetBoxes(target, box);
+        double[] eye = eyeBox(a, a.eyeSlack, new double[6]);
+        double lowEye = Double.NaN;
+        if (a.poseByWorld) {
+            eye[1] = a.eyeY + a.eyeLowUpright - a.eyeSlack - EYE_SLACK;
+            lowEye = a.eyeY + AttackGeometry.SWIM_EYE_HEIGHT - a.eyeSlack - EYE_SLACK;
+        }
+        double[][] targets = targetBoxes(target, box, a.targetBorder());
         if (!withinReach(eye, targets)) {
             // Beyond every reach (ReachA's attack, refused by hit validation): the proofs walk the block layers between
             // eye and target, so a far position the client claims would cost unbounded main-thread work.
             return null;
         }
-        return new Query(a.arrivalNanos, a.targetId, eye, targets, looks(a), a.reachLimit,
+        return new Query(a.arrivalNanos, a.targetId, eye, lowEye, targets, looks(a), a.lookLimit(),
                 a.ackedSequenceAtArrival, a.reachLimit != AttackResult.SURVIVAL_REACH, player.uuid(), player.name(),
                 player.latency().medianRttNanos());
     }
@@ -324,7 +349,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             for (int p = 0; p < 3; p++) {
                 float pitch = p == 0 ? a.curPitch : p == 1 ? a.prevPitch : a.tickPitch;
                 for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
-                    LookVector.variant(trig, yaw, pitch, look);
+                    LookVector.variant(a.lookFormula, trig, yaw, pitch, look);
                     double dx = look.x;
                     double dy = look.y;
                     double dz = look.z;
@@ -371,38 +396,37 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         return eyeBox(self, self.positionExact());
     }
 
-    /** As {@link #eyeBox(SelfState)}, with the last reported position taken as exact if {@code exact}. */
-    static double[] eyeBox(SelfState self, boolean exact) {
+    private static double[] eyeBox(SelfState self, boolean exact) {
         double slack = (exact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + EYE_SLACK;
         boolean sneakUncertain = self.eyeHeightUncertain();
         double lowEye = sneakUncertain || self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
         double highEye = sneakUncertain || !self.sneaking() ? SelfState.EYE_HEIGHT : SelfState.EYE_HEIGHT_SNEAKING;
-        return new double[]{self.x() - slack, self.y() + lowEye - slack, self.z() - slack,
-                self.x() + slack, self.y() + highEye + slack, self.z() + slack};
+        return new double[]{self.baseX() - slack, self.baseY() + lowEye - slack, self.baseZ() - slack,
+                self.baseX() + slack, self.baseY() + highEye + slack, self.baseZ() + slack};
     }
 
-    /** As {@link #eyeBox(SelfState, boolean)}, written into {@code out} (no allocation). */
-    static double[] eyeBox(SelfState self, boolean exact, double[] out) {
-        double slack = (exact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + EYE_SLACK;
-        boolean sneakUncertain = self.eyeHeightUncertain();
-        double lowEye = sneakUncertain || self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
-        double highEye = sneakUncertain || !self.sneaking() ? SelfState.EYE_HEIGHT : SelfState.EYE_HEIGHT_SNEAKING;
-        out[0] = self.x() - slack;
-        out[1] = self.y() + lowEye - slack;
-        out[2] = self.z() - slack;
-        out[3] = self.x() + slack;
-        out[4] = self.y() + highEye + slack;
-        out[5] = self.z() + slack;
+    /**
+     * Every point the attacker's eye could have been at for {@code a}'s mouse-over, as the attack geometry took them
+     * (the release's eye heights and movement threshold), written into {@code out} (min x, y, z, max x, y, z).
+     * {@code omission} is {@link AttackResult#eyeSlack}, or 0 to take the reported position as exact.
+     */
+    public static double[] eyeBox(AttackResult a, double omission, double[] out) {
+        double slack = omission + EYE_SLACK;
+        out[0] = a.eyeX - slack;
+        out[1] = a.eyeY + a.eyeLow - slack;
+        out[2] = a.eyeZ - slack;
+        out[3] = a.eyeX + slack;
+        out[4] = a.eyeY + a.eyeHigh + slack;
+        out[5] = a.eyeZ + slack;
         return out;
     }
 
-    /** Each candidate box at which the client may have shown {@code target}, grown by the collision border. */
-    static double[][] targetBoxes(TrackedPlayer target, Aabb scratch) {
+    /** Each candidate box at which the client may have shown {@code target}, grown by its release's pick border. */
+    public static double[][] targetBoxes(TrackedPlayer target, Aabb scratch, double border) {
         int n = target.branchCount();
         double[][] targets = new double[n][];
         for (int c = 0; c < n; c++) {
-            target.branchBox(c, scratch).expand(target.branchRadius(c) + Aabb.COLLISION_BORDER
-                    + AttackGeometry.NUMERIC_SLACK);
+            target.branchBox(c, scratch).expand(target.branchRadius(c) + border + AttackGeometry.NUMERIC_SLACK);
             targets[c] = new double[]{scratch.minX, scratch.minY, scratch.minZ, scratch.maxX, scratch.maxY,
                     scratch.maxZ};
         }
@@ -410,10 +434,10 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     }
 
     /**
-     * As {@link #targetBoxes(TrackedPlayer, Aabb)}, into arrays reused per candidate count: {@code bySize} has
+     * As {@link #targetBoxes(TrackedPlayer, Aabb, double)}, into arrays reused per candidate count: {@code bySize} has
      * {@link TrackedPlayer#MAX_BRANCHES} + 1 slots and is filled on first use of each count.
      */
-    static double[][] targetBoxes(TrackedPlayer target, Aabb scratch, double[][][] bySize) {
+    static double[][] targetBoxes(TrackedPlayer target, Aabb scratch, double border, double[][][] bySize) {
         int n = target.branchCount();
         double[][] targets = bySize[n];
         if (targets == null) {
@@ -421,8 +445,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             bySize[n] = targets;
         }
         for (int c = 0; c < n; c++) {
-            target.branchBox(c, scratch).expand(target.branchRadius(c) + Aabb.COLLISION_BORDER
-                    + AttackGeometry.NUMERIC_SLACK);
+            target.branchBox(c, scratch).expand(target.branchRadius(c) + border + AttackGeometry.NUMERIC_SLACK);
             double[] t = targets[c];
             t[0] = scratch.minX;
             t[1] = scratch.minY;
@@ -535,7 +558,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         int verdict = GATE_WALL;
         try {
             for (int i = 0; i < n; i++) {
-                Query q = gateScratch[i];
+                Query q = Double.isNaN(gateScratch[i].lowEye) ? gateScratch[i] : gateScratch[i].lowered();
                 if (near(q.nanos, newWorldNanos)) {
                     return GATE_ALLOW;
                 }
@@ -546,9 +569,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
                 if (!sc.enabled) {
                     return GATE_ALLOW;
                 }
-                beamDirs.clear();
-                beamProofList.clear();
-                if (beamProofs(q, beamEye(q, beamEyeScratch), cached, beamDirs, beamProofList) != BEAM_PROVEN) {
+                if (beamProofs(q, beamEye(q, beamEyeScratch), cached) != BEAM_PROVEN) {
                     return GATE_ALLOW;
                 }
                 verdict = GATE_AIM;
@@ -565,6 +586,10 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         BlockView cached = cache.reset(blocks);
         if (s.enabled) {
             WallGeometry.Proof[] proofs = wallProofs(q, cached);
+            if (proofs != null && q.mayLie(cached)) {
+                q = q.lowered();
+                proofs = wallProofs(q, cached);
+            }
             if (proofs != null) {
                 if (proven.size() < MAX_QUEUED) {
                     proven.add(new Pending(CheckType.WALL_A, q, proofs));
@@ -599,15 +624,24 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             return;
         }
         WallGeometry.Proof[] proofs = wallProofs(q, shaped);
+        if (proofs != null && q.mayLie(shaped)) {
+            q = q.lowered();
+            eye = beamEye(q, eye);
+            proofs = wallProofs(q, shaped);
+        }
         if (proofs != null) {
             if (proven.size() < MAX_QUEUED) {
                 proven.add(new Pending(CheckType.WALL_D, q, proofs));
             }
             return;
         }
-        beamDirs.clear();
-        beamProofList.clear();
-        if (beamProofs(q, eye, shaped, beamDirs, beamProofList) == BEAM_PROVEN) {
+        int r = beamProofs(q, eye, shaped);
+        if (r == BEAM_PROVEN && q.mayLie(shaped)) {
+            q = q.lowered();
+            eye = beamEye(q, eye);
+            r = beamProofs(q, eye, shaped);
+        }
+        if (r == BEAM_PROVEN) {
             if (proven.size() < MAX_QUEUED) {
                 proven.add(new Pending(CheckType.WALL_D, q, eye.clone(), beamDirs.toArray(new double[0][]),
                         beamProofList.toArray(new WallGeometry.Proof[0])));
@@ -673,9 +707,12 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
      * Not judged if no ray reaches the target (ReachA/HitboxA's attack).
      */
     private int beamJudge(CheckSettings sc, Query q, BlockView cached, double[] eye) {
-        beamDirs.clear();
-        beamProofList.clear();
-        int r = beamProofs(q, eye, cached, beamDirs, beamProofList);
+        int r = beamProofs(q, eye, cached);
+        if (r == BEAM_PROVEN && q.mayLie(cached)) {
+            q = q.lowered();
+            eye = beamEye(q, eye);
+            r = beamProofs(q, eye, cached);
+        }
         if (r == BEAM_NOT_AIMED) {
             return r;
         }
@@ -715,12 +752,15 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     }
 
     /**
-     * WallC's proofs for {@code q} into {@code dirs} and {@code proofs}: {@link #BEAM_NOT_AIMED} if no look direction
+     * WallC's proofs for {@code q} into {@link #beamDirs} and {@link #beamProofList}: {@link #BEAM_NOT_AIMED} if no look direction
      * reaches a target candidate, {@link #BEAM_OPEN} if one that does is not proven (or creative's block trace may end
      * first), else {@link #BEAM_PROVEN}.
      */
-    private int beamProofs(Query q, double[] eye, BlockView cached, ArrayList<double[]> dirs,
-                           ArrayList<WallGeometry.Proof> proofs) {
+    private int beamProofs(Query q, double[] eye, BlockView cached) {
+        ArrayList<double[]> dirs = beamDirs;
+        ArrayList<WallGeometry.Proof> proofs = beamProofList;
+        dirs.clear();
+        proofs.clear();
         double[] dir = beamDir;
         beamBlocker.dir = dir;
         beamBlocker.blocks = cached;
@@ -798,6 +838,11 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             beamJudged++;
         } else {
             judged++;
+        }
+        if (q.mayLie(cached)) {
+            // Water or a block above that was only now known.
+            sub.pass(s);
+            return;
         }
         if (p.proofs == null) {
             for (int i = 0; i < p.beamProofs.length; i++) {

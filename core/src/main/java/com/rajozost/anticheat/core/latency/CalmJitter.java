@@ -32,9 +32,14 @@ public final class CalmJitter {
         lastAttackNanos = nanos;
     }
 
+    /** No own attack in the last {@link #CALM_AFTER_ATTACK_NANOS}. */
+    public boolean calm(long nanos) {
+        return lastAttackNanos == Long.MIN_VALUE || nanos - lastAttackNanos >= CALM_AFTER_ATTACK_NANOS;
+    }
+
     /** Records an answer with round trip {@code rtt}; ignored while fighting. */
     public void onAnswer(long rtt, long nanos) {
-        if (lastAttackNanos != Long.MIN_VALUE && nanos - lastAttackNanos < CALM_AFTER_ATTACK_NANOS) {
+        if (!calm(nanos)) {
             return;
         }
         long s = Math.floorDiv(nanos, SECOND);

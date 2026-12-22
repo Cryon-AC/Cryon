@@ -462,6 +462,25 @@ class FlushChecksTest {
         assertEquals(0, over.checks.reachStalls());
     }
 
+    /** A gap of a client that skips idle ticks may be the player standing still until the target is in reach. */
+    @Test
+    void onlyClientsThatSendEveryTickAreJudgedByReach() {
+        for (int protocol : new int[]{5, 47, 340, 769}) {
+            for (boolean tickEnd : new boolean[]{false, true}) {
+                Line line = new Line(20, protocol, 300);
+                if (tickEnd) {
+                    line.ctx.clientTickEnd(line.now);
+                }
+                line.attack(2);
+                for (int i = 0; i < 12; i++) {
+                    approach(line);
+                }
+                assertEquals(line.ctx.skipsTicks() ? 0 : 12, line.checks.reachStalls(), protocol + " " + tickEnd);
+                assertEquals(!line.ctx.skipsTicks(), line.checks.failures() > 0, protocol + " " + tickEnd);
+            }
+        }
+    }
+
     /** Hitting one player and then, after a stall, another who stood in reach all along is no approach. */
     @Test
     void switchingTargetsIsNoApproach() {
