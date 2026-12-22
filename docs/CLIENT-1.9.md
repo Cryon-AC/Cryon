@@ -341,7 +341,8 @@ A client that skips idle ticks (`skipsTicks`, 1.9-1.21.1) sends no flying packet
 
 Measured: `RefillVersionTest`, `ChestStealerVersionTest`, `AutoPotVersionTest`, `InventoryVersionTest`,
 `FastBowVersionTest` (each branch passes the vanilla span and still fails the cheat in a one-tick span); packet fuzzer,
-300 version seeds (1.9-1.21.11, with #298's 1.9+ client): FUZZ_RESULT.
+300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of these families (before: RefillA 124 seeds,
+AutoPotA 1); 300 vanilla 1.8.9 seeds unchanged.
 
 ## Known gaps
 
