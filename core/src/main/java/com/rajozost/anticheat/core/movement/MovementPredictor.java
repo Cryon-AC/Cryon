@@ -356,8 +356,12 @@ public final class MovementPredictor {
     private int velCand;
     /** Most other states a tick that ended alike with several inputs keeps as the next tick's starts. */
     static final int MAX_TIE_STARTS = 2;
+    /** As {@link #MAX_TIE_STARTS} where the Depth Strider level is not known (two levels of three states). */
+    private static final int MAX_LEVEL_STARTS = 5;
+    /** The most of this tick. */
+    private int mostStarts;
     /** This tick's tried ticks that ended where the chosen one did with another state (search). */
-    private final PlayerPhysics[] tieEnds = {new PlayerPhysics(), new PlayerPhysics()};
+    private final PlayerPhysics[] tieEnds = new PlayerPhysics[MAX_LEVEL_STARTS];
     private int tieEndCount;
     /** More such states than {@link #tieEnds} holds: not every one is kept. */
     private boolean tieOverflow;
@@ -365,10 +369,15 @@ public final class MovementPredictor {
      * The other states the last tick may have left (it ended alike with inputs that leave different states, from an
      * exact start): the next tick is searched from each of them besides {@link #state}, and judged as strictly.
      */
-    private final PlayerPhysics[] altStarts = {new PlayerPhysics(), new PlayerPhysics()};
+    private final PlayerPhysics[] altStarts = new PlayerPhysics[MAX_LEVEL_STARTS];
     private int altStartCount;
     /** {@link #altStarts} are the other Depth Strider levels of a motion still being learned: judged as loosely. */
     private boolean altLearning;
+    /**
+     * In water with the Depth Strider level not known, a tick left more states than were kept, of different poses: not
+     * learned from the moves, so nothing is until a tick lands exactly.
+     */
+    private boolean poseLost;
     /** {@link #altStartCount} before this tick: its start is one of them. */
     private int startsKept;
     /** Tests: tries every input on the floor too ({@link #floorDecides} never stops the search). */
@@ -683,6 +692,7 @@ public final class MovementPredictor {
         altLearning = false;
         int starts = altStartCount;
         startsKept = starts;
+        mostStarts = t.depthStrider < 0 ? MAX_LEVEL_STARTS : MAX_TIE_STARTS;
         altStartCount = 0;
         boolean mayFly = (t.fly & (ClientFlight.FLYING | ClientFlight.LANDING)) != 0;
         boolean mayWalk = (t.fly & ClientFlight.WALKING) != 0;
@@ -1490,8 +1500,9 @@ public final class MovementPredictor {
             // that land are the ones the client may have (kept above if they differ). A correction ends in the same
             // place with every level: each leaves its own motion, all of them starts of the next tick.
             boolean landed = plainLanded && exactStart && offset <= LANDED;
+            poseLost = landed ? spread > 0.0D && (poseLost || tieOverflow && spread >= MAX_SLACK) : poseLost;
             if (landed ? spread > 0.0D && (tieOverflow || !strict && !pinned)
-                    : !plainLanded || !exactStart || spread > 0.0D || settle == 0 || otherStart != 0
+                    : poseLost || !plainLanded || !exactStart || spread > 0.0D || settle == 0 || otherStart != 0
                     || !striderStarts(w, t)) {
                 altStartCount = 0;
                 settle = 0;
@@ -1503,6 +1514,8 @@ public final class MovementPredictor {
                     motionSlack = STRIDER_SLACK;
                 }
             }
+        } else {
+            poseLost = false;
         }
         if (best.uncertain || tieUncertain && Protocols.cornerKeepsX(t.protocol)) {
             // Something the model does not reproduce touched the tick (a moving piston, a block not known): it may
@@ -1565,7 +1578,7 @@ public final class MovementPredictor {
             runChosen(w, t, phase);
             all = distance(t, phase) <= LANDED;
             if (all && divergence(state, phase) > 0.0D) {
-                all = altStartCount < MAX_TIE_STARTS;
+                all = altStartCount < mostStarts;
                 if (all) {
                     keepStart(altStartCount++, phase, t);
                 }
@@ -1578,6 +1591,9 @@ public final class MovementPredictor {
     /** {@code p} at the sent position as {@code altStarts[i]}. */
     private void keepStart(int i, PlayerPhysics p, Tick t) {
         PlayerPhysics a = altStarts[i];
+        if (a == null) {
+            a = altStarts[i] = new PlayerPhysics();
+        }
         a.copyFrom(p);
         a.x = t.x;
         a.y = t.y;
@@ -1922,9 +1938,12 @@ public final class MovementPredictor {
                 return;
             }
         }
-        if (tieEndCount == MAX_TIE_STARTS) {
+        if (tieEndCount == mostStarts) {
             tieOverflow = true;
             return;
+        }
+        if (tieEnds[tieEndCount] == null) {
+            tieEnds[tieEndCount] = new PlayerPhysics();
         }
         tieEnds[tieEndCount++].copyFrom(p);
     }
