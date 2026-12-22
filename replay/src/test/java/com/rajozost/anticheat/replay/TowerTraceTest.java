@@ -25,7 +25,7 @@ class TowerTraceTest {
     @ValueSource(strings = {"legit-staircase-stack-1", "legit-staircase-stack-2"})
     void staircaseStackingDoesNotFail(String trace) throws IOException {
         try (InputStream in = new BufferedInputStream(TowerTraceTest.class.getResourceAsStream(
-                "/traces/" + trace + ".actrace"))) {
+                "/archive/" + trace + ".actrace"))) {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             TowerChecks tower = new TowerChecks(CheckConfig::defaults, v -> { });

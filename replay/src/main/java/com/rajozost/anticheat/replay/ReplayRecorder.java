@@ -30,6 +30,9 @@ import java.io.UncheckedIOException;
  */
 public final class ReplayRecorder implements ConnectionEvents {
 
+    /** {@link #writeView} scratch: min x, y, z, max x, y, z. */
+    private final double[] viewScratch = new double[6];
+
     /** A finished replay: the complete trace bytes, and when it was triggered and by what. */
     public static final class Capture {
         public final byte[] trace;
@@ -316,6 +319,16 @@ public final class ReplayRecorder implements ConnectionEvents {
         blocksReset = true;
     }
 
+    /**
+     * After an entity's spawn in a keyframe: the box the client may show it in, since the spawn carries only the server
+     * position ({@code traceEntityView}).
+     */
+    private void writeView(ConnectionEvents w, long now, com.rajozost.anticheat.core.tracking.TrackedPlayer p) {
+        double[] b = viewScratch;
+        p.viewBounds(b);
+        w.traceEntityView(now, p.entityId(), b[0], b[1], b[2], b[3], b[4], b[5]);
+    }
+
     /** The records a trace started now needs to know the state the client is in (see {@code Diagnostics}). */
     private void keyframe(ConnectionEvents w, long now) {
         PlayerContext ctx = context;
@@ -368,6 +381,7 @@ public final class ReplayRecorder implements ConnectionEvents {
         }
         ctx.entities().forEach(p -> {
             w.serverSpawnPlayer(now, p.entityId(), p.serverFixedX(), p.serverFixedY(), p.serverFixedZ());
+            writeView(w, now, p);
             if (p.flags() != 0) {
                 w.serverEntityFlags(now, p.entityId(), p.flags());
             }
@@ -377,6 +391,7 @@ public final class ReplayRecorder implements ConnectionEvents {
         });
         ctx.mobs().forEach(m -> {
             w.serverSpawnMob(now, m.entityId(), m.mobType(), m.serverFixedX(), m.serverFixedY(), m.serverFixedZ());
+            writeView(w, now, m);
             if (ctx.riding().riding(m.entityId())) {
                 w.serverAttachEntity(now, m.entityId(), 0);
             }
@@ -1016,6 +1031,16 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.traceChunk(nanos, kind, chunkX, chunkZ);
+        end(nanos);
+    }
+
+    @Override
+    public void traceEntityView(long nanos, int entityId, double minX, double minY, double minZ, double maxX,
+                                double maxY, double maxZ) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.traceEntityView(nanos, entityId, minX, minY, minZ, maxX, maxY, maxZ);
         end(nanos);
     }
 

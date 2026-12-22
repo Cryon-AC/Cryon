@@ -91,7 +91,8 @@ the tick closest on both axes, which with ping and a wall on one axis could be t
 
 VelocityA/B/C judge only in open air. VelocityD uses PredictionA's 1.8.9 movement engine (`MovementPredictor`), which
 knows every block shape, water, lava, ladders, cobweb and the ground, so it judges where A/B/C must stay silent:
-knocked into a wall, along a wall, under a ceiling, in water, on stairs.
+knocked into a wall, along a wall, under a ceiling, in water, on stairs. 1.9+ clients from 2026-12-21 with their
+release's movement code (see "1.9+ clients" below).
 
 - **When** (also while flight is allowed or the client flies, since 2026-12-19): a tick PredictionA fails with the
   state fully known (three exact positions in a row, tolerance 1e-5), in
@@ -666,8 +667,11 @@ flags (`CheckService.viaFlagOnly`). Facts and sources: `docs/CLIENT-1.9.md`.
 - Skipped ticks (1.9-1.21.1): `TickGaps` per check. The knockback tick allows one move threshold more when the tick
   before is not proven adjacent, and an axis the idle drift explains (2 thresholds after drag and the sprint-jump
   boost) is not judged on its own. VelocityC, H and J follow only ticks `adjacentInOpenAir()` proves; unreported drift
-  is added to their slack. VelocityG drops hits merged with an unproven gap. VelocityD needs PredictionA, which does
-  not run for 1.9+.
+  is added to their slack. VelocityG drops hits merged with an unproven gap.
+- VelocityD (from #212): runs inside PredictionA, which predicts 1.9+ with the release's movement code
+  (`docs/CLIENT-1.9.md`, "PredictionA and VelocityD"), never with a velocity put
+  into a skipped idle tick (a knockback always moves the client past the threshold). `ModernMovementTest`: 0 legit
+  VelocityD failures over 13 releases; a refused or 40 % knockback is traced to its share on every release tested.
 
 Measured: `modernClientsAreJudgedOnTheirOwnRules` (1.12.2, 1.18.2, 1.21.5; 0/0, 80/40, 150/80, 300/200 ms; 10 seeds;
 legit clients let go of the keys a third of the time and hold the yaw half of it): 0 legit failures. 1.12.2 skipped
