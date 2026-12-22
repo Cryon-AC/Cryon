@@ -32,8 +32,11 @@ and appends the table to the job summary.
   (`kbHorizontal` / `kbVertical` / `kbVerticalLimit`, `kbFromFront`, `kbSprintShare`), burning (`fireEvery`: fire's
   `S12` with the server's own motion), a Punch bow shot at itself (`selfPunchEvery` / `selfPunchLevel`) and
   `velocityPhantomJump` (2026-12-20), `velocityAirOnly` and the delayed cut `velocityDelayTicks` / `velocityCutTicks`
-  (2026-12-21: the knockback tick takes the whole knockback, the share is taken off the motion that many ticks later).
-  The simulated world records its stone border too.
+  (2026-12-21: the knockback tick takes the whole knockback, the share is taken off the motion that many ticks later),
+  and for modern anti-knockback modes (2026-12-22, #248) `txHoldMs` / `txHoldChance` (the knockback taken at once, the
+  transaction answers after it held, then sent at once), `velocityTurn` (the motion turned towards the look in the
+  delayed cut's ticks) and `velocityWhere` (the cut only in water or lava, on a ladder, in a web, next to a wall or
+  under a ceiling). The simulated world records its stone border too.
 - **Pass**: the setting's trace raises no violation in the attack's scope (the families its generator models, as in
   `SimScenarios`) on all 5 search seeds. The vanilla setting must pass first, otherwise the attack reports a false
   positive. 5 other seeds confirm the hole ("nye seeds rene"); a hole that holds on fewer of them is seed luck at the
@@ -152,6 +155,15 @@ What it means:
   left (one or two ticks slowed by about 7 %).
   A sprint jump's 0.2 taken without the jump on knockbacks that reach the jump height themselves (sprint hits,
   KB plugins) passed VelocityB; now only the jump motion counts as a jump.
+- **Modern anti-knockback modes** (2026-12-22, #248): a transaction mode (the knockback taken and cut at once, the
+  transaction answers after it held up to 1 s), a smooth reduce (a share off the motion in each of 1-10 ticks after
+  the knockback tick), strafe and reverse (the knockback turned towards the look by up to 180 degrees) and a cut only
+  where a model is least sure (water, ladder, web, next to a wall, under a ceiling) are caught at the first step with
+  PredictionA (0.39 % for the places, as a plain cut); without it the Velocity checks alone catch them the same
+  (VelocityB/F, VelocityH, and VelocityA/B/F for the places). Eight attacks keep it that way (`velocity-txhold`,
+  `velocity-smooth`, `velocity-turn`, `velocity-where` and each `-open`). The attack-reduce mode (a hit sent in the
+  knockback tick: vanilla x0.6) passed VelocityG's 40 knockbacks on part of the knockbacks or over a fast hand; its
+  windows of 120 and 300 knockbacks catch it in a longer fight (`docs/checks/velocity.md`, VelocityG).
 - **Every partial knockback setting** (2026-12-21, `docs/checks/velocity.md` VelocityJ): horizontal only at 1-99 %
   kept in 1 % steps (with and without PredictionA), and without PredictionA vertical, both, chance, ground only, air
   only, jump reset with a cut, sneak tap, and cuts 1-10 ticks after the knockback tick (1 or 3 ticks long) at

@@ -124,6 +124,34 @@ public final class MovementSimulation {
     public double kbHoldMs;
     public double kbHoldChance = 1.0D;
     /**
+     * Transaction delay (the transaction modes of 2024-26 clients): the {@code S12} is taken at once (with the cut
+     * above), but the transaction answers after it are held this long, on this share of the knockbacks, then sent at
+     * once in order; the moves go on meanwhile. The server cannot tell when the knockback arrived.
+     */
+    public double txHoldMs;
+    public double txHoldChance = 1.0D;
+    /** Transaction answers held by {@link #txHoldMs}. */
+    public int txHeld;
+    /**
+     * Velocity cheat, turned (Strafe/Reverse modes): in the delayed cut's ticks ({@link #velocityDelayTicks}), the
+     * horizontal motion turned this many degrees towards the client's own look (180: reversed), its length kept.
+     */
+    public double velocityTurn;
+    /**
+     * Velocity cheat only where a model is least sure: the cut above only for knockbacks that find the client in one of
+     * these places ({@link #WHERE_LIQUID}...; 0: everywhere).
+     */
+    public int velocityWhere;
+    public static final int WHERE_LIQUID = 1;
+    public static final int WHERE_LADDER = 2;
+    public static final int WHERE_WEB = 4;
+    /** A solid block next to the feet or the head, or a horizontal collision in the last tick. */
+    public static final int WHERE_WALL = 8;
+    /** A solid block within two blocks over the head. */
+    public static final int WHERE_CEILING = 16;
+    /** Knockbacks that found the client where {@link #velocityWhere} cuts. */
+    public int whereKnockbacks;
+    /**
      * Jump reset module: jumps (W held, sprinting) in the tick the knockback arrives when on the ground, on this share
      * of them; {@link #jumpNoise}: presses jump at random in this share of the ground ticks in a fight (the 30 ticks
      * after a knockback), so that some resets come early.
@@ -189,6 +217,10 @@ public final class MovementSimulation {
     private double srvMotionZ;
     private boolean phantomNow;
     private boolean delayedCut;
+    private double txHoldUntil;
+    private final short[] heldTx = new short[256];
+    private int heldHead;
+    private int heldSize;
     /** Ticks a delayed cut was applied in. */
     public int delayedCuts;
     /** Ticks between two hits on the client: {@link #hitMin} plus up to {@link #hitRange} (a duel: about 12-24). */
@@ -524,6 +556,39 @@ public final class MovementSimulation {
         return true;
     }
 
+    /** The places of {@link #velocityWhere} the client is in now (bits). */
+    private int where(PlayerPhysics p) {
+        int in = 0;
+        if (p.inWater || p.inLava) {
+            in |= WHERE_LIQUID;
+        }
+        if (p.onLadder) {
+            in |= WHERE_LADDER;
+        }
+        if (p.inWeb) {
+            in |= WHERE_WEB;
+        }
+        int fx = fl(p.x);
+        int fy = fl(p.y);
+        int fz = fl(p.z);
+        boolean wall = p.collidedHorizontally;
+        for (int dx = -1; dx <= 1 && !wall; dx++) {
+            for (int dz = -1; dz <= 1 && !wall; dz++) {
+                if ((dx != 0 || dz != 0) && (world.state(fx + dx, fy, fz + dz) == STONE
+                        || world.state(fx + dx, fy + 1, fz + dz) == STONE)) {
+                    wall = true;
+                }
+            }
+        }
+        if (wall) {
+            in |= WHERE_WALL;
+        }
+        if (world.state(fx, fy + 2, fz) != 0 || world.state(fx, fy + 3, fz) != 0) {
+            in |= WHERE_CEILING;
+        }
+        return in & velocityWhere;
+    }
+
     /** Sets the motion cheats' change to the motion before the move ({@link PlayerPhysics#corrX}), from a dry run. */
     private void motionCheat(PlayerPhysics p, int forward, int strafe, boolean jump, boolean sneak, boolean slowed) {
         boolean h = motionBranch != 0 && motionScale != 1.0D;
@@ -696,6 +761,14 @@ public final class MovementSimulation {
             nextServer = serverUntil(nextServer, at, half);
             // Minecraft.runTick: the packets that arrived are processed before the player's update (a transaction is
             // answered at once, a velocity sets the motion).
+            if (heldSize > 0 && now >= txHoldUntil) {
+                // The held transaction answers, at once and in order, before what arrived since.
+                for (int k = 0; k < heldSize; k++) {
+                    sink.clientTransaction(at, 0, heldTx[(heldHead + k) % heldTx.length], true);
+                }
+                heldHead = (heldHead + heldSize) % heldTx.length;
+                heldSize = 0;
+            }
             while (qSize > 0 && qTick[qHead] <= now && now >= holdUntil) {
                 if (qKind[qHead] == KIND_VELOCITY && kbHoldMs > 0.0D && !holdDecided) {
                     holdDecided = true;
@@ -706,7 +779,13 @@ public final class MovementSimulation {
                     }
                 }
                 if (qKind[qHead] == KIND_TX) {
-                    sink.clientTransaction(at, 0, (short) qA[qHead], true);
+                    if ((now < txHoldUntil || heldSize > 0) && heldSize < heldTx.length) {
+                        heldTx[(heldHead + heldSize) % heldTx.length] = (short) qA[qHead];
+                        heldSize++;
+                        txHeld++;
+                    } else {
+                        sink.clientTransaction(at, 0, (short) qA[qHead], true);
+                    }
                 } else if (qKind[qHead] == KIND_EFFECT) {
                     // Potion.applyAttributesModifiersToEntity / removeAttributesModifiersFromEntity; Jump Boost is read
                     // from the active effect at the jump.
@@ -745,9 +824,16 @@ public final class MovementSimulation {
                     modSlow = qC[qHead];
                 } else if (cheat != Cheat.VELOCITY) {
                     holdDecided = false;
-                    boolean cut = (velocityHorizontal != 1.0D || velocityVertical != 1.0D)
+                    boolean there = velocityWhere == 0 || where(p) != 0;
+                    if (velocityWhere != 0 && there) {
+                        whereKnockbacks++;
+                    }
+                    boolean cut = (velocityHorizontal != 1.0D || velocityVertical != 1.0D || velocityTurn != 0.0D)
                             && (velocityChance >= 1.0D || cr.nextDouble() < velocityChance)
-                            && (!velocityGroundOnly || p.onGround) && (!velocityAirOnly || !p.onGround);
+                            && (!velocityGroundOnly || p.onGround) && (!velocityAirOnly || !p.onGround) && there;
+                    if (txHoldMs > 0.0D && (txHoldChance >= 1.0D || cr.nextDouble() < txHoldChance)) {
+                        txHoldUntil = now + txHoldMs * 1_000_000.0D;
+                    }
                     delayedCut = cut && velocityDelayTicks > 0;
                     if (delayedCut) {
                         cut = false;
@@ -970,6 +1056,16 @@ public final class MovementSimulation {
                 // The delayed module: the motion it keeps, set before the tick's move (a pre-update event).
                 p.motionX *= velocityHorizontal;
                 p.motionZ *= velocityHorizontal;
+                if (velocityTurn != 0.0D) {
+                    // Towards the look: the motion's angle moved by up to velocityTurn degrees to the yaw's.
+                    double look = Math.atan2(Math.cos(Math.toRadians(yaw)), -Math.sin(Math.toRadians(yaw)));
+                    double was = Math.atan2(p.motionZ, p.motionX);
+                    double off = Math.IEEEremainder(look - was, Math.PI * 2.0D);
+                    double turn = Math.copySign(Math.min(Math.abs(off), Math.toRadians(velocityTurn)), off);
+                    double len = Math.hypot(p.motionX, p.motionZ);
+                    p.motionX = Math.cos(was + turn) * len;
+                    p.motionZ = Math.sin(was + turn) * len;
+                }
                 if (p.motionY > 0.0D) {
                     p.motionY *= velocityVertical;
                 }
