@@ -117,7 +117,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
             getLogger().severe("This build of Cryon runs only on a 1.8.8 server (PaperSpigot 1.8.8); this server is "
                     + server + ". Modern servers are being built (docs/design/multi-server-version.md)"
                     + (ServerEngines.modern(protocol) ? "; -D" + ServerEngines.MODERN_FLAG + "=true starts the"
-                    + " experimental engine, which runs no check yet" : "") + ". Disabled.");
+                    + " experimental engine, which only flags and runs " + CheckService.MODERN_CHECKS : "")
+                    + ". Disabled.");
             refused = true;
             getServer().getPluginManager().disablePlugin(this);
             return;
@@ -127,7 +128,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         // Before the first listener and channel: injects into the server's connections (also those already online).
         PacketEvents.getAPI().init();
         if (!engine.fullPlatform()) {
-            enableSessionsOnly();
+            enableModern();
             return;
         }
         warnUnknownVersions();
@@ -251,11 +252,15 @@ public final class AntiCheatPlugin extends JavaPlugin {
 
     /**
      * A server whose engine does not run the whole plugin yet ({@link ServerEngine#fullPlatform()}): the modern packet
-     * bridges and one ping per tick, so every connection gets its session and latency; no check, probe, bait, clone,
-     * anti-ESP, menu or command.
+     * bridges, one ping per tick, the checks of {@code CheckService.attachModern} with their alerts, log and history; no
+     * probe, bait, clone, anti-ESP, menu or command.
      */
-    private void enableSessionsOnly() {
+    private void enableModern() {
         checks.load();
+        checks.history().start();
+        checks.startServices();
+        // CLIENT_TICK_END is read as the client sent it (ModernInboundBridge).
+        sessions.viaTickEnd(true);
         mainTick = new MainTick(this, 0);
         inbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new ModernInboundBridge(sessions), PacketListenerPriority.LOWEST);
@@ -263,7 +268,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 .registerListener(new ModernOutboundBridge(sessions), PacketListenerPriority.MONITOR);
         mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks));
         mainTick.start();
-        // What the engine is judged by until checks run on it: did the client answer every ping and teleport, and nothing else?
+        // What the engine is judged by: did the client answer every ping and teleport, and nothing else?
         sessions.onRemove(s -> {
             LatencyTracker latency = s.context().latency();
             getLogger().info("Session of " + s.context().name() + " closed: client protocol " + s.context().protocol() + ", "
@@ -272,8 +277,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
                     + s.context().teleportAnswers() + " teleports answered, " + s.context().unansweredTeleports()
                     + " not, " + s.context().unknownTeleportConfirms() + " unknown");
         });
-        getLogger().warning("Experimental: on this server Cryon only follows connections and pings; no check runs and"
-                + " nobody is flagged. Use a 1.8.8 server for the anticheat.");
+        getLogger().warning("Experimental: on this server Cryon runs only " + CheckService.MODERN_CHECKS
+                + ", and only flags. Use a 1.8.8 server for the whole anticheat.");
     }
 
     /** {@code 1.21.11} from {@code 1.21.11-R0.1-SNAPSHOT}. */

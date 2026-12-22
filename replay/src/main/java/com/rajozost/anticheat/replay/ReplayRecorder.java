@@ -341,6 +341,9 @@ public final class ReplayRecorder implements ConnectionEvents {
         if (ctx.tickEndReported()) {
             w.clientTickEnd(now);
         }
+        if (ctx.tickRate() != null) {
+            w.serverTickRate(now, ctx.tickRate().rate(), ctx.tickRate().frozen());
+        }
         if (ctx.selfFlagsReported()) {
             w.serverSelfFlags(now, -1);
         }
@@ -623,6 +626,24 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.clientTeleportConfirm(nanos, id);
+        end(nanos);
+    }
+
+    @Override
+    public void serverTickRate(long nanos, float rate, boolean frozen) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverTickRate(nanos, rate, frozen);
+        end(nanos);
+    }
+
+    @Override
+    public void serverTickSteps(long nanos, int steps) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverTickSteps(nanos, steps);
         end(nanos);
     }
 

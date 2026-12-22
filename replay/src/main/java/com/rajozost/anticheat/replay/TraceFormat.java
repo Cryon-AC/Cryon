@@ -172,6 +172,12 @@ public final class TraceFormat {
     /** {@code int id}: the client confirmed a teleport (from 2026-12-22). See {@code ConnectionEvents.clientTeleportConfirm}. */
     public static final byte CLIENT_TELEPORT_CONFIRM = 79;
 
+    /** {@code float rate, boolean frozen} (from 2026-12-22). See {@code ConnectionEvents.serverTickRate}. */
+    public static final byte SERVER_TICK_RATE = 80;
+
+    /** {@code int steps} (from 2026-12-22). See {@code ConnectionEvents.serverTickSteps}. */
+    public static final byte SERVER_TICK_STEPS = 81;
+
     private TraceFormat() {
     }
 }

@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
 import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.latency.TickRate;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -272,6 +273,8 @@ public final class PlayerContext implements ConnectionEvents {
     private volatile int protocol = 47;
     /** The server's protocol ({@link #serverVersion}); 47 for 1.8.8. Set before any packet, read when checks attach. */
     private volatile int serverProtocol = Protocols.V1_8;
+    /** A modern server's tick rate as this client has it; null until the server sends one (1.8.8 never does). */
+    private TickRate tickRate;
     /** Action packets ({@code ORDER_*}) since the previous tick-ending flying packet. */
     private int actionsThisTick;
     private long orderAcked;
@@ -825,6 +828,9 @@ public final class PlayerContext implements ConnectionEvents {
             serverRotations.endTick(latency.ackedSequence());
             gameMode.endTick();
             answersAtTickEnd = teleports.answers();
+            if (tickRate != null) {
+                tickRate.onTick(latency.ackedSequence());
+            }
             java.util.concurrent.ConcurrentHashMap<Class<?>, java.util.concurrent.atomic.LongAdder[]> perf =
                     Perf.detail();
             if (perf == null) {
@@ -1303,6 +1309,26 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void serverTickRate(long nanos, float rate, boolean frozen) {
+        if (tickRate == null) {
+            tickRate = new TickRate();
+        }
+        tickRate.state(rate, frozen, latency.sentSequence());
+    }
+
+    @Override
+    public void serverTickSteps(long nanos, int steps) {
+        if (tickRate != null) {
+            tickRate.step(steps, latency.sentSequence());
+        }
+    }
+
+    /** How long this client's ticks take under the server's {@code /tick}; null when it never sent a tick rate. */
+    public TickRate tickRate() {
+        return tickRate;
+    }
+
+    @Override
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
         self.setLegacyEye(legacyClient());
@@ -1678,6 +1704,9 @@ public final class PlayerContext implements ConnectionEvents {
         mobHulls.destroyAll(latency.sentSequence());
         riding.clear();
         ridingResetSeq = latency.sentSequence();
+        if (tickRate != null) {
+            tickRate.newWorld(latency.sentSequence());
+        }
         respawnPending = true;
         respawnSeq = latency.sentSequence();
         teleports.markRespawn();

@@ -178,6 +178,9 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
   play 15 s, are teleported (at join, by a spawn plugin, absolute and relative) and sent back to the configuration
   phase for two seconds (LiveHelper's `livereconfigure`), which ends the session and starts a new one. Every ping and
   teleport the client answered must be in its sessions (the last five pings may be on their way when it leaves), with
-  no latency anomaly, no packet of another phase and no plugin error in the server log.
+  no latency anomaly, no packet of another phase and no plugin error in the server log. They also play through
+  `/tick rate` 10, 40 and 7, a freeze, and a third client joins at rate 10: none of the three may be flagged.
+- Four clients cheat for 15 s and must each be flagged by their own check and no other: 1.1x timer (TimerA or C), 0.8x
+  timer (TimerB), every 20th ping unanswered (BadPacketsA), a teleport ignored (BadPacketsM).
 
 Report: `live-test/build/live/live-modern-report.md`.

@@ -181,6 +181,12 @@ public final class TraceReader {
             case TraceFormat.CLIENT_TELEPORT_CONFIRM:
                 sink.clientTeleportConfirm(nanos, in.readInt());
                 break;
+            case TraceFormat.SERVER_TICK_RATE:
+                sink.serverTickRate(nanos, in.readFloat(), in.readBoolean());
+                break;
+            case TraceFormat.SERVER_TICK_STEPS:
+                sink.serverTickSteps(nanos, in.readInt());
+                break;
             case TraceFormat.SERVER_RESPAWN:
                 sink.serverRespawn(nanos);
                 break;

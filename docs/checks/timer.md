@@ -481,6 +481,32 @@ TimerC 2 with or without the filler. Timer 0.6 while falling: TimerB 112. The
 real 1.12.2 trace (`ViaTraceTest`, 2,821 ticks): 0 failures (139 TimerB failures when read as a 1.8 client).
 Limitations: for these clients TimerB has far fewer judgeable ticks than for 1.8.9 (only proven-adjacent ones).
 
+## Modern servers (from 2026-12-22)
+
+On a modern server (`docs/design/multi-server-version.md`; only flags) a 1.21.2+ client's `CLIENT_TICK_END` reaches the
+bridge itself. A tick without a movement packet becomes a status-only flying packet, so every tick is counted once:
+
+- Nothing is given back to TimerB for teleport answers: ViaVersion counts one as its tick's movement, the client's own
+  tick end does not.
+- 1.14.4+ timers only divide elapsed time by the tick length (`Timer.advanceTime`; 1.14.4, 1.20.5 and 1.21.11 read), so
+  there is no `timeSyncAdjustment` dip and a freeze gives TimerB no allowance: the calm margin always applies.
+- `/tick rate`, `freeze` and `step` (`ClientboundTickingStatePacket`, `TickingStepPacket`): the client ticks every
+  `max(50 ms, 1 s / rate)`, and every 50 ms while frozen (`Minecraft.getTickTargetMillis`). `latency/TickRate` keeps the
+  shortest and longest length the client may run until the change is proven applied: a transaction written after it is
+  answered, the frame that handled it is over, and one more tick, which began at the old length. TimerA and TimerC
+  count the shortest, TimerB the longest; the tick-sized constants and TimerA's margin scale with it. A change starts
+  the three again as a join does.
+- TimerC's windows are as many ticks long at any rate, and its jitter spread is the plain average from the first tick on:
+  without the 1.8 dip after the join, an average that starts at 0 failed 1 tick per about 200 minutes at 300 ms ping and
+  200 ms jitter.
+
+Measured (`TimerTickRateTest`, all legit profiles x 200 seeds x 5 min, with and without a script of 16 rate, freeze and
+step changes, rates 1 to 60): 0 failures, except 1 single TimerC tick (never confirmed) at 300 ms ping and 200 ms
+jitter; the 1.8 path has the same there (1 in 400 seeds). A 5 % faster and a 10 % slower client are caught at rates 20, 10
+and 5.
+On a real Paper 1.21.11 (`LiveModernServerTest`): 0 flags for legit clients through rates 7 to 40 and a freeze, also
+joining at rate 10; 1.1x gives TimerA and TimerC, 0.8x TimerB.
+
 ## Limitations
 
 - Detection time is roughly `(ping / 2 + margin) / (speed-up − 0.1%)`: a 1% timer needs 15–70 s, more at high ping or low

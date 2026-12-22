@@ -13,6 +13,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPo
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientTeleportConfirm;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * {@link InboundBridge} of a modern server ({@code docs/design/multi-server-version.md}). Its own class, because the
@@ -54,22 +55,40 @@ final class ModernInboundBridge implements PacketListener {
         }
         PacketTypeCommon type = event.getPacketType();
         ConnectionEvents sink = session.sink();
+        if (type == PacketType.Play.Client.USE_ITEM) {
+            session.takeUse();
+        } else {
+            session.flushUse();
+        }
         if (type == PacketType.Play.Client.PLAYER_FLYING
                 || type == PacketType.Play.Client.PLAYER_POSITION
                 || type == PacketType.Play.Client.PLAYER_ROTATION
                 || type == PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION) {
-            if (session.context().selfEntityId() == -1 && event.getPlayer() instanceof org.bukkit.entity.Player) {
-                // As in InboundBridge: the login's own task can run after packets already read; the join comes first.
-                sink.serverJoinGame(now, ((org.bukkit.entity.Player) event.getPlayer()).getEntityId());
-            }
-            session.markInWorld();
-            session.markFlying(now);
+            joined(session, event, now);
             WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
             Location loc = flying.getLocation();
             boolean hasPos = flying.hasPositionChanged();
             boolean hasLook = flying.hasRotationChanged();
+            if (hasPos && hasLook && session.protocol() < Protocols.V1_21 && session.offerUse(now, loc.getX(),
+                    loc.getY(), loc.getZ(), loc.getYaw(), loc.getPitch(), flying.isOnGround())) {
+                // 1.20.5-1.20.6: maybe the client's own before a use-item packet (UseRotations): the next packet tells.
+                return;
+            }
+            long answers = session.context().teleportAnswers();
             sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
                     hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
+            if (session.context().teleportAnswers() == answers) {
+                // Not a teleport answer, which the client sends from its packet handler: this tick's movement.
+                session.tickMoved(true);
+            }
+        } else if (type == PacketType.Play.Client.CLIENT_TICK_END) {
+            // Minecraft.tick, 1.21.2+: the end of every tick in a world. A tick that sent no movement (idle, dead,
+            // loading, looking through another entity) becomes the flying packet a 1.8 client would have sent.
+            if (!session.tickMoved()) {
+                joined(session, event, now);
+                sink.clientFlying(now, false, 0, 0, 0, false, 0F, 0F, session.context().self().onGround());
+            }
+            session.tickMoved(false);
         } else if (type == PacketType.Play.Client.PONG) {
             int id = new WrapperPlayClientPong(event).getId();
             if (ownPing(id)) {
@@ -85,6 +104,15 @@ final class ModernInboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
             sink.clientKeepAlive(now, new WrapperPlayClientKeepAlive(event).getId());
         }
+    }
+
+    /** Before the client's first tick is judged: who it is, as in InboundBridge (the login's own task can run later). */
+    private static void joined(Session session, PacketReceiveEvent event, long now) {
+        if (session.context().selfEntityId() == -1 && event.getPlayer() instanceof org.bukkit.entity.Player) {
+            session.sink().serverJoinGame(now, ((org.bukkit.entity.Player) event.getPlayer()).getEntityId());
+        }
+        session.markInWorld();
+        session.markFlying(now);
     }
 
     /** The ids of {@code ServerEngine.transaction}: -1 .. -32767. Other plugins' pings are not ours to answer for. */

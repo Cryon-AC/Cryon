@@ -118,6 +118,18 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverTickRate(long nanos, float rate, boolean frozen) {
+        first.serverTickRate(nanos, rate, frozen);
+        second.serverTickRate(nanos, rate, frozen);
+    }
+
+    @Override
+    public void serverTickSteps(long nanos, int steps) {
+        first.serverTickSteps(nanos, steps);
+        second.serverTickSteps(nanos, steps);
+    }
+
+    @Override
     public void serverRespawn(long nanos) {
         first.serverRespawn(nanos);
         second.serverRespawn(nanos);

@@ -148,6 +148,18 @@ public interface ConnectionEvents {
     default void clientTeleportConfirm(long nanos, int id) {
     }
 
+    /**
+     * {@code ClientboundTickingStatePacket} (1.20.3+; {@code /tick}, and at each join and world change): the client
+     * ticks every {@code max(50 ms, 1 s / rate)}, and every 50 ms while {@code frozen} (from 2026-12-22,
+     * {@link com.rajozost.anticheat.core.latency.TickRate}).
+     */
+    default void serverTickRate(long nanos, float rate, boolean frozen) {
+    }
+
+    /** {@code ClientboundTickingStepPacket}: a frozen client runs this many ticks normally (from 2026-12-22). */
+    default void serverTickSteps(long nanos, int steps) {
+    }
+
     /** {@code S07 Respawn} (death respawn or world change). */
     void serverRespawn(long nanos);
 

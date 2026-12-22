@@ -288,6 +288,27 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverTickRate(long nanos, float rate, boolean frozen) {
+        try {
+            head(TraceFormat.SERVER_TICK_RATE, nanos);
+            out.writeFloat(rate);
+            out.writeBoolean(frozen);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverTickSteps(long nanos, int steps) {
+        try {
+            head(TraceFormat.SERVER_TICK_STEPS, nanos);
+            out.writeInt(steps);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverRespawn(long nanos) {
         try {
             head(TraceFormat.SERVER_RESPAWN, nanos);

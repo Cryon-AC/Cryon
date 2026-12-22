@@ -167,8 +167,8 @@ inlines the calls.
 ### 3.3 The contract
 
 What maps onto existing events: pings and pongs onto `serverTransaction`/`clientTransaction` (window 0, the same
-negative id range); 1.21.2+ tick ends, keys and use rotations onto the events that already carry them for
-1.21.2+ clients on 1.8.8.
+negative id range); 1.21.2+ tick ends (`CLIENT_TICK_END`: a tick without movement becomes a status-only flying packet, as from ViaVersion
+5.13+), keys and use rotations onto the events that already carry them for 1.21.2+ clients on 1.8.8.
 
 New facts and records, each with a trace record, viewer entry and replay support, added in the PR that first needs
 it (signatures are decided there):
@@ -179,7 +179,7 @@ it (signatures are decided there):
 | Exact entity positions (1/4096 deltas, absolute doubles) | 1/32 loses the precision modern clients see; with #280's model, positions become 1/4096 internally (1/32 is 128/4096, exact for 1.8) |
 | Teleport id and confirm (`serverTeleport`, `clientTeleportConfirm`; done) | `TeleportQueue` matches by id, exact. 1.21.11's `handleMovePlayer` sends `ACCEPT_TELEPORTATION` and its position (on ground false) right after it, wherever it stands; the server numbers each join's teleports from 1 |
 | Configuration start/end (done, no event) | The server takes the player out of the world and joins it again (new entity id, teleports numbered from 1), so the session ends at `CONFIGURATION_ACKNOWLEDGED` and the join starts a new one; no ping is sent in between |
-| Tick rate and steps | Timer and the lag checks count server ticks, not 50 ms |
+| Tick rate and steps (`serverTickRate`, `serverTickSteps`; done for Timer) | The client ticks every `max(50 ms, 1 s / rate)`, 50 ms while frozen (1.21.11's `getTickTargetMillis`); `latency/TickRate` keeps both lengths until the change is proven applied |
 | Block sequence ack | The client's own predicted block changes end exactly at the ack |
 | Object entities (crystals, boats, minecarts) | Collision and crystal hits |
 

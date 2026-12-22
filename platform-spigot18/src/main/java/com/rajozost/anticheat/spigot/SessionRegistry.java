@@ -46,10 +46,7 @@ public final class SessionRegistry {
 
     Session create(User user) {
         Session session = new Session(user, viaTickEnd, engine);
-        if (engine.fullPlatform()) {
-            // Not where the engine follows connections only: no check judges anyone there yet.
-            checks.attach(session);
-        }
+        checks.attach(session);
         for (Consumer<Session> l : createListeners) {
             l.accept(session);
         }

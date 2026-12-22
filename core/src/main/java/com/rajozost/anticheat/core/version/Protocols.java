@@ -19,6 +19,7 @@ public final class Protocols {
     public static final int V1_11 = 315;
     public static final int V1_13 = 393;
     public static final int V1_14 = 477;
+    public static final int V1_14_4 = 498;
     public static final int V1_15 = 573;
     public static final int V1_16_2 = 751;
     public static final int V1_17 = 755;
@@ -272,6 +273,15 @@ public final class Protocols {
     /** 1.21.2+: every tick ends with {@code CLIENT_TICK_END} (also a tick that sent no movement). */
     public static boolean sendsTickEnd(int protocol) {
         return protocol >= V1_21_2;
+    }
+
+    /**
+     * 1.14.4+ (the first release with Mojang's names; 1.14.4, 1.20.5 and 1.21.11 read): the client's timer only divides
+     * elapsed time by the tick length ({@code Timer.advanceTime}), without 1.8's {@code timeSyncAdjustment}, so no
+     * freeze makes it run slow afterwards.
+     */
+    public static boolean steadyTimer(int protocol) {
+        return protocol >= V1_14_4;
     }
 
     /**

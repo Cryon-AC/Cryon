@@ -382,6 +382,28 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             judge(player, O, String.format("sent abilities (flying %b, may fly %b) without being allowed to fly",
                     (abilities & 2) != 0, (abilities & 4) != 0));
         }
+        judgeAnswers(player, nanos);
+    }
+
+    /** BadPacketsA, B and M alone, whose rules every client since 1.8 shares: for a modern server's clients. */
+    public void addAnswerListeners(PlayerContext player) {
+        PlayerContext.TransactionListener answers = new PlayerContext.TransactionListener() {
+            @Override
+            public void onTransactionAck(PlayerContext p, long sequence, long rttNanos, long nanos) {
+                BadPacketsChecks.this.onTransactionAck(p, sequence, rttNanos, nanos);
+            }
+
+            @Override
+            public void onTransactionAnomaly(PlayerContext p, int skipped, short actionId, long nanos) {
+                BadPacketsChecks.this.onTransactionAnomaly(p, skipped, actionId, nanos);
+            }
+        };
+        player.addListeners(answers);
+        player.addTickListener(this::judgeAnswers);
+    }
+
+    /** BadPacketsM and B: what the client left unanswered. */
+    private void judgeAnswers(PlayerContext player, long nanos) {
         // Teleports proven only by an answer that skipped transactions are left to BadPacketsA: packets were lost there.
         long ignored = player.unansweredTeleports() - player.unansweredTeleportsAfterSkip() - seenUnansweredTeleports;
         if (ignored > 0) {

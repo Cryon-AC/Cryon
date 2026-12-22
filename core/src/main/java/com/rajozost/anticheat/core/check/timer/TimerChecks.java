@@ -7,6 +7,8 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.latency.TickRate;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.TickGaps;
 
 import java.util.function.Supplier;
@@ -77,6 +79,12 @@ import java.util.function.Supplier;
  * is, so time the client spent idle never counts as missing ticks, and its whole margin applies (not the calm share).
  * The status-only packets a translator writes for skipped ticks ({@code PlayerContext.tickStatusOnly}: ViaVersion on a
  * proxy, or with {@code nms-player-ticking: false}, on its own 50 ms clock) are not the client's ticks and are left out.
+ *
+ * <h2>Modern servers</h2>
+ * A 1.21.2+ client's own {@code CLIENT_TICK_END} is read there, so every tick is seen, a teleport answer is never one,
+ * and nothing is given back for it. Ticks are as long as the server's {@code /tick} makes them ({@link TickRate}): TimerA
+ * and TimerC count the shortest length the client may run, TimerB the longest, and a change starts all three again as
+ * a join does. A freeze gives TimerB no allowance ({@link Protocols#steadyTimer}).
  */
 public final class TimerChecks implements PlayerContext.TickListener, PlayerContext.TeleportAnswerListener {
 
@@ -196,6 +204,17 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
 
+    /** The shortest and longest tick the client may run ({@link TickRate}): 50 ms unless a modern server's /tick. */
+    private long tickShort = TICK_NANOS;
+    private long tickLong = TICK_NANOS;
+    /** {@link #tickShort} less the drift allowance: what a tick costs TimerA and TimerC. */
+    private long tickCost = TICK_COST_A;
+    private int seenRateChanges;
+    /** A modern server's client whose timer no freeze slows down ({@link Protocols#steadyTimer}). */
+    private boolean steady;
+    /** Ticks in {@link #skewSpread} of a steady client, up to {@link #SKEW_SPREAD_TICKS}. */
+    private int spreadTicks;
+
     private boolean started;
     private long tickTime;
     /** Sum of the unspent grants below. */
@@ -291,7 +310,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     @Override
     public void onTeleportAnswer(PlayerContext player, long nanos, boolean judged, boolean matched, float yaw,
                                  float pitch, float expectedYaw, float expectedPitch, int relativeFlags) {
-        if (player.tickEndReported() && !player.skipsTicks()) {
+        if (player.tickEndReported() && !player.skipsTicks() && player.serverProtocol() == Protocols.V1_8) {
             slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance - TICK_NANOS);
         }
     }
@@ -313,6 +332,11 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             seenUseTicks = uses;
         }
         excessTick = false;
+        TickRate rate = player.tickRate();
+        if (rate != null && rate.changes() != seenRateChanges) {
+            seenRateChanges = rate.changes();
+            restart(rate.shortest(), rate.longest());
+        }
         long gap = nanos - lastTickNanos;
         lastTickNanos = nanos;
         LatencyTracker latency = player.latency();
@@ -330,11 +354,12 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         minRttNanos = rtt < minRttNanos ? rtt : Math.min(rtt, minRttNanos + MIN_RTT_RISE_NANOS);
         if (!started) {
             started = true;
+            steady = player.serverProtocol() != Protocols.V1_8 && Protocols.steadyTimer(player.protocol());
             tickTime = clock;
             lastClock = clock;
-            slowBalance = SLOW_FLOOR_NANOS;
+            slowBalance = ticks(SLOW_FLOOR_NANOS);
             // Joining is a stall like any other; the first frame may catch up, and the freeze may slow the timer.
-            grant(nanos, CATCH_UP_NANOS);
+            grant(nanos, ticks(CATCH_UP_NANOS));
             grantSequence = latency.ackedSequence();
             grantClock = clock;
             grantFreezeAllowance(nanos);
@@ -385,11 +410,11 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             return;
         }
         skewTicks++;
-        if (gap > SKEW_BREAK_GAP_NANOS) {
+        if (gap > ticks(SKEW_BREAK_GAP_NANOS)) {
             skewEpoch(nanos);
             skewGapAt = nanos;
         }
-        long offset = nanos - skewTicks * TICK_COST_A;
+        long offset = nanos - skewTicks * tickCost;
         skewUnjudged++;
         boolean answered = ack != skewAnswerNanos;
         skewAnswerNanos = ack;
@@ -405,7 +430,8 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         if (nanos <= contRoomUntil) {
             contRoom = Math.max(contRoom, frameRoom);
         }
-        boolean anchoring = nanos - skewEpochStart < SKEW_WINDOW_NANOS;
+        long window = ticks(SKEW_WINDOW_NANOS);
+        boolean anchoring = nanos - skewEpochStart < window;
         if (anchoring) {
             skewAnchorOffset = Math.min(skewAnchorOffset, offset);
             skewAnchorRtt = Math.min(skewAnchorRtt, rtt);
@@ -428,18 +454,21 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         long longRttFloor = skewRttsLong.min(nanos);
         if (!anchoring) {
             // Not in the 3 s after a gap: the clump a stalled uplink delivers there is not jitter.
-            skewSpread += (offset - floor - skewSpread) / SKEW_SPREAD_TICKS;
+            // A steady client's first seconds are not slowed by the join's freeze, which gives a 1.8 client room until
+            // the average has settled: there it is the plain average from the first tick on.
+            skewSpread += (offset - floor - skewSpread)
+                    / (steady && spreadTicks < SKEW_SPREAD_TICKS ? ++spreadTicks : SKEW_SPREAD_TICKS);
         }
         // The anchors follow every rise of the long floor: a client that kept real time banks neither the drift
         // allowance nor a legitimate slow phase (the timer dip after a freeze, lost ticks) against a later timer.
         // Over 8 s a rise is real, not one lucky window. A long gap empties the windows, so the continuous anchor
         // rises only once 3 s of ticks after the latest gap are in them (the epoch's anchor rule).
-        if (nanos - skewGapAt >= SKEW_WINDOW_NANOS && longFloor > contAnchorOffset) {
+        if (nanos - skewGapAt >= window && longFloor > contAnchorOffset) {
             contAnchorOffset = longFloor;
             contRoom = -frameRooms.min(nanos);
             contRoomUntil = nanos + TICK_FRAME_NANOS;
         }
-        if (nanos - skewGapAt >= SKEW_WINDOW_NANOS) {
+        if (nanos - skewGapAt >= window) {
             contAnchorRtt = Math.max(contAnchorRtt, longRttFloor);
         }
         // Cap with this tick's floor: the newest answer was sent before this tick, so a fall of the uplink lowers the
@@ -479,9 +508,9 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         checks[2].pass(s, covered - 1);
         if (skewLead > marginNanos) {
             // Count the extra tick as caught on both anchors, so every extra tick fails once.
-            skewCarried -= TICK_COST_A;
-            skewCaught += TICK_COST_A;
-            skewLead -= TICK_COST_A;
+            skewCarried -= tickCost;
+            skewCaught += tickCost;
+            skewLead -= tickCost;
             judge(player, s, 2, (lead - marginNanos) / 1e6, String.format(
                     "ticks %.0fms ahead of schedule over %.0fs", lead / 1e6, (nanos - skewEpochStart) / 1e9));
         } else {
@@ -543,7 +572,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
      * (or none yet), a whole tick.
      */
     private long phaseRoom() {
-        long interval = TICK_NANOS;
+        long interval = tickLong;
         for (int i = 0; i < frameGapCount; i++) {
             interval = Math.min(interval, frameGaps[i]);
         }
@@ -557,14 +586,49 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         skewEpochStart = nanos;
         skewAnchorOffset = Long.MAX_VALUE;
         epochRoom = frameRoom;
-        epochRoomUntil = nanos + SKEW_WINDOW_NANOS + TICK_FRAME_NANOS;
+        epochRoomUntil = nanos + ticks(SKEW_WINDOW_NANOS) + TICK_FRAME_NANOS;
         // The round trip floor just before the gap also counts, so holding answers across it gains nothing.
         skewAnchorRtt = skewRtts.isEmpty() ? Long.MAX_VALUE : skewRtts.min(nanos);
         // The windows are kept: the epoch is not judged until its own 3 s floor is complete, and older samples in
         // the 8 s floor can only hold an anchor back. The continuous anchor needs them.
     }
 
+    /** {@code nanos} of 50 ms ticks in ticks of {@link #tickLong}. */
+    private long ticks(long nanos) {
+        return tickLong == TICK_NANOS ? nanos : nanos / TICK_NANOS * tickLong + nanos % TICK_NANOS * tickLong / TICK_NANOS;
+    }
+
+    /** The length of the client's ticks changed ({@link TickRate}): judge from here, as after the join. */
+    private void restart(long shortest, long longest) {
+        tickShort = shortest;
+        tickLong = longest;
+        tickCost = Math.round(shortest * (1.0D - DRIFT_ALLOWANCE));
+        started = false;
+        catchUpNanos = 0;
+        grantLength = 0;
+        ticksSinceGrant = 0;
+        windowLength = 0;
+        skewContinuous = false;
+        skewCarried = 0;
+        skewCaught = 0;
+        skewLead = 0;
+        skewTicks = 0;
+        skewUnjudged = 0;
+        spreadTicks = 0;
+        frameGapCount = 0;
+        tickFrameSamples = 0;
+        frameRoom = longest;
+        skewOffsets.restart(ticks(SKEW_WINDOW_NANOS));
+        skewRtts.restart(ticks(SKEW_WINDOW_NANOS));
+        skewOffsetsLong.restart(ticks(SKEW_ANCHOR_NANOS));
+        skewRttsLong.restart(ticks(SKEW_ANCHOR_NANOS));
+        frameRooms.restart(ticks(SKEW_ANCHOR_NANOS));
+    }
+
     private void grantFreezeAllowance(long nanos) {
+        if (steady) {
+            return;
+        }
         freezeAllowance = Math.min(MAX_FREEZE_ALLOWANCE_NANOS, freezeAllowance + FREEZE_ALLOWANCE_NANOS);
         freezeAllowanceUntil = nanos + FREEZE_ALLOWANCE_TTL_NANOS;
         // Each sync across a freeze moves timeSyncAdjustment at most a fifth of the way towards zero.
@@ -578,7 +642,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     }
 
     private void fast(PlayerContext player, CheckConfig cfg, long nanos, long clock, long sequence) {
-        long next = tickTime + TICK_COST_A;
+        long next = tickTime + tickCost;
         // Vanilla catches up only in the frame that answered the transactions proving the lost time: once a later
         // transaction is answered (a later frame) or more ticks ran than one frame can run, every grant is over.
         boolean frameOver = sequence != grantSequence || ++ticksSinceGrant >= CATCH_UP_TICKS;
@@ -590,7 +654,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             long left = grantLeft[grantHead];
             // At the end of the catch-up frame, the frame's last tick down to the clock that frame proved: the
             // ticks after its first one ran for time before that clock (the current tick is not one of them).
-            long floor = frameOver ? grantClock + TICK_COST_A : clock;
+            long floor = frameOver ? grantClock + tickCost : clock;
             next -= Math.min(left, Math.max(0L, next - floor));
             catchUpNanos -= left;
             grantHead = (grantHead + 1) % GRANTS;
@@ -599,14 +663,15 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         if (clock > next) {
             // The client is behind what its transactions prove: forget the lost time, but let the vanilla catch-up
             // ticks that may follow spend it.
-            grant(nanos, Math.min(CATCH_UP_NANOS - catchUpNanos, clock - next));
+            grant(nanos, Math.min(ticks(CATCH_UP_NANOS) - catchUpNanos, clock - next));
             grantSequence = sequence;
             grantClock = clock;
             ticksSinceGrant = 0;
             next = clock;
         }
         CheckSettings s = cfg.get(CheckType.TIMER_A);
-        long marginNanos = Math.round(s.margin * 1e6) - Math.round(minRttNanos * RTT_SHARE) + TIMING_NOISE_NANOS;
+        // In ticks: a frame can run a tick up to a whole tick late, and the next frame the next one on time.
+        long marginNanos = ticks(Math.round(s.margin * 1e6)) - Math.round(minRttNanos * RTT_SHARE) + TIMING_NOISE_NANOS;
         long ahead = next - nanos;
         if (ahead > marginNanos && catchUpNanos > 0 && next > clock) {
             // A catch-up tick: spend the forgiven time, but never below what the transactions prove.
@@ -622,7 +687,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         }
         if (ahead > marginNanos) {
             // Do not count this tick, so every extra tick fails exactly once.
-            tickTime -= TICK_COST_A;
+            tickTime -= tickCost;
             excessTick = true;
             excessTicks++;
             judge(player, s, 0, (ahead - marginNanos) / 1e6, String.format(
@@ -670,21 +735,21 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             // Ticks may have been skipped since the previous packet (idle: nothing to send):
             // forget the time before this tick, and judge again from here. The balance keeps a debt, never a lead.
             lastClock = clock;
-            slowBalance = Math.max(SLOW_FLOOR_NANOS, Math.min(slowBalance, 0L) - SLOW_LEAK_NANOS);
+            slowBalance = Math.max(ticks(SLOW_FLOOR_NANOS), Math.min(slowBalance, 0L) - ticks(SLOW_LEAK_NANOS));
             windowMin(nanos, slowBalance);
             if (s.enabled) {
                 decay(s, 1);
             }
             return;
         }
-        long progress = Math.min(SLOW_CREDIT_NANOS, Math.max(0L, clock - lastClock));
+        long progress = Math.min(ticks(SLOW_CREDIT_NANOS), Math.max(0L, clock - lastClock));
         if (player.cameraAwayThisTick()) {
             // The camera may have been on another entity (S43) since the previous tick, and then the client ran its
             // ticks without sending them (client reference M1): only this tick is proven, not the time before it.
-            progress = Math.min(progress, TICK_NANOS);
+            progress = Math.min(progress, tickLong);
         }
         lastClock = clock;
-        slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance + progress - TICK_NANOS - SLOW_LEAK_NANOS);
+        slowBalance = Math.max(ticks(SLOW_FLOOR_NANOS), slowBalance + progress - tickLong - ticks(SLOW_LEAK_NANOS));
         long marginNanos = Math.round(s.margin * 1e6);
         if (freezeAllowance > 0 && nanos - freezeAllowanceUntil > 0) {
             freezeAllowance = 0;
@@ -713,9 +778,9 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         if (sustained > marginNanos) {
             long behind = sustained;
             // Count the missing tick as sent, so every missing tick fails exactly once.
-            slowBalance -= TICK_NANOS;
+            slowBalance -= tickLong;
             for (int k = 0; k < windowLength; k++) {
-                windowValues[(windowHead + k) % WINDOW_SIZE] -= TICK_NANOS;
+                windowValues[(windowHead + k) % WINDOW_SIZE] -= tickLong;
             }
             judge(player, s, 1, (behind - marginNanos) / 1e6, String.format(
                     "ticks %.0fms behind the client's clock", behind / 1e6));
@@ -834,7 +899,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
 
     /** Sliding minimum over a span of arrival time (monotonic queue in a fixed ring). */
     private static final class MinWindow {
-        private final long span;
+        private long span;
         private final long[] at = new long[WINDOW_SIZE];
         private final long[] values = new long[WINDOW_SIZE];
         private int head;
@@ -868,6 +933,11 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
 
         boolean isEmpty() {
             return length == 0;
+        }
+
+        void restart(long span) {
+            this.span = span;
+            length = 0;
         }
     }
 }

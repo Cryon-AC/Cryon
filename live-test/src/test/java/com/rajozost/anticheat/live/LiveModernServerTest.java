@@ -7,7 +7,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -16,13 +20,25 @@ import static org.junit.jupiter.api.Assertions.fail;
 /**
  * The same jar on a modern server (Paper 1.21.11, Java 21) with the experimental engine turned on
  * ({@code docs/design/multi-server-version.md}, phase 2): it enables without an error, two 1.21.11 clients join and
- * walk near each other through teleports and a second configuration phase, and each session gets exactly the pings and
- * teleports its client answered. Without the flag the same server is refused. {@code -Dlive.scenario=modern -Dlive.modernJava=<Java 21>}; report
+ * walk near each other through teleports, a second configuration phase and the server's {@code /tick rate} and
+ * {@code freeze}, each session gets exactly the pings and teleports its client answered, and nobody of them is flagged;
+ * a client joining while the server ticks slowly neither. Four clients that cheat are each flagged by their own check
+ * and no other. Without the flag the same server is refused. {@code -Dlive.scenario=modern -Dlive.modernJava=<Java 21>}; report
  * {@code live-test/build/live/live-modern-report.md}.
  */
 class LiveModernServerTest {
 
     private static final int SECONDS = 15;
+    /** Each cheat with the checks that may flag it; at least one must. */
+    private static final Map<ModernClient.Cheat, List<String>> CHEATS = new LinkedHashMap<>();
+
+    static {
+        CHEATS.put(ModernClient.Cheat.TIMER_FAST, Arrays.asList("TimerA", "TimerC"));
+        CHEATS.put(ModernClient.Cheat.TIMER_SLOW, Arrays.asList("TimerB"));
+        CHEATS.put(ModernClient.Cheat.DROPS_PINGS, Arrays.asList("BadPacketsA"));
+        CHEATS.put(ModernClient.Cheat.IGNORES_TP, Arrays.asList("BadPacketsM"));
+    }
+
     private static final String SESSION = " closed: client protocol (\\d+), (\\d+) of (\\d+) pings answered, median"
             + " (\\d+) us, (\\d+) anomalies, (\\d+) teleports answered, (\\d+) not, (\\d+) unknown";
     private static final Pattern PLUGIN_ERROR = Pattern.compile("at com\\.rajozost\\.|\\[Cryon\\].*(Exception|Error)"
@@ -58,6 +74,7 @@ class LiveModernServerTest {
             server.start(null);
             run(server, problems, report);
             server.close();
+            flags(Violations.read(server.dataFolder().resolve("violations.log")), problems, report);
             for (String l : server.output(0)) {
                 if (PLUGIN_ERROR.matcher(l).find()) {
                     problems.add("server log: " + l.trim());
@@ -75,19 +92,63 @@ class LiveModernServerTest {
         }
     }
 
+    private static void flags(Violations v, List<String> problems, StringBuilder report) {
+        for (Map.Entry<ModernClient.Cheat, List<String>> e : CHEATS.entrySet()) {
+            Map<String, Integer> seen = v.byCheck(e.getKey().name());
+            report.append("- ").append(e.getKey()).append(": ").append(seen).append('\n');
+            if (Collections.disjoint(seen.keySet(), e.getValue()) || !e.getValue().containsAll(seen.keySet())) {
+                problems.add(e.getKey() + " should be flagged by " + e.getValue() + " only: " + seen);
+            }
+        }
+        for (Violations.Entry e : v.entries) {
+            if (e.player.startsWith("Modern")) {
+                problems.add("legit client flagged: " + e.line);
+            }
+        }
+    }
+
     private static void run(TestServer server, List<String> problems, StringBuilder report) throws Exception {
         List<ModernClient> clients = new ArrayList<>();
         clients.add(new ModernClient("127.0.0.1", server.port, "Modern1"));
         clients.add(new ModernClient("127.0.0.1", server.port, "Modern2"));
+        List<ModernClient> cheats = new ArrayList<>();
+        for (ModernClient.Cheat cheat : CHEATS.keySet()) {
+            cheats.add(new ModernClient("127.0.0.1", server.port, cheat.name()));
+        }
         Thread.sleep(SECONDS * 500L);
         // Teleports in play: absolute, and relative (the answer is then wherever the client stands).
         server.command("tp Modern1 -195.5 -60 -195.5");
         server.command("execute as Modern2 at @s run tp @s ~3 ~ ~3");
         Thread.sleep(500L);
+        for (ModernClient c : cheats) {
+            c.cheat(ModernClient.Cheat.valueOf(c.name));
+        }
+        server.command("execute as IGNORES_TP at @s run tp @s ~3 ~ ~3");
+        Thread.sleep(SECONDS * 1000L);
+        for (ModernClient c : cheats) {
+            if (c.closed() != null) {
+                problems.add(c.name + " lost its connection: " + c.closed());
+            }
+            c.disconnect();
+        }
+        // The client's ticks are as long as the server's, but never shorter than 50 ms, and normal while it is frozen.
+        for (String tick : new String[]{"rate 10", "rate 40", "rate 7", "freeze", "unfreeze", "rate 20"}) {
+            server.command("tick " + tick);
+            Thread.sleep(3000L);
+        }
         // Back to the configuration phase for two seconds: no ping may reach the client there, and the join after it is
         // a new session.
         server.command("livereconfigure");
         Thread.sleep(SECONDS * 500L);
+        server.command("tick rate 10");
+        Thread.sleep(1000L);
+        ModernClient late = new ModernClient("127.0.0.1", server.port, "Modern3");
+        Thread.sleep(SECONDS * 500L);
+        if (late.closed() != null || late.ticks() == 0) {
+            problems.add("Modern3 did not play: " + late.closed());
+        }
+        late.disconnect();
+        server.command("tick rate 20");
         for (ModernClient c : clients) {
             if (c.closed() != null) {
                 problems.add(c.name + " lost its connection: " + c.closed());

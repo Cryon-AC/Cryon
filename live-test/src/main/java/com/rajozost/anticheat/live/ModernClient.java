@@ -9,8 +9,9 @@ import java.util.UUID;
 
 /**
  * A minimal 1.21.11 client: joins, answers teleports, keep-alives, pings and chunk batches as vanilla does, and walks
- * in a small circle on the flat world at 20 ticks per second, every tick ended by {@code CLIENT_TICK_END}. It has no
- * physics: only for what does not judge movement ({@code LiveModernServerTest}). Packet ids are protocol 774's.
+ * in a small circle on the flat world, with a pause now and then in which it sends nothing but {@code CLIENT_TICK_END}.
+ * Its ticks are as long as the server's {@code /tick} makes them. It has no physics: only for what does not judge
+ * movement ({@code LiveModernServerTest}). Packet ids are protocol 774's.
  */
 public final class ModernClient implements Connection.Listener {
 
@@ -20,16 +21,24 @@ public final class ModernClient implements Connection.Listener {
     private static final int S_PING = 0x3B;
     private static final int S_POSITION = 0x46;
     private static final int S_START_CONFIGURATION = 0x74;
+    private static final int S_TICKING_STATE = 0x7D;
     private static final int C_TELEPORT_CONFIRM = 0x00;
     private static final int C_CHUNK_BATCH_RECEIVED = 0x0A;
     private static final int C_TICK_END = 0x0C;
     private static final int C_CONFIGURATION_ACKNOWLEDGED = 0x0F;
     private static final int C_KEEP_ALIVE = 0x1B;
+    private static final int C_POSITION = 0x1D;
     private static final int C_POSITION_LOOK = 0x1E;
     private static final int C_PLAYER_LOADED = 0x2B;
     private static final int C_PONG = 0x2C;
 
     private static final long CONFIGURATION_DELAY_MS = 300L;
+    private static final long TICK_NANOS = 50_000_000L;
+
+    /** A cheat, from {@link #cheat} on; also a player name in the live test (16 characters at most). */
+    public enum Cheat {
+        NONE, TIMER_FAST, TIMER_SLOW, DROPS_PINGS, IGNORES_TP
+    }
 
     public final String name;
     private final Connection connection;
@@ -39,12 +48,15 @@ public final class ModernClient implements Connection.Listener {
     private volatile int sentTicks;
     private volatile int teleports;
     private volatile int configurations;
+    private volatile Cheat cheat = Cheat.NONE;
+    private volatile long tickNanos = TICK_NANOS;
     /** In the configuration phase again: the server's packets are its packets, and the walk pauses. */
     private boolean configuring;
     /** The last teleport (feet); the circle goes round it. */
     private volatile double[] at;
     /** Where the client stands. */
     private double[] position = new double[3];
+    private int dropped;
 
     /** Joins; the walk starts at the server's first teleport. */
     public ModernClient(String host, int port, String name) throws IOException {
@@ -70,6 +82,10 @@ public final class ModernClient implements Connection.Listener {
     /** How often the server sent this client back to the configuration phase and out of it again. */
     public int configurations() {
         return configurations;
+    }
+
+    public void cheat(Cheat cheat) {
+        this.cheat = cheat;
     }
 
     public int ticks() {
@@ -101,13 +117,21 @@ public final class ModernClient implements Connection.Listener {
                 Thread.sleep(CONFIGURATION_DELAY_MS);
                 connection.send(C_CONFIGURATION_ACKNOWLEDGED, new Buf());
             } else if (id == S_PING) {
+                if (cheat == Cheat.DROPS_PINGS && ++dropped % 20 == 0) {
+                    return;
+                }
                 connection.send(C_PONG, new Buf().writeInt(in.readInt()));
                 pings++;
+            } else if (id == S_TICKING_STATE) {
+                // Minecraft.getTickTargetMillis: a frozen game does not slow the client.
+                float rate = in.readFloat();
+                boolean frozen = in.readBoolean();
+                tickNanos = frozen ? TICK_NANOS : Math.max(TICK_NANOS, (long) (1e9 / rate));
             } else if (id == S_KEEP_ALIVE) {
                 connection.send(C_KEEP_ALIVE, new Buf().writeLong(in.readLong()));
             } else if (id == S_CHUNK_BATCH_FINISHED) {
                 connection.send(C_CHUNK_BATCH_RECEIVED, new Buf().writeFloat(20F));
-            } else if (id == S_POSITION) {
+            } else if (id == S_POSITION && cheat != Cheat.IGNORES_TP) {
                 int teleport = in.readVarInt();
                 double[] to = {in.readDouble(), in.readDouble(), in.readDouble()};
                 in.skip(3 * 8 + 2 * 4); // the motion and the rotation it sets
@@ -149,27 +173,42 @@ public final class ModernClient implements Connection.Listener {
 
     private void walk() {
         long next = System.nanoTime();
+        int still = 0;
         try {
             for (int t = 0; closed == null; t++) {
                 synchronized (this) {
                     double[] c = at;
                     if (c != null) {
-                        double a = t / 20.0;
-                        position = new double[]{c[0] + Math.sin(a), c[1], c[2] + Math.cos(a) - 1};
-                        connection.send(C_POSITION_LOOK, new Buf().writeDouble(position[0]).writeDouble(position[1])
-                                .writeDouble(position[2]).writeFloat(t % 360).writeFloat(0F).writeByte(1));
+                        if (t % 200 < 150) {
+                            double a = t / 20.0;
+                            position = new double[]{c[0] + Math.sin(a), c[1], c[2] + Math.cos(a) - 1};
+                            connection.send(C_POSITION_LOOK, feet(position).writeFloat(t % 360).writeFloat(0F).writeByte(1));
+                            still = 0;
+                        } else if (++still >= 20) {
+                            // LocalPlayer.sendPosition: the position again after 20 ticks without one.
+                            connection.send(C_POSITION, feet(position).writeByte(1));
+                            still = 0;
+                        }
                         connection.send(C_TICK_END, new Buf());
                         sentTicks++;
                     }
                 }
-                next += 50_000_000L;
+                double speed = cheat == Cheat.TIMER_FAST ? 1.1D : cheat == Cheat.TIMER_SLOW ? 0.8D : 1.0D;
+                next += (long) (tickNanos / speed);
                 long wait = next - System.nanoTime();
                 if (wait > 0) {
                     Thread.sleep(wait / 1_000_000L, (int) (wait % 1_000_000L));
+                } else if (-wait > 10 * tickNanos) {
+                    // Minecraft.runTick: at most 10 ticks in one frame, the rest are lost.
+                    next = System.nanoTime() - 10 * tickNanos;
                 }
             }
         } catch (IOException | InterruptedException e) {
             // disconnected
         }
+    }
+
+    private static Buf feet(double[] p) {
+        return new Buf().writeDouble(p[0]).writeDouble(p[1]).writeDouble(p[2]);
     }
 }

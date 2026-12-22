@@ -294,6 +294,22 @@ public final class Session {
         useRotations.take(sink);
     }
 
+    /** The server engine this session runs on. */
+    ServerEngine engine() {
+        return engine;
+    }
+
+    private boolean tickMoved;
+
+    /** Network thread, modern servers: the client's current tick has sent its movement packet. */
+    boolean tickMoved() {
+        return tickMoved;
+    }
+
+    void tickMoved(boolean moved) {
+        tickMoved = moved;
+    }
+
     private volatile int protocol;
     private volatile String versionName;
     /** Where the version came from, for {@code /ac info}. */
