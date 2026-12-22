@@ -787,7 +787,8 @@ ViaVersion 5.13's rewriters; `Protocols` names each one):
 
 Checks (version branches, only flags, also with ViaVersion on the proxy through `VersionHold.versionFree`):
 
-- Unchanged on 1.9+: A, C, H, I, N, O, P, R, T, U, V.
+- Unchanged on 1.9+: A, C, H, I, N, O, P, R, U, V.
+- **T**: the idle filler can come between an ABORT and the START it belongs to.
 - **B**: ViaVersion's idle filler is no proof that the client kept ticking.
 - **D**: a rotation repeating one from a use-shaped packet (`tickMaybeUse`) is not judged.
 - **E**: idle fillers are not counted.
@@ -799,7 +800,7 @@ Checks (version branches, only flags, also with ViaVersion on the proxy through 
   use-shaped packet is neither judged nor the reference, at most every other tick-ending packet.
 - **Q**: canaries for 1.7-1.16.5; ViaVersion's click answer is not judged. **S**: not judged from 1.17.
 - **PacketOrderA**, **C**: judged on spans proven one tick. **B**: not judged in a tick ViaVersion may have dropped the
-  swing in. KillAuraA follows the same swing rule.
+  swing in, and the idle filler does not end the tick between a dig and its swing. KillAuraA follows the same swing rule.
 
 Measured: `BadPacketsVersionTest`, `PacketOrderVersionTest` (each branch passes vanilla and still fails the cheat in a
 one-tick span); packet fuzzer, 300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of BadPackets and
