@@ -1529,8 +1529,10 @@ public final class PlayerPhysics {
         }
         boolean xClip = Protocols.clipByEpsilon(protocol) ? Math.abs(rx - ox) >= (double) 1.0E-5F : ox != rx;
         boolean zClip = Protocols.clipByEpsilon(protocol) ? Math.abs(rz - oz) >= (double) 1.0E-5F : oz != rz;
-        collidedHorizontally = xClip || zClip;
+        // 1.14-1.18.1 stop the motion of every clipped axis, but horizontalCollision is Mth.equal's from 1.14 on: a
+        // sideways move under 1.0E-7, which the collision leaves out, is no wall and does not stop a sprint.
         clipH = Math.max(Math.abs(ox - rx), Math.abs(oz - rz));
+        collidedHorizontally = clipH >= (double) 1.0E-5F;
         if (collidedHorizontally || ry > oy || stepped) {
             floorOnly = !bumped && !collidedHorizontally && !stepTried && oy < 0.0D && ry <= 0.0D;
             bumped = true;

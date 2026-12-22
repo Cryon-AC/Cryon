@@ -99,6 +99,33 @@ class UseRotationsTest {
         assertEquals(0, uses.held());
     }
 
+    @Test
+    void theFirstTickAfterATeleportIsNoUseRotation() {
+        for (int protocol : new int[]{V1_17_1, V1_20_4, V1_21_1}) {
+            PlayerContext ctx = player(protocol);
+            StringBuilder kinds = new StringBuilder();
+            ConnectionEvents log = log(ctx, kinds);
+            UseRotations uses = new UseRotations();
+            ctx.serverPlayerPosLook(2, 100.5D, 64.0D, 0.5D, 90F, 0F, 0);
+            assertFalse(uses.offer(protocol, ctx.self(), ctx.pendingTeleports(), 3, 100.5D, 64.0D, 0.5D, 90F, 0F, false,
+                    log));
+            ctx.clientFlying(3, true, 100.5D, 64.0D, 0.5D, true, 90F, 0F, false);
+            assertEquals(0, ctx.pendingTeleports());
+            // The tick after the answer: the client still compares with what its last tick sent, so it sends both. Up to
+            // 1.20.6 it is no candidate at all here: a use's packet carries the last tick's onGround.
+            if (!uses.offer(protocol, ctx.self(), ctx.pendingTeleports(), 4, 100.5D, 64.0D, 0.5D, 90F, 0F, false, log)) {
+                log.clientFlying(4, true, 100.5D, 64.0D, 0.5D, true, 90F, 0F, false);
+            }
+            uses.flush(ctx.self(), log);
+            assertEquals("F", kinds.toString(), "protocol " + protocol);
+            // From there on the same packet is a use rotation again.
+            assertTrue(uses.offer(protocol, ctx.self(), ctx.pendingTeleports(), 5, 100.5D, 64.0D, 0.5D, 90F, 0F, false,
+                    log));
+            uses.flush(ctx.self(), log);
+            assertEquals("FU", kinds.toString(), "protocol " + protocol);
+        }
+    }
+
     /**
      * A right click while a teleport is under way (rubber banding while eating): its packet is no tick either, and the
      * answer still answers, also in the air, where the two are equal.
