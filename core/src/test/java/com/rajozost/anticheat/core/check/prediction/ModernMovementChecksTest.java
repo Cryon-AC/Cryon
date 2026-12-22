@@ -19,7 +19,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -56,13 +55,6 @@ class ModernMovementChecksTest {
             return flags.getOrDefault(type, 0);
         }
     }
-
-    /** The checks this engine judges 1.9+ clients with besides PredictionA and VelocityD (their own tests). */
-    static final EnumSet<CheckType> MOVEMENT = EnumSet.of(CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B,
-            CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B, CheckType.SPRINT_C, CheckType.FASTLADDER_A,
-            CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C, CheckType.PHASE_D, CheckType.SPEED_A,
-            CheckType.SPEED_B, CheckType.SPEED_C, CheckType.FLY_A, CheckType.FLY_B, CheckType.STEP_A,
-            CheckType.STEP_B, CheckType.NOSLOW_A, CheckType.NOSLOW_B);
 
     /** The arena's blocks as BukkitMotionView judges them: only air is clear, every other cell may stop or hold. */
     private static MotionView motionView(ModernMovementSimulation sim) {

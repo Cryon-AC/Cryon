@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 
-import static com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.MOVEMENT;
 import static com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.RELEASES;
 import static com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.TICKS;
 import static com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.run;
@@ -32,7 +31,7 @@ class ModernItemUseTest {
                     assertTrue(o.noSlow.judged() > TICKS / 50, protocol + " NoSlowA judged " + o.noSlow.judged());
                     assertTrue(o.prediction.noSlowJudged() > TICKS / 50,
                             protocol + " NoSlowB judged " + o.prediction.noSlowJudged());
-                    if (o.flags.keySet().stream().anyMatch(MOVEMENT::contains)
+                    if (!o.flags.isEmpty()
                             || o.noSlow.failures() + o.prediction.noSlowFailures() > 0) {
                         failures.add(protocol + (tickEnd ? "+end" : "") + " seed " + seed + " NoSlow fails "
                                 + o.noSlow.failures() + "/" + o.prediction.noSlowFailures() + " " + o.flags + " "

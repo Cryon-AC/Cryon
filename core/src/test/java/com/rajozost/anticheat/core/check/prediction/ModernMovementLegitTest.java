@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 
-import static com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.MOVEMENT;
 import static com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.RELEASES;
 import static com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.TICKS;
 import static com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.run;
@@ -38,7 +37,7 @@ class ModernMovementLegitTest {
                     assertTrue(o.prediction.judged() > TICKS / 4, protocol + " judged " + o.prediction.judged());
                     assertTrue(o.speed.judged() > TICKS / 10, protocol + " speed judged " + o.speed.judged());
                     assertTrue(o.fly.judged() > TICKS / 10, protocol + " fly judged " + o.fly.judged());
-                    if (o.flags.keySet().stream().anyMatch(MOVEMENT::contains)) {
+                    if (!o.flags.isEmpty()) {
                         failures.add(protocol + (tickEnd ? "+end" : "") + " seed " + seed + " " + o.flags + " "
                                 + o.details);
                     }
