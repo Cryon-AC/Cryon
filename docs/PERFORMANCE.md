@@ -549,3 +549,14 @@ A 1.9+ player now passes over 20 more checks, which is its extra packet time and
 - InteractA's ray buffer (7 KB for every player) is sized by the digs a player makes.
 - The heap figure no longer counts the test's own block world, which checks keep through the last view they read (in the
   plugin that is the drain lane's view, shared by all players).
+
+The plugin itself on a live Paper 1.8.8 (`LivePerfTest`, 60 fighting 1.8.9 bots, 60 s, two runs each, `/ac perf`; before
+the changes of the pull requests merged into the batch after 9d1e30e; no 1.9+ bots):
+
+| | main | batch |
+|---|---|---|
+| main thread per server tick | 3.37 and 3.32 ms | 2.98 and 3.05 ms |
+| of which checks against the world | 2.39 and 2.38 ms | 2.37 and 2.25 ms |
+| of which blocks for auto-replays | 0.76 and 0.73 ms | 0.37 and 0.58 ms |
+| packets in, per packet | 40.7 and 42.3 µs | 40.9 and 42.8 µs |
+| main-thread allocation per tick | 67 KB | 48 and 53 KB |
