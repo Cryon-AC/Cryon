@@ -4,8 +4,10 @@
 
 **Rule.** A tower placement is a click on top of block `(x, y, z)` while the player's box (last sent position, as the
 client's `canBlockBePlaced` sees it) overlaps the column and the feet are at or above `y + 2` (the top of the new
-block). A chain is placements in the same column, each one layer above the previous. The player must be above each new
-block, so the chain only rises as fast as a 1.8.9 jump:
+block). A chain is placements each one layer above the previous, stacked on a block the chain placed: in one column,
+or in the columns next to it under the same player (from 2026-12-22: a tower two blocks wide, built one column after
+the other, no longer restarts the chain at every column switch; a block no higher than the chain's top beside it keeps
+the chain). The player must be above each new block, so the chain only rises as fast as a 1.8.9 jump:
 
 ```
 feet per air tick: 0.42, 0.7532, 1.0013, 1.1661, 1.2492, 1.2522, 1.1767, 1.0247, lands at 1.0
@@ -29,6 +31,11 @@ fast tower that is every tick. TowerA closes that gap.
 
 **Not judged (the chain starts over):** teleport, server velocity/explosion until 40 ticks after the client got it, a
 rise of more than a jump in one tick (slime bounce), riding, creative/spectator, flight allowed (S39), Jump Boost II+.
+
+**Boosts (2026-12-22).** A rise of more than a jump in one tick restarts the chain once per boost: at the boost, on the
+ticks of its throw (each rising at most `(rise - 0.08) * 0.98` of the tick before) and on a new boost 40 or more ticks
+after the last. A new boost within 40 ticks that is not the throw of the last one (a clip up onto the next layer after
+every block) keeps the chain, so it is judged. Red team `tower-clip`.
 
 **Buffer.** A failure weighs 2, threshold 3.5: the second too-fast layer is confirmed. Ban-vl 0.
 

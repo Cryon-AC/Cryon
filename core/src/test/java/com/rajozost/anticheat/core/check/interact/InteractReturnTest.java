@@ -1,0 +1,101 @@
+package com.rajozost.anticheat.core.check.interact;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Violation;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** InteractD's exact-return rule on a silent-rotation Breaker and on a hand that turns to dig and back. */
+class InteractReturnTest {
+
+    private static final long MS = 1_000_000L;
+
+    private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+    private final List<Violation> raised = new ArrayList<>();
+    private final InteractChecks checks = new InteractChecks(CheckConfig::defaults, raised::add);
+    private long t = 10 * MS;
+
+    InteractReturnTest() {
+        ctx.addDigListener(checks);
+        ctx.addTickListener(checks);
+    }
+
+    private void dig(int action, int x, int y, int z) {
+        ctx.clientDigging(t, action);
+        ctx.digTarget(t, x, y, z, 26, 0, 0);
+    }
+
+    private void look(float yaw, float pitch) {
+        ctx.clientFlying(t, true, 0.5, 64, 0.5, true, yaw, pitch, true);
+        t += 50 * MS;
+    }
+
+    @Test
+    void silentRotationDigsFailInteractD() {
+        // A Breaker with silent rotations: the camera looks ahead (yaw 10.3, pitch 5.7); for the START and the FINISH
+        // the module turns to the bed behind and below, and hands the camera's look back the next tick.
+        float yaw = 10.3F;
+        float pitch = 5.7F;
+        for (int bed = 0; bed < 6; bed++) {
+            look(yaw, pitch);
+            look(yaw, pitch);
+            look(yaw + 140.0F, 48.0F);
+            dig(ConnectionEvents.DIG_START, bed, 63, 3);
+            look(yaw, pitch);
+            look(yaw, pitch);
+            look(yaw + 140.0F, 48.0F);
+            dig(ConnectionEvents.DIG_FINISH, bed, 63, 3);
+            look(yaw, pitch);
+            yaw += 0.15F * 3;
+        }
+        assertTrue(checks.returnsFailed() >= 10, "returns " + checks.returnsFailed());
+        assertTrue(checks.violations(CheckType.INTERACT_D) > 0, raised.toString());
+    }
+
+    @Test
+    void handTurningToDigAndBackIsNoReturn() {
+        // A player turns to a block, digs it, and turns back by hand: the mouse never sums to the same look again.
+        Random r = new Random(7);
+        float yaw = 10.3F;
+        float pitch = 5.7F;
+        for (int k = 0; k < 200; k++) {
+            look(yaw, pitch);
+            int steps = 5 + r.nextInt(3);
+            float dy = 120.0F + r.nextInt(400) * 0.15F;
+            float dp = 30.0F + r.nextInt(100) * 0.15F;
+            for (int j = 1; j <= steps; j++) {
+                look(yaw + dy * j / steps, pitch + dp * j / steps);
+            }
+            dig(ConnectionEvents.DIG_START, k, 63, 3);
+            look(yaw + dy, pitch + dp);
+            float endYaw = yaw;
+            float endPitch = pitch;
+            for (int j = steps - 1; j >= 0; j--) {
+                endYaw = yaw + dy * j / steps + miss(r);
+                endPitch = pitch + dp * j / steps + miss(r);
+                look(endYaw, endPitch);
+            }
+            // The hand goes on from where it stopped.
+            yaw = endYaw;
+            pitch = endPitch;
+        }
+        assertEquals(0, checks.returnsFailed(), raised.toString());
+        assertTrue(checks.digsJudged() >= 150, "judged " + checks.digsJudged());
+    }
+
+    /** A hand's miss of the way it came: 3 to 40 mouse steps either way. */
+    private static float miss(Random r) {
+        int n = 3 + r.nextInt(38);
+        return (r.nextBoolean() ? n : -n) * 0.15F;
+    }
+}
