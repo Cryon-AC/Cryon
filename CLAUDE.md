@@ -14,7 +14,8 @@ dekompilerede klienter i `docs/CLIENT-1.9.md`); ticks uden flying-pakke følges 
 Versionen: PacketEvents (Via på serveren) eller proxyen (`P/ClientVersions`: `vv:proxy_details`/Cryon-Proxy;
 violations holdes til da). Protokolnumre og navne: `C/version/Protocols`.
 Læs dette kort i stedet for at læse kernefilerne i fuld længde; find resten med `rg` og læs kun linjeintervaller.
-Samarbejde mellem agenterne (roller, labels, claims, review, privacy): `AGENTS.md`.
+Samarbejde mellem holdene (roller, labels `team-1` til `team-4`, claims, review, privacy): `AGENTS.md`. Nye commits,
+PR'er, issues og branches nævner ikke AI-værktøjer: ingen "Generated with"- eller AI-co-author-linjer.
 Repos: `Cryon-AC/Cryon` (offentligt) og `Cryon-AC/Cryon-data` (privat: rå traces, uploads, åbne huller).
 
 ## Byggeramme
