@@ -200,7 +200,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Kopieret kode fra GPL-kompatible anticheats (fx Grim) er ok som base: kun den oprindelige copyright-linje i filen,
   al kredit og forklaring i `CREDITS.md` (linket fra README).
 - Moderne servere (Paper 1.20.5-26.x, plan og faser: `docs/design/multi-server-version.md`, #307): én `ServerEngine`
-  pr. server, valgt én gang ved opstart; ingen serverversion-grene pr. pakke; 1.8.8 bit-identisk og lige så hurtig.
+  pr. server, valgt én gang ved opstart (`P/engine/ServerEngines`; 1.8.8: `P/engine/legacy/LegacyEngine`); serverens
+  protokol når kernen som `serverVersion` (trace-record, fraværende = 1.8.8, `PlayerContext.serverProtocol()`, læses når
+  checks kobles på, aldrig pr. pakke); 1.8.8 bit-identisk og lige så hurtig.
 - Netværksopsætninger (direkte, egen proxy, klassisk TCPShield, Sentry Tunnel) og hvilke lag-checks de bevarer:
   `docs/NETWORK.md`.
 - Øvrige docs: `docs/design/phase0-architecture.md`, `docs/REPLAY.md`, `docs/reference/client-1.8.9.md`, `docs/research/`.

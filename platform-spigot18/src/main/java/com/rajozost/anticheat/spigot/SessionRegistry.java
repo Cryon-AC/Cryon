@@ -24,6 +24,8 @@ public final class SessionRegistry {
 
     /** ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (set once at enable). */
     private volatile boolean viaTickEnd;
+    /** The server engine's protocol (set once at enable, before the first session). */
+    private volatile int serverProtocol = 47;
 
     SessionRegistry(CheckService checks) {
         this.checks = checks;
@@ -33,8 +35,12 @@ public final class SessionRegistry {
         viaTickEnd = on;
     }
 
+    void serverProtocol(int protocol) {
+        serverProtocol = protocol;
+    }
+
     Session create(User user) {
-        Session session = new Session(user, viaTickEnd);
+        Session session = new Session(user, viaTickEnd, serverProtocol);
         checks.attach(session);
         for (Consumer<Session> l : createListeners) {
             l.accept(session);

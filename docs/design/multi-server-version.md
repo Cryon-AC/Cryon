@@ -276,6 +276,9 @@ later).
 - **Two engines drifting.** Every check must behave the same on both for the same client; the simulator and the
   fuzzer run each pattern on both engines once phase 2 exists.
 - **Server forks.** Paper is the target; Purpur and others are tested in the live test as they come up.
+- **PacketEvents' range.** The shaded PacketEvents 2.14.0 knows servers up to 26.3; 26.4 needs 2.15.x. Each upgrade
+  is its own PR, proven on 1.8.8 by the live test before the modern engine relies on it. `ServerEngines` refuses a
+  server PacketEvents cannot name.
 
 ## 5. Phases
 

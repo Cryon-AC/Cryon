@@ -206,6 +206,9 @@ public final class TraceReader {
             case TraceFormat.CLIENT_VERSION:
                 sink.clientVersion(nanos, in.readShort());
                 break;
+            case TraceFormat.SERVER_VERSION:
+                sink.serverVersion(nanos, in.readInt());
+                break;
             case TraceFormat.SERVER_SPAWN_MOB:
                 sink.serverSpawnMob(nanos, in.readInt(), in.readShort(), in.readInt(), in.readInt(), in.readInt());
                 break;

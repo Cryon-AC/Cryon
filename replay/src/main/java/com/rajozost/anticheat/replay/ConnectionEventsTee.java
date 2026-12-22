@@ -147,6 +147,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverVersion(long nanos, int protocol) {
+        first.serverVersion(nanos, protocol);
+        second.serverVersion(nanos, protocol);
+    }
+
+    @Override
     public void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
         first.serverSpawnMob(nanos, entityId, type, fixedX, fixedY, fixedZ);
         second.serverSpawnMob(nanos, entityId, type, fixedX, fixedY, fixedZ);

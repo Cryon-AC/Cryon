@@ -155,6 +155,12 @@ public final class TraceFormat {
      */
     public static final byte TRACE_ENTITY_VIEW = 72;
 
+    /**
+     * {@code int protocol}: the server's own protocol when it is not 1.8.8's 47; first record, before
+     * {@link #CLIENT_VERSION} (from 2026-12-22). See {@code ConnectionEvents.serverVersion}.
+     */
+    public static final byte SERVER_VERSION = 73;
+
     private TraceFormat() {
     }
 }

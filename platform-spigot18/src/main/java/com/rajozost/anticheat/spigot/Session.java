@@ -242,11 +242,16 @@ public final class Session {
     /**
      * @param viaTickEnd ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (5.13+,
      *                   {@code AntiCheatPlugin.viaTickEnd})
+     * @param serverProtocol the server engine's protocol ({@code ServerEngine.protocol}, 47 for 1.8.8)
      */
-    Session(User user, boolean viaTickEnd) {
+    Session(User user, boolean viaTickEnd, int serverProtocol) {
         this.user = user;
         this.context = new PlayerContext(user.getUUID(), user.getName());
         this.sink = context;
+        if (serverProtocol != Protocols.V1_8) {
+            // Before everything else, also the client's version: the checks pick their server rules from it.
+            context.serverVersion(System.nanoTime(), serverProtocol);
+        }
         ClientVersion version = user.getClientVersion();
         // Protocol 47 covers 1.8 - 1.8.9. Other versions join through ViaVersion and behave differently.
         this.nativeClient = version != null && version.getProtocolVersion() == ClientVersion.V_1_8.getProtocolVersion();

@@ -332,6 +332,9 @@ public final class ReplayRecorder implements ConnectionEvents {
     /** The records a trace started now needs to know the state the client is in (see {@code Diagnostics}). */
     private void keyframe(ConnectionEvents w, long now) {
         PlayerContext ctx = context;
+        if (ctx.serverProtocol() != 47) {
+            w.serverVersion(now, ctx.serverProtocol());
+        }
         if (ctx.protocol() != 47) {
             w.clientVersion(now, ctx.protocol());
         }
