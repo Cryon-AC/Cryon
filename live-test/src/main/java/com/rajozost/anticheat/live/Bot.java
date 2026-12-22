@@ -1191,7 +1191,7 @@ public class Bot {
             case 0x0C: { // Spawn Player
                 int eid = in.readVarInt();
                 UUID uuid = in.readUuid();
-                RemotePlayer r = new RemotePlayer(eid, in.readInt(), in.readInt(), in.readInt());
+                RemotePlayer r = new RemotePlayer(eid, world.protocol(), in.readInt(), in.readInt(), in.readInt());
                 r.name = tabNames.get(uuid);
                 entityUuids.put(eid, uuid);
                 players.put(eid, r);
@@ -1220,7 +1220,7 @@ public class Bot {
                 RemotePlayer r = players.get(eid);
                 if (r != null) {
                     if (id == 0x16) {
-                        r.move(0, 0, 0);
+                        r.rotate();
                     } else {
                         r.move(in.readByte(), in.readByte(), in.readByte());
                     }
