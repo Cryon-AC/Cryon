@@ -377,6 +377,11 @@ public final class CheckConfig {
     /** AimA-E: a failure weighs 2, a pass takes 0.02, so a second failure within 25 passes is confirmed. */
     public static final CheckSettings AIM_SETTINGS = new CheckSettings(true, true, 3.5D, 0.02D, 0.0D);
     /**
+     * AimH: a run weighs 2 up to 100 % sensitivity and less with a coarser mouse step, every other judged turn takes
+     * 0.01, so three runs within about 200 judged turns are confirmed. A legit hand makes one in 5,000 at 100 %.
+     */
+    public static final CheckSettings AIM_H_SETTINGS = new CheckSettings(true, true, 4.0D, 0.01D, 0.0D);
+    /**
      * AimK judges windows of 32 telling fight turns: a failure weighs 2, a passed window takes 0.01, so a second failed
      * window within 50 passed ones is confirmed (each of the six fixes fills its own windows). Margin is the share of the window on a GCD fix's float that fails (28 of 32; a
      * mouse lands on it at most 42 % of the time in the corpus, but up to 27 of 32 at slider 106, 187 and 200 %).
@@ -720,9 +725,10 @@ public final class CheckConfig {
             case AIM_E:
             case AIM_F:
             case AIM_G:
-            case AIM_H:
             case AIM_I:
                 return AIM_SETTINGS;
+            case AIM_H:
+                return AIM_H_SETTINGS;
             case AIM_K:
                 return AIM_K_SETTINGS;
             case AIM_L:

@@ -378,6 +378,9 @@ public final class CheckService implements ViolationSink {
             {CheckType.BADPACKETS_V, "decay", 0.05D},
             // Margin audit 2026-12-22 (docs/research/margin-audit-2026-12-22.md), human model included.
             {CheckType.AUTOCLICKER_C, "margin", 40.0D},
+            // AimH 2026-12-22: every judged turn takes from the buffer (long fights of legit hands added up).
+            {CheckType.AIM_H, "threshold", 3.5D},
+            {CheckType.AIM_H, "decay", 0.02D},
     };
 
     /**

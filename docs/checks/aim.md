@@ -178,6 +178,24 @@ as before, plus 2 more failures on Charli's velocity test 3, which already had r
 `AimAssistTest`: a share of 0.2 turned only every second tick now fails (passed before); hand-like shares with the
 same pauses pass.
 
+**How often, not how many (2026-12-22, #331).** A run of 5 turns within one mouse step each fits any hand now and then,
+and only a turn that no share explains took from the buffer, so long fights added runs up. Fourteen hands fitted to
+the corpus (`docs/HUMAN-MODEL.md`), ten minutes against a strafing player, 42 sessions per sensitivity:
+
+| Sensitivity | 70 % | 100 % | 120 % | 150 % | 200 % |
+|---|---|---|---|---|---|
+| Runs per 1,000 judged turns | 0.0 | 0.2 | 0.5 | 1.7 | 7.9 |
+| Sessions confirmed before | 1 | 6 | 7 | 16 | 27 |
+| Now | 0 | 0 | 0 | 0 | 0 |
+
+Smoothing cheats make 4-34 runs per 1,000 at 100 %. So every judged turn that does not complete a run takes 0.01, a
+run weighs 2 up to a step of 0.155 degree (about 102 %) and `2 x (0.155 / step)^2` above it, and the threshold is 4:
+three runs within about 200 judged turns confirm. The cost, in 432 short simulated smoothing sessions of all
+kinds: AimH confirms 77 instead of 97, some aim check 342 instead of 353. No red team hole grew. `AimSensitivityTest`.
+
+**Not caught:** smoothing with a share that varies more than a mouse step's worth per tick, or a capped constant turn
+speed (exact repeats of that speed are AimD).
+
 ## AimI: the same spot on a moving target, hit after hit (2026-12-07)
 
 An aura computes its yaw towards a fixed point of the target (the centre, or a point it picked), so the horizontal aim
@@ -558,9 +576,7 @@ up to 498 times per profile at 200 %, 139-297 at 180 %, 10-51 at 150 %. Since 20
 step is 0.25 degree or more (about 130 % and up) AimD counts only turns of 8 steps or more; below that nothing changed
 (every corpus player is at 87 % or lower, the simulator baseline and the red-team holes are unchanged). Left at high
 sensitivity: AimD 2-13 confirmed with cinematic camera in fights or 20 FPS, more with a zoom that scales the mouse in
-fights; AimH also rises with sensitivity on the simulated hand (its slack is one mouse step), but that hand is
-exponential by construction (AimH's own pattern), so it needs a real trace. Wanted: a legit trace at 150-200 %
-sensitivity.
+fights (AimH rose with sensitivity too, see its section). Wanted: a legit trace at 150-200 % sensitivity.
 
 
 ## AimN: statistical acceleration over combat windows
