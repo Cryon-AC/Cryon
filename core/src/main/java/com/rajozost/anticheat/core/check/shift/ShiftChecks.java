@@ -54,6 +54,14 @@ public final class ShiftChecks implements AttackListener, PlayerContext.TickList
     static final String[] FORMAT = {"%.1fdeg", "%.0f%%", "%.1f", "%.0fms"};
     static final double[] SHOW = {1.0D, 100.0D, 1.0D, 1.0D};
 
+    /**
+     * Smallest standard deviation of the ping floor as a share of the line's own spread at its floor ({@link
+     * com.rajozost.anticheat.core.latency.LatencyTracker#recentFloorSpreadNanos}), the learned one or this block's if it
+     * is larger: with jitter and packet loss the fastest of 64 round trips moves by tens of ms by itself, and a stall
+     * over most of a block spreads that block. A FakeLag that delays everything spreads nothing.
+     */
+    static final double SPREAD_SHARE = 0.35D;
+
     /** CUSUM slack per sample (standard deviations): shifts of 1.5+ sd are detected, a steady player alarms about once
      * in 10,000 samples per stream (and two streams must alarm within a minute). */
     static final double K = 0.75D;
@@ -115,6 +123,9 @@ public final class ShiftChecks implements AttackListener, PlayerContext.TickList
     private int fightTicks;
     private int fightTickClicks;
     private int pingTicks;
+    /** The line's spread at the ping floor, ms: learned, and of the block in judgement. */
+    private double pingSpread;
+    private double blockSpread;
 
     private int ticksSinceHit = Integer.MAX_VALUE;
     private int target = Integer.MIN_VALUE;
@@ -209,7 +220,7 @@ public final class ShiftChecks implements AttackListener, PlayerContext.TickList
             pingTicks = 0;
             long floor = player.latency().minRecentRttNanos();
             if (floor >= 0) {
-                sample(player, PING, floor / 1e6);
+                ping(player, floor / 1e6, player.latency().recentFloorSpreadNanos() / 1e6);
             }
         }
     }
@@ -236,6 +247,15 @@ public final class ShiftChecks implements AttackListener, PlayerContext.TickList
         targetZ = z;
     }
 
+    /** A ping floor with the line's spread at it, learned while no shift builds up. */
+    void ping(PlayerContext player, double floor, double spread) {
+        blockSpread = spread;
+        sample(player, PING, floor);
+        if (cusum[PING] == 0.0D) {
+            pingSpread += (spread - pingSpread) / Math.min(Math.max(1, learned[PING]), MEMORY);
+        }
+    }
+
     /** One sample of a stream: CUSUM against the learned level, then learn it if nothing is shifting. */
     void sample(PlayerContext player, int s, double x) {
         if (Double.isNaN(x) || Double.isInfinite(x)) {
@@ -248,6 +268,9 @@ public final class ShiftChecks implements AttackListener, PlayerContext.TickList
         }
         CheckSettings settings = config.get().get(CheckType.SHIFT_A);
         double sd = Math.max(Math.sqrt(var[s]), SIGMA_MIN[s]);
+        if (s == PING) {
+            sd = Math.max(sd, SPREAD_SHARE * Math.max(pingSpread, blockSpread));
+        }
         double z = DIRECTION[s] * (x - mean[s]) / sd;
         cusum[s] = Math.max(0.0D, cusum[s] + z - K);
         maxCusum[s] = Math.max(maxCusum[s], cusum[s]);
@@ -315,12 +338,13 @@ public final class ShiftChecks implements AttackListener, PlayerContext.TickList
         if (lastFailure != Long.MIN_VALUE && now - lastFailure < COOLDOWN_SECONDS * SECOND) {
             return;
         }
-        lastFailure = now;
         check.fail(player, settings, sink, groups - 1, detail(groups));
+        lastFailure = now;
     }
 
+    /** Shifted within the window, and since the last failure: one shift counts for one failure only. */
     private boolean recent(int s) {
-        return shiftAt[s] != Long.MIN_VALUE && now - shiftAt[s] <= WINDOW_SECONDS * SECOND;
+        return shiftAt[s] != Long.MIN_VALUE && now - shiftAt[s] <= WINDOW_SECONDS * SECOND && shiftAt[s] > lastFailure;
     }
 
     private String detail(int groups) {
