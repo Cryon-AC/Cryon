@@ -123,7 +123,7 @@ Measured 2026-12-22 on CI's 300 version seeds.
 
 | Check | Cause | Cap (of 300) | Issue |
 |---|---|---|---|
-| BacktrackE | A TCP stall in a fight, as on 1.8.9. | 9 | #132, #261 |
+| BacktrackE | A TCP stall in a fight, as on 1.8.9 (26.3 and 26.4 since 2026-12-22: one more seed). | 10 | #132, #261 |
 | PredictionA | 1.12.2 and 1.14.4: walking along a just-placed block, a sub-millimetre offset on the axis along the wall (0 confirmed). | 2 | #212 |
 | TimerB | 1.9 skipping idle ticks: ticks 396 ms behind the client's clock, no stall around it. | 1 | #261 |
 
