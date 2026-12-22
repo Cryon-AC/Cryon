@@ -1659,6 +1659,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_A, "Moved as if walking with an inventory open.");
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_B, "Turned the camera with an inventory open (the mouse does not steer the camera in a GUI).");
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_C, "Walked or jumped with an inventory open: the movement needs keys, which a GUI releases (InvMove).");
+        CHECK_TEXT.put(CheckType.INVENTORY_WALK_D, "Clicked or closed a window while still sprinting or sneaking: a GUI releases the keys in its first tick (InvMove).");
         CHECK_TEXT.put(CheckType.KEEPSPRINT_A, "Kept its speed after a sprint hit.");
         CHECK_TEXT.put(CheckType.KEEPSPRINT_B, "Lost more speed than vanilla after a sprint hit.");
         CHECK_TEXT.put(CheckType.NOSLOW_A, "Not slowed down while using an item.");
@@ -1750,6 +1751,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.INTERACT_B, "Used or dug a block through another player.");
         CHECK_TEXT.put(CheckType.INTERACT_C, "Dug a block further away than 4.5 blocks.");
         CHECK_TEXT.put(CheckType.INTERACT_D, "Dug a block it was not looking at.");
+        CHECK_TEXT.put(CheckType.INTERACT_E, "Dug a face of a block that faces away from its eye (Nuker, packet miner).");
         CHECK_TEXT.put(CheckType.FASTPLACE_C, "Clicked at a fixed beat every 2nd or 3rd tick many times in a row (held button: every 4th).");
         CHECK_TEXT.put(CheckType.FASTPLACE_B, "Clicked two different blocks in the same tick.");
         CHECK_TEXT.put(CheckType.SPEED_A, "Moved further in a tick than the keys and speed allow.");

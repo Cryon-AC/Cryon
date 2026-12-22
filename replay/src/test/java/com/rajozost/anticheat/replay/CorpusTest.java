@@ -533,6 +533,7 @@ class CorpusTest {
             ctx.addTickListener(scaffold);
             ctx.addPlaceListener(interact);
             ctx.addDigListener(interact);
+            ctx.addPacketFieldListener(interact);
             ctx.addTickListener(interact);
             ctx.addAttackListener(entityWalls);
             ctx.addTickListener(entityWalls);
@@ -898,7 +899,8 @@ class CorpusTest {
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_B), "FastPlaceB failed a trace without Scaffold");
         assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_C), "FastPlaceC failed a trace without FastPlace");
         // No trace dug or clicked blocks it could not pick (no Nuker, ghost hand or freecam).
-        for (CheckType t : new CheckType[]{CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D}) {
+        for (CheckType t : new CheckType[]{CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D,
+                CheckType.INTERACT_E}) {
             assertEquals(0, interact.failures(t), t.id() + " failed a trace without Nuker or ghost hand");
         }
         // No trace dropped or made up transaction answers, and the order is exact.

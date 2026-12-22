@@ -1,4 +1,4 @@
-# Inventory: InventoryWalkA-C and the sword block fix
+# Inventory: InventoryWalkA-D and the sword block fix
 
 Code: `core/.../check/inventory/InventoryChecks`; window state in `PlayerContext` (`openWindow()`, `windowProven()`);
 sword fix in `platform-spigot18/.../SwordBlockFix`.
@@ -64,6 +64,28 @@ screen ticks; InvMove 8,240 of 15,022 (the rest are ticks the cheat's keys were 
 ticks with a window open while the move was strict (`legit-hitflick-delta002` 2, `blink-eat-alfa-03` 2,
 `backtrack-peterpleb` 7), 0 failures; `PredictionTraceTest` asserts 0 on every legit trace. Needs an InvMove trace and
 a legit trace with much chest/inventory use while moving.
+
+## InventoryWalkD (2026-12-22, #268)
+
+`Minecraft.displayGuiScreen` releases every key (`KeyBinding.unPressAllKeys`) and key events go to the screen while
+it is open, so `MovementInputFromOptions` reads forward 0 and no sneak. In the first world tick with the screen,
+`onLivingUpdate` stops the sprint (`moveForward < 0.8`) and `onUpdateWalkingPlayer` sends `C0B STOP_SPRINTING` and
+`STOP_SNEAKING` before that tick's flying packet; neither can start again while the screen stays. A window click
+(`C0E`) or close (`C0D`) sent while the window was certainly open at the previous tick-ending flying packet (so a world
+tick ran with the screen) and the last `C0B` still says sprinting or sneaking is an InvMove that keeps the keys held.
+
+- Not judged: the first tick of a window (a server window opens before the tick's input and can be clicked or closed
+  before the world update stops the sprint), any click after a new `S2D` until the window is proven again (a screen
+  closed without a packet, as by a portal, leaves the old window "open"), riding, and sprint before the first sprint
+  action (sneak starts known: the client's sent state is off at spawn).
+- Exact: every failure adds 2 (threshold 2.5, decay 0.05 per judged click or close). Alerts only, ban-vl 0.
+- Catches InvMove/GuiMove that keeps sprinting or sneaking (most do, so the run speed is kept in the chest), and
+  AutoArmor/ChestStealer/InventoryCleaner that click while running without opening a real screen.
+
+**Measured.** `InventorySprintTest` (vanilla open, click and close 20 times: 40 judged, 0 failures; server window
+clicked in its first tick, a portal close followed by a new window, sneak released and kept, InvMove). All 185 corpus
+and archive traces: 123 clicks/closes judged on 16 traces, 0 failures. Source: GrimAC's MultiActionsC/D (idea only,
+no code copied).
 
 ## Sword block fix (`mitigation.sword-block-fix`)
 

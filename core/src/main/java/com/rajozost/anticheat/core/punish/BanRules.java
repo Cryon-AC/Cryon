@@ -159,6 +159,7 @@ public final class BanRules {
             case INTERACT_B:
             case INTERACT_C:
             case INTERACT_D:
+            case INTERACT_E:
             case CLIENT_A:
             case CLIENT_B:
             case CLIENT_C:

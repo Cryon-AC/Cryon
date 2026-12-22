@@ -279,6 +279,9 @@ final class InfoCommand {
             sender.sendMessage(ChatColor.WHITE + String.format(" InventoryWalkB %d ticks with a window open, %d "
                             + "failed / %d flags (buffer %.2f)", inventory.turnTicksJudged(), inventory.failuresB(),
                     inventory.violationsB(), inventory.bufferB()));
+            sender.sendMessage(ChatColor.WHITE + String.format(" InventoryWalkD %d clicks/closes judged, %d failed / %d "
+                            + "flags (buffer %.2f)", inventory.sprintClicksJudged(), inventory.failuresD(),
+                    inventory.violationsD(), inventory.bufferD()));
         }
         CriticalsChecks criticals = session.check(CriticalsChecks.class);
         if (criticals != null) {

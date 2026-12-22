@@ -99,6 +99,7 @@ public final class Punishments {
             case INTERACT_B:
             case INTERACT_C:
             case INTERACT_D:
+            case INTERACT_E:
             case AUTOFISH_A:
             case AUTOFISH_B:
             case JUMP_A:

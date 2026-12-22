@@ -544,7 +544,11 @@ public enum CheckType {
      * stairs, fences, panes, walls, gates, doors, trapdoors, signs, plants, cobwebs), each by its ray shape.
      */
     WALL_D("Wall", "D", "attack through slabs, stairs, fences, panes, doors, plants or cobwebs"),
-    WALL_E("Wall", "E", "attack aimed through another player");
+    WALL_E("Wall", "E", "attack aimed through another player"),
+    /** A dig (START or FINISH) of a full cube on a face whose plane every possible eye point is behind. */
+    INTERACT_E("Interact", "E", "dug a block face its eye was behind"),
+    /** A window click or close while the window was open a whole tick and the last C0B still said sprinting. */
+    INVENTORY_WALK_D("InventoryWalk", "D", "clicked or closed a window while still sprinting or sneaking");
 
     private final String family;
     private final String letter;
