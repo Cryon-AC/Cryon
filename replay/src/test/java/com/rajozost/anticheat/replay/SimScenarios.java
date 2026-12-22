@@ -1070,6 +1070,12 @@ final class SimScenarios {
                     c.flicks = 0.1D;
                     c.optimizer = true;
                 }));
+        s.add(crystal("sim19-legit-crystal-human", "legit", "-", "1.21.11 with a crystal optimizer, aimed by a hand fitted"
+                + " to a real player", 431, Protocols.V1_21_11, Hand.TRACK, Aura.NONE, c -> {
+                    c.human = HumanHand.CORPUS[0];
+                    c.flicks = 0.03D;
+                    c.optimizer = true;
+                }));
         s.add(crystal("sim19-crystalaura", "cheat", "CrystalAuraA", "1.21.11, places and hits on four"
                 + " blocks around it as soon as it can", 406, Protocols.V1_21_11, Hand.RHYTHM, Aura.FULL,
                 c -> c.jitter = 3D));

@@ -320,8 +320,9 @@ standard 2 is in `RETIRED_DEFAULTS`.
 crystal aura shows the server a look at the crystal only for the tick of the hit, however long it waits and however
 roughly it aims. `CrystalSimulation`: an aura with 3-6 ticks before every click, one degree off, is confirmed in 40 of 40
 fights, 7 s (median) after the start; hands that fight with crystals 0 of 1,580, also hands that flick between two blocks
-up to five times a second (at most 13 single failures in 3,195 turns onto a crystal). No real trace yet. `SnapTest`,
-`sim19-crystalaura-inexact`, `sim19-legit-crystal-flick`.
+up to five times a second (at most 13 single failures in 3,195 turns onto a crystal). Aimed by the hands fitted to real
+players (`HumanHand`), up to two flicks a second: 0 of 900, 13 single failures in 8,062 turns. No real trace yet.
+`SnapTest`, `sim19-crystalaura-inexact`, `sim19-legit-crystal-flick`, `sim19-legit-crystal-human`.
 
 **Buffer.** A failure weighs 2, threshold 2.5: the second is confirmed. Alerts only, ban-vl 0. Bypassed by an aura that
 keeps the rotation on the target (KillAuraF/D), returns more than 5 degrees off the camera, turns back slowly or over 3+ ticks, or jumps mostly in pitch (the gain

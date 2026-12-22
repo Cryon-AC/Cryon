@@ -108,6 +108,8 @@ public final class CrystalSimulation {
         public boolean repeat;
         /** A module that turns to its target ({@link #rotate}) misses the middle by this much, degrees (one sigma). */
         public double aimError;
+        /** A hand fitted to a real player aims, frame by frame ({@link HumanHand}); null: a simple one, tick by tick. */
+        public HumanHand.Skill human;
         /** Chance per tick that the hand flicks to another block, mostly the one it came from. */
         public double flicks;
         /** Spread of the spots a hand, or a module with {@link #aimSpeed}, aims at, in blocks (one sigma). */
@@ -134,6 +136,9 @@ public final class CrystalSimulation {
     private static final int SLOTS = 3;
 
     private final Config cfg;
+    private final HumanHand human;
+    private final int[] humanCounts = new int[2];
+    private double lastFrame;
     private final int protocol;
     private final Random r;
     private final ConnectionEvents server;
@@ -240,6 +245,7 @@ public final class CrystalSimulation {
         this.r = new Random(cfg.seed * 7919L + 17L);
         this.server = sink;
         this.in = cfg.proxy && !keyed() ? IdlePacketTask.before(sink, cfg.seed) : sink;
+        this.human = cfg.human == null ? null : new HumanHand(cfg.human, new Random(cfg.seed * 31L + 17L));
         this.toLeft = 2D * cfg.oneWay + 60D;
         this.toRight = toLeft;
     }
@@ -403,6 +409,7 @@ public final class CrystalSimulation {
             inbox.poll().run();
         }
         mouse();
+        aimHuman();
         for (int ticks = 0; tickDue <= now && ticks < 10; ticks++) {
             tickDue += TICK;
             tick();
@@ -990,6 +997,9 @@ public final class CrystalSimulation {
         } else if (r.nextInt(15) == 0) {
             newAim();
         }
+        if (human != null) {
+            return;
+        }
         double dx = aimX - x;
         double dz = aimZ - z;
         double wantYaw = -Math.toDegrees(Math.atan2(dx, dz));
@@ -1014,6 +1024,24 @@ public final class CrystalSimulation {
         long countsY = Math.round((tilt * part + shake * r.nextGaussian()) / step);
         yaw += (float) (countsX * step);
         pitch = Math.max(-90F, Math.min(90F, pitch + (float) (countsY * step)));
+    }
+
+    /** One frame of the fitted hand. */
+    private void aimHuman() {
+        double dt = now - lastFrame;
+        lastFrame = now;
+        if (human == null || dt <= 0D) {
+            return;
+        }
+        double dx = aimX - x;
+        double dz = aimZ - z;
+        double wantYaw = -Math.toDegrees(Math.atan2(dx, dz));
+        wantYaw += 360D * Math.round((yaw - wantYaw) / 360D);
+        double wantPitch = Math.toDegrees(Math.atan2(EYE, Math.sqrt(dx * dx + dz * dz)));
+        double step = cfg.human.stepDeg();
+        human.frame(now, dt, wantYaw, wantPitch, yaw, pitch, step, humanCounts);
+        yaw += (float) (humanCounts[0] * step);
+        pitch = Math.max(-90F, Math.min(90F, pitch - (float) (humanCounts[1] * step)));
     }
 
     private static final class Event implements Comparable<Event> {
