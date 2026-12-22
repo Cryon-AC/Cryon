@@ -333,6 +333,9 @@ public final class ReplayRecorder implements ConnectionEvents {
     /** The records a trace started now needs to know the state the client is in (see {@code Diagnostics}). */
     private void keyframe(ConnectionEvents w, long now) {
         PlayerContext ctx = context;
+        if (ctx.serverProtocol() != 47) {
+            w.serverVersion(now, ctx.serverProtocol());
+        }
         if (ctx.protocol() != 47) {
             w.clientVersion(now, ctx.protocol());
         }
@@ -1096,6 +1099,15 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.traceEntityView(nanos, entityId, minX, minY, minZ, maxX, maxY, maxZ);
+        end(nanos);
+    }
+
+    @Override
+    public void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.traceScan(nanos, reset, x0, y0, z0, x1, y1, z1);
         end(nanos);
     }
 

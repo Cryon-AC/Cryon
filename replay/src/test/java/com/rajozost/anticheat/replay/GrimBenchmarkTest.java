@@ -267,7 +267,7 @@ class GrimBenchmarkTest {
         CorpusTest.run("", name, source, label, expected, () -> cfg, new CorpusTest.Probe() {
             @Override
             public void onViolation(Violation v) {
-                if (scope != null && !inScope(v.check, scope)) {
+                if (scope != null && !SimScenarios.inScope(v.check, scope)) {
                     return;
                 }
                 String fam = family(v.check.family());
@@ -304,15 +304,6 @@ class GrimBenchmarkTest {
         r.end = r.grim.lastNanos;
         r.family = label.equals("cheat") ? traceFamily(name, expected) : null;
         return r;
-    }
-
-    private static boolean inScope(CheckType t, String[] scope) {
-        for (String f : scope) {
-            if (t.family().equals(f)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** The benchmark family of a cheat trace: its first expected comparable check, else its name. */

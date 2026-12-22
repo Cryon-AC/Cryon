@@ -233,6 +233,20 @@ see CREDITS.md, checked against the decompiled clients where they were at hand):
 | Climbing (ladder, vine) | x/z clamped to `0.15F`, y to `-0.15D`, sneak holds; lift 0.2 after a move against a wall | the same up to 1.13; 1.14+ y to `(double) -0.15F` and the lift also with the jump key (`(horizontalCollision \|\| jumping) && onClimbable()`), in the air too; the fall distance is cleared |
 | Soul sand | 7/8 high, x0.4 per block the box touches after the move | the same up to 1.14; 1.15+ x`(double) 0.4F` once, the speed factor of the block at the feet or else the one at the friction height (1.20+: under the supporting block; a box over cells that differ is not judged) |
 | Snow layer | (layers - 1) / 8 high | the same; 1.13+ one layer has no box (ViaVersion may show it as two, so one layer is not judged for 1.13+) |
+| Fence | a post and an arm to each joined side, 1.5 high | the same shape (1.9-1.12 pillar and side boxes, 1.13+ `FenceBlock`); joins: see below (from #263) |
+| Wall | one box over the joined sides, 1.5 high (a straight wall narrowed to 6/16) | the same up to 1.12.2; 1.13+ arms 6/16 wide and a post 8/16 wide, all 1.5 high, the post left out only on a straight wall with air above (ViaVersion's `WallConnectionHandler`) |
+| Pane, iron bars | 2/16 thick; joined to nothing: a cross | 1.9+ a post and an arm to each joined side, 1 high; joined to nothing: the post alone up to 1.12.2, the cross for 1.13+ (ViaVersion's `GlassConnectionHandler` on a 1.8 server) |
+| Vine | climbable wherever it is | the same; a 1.13+ vine with no cube beside it may be air when ViaVersion's `vine-climb-fix` is on |
+
+Fences, walls and panes join their neighbours by the release's rules: 1.9-1.12.2 clients join them themselves
+(`canConnectTo`; 1.12 by block face shapes), 1.13+ clients show the block states ViaVersion computes for them
+(`serverside-blockconnections`, its connection table) and do not join them again. A join is used only where every
+rule gives the same answer (`BlockShapes.modernJoin`): a fence of the same kind, a wall to a wall, a pane to a pane,
+iron bars or (not 1.12) glass, and the plain opaque cubes all of them join; nothing to blocks without a box, carpet or
+half slabs. For 1.13+ the joins follow this server's ViaVersion settings (`serverside-blockconnections`,
+`blockconnection-method`, read at enable from the configuration the running ViaVersion has loaded,
+`ViaBlockSettings`; settings that cannot be read count as not known); the same read tells whether `vine-climb-fix` may
+turn a free vine into air.
 
 World states the branches do not model (`ModernBlocks` maps their blocks to unknown, `PlayerPhysics` marks the move
 uncertain, `PredictionWorld.pushFree` covers entity pushing) make the tick uncertain: it is not judged and the
@@ -245,7 +259,8 @@ as ticks (`tickStatusOnly`); the most ticks that can have run before a packet (`
 last tick plus `PlayerContext.skippedBeforeTick()` (at most 20, the position refresh). A tick no input explains from
 the last state is tried again from the end of every idle run (one input held for 1 to `ghosts` ticks, the last tick's
 or this tick's sneak, sprint and item, no jump), each tick within the threshold with the last sent on-ground; a run
-stops at a fixed point. The client sends its sneak and sprint changes in skipped ticks too: two or more since the last
+stops at a fixed point. After a tie (inputs that ended alike and left different states) the runs start from each of
+the states kept (from #263; before, a tick after a tie was not tried after skipped ticks). The client sends its sneak and sprint changes in skipped ticks too: two or more since the last
 flying packet mean a skipped tick may have run with the other state, which the runs then try (from #230); the tick
 after a run takes the run's sprint as the one before it (the air speed reads it up to 1.18.1). On a ladder or vine the
 lift after each skipped tick depends on a wall or the jump key, so the motion after such a tick is followed loosely. A tick the search explained directly is followed loosely when one idle tick could have run
@@ -253,9 +268,10 @@ before it (held at an edge, or at rest), since its motion may be another. A velo
 knockback moves the client past the threshold in the tick it takes it, so a refused knockback after an idle span is
 still a miss.
 
-From 2026-12-22 the movement checks inside `PredictionChecks` with a version branch judge 1.9+ too (below), and
-CriticalsE (`docs/checks/criticals.md`); NoSlowB, InventoryWalkC, KillAuraH, WTapC and the NoFall debt still read 1.8.9 rules the branches do not have. Only
-flags: `punish()` skips the Prediction, GroundSpoof, Jump, Sprint and FastLadder families for 1.9+ (no setback target
+From 2026-12-22 the movement checks inside `PredictionChecks` with a version branch, and PhaseA-D, judge 1.9+ too
+(below), and CriticalsE (`docs/checks/criticals.md`); NoSlowB, InventoryWalkC, KillAuraH, WTapC and the NoFall debt
+still read 1.8.9 rules the branches do not have. Only flags: `punish()` skips the Prediction, GroundSpoof, Jump, Sprint,
+FastLadder and Phase families for 1.9+ (no setback target
 is held, no ban).
 
 Measured: `ModernMovementTest` moves a client of 13 releases (1.9 to 1.21.11; 1.21.2+ with and without the tick end)
@@ -266,7 +282,12 @@ and sprint air acceleration without sprinting are each caught on 1.12.2, 1.14, 1
 per 4 seeds). `ViaTraceTest.viaTraceMovesAsItsRelease` replays the real 1.21.9+ trace: PredictionA fails 5 ticks (43 as
 1.12.2), VelocityD none of the 9 knockbacks it judges, CriticalsE none. It has no blocks recorded (the floor is
 inferred, walls are missing) and is a cheat that sends its own sprint packets around hits, so its failures are no
-legit measure. No legit 1.9+ trace with blocks exists yet: until one has been replayed with 0 failures, PredictionA and
+legit measure. From #263 the arena also has fences, walls, panes and iron bars (a pen, a wall with a corner and blocks above,
+a pane line meeting bars, single pieces, random pieces): 0 failures on all 13 releases with ViaVersion's joins known and
+unknown, 856-1,389 judged ticks touching them per release, and a client that
+walks through them is caught on 1.9, 1.12.2, 1.13, 1.16.2 and 1.21.5 (18-65 failures per 4 seeds). The joins and
+shapes per release are in `ModernJoinsTest`.
+No legit 1.9+ trace with blocks exists yet: until one has been replayed with 0 failures, PredictionA and
 VelocityD only flag 1.9+.
 
 ## GroundSpoof, Jump, Sprint and FastLadder (from 2026-12-22)
@@ -302,6 +323,34 @@ holding the jump key): 0 GroundSpoof/Jump/Sprint failures. NoFall (GroundSpoofA)
 a wall started a sprint after a knockback) and the 1.18+ minor wall judged with the first keys the search landed with (in
 a corner every key ends alike). The 1.12.2 seed holding the jump key at a sneak edge on a pillar fails PredictionA once
 (0.0014, the jump tick's clamp); handed to the PredictionA audit.
+
+## Phase (from 2026-12-22)
+
+PhaseA-D judge 1.9+ with the release's lowest box (1.65 sneaking 1.9-1.12.2, 0.6 swimming/crawling from 1.13), both
+horizontal axis orders from 1.14, the release's move threshold as the left-out radius (and after idle ticks), and only
+the shapes `ModernBlocks` models; flag only, no glitch guard (`docs/checks/phase.md`).
+
+## Speed, Fly and Step (from 2026-12-22)
+
+SpeedA-C, FlyA/B and StepA/B judge every 1.9+ client with the same model as 1.8.9 (`docs/checks/speed.md`, `fly.md`,
+`step.md`) and these branches; flag only.
+
+| Rule | 1.8.9 | 1.9+ |
+|---|---|---|
+| Motion cutoff | 0.005 per axis | 0.003 per axis; from 1.21.5 x and z together by their length (y alone) |
+| Ground / air acceleration | `moveFlying` | `Protocols.groundAcceleration`, `airSpeed`; from 1.19.4 SpeedC reads the sprint of the tick itself in the air too |
+| Left-out position | within 0.03 | within the release's threshold (0.03; 0.0002 from 1.18.2) |
+| Idle ticks | always a flying packet | none, or the translator's filler, which is not a tick. A packet that may follow idle ticks: Speed also allows a start within the threshold with at most twice the threshold carried in (SpeedB does not judge it); FlyA tries every number of idle ticks up to the bound, each in the air within the threshold; StepA/B add the threshold |
+| Sneak edge | on the ground | from 1.16.2 in the air as well (SpeedA's bound, SpeedB not judged) |
+| Crouched sprint jump | impossible | 1.14+ except 1.21.4: the bound at a sneak edge holds the 0.2 boost |
+| Entity pushing | server only | the client pushes itself (`LivingEntity.pushEntities`): Speed does not judge near players and mobs (`MotionView.unpushed`) |
+| Friction and slime | `floor(y) - 1` at the centre | 1.15+ `floor(y - 0.5000001)`, 1.20+ the supporting block: every column under the box must be plain at both layers (`plainFloorUnder`); beds count as slime (1.12+ bounce) |
+| Push out of blocks | feet + 0.5 and + 1.5 | from 1.14 the whole height of the box |
+
+Measured (`ModernMovementChecksTest`, 13 releases, with and without the tick end): 408 legit runs of 6,000 ticks (24
+seeds each) 0 failures; Speed 35 %, Strafe, silent sprint, hover, hover on claimed ground, 1-block step and ReverseStep
+flagged on every release. Packet fuzzer, 278 vanilla 1.9+ seeds: FlyA 173, SpeedA 172 and SpeedC 172 seeds flagged with
+the 1.8.9 model, 0 with the branches. Not tested on a live server with a real 1.9+ client yet.
 
 ## KillAura and AutoClicker (from 2026-12-21)
 
@@ -598,7 +647,7 @@ items and block properties; ViaVersion source):
   that tick). Every tick spent digging swings once, the 5-tick `destroyDelay` after a break included, after the tick's
   FINISH. From 1.14 `destroyBlockPos` keeps its y after a break (1.8-1.13 set it to -1).
 - The slot: from 1.14 `startDestroyBlock` does not sync it; a number key in the click's tick sends its `C09` after
-  START. A switch while the button holds sends `C09`, ABORT, START (1.8.9: ABORT, `C09`, START).
+  START. A switch while the button holds sends `C09`, ABORT, START, as on 1.8.9.
 - Damage per tick is 1.8.9's (`speed / hardness / 30`, 100 without the right tool, Efficiency, Haste, Mining Fatigue,
   a fifth off the ground; water is not known to the server). The 1.8 blocks keep their hardness except pistons (0.5 up
   to 1.15, 1.5 from 1.16) and infested blocks (0.75 in 1.8, 0 in 1.13-1.16, broken at START without FINISH; half the

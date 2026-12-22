@@ -200,6 +200,27 @@ public class Bot {
     public float turnYaw;
     public float turnPitch;
     private int pendingYawCounts;
+    /**
+     * 1.8.9 ticks from JoinGame on, before its first position; newer clients only once they have it (1.9-1.12: the
+     * chunk under the player is loaded first, 1.21.4: until the level is loaded).
+     */
+    protected boolean tickBeforeSpawn = true;
+    /** 1.9+: no player tick (and no movement packet) while the chunk under the player is not loaded. */
+    protected boolean skipUnloaded;
+    /** Eye height while sneaking ({@code Protocols.sneakEyeHeight}: 1.54 up to 1.13.2, 1.27 from 1.14). */
+    protected float sneakEye = 1.62F - 0.08F;
+    /** The pick: a player's box grows by this ({@code Protocols.pickBorder}). */
+    protected double pickBorder = Aabb.COLLISION_BORDER;
+    /** The pick aims with the current yaw (1.11+), not the head yaw of the last tick. */
+    protected boolean pickCurrentYaw;
+    /** {@code LookVector} formula of the look vector ({@code Protocols.lookFormula}). */
+    protected int lookFormula = LookVector.FORMULA_LEGACY;
+    /** 1.9+: a click on an entity sends the attack, then the swing. */
+    protected boolean swingAfterAttack;
+    /** Keeps the fraction of a mouse count a turn left over for the next tick (instead of rounding each tick). */
+    public boolean carrySubCounts;
+    private double yawRemainder;
+    private double pitchRemainder;
     private int pendingPitchCounts;
     /** {@code gameSettings.mouseSensitivity} (0.5 = 100 %). */
     public float sensitivity = 0.5F;
@@ -246,19 +267,12 @@ public class Bot {
     // ---- lifecycle ----------------------------------------------------------------------------------------------
 
     public void connect(String host, int port) throws IOException {
-        conn = Connection.login(host, port, name);
+        conn = open(host, port);
         running = true;
         conn.startReading("bot-net-" + name, new Connection.Listener() {
             @Override
             public void onPacket(int id, Buf in) {
-                if (id == 0x00) {
-                    // NetHandlerPlayClient.handleKeepAlive runs on the network thread (T10).
-                    send(C_KEEP_ALIVE, new Buf().writeVarInt(in.readVarInt()));
-                } else if (id == 0x40) {
-                    disconnectReason = "kicked: " + in.readString();
-                } else {
-                    reading.add(new Object[] {id, in});
-                }
+                receive(id, in);
             }
 
             @Override
@@ -282,6 +296,33 @@ public class Bot {
         thread.start();
     }
 
+    /** Opens the connection and logs in (a newer client: its own protocol and login). */
+    protected Connection open(String host, int port) throws IOException {
+        return Connection.login(host, port, name);
+    }
+
+    /** On the network thread, for every play packet as it arrives. */
+    protected void receive(int id, Buf in) {
+        if (id == 0x00) {
+            // NetHandlerPlayClient.handleKeepAlive runs on the network thread (T10).
+            send(C_KEEP_ALIVE, new Buf().writeVarInt(in.readVarInt()));
+        } else if (id == 0x40) {
+            disconnectReason = "kicked: " + in.readString();
+        } else {
+            deliver(id, in);
+        }
+    }
+
+    /** Network thread: hands a packet (1.8 id and layout) to the next frame, with the rest of this read. */
+    protected final void deliver(int id, Buf in) {
+        reading.add(new Object[] {id, in});
+    }
+
+    /** Players this client knows by name before they spawn (offline UUIDs), as the tab list would name them. */
+    public void knowPlayer(String playerName) {
+        tabNames.put(Connection.offlineUuid(playerName), playerName);
+    }
+
     public boolean connected() {
         return running && disconnectReason == null;
     }
@@ -302,8 +343,13 @@ public class Bot {
 
     // ---- sending ------------------------------------------------------------------------------------------------
 
-    /** Any thread. Held while {@link #holdOutgoing} is on. */
+    /** Any thread. A packet with a 1.8 id and layout (a newer client translates it to its own). */
     public void send(int id, Buf payload) {
+        sendRaw(id, payload);
+    }
+
+    /** Any thread: a packet as it goes on the wire. Held while {@link #holdOutgoing} is on. */
+    protected void sendRaw(int id, Buf payload) {
         synchronized (held) {
             if (holdOutgoing) {
                 held.add(new Object[] {id, payload});
@@ -366,7 +412,7 @@ public class Bot {
                 }
                 // 1.8.9 ticks from JoinGame on, also while the terrain downloads and where its chunk has not arrived
                 // (ChunkProviderClient.chunkExists is always true): the player falls at 0.098 a tick there.
-                if (inWorld) {
+                if (inWorld && (spawned || tickBeforeSpawn)) {
                     if (!started && spawned && world.loaded(floor(p.x), floor(p.z))) {
                         started = true;
                         script.start(this);
@@ -487,8 +533,20 @@ public class Bot {
             turnYaw = 0.0F;
             turnPitch = 0.0F;
         }
-        pendingYawCounts += (int) Math.round(turnYaw / step);
-        pendingPitchCounts += (int) Math.round(-turnPitch / step);
+        if (carrySubCounts) {
+            // A mouse sensor reports whole counts and keeps the part of a count the hand moved for the next report.
+            yawRemainder += turnYaw / step;
+            pitchRemainder += -turnPitch / step;
+            int cy = (int) yawRemainder;
+            int cp = (int) pitchRemainder;
+            yawRemainder -= cy;
+            pitchRemainder -= cp;
+            pendingYawCounts += cy;
+            pendingPitchCounts += cp;
+        } else {
+            pendingYawCounts += (int) Math.round(turnYaw / step);
+            pendingPitchCounts += (int) Math.round(-turnPitch / step);
+        }
         turnYaw = 0.0F;
         turnPitch = 0.0F;
         if (leftClickCounter > 0) {
@@ -514,7 +572,9 @@ public class Bot {
             // sendClickBlockToController(false): the attack key is up again, so a miss locks only this tick's clicks.
             leftClickCounter = 0;
         }
-        if (health > 0.0F) {
+        if (skipUnloaded && !world.loaded(floor(p.x), floor(p.z))) {
+            // 1.9+: LocalPlayer.tick only runs (and sends) where the chunk under the player is loaded.
+        } else if (health > 0.0F) {
             playerUpdate();
         } else if (deathTime < 20) {
             deathTime++;
@@ -523,6 +583,11 @@ public class Bot {
         for (RemotePlayer r : players.values()) {
             r.tick();
         }
+        afterTick();
+    }
+
+    /** At the end of every client tick (1.21.2+: the tick end packet). */
+    protected void afterTick() {
     }
 
     /** {@code EntityRenderer.getMouseOver(1.0F)}: the block, then an entity closer than it (T1, T2, T9). */
@@ -535,7 +600,7 @@ public class Bot {
         double ex = p.x;
         double ey = p.y + (double) eyeHeight();
         double ez = p.z;
-        Vec3 look = LookVector.vanilla(headYaw, pitch, new Vec3());
+        Vec3 look = LookVector.variant(lookFormula, 0, pickCurrentYaw ? yaw : headYaw, pitch, new Vec3());
         double reach = gameMode == 1 ? 5.0D : 4.5D;
         hitBlockDistance = rayBlocks(ex, ey, ez, look.x, look.y, look.z, reach);
         double limit = hitBlock[0] == Integer.MIN_VALUE ? reach : hitBlockDistance;
@@ -555,7 +620,7 @@ public class Bot {
                     sz -= dz / dist * shift;
                 }
             }
-            box.setPlayer(sx, r.y, sz).expand(Aabb.COLLISION_BORDER);
+            box.setPlayer(sx, r.y, sz).expand(pickBorder);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
             if (d == 0.0D || d < bestD || (best == null && d == 0.0D)) {
                 if (d <= reach) {
@@ -663,11 +728,7 @@ public class Bot {
     }
 
     public float eyeHeight() {
-        float f = 1.62F;
-        if (sneakKey && !screenOpen) {
-            f -= 0.08F;
-        }
-        return f;
+        return sneakKey && !screenOpen ? sneakEye : 1.62F;
     }
 
     /** {@code Minecraft.clickMouse}. */
@@ -675,23 +736,45 @@ public class Bot {
         if (leftClickCounter > 0) {
             return;
         }
-        swing();
+        if (!swingAfterAttack) {
+            swing();
+        }
         if (hitEntity != null) {
             syncHeldItem();
             send(C_USE_ENTITY, new Buf().writeVarInt(hitEntity.entityId).writeVarInt(1));
             attacksSent++;
-            // EntityPlayer.attackTargetEntityWithCurrentItem: a sprint hit slows and stops the sprint (V5).
-            if (sprinting && !keepSprint) {
+            // EntityPlayer.attackTargetEntityWithCurrentItem: a sprint hit slows and stops the sprint (V5). 1.9+: only
+            // with the sprint's knockback, which needs the attack charged above 0.9 (getCooledAttackStrength(0.5F)).
+            boolean charged = !swingAfterAttack || attackStrength() > 0.9F;
+            if (sprinting && !keepSprint && charged) {
                 p.motionX *= 0.6D;
                 p.motionZ *= 0.6D;
                 setSprinting(false);
             }
+            ticksSinceLastSwing = 0; // resetCooldown
         } else if (hitBlock[0] != Integer.MIN_VALUE) {
             // The bots never dig by clicking; a human would start breaking the block here.
             leftClickCounter = 0;
-        } else if (gameMode != 1) {
-            leftClickCounter = 10;
+        } else {
+            if (gameMode != 1) {
+                leftClickCounter = 10;
+            }
+            ticksSinceLastSwing = 0; // 1.9+: a miss resets the cooldown too
         }
+        if (swingAfterAttack) {
+            swing();
+        }
+    }
+
+    /** 1.9+: ticks since the last attack or miss ({@code ticksSinceLastSwing}), counted in the player's tick. */
+    protected int ticksSinceLastSwing;
+    /** 1.9+: the attack speed attribute (what the server's translator gives the client; 4.0 with an empty hand). */
+    protected double attackSpeed = 4.0D;
+
+    /** {@code getCooledAttackStrength(0.5F)}. */
+    private float attackStrength() {
+        float period = (float) (1.0D / attackSpeed * 20.0D);
+        return Math.max(0.0F, Math.min(1.0F, ((float) ticksSinceLastSwing + 0.5F) / period));
     }
 
     public void swing() {
@@ -919,6 +1002,7 @@ public class Bot {
         p.sprinting = sprinting;
         p.moveSpeed = moveSpeed();
         p.tick(world, keyForward, keyStrafe, keyJump, slowed);
+        p.crouched = keySneak; // 1.14+ Player.updatePlayerPose at the end of the tick; not read before 1.14
         if (!world.loaded(floor(p.x), floor(p.z))) {
             // EntityLivingBase.moveEntityWithHeading: the move found no blocks there; motionY = -0.1 (posY > 0) instead
             // of gravity, then the drag.
@@ -929,6 +1013,8 @@ public class Bot {
         }
         sprintAfterMove = sprinting;
         headYaw = yaw;
+        ticksSinceLastSwing++;
+        beforeMovementPackets(keyForward, keyStrafe, keyJump, keySneak, keySprint);
         // onUpdateWalkingPlayer
         if (sprinting != serverSprintState) {
             send(C_ENTITY_ACTION, new Buf().writeVarInt(entityId)
@@ -941,6 +1027,11 @@ public class Bot {
             serverSneakState = keySneak;
         }
         sendFlying(p.x, p.y, p.z, yaw, pitch, p.onGround);
+    }
+
+    /** After the move, before the sprint/sneak actions and the movement packet (1.21.2+: the input packet). */
+    protected void beforeMovementPackets(int keyForward, int keyStrafe, boolean keyJump, boolean keySneak,
+                                         boolean keySprint) {
     }
 
     /** The flying packet {@code onUpdateWalkingPlayer} sends (M1, M2); cheats may pass other values. */
@@ -1053,7 +1144,7 @@ public class Bot {
     private final Map<Integer, UUID> entityUuids = new HashMap<>();
     private final int[] pos = new int[3];
 
-    private void handle(int id, Buf in) {
+    protected void handle(int id, Buf in) {
         switch (id) {
             case 0x01: { // Join Game
                 entityId = in.readInt();
@@ -1375,12 +1466,17 @@ public class Bot {
         pitch = tpitch % 360.0F;
         pendingYawCounts = 0;
         pendingPitchCounts = 0;
+        beforeTeleportAnswer();
         send(C_POSITION_LOOK, new Buf().writeDouble(p.x).writeDouble(p.y).writeDouble(p.z).writeFloat(yaw)
                 .writeFloat(pitch).writeBoolean(false));
         if (!spawned) {
             headYaw = yaw;
             spawned = true;
         }
+    }
+
+    /** 1.9+: the teleport is confirmed before its position answer. */
+    protected void beforeTeleportAnswer() {
     }
 
     private void properties(Buf in) {

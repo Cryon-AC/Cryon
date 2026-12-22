@@ -104,6 +104,14 @@ public interface ConnectionEvents {
     default void clientVersion(long nanos, int protocol) {
     }
 
+    /**
+     * Not a packet, a fact of the connection: the protocol of the server itself ({@code Protocols}) when it is not
+     * 1.8.8's 47. Before every other record of a session or trace, before {@link #clientVersion}; a trace without it
+     * comes from a 1.8.8 server (from 2026-12-22, {@code docs/design/multi-server-version.md}).
+     */
+    default void serverVersion(long nanos, int protocol) {
+    }
+
     /** {@code S0F SpawnMob}: {@code type} is the 1.8 {@code EntityList} id (recorded from 2026-12-11). */
     default void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
     }
@@ -286,6 +294,17 @@ public interface ConnectionEvents {
     }
 
     /**
+     * Trace-only: the platform read every cell of the box {@code x0..x1, y0..y1, z0..z1} (inclusive) around the player
+     * in this server tick and wrote each block there that was new or changed ({@link #traceBlock}); a cell in the box
+     * that no block was written for is air. Written when the box moves (from 2026-12-22), so a replay knows which air
+     * the server had, and since when. {@code reset}: the platform forgot what it had written (new world, a full memory,
+     * a new segment), so everything known before is void and the blocks written after this are the whole world; the box
+     * is then empty ({@code y1 < y0}) if its chunks were not all loaded.
+     */
+    default void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
+    }
+
+    /**
      * {@code S06 UpdateHealth}: the player's health (without absorption) and food level as the server sent them. The
      * 1.8 server sends it from its world tick whenever either changed.
      */
@@ -369,14 +388,25 @@ public interface ConnectionEvents {
 
     /** {@link #clientRawFields}: {@code C07} digging; a = 1.8 action id, b/c/d = block position, e = face id. */
     int RAW_DIG = 1;
-    /** {@link #clientRawFields}: {@code C08}; a = face id (255 = use item), b/c/d = position, e = cursor bytes x<<16|y<<8|z. */
+    /**
+     * {@link #clientRawFields}: {@code C08}; a = face id (255 = use item), b/c/d = position, e = cursor bytes
+     * x<<16|y<<8|z, plus {@link #RAW_PLACE_NO_ITEM} if the packet carried no item (from 2026-12-22).
+     */
     int RAW_PLACE = 2;
+    /** Bit of a {@link #RAW_PLACE} {@code e}: the {@code C08} carried no item stack (absent or air). */
+    int RAW_PLACE_NO_ITEM = 1 << 24;
     /** {@link #clientRawFields}: {@code C0B}; a = 1.8 action id, b = entity id, c = aux (jump boost). */
     int RAW_ENTITY_ACTION = 3;
+    /**
+     * {@link #clientRawFields}: a {@code C18} spectate, with no other event of its own and no fields (from 2026-12-22,
+     * BadPacketsW).
+     */
+    int RAW_SPECTATE = 4;
 
     /**
      * Raw fields of a {@code C07}, {@code C08} or {@code C0B} (the {@code RAW_*} kinds), sent right before the packet's
-     * own event (from 2026-11-23). Fields the 1.8.9 client fills with constants (BadPacketsT).
+     * own event (from 2026-11-23), or a {@code C18} ({@link #RAW_SPECTATE}). Fields the 1.8.9 client fills with
+     * constants (BadPacketsT).
      */
     default void clientRawFields(long nanos, int kind, int a, int b, int c, int d, int e) {
     }

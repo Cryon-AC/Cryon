@@ -94,6 +94,9 @@ blocks the client was sent that the world does not hold (`BlockSync` ghosts: a c
 world's state is sent again or chunk data replaces the section; first seen live 2026-11-09 on an HCF spawn wall);
 death: from the transaction before `S19` status 3 / `S06` health 0 until one after the respawn (`EntityPlayer.onDeath` sets the motion to 0.1 up and 0.1 sideways, input is blocked, the box is 0.2).
 
+1.9+ clients (ViaVersion) follow their release's rules as version branches, flag only: `docs/CLIENT-1.9.md`, "Speed, Fly
+and Step".
+
 ## Measured
 
 - Simulator (`SpeedChecksTest`): 80 legit runs of 60 s, each with the vanilla and the Fast Math sine table (random keys and turns, sprint, sneak, jumps, sprinting hits,

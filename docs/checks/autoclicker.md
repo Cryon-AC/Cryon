@@ -17,6 +17,7 @@ archive trace `mc-test-prediction-0021`: two more AutoClickerD/I flags on the sa
 A 1.7 client digs the block ViaRewind shows it (slime is glass there). Left open: instamine of a block with hardness
 (Efficiency, Haste) still counts as a running dig until the next ABORT/FINISH, since effects, water and ground can make
 the same dig slow (`DigClickTest`).
+| Holding the button after an ABORT: when the crosshair leaves the block, `resetBlockRemoving` aborts but keeps the block; back on it, `onPlayerDamageBlock` digs on and swings every tick without a new START (from 1.14 also when a broken block comes back) | a swing per tick with the look on the last started block, no attack in the tick, until a swing off the block or an attack proves the button was let go (`ResumedDig`; a new click on the block would send a START) |
 | A successful block placement swings right after its `C08` | the first swing after a `C08` with a block face (not 255) in the same tick |
 
 Clicks are counted per client tick (flying packet), not per arrival time, so ping, packet bursts and freezes never
@@ -293,7 +294,11 @@ Why only up to 10.5 CPS: at 11-12.5 CPS a hand's gaps fall on 1 and 2 ticks just
 
 Simulated hand clicks with Gaussian jitter: 10 CPS with sd 20 ms gives a median excess of 0.28, sd 10 ms 0.14.
 **Known false-positive risk:** a metronomic hand (sd under ~12 ms) clicking 5-10 CPS for 17+ s without a pause. No legit
-trace comes near; raise `margin` if one shows up. Log and alert only (ban-vl 0).
+trace comes near; raise `margin` if one shows up. Log and alert only (ban-vl 0). The simulator's human model
+(`docs/HUMAN-MODEL.md`, 2026-12-22) puts the steadiest corpus clicker (`velocity-LEGITCPS029`: 14 CPS rested, 9 tired)
+there: replayed through its own 197 intervals it stays at excess 0.32 or more, but kept clicking for 10 minutes of
+10-25 s fights at its tired 8.5 CPS it reaches 0.14 over 170+ intervals and fails G. Beyond what that trace measured, so
+no margin change; a long trace of such a clicker decides it.
 
 ## AutoClickerH (gaps between fixed bounds; 2026-12-15)
 

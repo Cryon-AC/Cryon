@@ -196,6 +196,31 @@ public final class Buf {
         return s;
     }
 
+    public Buf writeUuid(UUID u) {
+        return writeLong(u.getMostSignificantBits()).writeLong(u.getLeastSignificantBits());
+    }
+
+    public long readVarLong() {
+        long value = 0;
+        int shift = 0;
+        while (true) {
+            int b = readByte();
+            value |= (long) (b & 0x7F) << shift;
+            if ((b & 0x80) == 0) {
+                return value;
+            }
+            shift += 7;
+            if (shift > 63) {
+                throw new IllegalStateException("VarLong too big");
+            }
+        }
+    }
+
+    /** A block position in the 1.14+ layout (x 26 bits, z 26 bits, y 12 bits). */
+    public Buf writePosition14(int x, int y, int z) {
+        return writeLong(((long) (x & 0x3FFFFFF) << 38) | ((long) (z & 0x3FFFFFF) << 12) | (long) (y & 0xFFF));
+    }
+
     public UUID readUuid() {
         return new UUID(readLong(), readLong());
     }

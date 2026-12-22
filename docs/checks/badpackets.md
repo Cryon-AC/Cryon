@@ -53,10 +53,22 @@ traces, which were recorded with Clumsy on a fast line. Grim does not flag a lat
 after 60 s without an answer. The limit is now 10 s: a client that stops answering (a disabler) still fails, holds of
 a few seconds are left to BacktrackB (Slinky Blink In 2.0 s: BacktrackB 9/8; BadPacketsB 0, was 11/10).
 
+## BadPacketsB: overtaken by a keep-alive (2026-12-22)
+
+The 10 s rule fails once per unanswered transaction, so a client that stops answering for good failed once and was never
+confirmed. The second rule needs no clock: the client answered a keep-alive written after the oldest unanswered
+transaction, so it has read both (one TCP stream). It handles the transaction at the start of its next frame, and one
+frame runs at most ten ticks. After 20 ticks it dropped the transaction. Weight 2, again every 100 ticks while it stays
+unanswered, so it is confirmed about 5 s after the first failure. It also judges a client that never answered at all.
+
+Simulator: `sim-disabler-transaction-stop` B; all legit network patterns (loss, bursts, freezes, 4-20 fps, 300 ms) and
+all legit traces 0.
+
 ## Buffer and cost
 
-A failure adds 2, each answer in order removes `decay` (0.05, so 20 answers or one second). Threshold 2.5: the second
-failure within a few seconds is confirmed. `margin` is unused. Cost: O(1) per answer, no memory beyond the existing
+A failure adds 2, each answer in order removes `decay` (0.0005, about 0.01 a second). Threshold 2.5: the second failure
+within about 150 s is confirmed. Until 2026-12-22 `decay` was 0.05, which forgot a failure within two seconds; the rule is
+exact, so there is no noise to forget (`sim-disabler-transaction-drop`). `margin` is unused. Cost: O(1) per answer, no memory beyond the existing
 pending ring, nothing allocated unless a failure is reported.
 
 ## Measured BadPacketsB (2026-10-29)
@@ -89,7 +101,7 @@ is confirmed.
 
 | Check | Fails | Client rule |
 |---|---|---|
-| BadPacketsC | a pitch beyond +-90 (only judged when the last one was within), a `C09` slot outside 0-8, an attack on its own entity | `setAngles` clamps the pitch; `currentItem` is 0-8; `getMouseOver` never returns the camera entity |
+| BadPacketsC | a pitch beyond +-90 (only judged when the last one was within), a `C09` slot outside 0-8, an attack or (from 2026-12-22) a right click (`INTERACT`/`INTERACT_AT`) on its own entity | `setAngles` clamps the pitch; `currentItem` is 0-8; `getMouseOver` never returns the camera entity |
 | BadPacketsD | a `C05`/`C06` rotation equal to the last one sent, or a `C09` to the slot of the last `C09` | `onUpdateWalkingPlayer` sends a rotation only when it differs from `lastReportedYaw/Pitch`; `syncCurrentPlayItem` sends a slot only when it differs from `currentPlayerItem` |
 | BadPacketsE | 21 tick-ending flying packets in a row without a position | `positionUpdateTicks >= 20` forces a position |
 | BadPacketsF | Two sprint or two sneak actions before one tick-ending flying packet (NoStop) | `onUpdateWalkingPlayer` sends at most one of each per tick; 0 on all traces, see `wtap.md` |
@@ -277,16 +289,17 @@ they are now matched exactly too.
 Live test: a helper plugin teleports at join (`LOWEST`) and holds the join for 150 ms, with rejoin and respawn bots.
 Old code: 6 BadPacketsM on 4 legit and cheat bots. New code: 0, and 0 on the corpus.
 
-### Lost packets in setback bursts (2026-12-22)
+### Setback bursts and teleports dropped with an answer (2026-12-22)
 
 `legit-stuck-in-block-setbacks` (a legit player stuck in a block, the server sends 10-40 identical `S08`s per burst)
-failed M 272 times (266 confirmed). Every rise in unanswered teleports in that trace comes with a transaction answer
-that skipped older ones (6 times, BadPacketsA): a stretch of inbound packets, answers and `C06`s alike, never reached
-the bridge. A 1.8.9 client cannot skip a transaction, so the loss is upstream of us (the stream, not the client's
-choice), and the teleport answers were in it. Now a teleport proven ignored only by such a skipping answer is left to
-BadPacketsA (one failure per skip instead of one per `S08`); a cheat that cancels `S08`s and answers transactions in
-order still fails M. That trace: M 0 (A 6 unconfirmed, unchanged). The D and L failures at its start are answers to
-`S08`s written before the trace began (a trace artefact; a live session sees every `S08`).
+failed M 272 times (266 confirmed). Every rise in unanswered teleports there comes with a transaction answer that skipped
+older ones: a stretch of inbound packets, answers and `C06`s alike, is missing from the trace. Why is not known.
+
+Only that pattern is exempt: five or more unanswered `S08`s, all to the place of the last teleport answer, lost together
+with transaction answers. BadPacketsA logs such a skip with weight 0. For a few hours every teleport proven by a skipping
+answer was left to BadPacketsA, which also excused a single ignored `S08`; any other one fails M again. That trace: M 0,
+A 6 (weight 0). The D and L failures at its start are answers to `S08`s written before the trace began (a trace artefact;
+a live session sees every `S08`).
 
 ## BadPacketsN: actions while dead (2026-11-22)
 
@@ -452,8 +465,20 @@ fill fields that the vanilla client sets to fixed values differently. Typically 
 - `C08` item use (`new C08PacketPlayerBlockPlacement(stack)`) is always sent at -1, -1, -1 with cursor 0. A block click
   has face 0-5 and cursor `(int) (f * 16)` for a point inside the block's box, i.e. at most 16.
 - `C0B` is always sent for the player's own entity. Only the horse jump has a value (`aux`), all others have 0.
+- (2026-12-22) A `C08` item use always carries the held stack: `rightClickMouse` calls `sendUseItem` only with
+  `getCurrentItem() != null`, and the packet writes that stack. A common NoSlow packet is
+  `C08(-1, -1, -1, 255, null)`, which no vanilla client sends. The bridge marks a `C08` with no item (absent or air)
+  in bit 24 of the raw cursor field (`RAW_PLACE_NO_ITEM`); a block click with an empty hand is vanilla and not judged.
+- (2026-12-22) `C07` ABORT names DOWN, or the face of a START sent right after it. `PlayerControllerMP.clickBlock`
+  aborts the old block with the new block's face and sends the new START on that face from the same method;
+  `resetBlockRemoving` aborts with DOWN. So an ABORT with face 1-5 must be followed by START with that face as the
+  very next main-thread packet (`PlayerContext.clientPackets()`; a keep-alive answer comes from the network thread
+  and may come between). Fails at the next `C07` or at the end of the tick if the START never came. Packet miners
+  and nukers that abort on the hit face send exactly that. 1.7.10 has the same `clickBlock`; ViaRewind rewrites its
+  face-255 abort to DOWN.
 
-Exact, no margin.
+Exact, no margin. The last two rules come from the Grim comparison (#268: Grim's BadPacketsU and PositionBreakB,
+ideas only, own implementation on the raw fields).
 
 **Buffer.** Like P. Alerts only, ban-vl 0.
 
@@ -502,6 +527,25 @@ one tick ever: 178° (180° flicks, 182 turns over 150°, none over 210°). None
 yaw, so no cheat trace is caught yet: the check takes clients that do (typically home-made/cheap auras and rotation
 modules without "yaw fix"). Unit tests in `BadPacketsChecksTest`.
 
+## BadPacketsW: spectate outside spectator mode (2026-12-22, #268)
+
+**The proof.** The 1.8.9 client sends `C18` only from the spectator menu (`GuiSpectator`: teleport to a player or a
+team), and `Minecraft.runTick` feeds the menu (mouse wheel, number keys, middle click) only while `isSpectator()`. A
+`C18` while the client cannot be a spectator fails: no applied or pending spectator game mode (`GameModeTracker`; a
+change written to the client keeps both modes possible until a later transaction is answered). Not judged while the
+game mode is not known yet. The packet has no other event, so the bridge records it as raw fields of kind
+`RAW_SPECTATE` (4) and it is in traces from 2026-12-22.
+
+**Why.** The 1.8.8 server ignores a spectate outside spectator mode, so a client that sends one runs a teleport exploit
+or a packet module (Grim: BadPacketsK). Weight 2, threshold 2.5, decay 0.05. Alerts only, ban-vl 0.
+
+**Known false positives.** None from vanilla. `isSpectator()` reads the player's own tab-list entry (`S38`); a plugin
+that shows the player as a spectator in its own tab list while the server keeps it in another mode would make the menu
+usable (it would also give the client noclip, so no plugin does that).
+
+**Measured.** No trace has a `C18` yet. `BadPacketsChecksTest.spectateOnlyAsSpectatorW`: unknown game mode not judged,
+survival fails, spectator passes from the write, the change back to survival passes until the client answered past it.
+
 ## BadPacketsX: a dig stopped that was never started (2026-12-22)
 
 **Gap it closes.** Disabler "digging" modes and packet miners (CivBreak-style rebreaks) send `C07 ABORT_DESTROY_BLOCK`
@@ -509,12 +553,21 @@ or `STOP_DESTROY_BLOCK` (FINISH) on their own, every tick or at will. No other c
 FastBreakA times only a FINISH after its START, NukerC compares the stop's block with the started one and learns it
 from the first stop.
 
-**The proof.** `PlayerControllerMP` sends ABORT from `clickBlock` (for the block it was hitting, right before a new
-START) and from `resetBlockRemoving`, and FINISH from `onPlayerDamageBlock`, each only while `isHittingBlock`. Only a
-survival START sets it, and ABORT and FINISH clear it. So two stops with no START between them never come from a 1.8.9
-client; 1.7.10 does the same. Any START counts (also creative, or a block broken at once), so the rule never needs to
-know whether the block broke. The state is learned from the first C07 START, ABORT or FINISH after a join or trace
-start. Exact.
+**The proof** (1.8.9 bytecode). `PlayerControllerMP` sends ABORT from `clickBlock` (for the block it was hitting, right
+before a new START) and from `resetBlockRemoving`, both only while `isHittingBlock`. Only a survival START sets it, and
+ABORT and FINISH clear it, in every release. So an ABORT with no START since the last ABORT or FINISH never comes from
+the client.
+
+FINISH is weaker: `onPlayerDamageBlock` asks `isHittingPosition` (the block and item of the last START), not
+`isHittingBlock`. When the crosshair leaves the block for the air, an entity or beyond the reach with the button held,
+`resetBlockRemoving` sends the ABORT but keeps the block; back on it, the client digs on from zero without a new START.
+START, ABORT, FINISH is therefore vanilla. After a FINISH `onPlayerDestroyBlock` sets the block's y to -1, so the next
+one needs a START: FINISH after FINISH fails up to 1.13.2 (`Protocols.keepsBrokenBlock`: from 1.14 the client keeps the
+block, and digs on when it comes back), and not where adventure mode is possible (there it returns before that; a player
+may be switched to it in the middle of a dig).
+
+Any START counts (also creative, or a block broken at once), so the rule never needs to know whether the block broke.
+The state is learned from the first C07 START, ABORT or FINISH after a join or trace start. Exact.
 
 **Buffer.** Like U: each failure adds 2, alerts only, ban-vl 0.
 

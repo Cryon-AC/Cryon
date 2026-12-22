@@ -52,6 +52,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWi
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWorldBorder;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.version.Protocols;
 import java.util.List;
 
 /**
@@ -245,9 +246,9 @@ final class OutboundBridge implements PacketListener {
             session.setHeldSlot(slot);
             sink.serverHeldItemChange(now, slot);
         } else if (type == PacketType.Play.Server.SET_SLOT) {
-            setSlot(event, sink, now);
+            setSlot(event, sink, now, Protocols.newerThan18(session.context().protocol()));
         } else if (type == PacketType.Play.Server.WINDOW_ITEMS) {
-            windowItems(event, sink, now);
+            windowItems(event, sink, now, Protocols.newerThan18(session.context().protocol()));
         } else if (type == PacketType.Play.Server.ENTITY_EFFECT) {
             WrapperPlayServerEntityEffect effect = new WrapperPlayServerEntityEffect(event);
             if (effect.getEntityId() == session.context().selfEntityId()) {
@@ -599,16 +600,16 @@ final class OutboundBridge implements PacketListener {
 
     /**
      * 1.8 S2F: byte window id, short slot, then the stack (short id, -1 for none; byte count, short damage, NBT). A
-     * replaced held stack ends item use; a hotbar stack's item comes first (a 1.9+ client's attack charge survives the
-     * same item, {@code AttackCharge}).
+     * replaced held stack ends item use; with {@code items} (a 1.9+ client) a hotbar stack's item comes first: its attack
+     * charge survives the same item ({@code AttackCharge}).
      */
-    private static void setSlot(PacketSendEvent event, ConnectionEvents sink, long now) {
+    private static void setSlot(PacketSendEvent event, ConnectionEvents sink, long now, boolean items) {
         Object buf = event.getByteBuf();
         int start = ByteBufHelper.readerIndex(buf);
         try {
             int windowId = ByteBufHelper.readByte(buf);
             int slot = ByteBufHelper.readShort(buf);
-            if (windowId == 0 && slot >= ItemKeys.HOTBAR_FIRST_SLOT && slot <= ItemKeys.HOTBAR_LAST_SLOT) {
+            if (items && windowId == 0 && slot >= ItemKeys.HOTBAR_FIRST_SLOT && slot <= ItemKeys.HOTBAR_LAST_SLOT) {
                 int id = ByteBufHelper.readShort(buf);
                 int data = 0;
                 if (id >= 0) {
@@ -624,10 +625,10 @@ final class OutboundBridge implements PacketListener {
     }
 
     /**
-     * 1.8 S30: unsigned byte window id, then the stacks. Window 0's hotbar items come first (rare packet: the
-     * wrapper's list is fine).
+     * 1.8 S30: unsigned byte window id, then the stacks. With {@code items} (a 1.9+ client) window 0's hotbar items come
+     * first (rare packet: the wrapper's list is fine).
      */
-    private static void windowItems(PacketSendEvent event, ConnectionEvents sink, long now) {
+    private static void windowItems(PacketSendEvent event, ConnectionEvents sink, long now, boolean items) {
         Object buf = event.getByteBuf();
         int start = ByteBufHelper.readerIndex(buf);
         int windowId;
@@ -636,16 +637,16 @@ final class OutboundBridge implements PacketListener {
         } finally {
             ByteBufHelper.readerIndex(buf, start);
         }
-        if (windowId == 0) {
-            List<ItemStack> items;
+        if (items && windowId == 0) {
+            List<ItemStack> stacks;
             try {
-                items = new WrapperPlayServerWindowItems(event).getItems();
+                stacks = new WrapperPlayServerWindowItems(event).getItems();
             } catch (RuntimeException unreadable) {
                 // Without the items the hotbar counts as unknown, which only judges fewer attacks.
-                items = java.util.Collections.emptyList();
+                stacks = java.util.Collections.emptyList();
             }
-            for (int slot = ItemKeys.HOTBAR_FIRST_SLOT; slot <= ItemKeys.HOTBAR_LAST_SLOT && slot < items.size(); slot++) {
-                ItemStack item = items.get(slot);
+            for (int slot = ItemKeys.HOTBAR_FIRST_SLOT; slot <= ItemKeys.HOTBAR_LAST_SLOT && slot < stacks.size(); slot++) {
+                ItemStack item = stacks.get(slot);
                 sink.serverSlotItem(now, 0, slot, item == null || item.isEmpty() ? ConnectionEvents.ITEM_EMPTY
                         : ItemKeys.key(item.getType().getId(ClientVersion.V_1_8), item.getLegacyData()));
             }

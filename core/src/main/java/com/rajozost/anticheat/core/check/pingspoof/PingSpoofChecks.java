@@ -21,7 +21,8 @@ import java.util.function.Supplier;
  * transaction takes, and the anti-cheat writes one every tick.
  * <ul>
  *   <li><b>PingSpoofA</b>: a keep-alive answered after a transaction written after it. Magnitude: how many such
- *       transactions were answered first.</li>
+ *       transactions were answered first. Also a keep-alive that stays unanswered while the transactions after it are
+ *       answered ({@link LatencyTracker#ignoredKeepAlive()}).</li>
  *   <li><b>PingSpoofB</b>: a keep-alive answer that matches no keep-alive the server wrote and has not answered yet,
  *       once ids are reliable ({@link LatencyTracker#keepAliveIdsReliable()}). Not id 0 while the client's terrain
  *       screen may be open ({@link PlayerContext#terrainScreenMayBeOpen()}): it sends that one itself. Nothing passes
@@ -292,6 +293,15 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         }
         fail(player, 0, s, ahead, String.format("keep-alive answered after %d later transaction%s, rtt %.0f ms", ahead,
                 ahead == 1 ? "" : "s", rttNanos / 1e6));
+    }
+
+    /** PingSpoofA, the keep-alive that is never answered: the 1.8 server does not kick for it, so a cheat may drop them. */
+    @Override
+    public void onIgnoredKeepAlive(PlayerContext player, long later, long nanos) {
+        CheckSettings s = config.get().get(CheckType.PINGSPOOF_A);
+        if (s.enabled && !player.latency().hasOverflowed()) {
+            fail(player, 0, s, FULL_WEIGHT_AT, "keep-alive not answered, " + later + " later transactions were");
+        }
     }
 
     @Override

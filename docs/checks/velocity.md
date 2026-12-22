@@ -73,6 +73,15 @@ the tick closest on both axes, which with ping and a wall on one axis could be t
     after attack slowdowns, plus input and sprint jump) without touching a block, on the side that motion points
     to; z likewise after the observed x move. A wall behind a player knocked away from it does not hide the
     knockback, and a wall on one axis still leaves the other judged.
+  - Both from where the tick may have started: when the tick before left its position out (a move under the 0.03
+    threshold), the start may be up to 0.03 off the last sent position on every axis, plus the drift of skipped idle
+    ticks on 1.9+. Before 2026-12-22 (#252) each sweep had it along its own axis, and the z sweep on its x side, but
+    the x sweep's z side (1.8 order) and VelocityA's column (in the air none, on the ground only its 0.05 margin) took
+    the last sent box, so a block 0.01-0.03 beside it could stop the knockback while the axis counted as clear.
+    Packet fuzzer (the earlier generator, seed 337, 1 in 600): a client 0.018 off its sent position was knocked into
+    the block beside it and VelocityB failed it ("moved 0.237 along 0.400 velocity"). `VelocityOmittedStartTest`: the
+    knockback into the block and the rise under a ceiling beside an omitted start are not judged (each failed 4 of 4
+    before); the same cuts from a sent start still fail.
   - Walls, ceilings, liquids, cobwebs, ladders, vines, snow layers, carpets and anything else with a collision box or
     a movement effect count; fences and walls in the layer below too. Blocks must also be settled on the client
     (`BlockSync`) and unchanged recently. Unclear boxes are neither a pass nor a failure.

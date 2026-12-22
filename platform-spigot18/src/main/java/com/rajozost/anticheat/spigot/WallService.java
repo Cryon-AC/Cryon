@@ -74,6 +74,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import com.rajozost.anticheat.core.punish.SetbackGovernor;
 import com.rajozost.anticheat.core.punish.SetbackRotation;
+import com.rajozost.anticheat.core.util.Stamps;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 
 /**
@@ -567,7 +568,7 @@ final class WallService implements Listener {
             }
             return;
         }
-        if (SetbackRules.failedWithin(session.lastMoveFailNanos(), now, SAFE_AFTER_FAIL_NANOS) || !player.isOnGround()
+        if (Stamps.within(session.lastMoveFailNanos(), now, SAFE_AFTER_FAIL_NANOS) || !player.isOnGround()
                 || player.isFlying() || player.isInsideVehicle() || player.isDead()) {
             return;
         }
@@ -691,6 +692,10 @@ final class WallService implements Listener {
         if (!SetbackTeleport.send(player, to, here, keepRotation(session))) {
             // PredictionA lets the target go after SETBACK_HOLD_TICKS without an answer.
             session.setbackCancelled++;
+            PredictionChecks prediction = session.check(PredictionChecks.class);
+            if (prediction != null) {
+                prediction.setbackNotSent();
+            }
             return;
         }
         double mx = setbackTarget[3];

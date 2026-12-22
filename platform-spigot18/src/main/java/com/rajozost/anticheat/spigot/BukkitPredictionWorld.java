@@ -342,6 +342,45 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     }
 
     /**
+     * The boxes of the players and mobs near {@code player} that a 1.9+ client may push its own player away from, grown
+     * by how far the client's copy of each may be from the server's ({@link #pushFree}; also {@code BukkitMotionView}).
+     * Main thread or a drain lane (entity scans through {@link EntityScans}).
+     */
+    static void scanPushers(Player player, Location here, BoxSet out) {
+        out.clear();
+        for (Entity e : EntityScans.near(player, ALONE_REACH, ALONE_REACH, ALONE_REACH)) {
+            if (!(e instanceof LivingEntity) || e instanceof ArmorStand || e == player) {
+                continue;
+            }
+            Location l = e.getLocation(here);
+            double half = PUSHER_HALF;
+            double height = PUSHER_HEIGHT;
+            if (e instanceof Slime) {
+                // 1.8 EntitySlime.setSize: 0.51F x size wide and high (magma cubes too).
+                int size = ((Slime) e).getSize();
+                half = 0.255D * size;
+                height = 0.51D * size;
+            } else if (e instanceof Ghast) {
+                half = 2.0D;
+                height = 4.0D;
+            } else if (e instanceof Giant || e instanceof EnderDragon) {
+                half = 8.0D;
+                height = 12.0D;
+            }
+            double m;
+            if (e instanceof Player) {
+                m = PLAYER_MARGIN;
+            } else {
+                org.bukkit.util.Vector v = e.getVelocity();
+                double speed = Math.sqrt(v.getX() * v.getX() + v.getY() * v.getY() + v.getZ() * v.getZ());
+                m = PUSHER_MARGIN + OBSTACLE_SPEED_TICKS * speed;
+            }
+            out.add(l.getX() - half - m, l.getY() - m, l.getZ() - half - m,
+                    l.getX() + half + m, l.getY() + height + m, l.getZ() + half + m);
+        }
+    }
+
+    /**
      * {@code LivingEntity.pushEntities} of a 1.9+ client: every living entity but armor stands may push its own player
      * (other players too: whether the translator turns collisions off is not known here). Entity scans go through
      * {@link EntityScans} (lanes, #144).
@@ -350,37 +389,7 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     public boolean pushFree(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         if (!pushKnown) {
             pushKnown = true;
-            pushers.clear();
-            for (Entity e : EntityScans.near(player, ALONE_REACH, ALONE_REACH, ALONE_REACH)) {
-                if (!(e instanceof LivingEntity) || e instanceof ArmorStand || e == player) {
-                    continue;
-                }
-                Location l = e.getLocation(here);
-                double half = PUSHER_HALF;
-                double height = PUSHER_HEIGHT;
-                if (e instanceof Slime) {
-                    // 1.8 EntitySlime.setSize: 0.51F x size wide and high (magma cubes too).
-                    int size = ((Slime) e).getSize();
-                    half = 0.255D * size;
-                    height = 0.51D * size;
-                } else if (e instanceof Ghast) {
-                    half = 2.0D;
-                    height = 4.0D;
-                } else if (e instanceof Giant || e instanceof EnderDragon) {
-                    half = 8.0D;
-                    height = 12.0D;
-                }
-                double m;
-                if (e instanceof Player) {
-                    m = PLAYER_MARGIN;
-                } else {
-                    org.bukkit.util.Vector v = e.getVelocity();
-                    double speed = Math.sqrt(v.getX() * v.getX() + v.getY() * v.getY() + v.getZ() * v.getZ());
-                    m = PUSHER_MARGIN + OBSTACLE_SPEED_TICKS * speed;
-                }
-                pushers.add(l.getX() - half - m, l.getY() - m, l.getZ() - half - m,
-                        l.getX() + half + m, l.getY() + height + m, l.getZ() + half + m);
-            }
+            scanPushers(player, here, pushers);
         }
         return !pushers.overlaps(minX, minY, minZ, maxX, maxY, maxZ);
     }

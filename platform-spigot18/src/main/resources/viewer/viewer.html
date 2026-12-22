@@ -149,7 +149,7 @@ const REC = {
   CLIENT_RAW_FIELDS: 59, SERVER_FISH_SIGNAL: 60, CLIENT_HIDDEN_ATTACK: 61, SERVER_SPAWN_MOB: 62, CLIENT_VERSION: 63,
   TRACE_FLAG: 64, TRACE_USED_ITEM: 65, SERVER_SELF_FLAGS: 66, SERVER_ENTITY_FLAGS: 67, CLIENT_TICK_END: 68, CLIENT_USE_ROTATION: 69,
   SERVER_WORLD_BORDER: 70, TRACE_CHUNK: 71, TRACE_ENTITY_VIEW: 72, CLIENT_INPUT: 73, CLIENT_VIA_SETTINGS: 74,
-  SERVER_ENTITY_ROTATION: 75, SERVER_VIA_ATTACK_SPEED: 76, SERVER_SLOT_ITEM: 77
+  SERVER_ENTITY_ROTATION: 75, SERVER_VERSION: 76, TRACE_SCAN: 77, SERVER_VIA_ATTACK_SPEED: 78, SERVER_SLOT_ITEM: 79
 };
 const MAGIC = 0x41435452;
 
@@ -253,7 +253,7 @@ function parseTrace(buf, fileName) {
   const version = r.i16();
   if (version !== 1) throw new Error("unsupported trace version " + version);
   const m = {
-    fileName: fileName || "", player: r.utf(), uuid: (r.i64(), r.i64(), ""), comment: r.utf(), protocol: 47,
+    fileName: fileName || "", player: r.utf(), uuid: (r.i64(), r.i64(), ""), comment: r.utf(), protocol: 47, serverProtocol: 47,
     duration: 0, records: 0, truncated: false, unknownType: -1,
     ticks: { t: [], x: [], y: [], z: [], yaw: [], pitch: [], bits: [] },
     entities: new Map(), attacks: [], swings: [], flags: [], events: [], blocks: [], rtt: [], health: [],
@@ -410,6 +410,7 @@ function parseTrace(buf, fileName) {
         case REC.SERVER_FISH_SIGNAL: r.i8(); r.i32(); r.i32(); r.i32(); r.i32(); break;
         case REC.CLIENT_HIDDEN_ATTACK: m.attacks.push({ t, target: r.i32(), tick: T.t.length - 1, sneak, hidden: true }); break;
         case REC.CLIENT_VERSION: m.protocol = r.i16(); break;
+        case REC.SERVER_VERSION: m.serverProtocol = r.i32(); break;
         case REC.TRACE_USED_ITEM: r.i16(); r.i16(); break;
         case REC.SERVER_SELF_FLAGS: r.i16(); break;
         case REC.SERVER_ENTITY_FLAGS: r.i32(); r.i16(); break;
@@ -420,6 +421,7 @@ function parseTrace(buf, fileName) {
         case REC.CLIENT_INPUT: r.i16(); break;
         case REC.CLIENT_VIA_SETTINGS: r.i32(); break;
         case REC.SERVER_ENTITY_ROTATION: r.i32(); r.bool(); break;
+        case REC.TRACE_SCAN: r.u8(); r.i32(); r.i16(); r.i32(); r.i32(); r.i16(); r.i32(); break;
         case REC.SERVER_VIA_ATTACK_SPEED: r.f32(); break;
         case REC.SERVER_SLOT_ITEM: r.i8(); r.i16(); r.i32(); break;
         case REC.SERVER_WORLD_BORDER: {
@@ -982,7 +984,8 @@ if (typeof module !== "undefined") module.exports = { parseTrace, REC, clientPos
     const real = M.attacks.filter(a => !a.hidden && a.ok);
     const far = real.filter(a => a.point > REACH + 1e-9).length;
     kv($("summary"), [
-      ["Player", esc(M.player)], ["Client", clientVer], ["Length", fmtT(M.duration) + ", " + M.ticks.t.length + " ticks"],
+      ["Player", esc(M.player)], ["Client", clientVer],
+      ["Server", M.serverProtocol === 47 ? "1.8.8" : "protocol " + M.serverProtocol], ["Length", fmtT(M.duration) + ", " + M.ticks.t.length + " ticks"],
       ["Note", esc(M.comment || "-")],
       ["Hits", real.length + (far ? ' <span class="bad">(' + far + " over 3.0 by the viewer's estimate)</span>" : "")],
       ["Blocks", M.hasBlocks ? "recorded" : '<span class="dim">not recorded (grid only)</span>'],

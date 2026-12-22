@@ -8,6 +8,8 @@ import io.github.retrooper.packetevents.factory.spigot.SpigotPacketEventsBuilder
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.version.ViaSettings;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
+import com.rajozost.anticheat.spigot.engine.ServerEngines;
 import com.rajozost.anticheat.spigot.menu.CheckMenu;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.Plugin;
@@ -108,14 +110,17 @@ public final class AntiCheatPlugin extends JavaPlugin {
             return;
         }
         String server = getServer().getBukkitVersion();
-        if (server == null || !server.startsWith("1.8")) {
-            // The checks model 1.8.9 physics and protocol 47: on another server version they would judge everyone wrong.
-            getLogger().severe("This plugin runs only on a 1.8.8 server (PaperSpigot 1.8.8); this server is " + server
-                    + ". Disabled.");
+        ServerEngine engine = ServerEngines.select(serverProtocol());
+        if (engine == null) {
+            // On a server no engine knows the checks would judge every player against the wrong server's rules.
+            getLogger().severe("This build of Cryon runs only on a 1.8.8 server (PaperSpigot 1.8.8); this server is "
+                    + server + ". Modern servers are planned (docs/design/multi-server-version.md). Disabled.");
             refused = true;
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        getLogger().info("Server engine: " + engine.describe());
+        sessions.serverProtocol(engine.protocol());
         // Before the first listener and channel: injects into the server's connections (also those already online).
         PacketEvents.getAPI().init();
         warnUnknownVersions();
@@ -126,6 +131,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         sessions.viaAttackSpeed(attackSpeed);
         int viaSettings = ViaConfig.read(via);
         sessions.viaSettings(viaSettings);
+        checks.viaBlocks(viaBlocks(via));
         if (via != null) {
             getLogger().info(tickEnd
                     ? "Client versions: this server's ViaVersion ends every 1.21.2+ client tick with a flying packet:"
@@ -270,6 +276,14 @@ public final class AntiCheatPlugin extends JavaPlugin {
     }
 
     /**
+     * What this server's ViaVersion does to the blocks of 1.13+ clients ({@link ViaBlockSettings}: from the
+     * configuration it has loaded, 0 if that cannot be read). Read once at enable.
+     */
+    static int viaBlocks(Plugin via) {
+        return via == null ? 0 : ViaBlockSettings.read(via.getClass().getClassLoader());
+    }
+
+    /**
      * The attack speed ViaVersion on this server writes into every own {@code S20} of a 1.9+ client
      * ({@code EntityPacketRewriter1_9}): 20 from 5.1 on, where the option is gone; before, 15.9 with
      * {@code minimize-cooldown: true} and none with false. 0 when not known: the client then keeps the default 4 as far
@@ -324,6 +338,18 @@ public final class AntiCheatPlugin extends JavaPlugin {
         } catch (NumberFormatException e) {
             getLogger().warning("drain-threads: '" + v + "' is not auto or a number; using auto");
             return com.rajozost.anticheat.core.perf.ParallelDrain.autoThreads(Runtime.getRuntime().availableProcessors());
+        }
+    }
+
+    /**
+     * The server's protocol as PacketEvents reads it from the server version (loaded in {@link #onLoad()}), or -1 if
+     * it cannot tell (a server newer than this PacketEvents).
+     */
+    private static int serverProtocol() {
+        try {
+            return PacketEvents.getAPI().getServerManager().getVersion().getProtocolVersion();
+        } catch (RuntimeException | LinkageError e) {
+            return -1;
         }
     }
 

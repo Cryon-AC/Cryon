@@ -129,7 +129,7 @@ ice-speed	0.000000	% hurtigere	speed 1	5/5	0.117: PredictionA 8
 slime-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 37
 lava-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1784 VelocityD 2
 vine-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 490
-water-speed-omit	3.125000	% hurtigere	speed 1.031	0/5	3.32: VelocityF 48
+water-speed-omit	4.101563	% hurtigere	speed 1.041	0/5	4.297: PredictionA 2471 VelocityA 27 VelocityB 66 VelocityF 46
 ladder-speed-omit	5.468750	% hurtigere	speed 1.055	0/5	5.664: PredictionA 2516 VelocityA 27
 web-speed-omit	31.640625	% hurtigere	speed 1.316	0/5	31.8: VelocityA 27
 soulsand-speed-omit	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 2487 VelocityB 68 VelocityF 48

@@ -106,6 +106,23 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void scanRecordRoundTrips() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "scan", uuid, "")) {
+            writer.traceScan(3L, true, -12, 0, 7, -4, 255, 15);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
+                seen.add(nanos + " " + reset + " " + x0 + " " + y0 + " " + z0 + " " + x1 + " " + y1 + " " + z1);
+            }
+        });
+        assertEquals(java.util.Collections.singletonList("3 true -12 0 7 -4 255 15"), seen);
+    }
+
+    @Test
     void entityViewRoundTripsAndWidensASnapshotSpawn() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -279,6 +296,29 @@ class TraceRoundTripTest {
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(ctx);
         assertEquals(5, ctx.protocol());
         org.junit.jupiter.api.Assertions.assertTrue(ctx.legacyClient());
+    }
+
+    @Test
+    void serverVersionRecordRoundTripsBeforeTheClientVersion() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "modern", uuid, "")) {
+            writer.serverVersion(1L, 774);
+            writer.clientVersion(2L, 774);
+        }
+        PlayerContext ctx = new PlayerContext(uuid, "modern");
+        assertEquals(47, ctx.serverProtocol());
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(ctx);
+        assertEquals(774, ctx.serverProtocol());
+        assertEquals(774, ctx.protocol());
+        // A trace without it comes from a 1.8.8 server.
+        ByteArrayOutputStream old = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(old, "old", uuid, "")) {
+            writer.clientVersion(1L, 5);
+        }
+        PlayerContext legacy = new PlayerContext(uuid, "old");
+        new TraceReader(new ByteArrayInputStream(old.toByteArray())).replay(legacy);
+        assertEquals(47, legacy.serverProtocol());
     }
 
     @Test

@@ -1,7 +1,8 @@
 # PhaseA, PhaseB, PhaseC, PhaseD
 
 Code: `core/.../check/phase/PhaseChecks` (positions queued on the network thread, judged on the main thread by
-`WallService` through `BukkitBlockView`, the same block view WallA uses). Native 1.8.x clients only. New check: alerts,
+`WallService` through `BukkitBlockView`, the same block view WallA uses). 1.8.x clients, 1.7 (PhaseA/B) and from
+2026-12-22 1.9+ as version branches (flag only, below). New check: alerts,
 `violations.log` and setback on (`mitigate: true`), no ban (`ban-vl: 0`) until live play has measured it.
 
 Idea borrowed (not code) from collision-based anticheats such as Grim: replay the client's own collision rule instead of
@@ -109,13 +110,35 @@ A claimed position outside the world (|x| or |z| beyond 30,000,000, |y| beyond 1
 bounds) is neither judged nor taken as the reference: the next position inside the world is judged against the last
 one, so it cannot be used to skip a wall. From 2026-12-21 (#187): before, such a position could loop the main thread.
 
+## 1.9+ clients (2026-12-22, flag only)
+
+The rule is the same in every release (the collision code clips only boxes wholly ahead of the moving box:
+`VoxelShape.collide` looks past the box's own edge), with the release's box and paths (decompiled clients):
+
+| Fact | 1.8.9 | 1.9+ |
+|---|---|---|
+| Box | 0.6 x 1.8 | 1.9-1.12.2: 1.65 while sneaking (`updateSize`, kept under a low ceiling until 1.8 fits); 1.13: 0.6 swimming (kept likewise out of the water); 1.14+: crouching 1.5, swimming/crawling 0.6 (`Pose`) |
+| Axis order | y, x, z | 1.14+: y, then z before x if `abs(x) < abs(z)` |
+| Left-out radius | 0.03 | the move threshold (0.0002 from 1.18.2); a tick after idle ticks the client may have run counts as one after a left-out position |
+| Shapes | `BlockShapes` | only those `ModernBlocks` models for the release (full cubes, slabs, carpet, stairs up to 1.12.2, ...); every other block is unknown and left out |
+
+The box moved into (PhaseA/C) and swept (PhaseB/D) is the lowest the release may have (`Protocols.lowestBox`: 1.65 for
+1.9-1.12.2, 0.6 from 1.13); a block either end's 1.8 box touches is still left out (a taller pose only reaches more),
+so both directions only make it more lenient. 1.14+ paths are tried in both horizontal orders. No glitch guard (it sets
+back). Cost: a clip into a ceiling only at head height is not seen on 1.13+ (PhaseB still sees a clip through one).
+
+Measured (`ModernMovementChecksTest`, 13 releases 1.9-1.21.11, 4 seeds x 6,000 ticks with walls, pillars, slabs,
+stairs, head hitters, knockback into corners and skipped idle ticks): 0 PhaseA-D failures; a client walking on into
+the walls it hits on the ground (40 times a run) is flagged by PhaseA on every release (276-3,348 failures, PhaseC on
+the slabs and stairs).
+
 ## Known false positives
 
 None known. Possible in theory:
 - A full cube the server holds but the client lost without any packet or event the plugin sees (a plugin that changes
   blocks with NMS directly and sends nothing). `BlockSync` treats any block packet and every Bukkit block event as
   unsettled for 3 s.
-- Via clients are not judged (1.9+ differ in other places; they only get Reach/Hitbox).
+- 1.9+: a pose or path the version branch does not know (see "1.9+ clients").
 - PhaseC/D: a block a plugin changes with NMS without any packet or event (as above), and the 1.8 shapes `BlockShapes`
   models (checked against vanilla by the physics oracle, `docs/PHYSICS-ORACLE.md`).
 

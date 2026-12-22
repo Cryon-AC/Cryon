@@ -209,6 +209,9 @@ public final class TraceReader {
             case TraceFormat.CLIENT_VERSION:
                 sink.clientVersion(nanos, in.readShort());
                 break;
+            case TraceFormat.SERVER_VERSION:
+                sink.serverVersion(nanos, in.readInt());
+                break;
             case TraceFormat.SERVER_SPAWN_MOB:
                 sink.serverSpawnMob(nanos, in.readInt(), in.readShort(), in.readInt(), in.readInt(), in.readInt());
                 break;
@@ -350,6 +353,10 @@ public final class TraceReader {
                 break;
             case TraceFormat.TRACE_CHUNK:
                 sink.traceChunk(nanos, in.readUnsignedByte(), in.readInt(), in.readInt());
+                break;
+            case TraceFormat.TRACE_SCAN:
+                sink.traceScan(nanos, in.readBoolean(), in.readInt(), in.readShort(), in.readInt(), in.readInt(), in.readShort(),
+                        in.readInt());
                 break;
             case TraceFormat.TRACE_ENTITY_VIEW:
                 sink.traceEntityView(nanos, in.readInt(), in.readDouble(), in.readDouble(), in.readDouble(),

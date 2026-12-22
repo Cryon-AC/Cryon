@@ -29,7 +29,8 @@ Testers with the permission `cryon.report` can also send the last minutes of the
 2. Type `/ac alerts`, so you see alerts in chat.
 3. Type `/ac` (or `/ac menu`) and check that the check you want to test is on (green).
 4. Stand where the test says. From 2026-11-17 traces store the blocks around the player (about 4 blocks to each side,
-   every tick), so movement checks can be replayed with walls, stairs, water and ladders. Older traces have no blocks:
+   every tick), so movement checks can be replayed with walls, stairs, water and ladders. From 2026-12-22 they also mark
+   the box that was read, so air there is known too (ScaffoldF/H and NukerB can be replayed). Older traces have no blocks:
    there, flat open ground is best.
 
 ## 4. Record traces

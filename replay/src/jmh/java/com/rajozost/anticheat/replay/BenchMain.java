@@ -41,7 +41,10 @@ import java.util.TreeMap;
  * and {@code family=all} measured 369-434 B per tick between runs of the same code on one machine; with it off, the
  * figure is every allocation the code makes and identical to the tenth of a byte across runs and CPU counts. The run
  * fails if either rises more than {@link #TOLERANCE} (allocation: plus {@link #ALLOC_SLACK} bytes). A benchmark over
- * its time budget is measured once more before it fails, so one noisy iteration does not fail CI.
+ * its time budget is measured once more before it fails, so one noisy iteration does not fail CI. A run whose own error
+ * (JMH's 99.9 % interval) is above {@link #TOLERANCE} cannot tell 10 % apart, so its error is allowed on top: C2 compiles
+ * {@code ModernMovementBench}'s tick to 31 or 39 us, by fork, and a base that got one of each failed a head that had not
+ * touched it. Every other benchmark's error is 1-5 % on CI, so its limit stays 10 %.
  *
  * <p>Time ratios are only comparable on one machine: between two GitHub runners the same code's ratios differed by up
  * to 39 % ({@code TrackedPlayerBench lag=0}), and allocation by about 50 B per tick in {@code family=all} between
@@ -108,6 +111,7 @@ public final class BenchMain {
             for (Map.Entry<String, double[]> e : measured.entrySet()) {
                 double[] v = normalised(e.getKey(), e.getValue(), measured);
                 stored.setProperty(key(java, e.getKey(), "time"), String.format(Locale.ROOT, "%.4f", v[0]));
+                stored.setProperty(key(java, e.getKey(), "error"), String.format(Locale.ROOT, "%.4f", v[2]));
                 stored.setProperty(key(java, e.getKey(), "alloc"), String.format(Locale.ROOT, "%.1f", v[1]));
             }
             storeSorted(stored, file);
@@ -162,11 +166,11 @@ public final class BenchMain {
     private static void withAlloc(Map<String, double[]> measured, Map<String, Double> alloc) {
         for (Map.Entry<String, double[]> e : measured.entrySet()) {
             Double a = alloc.get(e.getKey());
-            e.setValue(new double[] {e.getValue()[0], a == null ? Double.NaN : a});
+            e.setValue(new double[] {e.getValue()[0], a == null ? Double.NaN : a, e.getValue()[2]});
         }
     }
 
-    /** Runs {@code opts}; returns per benchmark id {time ns per tick or op, bytes per tick or op}. */
+    /** Runs {@code opts}; returns per benchmark id {time ns, bytes, the time's error in ns}, each per tick or op. */
     private static Map<String, double[]> measure(ChainedOptionsBuilder opts) throws Exception {
         Collection<RunResult> results = new Runner(opts.addProfiler(GCProfiler.class).build()).run();
         Map<String, Long> ticks = new HashMap<>();
@@ -184,6 +188,7 @@ public final class BenchMain {
                 alloc = r.getSecondaryResults().get("gc.alloc.rate.norm");
             }
             double nanos = primary.getScore() * nanosPer(primary.getScoreUnit());
+            double error = primary.getScoreError() * nanosPer(primary.getScoreUnit());
             double bytes = alloc == null ? Double.NaN : alloc.getScore();
             if (bench.startsWith("ReplayBench")) {
                 long n = ticks.computeIfAbsent(p.getParam("set"), s -> {
@@ -194,9 +199,10 @@ public final class BenchMain {
                     }
                 });
                 nanos /= n;
+                error /= n;
                 bytes /= n;
             }
-            out.put(id.toString(), new double[] {nanos, bytes});
+            out.put(id.toString(), new double[] {nanos, bytes, Double.isNaN(error) ? 0.0D : error});
         }
         return out;
     }
@@ -208,7 +214,9 @@ public final class BenchMain {
             double[] v = normalised(e.getKey(), e.getValue(), measured);
             String t = stored.getProperty(key(java, e.getKey(), "time"));
             String a = stored.getProperty(key(java, e.getKey(), "alloc"));
-            if (judgeTime && t != null && !e.getKey().equals(CALIBRATION) && v[0] > Double.parseDouble(t) * (1.0D + TOLERANCE)) {
+            double budgetError = Double.parseDouble(stored.getProperty(key(java, e.getKey(), "error"), "0"));
+            if (judgeTime && t != null && !e.getKey().equals(CALIBRATION)
+                    && overTime(v[0], v[2], Double.parseDouble(t), budgetError)) {
                 over.add(e.getKey() + " time");
             }
             if (a != null && v[1] > Double.parseDouble(a) * (1.0D + TOLERANCE) + ALLOC_SLACK) {
@@ -218,9 +226,19 @@ public final class BenchMain {
         return over;
     }
 
-    /** {time as a ratio to the calibration, bytes}. */
+    /** More than {@link #TOLERANCE} over the budget; a run too noisy to tell that apart gets its error on top. */
+    static boolean overTime(double time, double error, double budget, double budgetError) {
+        return time - unresolved(time, error) > (budget + unresolved(budget, budgetError)) * (1.0D + TOLERANCE);
+    }
+
+    private static double unresolved(double time, double error) {
+        return error > time * TOLERANCE ? error : 0.0D;
+    }
+
+    /** {time as a ratio to the calibration, bytes, the ratio's error}. */
     private static double[] normalised(String id, double[] v, Map<String, double[]> run) {
-        return new double[] {ratio(id, v, run), v[1]};
+        double ratio = ratio(id, v, run);
+        return new double[] {ratio, v[1], ratio * v[2] / v[0]};
     }
 
     private static double ratio(String id, double[] v, Map<String, double[]> run) {
@@ -233,14 +251,16 @@ public final class BenchMain {
         StringBuilder out = new StringBuilder();
         out.append(String.format("JMH, JDK %s, %d cores%n", System.getProperty("java.version"),
                 Runtime.getRuntime().availableProcessors()));
-        out.append(String.format("%-52s %12s %10s %10s %10s %10s%n", "benchmark (ReplayBench: per client tick)",
-                "ns", "B", "ratio", "budget", "B budget"));
+        out.append(String.format("%-52s %12s %10s %10s %10s %10s %10s %10s%n", "benchmark (ReplayBench: per client tick)",
+                "ns", "B", "ratio", "+-", "budget", "+-", "B budget"));
         for (Map.Entry<String, double[]> e : m.entrySet()) {
             double[] v = e.getValue();
             String t = stored == null ? null : stored.getProperty(key(java, e.getKey(), "time"));
             String a = stored == null ? null : stored.getProperty(key(java, e.getKey(), "alloc"));
-            out.append(String.format(Locale.ROOT, "%-52s %12.1f %10.1f %10.4f %10s %10s%n", e.getKey(), v[0],
-                    v[1], ratio(e.getKey(), v, m), t == null ? "-" : t, a == null ? "-" : a));
+            String te = stored == null ? null : stored.getProperty(key(java, e.getKey(), "error"));
+            double[] n = normalised(e.getKey(), v, m);
+            out.append(String.format(Locale.ROOT, "%-52s %12.1f %10.1f %10.4f %10.4f %10s %10s %10s%n", e.getKey(), v[0],
+                    v[1], n[0], n[2], t == null ? "-" : t, te == null ? "-" : te, a == null ? "-" : a));
         }
         return out.toString();
     }

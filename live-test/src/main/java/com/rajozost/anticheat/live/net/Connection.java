@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
@@ -50,20 +51,48 @@ public final class Connection implements Closeable {
 
     /** Connects and logs in as {@code name}; returns once the server sent Login Success. */
     public static Connection login(String host, int port, String name) throws IOException {
+        return login(host, port, name, PROTOCOL_1_8);
+    }
+
+    /** 1.20.2: the configuration phase between login and play. */
+    public static final int PROTOCOL_1_20_2 = 764;
+
+    /** The offline-mode UUID the server gives {@code name}. */
+    public static java.util.UUID offlineUuid(String name) {
+        return java.util.UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Connects and logs in as {@code name} with a client of {@code protocol}; returns in the play state. 1.20.2+: the
+     * login is acknowledged and the configuration phase is played like the client does it
+     * ({@code ClientHandshakePacketListenerImpl.handleLoginFinished}: acknowledge, brand, client information; then
+     * the known packs, keep-alives and pings answered, and the finish acknowledged).
+     */
+    public static Connection login(String host, int port, String name, int protocol) throws IOException {
         Socket s = new Socket();
         s.connect(new InetSocketAddress(host, port), 10_000);
         s.setSoTimeout(30_000);
         Connection c = new Connection(s);
-        // Handshake (next state 2 = login) and Login Start.
-        c.send(0x00, new Buf().writeVarInt(PROTOCOL_1_8).writeString(host).writeShort(port).writeVarInt(2));
-        c.send(0x00, new Buf().writeString(name));
+        // Handshake (next state 2 = login) and Login Start (1.19.3-1.20.1: an optional UUID; 1.20.2+ the UUID).
+        c.send(0x00, new Buf().writeVarInt(protocol).writeString(host).writeShort(port).writeVarInt(2));
+        Buf start = new Buf().writeString(name);
+        if (protocol >= PROTOCOL_1_20_2) {
+            start.writeUuid(offlineUuid(name));
+        } else if (protocol >= 761) {
+            start.writeBoolean(true).writeUuid(offlineUuid(name)); // 1.19.3-1.20.1: an optional UUID
+        }
+        c.send(0x00, start);
         while (true) {
             Buf p = c.readPacket();
             int id = p.readVarInt();
             if (id == 0x03) {
                 c.threshold = p.readVarInt();
             } else if (id == 0x02) {
-                return c; // Login Success: uuid string, name
+                if (protocol >= PROTOCOL_1_20_2) {
+                    c.send(0x03, new Buf()); // Login Acknowledged
+                    c.configure();
+                }
+                return c; // Login Success
             } else if (id == 0x00) {
                 String reason = p.readString();
                 c.close();
@@ -71,6 +100,47 @@ public final class Connection implements Closeable {
             } else if (id == 0x01) {
                 c.close();
                 throw new IOException("server asked for encryption: online-mode must be false");
+            } else if (id == 0x04 && protocol > PROTOCOL_1_8) {
+                // Login plugin request (1.13+): a vanilla client understands none.
+                c.send(0x02, new Buf().writeVarInt(p.readVarInt()).writeBoolean(false));
+            }
+        }
+    }
+
+    /** The configuration phase of a 1.20.5-1.21.5 client (packet ids of those releases). */
+    private void configure() throws IOException {
+        // Brand, then client information (1.21.2+: particle status at the end).
+        Buf brand = new Buf().writeString("minecraft:brand").writeString("vanilla");
+        send(0x02, brand);
+        send(0x00, new Buf().writeString("en_us").writeByte(8).writeVarInt(0).writeBoolean(true).writeByte(0x7F)
+                .writeVarInt(1).writeBoolean(false).writeBoolean(true).writeVarInt(0));
+        while (true) {
+            Buf p = readPacket();
+            int id = p.readVarInt();
+            switch (id) {
+                case 0x02: // Disconnect
+                    close();
+                    throw new IOException("disconnected while configuring");
+                case 0x03: // Finish Configuration
+                    send(0x03, new Buf());
+                    return;
+                case 0x04: // Keep Alive
+                    send(0x04, new Buf().writeLong(p.readLong()));
+                    break;
+                case 0x05: // Ping
+                    send(0x05, new Buf().writeInt(p.readInt()));
+                    break;
+                case 0x0E: { // Select Known Packs: the vanilla client knows the server's vanilla packs
+                    int n = p.readVarInt();
+                    Buf known = new Buf().writeVarInt(n);
+                    for (int i = 0; i < n; i++) {
+                        known.writeString(p.readString()).writeString(p.readString()).writeString(p.readString());
+                    }
+                    send(0x07, known);
+                    break;
+                }
+                default:
+                    break; // registries, tags, features, brand
             }
         }
     }

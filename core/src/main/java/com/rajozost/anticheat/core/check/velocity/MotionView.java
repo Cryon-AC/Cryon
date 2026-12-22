@@ -21,6 +21,25 @@ public interface MotionView {
     }
 
     /**
+     * {@link #plainFloor} for a 1.9+ client standing at {@code x, y, z}: friction and slime are read from
+     * {@code floor(y - 0.5000001)} from 1.15 and from the block that supports the box from 1.20, so every column under
+     * the box (its corners, plus the move threshold) must be plain at the 1.8 layer and at that one. A platform also
+     * counts a bed as not plain: from 1.12 it bounces the player ({@code BedBlock.updateEntityAfterFallOn}).
+     */
+    default boolean plainFloorUnder(double x, double y, double z, long ackedSequence) {
+        double modernY = Math.floor(y - 0.5000001D) + 1.0D;
+        double h = 0.3D + 0.03D;
+        for (int i = 0; i < 4; i++) {
+            double cx = x + ((i & 1) == 0 ? -h : h);
+            double cz = z + ((i & 2) == 0 ? -h : h);
+            if (!plainFloor(cx, y, cz, ackedSequence) || !plainFloor(cx, modernY, cz, ackedSequence)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * True only if nothing in the box can have moved the client further than its own input and motion: no liquid
      * (flow), no moving piston, and the player cannot fly or ride. Unlike {@link #clear}, blocks that only stop or slow
      * a move (walls, ladders, cobweb, soul sand) are allowed. When in doubt, false.
@@ -36,6 +55,15 @@ public interface MotionView {
      * collideWithNearbyEntities} runs only on the server. When in doubt, false.
      */
     default boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        return true;
+    }
+
+    /**
+     * True if no player or mob a 1.9+ client pushes its own player away from ({@code LivingEntity.pushEntities}, at most
+     * 0.05 per axis and tick; armor stands not) may be in this box on the client. A 1.8 client never pushes itself (the
+     * server does, and sends no velocity for it). A view that knows no entities (a replay) has none to report.
+     */
+    default boolean unpushed(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         return true;
     }
 

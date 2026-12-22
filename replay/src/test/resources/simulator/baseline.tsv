@@ -228,6 +228,9 @@ sim-bypass-pingspoof-500	cheat	HitboxA=310 HitboxB=1 HitboxC=11
 sim-bypass-pingspoof-keepalive-500	cheat	PingSpoofA=478
 sim-bypass-transaction-delay-100	cheat	HitboxA=3 HitboxB=1 MisplaceB=1 PingSpoofG=22
 sim-bypass-transaction-delay-60-tick	cheat	PingSpoofG=22
+sim-disabler-transaction-drop	cheat	BadPacketsA=11
+sim-disabler-transaction-stop	cheat	BadPacketsB=12 HitboxA=72 HitboxC=13
+sim-disabler-keepalive-drop	cheat	PingSpoofA=432
 sim-bypass-timer-pulse	cheat	TimerA=425 TimerB=588
 sim-bypass-timer-pulse-balanced	cheat	TimerA=749 TimerB=477
 sim-bypass-timer-pulse-mild	cheat	TimerA=77 TimerB=11
@@ -287,6 +290,27 @@ sim-wtap-module-perfect	cheat	WTapA=382
 sim-wtap-module-random-hold	cheat	WTapD=9
 sim-wtap-module-random-hold-old	cheat	-
 sim-wtap-module-delay2	cheat	WTapE=495
+sim-legit-human-pvp-a-01	legit	-
+sim-legit-human-pvp-b-01	legit	-
+sim-legit-human-player-02	legit	-
+sim-legit-human-player-lag-340ms	legit	-
+sim-legit-human-player-lag150-330ms	legit	-
+sim-legit-human-player-lag75-190ms	legit	-
+sim-legit-human-player-lag75-drop3	legit	-
+sim-legit-human-drop4-alfa	legit	KillAuraI=1
+sim-legit-human-drop4-delta002	legit	-
+sim-legit-human-lag75-alfa-02	legit	-
+sim-legit-human-lag75-delta002-02	legit	AimM=1
+sim-legit-human-keepsprint-slinky-trace6	legit	-
+sim-legit-human-velocity-LEGITCPS034	legit	AimM=1
+sim-legit-human-highping-200ms-25min	legit	-
+sim-legit-net-human-velocity-LEGITCPS029	legit	-
+sim-legit-net-human-velocity-LEGITCPS034	legit	-
+sim-legit-net-human-keepsprint-slinky-trace6	legit	-
+sim-legit-net-human-drop4-delta002	legit	-
+sim-legit-net-human-highping-200ms-25min	legit	-
+sim-legit-net-human-lag75-alfa-02	legit	-
+sim-legit-net-human-lag75-delta002-02	legit	-
 sim-hitselect-10	cheat	HitSelectA=39
 sim-legit-bridge-ninja	legit	-
 sim-legit-bridge-speed	legit	-

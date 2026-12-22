@@ -173,6 +173,55 @@ class AttackGeometrySimulationTest {
     }
 
     /**
+     * Every release's own handling of the target's updates (1.7's lifted teleports, the near-teleport rule up to 1.16.1,
+     * rotation-only packets that restart, stop or keep the interpolation, 1.20.2+ rounding, 1.21.9+ restated targets,
+     * ViaVersion's rotation-only packet after a teleport to 1.9-1.14.4): slow and fast targets, frequent teleports and
+     * rotation-only packets. A legitimate client's hits are never out of reach or off its box, and every one is judged on
+     * the target's exact view.
+     */
+    @Test
+    void everyReleaseSeesTheTargetWhereTheModelDoes() {
+        int[] protocols = {5, 47, 107, 340, 498, 573, 578, 736, 751, 754, 763, 764, 765, 767, 768, 769, 770, 772, 773, 774};
+        for (int protocol : protocols) {
+            int judged = 0;
+            java.util.Map<AttackResult.Status, Integer> statuses = new java.util.EnumMap<>(AttackResult.Status.class);
+            for (double[] net : NETWORK_PROFILES) {
+                for (int variant = 0; variant < 4; variant++) {
+                    VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+                    cfg.protocol = protocol;
+                    cfg.tickEnd = protocol >= 768;
+                    cfg.seed = 7919L * protocol + 31L * (long) net[0] + variant;
+                    cfg.baseLatencyMs = net[0];
+                    cfg.jitterMs = net[1];
+                    cfg.ticks = 1200;
+                    cfg.targetSpeed = (variant & 1) == 0 ? 0.22 : 0.012;
+                    cfg.teleportChance = 0.12;
+                    cfg.rotationChance = 0.35;
+                    cfg.viaTeleportRotation = (variant & 2) != 0;
+                    for (AttackResult r : run(cfg).results) {
+                        statuses.merge(r.status, 1, Integer::sum);
+                        if (r.status != AttackResult.Status.OK) {
+                            continue;
+                        }
+                        judged++;
+                        String at = protocol + " net " + net[0] + "/" + net[1] + " variant " + variant;
+                        assertTrue(r.minRayDistance <= 3.0, at + " legit ray " + r.minRayDistance);
+                        assertTrue(r.minPointDistance <= 3.0, at + " legit point " + r.minPointDistance);
+                        assertEquals(0.0, r.requiredExpansion, at + " legit expansion");
+                    }
+                }
+            }
+            System.out.printf("protocol %d: %d judged %s%n", protocol, judged, statuses);
+            // Only the attacker's own state may be unknown (its teleports), never the target's view.
+            int attacker = statuses.getOrDefault(AttackResult.Status.NO_ATTACKER_STATE, 0)
+                    + statuses.getOrDefault(AttackResult.Status.NOT_ON_CLIENT, 0);
+            assertEquals(judged + attacker, statuses.values().stream().mapToInt(Integer::intValue).sum(),
+                    protocol + ": every attack judged " + statuses);
+            assertTrue(attacker <= 20, protocol + ": " + statuses);
+        }
+    }
+
+    /**
      * 1.21.11 and 26.4.1 holding an item: ViaVersion's attack range (Protocols.picksWithItemRange) picks first, with the
      * head yaw, the box grown by 0.1, a ray of 3 plus the client's motion along the look and the hit point within 3.1
      * (VanillaCombatSimulation.itemPick, the client's own code). Standing, walking and sprinting at the target, with and
@@ -322,55 +371,6 @@ class AttackGeometrySimulationTest {
                 assertTrue(caught > (cheat[2] > 0 ? 0.8 : 0.0) * judged, protocol + " " + cheat[0] + "/" + cheat[1]
                         + ": " + caught + " of " + judged);
             }
-        }
-    }
-
-    /**
-     * Every release's own handling of the target's updates (1.7's lifted teleports, the near-teleport rule up to 1.16.1,
-     * rotation-only packets that restart, stop or keep the interpolation, 1.20.2+ rounding, 1.21.9+ restated targets,
-     * ViaVersion's rotation-only packet after a teleport to 1.9-1.14.4): slow and fast targets, frequent teleports and
-     * rotation-only packets. A legitimate client's hits are never out of reach or off its box, and every one is judged on
-     * the target's exact view.
-     */
-    @Test
-    void everyReleaseSeesTheTargetWhereTheModelDoes() {
-        int[] protocols = {5, 47, 107, 340, 498, 573, 578, 736, 751, 754, 763, 764, 765, 767, 768, 769, 770, 772, 773, 774};
-        for (int protocol : protocols) {
-            int judged = 0;
-            java.util.Map<AttackResult.Status, Integer> statuses = new java.util.EnumMap<>(AttackResult.Status.class);
-            for (double[] net : NETWORK_PROFILES) {
-                for (int variant = 0; variant < 4; variant++) {
-                    VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
-                    cfg.protocol = protocol;
-                    cfg.tickEnd = protocol >= 768;
-                    cfg.seed = 7919L * protocol + 31L * (long) net[0] + variant;
-                    cfg.baseLatencyMs = net[0];
-                    cfg.jitterMs = net[1];
-                    cfg.ticks = 1200;
-                    cfg.targetSpeed = (variant & 1) == 0 ? 0.22 : 0.012;
-                    cfg.teleportChance = 0.12;
-                    cfg.rotationChance = 0.35;
-                    cfg.viaTeleportRotation = (variant & 2) != 0;
-                    for (AttackResult r : run(cfg).results) {
-                        statuses.merge(r.status, 1, Integer::sum);
-                        if (r.status != AttackResult.Status.OK) {
-                            continue;
-                        }
-                        judged++;
-                        String at = protocol + " net " + net[0] + "/" + net[1] + " variant " + variant;
-                        assertTrue(r.minRayDistance <= 3.0, at + " legit ray " + r.minRayDistance);
-                        assertTrue(r.minPointDistance <= 3.0, at + " legit point " + r.minPointDistance);
-                        assertEquals(0.0, r.requiredExpansion, at + " legit expansion");
-                    }
-                }
-            }
-            System.out.printf("protocol %d: %d judged %s%n", protocol, judged, statuses);
-            // Only the attacker's own state may be unknown (its teleports), never the target's view.
-            int attacker = statuses.getOrDefault(AttackResult.Status.NO_ATTACKER_STATE, 0)
-                    + statuses.getOrDefault(AttackResult.Status.NOT_ON_CLIENT, 0);
-            assertEquals(judged + attacker, statuses.values().stream().mapToInt(Integer::intValue).sum(),
-                    protocol + ": every attack judged " + statuses);
-            assertTrue(attacker <= 20, protocol + ": " + statuses);
         }
     }
 

@@ -33,6 +33,19 @@ public class Fighter implements Bot.Script {
     public double cps = 9.0D;
     /** Chance per tick of a right click (block-hit) while the crosshair is on the target. */
     public double rightClickChance;
+    /**
+     * Click rate drift: when above 0, {@link #cps} wanders by up to this much every second, within
+     * [{@link #cpsMin}, {@link #cpsMax}] (a person speeds up in a trade and tires; 0 = a fixed rate).
+     */
+    public double cpsDrift;
+    public double cpsMin = 5.0D;
+    public double cpsMax = 14.0D;
+    /** {@link Aim#motorNoise} of its hand. */
+    public double motorNoise;
+    /** {@link Aim#tremor} of its hand; NaN keeps the default. */
+    public double tremor = Double.NaN;
+    /** Chance per tick of a jump while it closes in on the ground (jump approach, crit attempts); 0 = none. */
+    public double jumpChance;
 
     public Fighter(String targetName) {
         this.targetName = targetName;
@@ -42,6 +55,10 @@ public class Fighter implements Bot.Script {
     public void start(Bot b) {
         aim = new Aim(b.random);
         aim.maxTurn = 9.0F;
+        aim.motorNoise = motorNoise;
+        if (!Double.isNaN(tremor)) {
+            aim.tremor = tremor;
+        }
         nextClickMs = gap(b);
     }
 
@@ -67,6 +84,9 @@ public class Fighter implements Bot.Script {
             b.sprintKey = false;
             hn = 0;
             return;
+        }
+        if (cpsDrift > 0.0D && b.ticks % 20 == 0) {
+            cps = Math.max(cpsMin, Math.min(cpsMax, cps + (b.random.nextDouble() * 2.0D - 1.0D) * cpsDrift));
         }
         hx[hn % HISTORY] = t.x;
         hy[hn % HISTORY] = t.y;
@@ -106,6 +126,9 @@ public class Fighter implements Bot.Script {
             b.strafe = b.random.nextInt(3) - 1;
         }
         b.jump = b.p.collidedHorizontally;
+        if (jumpChance > 0.0D && b.onGround() && b.forward > 0 && b.random.nextDouble() < jumpChance) {
+            b.jump = true;
+        }
         // Clicks: human gaps, only while the target is close.
         if (dist < 4.5D) {
             while (nextClickMs <= clockMs) {

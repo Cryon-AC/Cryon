@@ -95,6 +95,10 @@ public final class NetworkSimulation {
          * frame that runs a tick (a queue the cheat flushes in its tick event).
          */
         TRANSACTION_DELAY,
+        /** Drops one transaction answer every {@code cheatMs}, from 10 s on; 0: every one. */
+        TRANSACTION_DROP,
+        /** Drops every keep-alive answer from 10 s on. */
+        KEEPALIVE_DROP,
         /** Timer that alternates {@code pulseSlowTicks} ticks at {@code pulseSlow} with {@code pulseFastTicks} at
          * {@code pulseFast} (Timer Pulse). */
         TIMER_PULSE,
@@ -174,7 +178,12 @@ public final class NetworkSimulation {
          * statistics at tick resolution. With {@code tickCap20}/{@code tickCap60} it never clicks more than that in any
          * 20 or 60 ticks (a CPS limiter under AutoClickerA).
          */
-        TICKS
+        TICKS,
+        /**
+         * Not a clicker: a legit player's hand fitted to a corpus trace ({@code humanClicks}, {@link HumanClicks}),
+         * clicking for the whole fight; fatigue recovers between combos.
+         */
+        HUMAN
     }
 
     public static final class Config {
@@ -282,6 +291,8 @@ public final class NetworkSimulation {
         /** TICKS clicker: most clicks in any 20 ticks and in any 60 (a CPS limiter under AutoClickerA), 0 for none. */
         public int tickCap20;
         public int tickCap60;
+        /** HUMAN clicker: the fitted player ({@link HumanClicks#CORPUS}). */
+        public HumanClicks.Skill humanClicks = HumanClicks.CORPUS[0];
         /** Server lag: ms per server tick (50: 20 TPS). */
         public double serverTickMs = 50;
         /** Server lag: windows [from, to) ms in which the main thread is stalled (GC, a slow tick): no server writes. */
@@ -571,6 +582,13 @@ public final class NetworkSimulation {
                 return;
             }
         }
+        if (kind == TX_ANSWER && cfg.cheat == Cheat.TRANSACTION_DROP && t >= 10_000 && t - lastDrop >= cfg.cheatMs) {
+            lastDrop = t;
+            return;
+        }
+        if (kind == KEEPALIVE_ANSWER && cfg.cheat == Cheat.KEEPALIVE_DROP && t >= 10_000) {
+            return;
+        }
         if (cfg.cheat == Cheat.BLINK && blinking(t) && (kind != KEEPALIVE_ANSWER || cfg.blinkHoldsKeepAlives)) {
             // Held in the cheat's queue until the blink ends; a keep-alive answer it lets through goes on the wire
             // ahead of them (Vape).
@@ -607,6 +625,8 @@ public final class NetworkSimulation {
             upQueue.add(new long[]{upArrival(out), p[1], p[2]});
         }
     }
+
+    private double lastDrop = -1.0E9D;
 
     private boolean gatesIncoming() {
         return cfg.cheat == Cheat.SMART_BACKTRACK || cfg.cheat == Cheat.SELECTIVE_BACKTRACK || cfg.cheat == Cheat.PINGSPOOF
@@ -1053,6 +1073,8 @@ public final class NetworkSimulation {
     private int playbackIndex;
     /** DRAG: end of the current drag; BURST: end of the current on phase. */
     private double phaseEnd;
+    /** HUMAN: the fitted hand (own random stream), made at the first combo. */
+    private HumanClicks human;
 
     private int plannedPresses(long t, boolean wanted) {
         if (cfg.clicker == Clicker.TICKS) {
@@ -1063,6 +1085,9 @@ public final class NetworkSimulation {
                 idleSince = t;
             }
             if (t - idleSince > 250) {
+                if (human != null && planEnd >= 0) {
+                    human.stop(idleSince);
+                }
                 plan.clear();
                 planEnd = -1;
                 deferred = 0;
@@ -1125,6 +1150,12 @@ public final class NetworkSimulation {
             case BURST:
                 phaseEnd = t + cfg.burstOnMs;
                 break;
+            case HUMAN:
+                if (human == null) {
+                    human = new HumanClicks(cfg.humanClicks, new Random(cfg.seed * 7919L + 29));
+                }
+                human.start(t);
+                break;
             default:
                 break;
         }
@@ -1181,6 +1212,9 @@ public final class NetworkSimulation {
                     next = phaseEnd + cfg.burstOffMs * (0.5D + cheatRandom.nextDouble());
                     phaseEnd = next + cfg.burstOnMs;
                 }
+                break;
+            case HUMAN:
+                next = planEnd + human.interval();
                 break;
             default:
                 throw new IllegalStateException(cfg.clicker.name());
