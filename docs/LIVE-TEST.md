@@ -267,7 +267,8 @@ Found by these bots (2026-12-22), all fixed with a regression test:
 | 1.14-1.18.1: a sideways move near zero counted as a wall (`Entity.move` compares with `Mth.equal`) | the bots' own physics stopped the sprint: WTapC |
 
 `LiveHumansTest.known()` lists what may still confirm: BacktrackG at exactly 20 fps (#402),
-CriticalsC at 35 fps or less (#82), CriticalsD on lines with jitter or loss and TimerA at 75 fps or less (#428).
+CriticalsC at 35 fps or less (#82), CriticalsD on lines with jitter or loss and TimerA at 75 fps or less
+(#428), KnockbackDelayA and B on lines with jitter or loss (#441).
 
 ## Platform CPU (`LivePerfTest`, B4)
 

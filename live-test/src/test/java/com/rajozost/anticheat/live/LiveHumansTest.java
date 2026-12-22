@@ -711,7 +711,11 @@ class LiveHumansTest {
         if (check.equals("BacktrackG") && fps == 20) {
             return "a frame as long as a tick: the answers' phase drifts slowly, up to 50 ms from calm to fight (#402)";
         }
-        if (check.equals("CriticalsD") && (link.equals("60ms") || link.equals("jitter") || link.equals("300ms"))) {
+        boolean unsteady = link.equals("60ms") || link.equals("jitter") || link.equals("300ms");
+        if (unsteady && (check.equals("KnockbackDelayA") || check.equals("KnockbackDelayB"))) {
+            return "jitter alone holds 3 of 10 knockbacks now and then (#441)";
+        }
+        if (check.equals("CriticalsD") && unsteady) {
             return "the ground's held share, read from few ticks, is low by chance (#428)";
         }
         if (check.equals("TimerA") && fps <= 75) {
