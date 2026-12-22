@@ -607,6 +607,11 @@ public final class Session {
         long processed = context.teleportAnswers() + context.unansweredTeleports();
         if (processed != seenTeleportAnswers) {
             seenTeleportAnswers = processed;
+            // Before the flight ends: the main thread that sees it ended sees which ticks came before.
+            PredictionChecks prediction = check(PredictionChecks.class);
+            if (prediction != null) {
+                prediction.teleportProcessed();
+            }
             setbackGovernor.processed();
             setbackFlight.processed(processed);
         }
