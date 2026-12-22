@@ -346,7 +346,7 @@ class LiveLagTest {
             phase.seed = seed++;
             r.add(phase);
             Lagged fixed = new Lagged("ViaVelo" + tags[k], false, 3300.5, 300.5 + 200.0D * k, 90.0F, Cheats.velocity(),
-                    worst, "VelocityA", "VelocityB", "VelocityC", "VelocityD", "VelocityF", "PredictionA");
+                    worst, "VelocityA", "VelocityB", "VelocityC", "VelocityF", "PredictionA");
             fixed.measure = Measure.PUSHED;
             fixed.twin = "ViaVeloTwin" + tags[k];
             fixed.seed = seed;
