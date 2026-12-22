@@ -167,6 +167,26 @@ placed or thrown item, a use that may have consumed it, or a server slot change 
 packets); otherwise 5 ticks after the last reset and new item. `LOW` for a later attack of the same tick, `UNKNOWN` for
 the rest. A proxy's ViaVersion is never assumed: those sessions get no KeepSprint.
 
+### Sprint resets (from 2026-12-22)
+
+`LocalPlayer.aiStep` and `sendPosition` of the decompiled releases; read by WTapA-E (`docs/checks/wtap.md`).
+
+| Fact | Releases |
+|---|---|
+| A charged hit on a player stops the sprint in the hit tick; the sprint key starts it again in the same tick, so no packet | 1.9+ |
+| Double tap: a new forward press within 7 ticks of the last | 1.9-1.21.8 |
+| Double tap window is the `sprintWindow` option, 0-10 ticks | 1.21.9+ |
+| Double tap only on the ground | 1.9-1.12.2 |
+| ... or with the eyes in water | 1.13-1.21.4 |
+| ... anywhere | 1.21.5+ |
+| A crouched player keeps a running sprint and cannot start one | 1.14+ (1.21.4 stops it) |
+| An item in use stops a running sprint | up to 1.13.2 (through the scaled input), 1.21.4 |
+| Blindness stops a running sprint | 1.21.9+ |
+| The sprint runs out after 600 ticks | 1.8 only |
+
+BlockHitA, HitSelectA, B and ShiftA have no rule of the client's to follow, only its packets (skipped ticks) and its pick
+border: `docs/checks/blockhit.md`, `hitselect.md`, `shift.md`.
+
 ## Timer and Velocity (from 2026-12-21)
 
 TimerA/B/C and VelocityA-C, E-J judge 1.9+ clients in the same engine as 1.8.9, with the release's facts above
@@ -268,7 +288,7 @@ knockback moves the client past the threshold in the tick it takes it, so a refu
 still a miss.
 
 From 2026-12-22 the movement checks inside `PredictionChecks` with a version branch, and PhaseA-D, judge 1.9+ too
-(below), and CriticalsE (`docs/checks/criticals.md`); NoSlowB, InventoryWalkC, KillAuraH, WTapC and the NoFall debt
+(below), CriticalsE and WTapC (`docs/checks/criticals.md`, `wtap.md`); NoSlowB, InventoryWalkC, KillAuraH and the NoFall debt
 still read 1.8.9 rules the branches do not have. Only flags: `punish()` skips the Prediction, GroundSpoof, Jump, Sprint,
 FastLadder and Phase families for 1.9+ (no setback target
 is held, no ban).
@@ -811,6 +831,9 @@ AutoPotA 1); 300 vanilla 1.8.9 seeds unchanged.
 - KeepSprint for 1.9+ judges only charged hits: with ViaVersion's speed nearly all; without it (or before the own
   `S20` is answered) only hits 5 ticks after the last one, so a fast clicker on such a server is hardly judged.
   Sessions with ViaVersion on the proxy get no KeepSprint (the speed there is not known).
+- WTapD, WTapE and HitSelectA need proven ticks: an idle 1.9-1.21.1 client is judged less than a 1.8.9 one. No legit 1.9+
+  trace has confirmed WTapA-E, HitSelectA, B, BlockHitA and ShiftA yet; their numbers come from simulated clients and
+  1.8 traces replayed as 1.9+.
 - Entity pushing: ViaVersion's `prevent-collision` (default on) turns the 1.9+ collision rule off for players; with
   it off, the 1.9+ push rules are not modelled separately from 1.8's.
 - A 1.14+ player under a ceiling 1.74 to 1.8 above its feet stays crouched (eye 1.27) without the shift key; the server

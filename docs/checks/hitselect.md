@@ -60,3 +60,25 @@ clicking before they are within reach). Simulated: waiting + click 0-1 tick is c
 
 **Known false positives (theoretical).** A hand that deliberately waits with the finger ready and happens to click in
 the tick after the hit 3 of 4 times. Alerts only (ban-vl 0).
+
+## 1.9+ clients (from 2026-12-22)
+
+The server is 1.8, so its hurt resistance and the module are the same. Only flags. What differs:
+
+- **On time is tick 10-11, not 10-12.** A 1.9 sword is fully charged after 20 / 1.6 = 12.5 ticks. ViaVersion's attack speed
+  removes the wait, but a hand that learned the rhythm keeps it, and half of its hits come in tick 12: simulated at
+  12.5 ticks with 1 tick of spread it failed HitSelectA with 10-12.
+- **Reach.** Their pick ray hits the bare box, so "surely within 3 blocks" is measured to that, not to the box grown by
+  0.1.
+- **Skipped ticks.** A 1.9-1.21.1 client (1.21.2+ before ViaVersion 5.13) sends nothing in an idle tick, so the age of a
+  click is a range (`PlayerContext.skippedSince`). HitSelectA counts a sample only if the age is exact, or early at its
+  most. HitSelectB takes a reaction as fast only at its most and as slow only at its least.
+
+Measured (`ModernHitSelectTest`, 9 releases, with and without the tick end, pings of 20, 90 and 210 ms with 5, 25 and 60 ms
+of jitter): hands (a clicker, one on the knockback's rhythm of 10.8 ticks, one on the sword's 12.5; walking and standing)
+0 failures on 42,533 samples, at most 16 of 20 on time, 4,276 left out for skipped ticks. A module over 12 CPS is flagged
+within 80 seconds of fighting and one over 8 CPS within 5 minutes on every release and network. HitSelectB: 0 of 864
+hand engagements, the module flagged on every release while the player walks. Real traces (one 1.9+, five legit 1.8
+replayed as 1.21 and 1.21.2+): 0 failures.
+
+**Known gap.** A module user who stands still while the client skips idle ticks gives few exact samples.

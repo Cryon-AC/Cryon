@@ -1437,7 +1437,8 @@ public final class CheckService implements ViolationSink {
             // TickSpans; docs/CLIENT-1.9.md). So do the inventory families (InventoryWalk A/B, ChestStealer, Refill,
             // AutoPot, FastEat, FastBow, Regen): tick counts and same-tick rules on spans proven one tick, the C16 only
             // up to 1.11.2. So do KeepSprint (only hits the attack charge surely let slow the sprint) and Criticals (the
-            // release's position send rule; D on ticks proven adjacent; E through PredictionA; C stays 1.8).
+            // release's position send rule; D on ticks proven adjacent; E through PredictionA; C stays 1.8). So do WTap
+            // (the release's double tap and sneak rules, charged hits), HitSelect, BlockHit and Shift.
             // HitboxC's aim interpretations are still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
@@ -1469,6 +1470,12 @@ public final class CheckService implements ViolationSink {
             session.register(new KeepSprintChecks(cfg, sink));
             // CriticalsA, B, D: the release's move threshold, the ticks it may skip (CriticalsChecks).
             session.register(new CriticalsChecks(cfg, sink));
+            // WTapA, B, D, E by the release's sprint rules (WTapC is PredictionChecks'); BlockHitA: a hold is a silence of
+            // every packet for a client that skips idle ticks; HitSelectA/B on exact ages; ShiftA on spans of one tick.
+            session.register(new WTapChecks(cfg, sink));
+            session.register(new BlockHitChecks(cfg, sink));
+            session.register(new HitSelectChecks(cfg, sink));
+            session.register(new ShiftChecks(cfg, sink));
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
@@ -1912,6 +1919,7 @@ public final class CheckService implements ViolationSink {
             "Timer", "Velocity", "Prediction",
             "GroundSpoof", "Jump", "Sprint", "FastLadder", "Phase", "Speed", "Fly", "Step",
             "KillAura", "Aim", "AutoClicker", "AutoBlock", "KeepSprint", "Criticals",
+            "WTap", "BlockHit", "HitSelect", "Shift",
             "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
             "BadPackets", "PacketOrder",
             "InventoryWalk", "ChestStealer", "Refill", "AutoPot", "FastEat", "FastBow", "Regen"));

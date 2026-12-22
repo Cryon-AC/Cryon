@@ -220,6 +220,36 @@ WTapD and passes at 62 % now; a fixed 3-tick delay passed at any share before WT
 No legit trace has two sprint packets in one tick. SpeedC: simulator (`SpeedChecksTest`) 160 legit runs with random
 sprint, sneak, jump, sprint hits and Speed effects: 0 failures; a NoStop client is confirmed (28/24 and 26/21 in 60 s).
 
+## 1.9+ clients (from 2026-12-22)
+
+WTapA-E judge 1.9+ clients (ViaVersion) by their release's `LocalPlayer.aiStep` (facts: `docs/CLIENT-1.9.md`, "Sprint
+resets"). Only flags. The rules above stay; what differs:
+
+- **Which hits stop the sprint.** Only one the attack charge surely let through (`AttackCharge` FULL). After a weaker
+  hit a client without the sprint key runs on until the server's echo stops it, the same number of ticks after every
+  hit: that is no module's delay, so WTapD and WTapE start only from charged hits.
+- **Double tap.** Seven ticks (1.21.9+: an option, 0-10, counted as 10). Up to 1.21.4 on the ground, 1.13+ also with the
+  eyes in water; from 1.21.5 anywhere. WTapD takes a start a double tap may explain as the hand's.
+- **Crouched hits, 1.14+.** A crouched player keeps a sprint but cannot start one, so a crouched hit stops it until the
+  player stands: not judged by WTapD and WTapE.
+- **WTapC.** The same reasons as 1.8 without the 600-tick timer, which 1.9 dropped. 1.21.4 also stops for the crouching
+  pose and an item in use, 1.21.9+ for blindness. A stop after a tick that may have been skipped is not judged.
+- **Skipped ticks.** WTapA leaves out a fast reset with room for a skipped tick; WTapD and WTapE judge a reset only when
+  every tick from the hit to the start is proven.
+
+Measured: `ModernWTapTest`, 9 releases from 1.9 to 1.21.11 (1.21.2+ with and without the tick end), ViaVersion's attack
+speed 20 and the default 4, pings of 20, 90 and 210 ms with a quarter of it as jitter, 5 minutes each. Hands (key held
+with W-taps, double tap, crouching through hits, W only): 0 failures on 80,366 resets judged by WTapA, 1,818 left out for
+skipped ticks. Caught everywhere: a one-tick reset (WTapA), 1-3 ticks at random (WTapD), a fixed delay (WTapE), repeated
+starts (WTapB). WTapC in `ModernMovementChecksTest`: 0 failures for the legit client of 13 releases (4 seeds x 6,000
+ticks), the NoStop client flagged on every release. Five legit 1.8 traces replayed as 1.21 and 1.21.2+: 0 failures.
+
+The one real 1.9+ trace (1.21.9+, a reach cheat): WTapA, B, D and E 0. WTapC fails 12 times: the client starts its sprint
+around its hits and stops it a tick later with W down. 6 of the 12 stops come 9 or more ticks after the last packet that
+could have turned the server's flag off, so no echo of the client's own packets explains them; for the other 6 one might,
+because the trace is older than echo reports. A plugin that turns the sprint off would look the same in this trace. Live,
+every echo is reported. No legit 1.9+ trace yet.
+
 ## Known gaps and false positives
 
 - WTap with a random delay (2-4 ticks) or pauses looks like a fast human W-tapper: WTapA does not catch it. WTapE

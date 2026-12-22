@@ -48,12 +48,12 @@ import java.util.function.Supplier;
  * one. Measured on all traces (2026-11-24): 0 of 85 legit engagements fast. O(players near) per tick.
  *
  * <p>1.9+ clients: the 1.8 server's hurt resistance is the same, and with ViaVersion's attack speed 20 (or the default
- * 4) the client's own charge is full within 5 ticks, so it gives no reason to stay silent for 9; a hand that keeps the
- * 12.5 tick rhythm of a 1.9 sword is why on time ends at tick 11 for them. Their pick ray hits the bare box ({@link Protocols#pickBorder}), so reach is certain only on that one. A client that skips idle ticks may have
- * run more ticks than it sent packets: an age is a range from the packets to the packets plus {@link
- * PlayerContext#skippedSince}. A sample counts only with an exact age or when it is early at its most, so whether it counts
- * does not depend on when the click came; HitSelectB takes a reaction as fast only at its most and as slow only at its
- * least.
+ * 4) the client's own charge is full within 5 ticks, so it gives no reason to stay silent for 9. A hand that keeps the
+ * 12.5 tick rhythm of a 1.9 sword is why on time ends at tick 11 for them. Their pick ray hits the bare box ({@link
+ * Protocols#pickBorder}), so reach is certain only on that one. A client that skips idle ticks may have run more ticks
+ * than it sent packets: an age is a range from the packets to the packets plus {@link PlayerContext#skippedSince}. A
+ * sample counts only with an exact age or when it is early at its most; HitSelectB takes a reaction as fast only at its
+ * most and as slow only at its least.
  */
 public final class HitSelectChecks implements PlayerContext.TickListener, PlayerContext.FlagListener,
         PlayerContext.MotionListener, PlayerContext.ItemUseListener, Consumer<TrackedPlayer> {

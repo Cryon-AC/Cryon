@@ -1,6 +1,6 @@
 # ShiftA
 
-Code: `core/.../check/shift/ShiftChecks`. Native 1.8 and 1.7 clients. New (2026-12-19): alert and `violations.log`
+Code: `core/.../check/shift/ShiftChecks`. 1.8, 1.7 and, from 2026-12-22, 1.9+ clients. New (2026-12-19): alert and `violations.log`
 only, no ban (`ban-vl: 0`).
 
 | Check | Fails | Targets |
@@ -52,3 +52,11 @@ None on the traces. Risk: a player whose aim and accuracy both jump at once for 
 stands still: aim error is only measured on a moving target, accuracy is not), or a ping floor rise (route change)
 in the same minute as a style change. The traces are a few minutes long; a whole evening of one player has not been
 replayed. Tell Claude about any ShiftA alert without another check confirmed, and trace the player.
+
+## 1.9+ clients (from 2026-12-22)
+
+The player is compared with itself, so the streams and limits are the same. Only flags. A client that skips idle ticks
+sends fewer packets than it runs ticks, so a player who starts to stand still would seem to click faster: clicks per
+second and the target's speed are measured only over spans proven to be one tick (`PlayerContext.tickGap` 0). Accuracy
+does not count ticks. `ModernShiftTest`: a 10 CPS fight that stands still in every other 10 seconds keeps its level within
+1 CPS of the one that walks, on 9 releases, with 0 failures. Real traces as in `hitselect.md`: 0 failures.

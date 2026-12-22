@@ -66,7 +66,7 @@ class ModernHitSelectTest {
             HitSelectChecks fast = module(protocol, tickEnd, network, 12.0D, 1600);
             assertTrue(fast.violations() > 0, "12 CPS " + where + " samples " + fast.samples() + " inexact "
                     + fast.inexactSamples() + " best " + fast.bestOnTime());
-            HitSelectChecks hand = module(protocol, tickEnd, network, 8.0D, 2400);
+            HitSelectChecks hand = module(protocol, tickEnd, network, 8.0D, 6000);
             assertTrue(hand.violations() > 0, "8 CPS " + where + " samples " + hand.samples() + " inexact "
                     + hand.inexactSamples() + " best " + hand.bestOnTime());
         });
