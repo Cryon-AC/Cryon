@@ -293,6 +293,44 @@ class PacketOrderChecksTest {
         assertEquals(0, checks.failures(CheckType.PACKETORDER_C));
     }
 
+    /** blockHitDelay counts only on a block: the held button goes off it after a break, and back on much later. */
+    @Test
+    void heldButtonBackOnABlockLongAfterABreakPasses() {
+        swing();
+        dig(ConnectionEvents.DIG_START, 1, 63, 1);
+        swing();
+        tick();
+        dig(ConnectionEvents.DIG_FINISH, 1, 63, 1);
+        swing();
+        for (int i = 0; i < 20; i++) {
+            tick();
+        }
+        for (int i = 0; i < 3; i++) {
+            // The wheel: one notch synced at the tick start, the next by onPlayerDamageBlock, which then swings.
+            slot(i);
+            slot(i + 1);
+            swing();
+            tick();
+        }
+        assertEquals(0, checks.failures(CheckType.PACKETORDER_C), raised.toString());
+        // Not after a click of the tick, which synced the slot already (a swap back between an attack and its swing).
+        ctx.clientAttack(t, 2);
+        slot(5);
+        swing();
+        tick();
+        assertEquals(1, checks.failures(CheckType.PACKETORDER_C));
+        // Nor there and back in one tick, or without the swing.
+        slot(4);
+        slot(6);
+        slot(4);
+        swing();
+        tick();
+        slot(6);
+        slot(5);
+        tick();
+        assertEquals(3, checks.failures(CheckType.PACKETORDER_C));
+    }
+
     @Test
     void switchingBackInTheTickOfTheBreakFails() {
         // Silent AutoTool: C09 to the tool, FINISH, C09 back, all in one tick. The held-button exception does not

@@ -288,6 +288,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** Client ticks since the last digging packet; swings this close to one are block hits, not clicks. */
     private int ticksSinceDig = Integer.MAX_VALUE;
     private boolean placeSwingPending;
+    /** {@link #clientPackets} of the last {@code C0A}. */
+    private long swingPacket = -1L;
     /**
      * {@link #clientPackets} of a 1.9+ item use ({@code C08} face 255): a swing directly after it is the use's
      * ({@code startUseItem}: a use that succeeds swings, e.g. a snowball held down every 4 ticks), not a click.
@@ -1396,6 +1398,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientSwing(long nanos) {
         clientPackets++;
+        swingPacket = clientPackets;
         boolean ofAttack = swingFollows();
         charge.onSwing();
         orderAction(ORDER_SWING);
@@ -3010,6 +3013,11 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public boolean swungThisTick() {
         return swungThisTick;
+    }
+
+    /** {@link #clientPackets()} of the last {@code C0A}, -1 before the first. */
+    public long lastSwingPacket() {
+        return swingPacket;
     }
 
     /** Valid during {@link TickListener} callbacks: a {@code C0A} arrived in the tick that just ended. */
