@@ -38,12 +38,14 @@ import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.profile.CombatProfile;
+import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
+import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
@@ -369,6 +371,13 @@ public final class CheckService implements ViolationSink {
             {CheckType.CHESTSTEALER_C, "alerts", true},
             // BadPacketsA 2026-12-22: exact rule, a skipped answer is remembered ~3 minutes instead of 2 s.
             {CheckType.BADPACKETS_A, "decay", 0.05D},
+            {CheckType.BADPACKETS_C, "decay", 0.05D},
+            {CheckType.BADPACKETS_E, "decay", 0.05D},
+            {CheckType.BADPACKETS_F, "decay", 0.05D},
+            {CheckType.BADPACKETS_K, "decay", 0.05D},
+            {CheckType.BADPACKETS_V, "decay", 0.05D},
+            // Margin audit 2026-12-22 (docs/research/margin-audit-2026-12-22.md), human model included.
+            {CheckType.AUTOCLICKER_C, "margin", 40.0D},
     };
 
     /**
@@ -420,7 +429,7 @@ public final class CheckService implements ViolationSink {
             CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.FASTBOW_B, CheckType.REGEN_A, CheckType.TOWER_A, CheckType.TICKBASE_A, CheckType.TICKBASE_B, CheckType.BACKTRACK_F,
             CheckType.VELOCITY_D, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.VELOCITY_J, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E, CheckType.KILLAURA_G, CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
-            CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_O, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B,
+            CheckType.ANTIFIREBALL_A, CheckType.ANTIFIREBALL_B, CheckType.AIM_E, CheckType.AIM_F, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_O, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.BADPACKETS_Y,
             CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.CRASHER_F, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
             CheckType.HITBOX_C, CheckType.NOSLOW_B, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
@@ -440,7 +449,7 @@ public final class CheckService implements ViolationSink {
             CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G, CheckType.PINGSPOOF_H, CheckType.LAGSCORE_A, CheckType.SHIFT_A,
             CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O,
             CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S,
-            CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X,
+            CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.BADPACKETS_Y,
             CheckType.WTAP_A,
             CheckType.WTAP_B, CheckType.WTAP_C, CheckType.WTAP_D, CheckType.WTAP_E, CheckType.BLOCKHIT_A,
             CheckType.HITSELECT_A, CheckType.HITSELECT_B,
@@ -448,7 +457,7 @@ public final class CheckService implements ViolationSink {
             CheckType.PACKETORDER_C, CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B, CheckType.CHESTSTEALER_A,
             CheckType.CHESTSTEALER_B, CheckType.CHESTSTEALER_C, CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C, CheckType.REFILL_A,
             CheckType.REFILL_B, CheckType.FASTEAT_A, CheckType.FASTBOW_A, CheckType.FASTBOW_B, CheckType.REGEN_A,
-            CheckType.TOWER_A, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.TICKBASE_A,
+            CheckType.TOWER_A, CheckType.HORSEJUMP_A, CheckType.ANTIFIREBALL_A, CheckType.ANTIFIREBALL_B, CheckType.AUTORESPAWN_A, CheckType.TICKBASE_A,
             CheckType.TICKBASE_B, CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
             CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
             CheckType.AUTOTOOL_A, CheckType.AUTOTOOL_B, CheckType.FASTLADDER_A, CheckType.AUTOCLICKER_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_O,
@@ -1444,6 +1453,11 @@ public final class CheckService implements ViolationSink {
             session.context().setTrackMobs(false);
             CombatChecks checks = session.keepModernCombat(session.keep(new CombatChecks(cfg, sink, false)));
             session.context().addTickListener(checks); // releases held reports (CombatChecks.hold)
+            if (session.protocol() == Protocols.UNKNOWN) {
+                // No release's rules to follow: the version branches below would take it for 1.8.
+                session.context().addAttackListener(checks);
+                return;
+            }
             TimerChecks modernTimer = session.register(new TimerChecks(cfg, sink));
             // Knockback, judged on the main thread like a 1.8 client's (WallService drains every VelocityChecks).
             session.register(new VelocityChecks(cfg, sink));
@@ -1456,7 +1470,10 @@ public final class CheckService implements ViolationSink {
             // first, so a move Phase fails is Phase's alert.
             PhaseChecks modernPhase = new PhaseChecks(cfg, sink);
             session.register(modernPhase);
-            PredictionChecks modernPrediction = new PredictionChecks(cfg, sink);
+            // Sword blocks as the release blocks through this server's ViaVersion: its shield in the off hand
+            // (1.9-1.21.3, shield-blocking), or the sword itself (1.21.4+, ViaVersion 5.2.1+).
+            int via = ViaSwordBlocking.features(plugin.getServer().getPluginManager().getPlugin("ViaVersion"));
+            PredictionChecks modernPrediction = new PredictionChecks(cfg, sink, via);
             modernPrediction.setVia(viaBlocks);
             modernPrediction.setMoveOwner(modernPhase);
             session.register(modernPrediction);
@@ -1465,6 +1482,8 @@ public final class CheckService implements ViolationSink {
             // Drained by WallService like a 1.8 client's (BukkitMotionView: unpushed, plainFloorUnder).
             session.register(new SpeedChecks(cfg, sink));
             session.register(new FlyChecks(cfg, sink));
+            // NoSlowA (and NoSlowB in PredictionChecks): an item use counts from the flag byte that proves it.
+            session.register(new NoSlowChecks(cfg, sink, via));
             // KeepSprint: a hit whose first attack of the tick was surely charged must slow the sprint as for 1.8
             // (AttackCharge: ViaVersion's attack speed, resets, item changes); judged on the main thread like 1.8.
             session.register(new KeepSprintChecks(cfg, sink));
@@ -1479,10 +1498,7 @@ public final class CheckService implements ViolationSink {
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
             session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
-            // Sword blocks as the release blocks through this server's ViaVersion: its shield in the off hand
-            // (1.9-1.21.3, shield-blocking), or the sword itself (1.21.4+, ViaVersion 5.2.1+).
-            session.register(new AutoBlockChecks(cfg, sink,
-                    ViaSwordBlocking.features(plugin.getServer().getPluginManager().getPlugin("ViaVersion"))));
+            session.register(new AutoBlockChecks(cfg, sink, via));
             // The release's break speeds (BreakSpeed: its tool and hardness rules) and dig order; spans that may hold
             // skipped ticks are counted at their most.
             session.register(new FastBreakChecks(cfg, sink));
@@ -1499,7 +1515,13 @@ public final class CheckService implements ViolationSink {
             session.register(new InventoryChecks(cfg, sink));
             session.register(new ChestStealerChecks(cfg, sink));
             session.registerAutoPot(new AutoPotChecks(cfg, sink));
-            session.register(new RefillChecks(cfg, sink));
+            if (Protocols.announcesInventory(session.protocol())) {
+                session.register(new RefillChecks(cfg, sink));
+            } else {
+                // 1.12+ open their own inventory without a packet: the last world action (RefillB) and the keys of
+                // 1.21.2+ clients (RefillA, Via on this server) take the C16's place.
+                session.register(new ModernRefillChecks(cfg, sink));
+            }
             // Registered after TimerA, which marks the tick (as for 1.8).
             session.register(new FastEatChecks(cfg, sink, modernTimer));
             session.register(new FastBowChecks(cfg, sink, modernTimer));
@@ -1623,6 +1645,7 @@ public final class CheckService implements ViolationSink {
         session.register(new TowerChecks(cfg, sink));
         // HorseJump: the riding jump power replayed from the C0C jump keys; O(1) per packet.
         session.register(new HorseJumpChecks(cfg, sink));
+        session.register(new AntiFireballChecks(cfg, sink));
         // AutoRespawn: flying packets from the first death packet (S19/S06) to the respawn C16; O(1) per packet.
         session.register(new AutoRespawnChecks(cfg, sink));
         // Sprint resets after hits: delay and length in client ticks; O(1) per packet.
@@ -1687,6 +1710,8 @@ public final class CheckService implements ViolationSink {
         session.context().addTickListener(aura);
         session.context().addTickListener(LateViaCombat.lazyTicks(session::versionMisjudged,
                 () -> new AutoClickerChecks(cfg, v -> judgeHeld(session, v))));
+        // Refill of a 1.12+ client, whose own inventory opens without a packet; idle for every other.
+        session.register(new ModernRefillChecks(cfg, v -> onViolation(session, v)));
     }
 
     /** A violation held while the version was unknown, now judged (network thread). */
@@ -1918,7 +1943,7 @@ public final class CheckService implements ViolationSink {
     /** Families that judge 1.9+ clients through version branches ({@link #viaFlagOnly(Session, CheckType)}); Reach and Hitbox are not new. */
     private static final Set<String> VIA_FLAG_ONLY = new java.util.HashSet<>(java.util.Arrays.asList(
             "Timer", "Velocity", "Prediction",
-            "GroundSpoof", "Jump", "Sprint", "FastLadder", "Phase", "Speed", "Fly", "Step",
+            "GroundSpoof", "Jump", "Sprint", "FastLadder", "Phase", "Speed", "Fly", "Step", "NoSlow",
             "KillAura", "Aim", "AutoClicker", "AutoBlock", "KeepSprint", "Criticals",
             "WTap", "BlockHit", "HitSelect", "Shift",
             "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",

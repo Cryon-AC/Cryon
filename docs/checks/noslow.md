@@ -68,6 +68,12 @@ judged only when the next flying packet arrives, and dropped when a `C09` to ano
 
 Trace records (from this build): `traceItemUse` (42) right before each `C08` item use, `S2F` (39) and `S30` (43).
 
+**1.9+ clients** (from 2026-12-22, flag only; `docs/CLIENT-1.9.md`, "NoSlow"). `SureUse` holds the use for both checks: a
+window click and a drop end it too, and so does the server's own flag byte without the use bit, which ViaVersion turns into
+a stop on the client. The byte with the bit starts the use, so a use that raced with an earlier end is judged again once
+the client answered past it. That byte also makes the sword block of 1.9-1.21.3 sure, whether or not ViaVersion's shield is
+there.
+
 ## What is not judged
 
 Walls, ice, slime, liquids, ladders and webs around the moves; velocity and explosions (that tick and the next, each
@@ -119,6 +125,12 @@ counters. The sword block fix (`mitigation.sword-block-fix`) already ends blocks
   sprinting and blocking, and explosions two ticks apart (`NoSlowLagTest`, 0-500 ms, 54 runs of 2 min each): 0 failed
   ticks. Fuzzer: 0 of 1,300 vanilla seeds (2 before). NoSlow in the same harness, Speed 0-II and explosions, 0-450 ms:
   confirmed more than 100 times a minute.
+
+- 2026-12-22, 1.9+ (`ModernItemUseTest`): clients of 13 releases that draw, eat and block with taps, holds and slot
+  changes, 50-200 ms ping with jitter, knockback, sneaking at edges, skipped idle ticks, and the flag byte starting and
+  stopping their uses. 816 legit runs of 6,000 ticks (48 seeds each): 0 failures. The first 408 found one, a motion kept
+  through a sneak edge on 1.21.4 (fixed: the first tick of the shift key). NoSlow flagged by NoSlowA and by NoSlowB on
+  every release. No trace of a real 1.9+ client yet.
 
 ## Known false positives (to verify with traces)
 

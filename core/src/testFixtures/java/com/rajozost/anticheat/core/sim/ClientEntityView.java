@@ -1,0 +1,317 @@
+package com.rajozost.anticheat.core.sim;
+
+import java.util.ArrayDeque;
+import java.util.Random;
+
+/**
+ * Where one client shows one other entity, by its own release's rules: written down from the decompiled clients (1.7.10,
+ * 1.8.9, 1.9.4, 1.12.2, 1.14.4, 1.15.2, 1.16.1, 1.16.2, 1.16.5, 1.20.1, 1.20.2, 1.21.4, 1.21.5, 1.21.8, 1.21.9,
+ * 1.21.11, 26.3, 26.4) with ViaRewind's and ViaVersion's packets, independently of the model under test
+ * ({@code TrackedPlayer}, {@code StepRows}, {@code UpdateRules}).
+ */
+public final class ClientEntityView {
+
+    /** The shown position. */
+    public double x;
+    public double y;
+    public double z;
+    /** What the running interpolation goes to (not kept for 26.3's queue). */
+    double tx;
+    double ty;
+    double tz;
+
+    private final int protocol;
+    /** The type's update interval: 3 for a mob, 2 for a player. */
+    private final int updateInterval;
+    /** Whether an update that restates 26.3's target also restates the rotation; its own stream. */
+    private final Random rotations;
+
+    private int serverX;
+    private int serverY;
+    private int serverZ;
+    /** Steps left; for 26.4+ 1 while the interpolation runs. */
+    private int inc;
+
+    // 26.4+ SteppedInterpolationHandler (AbstractInterpolationHandler.interpolateTo, startInterpolating, advance,
+    // advanceToNextStep), with ViaVersion's paths: a move or position sync is one step of 3 ticks with startImmediately,
+    // a rotation-only packet a linear path to the running target.
+    private final ArrayDeque<double[]> steps = new ArrayDeque<>();
+    private float stepsTotalWeight;
+    private float stepsRemainingTicks;
+
+    // 26.3 SteppedInterpolationHandler (no startImmediately): steps queue up. One object per step: end and tickOffset.
+    private final ArrayDeque<double[]> queue = new ArrayDeque<>();
+    private double lastStepX;
+    private double lastStepY;
+    private double lastStepZ;
+    /** The handler's own position: the last step's end, 0 before the first. */
+    private double handlerX;
+    private double handlerY;
+    private double handlerZ;
+    private float currentStepTicks;
+    private float remainingTicks;
+    private float interpolationSpeed = 1.0F;
+
+    public ClientEntityView(int protocol, boolean mob, long rotationSeed) {
+        this.protocol = protocol;
+        this.updateInterval = mob ? 3 : 2;
+        this.rotations = new Random(rotationSeed);
+    }
+
+    // ---- packets (fixed point, 1/32)
+
+    /** {@code S0C}/{@code S0F}. */
+    public void spawn(int sx, int sy, int sz) {
+        serverX = sx;
+        serverY = sy;
+        serverZ = sz;
+        x = tx = sx / 32.0;
+        y = ty = sy / 32.0;
+        z = tz = sz / 32.0;
+        cancelSteps();
+        queue.clear();
+        handlerX = handlerY = handlerZ = 0.0D;
+        remainingTicks = 0.0F;
+        interpolationSpeed = 1.0F;
+    }
+
+    /** {@code S15}/{@code S17}: towards the server position in 3 steps. */
+    public void move(int dx, int dy, int dz) {
+        serverX += dx;
+        serverY += dy;
+        serverZ += dz;
+        interpolateTo(serverX / 32.0, serverY / 32.0, serverZ / 32.0);
+    }
+
+    /**
+     * {@code S18} (1.21.2+: position sync): 1.7 lifts it by 1/64 and has no near rule; 1.8-1.16.1 keep a client
+     * within 1/32 (y: 1/64) where it is (1.9-1.14.4 with 0 steps, the same positions); 1.21.2+ snap one beyond 64.
+     */
+    public void teleport(int sx, int sy, int sz) {
+        serverX = sx;
+        serverY = sy;
+        serverZ = sz;
+        double toX = sx / 32.0;
+        double toY = sy / 32.0;
+        double toZ = sz / 32.0;
+        if (protocol == 4 || protocol == 5) {
+            toY += 0.015625;
+        } else if (protocol < 751
+                && Math.abs(x - toX) < 0.03125 && Math.abs(y - toY) < 0.015625 && Math.abs(z - toZ) < 0.03125) {
+            toX = x;
+            toY = y;
+            toZ = z;
+        }
+        if (protocol >= 768) {
+            double dx = x - toX;
+            double dy = y - toY;
+            double dz = z - toZ;
+            if (dx * dx + dy * dy + dz * dz > 4096.0) {
+                x = tx = toX;
+                y = ty = toY;
+                z = tz = toZ;
+                inc = 0;
+                return;
+            }
+        }
+        interpolateTo(toX, toY, toZ);
+    }
+
+    /**
+     * {@code S16}: up to 1.14.4 towards the server position; 1.15-1.20.1 and 1.21.5-1.21.8 towards where it is shown
+     * (it stops); 1.20.2-1.21.4 and 1.21.9+ towards the running target, or where it is shown when none runs.
+     */
+    public void rotation() {
+        if (protocol == 777) {
+            if (queue.isEmpty()) {
+                queue(x, y, z, false, updateInterval);
+            } else {
+                queue(handlerX, handlerY, handlerZ, false, updateInterval);
+            }
+            return;
+        }
+        if (protocol >= 778) {
+            // moveOrInterpolateTo(yRot, xRot): the running target, or the shown position; a new rotation never matches.
+            if (inc > 0) {
+                step(tx, ty, tz, false);
+            } else {
+                step(x, y, z, false);
+            }
+            return;
+        }
+        if (protocol < 573) {
+            tx = serverX / 32.0;
+            ty = serverY / 32.0;
+            tz = serverZ / 32.0;
+        } else if (protocol < 764 || protocol >= 770 && protocol < 773 || inc == 0) {
+            tx = x;
+            ty = y;
+            tz = z;
+        }
+        inc = 3;
+    }
+
+    private void interpolateTo(double toX, double toY, double toZ) {
+        if (protocol == 777) {
+            // Half of the restating updates have a new rotation.
+            queue(toX, toY, toZ, rotations.nextBoolean(), 3);
+            return;
+        }
+        if (protocol >= 773 && inc > 0 && tx == toX && ty == toY && tz == toZ) {
+            // 1.21.9+ keep a running interpolation with the same target.
+            return;
+        }
+        if (protocol >= 778) {
+            step(toX, toY, toZ, true);
+            return;
+        }
+        tx = toX;
+        ty = toY;
+        tz = toZ;
+        inc = 3;
+    }
+
+    // ---- the entity's tick
+
+    public void tick() {
+        if (protocol == 777) {
+            tickQueue();
+        } else if (protocol >= 778) {
+            tickSteps();
+        } else if (inc > 0) {
+            if (protocol >= 764) {
+                // Mth.lerp(1.0 / steps, x, target)
+                double f = 1.0 / inc;
+                x = x + f * (tx - x);
+                y = y + f * (ty - y);
+                z = z + f * (tz - z);
+            } else {
+                x += (tx - x) / inc;
+                y += (ty - y) / inc;
+                z += (tz - z) / inc;
+            }
+            inc--;
+        }
+    }
+
+    // ---- 26.4+
+
+    private void cancelSteps() {
+        steps.clear();
+        stepsRemainingTicks = 0.0F;
+        stepsTotalWeight = 0.0F;
+        inc = 0;
+    }
+
+    private void step(double toX, double toY, double toZ, boolean stepped) {
+        if (stepped) {
+            cancelSteps(); // startImmediately
+        }
+        float weight = toX == tx && toY == ty && toZ == tz ? updateInterval : stepped ? 3.0F : updateInterval;
+        steps.addLast(new double[]{toX, toY, toZ, weight});
+        stepsTotalWeight += weight;
+        tx = toX;
+        ty = toY;
+        tz = toZ;
+        stepsRemainingTicks = 3.0F;
+        inc = 1;
+    }
+
+    private void tickSteps() {
+        if (stepsRemainingTicks <= 0.0F) {
+            cancelSteps();
+            return;
+        }
+        float advanceByWeight = 1.0F * stepsTotalWeight / stepsRemainingTicks;
+        stepsTotalWeight -= advanceByWeight;
+        stepsRemainingTicks -= 1.0F;
+        boolean more = false;
+        while (!steps.isEmpty()) {
+            double[] step = steps.peekFirst();
+            float weight = (float) step[3];
+            if (advanceByWeight < weight) {
+                float a = advanceByWeight / weight;
+                if (a > 0.0F) {
+                    x = x + (double) a * (step[0] - x);
+                    y = y + (double) a * (step[1] - y);
+                    z = z + (double) a * (step[2] - z);
+                }
+                step[3] = weight - advanceByWeight;
+                more = true;
+                break;
+            }
+            advanceByWeight -= weight;
+            x = step[0];
+            y = step[1];
+            z = step[2];
+            steps.removeFirst();
+        }
+        if (!more) {
+            cancelSteps();
+        }
+        inc = stepsRemainingTicks > 0.0F ? 1 : 0;
+    }
+
+    // ---- 26.3
+
+    /** {@code interpolateTo}; {@code sameRotation}: the update has the last one's rotation (or none). */
+    private void queue(double toX, double toY, double toZ, boolean sameRotation, int tickOffset) {
+        boolean same = toX == handlerX && toY == handlerY && toZ == handlerZ;
+        if (!queue.isEmpty() && same && sameRotation) {
+            return;
+        }
+        if (queue.isEmpty()) {
+            lastStepX = x;
+            lastStepY = y;
+            lastStepZ = z;
+            currentStepTicks = 1.0F;
+        }
+        int offset = same ? updateInterval : tickOffset;
+        queue.addLast(new double[]{toX, toY, toZ, offset});
+        remainingTicks += (float) offset;
+        handlerX = toX;
+        handlerY = toY;
+        handlerZ = toZ;
+    }
+
+    private void tickQueue() {
+        if (queue.isEmpty()) {
+            remainingTicks = 0.0F;
+            interpolationSpeed = 1.0F;
+            return;
+        }
+        double toX = handlerX;
+        double toY = handlerY;
+        double toZ = handlerZ;
+        while (!queue.isEmpty()) {
+            double[] step = queue.getFirst();
+            int offset = (int) step[3];
+            if (currentStepTicks < (float) offset) {
+                double a = (double) (currentStepTicks / (float) offset);
+                toX = lastStepX + a * (step[0] - lastStepX);
+                toY = lastStepY + a * (step[1] - lastStepY);
+                toZ = lastStepZ + a * (step[2] - lastStepZ);
+                break;
+            }
+            currentStepTicks -= (float) offset;
+            lastStepX = step[0];
+            lastStepY = step[1];
+            lastStepZ = step[2];
+            queue.removeFirst();
+        }
+        x = toX;
+        y = toY;
+        z = toZ;
+        float ticks = 1.0F;
+        float targetSpeed = Math.max(remainingTicks / (float) updateInterval, 1.0F);
+        interpolationSpeed = interpolationSpeed + 1.0F / (float) updateInterval * (targetSpeed - interpolationSpeed);
+        if (ticks * interpolationSpeed < remainingTicks) {
+            ticks *= interpolationSpeed;
+        } else {
+            ticks = remainingTicks;
+            interpolationSpeed = 1.0F;
+        }
+        currentStepTicks += ticks;
+        remainingTicks -= ticks;
+    }
+}

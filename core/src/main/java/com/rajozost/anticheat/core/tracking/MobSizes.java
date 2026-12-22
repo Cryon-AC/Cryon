@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.tracking;
 
+import com.rajozost.anticheat.core.version.Protocols;
+
 /**
  * Hitbox sizes of the 1.8.9 mobs ({@code S0F SpawnMob} type ids, {@code EntityList}) whose client-side position comes
  * only from the server's updates, interpolated like a player's ({@code EntityLivingBase.onLivingUpdate}: 3 increments;
@@ -10,13 +12,30 @@ package com.rajozost.anticheat.core.tracking;
  *
  * <p>Left out (size 0, not tracked): slimes and magma cubes (size from metadata), giants, the ender dragon (parts with
  * their own ids), and mobs that move on the client by their own motion or swim/fly with client-side movement (ghast,
- * bat, squid, guardian, wither). Armor stands, boats and minecarts are objects ({@code S0E}), not mobs.
+ * bat, squid, guardian, wither). Armor stands, boats and minecarts are objects ({@code S0E}), not mobs; the end crystal
+ * is one too, but stands still, so its box is known (1.9+ clients only, {@code PlayerContext.serverSpawnObject}).
+ *
+ * <p>Other releases build the same mobs with their own sizes ({@link #halfWidth(int, int)}; docs/CLIENT-1.9.md,
+ * "Other entities"): 1.7.10's constructors ({@code setSize}; ViaRewind shows a rabbit as a chicken and an endermite as
+ * a squid, which moves on its own and is not tracked), and 1.9+ ({@code setSize} up to 1.13, {@code
+ * EntityType.Builder.sized} from 1.14; the same from 1.9.4 to 1.21.11, the rabbit 0.49 by 0.6 from 26.1), each the
+ * largest variant ViaVersion can show (wither skeleton, zombie villager, horse, mule, donkey, zombie and skeleton
+ * horse, cat).
  */
 public final class MobSizes {
 
-    private static final float[] WIDTH = new float[128];
-    private static final float[] HEIGHT = new float[128];
-    private static final String[] NAME = new String[128];
+    /** The {@code EntityList} id of the end crystal ({@code EntityEnderCrystal}, {@code S0E} type 51): 2 x 2. */
+    public static final int ENDER_CRYSTAL = 200;
+
+    private static final float[] WIDTH = new float[ENDER_CRYSTAL + 1];
+    private static final float[] HEIGHT = new float[ENDER_CRYSTAL + 1];
+    private static final String[] NAME = new String[ENDER_CRYSTAL + 1];
+    private static final float[] WIDTH_17 = new float[ENDER_CRYSTAL + 1];
+    private static final float[] HEIGHT_17 = new float[ENDER_CRYSTAL + 1];
+    private static final float[] WIDTH_19 = new float[ENDER_CRYSTAL + 1];
+    private static final float[] HEIGHT_19 = new float[ENDER_CRYSTAL + 1];
+    private static final int RABBIT = 101;
+    private static final int ENDERMITE = 67;
 
     static {
         size(50, 0.6F, 1.8F, "Creeper");
@@ -42,6 +61,71 @@ public final class MobSizes {
         size(100, 1.4F, 1.6F, "EntityHorse");
         size(101, 0.6F, 0.7F, "Rabbit");
         size(120, 0.6F, 1.8F, "Villager");
+        size(ENDER_CRYSTAL, 2.0F, 2.0F, "EnderCrystal");
+
+        // 1.7.10 (bao/sg EntityList, each class's setSize; Entity's own 0.6 by 1.8 where a class sets none).
+        legacy(50, 0.6F, 1.8F);
+        legacy(51, 0.72F, 2.34F); // wither skeleton
+        legacy(52, 1.4F, 0.9F);
+        legacy(54, 0.6F, 1.8F);
+        legacy(57, 0.6F, 1.8F);
+        legacy(58, 0.6F, 2.9F);
+        legacy(59, 0.7F, 0.5F);
+        legacy(60, 0.3F, 0.7F);
+        legacy(61, 0.6F, 1.8F);
+        legacy(66, 0.6F, 1.8F);
+        legacy(90, 0.9F, 0.9F);
+        legacy(91, 0.9F, 1.3F);
+        legacy(92, 0.9F, 1.3F);
+        legacy(93, 0.3F, 0.7F);
+        legacy(95, 0.6F, 0.8F);
+        legacy(96, 0.9F, 1.3F);
+        legacy(97, 0.4F, 1.8F);
+        legacy(98, 0.6F, 0.8F);
+        legacy(99, 1.4F, 2.9F);
+        legacy(100, 1.4F, 1.6F);
+        legacy(RABBIT, 0.3F, 0.7F); // shown as a chicken
+        legacy(120, 0.6F, 1.8F);
+
+        // 1.9.4-1.21.11 (1.9.4 and 1.12.2 setSize, 1.14.4-1.21.11 EntityType).
+        modern(50, 0.6F, 1.7F);
+        modern(51, 0.7F, 2.4F); // wither skeleton (skeleton 0.6 by 1.99)
+        modern(52, 1.4F, 0.9F);
+        modern(54, 0.6F, 1.95F);
+        modern(57, 0.6F, 1.95F);
+        modern(58, 0.6F, 2.9F);
+        modern(59, 0.7F, 0.5F);
+        modern(60, 0.4F, 0.3F);
+        modern(61, 0.6F, 1.8F);
+        modern(66, 0.6F, 1.95F);
+        modern(ENDERMITE, 0.4F, 0.3F);
+        modern(90, 0.9F, 0.9F);
+        modern(91, 0.9F, 1.3F);
+        modern(92, 0.9F, 1.4F);
+        modern(93, 0.4F, 0.7F);
+        modern(95, 0.6F, 0.85F);
+        modern(96, 0.9F, 1.4F);
+        modern(97, 0.7F, 1.9F);
+        modern(98, 0.6F, 0.7F);
+        modern(99, 1.4F, 2.7F);
+        modern(100, 1.3964844F, 1.6F);
+        modern(RABBIT, 0.4F, 0.5F);
+        modern(120, 0.6F, 1.95F);
+        modern(ENDER_CRYSTAL, 2.0F, 2.0F);
+    }
+
+    /** 26.1+: {@code EntityTypes.RABBIT sized(0.49F, 0.6F)}. */
+    private static final float RABBIT_WIDTH_26 = 0.49F;
+    private static final float RABBIT_HEIGHT_26 = 0.6F;
+
+    private static void legacy(int type, float width, float height) {
+        WIDTH_17[type] = width;
+        HEIGHT_17[type] = height;
+    }
+
+    private static void modern(int type, float width, float height) {
+        WIDTH_19[type] = width;
+        HEIGHT_19[type] = height;
     }
 
     private MobSizes() {
@@ -70,5 +154,39 @@ public final class MobSizes {
 
     public static double height(int type) {
         return (double) HEIGHT[type];
+    }
+
+    /**
+     * True if mobs of this type are tracked for a viewer on {@code protocol}: as {@link #tracked(int)}, but not the
+     * endermite for 1.7 (ViaRewind shows it as a squid, which the client moves itself).
+     */
+    public static boolean tracked(int type, int protocol) {
+        return tracked(type) && !(Protocols.legacy(protocol) && type == ENDERMITE);
+    }
+
+    /** Half the width a viewer on {@code protocol} gives a tracked type ({@code (double) (width / 2.0F)}, all releases). */
+    public static double halfWidth(int type, int protocol) {
+        return (double) (width(type, protocol) / 2.0F);
+    }
+
+    /** The height a viewer on {@code protocol} gives a tracked type. */
+    public static double height(int type, int protocol) {
+        if (Protocols.legacy(protocol)) {
+            return (double) HEIGHT_17[type];
+        }
+        if (!Protocols.newerThan18(protocol)) {
+            return (double) HEIGHT[type];
+        }
+        return type == RABBIT && protocol >= Protocols.V26_1 ? (double) RABBIT_HEIGHT_26 : (double) HEIGHT_19[type];
+    }
+
+    private static float width(int type, int protocol) {
+        if (Protocols.legacy(protocol)) {
+            return WIDTH_17[type];
+        }
+        if (!Protocols.newerThan18(protocol)) {
+            return WIDTH[type];
+        }
+        return type == RABBIT && protocol >= Protocols.V26_1 ? RABBIT_WIDTH_26 : WIDTH_19[type];
     }
 }

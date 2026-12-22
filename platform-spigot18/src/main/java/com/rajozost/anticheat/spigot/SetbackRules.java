@@ -69,6 +69,15 @@ final class SetbackRules {
         return !onGround && fallen >= FALLING && toY > fromY;
     }
 
+    /**
+     * A check that judges the position asks this many times in one fall for the safe position that would lift the player
+     * out of it ({@link #liftsOutOfFall}) before it gets it, with the fall still owed. Until then PredictionA's target,
+     * which goes on down from where the cheat began, has time: FlyA is confirmed in the second tick of a hover and
+     * PredictionA judges a few ticks late, so the safe position came first and gave the ledge back for free. Reached
+     * only where PredictionA does not judge (off, unknown blocks). The other checks never lift out of a fall.
+     */
+    static final int FALL_ASKS = 10;
+
     /*
      * The fall distance after a setback. The 1.8.8 server counts a fall from the client's moves only: a teleport keeps
      * the distance as it was, so the way a setback carries a player down is never counted (a hovering client brought

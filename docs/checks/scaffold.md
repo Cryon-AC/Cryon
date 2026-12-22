@@ -36,11 +36,12 @@ accurate sine, each exactly (since 2026-11-19; before, Fast Math could fail Scaf
 
 Judged as version branches of the same model, only flags (`docs/CLIENT-1.9.md`, Scaffold, Tower and FastPlace):
 `version.BlockPick` gives the release's eye heights (1.27 crouching from 1.14, 0.4 swimming from 1.13), look formula,
-pick yaw (head yaw up to 1.10, the current yaw from 1.11) and move threshold; a client that skips idle ticks never has
-an exact eye and may have picked with the previous tick's rotation. E needs one certain eye, D and G do not compare
-turns across a span that may hold skipped ticks, H accepts the 1.14+ hit at the eye inside the clicked block, F
-accepts fire from 1.16. The bridging simulator as a vanilla client of 13 releases: 0 failures; a scaffold module is
-confirmed on every release; a 1.14.4 ninja bridge judged as 1.8.9 fails ScaffoldB about 130 times a run.
+pick yaw (head yaw up to 1.10, the current yaw from 1.11, from 1.21.11 also the previous one: the item pick) and move
+threshold; a client that skips idle ticks never has an exact eye and may have picked with the previous tick's rotation.
+E needs one certain eye (and, where the tick may have been skipped, every candidate ray on the clicked cell), D and G do
+not compare turns across a span that may hold skipped ticks, H accepts the 1.14+ hit at the eye inside the clicked
+block, F accepts fire from 1.16. The bridging simulator as a vanilla client of 13 releases: 0 failures; a scaffold
+module is confirmed on every release; a 1.14.4 ninja bridge judged as 1.8.9 fails ScaffoldB about 130 times a run.
 
 ## Skipped (honest limits)
 
@@ -260,7 +261,10 @@ the turn in and out to be one tick each; ScaffoldI does not care how fast the mo
 
 **Buffer.** An exact return weighs 1, once per excursion; a click that no return covered within the window removes
 0.25. Threshold 4.5: about five returns with no more than a few uncovered clicks between them. Alerts and
-`violations.log` only, ban-vl 0, nothing cancelled.
+`violations.log` only, ban-vl 0, nothing cancelled. From 2026-12-22 (#325) the first return of a coarse mouse is held:
+if a hand with the player's mouse step (ScaffoldG's bound, `MouseStep`) makes it more often than 2e-5, it is no failure
+alone, and the next return within a minute counts for both. A module returns after every click, so it is confirmed at
+the same return as before.
 
 **Why 30/10 and 30 ticks.** Every repo trace (corpus, archive, via, traces, blockhit, hidden-attack, lunar-fastmath,
 grim: 265,000 ticks, every tick taken as a click; `ExactReturnStatsTest`, `-Dexactreturn=<dirs>`): exact returns

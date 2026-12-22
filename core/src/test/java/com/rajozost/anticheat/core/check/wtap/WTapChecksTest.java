@@ -162,6 +162,30 @@ class WTapChecksTest {
     }
 
     @Test
+    void itemUsesThatDidNotStopTheSprintAreNoExcuse() {
+        // A block right after the start's tick began, and a rod in the tick of the stop: neither slowed the stop's tick.
+        for (int i = 0; i < 20; i++) {
+            ctx.clientSwing(t++);
+            ctx.clientAttack(t++, TARGET);
+            if (i % 2 == 0) {
+                ctx.traceItemUse(t, ConnectionEvents.USE_NONE);
+                ctx.clientBlockPlace(t++, 255);
+            }
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_STOP_SPRINTING);
+            tick();
+            if (i % 2 == 1) {
+                ctx.clientBlockPlace(t++, 255);
+                ctx.clientDigging(t++, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+            }
+            ctx.clientEntityAction(t++, ConnectionEvents.ACTION_START_SPRINTING);
+            tick();
+            ticks(5);
+        }
+        assertEquals(0, checks.itemResets());
+        assertEquals(8, checks.failures(), raised.toString());
+    }
+
+    @Test
     void resetWithoutSprintingHitIsNotJudged() {
         for (int i = 0; i < 10; i++) {
             ctx.clientEntityAction(t++, ConnectionEvents.ACTION_STOP_SPRINTING);

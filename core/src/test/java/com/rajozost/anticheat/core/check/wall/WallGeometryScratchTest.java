@@ -33,6 +33,9 @@ class WallGeometryScratchTest {
             WallGeometry.Proof a = reference(eye, target, blocker(salt, rate, seenA), grid);
             WallGeometry.Proof b = WallGeometry.prove(eye, target, blocker(salt, rate, seenB), grid, scratch);
             assertEquals(seenA.toString(), seenB.toString(), "blocker calls, case " + i);
+            assertEquals(a == null ? WallGeometry.NONE : a.codes[0],
+                    WallGeometry.firstCode(eye, target, blocker(salt, rate, new StringBuilder()), grid, scratch),
+                    "first code, case " + i);
             if (a == null) {
                 assertNull(b, "case " + i);
                 failed++;

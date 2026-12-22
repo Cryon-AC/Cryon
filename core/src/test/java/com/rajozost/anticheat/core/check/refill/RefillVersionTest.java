@@ -13,7 +13,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** RefillA/B for 1.9+ clients: the C16 up to 1.11.2, ticks counted only for clients that send one per tick. */
+/** RefillA/B for 1.9-1.11.2, which still send the C16; ticks they may have run without a flying packet count. */
 class RefillVersionTest {
 
     private static final long MS = 1_000_000L;
@@ -71,7 +71,26 @@ class RefillVersionTest {
     }
 
     @Test
-    void ticksWithoutAFlyingPacketAreNotCountedB() {
+    void aClickInTheNextTickFailsElevenB() {
+        join(316);
+        ctx.clientCloseWindow(t, 0);
+        for (int i = 0; i < 25; i++) {
+            tick();
+        }
+        for (int i = 0; i < 3; i++) {
+            ctx.clientStatus(t - MS, OPEN_INVENTORY);
+            tick();
+            // The next tick's handleInput, before its flying packet.
+            ctx.clientWindowClick(t - 2 * MS, 0, 10, 0, 1);
+            ctx.clientCloseWindow(t - MS, 0);
+            tick();
+        }
+        assertEquals(3, failures(CheckType.REFILL_B));
+        assertEquals(0, failures(CheckType.REFILL_A));
+    }
+
+    @Test
+    void aSpanThatMayHoldTicksIsNotJudgedB() {
         join(316); // skips idle ticks: no flying packet while standing still
         ctx.clientCloseWindow(t, 0);
         tick();
