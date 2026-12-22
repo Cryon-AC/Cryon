@@ -241,10 +241,15 @@ public final class MovementPredictor {
     private final PlayerPhysics ghostPrev = new PlayerPhysics();
     private final PlayerPhysics idleFirst = new PlayerPhysics();
     /**
-     * Farther off than this no change of keys between idle ticks explains a tick: each moves less than the threshold,
-     * and so does the motion it leaves.
+     * Farther off than this many movement thresholds no change of keys between idle ticks explains a tick: each moves
+     * less than one, and so does the motion it leaves.
      */
-    private static final double IDLE_GAP = 0.15D;
+    private static final double IDLE_GAP = 5.0D;
+    /**
+     * As far apart as two sine tables leave idle ticks: they turn a push by up to a 4,096th of a circle, and the ticks
+     * move the client less than twice the largest threshold.
+     */
+    private static final double IDLE_TRIG_GAP = 1.0E-4D;
     /** The sprint of the idle run in {@link #ghost} and of the one kept in {@link #ghostBest}. */
     private boolean ghostRunSprint;
     private boolean ghostBestSprint;
@@ -408,6 +413,8 @@ public final class MovementPredictor {
     private boolean unsureInput;
     /** Where a block, whatever it is, may have stopped the client on the sent position ({@link PlayerPhysics#faces}). */
     private int faces;
+    /** The closest any input came since {@link #searchIdle} began ({@link #uncertainScore} counts as well). */
+    private double searchScore;
     /** The longest horizontal move any input tried this tick wanted before blocks shortened it. */
     private double maxFreeH;
     private boolean bestAir;
@@ -878,7 +885,7 @@ public final class MovementPredictor {
                 ghostUsed |= ghostSearch(si == 0 ? state : altStarts[si - 1], w, t, flyFirst, preferTrig,
                         groundSetback, mayFly, -1);
             }
-            for (int trig = 0; trig < 3 && this.bestScore > LANDED && this.bestScore < TRIG_GAP; trig++) {
+            for (int trig = 0; trig < 3 && this.bestScore > looseSlack && this.bestScore < IDLE_TRIG_GAP; trig++) {
                 // As near as the sine tables differ: the idle ticks with the other ones, as in the tick itself.
                 for (int si = 0; si <= starts && trig != preferTrig && this.bestScore > LANDED; si++) {
                     ghostUsed |= ghostSearch(si == 0 ? state : altStarts[si - 1], w, t, flyFirst, trig,
@@ -887,7 +894,7 @@ public final class MovementPredictor {
             }
             if (t.ghosts > 1) {
                 // The keys changed between the idle ticks: none or the last tick's before the ones held to the end.
-                for (int si = 0; si <= starts && this.bestScore > LANDED && this.bestScore < IDLE_GAP; si++) {
+                for (int si = 0; si <= starts && this.bestScore > looseSlack && this.bestScore < IDLE_GAP * omit; si++) {
                     PlayerPhysics from = si == 0 ? state : altStarts[si - 1];
                     ghostUsed |= ghostSearch(from, w, t, flyFirst, preferTrig, groundSetback, mayFly, 0);
                     if (keysBefore != 0 && this.bestScore > LANDED) {
@@ -994,7 +1001,11 @@ public final class MovementPredictor {
         lastFlying = best.flying;
         lastKeys = bestKeys;
         trigBefore = preferTrig;
-        preferTrig = best.trig;
+        if (t.exact && this.bestScore <= LANDED) {
+            // Only a tick that lands exactly shows the sine table: within a slack, and in a cheat's move no input
+            // explains, the closest input may be any table's.
+            preferTrig = best.trig;
+        }
         predictedX = best.x;
         predictedY = best.y;
         predictedZ = best.z;
@@ -1098,10 +1109,6 @@ public final class MovementPredictor {
             double dy = t.y - best.y;
             double dz = t.z - best.z;
             offset = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (offset > tolerance) {
-                // A tick no input explains says nothing about the sine table: a cheat's move fits one by chance.
-                preferTrig = trigBefore;
-            }
             groundMismatch = best.onGround != t.onGround;
             groundJump = bestJump && bestStartGround && !best.uncertain && !best.inWater && !best.inLava
                     && offset <= JUMP_LANDED;
@@ -1509,7 +1516,7 @@ public final class MovementPredictor {
         }
         int most = Math.min(t.ghosts, MAX_GHOSTS);
         if (first < 0) {
-            return idleRuns(from, w, t, flyFirst, trig, groundSetback, most);
+            return idleRuns(from, w, t, flyFirst, trig, groundSetback, most, -1);
         }
         boolean improved = false;
         idleFirst.copyFrom(from);
@@ -1522,7 +1529,7 @@ public final class MovementPredictor {
             if (!idles(idleFirst) || sameState(idleFirst, ghostPrev)) {
                 break;
             }
-            improved |= idleRuns(idleFirst, w, t, flyFirst, trig, groundSetback, most - n);
+            improved |= idleRuns(idleFirst, w, t, flyFirst, trig, groundSetback, most - n, first);
         }
         return improved;
     }
@@ -1553,9 +1560,12 @@ public final class MovementPredictor {
         p.corrZ = 0.0D;
     }
 
-    /** The runs of {@link #ghostSearch} from {@code from}, at most {@code most} idle ticks. */
+    /**
+     * The runs of {@link #ghostSearch} from {@code from}, at most {@code most} idle ticks; {@code before}: the keys
+     * that led there (-1 none), of which the same ones on are a run tried already.
+     */
     private boolean idleRuns(PlayerPhysics from, BlockStates w, Tick t, boolean flyFirst, int trig,
-                             boolean groundSetback, int most) {
+                             boolean groundSetback, int most, int before) {
         boolean improved = false;
         boolean itemEither = t.itemUse == 2;
         for (int sn = 0; sn <= (lastSneaking != t.sneaking || t.ghostSneakEither ? 1 : 0); sn++) {
@@ -1571,6 +1581,9 @@ public final class MovementPredictor {
                         }
                         if (u == 1 && FORWARD[keys] == 0 && STRAFE[keys] == 0) {
                             // An item in use only scales the keys: without keys the run is the one without the item.
+                            continue;
+                        }
+                        if (keys == before && sn == 0 && sp == 0 && u == 0) {
                             continue;
                         }
                         ghost.copyFrom(from);
@@ -1591,16 +1604,15 @@ public final class MovementPredictor {
                                 break;
                             }
                             ghostSeen = true;
-                            double before = this.bestScore;
+                            double closest = this.bestScore;
                             curStart = GHOST_START;
                             ghostRunSprint = sprint;
                             prepareStart(ghost, t, flyFirst);
                             boolean liquid = start.inWater || start.inLava;
                             boolean mayJump = start.onGround || liquid || groundSetback || climbJump(w, start, t);
                             jumpHeld = heldClimbs(w);
-                            boolean otherGround = groundSetback;
-                            search(w, t, 0, 0, otherGround, start.onGround, mayJump);
-                            if (this.bestScore < before) {
+                            searchIdle(w, t, groundSetback, start.onGround, mayJump);
+                            if (this.bestScore < closest) {
                                 ghostBest.copyFrom(ghost);
                                 ghostBestSprint = sprint;
                                 improved = true;
@@ -1617,6 +1629,29 @@ public final class MovementPredictor {
             }
         }
         return improved;
+    }
+
+    /**
+     * {@link #search} from the end of an idle run: with the likeliest sine table, and with the others only if that
+     * one ends as near as the tables differ (most runs end nowhere near, and a miss would pay for each table).
+     */
+    private void searchIdle(BlockStates w, Tick t, boolean otherGround, boolean stateGround, boolean mayJump) {
+        int last = trigTo;
+        double free = maxFreeH;
+        trigTo = 0;
+        searchScore = Double.MAX_VALUE;
+        boolean landed = search(w, t, 0, 0, otherGround, stateGround, mayJump);
+        trigTo = last;
+        if (landed) {
+            return;
+        }
+        if (searchScore < TRIG_GAP) {
+            trigFrom = 1;
+            search(w, t, 0, 0, otherGround, stateGround, mayJump);
+            trigFrom = 0;
+        } else if (maxFreeH > free) {
+            maxFreeH += TRIG_GAP;
+        }
     }
 
     /**
@@ -1790,6 +1825,7 @@ public final class MovementPredictor {
                                         pistons.score(curVariant, score);
                                     }
                                     velScores[v] = Math.min(velScores[v], score);
+                                    searchScore = Math.min(searchScore, score);
                                     anyUncertain |= trial.uncertain;
                                     if (trial.freeH > maxFreeH) {
                                         maxFreeH = trial.freeH;
@@ -1811,6 +1847,7 @@ public final class MovementPredictor {
                                         double may = t.exact ? reach(trial, t.x, t.y, t.z, faces)
                                                 : Math.max(0.0D, reach(trial, sentX, sentY, sentZ, faces) - omit);
                                         uncertainScore = Math.min(uncertainScore, may);
+                                        searchScore = Math.min(searchScore, may);
                                         minFreeScore = Math.min(minFreeScore, may);
                                         groundOffset = Math.min(groundOffset, may);
                                     } else if (!trial.collidedHorizontally && score < minFreeScore) {
