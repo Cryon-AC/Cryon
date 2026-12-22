@@ -265,7 +265,10 @@ at 40 ms, the every-tick clicker (a cooldown aura on ViaVersion) also under 80 m
 pings, 1.13+ window clicks outside the tick, 1.17+ click state ids, ViaVersion's 1.20.5-1.21.4 click answer, teleport
 rotation per release, the riding 1.21.2+ teleport confirmation, use rotations, dropped swings in server windows;
 F/K/L and PacketOrderA/C on spans proven one tick), only flags: 0 flags on 300 fuzzer version seeds (before: BadPacketsL
-272, K 203, PacketOrderC 54). Version branches for the other checks follow in phases (aim, movement, live test per
+272, K 203, PacketOrderC 54). From 2026-12-22 (#302) also InventoryWalkA/B, ChestStealerA-C, RefillA/B, AutoPotA-C,
+FastEatA, FastBowA/B and RegenA (the C16 only up to 1.11.2, 1.13+ clicks between ticks, same-tick and rotation rules on
+spans proven one tick, tick counts as the most each span may hold), only flags. Version branches for the other checks
+follow in phases (aim, movement, live test per
 version); 1.21.x first.
 
 Not checks, but in `main`:

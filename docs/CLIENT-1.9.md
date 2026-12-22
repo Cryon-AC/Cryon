@@ -303,11 +303,54 @@ Measured: `BadPacketsVersionTest`, `PacketOrderVersionTest` (each branch passes 
 one-tick span); packet fuzzer, 300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of BadPackets and
 PacketOrder (before: BadPacketsL 272 seeds, K 203, F 14, PacketOrderC 54); 300 vanilla 1.8.9 seeds unchanged.
 
+## Inventory checks (from 2026-12-22)
+
+InventoryWalkA/B, ChestStealerA-C, RefillA/B, AutoPotA-C, FastEatA, FastBowA/B and RegenA judge every 1.9+ client as
+version branches, only flags (`CheckService.viaFlagOnly`). Facts per release:
+
+- The own inventory: up to 1.11.2 the inventory key sends `C16 OPEN_INVENTORY_ACHIEVEMENT` right before it shows the
+  screen (`Minecraft.processKeyBinds`, read from the 1.11.2 jar). 1.12 made the achievement an advancement and dropped
+  the action: 1.12.2's `CPacketClientStatus.State` has `PERFORM_RESPAWN` and `REQUEST_STATS` only. So RefillA judges
+  1.9-1.11.2 like 1.8.9 and not 1.12+ (`Protocols.announcesInventory`); InventoryWalk proves the own inventory of a
+  1.12+ client open by its first click, as it does for a server window.
+- Screens release the keys and the mouse as in 1.8.9: `setScreen` calls `KeyMapping.releaseAll`, a container
+  screen's `keyPressed` takes every key, and `MouseHandler.turnPlayer` turns only while the mouse is grabbed. The 1.8
+  world has no block or item (elytra, trident, bubble column, blue ice) that moves a player without input faster than
+  friction allows, so InventoryWalkA's coast rule holds.
+- 1.13+ window clicks come from GLFW callbacks between ticks: a click belongs to the span between two flying packets,
+  as a 1.8.9 click belongs to its tick. A 1.13+ client also closes and reopens a screen between ticks, so
+  InventoryWalkB does not judge a tick with a client close (`C0D`; for every version).
+- `handleKeybinds` keeps 1.8.9's order (hotbar keys and drop before the attack and use loops; the slot is sent before
+  the use). A 1.13+ scroll is sent by the next tick's `MultiPlayerGameMode.tick`. A 1.13-1.21.3 pick-block goes to
+  ViaVersion's `MC|PickItem` payload, and ViaVersion picks a 1.21.4+ one on the server (`BukkitPickItemProvider`):
+  neither is a client slot change for AutoPotA.
+- ViaVersion turns a click on the 1.9+ off-hand slot (window 0, slot 45) into a drop click on slot -999, and with
+  `quick-move-action-fix` (off by default) handles a 1.12+ shift-click on the main thread itself, so the checks never
+  see it.
+
+A client that skips idle ticks (`skipsTicks`, 1.9-1.21.1) sends no flying packet while it stands still at a chest:
+
+- ChestStealerA judges the first click by the `S2D`'s send time alone (the bound for a click before the answer), never
+  by counted ticks.
+- ChestStealerB, AutoPotA and the rotation rules (AutoPotB, FastBowB: the jump's span and the use's or release's span),
+  and InventoryWalkA (this span and the previous) judge only spans proven one tick (`TickSpans`).
+- ChestStealerC and AutoPotC count each span as the most ticks it may hold (`skippedBeforeTick`), so the rate window
+  never covers more than a second and a heal is never counted closer to the drop than it was.
+- RefillB counts ticks between the `C16` and the click and is not judged for them (1.12+ send no `C16`).
+- FastEatA, FastBowA and RegenA read TimerA's extra ticks, which judges every 1.9+ client.
+
+Measured: `RefillVersionTest`, `ChestStealerVersionTest`, `AutoPotVersionTest`, `InventoryVersionTest`,
+`FastBowVersionTest` (each branch passes the vanilla span and still fails the cheat in a one-tick span); packet fuzzer,
+300 version seeds (1.9-1.21.11, with #298's 1.9+ client): FUZZ_RESULT.
+
 ## Known gaps
 
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing.
 - BadPacketsF, K, L and PacketOrderA, C need spans proven one tick: a skipped tick shadows the next second of spans
   (`SkippedTicks`), so an idle 1.9-1.21.1 client is judged less than a 1.8.9 one.
+- ChestStealerB, AutoPotA/B, FastBowB and InventoryWalkA need spans proven one tick, and ChestStealerC and AutoPotC
+  count the most ticks a span may hold: an idle 1.9-1.21.1 client is judged less by them than a 1.8.9 one (RefillB not
+  at all). ChestStealerA judges it by the send time, as a 1.8.9 click before its answer.
 - 1.17-1.20.6: an unmoved position-and-look followed by its rotation again is the shape of a use ViaVersion cancelled;
   BadPacketsL and D excuse it at most every other tick-ending packet.
 - KillAuraB/I and AutoClickerB, E, H, I and J need proven ticks. With heavy jitter (80 ms) most spans of a

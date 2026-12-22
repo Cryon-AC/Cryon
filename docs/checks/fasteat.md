@@ -17,3 +17,8 @@ confirmed. Ban-vl 0: TimerA itself can ban.
 
 **False positives.** Inherits TimerA's model (0 legit failures on the corpus). 0 failures on 54 meals in all project
 traces. No FastEat cheat traces yet; simulated in `FastEatChecksTest` (25 extra packets are caught, normal eating passes).
+
+## 1.9+ clients (2026-12-22)
+
+Judged for every 1.9+ client: it reads TimerA's extra ticks, which judges them as a version branch.
+Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).

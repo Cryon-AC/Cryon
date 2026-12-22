@@ -29,6 +29,14 @@ the second failure is confirmed.
 **Not judged:** when the server forced a rotation (teleport) in this or the previous tick, camera away,
 creative/spectator.
 
+## 1.9+ clients (2026-12-22)
+
+All three judge 1.9+ clients: `handleKeybinds` keeps 1.8.9's order (slot keys and drop before attack and use), a 1.13+
+scroll is sent at the next tick's start, and ViaVersion's pick-block never sends a client slot change. For a client
+that skips idle ticks (1.9-1.21.1), A judges only spans proven one tick, B only a use whose span and the jump's span are
+proven one tick, and C counts each span as the most ticks it may hold.
+Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).
+
 ## False positives and traces
 
 None known. Run against all corpus traces (`CorpusTest`, ping 0-300 ms, jitter and packet loss from the existing legit
