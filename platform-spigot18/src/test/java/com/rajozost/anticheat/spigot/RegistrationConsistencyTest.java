@@ -140,6 +140,25 @@ class RegistrationConsistencyTest {
         none("STATUS.md missing check rows", problems);
     }
 
+    @Test
+    void everyRuleStandsUnderItsCheckInTheDocs() throws Exception {
+        List<String> problems = new ArrayList<>();
+        Map<String, String> rows = new java.util.HashMap<>();
+        for (String line : Files.readAllLines(root().resolve("docs/CHECKS.md"), StandardCharsets.UTF_8)) {
+            String[] cells = line.split("\\|");
+            if (cells.length == 4) {
+                rows.put(cells[1].trim(), cells[3]);
+            }
+        }
+        for (CheckType t : CheckType.values()) {
+            String row = rows.get(Check.of(t).label());
+            if (row == null || !Pattern.compile("\\b" + t.id() + "\\b").matcher(row).find()) {
+                problems.add(t.id() + ": not in the row of " + Check.of(t).label());
+            }
+        }
+        none("docs/CHECKS.md", problems);
+    }
+
     private static String docFamily(String family) {
         switch (family) {
             case "Reach": case "Hitbox": return "reach-hitbox";

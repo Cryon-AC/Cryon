@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
@@ -84,6 +85,9 @@ public enum Check {
             LABEL[i] = check.label + " (" + RULE[i] + ")";
             check.rules.add(type);
         }
+        for (Check c : values()) {
+            c.rules.sort(Comparator.comparing((CheckType t) -> !t.family().equals(c.label)).thenComparing(CheckType::id));
+        }
     }
 
     private final String label;
@@ -108,7 +112,7 @@ public enum Check {
         return text;
     }
 
-    /** The check's rules, in {@link CheckType} order. */
+    /** The check's rules: its own family by letter, then those from others. */
     public List<CheckType> rules() {
         return Collections.unmodifiableList(rules);
     }

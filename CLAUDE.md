@@ -98,6 +98,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 ## Et check
 - Placering: `C/check/<familie>/<Familie>Checks.java`, tests i `core/src/test/java/.../check/<familie>/`.
   Reach/Hitbox/Misplace: `C/check/CombatChecks.java` + `HitValidator` (block-hit-trefpunkter: `AttackQueue.enqueueHitPoint` → `InteractListener.onHitPoint`); ét snyd flagger i én familie (`C/check/CombatAttribution`, de andre buffer stille). Dokument: `docs/checks/<familie>.md`.
+- Ejeren ser 24 checks (`C/check/Check.java`, `docs/CHECKS.md`): menu, alerts, `violations.log`, config, kommandoer. Hvert
+  består af regler = `CheckType`, som dømmer hver for sig og beholder deres ID i traces, telemetri, historik og docs.
+  Navn i alerts: `Check.label(type)` = `Reach (A)` / `Reach (MisplaceA)`; i `violations.log`: `Reach(A)`.
 - ID = familie + bogstav (`ReachA`, `TimerB`). Et udgivet ID skifter aldrig betydning; ny algoritme = nyt bogstav.
 - Skabelon (fx `C/check/timer/TimerChecks.java`):
   ```java
@@ -116,8 +119,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
      (evt. `LOG_ONLY`).
   3. `session.register(new XChecks(...))` i `CheckService.attach(Session)` (P/CheckService.java ~l. 1115); kobles på
      alle listener-lister, klassen implementerer, i kaldsrækkefølge.
-  4. Tal i `InfoCommand.show` (`/ac info`); `Tile` i rigtig kategori i `P/menu/CheckMenu.CATEGORIES` (Combat,
-     Movement, Lag, Spiller) + dansk tekst i `FAMILY_TEXT`/`CHECK_TEXT` for en ny familie.
+  4. Ny familie: med i præcis ét `Check` (et enkelt ID der vinder over sin families; `CheckTest` kræver det) + rækken i
+     `docs/CHECKS.md`. Tal i `InfoCommand.show` (`/ac info`); engelsk tekst i `P/menu/CheckMenu.CHECK_TEXT`.
   5. `docs/checks/<familie>.md` (målte resultater, kendte falske positiver, kørte legit-traces med ping/jitter/loss)
      + `STATUS.md`.
 - Nye checks: kun flag/log (alert + `violations.log`), ingen kick/ban. `punishment` er ikke aktiv.
@@ -125,8 +128,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 ## Config
 - `platform-spigot18/src/main/resources/config.yml`: `checks: {}` + sektioner (client, alerts, rating, mitigation,
   anti-esp, guard-clone, blinkg-proxy, drain-threads, history, alts, punishment, discord, migrations, ...).
-- `config.yml` gemmer kun serverejerens afvigelser (`P/CheckFileValues`, `checks.<id>.<key>`); standarder står kun i
-  koden. `C/check/CheckConfig` er immutable og udskiftes samlet ved reload.
+- `config.yml` gemmer kun serverejerens afvigelser (`P/CheckFileValues`: `checks.<Check>.<key>` for hele checket,
+  `checks.<Check>.rules.<regel>.<key>` for én regel; gamle `checks.<id>` flyttes ved start); standarder står kun i koden. `C/check/CheckConfig` er immutable og udskiftes samlet ved reload.
 - Skift af en standard: gammel værdi i `CheckService.RETIRED_DEFAULTS`. Presets: `P/menu/Preset`, `C/check/ClaudeConfig`.
 - Strenghed: margins så tæt på vanilla, som corpus tillader (0 legit-fejl); løsn kun ved legit-traces med FP.
 
@@ -188,7 +191,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   Spigot API 1.17.1 og 26.4.1; 1.8-only brug (mangler, legacy-only, klasse↔interface) kun i klasserne i
   `server-api/legacy-only.tsv` (må kun skrumpe) eller i `spigot.engine.legacy`. Bevidst ændring: `-Dserverapi.update=true`.
 - `RegistrationConsistencyTest`: fejler ved check-værdier i `config.yml`, en `RETIRED_DEFAULTS` = nuværende standard,
-  eller manglende familie i menuen. `CheckFileValuesTest`: gammel lang config (`src/test/resources/migration/`) → nul
+  eller et check uden flise i menuen. `CheckFileValuesTest`: gammel lang config (`src/test/resources/migration/`) → nul
   check-værdier.
 - Dækning: `./gradlew test jacocoReport` → `build/reports/jacoco/`.
 
