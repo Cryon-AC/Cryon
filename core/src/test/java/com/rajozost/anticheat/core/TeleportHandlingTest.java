@@ -1,9 +1,11 @@
 package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.movement.MovementPredictor;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -483,5 +485,36 @@ class TeleportHandlingTest {
         // Not again: the next such packet is a tick.
         ctx.clientFlying(4, true, 3, 65, 3, true, 6F, 19F, false);
         assertEquals(2, ticks.size());
+    }
+
+    @Test
+    void aTickAtTheAnsweredPlaceMayHaveBeenTheAnswer() {
+        // As above, but the second answer comes before the client has moved away: it looks like the tick after the
+        // packet taken for it.
+        List<Boolean> maybe = new ArrayList<>();
+        List<Integer> doubt = new ArrayList<>();
+        ctx.addTickListener((p, nanos) -> {
+            maybe.add(p.maybeTeleportAnswer());
+            doubt.add(p.teleportAnswerDoubt());
+        });
+        int relative = PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH;
+        ctx.serverTransaction(0, 0, (short) -1, false);
+        ctx.serverPlayerPosLook(0, 3, 65, 3, 0F, 0F, relative);
+        ctx.serverTransaction(0, 0, (short) -2, false);
+        ctx.serverPlayerPosLook(0, 3, 65, 3, 0F, 0F, relative);
+        ctx.serverTransaction(0, 0, (short) -3, false);
+        ctx.clientTransaction(1, 0, (short) -1, true);
+        ctx.clientFlying(1, true, 3, 65, 3, true, 4F, 7F, false);
+        ctx.clientTransaction(1, 0, (short) -2, true);
+        ctx.clientFlying(1, true, 3, 65, 3, true, 5F, 8F, false);
+        assertEquals(2, ctx.teleportAnswers());
+        ctx.clientFlying(2, true, 3, 65, 3, true, 5F, 8F, false);
+        assertEquals(Arrays.asList(true), maybe);
+        assertEquals(Arrays.asList(MovementPredictor.ANSWER_OR_NEXT_TICK), doubt);
+        ctx.clientTransaction(2, 0, (short) -3, true);
+        // The transaction after it is answered: no answer comes any more.
+        ctx.clientFlying(3, true, 3, 65, 3, true, 5F, 8F, false);
+        assertEquals(Arrays.asList(true, false), maybe);
+        assertEquals(0, ctx.unansweredTeleports());
     }
 }

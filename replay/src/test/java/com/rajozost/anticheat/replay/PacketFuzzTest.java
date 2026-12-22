@@ -297,11 +297,6 @@ class PacketFuzzTest {
     /** Those of {@link #teleports}. */
     static final Map<String, Known> KNOWN_TELEPORTS = new TreeMap<>();
 
-    static {
-        KNOWN_TELEPORTS.put("PredictionA", new Known(1, "1.12.2: six S08s to one place answered within a frame, then a "
-                + "jump; one failure, nothing confirmed (#391 follows teleports exactly)"));
-    }
-
     /**
      * True for a flag a version run expects by design: ClientE reports every 1.9+ client once at the join ("joined as
      * 1.12.2 through ViaVersion").

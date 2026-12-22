@@ -3513,6 +3513,16 @@ public final class PlayerContext implements ConnectionEvents {
         return teleports.answerKeeps();
     }
 
+    /** During {@link TickListener} callbacks: the tick's packet may have been the last teleport's answer instead. */
+    public boolean maybeTeleportAnswer() {
+        return teleports.maybeAnswer();
+    }
+
+    /** During {@link TickListener} callbacks after an answer: {@code MovementPredictor.Tick#resetDoubt}. */
+    public int teleportAnswerDoubt() {
+        return teleports.answerDoubt();
+    }
+
     /**
      * Own velocities ({@link #serverMotions}) written before the teleport answered last: the client handled them before
      * it.

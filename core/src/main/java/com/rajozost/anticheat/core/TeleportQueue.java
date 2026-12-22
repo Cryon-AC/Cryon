@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.PlayerContext.TeleportAnswerListener;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -87,6 +88,15 @@ final class TeleportQueue {
     private long deferredAnswerNanos;
     private float deferredAnswerYaw;
     private float deferredAnswerPitch;
+    /**
+     * Answers matched since the client last answered the transaction after a teleport: as many of its own may still come,
+     * each after a tick that ended at the teleport's place and was taken for it ({@link #maybeAnswer}).
+     */
+    private int laterAnswers;
+    private boolean maybeAnswer;
+    /** Answers matched since the last tick, and whether the last two of them came from one place. */
+    private int answersInTick;
+    private boolean answeredTwice;
     /** Position of the last teleport answer (the server's own position, where the client stood after it). */
     private double answerX;
     private double answerY;
@@ -121,6 +131,7 @@ final class TeleportQueue {
      */
     boolean onFlying(long nanos, boolean hasPos, double x, double y, double z,
                      boolean hasLook, float yaw, float pitch, boolean onGround, boolean acted) {
+        maybeAnswer = false;
         if (confirmed || joinConfirmed) {
             return onConfirmedFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
         }
@@ -185,10 +196,18 @@ final class TeleportQueue {
         }
 
         if (teleportAnswer) {
+            answeredTwice = answersInTick > 0 && answerX == x && answerY == y && answerZ == z;
+            answersInTick++;
             answers++;
             answerX = x;
             answerY = y;
             answerZ = z;
+            laterAnswers++;
+        } else if (answerShape && !seatConfirmed && !acted && laterAnswers > 0 && atAnswered(x, y, z)
+                && ((answeredFlags & PlayerContext.RELATIVE_YAW) != 0 || yaw == answeredYaw)
+                && ((answeredFlags & PlayerContext.RELATIVE_PITCH) != 0 || pitch == answeredPitch)) {
+            maybeAnswer = true;
+            laterAnswers--;
         }
         return teleportAnswer;
     }
@@ -206,6 +225,7 @@ final class TeleportQueue {
                 }
                 answerRotation(nanos, true, yaw, pitch);
                 answerMotion(relative[0], motionsLast[0]);
+                answersInTick = 0;
             } else {
                 unanswered++;
             }
@@ -288,6 +308,7 @@ final class TeleportQueue {
     /** The tick that starts from the answers since the last one has begun: {@link #answerKeeps} starts over. */
     void endTick() {
         answerKeeps = PlayerContext.RELATIVE_POSITION;
+        answersInTick = 0;
     }
 
     /**
@@ -300,6 +321,7 @@ final class TeleportQueue {
         boolean burst = skipped && burstLost(acked);
         if (answeredSeq >= 0 && acked > answeredSeq) {
             answeredSeq = -1;
+            laterAnswers = 0;
         }
         // A transaction written after a teleport is answered after the teleport answer (TCP keeps the order).
         // If that answer never matched, the client did not answer as vanilla does; stop waiting for it.
@@ -494,11 +516,17 @@ final class TeleportQueue {
      * the S08 leaves alone (a setback) keeps what the client last reported, however it turned since that tick.
      */
     private boolean lateAnswer(double x, double y, double z, float yaw, float pitch) {
-        return x == answeredX && y == answeredY && z == answeredZ
+        return atAnswered(x, y, z)
                 && yaw == ((answeredFlags & PlayerContext.RELATIVE_YAW) != 0 ? self.yaw() : answeredYaw)
                 && pitch == ((answeredFlags & PlayerContext.RELATIVE_PITCH) != 0 ? self.pitch() : answeredPitch)
-                && latency.ackedSequence() <= answeredSeq
-                && self.hasPosition() && (self.x() != x || self.y() != y || self.z() != z || self.reported(yaw, pitch));
+                && self.hasPosition() && (self.x() != x || self.y() != y || self.z() != z
+                || self.reported(yaw, pitch));
+    }
+
+    /** At the last answered teleport's place, before the transaction written after that teleport. */
+    private boolean atAnswered(double x, double y, double z) {
+        return answeredSeq >= 0 && latency.ackedSequence() <= answeredSeq
+                && x == answeredX && y == answeredY && z == answeredZ;
     }
 
     /** True if the first pending teleport cannot be judged by rotation, or this rotation is one it set. */
@@ -568,6 +596,20 @@ final class TeleportQueue {
 
     int answerKeeps() {
         return answerKeeps;
+    }
+
+    /** Whether the last flying packet, a tick's, may have been the answer to the last teleport instead. */
+    boolean maybeAnswer() {
+        return maybeAnswer;
+    }
+
+    /**
+     * Whether the last answer may have been a tick that ended at the teleport's place, before the answer
+     * ({@link MovementPredictor.Tick#resetDoubt}).
+     */
+    int answerDoubt() {
+        return answersInTick == 0 ? MovementPredictor.ANSWER_SURE
+                : answeredTwice ? MovementPredictor.ANSWER_OR_NEXT_TICK : MovementPredictor.ANSWER_OR_TICK;
     }
 
     long answerMotions() {

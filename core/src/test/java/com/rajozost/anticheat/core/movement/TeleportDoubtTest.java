@@ -1,0 +1,172 @@
+package com.rajozost.anticheat.core.movement;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * Two teleports to one place: the tick after the first answer ends there as well, in a packet the second answer would
+ * be too. Which of the two it was shows only in the ticks after it, so both are followed.
+ */
+class TeleportDoubtTest {
+
+    private static final double GRAVITY = 0.0784000015258789D;
+
+    private final PlayerPhysicsTest.World w = new PlayerPhysicsTest.World();
+    private final PlayerPhysics client = PlayerPhysicsTest.standing(0.5D, 64.0D, 0.5D);
+    private final MovementPredictor predictor = new MovementPredictor();
+    private final MovementPredictor.Tick t = new MovementPredictor.Tick();
+
+    TeleportDoubtTest() {
+        for (int i = 0; i < 24; i++) {
+            move(i % 12 == 0);
+            send();
+        }
+        assertTrue(predictor.strict());
+    }
+
+    private void move(boolean jump) {
+        client.moveSpeed = 0.1F;
+        client.tick(w, 0, 0, jump, false);
+    }
+
+    /** {@code handlePlayerPosLook}: there, without motion. */
+    private void answer(double y) {
+        client.y = y;
+        client.motionX = 0.0D;
+        client.motionY = 0.0D;
+        client.motionZ = 0.0D;
+        client.placed();
+    }
+
+    private void send() {
+        t.exact = true;
+        t.x = client.x;
+        t.y = client.y;
+        t.z = client.z;
+        t.onGround = client.onGround;
+        t.walkSpeed = 0.1F;
+        t.sprintSpeed = (float) (0.1D * 1.3D);
+        predictor.tick(w, t);
+        t.reset = false;
+        t.maybeAnswer = false;
+    }
+
+    private void answered(double y, int doubt) {
+        t.reset = true;
+        t.resetKeeps = 0;
+        t.resetX = client.x;
+        t.resetY = y;
+        t.resetZ = client.z;
+        t.resetSentX = client.x;
+        t.resetSentY = 64.0D;
+        t.resetSentZ = client.z;
+        t.resetDoubt = doubt;
+    }
+
+    private void assertExplained() {
+        assertTrue(predictor.judged());
+        assertEquals(0.0D, predictor.offset(), 1.0E-9D);
+    }
+
+    @Test
+    void theSecondAnswerWasTheTickAfterTheFirst() {
+        answer(66.0D);
+        move(false);
+        assertEquals(66.0D, client.y);
+        answered(66.0D, MovementPredictor.ANSWER_OR_NEXT_TICK);
+        move(false);
+        assertEquals(66.0D - GRAVITY, client.y, 1.0E-9D);
+        send();
+        assertExplained();
+        move(false);
+        send();
+        assertExplained();
+    }
+
+    @Test
+    void theSecondAnswerWasOne() {
+        answer(66.0D);
+        answered(66.0D, MovementPredictor.ANSWER_OR_NEXT_TICK);
+        for (int i = 0; i < 4; i++) {
+            move(false);
+            send();
+            assertExplained();
+        }
+    }
+
+    @Test
+    void aConfirmedAnswerIsNoTick() {
+        answer(66.0D);
+        move(false);
+        answered(66.0D, MovementPredictor.ANSWER_SURE);
+        move(false);
+        send();
+        assertEquals(GRAVITY, predictor.offset(), 1.0E-9D);
+    }
+
+    @Test
+    void theAnswerWasAJumpOnTheSpotThroughThePlace() {
+        // Set back to a height the client passes in every jump: this jump's tick there came before the answer.
+        move(true);
+        send();
+        move(false);
+        answered(client.y, MovementPredictor.ANSWER_OR_TICK);
+        for (int i = 0; i < 4; i++) {
+            move(false);
+            send();
+            assertExplained();
+        }
+    }
+
+    @Test
+    void theAnswerCameInTheTicksPlace() {
+        // The first answer's tick was taken for the second answer, and the second answer for a tick.
+        answer(66.0D);
+        answered(66.0D, MovementPredictor.ANSWER_OR_NEXT_TICK);
+        move(false);
+        answer(66.0D);
+        t.maybeAnswer = true;
+        send();
+        assertExplained();
+        for (int i = 0; i < 4; i++) {
+            move(false);
+            send();
+            assertExplained();
+        }
+    }
+
+    @Test
+    void anAnswerWhereNoTickEndsIsNotJudged() {
+        answer(66.0D);
+        answered(66.0D, MovementPredictor.ANSWER_SURE);
+        move(false);
+        send();
+        move(false);
+        send();
+        assertExplained();
+        answer(66.0D);
+        client.onGround = false;
+        t.maybeAnswer = true;
+        send();
+        assertFalse(predictor.judged());
+        for (int i = 0; i < 4; i++) {
+            move(false);
+            send();
+            assertExplained();
+        }
+    }
+
+    @Test
+    void aClientThatStaysThereIsSeen() {
+        answer(66.0D);
+        answered(66.0D, MovementPredictor.ANSWER_OR_NEXT_TICK);
+        send();
+        assertExplained();
+        send();
+        assertTrue(predictor.judged());
+        assertEquals(GRAVITY, predictor.offset(), 1.0E-9D);
+    }
+}
