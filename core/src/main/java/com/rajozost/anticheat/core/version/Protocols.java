@@ -301,6 +301,15 @@ public final class Protocols {
         return protocol >= V1_14;
     }
 
+    /**
+     * 1.14-1.20.6: after a step the box goes down by its lift and by the move's own fall ({@code Entity.collide}:
+     * {@code -vec3.y + movement.y}), so a step across a corner and off the edge ends lower than it began. Before, it goes
+     * down by the lift alone; from 1.21 it does not go down again.
+     */
+    public static boolean stepFalls(int protocol) {
+        return protocol >= V1_14 && !candidateStep(protocol);
+    }
+
     /** 1.21+: the step tries the candidate heights of the boxes it meets, lowest first. */
     public static boolean candidateStep(int protocol) {
         return protocol >= V1_21;

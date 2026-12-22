@@ -264,6 +264,27 @@ final class BukkitMotionView implements MotionView, SwimPose.Cells {
         return true;
     }
 
+    /** The block at {@code floor(y - 0.5000001)} in every column under the box (as {@link #plainFloorUnder}). */
+    @Override
+    public boolean soulSandUnder(double x, double y, double z, long ackedSequence) {
+        int by = floor(y - 0.5000001D);
+        if (by < 0 || by > 255) {
+            return false;
+        }
+        double h = 0.3D + 0.03D;
+        int x1 = floor(x + h);
+        int z1 = floor(z + h);
+        for (int bx = floor(x - h); bx <= x1; bx++) {
+            for (int bz = floor(z - h); bz <= z1; bz++) {
+                if (!loaded(bx, bz) || type(bx, by, bz) == Material.SOUL_SAND
+                        || !settled(bx, by, bz, ackedSequence)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /**
      * The layer under the feet ({@code floor(feetY - 0.001)}: the block a player standing at {@code feetY} stands in or
      * on) holds a full cube ({@link BukkitBlockView#fullCube}) in every column of the area, settled on the client.

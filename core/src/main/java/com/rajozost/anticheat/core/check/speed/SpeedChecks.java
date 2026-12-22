@@ -635,8 +635,9 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
 
     /**
      * The 1.9+ client's own surroundings: no player or mob it pushes itself away from, every block its friction or
-     * slime may be read from under the box plain (1.15+ {@code floor(y - 0.5000001)}, 1.20+ the supporting block), and
-     * from 1.14 no block in the box's column it would move towards the closest space from.
+     * slime may be read from under the box plain (1.15+ {@code floor(y - 0.5000001)}, 1.20+ the supporting block), from
+     * 1.14 no block in the box's column it would move towards the closest space from, and from 1.15 no soul sand below
+     * the feet that slowed the motion it carries.
      */
     private static boolean modernCalm(MotionView view, Judgement j) {
         double[] b = j.box;
@@ -649,6 +650,9 @@ public final class SpeedChecks implements PlayerContext.TickListener, PlayerCont
         }
         if (j.protocol < Protocols.V1_14) {
             return true;
+        }
+        if (j.protocol >= Protocols.V1_15 && view.soulSandUnder(j.startX, j.startY, j.startZ, j.acked)) {
+            return false;
         }
         // stuck(y) reads the layers of y + 0.5 and the one above: here the feet's and the next, then a third the head
         // reaches.
