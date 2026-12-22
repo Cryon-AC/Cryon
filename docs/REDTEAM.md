@@ -276,8 +276,11 @@ each `S12` and after each `S27`, one flush), and the cheats `velocityHorizontal`
 (`ModernMovementRig`: Timer, Velocity, VelocityHit, KnockbackDelay, Phase, PredictionA, Speed, Fly, BadPackets,
 PacketOrder) against the run's arena (`ModernMovementReplay`; `ModernMovementReplayTest`: the replay flags exactly
 what the run flags, a legit fight nothing). Rows `via-velocity-*-<release>` for 1.12.2, 1.21.1 and 1.21.11 (tick end):
-both axes, horizontal only, Chance, explosions only, Delay 1, Knockback Delay and the jump reset module, with the
-1.8.9 rows' units and scopes and the same floor (0 slack).
+both axes, horizontal only, Chance, explosions only, Delay 1, Knockback Delay, held transaction answers and the jump
+reset module, with the 1.8.9 rows' units and scopes (the answer-hold rows without PingSpoof, Blink and FakeLag, which
+judge 1.8.9 clients only) and the same floor (0 slack). First run (2 threads, 24 attacks, 556 s): every cut at the
+search's resolution on all three releases; the jump reset module and rare long holds below their 1.8.9 rows. Before
+this, a held knockback passed on every release (KnockbackDelay was not registered for 1.9+).
 
 ## Scaffold, telly, keep-Y, eagle and tower (2026-12-21, #126)
 
