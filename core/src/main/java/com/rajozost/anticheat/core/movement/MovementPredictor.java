@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.movement;
 
+import com.rajozost.anticheat.core.version.Protocols;
+
 /**
  * Predicts one player's movement tick by tick with {@link PlayerPhysics} and compares it with the position the client
  * sent. Every input the client could have had is tried (the keys, jump, an item in use, a sprinting hit's slowdown, a
@@ -61,6 +63,13 @@ public final class MovementPredictor {
     private static final double GROUND_FRICTION_GAP = 0.91D - 0.6D * 0.91D;
     /** Motion slack decay per tick (the largest friction or drag that keeps a motion error alive). */
     private static final double SLACK_DECAY = 0.98D;
+    /**
+     * Longest move the prediction follows the client through, in blocks: the server sends a player back that moves this
+     * far beyond its own motion ({@code NetHandlerPlayServer.processPlayer}, "moved too quickly"). A longer one is
+     * judged like any other, but the next tick starts from the motion predicted without it: a followed motion is tried
+     * with every input through every block on its way, so the client would decide what a tick costs.
+     */
+    static final double MAX_FOLLOW = 10.0D;
     /** A sprinting hit multiplies the motion by 0.6 (EntityPlayer.attackTargetEntityWithCurrentItem). */
     private static final double HIT_SLOWDOWN = 0.6D;
     /**
@@ -193,7 +202,29 @@ public final class MovementPredictor {
         public int flyToggle;
         /** The fly speed ({@code capabilities.getFlySpeed()}). */
         public float flySpeed = ClientFlight.DEFAULT_SPEED;
+        /** The client's protocol ({@code Protocols}): the radius a left-out position may stray by, and the pose rule. */
+        public int protocol = Protocols.V1_8;
+        /**
+         * Ticks a client that skips idle ticks ({@code Protocols.skipsTicks}) may have run since the last one without a
+         * flying packet: each moved less than the movement threshold from the last sent position, kept its rotation
+         * and its on-ground (else it would have sent one). 0 for a client that ends every tick with one.
+         */
+        public int ghosts;
     }
+
+    /** Most idle ticks played before one tick ({@link Tick#ghosts}): a 1.9+ client sends a position every 20 ticks. */
+    public static final int MAX_GHOSTS = 20;
+    /** {@link #curStart} of a start after idle ticks ({@link #ghostSearch}). */
+    private static final int GHOST_START = -1;
+    private final PlayerPhysics ghost = new PlayerPhysics();
+    private final PlayerPhysics ghostBest = new PlayerPhysics();
+    private final PlayerPhysics ghostPrev = new PlayerPhysics();
+    private boolean lastSneaking;
+    /** The radius around the last sent position a left-out position may have strayed by (this tick's client). */
+    private double omit = OMIT_RADIUS;
+    private long ghostTicks;
+    /** This tick, an idle tick may have run before it ({@link #ghostPossible}, or a run {@link #ghostSearch} tried). */
+    private boolean ghostSeen;
 
     private final PlayerPhysics state = new PlayerPhysics();
     private final PlayerPhysics start = new PlayerPhysics();
@@ -400,6 +431,7 @@ public final class MovementPredictor {
         if (sinceVelocity <= KNOCKBACK_TICKS) {
             sinceVelocity++;
         }
+        omit = Protocols.movementThreshold(t.protocol);
         curVariant = -1;
         bestVariant = -1;
         if (t.unknown) {
@@ -422,6 +454,7 @@ public final class MovementPredictor {
             state.onGround = false;
             // 1.7.10's setPositionAndRotation (the S08) clears ySize.
             state.ySize = 0.0F;
+            state.fallDistance = Float.NaN;
             sentX = t.resetSentX;
             sentY = t.resetSentY;
             sentZ = t.resetSentZ;
@@ -452,6 +485,8 @@ public final class MovementPredictor {
             state.inLava = false;
             // 1.7.10's ySize after this tick's move: 0.2 x 0.4 while sneaking, at most 0.032 (taken as 0) otherwise.
             state.ySize = t.sneaking ? 0.2F * 0.4F : 0.0F;
+            state.sneaking = t.sneaking;
+            state.fallDistance = t.onGround ? 0.0F : Float.NaN;
             sentX = t.x;
             sentY = t.y;
             sentZ = t.z;
@@ -461,6 +496,7 @@ public final class MovementPredictor {
             known = true;
             lastReportedGround = t.onGround;
             lastSprinting = t.sprinting;
+            lastSneaking = t.sneaking;
             pistons.lose(world);
             return;
         }
@@ -608,6 +644,35 @@ public final class MovementPredictor {
         if (pistonVariants > 1) {
             pistons.resolveAliases();
         }
+        }
+        boolean ghostUsed = false;
+        ghostSeen = false;
+        if (t.ghosts > 0 && t.exact && starts == 0 && pistonVariants == 0 && this.bestScore <= LANDED) {
+            // Landed without idle ticks; one may still have run unseen (held at an edge, or at rest with a motion
+            // too small to move it past the threshold), leaving another motion than the one followed.
+            ghostSeen = ghostPossible(w, t, mayFly);
+        }
+        if (t.ghosts > 0 && t.exact && starts == 0 && pistonVariants == 0 && this.bestScore > LANDED) {
+            // A client that skips idle ticks may have run some since its last flying packet: the tick from each idle
+            // run that stays as the client would have to (ghostSearch). Without one the tick is judged as it is.
+            ghostUsed = ghostSearch(w, t, flyFirst, airSetback, groundSetback, mayFly);
+            if (ghostUsed) {
+                curStart = GHOST_START;
+                prepareStart(ghostBest, t, flyFirst);
+                boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
+                mayJump = start.onGround || liquid || fuzzy && lastReportedGround && !airSetback || groundSetback
+                        || mayFly;
+                stateGround = start.onGround;
+                otherGround = fuzzy && lastReportedGround != stateGround && !airSetback || groundSetback;
+                anyStrider = t.depthStrider < 0 && liquid;
+                striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
+                striderTo = anyStrider ? 3 : striderFrom;
+                dig.unpack(bestShared);
+            } else {
+                curStart = 0;
+                prepareStart(state, t, flyFirst);
+                dig.unpack(bestShared);
+            }
         }
         if (pistonVariants > 1 && starts == 0 && bestVariant >= 0) {
             // The chosen variant's pushes and world (the loop left the last one's).
@@ -792,12 +857,18 @@ public final class MovementPredictor {
             trial.corrX = Math.abs(dx) <= LANDED ? 0.0D : dx * fh;
             trial.corrY = Math.abs(dy) <= LANDED ? 0.0D : dy * fv;
             trial.corrZ = Math.abs(dz) <= LANDED ? 0.0D : dz * fh;
-            runChosen(w, t, trial);
+            // In a web flight the motion behind the move counts, which is the longer one.
+            boolean followed = within((t.x - start.x) * fh, (t.y - start.y) * fv, (t.z - start.z) * fh, MAX_FOLLOW);
+            if (followed) {
+                runChosen(w, t, trial);
+            } else {
+                trial.copyFrom(best);
+            }
             double ex = t.x - trial.x;
             double ey = t.y - trial.y;
             double ez = t.z - trial.z;
             double clipY = best.y - start.y - best.wantedY;
-            if (best.flying && Math.sqrt(ex * ex + ey * ey + ez * ez) > LANDED && clipY != 0.0D) {
+            if (followed && best.flying && Math.sqrt(ex * ex + ey * ey + ez * ez) > LANDED && clipY != 0.0D) {
                 // Flying, a floor or ceiling clipped the closest tick: the difference to the client is the clipped
                 // end's, not the motion's. Aimed at the client's move from the unclipped one instead (a flight keeps
                 // its vertical motion, so a wrong one would never wear off the way a fall's does on the floor).
@@ -854,8 +925,11 @@ public final class MovementPredictor {
             } else {
                 state.copyFrom(best);
                 settle = 0;
-                motionSlack = Math.max(motionSlack * SLACK_DECAY, offset + posSlack);
-                if (!exactStart && mayJump) {
+                // Judged and not followed: the motion is the predicted one, known well enough to judge the next tick
+                // loosely, so a client that moves on like that fails every tick.
+                motionSlack = Math.max(motionSlack * SLACK_DECAY,
+                        !followed && judged ? MAX_SLACK * SLACK_DECAY : offset + posSlack);
+                if (followed && !exactStart && mayJump) {
                     // From a start the client left out, against a step: a jump and a step end alike, and the one
                     // followed may be the wrong one (as when the correction lands, see above).
                     motionSlack = MAX_SLACK;
@@ -928,19 +1002,19 @@ public final class MovementPredictor {
             double dz = state.z - sentZ;
             double away = Math.sqrt(dx * dx + dy * dy + dz * dz);
             settle = 0;
-            posSlack = OMIT_RADIUS + away;
-            motionSlack = Math.max(motionSlack * SLACK_DECAY, 2.0D * OMIT_RADIUS + 0.08D
+            posSlack = omit + away;
+            motionSlack = Math.max(motionSlack * SLACK_DECAY, 2.0D * omit + 0.08D
                     + Math.sqrt(mx * mx + my * my + mz * mz));
             if (start.inWater || start.inLava || liquidWithin(w, start, startSlack)) {
                 // In a liquid an input against a wall climbs out (0.3 up after the move), one that stays clear does
                 // not: within the 0.03 the client may have done either. Only from a start that may have been in one
                 // (EntityLivingBase.moveEntityWithHeading tests isInWater before the move), not merely beside one.
-                motionSlack = Math.max(motionSlack, 0.30000001192092896D + 2.0D * OMIT_RADIUS + 0.08D);
+                motionSlack = Math.max(motionSlack, 0.30000001192092896D + 2.0D * omit + 0.08D);
             }
             if (best.flying && start.inWeb) {
                 // Flying in a cobweb a position shows 0.05 of the vertical motion, which outlives the web: up to the
                 // whole fly lift (flySpeed x 3 / 0.4) is hidden in the 0.03 a position may be left out for.
-                motionSlack = Math.max(motionSlack, 7.5D * t.flySpeed + 2.0D * OMIT_RADIUS);
+                motionSlack = Math.max(motionSlack, 7.5D * t.flySpeed + 2.0D * omit);
             }
         }
         if (!judged && t.exact && !t.noJudge && !best.uncertain && !anyUncertain && !pistonUnknown
@@ -1029,8 +1103,158 @@ public final class MovementPredictor {
             // monotone; a step is only tried after a clip), so with no block there no input that ends here hit one.
             wallFree = start.sweepFree(w, t.x, t.y, t.z, WALL_MARGIN + startSlack + tolerance);
         }
+        if (ghostUsed) {
+            ghostTicks++;
+        }
+        if (ghostUsed || ghostSeen) {
+            // Idle ticks may have run before it (one run of several that end alike, or none): the motion is not
+            // certain.
+            settle = 0;
+            motionSlack = Math.max(motionSlack, Math.min(MAX_SLACK, 2.0D * omit));
+        }
         lastReportedGround = t.onGround;
         lastSprinting = t.sprinting;
+        lastSneaking = t.sneaking;
+    }
+
+    /**
+     * Idle ticks before an exact tick ({@link Tick#ghosts}): from {@link #state}, runs of one input held for 1 to
+     * {@code ghosts} ticks (the last tick's rotation, no jump: no packet means no rotation and the same on-ground; the
+     * sneak, sprint and item of the last tick or this one), each tick staying within the movement threshold of the
+     * last sent position with the last sent on-ground. From the end of every such run the tick's inputs are searched
+     * as from {@link #state}; true if one of them is closer than everything before ({@link #ghostBest} its start). A
+     * run stops at a fixed point (longer runs end there too). A velocity always comes with the tick itself: a
+     * knockback moves the client farther than the threshold in the tick it takes it, which then sends a position.
+     */
+    private boolean ghostSearch(BlockStates w, Tick t, boolean flyFirst, boolean airSetback, boolean groundSetback,
+                                boolean mayFly) {
+        if (mayFly) {
+            return false;
+        }
+        boolean improved = false;
+        int most = Math.min(t.ghosts, MAX_GHOSTS);
+        boolean itemEither = t.itemUse == 2;
+        for (int sn = 0; sn <= (lastSneaking != t.sneaking ? 1 : 0); sn++) {
+            boolean sneak = sn == 0 ? lastSneaking : t.sneaking;
+            for (int sp = 0; sp <= (lastSprinting != t.sprinting ? 1 : 0); sp++) {
+                boolean sprint = sp == 0 ? lastSprinting : t.sprinting;
+                for (int u = 0; u <= (itemEither ? 1 : 0); u++) {
+                    boolean item = itemEither ? u == 1 : t.itemUse == 1;
+                    for (int keys = 0; keys < 9; keys++) {
+                        if (sprint && FORWARD[keys] != 1) {
+                            // A sprint without the forward key stops before the move; the stop shows in this tick.
+                            continue;
+                        }
+                        if (u == 1 && FORWARD[keys] == 0 && STRAFE[keys] == 0) {
+                            // An item in use only scales the keys: without keys the run is the one without the item.
+                            continue;
+                        }
+                        ghost.copyFrom(state);
+                        ghost.sprinting = sprint;
+                        ghost.airSprinting = lastSprinting;
+                        ghost.sneaking = sneak;
+                        ghost.flying = false;
+                        ghost.moveSpeed = sprint ? t.sprintSpeed : t.walkSpeed;
+                        ghost.jumpBoost = t.jumpBoost;
+                        ghost.trig = preferTrig;
+                        ghost.corrX = 0.0D;
+                        ghost.corrY = 0.0D;
+                        ghost.corrZ = 0.0D;
+                        ghost.exactBox = false;
+                        for (int n = 1; n <= most; n++) {
+                            ghostPrev.copyFrom(ghost);
+                            ghost.crouched = ghostPrev.sneaking;
+                            ghost.tick(w, FORWARD[keys], STRAFE[keys], false, item);
+                            simulations++;
+                            if (ghost.uncertain) {
+                                break;
+                            }
+                            double dx = ghost.x - sentX;
+                            double dy = ghost.y - sentY;
+                            double dz = ghost.z - sentZ;
+                            if (dx * dx + dy * dy + dz * dz > omit * omit || ghost.onGround != lastReportedGround) {
+                                break;
+                            }
+                            ghostSeen = true;
+                            double before = this.bestScore;
+                            curStart = GHOST_START;
+                            prepareStart(ghost, t, flyFirst);
+                            boolean liquid = start.inWater || start.inLava;
+                            boolean mayJump = start.onGround || liquid || groundSetback;
+                            boolean otherGround = groundSetback;
+                            search(w, t, 0, 0, otherGround, start.onGround, mayJump);
+                            if (this.bestScore < before) {
+                                ghostBest.copyFrom(ghost);
+                                improved = true;
+                                if (this.bestScore <= LANDED) {
+                                    return true;
+                                }
+                            }
+                            if (ghost.x == ghostPrev.x && ghost.y == ghostPrev.y && ghost.z == ghostPrev.z
+                                    && ghost.motionX == ghostPrev.motionX && ghost.motionY == ghostPrev.motionY
+                                    && ghost.motionZ == ghostPrev.motionZ && ghost.onGround == ghostPrev.onGround) {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return improved;
+    }
+
+    /**
+     * True if one idle tick from {@link #state} (any keys, the sneak, sprint and item of the last tick or this one, no
+     * jump) stays within the movement threshold of the last sent position with the last sent on-ground: the client
+     * may have run it without a packet. One tick per input, no search.
+     */
+    private boolean ghostPossible(BlockStates w, Tick t, boolean mayFly) {
+        if (mayFly) {
+            return false;
+        }
+        boolean itemEither = t.itemUse == 2;
+        for (int sn = 0; sn <= (lastSneaking != t.sneaking ? 1 : 0); sn++) {
+            boolean sneak = sn == 0 ? lastSneaking : t.sneaking;
+            for (int sp = 0; sp <= (lastSprinting != t.sprinting ? 1 : 0); sp++) {
+                boolean sprint = sp == 0 ? lastSprinting : t.sprinting;
+                for (int u = 0; u <= (itemEither ? 1 : 0); u++) {
+                    boolean item = itemEither ? u == 1 : t.itemUse == 1;
+                    for (int keys = 0; keys < 9; keys++) {
+                        if (sprint && FORWARD[keys] != 1 || u == 1 && FORWARD[keys] == 0 && STRAFE[keys] == 0) {
+                            continue;
+                        }
+                        ghost.copyFrom(state);
+                        ghost.sprinting = sprint;
+                        ghost.airSprinting = lastSprinting;
+                        ghost.sneaking = sneak;
+                        ghost.crouched = state.sneaking;
+                        ghost.flying = false;
+                        ghost.moveSpeed = sprint ? t.sprintSpeed : t.walkSpeed;
+                        ghost.jumpBoost = t.jumpBoost;
+                        ghost.trig = preferTrig;
+                        ghost.corrX = 0.0D;
+                        ghost.corrY = 0.0D;
+                        ghost.corrZ = 0.0D;
+                        ghost.exactBox = false;
+                        ghost.tick(w, FORWARD[keys], STRAFE[keys], false, item);
+                        simulations++;
+                        double dx = ghost.x - sentX;
+                        double dy = ghost.y - sentY;
+                        double dz = ghost.z - sentZ;
+                        if (ghost.uncertain || dx * dx + dy * dy + dz * dz <= omit * omit
+                                && ghost.onGround == lastReportedGround) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Ticks that started after idle ticks the client may have skipped ({@link #ghostSearch}). */
+    public long ghostTicks() {
+        return ghostTicks;
     }
 
     /** Keeps {@code p} among {@link #tieEnds} unless an equal state is kept already (or there is no room). */
@@ -1050,6 +1274,8 @@ public final class MovementPredictor {
     /** {@link #start} from {@code from} with this tick's look, keys, effects and flight; no correction. */
     private void prepareStart(PlayerPhysics from, Tick t, boolean flyFirst) {
         start.copyFrom(from);
+        // 1.14+: the pose comes from the end of the last tick (its shift key, standing while flying).
+        start.crouched = from.sneaking && !from.flying;
         start.yaw = t.yaw;
         start.airSprinting = lastSprinting;
         start.sprinting = t.sprinting;
@@ -1083,6 +1309,11 @@ public final class MovementPredictor {
             return (e & 2) != 0;
         }
         return e == 1 && t.altWalkSpeed == t.walkSpeed && t.altSprintSpeed == t.sprintSpeed;
+    }
+
+    /** Whether a move is at most {@code max} blocks long (not if it is not a number). */
+    private static boolean within(double dx, double dy, double dz, double max) {
+        return dx * dx + dy * dy + dz * dz <= max * max;
     }
 
     /** How different two ticks that ended in the same place leave the player: motion, or everything if on-ground. */
@@ -1543,7 +1774,7 @@ public final class MovementPredictor {
         double dy = p.y - sentY;
         double dz = p.z - sentZ;
         double d = dx * dx + dy * dy + dz * dz;
-        return (d <= OMIT_RADIUS * OMIT_RADIUS ? 0.0D : Math.sqrt(d) - OMIT_RADIUS) + tie;
+        return (d <= omit * omit ? 0.0D : Math.sqrt(d) - omit) + tie;
     }
 
     /**
@@ -2257,6 +2488,11 @@ public final class MovementPredictor {
         @Override
         public boolean legacy() {
             return world.legacy();
+        }
+
+        @Override
+        public int protocol() {
+            return world.protocol();
         }
 
         @Override

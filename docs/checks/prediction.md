@@ -2,8 +2,9 @@
 
 Code: `core/.../movement/` (the engine: `PlayerPhysics`, `BlockShapes`, `MovementPredictor`, `MoveSpeed`, `FastMath`)
 and `core/.../check/prediction/PredictionChecks` (the check: ticks recorded on the network thread, predicted on the
-main thread by `WallService` against `BukkitPredictionWorld`). Native 1.8.x clients only. No ban (`ban-vl: 0`) until
-live play has measured it.
+main thread by `WallService` against `BukkitPredictionWorld`). 1.8.x and 1.7 clients; 1.9+ clients (ViaVersion) from
+2026-12-21 with their release's movement code as version branches, flag only (`docs/CLIENT-1.9.md`, "PredictionA and
+VelocityD"). No ban (`ban-vl: 0`) until live play has measured it.
 
 **Setback** (`mitigate`, on from 2026-12-04; toggle per check in `/ac menu`, globally with "Setback on cheating" /
 `mitigation.setback`, and "Setback on first failure" / `mitigation.setback-first-fail`): every failure (or only a
@@ -660,6 +661,15 @@ hundred for a cheater or around unknown blocks), a block cache per player and ti
 entity scan per player per server tick. The skipped windows judged from 2026-12-20 multiply the inputs only in their
 ticks: velocity candidates (at most 4 + none), attribute and Jump Boost combinations (at most 4) and starts after a tie
 (at most 3); all arrays are preallocated (no allocation per tick).
+
+From 2026-12-22 a tick also reads a limited number of blocks, wherever the client says it is. A move longer than 10
+blocks (the server sends a player back for one that far beyond its own motion; in a web flight the motion behind the
+move counts) is judged like any other but not followed: the next tick starts from the motion predicted without it, known
+well enough to judge that tick too, so moves like that fail every tick. A velocity, fly speed or attribute from the
+server that asks for more than 40 blocks on one axis is not modelled: that tick is not judged. The dearest tick found
+over five worlds (flat, water, fences, stairs, chests) and moves of up to 10 blocks: 2,597 simulations, 279,371 block
+reads and 1.4 ms (in water with Depth Strider not known, a Knockback item and nine attacks); walking takes about 2,000
+reads. `PredictionWorkBoundTest`, `PlayerPhysicsTest.aMotionNoPlayerHasIsNotModelledAndReadsNoBlocksOnItsWay`.
 
 ## SafeWalk and Eagle
 

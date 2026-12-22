@@ -46,6 +46,15 @@ public interface PredictionWorld extends BlockStates {
     boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ);
 
     /**
+     * True if no entity a 1.9+ client pushes its own player away from ({@code LivingEntity.pushEntities}: players and
+     * mobs, armor stands not) may be in this box on the client. A 1.8 client never pushes itself (the server does, and
+     * sends no velocity for it); 1.9+ clients do, so their ticks there are not judged.
+     */
+    default boolean pushFree(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        return true;
+    }
+
+    /**
      * The highest Haste amplifier (-1 none) the client may still have in the next tick: one the server removed or
      * lowered stays on the client until the transaction after the removal is answered, and a dug block breaks at the
      * start by the client's Haste.

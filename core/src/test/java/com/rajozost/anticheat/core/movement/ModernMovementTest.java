@@ -1,0 +1,192 @@
+package com.rajozost.anticheat.core.movement;
+
+import com.rajozost.anticheat.core.sim.ModernClientSimulation;
+import com.rajozost.anticheat.core.sim.ModernClientSimulation.Arena;
+import com.rajozost.anticheat.core.sim.ModernClientSimulation.Cheat;
+import com.rajozost.anticheat.core.version.Protocols;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * PredictionA's version branches for 1.9+ clients ({@link PlayerPhysics} with {@link ModernBlocks}): a client of each
+ * release ({@link ModernClientSimulation}) is always explained, and its knockback refused is seen.
+ */
+class ModernMovementTest {
+
+    static final int[] RELEASES = {Protocols.V1_9, 340, Protocols.V1_13, Protocols.V1_14, 578, 754,
+        Protocols.V1_18_2, 765, Protocols.V1_20_5, Protocols.V1_21, 769, Protocols.V1_21_5, Protocols.V1_21_11};
+
+    static final class Outcome {
+        long ticks;
+        long packets;
+        long idle;
+        long judged;
+        long strict;
+        long failed;
+        long knockbacks;
+        long knockbackFound;
+        long ghostStarts;
+        String firstFail;
+    }
+
+    static Outcome run(int protocol, long seed, int ticks, Cheat cheat, boolean tickEnd) {
+        MovementPredictor predictor = new MovementPredictor();
+        Outcome out = new Outcome();
+        long[] ghostBefore = {0};
+        ModernClientSimulation.Counts c = ModernClientSimulation.run(protocol, seed, ticks, cheat, tickEnd,
+                (i, t, w) -> {
+                    predictor.tick(w, t);
+                    if (predictor.ghostTicks() != ghostBefore[0]) {
+                        ghostBefore[0] = predictor.ghostTicks();
+                        out.ghostStarts++;
+                    }
+                    if (predictor.knockbackFound()) {
+                        out.knockbackFound++;
+                    }
+                    if (predictor.judged()) {
+                        out.judged++;
+                        if (predictor.strict()) {
+                            out.strict++;
+                        }
+                        if (predictor.offset() > predictor.tolerance()) {
+                            out.failed++;
+                            if (out.firstFail == null) {
+                                out.firstFail = "tick " + i + " " + predictor.missKind(t) + " off "
+                                        + predictor.offset() + " tolerance " + predictor.tolerance();
+                            }
+                        }
+                    }
+                });
+        out.ticks = c.ticks;
+        out.packets = c.packets;
+        out.idle = c.idle;
+        out.knockbacks = c.knockbacks;
+        return out;
+    }
+
+    @Test
+    void legitClientOfEveryReleaseIsExplained() {
+        for (int protocol : RELEASES) {
+            for (boolean tickEnd : new boolean[] {false, true}) {
+                if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
+                    continue;
+                }
+                long judged = 0;
+                long strict = 0;
+                long idle = 0;
+                long ticks = 0;
+                long ghosts = 0;
+                for (long seed = 1; seed <= 8; seed++) {
+                    Outcome o = run(protocol, seed, 2500, Cheat.NONE, tickEnd);
+                    assertEquals(0, o.failed, Protocols.name(protocol) + (tickEnd ? " tick end" : "") + " seed "
+                            + seed + ": " + o.firstFail);
+                    assertEquals(0, o.knockbackFound, Protocols.name(protocol) + " knockback share, seed " + seed);
+                    judged += o.judged;
+                    strict += o.strict;
+                    idle += o.idle;
+                    ticks += o.ticks;
+                    ghosts += o.ghostStarts;
+                }
+                System.out.printf("1.9+ legit %-14s%s: ticks %d, idle %d, judged %d, strict %d, after idle %d%n",
+                        Protocols.name(protocol), tickEnd ? " tick end" : "", ticks, idle, judged, strict, ghosts);
+                assertTrue(strict > ticks / 4, Protocols.name(protocol) + " strict " + strict);
+            }
+        }
+    }
+
+    @Test
+    void refusedKnockbackAndSpeedAreSeen() {
+        for (int protocol : new int[] {340, Protocols.V1_14, Protocols.V1_18_2, Protocols.V1_21, Protocols.V1_21_5}) {
+            for (Cheat c : new Cheat[] {Cheat.KB_IGNORE, Cheat.KB_SCALE, Cheat.SPEED_TINY, Cheat.AIR_ACCEL}) {
+                long failed = 0;
+                long found = 0;
+                long knockbacks = 0;
+                for (long seed = 1; seed <= 4; seed++) {
+                    Outcome o = run(protocol, seed, 2500, c, false);
+                    failed += o.failed;
+                    found += o.knockbackFound;
+                    knockbacks += o.knockbacks;
+                }
+                System.out.printf("1.9+ %-14s %-10s: PredictionA failed %d, VelocityD shares %d of %d knockbacks%n",
+                        Protocols.name(protocol), c, failed, found, knockbacks);
+                assertTrue(failed > 10, Protocols.name(protocol) + " " + c + " failed " + failed);
+                if (c == Cheat.KB_SCALE) {
+                    assertTrue(found > knockbacks / 8, Protocols.name(protocol) + " VelocityD shares " + found);
+                }
+            }
+        }
+    }
+
+    /** The JMH {@code ModernMovementBench} replays copied packets: they must be judged as the live ones. */
+    @Test
+    void copiedPacketsAreJudgedAlike() {
+        for (int protocol : new int[] {340, Protocols.V1_21}) {
+            for (Cheat cheat : new Cheat[] {Cheat.NONE, Cheat.SPEED_TINY}) {
+                Outcome live = run(protocol, 3, 2500, cheat, false);
+                List<MovementPredictor.Tick> ticks = new ArrayList<>();
+                List<ModernBlocks> worlds = new ArrayList<>();
+                ModernClientSimulation.run(protocol, 3, 2500, cheat, false, (i, t, w) -> {
+                    ticks.add(ModernClientSimulation.copy(t));
+                    worlds.add(w);
+                });
+                MovementPredictor predictor = new MovementPredictor();
+                long judged = 0;
+                long failed = 0;
+                for (int i = 0; i < ticks.size(); i++) {
+                    predictor.tick(worlds.get(i), ticks.get(i));
+                    if (predictor.judged()) {
+                        judged++;
+                        if (predictor.offset() > predictor.tolerance()) {
+                            failed++;
+                        }
+                    }
+                }
+                assertEquals(live.judged, judged, Protocols.name(protocol) + " " + cheat);
+                assertEquals(live.failed, failed, Protocols.name(protocol) + " " + cheat);
+            }
+        }
+    }
+
+    @Test
+    void blocksTheBranchesDoNotModelAreUnknown() {
+        assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(30 << 4, 340));
+        assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(9 << 4, Protocols.V1_14));
+        assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(85 << 4, Protocols.V1_14));
+        assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(53 << 4 | 2, Protocols.V1_13));
+        assertEquals(53 << 4 | 2, ModernBlocks.map(53 << 4 | 2, 340));
+        assertEquals(44 << 4 | 8, ModernBlocks.map(44 << 4 | 8, Protocols.V1_21_5));
+        assertEquals(1 << 4, ModernBlocks.map(1 << 4, Protocols.V1_21_5));
+        assertEquals(0, ModernBlocks.map(0, Protocols.V1_21_5));
+        assertEquals(79 << 4, ModernBlocks.map(79 << 4, Protocols.V1_21_5));
+    }
+
+    @Test
+    void releaseFacts() {
+        // LivingEntity.getFrictionInfluencedSpeed on plain ground: 0.21600002F / 0.6F^3 (1.14+).
+        assertEquals(0.21600002F / (0.6F * 0.6F * 0.6F), Protocols.groundAcceleration(Protocols.V1_14, 0.6F));
+        float f4 = 0.6F * 0.91F;
+        assertEquals(0.16277136F / (f4 * f4 * f4), Protocols.groundAcceleration(340, 0.6F));
+        assertEquals(0.025999999F, Protocols.airSpeed(Protocols.V1_21, true, false));
+        assertEquals(0.02F, Protocols.airSpeed(340, true, false));
+        assertEquals(0.02F + 0.006F, Protocols.airSpeed(Protocols.V1_18_2, false, true));
+        // A jump from a rising motion keeps it from 1.21.2 (LivingEntity.jumpFromGround: max(power, y)).
+        Arena flat = new Arena(0);
+        for (int protocol : new int[] {Protocols.V1_21, Protocols.V1_21_2}) {
+            PlayerPhysics p = new PlayerPhysics();
+            p.x = 12.0;
+            p.y = 1.0;
+            p.z = 12.0;
+            p.onGround = true;
+            p.motionY = 0.5;
+            p.tick(new ModernBlocks().of(flat, protocol), 0, 0, true, false);
+            double expected = protocol >= Protocols.V1_21_2 ? (0.5 - 0.08) * 0.9800000190734863D
+                    : ((double) 0.42F - 0.08) * 0.9800000190734863D;
+            assertEquals(expected, p.motionY, 1.0E-9, Protocols.name(protocol));
+        }
+    }
+}

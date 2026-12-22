@@ -250,6 +250,7 @@ What was changed:
 ## Review 2026-12-20 (external review, 100-player target)
 
 - **PredictionA worst case**: corpus measured per predicted tick: mean 46 simulations, max 3,456 (`lagrange-drip-delay100-alfa`); 99.9 % under 2,048. The only multiplier a client controls for free is attacks per tick (slowdowns 0..8). 1.8.9 slows only attacks with knockback `i > 0` (Knockback level, +1 while sprinting) and the first stops the sprint, so without a Knockback item on the hotbar (seen at any attack in the last 200 ticks) a tick is searched with 0-1 slowdowns: 8 attacks cost 2x, not 9x (`AttackSlowdownBoundTest`). No simulation budget: a budget that leaves a tick unjudged would let a cheat that forces the full search go unjudged. `/ac info` shows the most simulations one tick took.
+- **PredictionA, blocks per simulation** (2026-12-22, #237): the other factor of the worst case. A simulation reads every block on the way of the move it tries, so the prediction follows a client only through moves of up to 10 blocks and simulates none above 40 on an axis (`docs/checks/prediction.md`, Cost). Ordinary movement costs what it did: simulations per tick unchanged in `PerfGuardTest`.
 - **BlockSync**: `chunks`, `blocks` and `ghosts` are `LongObjectMap`s (no boxed `Long` per lookup in the per-cell `clientState`); pruned block records are reused (up to 1,024) instead of a `new long[11]` per block change.
 - **Failures**: a check listener that throws on the network thread is reported (rate-limited, `FailureLog`) and the packet's other listeners still run (`ListenerFailures`; tests and replays still throw). One session's drain setup or setback failing no longer skips the other sessions.
 - **Not changed**: packet floods are already capped before the checks by CrasherA (200 a second, burst 2,000: packets beyond it reach no check). Bukkit reads on the drain lanes are by design (the main thread waits in `ParallelDrain`); `getLocation` now fills a lane's `Location`. `getBlockAt(..).getData()` stays for data-dependent blocks (Bukkit 1.8 has no other way to read the data), once per cell per tick.
@@ -319,6 +320,7 @@ check code changed (corpus, simulator and live test as before).
   test's block world) and `all` everything. A family's cost is its row minus `none`.
 - `TrackedPlayerBench`: one viewer's client tick of one visible moving player, at the branch limit (`lag=1`) and
   settled (`lag=0`), exact or coarse.
+- `ModernMovementBench`: PredictionA's tick for a 1.9+ client, one sent packet per op (below).
 
 ```
 ./gradlew :replay:jmh --args="ReplayBench -p family=none,all,Wall"     # -> replay/build/jmh-results.txt
@@ -332,7 +334,8 @@ below.
 
 **CI budget** (`./gradlew :replay:jmhBudget`, job `JMH-budget`): the packet path as the plugin wires it (`all`),
 PredictionA's tick (`Prediction`), reach and hitbox (`Combat`, `HitValidator`), the backtrack and lag history
-(`BacktrackWait`, `BacktrackStep`, `Lag`), `Wall`, `KillAura` and `TrackedPlayerBench` against
+(`BacktrackWait`, `BacktrackStep`, `Lag`), `Wall`, `KillAura`, `TrackedPlayerBench` and `ModernMovementBench`
+(`protocol=340,767 client=legit,worst`) against
 `replay/src/jmh/resources/jmh-budget.properties`, per Java major version. The build fails if a time rises more than
 10 % or an allocation more than 10 % + 2 B. Time is compared as a ratio to `family=none` measured in the same run, so
 the runner's speed cancels out; allocation is measured in separate short forks with escape analysis off
@@ -371,6 +374,37 @@ drain families include about 100 B/tick of the test's block world, which `none` 
 
 `TrackedPlayerBench`: 2.1 µs per entity tick at the branch limit (31.6 branches), 28 ns settled, 133 ns coarse at the
 limit; 0 B in every case.
+
+### PredictionA for 1.9+ clients (2026-12-21, #212)
+
+`ModernMovementBench` replays packets of `ModernClientSimulation` (core test fixtures; the client `ModernMovementTest`
+judges): 4 seeds x 2,500 client ticks in a walled 24 x 24 arena with random blocks every few cells, random keys every
+8 ticks, sneak, item use, hits and a knockback every 60 ticks or so, idle spells the 1.9+ client sends nothing for.
+One reused `MovementPredictor`, one op = one sent packet. `legit`: that client; `speed`: 1 % ground speed, so most
+ground ticks miss and are searched again from the skipped ticks the timing allows; `worst`: as `speed` with the timing
+bound at 20 skipped ticks on every packet. `protocol=47` is the same client and arena under the 1.8.9 code.
+
+JDK 21, 4 cores, 2 forks (B with escape analysis off):
+
+| Client | 1.8.9 (47) | 1.12.2 (340) | 1.21 (767) |
+|---|---:|---:|---:|
+| legit, ns per packet | 23,904 | 41,364 | 43,407 |
+| legit, ns per client tick (about) | 23,900 | 35,000 | 39,500 |
+| speed, ns per packet | 48,690 | 73,357 | 69,306 |
+| worst, ns per packet | 259,746 | 229,725 | 96,015 |
+| B per packet | 0.1-1.0 | 0.2-0.7 | 0.2-0.3 |
+
+The arena is harsher than play: the `Prediction` family on the corpus's legit traces costs about 7.7 µs per tick, the
+1.8.9 client here 24 µs. Per client tick a 1.9+ client costs 1.5-1.7x the 1.8.9 code in the same world (the 1.9+
+collision and step, the push-out probe, both item states tried). The bytes are the predictor's growable box lists
+filling (the 1.8.9 code shows the same), not a per-tick allocation.
+
+`worst` is a bound, not a rate a client can hold: the timing bound counts the ticks since the last packet (fillers
+plus `skippedBeforeTick`, at most 20), so 20 on every packet means one packet a second (or 20 dropped fillers per
+packet, which Timer sees). Over a second the idle-run search is bounded by the client ticks that passed, and one
+`worst` packet a second costs less than the 20 legit packets it replaces. Two exact cuts made for #212 (the same
+result on every simulated release): an idle run without keys is not tried again with the item in use (the item only
+scales the keys), and the 1.9+ push-out probe collects the cells under the four points once instead of four times.
 
 ### WallA/WallC: allocation per attack (2026-12-20)
 

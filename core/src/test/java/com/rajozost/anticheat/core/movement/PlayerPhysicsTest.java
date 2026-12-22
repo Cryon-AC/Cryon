@@ -239,6 +239,39 @@ class PlayerPhysicsTest {
     }
 
     @Test
+    void aMotionNoPlayerHasIsNotModelledAndReadsNoBlocksOnItsWay() {
+        // A server may send any velocity (S27 is three floats), fly speed or attribute.
+        for (double motion : new double[] {PlayerPhysics.MAX_MOVE + 1.0D, 1.0E9D, Double.POSITIVE_INFINITY, Double.NaN}) {
+            for (int axis = 0; axis < 3; axis++) {
+                World w = new World();
+                int[] reads = {0};
+                BlockStates counted = (x, y, z) -> {
+                    assertTrue(++reads[0] <= 200, () -> "motion " + motion + " reads the blocks on its way");
+                    return w.state(x, y, z);
+                };
+                PlayerPhysics p = standing(0.5, 64, 0.5);
+                p.sneaking = true;
+                if (axis == 0) {
+                    p.motionX = motion;
+                } else if (axis == 1) {
+                    p.motionY = motion;
+                } else {
+                    p.motionZ = motion;
+                }
+                p.tick(counted, 0, 0, false, false);
+                assertTrue(p.uncertain, "motion " + motion);
+                assertEquals(0.5, p.x, 0.0);
+                assertEquals(64.0, p.y, 0.0);
+                assertEquals(0.5, p.z, 0.0);
+                // The tick after is an ordinary one again.
+                p.tick(counted, 0, 0, false, false);
+                assertFalse(p.uncertain, "motion " + motion);
+                assertEquals(64.0, p.y, 0.0);
+            }
+        }
+    }
+
+    @Test
     void pushOutOfBlocksIsModelled() {
         // EntityPlayerSP.pushOutOfBlocks: a cube at the feet + 0.5. The four points are 0.21 from the centre; each
         // picks the nearest open side, the last one (+x, +z) wins: east (1 - 0.71 = 0.29 beats west 0.71, and the
