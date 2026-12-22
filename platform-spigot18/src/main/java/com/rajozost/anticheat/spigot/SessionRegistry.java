@@ -26,6 +26,8 @@ public final class SessionRegistry {
     private volatile boolean viaTickEnd;
     /** The options of ViaVersion on this server ({@code ViaSettings} bits), -1 without it (set once at enable). */
     private volatile int viaSettings = -1;
+    /** The server engine's protocol (set once at enable, before the first session). */
+    private volatile int serverProtocol = 47;
 
     SessionRegistry(CheckService checks) {
         this.checks = checks;
@@ -39,8 +41,12 @@ public final class SessionRegistry {
         viaSettings = settings;
     }
 
+    void serverProtocol(int protocol) {
+        serverProtocol = protocol;
+    }
+
     Session create(User user) {
-        Session session = new Session(user, viaTickEnd, viaSettings);
+        Session session = new Session(user, viaTickEnd, viaSettings, serverProtocol);
         checks.attach(session);
         for (Consumer<Session> l : createListeners) {
             l.accept(session);

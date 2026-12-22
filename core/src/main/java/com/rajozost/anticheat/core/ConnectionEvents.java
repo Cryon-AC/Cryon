@@ -104,6 +104,14 @@ public interface ConnectionEvents {
     default void clientVersion(long nanos, int protocol) {
     }
 
+    /**
+     * Not a packet, a fact of the connection: the protocol of the server itself ({@code Protocols}) when it is not
+     * 1.8.8's 47. Before every other record of a session or trace, before {@link #clientVersion}; a trace without it
+     * comes from a 1.8.8 server (from 2026-12-22, {@code docs/design/multi-server-version.md}).
+     */
+    default void serverVersion(long nanos, int protocol) {
+    }
+
     /** {@code S0F SpawnMob}: {@code type} is the 1.8 {@code EntityList} id (recorded from 2026-12-11). */
     default void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
     }

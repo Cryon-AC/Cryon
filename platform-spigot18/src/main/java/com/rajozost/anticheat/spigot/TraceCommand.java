@@ -165,6 +165,9 @@ final class TraceCommand {
                 long now = System.nanoTime();
                 double[] view = new double[6];
                 PlayerContext ctx = session.context();
+                if (ctx.serverProtocol() != 47) {
+                    writer.serverVersion(now, ctx.serverProtocol());
+                }
                 if (ctx.protocol() != 47) {
                     writer.clientVersion(now, ctx.protocol());
                     if (ctx.tickEndReported()) {

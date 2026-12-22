@@ -58,3 +58,26 @@ dependencies {
     // ViaInputTapTest runs on the Netty the 1.8.8 server bundles (the code compiles against PacketEvents' 4.1).
     "testRuntimeOnly"("io.netty:netty-all:4.0.23.Final")
 }
+
+// ServerApiGuardTest: the Bukkit API of the oldest and the newest modern server Cryon is designed for
+// (docs/design/multi-server-version.md), read as class files only. Two configurations: one would resolve both to the
+// newest. -Dserverapi.update=true rewrites src/test/resources/server-api/legacy-only.tsv.
+val serverApiOldest by configurations.creating { isTransitive = false }
+val serverApiNewest by configurations.creating { isTransitive = false }
+
+dependencies {
+    "testImplementation"("org.ow2.asm:asm:9.11.1")
+    serverApiOldest("org.spigotmc:spigot-api:1.17.1-R0.1-SNAPSHOT")
+    serverApiNewest("org.spigotmc:spigot-api:26.4.1-R0.1-SNAPSHOT")
+}
+
+tasks.named<Test>("test") {
+    inputs.files(serverApiOldest, serverApiNewest).withPropertyName("serverApis").withNormalizer(ClasspathNormalizer::class)
+    val oldest = serverApiOldest
+    val newest = serverApiNewest
+    doFirst {
+        systemProperty("serverapi.oldest", oldest.singleFile.absolutePath)
+        systemProperty("serverapi.newest", newest.singleFile.absolutePath)
+    }
+    System.getProperty("serverapi.update")?.let { systemProperty("serverapi.update", it) }
+}

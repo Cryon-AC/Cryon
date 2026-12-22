@@ -306,6 +306,8 @@ public final class PlayerContext implements ConnectionEvents {
     private long translatorAnswerDue = Long.MIN_VALUE;
     private int translatorAnswerWindow;
     private volatile int protocol = 47;
+    /** The server's protocol ({@link #serverVersion}); 47 for 1.8.8. Set before any packet, read when checks attach. */
+    private volatile int serverProtocol = Protocols.V1_8;
     /** Action packets ({@code ORDER_*}) since the previous tick-ending flying packet. */
     private int actionsThisTick;
     private long orderAcked;
@@ -1415,6 +1417,11 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void serverVersion(long nanos, int protocol) {
+        this.serverProtocol = protocol;
+    }
+
+    @Override
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
         self.setLegacyEye(legacyClient());
@@ -1617,6 +1624,14 @@ public final class PlayerContext implements ConnectionEvents {
     /** The protocol the client joined with (47 = 1.8.x, 4/5 = 1.7 through ViaRewind). */
     public int protocol() {
         return protocol;
+    }
+
+    /**
+     * The protocol of the server itself (47 = 1.8.8). Fixed for the session before its first packet; checks read it
+     * when they are attached, never per packet ({@code docs/design/multi-server-version.md}).
+     */
+    public int serverProtocol() {
+        return serverProtocol;
     }
 
     /**

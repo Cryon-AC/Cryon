@@ -273,6 +273,29 @@ class TraceRoundTripTest {
     }
 
     @Test
+    void serverVersionRecordRoundTripsBeforeTheClientVersion() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "modern", uuid, "")) {
+            writer.serverVersion(1L, 774);
+            writer.clientVersion(2L, 774);
+        }
+        PlayerContext ctx = new PlayerContext(uuid, "modern");
+        assertEquals(47, ctx.serverProtocol());
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(ctx);
+        assertEquals(774, ctx.serverProtocol());
+        assertEquals(774, ctx.protocol());
+        // A trace without it comes from a 1.8.8 server.
+        ByteArrayOutputStream old = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(old, "old", uuid, "")) {
+            writer.clientVersion(1L, 5);
+        }
+        PlayerContext legacy = new PlayerContext(uuid, "old");
+        new TraceReader(new ByteArrayInputStream(old.toByteArray())).replay(legacy);
+        assertEquals(47, legacy.serverProtocol());
+    }
+
+    @Test
     void flagRecordRoundTripsAndLeavesTheChecksAlone() throws Exception {
         UUID uuid = UUID.randomUUID();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
