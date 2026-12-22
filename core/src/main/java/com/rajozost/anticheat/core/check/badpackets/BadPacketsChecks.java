@@ -435,7 +435,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         if (maybeUse) {
             ticksSinceMaybeUse = 0;
         }
-        judgePackets(player, oneTick, idle, maybeUse);
+        // A 1.21.2+ client that waits for the chunk under it ends its ticks without ticking the player: no position is due.
+        judgePackets(player, oneTick, idle || !player.playerTicked(), maybeUse);
         int dead = player.deadActionThisTick();
         if (dead > 0) {
             judge(player, N, DEAD_NAMES[dead] + " while dead (the death screen was open)");

@@ -288,6 +288,7 @@ public final class PlayerContext implements ConnectionEvents {
     /** The tick's flying packet had the shape of a use rotation ({@link UseRotations#candidate}) no use followed. */
     private boolean tickMaybeUse;
     private boolean tickStatusOnly;
+    private boolean playerTicked = true;
     /** A C0A arrived since the previous flying packet. */
     private boolean swungThisTick;
     /** Valid during {@link TickListener} callbacks: a C0A arrived in the tick that just ended. */
@@ -901,6 +902,11 @@ public final class PlayerContext implements ConnectionEvents {
             border.tick(nanos, latency.ackedSequence(), self.hasPosition(), self.x(), self.z(), legacyClient());
         }
         // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
+        // A 1.9+ client does not tick the player while the chunk under it is not loaded, but ViaVersion still ends each
+        // tick with an empty packet (1.21.2+) or fills it (a proxy). After a teleport that shows: a player tick would
+        // have sent the new position.
+        playerTicked = protocol <= Protocols.V1_8 || hasPos || hasLook
+                || !self.owesPosition(Protocols.movementThresholdSquared(protocol));
         self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround, teleportAnswer);
         if (hasPos) {
             ackedAtLastPosition = latency.ackedSequence();
@@ -2424,6 +2430,14 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public boolean tickStatusOnly() {
         return tickStatusOnly;
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: false if the tick certainly did not move the player (a 1.9+ client
+     * whose chunk has not loaded since a teleport): it stands where the teleport put it, with no motion.
+     */
+    public boolean playerTicked() {
+        return playerTicked;
     }
 
     public UUID uuid() {
