@@ -150,7 +150,9 @@ const REC = {
   TRACE_FLAG: 64, TRACE_USED_ITEM: 65, SERVER_SELF_FLAGS: 66, SERVER_ENTITY_FLAGS: 67, CLIENT_TICK_END: 68, CLIENT_USE_ROTATION: 69,
   SERVER_WORLD_BORDER: 70, TRACE_CHUNK: 71, TRACE_ENTITY_VIEW: 72, CLIENT_INPUT: 73, CLIENT_VIA_SETTINGS: 74,
   SERVER_ENTITY_ROTATION: 75, SERVER_VERSION: 76, TRACE_SCAN: 77, SERVER_VIA_ATTACK_SPEED: 78, SERVER_SLOT_ITEM: 79,
-  SERVER_TELEPORT: 80, CLIENT_TELEPORT_CONFIRM: 81, SERVER_TICK_RATE: 82, SERVER_TICK_STEPS: 83
+  SERVER_TELEPORT: 80, CLIENT_TELEPORT_CONFIRM: 81, SERVER_TICK_RATE: 82, SERVER_TICK_STEPS: 83,
+  SERVER_ENTITY_SPAWN: 84, SERVER_ENTITY_DELTA: 85, SERVER_ENTITY_POSITION: 86, SERVER_ENTITY_POSE: 87,
+  SERVER_ENTITY_ATTRIBUTE: 88
 };
 const MAGIC = 0x41435452;
 
@@ -350,6 +352,30 @@ function parseTrace(buf, fileName) {
           const id = r.i32(), fx = r.i32(), fy = r.i32(), fz = r.i32(); r.bool();
           const e = m.entities.get(id);
           if (e && e.s.length && !e.s[e.s.length - 1].gone) sample(e, t, fx, fy, fz, false);
+          break;
+        }
+        // A modern server's entities: blocks, and relative moves in 1/4096 (entity samples are in 1/32).
+        case REC.SERVER_ENTITY_SPAWN: {
+          const id = r.i32(), type = r.i32(), ex = r.f64(), ey = r.f64(), ez = r.f64();
+          if (type === -1) sample(entity(id, false, 0, t), t, ex * 32, ey * 32, ez * 32, false);
+          break;
+        }
+        case REC.SERVER_ENTITY_DELTA: {
+          const id = r.i32(), dx = r.i16(), dy = r.i16(), dz = r.i16(); r.bool();
+          const e = m.entities.get(id);
+          if (e && e.s.length) { const p = e.s[e.s.length - 1]; if (!p.gone) sample(e, t, p.fx + dx / 128, p.fy + dy / 128, p.fz + dz / 128, false); }
+          break;
+        }
+        case REC.SERVER_ENTITY_POSITION: {
+          const id = r.i32(), ex = r.f64(), ey = r.f64(), ez = r.f64(); r.bool(); r.bool();
+          const e = m.entities.get(id);
+          if (e && e.s.length && !e.s[e.s.length - 1].gone) sample(e, t, ex * 32, ey * 32, ez * 32, false);
+          break;
+        }
+        case REC.SERVER_ENTITY_POSE: r.i32(); r.u8(); break;
+        case REC.SERVER_ENTITY_ATTRIBUTE: {
+          const id = r.i32(), a = r.u8(), v = r.f64();
+          if (id === m.selfId) ev(t, "mode", (a === 0 ? "entity reach " : "scale ") + v.toFixed(2));
           break;
         }
         case REC.SERVER_DESTROY_ENTITIES: {

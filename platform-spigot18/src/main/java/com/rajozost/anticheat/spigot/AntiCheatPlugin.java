@@ -7,12 +7,15 @@ import com.github.retrooper.packetevents.util.TimeStampMode;
 import io.github.retrooper.packetevents.factory.spigot.SpigotPacketEventsBuilder;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.version.ViaSettings;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.spigot.engine.ServerEngines;
 import com.rajozost.anticheat.spigot.menu.CheckMenu;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -275,23 +278,30 @@ public final class AntiCheatPlugin extends JavaPlugin {
         checks.load();
         checks.history().start();
         checks.startServices();
-        // CLIENT_TICK_END is read as the client sent it (ModernInboundBridge).
-        sessions.viaTickEnd(true);
+        // CLIENT_TICK_END is read as the client sent it (ModernInboundBridge); a server before 1.21.2 does not have it, and
+        // ViaVersion drops a newer client's.
+        sessions.viaTickEnd(Protocols.sendsTickEnd(sessions.engine().protocol()));
+        for (Player p : getServer().getOnlinePlayers()) {
+            sessions.alreadyOnline(p.getUniqueId());
+        }
         mainTick = new MainTick(this, 0);
         inbound = PacketEvents.getAPI().getEventManager()
                 .registerListener(new ModernInboundBridge(sessions), PacketListenerPriority.LOWEST);
         outbound = PacketEvents.getAPI().getEventManager()
-                .registerListener(new ModernOutboundBridge(sessions), PacketListenerPriority.MONITOR);
+                .registerListener(new ModernOutboundBridge(sessions, sessions.engine().protocol()),
+                        PacketListenerPriority.MONITOR);
         mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks));
         mainTick.start();
         // What the engine is judged by: did the client answer every ping and teleport, and nothing else?
         sessions.onRemove(s -> {
             LatencyTracker latency = s.context().latency();
+            CombatChecks combat = s.check(CombatChecks.class);
             getLogger().info("Session of " + s.context().name() + " closed: client protocol " + s.context().protocol() + ", "
                     + latency.ackedSequence() + " of " + latency.sentSequence() + " pings answered, median "
                     + latency.medianRttNanos() / 1000 + " us, " + latency.anomalyCount() + " anomalies, "
                     + s.context().teleportAnswers() + " teleports answered, " + s.context().unansweredTeleports()
-                    + " not, " + s.context().unknownTeleportConfirms() + " unknown");
+                    + " not, " + s.context().unknownTeleportConfirms() + " unknown, "
+                    + (combat == null ? 0 : combat.evaluatedAttacks()) + " hits judged");
         });
         getLogger().warning("Experimental: on this server Cryon runs only " + CheckService.MODERN_CHECKS
                 + ", and only flags. Use a 1.8.8 server for the whole anticheat.");

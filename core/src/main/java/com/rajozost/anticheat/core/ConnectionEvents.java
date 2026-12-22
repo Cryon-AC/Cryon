@@ -19,6 +19,8 @@ public interface ConnectionEvents {
     int ACTION_STOP_SPRINTING = 4;
     /** {@code C0B OPEN_INVENTORY}: the 1.8.9 client sends it only for the inventory key while riding a horse. */
     int ACTION_OPEN_HORSE_INVENTORY = 6;
+    /** The client opened its elytra (1.9+, on a modern server). */
+    int ACTION_START_GLIDING = 8;
 
     int GAME_MODE_SURVIVAL = 0;
     int GAME_MODE_CREATIVE = 1;
@@ -133,6 +135,59 @@ public interface ConnectionEvents {
 
     /** {@code S18 EntityTeleport}. */
     void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround);
+
+    /**
+     * {@code ClientboundAddEntityPacket} of a modern server (from 2026-12-22), whose position is in blocks.
+     * {@code type}: -1 for a player, else the entity type's id in the server's own protocol ({@link #serverVersion}).
+     */
+    default void serverEntitySpawn(long nanos, int entityId, int type, double x, double y, double z) {
+    }
+
+    /**
+     * {@code ClientboundMoveEntityPacket} with a position, of a modern server (from 2026-12-22). Deltas are in 1/4096
+     * block, added to the entity's last position rounded to 1/4096 on every axis that moves
+     * ({@code VecDeltaCodec.decode}). One without a position is {@link #serverEntityRotation}.
+     */
+    default void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+    }
+
+    /**
+     * An entity's position in blocks from a modern server (from 2026-12-22). {@code base}: the following
+     * {@link #serverEntityDelta}s add to it ({@code ClientboundEntityPositionSyncPacket}; {@code
+     * ClientboundTeleportEntityPacket} up to 1.21.1). A 1.21.2+ teleport only moves the shown entity: vanilla sends it to
+     * a vehicle's riders ({@code handleTeleportEntity} leaves the position codec alone).
+     */
+    default void serverEntityPosition(long nanos, int entityId, double x, double y, double z, boolean base,
+                                      boolean onGround) {
+    }
+
+    /** {@link #serverEntityPose}: the {@code net.minecraft.world.entity.Pose} ids that change a player's box. */
+    int POSE_STANDING = 0;
+    int POSE_FALL_FLYING = 1;
+    int POSE_SLEEPING = 2;
+    int POSE_SWIMMING = 3;
+    int POSE_SPIN_ATTACK = 4;
+    int POSE_CROUCHING = 5;
+    int POSE_DYING = 7;
+
+    /**
+     * The pose a modern server's metadata gives an entity, which decides its box: a client does not work out another
+     * player's pose itself ({@code RemotePlayer.updatePlayerPose} is empty). From 2026-12-22.
+     */
+    default void serverEntityPose(long nanos, int entityId, int pose) {
+    }
+
+    /** {@link #serverEntityAttribute}: {@code entity_interaction_range}, how far this client may hit an entity. */
+    int ATTRIBUTE_ENTITY_RANGE = 0;
+    /** {@link #serverEntityAttribute}: {@code scale}, which multiplies a living entity's box and eye height. */
+    int ATTRIBUTE_SCALE = 1;
+
+    /**
+     * The value of an entity's attribute after its modifiers, from {@code ClientboundUpdateAttributesPacket} of a modern
+     * server (from 2026-12-22). The client applies no modifiers of its own: equipment and creative mode reach it here.
+     */
+    default void serverEntityAttribute(long nanos, int entityId, int attribute, double value) {
+    }
 
     /** {@code S13 DestroyEntities}. */
     void serverDestroyEntities(long nanos, int[] entityIds);

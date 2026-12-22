@@ -37,10 +37,12 @@ class LiveModernServerTest {
         CHEATS.put(ModernClient.Cheat.TIMER_SLOW, Arrays.asList("TimerB"));
         CHEATS.put(ModernClient.Cheat.DROPS_PINGS, Arrays.asList("BadPacketsA"));
         CHEATS.put(ModernClient.Cheat.IGNORES_TP, Arrays.asList("BadPacketsM"));
+        CHEATS.put(ModernClient.Cheat.REACH, Arrays.asList("ReachA", "ReachB"));
+        CHEATS.put(ModernClient.Cheat.HITBOX, Arrays.asList("HitboxA"));
     }
 
     private static final String SESSION = " closed: client protocol (\\d+), (\\d+) of (\\d+) pings answered, median"
-            + " (\\d+) us, (\\d+) anomalies, (\\d+) teleports answered, (\\d+) not, (\\d+) unknown";
+            + " (\\d+) us, (\\d+) anomalies, (\\d+) teleports answered, (\\d+) not, (\\d+) unknown, (\\d+) hits judged";
     private static final Pattern PLUGIN_ERROR = Pattern.compile("at com\\.rajozost\\.|\\[Cryon\\].*(Exception|Error)"
             + "|(ERROR|SEVERE)\\]: \\[Cryon\\]|Could not pass event .* to Cryon|packetevents.*(Exception|ERROR)");
 
@@ -107,6 +109,44 @@ class LiveModernServerTest {
         }
     }
 
+    /**
+     * The two legit clients and the two that cheat at hitting run circles into each other, sneak and hit; then one of the
+     * legit ones reaches farther and the other is taller, as the server's attributes say.
+     */
+    private static void fight(TestServer server, List<ModernClient> clients, List<ModernClient> cheats,
+                              StringBuilder report) throws Exception {
+        List<ModernClient> fighters = new ArrayList<>(clients);
+        for (ModernClient c : cheats) {
+            if (c.name.equals("REACH") || c.name.equals("HITBOX")) {
+                fighters.add(c);
+            }
+        }
+        String[] places = {"-150.5 -60 -150.5", "-148.5 -60 -150.5", "-150.5 -60 -146", "-148.5 -60 -153"};
+        for (int i = 0; i < fighters.size(); i++) {
+            server.command("effect give " + fighters.get(i).name + " minecraft:resistance infinite 255 true");
+            server.command("tp " + fighters.get(i).name + " " + places[i]);
+        }
+        Thread.sleep(1000L);
+        for (ModernClient c : fighters) {
+            c.fight(true);
+        }
+        Thread.sleep(SECONDS * 1000L);
+        server.command("attribute Modern1 minecraft:entity_interaction_range base set 4.5");
+        server.command("attribute Modern2 minecraft:scale base set 1.6");
+        server.command("tp Modern1 -152.5 -60 -150.5");
+        Thread.sleep(SECONDS * 1000L);
+        server.command("tp Modern1 " + places[0]);
+        server.command("attribute Modern1 minecraft:entity_interaction_range base set 3");
+        server.command("attribute Modern2 minecraft:scale base set 1");
+        Thread.sleep(SECONDS * 300L);
+        for (ModernClient c : fighters) {
+            c.fight(false);
+        }
+        if (clients.get(0).farHits() == 0) {
+            throw new AssertionError("Modern1 never used its longer reach");
+        }
+    }
+
     private static void run(TestServer server, List<String> problems, StringBuilder report) throws Exception {
         List<ModernClient> clients = new ArrayList<>();
         clients.add(new ModernClient("127.0.0.1", server.port, "Modern1"));
@@ -125,6 +165,7 @@ class LiveModernServerTest {
         }
         server.command("execute as IGNORES_TP at @s run tp @s ~3 ~ ~3");
         Thread.sleep(SECONDS * 1000L);
+        fight(server, clients, cheats, report);
         for (ModernClient c : cheats) {
             if (c.closed() != null) {
                 problems.add(c.name + " lost its connection: " + c.closed());
@@ -159,7 +200,7 @@ class LiveModernServerTest {
             c.disconnect();
             server.waitFor(closed, 20, from);
             // Protocol, pings answered and sent, median, anomalies, teleports answered, not answered and unknown.
-            int[] sum = new int[8];
+            int[] sum = new int[9];
             int sessions = 0;
             for (String line : server.output(0)) {
                 Matcher m = closed.matcher(line);
@@ -175,7 +216,12 @@ class LiveModernServerTest {
                     .append(" besvaret (klienten: ").append(c.pings()).append("), median ").append(sum[3] / sessions)
                     .append(" us, anomalier ").append(sum[4]).append("; teleports: ").append(sum[5])
                     .append(" besvaret (klienten: ").append(c.teleports()).append("), ").append(sum[6])
-                    .append(" ikke, ").append(sum[7]).append(" ukendte\n");
+                    .append(" ikke, ").append(sum[7]).append(" ukendte; slag: ").append(sum[8]).append(" bedømt (klienten: ").append(c.hits())
+                    .append(", ").append(c.farHits()).append(" fra over 3 blokke)\n");
+            // A hit on a player whose last updates are not answered yet may go unjudged, hardly more.
+            if (c.hits() < 50 || sum[8] < c.hits() * 0.9 || sum[8] > c.hits()) {
+                problems.add(c.name + ": " + sum[8] + " of " + c.hits() + " hits judged");
+            }
             // The join, and the join after the second configuration phase.
             if (sessions != 2 || c.configurations() != 1) {
                 problems.add(c.name + ": " + sessions + " sessions, " + c.configurations() + " configuration phases");

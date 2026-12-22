@@ -1636,7 +1636,7 @@ public final class CheckService implements ViolationSink {
     }
 
     /** What {@link #attachModern} registers, for the server log. */
-    static final String MODERN_CHECKS = "TimerA-C and BadPacketsA, B and M";
+    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, TimerA-C and BadPacketsA, B and M";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -1647,6 +1647,16 @@ public final class CheckService implements ViolationSink {
         session.register(new TimerChecks(cfg, sink));
         // A, B and M: pings and teleports answered as every vanilla client answers them.
         session.keep(new BadPacketsChecks(cfg, sink)).addAnswerListeners(session.context());
+        if (ModernOutboundBridge.tracksEntities(session.engine().protocol())
+                && session.protocol() >= Protocols.V1_20_5 && !session.startedLate()) {
+            // Reach and Hitbox with the release's geometry, the server's own reach attribute and every player's pose and
+            // scale, on positions as exact as the server sends them. Clients before 1.20.5 (ViaBackwards) know neither
+            // attribute: not judged yet, and neither are hits on mobs. A session that began after its player joined
+            // (/reload) never saw the reach and scale the server had told the client: not until the next join.
+            CombatChecks combat = session.keep(new CombatChecks(cfg, sink, false));
+            session.context().addAttackListener(combat);
+            session.context().addTickListener(combat); // releases held reports (CombatChecks.hold)
+        }
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------

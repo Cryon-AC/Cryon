@@ -220,6 +220,30 @@ public final class TraceFormat {
     /** {@code int steps} (from 2026-12-22). See {@code ConnectionEvents.serverTickSteps}. */
     public static final byte SERVER_TICK_STEPS = 83;
 
+    /**
+     * {@code int id, int type, double x, y, z}: a modern server's spawn (from 2026-12-22). See
+     * {@code ConnectionEvents.serverEntitySpawn}.
+     */
+    public static final byte SERVER_ENTITY_SPAWN = 84;
+
+    /**
+     * {@code int id, short dx, dy, dz, boolean onGround}: a modern server's relative move in 1/4096 blocks (from
+     * 2026-12-22). See {@code ConnectionEvents.serverEntityDelta}.
+     */
+    public static final byte SERVER_ENTITY_DELTA = 85;
+
+    /**
+     * {@code int id, double x, y, z, boolean base, boolean onGround}: a modern server's position of an entity (from
+     * 2026-12-22). See {@code ConnectionEvents.serverEntityPosition}.
+     */
+    public static final byte SERVER_ENTITY_POSITION = 86;
+
+    /** {@code int id, byte pose} (from 2026-12-22). See {@code ConnectionEvents.serverEntityPose}. */
+    public static final byte SERVER_ENTITY_POSE = 87;
+
+    /** {@code int id, byte attribute, double value} (from 2026-12-22). See {@code ConnectionEvents.serverEntityAttribute}. */
+    public static final byte SERVER_ENTITY_ATTRIBUTE = 88;
+
     private TraceFormat() {
     }
 }

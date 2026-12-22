@@ -9,6 +9,7 @@ val helper = sourceSets.create("helper")
 
 dependencies {
     "implementation"(project(":core"))
+    "implementation"(testFixtures(project(":core"))) // the modern client's view of other players
     "helperCompileOnly"("org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT") { isTransitive = false }
 }
 

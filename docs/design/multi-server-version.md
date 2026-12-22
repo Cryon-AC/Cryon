@@ -160,8 +160,9 @@ inlines the calls.
   which runs Java 21 or 25, so Java 8 servers never see Java 17 bytecode. One jar for every server.
 - Packet bridges are separate classes (`ModernInboundBridge`, `ModernOutboundBridge`), not branches in the 1.8.8
   ones, which read several packets straight from their 1.8 bytes.
-- Until checks run on it, the modern engine starts only with `-Dcryon.modernServer=true` and follows connections and
-  pings; without the flag the plugin refuses a modern server, as before.
+- Until it runs the whole plugin, the modern engine starts only with `-Dcryon.modernServer=true`, with the checks of
+  `CheckService.attachModern` (Reach, Hitbox, BacktrackE, TimerA-C, BadPacketsA/B/M; only flags); without the flag the
+  plugin refuses a modern server, as before.
 - `plugin.yml` has `api-version: '1.13'` (§2.1); 1.8.8 ignores it.
 
 ### 3.3 The contract
@@ -176,7 +177,8 @@ it (signatures are decided there):
 | Event | Why |
 |---|---|
 | `serverVersion(protocol)` | Before every other record, like `clientVersion`; absent means 1.8.8, so every existing trace replays as before |
-| Exact entity positions (1/4096 deltas, absolute doubles) | 1/32 loses the precision modern clients see; with #280's model, positions become 1/4096 internally (1/32 is 128/4096, exact for 1.8) |
+| Exact entity positions (`serverEntitySpawn`, `serverEntityDelta` in 1/4096, `serverEntityPosition` in doubles; done for players) | 1/32 loses the precision modern clients see; the tracker keeps blocks in doubles (1/32 is exact in them, so 1.8.8 is unchanged) |
+| Pose and attributes (`serverEntityPose`, `serverEntityAttribute`: reach and scale; done for players) | They decide the box, the eye and the reach of a hit; the server states them, the client applies them at known points |
 | Teleport id and confirm (`serverTeleport`, `clientTeleportConfirm`; done) | `TeleportQueue` matches by id, exact. 1.21.11's `handleMovePlayer` sends `ACCEPT_TELEPORTATION` and its position (on ground false) right after it, wherever it stands; the server numbers each join's teleports from 1 |
 | Configuration start/end (done, no event) | The server takes the player out of the world and joins it again (new entity id, teleports numbered from 1), so the session ends at `CONFIGURATION_ACKNOWLEDGED` and the join starts a new one; no ping is sent in between |
 | Tick rate and steps (`serverTickRate`, `serverTickSteps`; done for Timer) | The client ticks every `max(50 ms, 1 s / rate)`, 50 ms while frozen (1.21.11's `getTickTargetMillis`); `latency/TickRate` keeps both lengths until the change is proven applied |

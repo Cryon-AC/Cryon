@@ -9,11 +9,13 @@ import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.latency.UplinkClock;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * Attacks of one {@link PlayerContext} waiting for the flying packet that ends their tick, with their packet order
@@ -234,8 +236,25 @@ final class AttackQueue {
     }
 
     /** The client's release and whether each of its ticks ends with a flying packet ({@link AttackGeometry#setVersion}). */
-    void setVersion(int protocol, boolean tickEnd) {
+    void setVersion(int protocol, boolean tickEnd, int serverProtocol) {
         geometry.setVersion(protocol, tickEnd);
+        if (serverProtocol != Protocols.V1_8) {
+            geometry.nativeItems();
+        }
+    }
+
+    /**
+     * How far the client may hit an entity, for a pick with everything written before transaction {@code processedSeq}
+     * processed (-1: what it answered). 1.8 clients: 6.0 in creative ({@code PlayerControllerMP.extendedReach}), else
+     * 3.0, and ViaVersion gives newer ones the same; a modern server tells the client its reach.
+     */
+    private double reach(boolean legacy, long processedSeq) {
+        ModernSelf modern = owner.modernSelf();
+        if (modern != null) {
+            return modern.entityRange(processedSeq);
+        }
+        return gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy, processedSeq)
+                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
     }
 
     /**
@@ -243,8 +262,13 @@ final class AttackQueue {
      * the last tick began (the pose follows a tick later), and it may fly with the abilities.
      */
     private void pose() {
-        geometry.setPose(self.sprinting() || !self.sprintKnown() || self.sprintChangedWithin(1),
-                owner.possiblyMayFly());
+        boolean low = self.sprinting() || !self.sprintKnown() || self.sprintChangedWithin(1);
+        ModernSelf modern = owner.modernSelf();
+        if (modern != null) {
+            low |= modern.lowPosePossible(latency.sentSequence());
+            geometry.setScale(modern.scale());
+        }
+        geometry.setPose(low, owner.possiblyMayFly());
     }
 
     /** Resolves every pending attack with the rotation of the flying packet that ended their tick. */
@@ -261,8 +285,7 @@ final class AttackQueue {
             // 1.8.9 getMouseOver: 6.0 in creative (PlayerControllerMP.extendedReach), otherwise 3.0. A game-mode change
             // a client answering within the window would have processed counts as processed (review 2026-12-21: one
             // that held its answers kept creative reach or the spectator exemption for as long as it held them).
-            double reachLimit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy, freshSeq)
-                    ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+            double reachLimit = reach(legacy, freshSeq);
             r.targetId = pendingTargets[i];
             r.serial = pendingSerials[i];
             r.arrivalNanos = pendingNanos[i];
@@ -409,8 +432,7 @@ final class AttackQueue {
         if (target != null) {
             calmJitter.onAttack(nanos);
         }
-        r.reachLimit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
-                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+        r.reachLimit = reach(legacy, -1L);
         pose();
         if (target == null) {
             r.status = AttackResult.Status.UNKNOWN_TARGET;
@@ -556,16 +578,14 @@ final class AttackQueue {
                 return Double.NaN;
             }
             pose();
-            return hullDistance(hull) - (gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
-                    ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH);
+            return hullDistance(hull) - reach(legacy, -1L);
         }
         if (target == null || !target.spawnedOnClient(acked) || !self.hasPosition() || owner.pendingTeleports() > 0
                 || owner.teleportedAfterPick(owner.teleportAnswers())
                 || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
             return Double.NaN;
         }
-        double limit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
-                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+        double limit = reach(legacy, -1L);
         pose();
         if (owner.anyRiding(entityId)) {
             return ridingReach.distance(entityId, target) - limit;
@@ -617,8 +637,7 @@ final class AttackQueue {
                 || owner.anyRiding(entityId) || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
             return Double.NaN;
         }
-        double limit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy)
-                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
+        double limit = reach(legacy, -1L);
         pose();
         // A 1.21.11+ item pick's hit point may lie beyond the reach (its ray grows with the client's motion); the click
         // is sent only while the box is within it, so that is judged.

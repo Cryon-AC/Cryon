@@ -281,6 +281,24 @@ public final class Session {
         this.fullChecks = nativeClient || context.legacyClient();
     }
 
+    private boolean startedLate;
+
+    /** The player was online before this session began: what the server told the client until then is unknown. */
+    boolean startedLate() {
+        return startedLate;
+    }
+
+    void startedLate(boolean late) {
+        startedLate = late;
+    }
+
+    /** Modern servers: who rides what for this client. Network thread only. */
+    private final Riders riders = new Riders();
+
+    Riders riders() {
+        return riders;
+    }
+
     // Position-and-look packets that may have been written for a use-item packet (1.17-1.20.6: the client's own,
     // 1.21+: ViaVersion's): held until the next packet tells (InboundBridge, OutboundBridge). Network thread only.
     private final UseRotations useRotations = new UseRotations();

@@ -31,7 +31,28 @@ class TraceRoundTripTest {
         cfg.jitterMs = 60;
         cfg.ticks = 1200;
         cfg.reach = 3.5;
+        replaysLikeLive(cfg);
+    }
 
+    /** A modern server's spawns, exact moves, syncs, poses, reach and scale: the same verdicts from the trace. */
+    @Test
+    void replayedModernTraceProducesIdenticalResults() throws Exception {
+        VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
+        cfg.seed = 12;
+        cfg.protocol = 774;
+        cfg.serverProtocol = 774;
+        cfg.tickEnd = true;
+        cfg.baseLatencyMs = 120;
+        cfg.jitterMs = 60;
+        cfg.ticks = 1200;
+        cfg.reach = 3.5;
+        cfg.teleportChance = 0.12;
+        cfg.poseChance = 0.1;
+        cfg.attributeChance = 0.1;
+        replaysLikeLive(cfg);
+    }
+
+    private static void replaysLikeLive(VanillaCombatSimulation.Config cfg) throws Exception {
         UUID uuid = UUID.randomUUID();
         PlayerContext live = new PlayerContext(uuid, "sim");
         List<String> liveAttacks = attacks(live);

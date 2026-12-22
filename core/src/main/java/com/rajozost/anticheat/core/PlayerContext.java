@@ -13,6 +13,7 @@ import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.InputKeys;
+import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.MobHulls;
@@ -313,6 +314,7 @@ public final class PlayerContext implements ConnectionEvents {
     private volatile int protocol = 47;
     /** The server's protocol ({@link #serverVersion}); 47 for 1.8.8. Set before any packet, read when checks attach. */
     private volatile int serverProtocol = Protocols.V1_8;
+    private ModernSelf modernSelf;
     /** A modern server's tick rate as this client has it; null until the server sends one (1.8.8 never does). */
     private TickRate tickRate;
     /** Action packets ({@code ORDER_*}) since the previous tick-ending flying packet. */
@@ -921,6 +923,9 @@ public final class PlayerContext implements ConnectionEvents {
             entityActionThisTick = false;
             serverRotations.endTick(latency.ackedSequence());
             gameMode.endTick();
+            if (modernSelf != null) {
+                modernSelf.endTick(latency.ackedSequence());
+            }
             answersAtTickEnd = teleports.answers();
             if (tickRate != null) {
                 tickRate.onTick(latency.ackedSequence());
@@ -1273,6 +1278,9 @@ public final class PlayerContext implements ConnectionEvents {
         }
         self.onEntityAction(action, ACTION_START_SNEAKING, ACTION_STOP_SNEAKING,
                 ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
+        if (action == ACTION_START_GLIDING && modernSelf != null) {
+            modernSelf.onGlide(latency.sentSequence());
+        }
         if (action == ACTION_OPEN_HORSE_INVENTORY) {
             for (VehicleListener listener : listeners.vehicle) {
                 try {
@@ -1338,6 +1346,9 @@ public final class PlayerContext implements ConnectionEvents {
                 }
             }
             gameMode.onAcked(latency.ackedSequence());
+            if (modernSelf != null) {
+                modernSelf.onAcked(latency.ackedSequence());
+            }
             teleports.onAcked(latency.ackedSequence(), anomaly > 0);
             if (respawnPending && latency.ackedSequence() > respawnSeq) {
                 respawnProcessed();
@@ -1432,7 +1443,65 @@ public final class PlayerContext implements ConnectionEvents {
         mobHulls.forget(entityId);
         entities.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
         if (nanos == snapshotNanos) {
-            snapshotView(entities.get(entityId), fixedX, fixedY, fixedZ);
+            snapshotView(entities.get(entityId));
+        }
+    }
+
+    @Override
+    public void serverEntitySpawn(long nanos, int entityId, int type, double x, double y, double z) {
+        if (type != -1) {
+            // Only players so far: a modern server's mobs have other boxes than MobSizes.
+            return;
+        }
+        if (!removed.isEmpty()) {
+            removed.remove(entityId);
+        }
+        entities.onSpawnAt(entityId, x, y, z, latency.sentSequence());
+        if (nanos == snapshotNanos) {
+            snapshotView(entities.get(entityId));
+        }
+    }
+
+    @Override
+    public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        if (entities.onDelta(entityId, deltaX, deltaY, deltaZ, latency.sentSequence()) != null) {
+            entityMoved(entityId, nanos);
+        }
+    }
+
+    @Override
+    public void serverEntityPosition(long nanos, int entityId, double x, double y, double z, boolean base,
+                                     boolean onGround) {
+        if (entities.onPosition(entityId, x, y, z, base, latency.sentSequence()) != null) {
+            entityMoved(entityId, nanos);
+        }
+    }
+
+    @Override
+    public void serverEntityPose(long nanos, int entityId, int pose) {
+        if (entityId == selfEntityId) {
+            if (modernSelf != null) {
+                modernSelf.onPose(pose, latency.sentSequence());
+            }
+            return;
+        }
+        TrackedPlayer player = entities.get(entityId);
+        if (player != null) {
+            player.onPose(pose, latency.sentSequence());
+        }
+    }
+
+    @Override
+    public void serverEntityAttribute(long nanos, int entityId, int attribute, double value) {
+        if (entityId == selfEntityId) {
+            if (modernSelf != null) {
+                modernSelf.onAttribute(attribute, value, latency.sentSequence());
+            }
+            return;
+        }
+        TrackedPlayer player = attribute == ATTRIBUTE_SCALE ? entities.get(entityId) : null;
+        if (player != null) {
+            player.onScale(value, latency.sentSequence());
         }
     }
 
@@ -1442,13 +1511,13 @@ public final class PlayerContext implements ConnectionEvents {
      * 2026-12-22 on follow it with the box the live tracker knew ({@code traceEntityView}, which replaces this one);
      * older ones get {@link #SNAPSHOT_VIEW_HORIZONTAL} / {@link #SNAPSHOT_VIEW_VERTICAL} around it.
      */
-    private static void snapshotView(TrackedPlayer p, int fixedX, int fixedY, int fixedZ) {
+    private static void snapshotView(TrackedPlayer p) {
         if (p == null) {
             return;
         }
-        double x = fixedX / 32.0D;
-        double y = fixedY / 32.0D;
-        double z = fixedZ / 32.0D;
+        double x = p.serverX();
+        double y = p.serverY();
+        double z = p.serverZ();
         p.viewWithin(x - SNAPSHOT_VIEW_HORIZONTAL, y - SNAPSHOT_VIEW_VERTICAL, z - SNAPSHOT_VIEW_HORIZONTAL,
                 x + SNAPSHOT_VIEW_HORIZONTAL, y + SNAPSHOT_VIEW_VERTICAL, z + SNAPSHOT_VIEW_HORIZONTAL);
     }
@@ -1456,6 +1525,12 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverVersion(long nanos, int protocol) {
         this.serverProtocol = protocol;
+        modernSelf = protocol == Protocols.V1_8 ? null : new ModernSelf();
+    }
+
+    /** Reach, scale and pose the server gives this client; null on a 1.8.8 server. */
+    public ModernSelf modernSelf() {
+        return modernSelf;
     }
 
     @Override
@@ -1482,8 +1557,9 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
         self.setLegacyEye(legacyClient());
-        attacks.setVersion(protocol, tickEnd);
-        entities.setPoses(Protocols.othersCrouch(protocol));
+        attacks.setVersion(protocol, tickEnd, serverProtocol);
+        // A modern server sends the pose itself (serverEntityPose).
+        entities.setPoses(serverProtocol == Protocols.V1_8 && Protocols.othersCrouch(protocol));
         entities.setVersion(protocol);
         mobs.setVersion(protocol);
     }
@@ -1491,7 +1567,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientTickEnd(long nanos) {
         tickEnd = true;
-        attacks.setVersion(protocol, true);
+        attacks.setVersion(protocol, true, serverProtocol);
     }
 
     @Override
@@ -1738,7 +1814,7 @@ public final class PlayerContext implements ConnectionEvents {
         }
         mobs.onSpawnMob(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence());
         if (nanos == snapshotNanos) {
-            snapshotView(mobs.get(entityId), fixedX, fixedY, fixedZ);
+            snapshotView(mobs.get(entityId));
         }
     }
 
@@ -2013,6 +2089,9 @@ public final class PlayerContext implements ConnectionEvents {
         recordServerRotation();
     }
 
+    /** Every position in a world (the border is at 3e7). */
+    private static final double[] ANYWHERE = {-3.2E7D, -3.2E7D, -3.2E7D, 3.2E7D, 3.2E7D, 3.2E7D};
+
     @Override
     public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
         int from = riding.vehicle(entityId);
@@ -2026,6 +2105,10 @@ public final class PlayerContext implements ConnectionEvents {
             }
             if (rider != null && attacks.dismountBox(from, dismountScratch)) {
                 rider.seatWithin(dismountScratch);
+            } else if (rider != null && modernSelf != null) {
+                // The vehicle is not followed: the rider can be anywhere until the position sync that the server sends
+                // for a dismount (ServerEntity.sendChanges, wasRiding) is interpolated.
+                rider.seatWithin(ANYWHERE);
             }
         }
         riding.onAttach(entityId, vehicleId, latency.sentSequence());

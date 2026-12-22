@@ -173,6 +173,24 @@ public final class TraceReader {
                 sink.serverDestroyEntities(nanos, ids);
                 break;
             }
+            case TraceFormat.SERVER_ENTITY_SPAWN:
+                sink.serverEntitySpawn(nanos, in.readInt(), in.readInt(), in.readDouble(), in.readDouble(),
+                        in.readDouble());
+                break;
+            case TraceFormat.SERVER_ENTITY_DELTA:
+                sink.serverEntityDelta(nanos, in.readInt(), in.readShort(), in.readShort(), in.readShort(),
+                        in.readBoolean());
+                break;
+            case TraceFormat.SERVER_ENTITY_POSITION:
+                sink.serverEntityPosition(nanos, in.readInt(), in.readDouble(), in.readDouble(), in.readDouble(),
+                        in.readBoolean(), in.readBoolean());
+                break;
+            case TraceFormat.SERVER_ENTITY_POSE:
+                sink.serverEntityPose(nanos, in.readInt(), in.readByte());
+                break;
+            case TraceFormat.SERVER_ENTITY_ATTRIBUTE:
+                sink.serverEntityAttribute(nanos, in.readInt(), in.readByte(), in.readDouble());
+                break;
             case TraceFormat.SERVER_PLAYER_POS_LOOK:
                 sink.serverPlayerPosLook(nanos, in.readDouble(), in.readDouble(), in.readDouble(),
                         in.readFloat(), in.readFloat(), in.readUnsignedByte());

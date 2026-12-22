@@ -241,6 +241,73 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverEntitySpawn(long nanos, int entityId, int type, double x, double y, double z) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_SPAWN, nanos);
+            out.writeInt(entityId);
+            out.writeInt(type);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_DELTA, nanos);
+            out.writeInt(entityId);
+            out.writeShort(deltaX);
+            out.writeShort(deltaY);
+            out.writeShort(deltaZ);
+            out.writeBoolean(onGround);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverEntityPosition(long nanos, int entityId, double x, double y, double z, boolean base,
+                                     boolean onGround) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_POSITION, nanos);
+            out.writeInt(entityId);
+            out.writeDouble(x);
+            out.writeDouble(y);
+            out.writeDouble(z);
+            out.writeBoolean(base);
+            out.writeBoolean(onGround);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverEntityPose(long nanos, int entityId, int pose) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_POSE, nanos);
+            out.writeInt(entityId);
+            out.writeByte(pose);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverEntityAttribute(long nanos, int entityId, int attribute, double value) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_ATTRIBUTE, nanos);
+            out.writeInt(entityId);
+            out.writeByte(attribute);
+            out.writeDouble(value);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverDestroyEntities(long nanos, int[] entityIds) {
         try {
             head(TraceFormat.SERVER_DESTROY_ENTITIES, nanos);

@@ -11,8 +11,8 @@ import org.bukkit.entity.Player;
 
 /**
  * Paper 1.20.5-26.x ({@code docs/design/multi-server-version.md}), compiled against the Spigot API 1.17.1 for Java
- * 17 and loaded only on such a server ({@code ServerEngines}). For now only sessions and pings run on it, behind
- * {@code -Dcryon.modernServer=true}: no check judges anyone until the engine knows the server's world, items and rules.
+ * 17 and loaded only on such a server ({@code ServerEngines}), behind {@code -Dcryon.modernServer=true}. A check runs on
+ * it once the engine and its bridges have the server's facts that it judges by ({@code CheckService.attachModern}).
  */
 public final class ModernEngine implements ServerEngine {
 
@@ -31,7 +31,7 @@ public final class ModernEngine implements ServerEngine {
 
     @Override
     public String describe() {
-        return release + " (protocol " + protocol + "), experimental: sessions and pings only, no checks";
+        return release + " (protocol " + protocol + "), experimental";
     }
 
     @Override

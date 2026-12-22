@@ -395,18 +395,21 @@ public final class ReplayRecorder implements ConnectionEvents {
         if (!Double.isNaN(speedBase)) {
             w.serverMovementSpeed(now, speedBase, speedUuidMost, speedUuidLeast, speedAmounts, speedOperations);
         }
+        // A modern server sends positions in blocks and tells the client its reach, scale and pose.
+        boolean blocks = ctx.modernSelf() != null;
+        if (blocks) {
+            ctx.modernSelf().write(w, now, self);
+        }
         ctx.entities().forEach(p -> {
-            w.serverSpawnPlayer(now, p.entityId(), p.serverFixedX(), p.serverFixedY(), p.serverFixedZ());
+            p.writeSpawn(w, now, blocks);
             writeView(w, now, p);
-            if (p.flags() != 0) {
-                w.serverEntityFlags(now, p.entityId(), p.flags());
-            }
+            p.writeSize(w, now);
             if (ctx.riding().riding(p.entityId())) {
                 w.serverAttachEntity(now, p.entityId(), 0);
             }
         });
         ctx.mobs().forEach(m -> {
-            w.serverSpawnMob(now, m.entityId(), m.mobType(), m.serverFixedX(), m.serverFixedY(), m.serverFixedZ());
+            m.writeSpawn(w, now, blocks);
             writeView(w, now, m);
             if (ctx.riding().riding(m.entityId())) {
                 w.serverAttachEntity(now, m.entityId(), 0);
@@ -608,6 +611,52 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.serverEntityTeleport(nanos, entityId, fixedX, fixedY, fixedZ, onGround);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntitySpawn(long nanos, int entityId, int type, double x, double y, double z) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntitySpawn(nanos, entityId, type, x, y, z);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityDelta(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntityPosition(long nanos, int entityId, double x, double y, double z, boolean base,
+                                     boolean onGround) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityPosition(nanos, entityId, x, y, z, base, onGround);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntityPose(long nanos, int entityId, int pose) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityPose(nanos, entityId, pose);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntityAttribute(long nanos, int entityId, int attribute, double value) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityAttribute(nanos, entityId, attribute, value);
         end(nanos);
     }
 

@@ -6,19 +6,29 @@ import com.github.retrooper.packetevents.event.UserDisconnectEvent;
 import com.github.retrooper.packetevents.event.UserLoginEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.player.InteractionHand;
 import com.github.retrooper.packetevents.protocol.world.Location;
+import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientAnimation;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientAttack;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientHeldItemChange;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerInput;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPong;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientTeleportConfirm;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * {@link InboundBridge} of a modern server ({@code docs/design/multi-server-version.md}). Its own class, because the
  * packets differ in kind and layout: a 1.8.8 server never loads it, and {@link InboundBridge} has no branch for it.
- * So far the client's own state, its teleports and its answers to our pings; the rest of the wire table comes with the checks.
+ * So far the client's own state, its teleports, its answers to our pings and its hits; the rest of the wire table comes
+ * with the checks.
  */
 final class ModernInboundBridge implements PacketListener {
 
@@ -89,6 +99,35 @@ final class ModernInboundBridge implements PacketListener {
                 sink.clientFlying(now, false, 0, 0, 0, false, 0F, 0F, session.context().self().onGround());
             }
             session.tickMoved(false);
+        } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
+            WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
+            if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
+                sink.clientAttack(now, interact.getEntityId());
+            } else if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.INTERACT_AT) {
+                Vector3d at = interact.getLocation();
+                sink.clientInteractEntity(now, interact.getEntityId(), true, (float) at.getX(), (float) at.getY(),
+                        (float) at.getZ());
+            } else {
+                sink.clientInteractEntity(now, interact.getEntityId(), false, Float.NaN, Float.NaN, Float.NaN);
+            }
+        } else if (type == PacketType.Play.Client.ATTACK) {
+            // 26.1+: an attack is a packet of its own.
+            sink.clientAttack(now, new WrapperPlayClientAttack(event).getEntityId());
+        } else if (type == PacketType.Play.Client.ANIMATION) {
+            if (new WrapperPlayClientAnimation(event).getHand() == InteractionHand.MAIN_HAND) {
+                sink.clientSwing(now);
+            }
+        } else if (type == PacketType.Play.Client.ENTITY_ACTION) {
+            int action = action(new WrapperPlayClientEntityAction(event).getAction());
+            if (action != -1) {
+                sink.clientEntityAction(now, action);
+            }
+        } else if (type == PacketType.Play.Client.PLAYER_INPUT) {
+            input(session, new WrapperPlayClientPlayerInput(event), now);
+        } else if (type == PacketType.Play.Client.HELD_ITEM_CHANGE) {
+            int slot = new WrapperPlayClientHeldItemChange(event).getSlot();
+            session.setHeldSlot(slot);
+            sink.clientHeldItemChange(now, slot);
         } else if (type == PacketType.Play.Client.PONG) {
             int id = new WrapperPlayClientPong(event).getId();
             if (ownPing(id)) {
@@ -113,6 +152,41 @@ final class ModernInboundBridge implements PacketListener {
         }
         session.markInWorld();
         session.markFlying(now);
+    }
+
+    private static int action(WrapperPlayClientEntityAction.Action action) {
+        switch (action) {
+            case START_SNEAKING:
+                return ConnectionEvents.ACTION_START_SNEAKING;
+            case STOP_SNEAKING:
+                return ConnectionEvents.ACTION_STOP_SNEAKING;
+            case START_SPRINTING:
+                return ConnectionEvents.ACTION_START_SPRINTING;
+            case STOP_SPRINTING:
+                return ConnectionEvents.ACTION_STOP_SPRINTING;
+            case OPEN_HORSE_INVENTORY:
+                return ConnectionEvents.ACTION_OPEN_HORSE_INVENTORY;
+            case START_FLYING_WITH_ELYTRA:
+                return ConnectionEvents.ACTION_START_GLIDING;
+            default:
+                return -1;
+        }
+    }
+
+    /**
+     * The keys of a 1.21.2+ client's tick. On a 1.21.6+ server they alone say that it sneaks: the action packets for it
+     * are gone.
+     */
+    private static void input(Session session, WrapperPlayClientPlayerInput input, long now) {
+        int keys = (input.isForward() ? InputKeys.FORWARD : 0) | (input.isBackward() ? InputKeys.BACKWARD : 0)
+                | (input.isLeft() ? InputKeys.LEFT : 0) | (input.isRight() ? InputKeys.RIGHT : 0)
+                | (input.isJump() ? InputKeys.JUMP : 0) | (input.isShift() ? InputKeys.SHIFT : 0)
+                | (input.isSprint() ? InputKeys.SPRINT : 0);
+        session.sink().clientInput(now, keys);
+        if (session.engine().protocol() >= Protocols.V1_21_6 && input.isShift() != session.context().self().sneaking()) {
+            session.sink().clientEntityAction(now, input.isShift() ? ConnectionEvents.ACTION_START_SNEAKING
+                    : ConnectionEvents.ACTION_STOP_SNEAKING);
+        }
     }
 
     /** The ids of {@code ServerEngine.transaction}: -1 .. -32767. Other plugins' pings are not ours to answer for. */

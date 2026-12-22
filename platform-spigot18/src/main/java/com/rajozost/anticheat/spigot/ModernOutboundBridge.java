@@ -2,26 +2,72 @@ package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
+import com.github.retrooper.packetevents.protocol.attribute.Attribute;
+import com.github.retrooper.packetevents.protocol.attribute.Attributes;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
+import com.github.retrooper.packetevents.protocol.entity.pose.EntityPose;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCamera;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityPositionSync;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerAbilities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerPositionAndLook;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRespawn;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingState;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingStep;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * {@link OutboundBridge} of a modern server, its own class for the same reason as {@link ModernInboundBridge}: the
- * 1.8.8 bridge reads several packets straight from their 1.8 bytes. So far our pings, teleports and the server's keep-alives.
+ * 1.8.8 bridge reads several packets straight from their 1.8 bytes. So far our pings, teleports, the server's
+ * keep-alives and {@code /tick}, and what decides an attack: other players with their moves, poses and scales, and the
+ * client's own reach, scale, pose, vehicle, game mode, abilities and camera.
  */
 final class ModernOutboundBridge implements PacketListener {
 
-    private final SessionRegistry sessions;
+    /** {@code VecDeltaCodec}: a relative move is in 1/4096 blocks. */
+    private static final double DELTA_STEPS = 4096.0D;
+    /** {@code Entity.DATA_POSE}. */
+    private static final int POSE_INDEX = 6;
+    /** The pose ids since 1.17, which {@link ConnectionEvents#serverEntityPose} uses. */
+    private static final ClientVersion POSE_IDS = ClientVersion.V_1_20_5;
+    private static final int RELATIVE_X = 1;
+    private static final int RELATIVE_Y = 2;
+    private static final int RELATIVE_Z = 4;
 
-    ModernOutboundBridge(SessionRegistry sessions) {
+    private final SessionRegistry sessions;
+    private final int serverProtocol;
+    /** False on 26.3+, whose moves carry steps of their own ({@code tracking/StepRows}): not read yet. */
+    private final boolean entities;
+
+    ModernOutboundBridge(SessionRegistry sessions, int serverProtocol) {
         this.sessions = sessions;
+        this.serverProtocol = serverProtocol;
+        this.entities = tracksEntities(serverProtocol);
+    }
+
+    /** Whether the bridge follows other players on such a server, so that attacks can be judged. */
+    static boolean tracksEntities(int serverProtocol) {
+        return serverProtocol < Protocols.V26_3;
     }
 
     @Override
@@ -35,11 +81,12 @@ final class ModernOutboundBridge implements PacketListener {
     }
 
     private void handleSend(PacketSendEvent event, long now) {
-        PacketTypeCommon type = event.getPacketType();
-        if (type != PacketType.Play.Server.PING && type != PacketType.Play.Server.KEEP_ALIVE
-                && type != PacketType.Play.Server.PLAYER_POSITION_AND_LOOK
-                && type != PacketType.Play.Server.TICKING_STATE && type != PacketType.Play.Server.TICKING_STEP
-                && type != PacketType.Play.Server.RESPAWN || event.isCancelled()) {
+        PacketTypeCommon common = event.getPacketType();
+        if (!(common instanceof PacketType.Play.Server) || event.isCancelled()) {
+            return;
+        }
+        PacketType.Play.Server type = (PacketType.Play.Server) common;
+        if (!reads(type)) {
             return;
         }
         Session session = sessions.get(event.getUser());
@@ -48,25 +95,253 @@ final class ModernOutboundBridge implements PacketListener {
         }
         // A held flying packet came first on the wire (Session.offerUse).
         session.flushUse();
-        if (type == PacketType.Play.Server.PING) {
-            int id = new WrapperPlayServerPing(event).getId();
-            if (ModernInboundBridge.ownPing(id)) {
-                session.sink().serverTransaction(now, 0, (short) id, false);
+        ConnectionEvents sink = session.sink();
+        switch (type) {
+            case PING: {
+                int id = new WrapperPlayServerPing(event).getId();
+                if (ModernInboundBridge.ownPing(id)) {
+                    sink.serverTransaction(now, 0, (short) id, false);
+                }
+                break;
             }
-        } else if (type == PacketType.Play.Server.PLAYER_POSITION_AND_LOOK) {
-            WrapperPlayServerPlayerPositionAndLook to = new WrapperPlayServerPlayerPositionAndLook(event);
-            Vector3d motion = to.getDeltaMovement();
-            session.sink().serverTeleport(now, to.getTeleportId(), to.getX(), to.getY(), to.getZ(), motion.getX(),
-                    motion.getY(), motion.getZ(), to.getYaw(), to.getPitch(), to.getRelativeFlags().getFullMask());
-        } else if (type == PacketType.Play.Server.TICKING_STATE) {
-            WrapperPlayServerTickingState state = new WrapperPlayServerTickingState(event);
-            session.sink().serverTickRate(now, state.getTickRate(), state.isFrozen());
-        } else if (type == PacketType.Play.Server.TICKING_STEP) {
-            session.sink().serverTickSteps(now, new WrapperPlayServerTickingStep(event).getTickSteps());
-        } else if (type == PacketType.Play.Server.RESPAWN) {
-            session.sink().serverRespawn(now);
+            case KEEP_ALIVE:
+                sink.serverKeepAlive(now, new WrapperPlayServerKeepAlive(event).getId());
+                break;
+            case PLAYER_POSITION_AND_LOOK: {
+                WrapperPlayServerPlayerPositionAndLook to = new WrapperPlayServerPlayerPositionAndLook(event);
+                Vector3d motion = to.getDeltaMovement();
+                sink.serverTeleport(now, to.getTeleportId(), to.getX(), to.getY(), to.getZ(), motion.getX(),
+                        motion.getY(), motion.getZ(), to.getYaw(), to.getPitch(), to.getRelativeFlags().getFullMask());
+                break;
+            }
+            case TICKING_STATE: {
+                WrapperPlayServerTickingState state = new WrapperPlayServerTickingState(event);
+                sink.serverTickRate(now, state.getTickRate(), state.isFrozen());
+                break;
+            }
+            case TICKING_STEP:
+                sink.serverTickSteps(now, new WrapperPlayServerTickingStep(event).getTickSteps());
+                break;
+            case RESPAWN:
+                session.riders().clear();
+                sink.serverRespawn(now);
+                sink.serverGameMode(now, new WrapperPlayServerRespawn(event).getGameMode().getId());
+                break;
+            case CHANGE_GAME_STATE: {
+                WrapperPlayServerChangeGameState state = new WrapperPlayServerChangeGameState(event);
+                if (state.getReason() == WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE) {
+                    sink.serverGameMode(now, (int) state.getValue());
+                }
+                break;
+            }
+            case PLAYER_ABILITIES: {
+                WrapperPlayServerPlayerAbilities abilities = new WrapperPlayServerPlayerAbilities(event);
+                int flags = (abilities.isInGodMode() ? 1 : 0) | (abilities.isFlying() ? 2 : 0)
+                        | (abilities.isFlightAllowed() ? 4 : 0) | (abilities.isInCreativeMode() ? 8 : 0);
+                sink.serverAbilities(now, flags, abilities.getFlySpeed(), abilities.getFOVModifier());
+                break;
+            }
+            case CAMERA:
+                sink.serverCamera(now, new WrapperPlayServerCamera(event).getCameraId());
+                break;
+            case SPAWN_ENTITY: {
+                WrapperPlayServerSpawnEntity spawn = new WrapperPlayServerSpawnEntity(event);
+                if (spawn.getEntityType() == EntityTypes.PLAYER) {
+                    Vector3d at = spawn.getPosition();
+                    sink.serverEntitySpawn(now, spawn.getEntityId(), -1, at.getX(), at.getY(), at.getZ());
+                    OutboundBridge.schedulePostTransaction(event, session);
+                }
+                break;
+            }
+            case ENTITY_RELATIVE_MOVE:
+                move(event, session, now, false);
+                break;
+            case ENTITY_RELATIVE_MOVE_AND_ROTATION:
+                move(event, session, now, true);
+                break;
+            case ENTITY_ROTATION:
+                if (follows(event, session)) {
+                    WrapperPlayServerEntityRotation rotation = new WrapperPlayServerEntityRotation(event);
+                    sink.serverEntityRotation(now, rotation.getEntityId(), rotation.isOnGround());
+                    OutboundBridge.schedulePostTransaction(event, session);
+                }
+                break;
+            case ENTITY_POSITION_SYNC:
+                if (follows(event, session)) {
+                    WrapperPlayServerEntityPositionSync sync = new WrapperPlayServerEntityPositionSync(event);
+                    Vector3d to = sync.getValues().getPosition();
+                    sink.serverEntityPosition(now, sync.getId(), to.getX(), to.getY(), to.getZ(), true, sync.isOnGround());
+                    OutboundBridge.schedulePostTransaction(event, session);
+                }
+                break;
+            case ENTITY_TELEPORT:
+                if (follows(event, session)) {
+                    teleport(event, session, now);
+                }
+                break;
+            case DESTROY_ENTITIES: {
+                int[] ids = new WrapperPlayServerDestroyEntities(event).getEntityIds();
+                session.riders().removed(sink, now, ids);
+                sink.serverDestroyEntities(now, ids);
+                OutboundBridge.schedulePostTransaction(event, session);
+                break;
+            }
+            case SET_PASSENGERS: {
+                WrapperPlayServerSetPassengers riders = new WrapperPlayServerSetPassengers(event);
+                if (session.riders().set(session.context(), sink, now, riders.getEntityId(), riders.getPassengers())) {
+                    OutboundBridge.schedulePostTransaction(event, session);
+                }
+                break;
+            }
+            case ENTITY_METADATA:
+                if (follows(event, session)) {
+                    pose(event, session, now);
+                }
+                break;
+            case UPDATE_ATTRIBUTES:
+                if (follows(event, session)) {
+                    attributes(event, session, now);
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** The packets {@link #handleSend} reads: most of a server's others need no session. */
+    private boolean reads(PacketType.Play.Server type) {
+        switch (type) {
+            case PING:
+            case KEEP_ALIVE:
+            case PLAYER_POSITION_AND_LOOK:
+            case TICKING_STATE:
+            case TICKING_STEP:
+            case RESPAWN:
+            case CHANGE_GAME_STATE:
+            case PLAYER_ABILITIES:
+            case CAMERA:
+                return true;
+            case SPAWN_ENTITY:
+            case ENTITY_RELATIVE_MOVE:
+            case ENTITY_RELATIVE_MOVE_AND_ROTATION:
+            case ENTITY_ROTATION:
+            case ENTITY_POSITION_SYNC:
+            case ENTITY_TELEPORT:
+            case DESTROY_ENTITIES:
+            case SET_PASSENGERS:
+            case ENTITY_METADATA:
+            case UPDATE_ATTRIBUTES:
+                return entities;
+            default:
+                return false;
+        }
+    }
+
+    /** Whether the packet, which starts with an entity id, is about a player the client shows or about itself. */
+    private static boolean follows(PacketSendEvent event, Session session) {
+        // -1 once another listener has read the packet: then its wrapper decodes for free.
+        int id = EspShield.peekEntityId(event);
+        return id == -1 || id == session.context().selfEntityId() || session.context().entities().get(id) != null;
+    }
+
+    /** {@code ClientboundMoveEntityPacket.Pos} and {@code .PosRot}: one for every moving entity in sight, read raw. */
+    private static void move(PacketSendEvent event, Session session, long now, boolean rotates) {
+        int id;
+        int dx;
+        int dy;
+        int dz;
+        boolean onGround;
+        if (event.getLastUsedWrapper() == null) {
+            Object buf = event.getByteBuf();
+            int start = ByteBufHelper.readerIndex(buf);
+            try {
+                id = ByteBufHelper.readVarInt(buf);
+                if (session.context().entities().get(id) == null) {
+                    return;
+                }
+                dx = ByteBufHelper.readShort(buf);
+                dy = ByteBufHelper.readShort(buf);
+                dz = ByteBufHelper.readShort(buf);
+                if (rotates) {
+                    ByteBufHelper.readShort(buf);
+                }
+                onGround = ByteBufHelper.readBoolean(buf);
+            } finally {
+                ByteBufHelper.readerIndex(buf, start);
+            }
+        } else if (rotates) {
+            WrapperPlayServerEntityRelativeMoveAndRotation move = new WrapperPlayServerEntityRelativeMoveAndRotation(event);
+            id = move.getEntityId();
+            dx = steps(move.getDeltaX());
+            dy = steps(move.getDeltaY());
+            dz = steps(move.getDeltaZ());
+            onGround = move.isOnGround();
         } else {
-            session.sink().serverKeepAlive(now, new WrapperPlayServerKeepAlive(event).getId());
+            WrapperPlayServerEntityRelativeMove move = new WrapperPlayServerEntityRelativeMove(event);
+            id = move.getEntityId();
+            dx = steps(move.getDeltaX());
+            dy = steps(move.getDeltaY());
+            dz = steps(move.getDeltaZ());
+            onGround = move.isOnGround();
+        }
+        if (session.context().entities().get(id) == null) {
+            return;
+        }
+        session.sink().serverEntityDelta(now, id, dx, dy, dz, onGround);
+        OutboundBridge.schedulePostTransaction(event, session);
+    }
+
+    private static int steps(double blocks) {
+        return (int) Math.round(blocks * DELTA_STEPS);
+    }
+
+    /**
+     * Up to 1.21.1 how the server states a position. From 1.21.2 on only what a vehicle's riders and plugins get: axes
+     * may be relative (to the target of the running interpolation, which is the last position sent).
+     */
+    private void teleport(PacketSendEvent event, Session session, long now) {
+        WrapperPlayServerEntityTeleport teleport = new WrapperPlayServerEntityTeleport(event);
+        Vector3d to = teleport.getPosition();
+        double x = to.getX();
+        double y = to.getY();
+        double z = to.getZ();
+        boolean base = serverProtocol < Protocols.V1_21_2;
+        TrackedPlayer entity = session.context().entities().get(teleport.getEntityId());
+        if (entity == null) {
+            return;
+        }
+        if (!base) {
+            int relative = teleport.getRelativeFlags().getFullMask();
+            x += (relative & RELATIVE_X) != 0 ? entity.serverX() : 0.0D;
+            y += (relative & RELATIVE_Y) != 0 ? entity.serverY() : 0.0D;
+            z += (relative & RELATIVE_Z) != 0 ? entity.serverZ() : 0.0D;
+        }
+        session.sink().serverEntityPosition(now, teleport.getEntityId(), x, y, z, base, teleport.isOnGround());
+        OutboundBridge.schedulePostTransaction(event, session);
+    }
+
+    private static void pose(PacketSendEvent event, Session session, long now) {
+        WrapperPlayServerEntityMetadata metadata = new WrapperPlayServerEntityMetadata(event);
+        for (EntityData<?> data : metadata.getEntityMetadata()) {
+            if (data.getIndex() == POSE_INDEX && data.getValue() instanceof EntityPose) {
+                session.sink().serverEntityPose(now, metadata.getEntityId(), ((EntityPose) data.getValue()).getId(POSE_IDS));
+                OutboundBridge.schedulePostTransaction(event, session);
+                return;
+            }
+        }
+    }
+
+    private static void attributes(PacketSendEvent event, Session session, long now) {
+        WrapperPlayServerUpdateAttributes attributes = new WrapperPlayServerUpdateAttributes(event);
+        boolean self = attributes.getEntityId() == session.context().selfEntityId();
+        for (WrapperPlayServerUpdateAttributes.Property p : attributes.getProperties()) {
+            Attribute a = p.getAttribute();
+            int attribute = a == Attributes.SCALE ? ConnectionEvents.ATTRIBUTE_SCALE
+                    : self && a == Attributes.ENTITY_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_ENTITY_RANGE : -1;
+            if (attribute != -1) {
+                session.sink().serverEntityAttribute(now, attributes.getEntityId(), attribute, p.calcValue());
+                OutboundBridge.schedulePostTransaction(event, session);
+            }
         }
     }
 }

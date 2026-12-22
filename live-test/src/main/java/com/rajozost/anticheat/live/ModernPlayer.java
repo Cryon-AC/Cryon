@@ -1,0 +1,64 @@
+package com.rajozost.anticheat.live;
+
+import com.rajozost.anticheat.core.sim.ClientEntityView;
+import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.live.net.Buf;
+
+/**
+ * Another player as a 1.21.11 client shows it ({@code RemotePlayer}): its interpolated position, and the box of its pose
+ * and scale. A pose is in the box as soon as its packet is handled, a scale from the player's next tick on.
+ */
+final class ModernPlayer {
+
+    /** {@code EntityDataSerializers} ids of the fields before the pose. */
+    private static final int BYTE = 0;
+    private static final int INT = 1;
+    private static final int OPTIONAL_COMPONENT = 6;
+    private static final int BOOLEAN = 8;
+    private static final int POSE = 20;
+    /** {@code Pose.CROUCHING}; the others keep the standing box here (no fighter glides, swims or sleeps). */
+    private static final int CROUCHING = 5;
+
+    final ClientEntityView view;
+    private boolean crouching;
+    private float scale = 1.0F;
+    private float nextScale = 1.0F;
+
+    ModernPlayer(double x, double y, double z) {
+        view = new ClientEntityView(com.rajozost.anticheat.live.net.Connection.PROTOCOL_1_21_11, false, 0L);
+        view.spawnAt(x, y, z);
+    }
+
+    void scale(double value) {
+        nextScale = (float) value;
+    }
+
+    /** {@code ClientboundSetEntityDataPacket} after the id: the pose is field 6 of every entity. */
+    void data(Buf in) {
+        for (int field = in.readUnsignedByte(); field <= 6; field = in.readUnsignedByte()) {
+            int serializer = in.readVarInt();
+            if (serializer == POSE) {
+                crouching = in.readVarInt() == CROUCHING;
+                return;
+            } else if (serializer == BYTE || serializer == BOOLEAN) {
+                in.readByte();
+            } else if (serializer == INT) {
+                in.readVarInt();
+            } else if (serializer != OPTIONAL_COMPONENT || in.readBoolean()) {
+                throw new IllegalStateException("entity data field " + field + " with serializer " + serializer);
+            }
+        }
+    }
+
+    void tick() {
+        scale = nextScale;
+        view.tick();
+    }
+
+    /** {@code EntityDimensions.makeBoundingBox}. */
+    Aabb box() {
+        float half = 0.6F * scale / 2.0F;
+        float height = (crouching ? 1.5F : 1.8F) * scale;
+        return new Aabb().set(view.x - half, view.y, view.z - half, view.x + half, view.y + height, view.z + half);
+    }
+}

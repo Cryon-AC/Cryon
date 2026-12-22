@@ -53,7 +53,7 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
 - `P/ViaInputTap`: Netty-handler lige foran ViaVersions `via-decoder` (kun Via på serveren, 1.21.2+): læser
   `PLAYER_INPUT` (taster), før Via smider den væk → `Session.clientInput`; ser to bytes pr. frame, sender alle videre.
 - `C/ConnectionEvents`: pakke-kontrakten. `client*` = inbound, `server*` = outbound, `trace*` = kun til traces.
-  Positioner i fixed-point (1/32). `nanos` = `System.nanoTime()` ved læsning/skrivning. Alt, et check skal bruge,
+  Positioner i fixed-point (1/32; moderne servere: `serverEntitySpawn/Delta/Position`). `nanos` = `System.nanoTime()` ved læsning/skrivning. Alt, et check skal bruge,
   skal komme ind her (samme kontrakt optages og afspilles). Nye metoder: `default` + ny record i trace-formatet.
 - Single writer: alle `ConnectionEvents`-kald på forbindelsens netty-tråd i wire-rækkefølge. Andre tråde må kun læse
   felter dokumenteret som sikre (atomic/volatile). `SubCheck` er ikke trådsikker.
@@ -217,7 +217,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Moderne servere (Paper 1.20.5-26.x, plan og faser: `docs/design/multi-server-version.md`, #307): én `ServerEngine`
   pr. server, valgt én gang ved opstart (`P/engine/ServerEngines`; 1.8.8: `P/engine/legacy/LegacyEngine`; moderne:
   source set `modern`, Java 17, `ModernEngine`, egne `ModernIn/OutboundBridge`, kun med `-Dcryon.modernServer=true`;
-  checks i `CheckService.attachModern`, kun flag; `/tick rate`: `C/latency/TickRate`); serverens protokol når kernen som `serverVersion` (trace-record, fraværende = 1.8.8, `PlayerContext.serverProtocol()`, læses når
+  checks i `CheckService.attachModern`, kun flag; `/tick rate`: `C/latency/TickRate`; egen rækkevidde, størrelse og
+  positur: `C/self/ModernSelf`, andres: `serverEntityPose/Attribute` → `TrackedPlayer`, positioner i 1/4096 og doubles); serverens protokol når kernen som `serverVersion` (trace-record, fraværende = 1.8.8, `PlayerContext.serverProtocol()`, læses når
   checks kobles på, aldrig pr. pakke); 1.8.8 bit-identisk og lige så hurtig.
 - Netværksopsætninger (direkte, egen proxy, klassisk TCPShield, Sentry Tunnel) og hvilke lag-checks de bevarer:
   `docs/NETWORK.md`.

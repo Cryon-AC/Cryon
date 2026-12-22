@@ -36,6 +36,8 @@ public final class Protocols {
     public static final int V1_21_2 = 768;
     public static final int V1_21_4 = 769;
     public static final int V1_21_5 = 770;
+    /** 1.21.6: sneaking is reported by {@code PLAYER_INPUT} alone. */
+    public static final int V1_21_6 = 771;
     /** 1.21.9/1.21.10: a screen also lets go of toggled sprint and sneak ({@code ToggleKeyMapping.release}). */
     public static final int V1_21_9 = 773;
     public static final int V1_21_11 = 774;

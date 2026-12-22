@@ -203,15 +203,17 @@ final class TraceCommand {
                         writer.serverAttachEntity(now, ctx.selfEntityId(), ctx.riding().vehicle(ctx.selfEntityId()));
                     }
                 }
+                // A modern server sends positions in blocks and tells the client its reach, scale and pose.
+                boolean blocks = ctx.modernSelf() != null;
+                if (blocks) {
+                    ctx.modernSelf().write(writer, now, ctx.selfEntityId());
+                }
                 ctx.entities().forEach(p -> {
-                    writer.serverSpawnPlayer(now, p.entityId(), p.serverFixedX(), p.serverFixedY(),
-                            p.serverFixedZ());
+                    p.writeSpawn(writer, now, blocks);
                     // The client may still show it elsewhere: interpolating, or moves still in flight.
                     p.viewBounds(view);
                     writer.traceEntityView(now, p.entityId(), view[0], view[1], view[2], view[3], view[4], view[5]);
-                    if (p.flags() != 0) {
-                        writer.serverEntityFlags(now, p.entityId(), p.flags());
-                    }
+                    p.writeSize(writer, now);
                     if (ctx.riding().riding(p.entityId())) {
                         // The vehicle's position bounds the rider's (RidingReach); it is looked up when an attack is
                         // judged, so a mob vehicle written later in this snapshot is found.
@@ -219,8 +221,7 @@ final class TraceCommand {
                     }
                 });
                 ctx.mobs().forEach(m -> {
-                    writer.serverSpawnMob(now, m.entityId(), m.mobType(), m.serverFixedX(), m.serverFixedY(),
-                            m.serverFixedZ());
+                    m.writeSpawn(writer, now, blocks);
                     m.viewBounds(view);
                     writer.traceEntityView(now, m.entityId(), view[0], view[1], view[2], view[3], view[4], view[5]);
                     if (ctx.riding().riding(m.entityId())) {

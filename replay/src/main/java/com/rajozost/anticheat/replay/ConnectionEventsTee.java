@@ -99,6 +99,37 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntitySpawn(long nanos, int entityId, int type, double x, double y, double z) {
+        first.serverEntitySpawn(nanos, entityId, type, x, y, z);
+        second.serverEntitySpawn(nanos, entityId, type, x, y, z);
+    }
+
+    @Override
+    public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        first.serverEntityDelta(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
+        second.serverEntityDelta(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
+    }
+
+    @Override
+    public void serverEntityPosition(long nanos, int entityId, double x, double y, double z, boolean base,
+                                     boolean onGround) {
+        first.serverEntityPosition(nanos, entityId, x, y, z, base, onGround);
+        second.serverEntityPosition(nanos, entityId, x, y, z, base, onGround);
+    }
+
+    @Override
+    public void serverEntityPose(long nanos, int entityId, int pose) {
+        first.serverEntityPose(nanos, entityId, pose);
+        second.serverEntityPose(nanos, entityId, pose);
+    }
+
+    @Override
+    public void serverEntityAttribute(long nanos, int entityId, int attribute, double value) {
+        first.serverEntityAttribute(nanos, entityId, attribute, value);
+        second.serverEntityAttribute(nanos, entityId, attribute, value);
+    }
+
+    @Override
     public void serverDestroyEntities(long nanos, int[] entityIds) {
         first.serverDestroyEntities(nanos, entityIds);
         second.serverDestroyEntities(nanos, entityIds);

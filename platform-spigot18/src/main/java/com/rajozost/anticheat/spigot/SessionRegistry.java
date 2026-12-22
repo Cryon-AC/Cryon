@@ -5,6 +5,7 @@ import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -57,8 +58,16 @@ public final class SessionRegistry {
         return engine;
     }
 
+    /** Players who were online before the plugin and whose sessions start in the middle of theirs (a {@code /reload}). */
+    private final Set<UUID> online = ConcurrentHashMap.newKeySet();
+
+    void alreadyOnline(UUID player) {
+        online.add(player);
+    }
+
     Session create(User user) {
         Session session = new Session(user, viaTickEnd, viaSettings, viaAttackSpeed, engine);
+        session.startedLate(user.getUUID() != null && online.remove(user.getUUID()));
         checks.attach(session);
         for (Consumer<Session> l : createListeners) {
             l.accept(session);
