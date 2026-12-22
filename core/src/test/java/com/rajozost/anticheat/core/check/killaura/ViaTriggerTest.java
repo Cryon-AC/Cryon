@@ -25,4 +25,18 @@ class ViaTriggerTest {
             return 767;
         }
     }
+
+    /** 1.21.11 on a server of its own release: positions in blocks, the server's reach, scale and poses. */
+    @Nested
+    class OnAModernServer extends TriggerTest {
+        @Override
+        int protocol() {
+            return 774;
+        }
+
+        @Override
+        int server() {
+            return 774;
+        }
+    }
 }
