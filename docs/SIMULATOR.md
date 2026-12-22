@@ -223,11 +223,11 @@ fishing with baits.
 | `antifireball-no-rotate` | the same with rotations off | AntiFireballA 67 |
 | `antifireball-small` | the same against a blaze's small fireballs | AntiFireballB 63 |
 | `sim19-antifireball-*` | the three on 1.12.2, 1.21.1, 1.21.4 and 1.21.11 clients (each release's fireball flight, idle ticks not sent) | AntiFireballA or B |
-| `sim19-crystalaura` | CrystalAura, 1.21.11: places and hits on four blocks around it as soon as it can | CrystalAuraA 260, also AutoClickerA, AutoClickerB, AutoClickerD, AutoClickerE, AutoClickerH, AutoClickerI, AutoClickerJ, BadPacketsV, FastPlaceA, InteractF, KillAuraI, PacketOrderA |
-| `sim19-crystalaura-random-delay` | the same with a random extra tick before each hit and each place | CrystalAuraA 1251, also AutoClickerH, BadPacketsV, InteractF, PacketOrderA |
-| `sim19-crystalaura-1.12` | the same aura on a 1.12 client, which skips idle ticks | CrystalAuraA 180, also AutoClickerB, AutoClickerD, AutoClickerH, AutoClickerI, BadPacketsV, FastPlaceA, InteractF, KillAuraI, PacketOrderA |
+| `sim19-crystalaura` | CrystalAura, 1.21.11: places and hits on four blocks around it as soon as it can | CrystalAuraA 260, also AutoClickerA, AutoClickerB, AutoClickerD, AutoClickerE, AutoClickerH, AutoClickerI, AutoClickerJ, BadPacketsV, FastPlaceA, InteractF, KillAuraI |
+| `sim19-crystalaura-random-delay` | the same with a random extra tick before each hit and each place | CrystalAuraA 1251, also AutoClickerH, BadPacketsV, InteractF |
+| `sim19-crystalaura-1.12` | the same aura on a 1.12 client, which skips idle ticks | CrystalAuraA 180, also AutoClickerB, AutoClickerD, AutoClickerH, AutoClickerI, BadPacketsV, FastPlaceA, InteractF, KillAuraI |
 | `sim19-crystal-triggerbot` | the hand places and aims, the module hits | CrystalAuraA 10, also KillAuraI |
-| `sim19-crystalaura-slow` | CrystalAura with 4-12 ticks before each hit and each place, turns by whole mouse steps | CrystalAuraA 756, also BadPacketsV, InteractF, PacketOrderA |
+| `sim19-crystalaura-slow` | CrystalAura with 4-12 ticks before each hit and each place, turns by whole mouse steps | CrystalAuraA 756, also BadPacketsV, InteractF |
 | `sim19-crystalaura-no-rotations` | CrystalAura that never turns: the hand aims, the module clicks the middle of the block 4-12 ticks later | InteractF 277 |
 | `sim19-crystalaura-offhand` | CrystalAura that sends the off hand's click alone, 3-6 ticks before each hit and each place, one degree off | InteractF 1615, also AutoClickerJ, BadPacketsV |
 | `sim19-anchoraura` | AnchorAura: places, charges and sets off a tick apart | AnchorAuraA 288 |
