@@ -93,11 +93,21 @@ class ClientVersionGeometryTest {
         assertEquals(3.04375D, attack().minRayDistance, 1.0e-5D);
     }
 
-    /** Without the translator's tick-end flying packet (ViaVersion before 5.13) the eye is within the move threshold. */
+    /**
+     * Without the translator's tick-end flying packet (ViaVersion before 5.13) a tick may pass without one: after a span
+     * that may hold such a tick the eye is within the move threshold of the reported position; in a span proven one tick
+     * it is the reported position, as on 1.8.
+     */
     @Test
-    void withoutTickEndTheEyeIsNotExact() {
+    void withoutTickEndTheEyeIsExactOnlyInASpanProvenOneTick() {
         start(769, false, 107, 0);
         assertTrue(ctx.skipsTicks());
+        for (int i = 0; i < 21; i++) {
+            // A 1.9+ client sends a rotation only when it turned.
+            ctx.clientFlying(now++, true, 0, 64, 0, true, i % 2 == 0 ? -90F : -91F, 0F, true);
+        }
+        assertEquals(3.04375D, attack().minRayDistance, 1.0e-5D);
+        now += 200_000_000L;
         assertEquals(3.04375D - 2.0E-4D, attack().minRayDistance, 1.0e-5D);
     }
 
@@ -327,7 +337,7 @@ class ClientVersionGeometryTest {
     @Test
     void attacksBeyondASpanAreJudgedOnArrival() {
         start(767, false, 107, 0);
-        CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> { }, false);
+        CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> { });
         ctx.addAttackListener(checks);
         for (int i = 0; i < 20; i++) {
             ctx.clientSwing(now++);
@@ -349,7 +359,7 @@ class ClientVersionGeometryTest {
     @Test
     void attacksBeyondASpanWithinReachPass() {
         start(767, false, 96, 0);
-        CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> { }, false);
+        CombatChecks checks = new CombatChecks(CheckConfig::defaults, v -> { });
         ctx.addAttackListener(checks);
         for (int i = 0; i < 20; i++) {
             ctx.clientSwing(now++);

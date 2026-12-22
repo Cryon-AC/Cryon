@@ -24,7 +24,7 @@ public final class SimulatedClient {
     /** Writes a whole connection of {@code ticks} client ticks to {@code out}. */
     public static void play(long seed, boolean chaos, int ticks, int[] pair, ConnectionEvents out) {
         PacketFuzzer client = new PacketFuzzer(seed, chaos ? PacketFuzzer.Mode.CHAOS : PacketFuzzer.Mode.VANILLA, ticks,
-                pair[0], new PacketFuzzTest.Client(pair[0], pair[1]).tickEnd, false, pair[1]);
+                pair[0], new PacketFuzzTest.Client(pair[0], pair[1]).tickEnd, false, 0L, pair[1]);
         // On a third of them an operator uses /tick all along.
         client.tickCommands = !chaos && seed % 3 == 0;
         client.run(out);

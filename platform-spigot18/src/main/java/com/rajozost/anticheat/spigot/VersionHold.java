@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.LateVersion;
 import com.rajozost.anticheat.core.check.Violation;
 
 import java.util.ArrayList;
@@ -20,15 +21,21 @@ final class VersionHold {
     /** Held until the version is known. */
     static final int PENDING = 1;
     /**
-     * A 1.9+ client whose checks were set up for 1.8: only the Client checks count (Reach/Hitbox: LateViaCombat), and
-     * Timer, Velocity, Prediction and the families of {@link #versionFree}, which follow the client's release by themselves
-     * ({@code PlayerContext.protocol}).
+     * A 1.9+ client whose checks were set up for 1.8: only those count that follow the client's release by themselves
+     * ({@link LateVersion}); the rest is judged by new instances (LateViaCombat).
      */
     static final int MISJUDGED = 2;
     static final int MAX_HELD = 64;
+    /**
+     * What a misjudged session's checks report so soon after the version was named may still rest on ticks read before
+     * it: the main thread judges them from queues.
+     */
+    static final long STALE_NANOS = 1_000_000_000L;
 
     private volatile int state = SETTLED;
     private List<Violation> held;
+    /** When {@link #settle} left the pending state. Guarded by this. */
+    private long settledAt;
 
     void hold() {
         state = PENDING;
@@ -42,8 +49,12 @@ final class VersionHold {
         return state == MISJUDGED;
     }
 
-    /** False if {@code v} must not be judged now: kept while pending (at most {@link #MAX_HELD}), dropped if misjudged. */
-    boolean admit(Violation v) {
+    /**
+     * False if {@code v} must not be judged now: kept while pending (at most {@link #MAX_HELD}), dropped if misjudged.
+     *
+     * @param now {@code System.nanoTime()}
+     */
+    boolean admit(Violation v, long now) {
         if (state == SETTLED) {
             return true;
         }
@@ -58,36 +69,24 @@ final class VersionHold {
                 }
                 return false;
             }
-            return s == SETTLED || versionFree(v.check.family());
+            return s == SETTLED || "Client".equals(v.check.family())
+                    || LateVersion.judged(v.check) && now - settledAt >= STALE_NANOS;
         }
-    }
-
-    /**
-     * Families judged right for a 1.9+ client although they were attached as for 1.8: Client (brand, mods, channels),
-     * and Timer, Velocity, Prediction (PredictionA; the rest of PredictionChecks does not judge 1.9+), Scaffold, Tower,
-     * FastPlace, Interact, FastBreak, AutoTool, Nuker, BadPackets, PacketOrder and the inventory families
-     * ({@link CheckService#inventoryFamily}), whose version branches read the release from the context on every tick,
-     * click, dig or packet. Only what they
-     * report after the version is known counts (held reports were judged as 1.8 and are dropped by {@link #settle}).
-     */
-    static boolean versionFree(String family) {
-        return "Client".equals(family) || "Timer".equals(family) || "Velocity".equals(family)
-                || "Prediction".equals(family) || "Scaffold".equals(family) || "Tower".equals(family)
-                || "FastPlace".equals(family) || "Interact".equals(family) || "FastBreak".equals(family)
-                || "AutoTool".equals(family) || "Nuker".equals(family) || "BadPackets".equals(family)
-                || "PacketOrder".equals(family) || CheckService.inventoryFamily(family);
     }
 
     /**
      * The version is known: leaves the pending state and returns the held violations to judge now, in order (never
      * null). For a client that cannot be judged ({@code judged} false) only the facts that do not depend on the
      * version survive: a forbidden brand, mod or channel (ClientA-C).
+     *
+     * @param now {@code System.nanoTime()}
      */
-    List<Violation> settle(boolean judged) {
+    List<Violation> settle(boolean judged, long now) {
         List<Violation> out;
         synchronized (this) {
             out = held == null ? Collections.<Violation>emptyList() : held;
             held = null;
+            settledAt = now;
             state = judged ? SETTLED : MISJUDGED;
         }
         if (judged || out.isEmpty()) {

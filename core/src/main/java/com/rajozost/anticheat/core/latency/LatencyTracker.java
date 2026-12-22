@@ -228,6 +228,25 @@ public final class LatencyTracker {
     }
 
     /**
+     * How far each second's fastest round trip lay above {@code floorNanos} ({@link #floorNanos} at {@code now}), on
+     * average over the same {@value #FLOOR_SECONDS} s: how close the floor comes to what the line can do. Under 3 ms on
+     * a steady line, 10-20 ms with strong jitter or at a low frame rate. O(30), no allocation.
+     */
+    public long floorSpreadNanos(long now, long floorNanos) {
+        long second = Math.floorDiv(now, SECOND);
+        long sum = 0;
+        int seconds = 0;
+        for (int i = 0; i < FLOOR_SECONDS; i++) {
+            long s = floorSecond[i];
+            if (s != Long.MIN_VALUE && second - s < FLOOR_SECONDS && second >= s) {
+                sum += floorMin[i] - floorNanos;
+                seconds++;
+            }
+        }
+        return seconds == 0 ? 0 : sum / seconds;
+    }
+
+    /**
      * The last own transaction written at or before {@code cutoffNanos}, counting only unanswered ones; the
      * acknowledged sequence when none of the unanswered ones is that old. Send times grow along the queue, so this is a
      * binary search: O(log pending), no allocation.

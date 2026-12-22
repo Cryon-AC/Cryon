@@ -78,7 +78,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | Teleport, ClickTP, AntiVoid | LB LBn FDP MT WU | none | PredictionA, BadPacketsM | ⏳ #224 |
 | InventoryMove (InvWalk, GUIMove) | all | `sim-invmove`, `sim-invmove-rotate`, unit (C) | InventoryWalkA-C | ✅ #223 |
 | PerfectHorseJump | LB FDP | `sim-perfect-horse-jump` | HorseJumpA | ✅ |
-| BoatFly, VehicleControl, EntitySpeed, EntityControl | LBn MT WU | none | a 1.8.8 server moves the vehicle itself (`docs/checks/horsejump.md`); BadPacketsP for steer values | — |
+| BoatFly, VehicleControl, EntitySpeed, EntityControl | LBn MT WU | `:live-test:oracle20Test` | a 1.8.8 server moves the vehicle itself (`docs/checks/horsejump.md`), BadPacketsP for steer values; modern servers: VehicleA-C (#383) | ⏳ modern engine |
 | Parkour, AutoJump, SafeWalk, AutoWalk, AntiAFK | all | `sim-legit-bridge-*` | keys a hand presses | — |
 | Eagle (FastBridge, LegitScaffold) | LB LBn FDP | `scaffold-eagle` | a sneak timed to the edge is what a hand does | — #126 |
 | ElytraFly, ElytraBoost, TridentBoost, AutoWasp, NoLevitation, AutoWindCharge, NoPose | LBn MT WU TH | none | 1.9+ only | — |

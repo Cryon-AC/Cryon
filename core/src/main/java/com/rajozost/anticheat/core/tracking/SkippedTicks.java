@@ -62,6 +62,9 @@ public final class SkippedTicks {
     private long origin;
     private double now;
     private double floor;
+    private double allowed;
+    private double floorBefore;
+    private boolean counted;
 
     /**
      * Before the flying packet arriving at {@code nanos} is {@link #record}ed: the most ticks the client can have run
@@ -131,7 +134,7 @@ public final class SkippedTicks {
     }
 
     /**
-     * The latest skip clock ({@link TrackedPlayer}) at which a branch may still take a skipped tick before a packet
+     * The latest skip clock ({@link TrackedPlayer}, {@link SkipClock}) that may still take a skipped tick before a packet
      * arriving at {@code nanos}, with the client's answers up to {@code answered}: infinite where no anchor holds
      * ({@link #sure}), as the clocks count from those.
      */
@@ -149,11 +152,22 @@ public final class SkippedTicks {
         }
     }
 
+    /**
+     * A flying packet arrived at {@code nanos}, its {@link #bound} taken: {@link #record} follows if it ends a tick of its
+     * own.
+     */
+    public void arrive(long nanos, long answered) {
+        allowed = allowance(nanos, answered);
+        floorBefore = floor;
+        counted = false;
+    }
+
     /** A flying packet that ends a tick arrived at {@code nanos}; the client had answered up to {@code answered} by then. */
     public void record(long nanos, long answered) {
         if (recorded == 0) {
             origin = nanos;
         }
+        counted = true;
         now = clock(nanos);
         arrivals[(int) (recorded % WINDOW)] = nanos;
         answers[(int) (recorded % WINDOW)] = answered;
@@ -175,5 +189,20 @@ public final class SkippedTicks {
     /** The earliest {@link #clock} of the packets in the window, the last {@link #record}ed one included. */
     public double floor() {
         return floor;
+    }
+
+    /** {@link #allowance} of the packet that last {@link #arrive}d. */
+    public double allowed() {
+        return allowed;
+    }
+
+    /** {@link #floor} when the last packet {@link #arrive}d: over the anchors its {@link #bound} counted from. */
+    public double floorBefore() {
+        return floorBefore;
+    }
+
+    /** The packet that last {@link #arrive}d was {@link #record}ed: it ends a tick. */
+    public boolean counted() {
+        return counted;
     }
 }

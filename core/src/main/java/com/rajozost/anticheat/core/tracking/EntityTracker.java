@@ -11,6 +11,8 @@ public final class EntityTracker {
     private final IntObjectMap<TrackedPlayer> players = new IntObjectMap<>(64);
     /** The viewer gives sneaking players the crouching pose (1.14+, {@code Protocols.othersCrouch}). */
     private boolean poses;
+    /** The viewer shrinks sneaking players (1.9-1.13.2, {@code Protocols.othersShrink}). */
+    private boolean shrinks;
     /** The viewer's release ({@link TrackedPlayer#setVersion}); 1.8 until known. */
     private int protocol = Protocols.V1_8;
     private final int[] removalScratch = new int[64];
@@ -43,6 +45,7 @@ public final class EntityTracker {
 
     private void track(TrackedPlayer p) {
         p.setPoses(poses);
+        p.setShrinks(shrinks);
         p.setVersion(protocol);
         players.put(p.entityId(), p);
     }
@@ -58,13 +61,18 @@ public final class EntityTracker {
         }
     }
 
-    /** Whether the viewer's client gives sneaking players the crouching pose; applies to every tracked player. */
-    public void setPoses(boolean on) {
-        poses = on;
+    /**
+     * How the viewer's client shows sneaking players: with the crouching pose (1.14+, {@code poses}) or a lower box
+     * (1.9-1.13.2, {@code shrinks}); applies to every tracked player.
+     */
+    public void setSneakBoxes(boolean poses, boolean shrinks) {
+        this.poses = poses;
+        this.shrinks = shrinks;
         for (int slot = 0; slot < players.capacity(); slot++) {
             TrackedPlayer p = players.valueAt(slot);
             if (p != null) {
-                p.setPoses(on);
+                p.setPoses(poses);
+                p.setShrinks(shrinks);
             }
         }
     }
@@ -250,16 +258,59 @@ public final class EntityTracker {
 
     /** After the real tick of a flying packet from such a client: {@link TrackedPlayer#settleClock} for every entity. */
     public void settleClock(double now, double floor) {
-        for (int slot = 0; slot < players.capacity(); slot++) {
-            TrackedPlayer p = players.valueAt(slot);
-            if (p != null) {
-                p.settleClock(now, floor);
-            }
+        for (int slot = players.next(0); slot >= 0; slot = players.next(slot + 1)) {
+            players.valueAt(slot).settleClock(now, floor);
         }
     }
 
     private void tick(long ackedSeq, double viewerX, double viewerZ, boolean optional) {
         tick(ackedSeq, ackedSeq, viewerX, viewerZ, optional, Double.POSITIVE_INFINITY, 0.0D);
+    }
+
+    /** Horizontal distance, squared, within which a held client's fresh view is followed: any hit's, and room to turn. */
+    private static final double FRESH_DISTANCE_SQUARED = 8.0D * 8.0D;
+    /** The entities whose fresh view is followed ({@link TrackedPlayer#fresh}): the nearest first come, bounded. */
+    private static final int MAX_FRESH = 8;
+    private int freshViews;
+
+    /**
+     * As {@link #tick(long, double, double)} for a client that ends every tick with a flying packet, where one that
+     * answers within its window would have answered through {@code freshSeq} (at least {@code ackedSeq}) by this tick:
+     * while that is more, the entities near the viewer also follow what such a client shows.
+     */
+    public void tick(long ackedSeq, double viewerX, double viewerZ, long freshSeq) {
+        boolean held = freshSeq > ackedSeq;
+        if (held) {
+            startFresh(viewerX, viewerZ);
+        }
+        tick(ackedSeq, viewerX, viewerZ, false);
+        if (freshViews == 0) {
+            return;
+        }
+        freshViews = 0;
+        for (int slot = 0; slot < players.capacity(); slot++) {
+            TrackedPlayer p = players.valueAt(slot);
+            if (p != null && p.fresh() != null) {
+                p.tickFresh(freshSeq, held, generation);
+                if (p.fresh() != null) {
+                    freshViews++;
+                }
+            }
+        }
+    }
+
+    private void startFresh(double viewerX, double viewerZ) {
+        for (int slot = 0; slot < players.capacity() && freshViews < MAX_FRESH; slot++) {
+            TrackedPlayer p = players.valueAt(slot);
+            if (p == null || p.fresh() != null) {
+                continue;
+            }
+            double dx = p.serverX() - viewerX;
+            double dz = p.serverZ() - viewerZ;
+            if (dx * dx + dz * dz <= FRESH_DISTANCE_SQUARED && p.startFresh()) {
+                freshViews++;
+            }
+        }
     }
 
     private void tick(long ackedLo, long ackedHi, double viewerX, double viewerZ, boolean optional, double allowance,
@@ -305,11 +356,8 @@ public final class EntityTracker {
 
     /** Visits every tracked player, including ones whose removal the client has not acknowledged yet. */
     public void forEach(java.util.function.Consumer<TrackedPlayer> action) {
-        for (int slot = 0; slot < players.capacity(); slot++) {
-            TrackedPlayer p = players.valueAt(slot);
-            if (p != null) {
-                action.accept(p);
-            }
+        for (int slot = players.next(0); slot >= 0; slot = players.next(slot + 1)) {
+            action.accept(players.valueAt(slot));
         }
     }
 

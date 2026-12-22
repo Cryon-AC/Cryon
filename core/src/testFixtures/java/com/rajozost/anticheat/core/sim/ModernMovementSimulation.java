@@ -22,7 +22,8 @@ import java.util.Random;
  * (1.21.2+ also the wall), nothing in an idle tick unless the translator ends every tick. The server sends a transaction
  * every tick, knockback and hunger now and then; a ceiling over one side makes head hitters; the network has a ping of 50-200 ms with jitter and kept order.
  * With {@link #itemUse} it also draws bows, eats and blocks with a sword, by the keys and by the flag byte ViaVersion
- * turns into its hand state. A {@link Cheat} changes what the client does. Deterministic for a seed.
+ * turns into its hand state; with {@link #clicks} it also attacks and right-clicks a player and breaks blocks. A
+ * {@link Cheat} changes what the client does. Deterministic for a seed.
  */
 public final class ModernMovementSimulation {
 
@@ -59,10 +60,17 @@ public final class ModernMovementSimulation {
         /** Turns the sprint off for 1-3 ticks every 1.5-3.5 s with the forward key down (NoStop sprint reset): WTapC. */
         NO_STOP,
         /** Walks at full speed while it uses an item, with {@link #itemUse} (NoSlow): NoSlowA and NoSlowB. */
-        NO_SLOW
+        NO_SLOW,
+        /** Attacks while it uses an item, with {@link #clicks} (KillAura): KillAuraE. */
+        HIT_USING,
+        /** Attacks only in the tick it lets go of an item, with {@link #clicks} (AutoBlock): KillAuraE. */
+        HIT_RELEASING,
+        /** Goes on breaking its block while it attacks, with {@link #clicks} (KillAura and Nuker): KillAuraA. */
+        HIT_DIGGING
     }
 
     public static final int SELF = 1;
+    public static final int TARGET = 2;
     private static final long TICK = 50_000_000L;
     private static final long JITTER_STEP = 10_000_000L;
     private static final int KIND_TX = 0;
@@ -74,14 +82,18 @@ public final class ModernMovementSimulation {
     private static final int KIND_EATEN = 4;
     /** ViaVersion's own packet for the off hand: 1 the shield for a sword block, 0 none. */
     private static final int KIND_SHIELD = 5;
+    /** The server wrote a new stack for the slot (a sword worn by a hit). */
+    private static final int KIND_STACK = 6;
     private static final int IN_USE = 0;
     private static final int IN_END = 1;
     private static final int IN_SPRINT = 2;
+    private static final int IN_HIT = 3;
     private static final int EAT_TICKS = 32;
     private static final int[] HOTBAR = {ConnectionEvents.USE_BOW, ConnectionEvents.USE_CONSUME,
         ConnectionEvents.USE_BLOCK};
     private static final int FLAG_SPRINT = 8;
     private static final int FLAG_USE = 16;
+    private static final int KIND_EXPLOSION = 7;
     private static final int HOVER_TICKS = 8;
 
     public final Arena arena;
@@ -94,6 +106,18 @@ public final class ModernMovementSimulation {
      * the server answers with its flag byte. Otherwise an item only slows the movement, without a packet.
      */
     public boolean itemUse;
+    /**
+     * With {@link #itemUse}: the left button and right clicks on a player ({@code Minecraft.handleKeybinds}: no click
+     * while an item is in use, else the attacks before the uses, then {@code continueAttack}, which aborts a dig in the
+     * tick of an attack), drops, and the server's new stack for a sword worn by a hit.
+     */
+    public boolean clicks;
+    /**
+     * With {@link #itemUse}: opens its own inventory now and then (the keys let go, so an item in use is released, but
+     * the flag byte may start it again behind the screen) and clicks in it: other slots, the stack in hand away and
+     * back, a double click that collects the food, the off hand, a middle click without effect.
+     */
+    public boolean screens;
     /** With {@link #itemUse}: ViaVersion on the server gives the client sword blocks ({@code SwordBlocking} bits). */
     public int swordBlocks = SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM;
     /** Ticks that ended with an item in use, uses sent, and uses the flag byte stopped or started. */
@@ -111,8 +135,64 @@ public final class ModernMovementSimulation {
     public long jumps;
     public long knockbacks;
     public long hungryTicks;
+    /** Attacks, right clicks on the player and digs of {@link #clicks}. */
+    public long attacks;
+    public long interacts;
+    public long digs;
     /** Ticks the cheat changed something. */
     public long cheatTicks;
+
+    // ---- pushes (all off by default: the runs before them are unchanged) -----------------------------------------
+    /** A fight: a knockback about every this many server ticks (0: every 40-120). */
+    public int velocityEvery;
+    /**
+     * An explosion ({@code S27}, which the client adds to its motion on every release) about every this many server
+     * ticks (0: none): TNT, fireballs, creepers next to the player.
+     */
+    public int explosionEvery;
+    /**
+     * Share of the pushes that come with a second one in the same server tick, so the client takes both before one
+     * tick: another attacker's velocity (it replaces the first) or an explosion (it adds).
+     */
+    public double pairShare;
+    /**
+     * A transaction right before and right after each {@code S12} and right after each explosion, in the same flush, as
+     * the plugin's {@code OutboundBridge} writes them (VelocityE/I place the knockback's tick by them). Off: only the
+     * server tick's transaction, as the runs before it.
+     */
+    public boolean bracketKnockback;
+    /** Velocity cheat: share of a knockback's horizontal and vertical motion the client keeps (1: vanilla). */
+    public double velocityHorizontal = 1.0D;
+    public double velocityVertical = 1.0D;
+    /** The share above on this share of the knockbacks only ("Chance"), only those that find it on the ground. */
+    public double velocityChance = 1.0D;
+    public boolean velocityGroundOnly;
+    /**
+     * Delayed modes: the knockback tick takes the whole push, and the share above is taken off the motion at the start
+     * of the tick this many ticks after it (0: as the packet arrives), for {@link #velocityCutTicks} ticks in a row;
+     * the vertical share only while the motion still rises.
+     */
+    public int velocityDelayTicks;
+    public int velocityCutTicks = 1;
+    /** The cut above applies to explosions (their share of what they add), and to knockbacks ({@code S12}). */
+    public boolean velocityExplosions;
+    public boolean velocityKnockbacks = true;
+    /** Knockback Delay: the velocity and every packet after it (transactions too) held this long, on this share. */
+    public double kbHoldMs;
+    public double kbHoldChance = 1.0D;
+    /** Transaction delay: the velocity taken at once (with the cut), the transaction answers after it held this long. */
+    public double txHoldMs;
+    public double txHoldChance = 1.0D;
+    /** Jump reset module: W, sprint and jump in the tick a knockback finds the client on the ground, on this share. */
+    public double jumpResetChance;
+    /** Pushes taken (velocities and explosions), velocities that found the client on the ground, jump resets made. */
+    public long knockbacksTaken;
+    public long explosionsTaken;
+    public long groundKnockbacks;
+    public long jumpResets;
+    /** Pushes the cheat cut, transaction answers it held. */
+    public long cuts;
+    public long txHeld;
 
     private final int protocol;
     private final long seed;
@@ -123,6 +203,10 @@ public final class ModernMovementSimulation {
     private final ConnectionEvents sink;
     private final Random r;
     private final Random cr;
+    /** The pushes' own random numbers: a run without them draws the same {@link #r} as before. */
+    private final Random pr;
+    /** The velocity cheat's own random numbers. */
+    private final Random vr;
     /** Nanos the way to the server stands still for, every 5-25 s; then everything it held arrives at once. 0: never. */
     public long uplinkStall;
     private final Random sr;
@@ -134,6 +218,7 @@ public final class ModernMovementSimulation {
     private long lastDelivery;
     private short tx = -1;
     private int velocityIn = 60;
+    private int explosionIn = 30;
     private int hungerIn = 400;
     private int hungerLeft;
     /** PHASE: moves into walls left (each is set back by nothing here, so a few keep it inside the arena). */
@@ -157,6 +242,24 @@ public final class ModernMovementSimulation {
     private int usingSlot;
     private int lastSlot;
     private int sentSlot;
+    /** Random numbers of {@link #clicks}. */
+    private final Random cl;
+    private boolean leftKey;
+    private int leftClicks;
+    /** What the crosshair is on: nothing, the player or a block. */
+    private int crosshair;
+    private int missTime;
+    private boolean digging;
+    private int digTicks;
+    private boolean handReplaced;
+    private int screenLeft;
+    /** The stack in hand is on the cursor of the open inventory. */
+    private boolean handEmpty;
+    private double eyeX;
+    private double eyeY;
+    private double eyeZ;
+    private float eyeYaw;
+    private boolean eyeGround;
     // The server's flags of the player.
     private int serverUse = ConnectionEvents.USE_NONE;
     private int serverEating;
@@ -180,13 +283,25 @@ public final class ModernMovementSimulation {
         this.r = new Random(seed * 1_000_003L + protocol);
         this.cr = new Random(seed * 7_919L + protocol);
         this.ur = new Random(seed * 104_729L + protocol);
-        this.sr = new Random(seed * 15_485_863L + protocol);
+        this.pr = new Random(seed * 104_729L + protocol);
+        this.vr = new Random(seed * 1_299_709L + protocol);
+        this.cl = new Random(seed * 15_485_863L + protocol);
+        this.sr = new Random(seed * 32_452_843L + protocol);
         this.via = via;
         this.arena = new Arena(seed, features);
     }
 
-    public void run() {
-        // Head hitters: two blocks of room under a ceiling over one side (or all of it), where the jump delay matters.
+    /**
+     * The blocks a run plays in: the {@link Arena} of the seed and features, with the run's head hitters (two blocks of
+     * room under a ceiling over one side, or all of it with {@code ceilingAll}). A replay of a run's trace judges in it.
+     */
+    public static Arena arena(long seed, int features, boolean ceilingAll) {
+        Arena arena = new Arena(seed, features);
+        headHitters(arena, ceilingAll);
+        return arena;
+    }
+
+    private static void headHitters(Arena arena, boolean ceilingAll) {
         for (int x = 1; x <= 22; x++) {
             for (int z = 1; z <= 22; z++) {
                 if ((ceilingAll || x >= 2 && x <= 8 && z >= 2 && z <= 21) && arena.state(x, 1, z) == 0
@@ -195,6 +310,11 @@ public final class ModernMovementSimulation {
                 }
             }
         }
+    }
+
+    public void run() {
+        // Head hitters: two blocks of room under a ceiling over one side (or all of it), where the jump delay matters.
+        headHitters(arena, ceilingAll);
         long nanos = 1_000_000_000L;
         sink.clientVersion(nanos, protocol);
         if (tickEnd) {
@@ -206,6 +326,9 @@ public final class ModernMovementSimulation {
         if (itemUse) {
             sink.clientHeldItemChange(nanos, slot);
             sink.serverSelfFlags(nanos, -1);
+        }
+        if (clicks) {
+            sink.serverSpawnPlayer(nanos, TARGET, 15 * 32, 32, 15 * 32);
         }
         ModernBlocks w = new ModernBlocks().of(arena, protocol, via);
         PlayerPhysics client = new PlayerPhysics();
@@ -254,18 +377,48 @@ public final class ModernMovementSimulation {
         int resetIn = 40;
         int resetLeft = 0;
         short[] answers = new short[64];
+        boolean cheatsVelocity = velocityHorizontal != 1.0D || velocityVertical != 1.0D;
+        int sinceKnockback = Integer.MAX_VALUE / 2;
+        boolean delayedCut = false;
+        long holdUntil = Long.MIN_VALUE;
+        boolean holdDecided = false;
+        long txHoldUntil = Long.MIN_VALUE;
+        short[] held = new short[256];
+        int heldSize = 0;
         for (int i = 0; i < tickCount; i++) {
             clientT += TICK;
+            sinceKnockback++;
+            boolean resetNow = false;
             // Minecraft.runTick: the packets that arrived are handled before the player's tick (a transaction is
-            // answered at once, a velocity sets the motion, a health packet the food).
+            // answered at once, a velocity sets the motion, an explosion adds to it, a health packet the food).
             int answerCount = 0;
-            while (!toClient.isEmpty() && toClient.peek()[0] <= clientT) {
-                long[] p = toClient.poll();
+            if (heldSize > 0 && clientT >= txHoldUntil) {
+                // The held answers first, at once and in order, before what arrived since.
+                for (int k = 0; k < heldSize && answerCount < answers.length; k++) {
+                    answers[answerCount++] = held[k];
+                }
+                heldSize = 0;
+            }
+            while (!toClient.isEmpty() && toClient.peek()[0] <= clientT && clientT >= holdUntil) {
+                long[] p = toClient.peek();
+                if (p[1] == KIND_VELOCITY && kbHoldMs > 0.0D && !holdDecided) {
+                    holdDecided = true;
+                    if (kbHoldChance >= 1.0D || vr.nextDouble() < kbHoldChance) {
+                        // Knockback Delay: the velocity and every packet after it wait (transactions too).
+                        holdUntil = clientT + (long) (kbHoldMs * 1_000_000.0D);
+                        break;
+                    }
+                }
+                toClient.poll();
                 if (p[1] == KIND_TX) {
-                    if (answerCount < answers.length) {
+                    if ((clientT < txHoldUntil || heldSize > 0) && heldSize < held.length) {
+                        held[heldSize++] = (short) p[2];
+                        txHeld++;
+                    } else if (answerCount < answers.length) {
                         answers[answerCount++] = (short) p[2];
                     }
                 } else if (p[1] == KIND_VELOCITY) {
+                    holdDecided = false;
                     double vx = p[2] / 8000.0D;
                     double vy = p[3] / 8000.0D;
                     double vz = p[4] / 8000.0D;
@@ -275,18 +428,63 @@ public final class ModernMovementSimulation {
                         vy = LowPrecisionVelocity.component(vy, scale);
                         vz = LowPrecisionVelocity.component(vz, scale);
                     }
-                    client.motionX = vx;
-                    client.motionY = vy;
-                    client.motionZ = vz;
+                    boolean cut = cheatsVelocity && velocityKnockbacks
+                            && (velocityChance >= 1.0D || vr.nextDouble() < velocityChance)
+                            && (!velocityGroundOnly || client.onGround);
+                    if (txHoldMs > 0.0D && (txHoldChance >= 1.0D || vr.nextDouble() < txHoldChance)) {
+                        txHoldUntil = clientT + (long) (txHoldMs * 1_000_000.0D);
+                    }
+                    delayedCut = cut && velocityDelayTicks > 0;
+                    if (delayedCut) {
+                        cut = false;
+                    }
+                    client.motionX = vx * (cut ? velocityHorizontal : 1.0D);
+                    client.motionY = vy * (cut ? velocityVertical : 1.0D);
+                    client.motionZ = vz * (cut ? velocityHorizontal : 1.0D);
+                    if (cut) {
+                        cuts++;
+                    }
                     knockbacks++;
+                    knockbacksTaken++;
+                    if (client.onGround) {
+                        groundKnockbacks++;
+                        if (jumpResetChance > 0.0D && vr.nextDouble() < jumpResetChance) {
+                            resetNow = true;
+                        }
+                    }
+                    sinceKnockback = 0;
                 } else if (p[1] == KIND_FLAGS) {
                     sprint = (p[2] & FLAG_SPRINT) != 0;
                     handState((p[2] & FLAG_USE) != 0);
                 } else if (p[1] == KIND_EATEN) {
                     using = false;
+                } else if (p[1] == KIND_STACK) {
+                    // The use goes on with the same item from 1.13, only with the same stack before.
+                    handReplaced |= protocol < Protocols.V1_13 && p[2] == slot;
                 } else if (p[1] == KIND_SHIELD) {
                     shield = p[2] == 1;
                     using &= shield || !usingShield;
+                } else if (p[1] == KIND_EXPLOSION) {
+                    // handleExplosion: the push the packet carries is added (three floats; 1.21.2+ doubles of them).
+                    double ex = Float.intBitsToFloat((int) p[2]);
+                    double ey = Float.intBitsToFloat((int) p[3]);
+                    double ez = Float.intBitsToFloat((int) p[4]);
+                    boolean cut = cheatsVelocity && velocityExplosions
+                            && (velocityChance >= 1.0D || vr.nextDouble() < velocityChance)
+                            && (!velocityGroundOnly || client.onGround);
+                    if (cut && velocityDelayTicks > 0) {
+                        delayedCut = true;
+                        sinceKnockback = 0;
+                        cut = false;
+                    }
+                    client.motionX += ex * (cut ? velocityHorizontal : 1.0D);
+                    client.motionY += ey * (cut ? velocityVertical : 1.0D);
+                    client.motionZ += ez * (cut ? velocityHorizontal : 1.0D);
+                    if (cut) {
+                        cuts++;
+                    }
+                    explosionsTaken++;
+                    knockbacksTaken++;
                 } else {
                     food = (int) p[2];
                 }
@@ -330,14 +528,36 @@ public final class ModernMovementSimulation {
                 }
                 yaw += (float) (r.nextGaussian() * 10.0);
             }
+            if (screenLeft > 0) {
+                forward = 0;
+                strafe = 0;
+                jump = false;
+                sneak = false;
+            }
             if (holdJump || cheat == Cheat.NO_JUMP_DELAY) {
                 jump = true;
+            }
+            // The jump reset module: W, sprint and a jump in the knockback tick (the keys are back after it).
+            int keptForward = forward;
+            int keptStrafe = strafe;
+            boolean keptJump = jump;
+            boolean keptSprintKey = sprintKey;
+            if (resetNow) {
+                forward = 1;
+                strafe = 0;
+                jump = true;
+                sprintKey = true;
             }
             boolean fed = food > 6;
             if (!fed) {
                 hungryTicks++;
             }
             if (itemUse) {
+                eyeX = client.x;
+                eyeY = client.y;
+                eyeZ = client.z;
+                eyeYaw = yaw;
+                eyeGround = client.onGround;
                 item = use(at) && cheat != Cheat.NO_SLOW;
                 if (using) {
                     usingTicks++;
@@ -443,7 +663,27 @@ public final class ModernMovementSimulation {
             double bz = client.z;
             boolean grounded = client.onGround;
             boolean hover = beforeMove(client, forward, strafe, sprint, slow || item);
+            if (delayedCut && sinceKnockback >= velocityDelayTicks
+                    && sinceKnockback < velocityDelayTicks + velocityCutTicks) {
+                // The delayed module: the motion it keeps, set before the tick's move (a pre-update event).
+                client.motionX *= velocityHorizontal;
+                client.motionZ *= velocityHorizontal;
+                if (client.motionY > 0.0D) {
+                    client.motionY *= velocityVertical;
+                }
+                cuts++;
+            }
+            double yBefore = client.y;
             client.tick(w, forward, strafe, jump, item);
+            if (resetNow) {
+                if (client.y - yBefore > 0.41D) {
+                    jumpResets++;
+                }
+                forward = keptForward;
+                strafe = keptStrafe;
+                jump = keptJump;
+                sprintKey = keptSprintKey;
+            }
             if (cheat == Cheat.STEP && grounded && client.collidedHorizontally) {
                 step(client, bx, bz);
             } else if (cheat == Cheat.FAST_FALL && grounded && !client.onGround && client.motionY < 0.0D) {
@@ -568,36 +808,228 @@ public final class ModernMovementSimulation {
         if (useDelay > 0) {
             useDelay--;
         }
+        if (screens) {
+            if (screenLeft > 0) {
+                screen(at);
+                using &= usingShield ? shield : usingSlot == slot && !handEmpty && !handReplaced;
+                handReplaced = false;
+                return using;
+            }
+            if (cl.nextInt(150) == 0) {
+                // The inventory key comes before the clicks and lets every key go: the use ends in this tick.
+                screenLeft = 5 + cl.nextInt(25);
+                if (Protocols.announcesInventory(protocol)) {
+                    sink.clientStatus(at, ConnectionEvents.STATUS_OPEN_INVENTORY);
+                }
+                useKey = false;
+                useClick = false;
+                useTap = false;
+                leftKey = false;
+                leftClicks = 0;
+            }
+        }
         boolean tap = useTap;
         useTap = false;
+        boolean dropped = clicks && leftButton(at);
         if (using) {
             useClick = tap;
-            if (tap || !useKey) {
+            boolean release = tap || !useKey;
+            if (cheat == Cheat.HIT_USING && cl.nextInt(3) == 0 || cheat == Cheat.HIT_RELEASING && release) {
+                attack(at);
+                cheatTicks++;
+            }
+            leftClicks = 0;
+            if (release) {
                 sendSlot(at, slot);
                 sink.clientDigging(at, ConnectionEvents.DIG_RELEASE_USE_ITEM);
                 toServer.add(new long[] {at, IN_END, 0});
                 deliver(at, KIND_SHIELD, 0, 0, 0);
                 using = false;
             }
-        } else if (useClick || useKey && useDelay == 0) {
-            useClick = false;
-            useDelay = 4;
-            sendSlot(at, slot);
-            int item = HOTBAR[slot];
-            uses++;
-            sink.traceItemUse(at, item);
-            sink.clientBlockPlace(at, ConnectionEvents.PLACE_FACE_USE_ITEM);
-            toServer.add(new long[] {at, IN_USE, item});
-            int sword = SwordBlocking.of(protocol, swordBlocks);
-            usingShield = item == ConnectionEvents.USE_BLOCK && sword == SwordBlocking.VIA_SHIELD;
-            usingSlot = slot;
-            using = item != ConnectionEvents.USE_BLOCK || sword == SwordBlocking.VIA_SWORD || usingShield && shield;
-            if (usingShield && !shield) {
-                deliver(at, KIND_SHIELD, 1, 0, 0);
+        } else {
+            for (; leftClicks > 0; leftClicks--) {
+                startAttack(at);
+            }
+            if (!dropped && (useClick || useKey && useDelay == 0)) {
+                startUse(at);
             }
         }
-        using &= usingShield || usingSlot == slot;
+        if (clicks) {
+            continueAttack(at);
+        }
+        using &= usingShield || usingSlot == slot && !dropped && !handReplaced;
+        handReplaced = false;
         return using;
+    }
+
+    /** One tick behind the inventory screen. */
+    private void screen(long at) {
+        useKey = false;
+        useClick = false;
+        useTap = false;
+        if (--screenLeft == 0 && !handEmpty) {
+            sink.clientCloseWindow(at, 0);
+            return;
+        }
+        screenLeft = Math.max(1, screenLeft);
+        if (handEmpty) {
+            handEmpty = false;
+            sink.clientWindowClick(at, 0, 36 + slot, 0, 0);
+            return;
+        }
+        switch (cl.nextInt(16)) {
+            case 0:
+                handEmpty = true;
+                sink.clientWindowClick(at, 0, 36 + slot, 0, 0);
+                toServer.add(new long[] {at, IN_END, 0});
+                break;
+            case 1:
+                sink.clientWindowClick(at, 0, 9 + cl.nextInt(27), 0, 6);
+                if (HOTBAR[slot] == ConnectionEvents.USE_CONSUME) {
+                    handEmpty = true;
+                    toServer.add(new long[] {at, IN_END, 0});
+                }
+                break;
+            case 2:
+                // ViaVersion: a throw outside the window instead of the off-hand slot.
+                shield = false;
+                sink.clientWindowClick(at, 0, -999, 0, 0);
+                break;
+            case 3:
+                sink.clientWindowClick(at, 0, 36 + slot, 2, 3);
+                break;
+            case 4:
+            case 5:
+                sink.clientWindowClick(at, 0, 9 + cl.nextInt(27), 0, cl.nextInt(2));
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** {@code Minecraft.startUseItem}: on the player its two packets first, which it leaves to the item. */
+    private void startUse(long at) {
+        useClick = false;
+        useDelay = 4;
+        sendSlot(at, slot);
+        int item = HOTBAR[slot];
+        int sword = SwordBlocking.of(protocol, swordBlocks);
+        if (clicks) {
+            if (crosshair == ON_PLAYER) {
+                interacts++;
+                sink.clientInteractEntity(at, TARGET, true, 0.3F, cl.nextFloat() * 1.5F, cl.nextFloat() * 0.6F - 0.3F);
+                sink.clientInteractEntity(at, TARGET, false, Float.NaN, Float.NaN, Float.NaN);
+            }
+            if (Protocols.useSendsPosition(protocol) && item == ConnectionEvents.USE_BLOCK
+                    && sword == SwordBlocking.VIA_SHIELD) {
+                // The main hand's use, which ViaVersion cancels; the off hand's becomes the C08.
+                sink.clientFlying(at, true, eyeX, eyeY, eyeZ, true, eyeYaw, 10.0F, eyeGround);
+            }
+            if (Protocols.useSendsPosition(protocol) || Protocols.useCarriesRotation(protocol)) {
+                sink.clientUseRotation(at, eyeX, eyeY, eyeZ, eyeYaw, 10.0F, eyeGround);
+            }
+        }
+        uses++;
+        sink.traceItemUse(at, item);
+        sink.clientBlockPlace(at, ConnectionEvents.PLACE_FACE_USE_ITEM);
+        toServer.add(new long[] {at, IN_USE, item});
+        usingShield = item == ConnectionEvents.USE_BLOCK && sword == SwordBlocking.VIA_SHIELD;
+        usingSlot = slot;
+        using = item != ConnectionEvents.USE_BLOCK || sword == SwordBlocking.VIA_SWORD || usingShield && shield;
+        if (usingShield && !shield) {
+            deliver(at, KIND_SHIELD, 1, 0, 0);
+        }
+    }
+
+    private static final int ON_PLAYER = 1;
+    private static final int ON_BLOCK = 2;
+
+    /** The left button, the crosshair and the drop key of {@link #clicks}; true if it threw the stack in hand away. */
+    private boolean leftButton(long at) {
+        if (missTime > 0) {
+            missTime--;
+        }
+        if (cl.nextInt(5) == 0) {
+            crosshair = cl.nextInt(3);
+        }
+        // Clicks of a fight, some of them held for a dig; a butterfly click lets go and presses within a tick.
+        if (!leftKey ? cl.nextInt(3) == 0 : crosshair != ON_BLOCK && cl.nextInt(2) == 0 || cl.nextInt(12) == 0) {
+            leftKey = !leftKey;
+            leftClicks += leftKey ? 1 : 0;
+        } else if (cl.nextInt(4) == 0) {
+            leftClicks++;
+        }
+        if (cl.nextInt(400) != 0) {
+            return false;
+        }
+        sink.clientDigging(at, ConnectionEvents.DIG_DROP_STACK);
+        toServer.add(new long[] {at, IN_END, 0});
+        deliver(at, KIND_SHIELD, 0, 0, 0);
+        return true;
+    }
+
+    /** {@code Minecraft.startAttack}. */
+    private void startAttack(long at) {
+        if (missTime > 0) {
+            return;
+        }
+        if (crosshair == ON_PLAYER) {
+            attack(at);
+        } else if (crosshair == ON_BLOCK) {
+            startDig(at);
+            sink.clientSwing(at);
+        } else {
+            missTime = 10;
+            sink.clientSwing(at);
+        }
+    }
+
+    private void attack(long at) {
+        sendSlot(at, slot);
+        attacks++;
+        sink.clientAttack(at, TARGET);
+        sink.clientSwing(at);
+        if (HOTBAR[slot] == ConnectionEvents.USE_BLOCK) {
+            toServer.add(new long[] {at, IN_HIT, slot});
+        }
+    }
+
+    /** {@code MultiPlayerGameMode.startDestroyBlock} on the block it does not hit yet. */
+    private void startDig(long at) {
+        if (digging) {
+            return;
+        }
+        sendSlot(at, slot);
+        digs++;
+        digging = true;
+        digTicks = 0;
+        sink.clientDigging(at, ConnectionEvents.DIG_START);
+        sink.digTarget(at, 12, 0, 14, 1, 0, 0);
+    }
+
+    /** {@code Minecraft.continueAttack}. */
+    private void continueAttack(long at) {
+        if (!leftKey) {
+            missTime = 0;
+        }
+        if (missTime > 0 || using) {
+            return;
+        }
+        if (leftKey && crosshair == ON_BLOCK) {
+            startDig(at);
+            sink.clientSwing(at);
+            if (++digTicks > 40) {
+                digging = false;
+                sink.clientDigging(at, ConnectionEvents.DIG_FINISH);
+            }
+        } else if (digging && cheat != Cheat.HIT_DIGGING) {
+            digging = false;
+            sink.clientDigging(at, ConnectionEvents.DIG_ABORT);
+        } else if (digging && ++digTicks > 40) {
+            digging = false;
+            cheatTicks++;
+            sink.clientDigging(at, ConnectionEvents.DIG_FINISH);
+        }
     }
 
     /** {@code MultiPlayerGameMode.ensureHasSentCarriedItem}. */
@@ -730,12 +1162,30 @@ public final class ModernMovementSimulation {
             long t = nextServer;
             nextServer += TICK;
             if (--velocityIn <= 0) {
-                velocityIn = 40 + r.nextInt(80);
+                velocityIn = velocityEvery > 0 ? velocityEvery / 2 + pr.nextInt(velocityEvery) : 40 + r.nextInt(80);
                 int vx = (int) (r.nextGaussian() * 0.4D * 8000.0D);
                 int vy = (int) (0.36D * 8000.0D);
                 int vz = (int) (r.nextGaussian() * 0.4D * 8000.0D);
-                sink.serverEntityVelocity(t, SELF, vx, vy, vz);
-                deliver(t, KIND_VELOCITY, vx, vy, vz);
+                velocity(t, vx, vy, vz);
+                if (pairShare > 0.0D && pr.nextDouble() < pairShare) {
+                    // A second push in the same tick: another attacker's knockback, or an explosion.
+                    if (pr.nextBoolean()) {
+                        velocity(t);
+                    } else {
+                        explosion(t);
+                    }
+                }
+            }
+            if (explosionEvery > 0 && --explosionIn <= 0) {
+                explosionIn = explosionEvery / 2 + pr.nextInt(explosionEvery);
+                explosion(t);
+                if (pairShare > 0.0D && pr.nextDouble() < pairShare) {
+                    if (pr.nextBoolean()) {
+                        velocity(t);
+                    } else {
+                        explosion(t);
+                    }
+                }
             }
             if (hungerLeft > 0 && --hungerLeft == 0) {
                 sink.serverHealth(t, 20.0F, 12);
@@ -762,6 +1212,9 @@ public final class ModernMovementSimulation {
             long[] p = toServer.poll();
             if (p[1] == IN_SPRINT) {
                 serverSprint = p[2] == 1;
+            } else if (p[1] == IN_HIT) {
+                sink.serverSetSlot(t, 0, 36 + (int) p[2]);
+                deliver(t, KIND_STACK, p[2], 0, 0);
             } else {
                 serverUse = p[1] == IN_USE ? (int) p[2] : ConnectionEvents.USE_NONE;
                 serverEating = EAT_TICKS;
@@ -780,6 +1233,54 @@ public final class ModernMovementSimulation {
         }
     }
 
+    /** Another attacker's knockback in this server tick (its own direction, a sprint hit now and then). */
+    private void velocity(long t) {
+        double h = pr.nextInt(3) == 0 ? 0.6D : 0.4D;
+        int vx = (int) (pr.nextGaussian() * h * 8000.0D);
+        int vy = (int) ((pr.nextInt(3) == 0 ? 0.46D : 0.36D) * 8000.0D);
+        int vz = (int) (pr.nextGaussian() * h * 8000.0D);
+        velocity(t, vx, vy, vz);
+    }
+
+    /**
+     * An {@code S12} for the client, between its transactions when {@link #bracketKnockback}: one flush, so they arrive
+     * together (as {@code MovementSimulation} delivers them).
+     */
+    private void velocity(long t, int vx, int vy, int vz) {
+        if (!bracketKnockback) {
+            sink.serverEntityVelocity(t, SELF, vx, vy, vz);
+            deliver(t, KIND_VELOCITY, vx, vy, vz);
+            return;
+        }
+        long when = arrival(t);
+        bracket(t, when);
+        sink.serverEntityVelocity(t, SELF, vx, vy, vz);
+        toClient.add(new long[] {when, KIND_VELOCITY, vx, vy, vz});
+        bracket(t, when);
+    }
+
+    private void bracket(long t, long when) {
+        short id = tx;
+        tx = (short) (tx == Short.MIN_VALUE ? -1 : tx - 1);
+        sink.serverTransaction(t, 0, id, false);
+        toClient.add(new long[] {when, KIND_TX, id, 0, 0});
+    }
+
+    /** An explosion's push on the player (TNT or a fireball a few blocks away): up and away, as floats. */
+    private void explosion(long t) {
+        float ex = (float) (pr.nextGaussian() * 0.5D);
+        float ey = (float) (0.1D + pr.nextDouble() * 0.6D);
+        float ez = (float) (pr.nextGaussian() * 0.5D);
+        sink.serverExplosion(t, ex, ey, ez);
+        long when = arrival(t);
+        toClient.add(new long[] {when, KIND_EXPLOSION, Float.floatToIntBits(ex), Float.floatToIntBits(ey),
+            Float.floatToIntBits(ez)});
+        if (bracketKnockback) {
+            // OutboundBridge: a transaction after the explosion.
+            bracket(t, when);
+        }
+    }
+
     /** The end of the uplink stall running at {@code now}, or 0. */
     private long held(long now) {
         if (uplinkStall == 0) {
@@ -793,8 +1294,13 @@ public final class ModernMovementSimulation {
     }
 
     private void deliver(long sent, int kind, long a, long b, long c) {
+        toClient.add(new long[] {arrival(sent), kind, a, b, c});
+    }
+
+    /** When a packet written at {@code sent} reaches the client: after the ping and some jitter, in order. */
+    private long arrival(long sent) {
         long when = Math.max(lastDelivery, sent + half + JITTER_STEP * r.nextInt(3));
         lastDelivery = when;
-        toClient.add(new long[] {when, kind, a, b, c});
+        return when;
     }
 }
