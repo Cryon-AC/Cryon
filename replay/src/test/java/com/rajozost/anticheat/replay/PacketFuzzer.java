@@ -432,6 +432,8 @@ final class PacketFuzzer {
     private int sentKeys;
     /** 1.21.6+: the client says that it sneaks with its keys only, and ViaVersion makes the action for an older server. */
     private final boolean keySneaks;
+    /** Until it stops: the sprint of the player before a respawn, whose speed modifier the new one lacks. */
+    private boolean sprintsAtWalkSpeed;
     /** ViaVersion's SneakStorage. */
     private boolean viaSneaking;
     private int blockHitDelay;
@@ -1103,7 +1105,10 @@ final class PacketFuzzer {
         if (!Protocols.respawnKeepsInput(protocol, kept)) {
             sentKeys = 0;
         }
-        if (!keepsKeys) {
+        if (protocol < Protocols.V1_16) {
+            // The old one's flags (DataWatcher.updateWatchedObjectsFromList), but a new attribute without the modifier.
+            sprintsAtWalkSpeed = p.sprinting;
+        } else if (!keepsKeys) {
             p.sprinting = false; // otherwise the new player has the old one's flags (SynchedEntityData.assignValues)
         }
         p.airSprinting = false;
@@ -2403,7 +2408,8 @@ final class PacketFuzzer {
         if (modern) {
             p.crouched = crouchedPose;
         }
-        p.moveSpeed = (float) (0.10000000149011612D * (sprint ? 1.3000000119209290D : 1.0D));
+        sprintsAtWalkSpeed &= sprint;
+        p.moveSpeed = (float) (0.10000000149011612D * (sprint && !sprintsAtWalkSpeed ? 1.3000000119209290D : 1.0D));
         p.tick(world, keyForward, keyStrafe, keyJump, slowed);
         crouchedPose = keySneak && !(p.flying && Protocols.flyingShiftStands(protocol));
         if (p.flying && p.onGround) {
