@@ -193,13 +193,19 @@ public final class NetworkSimulation {
         public Link down = new Link();
         public Link up = new Link();
         public double fps = 60;
+        /** The frame rate while fighting (a weak PC with players, particles and hits to draw); 0: {@link #fps}. */
+        public double fightFps;
+        /** While fighting: this many frames per second take {@link #longFrameMinMs}-{@link #longFrameMaxMs} ms (stutter). */
+        public double longFramesPerSecond;
+        public long longFrameMinMs = 50;
+        public long longFrameMaxMs = 100;
         /**
          * Frames on a fixed schedule ({@code Display.sync}: a frame cap, e.g. an unfocused FPS limit while tabbed out),
          * exactly every frame interval instead of 0.8-1.2x of it at random. At 20, 10 or 40 fps the frames are locked
          * to the server's 50 ms ticks: every transaction waits the same part of a frame.
          */
         public boolean steadyFrames;
-        /** TRANSACTION_DELAY: release held transactions only in a frame that runs a tick. */
+        /** TRANSACTION_DELAY and SMART_BACKTRACK: release held packets only in a frame that runs a tick. */
         public boolean cheatOnTick;
         /** Windows [from, to) ms with this frame interval instead (tabbed out, a slow PC). */
         public long[][] slowFrames = new long[0][];
@@ -648,6 +654,10 @@ public final class NetworkSimulation {
                 || cfg.cheat == Cheat.PINGSPOOF_KEEPALIVE || cfg.cheat == Cheat.TRANSACTION_DELAY;
     }
 
+    private boolean releasesOnTick() {
+        return cfg.cheatOnTick && (cfg.cheat == Cheat.TRANSACTION_DELAY || cfg.cheat == Cheat.SMART_BACKTRACK);
+    }
+
     /** Distance from the eye to the nearest point of the target box shown at {@code x} (horizontal: same height). */
     private double boxDistance(double x) {
         double ex = Math.max(0, Math.abs(x) - 0.3D);
@@ -885,7 +895,7 @@ public final class NetworkSimulation {
                 p[0] = through;
                 received.add(p);
             }
-            if (gatesIncoming() && !(cfg.cheat == Cheat.TRANSACTION_DELAY && cfg.cheatOnTick)) {
+            if (gatesIncoming() && !releasesOnTick()) {
                 gateRelease(t);
             }
             if (cfg.cheat == Cheat.RANDOM_FAKELAG && !outGate.isEmpty() && t - outGate.peek()[0] >= gateDelay
@@ -908,10 +918,15 @@ public final class NetworkSimulation {
                     frameAt = release(cfg.freezes, t);
                     continue;
                 }
-                double interval = inside(cfg.slowFrames, t) ? cfg.slowFrameMs : 1000.0 / cfg.fps;
+                double interval = inside(cfg.slowFrames, t) ? cfg.slowFrameMs
+                        : 1000.0 / (cfg.fightFps > 0 && fighting(t) ? cfg.fightFps : cfg.fps);
+                if (cfg.longFramesPerSecond > 0 && fighting(t)
+                        && random.nextDouble() < cfg.longFramesPerSecond * interval / 1000.0) {
+                    interval = cfg.longFrameMinMs + random.nextInt((int) (cfg.longFrameMaxMs - cfg.longFrameMinMs + 1));
+                }
                 frameAt = cfg.steadyFrames ? Math.max(frameAt + interval, t + 1)
                         : t + interval * (0.8 + 0.4 * random.nextDouble());
-                if (cfg.cheat == Cheat.TRANSACTION_DELAY && cfg.cheatOnTick && t - tickBase >= tickMs) {
+                if (releasesOnTick() && t - tickBase >= tickMs) {
                     gateRelease(t);
                 }
                 while (!received.isEmpty() && received.peek()[0] <= t) {

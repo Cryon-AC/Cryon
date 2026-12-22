@@ -85,6 +85,20 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final int STEADY_MIN_ANSWERS = 3;
     static final long STEADY_SPREAD_MS = 15L;
     static final double STEADY_RATIO = 1.5D;
+    /**
+     * BacktrackA and frames (#131). A client answers at the start of a frame, before the frame's ticks, so an answer can
+     * wait for a whole frame: up to a tick or more at 20 fps or less, on top of the line's jitter. That wait is no hold.
+     * What proves one is a tick: a flying packet that arrives after the answer was due (sent + floor) by more than the
+     * line's jitter comes from a frame that ran without answering. Without such a tick the hold only counts for a client
+     * whose answers show frames shorter than a tick ({@link AnswerFrames}) and whose ticks show no long frame between
+     * them for {@link #SHORT_FRAMES_NANOS} (a stutter), and only by as much as it is longer than any tick gap beyond that
+     * jitter. The jitter is the player's own calm answers' ({@link PlayerContext#calmAllowanceNanos}), at least
+     * {@value #LINE_MIN_MS} ms (what {@link #INBOUND_EXCESS_MS} leaves beyond a frame of half a tick) and at most
+     * {@value #LINE_MAX_MS} ms, which is also what it is while the calm answers are not known.
+     */
+    static final long LINE_MIN_MS = 25L;
+    static final long LINE_MAX_MS = 50L;
+    private static final long SHORT_FRAMES_NANOS = 1_000_000_000L;
     /** Standard deviations the combat holds must lie above the calm rate's expectation (see aboveBaseline). */
     static final double SIGNIFICANCE = 3.0D;
     /** BlinkA: shortest stall judged; TCP retransmissions after packet loss stall the uplink for a few hundred ms. */
@@ -385,6 +399,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private long inboundStart;
     private long inboundMaxExcess;
     private int inboundAnswers;
+    /** How long after one of the held answers was due a flying packet still arrived before it, at most. */
+    private long inboundOverdue;
+    private final AnswerFrames frames = new AnswerFrames();
     // The last combat inbound holds: excess and answer count, newest at steadyNext - 1.
     private final long[] steadyExcess = new long[STEADY_HOLDS];
     private final int[] steadyAnswers = new int[STEADY_HOLDS];
@@ -592,6 +609,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (blink) {
             blinkAnswer(nanos, rttNanos);
         }
+        frames.onAnswer(nanos);
         recentNanos[recentCount % RECENT_CAPACITY] = nanos;
         recentRtts[recentCount % RECENT_CAPACITY] = rttNanos;
         recentCount++;
@@ -622,9 +640,13 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 inboundStart = nanos - rttNanos;
                 inboundMaxExcess = 0;
                 inboundAnswers = 0;
+                inboundOverdue = Long.MIN_VALUE;
             }
             inboundMaxExcess = Math.max(inboundMaxExcess, excess);
             inboundAnswers++;
+            if (lastFlying >= 0) {
+                inboundOverdue = Math.max(inboundOverdue, excess - (nanos - lastFlying));
+            }
         } else if (inbound) {
             inbound = false;
             // A client that stalls itself (a frame hitch) delays its answers by as much as it delays its next flying
@@ -633,11 +655,27 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             if (gap >= 0 && gap <= SMOOTH_GAP_MS * MS
                     && inboundMaxExcess > gap - TICK_NANOS + INBOUND_EXCESS_MS * MS) {
                 heldShare(player, inboundStart, inboundMaxExcess, floor);
-                hold(player, s, CheckType.BACKTRACK_A, 0, inboundStart, nanos, inboundMaxExcess, String.format(
-                        "answers held %.0fms above the %.0fms floor with smooth ticks", inboundMaxExcess / 1e6,
-                        floor / 1e6));
+                hold(player, s, CheckType.BACKTRACK_A, 0, inboundStart, nanos, inboundMaxExcess,
+                        heldBeyondFrame(player, nanos, floor, gap), String.format(
+                                "answers held %.0fms above the %.0fms floor with smooth ticks",
+                                inboundMaxExcess / 1e6, floor / 1e6));
             }
         }
+    }
+
+    /** BacktrackA: true if no frame of this client explains the hold that just ended (see {@link #LINE_MIN_MS}). */
+    private boolean heldBeyondFrame(PlayerContext player, long nanos, long floor, long gap) {
+        long calm = player.calmAllowanceNanos(nanos, floor);
+        long line = calm < 0 ? LINE_MAX_MS * MS : Math.max(LINE_MIN_MS * MS, Math.min(LINE_MAX_MS * MS, calm));
+        if (inboundOverdue > line) {
+            return true;
+        }
+        // Half the round trip's jitter is one way's.
+        if (inboundMaxExcess <= gap + line - LINE_MIN_MS * MS || !frames.betweenTicks(line / 2)) {
+            return false;
+        }
+        long lately = maxGapSince(nanos - SHORT_FRAMES_NANOS, nanos);
+        return lately >= 0 && lately <= TICK_NANOS + line;
     }
 
     @Override
@@ -828,6 +866,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 stallMaxRtt = recentRtt(nanos - MS);
             }
         }
+        frames.onTick(nanos);
         lastFlying = nanos;
         flyings[flyingCount % FLYING_CAPACITY] = nanos;
         flyingCount++;
@@ -852,7 +891,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         CheckSettings s = config.get().get(CheckType.FAKELAG_A);
         long excess = stallMaxRtt - stallFloor;
         if (excess > OUTBOUND_EXCESS_MS * MS + Math.round(s.margin * MS)) {
-            hold(player, s, CheckType.FAKELAG_A, 1, stallStart, stallEnd, excess, String.format(
+            hold(player, s, CheckType.FAKELAG_A, 1, stallStart, stallEnd, excess, true, String.format(
                     "%.0fms without ticks, then a burst with answers %.0fms above the %.0fms floor",
                     (stallEnd - stallStart) / 1e6, excess / 1e6, stallFloor / 1e6));
         }
@@ -1309,8 +1348,12 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         return Long.MIN_VALUE;
     }
 
+    /**
+     * A hold has ended. {@code proven}: false if the client's own frames explain it. Such a hold never fails, but it is
+     * what this player's line and game do, so it still counts for the calm rate and breaks a row of equal holds.
+     */
     private void hold(PlayerContext player, CheckSettings s, CheckType type, int i, long start, long nanos, long excess,
-                      String detail) {
+                      boolean proven, String detail) {
         // Combat or calm by the state at the start of the hold, exactly as the time is counted (accountTime): a hold
         // that begins in calm time and catches the first attack of a fight would otherwise count as a combat hold
         // against calm time (a 15 FPS client, whose answers wait up to a frame, failed BacktrackA at every fight).
@@ -1326,6 +1369,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             steadyNext = (steadyNext + 1) % STEADY_HOLDS;
             steadyCount = Math.min(STEADY_HOLDS, steadyCount + 1);
             steady = steady();
+        }
+        if (!proven) {
+            return;
         }
         combatHolds[i]++;
         combatRateHolds[i]++;

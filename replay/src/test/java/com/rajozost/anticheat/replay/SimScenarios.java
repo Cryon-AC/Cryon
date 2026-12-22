@@ -205,6 +205,19 @@ final class SimScenarios {
                     c.down.jitterMs = c.up.jitterMs = 20;
                     c.down.loss = c.up.loss = 0.02;
                 }));
+        // The frame rate drops in the fights only (chunks, particles): an answer waits up to a frame for its frame.
+        s.add(network("sim-legit-net-fights-12fps", "legit", "-",
+                "300 s, seven fights at 12 fps, 60 fps between them, 20 ms, jitter 8", 56, c -> {
+                    longFights(c);
+                    c.fightFps = 12;
+                    c.down.jitterMs = c.up.jitterMs = 8;
+                }));
+        s.add(network("sim-legit-net-fights-stutter", "legit", "-",
+                "300 s, seven fights with six frames of 50-100 ms a second, 20 ms, jitter 8", 58, c -> {
+                    longFights(c);
+                    c.longFramesPerSecond = 6;
+                    c.down.jitterMs = c.up.jitterMs = 8;
+                }));
         s.add(network("sim-backtrack-30-long", "cheat", "BacktrackG",
                 "holds incoming packets 30 ms while fighting, 300 s with seven fights", 28, c -> {
                     longFights(c);
@@ -306,6 +319,14 @@ final class SimScenarios {
                     c.cheat = NetworkSimulation.Cheat.SMART_BACKTRACK;
                     c.cheatMinMs = 100;
                     c.cheatMs = 150;
+                }));
+        s.add(network("sim-bypass-smart-backtrack-16fps", "cheat", "BacktrackA",
+                "as sim-bypass-smart-backtrack by a client that fights at 16 fps", 59, c -> {
+                    c.cheat = NetworkSimulation.Cheat.SMART_BACKTRACK;
+                    c.cheatMinMs = 100;
+                    c.cheatMs = 150;
+                    c.cheatChance = 0.5D;
+                    c.fightFps = 16;
                 }));
         s.add(network("sim-bypass-smart-backtrack-80ms", "cheat", "BacktrackF",
                 "as sim-bypass-smart-backtrack on an 80 ms line (jitter 15): hold-shape checks abstain, BacktrackF", 54,
