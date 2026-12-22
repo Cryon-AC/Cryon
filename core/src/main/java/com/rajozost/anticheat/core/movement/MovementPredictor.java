@@ -82,7 +82,7 @@ public final class MovementPredictor {
      */
     private static final int MAX_SLOWDOWNS = 8;
 
-    /** Ticks after an applied velocity in which a cut motion is still traced back to the knockback (VelocityD). */
+    /** Ticks after an applied velocity in which a cut motion is still traced back to the knockback. */
     public static final int KNOCKBACK_TICKS = 10;
     /** A position moves less than this between share 0 and 1 on an axis: that axis does not tell the share. */
     private static final double SHARE_BLIND = 1.0E-4D;
@@ -453,7 +453,7 @@ public final class MovementPredictor {
     /** Chests and anvils of two kinds touched and no variant landed: not every mix was tried. */
     private boolean mixedShared;
     private final DigView dig = new DigView();
-    // Knockback share (VelocityD): run() scales the applied velocity, or with scaleStart the start's motion.
+    // Knockback share: run() scales the applied velocity, or with scaleStart the start's motion.
     private double scaleH = 1.0D;
     private double scaleV = 1.0D;
     private boolean scaleStart;
@@ -2889,7 +2889,7 @@ public final class MovementPredictor {
     }
 
     /**
-     * VelocityD: a strict tick no legit input explains, in which an S12 may have arrived or up to
+     * A strict tick no legit input explains, in which an S12 may have arrived or up to
      * {@link #KNOCKBACK_TICKS} after one. Tries the same inputs with only a share of the knockback: the velocity's
      * horizontal and vertical parts scaled on their own ({@code motion = share x velocity}), the velocity ignored
      * altogether (once it was certainly applied), or in the ticks after, the start's motion scaled (a knockback cut a
@@ -3152,7 +3152,7 @@ public final class MovementPredictor {
             double vy = c == 0 ? t.velY : t.altY[c - 1];
             double vz = c == 0 ? t.velZ : t.altZ[c - 1];
             if (c == 0 ? t.velocityAdds : t.altAdds[c - 1]) {
-                // VelocityD scales an explosion's push the same way: motion before + share x push.
+                // A knockback share scales an explosion's push the same way: motion before + share x push.
                 p.motionX += scaleH * vx;
                 p.motionY += scaleV * vy;
                 p.motionZ += scaleH * vz;
@@ -3225,14 +3225,14 @@ public final class MovementPredictor {
     }
 
     /**
-     * VelocityD: the last tick failed strictly, and the same inputs with only a share of the knockback explain it
+     * The last tick failed strictly, and the same inputs with only a share of the knockback explain it
      * (see {@link #knockback}).
      */
     public boolean knockbackFound() {
         return knockbackFound;
     }
 
-    /** VelocityD: the share found was of an explosion's push ({@code S27}, added to the motion), not of an S12. */
+    /** The share found was of an explosion's push ({@code S27}, added to the motion), not of an S12. */
     public boolean knockbackExplosion() {
         return knockbackExplosion;
     }

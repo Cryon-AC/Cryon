@@ -91,7 +91,7 @@ public final class BanRules {
     }
 
     /**
-     * Points per confirmed violation in advanced mode. Log-only and unmeasured checks (KnockbackDisplace, BlinkA, Step,
+     * Points per confirmed violation in advanced mode. Log-only and unmeasured checks (KnockbackDisplace,
      * FastPlaceA, AutoClickerD, Scaffold, Interact) get 0, as their {@code ban-vl} is 0.
      */
     public static double defaultWeight(CheckType type) {
@@ -110,18 +110,13 @@ public final class BanRules {
             case FASTPLACE_B:
             case TIMER_A:
                 return WEIGHT_EXACT;
-            case KNOCKBACK_DISPLACE_A:
             case KNOCKBACK_DISPLACE_B:
             case KNOCKBACK_DISPLACE_C:
-            case BLINK_A:
-            case STEP_A:
-            case STEP_B:
             case PHASE_A:
             case PHASE_B:
             case PHASE_C:
             case PHASE_D:
             case PREDICTION_A:
-            case VELOCITY_D:
             case JUMP_A:
             case SPRINT_A:
             case SPRINT_B:
@@ -139,7 +134,6 @@ public final class BanRules {
             case FASTPLACE_C:
             case AUTOCLICKER_D:
             case AUTOCLICKER_E:
-            case AUTOCLICKER_F:
             case AUTOCLICKER_G:
             case AUTOCLICKER_H:
             case AUTOCLICKER_I:
@@ -181,10 +175,7 @@ public final class BanRules {
             case AUTOPOT_C:
             case REFILL_A:
             case REFILL_B:
-            case FASTEAT_A:
-            case FASTBOW_A:
             case FASTBOW_B:
-            case REGEN_A:
             case TOWER_A:
             case TICKBASE_A:
             case TICKBASE_B:

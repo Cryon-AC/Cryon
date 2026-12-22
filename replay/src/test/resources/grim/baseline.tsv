@@ -6,7 +6,6 @@ family	Timer	29	27	13	144	0	0
 family	Lag	46	42	10	144	0	0
 family	PingSpoof	7	7	2	144	0	0
 family	AutoClicker	29	27	0	144	0	0
-family	Shift	1	1	1	144	0	0
 # attack	family	ours	grim	open	kind
 attack	reach-100-40ms	Reach	0.000000	0.000000	-	cheat
 attack	reach-50-40ms	Reach	0.000000	0.000000	-	cheat

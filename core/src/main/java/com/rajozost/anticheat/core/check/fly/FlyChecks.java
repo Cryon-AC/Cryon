@@ -65,8 +65,7 @@ import java.util.function.Supplier;
  * position lies within the release's move threshold of the last sent one. A tick may end without a flying packet
  * ({@code LocalPlayer.sendPosition}): the translator's idle packet is not a tick, and before a packet that may follow
  * idle ticks ({@link PlayerContext#skippedBeforeTick}) any number of them, up to that bound, are tried, each in the air
- * within the threshold of the last sent position (an idle tick does not change the ground state). StepA/StepB allow
- * the threshold such a tick may have moved. A takeoff's floor must be plain under the whole box at the 1.8 and the
+ * within the threshold of the last sent position (an idle tick does not change the ground state). A takeoff's floor must be plain under the whole box at the 1.8 and the
  * 1.15+ friction layer ({@link MotionView#plainFloorUnder}: from 1.12 a bed bounces like slime).
  *
  * <h2>Threads</h2>
@@ -168,11 +167,6 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
     private int fillers;
     /** Idle ticks the client may have run without a flying packet before this packet's tick. */
     private int ghosts;
-    // StepA/StepB (network thread).
-    private final SubCheck[] steps = SubCheck.of(CheckType.STEP_A, CheckType.STEP_B);
-    private long stepJudged;
-    private double maxStep = -Double.MAX_VALUE;
-    private double minStep = Double.MAX_VALUE;
 
     private final ArrayDeque<Judgement> queue = new ArrayDeque<>();
     /** Drained judgements for reuse (guarded by {@link #queue}); never more than were once queued at a time. */
@@ -283,9 +277,6 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
         boolean exact = self.positionExact();
         boolean onGround = self.onGround();
         boolean continuous = usable && prevValid;
-        if (continuous && prevOnGround && onGround && exact && prevExact) {
-            judgeStep(player, self.y() - prevY, ghosts > 0 ? omitted : 0.0D);
-        }
         if (!continuous || (prevOnGround && onGround)) {
             count = 0;
             takeoffSet = false;
@@ -398,72 +389,6 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
                 return;
             }
         }
-    }
-
-    /**
-     * StepA/StepB, network thread: a move from the ground to the ground. The motion on the ground is
-     * {@link #RESET_MOTION} down, and {@code moveEntity} lifts the box at most {@link #STEP_HEIGHT} when a wall stops
-     * it; a move that stays on the ground can neither rise more nor sink faster. No block can explain more, so no
-     * {@link MotionView} is needed.
-     */
-    private void judgeStep(PlayerContext player, double dy, double idleSlack) {
-        CheckConfig cfg = config.get();
-        CheckSettings up = cfg.get(CheckType.STEP_A);
-        CheckSettings down = cfg.get(CheckType.STEP_B);
-        stepJudged++;
-        maxStep = Math.max(maxStep, dy);
-        minStep = Math.min(minStep, dy);
-        // After idle ticks (1.9+) the tick started up to the move threshold from the last sent position.
-        double over = dy - STEP_HEIGHT - EPSILON - idleSlack - up.margin;
-        double under = RESET_MOTION - EPSILON - idleSlack - down.margin - dy;
-        if (over > 0.0D && up.enabled) {
-            stepFail(player, 0, up, over, String.format("stepped up %.4f in one tick on the ground (max %.1f)", dy,
-                    STEP_HEIGHT));
-        } else {
-            steps[0].pass(up);
-        }
-        if (under > 0.0D && down.enabled) {
-            stepFail(player, 1, down, under, String.format("went down %.4f in one tick on the ground (max %.4f)",
-                    -dy, -RESET_MOTION));
-        } else {
-            steps[1].pass(down);
-        }
-    }
-
-    private void stepFail(PlayerContext player, int i, CheckSettings s, double magnitude, String detail) {
-        steps[i].failWeighted(player, s, sink, 1.0D + Math.min(1.0D, magnitude / FULL_WEIGHT_AT), magnitude, detail);
-    }
-
-    /** True for StepA and StepB, judged by this class on the network thread. */
-    public static boolean judgesStep(CheckType type) {
-        return type == CheckType.STEP_A || type == CheckType.STEP_B;
-    }
-
-    public double stepBuffer(CheckType type) {
-        return steps[type == CheckType.STEP_A ? 0 : 1].buffer();
-    }
-
-    public int stepViolations(CheckType type) {
-        return steps[type == CheckType.STEP_A ? 0 : 1].violations();
-    }
-
-    public long stepFailures(CheckType type) {
-        return steps[type == CheckType.STEP_A ? 0 : 1].failures();
-    }
-
-    /** Ground-to-ground moves judged by StepA/StepB. */
-    public long stepJudged() {
-        return stepJudged;
-    }
-
-    /** Highest ground-to-ground rise seen (blocks). */
-    public double maxStep() {
-        return stepJudged == 0 ? 0.0D : maxStep;
-    }
-
-    /** Lowest ground-to-ground move seen (blocks, negative is down). */
-    public double minStep() {
-        return stepJudged == 0 ? 0.0D : minStep;
     }
 
     private int maxJumpLevel() {

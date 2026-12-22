@@ -5,7 +5,6 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
-import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import org.junit.jupiter.api.Test;
 
@@ -22,8 +21,7 @@ class FastBowVersionTest {
 
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> raised = new ArrayList<>();
-    private final FastBowChecks checks = new FastBowChecks(CheckConfig::defaults, raised::add,
-            new TimerChecks(CheckConfig::defaults, v -> { }));
+    private final FastBowChecks checks = new FastBowChecks(CheckConfig::defaults, raised::add);
     private long t = 10 * MS;
     private float yaw = 30F;
     private float pitch = 5F;

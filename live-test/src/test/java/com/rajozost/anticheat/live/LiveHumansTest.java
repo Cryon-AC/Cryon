@@ -715,9 +715,6 @@ class LiveHumansTest {
         if (unsteady && (check.equals("KnockbackDelayA") || check.equals("KnockbackDelayB"))) {
             return "jitter alone holds 3 of 10 knockbacks now and then (#441)";
         }
-        if (check.equals("CriticalsC") && fps <= 35) {
-            return "low frame rates, as in PacketFuzzTest.KNOWN (#82)";
-        }
         return null;
     }
 
