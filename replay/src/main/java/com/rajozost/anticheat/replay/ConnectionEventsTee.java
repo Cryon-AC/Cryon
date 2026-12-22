@@ -415,6 +415,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
+        first.traceScan(nanos, reset, x0, y0, z0, x1, y1, z1);
+        second.traceScan(nanos, reset, x0, y0, z0, x1, y1, z1);
+    }
+
+    @Override
     public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
         first.serverAbilities(nanos, flags, flySpeed, walkSpeed);
         second.serverAbilities(nanos, flags, flySpeed, walkSpeed);

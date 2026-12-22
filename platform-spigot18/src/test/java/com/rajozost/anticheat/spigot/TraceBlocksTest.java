@@ -23,6 +23,8 @@ import org.junit.jupiter.api.Test;
  */
 class TraceBlocksTest {
 
+    private static long boxCells;
+
     @Test
     void writesWhatThePlainScanWrote() {
         long cells = 0;
@@ -31,6 +33,7 @@ class TraceBlocksTest {
         }
         // The scenarios must actually write something (and changes, not only the first surroundings).
         assertEquals(true, cells > 100_000, "cells written: " + cells);
+        assertEquals(true, boxCells > 10_000, "cells in named boxes: " + boxCells);
     }
 
     private static long run(long seed, int ticks) {
@@ -43,6 +46,9 @@ class TraceBlocksTest {
         double y = 4.0D + rnd.nextInt(3);
         double z = rnd.nextInt(64) - 32 + rnd.nextDouble();
         long written = 0;
+        // The replay's view from the records alone: blocks written, cells inside a named box; a reset voids both.
+        Map<Long, Integer> known = new HashMap<>();
+        Set<Long> scanned = new HashSet<>();
         for (int t = 0; t < ticks; t++) {
             int roll = rnd.nextInt(100);
             if (roll < 2) {
@@ -75,7 +81,31 @@ class TraceBlocksTest {
             assertArrayEquals(Arrays.copyOf(plain.out, m * 4), Arrays.copyOf(fast.result(), n * 4),
                     "seed " + seed + " tick " + t + ": cells");
             written += n;
+            boolean box = fast.takeNewBox();
+            if (box && fast.boxReset()) {
+                known.clear();
+                scanned.clear();
+            }
+            int[] out = fast.result();
+            for (int i = 0; i < n; i++) {
+                known.put(FakeWorld.cellKey(out[i * 4], out[i * 4 + 1], out[i * 4 + 2]), out[i * 4 + 3]);
+            }
+            if (box && fast.boxY1() >= fast.boxY0()) {
+                // Every cell of a box named this tick was read this tick: the replay must hold its exact state,
+                // air included, whatever was written or forgotten before.
+                for (int cx = fast.boxX0(); cx <= fast.boxX1(); cx++) {
+                    for (int cz = fast.boxZ0(); cz <= fast.boxZ1(); cz++) {
+                        for (int cy = fast.boxY0(); cy <= fast.boxY1(); cy++) {
+                            long k = FakeWorld.cellKey(cx, cy, cz);
+                            scanned.add(k);
+                            assertEquals(world.state(cx, cy, cz), (int) known.getOrDefault(k, 0),
+                                    "seed " + seed + " tick " + t + ": replayed state at " + cx + "," + cy + "," + cz);
+                        }
+                    }
+                }
+            }
         }
+        boxCells += scanned.size();
         return written;
     }
 

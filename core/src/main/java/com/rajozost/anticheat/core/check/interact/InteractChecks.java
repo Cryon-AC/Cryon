@@ -43,7 +43,9 @@ import java.util.function.Supplier;
  * <ul>
  *   <li><b>InteractA</b>: every line from every possible eye point to the clicked point (the {@code C08} cursor's 1/16
  *       cube) or to the dug block crosses a layer of full blocks first ({@link LineOfSight}). Rotation-free: chest
- *       aura, ghost hand, freecam behind a wall. Needs blocks, so judged on the main thread ({@link #drain}) like
+ *       aura, ghost hand, freecam behind a wall. A dig also fails when every candidate look ray (InteractD's) that
+ *       reaches the block enters a full block first: the pick stops at the first block, so a look through a wall to a
+ *       block whose top shows over it cannot dig it. Needs blocks, so judged on the main thread ({@link #drain}) like
  *       WallA, and confirmed on a later drain only if the wall still stands.</li>
  *   <li><b>InteractB</b>: every such line enters another player's box first ({@link PlayerCovers}), from packets only.
  *       Skipped while the eye may be inside a player.</li>
@@ -104,6 +106,15 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         final String name;
         final long pingNanos;
         LineOfSight.Proof proof;
+        /**
+         * A dig: the client's own look rays to the block ({@link #RAY} doubles each: origin, unit direction, distance at which it
+         * reaches the target, how far a wall may be shrunk), or null: every one crosses a full block first.
+         */
+        double[] rays;
+        /** The block a ray was stopped at, for the report. */
+        int wallX;
+        int wallY;
+        int wallZ;
         long mark;
 
         Query(long nanos, boolean dig, int x, int y, int z, double[] eye, double[] target, long ackedSequence,
@@ -184,6 +195,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private final long[] acked = new long[MAX_PENDING];
     private final long[] arrival = new long[MAX_PENDING];
     private final Aabb cell = new Aabb();
+    private final Aabb reachCell = new Aabb();
     private final Aabb scratch = new Aabb();
     private final Aabb work = new Aabb();
     private final Vec3 look = new Vec3();
@@ -192,6 +204,11 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private final float[] yaws = new float[BlockPick.MAX_ROTATIONS];
     private final float[] pitches = new float[BlockPick.MAX_ROTATIONS];
     private int rotations;
+    /** Network thread: the rays of one dig before they are copied into its query. */
+    private final double[] rayScratch =
+            new double[BlockPick.MAX_EYES * BlockPick.MAX_ROTATIONS * LookVector.TRIG_VARIANTS * RAY];
+    /** Main thread: a wall cell, shrunk. */
+    private final Aabb wall = new Aabb();
     private final double[][] oneTarget = new double[1][];
     /** Arrival time of the last tick in which a server-set rotation (teleport, respawn) may have been applied. */
     private volatile long lastForcedNanos = NEVER;
@@ -347,8 +364,10 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
                 }
             }
             if (sa.enabled && queued.get() < MAX_QUEUED && !near(arrival[i], lastForcedNanos)) {
-                queue.add(new Query(arrival[i], dig, blockX[i], blockY[i], blockZ[i], eyes[i], targets[i], acked[i],
-                        player.uuid(), player.name(), player.latency().medianRttNanos()));
+                Query q = new Query(arrival[i], dig, blockX[i], blockY[i], blockZ[i], eyes[i], targets[i], acked[i],
+                        player.uuid(), player.name(), player.latency().medianRttNanos());
+                q.rays = dig && !forced ? lookRays(i) : null;
+                queue.add(q);
                 queued.incrementAndGet();
             }
             eyes[i] = null;
@@ -556,6 +575,114 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         return best;
     }
 
+    // ---- InteractA by the client's own lines -------------------------------------------------------------------------
+
+    /** Doubles per ray in {@link Query#rays}. */
+    static final int RAY = 8;
+    /** Cells a ray may cross before its target (reach 5 over a diagonal). */
+    private static final int MAX_CELLS = 24;
+
+    /**
+     * A dig: every candidate look (InteractD's eye heights and rotations, all trig variants) that enters the
+     * block's cell within the block reach, up to where it enters. The pick stops at the first block the ray enters, so
+     * one of them must reach the block unblocked. Null if none reaches it (InteractC/D judge that). The eye may lie
+     * up to the slack from the reported one, so a look counts when it enters the cell grown by the slack, and walls
+     * are shrunk by it: the ray from the real eye is this one shifted by at most the slack.
+     */
+    private double[] lookRays(int i) {
+        double[] out = rayScratch;
+        int n = 0;
+        reachCell.set(cell.minX - slack[i], cell.minY - slack[i], cell.minZ - slack[i], cell.maxX + slack[i],
+                cell.maxY + slack[i], cell.maxZ + slack[i]);
+        int formula = pick.lookFormula();
+        for (int e = 0; e < eyeCount[i]; e++) {
+            double ey = eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES + e];
+            for (int r = 0; r < rotations; r++) {
+                for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
+                    LookVector.variant(formula, trig, yaws[r], pitches[r], look);
+                    double d = Intersections.rayEntryDistance(eyeX[i], ey, eyeZ[i], look.x, look.y, look.z,
+                            reachCell);
+                    if (d == Intersections.MISS || d > reach[i] + slack[i]) {
+                        continue;
+                    }
+                    n = ray(out, n, eyeX[i], ey, eyeZ[i], look.x, look.y, look.z, d, slack[i]);
+                }
+            }
+        }
+        return n == 0 ? null : java.util.Arrays.copyOf(out, n);
+    }
+
+    private static int ray(double[] out, int n, double ox, double oy, double oz, double dx, double dy, double dz,
+                           double distance, double shrink) {
+        out[n] = ox;
+        out[n + 1] = oy;
+        out[n + 2] = oz;
+        out[n + 3] = dx;
+        out[n + 4] = dy;
+        out[n + 5] = dz;
+        out[n + 6] = distance;
+        out[n + 7] = shrink;
+        return n + RAY;
+    }
+
+    /** Main thread: true if every ray of {@code q} enters a full block (shrunk) before its target. */
+    private boolean raysBlocked(Query q, BlockView view) {
+        double[] r = q.rays;
+        if (r == null) {
+            return false;
+        }
+        for (int k = 0; k < r.length; k += RAY) {
+            if (!rayBlocked(q, view, r[k], r[k + 1], r[k + 2], r[k + 3], r[k + 4], r[k + 5], r[k + 6], r[k + 7])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Walks the cells along one ray (Amanatides-Woo) up to {@code distance}. */
+    private boolean rayBlocked(Query q, BlockView view, double ox, double oy, double oz, double dx, double dy,
+                               double dz, double distance, double shrink) {
+        int x = (int) Math.floor(ox);
+        int y = (int) Math.floor(oy);
+        int z = (int) Math.floor(oz);
+        int sx = dx > 0 ? 1 : dx < 0 ? -1 : 0;
+        int sy = dy > 0 ? 1 : dy < 0 ? -1 : 0;
+        int sz = dz > 0 ? 1 : dz < 0 ? -1 : 0;
+        double tdx = sx == 0 ? Double.POSITIVE_INFINITY : Math.abs(1.0D / dx);
+        double tdy = sy == 0 ? Double.POSITIVE_INFINITY : Math.abs(1.0D / dy);
+        double tdz = sz == 0 ? Double.POSITIVE_INFINITY : Math.abs(1.0D / dz);
+        double tx = sx == 0 ? Double.POSITIVE_INFINITY : ((sx > 0 ? x + 1 - ox : ox - x) * tdx);
+        double ty = sy == 0 ? Double.POSITIVE_INFINITY : ((sy > 0 ? y + 1 - oy : oy - y) * tdy);
+        double tz = sz == 0 ? Double.POSITIVE_INFINITY : ((sz > 0 ? z + 1 - oz : oz - z) * tdz);
+        double t = 0.0D;
+        for (int c = 0; c < MAX_CELLS && t < distance; c++) {
+            if (view.solid(x, y, z, q.ackedSequence)) {
+                wall.set(x + shrink, y + shrink, z + shrink, x + 1 - shrink, y + 1 - shrink, z + 1 - shrink);
+                double enter = Intersections.rayEntryDistance(ox, oy, oz, dx, dy, dz, wall);
+                if (enter != Intersections.MISS && enter < distance - 1.0e-9D) {
+                    q.wallX = x;
+                    q.wallY = y;
+                    q.wallZ = z;
+                    return true;
+                }
+            }
+            if (tx <= ty && tx <= tz) {
+                t = tx;
+                tx += tdx;
+                x += sx;
+            } else if (ty <= tz) {
+                t = ty;
+                ty += tdy;
+                y += sy;
+            } else {
+                t = tz;
+                tz += tdz;
+                z += sz;
+            }
+        }
+        return false;
+    }
+
     // ---- main thread ------------------------------------------------------------------------------------------------
 
     /**
@@ -586,8 +713,9 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             if (!s.enabled || near(q.nanos, serverTeleportNanos) || near(q.nanos, lastForcedNanos)) {
                 continue;
             }
-            q.proof = LineOfSight.hiddenByBlocks(q.eye, q.target, view(blocks, q), q.ackedSequence);
-            if (q.proof == null) {
+            BlockView view = view(blocks, q);
+            q.proof = LineOfSight.hiddenByBlocks(q.eye, q.target, view, q.ackedSequence);
+            if (q.proof == null && !raysBlocked(q, view)) {
                 wallJudged++;
                 wallCheck.pass(s);
             } else if (proven.size() < MAX_QUEUED) {
@@ -606,13 +734,20 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
 
     private void confirm(CheckSettings s, Query q, BlockView blocks) {
         wallJudged++;
-        if (!LineOfSight.holds(q.eye, q.proof, view(blocks, q), q.ackedSequence)) {
-            wallCheck.pass(s);
+        BlockView view = view(blocks, q);
+        if (q.proof != null && LineOfSight.holds(q.eye, q.proof, view, q.ackedSequence)) {
+            wallCheck.fail(q.player, q.name, q.pingNanos, s, sink, 1.0D, String.format(
+                    "%s %d,%d,%d through a solid wall: every line of sight crosses the full blocks at %s",
+                    q.dig ? "dug" : "clicked", q.x, q.y, q.z, q.proof.describe()));
             return;
         }
-        wallCheck.fail(q.player, q.name, q.pingNanos, s, sink, 1.0D, String.format(
-                "%s %d,%d,%d through a solid wall: every line of sight crosses the full blocks at %s",
-                q.dig ? "dug" : "clicked", q.x, q.y, q.z, q.proof.describe()));
+        if (raysBlocked(q, view)) {
+            wallCheck.fail(q.player, q.name, q.pingNanos, s, sink, 1.0D, String.format(
+                    "dug %d,%d,%d through a solid wall: every look that reaches it crosses the full block at %d,%d,%d "
+                    + "first", q.x, q.y, q.z, q.wallX, q.wallY, q.wallZ));
+            return;
+        }
+        wallCheck.pass(s);
     }
 
     /** True if interactions wait for {@link #drain}. Main thread only. */

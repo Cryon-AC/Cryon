@@ -149,7 +149,7 @@ const REC = {
   CLIENT_RAW_FIELDS: 59, SERVER_FISH_SIGNAL: 60, CLIENT_HIDDEN_ATTACK: 61, SERVER_SPAWN_MOB: 62, CLIENT_VERSION: 63,
   TRACE_FLAG: 64, TRACE_USED_ITEM: 65, SERVER_SELF_FLAGS: 66, SERVER_ENTITY_FLAGS: 67, CLIENT_TICK_END: 68, CLIENT_USE_ROTATION: 69,
   SERVER_WORLD_BORDER: 70, TRACE_CHUNK: 71, TRACE_ENTITY_VIEW: 72, CLIENT_INPUT: 73, CLIENT_VIA_SETTINGS: 74,
-  SERVER_ENTITY_ROTATION: 75
+  SERVER_ENTITY_ROTATION: 75, TRACE_SCAN: 77
 };
 const MAGIC = 0x41435452;
 
@@ -420,6 +420,7 @@ function parseTrace(buf, fileName) {
         case REC.CLIENT_INPUT: r.i16(); break;
         case REC.CLIENT_VIA_SETTINGS: r.i32(); break;
         case REC.SERVER_ENTITY_ROTATION: r.i32(); r.bool(); break;
+        case REC.TRACE_SCAN: r.u8(); r.i32(); r.i16(); r.i32(); r.i32(); r.i16(); r.i32(); break;
         case REC.SERVER_WORLD_BORDER: {
           const a = r.u8(), cx = r.f64(), cz = r.f64(), from = r.f64(), to = r.f64(), ms = Number(r.i64()); r.i32();
           ev(t, "mode", "border " + (a === 2 ? "center " + cx.toFixed(1) + " " + cz.toFixed(1)
