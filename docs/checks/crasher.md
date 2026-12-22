@@ -34,6 +34,10 @@ click). Now allowed in modes 0 and 1 with button 0-1 only.
 Mode 3 at -999 (2026-12-21): `GuiContainer.mouseClicked` sends a pick-block (middle) click before it looks at the slot,
 so a middle click outside the window is mode 3 at -999. CraftBukkit treats -999 as nothing in mode 3; allowed. Mode 3
 at -1 still fails (CraftBukkit looks slot -1 up there).
+Drag stages (2026-12-22): `GuiContainer.mouseReleased` sends the start (stage 0) and the end (stage 2) at -999 and each
+added slot (stage 1) on its slot. The 1.8.8 server looks the slot of stage 1 up (`Container.getSlot`), so stage 1 at
+-999 threw on the main thread once a drag had begun, in every click, which CrasherB let through. Now stage 1 must name
+a slot and stages 0 and 2 must be at -999.
 Measured: every window click in all traces (modes 1/0, 2/1, 2/2, 4/0, 4/1; slots 5-42) passes.
 
 ## CrasherC: books, signs and plugin messages
@@ -70,6 +74,17 @@ Measured: 0 failures on all traces.
 Traces carry no chat, so E is covered by `CrasherChecksTest` only (held Tab at 30/s and a command every 250 ms for 20 s
 pass; 100 commands at once and 500 tab completions at once fail). Wanted: live test with a legit player spamming a
 clickable chat command and holding Tab.
+
+## Before the join (2026-12-22)
+
+The session starts in `PlayerJoinEvent`, but the server's PLAY handler takes packets as soon as the login ends, and a
+client can have sent many by then (the packets wait in the socket while the server sends the join). Those were not
+judged at all. Now, for a connection that logged in under the running plugin (not players online at a `/reload`,
+who get no session), the bridge judges them without a session: at most 256 packets (chat 20, tab completion 60), no
+window click CrasherB never allows, no book edit or sign update (the client is not in the world yet). The rest is
+dropped with CrasherA's or CrasherB's mitigation and reported once, when the session sees its first packet. A 1.8.9
+client sends a handful there (settings, brand, a Forge handshake of a few dozen, a keep-alive a second in the terrain
+screen).
 
 ## Measured
 
