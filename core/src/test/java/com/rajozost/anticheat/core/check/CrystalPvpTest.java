@@ -11,7 +11,7 @@ import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
-import com.rajozost.anticheat.core.check.refill.KeyedRefillChecks;
+import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.sim.IdlePacketTask;
@@ -240,7 +240,7 @@ class CrystalPvpTest {
                 ctx.addListeners(check);
             }
             if (keyed) {
-                ctx.addListeners(new KeyedRefillChecks(CheckConfig::defaults, raised::add));
+                ctx.addListeners(new ModernRefillChecks(CheckConfig::defaults, raised::add));
             }
             ctx.serverJoinGame(nanos(), 1);
             ctx.serverPlayerPosLook(nanos(), x, 64, z, yaw, pitch, 0);

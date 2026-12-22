@@ -5,20 +5,23 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.self.InputKeys;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * RefillA/B for 1.21.2+ against a client in 1.21.11's order: a tick opens the inventory in {@code handleKeybinds}, lets
- * go of every key, sends that and its movement; clicks come between ticks.
+ * RefillA/B for 1.12+: against a client in 1.21.11's order (a tick opens the inventory in {@code handleKeybinds}, lets
+ * go of every key, sends that and its movement; clicks come between ticks), and against 1.12-1.21.1 clients that send
+ * no flying packet in an idle tick, over a network that stalls.
  */
-class KeyedRefillChecksTest {
+class ModernRefillChecksTest {
 
     private static final long TICK = 50_000_000L;
     private static final long MS = 1_000_000L;
@@ -27,7 +30,7 @@ class KeyedRefillChecksTest {
 
     private final List<Violation> flags = new ArrayList<>();
     private PlayerContext ctx;
-    private KeyedRefillChecks refill;
+    private ModernRefillChecks refill;
     private long t;
     private short tx = -1;
     private int sentKeys;
@@ -41,7 +44,7 @@ class KeyedRefillChecksTest {
         ctx.clientVersion(0L, protocol);
         ctx.clientTickEnd(0L);
         ctx.clientInput(0L, InputKeys.STATE);
-        refill = new KeyedRefillChecks(CheckConfig::defaults, flags::add);
+        refill = new ModernRefillChecks(CheckConfig::defaults, flags::add);
         ctx.addListeners(refill);
         ctx.serverJoinGame(1L, 1);
         sentKeys = 0;
@@ -281,7 +284,7 @@ class KeyedRefillChecksTest {
         ctx = new PlayerContext(UUID.randomUUID(), "t");
         ctx.clientVersion(0L, 774);
         ctx.clientTickEnd(0L);
-        refill = new KeyedRefillChecks(CheckConfig::defaults, flags::add);
+        refill = new ModernRefillChecks(CheckConfig::defaults, flags::add);
         ctx.addListeners(refill);
         ctx.serverJoinGame(1L, 1);
         for (int i = 0; i < 5; i++) {
@@ -291,6 +294,139 @@ class KeyedRefillChecksTest {
         click(20, SWAP, 5);
         close(5);
         assertEquals(0L, refill.clicksJudged());
+        assertTrue(flags.isEmpty(), flags.toString());
+    }
+
+    // ---- 1.12-1.21.1: no keys, no flying packet in an idle tick -----------------------------------------------------
+
+    /**
+     * A player who turns every tick, opens the inventory in a tick and clicks two slots or an armour slot, then plays
+     * on. Packets arrive in order over 20-80 ms of delay with stalls of up to 400 ms.
+     */
+    private final class SkippingClient {
+        private final Random random;
+        private final boolean clicksInTick;
+        private long tick;
+        private long arrival;
+        private long stallUntil;
+
+        SkippingClient(int protocol, long seed) {
+            random = new Random(seed);
+            clicksInTick = Protocols.windowClicksInTick(protocol);
+            ctx = new PlayerContext(UUID.randomUUID(), "t");
+            ctx.clientVersion(0L, protocol);
+            refill = new ModernRefillChecks(CheckConfig::defaults, flags::add);
+            ctx.addListeners(refill);
+            ctx.serverJoinGame(1L, 1);
+        }
+
+        private long arrives(double sentMs) {
+            if (random.nextInt(60) == 0) {
+                stallUntil = (long) ((sentMs + 50 + random.nextInt(350)) * MS);
+            }
+            arrival = Math.max(arrival + 1_000L,
+                    Math.max(stallUntil, (long) ((sentMs + 20 + random.nextInt(60)) * MS)));
+            return arrival;
+        }
+
+        /** A tick that turns, or an idle one behind the screen (no flying packet; every 20th sends the position). */
+        private void tick(boolean turns) {
+            tick++;
+            ctx.serverTransaction(arrival, 0, tx, false);
+            ctx.clientTransaction(arrives(tick * 50.0D - 1.0D), 0, tx--, true);
+            if (turns) {
+                yaw += 1.5F + random.nextFloat();
+            }
+            if (turns || tick % 20 == 0) {
+                ctx.clientFlying(arrives(tick * 50.0D), !turns, 0.5D, 64.0D, 0.5D, turns, yaw, 0F, true);
+            }
+        }
+
+        private void attack() {
+            long at = arrives(tick * 50.0D + 49.0D);
+            ctx.clientAttack(at, 77);
+            ctx.clientSwing(at);
+        }
+
+        private void click(int slot, double afterTickMs) {
+            ctx.clientWindowClick(arrives(tick * 50.0D + afterTickMs), 0, slot, 0, 1);
+        }
+
+        private void close(double afterTickMs) {
+            ctx.clientCloseWindow(arrives(tick * 50.0D + afterTickMs), 0);
+        }
+
+        /** Fights, opens the inventory in the next tick and sees it for 150 ms or more before the first slot. */
+        void legitRound() {
+            for (int i = 0, n = 20 + random.nextInt(40); i < n; i++) {
+                if (i % 4 == 0) {
+                    attack();
+                }
+                tick(true);
+            }
+            tick(random.nextBoolean());
+            if (random.nextInt(4) == 0) {
+                // Pressed in the fight: lands on the new screen, in the middle of the inventory.
+                click(13, clicksInTick ? 49.0D : 1.0D + random.nextInt(48));
+            }
+            for (int i = 0, n = 3 + random.nextInt(6); i < n; i++) {
+                tick(false);
+            }
+            click(6, clicksInTick ? 49.0D : random.nextInt(24));
+            click(7, clicksInTick ? 49.0D : 25.0D + random.nextInt(24));
+            close(49.5D);
+        }
+
+        /** Swaps two slots without a screen while the player goes on turning: between ticks or in the tick. */
+        void silentRound() {
+            for (int i = 0; i < 40; i++) {
+                tick(true);
+            }
+            double at = random.nextBoolean() ? 2.0D : 48.0D;
+            click(20, at);
+            click(38, at + 0.1D);
+            close(at + 0.2D);
+        }
+    }
+
+    private static final int[] SKIPPING = {335, 340, 393, 498, 754, 763, 767};
+
+    @Test
+    void inventoriesOfClientsThatSkipTicksPass() {
+        for (int protocol : SKIPPING) {
+            for (int seed = 0; seed < 20; seed++) {
+                SkippingClient client = new SkippingClient(protocol, seed);
+                for (int round = 0; round < 100; round++) {
+                    client.legitRound();
+                }
+                assertTrue(refill.opensJudged() > 60, protocol + ": " + refill.opensJudged());
+                assertEquals(0L, refill.failures(CheckType.REFILL_B), protocol + " seed " + seed + ": " + flags);
+            }
+        }
+        assertTrue(flags.isEmpty(), flags.toString());
+    }
+
+    @Test
+    void silentSwapsOfClientsThatSkipTicksAreFlagged() {
+        for (int protocol : SKIPPING) {
+            flags.clear();
+            SkippingClient client = new SkippingClient(protocol, protocol);
+            for (int round = 0; round < 20; round++) {
+                client.silentRound();
+            }
+            assertTrue(confirmed(CheckType.REFILL_B) > 3, protocol + ": " + refill.failures(CheckType.REFILL_B));
+            assertEquals(0L, refill.failures(CheckType.REFILL_A));
+        }
+    }
+
+    /** Up to 1.11.2 the inventory key sends a C16: RefillChecks judges those. */
+    @Test
+    void clientsThatAnnounceTheirInventoryAreNotJudged() {
+        SkippingClient client = new SkippingClient(316, 1L);
+        for (int round = 0; round < 10; round++) {
+            client.silentRound();
+        }
+        assertEquals(0L, refill.opensJudged());
         assertTrue(flags.isEmpty(), flags.toString());
     }
 }

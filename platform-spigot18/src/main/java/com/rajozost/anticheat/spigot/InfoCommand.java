@@ -21,6 +21,7 @@ import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
+import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
@@ -33,7 +34,6 @@ import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
-import com.rajozost.anticheat.core.check.refill.KeyedRefillChecks;
 import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
@@ -65,6 +65,7 @@ import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.rating.CheatRating;
 import com.rajozost.anticheat.core.rating.LinkQuality;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import java.util.Locale;
@@ -193,14 +194,14 @@ final class InfoCommand {
                     keyedSprint.judged(), keyedSprint.omniTicks(), keyedSprint.hungryTicks(), keyedSprint.failures(),
                     keyedSprint.violations(), keyedSprint.buffer()));
         }
-        KeyedRefillChecks keyedRefill = session.check(KeyedRefillChecks.class);
-        if (keyedRefill != null && ctx.inputReported()) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Refill (keys) %d inventories judged; "
+        ModernRefillChecks modernRefill = session.check(ModernRefillChecks.class);
+        if (modernRefill != null && !Protocols.announcesInventory(ctx.protocol())) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Refill (1.12+) %d inventories judged; "
                             + "RefillA %d failed / %d flags (buffer %.2f), RefillB %d failed / %d flags (buffer %.2f)",
-                    keyedRefill.opensJudged(), keyedRefill.failures(CheckType.REFILL_A),
-                    keyedRefill.violations(CheckType.REFILL_A), keyedRefill.buffer(CheckType.REFILL_A),
-                    keyedRefill.failures(CheckType.REFILL_B), keyedRefill.violations(CheckType.REFILL_B),
-                    keyedRefill.buffer(CheckType.REFILL_B)));
+                    modernRefill.opensJudged(), modernRefill.failures(CheckType.REFILL_A),
+                    modernRefill.violations(CheckType.REFILL_A), modernRefill.buffer(CheckType.REFILL_A),
+                    modernRefill.failures(CheckType.REFILL_B), modernRefill.violations(CheckType.REFILL_B),
+                    modernRefill.buffer(CheckType.REFILL_B)));
         }
         CombatChecks combat = session.check(CombatChecks.class);
         if (combat == null) {

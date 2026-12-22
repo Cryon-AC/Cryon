@@ -156,7 +156,7 @@ from a screen.
 | AnchorAura, BedAura: place, charge and set off in one tick | One block picked per tick, no slot change between two clicks | FastPlaceB, PacketOrderC | Yes (#304, 2026-12-22); beds explode in the Nether and End |
 | AnchorAura, BedAura: one click per tick | Look, reach and line of sight to each block | ScaffoldB/C, InteractA, FastPlaceA | Yes (#303, #304) |
 | Attribute swap, AutoWeapon: switch, hit, switch back in one tick | A slot change after a click of the same tick | PacketOrderC | Yes (#306, 2026-12-22) |
-| AutoTotem, AutoArmor, Refill, inventory cleaner | Window 0 clicked with no screen open | RefillA/B, InventoryWalkC | 1.21.2+ (2026-12-22) |
+| AutoTotem, AutoArmor, Refill, inventory cleaner | Window 0 clicked with no screen open | RefillA, InventoryWalkC (1.21.2+), RefillB (1.9+) | Yes (2026-12-22) |
 | MaceKill, TPAura, ElytraTarget | Movement no input gives | PredictionA, ReachA | Mace and elytra need a modern server |
 
 On a modern server (#307) the engine feeds the same events: `serverSpawnObject` for crystals, the client's own keys and

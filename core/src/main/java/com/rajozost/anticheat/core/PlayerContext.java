@@ -2742,6 +2742,16 @@ public final class PlayerContext implements ConnectionEvents {
         return skipsTicks() ? skippedTicks.bound(nanos) : 0;
     }
 
+    /**
+     * Between tick-ending flying packets: the most ticks the client may have ended since the last one when it clicked
+     * in a window at {@code nanos}. Up to 1.12.2 a click is part of a tick, which has not ended; from 1.13 it comes
+     * between ticks, so one more may have ({@link Protocols#windowClicksInTick}). 0 for a client that ends every tick
+     * with a flying packet.
+     */
+    public int ticksEndedBeforeClick(long nanos) {
+        return tickGapAt(Protocols.windowClicksInTick(protocol) ? nanos : nanos + SkippedTicks.TICK_NANOS);
+    }
+
     /** Swing packets ({@code C0A}) received so far: a 1.9+ client swings once in every tick it digs. */
     public long swings() {
         return swings;

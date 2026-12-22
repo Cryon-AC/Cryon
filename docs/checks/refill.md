@@ -31,15 +31,21 @@ confirmed. A click pressed right before the screen appeared lands once.
 
 ## 1.9+ clients (2026-12-22)
 
-1.9-1.11.2 send `C16` before the own inventory as 1.8.9 does and are judged by A alike; 1.12+ send none (1.12.2's
-`CPacketClientStatus.State`: respawn and stats only) and are not judged by A. B counts the ticks between `C16` and the
-click and judges only clients that send a flying packet every tick, so no 1.9+ client. 1.21.2+ clients are judged by their keys instead (below).
-Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).
+1.9-1.11.2 send `C16` before the own inventory as 1.8.9 does and are judged by A and B alike. 1.12+ send none (1.12.2's
+`CPacketClientStatus.State`: respawn and stats only): `ModernRefillChecks` judges them by the last world action (B) and,
+from 1.21.2, by their keys (A), as below. Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for
+1.9+ (`CheckService.viaFlagOnly`).
 
-## 1.21.2+: judged by the keys (2026-12-22)
+A 1.9-1.21.1 client sends no flying packet in an idle tick, and behind its inventory it is idle. B therefore adds the
+most ticks the client may have run without one, by the clock of the last second's packets (`PlayerContext.tickGap`,
+`ticksEndedBeforeClick`): a first click that may be fast or slow is not judged, so packets that arrive bunched after a
+stall never look like a fast hand. Clients that send a packet every tick are judged as before.
+
+## 1.12+: judged by the keys and the last world action (2026-12-22)
 
 A 1.12+ client opens its own inventory without a packet, so there is no `C16`. A 1.21.2+ client's keys reach Cryon in
-front of ViaVersion (`docs/CLIENT-1.9.md`), and with its tick end every tick is exact. Class `KeyedRefillChecks`.
+front of ViaVersion (`docs/CLIENT-1.9.md`), and with its tick end every tick is exact; up to 1.21.1, or behind a
+proxy's ViaVersion, only B judges. Class `ModernRefillChecks`.
 Decompiled 1.21.11: only `Minecraft.handleKeybinds` opens an `InventoryScreen`, inside a tick and before the player's
 own tick, and window 0 is clicked only from a screen's mouse and key callbacks, between ticks. So the last tick before
 a click ran with the screen open.
@@ -59,8 +65,10 @@ a click ran with the screen open.
 This is what AutoTotem, AutoArmor, Refill and inventory cleaners do in a fight. Mods that move items without a screen
 (hotbar refill of Inventory Profiles Next, Tweakeroo's hand restock) do the same and flag while the player walks.
 
-Measured: `KeyedRefillChecksTest` (vanilla order with fights, accidental clicks and closes in the click's own tick: 0
-failures; silent swaps, armour and pick-and-place clicks confirmed). No 1.21.2+ trace with keys exists yet: wanted are
+Measured: `ModernRefillChecksTest` (vanilla order with fights, accidental clicks and closes in the click's own tick: 0
+failures; silent swaps, armour and pick-and-place clicks confirmed). 1.12-1.21.1 (7 releases, 14,000 inventories opened
+in a fight, delays of 20-80 ms and stalls up to 400 ms): 0 failures; without the hidden ticks the same clients fail.
+Silent swaps in a fight are judged 14-19 times in 20 there and confirmed on every release. No 1.21.2+ trace with keys exists yet: wanted are
 a legit one with much inventory use in and between fights, and one with AutoTotem or AutoArmor.
 
 ## Name in the alert (AutoArmor, Refill, InvManager)

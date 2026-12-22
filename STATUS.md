@@ -305,7 +305,8 @@ From 2026-12-22 (#265, G1 of #270) Reach/Hitbox and KillAuraI follow the item pi
 clients on a 1.8 server (head yaw, box + 0.1F, hit point within 3.1F; before, such legit hits beyond 3.0 failed
 ReachA): simulated 1.21.11/26.4.1 0 of 52,733 legit hits fail (806 beyond 3.0), reach 3.4 over it 90 % of hits caught.
 The keys also give
-RefillA/B on 1.21.2+ (own inventory clicked without its screen: AutoTotem, AutoArmor, Refill; `docs/checks/refill.md`),
+RefillA/B on 1.21.2+ (own inventory clicked without its screen: AutoTotem, AutoArmor, Refill; `docs/checks/refill.md`);
+RefillB also judges 1.9-1.21.1 (two slots or armour clicked right after an attack, use, dig or turn),
 BadPacketsC fails a 1.9+ click on an entity the client was not sent yet (crystal auras that guess the next id),
 PacketOrderC a slot change between two clicks of one tick (anchor auras), and end crystals count for 1.9+ clients:
 Reach/Hitbox judge the hits on them, InteractB a block clicked through one, KillAuraF a snap onto one and KillAuraI 60 in

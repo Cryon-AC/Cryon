@@ -858,7 +858,8 @@ A client that skips idle ticks (`skipsTicks`, 1.9-1.21.1) sends no flying packet
   and InventoryWalkA (this span and the previous) judge only spans proven one tick (`TickSpans`).
 - ChestStealerC and AutoPotC count each span as the most ticks it may hold (`skippedBeforeTick`), so the rate window
   never covers more than a second and a heal is never counted closer to the drop than it was.
-- RefillB counts ticks between the `C16` and the click and is not judged for them (1.12+ send no `C16`).
+- RefillB counts the most ticks since the `C16` (1.12+: since the last attack, use, dig or turn, `ModernRefillChecks`)
+  and judges only a first click that is surely fast or surely slow.
 - FastEatA, FastBowA and RegenA read TimerA's extra ticks, which judges every 1.9+ client.
 
 Measured: `RefillVersionTest`, `ChestStealerVersionTest`, `AutoPotVersionTest`, `InventoryVersionTest`,
@@ -883,8 +884,8 @@ AutoPotA 1); 300 vanilla 1.8.9 seeds unchanged.
 - BadPacketsF, K, L and PacketOrderA, C need spans proven one tick: a skipped tick shadows the next second of spans
   (`SkippedTicks`), so an idle 1.9-1.21.1 client is judged less than a 1.8.9 one.
 - ChestStealerB, AutoPotA/B, FastBowB and InventoryWalkA need spans proven one tick, and ChestStealerC and AutoPotC
-  count the most ticks a span may hold: an idle 1.9-1.21.1 client is judged less by them than a 1.8.9 one (RefillB not
-  at all). ChestStealerA judges it by the send time, as a 1.8.9 click before its answer.
+  count the most ticks a span may hold: an idle 1.9-1.21.1 client is judged less by them than a 1.8.9 one (RefillB
+  only after an action or turn whose span is proven). ChestStealerA judges it by the send time, as a 1.8.9 click before its answer.
 - 1.17-1.20.6: an unmoved position-and-look followed by its rotation again is the shape of a use ViaVersion cancelled;
   BadPacketsL and D excuse it at most every other tick-ending packet.
 - KillAuraB/I and AutoClickerB, E, H, I and J need proven ticks. With heavy jitter (80 ms) most spans of a

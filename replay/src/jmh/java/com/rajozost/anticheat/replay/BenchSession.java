@@ -43,6 +43,7 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
@@ -61,7 +62,6 @@ import com.rajozost.anticheat.core.check.shift.ShiftChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
-import com.rajozost.anticheat.core.check.refill.KeyedRefillChecks;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
@@ -224,7 +224,7 @@ final class BenchSession {
                 new ShiftChecks(CFG, out),
                 new JumpChecks(CFG, out),
                 new InventoryWalkChecks(CFG, out),
-                new KeyedRefillChecks(CFG, out),
+                new ModernRefillChecks(CFG, out),
                 sprint,
         };
         for (Object[] group : new Object[][] {all, rest}) {

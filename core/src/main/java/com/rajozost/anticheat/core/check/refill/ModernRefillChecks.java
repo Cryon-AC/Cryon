@@ -10,31 +10,36 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.InputKeys;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.function.Supplier;
 
 /**
- * RefillA and RefillB for 1.21.2+ clients whose keys are reported ({@code PlayerContext.inputKeys}, read before
- * ViaVersion). These clients send nothing when they open their own inventory, so {@link RefillChecks}' {@code C16} is
- * missing; the keys and the tick order replace it. Decompiled 1.21.11: only {@code Minecraft.handleKeybinds} opens an
+ * RefillA and RefillB for 1.12+ clients. They send nothing when they open their own inventory
+ * ({@link Protocols#announcesInventory}), so {@link RefillChecks}' {@code C16} is missing; the keys (A, 1.21.2+) and
+ * the tick order replace it. Decompiled 1.21.11: only {@code Minecraft.handleKeybinds} opens an
  * {@code InventoryScreen}, inside a tick and before the player's own tick, and only a screen's mouse and key callbacks
  * (between ticks) click in window 0. So the last tick before such a click ran with the screen open:
  *
  * <ul>
- *   <li><b>RefillA</b>: {@code setScreen} lets go of every key ({@code KeyMapping.releaseAll}), so that tick sent them
- *       up ({@code LocalPlayer.tick}). A click in window 0 with movement keys still down, closed again ({@code C0D})
- *       before the next tick, was never behind a screen: AutoTotem, AutoArmor and Refill modules that click while the
- *       player runs or fights. A window left open with keys down is InventoryWalkC's. Not judged when that tick sent
- *       no position (riding, or before 1.21.4 a chunk not loaded: the player's tick may not have run).</li>
+ *   <li><b>RefillA</b>, where the keys are reported ({@code PlayerContext.inputKeys}): {@code setScreen} lets go of
+ *       every key ({@code KeyMapping.releaseAll}), so that tick sent them up ({@code LocalPlayer.tick}). A click in
+ *       window 0 with movement keys still down, closed again ({@code C0D}) before the next tick, was never behind a
+ *       screen: AutoTotem, AutoArmor and Refill modules that click while the player runs or fights. A window left open
+ *       with keys down is InventoryWalkC's. Not judged when that tick sent no position (riding, or before 1.21.4 a
+ *       chunk not loaded: the player's tick may not have run).</li>
  *   <li><b>RefillB</b>: the screen opened no earlier than the tick of the last attack, use or dig, or the last tick the
  *       mouse turned the player ({@code MouseHandler.turnPlayer} needs a grabbed mouse), as if a {@code C16} had come
  *       then. An armour slot, or a second slot, clicked within {@value RefillChecks#FAST_TICKS} tick and
  *       {@value RefillChecks#FAST_MS} ms of that is faster than a hand. One click alone may be a fight's click that
- *       landed on the new screen, where the cursor starts in the middle of the inventory (never on armour).</li>
+ *       landed on the new screen, where the cursor starts in the middle of the inventory (never on armour). For a
+ *       client that skips idle ticks (1.12-1.21.1) every tick it may have run without a packet counts
+ *       ({@link PlayerContext#tickGap}, {@link PlayerContext#ticksEndedBeforeClick}): packets that arrive bunched after
+ *       a stall prove nothing.</li>
  * </ul>
  * O(1) per packet, no allocation unless it reports.
  */
-public final class KeyedRefillChecks implements PlayerContext.WindowListener, PlayerContext.TickListener,
+public final class ModernRefillChecks implements PlayerContext.WindowListener, PlayerContext.TickListener,
         PlayerContext.FlagListener, PlayerContext.InteractListener, PlayerContext.DigListener,
         PlayerContext.PlaceListener {
 
@@ -65,7 +70,10 @@ public final class KeyedRefillChecks implements PlayerContext.WindowListener, Pl
      * turns its passenger behind a screen too.
      */
     private int ticksSinceAction = Integer.MAX_VALUE;
+    /** RefillB: the most ticks without a flying packet since that action. */
+    private int hiddenTicks;
     private long actionTickNanos;
+    private long lastTickNanos;
     private float lastYaw;
     private float lastPitch;
     /** RefillB: the first slot clicked so soon after an action, else {@link #NO_SLOT}. */
@@ -73,7 +81,7 @@ public final class KeyedRefillChecks implements PlayerContext.WindowListener, Pl
     private long clicksJudged;
     private long opensJudged;
 
-    public KeyedRefillChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+    public ModernRefillChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
     }
@@ -82,6 +90,7 @@ public final class KeyedRefillChecks implements PlayerContext.WindowListener, Pl
 
     private void action() {
         ticksSinceAction = 0;
+        hiddenTicks = 0;
     }
 
     @Override
@@ -119,18 +128,28 @@ public final class KeyedRefillChecks implements PlayerContext.WindowListener, Pl
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        if (Protocols.announcesInventory(player.protocol())) {
+            // Attached before a proxy named the version: RefillChecks judges this client.
+            return;
+        }
         playerTicked = player.self().positionExact();
         heldKeys = 0;
-        if (ticksSinceAction < Integer.MAX_VALUE && ++ticksSinceAction == 1) {
-            actionTickNanos = nanos;
+        if (ticksSinceAction <= FAST_TICKS_SINCE_ACTION) {
+            hiddenTicks += player.tickGap();
+            if (++ticksSinceAction == 1) {
+                actionTickNanos = nanos;
+            }
         }
         float yaw = player.self().yaw();
         float pitch = player.self().pitch();
         if (ticksSinceAction > 1 && (yaw != lastYaw || pitch != lastPitch) && !player.rotationForcedThisTick()
                 && player.selfCertainlyNotRiding()) {
-            ticksSinceAction = FAST_TICKS_SINCE_ACTION;
+            // A client that skips ticks may hide one more before the click: there the turn's own tick counts.
+            ticksSinceAction = player.skipsTicks() ? 1 : FAST_TICKS_SINCE_ACTION;
+            hiddenTicks = 0;
             actionTickNanos = nanos;
         }
+        lastTickNanos = nanos;
         lastYaw = yaw;
         lastPitch = pitch;
     }
@@ -163,12 +182,21 @@ public final class KeyedRefillChecks implements PlayerContext.WindowListener, Pl
 
     @Override
     public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
-        if (windowId != OWN_INVENTORY || !player.inputReported()
+        if (windowId != OWN_INVENTORY || Protocols.announcesInventory(player.protocol())
                 || player.gameMode().possibly(GameModeTracker.CREATIVE)) {
             return;
         }
         boolean opened = !open;
         open = true;
+        if (player.inputReported()) {
+            judgeKeys(player, slot, mode, opened);
+        }
+        if (heldKeys == 0) {
+            judgeReaction(player, slot, mode, opened, nanos);
+        }
+    }
+
+    private void judgeKeys(PlayerContext player, int slot, int mode, boolean opened) {
         int keys = player.inputKeys() & InventoryWalkChecks.screenReleases(player.protocol());
         if (opened && playerTicked) {
             clicksJudged++;
@@ -181,9 +209,6 @@ public final class KeyedRefillChecks implements PlayerContext.WindowListener, Pl
                 unopened.pass(config.get().get(CheckType.REFILL_A));
             }
         }
-        if (heldKeys == 0) {
-            judgeReaction(player, slot, mode, opened, nanos);
-        }
     }
 
     private void judgeReaction(PlayerContext player, int slot, int mode, boolean opened, long nanos) {
@@ -195,9 +220,17 @@ public final class KeyedRefillChecks implements PlayerContext.WindowListener, Pl
         if (!s.enabled) {
             return;
         }
-        long elapsed = ticksSinceAction == 0 ? 0L : nanos - actionTickNanos;
-        boolean fast = ticksSinceAction <= FAST_TICKS_SINCE_ACTION && elapsed <= RefillChecks.FAST_MS * MS;
+        // No flying packet since the action: its tick has not ended, or was one a skipping client sent none for.
+        long elapsed = ticksSinceAction > 0 ? nanos - actionTickNanos
+                : player.skipsTicks() ? nanos - lastTickNanos : 0L;
+        boolean soon = ticksSinceAction <= FAST_TICKS_SINCE_ACTION && elapsed <= RefillChecks.FAST_MS * MS;
+        boolean fast = soon && ticksSinceAction + hiddenTicks + player.ticksEndedBeforeClick(nanos)
+                <= FAST_TICKS_SINCE_ACTION;
         if (opened) {
+            if (soon && !fast) {
+                // Ticks may be hidden: neither fast nor slow for sure.
+                return;
+            }
             opensJudged++;
             if (!fast) {
                 reaction.pass(s);

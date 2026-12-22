@@ -14,7 +14,6 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
-import com.rajozost.anticheat.core.check.refill.KeyedRefillChecks;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
@@ -39,6 +38,7 @@ import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.profile.CombatProfile;
+import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
@@ -1493,9 +1493,12 @@ public final class CheckService implements ViolationSink {
             session.register(new InventoryChecks(cfg, sink));
             session.register(new ChestStealerChecks(cfg, sink));
             session.registerAutoPot(new AutoPotChecks(cfg, sink));
-            if (Protocols.playerInputPacketId(session.protocol()) < 0) {
-                // 1.21.2+: KeyedRefillChecks below.
+            if (Protocols.announcesInventory(session.protocol())) {
                 session.register(new RefillChecks(cfg, sink));
+            } else {
+                // 1.12+ open their own inventory without a packet: the last world action (RefillB) and the keys of
+                // 1.21.2+ clients (RefillA, Via on this server) take the C16's place.
+                session.register(new ModernRefillChecks(cfg, sink));
             }
             // Registered after TimerA, which marks the tick (as for 1.8).
             session.register(new FastEatChecks(cfg, sink, modernTimer));
@@ -1503,13 +1506,11 @@ public final class CheckService implements ViolationSink {
             session.register(new RegenChecks(cfg, sink, modernTimer));
             if (Protocols.playerInputPacketId(session.protocol()) >= 0) {
                 // 1.21.2+ keys (ViaInputTap, Via on this server; nothing to judge without them): JumpA (NoJumpDelay
-                // from the jump key), InventoryWalkC (keys behind a screen), SprintA (sprint without the forward
-                // impulse out of water, drained by WallService, or hungry) and RefillA/B (own inventory clicked
-                // without its screen) as exact version branches.
+                // from the jump key), InventoryWalkC (keys behind a screen) and SprintA (sprint without the forward
+                // impulse out of water, drained by WallService, or hungry) as exact version branches.
                 session.register(new JumpChecks(cfg, sink));
                 session.register(new InventoryWalkChecks(cfg, sink));
                 session.register(new SprintChecks(cfg, sink));
-                session.register(new KeyedRefillChecks(cfg, sink));
             }
             return;
         }
@@ -1685,6 +1686,8 @@ public final class CheckService implements ViolationSink {
         session.context().addTickListener(aura);
         session.context().addTickListener(LateViaCombat.lazyTicks(session::versionMisjudged,
                 () -> new AutoClickerChecks(cfg, v -> judgeHeld(session, v))));
+        // Refill of a 1.12+ client, whose own inventory opens without a packet; idle for every other.
+        session.register(new ModernRefillChecks(cfg, v -> onViolation(session, v)));
     }
 
     /** A violation held while the version was unknown, now judged (network thread). */
