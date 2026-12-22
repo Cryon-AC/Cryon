@@ -758,9 +758,10 @@ Each target started over from the answer to the one before: its position, the mo
 after it. So every guess of a target (the round trip for the ticks not yet arrived, the frame a velocity came in) and
 how late or early its `S08` really reached the client moved every arc after it. Over a line without jitter the targets
 were exact; with uplink jitter the round trip came out a tick long and pushes landed a tick late. An anti-knockback
-client pushed on a fixed schedule, turned every 6 pushes (the live lag test's `LagVeloFixed6`), kept 80-87 % of its
-legit twin's way per push live (about 75 %); offline, on one heading, 88-103 % of the push, and hits that landed on a
-target from a late `S08` held it up to 1.3 blocks above the legit client.
+client pushed on a fixed schedule, turned every 6 pushes (the live lag test's `LagVeloFixed6`), kept 75-86 % of its
+legit twin's way per push live and was once held 0.19 above the twin's highest point; offline, on one heading, it got
+88-103 % of the push, and hits that landed on a target from a late `S08` held it up to 1.3 blocks above the legit
+client.
 
 Now a chain goes on as the legit client hit the same way, which was never set back (`replayFrom`, `project`,
 `takeSetbackTarget`; main thread, inside the drain):

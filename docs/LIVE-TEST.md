@@ -142,9 +142,9 @@ Fails when:
 Flags of other checks on legit bots are listed in the report but do not fail it: `LiveServerTest` judges those
 without lag. Known gaps open in their own issue (`LiveLagTest.KNOWN`, each tied to a bot, the problem's wording and,
 for a false positive, the failures behind it; `LiveLagRulesTest`) are listed under "Kendte" and do not fail it:
-#172 (only the fighter pair's height: each twin is hit by its own fighter, at its own times, so their arcs differ; the
-fixed pair holds the height with the same pushes, and both pairs' push per knockback fails the run). Remove an entry
-with its fix (#173, the sprint-sized PredictionA failure on a legit fighter, was fixed on 2026-12-21).
+#172 (only the fighter pair: each twin is hit by its own fighter, at its own times, so neither its way per knockback nor
+its arcs are the anti-knockback bot's; the fixed pair, with the same pushes at the same ticks, fails the run on either).
+Remove an entry with its fix (#173, the sprint-sized PredictionA failure on a legit fighter, was fixed on 2026-12-21).
 
 ## Platform CPU (`LivePerfTest`, B4)
 

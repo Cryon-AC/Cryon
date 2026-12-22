@@ -77,18 +77,20 @@ class LiveLagTest {
     }
 
     static final List<Known> KNOWN = Arrays.asList(
-            new Known("LagVelocity6", "the server held it at y [0-9.]+, its twin at most [0-9.]+",
-                    "#172: each is hit by its own fighter, so the twin's arcs are not the anti-knockback bot's (up"
-                            + " to 0.08 above its highest point seen); LagVeloFixed6 holds the height with the same"
-                            + " pushes"));
+            new Known("LagVelocity6", "pushed [0-9.]+ per hit, its legit twin [0-9.]+"
+                    + "|the server held it at y [0-9.]+, its twin at most [0-9.]+",
+                    "#172: each is hit by its own fighter at its own times, so neither the way per hit (2.38-2.49"
+                            + " against a twin's 2.46-2.96 between runs) nor the arcs (up to 0.08 above its highest"
+                            + " point seen) are the anti-knockback bot's; LagVeloFixed6, with the same pushes at the"
+                            + " same ticks, is judged on both"));
 
     /**
      * Anti-knockback against its twin: the horizontal way the server held it per knockback taken, at least this share
      * of the twin's. The net way is no measure: the fighters stand where they happen to (the twin alone 25-106 blocks
      * between runs), and the fixed pair turns every 6 pushes (a small difference of large ones). A setback target is
      * placed once a round trip, so its path cuts the corners where a push turns: 82-97 % offline over lines with jitter
-     * and stalls at 200-400 ms, 83-95 % at 300 ms (PredictionSetbackTest), about 75 % live before the setback chains
-     * went on from the exact state (#172).
+     * and stalls at 200-400 ms, 83-95 % at 300 ms (PredictionSetbackTest); live before the setback chains went on from
+     * the exact state (#172) 75-86 %. The fixed pair is the measure; the fighter pair's is known (KNOWN).
      */
     static final double PUSH_PER_HIT = 0.80D;
 

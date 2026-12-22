@@ -43,26 +43,29 @@ class LiveLagRulesTest {
     }
 
     /**
-     * #172 is fixed for the push: both anti-knockback bots fail the run again when held short of their twin's way per
-     * knockback. Only the fighter pair's height stays known (each twin is hit by its own fighter, at its own times).
+     * #172 is fixed: the fixed anti-knockback pair (the same pushes at the same ticks as its twin) fails the run again
+     * when held short of its twin's way per knockback or above its highest point. Only the fighter pair stays known
+     * (each twin is hit by its own fighter, at its own times), and only for those two measures.
      */
     @Test
-    void theKnockbackGapIsKnownOnlyForTheFightersHeight() {
+    void theKnockbackGapIsKnownOnlyForTheFighterPair() {
         LiveLagTest.Lagged velo = bot("LagVelocity6", false);
         LiveLagTest.Lagged fixed = bot("LagVeloFixed6", false);
-        assertNull(LiveLagTest.known(velo, "pushed 1.80 per hit, its legit twin 2.46"));
         assertNull(LiveLagTest.known(fixed, "pushed 1.68 per hit, its legit twin 2.24"));
-        assertNull(LiveLagTest.known(velo, "pushed 10.5, its legit twin 85.9"));
+        assertNull(LiveLagTest.known(fixed, "the server held it at y 7.393, its twin at most 7.201"));
         assertNull(LiveLagTest.known(fixed, "too few knockbacks to judge: 3, its twin 40"));
+        assertNull(LiveLagTest.known(fixed, "cheat never set back"));
+        assertTrue(LiveLagTest.known(velo, "pushed 2.38 per hit, its legit twin 2.96").startsWith("#172"));
         assertTrue(LiveLagTest.known(velo, "the server held it at y 7.267, its twin at most 6.231")
                 .startsWith("#172"));
-        assertNull(LiveLagTest.known(fixed, "the server held it at y 7.267, its twin at most 6.231"));
+        assertNull(LiveLagTest.known(velo, "too few knockbacks to judge: 3, its twin 40"));
+        assertNull(LiveLagTest.known(velo, "pushed 10.5, its legit twin 85.9"));
         assertNull(LiveLagTest.known(bot("LagGlide6", false),
                 "the server held it at y 6.342, its twin at most 5.249"));
         assertNull(LiveLagTest.known(velo, "cheat never set back"));
         assertNull(LiveLagTest.known(velo, "setback loop: 2 setbacks and 2 S08 in the 5 s after the cheats stopped and"
                 + " settled"));
-        assertNull(LiveLagTest.known(bot("LagSpeed6", false), "pushed 10.5, its legit twin 85.9"));
+        assertNull(LiveLagTest.known(bot("LagSpeed6", false), "pushed 2.38 per hit, its legit twin 2.96"));
     }
 
     /** A loop repeats: a cheat may get one late setback (a check's memory), never two; a legit bot none. */
