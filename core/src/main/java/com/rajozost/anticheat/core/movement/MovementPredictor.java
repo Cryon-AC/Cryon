@@ -2581,8 +2581,14 @@ public final class MovementPredictor {
         return false;
     }
 
-    /** A liquid in or right around the box: the next tick may start in it. */
+    /**
+     * A liquid in or right around the box: the next tick may start in it, or (1.14-1.15) in the lava the last move
+     * touched, wherever a teleport put the player since.
+     */
     private static boolean nearLiquid(BlockStates w, PlayerPhysics p) {
+        if ((p.body & PlayerPhysics.TOUCHED_LAVA) != 0) {
+            return true;
+        }
         int x0 = PlayerPhysics.floor(p.x - 1.0D);
         int x1 = PlayerPhysics.floor(p.x + 1.0D);
         int y0 = PlayerPhysics.floor(p.y - 1.0D);
