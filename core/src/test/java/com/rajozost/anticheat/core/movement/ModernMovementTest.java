@@ -385,10 +385,14 @@ class ModernMovementTest {
 
     @Test
     void blocksTheBranchesDoNotModelAreUnknown() {
-        assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(30 << 4, 340));
-        assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(9 << 4, Protocols.V1_14));
+        for (int id : new int[] {8, 9, 10, 11, 30}) {
+            assertEquals(id << 4, ModernBlocks.map(id << 4, 340));
+            assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(id << 4, Protocols.V1_13));
+            assertEquals(id << 4, ModernBlocks.map(id << 4, Protocols.V1_14));
+        }
+        assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(51 << 4, 340));
         assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(107 << 4, Protocols.V1_14));
-        assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(165 << 4, Protocols.V1_13));
+        assertEquals(165 << 4, ModernBlocks.map(165 << 4, Protocols.V1_13));
         assertEquals(53 << 4 | 2, ModernBlocks.map(53 << 4 | 2, Protocols.V1_13));
         assertEquals(53 << 4 | 2, ModernBlocks.map(53 << 4 | 2, 340));
         assertEquals(44 << 4 | 8, ModernBlocks.map(44 << 4 | 8, Protocols.V1_21_5));
@@ -419,6 +423,32 @@ class ModernMovementTest {
             double expected = protocol >= Protocols.V1_21_2 ? (0.5 - 0.08) * 0.9800000190734863D
                     : ((double) 0.42F - 0.08) * 0.9800000190734863D;
             assertEquals(expected, p.motionY, 1.0E-9, Protocols.name(protocol));
+        }
+    }
+
+    /**
+     * Facing along an axis the sideways part of the input is about 1E-17: the 1.14+ collision clips a move under
+     * 1.0E-7 to 0, which is no wall ({@code horizontalCollision} is {@code Mth.equal}). As a wall it stopped the sprint
+     * of a client on flat ground (WTapC, live bot on 1.16.5).
+     */
+    @Test
+    void walkingAlongAnAxisOnFlatGroundIsNoWall() {
+        Arena flat = new Arena(0);
+        for (int protocol : new int[] {Protocols.V1_14, Protocols.V1_16_2, 754, Protocols.V1_18_2, Protocols.V1_21_5}) {
+            PlayerPhysics c = new PlayerPhysics();
+            BlockStates world = new ModernBlocks().of(flat, protocol);
+            c.x = 12.0D;
+            c.y = 1.0D;
+            c.z = 12.0D;
+            c.onGround = true;
+            c.yaw = 90.003F; // the sine table's step at 180 degrees: sin(PI) = 1.2E-16
+            c.moveSpeed = 0.13F;
+            c.sprinting = true;
+            for (int i = 0; i < 15; i++) {
+                c.tick(world, 1, 0, false, false);
+                assertFalse(c.collidedHorizontally, Protocols.name(protocol) + " tick " + i + " x " + c.x + " z " + c.z);
+            }
+            assertTrue(c.x < 9.0D, Protocols.name(protocol) + " x " + c.x);
         }
     }
 }

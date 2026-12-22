@@ -327,7 +327,9 @@ class ViaTraceTest {
         assertTrue(prediction.judged() > 300, "1.9+ ticks are judged");
         assertTrue(prediction.strict() > 150, "1.9+ ticks are judged strictly");
         assertTrue(prediction.failures() <= 5, "PredictionA failures " + prediction.failures());
-        assertTrue(prediction.knockbackJudged() >= 9, "knockbacks judged " + prediction.knockbackJudged());
+        // 1.20+ takes the friction from the block that supports the player, any one under the box: a cell of the inferred
+        // floor that is not known leaves the tick (and the first ones after it) open.
+        assertTrue(prediction.knockbackJudged() >= 8, "knockbacks judged " + prediction.knockbackJudged());
         assertEquals(0, prediction.knockbackFailures(), "VelocityD");
         assertTrue(failed.getOrDefault(CheckType.WTAP_C, 0) >= 6, "WTapC on the cheat's own sprint stops");
         for (CheckType t : CheckType.values()) {

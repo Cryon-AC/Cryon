@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.self;
 
+import com.rajozost.anticheat.core.version.Protocols;
+
 /**
  * The attacker's own client state as reported by its movement packets. One client tick ends with exactly one flying
  * packet in 1.8.9 ({@code EntityPlayerSP.onUpdateWalkingPlayer}), so a flying packet is the tick boundary.
@@ -21,6 +23,8 @@ public final class SelfState {
     private double y;
     private double z;
     private boolean positionExact;
+    /** Where the player stood one, two and three flying packets ago (x, y, z each); a teleport answer forgets them. */
+    private final double[] trail = new double[9];
     /**
      * The client's {@code lastReportedPosX/Y/Z}: the last position a tick sent. A teleport answer is sent from the
      * packet handler and leaves it alone, so after one an omitted position is within the radius of this, not of the
@@ -61,6 +65,17 @@ public final class SelfState {
     public void onFlying(long nanos, boolean hasPos, double x, double y, double z,
                          boolean look, float yaw, float pitch, boolean onGround, boolean teleportAnswer) {
         tick++;
+        System.arraycopy(trail, 0, trail, 3, 6);
+        trail[0] = this.x;
+        trail[1] = this.y;
+        trail[2] = this.z;
+        if (teleportAnswer) {
+            for (int i = 0; i < 9; i += 3) {
+                trail[i] = x;
+                trail[i + 1] = y;
+                trail[i + 2] = z;
+            }
+        }
         if (hasPos && !teleportAnswer) {
             hasOmitReference = true;
             omitX = x;
@@ -102,6 +117,14 @@ public final class SelfState {
     }
 
     /**
+     * The last flying packet ended a tick (no teleport answer) in this rotation: the next tick sends a rotation only if
+     * it is another one ({@code lastReportedYaw}), whatever the client version.
+     */
+    public boolean reported(float yaw, float pitch) {
+        return hasLook && !answered && yaw == tickYaw && pitch == tickPitch;
+    }
+
+    /**
      * A new player entity (after a respawn) answered its first teleport: it starts with this onGround
      * ({@link #tickGround}), as ViaVersion's idle filler does.
      */
@@ -109,10 +132,43 @@ public final class SelfState {
         tickGround = onGround;
     }
 
+    /**
+     * Widens {@code box} (min x, y, z, max x, y, z; the space of the last two moves) by the start of the move before
+     * them. A 1.21.5+ client looks for cobwebs along a move and not only where it ended ({@code Entity.checkInsideBlocks};
+     * from 1.21.9 also where it began), so a cobweb it had left by the end of one move still slows the next.
+     * {@code side} is half the width with its margin, {@code omitted} what an omitted position hides.
+     */
+    public void addWebReach(int protocol, double[] box, double side, double omitted, double height) {
+        if (protocol < Protocols.V1_21_5) {
+            return;
+        }
+        box[0] = Math.min(box[0], trail[6] - side);
+        box[1] = Math.min(box[1], trail[7] - omitted + Protocols.insideMargin(protocol));
+        box[2] = Math.min(box[2], trail[8] - side);
+        box[3] = Math.max(box[3], trail[6] + side);
+        box[4] = Math.max(box[4], trail[7] + omitted + height + 0.05D);
+        box[5] = Math.max(box[5], trail[8] + side);
+    }
+
     /** The client reported this rotation in a packet that was not applied as a flying packet. */
     public void turned(float yaw, float pitch) {
         this.yaw = yaw;
         this.pitch = pitch;
+    }
+
+    /**
+     * True if the client's next player tick must send a position: it stands farther than the client's threshold from
+     * the last one a tick sent (only after a teleport answer, which leaves that reference alone), or no tick has sent
+     * one yet (the join's teleport).
+     */
+    public boolean owesPosition(double thresholdSquared) {
+        if (!hasOmitReference) {
+            return hasPosition;
+        }
+        double dx = x - omitX;
+        double dy = y - omitY;
+        double dz = z - omitZ;
+        return dx * dx + dy * dy + dz * dz > thresholdSquared;
     }
 
     /**

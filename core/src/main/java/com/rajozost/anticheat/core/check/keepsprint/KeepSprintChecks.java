@@ -108,7 +108,6 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     static final int WEAKNESS = 18;
     static final double HALF_WIDTH = 0.3D;
     static final double PLAYER_HEIGHT = 1.8D;
-    static final double INSET = 0.001D;
     /** Magnitude (blocks) at which a failure gets the full weight of 2. */
     static final double FULL_WEIGHT_AT = 0.1D;
 
@@ -432,8 +431,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         directions(sin, cos);
 
         // A component that did not move at all while the motion had one: a block stopped that axis.
-        if ((dx == 0.0D && cut(bx * SLOWDOWN, bz * SLOWDOWN) != 0.0D)
-                || (dz == 0.0D && cut(bz * SLOWDOWN, bx * SLOWDOWN) != 0.0D)) {
+        if ((Math.abs(dx) <= STILL && cut(bx * SLOWDOWN, bz * SLOWDOWN) != 0.0D)
+                || (Math.abs(dz) <= STILL && cut(bz * SLOWDOWN, bx * SLOWDOWN) != 0.0D)) {
             return;
         }
         double vanilla = Double.MAX_VALUE;
@@ -488,11 +487,13 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         }
         double margin = HALF_WIDTH + 0.05D;
         double[] box = {
-                Math.min(ppX, Math.min(prevX, self.x())) - margin, Math.min(ppY, Math.min(prevY, self.y())) + INSET,
+                Math.min(ppX, Math.min(prevX, self.x())) - margin, Math.min(ppY, Math.min(prevY, self.y()))
+                        + Protocols.insideMargin(protocol),
                 Math.min(ppZ, Math.min(prevZ, self.z())) - margin,
                 Math.max(ppX, Math.max(prevX, self.x())) + margin,
                 Math.max(ppY, Math.max(prevY, self.y())) + PLAYER_HEIGHT + 0.05D,
                 Math.max(ppZ, Math.max(prevZ, self.z())) + margin};
+        self.addWebReach(protocol, box, margin, 0.0D, PLAYER_HEIGHT);
         double expected = Math.sqrt(bx * bx + bz * bz) * SLOWDOWN;
         double moved = Math.sqrt(dx * dx + dz * dz);
         if (outcome != Outcome.UNCLEAR) {
@@ -533,8 +534,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         if (jumped && !cleanJump(self.y() - prevY, slack)) {
             return false;
         }
-        if ((dx == 0.0D && cut(bx * SLOWDOWN, bz * SLOWDOWN) != 0.0D)
-                || (dz == 0.0D && cut(bz * SLOWDOWN, bx * SLOWDOWN) != 0.0D)) {
+        if ((Math.abs(dx) <= STILL && cut(bx * SLOWDOWN, bz * SLOWDOWN) != 0.0D)
+                || (Math.abs(dz) <= STILL && cut(bz * SLOWDOWN, bx * SLOWDOWN) != 0.0D)) {
             return false;
         }
         double accel = prevOnGround ? groundAccel() : AIR_ACCEL;
@@ -623,6 +624,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         return Math.min(Double.MAX_VALUE, Math.sqrt(best));
     }
 
+    /** A move this short along an axis is none: a 1.9-1.16.5 client's new pose may move its position by an ulp. */
+    private static final double STILL = 1.0E-9D;
     private static final int AXES = 4;
 
     /**
@@ -735,8 +738,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
 
     /** The floor whose friction the move before the hit took is plain; a 1.9+ client may read it from another block. */
     private static boolean plainFloor(MotionView view, Judgement j) {
-        return Protocols.newerThan18(j.protocol) ? view.plainFloorUnder(j.floorX, j.floorY, j.floorZ, j.acked)
-                : view.plainFloor(j.floorX, j.floorY, j.floorZ, j.acked);
+        return view.plainFloorFor(j.protocol, j.floorX, j.floorY, j.floorZ, j.acked);
     }
 
     private Tally tally(CheckType type) {

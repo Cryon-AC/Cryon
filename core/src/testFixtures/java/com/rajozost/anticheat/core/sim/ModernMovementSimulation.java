@@ -647,7 +647,6 @@ public final class ModernMovementSimulation {
             client.crouched = prevSneak;
             client.sneaking = sneak;
             client.moveSpeed = (itemUse ? fast : sprint) ? (float) (0.1D * 1.3D) : 0.1F;
-            client.exactBox = false;
             if (cheat == Cheat.NO_JUMP_DELAY && jump && client.jumpTicks > 0) {
                 client.jumpTicks = 0;
                 cheatTicks++;
@@ -668,6 +667,7 @@ public final class ModernMovementSimulation {
             }
             double yBefore = client.y;
             client.tick(w, forward, strafe, jump, item);
+            client.endPose(w);
             if (resetNow) {
                 if (client.y - yBefore > 0.41D) {
                     jumpResets++;
@@ -928,6 +928,8 @@ public final class ModernMovementSimulation {
         toServer.add(new long[] {at, IN_USE, item});
         usingShield = item == ConnectionEvents.USE_BLOCK && sword == SwordBlocking.VIA_SHIELD;
         usingSlot = slot;
+        // A stack replaced before the use began is the one it uses.
+        handReplaced = false;
         using = item != ConnectionEvents.USE_BLOCK || sword == SwordBlocking.VIA_SWORD || usingShield && shield;
         if (usingShield && !shield) {
             deliver(at, KIND_SHIELD, 1, 0, 0);

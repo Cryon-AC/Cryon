@@ -3,10 +3,12 @@ package com.rajozost.anticheat.core.check.velocity;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -120,5 +122,47 @@ class VelocityOmittedStartTest {
             knockedUpUnderTheCeilingBeside(false);
         }
         assertTrue(checks.failures(CheckType.VELOCITY_A) >= 4, "failures " + checks.failures(CheckType.VELOCITY_A));
+    }
+
+    /**
+     * A real client standing in a cobweb (1.12.2; 1.8.9 moves alike): the knockback lifts it 0.018 (0.05 of 0.36) and
+     * out of the web, and it stays there. The tick after, with its position left out, is closer to the velocity by its
+     * slack.
+     */
+    private void knockedOutOfACobweb() {
+        for (int i = 0; i < 4; i++) {
+            tick(true, 9.111833107401669D, 4.0D, 13.54442028130555D, true);
+        }
+        ctx.serverEntityVelocity(0, 7, 9049, 2880, -1451);
+        ctx.clientFlying(0, true, 9.394614357401668D, 4.018000000268221D, 13.49907653130555D, true, YAW, PITCH, false);
+        checks.drain(view);
+        tick(false, 0.0D, 0.0D, 0.0D, true);
+        tick(false, 0.0D, 0.0D, 0.0D, true);
+    }
+
+    /** VelocityA failures of a 1.8.9 and a 1.12.2 client after four such knockbacks with the web at {@code webX}. */
+    private static long[] knockedBesideAWeb(int webX) {
+        long[] failures = new long[2];
+        for (int i = 0; i < 2; i++) {
+            VelocityOmittedStartTest run = new VelocityOmittedStartTest();
+            run.ctx.clientVersion(0, i == 0 ? Protocols.V1_8 : 340);
+            run.view = (minX, minY, minZ, maxX, maxY, maxZ, acked) -> minY >= 4.0D && !(minX < webX + 1.0D
+                    && maxX > webX && minY < 5.0D && maxY > 4.0D && minZ < 14.0D && maxZ > 13.0D);
+            for (int k = 0; k < 4; k++) {
+                run.knockedOutOfACobweb();
+            }
+            failures[i] = run.checks.failures(CheckType.VELOCITY_A);
+        }
+        return failures;
+    }
+
+    @Test
+    void aCobwebAroundAnotherTickOfTheWindowMayHaveHeldTheRise() {
+        assertArrayEquals(new long[] {0L, 0L}, knockedBesideAWeb(8));
+    }
+
+    @Test
+    void theSameRiseFarFromTheCobwebIsStillJudged() {
+        assertArrayEquals(new long[] {4L, 4L}, knockedBesideAWeb(20));
     }
 }

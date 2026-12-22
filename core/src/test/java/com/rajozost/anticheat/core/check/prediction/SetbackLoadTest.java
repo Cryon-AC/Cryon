@@ -47,34 +47,48 @@ class SetbackLoadTest {
         return new long[]{nanos, alloc, setbacks, legitSetbacks};
     }
 
+    /**
+     * 10 % cheaters may cost at most this many times what the same players all legit cost (about 1.05 measured). The two
+     * run right after each other, so a busy runner slows both, and the best pair counts: a real slowdown is in every
+     * pair, a neighbour's burst or a GC pause only in some (it failed once on CI on a fixed 1.0 ms difference).
+     */
+    private static final double MAX_RATIO = 1.5D;
+    private static final int MAX_ROUNDS = 8;
+
     @Test
     void tenPercentCheatersCostNoMeasurableTickTime() {
         run(true); // warm-up
         run(false);
-        // Interleaved rounds, the fastest of each: one GC pause or a busy CI neighbour in a single run is not the cost.
-        long[] legit = run(false);
-        long[] mixed = run(true);
-        for (int round = 1; round < ROUNDS; round++) {
-            long[] l = run(false);
-            long[] m = run(true);
-            legit[0] = Math.min(legit[0], l[0]);
-            mixed[0] = Math.min(mixed[0], m[0]);
+        double best = Double.MAX_VALUE;
+        double legitMs = 0.0D;
+        double mixedMs = 0.0D;
+        long[] legit = null;
+        long[] mixed = null;
+        int rounds = 0;
+        while (rounds < ROUNDS || best > MAX_RATIO && rounds < MAX_ROUNDS) {
+            // Every other pair the other way round: neither side always has the warmer code.
+            boolean legitFirst = rounds % 2 == 0;
+            long[] first = run(!legitFirst);
+            long[] second = run(legitFirst);
+            legit = legitFirst ? first : second;
+            mixed = legitFirst ? second : first;
+            double ratio = (double) mixed[0] / legit[0];
+            if (ratio < best) {
+                best = ratio;
+                legitMs = legit[0] / 1e6D / TICKS;
+                mixedMs = mixed[0] / 1e6D / TICKS;
+            }
+            rounds++;
         }
-        double legitMs = legit[0] / 1e6D / TICKS;
-        double mixedMs = mixed[0] / 1e6D / TICKS;
-        System.out.printf(Locale.ROOT, "SetbackLoadTest: %d players, %d ticks: all legit %.3f ms/tick, 10 %% cheating "
-                        + "%.3f ms/tick (%d setbacks), allocated %d / %d bytes%n", PLAYERS, TICKS, legitMs, mixedMs,
-                mixed[2], legit[1], mixed[1]);
+        System.out.printf(Locale.ROOT, "SetbackLoadTest: %d players, %d ticks, best of %d pairs: all legit %.3f ms/tick, "
+                        + "10 %% cheating %.3f ms/tick (%.2f times, %d setbacks), allocated %d / %d bytes%n", PLAYERS,
+                TICKS, rounds, legitMs, mixedMs, best, mixed[2], legit[1], mixed[1]);
         assertEquals(0, legit[2], "legit players set back");
         assertEquals(0, mixed[3], "legit players set back next to cheaters");
         assertTrue(mixed[2] > 100, "setbacks " + mixed[2]);
-        // A server tick is 50 ms. 10 cheaters with their setbacks add at most a fraction of a millisecond to 100
-        // players' drains (about 2 ms of CPU time per tick here). The absolute ceiling only catches an order of
-        // magnitude: on CI four test forks share the runner's CPUs with their JIT and GC threads, and the same code
-        // measured 5.0 ms (main ac873c0). The per-check budget against the base commit on the same runner is the
-        // JMH-budget job's.
-        assertTrue(mixedMs - legitMs < 1.0D, "cheaters add " + (mixedMs - legitMs) + " ms per tick");
-        assertTrue(mixedMs < 10.0D, mixedMs + " ms per tick");
+        assertTrue(best <= MAX_RATIO, "10 % cheaters cost " + best + " times all legit in the best of " + rounds
+                + " pairs (" + mixedMs + " against " + legitMs + " ms per tick)");
+        // What the prediction itself costs is the JMH-budget job's, against the base commit on the same runner.
         // Legit ticks allocate next to nothing (PerfGuardTest's alloc.prediction: about 8 B/tick). A cheater's extra
         // bytes are its failures' alert texts (String.format per failure, as for every check), not the setbacks.
         assertTrue(legit[1] < 32L * PLAYERS * TICKS, "legit allocated " + legit[1] + " bytes");

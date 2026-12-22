@@ -27,6 +27,7 @@ public final class UseRotations {
     static final int CAPACITY = 2;
 
     private int held;
+    private int protocol;
     private long nanos0;
     private long nanos1;
     private double x;
@@ -57,6 +58,7 @@ public final class UseRotations {
         if (held == 0) {
             teleporting = pendingTeleports > 0;
             nanos0 = nanos;
+            this.protocol = protocol;
             this.x = x;
             this.y = y;
             this.z = z;
@@ -90,7 +92,11 @@ public final class UseRotations {
     public void flush(SelfState self, ConnectionEvents sink) {
         for (int i = 0; i < held; i++) {
             long at = i == 0 ? nanos0 : nanos1;
-            if (!teleporting && self.hasPosition() && yaw == self.tickYaw() && pitch == self.tickPitch()) {
+            // The first tick after a teleport's answer is equal to it (the S08 cleared the motion): the client still owes
+            // the position it stands at, and no use came.
+            boolean owed = self.owesPosition(Protocols.movementThresholdSquared(protocol));
+            if (!teleporting && !owed && self.hasPosition() && yaw == self.tickYaw()
+                    && pitch == self.tickPitch()) {
                 sink.clientUseRotation(at, x, y, z, yaw, pitch, onGround);
             } else {
                 sink.clientFlying(at, true, x, y, z, true, yaw, pitch, onGround);

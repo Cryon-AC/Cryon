@@ -123,16 +123,57 @@ class PlayerPhysicsTest {
         World w = new World().put(-1334, 64, 51, 82, 0).put(-1334, 65, 51, 82, 0)
                 .put(-1334, 64, 48, 159, 9).put(-1334, 65, 48, 159, 9);
         PlayerPhysics p = standing(-1333.5943027749652D, 64, 50.69999998807908D);
-        p.exactBox = true;
+        p.placed();
         p.motionX = 0.03429D;
         p.yaw = -112.32F;
         p.tick(w, 0, -1, false, false);
         assertTrue(p.z > 50.70001D, "z " + p.z);
         PlayerPhysics q = standing(-1333.6491816047287D, 64, 49.30000001192092D);
-        q.exactBox = true;
+        q.placed();
         q.yaw = 180.0F;
         q.tick(w, 1, 0, false, false);
         assertTrue(q.z < 49.29999D, "z " + q.z);
+    }
+
+    /**
+     * The same under a ceiling: 61.20000004768372 + 1.8F is 63.00000000000001, so a player teleported there with its
+     * head against a block at 63 swims up into it, where one that swam there is held.
+     */
+    @Test
+    void ceilingIsIgnoredByBoxATeleportRebuiltAnUlpInsideIt() {
+        World w = new World().put(0, 61, 0, 9, 0).put(0, 62, 0, 9, 0).put(0, 63, 0, 1, 0);
+        double y = 61.20000004768372D;
+        PlayerPhysics held = standing(0.5D, y, 0.5D);
+        held.onGround = false;
+        held.motionY = 0.0D;
+        held.tick(w, 0, 0, true, false);
+        assertEquals(y, held.y, 1e-9);
+        PlayerPhysics put = standing(0.5D, y, 0.5D);
+        put.onGround = false;
+        put.motionY = 0.0D;
+        put.placed();
+        put.tick(w, 0, 0, true, false);
+        assertEquals(y + 0.04D, put.y, 1e-6);
+    }
+
+    /** The box stays the rebuilt one until it moves: standing there first changes nothing, a step away and back does. */
+    @Test
+    void rebuiltBoxLastsWhileThePlayerStands() {
+        World w = new World().put(-1334, 64, 51, 82, 0).put(-1334, 65, 51, 82, 0);
+        PlayerPhysics p = standing(-1333.5943027749652D, 64, 50.69999998807908D);
+        p.placed();
+        for (int i = 0; i < 5; i++) {
+            p.tick(w, 0, 0, false, false);
+        }
+        p.tick(w, 1, 0, false, false);
+        assertTrue(p.z > 50.70001D, "z " + p.z);
+        PlayerPhysics q = standing(-1333.5943027749652D, 64, 50.69999998807908D);
+        q.placed();
+        q.tick(w, -1, 0, false, false);
+        for (int i = 0; i < 20; i++) {
+            q.tick(w, 1, 0, false, false);
+        }
+        assertEquals(50.69999998807908D, q.z, 1e-9);
     }
 
     @Test
@@ -319,6 +360,49 @@ class PlayerPhysicsTest {
         PlayerPhysics r = standing(0.5, 64, 0.5);
         r.tick(new World().put(0, 64, 0, 152, 0), 0, 0, false, false);
         assertEquals(0.5, r.x, 0.0);
+    }
+
+    /**
+     * A teleport leaves the block that supports a 1.20+ client ({@code Entity.mainSupportingBlockPos}): teleported from
+     * slime onto stone it takes one more step with the slime's friction (a real 1.20.4 client, 2026-12-22).
+     */
+    @Test
+    void theFirstStepAfterATeleportHasTheOldFloorsFriction() {
+        World floor = new World();
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -2; z <= 2; z++) {
+                floor.put(x, 63, z, 165, 0);
+            }
+        }
+        for (int protocol : new int[] {762, Protocols.V1_20, 765, Protocols.V1_21_5}) {
+            BlockStates w = new BlockStates() {
+                @Override
+                public int state(int x, int y, int z) {
+                    return floor.state(x, y, z);
+                }
+
+                @Override
+                public int protocol() {
+                    return protocol;
+                }
+            };
+            PlayerPhysics p = standing(0.5, 64, 0.5);
+            p.tick(w, 0, 0, false, false);
+            p.motionX = 0.0;
+            p.motionY = 0.0;
+            p.motionZ = 0.0;
+            p.onGround = true;
+            p.place(20.5, 64, 0.5);
+            p.tick(w, 1, 0, false, false);
+            double slip = protocol >= Protocols.V1_20 ? 0.216 / 0.512 : 1.0;
+            assertEquals(0.098 * slip, p.z - 0.5, 1.0E-4, "protocol " + protocol);
+            // The move found the new floor.
+            p.motionZ = 0.0;
+            p.onGround = true;
+            double z = p.z;
+            p.tick(w, 1, 0, false, false);
+            assertEquals(0.098, p.z - z, 1.0E-4, "protocol " + protocol);
+        }
     }
 
     /** A knockback up from the ground against a ceiling's edge steps under it: the step ends lower, still a bump. */

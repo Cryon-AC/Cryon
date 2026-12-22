@@ -44,7 +44,7 @@ public final class LadderClimb {
 
     /** The excess of this tick's rise over the bound (negative = passed), or NaN when the tick is not judged. */
     public double tick(BlockStates w, MovementPredictor.Tick t, boolean mayFly) {
-        if (t.unknown || t.reset || !t.exact) {
+        if (t.unknown || t.pending || t.reset || !t.exact) {
             forget();
             return Double.NaN;
         }
