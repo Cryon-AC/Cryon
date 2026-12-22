@@ -14,9 +14,10 @@ import com.rajozost.anticheat.core.self.SelfState;
  * Each is held until the next packet tells: a use-item {@code C08} (face 255) right after it makes it and every packet
  * held before it a use rotation. A use ViaVersion cancels (off hand, sword blocking) leaves its packet before the next
  * one's, so up to {@link #CAPACITY} are held. A held packet followed by anything else is a use rotation if it repeats
- * the rotation last sent (a client sends a position-and-look packet for a tick only when it turned), otherwise the
- * client's flying packet, as before. With a teleport under way the held packets may hold its answer: those not proven
- * to be a use's go on as flying packets.
+ * the rotation the last tick sent (a client sends a position-and-look packet for a tick only when it turned since),
+ * otherwise the client's flying packet. A teleport answer is not a tick: the first tick after one repeats the answer's
+ * position and rotation, which differ from the last tick's. With a teleport under way the held packets may hold its
+ * answer: those not proven to be a use's go on as flying packets.
  *
  * <p>Network thread only (the connection's single writer); fixed fields, no allocation.
  */
@@ -85,15 +86,23 @@ public final class UseRotations {
         held = 0;
     }
 
-    /** Anything else came next: the held packets go on in order, each judged against the rotation last sent. */
+    /** Anything else came next: the held packets go on in order, each judged against the rotation the last tick sent. */
     public void flush(SelfState self, ConnectionEvents sink) {
         for (int i = 0; i < held; i++) {
             long at = i == 0 ? nanos0 : nanos1;
-            if (!teleporting && self.hasPosition() && yaw == self.yaw() && pitch == self.pitch()) {
+            if (!teleporting && self.hasPosition() && yaw == self.tickYaw() && pitch == self.tickPitch()) {
                 sink.clientUseRotation(at, x, y, z, yaw, pitch, onGround);
             } else {
                 sink.clientFlying(at, true, x, y, z, true, yaw, pitch, onGround);
             }
+        }
+        held = 0;
+    }
+
+    /** Anything else came next, and the held packets are known to be the client's own movement. */
+    public void release(ConnectionEvents sink) {
+        for (int i = 0; i < held; i++) {
+            sink.clientFlying(i == 0 ? nanos0 : nanos1, true, x, y, z, true, yaw, pitch, onGround);
         }
         held = 0;
     }

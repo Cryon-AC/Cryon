@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.tracking.SkipClock;
 
 import java.util.function.Supplier;
 
@@ -52,10 +53,11 @@ import java.util.function.Supplier;
  *
  * <p>1.9+ clients ({@code docs/CLIENT-1.9.md}) dig the same way from one pick per tick ({@code MultiPlayerGameMode}:
  * ABORT for {@code destroyBlockPos}, then START; FINISH for it; from 1.14 {@code destroyBlockPos} keeps its y after a
- * break, so the y -1 alias is only needed up to 1.13, and it is accepted for every translated client). NukerA judges
- * only spans that are certainly one tick ({@link PlayerContext#tickGap}): a client that skips idle ticks may send
- * several ticks' digs between two flying packets. NukerB takes fire as pickable from 1.16. O(1) per packet, no
- * allocation unless it reports.
+ * break, so the y -1 alias is only needed up to 1.13, and it is accepted for every translated client). A client that
+ * skips idle ticks ({@link PlayerContext#tickGap}) may send several ticks' digs between two flying packets: NukerA
+ * takes every further block of a span as a later tick's while the client can have skipped one ({@link SkipClock}), and
+ * fails at the block no tick is left for, before any flying packet. NukerB takes fire as pickable from 1.16. O(1) per
+ * packet, no allocation unless it reports.
  */
 public final class NukerChecks implements PlayerContext.DigListener, PlayerContext.TickListener,
         PlayerContext.PacketFieldListener {
@@ -80,6 +82,9 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
     private volatile long airJudged;
 
     private int pendingAction = -1;
+    private long digNanos;
+    /** A client that skips ticks: those its digs used. */
+    private final SkipClock skips = new SkipClock();
     /** Distinct START/FINISH positions this tick (the first one kept to compare against), capped. */
     private int distinct;
     private int firstX;
@@ -98,6 +103,7 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
     @Override
     public void onDig(PlayerContext player, int action, long nanos) {
         pendingAction = action == ConnectionEvents.DIG_START || action == ConnectionEvents.DIG_FINISH ? action : -1;
+        digNanos = nanos;
     }
 
     @Override
@@ -106,6 +112,12 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
             return;
         }
         pendingAction = -1;
+        if (distinct > 0 && player.skipsTicks() && (x != firstX || y != firstY || z != firstZ)
+                && (x != lastX || y != lastY || z != lastZ) && skips.mostAt(player, digNanos) > 0) {
+            // Another pick: a later tick's dig, the tick before it had no flying packet.
+            skips.take(1);
+            endTick(player);
+        }
         if (distinct == 0) {
             firstX = x;
             firstY = y;
@@ -123,25 +135,48 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
             if (distinct < Integer.MAX_VALUE) {
                 distinct++;
             }
+            if (player.skipsTicks() && distinct == least()) {
+                // Judged here: a client without flying packets would never end the tick.
+                judge(player);
+            }
         }
     }
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        int blocks = distinct;
-        distinct = 0;
+        boolean skipping = player.skipsTicks();
         pendingAction = -1;
-        if (blocks == 0 || player.cameraAwayThisTick() || player.tickGap() > 0) {
+        if (player.cameraAwayThisTick()) {
             // Several ticks may lie in the span: not judged.
-            return;
+            distinct = 0;
         }
+        endTick(player);
+        if (skipping) {
+            skips.settle(player);
+        }
+    }
+
+    /** NukerA: a tick is over, at its flying packet or at a dig that must come from a later one. */
+    private void endTick(PlayerContext player) {
+        if (distinct > 0 && (distinct < least() || !player.skipsTicks())) {
+            judge(player);
+        }
+        distinct = 0;
+    }
+
+    /** The fewest blocks in one tick that fail NukerA. */
+    private int least() {
+        return 2 + (int) config.get().get(CheckType.NUKER_A).margin;
+    }
+
+    private void judge(PlayerContext player) {
         CheckSettings s = config.get().get(CheckType.NUKER_A);
         if (!s.enabled) {
             return;
         }
         judgedTicks++;
-        if (blocks >= 2 + (int) s.margin) {
-            check.fail(player, s, sink, blocks - 1, String.format("dug %d blocks in one tick (vanilla: 1)", blocks));
+        if (distinct >= least()) {
+            check.fail(player, s, sink, distinct - 1, String.format("dug %d blocks in one tick (vanilla: 1)", distinct));
         } else {
             check.pass(s);
         }

@@ -126,6 +126,9 @@ public final class Punishments {
             case ANTIFIREBALL_A:
             case ANTIFIREBALL_B:
             case HORSEJUMP_A:
+            case VEHICLE_A:
+            case VEHICLE_B:
+            case VEHICLE_C:
             case AUTORESPAWN_A:
             case TICKBASE_A:
             case TICKBASE_B:

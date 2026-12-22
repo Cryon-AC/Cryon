@@ -12,47 +12,65 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import java.util.function.Supplier;
 
 /**
- * TickBaseA: the game kept running frames but ran no ticks, then caught all of them up in one burst and hit. See
- * {@code docs/checks/tickbase.md}.
+ * TickBaseA, TickBaseB: a frame of the game skipped a tick that was due, the skipped ticks were made up faster than 20
+ * per second, and the client hit with them. See {@code docs/checks/tickbase.md}.
  *
  * <p>TickBase pauses the client's ticks while it keeps rendering (and answering the server), then runs the banked ticks
  * at once to close the distance to a target and hit first. TimerA does not see it: the burst only spends time the
  * transaction clock proved, exactly like a vanilla catch-up after a freeze. What a freeze cannot give is <em>proof that
- * frames ran during the pause</em>: two transaction answers arrive after the last flying packet, and the later one
- * answers a transaction the server wrote {@code lead} ms after the earlier answer had already arrived. TCP keeps the
- * client's order, so the client wrote both answers with no tick between them, at least {@code lead} ms apart in real
- * time (answer 1 left before it arrived, transaction 2 was read after it was written), whatever the network did.
- * Answers that arrive with the burst (less than {@value #BURST_GAP_NANOS} ns before its first flying packet, chained)
- * do not count for TickBaseA: vanilla answers at the start of the frame that then runs the catch-up ticks, so one
- * hitched frame between the last answering frame and the burst gives the same pair (packet fuzzer, seeds with a
- * 300-500 ms hitch during a fight).
+ * a frame skipped a due tick</em>. Vanilla handles packets at the start of a frame, then runs every tick that is due,
+ * and a tick is due at most 50 ms after the one before it (62 ms right after a freeze of over 1 s, {@link #tickNanos}).
+ * With {@code floor} the line's fastest round trip:
+ * <ol>
+ * <li>an answer to a transaction written at {@code s1}, with {@code s1 + floor} at least a tick after the last flying
+ * packet arrived, is from a frame in which the next tick was due;</li>
+ * <li>an answer to one written at {@code s2}, with {@code s2 + floor} after the first answer arrived, is from a later
+ * frame than that.</li>
+ * </ol>
+ * Both answers without a flying packet before the second one: the first frame skipped its tick. TCP keeps the client's
+ * order and delays only add to the round trip, so no hitch, jitter or loss gives this, only a floor that is higher than
+ * the line's real one. Both steps therefore need {@value #ALLOWANCE_MS} ms more, plus the floor's own spread
+ * ({@code LatencyTracker.floorSpreadNanos}) and TickBaseB's {@code margin}, or, without any allowance, only answers that
+ * came promptly (at most {@value #PROMPT_EXCESS_MS} ms over the floor), transactions written at least every
+ * {@value #MAX_WRITE_GAP_MS} ms, and {@code lead + floor >= }{@value #PROMPT_SPAN_MS} ms (+ {@code margin}).
  *
- * <p>Fails when such a pause with {@code lead >= }{@value #LEAD_MS} ms (+ {@code margin}) ends in a burst that brings at
- * least {@value #FULL_BURST} of the ticks the pause lasted, and the client attacks in the burst or within
- * {@value #ATTACK_AFTER_MS} ms after it. Legit traces do show such pauses (leads up to 191 ms, likely clients that
- * answer transactions off the game thread while a frame hitches), but never with an attack. O(1) per packet, no
+ * <p>A dead, respawning or teleported player and an unloaded chunk have frames without ticks too, but no ticks to make
+ * up. So the pause counts when at least one of its ticks was made up, at once or within {@value #CATCH_UP_MS} ms
+ * ({@value #FULL_BURST} of them when it holds a respawn, a teleport or another camera; every one on a client that skips
+ * idle ticks, unless its move proves that it skipped none: a due tick with nothing to send leaves no packet, but no later
+ * tick makes up for it), and the client attacks before
+ * that or within {@value #ATTACK_AFTER_MS} ms after. The failure is TickBaseA's when the server wrote the last answered
+ * transaction {@value #LEAD_MS} ms (+ {@code margin}) or more after the pause's first answer arrived ({@code lead}), else
+ * TickBaseB's (a pause of 2 ticks, or longer ones at a high ping). O(1) per packet (O(30) in a proven pause), no
  * allocation unless it reports.
- *
- * <p>TickBaseB: the same pause, burst and hit, proven with a shorter span when every answer in the pause came
- * promptly (at most {@value #RESPONSIVE_EXCESS_MS} ms over the floor) and the server wrote a transaction at least every
- * {@value #MAX_WRITE_GAP_MS} ms. Vanilla processes packets at the start of a frame, before that frame's ticks, and runs
- * a tick in the first frame after one is due (every 50 ms). The two answering frames of the proof lie after the frame
- * of the last tick and at the latest in the frame of the next one, so they are at most 50 ms apart, and the proof's
- * lead plus the round trip ({@code lead + floor}) is at most 50 ms. A frame hitch that stretches this delays the
- * transactions written during it (the frame after the hitch answers them), which the prompt rule excludes. Fails at
- * {@code lead + floor >= }{@value #RESPONSIVE_SPAN_MS} ms: TickBase "Past" of 2 ticks, which TickBaseA's 100 ms lead
- * misses. Measured: legit 44 ms at most (corpus, archive, simulator), TickBase Past 2 up to 95.
  */
 public final class TickBaseChecks implements PlayerContext.TickListener, PlayerContext.TransactionListener,
         AttackListener {
 
     static final int LEAD_MS = 100;
-    static final int RESPONSIVE_SPAN_MS = 75;
-    static final int RESPONSIVE_EXCESS_MS = 20;
+    static final int PROMPT_SPAN_MS = 75;
+    static final int PROMPT_EXCESS_MS = 20;
     static final int MAX_WRITE_GAP_MS = 55;
-    /** Ticks arriving at most this far apart belong to one burst. */
-    static final long BURST_GAP_NANOS = 10_000_000L;
+    /** Allowance of the skipped-tick proof on a perfectly steady line. */
+    static final int ALLOWANCE_MS = 5;
+    /** Own transactions answered before the floor is trusted (about 10 s): the first seconds of a session are slow. */
+    static final int MIN_ANSWERS = 200;
+    /** Packets of one frame arrive at most this far apart. */
+    static final long FRAME_NANOS = 10_000_000L;
     static final double FULL_BURST = 0.8D;
+    /**
+     * A longer silence (no tick, no answer) may be a freeze of over 1 s that began behind a late packet (client reference
+     * M6): vanilla gives it no ticks at all, and its next clock sync, about a second later, slows the timer by up to a
+     * fifth of its speed; every sync after that takes a fifth of the loss back.
+     */
+    static final int FREEZE_MS = 500;
+    private static final double SYNC_STEP = 0.2D;
+    /** Most of its speed the timer is taken to lose, however many freezes there were. */
+    private static final double SLOW_MAX = 0.9D;
+    /** Longest time between two clock syncs: 1 s and the frame that ends it. */
+    private static final long SYNC_NANOS = 1_250_000_000L;
+    /** How long after a pause its ticks may be made up over several frames (faster than 20 per second). */
+    static final int CATCH_UP_MS = 400;
     static final int ATTACK_AFTER_MS = 150;
     private static final long MS = 1_000_000L;
     private static final long TICK_NANOS = 50L * MS;
@@ -61,34 +79,47 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private final SubCheck check = new SubCheck(CheckType.TICKBASE_A);
-    private final SubCheck responsive = new SubCheck(CheckType.TICKBASE_B);
+    private final SubCheck shortPause = new SubCheck(CheckType.TICKBASE_B);
 
-    // The current outbound gap: last flying packet, earliest answer since, best proof lead since.
-    private long lastFlying = NONE;
-    private long firstAnswer = Long.MAX_VALUE;
-    private long lead;
-    // TickBaseA's proof without the answers of the burst's own frame: leads proven by earlier clusters of answers
-    // (answers less than BURST_GAP apart), the current cluster's best lead, and when its last answer arrived.
-    private long settledLead;
-    private long clusterLead;
-    private long lastAnswer = NONE;
-    // Since the last flying packet: the largest answer delay over the floor, and whether the server wrote often enough.
-    private long maxExcess;
-    private long fastest = -1;
-    private boolean writesDense;
     private long lastSent = NONE;
-    private long lastSequence = Long.MIN_VALUE;
+    private long lastSequence = NONE;
+    private long lastFlying = NONE;
+    /** Arrival of the last flying packet or answer: a frozen game sends neither. */
+    private long lastHeard = NONE;
+    /** Largest share the vanilla timer may run slow by after the freezes seen (joining is one), and when it next heals. */
+    private double slowBy;
+    private long healsAt;
+    /** Longest time between two vanilla ticks when frames run. */
+    private long tickNanos = TICK_NANOS;
+    /** Arrival of a frame less than {@link #tickNanos} before the next tick: the last one's, or the first after a freeze. */
+    private long anchor;
+    // Since the anchor: the first answer, how long after its arrival the last answered transaction was written, the
+    // largest answer delay over the floor, and whether the server wrote often enough to notice a hitch.
+    private long firstAnswer = NONE;
+    private long lead;
+    private long maxExcess;
+    private boolean writesDense;
+    private long floorNanos;
+    /** The proof with its allowance, and without any (that one counts only with prompt answers). */
+    private final SkippedTick skipped = new SkippedTick();
+    private final SkippedTick prompt = new SkippedTick();
+    /** At the last flying packet: teleport answers and answered own transactions so far. */
+    private long gapTeleports;
+    private long gapAcked;
 
-    // A proven pause and its burst.
+    // A proven pause and the ticks after it.
     private boolean episode;
+    private boolean episodeLong;
     private long episodeGap;
-    private long episodeLead;
-    /** The episode is TickBaseB's (responsive proof) rather than TickBaseA's. */
-    private boolean episodeResponsive;
-    private long burstStart;
-    private long lastBurstTick;
-    private int burstTicks;
-    private boolean burstOpen;
+    /** How long after the last tick a frame certainly ran without the next one. */
+    private long episodeProof;
+    private long resumed;
+    private int ticks;
+    /** Most ticks since {@link #resumed} beyond real time (one is normal), when, and how many the failure takes. */
+    private double ahead;
+    private long aheadAt;
+    private int aheadTicks;
+    private double needed;
     private boolean attacked;
     private long episodes;
 
@@ -112,111 +143,165 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         long sent = nanos - rttNanos;
-        boolean consecutive = sequence == lastSequence + 1 && sent - lastSent <= MAX_WRITE_GAP_MS * MS;
-        lastSequence = sequence;
-        lastSent = sent;
-        if (lastFlying == NONE) {
-            return;
-        }
-        if (!consecutive) {
+        if (sequence != lastSequence + 1 || sent - lastSent > MAX_WRITE_GAP_MS * MS) {
             writesDense = false;
         }
-        fastest = floor.nanos(player, nanos);
-        long excess = fastest < 0 ? Long.MAX_VALUE : rttNanos - fastest;
-        if (excess > maxExcess) {
-            maxExcess = excess;
+        lastSequence = sequence;
+        lastSent = sent;
+        if (thawed(nanos)) {
+            anchor(nanos);
+            return;
         }
-        if (lastAnswer != NONE && nanos - lastAnswer > BURST_GAP_NANOS) {
-            settledLead = Math.max(settledLead, clusterLead);
-            clusterLead = 0;
+        if (lastFlying == NONE || sequence < MIN_ANSWERS) {
+            return;
         }
-        lastAnswer = nanos;
-        if (firstAnswer != Long.MAX_VALUE && sent - firstAnswer > lead) {
-            lead = sent - firstAnswer;
-        }
-        if (firstAnswer != Long.MAX_VALUE && sent - firstAnswer > clusterLead) {
-            clusterLead = sent - firstAnswer;
-        }
-        if (nanos < firstAnswer) {
+        floorNanos = floor.nanos(player, nanos);
+        maxExcess = Math.max(maxExcess, rttNanos - floorNanos);
+        if (firstAnswer == NONE) {
             firstAnswer = nanos;
+        }
+        lead = sent - firstAnswer;
+        long due = anchor + tickNanos - floorNanos;
+        prompt.answer(sent, nanos, due, floorNanos, 0L);
+        if (prompt.overdueAnswer != NONE) {
+            skipped.answer(sent, nanos, due, floorNanos, skipped.overdueAnswer != NONE ? skipped.allowance
+                    : ALLOWANCE_MS * MS + marginNanos(CheckType.TICKBASE_B)
+                    + player.latency().floorSpreadNanos(nanos, floorNanos));
+        }
+    }
+
+    private long marginNanos(CheckType type) {
+        return Math.round(config.get().get(type).margin * MS);
+    }
+
+    /** The proof that a frame skipped a due tick, from the answers since the last flying packet (class comment). */
+    private static final class SkippedTick {
+        /** The first answer from a frame in which the tick was due: its transaction's write time and its arrival. */
+        long overdueSent;
+        long overdueAnswer = NONE;
+        long allowance;
+        /** The last answer is from a later frame than that one. */
+        boolean proven;
+
+        void answer(long sent, long nanos, long due, long floor, long allowed) {
+            if (overdueAnswer != NONE && overdueSent < due + allowance) {
+                overdueAnswer = NONE; // a faster answer lowered the floor: the tick may not have been due yet
+            }
+            if (overdueAnswer != NONE) {
+                proven = sent + floor >= overdueAnswer + allowance;
+                return;
+            }
+            proven = false;
+            if (sent >= due + allowed) {
+                overdueSent = sent;
+                overdueAnswer = nanos;
+                allowance = allowed;
+            }
+        }
+
+        void reset() {
+            overdueAnswer = NONE;
+            proven = false;
         }
     }
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        CheckSettings s = config.get().get(CheckType.TICKBASE_A);
         if (episode) {
-            if (burstOpen && nanos - lastBurstTick <= BURST_GAP_NANOS) {
-                burstTicks++;
-                lastBurstTick = nanos;
-            } else {
-                burstOpen = false;
-                if (attacked || nanos - lastBurstTick > ATTACK_AFTER_MS * MS) {
-                    finish(player, s);
-                }
-            }
+            makeUp(player, nanos);
         } else {
-            check.pass(s);
-            responsive.pass(config.get().get(CheckType.TICKBASE_B));
+            check.pass(config.get().get(CheckType.TICKBASE_A));
+            shortPause.pass(config.get().get(CheckType.TICKBASE_B));
         }
-        // Vanilla answers at the start of a frame and runs that frame's ticks right after: answers arriving with the
-        // burst are its own frame's, which a single hitched frame also gives, so they do not prove frames ran.
-        long provenA = lastAnswer != NONE && nanos - lastAnswer > BURST_GAP_NANOS ? Math.max(settledLead, clusterLead)
-                : settledLead;
-        boolean proofA = provenA >= LEAD_MS * MS + Math.round(s.margin * MS);
-        boolean proofB = !proofA && lead > 0 && writesDense && fastest >= 0 && maxExcess <= RESPONSIVE_EXCESS_MS * MS
-                && lead + fastest >= RESPONSIVE_SPAN_MS * MS
-                + Math.round(config.get().get(CheckType.TICKBASE_B).margin * MS);
-        if (!episode && lastFlying != NONE && (proofA || proofB)) {
+        if (skipped.proven || prompt.proven && writesDense && maxExcess <= PROMPT_EXCESS_MS * MS
+                && lead + floorNanos >= PROMPT_SPAN_MS * MS + marginNanos(CheckType.TICKBASE_B)) {
             episode = true;
-            episodeResponsive = proofB;
+            episodes++;
+            episodeLong = lead >= LEAD_MS * MS + marginNanos(CheckType.TICKBASE_A);
             episodeGap = nanos - lastFlying;
-            episodeLead = proofA ? provenA : lead;
-            burstStart = nanos;
-            lastBurstTick = nanos;
-            burstTicks = 1;
-            burstOpen = true;
+            episodeProof = lastSent + floorNanos - lastFlying;
+            boolean mayHaveNoTicks = player.teleportAnswers() != gapTeleports || player.lastRespawnSeq() >= gapAcked
+                    || player.cameraAwayThisTick() || player.possiblyDead(player.latency().ackedSequence());
+            needed = Math.max(2.0D, player.tickGap() > 0 ? episodeGap / (double) TICK_NANOS
+                    : mayHaveNoTicks ? FULL_BURST * (episodeGap / TICK_NANOS) : 0.0D)
+                    - FRAME_NANOS / (double) TICK_NANOS;
+            resumed = nanos;
+            ticks = 1;
+            ahead = 1.0D;
+            aheadAt = nanos;
+            aheadTicks = 1;
             attacked = false;
         }
+        thawed(nanos);
+        anchor(nanos);
         lastFlying = nanos;
-        firstAnswer = Long.MAX_VALUE;
-        lead = 0;
-        settledLead = 0;
-        clusterLead = 0;
-        lastAnswer = NONE;
-        maxExcess = 0;
+        gapTeleports = player.teleportAnswers();
+        gapAcked = player.latency().ackedSequence();
+    }
+
+    /** A tick or an answer arrived: whether a possible freeze ended with it, and the longest vanilla tick from here on. */
+    private boolean thawed(long nanos) {
+        boolean frozen = lastHeard == NONE || nanos - lastHeard > FREEZE_MS * MS;
+        lastHeard = nanos;
+        if (frozen) {
+            slowBy = Math.min(SLOW_MAX, SYNC_STEP + (1.0D - SYNC_STEP) * slowBy);
+            healsAt = nanos + 2L * SYNC_NANOS;
+        } else if (slowBy > 0.0D && nanos - healsAt >= 0L) {
+            slowBy = slowBy < 1e-3D ? 0.0D : (1.0D - SYNC_STEP) * slowBy;
+            healsAt += SYNC_NANOS;
+        } else {
+            return false;
+        }
+        tickNanos = Math.round(TICK_NANOS / (1.0D - slowBy));
+        return frozen;
+    }
+
+    private void anchor(long nanos) {
+        anchor = nanos;
+        firstAnswer = NONE;
+        lead = 0L;
+        maxExcess = 0L;
         writesDense = true;
+        skipped.reset();
+        prompt.reset();
+    }
+
+    /** One more tick after a proven pause. */
+    private void makeUp(PlayerContext player, long nanos) {
+        ticks++;
+        double beyond = ticks - (nanos - resumed) / (double) TICK_NANOS;
+        if (beyond > ahead) {
+            ahead = beyond;
+            aheadAt = nanos;
+            aheadTicks = ticks;
+        }
+        if (ahead < needed ? nanos - resumed > CATCH_UP_MS * MS
+                : nanos - aheadAt > (attacked ? FRAME_NANOS : ATTACK_AFTER_MS * MS)) {
+            finish(player);
+        }
     }
 
     @Override
     public void onAttack(PlayerContext player, AttackResult attack) {
-        if (!episode) {
-            return;
-        }
-        long t = attack.arrivalNanos;
         // An attack is written in the tick it belongs to, just before that tick's flying packet.
-        if (t >= burstStart - BURST_GAP_NANOS && t <= lastBurstTick + ATTACK_AFTER_MS * MS) {
+        if (episode && attack.arrivalNanos >= resumed - FRAME_NANOS) {
             attacked = true;
-            if (!burstOpen) {
-                finish(player, config.get().get(CheckType.TICKBASE_A));
-            }
         }
     }
 
-    private void finish(PlayerContext player, CheckSettings a) {
+    private void finish(PlayerContext player) {
         episode = false;
-        episodes++;
-        CheckSettings s = episodeResponsive ? config.get().get(CheckType.TICKBASE_B) : a;
-        long skipped = episodeGap / TICK_NANOS;
-        if (!attacked || !s.enabled || burstTicks < Math.max(2.0D, FULL_BURST * skipped)) {
+        CheckType type = episodeLong ? CheckType.TICKBASE_A : CheckType.TICKBASE_B;
+        CheckSettings s = config.get().get(type);
+        if (!attacked || !s.enabled || ahead < needed) {
             return;
         }
-        (episodeResponsive ? responsive : check).fail(player, s, sink, episodeLead / 1e9, String.format(
-                "no ticks for %.0fms while frames ran %.0fms apart (answers%s), then %d ticks at once and a hit",
-                episodeGap / 1e6, episodeLead / 1e6, episodeResponsive ? ", all prompt" : "", burstTicks));
+        sub(type).fail(player, s, sink, episodeProof / 1e9, String.format(
+                "no tick for %.0fms, but frames ran until %.0fms after the last one (answers), then %d ticks in %.0fms"
+                        + " and a hit", episodeGap / 1e6, episodeProof / 1e6, aheadTicks, (aheadAt - resumed) / 1e6));
     }
 
-    /** Pauses with proof that frames ran, judged or not. */
+    /** Pauses with proof that a frame skipped a due tick, judged or not. */
     public long episodes() {
         return episodes;
     }
@@ -234,7 +319,7 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
     }
 
     private SubCheck sub(CheckType type) {
-        return type == CheckType.TICKBASE_B ? responsive : check;
+        return type == CheckType.TICKBASE_B ? shortPause : check;
     }
 
     public static boolean judges(CheckType type) {

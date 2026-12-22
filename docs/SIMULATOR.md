@@ -151,6 +151,9 @@ their own generator, so the older scenarios replay unchanged. NetworkSimulation'
 | `tickbase-future` | TickBase Future, 4 ticks | TimerA 162/161 |
 | `tickbase-past-2`, `-future-2` (2026-12-15) | TickBase Past/Future, 2 ticks | TickBaseB 25, TimerA 51 |
 | `tickbase-past-1`, `-future-1` (2026-12-15) | TickBase Past/Future, 1 tick | **nothing** |
+| `tickbase-past-150ms` (2026-12-22) | TickBase Past, 3 ticks, on a 150 ms line | TickBaseB 55 (nothing before) |
+| `tickbase-part` (2026-12-22) | TickBase Past, 7 ticks skipped and 3 made up (`tickShiftLost` 4), on an 80 ms line | TickBaseA 52 (nothing before) |
+| `tickbase-spread` (2026-12-22) | TickBase Past, 3 ticks made up at 3x over several frames (`tickShiftCatchUp`), on a 150 ms line | TickBaseB 55 (nothing before) |
 | `timerrange` | TimerRange Modern: 2 normal, 3 at 0.45x, 5 at 1.5x every 30-60 ticks | TimerB 14/13 |
 | `autoclicker-lognormal` | Clicker "Human": log-normal intervals around 11-14 CPS | **nothing** |
 | `reach-3.1` | closet reach 3.1 | ReachA 10/9, HitboxB 25/24 |
@@ -167,7 +170,7 @@ BacktrackA at 20 ms; TickBase Past 3 ticks (TickBaseA) and Future 2-3 ticks (Tim
   the legit combat simulation); BacktrackF compares them by the target's *next* move, stratified by the current one,
   which no network can correlate with.
 - TickBase that shifts 1 tick (Past 1, Future 1): the gain is 50 ms, one tick plus a frame, which a rendering
-  client's own tick timing covers. Past 2 is TickBaseB's (2026-12-15), Future 2 TimerA's.
+  client's own tick timing covers. Past 2 is TickBaseB's (2026-12-15; at any ping from 2026-12-22), Future 2 TimerA's.
 - A log-normal "human" clicker: no AutoClicker check fires; telling it from a hand needs per-player statistics
   (AutoClickerF's long-term profile is the place), not a fixed rule.
 
@@ -225,6 +228,22 @@ corpus, the archive or any other pattern. The legit walker (`legit-inventory-wal
 144 fps) walks a flat lane with the 1.8.9 ground physics and releases its keys in the tick it opens the inventory.
 Modules that need the movement engine (AntiHunger, KeepSprint) or the world (place and dig modules) are profiled in
 `RedTeam` and the build simulations, not here; the coverage map lists which ones still have no profile.
+
+## Profiles for rules no profile made fire (2026-12-22)
+
+Measured before the checks are merged into fewer ones (#395): 24 rules had never fired on a trace, a synthetic pattern or
+a red team attack. 32 patterns cover them now:
+
+- `sim-aura-*` (`KillAuraSimulation`): attacks without a swing or after the flying packet, sprint packets around the
+  hit, two targets in one tick, camera locks, silent aim and switch auras. The hand is the simulation's default one, so
+  only the checks in `AURA_SCOPE` are judged.
+- The rest (`AutomationSimulation.Module`): disablers, hits with the inventory open, while dead or on a removed player,
+  AutoBlock per tick, ignored teleports, sprinting while blocking, digs without a swing, mixed window clicks, AutoTool,
+  AutoWeapon and crashers.
+
+What one check adds: `./gradlew :replay:consolidation` writes which checks fire, confirm and come first for every trace
+and red team attack to `replay/build/consolidation/`. `-Dchecks.off=<ids>` runs it, or `:replay:redTeam`, without
+those checks.
 
 ## Adding a pattern
 

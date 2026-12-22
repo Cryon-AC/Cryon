@@ -330,15 +330,15 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         pick.follow(player);
         int o = i * BlockPick.MAX_EYES;
         eyeCount[i] = pick.eyes(player, eyeHeights, o);
-        eyeX[i] = self.x();
-        eyeBaseY[i] = self.y();
-        eyeZ[i] = self.z();
+        eyeX[i] = self.baseX();
+        eyeBaseY[i] = self.baseY();
+        eyeZ[i] = self.baseZ();
         double positionSlack = pick.positionSlack(self);
         if (pick.modern()) {
             // Every eye of the release's pick (lowest first), within its move threshold.
             double box = positionSlack + EYE_SLACK;
-            eyes[i] = new double[]{self.x() - box, self.y() + eyeHeights[o] - box, self.z() - box,
-                    self.x() + box, self.y() + eyeHeights[o + eyeCount[i] - 1] + box, self.z() + box};
+            eyes[i] = new double[]{self.baseX() - box, self.baseY() + eyeHeights[o] - box, self.baseZ() - box,
+                    self.baseX() + box, self.baseY() + eyeHeights[o + eyeCount[i] - 1] + box, self.baseZ() + box};
         } else {
             eyes[i] = WallChecks.eyeBox(self);
         }

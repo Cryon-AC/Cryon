@@ -532,7 +532,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     /** NoSlowB: the client surely uses its item in the tick that just ended. */
     private boolean surelyUsing(PlayerContext player, long acked) {
-        return use.surely(acked) && player.openWindow() == -1;
+        return use.surely(player, acked) && player.openWindow() == -1;
     }
 
     @Override
@@ -721,6 +721,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             flags |= EFFECT_ALT | EFFECT_MIX;
         } else if (effectUnsure || speedUnsure) {
             flags |= EFFECT_ALT;
+        }
+        if (self.keysUnsure()) {
+            flags |= EFFECT_UNSURE;
         }
         // After an S20 or a new entity the client holds that sprint modifier until it sets its own sprint state.
         if (speed.sprintEither(sprint)) {

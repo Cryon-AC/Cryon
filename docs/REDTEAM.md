@@ -22,7 +22,7 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
 
 - **Generators** (core `testFixtures`, same as `SimulatorTest`): `BridgeSimulation` (scaffold, tower, eagle; see
   below), `VanillaCombatSimulation` (reach, hitbox; the `via-*` attacks are 1.12.2, 1.21.1 and 1.21.11 clients, judged
-  by the checks and geometry a 1.9+ client gets, `ModernClientReplay`),
+  by the checks and geometry a 1.9+ client gets, `ModernClientReplay`; `via-aura-*` are `KillAuraSimulation`'s),
   `NetworkSimulation` (timer, TickBase, backtrack, FakeLag, Blink, PingSpoof, clickers), `KillAuraSimulation` (aim
   smoothing, moved from the core tests to `testFixtures`), `MovementSimulation` (velocity). New knobs, all defaulting
   to the old behaviour (the simulator baseline is unchanged): `VanillaCombatSimulation.hitboxExpand`,
@@ -32,8 +32,9 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
   and `TICKS` (whole tick gaps, optional CPS limiter), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag),
   `fightFps` / `longFramesPerSecond` / `longFrameMaxMs` / `tickCostMs` (a client whose frame rate falls, that stutters,
   or that works long on every tick in fights), `Link.tcp` / `Link.oneSegment` (lost packets sent again as TCP does, one
-  by one or a tick at a time) and `cheatOnTick` for Smart Backtrack too (2026-12-22, #131),
-  `MovementSimulation.velocityHorizontal`
+  by one or a tick at a time) and `cheatOnTick` for Smart Backtrack too (2026-12-22, #131), the Backtracks
+  `FLUSH_ON_HIT`, `SPLIT_BACKTRACK` and `PULSE_BACKTRACK` with `postTransaction` (the transaction after a tick's moves,
+  2026-12-22, #336), `MovementSimulation.velocityHorizontal`
   / `velocityVertical`, and for the velocity duel (2026-12-20) `velocityChance` / `velocityGroundOnly` /
   `velocitySneakTap`, `kbHoldMs` / `kbHoldChance`, `jumpResetChance` / `jumpNoise`, `kbTimerSpeed` / `kbTimerTicks` /
   `kbTimerCatchUp`, `hitMin` / `hitRange` and `bracketKnockback` (a transaction right before and after each `S12`, as
@@ -80,7 +81,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Blink of changing length, every 4 s, 20 / 150 ms line | **410 / 543 ms** on average (512 / 918 before 2026-12-22) | same | BlinkF |
 | Same, two of three 240 ms shorter | **446 / 594 ms** on average (446 / 984 before 2026-12-22) | same | BlinkF |
 | Blink of changing length, every 20 s, 20 / 150 ms line | **504 / 629 ms** on average (598 / 1,879 before 2026-12-22) | same | BlinkF |
-| Lag switch in fights (line held both ways every 1.5 s), 20 / 150 ms line | **67 / 168 ms** on average | same | BacktrackE |
+| Lag switch in fights (line held both ways every 1.5 s), 20 / 150 ms line | **90 / 160 ms** on average (67 / 168 before 2026-12-22, by a rule that also confirmed legit Wi-Fi pauses) | same | BacktrackE |
 | FakeLag (random holds, pause after hits), 80 ms line | **253 ms hold** (516 before FakeLagD) | hold 534-681 ms, recoil 485 ms, 1 % held | FakeLagD |
 | FakeLag, 20 ms line | **253 ms hold** (2 of 5 new seeds; 350 before FakeLagD) | hold 56-598 ms, recoil 314 ms, 2 % held | FakeLagD |
 | Blink that lets the keep-alive answers through (Vape) | **171 ms** every 2 s (165 before 2026-12-20, 461 before the simulator fix) | | BlinkB |
@@ -94,25 +95,30 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Recorded hand clicks (delta002) played faster | **12.5 CPS** (x1.17; 3 of 5 new seeds) | | AutoClickerH |
 | Autoclicker, fixed delay | **12.3 CPS** | 81 ms ± 10.8 ms | AutoClickerE |
 | Autoclicker, uniform delay | **7.2 CPS** (12.2 before 2026-12-20) | 63-213 ms | AutoClickerH |
-| Smart Backtrack, 80 ms line | **47 ms** per hit (39 until 2026-12-22: the search had missed this setting, the checks before #131 pass it too; 51 before G judged floors over 80 ms) | hold 63 ms, 75 % of hits | BacktrackF |
-| Smart Backtrack, released in the client's tick, 80 / 20 ms line (2026-12-22, #131) | **42 ms** per hit / **closed** | | BacktrackE / BacktrackA |
-| Smart Backtrack, 150 ms line | **42 ms** per hit | hold 26-69 ms, 89 % of hits | BacktrackF |
-| Smart Backtrack, 150 ms line, two opponents hit in turn | **45 ms** per hit (138 before F kept a chain per target) | | BacktrackF |
+| Smart Backtrack, 80 ms line | **33 ms** per hit (47 before 2026-12-22) | after 7 % of the hits, 500 ms | BacktrackF |
+| Smart Backtrack, released in the client's tick, 80 / 20 ms line (2026-12-22, #131) | **55 ms** per hit / **closed** (42 before 2026-12-22, by the rule that also confirmed lossy legit lines) | after 11 % of the hits, 500 ms | BacktrackF / BacktrackA |
+| Smart Backtrack, 150 ms line | **55 ms** per hit (42 before 2026-12-22, same reason) | after 13 % of the hits, 438 ms | BacktrackE |
+| Smart Backtrack, 150 ms line, two opponents hit in turn | **31 ms** per hit (45 before 2026-12-22, 138 before F kept a chain per target) | | BacktrackF |
 | Selective Backtrack (target's moves away), 20/80 ms | **48 ms** | | HitboxB |
 | TickBase Past | **1 tick (50 ms)** | | TickBaseB |
+| TickBase Past that loses some of the skipped ticks or makes them up over several frames, 20 / 150 ms line | **1 tick (50 ms)** (at 150 ms 3 ticks before 2026-12-22, with some lost) | | TickBaseA / TickBaseB |
 | PingSpoof PingOnly (keep-alives) | **44 ms** | | PingSpoofA |
 | Smart Backtrack, 20 ms line | **31 ms** per hit | | BacktrackA |
-| Backtrack (all incoming held in fights), 80 ms / 20 ms | **4 ms / 8 ms** (28 at 80 ms before G judged floors over 80 ms) | | BacktrackG |
+| Backtrack (all incoming held in fights), 80 ms / 20 ms | **8 ms / 8 ms** (4 at 80 ms before 2026-12-22, when quick clicking on a jittery line failed too; 28 before G judged floors over 80 ms) | | BacktrackG |
+| Backtrack that lets everything through right before the hit, 20 / 80 ms line (2026-12-22, #336) | **36 / 36 ms** (not caught by BacktrackE at any length before) | | BacktrackA / BacktrackG |
+| Backtrack that holds only what comes after the target's moves, 20 / 80 ms line (2026-12-22, #336) | **28 / 32 ms** | | BacktrackF |
+| Backtrack in pulses, 20 / 80 ms line (2026-12-22, #336) | **24 / 12 ms** | | BacktrackG |
+| Ack-only hold of the answers after the moves alone, reach meanwhile, 40 ms (2026-12-22, #336) | **0.09 blocks** on the longest hit | | BacktrackF |
 | Backtrack in short fights (2 s every 10 s), 20 ms | **8 ms** | | BacktrackG |
-| Backtrack, fighting the whole session (no calm second), 100 / 80 / 20 ms | **485 / 302 / 294 ms** (≥ 500 at 80-100 ms before 2026-12-20) | | BacktrackE |
+| Backtrack, fighting the whole session (no calm second), 100 / 80 / 20 ms | **489 / 306 / 294 ms** (≥ 500 at 80-100 ms before 2026-12-20) | | BacktrackE |
 | Modern movement modes (2026-12-22, #224): Strafe (the motion turned towards the keys in the air), LowHop, FastFall/ReverseStep, Step 1.0 on a share of the wall contacts | **closed** (0.005° strafe, any lower hop or faster fall, one step caught) | | PredictionA, FlyA |
 | Lava, vines, ladders down, slime, Jesus (2026-12-22, #224): faster in lava, up or down vines, down a ladder, a higher slime bounce, a lift in lava, Jesus Solid on a share of the surface ticks, a damage boost along the keys for 10 ticks after each hit | **closed** (0.2 % faster, any extra motion, one Jesus tick caught) | | PredictionA, GroundSpoofA |
 | AntiHunger/NoGround: the ground reported as air on a share of the on-ground ticks (2026-12-22, #41) | **closed** (0.2 % of the ground ticks caught) | | GroundSpoofB |
 | Smart NoFall: the ground claimed once per fall over 3 blocks, with a pause between claims, position sent or look-only | **closed** (the first spoofed fall is caught; before #224 GroundSpoofA confirmed only a second failure within about a minute) | | GroundSpoofA, PredictionA |
 | Movement branches (2026-12-20): faster in water, up a ladder, in a cobweb, on soul sand, ice or slime | **0 %** (0.2 % faster fails; with every other position left out 3-32 %, none holding on new seeds, `docs/checks/prediction.md`) | | PredictionA |
-| Backtrack on a mob (zombie), fighting the whole session, 80 / 20 ms | **302 / 294 ms** (≥ 500 before 2026-12-20) | | BacktrackE |
-| Backtrack with filler attacks on a never-spawned id, 80 / 20 ms | **4 / 8 ms** (294 at 80 ms before 2026-12-20) | | BacktrackG |
-| Backtrack, 100 ms line | **4 ms** (60 before G judged floors over 80 ms) | | BacktrackG |
+| Backtrack on a mob (zombie), fighting the whole session, 80 / 20 ms | **306 / 294 ms** (≥ 500 before 2026-12-20) | | BacktrackE |
+| Backtrack with filler attacks on a never-spawned id, 80 / 20 ms | **12 / 8 ms** (294 at 80 ms before 2026-12-20) | | BacktrackG |
+| Backtrack, 100 ms line | **12 ms** (4 before 2026-12-22, 60 before G judged floors over 80 ms) | | BacktrackG |
 | Ack-only hold (answers held, view fresh), reach where a lagging client would still hit, 40 ms | **0.69 blocks** on the longest hit (9 % of hits over 3.0, hold 173 ms) | reach 3.96 | BacktrackE |
 | Spawn answer held, reach meanwhile, 40 ms | **closed** (0.019 caught; unjudged before 2026-12-20) | | HitboxB |
 | Teleport answer (`C06`) held, reach meanwhile, 40 ms | **closed** (0.051 caught; unjudged before 2026-12-20) | | BacktrackE, HitboxB, ReachA |
@@ -259,6 +265,11 @@ What it means:
   of its meals after a slot flick (8-9 a minute) or a resent inventory (3) (`docs/checks/killaura.md`).
 - **Reach, Hitbox, Misplace, Timer, Timer Pulse, TickBase Future, Velocity, GCD-fixed aim, once-per-tick aim in
   mouse counts** are closed to rounding.
+- **TickBase** (2026-12-22, issue #241): `tickbase-part-20ms` and `tickbase-part-150ms` add what real modules do beside
+  the pure burst: ticks skipped and never made up (`tickShiftLost`, LiquidBounce's PauseAfterTick) and ticks made up at a
+  chosen game speed over several frames (`tickShiftCatchUp`). TickBaseA and TickBaseB wanted 80 % of the pause back at
+  once, which those miss, and a proof that got no further than ~100 ms minus the ping. The rule now proves the skipped
+  tick itself (`docs/checks/tickbase.md`), so what stays open is one tick, which vanilla's own tick timing covers.
 - **Movement as motion** (ai:claude-2, 2026-12-20, `motionCheat`): `MovementSimulation.motionBranch`/`motionScale`,
   `fallSlow`, `jumpExtra`, `wallClimb`, `waterLift`, `sneakSprint` and `itemSprint` change the motion right before the
   move (`PlayerPhysics.corrX/Y/Z`), as a cheat that sets the motion does, so the collisions and the friction after it
@@ -274,6 +285,26 @@ What it means:
   of panes, iron bars, fences, walls, a gate and doors across the walk. A clip, creep or burst is measured only where
   one was sent (`sim.bursts + sim.clips`), and a clip counts only where every 1.8.9 path is blocked by 0.05 or more (x
   then z, every step lift on the ground): a corner shaved within the client's own 0.03 left-out slack is no phase.
+
+## Velocity on 1.9+ clients (2026-12-22, #384)
+
+Generator: `ModernMovementSimulation` (core `testFixtures`), a 1.9+ client of one release through ViaVersion with its
+own sprint, sneak, jump and send rules (skipped idle ticks up to 1.21.1, the tick end from 1.21.2, the `LpVec3`
+knockback from 1.21.9). New knobs, all off by default (the earlier runs are unchanged): `velocityEvery` (a fight, a
+knockback about every second), `explosionEvery` (an `S27` push), `pairShare` (a second push in the same server tick: a
+knockback, which replaces the first, or an explosion, which adds), `bracketKnockback` (the plugin's transactions around
+each `S12` and after each `S27`, one flush), and the cheats `velocityHorizontal` / `velocityVertical` /
+`velocityChance` / `velocityGroundOnly`, `velocityExplosions` / `velocityKnockbacks` (what the cut applies to),
+`velocityDelayTicks` / `velocityCutTicks`, `kbHoldMs` / `kbHoldChance`, `txHoldMs` / `txHoldChance` and
+`jumpResetChance`. The trace replays into the movement checks the plugin registers for a 1.9+ client
+(`ModernMovementRig`: Timer, Velocity, VelocityHit, KnockbackDelay, Phase, PredictionA, Speed, Fly, BadPackets,
+PacketOrder) against the run's arena (`ModernMovementReplay`; `ModernMovementReplayTest`: the replay flags exactly
+what the run flags, a legit fight nothing). Rows `via-velocity-*-<release>` for 1.12.2, 1.21.1 and 1.21.11 (tick end):
+both axes, horizontal only, Chance, explosions only, Delay 1, Knockback Delay, held transaction answers and the jump
+reset module, with the 1.8.9 rows' units and scopes (the answer-hold rows without PingSpoof, Blink and FakeLag, which
+judge 1.8.9 clients only) and the same floor (0 slack). First run (2 threads, 24 attacks, 556 s): every cut at the
+search's resolution on all three releases; the jump reset module and rare long holds below their 1.8.9 rows. Before
+this, a held knockback passed on every release (KnockbackDelay was not registered for 1.9+).
 
 ## Scaffold, telly, keep-Y, eagle and tower (2026-12-21, #126)
 
@@ -358,8 +389,8 @@ each tick as one packet (`Link.oneSegment`) every loss costs the same.
 
 | Lost packets (20 ms line) | Tolerated without a false flag | First false flag |
 |---|---|---|
-| Every packet on its own | up to **1.25 %** | BacktrackE |
-| Behind such a proxy | up to **1.95 %** (0.6 before, BacktrackA) | BacktrackE |
+| Every packet on its own | up to **4.8 %** | BacktrackB |
+| Behind such a proxy | **≥ 10 %** (whole range; 0.6 before, BacktrackA) | - |
 
 ## Limits
 

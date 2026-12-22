@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
@@ -30,8 +31,8 @@ import java.util.function.Supplier;
  *
  * <p>The clone moves on every client tick of this player and with every move of the guard written to it, in the same
  * flush, so the client interpolates both alike and the clone stays behind the guard while the guard moves. Its moves
- * go through a {@link TrackedPlayer} like every real player's, so a hit on it is judged against every position the
- * client may have shown it at, with the combat engine's geometry:
+ * go through a {@link TrackedPlayer} like every real player's ({@link PlayerContext#decoys}), so a hit on it is judged
+ * against every position the client may have shown it at, with the combat engine's geometry:
  * <ul>
  *   <li>hidden: another player (normally the guard) takes every line of sight from every possible eye point to every
  *   such position first, whatever the look (what WallB proves for real targets); judged when the hit arrives, and
@@ -45,6 +46,11 @@ import java.util.function.Supplier;
  *
  * <p>Optional mode {@link Mode#BEHIND_ATTACKER}: the clone stands behind this player instead, judged like KillAuraK
  * (never within 90 degrees of the look in the ticks before, at least 120 on the last).
+ *
+ * <p>1.9+ clients are judged by the same proofs with their release's pick ({@link PlayerContext#clickFacts}): no border
+ * around the boxes, its eye heights, look formula and sneaking boxes, and every position and eye an idle tick without a
+ * flying packet allows. The 1.21.11+ item pick reaches the clone's margin beside the guard, so there only the look
+ * proves a hit.
  *
  * <p>Network thread only. O(1) per tick while a clone is shown, nothing otherwise; allocates only when it judges a hit.
  */
@@ -85,7 +91,6 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
     /** Closer than this (horizontally, eye to guard) the line is too steep to place the clone. */
     static final double MIN_DISTANCE = 0.6D;
     private static final double HALF_HEIGHT = 0.9D;
-    private static final double BORDER = Aabb.COLLISION_BORDER;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -96,19 +101,20 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
     private final Aabb box = new Aabb();
     private long beyondReachHits;
     private final Vec3 look = new Vec3();
+    /** The eye and pick facts of the hit being judged; {@link #aimFacts}: of the one its look will decide. */
+    private AttackResult facts = new AttackResult();
+    private final double[] eyeHeights = new double[3];
     private final double[] place = new double[3];
     private final double[] angles = new double[ANGLE_TICKS];
     private final AttackLooks looks = new AttackLooks();
     /** A hit not proven hidden, judged along its look at the flying packet that ends its tick. */
     private boolean aimPending;
+    private AttackResult aimFacts = new AttackResult();
+    /** The hit's eye is exact if its tick follows the last reported one ({@link PlayerContext#oneTick}). */
+    private boolean aimEyeReported;
     private final double[] aimEye = new double[6];
     private double[][] aimTargets;
-    private float aimPrevYaw;
-    private float aimPrevPitch;
-    private float aimTickYaw;
-    private float aimTickPitch;
     private long aimAnswers;
-    private double aimReach;
     private int aimHits;
 
     private Writer writer;
@@ -165,7 +171,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
             return false;
         }
         double ex = self.x();
-        double ey = self.y() + (self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT);
+        double ey = self.y() + (self.sneaking() ? Protocols.sneakEyeHeight(player.protocol()) : SelfState.EYE_HEIGHT);
         double ez = self.z();
         if (mode == Mode.BEHIND_ATTACKER) {
             double yawRad = Math.toRadians(self.yaw());
@@ -178,12 +184,13 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         if (guard == null) {
             return false;
         }
-        return behindGuard(ex, ey, ez, guard.serverX(), guard.serverY(), guard.serverZ(), depth, out);
+        return behindGuard(ex, ey, ez, guard.serverX(), guard.serverY(), guard.serverZ(), depth,
+                Protocols.pickBorder(player.protocol()), out);
     }
 
-    /** {@link #place} for {@link Mode#BEHIND_GUARD}, from the eye and the guard's feet. */
+    /** {@link #place} for {@link Mode#BEHIND_GUARD}, from the eye and the guard's feet ({@code border}: the pick's). */
     static boolean behindGuard(double ex, double ey, double ez, double gx, double gy, double gz, double depth,
-                               double[] out) {
+                               double border, double[] out) {
         double hx = gx - ex;
         double hz = gz - ez;
         double l = Math.sqrt(hx * hx + hz * hz);
@@ -192,7 +199,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         }
         out[0] = gx + hx / l * depth;
         out[2] = gz + hz / l * depth;
-        if (ey >= gy - BORDER && ey <= gy + 2.0D * HALF_HEIGHT + BORDER) {
+        if (ey >= gy - border && ey <= gy + 2.0D * HALF_HEIGHT + border) {
             out[1] = gy;
         } else {
             double s = (l + depth) / l;
@@ -213,10 +220,13 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         this.writer = writer;
         this.mode = mode;
         this.depth = depth;
+        if (this.active) {
+            player.decoys().onDestroy(cloneId, player.latency().sentSequence());
+        }
+        player.decoys().onSpawn(entityId, fixedX, fixedY, fixedZ, player.latency().sentSequence());
+        this.model = player.decoys().get(entityId);
         this.cloneId = entityId;
         this.guardId = guardId;
-        this.model = new TrackedPlayer(entityId, fixedX, fixedY, fixedZ, player.latency().sentSequence());
-        this.model.setVersion(player.protocol());
         this.active = true;
         this.removedAt = Long.MIN_VALUE;
         this.guardYaw = yaw;
@@ -237,6 +247,13 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         test = true;
     }
 
+    /** The entity flags the clone was just shown with (sneaking lowers its box on 1.9+ clients). */
+    public void cloneFlags(PlayerContext player, int flags) {
+        if (active) {
+            model.onFlags(flags, player.latency().sentSequence());
+        }
+    }
+
     /** The guard's look and ground flag, from the server's packets about it to this client. */
     public void guardLook(float yaw, float pitch, boolean onGround) {
         guardYaw = yaw;
@@ -249,9 +266,10 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
     }
 
     /** The platform wrote the destroy of clone {@code entityId} (ignored for an older clone than the current one). */
-    public void removed(long nanos, int entityId) {
+    public void removed(PlayerContext player, long nanos, int entityId) {
         if (active && entityId == cloneId) {
             finish();
+            player.decoys().onDestroy(entityId, player.latency().sentSequence());
             active = false;
             removedAt = nanos;
         }
@@ -297,9 +315,8 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         if (!active) {
             return;
         }
-        model.tick(player.latency().ackedSequence());
         if (mode == Mode.BEHIND_ATTACKER) {
-            recordAngle(player.self());
+            recordAngle(player);
         }
         follow(player);
     }
@@ -353,23 +370,24 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         return Float.isNaN(degrees) ? Integer.MIN_VALUE : (byte) (int) (degrees * 256.0F / 360.0F);
     }
 
-    private void recordAngle(SelfState self) {
+    /** The smallest angle between the look and the clone's middle, over the eye heights the client may have. */
+    private void recordAngle(PlayerContext player) {
+        SelfState self = player.self();
         if (!self.hasPosition() || !self.hasLook()) {
             angleCount = 0;
             return;
         }
-        double eye = self.y() + (self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT);
+        LookVector.vanilla(self.yaw(), self.pitch(), look);
         double dx = model.serverX() - self.x();
-        double dy = model.serverY() + HALF_HEIGHT - eye;
         double dz = model.serverZ() - self.z();
-        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        double angle = 0.0D;
-        if (len > 1.0E-6D) {
-            LookVector.vanilla(self.yaw(), self.pitch(), look);
-            double cos = (look.x * dx + look.y * dy + look.z * dz) / len;
-            angle = Math.toDegrees(Math.acos(Math.max(-1.0D, Math.min(1.0D, cos))));
+        double smallest = 180.0D;
+        for (int e = player.eyeHeights(eyeHeights) - 1; e >= 0; e--) {
+            double dy = model.serverY() + HALF_HEIGHT - self.y() - eyeHeights[e];
+            double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            double cos = len > 1.0E-6D ? (look.x * dx + look.y * dy + look.z * dz) / len : 1.0D;
+            smallest = Math.min(smallest, Math.toDegrees(Math.acos(Math.max(-1.0D, Math.min(1.0D, cos)))));
         }
-        angles[angleNext] = angle;
+        angles[angleNext] = smallest;
         angleNext = (angleNext + 1) % ANGLE_TICKS;
         if (angleCount < ANGLE_TICKS) {
             angleCount++;
@@ -409,27 +427,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
                 || player.gameMode().possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
             return false;
         }
-        double limit = player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, legacy)
-                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
-        double slack = (self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + AttackGeometry.reachSlack;
-        double lowEye = self.eyeHeightUncertain() || self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING
-                : SelfState.EYE_HEIGHT;
-        double highEye = self.eyeHeightUncertain() || !self.sneaking() ? SelfState.EYE_HEIGHT
-                : SelfState.EYE_HEIGHT_SNEAKING;
-        double ex = self.baseX();
-        double ez = self.baseZ();
-        double eyLow = self.baseY() + lowEye;
-        double eyHigh = self.baseY() + highEye;
-        for (int c = 0; c < model.branchCount(); c++) {
-            model.branchBox(c, box).expand(model.branchRadius(c) + BORDER + AttackGeometry.NUMERIC_SLACK);
-            double gx = Math.max(0.0D, Math.max(box.minX - ex, ex - box.maxX));
-            double gy = Math.max(0.0D, Math.max(box.minY - eyHigh, eyLow - box.maxY));
-            double gz = Math.max(0.0D, Math.max(box.minZ - ez, ez - box.maxZ));
-            if (Math.sqrt(gx * gx + gy * gy + gz * gz) - slack - limit <= reach.margin) {
-                return false;
-            }
-        }
-        return model.branchCount() > 0;
+        return model.branchCount() > 0 && player.clickExcess(model) > reach.margin;
     }
 
     private boolean judgeCloneHit(PlayerContext player, long nanos) {
@@ -459,8 +457,10 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
             verdict(UNJUDGED, nanos);
             return false;
         }
-        double[] eye = WallChecks.eyeBox(self);
-        double[][] targets = cloneBoxes();
+        player.clickFacts(nanos, facts);
+        double[] eye = WallChecks.eyeBox(facts, facts.eyeSlack, new double[6]);
+        double[][] targets = WallChecks.targetBoxes(model, box, facts.targetBorder());
+        covers.setPick(facts);
         int outcome = hiddenBehindGuard(player, eye, targets);
         if (outcome == PlayerCovers.PASS) {
             // Not proven by the guard alone: another player, or WallB's plane proof, may still cover every line.
@@ -476,15 +476,12 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
             if (aimPending) {
                 aimHits++;
             } else if (aimable(player)) {
-                System.arraycopy(eye, 0, aimEye, 0, 6);
+                AttackResult spare = aimFacts;
+                aimFacts = facts;
+                facts = spare;
+                aimEyeReported = self.positionExact();
                 aimTargets = targets;
-                aimPrevYaw = self.yaw();
-                aimPrevPitch = self.pitch();
-                aimTickYaw = self.tickYaw();
-                aimTickPitch = self.tickPitch();
                 aimAnswers = player.teleportAnswers();
-                aimReach = (player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, player.legacyClient())
-                        ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH) + AttackGeometry.NUMERIC_SLACK;
                 aimHits = 1;
                 aimPending = true;
             } else {
@@ -503,7 +500,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
     }
 
     /**
-     * True if the tick's look can decide a hit now: a native 1.8 client (1.7.10 picks before it handles a teleport,
+     * True if the tick's look can decide a hit now: not a 1.7.10 client (it picks before it handles a teleport,
      * {@code PlayerContext.teleportedAfterPick}) with a known look, and no teleport, riding or spectator mode.
      */
     private static boolean aimable(PlayerContext player) {
@@ -527,8 +524,10 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
                 && !player.cameraAwayThisTick() && !player.selfPossiblyRiding();
         int outcome = PlayerCovers.NOT_AIMED;
         if (sure) {
-            looks.fill(aimPrevYaw, aimPrevPitch, self.yaw(), self.pitch(), aimTickYaw, aimTickPitch);
-            outcome = looks.coveredAlong(covers, aimEye, targets, aimReach);
+            AttackResult a = aimFacts;
+            looks.fill(a.lookFormula, a.prevYaw, a.prevPitch, self.yaw(), self.pitch(), a.tickYaw, a.tickPitch);
+            WallChecks.eyeBox(a, aimEyeReported && player.oneTick() ? 0.0D : a.eyeSlack, aimEye);
+            outcome = looks.coveredAlong(covers, aimEye, targets, a.lookLimit() + AttackGeometry.NUMERIC_SLACK);
         }
         CheckSettings s = config.get().get(CheckType.KILLAURA_L);
         if (test) {
@@ -629,7 +628,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
     private int hiddenBehindGuard(PlayerContext player, double[] eye, double[][] targets) {
         TrackedPlayer guard = player.entities().get(guardId);
         long acked = player.latency().ackedSequence();
-        if (guard == null || guard.branchCount() == 0 || !guard.spawnedOnClient(acked) || guard.destroyWritten()
+        if (facts.itemPick || guard == null || guard.branchCount() == 0 || !guard.spawnedOnClient(acked) || guard.destroyWritten()
                 || guard.degraded() || player.riding().possiblyRiding(guardId, acked)
                 || occluders.unreliable(guardId)) {
             return PlayerCovers.PASS;
@@ -643,12 +642,12 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
         double slack = com.rajozost.anticheat.core.combat.AttackGeometry.NUMERIC_SLACK;
         for (int b = 0; b < guard.branchCount(); b++) {
             double r = guard.branchRadius(b);
-            guard.branchBox(b, box).expand(r + BORDER + slack);
+            guard.branchBox(b, box).expand(r + facts.pickBorder + slack);
             if (eye[0] <= box.maxX && eye[3] >= box.minX && eye[1] <= box.maxY && eye[4] >= box.minY
                     && eye[2] <= box.maxZ && eye[5] >= box.minZ) {
                 return PlayerCovers.EYE_INSIDE;
             }
-            guard.branchBox(b, box).expand(BORDER - r - slack);
+            guard.certainBox(b, box).expand(facts.pickBorder - r - slack);
             c0 = Math.max(c0, box.minX);
             c1 = Math.max(c1, box.minY);
             c2 = Math.max(c2, box.minZ);
@@ -713,18 +712,6 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
             hi = Math.min(hi, Math.max(a, b));
         }
         return lo <= hi;
-    }
-
-    /** Each candidate box at which the client may show the clone, grown by the collision border. */
-    private double[][] cloneBoxes() {
-        int n = model.branchCount();
-        double[][] targets = new double[n][];
-        for (int c = 0; c < n; c++) {
-            model.branchBox(c, box).expand(model.branchRadius(c) + BORDER
-                    + com.rajozost.anticheat.core.combat.AttackGeometry.NUMERIC_SLACK);
-            targets[c] = new double[]{box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ};
-        }
-        return targets;
     }
 
     // ---- counters ---------------------------------------------------------------------------------------------------

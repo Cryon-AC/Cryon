@@ -680,13 +680,14 @@ class ServerLoadTest {
         ctx.addListeners(new ClientChecks(CFG, () -> ClientRules.DEFAULTS, sink, 767, null));
         ctx.addListeners(crasher);
         ctx.setTrackMobs(false);
-        CombatChecks combat = new CombatChecks(CFG, sink, false);
+        CombatChecks combat = new CombatChecks(CFG, sink);
         ctx.addTickListener(combat);
         TimerChecks timer = new TimerChecks(CFG, sink);
         ctx.addListeners(timer);
         p.velocity = new VelocityChecks(CFG, sink);
         ctx.addListeners(p.velocity);
         ctx.addListeners(new VelocityHitChecks(CFG, sink));
+        ctx.addListeners(new KnockbackDelayChecks(CFG, sink));
         p.phase = new PhaseChecks(CFG, sink);
         ctx.addListeners(p.phase);
         p.prediction = new PredictionChecks(CFG, sink);

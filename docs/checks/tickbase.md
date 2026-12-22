@@ -1,57 +1,108 @@
 # TickBaseA, TickBaseB
 
-`core/.../check/tickbase/TickBaseChecks.java`. Native 1.8.x clients only. Alerts, no ban (`ban-vl: 0`), no mitigation.
+`core/.../check/tickbase/TickBaseChecks.java`. 1.8.x, 1.7 through ViaRewind, 1.9+ as flags. Alerts, no ban
+(`ban-vl: 0`), no mitigation.
 
 | Check | Cheat it targets | Fails when |
 |---|---|---|
-| TickBaseA | TickBase / "tick shift": the client pauses its ticks while it keeps running, then runs the banked ticks at once to close in and hit first | a pause with proof that frames ran (lead ≥ 100 ms + `margin`) ends in a burst with ≥ 80 % of the paused ticks, and an attack arrives in the burst or ≤ 150 ms after it |
-| TickBaseB | TickBase "Past" of 2 ticks (and longer pauses with a short proof) | the same pause, burst and hit, proven by prompt answers: every answer in the pause ≤ 20 ms over the floor, transactions written ≤ 55 ms apart, and the proof's lead + floor ≥ 75 ms (+ `margin`) |
+| TickBaseA | TickBase / "tick shift": the client skips ticks while it keeps rendering, then makes them up faster than 20 per second to close in and hit first | a frame provably skipped a due tick (below), at least one skipped tick was made up (at once or within 400 ms), and the client attacked before that or at most 150 ms after it. `lead` ≥ 100 ms + `margin`: the server wrote the last answered transaction that long after the pause's first answer arrived |
+| TickBaseB | the same with a shorter proof: a pause of 2 ticks, or longer ones at a high ping | the same, with a shorter `lead`. `margin` = ms added to every allowance of the proof |
+
+A failure weighs 1.4-2, threshold 3, decay 0.0005 per tick (0.6 a minute): two or three uses within a few minutes
+confirm.
 
 ## Why TimerA/TimerB do not see it
 
 TimerA clamps the tick clock to the transaction clock: after a pause, the clamp hands back the paused time and the
 burst spends it, exactly like a vanilla catch-up after a freeze (≤ 10 ticks per frame). TimerB caps a tick's clock
-progress at 150 ms and only judges on ticks, so a pause without ticks is invisible to it. The other variant (burst
+progress at 150 ms and only judges on ticks, so a pause that loses ticks is invisible to it. The other variant (burst
 first, pause afterwards) runs ahead of the transaction clock and is TimerA's.
 
-## Proof that frames ran
+## The proof: a frame skipped a due tick (rewritten 2026-12-22)
 
-Two transaction answers arrive after the last flying packet. The later one answers a transaction the server wrote
-`lead` ms after the earlier answer had already arrived. TCP keeps the client's order, so the client wrote both answers
-with no tick in between, and in real time at least `lead` apart (answer 1 left before it arrived; transaction 2 was
-read after it was written), whatever the network did. A frozen game cannot give that proof: it answers everything in
-its first frame after the freeze, then runs its catch-up ticks.
+Vanilla (client reference P1, M6) handles packets at the start of a frame, then runs every tick that is due; a tick is
+due at most 50 ms after the one before it. With `floor` the line's fastest round trip of the last 30 s, two answers
+after the last flying packet prove that a frame ran without its due tick:
 
-**Not the burst's own frame (2026-12-21).** Vanilla answers at the start of a frame and runs that frame's ticks right
-after (P1). One frame that hitches 300-500 ms after an answering frame without a tick (none due yet) therefore gives
-the same pair: answer 1 from the frame before the hitch, answer 2 to a transaction written during the hitch, from the
-frame that then runs the catch-up ticks, with a click queued during the hitch. The packet fuzzer (`docs/FUZZ.md`)
-produced exactly that in 16 of 300 vanilla seeds on `main` (20 flags, some confirmed). TickBaseA now counts only leads whose later answer arrived more
-than `BURST_GAP` (10 ms, chained over answers that arrive together) before the burst's first flying packet. A real
-TickBase pause keeps answering from its running frames, so its proof comes from the frames before the burst; the
-burst frame's own answers add at most one server tick of lead, which the red team search did not lose
-(`holes.tsv` unchanged). TickBaseB is unchanged (its prompt rule already excludes a hitch). Test:
-`TickBaseChecksTest.oneHitchedFrameIsNotProof` (fails without the change); fuzzer 0 of 1,300 vanilla seeds after
-(with frame-rate changes, hitches, TCP stalls and server lag).
+1. an answer to a transaction written at `s1`, with `s1 + floor` at least 50 ms after the last flying packet arrived:
+   the frame that answered it had the next tick due;
+2. an answer to one written at `s2`, with `s2 + floor` after the first answer arrived: another, later frame.
 
-## Measured (2026-11-19)
+Vanilla runs the tick in the first of those frames, and TCP puts it before the second answer. Delays (hitches, jitter,
+lost segments, a busy server) only make an answer later than `s + floor`, so they never give the proof; only a `floor`
+above what the line can do does. Both steps therefore need an allowance: 5 ms + the floor's own spread (how far the
+fastest round trip of each second lies above it, `LatencyTracker.floorSpreadNanos`: under 3 ms on a steady line, 10-20 ms
+with strong jitter or at 20 fps) + TickBaseB's `margin`. Without any allowance the two answers count only when every
+answer in the pause came at most 20 ms over the floor, the transactions were written at most 55 ms apart and `lead +
+floor` is 75 ms or more (TickBaseB's rule of 2026-12-15; the pause of 2 ticks on a steady line needs it). A faster answer
+that lowers the floor takes a proof back. The first 200 answers of a session (10 s) set the floor and prove nothing.
 
-All 145 project traces + 113 corpus traces (256 replayed): **0 failures**. Pauses with proof ≥ 100 ms exist in legit
-traces too (`legit-player-02`: 286 ms gap, 191 ms lead, 5-tick burst; `velocity/(test10)027_alfa`: 240 / 185 / 4;
-`fastbreak-fastmine-1.0-150ms`: 215 / 187 / 4). That is the same thing that made BlinkB's "answers from two frames"
-path flag live players on 2026-10-29: some clients probably answer transactions off the game thread while a frame
-hitches. None of them had an attack in or right after the burst, which is the gate here. Timer traces (Drip pulses,
-Drip 5.0 steps, Vape slow) give 8-15 proven pauses each, but bursts of 1 tick (slow timer, not TickBase).
+**After a freeze.** A frame of over 1 s gets no ticks at all in vanilla, and its next clock sync slows the timer by up to
+a fifth (62.5 ms a tick) until later syncs take a fifth of that back (M6). After a silence of over 0.5 s (no tick, no
+answer; joining is one) the first answer or tick is the new start, proves nothing itself, and the longest vanilla tick
+is 62.5 ms for 2.5 s, then heals by a fifth every 1.25 s; more silences add up (at most 10x slow).
 
-Unit tests (`TickBaseChecksTest`): TickBase pauses of 4 and 6 ticks before hits fail, the second is confirmed; a
-freeze that answers in its first frame, a pause without a hit, a short burst and a 1-tick pause pass.
+**Made-up ticks.** A dead, respawning or teleported player, an unloaded chunk or another camera have frames without ticks
+too, but no ticks to make up. So the pause counts only when a tick was made up: two ticks at most 10 ms apart, or more
+ticks in 400 ms than real time gives. With a respawn, a teleport or another camera inside the pause it takes 80 % of the
+paused ticks (the hitch while a world loads can bring a few at once).
 
-No TickBase cheat trace yet. Wanted: a TickBase/TickShift module in combat (several settings), and legit fights on a
-low-end PC / Lunar / Badlion with frame hitches.
+**What it replaced.** Until 2026-12-22 TickBaseA needed two answers 100 ms apart by `lead` alone, with the later one more
+than 10 ms before the burst, and a burst with 80 % of the paused ticks. That missed cheats at a distance (the `lead` of a
+3-tick pause at 150 ms ping is negative) and cheats that lose ticks, and it failed vanilla: a frame answers without a
+tick, the next one hitches for 300 ms, answers what was written meanwhile, and a lost segment between those answers and
+the frame's ticks pushes the ticks 200 ms further back.
 
-Known false-positive risk: a client that answers transactions off the game thread, hitches for 100+ ms right before a
-click and then catches up. A legit catch-up after a hitch shows up with an attack only if the player clicked during the
-hitch; it has to happen twice within ~4 minutes (decay 0.002 per tick) to confirm.
+## Measured (2026-12-22)
+
+**Cheats** (`NetworkSimulation`, 3 seeds of 3 min per cell; flags of TickBase and Timer together). `lost` ticks are
+skipped and never made up (LiquidBounce `PauseAfterTick`), `3x` makes the ticks up over several frames.
+
+| TickBase Past | Ping | Before | After |
+|---|---|---|---|
+| 2 / 3 / 4 / 6 ticks at once | 20-80 ms | caught | caught |
+| 2 / 3 ticks at once | 150 ms | **nothing** | TickBaseB |
+| 3 / 4 / 6 ticks, 4 lost | 80-150 ms | **nothing** | TickBaseA |
+| 2 ticks, 2 lost, 3x | 80-150 ms | **nothing** | TickBaseA/B |
+| 2 / 3 ticks, 3x | 150 ms | **nothing** | TickBaseB |
+| 1 tick (50 ms) | any | nothing | nothing |
+
+2,500 random settings (2-8 ticks, 0-8 lost, made up at once or at 1.2x-6x, 10-250 ms ping, jitter up to 20 ms, a use every
+0.3-10 s; 3 seeds of 3 min): every setting that skips and makes up 3 ticks or more is flagged in every seed; 31 with
+exactly 2 ticks pass at least one seed, with strong jitter or rare use.
+
+**Vanilla.** `TimerSimulation` with an attack in every tick, 10-300 ms ping, 20-300 fps, jitter up to 18 ms, 1-4 hitches a
+second and lost segments:
+
+| Vanilla lines | Before: failed / confirmed | After: failed / confirmed |
+|---|---|---|
+| hitches of 30-300 ms | 1,605 / 351 in 1,000 h | 6 / **0** in 4,000 h |
+| and freezes of up to 7 s | 1,370 / 213 in 1,000 h | 1 / **0** in 4,000 h |
+
+`TickBaseChecksTest.vanillaTimersNeverConfirm` keeps a 10-hour cut of it (fails on the rule before).
+
+**Real traces** (corpus and archive, 75 legit, 111 cheat): the legit ones hold 7 proven pauses, all deaths, respawns or
+teleports, none made up; 0 failures. The cheat ones hold 18 (slow timers), none made up. Fuzzer (`docs/FUZZ.md`): 0 on vanilla.
+
+**Red team** (`docs/REDTEAM.md`): `tickbase-past`, `tickbase-part-20ms`, `tickbase-part-150ms`: 1 tick (50 ms) is the
+strongest setting that nothing flags. `tickbase-future`, `tickbank-20ms`, `tickbank-80ms`: nothing.
+
+## Not caught
+
+- **One tick** (Past 1, Future 1): it moves a tick by up to 50 ms, inside what one tick plus a frame allows.
+- No TickBase cheat trace yet. Wanted: a TickBase module in combat (several settings, also at 100+ ms ping), and legit
+  fights on a low-end PC / Lunar / Badlion with frame hitches.
+- A client that answers transactions off the game thread while a frame hitches would give the proof with its catch-up
+  ticks. No trace shows one: the legit pauses of 2026-11-19 that looked like it (`legit-player-02`, 191 ms of `lead`)
+  were a hitched frame's own answers.
+
+## Tick bank (red team 2026-12-22)
+
+A variant that keeps ticking: the client attacks on its fresh view, holds that tick's flying packet and the next ticks'
+while it keeps answering, and sends the hit and the held ticks at once before its next tick (red team `tickbank-20ms`,
+`tickbank-80ms`; `VanillaCombatSimulation.Config.flyingHoldTicks` with `flyingHoldBank`). The answers give the same
+proof as a TickBase pause. Hold 2 ticks: TickBaseB; 3+: TickBaseA confirmed. A 1-tick hold is Past 1's hole (at most 0.11
+blocks beyond the target shown at release in the simulator). Measurements in `docs/checks/reach-hitbox.md`.
 
 ## Related ideas checked (2026-11-19), not built because they are covered
 
@@ -62,36 +113,11 @@ hitch; it has to happen twice within ~4 minutes (decay 0.002 per tick) to confir
 - **Knockback acknowledged but the movement delayed**: KnockbackDelayA/B (all 6 KB-delay traces confirmed).
 - **FakeLag released in fixed bundles**: BlinkC/BlinkD (same-length holds), FakeLagB (pulsing).
 
-## TickBaseB: the short pause (2026-12-15)
+## 1.9+ clients (2026-12-22)
 
-TickBaseA needs a lead of 100 ms because a frame hitch can give large leads (the 185-191 ms legit pauses above). A
-pause of 2 ticks gives leads of 60-75 ms at a 20 ms line, under that. TickBaseB proves it another way.
-
-**Why vanilla cannot reach 75 ms.** 1.8.9 handles packets at the start of a frame (`scheduledTasks`), before that
-frame's ticks, and runs a tick in the first frame after one is due (every 50 ms of the timer). Two answers with no tick
-between them come from a frame after the last tick's frame and at the latest from the next tick's frame, so the frames
-are at most 50 ms apart (one tick, the frame the last tick ran in subtracted). The proof gives `f_b - f_a >= lead +
-round trip >= lead + floor`, so a vanilla client has `lead + floor <= 50 ms`. A hitch stretches the frame of the next
-tick, but every transaction written during the hitch waits for the frame after it; with transactions written at least
-every 55 ms and every answer in the pause at most 20 ms over the floor, no hitch longer than that is possible.
-
-| Traces | Largest `lead + floor` (prompt, dense) | TickBaseB |
-|---|---|---|
-| Corpus + archive (all legit and cheat traces) | 44 ms (`legit-pvp-a-01`) | 0 |
-| Simulator legit (clean, 80/150/300 ms, wifi bursts, loss, freeze, combat) | 48 ms | 0 |
-| Simulator TickBase Past 2 / Future 2 / Past 4 | 95 / 98 / 195 ms | 25 / (TimerA 51) / (TickBaseA 51) |
-| Simulator Timer pulse / TimerRange | 93-96 ms | 0 (no burst with a hit) |
-
-Not caught: Past 1 and Future 1. They move one tick by up to 50 ms, inside what one tick plus a frame allows.
-Known risk: a client whose network thread answers transactions while the game thread is stalled would look
-prompt during a hitch (the reason TickBaseA keeps 100 ms). None of the traces shows it with the gates above.
-
-## Tick bank (red team 2026-12-22)
-
-A variant that keeps ticking: the client attacks on its fresh view, holds that tick's flying packet and the next ticks'
-while it keeps answering, and sends the hit and the held ticks at once before its next tick (red team `tickbank-20ms`,
-`tickbank-80ms`; `VanillaCombatSimulation.Config.flyingHoldTicks` with `flyingHoldBank`). The answers give the same
-proof as a TickBase pause. Hold 2 ticks: TickBaseB (confirmed at 20 and 40 ms, flagged at 80 ms); 3+: TickBaseA
-confirmed. A 1-tick hold is Past 1's hole (at most 0.11 blocks beyond the target shown at release in the simulator).
-Measurements in `docs/checks/reach-hitbox.md`.
-
+TickBaseA and B judge 1.9+ clients as a version branch, only flags. A 1.9-1.21.1 client sends nothing for a tick in which
+nothing changed, so the due tick of the proof may have run there. No later tick makes up for one that ran: such a pause counts
+when every tick of it was made up, or as on 1.8.9 when the first move after it is too far for a tick after an idle one
+(`PlayerContext.tickGap` 0). A TickBase that loses ticks is missed there while it does not run. Simulated
+matrix (charge, past, future, past by 2 ticks in aimed fights, 1.12.2-1.21.4 with and without the idle packet):
+caught as on 1.8.9, 0 legit confirmations. `docs/CLIENT-1.9.md`, "Lag families".
