@@ -81,6 +81,9 @@ final class VersionGate implements Listener {
      * the 1.8 client it took it for. Kicks it if the gate keeps it out, else tells the log what judges it.
      */
     void onLateVersion(Session session) {
+        if (!plugin.isEnabled()) {
+            return;
+        }
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             Player player = plugin.getServer().getPlayer(session.context().uuid());
             if (player != null && player.isOnline()) {
@@ -99,7 +102,7 @@ final class VersionGate implements Listener {
             kick(player, session, " on the proxy");
         } else {
             plugin.getLogger().warning(player.getName() + " plays " + version(session) + " through ViaVersion on"
-                    + " the proxy: only the Client checks and ReachA/B, HitboxA/B judge it (client-version.kick is off).");
+                    + " the proxy: it gets the 1.9+ checks of its version (client-version.kick is off).");
         }
     }
 

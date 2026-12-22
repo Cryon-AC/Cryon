@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.history.PlayerHistory;
 import org.bukkit.ChatColor;
 
+import java.util.Locale;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -47,7 +48,7 @@ public final class HistoryText {
     public static String stat(String check, PlayerHistory.CheckStat s) {
         return (s.confirmed > 0 ? ChatColor.RED : ChatColor.GOLD) + check + ChatColor.WHITE + " " + s.failed
                 + " failed / " + s.confirmed + " confirmed, peak x" + s.maxCount + ", max "
-                + String.format("+%.3f", s.maxMagnitude) + ", last " + date(s.lastMillis);
+                + String.format(Locale.ROOT, "+%.3f", s.maxMagnitude) + ", last " + date(s.lastMillis);
     }
 
     public static String entry(PlayerHistory.Entry e) {
@@ -57,7 +58,7 @@ public final class HistoryText {
         }
         return ChatColor.GRAY + date(e.millis) + " " + (e.confirmed ? ChatColor.RED : ChatColor.GOLD) + e.check
                 + ChatColor.WHITE + " x" + e.count + (e.confirmed ? ChatColor.RED + " !" : "") + ChatColor.WHITE
-                + String.format(" +%.3f", e.magnitude) + ChatColor.GRAY + " (" + ChatColor.WHITE + e.detail
+                + String.format(Locale.ROOT, " +%.3f", e.magnitude) + ChatColor.GRAY + " (" + ChatColor.WHITE + e.detail
                 + ChatColor.GRAY + ") " + ChatColor.WHITE + "ping " + (e.pingMs < 0 ? "-" : e.pingMs + "ms");
     }
 
