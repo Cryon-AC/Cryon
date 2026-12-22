@@ -355,7 +355,11 @@ final class WallService implements Listener {
             long p0 = perf == null ? 0L : System.nanoTime();
             // The glitch guard sets back (no alert) as PhaseC would, so it follows PhaseC's mitigation.
             boolean guard = !frozen && punishments.get().mitigate(CheckType.PHASE_C);
-            phase.drain(lane.view, frozen ? null : lane.predictionWorld, frozen, guard);
+            phase.drain(lane.view, frozen ? null : lane.predictionWorld, frozen, guard, session.phaseMarks);
+            if (phase.waiting()) {
+                // A failure counts on a later tick: until then the safe position stays on the near side.
+                session.markMoveFail(now);
+            }
             if (guard) {
                 if (phase.takeGlitchSeen()) {
                     // Hold the safe position on the near side until the server's answer decides.
