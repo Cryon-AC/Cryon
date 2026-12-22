@@ -987,14 +987,29 @@ every 14-25 ticks): 78 of 3,000 runs failed PredictionA, 74 of them once. One fa
 | `isInWeb` and `onGround` outlive an `S08` (`setPositionAndRotation` touches neither): the first move after a teleport out of a cobweb is still x0.25 / x0.05, and a player who stood on the floor may jump | The first tick after a teleport tries both, from the last position before it, also one sent while the teleport was on its way |
 | On slime the motion of a stopped fall goes on upwards, behind a position that does not show it: it counted as learned after three ticks | Such a tick does not count towards the three; the ones the floor does not stop do |
 | The lift against a ladder's wall (0.2) or out of a liquid (0.3) replaces the vertical motion, and a start not known exactly does not say whether the wall was touched | The slack covers the lift and no lift |
-| A start known only to within 0.03 (the client left a position out) next to a block's edge: a knockback or a jump meets the block from one side of the edge and passes it from the other | A miss there is tried from the four corners of the slack; if one explains the client's move the tick is not judged |
+| A start known only to within 0.03 (the client left a position out) next to a block's edge, the edge of a ladder or vine, or a floor edge a sneak holds back at: a knockback, a jump or a step meets it from one side and passes it from the other | A miss there is tried from eight starts around the slack, each moved by what it misses: if a start within the slack lands on the client's move, the tick is not judged. As strict as in open space, where the slack allows the same |
+| Such a start, and the tick ends exactly against a wall: the client may have been stopped there, or have just reached it | The slack covers the motion the wall takes |
 
-1.14+ clients on ladders and vines under a low ceiling with the jump key held: 38 of 680 runs failed. Within 10 ticks of
-the last jump the key does not jump (`noJumpDelay`) but still climbs, which no input tried on the ground. It is a third
-jump input there now (`MovementPredictor.HELD`); 1 of 2,040 runs fails since
-(`ModernMovementChecksTest.heldJumpKeyOnALadderFailsNothing`).
+Standing still for 4 of 12 ticks (`pauseEvery`) meets the last two most: 5 of 200 runs failed, now 0 of 600. The red team's
+`burst-after-stop` (a burst of a few thousandths of a block after standing still) grew from 0.005 to 0.009 with it: what
+caught 0.009 was the false flag at the head-hitters' step, not the burst (60 failures in 228,498 bursts, the same number
+at any size from 0.005 to 0.04).
 
-`MovementSimulationTest.rareLegitStatesFailNothing` keeps 18 of those runs; 17 of them fail without these changes (#342
+### 1.9+
+
+| Release | Cause | Now |
+|---|---|---|
+| 1.14+ | On ladders and vines under a low ceiling with the jump key held (38 of 680 runs): within 10 ticks of the last jump the key does not jump (`noJumpDelay`) but still climbs, which no input tried on the ground | A third jump input there (`MovementPredictor.HELD`) |
+| 1.14+ | A sneak let go in the first of the skipped idle ticks still slows that tick (the pose is the tick before's); the idle run started without it | The idle run starts in the last tick's pose |
+| 1.9+ | After skipped idle ticks, states tied from that start counted as all the client may have left | The motion counts as uncertain for a tick |
+| All | A knockback in the tick of a jump, with its push against a wall or its lift against a ceiling: the tick ends where a jump without it ends, so the knockback stayed owed and VelocityD called it ignored | The knockback is tried on the input that landed; if it ends there too, it is no longer owed |
+| All | While the motion is still learned, a tick the knockback explained best took it, though the client could have moved so without it, and the real one had none left | Within the tolerance both count: the knockback may come later |
+
+2,397 plain runs (13 releases, seeds 30-170) had 8 flags of PredictionA, VelocityA, B or D, and 2,040 on every surface 38 and
+1; now 0 and 0 (`ModernMovementChecksTest.heldJumpKeyOnALadderFailsNothing`, `rareLegitKnockbacksFailNothing`). The cheats of
+`ModernClientSimulation` fail as often as before.
+
+`MovementSimulationTest.rareLegitStatesFailNothing` keeps 23 of the 1.8.9 runs; 22 of them fail without these changes (#342
 fixed the other).
 
 ## Movement audit edge cases (ai:claude-2, 2026-12-20, #41)

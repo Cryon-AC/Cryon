@@ -282,14 +282,32 @@ class ModernMovementChecksTest {
      */
     @Test
     void heldJumpKeyOnALadderFailsNothing() {
+        failNothing(true, new int[][] {{498, 1031}, {754, 1019}, {757, 1003}, {758, 1021}, {763, 1038}, {767, 1031},
+                {768, 1010}, {769, 1031}, {774, 1039}});
+    }
+
+    /**
+     * Knockbacks that 1 of 300 random runs met: a jump in the same tick that hides it (PredictionA, VelocityD), a step
+     * under a ceiling only a sprint jump reached (VelocityB), a ceiling that stopped another tick of its window than the
+     * closest (VelocityA), taken while the motion was still learned (PredictionA), a start 0.03 off that a sneak held
+     * back over an edge (PredictionA) or that was off the vine (107).
+     */
+    @Test
+    void rareLegitKnockbacksFailNothing() {
+        failNothing(false, new int[][] {{754, 142}, {757, 38}, {757, 82}, {757, 106}, {763, 162}, {768, 115},
+                {774, 153}});
+        failNothing(true, new int[][] {{107, 1052}});
+    }
+
+    /** Legit runs of {release, seed}; the seed decides the jump key, the ceiling and the shapes. */
+    private static void failNothing(boolean surfaces, int[][] runs) {
         List<String> failures = new ArrayList<>();
-        int[][] runs = {{498, 1031}, {754, 1019}, {757, 1003}, {758, 1021}, {763, 1038}, {767, 1031}, {768, 1010},
-                {769, 1031}, {774, 1039}};
         for (int[] run : runs) {
             int seed = run[1];
-            Outcome o = run(run[0], seed, Cheat.NONE, false, ModernClientSimulation.SURFACES
-                            | ModernClientSimulation.JOINS | (seed % 2 == 0 ? ModernClientSimulation.SHAPES : 0),
-                    ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES, sim -> {
+            int features = !surfaces ? 0 : ModernClientSimulation.SURFACES | ModernClientSimulation.JOINS
+                    | (seed % 2 == 0 ? ModernClientSimulation.SHAPES : 0);
+            Outcome o = run(run[0], seed, Cheat.NONE, false, features,
+                    surfaces ? ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES : 0, sim -> {
                         sim.holdJump = seed % 4 >= 2;
                         sim.ceilingAll = seed % 4 == 3;
                     });

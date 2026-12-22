@@ -700,6 +700,18 @@ vector, so 0.385 arrives as 0.38497 (up to 6E-5 off for a normal knockback, `doc
 VelocityD judge the rounded value (`LowPrecisionVelocity`; explosions stay exact). On the real 1.21.9+ trace VelocityD
 judged one knockback and failed it before, and now judges 9 with 0 failures.
 
+**A knockback under a ceiling's edge (2026-12-22, every version).** Two false failures in 2,397 simulated 1.9+ runs, both
+also possible on 1.8.9:
+
+- VelocityA judged the tick of the window closest to the velocity and only that tick's space. The tick that took the
+  knockback may be another one, stopped by a ceiling. The space of every tick that may be it (each that did not go down)
+  has to be clear now.
+- VelocityB: a sprint jump in the knockback tick reached a ceiling with its 0.2 push, and the step ducked under it (0.2 up
+  instead of 0.42), so neither the jump nor the ceiling was seen. A ground tick whose height is neither the jump's nor the
+  knockback's own is swept with the jump's push.
+
+`ModernMovementChecksTest.rareLegitKnockbacksFailNothing` (757 seed 82, 774 seed 153, 754 seed 142).
+
 ## Still needed
 
 - A live test of VelocityD with an AntiKB at a wall and in water.
