@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 1.7.10 via ViaRewind (protokol 4/5,
-1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox, Timer, Velocity, KillAura (A, B, I),
+1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox, Timer, Velocity, KnockbackDelay, KillAura (A, B, I),
 AutoClicker, AutoBlock, KeepSprint, Criticals (A, B, D, E), Aim, WTap, BlockHit, HitSelect, Shift, PredictionA/
 VelocityD, GroundSpoof/Jump/Sprint/FastLadderA, Phase, Speed, Fly, Step, NoSlow, HorseJump, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets,
 PacketOrder og inventar-familierne (InventoryWalk A/B, ChestStealer, Refill, AutoPot, FastEat, FastBow, Regen) (som
@@ -167,6 +167,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   `live-test/src/oracle/.../Scenario.java`.
 - `VanillaRecordingsTest`: pakker og positioner fra 11 rigtige klienter (1.12.2-1.21.11, `core/src/test/resources/vanilla/`,
   ingen Mojang-kode) afspillet i `VanillaClientRun`: vanilla = 0 flag, ændrede klienter fanges (`docs/CLIENT-1.9.md`).
+- Køretøjs-orakel (`./gradlew :live-test:oracle20Test`, Java 17, `docs/checks/vehicle.md`): Mojangs 1.20.1-båd, -hest,
+  -gris og -strider med en rytter mod VehicleA-C (kun moderne servere; fakta i `docs/CLIENT-VEHICLES.md`).
 - `PacketFuzzTest` (`docs/FUZZ.md`; 24 seeds i `:replay:test`, `./gradlew :replay:fuzz` 300 i eget CI-job): seed-baseret
   1.8.9-klient (frames, fps-skift, ping, TCP-tab, serverlag, kamp, byg, grav, inventar) gennem alle checks: vanilla = 0
   flag (undtagen `notModelled` og `KNOWN`, der har et loft pr. 300 seeds og ikke må vokse), chaos (også tabte, dobbelte
@@ -176,7 +178,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   checkfamilie; `:replay:jmhBudget` (CI-job JMH-budget) fejler ved +10 % tid/allokering mod `jmh-budget.properties`
   (allokering målt med `-XX:-DoEscapeAnalysis`, så den er eksakt; CI måler base-committet på samme runner og
   sammenligner med det; `-Pbudget=update` efter bevidst ændring). Ny check-klasse: også i `BenchSession`.
-- Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + plugin, 26 scriptede 1.8.9-bots
+- Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + plugin, 37 scriptede 1.8.9-bots
   (legit = 0 flag, hver cheat fanget; kendte falske flag i `LiveServerTest.KNOWN`), og `LivePerfTest` (platformens CPU
   med/uden plugin, `-Dlive.scenario=perf`), `LivePacketEventsTest` (`-Dlive.scenario=packetevents`: alene og ved siden af
   standalone PacketEvents, handlers præcis én gang, 3× `/reload` uden ekstra tråde/handlers).

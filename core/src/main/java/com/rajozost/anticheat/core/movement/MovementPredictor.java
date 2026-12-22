@@ -233,6 +233,11 @@ public final class MovementPredictor {
 
     /** Most idle ticks played before one tick ({@link Tick#ghosts}): a 1.9+ client sends a position every 20 ticks. */
     public static final int MAX_GHOSTS = 20;
+    /**
+     * Most idle ticks played after a hit: a sprinting player's motion, cut by the hit, stays under the threshold only
+     * against the opposite key, which moves the player past it in the second or third tick.
+     */
+    private static final int MAX_HIT_GHOSTS = 2;
     /** {@link #motionSlack} after idle ticks on a ladder: a climb against a slide, after gravity and drag. */
     static final double CLIMB_SLACK = (0.2D + 0.15D + 0.08D) * 0.98D;
     /** {@link #curStart} of a start after idle ticks ({@link #ghostSearch}). */
@@ -444,6 +449,8 @@ public final class MovementPredictor {
     private boolean knockbackIgnored;
     // SprintA: the last tick moved at sprint speed with keys 1.8.9 stops sprinting for.
     private boolean omniSprint;
+    /** 1.13+ in water, or the tick that leaves it: the sprint follows a swim's rules, not the walk's. */
+    private boolean swimRules;
     private double sprintOffset;
     // SprintC: the last tick reported sprinting and sneaking, and no input without the sprint ends within the tolerance.
     // All three are reset first in every tick, so a tick that returns early (unknown, a new start) leaves them clear.
@@ -645,31 +652,7 @@ public final class MovementPredictor {
             if (!t.exact) {
                 return;
             }
-            // A new start: the position is the client's, the motion is learned from the next tick.
-            state.x = t.x;
-            state.y = t.y;
-            state.z = t.z;
-            state.motionX = 0.0D;
-            state.motionY = 0.0D;
-            state.motionZ = 0.0D;
-            state.onGround = t.onGround;
-            state.inWeb = false;
-            state.inWater = false;
-            state.inLava = false;
-            // 1.7.10's ySize after this tick's move: 0.2 x 0.4 while sneaking, at most 0.032 (taken as 0) otherwise.
-            state.ySize = t.sneaking ? 0.2F * 0.4F : 0.0F;
-            state.sneaking = t.sneaking;
-            state.fallDistance = t.onGround ? 0.0D : Double.NaN;
-            sentX = t.x;
-            sentY = t.y;
-            sentZ = t.z;
-            posSlack = 0.0D;
-            motionSlack = MAX_SLACK;
-            settle = 0;
-            known = true;
-            lastReportedGround = t.onGround;
-            lastSprinting = t.sprinting;
-            lastSneaking = t.sneaking;
+            begin(t);
             pistons.lose(world);
             return;
         }
@@ -1072,344 +1055,13 @@ public final class MovementPredictor {
             // client's move is a legit one (a wall, a ceiling or a step it met, or did not).
             judged = false;
         }
-        omniSprint = false;
-        // 1.13+ in water the sprint follows other rules (a swim keeps it without the forward key, and against a wall),
-        // and so it does in the tick that leaves it (the client goes by the eyes of the tick before).
-        boolean swimRules = Protocols.modernCollision(t.protocol)
-                && (best.inWater || (bestStartBody & (PlayerPhysics.SWIMS | PlayerPhysics.EYES_WET)) != 0);
-        if (judged && strict && t.exact && t.sprinting && !swimRules && !t.speedEither && !t.sneaking && FORWARD[bestKeys] != 1
-                && bestScore <= tolerance) {
-            // SprintA: EntityPlayerSP.onLivingUpdate stops the sprint before the move when moveForward < 0.8, so a
-            // tick moved while sprinting had the forward key down. Only when no forward input explains it as well.
-            double forward = forwardSprint(w, t, mayJump);
-            if (forward > tolerance) {
-                omniSprint = true;
-                sprintOffset = forward;
-            }
-        }
-        if (judged && strict && t.exact && t.sprinting && t.sneaking && !swimRules && !t.speedEither && bestScore <= tolerance
-                && !mayFly && !mixedDigs) {
-            // SprintC: MovementInputFromOptions scales a sneaking player's input by 0.3, so moveForward < 0.8 and
-            // EntityPlayerSP.onLivingUpdate stops the sprint before the move (and never starts it). A tick reported
-            // sprinting and sneaking moved at walk speed; only when no input without the sprint explains it as well.
-            // Two dug blocks of which one may be broken were only tried all-or-nothing: no proof then (as WTapC).
-            sneakSprintChecked = true;
-            double walk = notSprinting(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
-            if (walk > tolerance) {
-                sneakSprint = true;
-                sneakSprintOffset = walk;
-            }
-        }
-        noSlow = false;
-        if (judged && strict && t.exact && t.itemSure && !bestItem && bestScore <= tolerance && !mayFly) {
-            // NoSlowB: EntityPlayerSP.onLivingUpdate multiplies both inputs by 0.2 while the item is in use. Only when
-            // no input with that slowdown explains the tick as well (every start, velocity and attack is tried).
-            double used = itemOnly(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
-            if (used > tolerance) {
-                noSlow = true;
-                noSlowOffset = used;
-            }
-        }
-        // 1.9+ ticks always try both item states; the caller asks only where the client surely uses none.
-        if (judged && strict && t.exact && t.stopJudged && freeBefore && (t.itemUse == 0 || Protocols.newerThan18(t.protocol) && !bestItem)
-                && !t.sneaking && !mayFly && !swimRules
-                && !(t.protocol == Protocols.V1_21_4 && PlayerPhysics.slowPose(bestStartBody))
-                && bestScore <= tolerance && !best.uncertain && !best.inWater && !best.inLava && !best.onLadder
-                && !mixedDigs) {
-            // WTapC: EntityPlayerSP.onLivingUpdate stops the sprint only when moveForward < 0.8 (no forward key, or
-            // sneaking or an item scaling it), the last move hit a wall, or the food is 6 or less. With the forward key
-            // proven, the tick before wall-free and the rest excluded by the caller, the stop had no 1.8.9 reason.
-            // A swim has its own stops, and 1.21.4 stops one whose pose crouches or crawls (LocalPlayer.isMovingSlowly).
-            stopChecked = true;
-            if (FORWARD[bestKeys] == 1) {
-                double other = notForward(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
-                if (other > tolerance) {
-                    forwardStop = true;
-                    forwardStopOffset = other;
-                }
-            }
-        }
-        invWalk = false;
-        if (judged && strict && t.exact && t.windowSure && (bestKeys != 0 || bestJump) && bestScore <= tolerance
-                && !mayFly) {
-            // InventoryWalkC: with a screen open the client reads no movement key and no jump. Only when no input
-            // without them explains the tick as well (every start, velocity and attack is tried).
-            double still = noKeys(w, t, striderFrom, striderTo, otherGround, stateGround);
-            if (still > tolerance) {
-                invWalk = true;
-                invWalkOffset = still;
-            }
-        }
+        proofs(w, t, bestScore, striderFrom, striderTo, otherGround, stateGround, mayJump, mayFly, mixedDigs,
+                freeBefore);
         if (t.exact) {
-            double dx = t.x - best.x;
-            double dy = t.y - best.y;
-            double dz = t.z - best.z;
-            offset = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            groundMismatch = best.onGround != t.onGround;
-            groundJump = bestJump && bestStartGround && !best.uncertain && !best.inWater && !best.inLava
-                    && offset <= JUMP_LANDED;
-            if (bestJump && bestStartGround) {
-                jumpArc = 0;
-            } else if (t.onGround) {
-                jumpArc = -1;
-            } else if (jumpArc >= 0) {
-                jumpArc++;
-            }
-            // Follow the client: the same tick with the difference added to the motion before the move.
-            boolean exactStart = posSlack == 0.0D;
-            boolean missed = false;
-            boolean plainLanded = false;
-            // Flying in a cobweb the move is the motion x 0.25 / x 0.05 (Entity.moveEntity), and the vertical motion
-            // outlives the web (moveEntityWithHeading keeps 0.6 of it): the correction is aimed through the web.
-            boolean webFlight = best.flying && start.inWeb;
-            double fh = webFlight ? 1.0D / 0.25D : 1.0D;
-            double fv = webFlight ? 1.0D / 0.05000000074505806D : 1.0D;
-            // An axis that landed to within LANDED needs no correction: the rest is rounding (the client derives its
-            // position from its bounding box, an ulp from ours), and an ulp of motion into a wall the box touches
-            // would hit it (isCollidedHorizontally: a ladder climb, a sprint stop) where the client's did not.
-            trial.copyFrom(start);
-            trial.corrX = Math.abs(dx) <= LANDED ? 0.0D : dx * fh;
-            trial.corrY = Math.abs(dy) <= LANDED ? 0.0D : dy * fv;
-            trial.corrZ = Math.abs(dz) <= LANDED ? 0.0D : dz * fh;
-            // In a web flight the motion behind the move counts, which is the longer one.
-            boolean followed = within((t.x - start.x) * fh, (t.y - start.y) * fv, (t.z - start.z) * fh, MAX_FOLLOW);
-            if (followed) {
-                runChosen(w, t, trial);
-            } else {
-                trial.copyFrom(best);
-            }
-            double ex = t.x - trial.x;
-            double ey = t.y - trial.y;
-            double ez = t.z - trial.z;
-            double clipX = best.x - start.x - best.wantedX;
-            double clipY = best.y - start.y - best.wantedY;
-            double clipZ = best.z - start.z - best.wantedZ;
-            if (followed && Math.sqrt(ex * ex + ey * ey + ez * ez) > LANDED
-                    && (clipX != 0.0D || clipY != 0.0D || clipZ != 0.0D)) {
-                // A block clipped the closest tick, but the client did not end against it: the difference to the client
-                // is the clipped end's, not the motion's. Aimed at the client's move from the unclipped one instead (a
-                // ladder touched or not decides a climb; a flight keeps a wrong vertical motion for good). An axis that
-                // landed keeps its block: without the floor under it the tick would end in the air.
-                trial.copyFrom(start);
-                trial.corrX = Math.abs(dx) <= LANDED ? 0.0D : (dx + clipX) * fh;
-                trial.corrY = Math.abs(dy) <= LANDED ? 0.0D : (dy + clipY) * fv;
-                trial.corrZ = Math.abs(dz) <= LANDED ? 0.0D : (dz + clipZ) * fh;
-                runChosen(w, t, trial);
-                ex = t.x - trial.x;
-                ey = t.y - trial.y;
-                ez = t.z - trial.z;
-            }
-            // A sneaking tick on the ground the prediction missed may have been held at an edge the corrected tick no
-            // longer reaches (the correction aims at the held position): the motion behind it is not known either.
-            boolean maybeEdged = trial.edged || t.sneaking && start.onGround && offset > LANDED;
-            if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED
-                    && (trial.ceilingHeld || trial.flying && (trial.touchesCeiling(w) || start.touchesCeiling(w)))) {
-                // Flying against a ceiling (at the start: the vertical move comes first; or at the end): the vertical
-                // motion goes on behind a position that does not show it.
-                state.copyFrom(trial);
-                settle = 0;
-                motionSlack = Math.max(motionSlack * SLACK_DECAY, Math.max(EDGE_SLACK, 6.0D * t.flySpeed));
-            } else if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED && maybeEdged) {
-                // Held at an edge by sneaking: the motion keeps growing behind a position that does not move.
-                state.copyFrom(trial);
-                settle = 0;
-                motionSlack = Math.max(motionSlack * SLACK_DECAY, EDGE_SLACK);
-                if (!exactStart && mayJump && offset > LANDED) {
-                    // From a start the client left out: a jump the slack hid leaves up to 0.42 more (as below).
-                    motionSlack = MAX_SLACK;
-                }
-            } else if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED) {
-                plainLanded = true;
-                if (settle < SETTLED && !pinned && trial.onGround != t.onGround && !best.flying) {
-                    // Still learning, and the followed tick ends with the other on-ground than the client's: its
-                    // vertical motion may be the wrong one of two that end alike (on slime the client is on the
-                    // ground every other tick, after a bounce of 0.0784 or after none).
-                    groundPhase(w, t);
-                    if (t.onGround && !trial.onGround && t.y < start.y) {
-                        landing(w, t);
-                    }
-                }
-                // Slime turns a fall around with its whole speed, of which the sent position hides what the floor took
-                // (and slows the walk by the speed): not known unless the tick before was followed as well.
-                boolean bounce = trial.bounced && settle <= 1 && !pinned;
-                state.copyFrom(trial);
-                boolean learning = settle < SETTLED;
-                // From one of the states the last tick may have left, exactly: as known as before that tick.
-                settle = bounce ? 0 : pinned && exactStart ? SETTLED : exactStart ? settle + 1 : 1;
-                if (settle >= SETTLED) {
-                    motionSlack = 0.0D;
-                } else {
-                    // The start's on-ground (friction, a jump) may still be wrong: the post-move motion is the move
-                    // times 0.546 or 0.91, and a ground flip changes the vertical motion by up to 0.08.
-                    double mx = t.x - start.x;
-                    double mz = t.z - start.z;
-                    // A jump the slack hid (a jump onto a slab ends where the step does) leaves up to 0.42 more.
-                    double vertical = mayJump && posSlack > 0.0D ? MAX_SLACK : 0.08D;
-                    if (offset > LANDED && Protocols.newerThan18(w.protocol())
-                            && (trial.onLadder || trial.endsOnLadder(w))) {
-                        // 1.9+ on a ladder or vine (idle ticks before made the start loose): the lift after the move
-                        // replaced the corrected vertical motion, so it is still not known.
-                        vertical = Math.max(vertical, CLIMB_SLACK);
-                    }
-                    if (offset > LANDED && Protocols.modernCollision(t.protocol) && (start.inWater || start.inLava)) {
-                        // The same in a liquid, where the closest input against a wall climbs out (0.3 up after the
-                        // move) and the client's own may have stayed clear, or the other way round.
-                        vertical = Math.max(vertical, 0.30000001192092896D + 0.08D);
-                    }
-                    motionSlack = Math.max(posSlack, GROUND_FRICTION_GAP * Math.sqrt(mx * mx + mz * mz) + vertical);
-                    if (bounce) {
-                        motionSlack = Math.min(MAX_SLACK, motionSlack + motionSlackBefore);
-                    }
-                }
-                if (offset > LANDED && !strict && !pinned) {
-                    // Followed by a correction to a place against a wall: the client may have run into it there (its
-                    // motion that way is then 0), which the closest input, from a wrong motion, did not reach. In a
-                    // liquid or on a ladder the wall also lifts it after the move, or did not.
-                    otherStart = trial.wallsAhead(w);
-                    if ((start.inWater || start.inLava || trial.onLadder || trial.endsOnLadder(w))
-                            && trial.touchesWall(w)) {
-                        otherStart |= OTHER_LIFT;
-                        liftedY = trial.otherMotionY;
-                    }
-                }
-            } else {
-                state.copyFrom(best);
-                settle = 0;
-                // Judged and not followed: the motion is the predicted one, known well enough to judge the next tick
-                // loosely, so a client that moves on like that fails every tick.
-                motionSlack = Math.max(motionSlack * SLACK_DECAY,
-                        !followed && judged ? MAX_SLACK * SLACK_DECAY : offset + posSlack);
-                if (followed && !exactStart && mayJump) {
-                    // From a start the client left out, against a step: a jump and a step end alike, and the one
-                    // followed may be the wrong one (as when the correction lands, see above).
-                    motionSlack = MAX_SLACK;
-                }
-                missed = true;
-            }
-            if (plainLanded && !best.uncertain && best.onGround != t.onGround && uncertainScore <= LANDED + slack) {
-                groundUnsure = true;
-            }
-            int sides = faces & (PlayerPhysics.FACE_X | PlayerPhysics.FACE_Z);
-            if (plainLanded && !best.uncertain && sides != 0) {
-                if (uncertainScore <= LANDED + slack) {
-                    // Another input may have been stopped here by a block not known: without its motion that way, and
-                    // lifted by it in a liquid or on a ladder.
-                    otherStart = sides;
-                    if (start.inWater || start.inLava || best.onLadder || best.endsOnLadder(w)) {
-                        otherStart |= OTHER_LIFT;
-                        liftedY = best.otherMotionY;
-                    }
-                }
-                int graze = best.grazes(w, start.x, start.z) & sides;
-                for (int g = 1; g <= graze; g++) {
-                    if ((g & ~graze) != 0) {
-                        continue;
-                    }
-                    phase.corrX = 0.0D;
-                    phase.corrY = 0.0D;
-                    phase.corrZ = 0.0D;
-                    start.grazed = g;
-                    runChosen(w, t, phase);
-                    start.grazed = 0;
-                    double d = divergence(best, phase);
-                    if (d > 0.0D && distance(t, phase) <= LANDED) {
-                        spread = Math.max(spread, d);
-                        keepTie(phase);
-                    }
-                }
-            }
-            if (spread > 0.0D) {
-                if (plainLanded && (strict || pinned) && exactStart && tieEndCount > 0 && !tieOverflow
-                        && !best.uncertain && !mixedDigs && !(anyStrider && best.inWater && !best.flying)) {
-                    // Inputs that end alike and leave different states (a jump and a step onto a slab, keys against
-                    // a wall in water): all of them were tried and kept, so the next tick starts from each of them
-                    // and is judged at once (before 2026-12-20 it learned the motion again over three ticks).
-                    for (int i = 0; i < tieEndCount; i++) {
-                        PlayerPhysics a = altStarts[i];
-                        a.copyFrom(tieEnds[i]);
-                        a.x = t.x;
-                        a.y = t.y;
-                        a.z = t.z;
-                        a.corrX = 0.0D;
-                        a.corrY = 0.0D;
-                        a.corrZ = 0.0D;
-                    }
-                    altStartCount = tieEndCount;
-                }
-                settle = 0;
-                motionSlack = Math.max(motionSlack, Math.min(spread, MAX_SLACK));
-            }
-            if (anyStrider && best.inWater && !best.flying) {
-                // Boots not known in water: each Depth Strider level has its own friction, so a level that lands on
-                // the position (the correction absorbs the rest) may leave another motion than the client's.
-                settle = 0;
-                motionSlack = Math.max(motionSlack, STRIDER_SLACK);
-            }
-            if (best.uncertain || tieUncertain && Protocols.cornerKeepsX(t.protocol)) {
-                // Something the model does not reproduce touched the tick (a moving piston, a block not known): it may
-                // have moved the player without its motion, which the correction would then learn as motion.
-                settle = 0;
-                motionSlack = MAX_SLACK;
-            }
-            state.x = t.x;
-            state.y = t.y;
-            state.z = t.z;
-            if (missed) {
-                // The client's own move ended at the sent position, which decides its cobweb for the next tick.
-                int web = state.webAt(w);
-                if (web >= 0) {
-                    state.inWeb = web == 1;
-                }
-            }
-            if (dig.touched > 0 && altStartCount == 0) {
-                dig.air = !bestAir;
-                int other = state.webAt(w);
-                dig.air = bestAir;
-                this.webUnsure = other >= 0 && (other == 1) != state.inWeb;
-            }
-            posSlack = 0.0D;
-            sentX = t.x;
-            sentY = t.y;
-            sentZ = t.z;
+            spread = follow(w, t, spread, slack, motionSlackBefore, pinned, mayJump, mayFly && mayWalk, mixedDigs,
+                    anyStrider);
         } else {
-            // Judged as how far beyond the 0.03 sphere around the last sent position the closest tick ends.
-            offset = Math.max(0.0D, bestScore - (best.onGround == t.onGround ? 0.0D : groundTie));
-            groundMismatch = best.onGround != t.onGround;
-            state.copyFrom(best);
-            double mx = best.x - start.x;
-            double my = best.y - start.y;
-            double mz = best.z - start.z;
-            if (offset > 0.0D) {
-                // No legit tick ends where the client must be: continue from the last sent position.
-                state.x = sentX;
-                state.y = sentY;
-                state.z = sentZ;
-            }
-            double dx = state.x - sentX;
-            double dy = state.y - sentY;
-            double dz = state.z - sentZ;
-            double away = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            settle = 0;
-            posSlack = omit + away;
-            motionSlack = Math.max(motionSlack * SLACK_DECAY, 2.0D * omit + 0.08D
-                    + Math.sqrt(mx * mx + my * my + mz * mz));
-            if (start.inWater || start.inLava || liquidWithin(w, start, startSlack)) {
-                // In a liquid an input against a wall climbs out (0.3 up after the move), one that stays clear does
-                // not: within the 0.03 the client may have done either. Only from a start that may have been in one
-                // (EntityLivingBase.moveEntityWithHeading tests isInWater before the move), not merely beside one.
-                otherStart = OTHER_LIFT;
-                liftedY = start.inWater || start.inLava ? best.otherMotionY : PlayerPhysics.LIFT;
-            } else if ((best.onLadder || best.endsOnLadder(w))
-                    && !start.sweepFree(w, best.x, best.y, best.z, startSlack + 2.0D * omit)) {
-                // On a ladder too: a wall within reach of the inputs that stay within the 0.03 climbs, or not.
-                otherStart = OTHER_LIFT;
-                liftedY = best.otherMotionY;
-            }
-            if (best.flying && start.inWeb) {
-                // Flying in a cobweb a position shows 0.05 of the vertical motion, which outlives the web: up to the
-                // whole fly lift (flySpeed x 3 / 0.4) is hidden in the 0.03 a position may be left out for.
-                motionSlack = Math.max(motionSlack, 7.5D * t.flySpeed + 2.0D * omit);
-            }
+            followLeftOut(w, t, bestScore, startSlack);
         }
         if (!judged && t.exact && !unjudged && !best.uncertain && !anyUncertain && !pistonUnknown
                 && motionSlackBefore < MAX_SLACK) {
@@ -1546,13 +1198,405 @@ public final class MovementPredictor {
     }
 
     /**
+     * The checks that need a proof beyond the tick itself: SprintA, SprintC, NoSlowB, WTapC and InventoryWalkC each ask
+     * whether any input the client may have had explains a tick that landed.
+     */
+    private void proofs(BlockStates w, Tick t, double bestScore, int striderFrom, int striderTo, boolean otherGround,
+                        boolean stateGround, boolean mayJump, boolean mayFly, boolean mixedDigs, boolean freeBefore) {
+        omniSprint = false;
+        // 1.13+ in water the sprint follows other rules (a swim keeps it without the forward key, and against a wall),
+        // and so it does in the tick that leaves it (the client goes by the eyes of the tick before).
+        swimRules = Protocols.modernCollision(t.protocol)
+                && (best.inWater || (bestStartBody & (PlayerPhysics.SWIMS | PlayerPhysics.EYES_WET)) != 0);
+        if (judged && strict && t.exact && t.sprinting && !swimRules && !t.speedEither && !t.sneaking && FORWARD[bestKeys] != 1
+                && bestScore <= tolerance) {
+            // SprintA: EntityPlayerSP.onLivingUpdate stops the sprint before the move when moveForward < 0.8, so a
+            // tick moved while sprinting had the forward key down. Only when no forward input explains it as well.
+            double forward = forwardSprint(w, t, mayJump);
+            if (forward > tolerance) {
+                omniSprint = true;
+                sprintOffset = forward;
+            }
+        }
+        if (judged && strict && t.exact && t.sprinting && t.sneaking && !swimRules && !t.speedEither && bestScore <= tolerance
+                && !mayFly && !mixedDigs) {
+            // SprintC: MovementInputFromOptions scales a sneaking player's input by 0.3, so moveForward < 0.8 and
+            // EntityPlayerSP.onLivingUpdate stops the sprint before the move (and never starts it). A tick reported
+            // sprinting and sneaking moved at walk speed; only when no input without the sprint explains it as well.
+            // Two dug blocks of which one may be broken were only tried all-or-nothing: no proof then (as WTapC).
+            sneakSprintChecked = true;
+            double walk = notSprinting(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+            if (walk > tolerance) {
+                sneakSprint = true;
+                sneakSprintOffset = walk;
+            }
+        }
+        noSlow = false;
+        if (judged && strict && t.exact && t.itemSure && !bestItem && bestScore <= tolerance && !mayFly) {
+            // NoSlowB: EntityPlayerSP.onLivingUpdate multiplies both inputs by 0.2 while the item is in use. Only when
+            // no input with that slowdown explains the tick as well (every start, velocity and attack is tried).
+            double used = itemOnly(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+            if (used > tolerance) {
+                noSlow = true;
+                noSlowOffset = used;
+            }
+        }
+        // 1.9+ ticks always try both item states; the caller asks only where the client surely uses none.
+        if (judged && strict && t.exact && t.stopJudged && freeBefore && (t.itemUse == 0 || Protocols.newerThan18(t.protocol) && !bestItem)
+                && !t.sneaking && !mayFly && !swimRules
+                && !(t.protocol == Protocols.V1_21_4 && PlayerPhysics.slowPose(bestStartBody))
+                && bestScore <= tolerance && !best.uncertain && !best.inWater && !best.inLava && !best.onLadder
+                && !mixedDigs) {
+            // WTapC: EntityPlayerSP.onLivingUpdate stops the sprint only when moveForward < 0.8 (no forward key, or
+            // sneaking or an item scaling it), the last move hit a wall, or the food is 6 or less. With the forward key
+            // proven, the tick before wall-free and the rest excluded by the caller, the stop had no 1.8.9 reason.
+            // A swim has its own stops, and 1.21.4 stops one whose pose crouches or crawls (LocalPlayer.isMovingSlowly).
+            stopChecked = true;
+            if (FORWARD[bestKeys] == 1) {
+                double other = notForward(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+                if (other > tolerance) {
+                    forwardStop = true;
+                    forwardStopOffset = other;
+                }
+            }
+        }
+        invWalk = false;
+        if (judged && strict && t.exact && t.windowSure && (bestKeys != 0 || bestJump) && bestScore <= tolerance
+                && !mayFly) {
+            // InventoryWalkC: with a screen open the client reads no movement key and no jump. Only when no input
+            // without them explains the tick as well (every start, velocity and attack is tried).
+            double still = noKeys(w, t, striderFrom, striderTo, otherGround, stateGround);
+            if (still > tolerance) {
+                invWalk = true;
+                invWalkOffset = still;
+            }
+        }
+    }
+
+    /**
+     * After a tick with a position: {@link #state} becomes the chosen tick, corrected to end where the client did, with
+     * what is known of its motion ({@link #settle}, {@link #motionSlack}, {@link #altStarts}). Returns {@code spread},
+     * how far the motions of the inputs that end alike lie apart. {@code flightOpen}: flying and not were both possible.
+     */
+    private double follow(BlockStates w, Tick t, double spread, double slack, double motionSlackBefore, boolean pinned,
+                          boolean mayJump, boolean flightOpen, boolean mixedDigs, boolean anyStrider) {
+        double dx = t.x - best.x;
+        double dy = t.y - best.y;
+        double dz = t.z - best.z;
+        offset = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        groundMismatch = best.onGround != t.onGround;
+        groundJump = bestJump && bestStartGround && !best.uncertain && !best.inWater && !best.inLava
+                && offset <= JUMP_LANDED;
+        if (bestJump && bestStartGround) {
+            jumpArc = 0;
+        } else if (t.onGround) {
+            jumpArc = -1;
+        } else if (jumpArc >= 0) {
+            jumpArc++;
+        }
+        // Follow the client: the same tick with the difference added to the motion before the move.
+        boolean exactStart = posSlack == 0.0D;
+        boolean missed = false;
+        boolean plainLanded = false;
+        // Flying in a cobweb the move is the motion x 0.25 / x 0.05 (Entity.moveEntity), and the vertical motion
+        // outlives the web (moveEntityWithHeading keeps 0.6 of it): the correction is aimed through the web.
+        boolean webFlight = best.flying && start.inWeb;
+        double fh = webFlight ? 1.0D / 0.25D : 1.0D;
+        double fv = webFlight ? 1.0D / 0.05000000074505806D : 1.0D;
+        // An axis that landed to within LANDED needs no correction: the rest is rounding (the client derives its
+        // position from its bounding box, an ulp from ours), and an ulp of motion into a wall the box touches
+        // would hit it (isCollidedHorizontally: a ladder climb, a sprint stop) where the client's did not.
+        trial.copyFrom(start);
+        trial.corrX = Math.abs(dx) <= LANDED ? 0.0D : dx * fh;
+        trial.corrY = Math.abs(dy) <= LANDED ? 0.0D : dy * fv;
+        trial.corrZ = Math.abs(dz) <= LANDED ? 0.0D : dz * fh;
+        // In a web flight the motion behind the move counts, which is the longer one.
+        boolean followed = within((t.x - start.x) * fh, (t.y - start.y) * fv, (t.z - start.z) * fh, MAX_FOLLOW);
+        if (followed) {
+            runChosen(w, t, trial);
+        } else {
+            trial.copyFrom(best);
+        }
+        double ex = t.x - trial.x;
+        double ey = t.y - trial.y;
+        double ez = t.z - trial.z;
+        double clipX = best.x - start.x - best.wantedX;
+        double clipY = best.y - start.y - best.wantedY;
+        double clipZ = best.z - start.z - best.wantedZ;
+        if (followed && Math.sqrt(ex * ex + ey * ey + ez * ez) > LANDED
+                && (clipX != 0.0D || clipY != 0.0D || clipZ != 0.0D)) {
+            // A block clipped the closest tick, but the client did not end against it: the difference to the client
+            // is the clipped end's, not the motion's. Aimed at the client's move from the unclipped one instead (a
+            // ladder touched or not decides a climb; a flight keeps a wrong vertical motion for good). An axis that
+            // landed keeps its block: without the floor under it the tick would end in the air.
+            trial.copyFrom(start);
+            trial.corrX = Math.abs(dx) <= LANDED ? 0.0D : (dx + clipX) * fh;
+            trial.corrY = Math.abs(dy) <= LANDED ? 0.0D : (dy + clipY) * fv;
+            trial.corrZ = Math.abs(dz) <= LANDED ? 0.0D : (dz + clipZ) * fh;
+            runChosen(w, t, trial);
+            ex = t.x - trial.x;
+            ey = t.y - trial.y;
+            ez = t.z - trial.z;
+        }
+        // A sneaking tick on the ground the prediction missed may have been held at an edge the corrected tick no
+        // longer reaches (the correction aims at the held position): the motion behind it is not known either.
+        boolean maybeEdged = trial.edged || t.sneaking && start.onGround && offset > LANDED;
+        if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED
+                && (trial.ceilingHeld || trial.flying && (trial.touchesCeiling(w) || start.touchesCeiling(w)))) {
+            // Flying against a ceiling (at the start: the vertical move comes first; or at the end): the vertical
+            // motion goes on behind a position that does not show it.
+            state.copyFrom(trial);
+            settle = 0;
+            motionSlack = Math.max(motionSlack * SLACK_DECAY, Math.max(EDGE_SLACK, 6.0D * t.flySpeed));
+        } else if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED && maybeEdged) {
+            // Held at an edge by sneaking: the motion keeps growing behind a position that does not move.
+            state.copyFrom(trial);
+            settle = 0;
+            motionSlack = Math.max(motionSlack * SLACK_DECAY, EDGE_SLACK);
+            if (!exactStart && mayJump && offset > LANDED) {
+                // From a start the client left out: a jump the slack hid leaves up to 0.42 more (as below).
+                motionSlack = MAX_SLACK;
+            }
+        } else if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= LANDED) {
+            plainLanded = true;
+            if (settle < SETTLED && !pinned && trial.onGround != t.onGround && !best.flying) {
+                // Still learning, and the followed tick ends with the other on-ground than the client's: its
+                // vertical motion may be the wrong one of two that end alike (on slime the client is on the
+                // ground every other tick, after a bounce of 0.0784 or after none).
+                groundPhase(w, t);
+                if (t.onGround && !trial.onGround && t.y < start.y) {
+                    landing(w, t);
+                }
+            }
+            // Slime turns a fall around with its whole speed, of which the sent position hides what the floor took
+            // (and slows the walk by the speed): not known unless the tick before was followed as well.
+            boolean bounce = trial.bounced && settle <= 1 && !pinned;
+            state.copyFrom(trial);
+            // From one of the states the last tick may have left, exactly: as known as before that tick.
+            settle = bounce ? 0 : pinned && exactStart ? SETTLED : exactStart ? settle + 1 : 1;
+            if (settle >= SETTLED) {
+                motionSlack = 0.0D;
+            } else {
+                // The start's on-ground (friction, a jump) may still be wrong: the post-move motion is the move
+                // times 0.546 or 0.91, and a ground flip changes the vertical motion by up to 0.08.
+                double mx = t.x - start.x;
+                double mz = t.z - start.z;
+                // A jump the slack hid (a jump onto a slab ends where the step does) leaves up to 0.42 more.
+                double vertical = mayJump && posSlack > 0.0D ? MAX_SLACK : 0.08D;
+                if (offset > LANDED && Protocols.newerThan18(w.protocol())
+                        && (trial.onLadder || trial.endsOnLadder(w))) {
+                    // 1.9+ on a ladder or vine (idle ticks before made the start loose): the lift after the move
+                    // replaced the corrected vertical motion, so it is still not known.
+                    vertical = Math.max(vertical, CLIMB_SLACK);
+                }
+                if (offset > LANDED && Protocols.modernCollision(t.protocol) && (start.inWater || start.inLava)) {
+                    // The same in a liquid, where the closest input against a wall climbs out (0.3 up after the
+                    // move) and the client's own may have stayed clear, or the other way round.
+                    vertical = Math.max(vertical, 0.30000001192092896D + 0.08D);
+                }
+                motionSlack = Math.max(posSlack, GROUND_FRICTION_GAP * Math.sqrt(mx * mx + mz * mz) + vertical);
+                if (bounce) {
+                    motionSlack = Math.min(MAX_SLACK, motionSlack + motionSlackBefore);
+                }
+            }
+            if (offset > LANDED && !strict && !pinned) {
+                // Followed by a correction to a place against a wall: the client may have run into it there (its
+                // motion that way is then 0), which the closest input, from a wrong motion, did not reach. In a
+                // liquid or on a ladder the wall also lifts it after the move, or did not.
+                otherStart = trial.wallsAhead(w);
+                if ((start.inWater || start.inLava || trial.onLadder || trial.endsOnLadder(w))
+                        && trial.touchesWall(w)) {
+                    otherStart |= OTHER_LIFT;
+                    liftedY = trial.otherMotionY;
+                }
+            }
+        } else {
+            state.copyFrom(best);
+            settle = 0;
+            // Judged and not followed: the motion is the predicted one, known well enough to judge the next tick
+            // loosely, so a client that moves on like that fails every tick.
+            motionSlack = Math.max(motionSlack * SLACK_DECAY,
+                    !followed && judged ? MAX_SLACK * SLACK_DECAY : offset + posSlack);
+            if (followed && !exactStart && mayJump) {
+                // From a start the client left out, against a step: a jump and a step end alike, and the one
+                // followed may be the wrong one (as when the correction lands, see above).
+                motionSlack = MAX_SLACK;
+            }
+            missed = true;
+        }
+        if (plainLanded && !best.uncertain && best.onGround != t.onGround && uncertainScore <= LANDED + slack) {
+            groundUnsure = true;
+        }
+        int sides = faces & (PlayerPhysics.FACE_X | PlayerPhysics.FACE_Z);
+        if (plainLanded && !best.uncertain && sides != 0) {
+            if (uncertainScore <= LANDED + slack) {
+                // Another input may have been stopped here by a block not known: without its motion that way, and
+                // lifted by it in a liquid or on a ladder.
+                otherStart = sides;
+                if (start.inWater || start.inLava || best.onLadder || best.endsOnLadder(w)) {
+                    otherStart |= OTHER_LIFT;
+                    liftedY = best.otherMotionY;
+                }
+            }
+            int graze = best.grazes(w, start.x, start.z) & sides;
+            for (int g = 1; g <= graze; g++) {
+                if ((g & ~graze) != 0) {
+                    continue;
+                }
+                phase.corrX = 0.0D;
+                phase.corrY = 0.0D;
+                phase.corrZ = 0.0D;
+                start.grazed = g;
+                runChosen(w, t, phase);
+                start.grazed = 0;
+                double d = divergence(best, phase);
+                if (d > 0.0D && distance(t, phase) <= LANDED) {
+                    spread = Math.max(spread, d);
+                    keepTie(phase);
+                }
+            }
+        }
+        if (spread > 0.0D) {
+            if (plainLanded && (strict || pinned) && exactStart && tieEndCount > 0 && !tieOverflow
+                    && !best.uncertain && !mixedDigs && !(anyStrider && best.inWater && !best.flying)) {
+                // Inputs that end alike and leave different states (a jump and a step onto a slab, keys against
+                // a wall in water): all of them were tried and kept, so the next tick starts from each of them
+                // and is judged at once (before 2026-12-20 it learned the motion again over three ticks).
+                for (int i = 0; i < tieEndCount; i++) {
+                    PlayerPhysics a = altStarts[i];
+                    a.copyFrom(tieEnds[i]);
+                    a.x = t.x;
+                    a.y = t.y;
+                    a.z = t.z;
+                    a.corrX = 0.0D;
+                    a.corrY = 0.0D;
+                    a.corrZ = 0.0D;
+                }
+                altStartCount = tieEndCount;
+            }
+            settle = 0;
+            motionSlack = Math.max(motionSlack, Math.min(spread, MAX_SLACK));
+        }
+        if (anyStrider && best.inWater && !best.flying) {
+            // Boots not known in water: each Depth Strider level has its own friction, so a level that lands on
+            // the position (the correction absorbs the rest) may leave another motion than the client's.
+            settle = 0;
+            motionSlack = Math.max(motionSlack, STRIDER_SLACK);
+        }
+        if (best.uncertain || tieUncertain && Protocols.cornerKeepsX(t.protocol)) {
+            // Something the model does not reproduce touched the tick (a moving piston, a block not known): it may
+            // have moved the player without its motion, which the correction would then learn as motion.
+            settle = 0;
+            motionSlack = MAX_SLACK;
+        }
+        state.x = t.x;
+        state.y = t.y;
+        state.z = t.z;
+        if (missed) {
+            // The client's own move ended at the sent position, which decides its cobweb for the next tick.
+            int web = state.webAt(w);
+            if (web >= 0) {
+                state.inWeb = web == 1;
+            }
+        }
+        if (dig.touched > 0 && altStartCount == 0) {
+            dig.air = !bestAir;
+            int other = state.webAt(w);
+            dig.air = bestAir;
+            this.webUnsure = other >= 0 && (other == 1) != state.inWeb;
+        }
+        if (flightOpen) {
+            // A cobweb does not catch a flying player (EntityPlayer.setInWeb), and whether it flew is not known.
+            state.flying = false;
+            this.webUnsure |= state.webAt(w) != 0;
+            state.flying = best.flying;
+        }
+        posSlack = 0.0D;
+        sentX = t.x;
+        sentY = t.y;
+        sentZ = t.z;
+        return spread;
+    }
+
+    /** After a tick whose position the client left out: {@link #state} becomes the chosen tick, within {@link #posSlack}. */
+    private void followLeftOut(BlockStates w, Tick t, double bestScore, double startSlack) {
+        // Judged as how far beyond the 0.03 sphere around the last sent position the closest tick ends.
+        offset = Math.max(0.0D, bestScore - (best.onGround == t.onGround ? 0.0D : groundTie));
+        groundMismatch = best.onGround != t.onGround;
+        state.copyFrom(best);
+        double mx = best.x - start.x;
+        double my = best.y - start.y;
+        double mz = best.z - start.z;
+        if (offset > 0.0D) {
+            // No legit tick ends where the client must be: continue from the last sent position.
+            state.x = sentX;
+            state.y = sentY;
+            state.z = sentZ;
+        }
+        double dx = state.x - sentX;
+        double dy = state.y - sentY;
+        double dz = state.z - sentZ;
+        double away = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        settle = 0;
+        posSlack = omit + away;
+        motionSlack = Math.max(motionSlack * SLACK_DECAY, 2.0D * omit + 0.08D
+                + Math.sqrt(mx * mx + my * my + mz * mz));
+        if (start.inWater || start.inLava || liquidWithin(w, start, startSlack)) {
+            // In a liquid an input against a wall climbs out (0.3 up after the move), one that stays clear does
+            // not: within the 0.03 the client may have done either. Only from a start that may have been in one
+            // (EntityLivingBase.moveEntityWithHeading tests isInWater before the move), not merely beside one.
+            otherStart = OTHER_LIFT;
+            liftedY = start.inWater || start.inLava ? best.otherMotionY : PlayerPhysics.LIFT;
+        } else if ((best.onLadder || best.endsOnLadder(w))
+                && !start.sweepFree(w, best.x, best.y, best.z, startSlack + 2.0D * omit)) {
+            // On a ladder too: a wall within reach of the inputs that stay within the 0.03 climbs, or not.
+            otherStart = OTHER_LIFT;
+            liftedY = best.otherMotionY;
+        }
+        if (best.flying && start.inWeb) {
+            // Flying in a cobweb a position shows 0.05 of the vertical motion, which outlives the web: up to the
+            // whole fly lift (flySpeed x 3 / 0.4) is hidden in the 0.03 a position may be left out for.
+            motionSlack = Math.max(motionSlack, 7.5D * t.flySpeed + 2.0D * omit);
+        }
+    }
+
+    /** A new start: the position is the client's, the motion is learned from the next tick. */
+    private void begin(Tick t) {
+        state.x = t.x;
+        state.y = t.y;
+        state.z = t.z;
+        state.motionX = 0.0D;
+        state.motionY = 0.0D;
+        state.motionZ = 0.0D;
+        state.onGround = t.onGround;
+        state.inWeb = false;
+        state.inWater = false;
+        state.inLava = false;
+        // 1.7.10's ySize after this tick's move: 0.2 x 0.4 while sneaking, at most 0.032 (taken as 0) otherwise.
+        state.ySize = t.sneaking ? 0.2F * 0.4F : 0.0F;
+        state.sneaking = t.sneaking;
+        state.fallDistance = t.onGround ? 0.0D : Double.NaN;
+        sentX = t.x;
+        sentY = t.y;
+        sentZ = t.z;
+        posSlack = 0.0D;
+        motionSlack = MAX_SLACK;
+        settle = 0;
+        known = true;
+        lastReportedGround = t.onGround;
+        lastSprinting = t.sprinting;
+        lastSneaking = t.sneaking;
+    }
+
+    /**
      * Idle ticks before an exact tick ({@link Tick#ghosts}): from {@link #state}, runs of one input held for 1 to
      * {@code ghosts} ticks (the last tick's rotation, no jump: no packet means no rotation and the same on-ground; the
      * sneak, sprint and item of the last tick or this one), each tick staying within the movement threshold of the
      * last sent position with the last sent on-ground. From the end of every such run the tick's inputs are searched
      * as from {@link #state}; true if one of them is closer than everything before ({@link #ghostBest} its start). A
      * run stops at a fixed point (longer runs end there too). A velocity always comes with the tick itself: a
-     * knockback moves the client farther than the threshold in the tick it takes it, which then sends a position.
+     * knockback moves the client farther than the threshold in the tick it takes it, which then sends a position. A hit
+     * may have come with the first idle tick: S-tapping a sprint hit moves about 0.02 (found by the live test's bots).
      * With {@code first} (keys, not -1) the runs start after each number of idle ticks with those keys.
      */
     private boolean ghostSearch(PlayerPhysics from, BlockStates w, Tick t, boolean flyFirst, int trig,
@@ -1624,8 +1668,12 @@ public final class MovementPredictor {
                 boolean sprint = sp == 0 ? lastSprinting : !lastSprinting;
                 for (int u = 0; u <= (itemEither ? 1 : 0); u++) {
                     boolean item = itemEither ? u == 1 : t.itemUse == 1;
-                    for (int in = 0; in < (wet ? 18 : 9); in++) {
-                        // In a liquid the jump key may be held too: it lifts by less than the threshold.
+                    // A hit since the last packet may have cut the motion in the idle tick already; it ended the sprint.
+                    // In a liquid the jump key may be held too: it lifts by less than the threshold.
+                    int inputs = wet ? 18 : 9;
+                    int runs = sprint ? inputs : inputs * (1 + Math.min(t.attacks, MAX_SLOWDOWNS));
+                    for (int run = 0; run < runs; run++) {
+                        int in = run % inputs;
                         int keys = in % 9;
                         boolean jump = in >= 9;
                         if (sprint && FORWARD[keys] != 1 && !swims) {
@@ -1636,12 +1684,16 @@ public final class MovementPredictor {
                             // An item in use only scales the keys: without keys the run is the one without the item.
                             continue;
                         }
-                        if (in == before && sn == 0 && sp == 0 && u == 0) {
+                        if (run == before && sn == 0 && sp == 0 && u == 0) {
                             continue;
                         }
                         ghost.copyFrom(from);
+                        for (int k = run / inputs; k > 0; k--) {
+                            ghost.motionX *= HIT_SLOWDOWN;
+                            ghost.motionZ *= HIT_SLOWDOWN;
+                        }
                         prepareIdle(ghost, t, sprint, sneak, trig);
-                        for (int n = 1; n <= most; n++) {
+                        for (int n = 1; n <= (run < 9 ? most : Math.min(most, MAX_HIT_GHOSTS)); n++) {
                             ghostPrev.copyFrom(ghost);
                             // The key of the tick before the run counts in its first tick: that one is not slowed yet.
                             ghost.crouched = n == 1 ? from.sneaking : sneak;
@@ -1733,14 +1785,22 @@ public final class MovementPredictor {
                 boolean sprint = sp == 0 ? lastSprinting : !lastSprinting;
                 for (int u = 0; u <= (itemEither ? 1 : 0); u++) {
                     boolean item = itemEither ? u == 1 : t.itemUse == 1;
-                    for (int in = 0; in < (wet ? 18 : 9); in++) {
-                        // In a liquid the jump key may be held too: it lifts by less than the threshold.
+                    // A hit since the last packet may have cut the motion in the idle tick already; it ended the sprint.
+                    // In a liquid the jump key may be held too: it lifts by less than the threshold.
+                    int inputs = wet ? 18 : 9;
+                    int runs = sprint ? inputs : inputs * (1 + Math.min(t.attacks, MAX_SLOWDOWNS));
+                    for (int run = 0; run < runs; run++) {
+                        int in = run % inputs;
                         int keys = in % 9;
                         boolean jump = in >= 9;
                         if (sprint && FORWARD[keys] != 1 && !swims || u == 1 && FORWARD[keys] == 0 && STRAFE[keys] == 0) {
                             continue;
                         }
                         ghost.copyFrom(from);
+                        for (int k = run / inputs; k > 0; k--) {
+                            ghost.motionX *= HIT_SLOWDOWN;
+                            ghost.motionZ *= HIT_SLOWDOWN;
+                        }
                         prepareIdle(ghost, t, sprint, sneak, preferTrig);
                         ghost.crouched = from.sneaking;
                         ghost.dry = !wet;
@@ -1897,8 +1957,12 @@ public final class MovementPredictor {
                                     if (curVariant >= 0) {
                                         pistons.score(curVariant, score);
                                     }
-                                    velScores[v] = Math.min(velScores[v], score);
-                                    searchScore = Math.min(searchScore, score);
+                                    if (score < velScores[v]) {
+                                        velScores[v] = score;
+                                    }
+                                    if (score < searchScore) {
+                                        searchScore = score;
+                                    }
                                     anyUncertain |= trial.uncertain;
                                     if (trial.freeH > maxFreeH) {
                                         maxFreeH = trial.freeH;

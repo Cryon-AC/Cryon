@@ -615,7 +615,10 @@ public final class PlayerPhysics {
         // that is the neighbouring chunk, which the moves read nowhere else.
         int cx = (int) x;
         int cz = (int) z;
-        if (!w.columnLoaded(cx, cz)) {
+        // 1.16.4+ ClientLevel.hasChunk is always true: the same branch is never taken, the player falls. Between 1.13 and
+        // 1.16.3 not read: not judged.
+        if (protocol < Protocols.V1_16_4 && !w.columnLoaded(cx, cz)) {
+            uncertain |= protocol >= Protocols.V1_13;
             motionY = y > 0.0D ? -0.1D : 0.0D;
         } else {
             if ((cx >> 4 != floor(x) >> 4 || cz >> 4 != floor(z) >> 4)
@@ -827,6 +830,23 @@ public final class PlayerPhysics {
     }
 
     private void box() {
+        if (exactX || exactY || exactZ || pastX || pastZ) {
+            clientBox();
+            return;
+        }
+        bMinX = x - HALF_WIDTH;
+        bMinY = y;
+        bMinZ = z - HALF_WIDTH;
+        bMaxX = x + HALF_WIDTH;
+        bMaxY = y + HEIGHT;
+        bMaxZ = z + HALF_WIDTH;
+        marginX = TOUCH;
+        marginY = protocol < Protocols.V1_13 ? TOUCH_Y : TOUCH;
+        marginZ = TOUCH;
+    }
+
+    /** {@link #box} where the client's own is known to the ulp on an axis, or taken to be past a face. */
+    private void clientBox() {
         boolean rebuilt = protocol < Protocols.V1_13;
         exactX = exactX && rebuilt && Math.abs(x - boxX) <= TOUCH;
         exactY = exactY && rebuilt && Math.abs(y - boxY) <= TOUCH;
@@ -873,6 +893,11 @@ public final class PlayerPhysics {
         return true;
     }
 
+    /** The move {@link #step} took. */
+    private double movedX;
+    private double movedY;
+    private double movedZ;
+
     private void move(BlockStates w, double dx, double dy, double dz) {
         unsureMotion = uncertain;
         freeH = Math.sqrt(dx * dx + dz * dz);
@@ -898,45 +923,11 @@ public final class PlayerPhysics {
         double dx0 = dx;
         double dz0 = dz;
         if (onGround && sneaking) {
-            double d6 = 0.05D;
-            // 1.11+ looks one step height down instead of a block.
-            double drop = Protocols.sneakEdgeDrop(protocol);
-            for (; dx != 0.0D && empty(w, bMinX + dx, bMinY - drop, bMinZ, bMaxX + dx, bMaxY - drop, bMaxZ); ox = dx) {
-                if (dx < d6 && dx >= -d6) {
-                    dx = 0.0D;
-                } else if (dx > 0.0D) {
-                    dx -= d6;
-                } else {
-                    dx += d6;
-                }
-            }
-            for (; dz != 0.0D && empty(w, bMinX, bMinY - drop, bMinZ + dz, bMaxX, bMaxY - drop, bMaxZ + dz); oz = dz) {
-                if (dz < d6 && dz >= -d6) {
-                    dz = 0.0D;
-                } else if (dz > 0.0D) {
-                    dz -= d6;
-                } else {
-                    dz += d6;
-                }
-            }
-            for (; dx != 0.0D && dz != 0.0D
-                    && empty(w, bMinX + dx, bMinY - drop, bMinZ + dz, bMaxX + dx, bMaxY - drop, bMaxZ + dz); oz = dz) {
-                if (dx < d6 && dx >= -d6) {
-                    dx = 0.0D;
-                } else if (dx > 0.0D) {
-                    dx -= d6;
-                } else {
-                    dx += d6;
-                }
-                ox = dx;
-                if (dz < d6 && dz >= -d6) {
-                    dz = 0.0D;
-                } else if (dz > 0.0D) {
-                    dz -= d6;
-                } else {
-                    dz += d6;
-                }
-            }
+            hold(w, dx, dz);
+            dx = wantedX;
+            dz = wantedZ;
+            ox = dx;
+            oz = dz;
         }
         edged = ox != dx0 || oz != dz0;
         bumped = edged;
@@ -976,112 +967,10 @@ public final class PlayerPhysics {
         boolean stepTried = stepOk && (!legacy || ySize < 0.05F || onGround && sneaking) && (ox != dx || oz != dz);
         boolean stepped = false;
         if (stepTried) {
-            double keepX = dx;
-            double keepY = dy;
-            double keepZ = dz;
-            double kMinX = bMinX;
-            double kMinY = bMinY;
-            double kMinZ = bMinZ;
-            double kMaxX = bMaxX;
-            double kMaxY = bMaxY;
-            double kMaxZ = bMaxZ;
-            if (pastX) {
-                marginX = -TOUCH;
-            }
-            double stepHeight = legacy ? LEGACY_STEP_HEIGHT : STEP_HEIGHT;
-            dy = stepHeight;
-            collide(w, sMinX + Math.min(0, ox), sMinY, sMinZ + Math.min(0, oz), sMaxX + Math.max(0, ox),
-                    sMaxY + dy, sMaxZ + Math.max(0, oz));
-            // Variant 1: the lift is found for the box swept by the horizontal move.
-            double eMinX = sMinX + Math.min(0, ox);
-            double eMaxX = sMaxX + Math.max(0, ox);
-            double eMinZ = sMinZ + Math.min(0, oz);
-            double eMaxZ = sMaxZ + Math.max(0, oz);
-            double d9 = dy;
-            for (int i = 0; i < boxes.size(); i++) {
-                d9 = yOffset(i, eMinX, sMinY, eMinZ, eMaxX, sMaxY, eMaxZ, d9);
-            }
-            double aMinX = sMinX;
-            double aMinY = sMinY + d9;
-            double aMinZ = sMinZ;
-            double aMaxX = sMaxX;
-            double aMaxY = sMaxY + d9;
-            double aMaxZ = sMaxZ;
-            double d15 = ox;
-            for (int i = 0; i < boxes.size(); i++) {
-                d15 = xOffset(i, aMinX, aMinY, aMinZ, aMaxX, aMaxY, aMaxZ, d15);
-            }
-            aMinX += d15;
-            aMaxX += d15;
-            double d16 = oz;
-            for (int i = 0; i < boxes.size(); i++) {
-                d16 = zOffset(i, aMinX, aMinY, aMinZ, aMaxX, aMaxY, aMaxZ, d16);
-            }
-            aMinZ += d16;
-            aMaxZ += d16;
-            // Variant 2: the lift is found for the box where it stands.
-            double d17 = dy;
-            for (int i = 0; i < boxes.size(); i++) {
-                d17 = yOffset(i, sMinX, sMinY, sMinZ, sMaxX, sMaxY, sMaxZ, d17);
-            }
-            double cMinX = sMinX;
-            double cMinY = sMinY + d17;
-            double cMinZ = sMinZ;
-            double cMaxX = sMaxX;
-            double cMaxY = sMaxY + d17;
-            double cMaxZ = sMaxZ;
-            double d18 = ox;
-            for (int i = 0; i < boxes.size(); i++) {
-                d18 = xOffset(i, cMinX, cMinY, cMinZ, cMaxX, cMaxY, cMaxZ, d18);
-            }
-            cMinX += d18;
-            cMaxX += d18;
-            double d19 = oz;
-            for (int i = 0; i < boxes.size(); i++) {
-                d19 = zOffset(i, cMinX, cMinY, cMinZ, cMaxX, cMaxY, cMaxZ, d19);
-            }
-            cMinZ += d19;
-            cMaxZ += d19;
-            // 1.7.10 has only the second variant and steps down by the full step height, not by the lift.
-            if (!legacy && d15 * d15 + d16 * d16 > d18 * d18 + d19 * d19) {
-                dx = d15;
-                dz = d16;
-                dy = -d9;
-                bMinX = aMinX;
-                bMinY = aMinY;
-                bMinZ = aMinZ;
-                bMaxX = aMaxX;
-                bMaxY = aMaxY;
-                bMaxZ = aMaxZ;
-            } else {
-                dx = d18;
-                dz = d19;
-                dy = legacy ? -stepHeight : -d17;
-                bMinX = cMinX;
-                bMinY = cMinY;
-                bMinZ = cMinZ;
-                bMaxX = cMaxX;
-                bMaxY = cMaxY;
-                bMaxZ = cMaxZ;
-            }
-            for (int i = 0; i < boxes.size(); i++) {
-                dy = yOffset(i, bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ, dy);
-            }
-            bMinY += dy;
-            bMaxY += dy;
-            if (keepX * keepX + keepZ * keepZ >= dx * dx + dz * dz) {
-                dx = keepX;
-                dy = keepY;
-                dz = keepZ;
-                bMinX = kMinX;
-                bMinY = kMinY;
-                bMinZ = kMinZ;
-                bMaxX = kMaxX;
-                bMaxY = kMaxY;
-                bMaxZ = kMaxZ;
-            } else {
-                stepped = true;
-            }
+            stepped = step(w, ox, oz, dx, dy, dz, sMinX, sMinY, sMinZ, sMaxX, sMaxY, sMaxZ);
+            dx = movedX;
+            dy = movedY;
+            dz = movedZ;
         }
         // resetPositionToBB
         x = (bMinX + bMaxX) / 2.0D;
@@ -1164,6 +1053,175 @@ public final class PlayerPhysics {
             }
         }
         blockCollisions(w);
+    }
+
+    /**
+     * {@code Entity.moveEntity}: a sneaking player on the ground is held at an edge, the move shortened in steps of 0.05
+     * ({@link #wantedX}, {@link #wantedZ}). Apart from {@link #move}, as {@link #step}: rare, and the small method is
+     * the one the JIT inlines the block reads into.
+     */
+    private void hold(BlockStates w, double dx, double dz) {
+        double d6 = 0.05D;
+        // 1.11+ looks one step height down instead of a block.
+        double drop = Protocols.sneakEdgeDrop(protocol);
+        while (dx != 0.0D && empty(w, bMinX + dx, bMinY - drop, bMinZ, bMaxX + dx, bMaxY - drop, bMaxZ)) {
+            if (dx < d6 && dx >= -d6) {
+                dx = 0.0D;
+            } else if (dx > 0.0D) {
+                dx -= d6;
+            } else {
+                dx += d6;
+            }
+        }
+        while (dz != 0.0D && empty(w, bMinX, bMinY - drop, bMinZ + dz, bMaxX, bMaxY - drop, bMaxZ + dz)) {
+            if (dz < d6 && dz >= -d6) {
+                dz = 0.0D;
+            } else if (dz > 0.0D) {
+                dz -= d6;
+            } else {
+                dz += d6;
+            }
+        }
+        while (dx != 0.0D && dz != 0.0D
+                && empty(w, bMinX + dx, bMinY - drop, bMinZ + dz, bMaxX + dx, bMaxY - drop, bMaxZ + dz)) {
+            if (dx < d6 && dx >= -d6) {
+                dx = 0.0D;
+            } else if (dx > 0.0D) {
+                dx -= d6;
+            } else {
+                dx += d6;
+            }
+            if (dz < d6 && dz >= -d6) {
+                dz = 0.0D;
+            } else if (dz > 0.0D) {
+                dz -= d6;
+            } else {
+                dz += d6;
+            }
+        }
+        wantedX = dx;
+        wantedZ = dz;
+    }
+
+    /**
+     * {@code Entity.moveEntity}'s step: the wanted move ({@code ox}, {@code oz}) again from the start box ({@code s...})
+     * lifted by the step height, kept if it gets farther than the plain one ({@code dx}, {@code dy}, {@code dz}, whose
+     * end the box is at). True if it stepped; the move taken is in {@link #movedX}, {@link #movedY}, {@link #movedZ}.
+     */
+    private boolean step(BlockStates w, double ox, double oz, double dx, double dy, double dz, double sMinX,
+                         double sMinY, double sMinZ, double sMaxX, double sMaxY, double sMaxZ) {
+        double keepX = dx;
+        double keepY = dy;
+        double keepZ = dz;
+        double kMinX = bMinX;
+        double kMinY = bMinY;
+        double kMinZ = bMinZ;
+        double kMaxX = bMaxX;
+        double kMaxY = bMaxY;
+        double kMaxZ = bMaxZ;
+        if (pastX) {
+            marginX = -TOUCH;
+        }
+        double stepHeight = legacy ? LEGACY_STEP_HEIGHT : STEP_HEIGHT;
+        dy = stepHeight;
+        collide(w, sMinX + Math.min(0, ox), sMinY, sMinZ + Math.min(0, oz), sMaxX + Math.max(0, ox),
+                sMaxY + dy, sMaxZ + Math.max(0, oz));
+        // Variant 1: the lift is found for the box swept by the horizontal move.
+        double eMinX = sMinX + Math.min(0, ox);
+        double eMaxX = sMaxX + Math.max(0, ox);
+        double eMinZ = sMinZ + Math.min(0, oz);
+        double eMaxZ = sMaxZ + Math.max(0, oz);
+        double d9 = dy;
+        for (int i = 0; i < boxes.size(); i++) {
+            d9 = yOffset(i, eMinX, sMinY, eMinZ, eMaxX, sMaxY, eMaxZ, d9);
+        }
+        double aMinX = sMinX;
+        double aMinY = sMinY + d9;
+        double aMinZ = sMinZ;
+        double aMaxX = sMaxX;
+        double aMaxY = sMaxY + d9;
+        double aMaxZ = sMaxZ;
+        double d15 = ox;
+        for (int i = 0; i < boxes.size(); i++) {
+            d15 = xOffset(i, aMinX, aMinY, aMinZ, aMaxX, aMaxY, aMaxZ, d15);
+        }
+        aMinX += d15;
+        aMaxX += d15;
+        double d16 = oz;
+        for (int i = 0; i < boxes.size(); i++) {
+            d16 = zOffset(i, aMinX, aMinY, aMinZ, aMaxX, aMaxY, aMaxZ, d16);
+        }
+        aMinZ += d16;
+        aMaxZ += d16;
+        // Variant 2: the lift is found for the box where it stands.
+        double d17 = dy;
+        for (int i = 0; i < boxes.size(); i++) {
+            d17 = yOffset(i, sMinX, sMinY, sMinZ, sMaxX, sMaxY, sMaxZ, d17);
+        }
+        double cMinX = sMinX;
+        double cMinY = sMinY + d17;
+        double cMinZ = sMinZ;
+        double cMaxX = sMaxX;
+        double cMaxY = sMaxY + d17;
+        double cMaxZ = sMaxZ;
+        double d18 = ox;
+        for (int i = 0; i < boxes.size(); i++) {
+            d18 = xOffset(i, cMinX, cMinY, cMinZ, cMaxX, cMaxY, cMaxZ, d18);
+        }
+        cMinX += d18;
+        cMaxX += d18;
+        double d19 = oz;
+        for (int i = 0; i < boxes.size(); i++) {
+            d19 = zOffset(i, cMinX, cMinY, cMinZ, cMaxX, cMaxY, cMaxZ, d19);
+        }
+        cMinZ += d19;
+        cMaxZ += d19;
+        // 1.7.10 has only the second variant and steps down by the full step height, not by the lift.
+        if (!legacy && d15 * d15 + d16 * d16 > d18 * d18 + d19 * d19) {
+            dx = d15;
+            dz = d16;
+            dy = -d9;
+            bMinX = aMinX;
+            bMinY = aMinY;
+            bMinZ = aMinZ;
+            bMaxX = aMaxX;
+            bMaxY = aMaxY;
+            bMaxZ = aMaxZ;
+        } else {
+            dx = d18;
+            dz = d19;
+            dy = legacy ? -stepHeight : -d17;
+            bMinX = cMinX;
+            bMinY = cMinY;
+            bMinZ = cMinZ;
+            bMaxX = cMaxX;
+            bMaxY = cMaxY;
+            bMaxZ = cMaxZ;
+        }
+        for (int i = 0; i < boxes.size(); i++) {
+            dy = yOffset(i, bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ, dy);
+        }
+        bMinY += dy;
+        bMaxY += dy;
+        if (keepX * keepX + keepZ * keepZ >= dx * dx + dz * dz) {
+            dx = keepX;
+            dy = keepY;
+            dz = keepZ;
+            bMinX = kMinX;
+            bMinY = kMinY;
+            bMinZ = kMinZ;
+            bMaxX = kMaxX;
+            bMaxY = kMaxY;
+            bMaxZ = kMaxZ;
+            movedX = dx;
+            movedY = dy;
+            movedZ = dz;
+            return false;
+        }
+        movedX = dx;
+        movedY = dy;
+        movedZ = dz;
+        return true;
     }
 
     /**
@@ -1817,11 +1875,13 @@ public final class PlayerPhysics {
         lastMoveZ = rz;
         boolean xClip = Protocols.clipByEpsilon(protocol) ? Math.abs(rx - ox) >= (double) 1.0E-5F : ox != rx;
         boolean zClip = Protocols.clipByEpsilon(protocol) ? Math.abs(rz - oz) >= (double) 1.0E-5F : oz != rz;
-        // Mth.equal in every release from 1.14; only the motion is stopped by the exact difference up to 1.18.1.
-        collidedHorizontally = Math.abs(rx - ox) >= (double) 1.0E-5F || Math.abs(rz - oz) >= (double) 1.0E-5F;
+        // 1.14-1.18.1 stop the motion of every clipped axis, but horizontalCollision is Mth.equal's from 1.14 on: a
+        // sideways move under 1.0E-7, which the collision leaves out, is no wall and does not stop a sprint.
         clipH = Math.max(Math.abs(ox - rx), Math.abs(oz - rz));
-        if (xClip || zClip || ry > oy || stepped) {
-            floorOnly = !bumped && !xClip && !zClip && !stepTried && oy < 0.0D && ry <= 0.0D;
+        collidedHorizontally = clipH >= (double) 1.0E-5F;
+        boolean wall = xClip && Math.abs(ox) >= 1.0E-7D || zClip && Math.abs(oz) >= 1.0E-7D;
+        if (wall || ry > oy || stepped) {
+            floorOnly = !bumped && !wall && !stepTried && oy < 0.0D && ry <= 0.0D;
             bumped = true;
         }
         if (flying && ry < oy) {

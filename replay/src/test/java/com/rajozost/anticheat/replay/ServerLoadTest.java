@@ -687,6 +687,7 @@ class ServerLoadTest {
         p.velocity = new VelocityChecks(CFG, sink);
         ctx.addListeners(p.velocity);
         ctx.addListeners(new VelocityHitChecks(CFG, sink));
+        ctx.addListeners(new KnockbackDelayChecks(CFG, sink));
         p.phase = new PhaseChecks(CFG, sink);
         ctx.addListeners(p.phase);
         p.prediction = new PredictionChecks(CFG, sink);

@@ -76,7 +76,7 @@ release in which a re-block is not judged; the first moment of a block is not se
 `C08`, which only makes more blocks unjudged.
 
 **Also 1.9+:** the client drops its stack and moves window stacks itself (1.8.9 waits for the server), so a drop or
-any window click ends the use; a click on its off-hand slot reaches the server as a throw. B is judged only on spans
+any window click that can move the stack ends the use; a click on its off-hand slot reaches the server as a throw. B is judged only on spans
 proven to be one tick (`PlayerContext.skippedBeforeTick() == 0`): a release and the next block may lie in two ticks
 that sent one flying packet.
 

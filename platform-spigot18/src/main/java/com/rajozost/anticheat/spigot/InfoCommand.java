@@ -32,6 +32,7 @@ import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
+import com.rajozost.anticheat.core.check.vehicle.VehicleChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
@@ -225,7 +226,8 @@ final class InfoCommand {
                     || ChestStealerChecks.judges(type) || AutoPotChecks.judges(type) || RefillChecks.judges(type)
                     || FastEatChecks.judges(type) || FastBowChecks.judges(type)
                     || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type) || BacktrackWaitChecks.judges(type) || BacktrackStepChecks.judges(type) || FlushChecks.judges(type)
-                    || AntiFireballChecks.judges(type) || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
+                    || AntiFireballChecks.judges(type) || VehicleChecks.judges(type)
+                    || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
                     || AutoRespawnChecks.judges(type)
                     || CrasherChecks.judges(type)) {
                 continue;
@@ -896,6 +898,14 @@ final class InfoCommand {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " HorseJumpA %d horse jumps judged, %d failed / %d flags"
                     + " (buffer %.2f)", horseJump.judged(), horseJump.failures(), horseJump.violations(), horseJump.buffer()));
         }
+        VehicleChecks vehicle = session.check(VehicleChecks.class);
+        if (vehicle != null) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Vehicle %d moves judged (%d in free air):"
+                    + " A %d failed / %d flags, B %d / %d, C %d / %d", vehicle.judged(), vehicle.judgedAir(),
+                    vehicle.failures(CheckType.VEHICLE_A), vehicle.violations(CheckType.VEHICLE_A),
+                    vehicle.failures(CheckType.VEHICLE_B), vehicle.violations(CheckType.VEHICLE_B),
+                    vehicle.failures(CheckType.VEHICLE_C), vehicle.violations(CheckType.VEHICLE_C)));
+        }
         AutoRespawnChecks autoRespawn = session.check(AutoRespawnChecks.class);
         if (autoRespawn != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " AutoRespawnA %d respawns judged (fewest %d ticks dead),"
@@ -926,7 +936,7 @@ final class InfoCommand {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " TickBaseA %d proven tick pauses, %d failed / %d flags"
                     + " (buffer %.2f)", tickBase.episodes(), tickBase.failures(CheckType.TICKBASE_A),
                     tickBase.violations(CheckType.TICKBASE_A), tickBase.buffer(CheckType.TICKBASE_A)));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " TickBaseB (prompt answers) %d failed / %d flags"
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " TickBaseB (short pause) %d failed / %d flags"
                     + " (buffer %.2f)", tickBase.failures(CheckType.TICKBASE_B),
                     tickBase.violations(CheckType.TICKBASE_B), tickBase.buffer(CheckType.TICKBASE_B)));
         }

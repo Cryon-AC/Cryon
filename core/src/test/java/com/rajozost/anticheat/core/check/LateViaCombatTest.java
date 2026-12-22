@@ -1,6 +1,8 @@
 package com.rajozost.anticheat.core.check;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import org.junit.jupiter.api.Test;
@@ -49,5 +51,40 @@ class LateViaCombatTest {
         route.onClientTick(ctx, 0L);
         assertEquals(1, judged.attacks, "a client that may skip ticks is judged at once");
         assertEquals(1, judged.ticks);
+    }
+
+    /** KillAuraE through the proxy's route: silent before the client is named, then on what the flag byte proves. */
+    @Test
+    void attacksWhileEatingReachKillAuraOnceNamed() {
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+        boolean[] active = new boolean[1];
+        int[] flags = new int[1];
+        ctx.addListeners(new LateViaKillAura(() -> active[0], () -> new KillAuraChecks(CheckConfig::defaults, v -> {
+            if (v.check == CheckType.KILLAURA_E) {
+                flags[0]++;
+            }
+        })));
+        long nanos = eatAndHit(ctx, 1_000_000_000L);
+        assertEquals(0, flags[0]);
+
+        active[0] = true;
+        ctx.clientVersion(nanos, 769);
+        eatAndHit(ctx, nanos);
+        assertEquals(5, flags[0]);
+    }
+
+    private static long eatAndHit(PlayerContext ctx, long nanos) {
+        ctx.traceItemUse(nanos, ConnectionEvents.USE_CONSUME);
+        ctx.clientBlockPlace(nanos, ConnectionEvents.PLACE_FACE_USE_ITEM);
+        for (int i = 1; i <= 5; i++) {
+            long t = nanos + i * 50_000_000L;
+            ctx.clientFlying(t, true, i, 64, 0, false, 0F, 0F, true);
+            ctx.clientAttack(t + 1, 2);
+            ctx.clientSwing(t + 1);
+        }
+        ctx.clientFlying(nanos + 300_000_000L, true, 6, 64, 0, false, 0F, 0F, true);
+        ctx.clientDigging(nanos + 300_000_001L, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+        ctx.clientFlying(nanos + 350_000_000L, true, 7, 64, 0, false, 0F, 0F, true);
+        return nanos + 400_000_000L;
     }
 }

@@ -97,7 +97,12 @@ the tick closest on both axes, which with ping and a wall on one axis could be t
   hid a cut from B/F (red team `velocity-sneak`, caught without PredictionA too: `sneakTapCutsAreConfirmedOnAFullFloor`,
   95 % kept: VelocityB 90, VelocityF 92 confirmed; legit sneaking on a full floor: 0 failures).
 - Flying or allowed to fly, riding, creative or spectator, pending teleports.
-- Explosions (`S27` adds to a motion the check does not know): velocities around one are not judged.
+- Explosions (`S27` adds to a motion the check does not know): velocities around one are not judged, from the
+  transaction before the first explosion still in flight to the one after the last. Before 2026-12-22 a second
+  explosion replaced the first's transaction (two TNT a tick apart): a client that took the first push a tick before the
+  transaction written after it was followed as if nothing had pushed it, and VelocityC/J failed the push (every client
+  version; `VelocityWindowTest.legitPassesTntAfterAKnockback`, 1.8.9: 4 failures before, 0 now; 1.9-1.21.11 in
+  `ModernVelocityTest`).
 - The death: from the transaction before `S19` status 3 / `S06` health 0 until one after the respawn (`EntityPlayer.onDeath` sets the motion to 0.1 up and 0.1 sideways, input is blocked, the box is 0.2); VelocityC stops following the knockback there.
 
 ## VelocityD: knockback through the movement engine (2026-11-21)
@@ -705,8 +710,22 @@ vector, so 0.385 arrives as 0.38497 (up to 6E-5 off for a normal knockback, `doc
 VelocityD judge the rounded value (`LowPrecisionVelocity`; explosions stay exact). On the real 1.21.9+ trace VelocityD
 judged one knockback and failed it before, and now judges 9 with 0 failures.
 
+**Every push a 1.8.8 server sends, per release (2026-12-22, #384).** On a 1.8.8 server a 1.9+ client is only ever
+pushed by an `S12` (hits, plugins, its own arrows; Via writes it as the release's packet, `LpVec3` from 1.21.9) or an
+`S27` (Via writes the release's explosion packet, whose push the client adds to its motion on every release). Wind
+charges, the mace's smash, shield knockback and knockback resistance are server mechanics of 1.9+ servers: here they
+can only arrive as one of the two (item 4 of #384 covers Cryon on a modern server). `ModernVelocityTest` plays a 1.9+
+client of 12 releases (with and without the 1.21.2+ tick end) through the checks the plugin registers for one
+(`ModernMovementRig`, also KnockbackDelay from now): explosions every few seconds, two pushes in one server tick (a
+second attacker's knockback or an explosion, which the client may take in different ticks), fights with a knockback
+about every second, each `S12` between the plugin's transactions: 0 flags. Refused, partial, explosion-only, delayed
+(Delay 1) and held knockbacks are flagged on every release. Red team per release (1.12.2, 1.21.1, 1.21.11):
+`via-velocity-*` in `docs/REDTEAM.md`.
+
 ## Still needed
 
+- A live test of the 1.9+ branches once the 1.9+ block view is fixed on live servers (blocks are blind for 1.9+
+  clients through ViaVersion there, a lead thread fixes it; VelocityD and PredictionA need them).
 - A live test of VelocityD with an AntiKB at a wall and in water.
 - A live check of VelocityB/C next to walls (traces carry no blocks: offline every wall hit is a failure).
 - Live check that the open-air test exempts enough on the HCF map (slabs and stairs under the feet are treated as

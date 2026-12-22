@@ -494,7 +494,7 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   every tick it acts. Walk speeds and attribute modifiers arrive with `S20` and are modelled (2026-11-24).
 - Chunks the client has not received yet (2026-12-20): `BlockSync` follows the client's columns by transaction
   (chunk data, the unload chunk packet, a new world at join and respawn); a column the client has certainly not got
-  is air and the player in it sinks at 0.1 (`MissingChunkTest`), one whose data or unload is in flight is unknown.
+  is air and the player in it sinks at 0.1 (1.16.4+: falls; 1.13-1.16.3 not judged; `MissingChunkTest`), one whose data or unload is in flight is unknown.
   Before the first new world a session saw (a reload) and after 2,048 unloads in one ping, missing columns are
   unknown.
   Issue #174 (2026-12-21, LiveLagTest at 300 ms: PredictionA "Fly, off 0.07644" three ticks after a teleport 3,300

@@ -177,9 +177,43 @@ public final class SelfState {
         return sprintChanges;
     }
 
+    /**
+     * A start sent while already started, since the last {@link #respawnWritten}: only a new player entity does that,
+     * which starts with neither. So the start is its own, although the client has not yet proven that it has the entity.
+     */
+    private boolean sneakAgain;
+    private boolean sprintAgain;
+
+    /** A start since the last {@link #respawnWritten} that both the old and the new player entity may have sent. */
+    private boolean sneakStarted;
+    private boolean sprintStarted;
+    /** Tick until which {@link #keysUnsure} holds at most. */
+    private long unsureUntil = Long.MIN_VALUE;
+    private static final int UNSURE_TICKS = 100;
+
+    /**
+     * A sneak or sprint start arrived between the S07 and the client's proof that it has the new entity: whether the
+     * entity it has now holds that state is known with its next change of it (for 5 s at most: a client cannot keep it
+     * open).
+     */
+    public boolean keysUnsure() {
+        return tick < unsureUntil;
+    }
+
+    /** {@code S07} written: from now on an action may come from the new player entity. */
+    public void respawnWritten() {
+        sneakAgain = false;
+        sprintAgain = false;
+        sneakStarted = false;
+        sprintStarted = false;
+    }
+
     public void onEntityAction(int action, int startSneaking, int stopSneaking, int startSprinting, int stopSprinting) {
         if (action == startSneaking || action == stopSneaking) {
             boolean now = action == startSneaking;
+            sneakAgain = now && (sneaking || sneakAgain);
+            sneakStarted = now;
+            unsureUntil = Long.MIN_VALUE;
             if (now != sneaking) {
                 sneaking = now;
                 sneakChangedTick = tick;
@@ -187,6 +221,9 @@ public final class SelfState {
             }
         } else if (action == startSprinting || action == stopSprinting) {
             boolean now = action == startSprinting;
+            sprintAgain = now && (sprinting || sprintAgain);
+            sprintStarted = now;
+            unsureUntil = Long.MIN_VALUE;
             if (now != sprinting) {
                 sprinting = now;
                 sprintChangedTick = tick;
@@ -196,10 +233,32 @@ public final class SelfState {
         }
     }
 
-    public void reset() {
+    /**
+     * A new player entity that carries on the old one's last sent sneak and sprint state
+     * ({@code Protocols.respawnKeepsKeys}): only what differs is sent from its first tick.
+     */
+    public void resetKeepingKeys() {
         hasPosition = false;
         hasOmitReference = false;
         hasLook = false;
+    }
+
+    /** The client has the new player entity: what it sent before counts only if that one sent it. */
+    public void newEntity() {
+        boolean sneak = sneakAgain;
+        boolean sprint = sprintAgain;
+        boolean unsure = sneakStarted && !sneak || sprintStarted && !sprint;
+        reset();
+        unsureUntil = unsure ? tick + UNSURE_TICKS : Long.MIN_VALUE;
+        sneaking = sneak;
+        sprinting = sprint;
+        sprintKnown = sprint;
+    }
+
+    public void reset() {
+        resetKeepingKeys();
+        sneakAgain = false;
+        sprintAgain = false;
         sneaking = false;
         sprinting = false;
         sprintKnown = false;

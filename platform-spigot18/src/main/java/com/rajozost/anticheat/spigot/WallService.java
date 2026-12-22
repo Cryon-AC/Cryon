@@ -320,6 +320,16 @@ final class WallService implements Listener {
                 Perf.detail(perf, CombatChecks.class, System.nanoTime() - p0);
             }
         }
+        ScaffoldChecks scaffold = session.check(ScaffoldChecks.class);
+        if (scaffold != null && online != null && scaffold.hasQueued()) {
+            // The same for its block clicks.
+            long p0 = perf == null ? 0L : System.nanoTime();
+            lane.motionView.use(online, session.blockSync(), now, session.flightNanos());
+            scaffold.drain(lane.motionView);
+            if (perf != null) {
+                Perf.detail(perf, ScaffoldChecks.class, System.nanoTime() - p0);
+            }
+        }
         PhaseChecks phase = session.check(PhaseChecks.class);
         if (phase != null && phase.hasQueued()) {
             long bed = session.bedNanos();

@@ -165,8 +165,10 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
 
     // Main thread.
     private final ArrayDeque<Judgement> queue = new ArrayDeque<>();
-    /** Scratch for {@link #directions}: network thread only. */
-    private final double[] dirs = new double[DIRECTIONS * 2];
+    /** The axes {@link #directions} left for {@link #dirsSin} and {@link #dirsCos}: network thread only. */
+    private final double[] dirs = new double[AXES * 2];
+    private float dirsSin = Float.NaN;
+    private float dirsCos = Float.NaN;
     private final Tally tallyA = new Tally(CheckType.KEEPSPRINT_A);
     private final Tally tallyB = new Tally(CheckType.KEEPSPRINT_B);
     private double maxKept;
@@ -357,9 +359,9 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         float yawRad = self.yaw() * (float) Math.PI / 180.0F;
         float sin = VanillaMath.sin(yawRad);
         float cos = VanillaMath.cos(yawRad);
-        directions(sin, cos, dirs);
+        directions(sin, cos);
         for (int level = 0; level <= MAX_LEARNED_SPEED; level++) {
-            if (miss(bx, bz, 1.0D, dx, dz, jumped, groundAccel(level), sin, cos, dirs) <= EPSILON) {
+            if (miss(bx, bz, 1.0D, dx, dz, jumped, groundAccel(level), sin, cos) <= EPSILON) {
                 if (level >= learnedSpeed) {
                     learnedSpeed = level;
                     learnedAt = self.tick();
@@ -426,7 +428,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         float yawRad = self.yaw() * (float) Math.PI / 180.0F;
         float sin = VanillaMath.sin(yawRad);
         float cos = VanillaMath.cos(yawRad);
-        directions(sin, cos, dirs);
+        directions(sin, cos);
 
         // A component that did not move at all while the motion had one: a block stopped that axis.
         if ((dx == 0.0D && cut(bx * SLOWDOWN, bz * SLOWDOWN) != 0.0D)
@@ -437,52 +439,46 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         double scale = 1.0D;
         for (int k = 1; k <= Math.min(hits, MAX_SLOWDOWNS); k++) {
             scale *= SLOWDOWN;
-            vanilla = Math.min(vanilla, miss(bx, bz, scale, dx, dz, jumped, accel, sin, cos, dirs));
+            vanilla = Math.min(vanilla, miss(bx, bz, scale, dx, dz, jumped, accel, sin, cos));
         }
         vanilla -= slack;
         double kept = Double.NaN;
-        double keptMiss = Double.MAX_VALUE;
-        for (int i = 1; SLOWDOWN + i * KEEP_STEP <= 1.0D + 1.0e-9D; i++) {
-            double s = SLOWDOWN + i * KEEP_STEP;
-            double m = miss(bx, bz, s, dx, dz, jumped, accel, sin, cos, dirs) - slack;
-            if (m < keptMiss) {
-                keptMiss = m;
-                kept = s;
-            }
-        }
-        double full = miss(bx, bz, 1.0D, dx, dz, jumped, accel, sin, cos, dirs) - slack;
-        Outcome outcome;
-        if (vanilla <= 0.0D) {
-            outcome = full > 0.0D ? Outcome.PASS : Outcome.UNCLEAR;
-        } else {
-            // Only after a free move: one that did not follow from the move before it says the model is off here.
-            outcome = keptMiss <= 0.0D && prevFree ? Outcome.FAIL : Outcome.UNCLEAR;
-        }
         double low = Double.NaN;
-        double lowMiss = Double.MAX_VALUE;
-        for (int i = 0; i * KEEP_STEP < SLOWDOWN - 1.0e-9D; i++) {
-            double s = i * KEEP_STEP;
-            double m = miss(bx, bz, s, dx, dz, jumped, accel, sin, cos, dirs) - slack;
-            if (m < lowMiss) {
-                lowMiss = m;
-                low = s;
-            }
-        }
-        double none = miss(bx, bz, 0.0D, dx, dz, jumped, accel, sin, cos, dirs) - slack;
+        Outcome outcome;
         Outcome lowOutcome;
         if (vanilla <= 0.0D) {
+            // A vanilla hit: a pass unless the motion unslowed, or stopped, explains the move as well.
+            double full = miss(bx, bz, 1.0D, dx, dz, jumped, accel, sin, cos) - slack;
+            outcome = full > 0.0D ? Outcome.PASS : Outcome.UNCLEAR;
+            double none = miss(bx, bz, 0.0D, dx, dz, jumped, accel, sin, cos) - slack;
             lowOutcome = none > 0.0D ? Outcome.PASS : Outcome.UNCLEAR;
         } else {
+            double keptMiss = Double.MAX_VALUE;
+            for (int i = 1; SLOWDOWN + i * KEEP_STEP <= 1.0D + 1.0e-9D; i++) {
+                double s = SLOWDOWN + i * KEEP_STEP;
+                double m = miss(bx, bz, s, dx, dz, jumped, accel, sin, cos) - slack;
+                if (m < keptMiss) {
+                    keptMiss = m;
+                    kept = s;
+                }
+            }
+            // Only after a free move: one that did not follow from the move before it says the model is off here.
+            outcome = keptMiss <= 0.0D && prevFree ? Outcome.FAIL : Outcome.UNCLEAR;
+            double lowMiss = Double.MAX_VALUE;
+            for (int i = 0; i * KEEP_STEP < SLOWDOWN - 1.0e-9D; i++) {
+                double s = i * KEEP_STEP;
+                double m = miss(bx, bz, s, dx, dz, jumped, accel, sin, cos) - slack;
+                if (m < lowMiss) {
+                    lowMiss = m;
+                    low = s;
+                }
+            }
             // A block that cut the previous move also zeroed that axis' motion, which looks like a lost factor.
             lowOutcome = lowMiss <= 0.0D && prevFree && !axisCut(bx, bz, hits, dx, dz, jumped, accel, sin, cos, slack)
                     ? Outcome.FAIL : Outcome.UNCLEAR;
-        }
-        if (keptMiss <= 0.0D && lowMiss <= 0.0D) {
-            // Both a kept and a lost factor fit (the input direction is far from the motion): which one is unknown.
-            if (outcome == Outcome.FAIL) {
+            if (keptMiss <= 0.0D && lowMiss <= 0.0D) {
+                // Both a kept and a lost factor fit (the input direction is far from the motion): which one is unknown.
                 outcome = Outcome.UNCLEAR;
-            }
-            if (lowOutcome == Outcome.FAIL) {
                 lowOutcome = Outcome.UNCLEAR;
             }
         }
@@ -546,10 +542,10 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         float yawRad = self.yaw() * (float) Math.PI / 180.0F;
         float sin = VanillaMath.sin(yawRad);
         float cos = VanillaMath.cos(yawRad);
-        directions(sin, cos, dirs);
+        directions(sin, cos);
         double scale = 1.0D;
         for (int k = 0; k <= Math.min(hits, MAX_SLOWDOWNS); k++) {
-            if (miss(bx, bz, scale, dx, dz, jumped, accel, sin, cos, dirs) <= slack) {
+            if (miss(bx, bz, scale, dx, dz, jumped, accel, sin, cos) <= slack) {
                 return true;
             }
             scale *= SLOWDOWN;
@@ -603,46 +599,53 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         return free >= 0.0D ? d >= -slack && d <= free + slack : d <= slack && d >= free - slack;
     }
 
-    /** Distance from the displacement to the nearest one with this factor and some vanilla input. */
-    private double miss(double bx, double bz, double scale, double dx, double dz, boolean jumped, double accel,
-                        float sin, float cos, double[] dirs) {
-        double best = Double.MAX_VALUE;
+    /**
+     * Distance from the displacement to the nearest one with this factor and some vanilla input, for the yaw of the last
+     * {@link #directions}.
+     */
+    double miss(double bx, double bz, double scale, double dx, double dz, boolean jumped, double accel, float sin,
+                float cos) {
+        // Squares: the root of the least is the least root.
+        double best = Double.POSITIVE_INFINITY;
         for (int j = 0; j < (jumped ? 2 : 1); j++) {
             // Attacks slow x/z before onLivingUpdate zeroes small components; then the sprint jump.
             double rx = dx - cut(bx * scale, bz * scale) + (j == 1 ? sin * SPRINT_JUMP_BOOST : 0.0D);
             double rz = dz - cut(bz * scale, bx * scale) - (j == 1 ? cos * SPRINT_JUMP_BOOST : 0.0D);
-            best = Math.min(best, Math.sqrt(rx * rx + rz * rz));
-            for (int i = 0; i < DIRECTIONS * 2; i += 2) {
+            best = Math.min(best, rx * rx + rz * rz);
+            for (int i = 0; i < AXES * 2; i += 2) {
                 double ux = dirs[i];
                 double uz = dirs[i + 1];
-                double t = Math.max(0.0D, Math.min(accel, rx * ux + rz * uz));
+                double t = Math.max(-accel, Math.min(accel, rx * ux + rz * uz));
                 double ex = rx - t * ux;
                 double ez = rz - t * uz;
-                best = Math.min(best, Math.sqrt(ex * ex + ez * ez));
+                best = Math.min(best, ex * ex + ez * ez);
             }
         }
-        return best;
+        return Math.min(Double.MAX_VALUE, Math.sqrt(best));
     }
 
-    private static final int DIRECTIONS = 8;
+    private static final int AXES = 4;
 
     /**
-     * The eight unit input directions of Entity.moveFlying for this yaw, (strafe, forward) turned by it, into
-     * {@code out} as x, z pairs. Computed once per judgement instead of once per {@link #miss} call.
+     * Four of the eight unit input directions of Entity.moveFlying for this yaw, (strafe, forward) turned by it, into
+     * {@link #dirs} as x, z pairs; the other four are exactly these negated, so {@link #miss} follows each axis both
+     * ways. Kept from the last call while the yaw is the same (up to three a tick).
      */
-    static void directions(float sin, float cos, double[] out) {
-        int i = 0;
-        for (int strafe = -1; strafe <= 1; strafe++) {
-            for (int forward = -1; forward <= 1; forward++) {
-                if (strafe == 0 && forward == 0) {
-                    continue;
-                }
-                double ux = strafe * cos - forward * sin;
-                double uz = forward * cos + strafe * sin;
-                double len = Math.sqrt(ux * ux + uz * uz);
-                out[i++] = ux / len;
-                out[i++] = uz / len;
-            }
+    void directions(float sin, float cos) {
+        if (sin == dirsSin && cos == dirsCos) {
+            return;
+        }
+        dirsSin = sin;
+        dirsCos = cos;
+        for (int i = 0; i < AXES; i++) {
+            // Strafe with forward -1, 0 and 1, then forward alone.
+            int strafe = i < 3 ? 1 : 0;
+            int forward = i < 3 ? i - 1 : 1;
+            double ux = strafe * cos - forward * sin;
+            double uz = forward * cos + strafe * sin;
+            double len = Math.sqrt(ux * ux + uz * uz);
+            dirs[2 * i] = ux / len;
+            dirs[2 * i + 1] = uz / len;
         }
     }
 

@@ -299,6 +299,7 @@ class MovementSimulationTest {
      */
     private static final long[][] RARE = {
             {36, 1}, {51, 1}, {74, 1}, // flying or walking alike after the S39 that takes the flight away
+            {354, 1}, // the same, ending in a cobweb, which catches only the one that walks
             {39, 1}, {83, 0}, {149, 2}, // a teleport out of a cobweb, and off a floor with the jump key down
             {209, 0}, {519, 1}, {554, 2}, {756, 2}, {925, 1}, // the lift of a ladder from a start not known exactly
             {104, 1}, // the climb out of the pool, the same

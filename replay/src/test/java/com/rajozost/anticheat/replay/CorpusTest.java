@@ -238,6 +238,11 @@ class CorpusTest {
             return false;
         }
         for (int x = (int) Math.floor(minX); x <= (int) Math.floor(maxX); x++) {
+            for (int z = (int) Math.floor(minZ); z <= (int) Math.floor(maxZ); z++) {
+                if (!w.columnCertain(x, z)) {
+                    return false; // on its way to the client, or not sent: what it stands in there is not known
+                }
+            }
             for (int y = (int) Math.floor(minY); y <= (int) Math.floor(maxY); y++) {
                 for (int z = (int) Math.floor(minZ); z <= (int) Math.floor(maxZ); z++) {
                     int s = w.state(x, y, z);
@@ -296,6 +301,7 @@ class CorpusTest {
             case "Hitbox":
             case "Misplace":
             case "Timer":
+            case "KnockbackDelay":
             case "Client":
             case "Crasher":
             case "Prediction":
@@ -588,6 +594,8 @@ class CorpusTest {
                 walls.drain(wallView, nanos, WallChecks.NEVER, ++wallMark[0], wallMark[0]);
                 interact.drain(wallView, nanos, InteractChecks.NEVER, wallMark[0], wallMark[0]);
             });
+            // The chunk columns the client has, before any check of the tick reads a block.
+            ctx.addTickListener((p, nanos) -> blocks.at(p.latency().ackedSequence()));
             // ScaffoldF/H and NukerB on traces that name their scan boxes (from 2026-12-22): the clicked or dug block's
             // state the client certainly had, as the plugin's BlockSync passes it on the main thread.
             WorldClicks clicks = new WorldClicks();
@@ -637,6 +645,10 @@ class CorpusTest {
             ctx.addItemUseListener(fastPlace);
             ctx.addPlaceListener(scaffold);
             ctx.addTickListener(scaffold);
+            if (via) {
+                // The main thread's drain (WallService): the fuzzer's client never swims or crawls.
+                ctx.addTickListener((p, nanos) -> scaffold.drain(ModernClientReplay.DRY));
+            }
             ctx.addPlaceListener(interact);
             ctx.addDigListener(interact);
             ctx.addPacketFieldListener(interact);

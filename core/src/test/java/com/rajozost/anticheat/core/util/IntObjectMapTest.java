@@ -34,15 +34,35 @@ class IntObjectMapTest {
                 assertEquals(ref.get(k), map.get(k), "get " + k + " seed " + seed);
             }
             int seen = 0;
+            int next = map.next(0);
             for (int slot = 0; slot < map.capacity(); slot++) {
                 Integer v = map.valueAt(slot);
                 if (v != null) {
                     assertEquals(ref.get(map.keyAt(slot)), v);
+                    assertEquals(slot, next, "next() finds the same slots in the same order, seed " + seed);
+                    next = map.next(slot + 1);
                     seen++;
                 }
             }
             assertEquals(ref.size(), seen, "iteration sees every entry once");
+            assertEquals(-1, next, "and none after them");
+            map.clear();
+            assertEquals(-1, map.next(0), "empty after clear");
         }
+    }
+
+    @Test
+    void nextPassesEmptySlots() {
+        IntObjectMap<String> map = new IntObjectMap<>(200);
+        assertEquals(-1, map.next(0));
+        map.put(12345, "only");
+        int slot = map.next(0);
+        assertEquals("only", map.valueAt(slot));
+        for (int from = 0; from <= map.capacity(); from++) {
+            assertEquals(from <= slot ? slot : -1, map.next(from), "from " + from);
+        }
+        map.remove(12345);
+        assertEquals(-1, map.next(0));
     }
 
     @Test

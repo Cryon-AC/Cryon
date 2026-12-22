@@ -143,6 +143,35 @@ running or knocked-back player is in reach long before that; Reach/Hitbox would 
 blocks of coarse tracking above stay. Sharing the update queue between viewers was not done either: it is about 15 %
 of an entity's memory, its transaction numbers are per viewer, and viewers run on different network threads.
 
+## Empty slots and KeepSprint's fit (2026-12-22)
+
+A profile of all checks on the legit corpus (JFR, PredictionA left out) put 0.9 of 7 µs per client tick in loops over
+empty slots: both entity trackers start with 128 slots for about two players, and the entity tick, KillAuraI's
+crosshair scan and HitSelect visited every slot on every tick. KeepSprint's fit was the next (0.5 µs). None of the
+changes moves a bit a check reads:
+- `IntObjectMap.next(from)` finds the next used slot from a bit per slot, 64 at a time, in the same order. The checks'
+  loops (`EntityTracker.forEach`) use it.
+- A sprint hit the vanilla slowdown explains is no longer tried against 50 other factors that only a failure reads.
+- The input fit follows four axes both ways instead of eight directions, and takes one square root instead of nine
+  (`KeepSprintFitTest`: the same distance bit for bit for every yaw of the sine table).
+
+Least ns per client tick over three alternating runs, legit corpus, JDK 21, 4 cores (trace reader included):
+
+| Checks | Before | After | Above the context |
+|---|---|---|---|
+| None (the context) | 1,513 | 1,501 | |
+| KillAura | 2,226 | 2,067 (-7 %) | 713 -> 566 |
+| HitSelect | 1,642 | 1,534 (-7 %) | 129 -> 33 |
+| KeepSprint | 1,861 | 1,661 (-11 %) | 348 -> 160 |
+| All but PredictionA | 4,819 | 4,309 (-11 %) | 3,306 -> 2,808 |
+
+Every flag of the corpus and of 120 fuzzed sessions (505,000 ticks, 250,000 flags) is the same, in the same order, with
+the same text.
+
+The entity tick's own loop still visits every slot. `next` there saves another 250 ns of the context, but the JMH budget
+divides every row by `ReplayBench family=none`, which is that context: with it a sixth faster, every other row looks
+slower and the job fails. The budget has to allow for a faster context first.
+
 ## Parallel drains (`drain-threads`, 2026-12-13)
 
 The main-thread drains (PredictionA, Velocity/KeepSprint/NoSlow/Speed/Fly, Phase, WallA, InteractA) run once per

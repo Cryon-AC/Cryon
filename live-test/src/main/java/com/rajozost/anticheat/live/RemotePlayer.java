@@ -16,6 +16,8 @@ public final class RemotePlayer {
     public int serverX;
     public int serverY;
     public int serverZ;
+    /** Hits the server let through ({@code S19} status 2). */
+    public int hurts;
     public double x;
     public double y;
     public double z;

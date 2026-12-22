@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -130,6 +131,47 @@ class ModernMovementTest {
                 System.out.printf("1.9+ legit %-14s%s: ticks %d, idle %d, judged %d, strict %d, after idle %d%n",
                         Protocols.name(protocol), tickEnd ? " tick end" : "", ticks, idle, judged, strict, ghosts);
                 assertTrue(strict > ticks / 4, Protocols.name(protocol) + " strict " + strict);
+            }
+        }
+    }
+
+    @Test
+    void aSprintHitInASkippedTickIsExplained() {
+        for (int protocol : RELEASES) {
+            long ghosts = 0;
+            long failed = 0;
+            for (long seed = 11; seed <= 20; seed++) {
+                Outcome o = run(protocol, seed, 2500, Cheat.NONE, false, ModernClientSimulation.HIT_TAPS, 0);
+                failed += o.failed;
+                ghosts += o.ghostStarts;
+            }
+            // Without the hit in the skipped tick 1.9 fails 10 times here. One is still open: seed 11-20, 1.15.2, a run
+            // of two inputs in the skipped ticks (one input per run is searched).
+            assertTrue(failed <= 1, Protocols.name(protocol) + " failed " + failed + " after " + ghosts + " idle runs");
+        }
+    }
+
+    @Test
+    void aSidewaysMoveNearZeroIsNoWall() {
+        // Entity.move of 1.14.4 and 1.16.5: horizontalCollision = !Mth.equal(...) per axis, 1.0E-5F.
+        for (int protocol : new int[] {Protocols.V1_14, 578, 754, Protocols.V1_18_2, 769}) {
+            ModernBlocks w = new ModernBlocks().of(new ModernClientSimulation.Arena(1, 0), protocol, 0);
+            for (int trig = 0; trig < 3; trig++) {
+                PlayerPhysics p = new PlayerPhysics();
+                p.trig = trig;
+                p.x = 12.0D;
+                p.y = 1.0D;
+                p.z = 12.0D;
+                p.onGround = true;
+                p.sprinting = true;
+                p.moveSpeed = (float) (0.1D * 1.3D);
+                p.yaw = 180.0F;
+                for (int i = 0; i < 4; i++) {
+                    double z = p.z;
+                    p.tick(w, 1, 0, false, false);
+                    assertTrue(p.z < z, Protocols.name(protocol));
+                    assertFalse(p.collidedHorizontally, Protocols.name(protocol) + " trig " + trig + " tick " + i);
+                }
             }
         }
     }
