@@ -112,10 +112,14 @@ public interface ConnectionEvents {
     default void serverVersion(long nanos, int protocol) {
     }
 
+    /** {@link #serverSpawnObject}: an end crystal. */
+    int OBJECT_ENDER_CRYSTAL = 51;
+
     /**
-     * {@code S0E SpawnObject} of a fireball ({@code type} 63 large, 64 small, 66 wither skull; other objects are not
-     * sent). {@code speed*} are the packet's shorts, for a fireball its acceleration times 8000, all 0 when the packet
-     * carried none (no shooter). Recorded from 2026-12-22.
+     * {@code S0E SpawnObject}: {@code type} is the packet's own 1.8 object type, not an {@code EntityList} id. Sent for
+     * a fireball (63 large, 64 small, 66 wither skull) and, to a 1.9+ client, an end crystal. {@code speed*} are the
+     * packet's shorts, for a fireball its acceleration times 8000, all 0 when the packet carried none (no shooter, a
+     * crystal). Recorded from 2026-12-22.
      */
     default void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ, int speedX,
                                    int speedY, int speedZ) {

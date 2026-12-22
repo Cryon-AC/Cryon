@@ -43,7 +43,10 @@ import java.util.function.Supplier;
  *   <li><b>BadPacketsC</b>, a value the client cannot hold: a pitch beyond +-90 (the mouse clamps it in every frame; only a
  *       server teleport can set one, so the pitch of the last teleport answer is not judged), a {@code C09} slot
  *       outside 0-8, or an attack or right click on its own entity (the mouse-over never returns the camera entity;
- *       not judged while the camera may be another entity or spectator mode is possible).</li>
+ *       not judged while the camera may be another entity or spectator mode is possible). For 1.9+ clients also a
+ *       click on an entity id before its first spawn was written, or before the client can have processed it
+ *       ({@code UnspawnedTargets}): a crosshair only picks what is in the client's world. Crystal auras that attack
+ *       the id the next crystal will get.</li>
  *   <li><b>BadPacketsD</b>, a repeat: a {@code C05}/{@code C06} rotation equal to the last one sent (the client sends
  *       a rotation only when it differs from {@code lastReportedYaw/Pitch}), or a {@code C09} to the slot of the last
  *       {@code C09}. Not judged while riding (a {@code C06} every tick) or in a tick where a teleport or respawn may
@@ -424,14 +427,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        if (player.tickIdlePacket()) {
-            // The translator's idle filler, on its own clock: it can come between the ABORT and its START.
-            abortPacket++;
-        } else {
-            abortUnfollowed(player);
-        }
+        abortUnfollowed(player);
         boolean oneTick = spans.next(player);
-        boolean idle = spans.idle();
         // A use ViaVersion cancelled leaves its use rotation as a flying packet (UseRotations): excused at most once
         // in USE_DELAY_TICKS.
         if (ticksSinceMaybeUse < USE_DELAY_TICKS) {
@@ -441,8 +438,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         if (maybeUse) {
             ticksSinceMaybeUse = 0;
         }
-        // A 1.21.2+ client that waits for the chunk under it ends its ticks without ticking the player: no position is due.
-        judgePackets(player, oneTick, idle || !player.playerTicked(), maybeUse);
+        judgePackets(player, oneTick, maybeUse);
         int dead = player.deadActionThisTick();
         if (dead > 0) {
             judge(player, N, DEAD_NAMES[dead] + " while dead (the death screen was open)");
@@ -466,14 +462,10 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                 judge(player, M, "ignored a teleport (answered a later transaction without answering the S08)");
             }
         }
-        // A translator's idle filler (1.9+ on a proxy's ViaVersion) comes on its own 50 ms clock, also while the game
-        // is frozen: it is no proof that the client kept ticking.
-        if (!idle) {
-            if (lastTick == Long.MIN_VALUE || nanos - lastTick > SMOOTH_GAP_MS * MS) {
-                smoothSince = nanos;
-            }
-            lastTick = nanos;
+        if (lastTick == Long.MIN_VALUE || nanos - lastTick > SMOOTH_GAP_MS * MS) {
+            smoothSince = nanos;
         }
+        lastTick = nanos;
         CheckSettings s = config.get().get(CheckType.BADPACKETS_B);
         checks[1].pass(s);
         LatencyTracker latency = player.latency();
@@ -602,7 +594,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                 + (actions > 1 ? " (" + actions + " actions this tick)" : ""));
     }
 
-    private void judgePackets(PlayerContext player, boolean oneTick, boolean idle, boolean maybeUse) {
+    private void judgePackets(PlayerContext player, boolean oneTick, boolean maybeUse) {
         judgedTicks++;
         judgeSprintBlock(player);
         judgeWindowActions(player);
@@ -648,8 +640,9 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         // BadPacketsE: positionUpdateTicks forces a position every 21st tick at the latest.
         if (player.self().positionExact() || riding || forced) {
             noPositionRun = 0;
-        } else if (idle) {
-            // The translator's idle filler is no tick of the client: its position refresh counts real ticks.
+        } else if (!player.playerTicked()) {
+            // A 1.21.2+ client that waits for the chunk under it ends its ticks without ticking the player: no position is
+            // due, and its position refresh does not count them.
         } else if (++noPositionRun >= MAX_NO_POSITION_TICKS) {
             noPositionRun = 0;
             judge(player, E, MAX_NO_POSITION_TICKS + " movement packets in a row without a position");
@@ -657,10 +650,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         // BadPacketsL: a position sent without moving 0.03 (1.18.2+: 2.0E-4) before positionUpdateTicks reached 20.
         if (riding || forced) {
             sentKnown = false;
-        } else if (idle) {
-            // A filler stands for ticks the client ran without a packet: how many is not known.
-            sentExact = false;
-        } else {
+        } else if (player.playerTicked()) {
             ticksSinceSent++;
             if (!oneTick) {
                 sentExact = false;
@@ -1079,8 +1069,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
      * T: {@code PlayerControllerMP.clickBlock} aborts the old block with the new block's face and sends the new START
      * with that face right after it, from the same method; {@code resetBlockRemoving} aborts with DOWN. So an ABORT
      * with any other face is followed by a START with that face as the very next main-thread packet (only a keep-alive
-     * answer, sent from the network thread, can come between; it is not counted), but for the translator's idle filler
-     * to a 1.9+ client ({@link #onClientTick}). Returns a failure or null.
+     * answer, sent from the network thread, can come between; it is not counted). Returns a failure or null.
      */
     private String abortOrder(PlayerContext player, int action, int face) {
         String bad = null;
@@ -1114,6 +1103,12 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     public void onRemovedTarget(PlayerContext player, int entityId, boolean attack, long nanos) {
         judge(player, U, (attack ? "attacked" : "right-clicked") + " player " + entityId
                 + ", which its client had already removed from the world (S13 processed)");
+    }
+
+    @Override
+    public void onUnspawnedTarget(PlayerContext player, int entityId, boolean spawnWritten, long nanos) {
+        judge(player, C, "clicked entity " + entityId + (spawnWritten ? " before its client processed the spawn"
+                : " before it was spawned to its client"));
     }
 
     @Override

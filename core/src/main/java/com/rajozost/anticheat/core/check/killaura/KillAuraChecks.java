@@ -116,6 +116,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final RotationCheck rotation = new RotationCheck();
     private final SnapCheck snap = new SnapCheck();
     private final TriggerCheck trigger = new TriggerCheck();
+    /** KillAuraI on end crystals: created for the first 1.9+ tick. */
+    private CrystalRhythmCheck crystals;
     private final MultiTargetCheck multiTick = new MultiTargetCheck();
     private final AimHeuristics aim = new AimHeuristics();
     private final OvershootCheck overshoot = new OvershootCheck();
@@ -151,10 +153,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
 
     /** {@link PlayerContext#attacksWithoutSwing} at the last tick: the 1.9+ ones since are KillAuraA's. */
     private long noSwingSeen;
-    /** 1.9+: the last tick was the translator's idle packet ({@link PlayerContext#tickStatusOnly}). */
-    private boolean afterIdlePacket;
-    /** Attacks kept from the translator's idle filler for the next tick's aim checks ({@link #modernTick}). */
-    private int carried;
 
     // The previous tick-ending flying packet.
     private long ackedAtLastTick;
@@ -517,7 +515,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         releaseThisTick = false;
         useThisTick = false;
         tickIndex++;
-        aimTick(player, cfg, unknown, spectator, forced, true, 0, unknown || spectator);
+        aimTick(player, cfg, unknown, spectator, forced, 0, unknown || spectator);
         count = 0;
         knownAttack = false;
         firstPlayer = -1;
@@ -537,20 +535,14 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
      * previous call ({@link PlayerContext#tickGap}, 0 for a client that ends every tick with a flying packet). A tick
      * without a flying packet did not turn, so each call's turn is one tick's; the checks count ticks with it, judge
      * what lies within a number of ticks only where it surely does, and join turns into runs of consecutive ticks only
-     * across spans of one tick. KillAuraI ({@code triggerUnknown}: its span is not judged) runs between them in every
-     * call; the rest only on a {@code clientTick} (not on the translator's idle filler).
+     * across spans of one tick. KillAuraI ({@code triggerUnknown}: its span is not judged) runs between them.
      */
     private void aimTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean spectator, boolean forced,
-                         boolean clientTick, int gap, boolean triggerUnknown) {
-        if (clientTick) {
-            rotation.onTick(player, cfg, sink, knownAttack, unknown, forced, gap);
-            // SnapCheck only counts an attack on the player it snapped onto (a tracked one).
-            snap.onTick(player, cfg, targets, count, unknown, forced, gap, sink);
-        }
+                         int gap, boolean triggerUnknown) {
+        rotation.onTick(player, cfg, sink, knownAttack, unknown, forced, gap);
+        // SnapCheck only counts an attack on the player it snapped onto (a tracked one).
+        snap.onTick(player, cfg, targets, count, unknown, forced, gap, sink);
         trigger.onTick(player, cfg, triggerUnknown, forced, sink);
-        if (!clientTick) {
-            return;
-        }
         multiTick.onTick(player, cfg, unknown, forced, gap, sink);
         aim.onTick(player, cfg, knownAttack, unknown, forced, gap, rotation.step(), sink);
         overshoot.onTick(player, cfg.get(CheckType.AIM_F), firstPlayer >= 0, unknown, forced, gap, sink);
@@ -578,18 +570,18 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         // ViaVersion (1.16+) drops swings while a window the server opened is open in its view, which starts before the
         // client processed the S2D: that tick's attacks are not judged.
         if (!unknown && !player.swingMayBeDroppedInTick()) {
-            judgeModernOrder(player, cfg.get(CheckType.KILLAURA_A), noSwing, carried);
+            judgeModernOrder(player, cfg.get(CheckType.KILLAURA_A), noSwing);
         }
-        // The translator's idle packet (ViaVersion on a proxy, or without nms-player-ticking) comes on its own clock:
-        // the attacks on either side of it may lie in one tick of the client's or in several.
-        boolean idle = player.skipsTicks() && player.tickStatusOnly();
-        boolean oneTick = !idle && !afterIdlePacket && player.skippedBeforeTick() == 0;
-        afterIdlePacket = idle;
+        boolean oneTick = player.skippedBeforeTick() == 0;
         if (count > 0 && !unknown && oneTick) {
             judgeTargets(player, cfg.get(CheckType.KILLAURA_B), forced);
         }
-        // The translator's idle filler is no tick of the client's: the next packet's gap covers it.
-        aimTick(player, cfg, unknown, spectator, forced, !idle, player.tickGap(), unknown || spectator || !oneTick);
+        if (crystals == null) {
+            crystals = new CrystalRhythmCheck();
+        }
+        crystals.onTick(player, cfg.get(CheckType.KILLAURA_I), targets, count, oneTick, unknown || spectator,
+                trigger.check(), sink);
+        aimTick(player, cfg, unknown, spectator, forced, player.tickGap(), unknown || spectator || !oneTick);
         jCount = 0;
         eCount = 0;
         openAt = -1;
@@ -598,27 +590,17 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         useThisTick = false;
         digOpen = false;
         tickIndex++;
-        if (idle) {
-            // Its attacks belong to a tick of the client's that ends with a later packet: the aim checks take them
-            // there (KillAuraB is not judged on that span either, and KillAuraA has judged them).
-            carried = count;
-            return;
-        }
-        carried = 0;
         count = 0;
         knownAttack = false;
         firstPlayer = -1;
     }
 
-    /**
-     * KillAuraA for 1.9+: every attack of the tick passes, but those that came without their swing. The first
-     * {@code carried} attacks were judged at the translator's idle filler before.
-     */
-    private void judgeModernOrder(PlayerContext player, CheckSettings s, int noSwing, int carried) {
+    /** KillAuraA for 1.9+: every attack of the tick passes, but those that came without their swing. */
+    private void judgeModernOrder(PlayerContext player, CheckSettings s, int noSwing) {
         if (!s.enabled) {
             return;
         }
-        for (int i = carried + noSwing; i < count; i++) {
+        for (int i = noSwing; i < count; i++) {
             judgedAttacks++;
             order.pass(s);
         }
@@ -738,6 +720,16 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             }
         }
         multi.pass(s);
+    }
+
+    /** KillAuraI: the current run of end crystals hit the same number of ticks after they appeared. */
+    int crystalStreak() {
+        return crystals == null ? 0 : crystals.streak();
+    }
+
+    /** KillAuraI: end crystals whose first tick was certain. */
+    public long crystalsJudged() {
+        return crystals == null ? 0L : crystals.judged();
     }
 
     private SubCheck sub(CheckType type) {

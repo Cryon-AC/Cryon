@@ -310,6 +310,17 @@ ReachA): simulated 1.21.11/26.4.1 0 of 52,733 legit hits fail (806 beyond 3.0), 
 From 2026-12-22 (#280) Reach, Hitbox and BacktrackE follow other players as a 26.3 viewer (updates queued) and a 26.4+
 viewer (stepped interpolation) shows them, and mobs have the box of the viewer's release: simulated viewers of 23 releases
 0 legit failures (26.3 with the 1.21.9+ rules: 163 of 21,534 hits beyond reach). Needs a real 26.3/26.4 trace.
+The keys also give
+RefillA/B on 1.21.2+ (own inventory clicked without its screen: AutoTotem, AutoArmor, Refill; `docs/checks/refill.md`);
+RefillB also judges 1.9-1.21.1 (two slots or armour clicked right after an attack, use, dig or turn),
+BadPacketsC fails a 1.9+ click on an entity the client was not sent yet (crystal auras that guess the next id),
+PacketOrderC a slot change between two clicks of one tick (anchor auras), and end crystals count for 1.9+ clients:
+Reach/Hitbox judge the hits on them, InteractB a block clicked through one, KillAuraF a snap onto one and KillAuraI 60 in
+a row hit at the same delay (`docs/research/modern-clients.md`, section 5). ViaVersion's idle packets (on a proxy, or
+`nms-player-ticking: false`) no longer count as a 1.9-1.21.1 client's ticks: they failed legit clients behind a proxy in
+Hitbox, InteractD, ScaffoldB, PacketOrder and BadPacketsK. The item pick also covers blocks (InteractD and ScaffoldB
+failed 1.21.11 clients digging or building while turning). Simulated crystal fighters of 7 releases, half behind a
+proxy: 0 flags in 56 hours.
 
 Not checks, but in `main`:
 

@@ -21,6 +21,7 @@ import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
+import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
@@ -473,10 +474,11 @@ class CorpusTest {
         HitSelectChecks hitSelect = new HitSelectChecks(cfg, rate);
         VelocityHitChecks velocityHit = new VelocityHitChecks(cfg, rate);
         ShiftChecks shift = new ShiftChecks(cfg, rate);
-        // The 1.21.2+ branches of JumpA, InventoryWalkC and SprintA (keys read before ViaVersion); a trace without
-        // keys gives them nothing.
+        // The 1.21.2+ branches of JumpA, InventoryWalkC, SprintA and RefillA/B (keys read before ViaVersion); a trace
+        // without keys gives them nothing.
         JumpChecks keyedJump = new JumpChecks(cfg, rate);
         InventoryWalkChecks keyedWalk = new InventoryWalkChecks(cfg, rate);
+        ModernRefillChecks modernRefill = new ModernRefillChecks(cfg, rate);
         SprintChecks keyedSprint = new SprintChecks(cfg, rate);
         InventoryChecks inventory = new InventoryChecks(cfg, rate);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, rate);
@@ -723,6 +725,7 @@ class CorpusTest {
             ctx.addTickListener(shift);
             ctx.addListeners(keyedJump);
             ctx.addListeners(keyedWalk);
+            ctx.addListeners(modernRefill);
             ctx.addListeners(keyedSprint);
             ctx.addTickListener((p, nanos) -> keyedSprint.drain(noSlowView));
             ctx.addTickListener(inventory);

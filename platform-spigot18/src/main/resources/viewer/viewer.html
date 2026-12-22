@@ -342,7 +342,7 @@ function parseTrace(buf, fileName) {
         case REC.SERVER_KEEP_ALIVE: sent("k" + r.i64(), t); break;
         case REC.SERVER_SPAWN_PLAYER: { const id = r.i32(), fx = r.i32(), fy = r.i32(), fz = r.i32(); sample(entity(id, false, 0, t), t, fx, fy, fz, false); break; }
         case REC.SERVER_SPAWN_MOB: { const id = r.i32(), ty = r.i16(), fx = r.i32(), fy = r.i32(), fz = r.i32(); sample(entity(id, true, ty, t), t, fx, fy, fz, false); break; }
-        case REC.SERVER_SPAWN_OBJECT: { const id = r.i32(), ty = r.u8(), fx = r.i32(), fy = r.i32(), fz = r.i32(); r.i16(); r.i16(); r.i16(); sample(entity(id, true, 1000 + ty, t), t, fx, fy, fz, false); break; }
+        case REC.SERVER_SPAWN_OBJECT: { const id = r.i32(), ty = r.u8(), fx = r.i32(), fy = r.i32(), fz = r.i32(); r.i16(); r.i16(); r.i16(); sample(entity(id, true, ty === 51 ? 200 : 1000 + ty, t), t, fx, fy, fz, false); break; }
         case REC.SERVER_ENTITY_RELATIVE_MOVE: {
           const id = r.i32(), dx = r.i8(), dy = r.i8(), dz = r.i8(); r.bool();
           const e = m.entities.get(id);

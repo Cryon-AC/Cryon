@@ -36,11 +36,12 @@ accurate sine, each exactly (since 2026-11-19; before, Fast Math could fail Scaf
 
 Judged as version branches of the same model, only flags (`docs/CLIENT-1.9.md`, Scaffold, Tower and FastPlace):
 `version.BlockPick` gives the release's eye heights (1.27 crouching from 1.14, 0.4 swimming from 1.13), look formula,
-pick yaw (head yaw up to 1.10, the current yaw from 1.11) and move threshold; a client that skips idle ticks never has
-an exact eye and may have picked with the previous tick's rotation. E needs one certain eye, D and G do not compare
-turns across a span that may hold skipped ticks, H accepts the 1.14+ hit at the eye inside the clicked block, F
-accepts fire from 1.16. The bridging simulator as a vanilla client of 13 releases: 0 failures; a scaffold module is
-confirmed on every release; a 1.14.4 ninja bridge judged as 1.8.9 fails ScaffoldB about 130 times a run.
+pick yaw (head yaw up to 1.10, the current yaw from 1.11, from 1.21.11 also the previous one: the item pick) and move
+threshold; a client that skips idle ticks never has an exact eye and may have picked with the previous tick's rotation.
+E needs one certain eye (and, where the tick may have been skipped, every candidate ray on the clicked cell), D and G do
+not compare turns across a span that may hold skipped ticks, H accepts the 1.14+ hit at the eye inside the clicked
+block, F accepts fire from 1.16. The bridging simulator as a vanilla client of 13 releases: 0 failures; a scaffold
+module is confirmed on every release; a 1.14.4 ninja bridge judged as 1.8.9 fails ScaffoldB about 130 times a run.
 
 ## Skipped (honest limits)
 

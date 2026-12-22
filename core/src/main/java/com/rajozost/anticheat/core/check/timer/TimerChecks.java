@@ -363,10 +363,6 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         boolean skips = player.skipsTicks();
         boolean via = Protocols.newerThan18(player.protocol());
         excessTick = false;
-        if (player.tickIdlePacket()) {
-            // The translator's packet for a tick the client skipped, on the translator's clock: not a client tick.
-            return;
-        }
         if (skips) {
             flyingSeen(player.latency());
         }

@@ -1176,4 +1176,75 @@ class BadPacketsChecksTest {
         assertEquals(5, checks.judgedSpectates());
         assertEquals(0, checks.failures(CheckType.BADPACKETS_T));
     }
+
+    // ---- C: clicks on entities the client was not sent (1.9+) ------------------------------------------------------
+
+    private void crystal(int id) {
+        player.serverSpawnObject(0L, id, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 0, 64 * 32, 64, 0, 0, 0);
+    }
+
+    @Test
+    void attackOnTheNextEntityIdFails() {
+        player.clientVersion(0L, 774);
+        player.serverJoinGame(0L, 100);
+        player.serverSpawnPlayer(0L, 120, 0, 0, 0);
+        for (int id = 130; id < 133; id++) {
+            // The aura attacks the ids the crystal it just placed may get; one of them is right.
+            player.clientAttack(MS, id - 1);
+            player.clientAttack(MS, id);
+            crystal(id);
+        }
+        assertEquals(3, checks.failures(CheckType.BADPACKETS_C));
+        assertTrue(violations.get(1).confirmed);
+        assertTrue(violations.get(0).detail.contains("entity 130 before it was spawned"), violations.get(0).detail);
+    }
+
+    @Test
+    void attackBeforeTheSpawnIsProcessedFails() {
+        player.clientVersion(0L, 774);
+        player.serverJoinGame(0L, 100);
+        send(-1, -2);
+        crystal(130);
+        send(-3, -3);
+        // The transactions before the spawn are not answered: the client has not read it.
+        player.clientAttack(MS, 130);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_C));
+        answer(-1);
+        answer(-2);
+        // It may have read the spawn right after the last one.
+        player.clientAttack(MS, 130);
+        answer(-3);
+        player.clientAttack(MS, 130);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_C));
+    }
+
+    @Test
+    void knownRemovedAndForeignEntitiesPass() {
+        player.clientVersion(0L, 774);
+        player.serverJoinGame(0L, 100);
+        player.serverSpawnMob(0L, 150, 54, 0, 0, 0);
+        // An entity not seen here (an armor stand, a dropped item): clicked, removed and shown again.
+        player.clientAttack(MS, 160);
+        player.serverDestroyEntities(MS, new int[]{160});
+        player.serverSpawnMob(2 * MS, 160, 54, 0, 0, 0);
+        // An older entity coming back into view while a click on it is on its way.
+        player.serverDestroyEntities(3 * MS, new int[]{150});
+        player.clientAttack(3 * MS, 150);
+        player.serverSpawnMob(4 * MS, 150, 54, 0, 0, 0);
+        player.clientAttack(4 * MS, 150);
+        // A name tag or NPC plugin's own packet entity, spawned again after a click.
+        player.clientAttack(5 * MS, Integer.MAX_VALUE - 7);
+        player.serverSpawnPlayer(6 * MS, Integer.MAX_VALUE - 7, 0, 0, 0);
+        player.serverSpawnMob(7 * MS, 161, 54, 0, 0, 0);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_C), violations.toString());
+    }
+
+    /** The rule is a 1.9+ branch: a 1.8.9 client is judged as before. */
+    @Test
+    void unspawnedTargetsOf18ClientsAreNotJudged() {
+        player.serverJoinGame(0L, 100);
+        player.clientAttack(MS, 130);
+        player.serverSpawnMob(MS, 130, 54, 0, 0, 0);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_C));
+    }
 }

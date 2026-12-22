@@ -21,6 +21,7 @@ import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
+import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
@@ -65,6 +66,7 @@ import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.rating.CheatRating;
 import com.rajozost.anticheat.core.rating.LinkQuality;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import java.util.Locale;
@@ -105,8 +107,8 @@ final class InfoCommand {
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
                 : version + ", via-translated, " + VIA_CHECKS
                 + (ctx.skipsTicks() ? ", skips idle ticks" : "")
-                + (ctx.inputReported() ? ", keys read (" + ctx.inputPackets() + " input packets; JumpA, InventoryWalkC and"
-                + " SprintA judge them)" : ""))
+                + (ctx.inputReported() ? ", keys read (" + ctx.inputPackets() + " input packets; JumpA, InventoryWalkC,"
+                + " SprintA and RefillA/B judge them)" : ""))
                 + "; version from " + session.versionSource() + ")");
         ClientChecks client = session.check(ClientChecks.class);
         if (client != null) {
@@ -192,6 +194,15 @@ final class InfoCommand {
                             + "without forward out of water, %d hungry; SprintA %d failed / %d flags (buffer %.2f)",
                     keyedSprint.judged(), keyedSprint.omniTicks(), keyedSprint.hungryTicks(), keyedSprint.failures(),
                     keyedSprint.violations(), keyedSprint.buffer()));
+        }
+        ModernRefillChecks modernRefill = session.check(ModernRefillChecks.class);
+        if (modernRefill != null && !Protocols.announcesInventory(ctx.protocol())) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Refill (1.12+) %d inventories judged; "
+                            + "RefillA %d failed / %d flags (buffer %.2f), RefillB %d failed / %d flags (buffer %.2f)",
+                    modernRefill.opensJudged(), modernRefill.failures(CheckType.REFILL_A),
+                    modernRefill.violations(CheckType.REFILL_A), modernRefill.buffer(CheckType.REFILL_A),
+                    modernRefill.failures(CheckType.REFILL_B), modernRefill.violations(CheckType.REFILL_B),
+                    modernRefill.buffer(CheckType.REFILL_B)));
         }
         CombatChecks combat = session.check(CombatChecks.class);
         if (combat == null) {

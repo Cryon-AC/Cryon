@@ -38,6 +38,7 @@ import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.profile.CombatProfile;
+import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
@@ -1502,7 +1503,13 @@ public final class CheckService implements ViolationSink {
             session.register(new InventoryChecks(cfg, sink));
             session.register(new ChestStealerChecks(cfg, sink));
             session.registerAutoPot(new AutoPotChecks(cfg, sink));
-            session.register(new RefillChecks(cfg, sink));
+            if (Protocols.announcesInventory(session.protocol())) {
+                session.register(new RefillChecks(cfg, sink));
+            } else {
+                // 1.12+ open their own inventory without a packet: the last world action (RefillB) and the keys of
+                // 1.21.2+ clients (RefillA, Via on this server) take the C16's place.
+                session.register(new ModernRefillChecks(cfg, sink));
+            }
             // Registered after TimerA, which marks the tick (as for 1.8).
             session.register(new FastEatChecks(cfg, sink, modernTimer));
             session.register(new FastBowChecks(cfg, sink, modernTimer));
@@ -1691,6 +1698,8 @@ public final class CheckService implements ViolationSink {
         session.context().addTickListener(aura);
         session.context().addTickListener(LateViaCombat.lazyTicks(session::versionMisjudged,
                 () -> new AutoClickerChecks(cfg, v -> judgeHeld(session, v))));
+        // Refill of a 1.12+ client, whose own inventory opens without a packet; idle for every other.
+        session.register(new ModernRefillChecks(cfg, v -> onViolation(session, v)));
     }
 
     /** A violation held while the version was unknown, now judged (network thread). */

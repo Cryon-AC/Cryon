@@ -10,8 +10,6 @@ import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
-import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
-import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
@@ -47,7 +45,6 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRespawn;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerParticle;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSoundEffect;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnLivingEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateHealth;
@@ -57,6 +54,8 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWo
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.version.Protocols;
+import io.netty.buffer.ByteBuf;
+
 import java.util.List;
 
 /**
@@ -162,7 +161,9 @@ final class OutboundBridge implements PacketListener {
                     fixed(pos.getX()), fixed(pos.getY()), fixed(pos.getZ()));
             schedulePostTransaction(event, session);
         } else if (type == PacketType.Play.Server.SPAWN_ENTITY) {
-            spawnObject(event, session, sink, now);
+            if (spawnObject((ByteBuf) event.getByteBuf(), Protocols.newerThan18(session.protocol()), sink, now)) {
+                schedulePostTransaction(event, session);
+            }
         } else if (type == PacketType.Play.Server.DESTROY_ENTITIES) {
             sink.serverDestroyEntities(now, new WrapperPlayServerDestroyEntities(event).getEntityIds());
             schedulePostTransaction(event, session);
@@ -559,6 +560,33 @@ final class OutboundBridge implements PacketListener {
     }
 
     /**
+     * 1.8 {@code S0E}: var-int entity id, byte type, int x, y, z (1/32), two angle bytes, int data, and the speed as
+     * three shorts if data is above 0. Reported, and then true: a fireball (AntiFireball) and, with {@code crystals}, an
+     * end crystal (Reach/Hitbox judge a 1.9+ client's hits on it). Read without moving the reader index and without
+     * allocating: dropped items and arrows come here too.
+     */
+    static boolean spawnObject(ByteBuf buf, boolean crystals, ConnectionEvents sink, long now) {
+        int at = buf.readerIndex();
+        int entityId = 0;
+        byte part;
+        int shift = 0;
+        do {
+            part = buf.getByte(at++);
+            entityId |= (part & 0x7F) << shift;
+            shift += 7;
+        } while (part < 0 && shift < 35);
+        int type = buf.getByte(at++);
+        if (!Fireballs.isFireball(type) && !(crystals && type == ConnectionEvents.OBJECT_ENDER_CRYSTAL)) {
+            return false;
+        }
+        boolean speed = buf.getInt(at + 14) > 0;
+        sink.serverSpawnObject(now, entityId, type, buf.getInt(at), buf.getInt(at + 4), buf.getInt(at + 8),
+                speed ? buf.getShort(at + 18) : 0, speed ? buf.getShort(at + 20) : 0,
+                speed ? buf.getShort(at + 22) : 0);
+        return true;
+    }
+
+    /**
      * 1.8 chunk data: int x, int z, boolean ground-up, unsigned short section mask, then the sections. Only the header
      * is read (a full decode would cost far more than everything else here); the reader index is restored.
      */
@@ -675,23 +703,6 @@ final class OutboundBridge implements PacketListener {
             session.releasePostTransaction();
             session.sendTransaction();
         }));
-    }
-
-    /** {@code S0E}: only fireballs are of interest (AntiFireball); dropped items and arrows are far more frequent. */
-    private static void spawnObject(PacketSendEvent event, Session session, ConnectionEvents sink, long now) {
-        WrapperPlayServerSpawnEntity spawn = new WrapperPlayServerSpawnEntity(event);
-        EntityType kind = spawn.getEntityType();
-        int type = kind == EntityTypes.FIREBALL ? Fireballs.LARGE : kind == EntityTypes.SMALL_FIREBALL
-                ? Fireballs.SMALL : kind == EntityTypes.WITHER_SKULL ? Fireballs.WITHER_SKULL : -1;
-        if (type == -1) {
-            return;
-        }
-        Vector3d pos = spawn.getPosition();
-        Vector3d speed = spawn.getVelocity().orElse(null);
-        sink.serverSpawnObject(now, spawn.getEntityId(), type, fixed(pos.getX()), fixed(pos.getY()), fixed(pos.getZ()),
-                speed == null ? 0 : velocityShort(speed.getX()), speed == null ? 0 : velocityShort(speed.getY()),
-                speed == null ? 0 : velocityShort(speed.getZ()));
-        schedulePostTransaction(event, session);
     }
 
     /** 1.8 sends velocity as shorts in 1/8000 block per tick; PacketEvents divides by 8000. */

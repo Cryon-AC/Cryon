@@ -1,9 +1,11 @@
 package com.rajozost.anticheat.core.check.killaura;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -129,5 +131,31 @@ class SnapTest {
             tick(0.0F);
         }
         assertEquals(0, failures(), raised.toString());
+    }
+
+    /** A crystal aura of a 1.9+ client turns onto the centre of the next crystal; a 1.8.9 client's is not tracked. */
+    @Test
+    void snapOntoAnEndCrystalFailsFor19Only() {
+        for (int protocol : new int[]{Protocols.V1_21_11, Protocols.V1_8}) {
+            PlayerContext c = new PlayerContext(UUID.randomUUID(), "t");
+            KillAuraChecks k = new KillAuraChecks(CheckConfig::defaults, raised::add);
+            c.addListeners(k);
+            c.clientVersion(0, protocol);
+            c.clientTickEnd(0);
+            c.serverJoinGame(0, 1);
+            c.serverSpawnObject(2, TARGET, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 80, 64 * 32, 16, 0, 0, 0);
+            c.serverTransaction(2, 0, (short) -1, false);
+            c.clientTransaction(3, 0, (short) -1, true);
+            float[] yaws = {0F, 0F, ON_TARGET, ON_TARGET, 0F, 0F};
+            for (int i = 0; i < yaws.length; i++) {
+                if (i == 3) {
+                    c.clientSwing(t++);
+                    c.clientAttack(t++, TARGET);
+                    c.clientSwing(t++);
+                }
+                c.clientFlying(t++, true, 0.5, 64, 0.5, true, yaws[i], 0F, true);
+            }
+            assertEquals(protocol == Protocols.V1_8 ? 0L : 1L, k.failures(CheckType.KILLAURA_F), "protocol " + protocol);
+        }
     }
 }

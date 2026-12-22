@@ -43,7 +43,7 @@ import java.util.function.Supplier;
  * client answered a transaction written after such a moment ({@link #VIA_MARGIN}), its block may end without a
  * packet, or (no-delay mode) not have started. With the shield patch off a sword {@code C08} starts nothing, and is
  * not tracked. A 1.9+ client predicts drops and window clicks itself, so either may end its use. Spans that may hold
- * skipped ticks are not one tick for B, and the translator's idle packet is no tick for either.
+ * skipped ticks are not one tick for B.
  */
 public final class AutoBlockChecks implements PlayerContext.FlagListener, PlayerContext.ItemUseListener,
         PlayerContext.PlaceListener, PlayerContext.TickListener, PlayerContext.DigListener,
@@ -80,10 +80,8 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
      * sword made the next attacks within one round trip unjudged.
      */
     private long useEndSeq = Long.MAX_VALUE;
-    /** Flying packets that may end a client tick (not the translator's idle packet): the tick clock. */
+    /** Flying packets: the tick clock. */
     private long tickIndex;
-    /** 1.9+: the last flying packet was the translator's idle packet. */
-    private boolean afterIdlePacket;
     /**
      * {@link SwordBlocking#VIA_SHIELD}: ViaVersion's {@code blocking} flag as far as the packets show (set by every
      * sword {@code C08}, cleared by a release, drop or other use), and the last transaction that may have been
@@ -273,19 +271,9 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
             // server packet that replaced it once the client may have processed it.
             useKind = ConnectionEvents.USE_NONE;
         }
-        // 1.9+: the translator's idle packet comes on its own clock, so it may split one client tick; a span that may
-        // hold skipped ticks may hold a release and a later tick's use.
-        boolean oneTick = true;
-        if (player.skipsTicks()) {
-            boolean idle = player.tickStatusOnly();
-            oneTick = !idle && !afterIdlePacket && player.skippedBeforeTick() == 0;
-            afterIdlePacket = idle;
-            if (!idle) {
-                tickIndex++;
-            }
-        } else {
-            tickIndex++;
-        }
+        // 1.9+: a span that may hold skipped ticks may hold a release and a later tick's use.
+        boolean oneTick = player.skippedBeforeTick() == 0;
+        tickIndex++;
         if ((clicks == 0 && !released) || player.cameraAwayThisTick()
                 || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;

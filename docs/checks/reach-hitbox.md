@@ -363,6 +363,12 @@ dragon (parts), and mobs with client-side movement (ghast, bat, squid, guardian,
 as the box of their server positions (ReachB only, up to 1,024; see the third review above).
 Via clients (1.7, 1.9+) do not track mobs: 1.9+ gives some mobs other boxes (villager 1.95 high).
 
+**End crystals (2026-12-22, 1.9+ clients only).** The end crystal (`S0E` type 51) is 2 x 2 in every release and never
+moves, so a 1.9+ client's hits on it are judged like a mob's: ReachA/B, HitboxA/B, hit validation, and KillAuraB when
+two are attacked in one tick. One that a plugin moves is forgotten (the client shows it at the new place at once, not
+in steps). For 1.8.9 clients crystals stay unknown targets, as before. On a 1.8 server they stand in the End only;
+`serverSpawnObject` (trace record 84) is also what a modern server will feed.
+
 Not judged for mobs: HitboxC (aim interpretations, players only) and the arrival-time cancel. BacktrackE judges
 mobs since 2026-12-20 (external review: the fresh view is the same branch model, with the mob's box; red team
 Backtrack on a zombie 500+ ms -> 294 ms, simulator 400 ms on a zombie: most hits refused, legit 0), and so do
