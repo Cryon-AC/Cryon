@@ -220,10 +220,18 @@ public final class MovementPredictor {
     private long ghostTicks;
     /** This tick, an idle tick may have run before it ({@link #ghostPossible}, or a run {@link #ghostSearch} tried). */
     private boolean ghostSeen;
+    /**
+     * Idle ticks the client may have run without a packet before the last tick ({@link Tick#ghosts}), or 0 when the
+     * search proved none could have: the tick was tried from the last one's end and no idle tick stays within the
+     * threshold of the sent position with the reported ground ({@link #ghostPossible}, {@link #ghostSearch}).
+     */
+    private int idleBound;
 
     private final PlayerPhysics state = new PlayerPhysics();
     private final PlayerPhysics start = new PlayerPhysics();
     private final PlayerPhysics trial = new PlayerPhysics();
+    /** 1.18+ SprintB: the other keys tried for a minor wall ({@link #minorWallPossible}). */
+    private final PlayerPhysics minorTrial = new PlayerPhysics();
     private final PlayerPhysics phase = new PlayerPhysics();
     private final PlayerPhysics best = new PlayerPhysics();
     private final PlayerPhysics explained = new PlayerPhysics();
@@ -407,6 +415,7 @@ public final class MovementPredictor {
         velCand = 0;
         tieMask = 0;
         groundJump = false;
+        idleBound = t.ghosts;
         boolean wallBefore = wallCertain;
         double clipBefore = wallCertainClip;
         wallCertain = false;
@@ -642,15 +651,18 @@ public final class MovementPredictor {
         }
         boolean ghostUsed = false;
         ghostSeen = false;
+        boolean ghostTried = false;
         if (t.ghosts > 0 && t.exact && starts == 0 && pistonVariants == 0 && this.bestScore <= LANDED) {
             // Landed without idle ticks; one may still have run unseen (held at an edge, or at rest with a motion
             // too small to move it past the threshold), leaving another motion than the one followed.
             ghostSeen = ghostPossible(w, t, mayFly);
+            ghostTried = !mayFly;
         }
         if (t.ghosts > 0 && t.exact && starts == 0 && pistonVariants == 0 && this.bestScore > LANDED) {
             // A client that skips idle ticks may have run some since its last flying packet: the tick from each idle
             // run that stays as the client would have to (ghostSearch). Without one the tick is judged as it is.
             ghostUsed = ghostSearch(w, t, flyFirst, airSetback, groundSetback, mayFly);
+            ghostTried = !mayFly;
             if (ghostUsed) {
                 curStart = GHOST_START;
                 prepareStart(ghostBest, t, flyFirst);
@@ -1061,13 +1073,16 @@ public final class MovementPredictor {
         // SprintB: EntityPlayerSP.onLivingUpdate stops the sprint before the move when the last move hit a wall
         // (isCollidedHorizontally), after any start, so a tick reported sprinting had no wall clip the tick before.
         // "Hit a wall" only when the last tick was strict, landed exactly, and no input that missed every wall ends
-        // there (pressing into a wall and walking along it can end in the same place).
+        // there (pressing into a wall and walking along it can end in the same place). 1.9+: not after idle ticks the
+        // client may have run without a packet (the last of them sets the collision the stop reads).
         keysCertain = judged && strict && t.exact && offset <= tolerance && !best.bumped && spread == 0.0D
                 && !best.inWater && !best.inLava && !best.onLadder && !mixedDigs;
-        wallSprint = wallBefore && judged && strict && t.exact && t.sprinting && offset <= tolerance;
+        wallSprint = wallBefore && t.ghosts == 0 && judged && strict && t.exact && t.sprinting
+                && offset <= tolerance;
         wallClip = wallSprint ? clipBefore : 0.0D;
         if (judged && strict && t.exact && offset <= tolerance && spread == 0.0D && !best.uncertain && !mixedDigs
-                && state.collidedHorizontally && state.clipH > WALL_CLIP && minFreeScore > tolerance) {
+                && state.collidedHorizontally && state.clipH > WALL_CLIP && minFreeScore > tolerance
+                && !(Protocols.minorWallKeepsSprint(t.protocol) && minorWallPossible(w, t))) {
             wallCertain = true;
             wallCertainClip = state.clipH;
         }
@@ -1100,6 +1115,9 @@ public final class MovementPredictor {
         }
         if (ghostUsed) {
             ghostTicks++;
+        }
+        if (ghostTried && !ghostUsed && !ghostSeen) {
+            idleBound = 0;
         }
         if (ghostUsed || ghostSeen) {
             // Idle ticks may have run before it (one run of several that end alike, or none): the motion is not
@@ -1248,6 +1266,14 @@ public final class MovementPredictor {
     }
 
     /** Ticks that started after idle ticks the client may have skipped ({@link #ghostSearch}). */
+    /**
+     * The most idle ticks the client may have run without a packet before the last tick: {@link Tick#ghosts}, or 0 when
+     * the search proved none could have (1.8 always 0).
+     */
+    public int idleBound() {
+        return idleBound;
+    }
+
     public long ghostTicks() {
         return ghostTicks;
     }
@@ -2230,6 +2256,79 @@ public final class MovementPredictor {
 
     public double predictedZ() {
         return predictedZ;
+    }
+
+    /** Half a degree past {@code isHorizontalCollisionMinor}'s 8 (the sine table, the move's rounding). */
+    private static final double MINOR_WALL = (double) 0.13962634F + 0.0087D;
+    /** Keys whose direction is this much farther from the chosen move are not tried for a minor wall (2 degrees). */
+    private static final double MINOR_NEAR = MINOR_WALL + 0.035D;
+
+    /**
+     * 1.18+: the chosen tick may have left a minor wall ({@link #minorWall}) with the keys of any input that ends within
+     * the tolerance (a wall can take what tells keys apart: in a corner they all end alike, and the search stops at the
+     * first). Only keys pointing within {@link #MINOR_NEAR} of the move are run (at most two of the eight), with each
+     * knockback, item, jump, speed and hit choice the search had; only on a tick that would prove a wall otherwise.
+     */
+    private boolean minorWallPossible(BlockStates w, Tick t) {
+        double mx = state.x - start.x;
+        double mz = state.z - start.z;
+        for (int keys = 1; keys < 9; keys++) {
+            if (!minorWall(t.yaw, keys, mx, mz, MINOR_NEAR)) {
+                continue;
+            }
+            if (keys == bestKeys && minorWall(t.yaw, keys, mx, mz, MINOR_WALL)) {
+                return true;
+            }
+            for (int v = 0; v <= 1; v++) {
+                boolean vel = v == 1;
+                if (vel ? t.velocity == 0 : t.velocity == 2) {
+                    continue;
+                }
+                for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
+                    for (int s = 0; s <= (t.speedEither ? 1 : 0); s++) {
+                        boolean sprintSpeed = s == 0 ? t.sprinting : !t.sprinting;
+                        for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
+                            boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
+                            for (int j = 0; j <= 1; j++) {
+                                velCand = vel && usedVelocity ? usedCand : 0;
+                                effCombo = bestEffCombo;
+                                run(w, t, minorTrial, vel, k, best.trig, sprintSpeed, item, j == 1, keys);
+                                velCand = 0;
+                                if (minorTrial.collidedHorizontally && score(t, minorTrial) <= tolerance
+                                        && minorWall(t.yaw, keys, minorTrial.x - start.x, minorTrial.z - start.z,
+                                        MINOR_WALL)) {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 1.18+ {@code LocalPlayer.isHorizontalCollisionMinor}: the move a wall left (x, z) is within {@code limit} radians
+     * of the direction of {@code keys} at {@code yaw} (8 degrees, so the wall keeps the sprint; with
+     * {@link #MINOR_WALL}'s half-degree margin near the bound counts as minor, no proof). No keys or a move under
+     * {@code 1.0E-5F} squared is never minor.
+     */
+    private static boolean minorWall(float yaw, int keys, double mx, double mz, double limit) {
+        double rad = (double) (yaw * 0.017453292F);
+        double sin = Math.sin(rad);
+        double cos = Math.cos(rad);
+        double strafe = STRAFE[keys];
+        double forward = FORWARD[keys];
+        double ix = strafe * cos - forward * sin;
+        double iz = forward * cos + strafe * sin;
+        double inputSq = ix * ix + iz * iz;
+        double moveSq = mx * mx + mz * mz;
+        if (inputSq < (double) 1.0E-5F || moveSq < (double) 1.0E-5F) {
+            return false;
+        }
+        double cosAngle = (ix * mx + iz * mz) / Math.sqrt(inputSq * moveSq);
+        return Math.acos(Math.max(-1.0D, Math.min(1.0D, cosAngle))) < limit;
     }
 
     /**

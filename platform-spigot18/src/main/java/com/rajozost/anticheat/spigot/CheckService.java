@@ -1427,7 +1427,8 @@ public final class CheckService implements ViolationSink {
             session.register(new VelocityChecks(cfg, sink));
             session.register(new VelocityHitChecks(cfg, sink));
             // PredictionA and VelocityD with the release's movement code (PlayerPhysics version branches, the blocks it
-            // models: ModernBlocks; idle ticks the client skipped are tried), drained by WallService. Only flags.
+            // models: ModernBlocks; idle ticks the client skipped are tried), drained by WallService, and with them
+            // JumpA, GroundSpoofA/B, SprintA-C and FastLadderA by the release's rules. Only flags (no NoFall debt).
             session.register(new PredictionChecks(cfg, sink));
             session.context().addAttackListener(checks);
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
@@ -1839,9 +1840,9 @@ public final class CheckService implements ViolationSink {
     }
 
     /**
-     * Timer, Velocity, KillAura, AutoClicker and Prediction on a 1.9+ client (ViaVersion, on this server or the proxy)
-     * only alert and log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit
-     * cancel or ban comes from them.
+     * Timer, Velocity, KillAura, AutoClicker, Prediction and the movement checks inside it (GroundSpoof, Jump, Sprint,
+     * FastLadder) on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and log: their version branches
+     * are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or ban comes from them.
      */
     static boolean viaFlagOnly(Session session, CheckType check) {
         if (!Protocols.newerThan18(session.protocol())) {
@@ -1849,7 +1850,8 @@ public final class CheckService implements ViolationSink {
         }
         String family = check.family();
         return family.equals("Timer") || family.equals("Velocity") || family.equals("KillAura")
-                || family.equals("AutoClicker") || family.equals("Prediction");
+                || family.equals("AutoClicker") || family.equals("Prediction") || family.equals("GroundSpoof")
+                || family.equals("Jump") || family.equals("Sprint") || family.equals("FastLadder");
     }
 
     /** Main thread: to everyone with alert permission (also with alerts muted) and the console. */
