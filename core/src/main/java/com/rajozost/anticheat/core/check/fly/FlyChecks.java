@@ -165,6 +165,8 @@ public final class FlyChecks implements PlayerContext.TickListener, PlayerContex
     private int fillers;
     /** Idle ticks the client may have run without a flying packet before this packet's tick. */
     private int ghosts;
+    /** The motion after the last move is only known to within the idle ticks before it ({@link #follow}). */
+    private boolean looseMotion;
 
     private final ArrayDeque<Judgement> queue = new ArrayDeque<>();
     /** Drained judgements for reuse (guarded by {@link #queue}); never more than were once queued at a time. */
