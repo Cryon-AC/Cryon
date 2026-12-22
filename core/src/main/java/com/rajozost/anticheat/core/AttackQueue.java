@@ -457,6 +457,11 @@ final class AttackQueue {
                     }
                     r.setFresh(freshResult);
                 }
+                if (r.heldOften && fresh > 0 && !(r.freshRayDistance > reachLimit)) {
+                    // No line explains these holds, so this one is judged by when the hit arrived, not by when the
+                    // uplink clock says it was sent: a lag switch holds both ways and would be dated back every time.
+                    freshDistances(r, i, fresh, sneaking, sneakUncertain, curYaw, curPitch, target);
+                }
             } else if (r.status == AttackResult.Status.HELD && fresh == 0) {
                 // A client within the window shows what the branches show (evaluated above): the hit is judged on them.
                 r.freshAsShown();

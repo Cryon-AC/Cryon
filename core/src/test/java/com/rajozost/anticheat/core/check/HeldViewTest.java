@@ -221,6 +221,18 @@ class HeldViewTest {
         }));
     }
 
+    /** The line cut both ways for up to 200 ms every 1.5 s: each hit would be dated back into its hold. */
+    @Test
+    void lagSwitchIsCaught() {
+        assertEquals(3, flags(CheckType.BACKTRACK_E, c -> {
+            c.cheat = NetworkSimulation.Cheat.BLINK;
+            c.cheatMs = 200;
+            c.cheatMinMs = 125;
+            c.blinkEveryMs = 1500;
+            c.blinkHoldsKeepAlives = c.blinkHoldsIncoming = c.blinkInFights = true;
+        }));
+    }
+
     @Test
     void lossyLinesAreNotCaught() {
         for (double line : new double[]{20, 80, 160}) {
