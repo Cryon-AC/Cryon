@@ -16,6 +16,7 @@ show and the gaps (section 7). Open holes are not described here (`AGENTS.md`, "
 | Intave | README of `intave/Intave` (2026-12-21) | Source-available under PolyForm Perimeter, which forbids use in another product: not GPL-compatible. Only its README was read, no code |
 | Polar | docs.polar.top, "Compatibility" | Closed. Public page only |
 | Vulcan | public resource page | Closed. Supports 1.8 to 26.x by its title; no method published |
+| Vanilla 1.21.11 client | Mojang's jar and mappings, decompiled (`/mnt/project-files/tools/mc-decompile`) | Research only, never committed. `LocalPlayer.raycastHitResult`, `AttackRange`, `ProjectileUtil`, `Minecraft.startAttack` |
 
 Nothing was copied; Grim and ViaVersion are named in `CREDITS.md` already.
 
@@ -72,7 +73,7 @@ Nothing was copied; Grim and ViaVersion are named in `CREDITS.md` already.
 | 1.21.5 | Horizontal cutoff by length; new input normalisation; swords get `blocks_attacks`; minecarts lerp 3 | Via adds `blocks_attacks` to swords | `InputTransformer`, `TeleportData` | `horizontalCutoffByLength`; PredictionA in #222 | - |
 | 1.21.6 | Sneak only in `PLAYER_INPUT` | Via sends start/stop sneaking when the bit changes | `PacketOrderH` | Sprint/Shift order off for 1.9+ | G8 |
 | 1.21.9 | Velocity as a low-precision vector (15 bits per axis of `ceil(max |v|)`) | Via re-encodes the server's 1/8000 velocity: the client applies a value up to 3.05e-5 per axis away from it (`|v| < 1`), above it about half the time (measured over every 1/8000 step) | `VectorPrecisionConverter` | Velocity uses the 1/8000 value | G2 |
-| 1.21.11 | `attack_range` item component; `Mth.sin(double)`; spectators attack without swing | **Via (5.7.0+, `use-1_8-hitbox-margin`, on) gives every item a 0.1 hitbox margin and creative range 4**; an empty hand keeps 0 | Grim reads Via's option and widens by the margin | `pickBorder` 0 for all 1.9+ | **G1** |
+| 1.21.11 | `attack_range` item component; `Mth.sin(double)`; spectators attack without swing | **Via (5.7.0+, `use-1_8-hitbox-margin`, on) gives every item `attack_range` (reach 3, creative 4, margin 0.1)**, which switches the client to the item pick (section 3); an empty hand keeps the normal pick | Grim reads Via's option and widens by the margin | `pickBorder` 0, current yaw, 3.0 for all 1.11+ | **G1** |
 | 26.1 | Attack, interact and spectate split; unobfuscated | Via merges them into `C02` (sneak flag from the input) | - | As 1.21.11 | - |
 | 26.3 | Swing packet replaced by `PUNCH` (attack and every dig tick); no swing for item use or placing; teleport accept carries the position; entity moves carry their lerp steps | `PUNCH` → `C0A` main hand; Via writes a `C06` (onGround false) after the accept; lerp 3 ticks (allay, mannequin 2) | - | Judged with 26.1's facts | G3 |
 | 26.4 | Stepped interpolation start flag; explosions as low-precision vectors | Via: start immediately for servers older than 26.3 | `convertExplosion` | Judged with 26.1's facts | G2, G3 |
@@ -87,7 +88,7 @@ the 5.13 tick end (by class) at startup.
 
 | Option | Default | Effect with a 1.8 backend | Checks it touches |
 |---|---|---|---|
-| `use-1_8-hitbox-margin` | true (5.7.0+) | 1.21.11+: every item gets `attack_range` with a 0.1 hitbox margin, survival range 3, creative 4 | ReachA-D, HitboxA-D, KillAuraI (G1) |
+| `use-1_8-hitbox-margin` | true (5.7.0+) | 1.21.11+: every item gets `attack_range` with a 0.1 hitbox margin, survival range 3, creative 4 (below) | ReachA-D, HitboxA-D, KillAuraI (G1) |
 | `simulate-pt`, `nms-player-ticking` | true, true | Idle filler packets or a direct player tick | Timer, Velocity, combat (handled) |
 | `shield-blocking`, `no-delay-shield-blocking`, `show-shield-when-sword-in-hand` | true, false, false | Up to 1.21.3: sword block = off-hand shield; the main-hand use is cancelled unless no-delay | AutoBlock, BlockHit, NoSlow 1.9+ (G8) |
 | `cancel-swing-in-inventory` | true | 1.16+: swings with a container open never arrive | BadPacketsH, KillAura with a window (G8) |
@@ -97,6 +98,17 @@ the 5.13 tick end (by class) at startup.
 | `emulate-negative-jump-boost` | true | 1.20.5+: negative jump boost emulated | PredictionA jump (G6) |
 | `fix-1_21-placement-rotation` | true | The `C06` before each 1.21+ use | handled |
 | `packet-limiter` | on, 800/s | Via kicks a flood before any check sees it | Crasher (none) |
+
+**The 1.21.11 item pick** (decompiled 1.21.11). With `attack_range` on the item in use or in the main hand,
+`LocalPlayer.raycastHitResult` picks with `AttackRange.getClosesetHit`: a ray from the eye along `getHeadLookAngle()`
+(current pitch, the head yaw `Player.aiStep` set at the end of the previous tick, as 1.9-1.10 did) from the minimum
+range to `maxRange + max(0, deltaMovement · look)`; an entity counts if the ray crosses its box, or the box grown by the
+margin, and then the hit point is where the line from that entry towards the box's centre meets the real box
+(`ProjectileUtil.getManyEntityHitResult`); the closest hit wins. If that finds no entity, the normal pick runs (current
+yaw, entity reach 3.0, no border). `Minecraft.startAttack` then sends the attack only if the hit point is within
+`maxRange + margin` (3.1 with ViaVersion's component) of the eye (`AttackRange.isInRange`). So with any item: border 0.1,
+both yaws, and a reach bound that grows with the attacker's own motion along the look but is capped by the 3.1 hit
+point.
 
 ## 4. What other anticheats do
 
@@ -146,10 +158,12 @@ Owners: "1.9+ thread" = the `ai:claude` thread of #261 (every family on 1.9+), "
 
 **P1: false positives on clients judged today**
 
-- **G1. Reach/Hitbox for 1.21.11+: ViaVersion's 0.1 hitbox margin.** With `use-1_8-hitbox-margin` (default on since
-  ViaVersion 5.7.0) a 1.21.11+ client holding any item hits a box 0.1 larger than `Protocols.pickBorder` assumes.
-  Needs: read the option at startup (server ViaVersion; on a proxy assume the default) and use 0.1 for 1.21.11+ unless
-  the hand is known to be empty. Owner: this research thread (no claim covers it).
+- **G1. Reach/Hitbox for 1.21.11+: the item pick ViaVersion switches on.** With `use-1_8-hitbox-margin` (default on
+  since ViaVersion 5.7.0) every item a 1.21.11+ client holds carries `attack_range`, and the client picks as described
+  in section 3 (border 0.1, the previous tick's yaw, reach growing with its motion, hit point within 3.1), where
+  `Protocols.pickBorder` assumes border 0, the current yaw and 3.0. Needs: that pick as a version branch in
+  `AttackGeometry` and `TriggerCheck` (the attacker's motion bounds the extra reach), the option taken as on unless the
+  server's ViaVersion says otherwise (G6). Owner: 1.9+ thread (Reach/Hitbox geometry).
 - **G2. Velocity for 1.21.9+: low-precision velocity.** The knockback the client applies is the server's value
   through a 15-bit vector (up to 3.05e-5 per axis off); VelocityA's launch bound allows 1e-6 above it. Needs: the
   expected velocity rounded the way ViaVersion and the client do for 1.21.9+ (26.4+: explosions too). Owner: Claude 3
@@ -164,12 +178,12 @@ Owners: "1.9+ thread" = the `ai:claude` thread of #261 (every family on 1.9+), "
 - **G4. Legit modern clients behind ViaFabricPlus.** Judged as 1.8.9 at full strictness. Needs: a legit trace of a
   1.21.x Fabric client with ViaFabricPlus on the server (PvP, bridging, 5-10 min) replayed through the corpus; then
   decide per check whether the emulation differs. Owner: needs a trace from the owner; then the 1.9+ thread.
-- **G6. ViaVersion's settings (section 3) as one snapshot** read at startup and handed to the checks, instead of
-  assuming the defaults. Needed by G1 now and by G8 and PredictionA's 1.9+ branches later. Owner: this research thread,
-  with G1.
 
-**P3: coverage (the families off for 1.9+, #261)**
+**P3: coverage and setup (the families off for 1.9+ in #261)**
 
+- **G6. ViaVersion's settings (section 3) as one snapshot** read at startup and handed to the checks, for servers that
+  change a default (G1 can assume the default until then; G8 and PredictionA's 1.9+ branches use it later). Owner:
+  open.
 - **G7. 1.21.2+ key state.** ViaVersion drops `PLAYER_INPUT` on a 1.8 backend. Read before ViaVersion's decoder, it
   would give PredictionA, Sprint, NoSlow and InventoryWalk the exact keys of 1.21.2+ clients, more than Grim has on a
   1.8 server. Needs: a design (pipeline position, a `ConnectionEvents` method and trace record). Owner: open; the lead
@@ -182,7 +196,7 @@ Owners: "1.9+ thread" = the `ai:claude` thread of #261 (every family on 1.9+), "
 - **G9. Teleports for 1.9+**: the 1.19.3 unwrapped yaw and ViaVersion 5.13.1's `C04` answer for mounted 1.21.2+
   clients. Owner: 1.9+ thread (#261 part 7).
 
-No gap needs a new check family; G1, G2, G3 and G6 are model corrections inside existing checks.
+No gap needs a new check family; G1, G2 and G3 are model corrections inside existing checks.
 
 ## Traces needed
 
