@@ -55,6 +55,7 @@ import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -261,6 +262,39 @@ class CorpusTest {
         void attach(PlayerContext ctx);
 
         void summary(String line);
+
+        /**
+         * The client's protocol. A 1.9+ client (ViaVersion) is wired as {@code CheckService.attach} wires one: its
+         * combat without the edge interpretations and without mobs, and only the checks registered for it count
+         * ({@link #registeredForVia}); the others still run, and their violations go to {@link #unregistered}.
+         */
+        default int protocol() {
+            return Protocols.V1_8;
+        }
+
+        /** A violation of a check the plugin does not register for this client's version (not counted, not rated). */
+        default void unregistered(com.rajozost.anticheat.core.check.Violation v) {
+        }
+    }
+
+    /**
+     * The checks {@code CheckService.attach} registers for a 1.9+ client (ViaVersion), by the types their classes
+     * judge: CombatChecks (without edges), Timer, Velocity, VelocityHit, KillAura, AutoClicker, Client, Crasher. Keep in
+     * step with that method (#261 adds families as their version branches land).
+     */
+    static boolean registeredForVia(CheckType t) {
+        switch (t.family()) {
+            case "Reach":
+            case "Hitbox":
+            case "Misplace":
+            case "Timer":
+            case "Client":
+            case "Crasher":
+                return true;
+            default:
+                return t == CheckType.BACKTRACK_E || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
+                        || KillAuraChecks.judges(t) || AutoClickerChecks.judges(t);
+        }
     }
 
     /** One trace through every replayable check, as the corpus runs it; with a probe, nothing is asserted. */
@@ -283,7 +317,12 @@ class CorpusTest {
         double[] maxTrust = new double[1];
         double[] fastest = {1.0D, 1.0D};
         LagScoreChecks[] lagScoreHolder = new LagScoreChecks[1];
+        boolean via = probe != null && Protocols.newerThan18(probe.protocol());
         ViolationSink rate = v -> {
+            if (via && !registeredForVia(v.check)) {
+                probe.unregistered(v);
+                return;
+            }
             if (probe != null) {
                 probe.onViolation(v);
             }
@@ -317,7 +356,7 @@ class CorpusTest {
             if (firstFlagAt[0] < 0 && v.confirmed) {
                 firstFlagAt[0] = holder[0].evaluatedAttacks();
             }
-        });
+        }, !via);
         holder[0] = checks;
         TimerChecks timer = new TimerChecks(cfg, rate);
         KillAuraChecks killAura = new KillAuraChecks(cfg, rate);
@@ -411,6 +450,10 @@ class CorpusTest {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             ctxHolder[0] = ctx;
+            if (via) {
+                // Other versions give mobs other boxes: their hits on mobs are not judged (CheckService.attach).
+                ctx.setTrackMobs(false);
+            }
             lagScoreHolder[0] = new LagScoreChecks(cfg, rate, ctx);
             ctx.addTickListener(lagScoreHolder[0]);
             if (probe != null) {

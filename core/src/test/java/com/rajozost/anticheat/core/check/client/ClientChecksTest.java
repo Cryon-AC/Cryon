@@ -126,6 +126,15 @@ class ClientChecksTest {
         assertEquals(1, count(CheckType.CLIENT_D), "a changed brand still flags");
     }
 
+    /** Packet fuzzer (#266): a second brand whose bytes are no string threw on the network thread. */
+    @Test
+    void unreadableSecondBrandIsASecondBrand() {
+        brand("vanilla");
+        checks.onPluginMessage(ctx, "MC|Brand", new byte[]{(byte) 0xFF, (byte) 0xFF, (byte) 0xFF, 1});
+        checks.onPluginMessage(ctx, "MC|Brand", null);
+        assertEquals(1, count(CheckType.CLIENT_D), raised.toString()); // one report per kind
+    }
+
     @Test
     void cheatBrand() {
         brand("LiquidBounce b73");

@@ -632,8 +632,14 @@ public final class ClientChecks implements PlayerContext.TickListener {
         return true;
     }
 
-    /** Control and color characters as '?', so a brand cannot color or break an alert line. */
+    /**
+     * Control and color characters as '?', so a brand cannot color or break an alert line; unreadable bytes (null) as
+     * "?".
+     */
     private static String clean(String s) {
+        if (s == null) {
+            return "?";
+        }
         StringBuilder b = new StringBuilder(s.length());
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
