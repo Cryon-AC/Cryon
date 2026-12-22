@@ -31,6 +31,21 @@ class AttackGeometrySimulationTest {
         return runSim(new VanillaCombatSimulation(cfg), true);
     }
 
+    private static void collect(Collected c, AttackResult attack) {
+        AttackResult copy = new AttackResult();
+        copy.status = attack.status;
+        copy.minRayDistance = attack.minRayDistance;
+        copy.vanillaRayDistance = attack.vanillaRayDistance;
+        copy.minPointDistance = attack.minPointDistance;
+        copy.requiredExpansion = attack.requiredExpansion;
+        copy.targetCandidates = attack.targetCandidates;
+        copy.lowResolution = attack.lowResolution;
+        c.results.add(copy);
+        if (attack.status == AttackResult.Status.OK) {
+            c.ok++;
+        }
+    }
+
     /**
      * {@code allResolved}: else the attacks of a last idle stretch may wait for a flying packet the run ends before
      * (at most one a tick of {@link VanillaCombatSimulation.Config#idleTicksMax}).
@@ -38,18 +53,15 @@ class AttackGeometrySimulationTest {
     private static Collected runSim(VanillaCombatSimulation sim, boolean allResolved) {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         Collected c = new Collected();
-        ctx.addAttackListener((player, attack) -> {
-            AttackResult copy = new AttackResult();
-            copy.status = attack.status;
-            copy.minRayDistance = attack.minRayDistance;
-            copy.vanillaRayDistance = attack.vanillaRayDistance;
-            copy.minPointDistance = attack.minPointDistance;
-            copy.requiredExpansion = attack.requiredExpansion;
-            copy.targetCandidates = attack.targetCandidates;
-            copy.lowResolution = attack.lowResolution;
-            c.results.add(copy);
-            if (attack.status == AttackResult.Status.OK) {
-                c.ok++;
+        ctx.addAttackListener(new com.rajozost.anticheat.core.combat.AttackListener() {
+            @Override
+            public boolean acceptsMobs() {
+                return true;
+            }
+
+            @Override
+            public void onAttack(PlayerContext player, AttackResult attack) {
+                collect(c, attack);
             }
         });
         sim.run(ctx);
@@ -182,12 +194,13 @@ class AttackGeometrySimulationTest {
      */
     @Test
     void everyReleaseSeesTheTargetWhereTheModelDoes() {
-        int[] protocols = {5, 47, 107, 340, 498, 573, 578, 736, 751, 754, 763, 764, 765, 767, 768, 769, 770, 772, 773, 774};
+        int[] protocols = {5, 47, 107, 340, 498, 573, 578, 736, 751, 754, 763, 764, 765, 767, 768, 769, 770, 772, 773, 774,
+                778, 779};
         for (int protocol : protocols) {
             int judged = 0;
             java.util.Map<AttackResult.Status, Integer> statuses = new java.util.EnumMap<>(AttackResult.Status.class);
             for (double[] net : NETWORK_PROFILES) {
-                for (int variant = 0; variant < 4; variant++) {
+                for (int variant = 0; variant < 6; variant++) {
                     VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
                     cfg.protocol = protocol;
                     cfg.tickEnd = protocol >= 768;
@@ -199,6 +212,10 @@ class AttackGeometrySimulationTest {
                     cfg.teleportChance = 0.12;
                     cfg.rotationChance = 0.35;
                     cfg.viaTeleportRotation = (variant & 2) != 0;
+                    if (variant >= 4) {
+                        // A zombie: mobs weigh a rotation-only packet's step with their update interval, 3 (26.4+).
+                        cfg.mobType = 54;
+                    }
                     for (AttackResult r : run(cfg).results) {
                         statuses.merge(r.status, 1, Integer::sum);
                         if (r.status != AttackResult.Status.OK) {

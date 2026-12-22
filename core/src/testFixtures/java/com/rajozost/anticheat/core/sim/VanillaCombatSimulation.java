@@ -369,6 +369,9 @@ public final class VanillaCombatSimulation {
             eY = eTy = sy / 32.0;
             eZ = eTz = sz / 32.0;
             eInc = 0;
+            steps.clear();
+            stepsRemainingTicks = 0.0F;
+            stepsTotalWeight = 0.0F;
             eSpawned = true;
             lagUpdate(eX, eY, eZ, true);
             if (respawn) {
@@ -480,6 +483,71 @@ public final class VanillaCombatSimulation {
     // 1.9.4, 1.12.2, 1.14.4, 1.15.2, 1.16.1, 1.16.2, 1.16.5, 1.20.1, 1.20.2, 1.21.4, 1.21.5, 1.21.8, 1.21.9, 1.21.11)
     // independently of the model under test (TrackedPlayer, UpdateRules).
 
+    // 26.4+ SteppedInterpolationHandler (AbstractInterpolationHandler.interpolateTo, startInterpolating, advance,
+    // advanceToNextStep), with ViaVersion's paths: a move or position sync is one step of 3 ticks with startImmediately,
+    // a rotation-only packet a linear path to the running target. eInc > 0 while remainingTicks > 0.
+    private final ArrayDeque<double[]> steps = new ArrayDeque<>();
+    private float stepsTotalWeight;
+    private float stepsRemainingTicks;
+
+    private void steppedTo(double tx, double ty, double tz, boolean stepped) {
+        float updateInterval = cfg.mobType >= 0 ? 3.0F : 2.0F;
+        if (stepped) {
+            steps.clear(); // startImmediately: cancel()
+            stepsRemainingTicks = 0.0F;
+            stepsTotalWeight = 0.0F;
+            eInc = 0;
+        }
+        float weight = tx == eTx && ty == eTy && tz == eTz ? updateInterval : stepped ? 3.0F : updateInterval;
+        steps.addLast(new double[]{tx, ty, tz, weight});
+        stepsTotalWeight += weight;
+        eTx = tx;
+        eTy = ty;
+        eTz = tz;
+        stepsRemainingTicks = 3.0F;
+        eInc = 1;
+    }
+
+    private void steppedTick() {
+        if (stepsRemainingTicks <= 0.0F) {
+            steps.clear();
+            stepsRemainingTicks = 0.0F;
+            stepsTotalWeight = 0.0F;
+            eInc = 0;
+            return;
+        }
+        float advanceByWeight = 1.0F * stepsTotalWeight / stepsRemainingTicks;
+        stepsTotalWeight -= advanceByWeight;
+        stepsRemainingTicks -= 1.0F;
+        boolean more = false;
+        while (!steps.isEmpty()) {
+            double[] step = steps.peekFirst();
+            float weight = (float) step[3];
+            if (advanceByWeight < weight) {
+                float a = advanceByWeight / weight;
+                if (a > 0.0F) {
+                    eX = eX + (double) a * (step[0] - eX);
+                    eY = eY + (double) a * (step[1] - eY);
+                    eZ = eZ + (double) a * (step[2] - eZ);
+                }
+                step[3] = weight - advanceByWeight;
+                more = true;
+                break;
+            }
+            advanceByWeight -= weight;
+            eX = step[0];
+            eY = step[1];
+            eZ = step[2];
+            steps.removeFirst();
+        }
+        if (!more) {
+            steps.clear();
+            stepsRemainingTicks = 0.0F;
+            stepsTotalWeight = 0.0F;
+        }
+        eInc = stepsRemainingTicks > 0.0F ? 1 : 0;
+    }
+
     /** The interpolation's target is already this, and 1.21.9+ keep a running interpolation with the same target. */
     private boolean clientKeeps(double tx, double ty, double tz) {
         return cfg.protocol >= 773 && eInc > 0 && eTx == tx && eTy == ty && eTz == tz;
@@ -488,6 +556,10 @@ public final class VanillaCombatSimulation {
     /** {@code S15}/{@code S17}: towards the server position in 3 steps. */
     private void clientMove(double tx, double ty, double tz) {
         if (clientKeeps(tx, ty, tz)) {
+            return;
+        }
+        if (cfg.protocol >= 778) {
+            steppedTo(tx, ty, tz, true);
             return;
         }
         eTx = tx;
@@ -529,6 +601,15 @@ public final class VanillaCombatSimulation {
      */
     private void clientRotation() {
         int protocol = cfg.protocol;
+        if (protocol >= 778) {
+            // moveOrInterpolateTo(yRot, xRot): the running target, or the shown position; a new rotation never matches.
+            if (eInc > 0) {
+                steppedTo(eTx, eTy, eTz, false);
+            } else {
+                steppedTo(eX, eY, eZ, false);
+            }
+            return;
+        }
         if (protocol < 573) {
             eTx = eServerX / 32.0;
             eTy = eServerY / 32.0;
@@ -708,7 +789,9 @@ public final class VanillaCombatSimulation {
             lagInc--;
         }
         // Entity update: other player interpolation.
-        if (eInc > 0) {
+        if (cfg.protocol >= 778) {
+            steppedTick();
+        } else if (eInc > 0) {
             if (cfg.protocol >= 764) {
                 // Mth.lerp(1.0 / steps, x, target)
                 double f = 1.0 / eInc;
