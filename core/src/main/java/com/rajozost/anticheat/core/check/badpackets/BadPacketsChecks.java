@@ -52,7 +52,8 @@ import java.util.function.Supplier;
  *       {@code yRotLast}, so the tick after a use ViaVersion cancelled reports the same rotation).</li>
  *   <li><b>BadPacketsE</b>, {@value #MAX_NO_POSITION_TICKS}+ tick-ending flying packets in a row without a position:
  *       {@code positionUpdateTicks >= 20} forces one (Freecam and packet modes that send only {@code C03}). Not
- *       judged while riding; a teleport or respawn restarts the count.</li>
+ *       judged while riding; a teleport or respawn restarts the count. 1.21.2+: nor in ticks only the tick end
+ *       may have sent ({@link PlayerContext#tickEndAlone}).</li>
  * </ul>
  * <p><b>BadPacketsV</b>, a yaw wrapped by whole turns: {@code EntityPlayerSP.setAngles} adds mouse turns to
  * {@code rotationYaw} without bound, and only a teleport sets it to {@code yaw % 360}. A turn of more than
@@ -639,7 +640,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             selfInteracts = 0;
         }
         // BadPacketsE: positionUpdateTicks forces a position every 21st tick at the latest.
-        if (player.self().positionExact() || riding || forced) {
+        if (player.self().positionExact() || riding || forced || player.tickEndAlone()) {
             noPositionRun = 0;
         } else if (idle) {
             // The translator's idle filler is no tick of the client: its position refresh counts real ticks.

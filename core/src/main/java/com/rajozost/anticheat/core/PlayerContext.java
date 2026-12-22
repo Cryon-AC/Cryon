@@ -118,6 +118,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** An S07 the client has not certainly processed yet, written after transaction {@code respawnSeq}. */
     private boolean respawnPending;
     private long respawnSeq = -1;
+    /** Ticks since the client made its player entity (join, respawn) that showed no movement of it; -1 after the first. */
+    private int loadingTicks = -1;
 
     /**
      * Downlink jitter a fresh view allows on top of the floor at least: only updates written longer ago than floor +
@@ -886,7 +888,10 @@ public final class PlayerContext implements ConnectionEvents {
             } else {
                 skippedBeforeTick = 0;
             }
-            cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick();
+            cameraAwayThisTick = cameraMayBeAway();
+            if (loadingTicks >= 0 && (hasPos || hasLook || ++loadingTicks >= Protocols.worldLoadTicks(protocol))) {
+                loadingTicks = -1;
+            }
             tickHadLook = hasLook;
             tickMaybeUse = hasPos && hasLook
                     && UseRotations.candidate(protocol, self, x, y, z, onGround);
@@ -1529,7 +1534,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
         // The use comes from the tick's key handling, after its attacks and before its own movement packet, with the
         // tick's rotation: those attacks were aimed with it, whether or not a flying packet of its own follows.
-        cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick();
+        cameraAwayThisTick = cameraMayBeAway();
         if (skipsTicks()) {
             // Not an anchor (it may not end a tick); the next flying packet counts this span again.
             coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
@@ -1647,6 +1652,26 @@ public final class PlayerContext implements ConnectionEvents {
     /** {@link #clientTickEnd} was reported: the translator ends each tick with a flying packet. */
     public boolean tickEndReported() {
         return tickEnd;
+    }
+
+    /**
+     * The client may still load the world after a join or respawn and not tick its player ({@link
+     * Protocols#worldLoadTicks}), while every tick end still becomes a flying packet: these prove nothing about the
+     * player, which neither falls nor takes knockback. Over with the first movement of its own (a new player always
+     * sends its position). Always false for a client whose tick ends are not reported.
+     */
+    public boolean loadingWorld() {
+        return tickEnd && (loadingTicks >= 0 || respawnPending) && Protocols.worldLoadTicks(protocol) > 0;
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: a client that ends every tick with a flying packet may have sent no
+     * movement by itself, however long it stood still: it loads the world ({@link #loadingWorld}), looks through another
+     * entity ({@code sendPosition}: {@code isControlledCamera}) or is dead (removed after 20 ticks). 1.8 clients send no
+     * flying packet in these ticks.
+     */
+    public boolean tickEndAlone() {
+        return tickEnd && (loadingWorld() || cameraAwayThisTick || possiblyDead(latency.ackedSequence()));
     }
 
     /** A tick may end without a flying packet ({@link Protocols#skipsTicks}): 1.9+ unless {@link #clientTickEnd}. */
@@ -1933,6 +1958,7 @@ public final class PlayerContext implements ConnectionEvents {
     /** The client processed the last S07: what follows comes from its new player entity. */
     private void respawnProcessed() {
         respawnPending = false;
+        loadingTicks = 0;
         teleports.respawnProcessed();
         self.reset();
     }
@@ -1963,10 +1989,21 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverCamera(long nanos, int entityId) {
-        cameraEntityId = entityId;
-        if (selfEntityId == -1 || entityId != selfEntityId) {
+        if (selfEntityId == -1 || entityId != selfEntityId || tickEnd && cameraElsewhere(cameraEntityId)) {
+            // Back on the player only once the client processed it: a tick end is no proof, a 1.8 flying packet is.
             cameraAwaySeq = latency.sentSequence();
         }
+        cameraEntityId = entityId;
+    }
+
+    private boolean cameraElsewhere(int entityId) {
+        return entityId != -1 && entityId != selfEntityId;
+    }
+
+    /** The client may have looked through another entity since its previous flying packet. */
+    private boolean cameraMayBeAway() {
+        return cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick()
+                || tickEnd && cameraElsewhere(cameraEntityId);
     }
 
     @Override
@@ -1990,6 +2027,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverJoinGame(long nanos, int entityId) {
         charge.newPlayer(latency.sentSequence());
+        loadingTicks = 0;
         life.join(latency.sentSequence());
         border.join(latency.sentSequence());
         terrainClosedAt = teleports.answers() + teleports.pending() + 1L;

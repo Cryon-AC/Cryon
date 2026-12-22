@@ -645,7 +645,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !player.riding().possiblyRiding(player.selfEntityId(), acked)
-                && !player.possiblyDead(acked);
+                && !player.possiblyDead(acked) && !player.loadingWorld();
         if (!usable) {
             flags |= UNKNOWN;
         }
