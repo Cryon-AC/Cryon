@@ -52,7 +52,9 @@ public final class ModernMovementSimulation {
         /** Steps up a whole block in one tick (Step): StepA. */
         STEP,
         /** Is on the floor a block below in the tick it walks off an edge (ReverseStep): StepB. */
-        FAST_FALL
+        FAST_FALL,
+        /** Turns the sprint off for 1-3 ticks every 1.5-3.5 s with the forward key down (NoStop sprint reset): WTapC. */
+        NO_STOP
     }
 
     public static final int SELF = 1;
@@ -175,6 +177,8 @@ public final class ModernMovementSimulation {
         float pitch = 10.0F;
         int idleLeft = 0;
         double fallFrom = Double.NaN;
+        int resetIn = 40;
+        int resetLeft = 0;
         short[] answers = new short[64];
         for (int i = 0; i < tickCount; i++) {
             clientT += TICK;
@@ -296,6 +300,18 @@ public final class ModernMovementSimulation {
                     if (slow && forward > 0 && fed && !item && !wall && !sprint && sprintKey) {
                         cheatTicks++;
                         sprint = true;
+                    }
+                    break;
+                case NO_STOP:
+                    resetIn--;
+                    if (resetLeft == 0 && resetIn <= 0 && sprint && prevSprint) {
+                        resetLeft = 1 + cr.nextInt(3);
+                        resetIn = 30 + cr.nextInt(41);
+                        cheatTicks++;
+                    }
+                    if (resetLeft > 0) {
+                        resetLeft--;
+                        sprint = false;
                     }
                     break;
                 default:

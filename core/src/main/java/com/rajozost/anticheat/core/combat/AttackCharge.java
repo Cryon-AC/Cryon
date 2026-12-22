@@ -76,6 +76,7 @@ public final class AttackCharge {
     private long ackedEnd2 = -1L;
 
     private int attacksThisTick;
+    private byte last = UNKNOWN;
     /** A reset other than an attack earlier in this tick: a miss's swing, or an abort. */
     private boolean resetThisTick;
     /** Latest tick with an attack, swing or abort (each may reset the ticker during the clicks). */
@@ -136,9 +137,14 @@ public final class AttackCharge {
      * the charge it was made with, then counts its reset.
      */
     public byte onAttack(long acked) {
-        byte verdict = verdict(acked);
+        last = verdict(acked);
         hidden();
-        return verdict;
+        return last;
+    }
+
+    /** The verdict of the last {@link #onAttack}. */
+    public byte last() {
+        return last;
     }
 
     /** An attack that reaches no check (an entity only this client has): it resets the ticker all the same. */

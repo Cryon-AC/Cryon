@@ -486,7 +486,15 @@ public final class PlayerContext implements ConnectionEvents {
         listeners.flag.add(listener);
     }
 
-    private void flagPacket(FlagCause cause, int target) {
+    private long flagNanos;
+
+    /** Valid during {@link FlagListener} callbacks: when the packet arrived. */
+    public long flagNanos() {
+        return flagNanos;
+    }
+
+    private void flagPacket(long nanos, FlagCause cause, int target) {
+        flagNanos = nanos;
         for (FlagListener listener : listeners.flag) {
             try {
                 listener.onFlagPacket(this, cause, target);
@@ -1035,7 +1043,9 @@ public final class PlayerContext implements ConnectionEvents {
         boolean swung = !modern && swingArmed;
         swingArmed = false;
         attacksThisTick++;
-        flagPacket(FlagCause.ATTACK, entityId);
+        // The charge of this attack is known to the listeners (attackCharge().last()).
+        byte attackCharge = charge.onAttack(latency.ackedSequence());
+        flagPacket(nanos, FlagCause.ATTACK, entityId);
         if (!modern && !swung) {
             // Recorded as a fact for KillAura checks.
             attacksWithoutSwing++;
@@ -1045,7 +1055,6 @@ public final class PlayerContext implements ConnectionEvents {
             // client may have run since its last flying packet, as at a use; the next one counts this span again.
             coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
         }
-        byte attackCharge = charge.onAttack(latency.ackedSequence());
         boolean queued = attacks.enqueue(nanos, entityId, swung, entityActionThisTick, teleports.answers(),
                 attackCharge);
         if (modern) {
@@ -1157,7 +1166,7 @@ public final class PlayerContext implements ConnectionEvents {
                 abortPacket = clientPackets;
             }
         } else if (action == DIG_RELEASE_USE_ITEM) {
-            flagPacket(FlagCause.RELEASE_ITEM, -1);
+            flagPacket(nanos, FlagCause.RELEASE_ITEM, -1);
             itemUseEnd(false);
         }
         // A drop (Q) does not end the use on the client: EntityPlayerSP.dropOneItem only sends the C07. The use ends
@@ -1244,7 +1253,7 @@ public final class PlayerContext implements ConnectionEvents {
             usedItem = nextUsedItem;
             usedData = nextUsedData;
             nextUsedItem = -1;
-            flagPacket(FlagCause.USE_ITEM, -1);
+            flagPacket(nanos, FlagCause.USE_ITEM, -1);
             for (ItemUseListener listener : listeners.itemUse) {
                 try {
                     listener.onItemUse(this, kind);
@@ -1277,11 +1286,11 @@ public final class PlayerContext implements ConnectionEvents {
             }
         }
         if (action == ACTION_START_SPRINTING) {
-            flagPacket(FlagCause.START_SPRINTING, -1);
+            flagPacket(nanos, FlagCause.START_SPRINTING, -1);
         } else if (action == ACTION_STOP_SPRINTING) {
-            flagPacket(FlagCause.STOP_SPRINTING, -1);
+            flagPacket(nanos, FlagCause.STOP_SPRINTING, -1);
         } else if (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING) {
-            flagPacket(FlagCause.SNEAKING, -1);
+            flagPacket(nanos, FlagCause.SNEAKING, -1);
         }
     }
 
@@ -2129,7 +2138,7 @@ public final class PlayerContext implements ConnectionEvents {
             heldSlot = slot;
         }
         // Switching items stops an item use on the server.
-        flagPacket(FlagCause.HELD_ITEM, -1);
+        flagPacket(nanos, FlagCause.HELD_ITEM, -1);
         if (changed) {
             itemUseEnd(false);
         }

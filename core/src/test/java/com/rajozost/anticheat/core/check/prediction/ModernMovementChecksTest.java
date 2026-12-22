@@ -26,8 +26,8 @@ import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The movement checks with a version branch (GroundSpoofA/B, JumpA, SprintA-C, PhaseA-D, SpeedA-C, FlyA/B, StepA/B) on
- * 1.9+ clients end to end:
+ * The movement checks with a version branch (GroundSpoofA/B, JumpA, SprintA-C, PhaseA-D, SpeedA-C, FlyA/B, StepA/B, WTapC)
+ * on 1.9+ clients end to end:
  * a client of each release ({@link ModernMovementSimulation}: its sprint, sneak, jump and sending rules, skipped idle
  * ticks, ping and jitter, knockback and hunger) through {@link PlayerContext} into each check's queue and drain.
  * A legit client of every release fails none of them (PredictionA and VelocityD have their own tests); each cheat is
@@ -57,7 +57,7 @@ class ModernMovementChecksTest {
             CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B, CheckType.SPRINT_C, CheckType.FASTLADDER_A,
             CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C, CheckType.PHASE_D, CheckType.SPEED_A,
             CheckType.SPEED_B, CheckType.SPEED_C, CheckType.FLY_A, CheckType.FLY_B, CheckType.STEP_A,
-            CheckType.STEP_B);
+            CheckType.STEP_B, CheckType.WTAP_C);
 
     /** The arena's blocks as BukkitMotionView judges them: only air is clear, every other cell may stop or hold. */
     private static MotionView motionView(ModernMovementSimulation sim) {
@@ -258,6 +258,11 @@ class ModernMovementChecksTest {
     @Test
     void fastFallIsStepB() {
         expect(Cheat.FAST_FALL, CheckType.STEP_B);
+    }
+
+    @Test
+    void noStopResetIsWTapC() {
+        expect(Cheat.NO_STOP, CheckType.WTAP_C);
     }
 
     @Test
