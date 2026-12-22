@@ -6,8 +6,6 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.version.Protocols;
-import com.rajozost.anticheat.core.version.TickMark;
 
 import java.util.function.Supplier;
 
@@ -69,13 +67,6 @@ import java.util.function.Supplier;
  * longest run 5. The margins hold for a whole session, not one window: the overlapping windows of a long fight
  * and a hand's own rhythm (lag-1 correlation) are in the numbers of {@code docs/checks/wtap.md}. O(1) per packet,
  * fixed arrays.
- *
- * <p>1.9+ clients (ViaVersion) keep every rule above: each release sends a sprint action only when its state changed,
- * undoes the hit's stop in the same tick with the sprint key held, and orders attack, action and move alike. Two facts
- * differ. The double tap follows the release ({@link Protocols#doubleTapWindow}). A client that skips idle ticks may
- * have run ticks between two flying packets ({@link TickMark}): its resets are judged when their last span closes, a
- * delay or gap counts as short only with every possible tick added, and as long by the flying packets alone; what the
- * skipped ticks leave open is neither.
  */
 public final class WTapChecks implements PlayerContext.FlagListener, PlayerContext.TickListener,
         PlayerContext.MotionListener {
@@ -88,6 +79,8 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     static final int LOCK_WINDOW = 20;
     /** WTapE: delays from this on never count as fixed. */
     static final int MAX_DELAY = 16;
+    /** {@code EntityPlayerSP.sprintToggleTimer} after the first press of a double tap. */
+    static final int TOGGLE_TIMER = 7;
     /** Guessed start echoes (no reports): transactions after the start within which the server echoes it. */
     static final int ECHO_GUESS = 3;
     private static final int ECHOES = 8;
@@ -153,33 +146,6 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     private int bestLocked;
     private int bestDelayRun;
 
-    // Ticks a client that skips idle ticks may have run without a flying packet (always 0 for one that does not).
-    private final TickMark sprintHitMark = new TickMark();
-    private final TickMark playerHitMark = new TickMark();
-    private final TickMark stopMark = new TickMark();
-    /** Most skipped ticks from the hit to the last stop, once the stop's span closed. */
-    private long hitToStop;
-    private long playerHitToStop;
-    /** {@link PlayerContext#tickGaps} when {@link #lastPress} was found. */
-    private long pressGaps;
-    /** A start in the open span whose reset is judged when the span closes and its possible ticks are known. */
-    private boolean startOpen;
-    private boolean openReset;
-    private long openDelay;
-    private long openGap;
-    private boolean openLock;
-    private long openLockDelay;
-    private boolean openDoubleTap;
-    private boolean openEcho;
-    /** The reset's stop lies in the open span too: {@link #openHitToStop} is not known yet. */
-    private boolean openStop;
-    private long openHitToStop;
-    private long openLockHitToStop;
-    private final TickMark openHitMark = new TickMark();
-    private final TickMark openLockHitMark = new TickMark();
-    private final TickMark openStopMark = new TickMark();
-    private long unsureResets;
-
     public WTapChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
@@ -191,11 +157,9 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
             case ATTACK:
                 if (sprinting == 1 && sprintHitTick < 0) {
                     sprintHitTick = tick;
-                    sprintHitMark.set(player);
                 }
                 if (sprinting == 1 && playerHitTick < 0 && player.entities().get(target) != null) {
                     playerHitTick = tick;
-                    playerHitMark.set(player);
                 }
                 break;
             case USE_ITEM:
@@ -208,40 +172,15 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
                 sprinting = 0;
                 stopTick = sprintHitTick >= 0 ? tick : -1;
                 playerStopTick = playerHitTick >= 0 ? tick : -1;
-                // 1.14+ keep sprinting through an item use, which only keeps the stop of a hit in its own tick from being
-                // undone: a stop in a later tick is the forward key.
-                if (itemUseSinceHit && stopTick > sprintHitTick
-                        && !Protocols.itemUseStopsSprint(player.protocol())) {
-                    itemUseSinceHit = false;
-                }
                 playerStopItem = itemUseSinceHit;
                 lastStopTick = tick;
-                stopMark.set(player);
                 break;
             case START_SPRINTING:
                 judgeRepeat(player, cause);
-                boolean doubleTap = doubleTapStart(player);
+                boolean doubleTap = doubleTapStart();
                 boolean echo = echoStart(player);
-                boolean lock = playerStopTick >= 0 && !playerStopItem && !player.selfPossiblyRiding();
-                // The ticks of this span are not known yet when some may have been skipped.
-                boolean open = player.skipsTicks();
-                if (open) {
-                    startOpen = lock || stopTick >= 0 && !itemUseSinceHit;
-                    openReset = stopTick >= 0 && !itemUseSinceHit;
-                    openDelay = stopTick - sprintHitTick;
-                    openGap = tick - stopTick;
-                    openLock = lock;
-                    openLockDelay = playerStopTick - playerHitTick;
-                    openDoubleTap = doubleTap;
-                    openEcho = echo;
-                    openStop = lastStopTick == tick;
-                    openHitToStop = hitToStop;
-                    openLockHitToStop = playerHitToStop;
-                    openHitMark.set(sprintHitMark);
-                    openLockHitMark.set(playerHitMark);
-                    openStopMark.set(stopMark);
-                } else if (lock) {
-                    judgeLock(player, playerStopTick - playerHitTick, 0, false, doubleTap, echo);
+                if (playerStopTick >= 0 && !playerStopItem && !player.selfPossiblyRiding()) {
+                    judgeLock(player, playerStopTick - playerHitTick, doubleTap, echo);
                 }
                 if (!player.selfFlagsReported()) {
                     // The server's sprint goes on with this start: its echo follows within a few transactions.
@@ -251,7 +190,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
                     if (itemUseSinceHit) {
                         // Blockhit: the item use slowed the input and stopped the sprint, not a W-tap.
                         itemResets++;
-                    } else if (!open) {
+                    } else {
                         judge(player, stopTick - sprintHitTick, tick - stopTick, echo);
                     }
                 }
@@ -269,38 +208,10 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        if (lastStopTick == tick) {
-            hitToStop = sprintHitMark.skipped(player);
-            playerHitToStop = playerHitMark.skipped(player);
-        }
-        if (startOpen) {
-            startOpen = false;
-            closeStart(player);
-        }
         tick++;
-        int protocol = player.protocol();
-        boolean stand = (player.self().onGround() || Protocols.doubleTapOffGround(protocol))
-                && (!player.self().sneaking() || Protocols.doubleTapSneaking(protocol));
+        boolean stand = player.self().onGround() && !player.self().sneaking();
         standBits = standBits << 1 | (stand ? 1 : 0);
         prevTickAcked = player.latency().ackedSequence();
-    }
-
-    /** The span of a start that ends a reset closed: judges what its possible skipped ticks leave certain. */
-    private void closeStart(PlayerContext player) {
-        long stopToStart = openStopMark.skipped(player);
-        if (openLock) {
-            judgeLock(player, openLockDelay, openStop ? openLockHitMark.skipped(player) : openLockHitToStop,
-                    stopToStart > 0, openDoubleTap, openEcho);
-        }
-        if (openReset) {
-            long hitToStop = openStop ? openHitMark.skipped(player) : openHitToStop;
-            // Fast only if every possible tick still leaves it fast; slow by the flying packets alone.
-            if (openDelay == 0 && openGap <= 1 && (hitToStop > 0 || openGap + stopToStart > 1)) {
-                unsureResets++;
-            } else {
-                judge(player, openDelay, openGap, openEcho);
-            }
-        }
     }
 
     @Override
@@ -357,28 +268,23 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
      * {@code P <= E - 2}, which needed the ground, no sneak and the forward key up in {@code P - 1}, no sprint and no
      * timer running ({@code P - P' >= 7}). A key let go in the tick of the stop ({@code P - 1} or {@code E - 1} equal to
      * it) is the hand of a W-tap in the hit tick, as locked as a sprint-key holder's: the press must follow
-     * {@code stop + 1}. Keeps the latest such press as the timer's origin; ticks a 1.9+ client may have skipped since
-     * then may have run the timer out, so they lift the wait for it. 1.13+ also start it under water, and the newest
-     * releases while sneaking and with a longer timer ({@link Protocols#doubleTapWindow}).
+     * {@code stop + 1}. Keeps the latest such press as the timer's origin.
      */
-    private boolean doubleTapStart(PlayerContext player) {
-        int timer = Protocols.doubleTapWindow(player.protocol());
-        long gaps = player.tickGaps();
+    private boolean doubleTapStart() {
         long e = tick;
         if ((standBits & 1) == 0) {
             return false;
         }
         long sinceStop = e - lastStopTick;
-        if (e - lastPress <= timer - 1 && sinceStop >= 2) {
+        if (e - lastPress <= TOGGLE_TIMER - 1 && sinceStop >= 2) {
             return true;
         }
-        // P in (max(stop + 1, E - timer), E - 2]: k = E - P from 2 to min(E - stop - 1, timer) - 1.
-        int maxK = (int) Math.min(sinceStop - 1, timer) - 1;
+        // P in (max(stop + 1, E - 7), E - 2]: k = E - P from 2 to min(E - stop - 1, 7) - 1.
+        int maxK = (int) Math.min(sinceStop - 1, TOGGLE_TIMER) - 1;
         for (int k = 2; k <= maxK; k++) {
             // Press P = E - k: bit k holds the end of tick P - 1.
-            if ((standBits >>> k & 1) != 0 && (e - k - lastPress >= timer || pressGaps != gaps)) {
+            if ((standBits >>> k & 1) != 0 && e - k - lastPress >= TOGGLE_TIMER) {
                 lastPress = e - k;
-                pressGaps = gaps;
                 return true;
             }
         }
@@ -439,18 +345,8 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
         }
     }
 
-    /**
-     * WTapD and WTapE on one reset after a sprinting hit on a player, {@code delay} ticks from the hit to the stop, or
-     * up to {@code extra} more if the client skipped ticks; {@code tapUnsure}: skipped ticks between the stop and the
-     * start may hold a double tap.
-     */
-    private void judgeLock(PlayerContext player, long delay, long extra, boolean tapUnsure, boolean doubleTap,
-                           boolean echo) {
-        if (delay == 0 && (extra > 0 || tapUnsure && !doubleTap && !echo)) {
-            // Perhaps not in the hit tick, or perhaps a double tap: neither locked nor free.
-            unsureResets++;
-            return;
-        }
+    /** WTapD and WTapE on one reset after a sprinting hit on a player, {@code delay} ticks from the hit to the stop. */
+    private void judgeLock(PlayerContext player, long delay, boolean doubleTap, boolean echo) {
         if (doubleTap) {
             doubleTapStarts++;
         }
@@ -473,18 +369,8 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
         }
         bestLocked = Math.max(bestLocked, lockedInWindow);
         boolean fixed = delay >= 1 && delay < MAX_DELAY;
-        boolean maybeSame = extra > 0 && lastDelay >= delay && lastDelay - delay <= extra;
-        if (extra > 0) {
-            // The delay is a range: it ends a run it cannot belong to, and is otherwise left out.
-            fixed = false;
-            if (!maybeSame) {
-                delayRun = 0;
-                lastDelay = -1;
-            }
-        } else {
-            delayRun = fixed && delay == lastDelay ? delayRun + 1 : fixed ? 1 : 0;
-            lastDelay = delay;
-        }
+        delayRun = fixed && delay == lastDelay ? delayRun + 1 : fixed ? 1 : 0;
+        lastDelay = delay;
         bestDelayRun = Math.max(bestDelayRun, delayRun);
 
         CheckSettings d = config.get().get(CheckType.WTAP_D);
@@ -501,7 +387,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
             if (fixed && delayRun >= e.margin) {
                 fixedDelay.fail(player, e, sink, 0.0D, String.format("stopped sprinting %d tick%s after the hit in %d "
                         + "resets in a row", delay, delay == 1 ? "" : "s", delayRun));
-            } else if (!maybeSame) {
+            } else {
                 fixedDelay.pass(e);
             }
         }
@@ -562,11 +448,6 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     /** WTapE: most judged resets in a row at one delay (1+). */
     public int bestDelayRun() {
         return bestDelayRun;
-    }
-
-    /** Resets of a client that skips idle ticks left out: its skipped ticks may make them slow, fast or a double tap. */
-    public long unsureResets() {
-        return unsureResets;
     }
 
     /** WTapD: judged starts a double tap explains. */

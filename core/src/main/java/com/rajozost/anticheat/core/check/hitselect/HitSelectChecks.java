@@ -7,7 +7,8 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
-import com.rajozost.anticheat.core.version.TickMark;
+import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.geometry.Intersections;
 
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -44,11 +45,6 @@ import java.util.function.Supplier;
  * hit in 3+ ticks (seeing it takes 150 ms+); the module only lifts its block on the hurt, under a clicker or a hand that
  * was clicking all along. {@value #FIRST_MIN} of the last {@value #FIRST_WINDOW} such engagements fast fails each fast
  * one. Measured on all traces (2026-11-24): 0 of 85 legit engagements fast. O(players near) per tick.
- *
- * <p>1.9+ clients (ViaVersion) are judged with their release's eyes, pick border and target boxes
- * ({@link PlayerContext#maxPointDistance}). One that skips idle ticks may have run ticks between two flying packets
- * ({@link TickMark}): a click is early by the flying packets alone, on time (or fast) only with every
- * possible tick added, and left out when those ticks decide.
  */
 public final class HitSelectChecks implements PlayerContext.TickListener, PlayerContext.FlagListener,
         PlayerContext.MotionListener, PlayerContext.ItemUseListener, Consumer<TrackedPlayer> {
@@ -93,21 +89,16 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     private int fastInWindow;
     private long engagements;
     private boolean anyNear;
-    /** The player {@link #accept} scans for; set for the scan only. */
-    private PlayerContext scanPlayer;
     private double scanX;
+    private double scanY;
+    /** The other sneak state's eye while the eye height is uncertain, else {@link #scanY}. */
+    private double scanOtherY;
     private double scanZ;
     private long scanAcked;
-    /** The start of the span that closed at {@link #kbTick}. */
-    private final TickMark kbMark = new TickMark();
 
     private long tick;
-    /** The start of the open span (the last flying packet). */
-    private final TickMark spanStart = new TickMark();
     private final int[] targetIds = new int[TARGETS];
     private final long[] landedTicks = new long[TARGETS];
-    /** The start of the span that closed at {@link #landedTicks}. */
-    private final TickMark[] landedMarks = new TickMark[TARGETS];
     private int targetNext;
     /** Attacks of the span this tick closes on entities the client was sent, in order. */
     private final int[] attacked = new int[8];
@@ -119,8 +110,6 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     private boolean sampleOpen;
     private int sampleTarget;
     private long sampleStart;
-    private final TickMark sampleMark = new TickMark();
-    private long unsure;
 
     private final boolean[] early = new boolean[WINDOW];
     private final boolean[] onTime = new boolean[WINDOW];
@@ -132,13 +121,12 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     private long nextFail;
     private int bestOnTime;
 
+    private final Aabb box = new Aabb();
+
     public HitSelectChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
         java.util.Arrays.fill(targetIds, Integer.MIN_VALUE);
-        for (int i = 0; i < TARGETS; i++) {
-            landedMarks[i] = new TickMark();
-        }
     }
 
     /**
@@ -174,12 +162,7 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
             if (!usable) {
                 sampleOpen = false;
             } else if (clicked && !fake) {
-                if (age >= RESIST_TICKS && age <= RESIST_TICKS + ON_TIME_SLACK
-                        && age + sampleMark.skipped(player) > RESIST_TICKS + ON_TIME_SLACK) {
-                    unsure++;
-                } else {
-                    record(player, age);
-                }
+                record(player, age);
                 sampleOpen = false;
             } else if (age < RESIST_TICKS && !certainlyInReach(player, sampleTarget)) {
                 sampleOpen = false;
@@ -196,16 +179,12 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
                 targetIds[slot] = id;
                 landedTicks[slot] = Long.MIN_VALUE / 2;
             }
-            long since = tick - landedTicks[slot];
-            if (since >= RESIST_TICKS || since + landedMarks[slot].skipped(player) >= RESIST_TICKS) {
+            if (tick - landedTicks[slot] >= RESIST_TICKS) {
                 landedTicks[slot] = tick;
-                landedMarks[slot].set(spanStart);
-                // Landed only thanks to ticks that may not have run: counted from, but no sample.
-                if (since >= RESIST_TICKS && usable && certainlyInReach(player, id)) {
+                if (usable && certainlyInReach(player, id)) {
                     sampleOpen = true;
                     sampleTarget = id;
                     sampleStart = tick;
-                    sampleMark.set(spanStart);
                 }
             }
         }
@@ -214,7 +193,6 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
         // The next tick's click is tested against the target while it could still be an early one.
         player.probePick(sampleOpen && tick + 1 - sampleStart < RESIST_TICKS ? sampleTarget : -1);
         firstHit(player, usable, clicked);
-        spanStart.set(player);
     }
 
     private void firstHit(PlayerContext player, boolean usable, boolean clicked) {
@@ -228,17 +206,12 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
             kbPending = false;
             if (silentAtKb >= FIRST_SILENT && kbTick < 0) {
                 kbTick = tick;
-                kbMark.set(spanStart);
             }
         }
         if (kbTick >= 0) {
             long react = tick - kbTick;
             if (clicked) {
-                if (react <= FIRST_REACT && react + kbMark.skipped(player) > FIRST_REACT) {
-                    unsure++;
-                } else {
-                    judgeFirst(player, react);
-                }
+                judgeFirst(player, react);
                 kbTick = -1;
             } else if (react > FIRST_MAX) {
                 kbTick = -1;
@@ -248,13 +221,13 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
             silent = 0;
             return;
         }
-        scanPlayer = player;
         scanX = player.self().x();
+        scanY = player.self().eyeY();
+        scanOtherY = player.self().otherEyeY();
         scanZ = player.self().z();
         scanAcked = player.latency().ackedSequence();
         anyNear = false;
         player.entities().forEach(this);
-        scanPlayer = null;
         silent = anyNear ? silent + 1 : 0;
     }
 
@@ -270,9 +243,18 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
             if (dx * dx + dz * dz > 16.0D) {
                 return;
             }
+            box.setPlayer(target.branchX(b), target.branchY(b), target.branchZ(b));
+            box.expand(Aabb.COLLISION_BORDER);
+            // Certainly within reach from either eye the client may have had.
+            double d = Intersections.pointDistance(scanX, scanY, scanZ, box);
+            if (scanOtherY != scanY) {
+                d = Math.max(d, Intersections.pointDistance(scanX, scanOtherY, scanZ, box));
+            }
+            if (d + target.branchRadius(b) > REACH) {
+                return;
+            }
         }
-        // Certainly within reach from every eye the client may have had.
-        anyNear = scanPlayer.maxPointDistance(target) <= REACH;
+        anyNear = true;
     }
 
     private void judgeFirst(PlayerContext player, long react) {
@@ -341,9 +323,26 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     /** Every lag branch of the target within {@link #REACH} of the eye; false for anything not a tracked player. */
     private boolean certainlyInReach(PlayerContext player, int id) {
         TrackedPlayer target = player.entities().get(id);
-        return target != null && !target.degraded() && target.branchCount() > 0
-                && target.spawnedOnClient(player.latency().ackedSequence())
-                && player.maxPointDistance(target) <= REACH;
+        if (target == null || target.degraded() || target.branchCount() == 0
+                || !target.spawnedOnClient(player.latency().ackedSequence())) {
+            return false;
+        }
+        double ex = player.self().x();
+        double ey = player.self().eyeY();
+        double oy = player.self().otherEyeY();
+        double ez = player.self().z();
+        for (int b = 0; b < target.branchCount(); b++) {
+            box.setPlayer(target.branchX(b), target.branchY(b), target.branchZ(b));
+            box.expand(Aabb.COLLISION_BORDER);
+            double d = Intersections.pointDistance(ex, ey, ez, box);
+            if (oy != ey) {
+                d = Math.max(d, Intersections.pointDistance(ex, oy, ez, box));
+            }
+            if (d + target.branchRadius(b) > REACH) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void record(PlayerContext player, long age) {
@@ -418,11 +417,6 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     /** Swings alone in ticks 1-9 not counted as early: the target was certainly under the crosshair. */
     public long skippedSwings() {
         return skippedSwings;
-    }
-
-    /** Samples and engagements left out: ticks a 1.9+ client may have skipped decide whether the click was on time. */
-    public long unsure() {
-        return unsure;
     }
 
     /** Most on-time samples in a window of {@value #WINDOW} without an early click. */

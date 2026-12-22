@@ -46,11 +46,6 @@ it). ReachA/HitboxA judge every hit beyond 3.0 exactly.
 - Cheat traces: `lagrange-drip-delay100-alfa` (aim error 4.1 -> 1.8 deg with ping floor 10 -> 84 ms). Most cheat
   traces have the cheat on from the first second, so there is nothing to compare with: ShiftA is for the switch.
 
-## 1.9+ clients (2026-12-22, #261)
-
-Judged like a 1.8.9 client, alerts only. A client that skips idle ticks (1.9-1.21.1) has its clicks per second measured
-over 5 s of time instead of 100 flying packets; the simulated level is within 15 % of the 1.8.9 one.
-
 ## Known false positives
 
 None on the traces. Risk: a player whose aim and accuracy both jump at once for a legit reason (a new opponent who
