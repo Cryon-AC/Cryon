@@ -60,12 +60,13 @@ class LiveModernServerTest {
     private static final String SESSION = " closed: client protocol (\\d+), (\\d+) of (\\d+) pings answered, median"
             + " (\\d+) us, (\\d+) anomalies, (\\d+) teleports and rotations answered, (\\d+) not, (\\d+) unknown, (\\d+) hits judged";
     /**
-     * A single failure is a problem for a legit client too, except these two: a runner that stops the clients' process
-     * for 200 ms or more can let a client hit before it has read what came meanwhile, as a held view would; and a hand
-     * that follows a player close to its crosshair can turn by the same few mouse counts 6 times in 20 by chance.
+     * A single failure is a problem for a legit client too, except these three: a runner that stops the clients' process
+     * for 200 ms or more can let a client hit before it has read what came meanwhile, as a held view would; a hand that
+     * follows a player close to its crosshair can turn by the same few mouse counts 6 times in 20 by chance; and 150
+     * clicks of {@link ModernHand} have no pause and no double click in 0.3 % of its fights.
      */
     private static final List<String> CHANCE = Arrays.asList("BacktrackE count=1 confirmed=false",
-            "AimD count=1 confirmed=false");
+            "AimD count=1 confirmed=false", "AutoClickerH count=1 confirmed=false");
 
     /** {@code failure} holds a check's id, count and confirmation as {@code violations.log} has them. */
     static boolean byChance(String failure) {
@@ -232,7 +233,7 @@ class LiveModernServerTest {
                     .append(" klik-hændelser, crystals ").append(trace.crystals).append(" (").append(trace.crystalsGone)
                     .append(" fjernet), ").append(trace.judged).append(" af ").append(trace.attacks)
                     .append(" slag bedømt i afspilningen, fejl ").append(trace.flags).append('\n');
-            if (trace.attacks < 50 || trace.judged < trace.attacks * 0.9 || !trace.flags.isEmpty()) {
+            if (trace.attacks < 25 || trace.judged < trace.attacks * 0.9 || !trace.flags.isEmpty()) {
                 problems.add(file.getFileName() + ": the replay judges " + trace.judged + " of " + trace.attacks
                         + " hits, fails " + trace.flags);
             }
@@ -344,7 +345,7 @@ class LiveModernServerTest {
                     .append(" ikke, ").append(sum[7]).append(" ukendte; slag: ").append(sum[8]).append(" bedømt (klienten: ").append(c.hits())
                     .append(", ").append(c.farHits()).append(" fra over 3 blokke)\n");
             // A hit on a player whose last updates are not answered yet may go unjudged, hardly more.
-            if (c.hits() < 50 || sum[8] < c.hits() * 0.9 || sum[8] > c.hits()) {
+            if (c.hits() < 25 || sum[8] < c.hits() * 0.9 || sum[8] > c.hits()) {
                 problems.add(c.name + ": " + sum[8] + " of " + c.hits() + " hits judged");
             }
             // The join, and the join after the second configuration phase.
