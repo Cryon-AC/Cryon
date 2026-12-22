@@ -7,8 +7,9 @@ import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
 
 /**
- * The item the client surely uses in a tick (NoSlowA, NoSlowB): a use it sent ({@code C08}) that no packet of either
- * side may have ended. Network thread, fed by the check's own {@link PlayerContext.ItemUseListener} calls.
+ * The item the client surely uses in a tick (NoSlowA, NoSlowB; KillAuraE and KillAuraJ of 1.9+ clients): a use it
+ * sent ({@code C08}) that no packet of either side may have ended. Network thread, fed by the check's own
+ * {@link PlayerContext.ItemUseListener} calls.
  *
  * <p>1.9+: ViaVersion turns bit 0x10 of the player's own flag byte into the hand state
  * ({@code EntityPacketRewriter1_9.handleEntityData}), and the client starts or stops its item use by it
@@ -30,6 +31,8 @@ public final class SureUse {
     /** {@link SwordBlocking} feature bits of this server's ViaVersion (0: none or unknown). */
     private final int via;
     private int kind = ConnectionEvents.USE_NONE;
+    /** The client's release as known when its last use began: a proxy names it up to 2 s after the join. */
+    private int protocol;
     private long useSeq;
     /** Transaction written before the last server packet that may end the client's item use. */
     private long serverEndSeq = Long.MIN_VALUE;
@@ -48,6 +51,10 @@ public final class SureUse {
     /** {@code SelfState.tick} at the last {@code C08}, and at the last pick block click taken after one. */
     private long startTick = -2;
     private long pickTick = -PICK_TICKS;
+    /** 1.9+: a sure use that a server packet under way ends, its {@link #useSeq} and the transaction before that packet, or -1. */
+    private int endingKind;
+    private long endingUse;
+    private long endingSeq = -1;
 
     public SureUse(int via) {
         this.via = via;
@@ -58,9 +65,10 @@ public final class SureUse {
         boolean raced = judged(itemKind) && player.latency().ackedSequence() <= serverEndSeq;
         sent = judged(itemKind) ? itemKind : ConnectionEvents.USE_NONE;
         restartSeq = -1;
+        protocol = player.protocol();
         startTick = player.self().tick();
         untilSeq = -1;
-        if (raced && !Protocols.newerThan18(player.protocol())) {
+        if (raced && !Protocols.newerThan18(protocol)) {
             settleEnds(player.latency().ackedSequence());
             untilSeq = endsLost || endCount == 0 ? -1 : ends[0];
             raced = untilSeq < 0;
@@ -68,7 +76,7 @@ public final class SureUse {
             useSeq = player.latency().sentSequence();
             return false;
         }
-        kind = raced || itemKind == ConnectionEvents.USE_BLOCK && !blocks(player.protocol())
+        kind = raced || itemKind == ConnectionEvents.USE_BLOCK && !blocks(protocol)
                 ? ConnectionEvents.USE_UNCLEAR : itemKind;
         // A new use of a consumable starts its 32 ticks again on the server.
         useSeq = player.latency().sentSequence();
@@ -94,6 +102,11 @@ public final class SureUse {
                 untilSeq = serverEndSeq;
             }
             return;
+        }
+        if (fromServer) {
+            ending(player);
+        } else {
+            endingSeq = -1;
         }
         untilSeq = -1;
         kind = ConnectionEvents.USE_NONE;
@@ -137,6 +150,7 @@ public final class SureUse {
     /** The player's own flag byte to a 1.9+ client. */
     public void flag(PlayerContext player, boolean using) {
         if (!using) {
+            ending(player);
             kind = ConnectionEvents.USE_NONE;
             restartSeq = -1;
             serverEndSeq = player.latency().sentSequence();
@@ -149,7 +163,11 @@ public final class SureUse {
     }
 
     /** The client surely uses its item in the tick that just ended ({@code acked}: answered before it). */
-    public boolean surely(long acked) {
+    public boolean surely(PlayerContext player, long acked) {
+        if (kind == ConnectionEvents.USE_BLOCK && player.protocol() != protocol) {
+            // Taken for a 1.8 client's sword block before the proxy named the release: its sword may not block.
+            kind = ConnectionEvents.USE_UNCLEAR;
+        }
         if (restartSeq >= 0 && acked > restartSeq) {
             restartSeq = -1;
             kind = sent;
@@ -162,6 +180,31 @@ public final class SureUse {
             return acked <= useSeq + NoSlowChecks.CONSUME_TRANSACTIONS;
         }
         return kind == ConnectionEvents.USE_BLOCK || kind == ConnectionEvents.USE_BOW;
+    }
+
+    /** The server wrote a packet that ends the use: it goes on until the client processes it. */
+    private void ending(PlayerContext player) {
+        long acked = player.latency().ackedSequence();
+        if (surely(player, acked) && (endingSeq < 0 || acked >= endingSeq)) {
+            endingKind = kind;
+            endingUse = useSeq;
+            endingSeq = player.latency().sentSequence();
+        }
+    }
+
+    /**
+     * As {@link #surely}, also while the server packet that ends the use is still under way ({@code acked}: answered
+     * before the packet that is judged). The kind is {@link #sureKind}.
+     */
+    public boolean goesOn(PlayerContext player, long acked) {
+        return surely(player, acked) || endingSeq >= 0 && acked < endingSeq
+                && (endingKind != ConnectionEvents.USE_CONSUME
+                || acked <= endingUse + NoSlowChecks.CONSUME_TRANSACTIONS);
+    }
+
+    /** What the client uses while {@link #goesOn}. */
+    public int sureKind() {
+        return judged(kind) ? kind : endingKind;
     }
 
     /** One of {@link ConnectionEvents}' {@code USE_*} kinds; {@code USE_NONE} when no use goes on. */

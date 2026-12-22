@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 
 /**
@@ -45,6 +46,39 @@ final class InteractVector {
         return !near || !(Float.isFinite(x) && Float.isFinite(y) && Float.isFinite(z))
                 || AttackGeometry.hitPointOutsidePlayerBox(x, y, z, Aabb.COLLISION_BORDER, Aabb.PLAYER_HEIGHT) > 0.0D;
     }
+
+    /**
+     * As {@link #madeUp(float, float, float, boolean)} for the client's release. 1.9+ picks the box without the 1.8
+     * margin ({@link Protocols#pickBorder}; items of 1.21.11+ bring their own 0.1), and other players also have the
+     * lower boxes of their poses: 1.65 and 1.5 sneaking, 0.6 swimming or gliding. A ray that starts inside the box gives
+     * the eye itself from 1.13 on, so a {@code near} attacker's point inside it proves nothing.
+     */
+    static boolean madeUp(int protocol, float x, float y, float z, boolean near) {
+        if (!Protocols.newerThan18(protocol)) {
+            return madeUp(x, y, z, near);
+        }
+        double border = Protocols.pickBorder(protocol);
+        if (!AttackGeometry.hitPointMadeUp(x, y, z, border, Aabb.PLAYER_HEIGHT)) {
+            return false;
+        }
+        if (!(Float.isFinite(x) && Float.isFinite(y) && Float.isFinite(z))
+                || AttackGeometry.hitPointOutsidePlayerBox(x, y, z, border, Aabb.PLAYER_HEIGHT) > 0.0D) {
+            return true;
+        }
+        if (near) {
+            return false;
+        }
+        for (double height : LOW_POSES) {
+            if (Math.abs(y - height - border) <= EPSILON
+                    || protocol >= Protocols.V1_21_11 && Math.abs(y - height - Aabb.COLLISION_BORDER) <= EPSILON) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Heights of another 1.9+ player's box when it does not stand. */
+    private static final double[] LOW_POSES = {(double) 1.65F, 1.5D, (double) 0.6F};
 
     /** True if {@code (x, y, z)} lies on the surface of a living or a shrunk (dying, sleeping) player's box. */
     static boolean onPlayerBox(float x, float y, float z) {

@@ -38,6 +38,14 @@ class BacktrackWaitChecksTest {
 
     /** With {@code twin}, a second player moves exactly with the target and every other attack names it. */
     private List<Violation> run(long floorMs, int jitterMs, boolean cheat, long seed, boolean twin) {
+        return run(floorMs, jitterMs, cheat, seed, twin, 0);
+    }
+
+    /**
+     * With {@code frameMs}, the client answers that much later while the target moves away next, in the frame that runs
+     * its tick: a frame rate in step with the target.
+     */
+    private List<Violation> run(long floorMs, int jitterMs, boolean cheat, long seed, boolean twin, int frameMs) {
         Random r = new Random(seed);
         events.clear();
         int ticks = 1200;
@@ -71,9 +79,12 @@ class BacktrackWaitChecksTest {
                 long release = 1000 * MS + j * 50 * MS + MS + half * MS;
                 answer = Math.max(answer, Math.min(release, w + half * MS + 150 * MS) + half * MS);
             }
+            if (dir[k] == 0) {
+                answer += frameMs * MS;
+            }
             lastArrival = Math.max(lastArrival + 1, answer);
             events.add(new long[]{lastArrival, ANSWER, k});
-            events.add(new long[]{w + 25 * MS, FLYING, 0});
+            events.add(new long[]{frameMs > 0 ? lastArrival + 1 : w + 25 * MS, FLYING, 0});
             if (k % 5 == 0) {
                 events.add(new long[]{w + 24 * MS, ATTACK, 0});
             }
@@ -148,6 +159,16 @@ class BacktrackWaitChecksTest {
         for (int seed = 0; seed < 20; seed++) {
             for (long floor : new long[]{20, 80, 200}) {
                 assertEquals(0, run(floor, 120, false, seed).size(), floor + " ms, seed " + seed);
+            }
+        }
+    }
+
+    /** At 10-20 fps an answer waits for its frame, whose tick follows at once (#336). */
+    @Test
+    void answersThatWaitForTheirFrameNeverFail() {
+        for (int seed = 0; seed < 10; seed++) {
+            for (long floor : new long[]{20, 80, 200}) {
+                assertEquals(0, run(floor, 5, false, seed, false, 40).size(), floor + " ms, seed " + seed);
             }
         }
     }

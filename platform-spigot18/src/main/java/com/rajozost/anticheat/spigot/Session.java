@@ -9,7 +9,6 @@ import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
@@ -27,6 +26,7 @@ import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.core.version.UseRotations;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
@@ -105,10 +105,13 @@ public final class Session {
     private static final long PROBE_ID_BASE = -1_000_000_000L;
 
     private final User user;
+    /** The server engine: what an own transaction is on this server ({@link #nextTransaction}). */
+    private final ServerEngine engine;
     private final PlayerContext context;
     // The client's version; set at login, and once more when a proxy names the real one (network thread).
     private volatile boolean nativeClient;
     private volatile boolean fullChecks;
+    private final boolean viaHere;
     private final AtomicInteger transactionCounter = new AtomicInteger();
     static final int CANARY_MIN_TICKS = 40;
     static final int CANARY_MAX_TICKS = 120;
@@ -253,15 +256,16 @@ public final class Session {
      * @param viaSettings    the options of ViaVersion on this server ({@code ViaSettings} bits), or -1 without it
      * @param viaAttackSpeed the attack speed ViaVersion on this server writes into a 1.9+ client's own S20, 0 for none
      *                       ({@code AntiCheatPlugin.viaAttackSpeed})
-     * @param serverProtocol the server engine's protocol ({@code ServerEngine.protocol}, 47 for 1.8.8)
+     * @param engine         the server engine ({@code ServerEngines.select})
      */
-    Session(User user, boolean viaTickEnd, int viaSettings, float viaAttackSpeed, int serverProtocol) {
+    Session(User user, boolean viaTickEnd, int viaSettings, float viaAttackSpeed, ServerEngine engine) {
         this.user = user;
+        this.engine = engine;
         this.context = new PlayerContext(user.getUUID(), user.getName());
         this.sink = context;
-        if (serverProtocol != Protocols.V1_8) {
+        if (engine.protocol() != Protocols.V1_8) {
             // Before everything else, also the client's version: the checks pick their server rules from it.
-            context.serverVersion(System.nanoTime(), serverProtocol);
+            context.serverVersion(System.nanoTime(), engine.protocol());
         }
         ClientVersion version = user.getClientVersion();
         // Protocol 47 covers 1.8 - 1.8.9. Other versions join through ViaVersion and behave differently.
@@ -285,6 +289,7 @@ public final class Session {
         // OutboundBridge reports the server's echoes of the own flag byte (S1C index 0) from the first packet on.
         context.serverSelfFlags(System.nanoTime(), -1);
         this.fullChecks = nativeClient || context.legacyClient();
+        this.viaHere = Protocols.newerThan18(protocol);
     }
 
     /**
@@ -308,19 +313,74 @@ public final class Session {
         }
     }
 
+    private boolean startedLate;
+
+    /** The player was online before this session began: what the server told the client until then is unknown. */
+    boolean startedLate() {
+        return startedLate;
+    }
+
+    void startedLate(boolean late) {
+        startedLate = late;
+    }
+
+    /** Modern servers: who rides what for this client. Network thread only. */
+    private final Riders riders = new Riders();
+
+    Riders riders() {
+        return riders;
+    }
+
     // Position-and-look packets that may have been written for a use-item packet (1.17-1.20.6: the client's own,
-    // 1.21+: ViaVersion's): held until the next packet tells (InboundBridge, OutboundBridge). Network thread only.
+    // 1.21+: ViaVersion's): held until the client's next packet tells. What the server writes in between is reported
+    // first: it says nothing about the held one, and taken for a tick it made the client a tick too fast (TimerC).
+    // Network thread only.
     private final UseRotations useRotations = new UseRotations();
 
     /** Network thread: holds a flying packet that may belong to a use-item packet; false if it is passed on. */
     boolean offerUse(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
-        return useRotations.offer(protocol, context.self(), context.pendingTeleports(), nanos, x, y, z, yaw, pitch,
-                onGround, sink);
+        // A modern client's teleport answer is told by its confirmation and never held.
+        int pending = engine.protocol() == Protocols.V1_8 ? context.pendingTeleports() : 0;
+        return useRotations.offer(protocol, context.self(), pending, nanos, x, y, z, yaw, pitch, onGround, sink);
+    }
+
+    /** Modern servers: the client confirmed a teleport, so its next flying packet is the answer. */
+    private boolean confirmed;
+    /**
+     * Modern servers: the last flying packet was a teleport's answer. A teleport does not change what the client last
+     * reported ({@code LocalPlayer.xLast}, {@code yRotLast}), so its tick may send the same position and rotation again.
+     */
+    private boolean answered;
+
+    /** Network thread: {@code ACCEPT_TELEPORTATION}. */
+    void teleportConfirmed() {
+        confirmed = true;
+    }
+
+    /** Network thread, before a flying packet is passed on or held: whether it answers a teleport. */
+    boolean takeConfirmed() {
+        boolean answer = confirmed;
+        confirmed = false;
+        if (answer) {
+            answered = true;
+        }
+        return answer;
+    }
+
+    /** Network thread: a flying packet of the client's own tick was passed on. */
+    void ticked() {
+        answered = false;
     }
 
     /** Network thread: the held packets were followed by something else. */
     void flushUse() {
-        if (useRotations.held() > 0) {
+        if (useRotations.held() == 0) {
+            return;
+        }
+        if (answered) {
+            answered = false;
+            useRotations.release(sink);
+        } else {
             useRotations.flush(context.self(), sink);
         }
     }
@@ -340,6 +400,22 @@ public final class Session {
     /** Network thread: a use-item packet follows the held ones at once: they were written for it. */
     void takeUse() {
         useRotations.take(sink);
+    }
+
+    /** The server engine this session runs on. */
+    ServerEngine engine() {
+        return engine;
+    }
+
+    private boolean tickMoved;
+
+    /** Network thread, modern servers: the client's current tick has sent its movement packet. */
+    boolean tickMoved() {
+        return tickMoved;
+    }
+
+    void tickMoved(boolean moved) {
+        tickMoved = moved;
     }
 
     private volatile int protocol;
@@ -387,7 +463,7 @@ public final class Session {
 
     /** Any thread (CheckService.onViolation): false if {@code v} must not be judged now ({@link VersionHold}). */
     boolean admit(Violation v) {
-        return versionHold.admit(v);
+        return versionHold.admit(v, System.nanoTime());
     }
 
     /**
@@ -405,7 +481,7 @@ public final class Session {
             sink.clientVersion(System.nanoTime(), protocol);
             this.fullChecks = judged;
         }
-        return versionHold.settle(judged);
+        return versionHold.settle(judged, System.nanoTime());
     }
 
     public User user() {
@@ -470,6 +546,11 @@ public final class Session {
      */
     public boolean fullChecks() {
         return fullChecks;
+    }
+
+    /** True if this server's ViaVersion translates the client (1.9+ at login), not a proxy's. */
+    boolean viaHere() {
+        return viaHere;
     }
 
     HitHold hitHold() {
@@ -873,6 +954,14 @@ public final class Session {
         return type.cast(checks.get(type));
     }
 
+    /**
+     * Whether the blocks and chunks this client is sent are followed ({@link #blockSync}): a registered check judges
+     * it against the world. PredictionA does for every version; the wall checks are only registered for 1.8 and older.
+     */
+    boolean followsBlocks() {
+        return check(PredictionChecks.class) != null || check(WallChecks.class) != null;
+    }
+
     /** What this client was sent about blocks; written on the network thread, read by WallA on the main thread. */
     BlockSync blockSync() {
         return blockSync;
@@ -1055,9 +1144,9 @@ public final class Session {
         return inWorld ? nextTransaction() : null;
     }
 
-    private WrapperPlayServerWindowConfirmation nextTransaction() {
+    private PacketWrapper<?> nextTransaction() {
         int n = transactionCounter.getAndIncrement() & 0x7FFFFFFF;
-        return new WrapperPlayServerWindowConfirmation(0, (short) -(1 + n % 32767), false);
+        return engine.transaction((short) -(1 + n % 32767));
     }
 
     /**
@@ -1075,8 +1164,7 @@ public final class Session {
         canaryCountdown = CANARY_MIN_TICKS
                 + java.util.concurrent.ThreadLocalRandom.current().nextInt(CANARY_MAX_TICKS - CANARY_MIN_TICKS + 1);
         int n = transactionCounter.getAndIncrement() & 0x7FFFFFFF;
-        short id = (short) -(1 + n % 32767);
-        return new WrapperPlayServerWindowConfirmation(0, id, true);
+        return engine.canary((short) -(1 + n % 32767));
     }
 
     /**
@@ -1116,7 +1204,9 @@ public final class Session {
      * connection works (BlinkB). If {@code steady}: also one at least every {@value #PROBE_STEADY_MS} ms while the
      * player ticks. A keep-alive the client answers ahead of a transaction written before it, while held ticks keep
      * coming, shows a client that holds its own packets and lets keep-alives through (FakeLagC); the server writes one
-     * only every 2 s. The answers are dropped before the server sees them. Returns the keep-alive for the
+     * only every 2 s. The answers are dropped before the server sees them. A 1.9+ client answers them the same way
+     * (1.19.4+ hold them while the window is frozen, {@code Protocols.defersKeepAliveWhileFrozen}); it sends nothing
+     * while it stands still, and ViaVersion's idle packets do not count as its flying packets ({@code InboundBridge}). Returns the keep-alive for the
      * {@link Pinger} to write, or null.
      */
     PacketWrapper<?> probePacket(long now, boolean silent, boolean steady) {

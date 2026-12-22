@@ -26,7 +26,7 @@ Progress: [`STATUS.md`](STATUS.md) · Checks: [`docs/checks/`](docs/checks/)
   displacement.
 - **Lag abuse:** Backtrack, FakeLag, Blink (optional proxy plugin for BungeeCord/Velocity), PingSpoof, Timer, TickBase.
 - **Movement:** full 1.8.9 movement prediction (PredictionA) with setbacks, Speed, Fly, Step, Phase, Jump, NoSlow,
-  GroundSpoof, Sprint, HorseJump.
+  GroundSpoof, Sprint, HorseJump. Vehicle flight and speed for modern servers are built, not yet active.
 - **Player/world:** InventoryWalk, ChestStealer, AutoPot, Refill, FastBreak, FastPlace, Nuker, Scaffold,
   Tower, FastEat, FastBow, Regen, AutoFish, AutoRespawn, Interact, BadPackets, Crasher, client brand checks.
 - **Anti-ESP:** hides other players' health, effects, gear details and (optionally) names from cheat clients.

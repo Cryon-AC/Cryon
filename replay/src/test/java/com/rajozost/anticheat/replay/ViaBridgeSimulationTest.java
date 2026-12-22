@@ -122,6 +122,8 @@ class ViaBridgeSimulationTest {
         PlayerContext ctx = new PlayerContext(new UUID(0, seed), "sim");
         ctx.addPlaceListener(scaffold);
         ctx.addTickListener(scaffold);
+        // The main thread's drain, between two client ticks (WallService): nobody swims here.
+        ctx.addTickListener((p, nanos) -> scaffold.drain(ModernClientReplay.DRY));
         ctx.addPlaceListener(tower);
         ctx.addTickListener(tower);
         ctx.addMotionListener(tower);
