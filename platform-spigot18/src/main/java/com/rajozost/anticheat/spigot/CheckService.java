@@ -1616,8 +1616,8 @@ public final class CheckService implements ViolationSink {
         // next on-ground packet with every vanilla rule (Feather Falling, Jump Boost, slime, the FALL damage event).
         UUID owner = session.context().uuid();
         prediction.setFallDebt((damage, fallen, jumpBoost) -> {
-            if (!punishments.mitigate(CheckType.GROUNDSPOOF_A)) {
-                return;
+            if (session.versionPending() || !session.fullChecks() || !punishments.mitigate(CheckType.GROUNDSPOOF_A)) {
+                return; // a 1.9+ client the proxy named after the join: only flags
             }
             Player player = Bukkit.getPlayer(owner);
             if (player == null || !player.isOnline()) {
