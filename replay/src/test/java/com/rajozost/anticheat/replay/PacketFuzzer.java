@@ -250,6 +250,14 @@ final class PacketFuzzer {
     /** Where on the block the crosshair rests: a hand comes back to another point than it left. */
     private float digAimYaw;
     private float digAimPitch;
+    /** A block generator: ticks until the block last dug out is back. */
+    private int regrowIn;
+    private int regrowX;
+    private int regrowY;
+    private int regrowZ;
+    private int aimedX;
+    private int aimedY = Integer.MIN_VALUE;
+    private int aimedZ;
     /** Ticks another placed block than the nearest is aimed at. */
     private int digOther;
     private int digOtherIndex;
@@ -723,6 +731,7 @@ final class PacketFuzzer {
             }
             if (intent == I_DIG) {
                 distractDig();
+                regrow(at);
                 digTick(at);
             } else if (digKey) {
                 releaseDigKey(at);
@@ -882,6 +891,12 @@ final class PacketFuzzer {
             case I_DIG:
                 if (placed > 0) {
                     int k = digOther > 0 && digOtherIndex < placed ? digOtherIndex : nearestPlaced();
+                    if (placedX[k] != aimedX || placedY[k] != aimedY || placedZ[k] != aimedZ) {
+                        aimedX = placedX[k];
+                        aimedY = placedY[k];
+                        aimedZ = placedZ[k];
+                        newDigAim();
+                    }
                     double dx = placedX[k] + 0.5D - p.x;
                     double dz = placedZ[k] + 0.5D - p.z;
                     double dy = placedY[k] + 0.5D - (p.y + 1.62D);
@@ -1029,11 +1044,17 @@ final class PacketFuzzer {
                 world.set(digX, digY, digZ, 0);
                 send(at, Pk.block(digX, digY, digZ, 0));
                 digDamage = 0.0F;
-                if (!modern) {
+                if (protocol < Protocols.V1_14) {
                     // onPlayerDestroyBlock: currentBlock's y becomes -1, so a block put back there needs a START.
                     digItem = Integer.MIN_VALUE;
                 }
                 blockHitDelay = 5;
+                if (digRandom.nextInt(3) == 0) {
+                    regrowIn = 1 + digRandom.nextInt(8);
+                    regrowX = digX;
+                    regrowY = digY;
+                    regrowZ = digZ;
+                }
             }
         } else {
             clickBlock(at);
@@ -1083,6 +1104,35 @@ final class PacketFuzzer {
         return slot == 0 ? SWORD : slot == 1 ? DIRT_ID : 0;
     }
 
+    /** The block dug out comes back where it was (a generator) with the attack key still down, and is dug again. */
+    private void regrow(long at) {
+        if (regrowIn == 0 || --regrowIn > 0) {
+            return;
+        }
+        int x = regrowX;
+        int y = regrowY;
+        int z = regrowZ;
+        if (placed >= MAX_PLACED || world.state(x, y, z) != 0 || boxTouches(p.x, p.y, p.z, x, y, z)
+                || (cTarget && boxTouches(tX, tY, tZ, x, y, z))
+                || targetSpawned && boxTouches(sx / 32.0D, sy / 32.0D, sz / 32.0D, x, y, z)) {
+            return;
+        }
+        world.set(x, y, z, DIRT);
+        send(at, Pk.block(x, y, z, DIRT));
+        digOther = 40;
+        digOtherIndex = placed;
+        placedX[placed] = x;
+        placedY[placed] = y;
+        placedZ[placed] = z;
+        placed++;
+    }
+
+    /** Another point of the block to aim at. */
+    private void newDigAim() {
+        digAimYaw = (digRandom.nextFloat() - 0.5F) * 12.0F;
+        digAimPitch = (digRandom.nextFloat() - 0.5F) * 12.0F;
+    }
+
     /**
      * What a hand does while it holds the attack key on a block: the crosshair slips off for a moment, goes to another
      * block, or the hotbar slot changes (same or other item).
@@ -1100,8 +1150,7 @@ final class PacketFuzzer {
         int k = digRandom.nextInt(120);
         if (k < 4 && digAway == 0) {
             digAway = 2 + digRandom.nextInt(8);
-            digAimYaw = (digRandom.nextFloat() - 0.5F) * 12.0F;
-            digAimPitch = (digRandom.nextFloat() - 0.5F) * 12.0F;
+            newDigAim();
             digAwayYaw = (digRandom.nextFloat() - 0.5F) * 100.0F;
             digAwayPitch = digRandom.nextInt(3) == 0 ? 0.0F : -20.0F - digRandom.nextFloat() * 60.0F;
         } else if (k < 6 && placed > 1) {

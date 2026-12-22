@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.MouseStep;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
@@ -169,6 +170,8 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private final float[] ringPitch = new float[RING];
     private final boolean[] ringDig = new boolean[RING];
     private final boolean[] ringBlind = new boolean[RING];
+    /** InteractD: the player's mouse step. */
+    private final MouseStep mouse = new MouseStep();
     private long tick;
     private long lastDigTick = Long.MIN_VALUE / 2;
     private boolean dugThisTick;
@@ -476,8 +479,9 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
      * yaw and pitch, bit for bit. If the look turned at least {@link ScaffoldChecks#RETURN_YAW_MIN} degrees in yaw and
      * {@link ScaffoldChecks#RETURN_PITCH_MIN} in pitch away from it in between and a START or FINISH came in between
      * (up to the return's own tick), the client went back to exactly the look it left: silent rotations that face the
-     * block only for the dig and hand the camera's own look back (ScaffoldI's rule, for digs). O({@link #RETURN_WINDOW}) on a tick that changed the look while a dig lies in the
-     * window, no allocation.
+     * block only for the dig and hand the camera's own look back (ScaffoldI's rule, for digs). A return a hand with this
+     * mouse step makes now and then counts only with another one ({@link MouseStep#returnWeight}).
+     * O({@link #RETURN_WINDOW}) on a tick that changed the look while a dig lies in the window, no allocation.
      */
     private void judgeReturn(PlayerContext player, boolean dug) {
         long now = ++tick;
@@ -488,6 +492,11 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
                 || !player.self().hasLook();
         ringBlind[slot] = blind;
         ringDig[slot] = dug && !blind;
+        int prev = (int) ((now - 1) & (RING - 1));
+        if (!blind) {
+            mouse.sample(now, ringYaw[prev], ringPitch[prev], now >= 2 && !ringBlind[prev], ringYaw[slot],
+                    ringPitch[slot]);
+        }
         if (ringDig[slot]) {
             lastDigTick = now;
         }
@@ -502,7 +511,6 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         }
         float yaw = ringYaw[slot];
         float pitch = ringPitch[slot];
-        int prev = (int) ((now - 1) & (RING - 1));
         if (ringYaw[prev] == yaw && ringPitch[prev] == pitch) {
             return;
         }
@@ -544,13 +552,18 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             covered += ringDig[c] ? 1 : 0;
             ringDig[c] = false;
         }
-        returnsFailed += covered;
         if (!s.enabled) {
             return;
         }
-        lookCheck.failWeighted(player, s, sink, 1.0D, 0.0D, String.format("turned %.1f/%.1f deg (yaw/pitch) away for %d "
-                + "dig(s) and came back to the exact look of %d ticks before (yaw %.4f, pitch %.4f)", devYaw, devPitch,
-                covered, now - home, yaw, pitch));
+        double chance = mouse.returnChance(devYaw, devPitch);
+        double weight = mouse.returnWeight(now, chance);
+        if (weight == 0.0D) {
+            return; // a coarse mouse comes back like this now and then: evidence only with another one
+        }
+        returnsFailed += covered;
+        lookCheck.failWeighted(player, s, sink, weight, 0.0D, String.format("turned %.1f/%.1f deg (yaw/pitch) away for "
+                + "%d dig(s) and came back to the exact look of %d ticks before (yaw %.4f, pitch %.4f, mouse step at most "
+                + "%.3f, chance %.5f)", devYaw, devPitch, covered, now - home, yaw, pitch, mouse.bound(), chance));
     }
 
     /** InteractB. */

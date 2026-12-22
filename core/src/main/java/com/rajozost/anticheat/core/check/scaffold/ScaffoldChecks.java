@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.MouseStep;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.movement.BlockShapes;
@@ -93,10 +94,6 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     public static final double TURN_MIN = 2.0D;
     /** ScaffoldG: two turns are the same within this (degrees), plus the float spacing at the yaw's size. */
     static final double TURN_EPSILON = 1.0e-4D;
-    /** ScaffoldG: the largest 1.8.9 mouse step (sensitivity 200 %: {@code 0.15 * 8}), the step bound while none is seen. */
-    static final double MAX_MOUSE_STEP = 0.15D * 8.0D;
-    /** ScaffoldG: the smallest look changes are kept over two windows of this many ticks (a bound for the step). */
-    static final int STEP_WINDOW = 600;
     /**
      * ScaffoldG: a repeated turn is evidence only if a hand repeats it by chance at most this often: per axis that
      * turned, about {@code 2 / steps} for a turn of that many mouse steps (a hand's turn per tick varies by some 15 %).
@@ -224,10 +221,8 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private float turnYaw;
     private float turnPitch;
     private long turnsJudged;
-    /** ScaffoldG: the smallest single-axis look change (degrees) of the current and the last step window. */
-    private double stepNow = Double.MAX_VALUE;
-    private double stepLast = Double.MAX_VALUE;
-    private long stepWindowStart;
+    /** ScaffoldG and I: the player's mouse step. */
+    private final MouseStep mouse = new MouseStep();
     private volatile long clicksJudged;
     private volatile long facesJudged;
 
@@ -322,7 +317,9 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             anchorRun = 0;
             turnValid = false;
         } else {
-            sampleStep(now);
+            int prev = (int) ((now - 1) & (RING - 1));
+            mouse.sample(now, ringYaw[prev], ringPitch[prev], now >= 2 && !ringBlind[prev], ringYaw[slot],
+                    ringPitch[slot]);
         }
         if (snapCount > 0 && snapTicks[0] + SNAP_WAIT <= now) {
             judgeSnaps(player, now);
@@ -456,7 +453,9 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
      * return's own tick, whose {@code C08} arrived before the flying packet that returned), the client went
      * back to exactly the look it left: silent rotations that hand the camera's own look back after the click. A hand
      * that turns away and back moves the mouse by another count of steps in at least one axis (and a float sum of
-     * the steps there and back is not always the start again). A click no return covered within the window passes.
+     * the steps there and back is not always the start again). A return a hand with this
+     * mouse step makes now and then counts only with another one ({@link MouseStep#returnWeight}). A click no return
+     * covered within the window passes.
      * O({@value #RETURN_WINDOW}) on a tick that changed the look while a click lies in the window, no allocation.
      */
     private void judgeReturn(PlayerContext player, long now, boolean click) {
@@ -526,9 +525,14 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         if (!s.enabled) {
             return;
         }
-        fail(player, I, s, 0.0D, 1.0D, String.format("turned %.1f/%.1f deg (yaw/pitch) away for %d block click(s) and "
-                + "came back to the exact look of %d ticks before (yaw %.4f, pitch %.4f)", devYaw, devPitch, covered,
-                now - home, yaw, pitch));
+        double chance = mouse.returnChance(devYaw, devPitch);
+        double weight = mouse.returnWeight(now, chance);
+        if (weight == 0.0D) {
+            return; // a coarse mouse comes back like this now and then: evidence only with another one
+        }
+        fail(player, I, s, 0.0D, weight, String.format("turned %.1f/%.1f deg (yaw/pitch) away for %d block click(s) and "
+                + "came back to the exact look of %d ticks before (yaw %.4f, pitch %.4f, mouse step at most %.3f, "
+                + "chance %.5f)", devYaw, devPitch, covered, now - home, yaw, pitch, mouse.bound(), chance));
     }
 
     // ---- ScaffoldG: the same turn for every click ------------------------------------------------------------------
@@ -537,8 +541,8 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
      * Compares the turn of this click tick (its look minus the previous tick's) with the last click tick's, when both
      * turned {@link #TURN_MIN} degrees or more and lie at most {@link #ANCHOR_GAP} ticks apart. The same yaw and pitch
      * change to a ten-thousandth of a degree is a rotation computed to the block each time, if a hand would repeat it
-     * by chance at most {@link #TURN_CHANCE} of the time ({@link #repeatChance}): a hand turns by whole mouse steps,
-     * so a turn of few steps, or with one axis held still in both ticks, repeats often.
+     * by chance at most {@link #TURN_CHANCE} of the time ({@link MouseStep#repeatChance}): a hand turns by whole
+     * mouse steps, so a turn of few steps, or with one axis held still in both ticks, repeats often.
      */
     private void judgeTurn(PlayerContext player, long now) {
         int cur = (int) (now & (RING - 1));
@@ -569,65 +573,14 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             pass(G, s);
             return;
         }
-        double step = stepBound();
-        double chance = repeatChance(dy, step) * repeatChance(dp, step);
+        double step = mouse.bound();
+        double chance = MouseStep.repeatChance(dy, step) * MouseStep.repeatChance(dp, step);
         if (chance > TURN_CHANCE) {
             return; // a hand repeats a turn of so few mouse steps often: no evidence either way
         }
         turnsJudged++;
         fail(player, G, s, 0.0D, 1.0D, String.format("turned %.4f/%.4f deg (yaw/pitch) for this block click, the same"
                 + " as for the last one (mouse step at most %.3f)", dy, dp, step));
-    }
-
-    /**
-     * About how often a hand repeats a turn of {@code turn} degrees on one axis at a mouse step of at most
-     * {@code step}: once in {@code steps / 2} ticks (its turn per tick varies by some 15 %, so over about
-     * {@code 0.2 * steps * sqrt(2 pi)} counts), 1 for an axis that did not turn.
-     */
-    static double repeatChance(double turn, double step) {
-        double steps = Math.abs(turn) / step;
-        return steps <= 2.0D ? 1.0D : 2.0D / steps;
-    }
-
-    /**
-     * An upper bound for the player's mouse step: the smallest single-axis look change seen in the last one to two
-     * {@link #STEP_WINDOW}s (a hand changes the look by whole steps), else the largest step. A look that only ever
-     * changes by computed amounts too large to be one step keeps the largest step, so only big turns are judged.
-     */
-    double stepBound() {
-        return Math.min(Math.min(stepNow, stepLast), MAX_MOUSE_STEP);
-    }
-
-    /** ScaffoldG: notes this tick's look change per axis as a bound for the mouse step (both ticks the client's own). */
-    private void sampleStep(long now) {
-        if (now - stepWindowStart >= STEP_WINDOW) {
-            stepLast = stepNow;
-            stepNow = Double.MAX_VALUE;
-            stepWindowStart = now;
-        }
-        int cur = (int) (now & (RING - 1));
-        int prev = (int) ((now - 1) & (RING - 1));
-        if (now < 2 || ringBlind[prev]) {
-            return;
-        }
-        float pc = ringPitch[cur];
-        float pp = ringPitch[prev];
-        // At the +-90 clamp the change is cut, not a whole number of steps.
-        if (Math.abs(pc) < 90.0F && Math.abs(pp) < 90.0F) {
-            noteStep(Math.abs(pc - pp));
-        }
-        float yc = ringYaw[cur];
-        float yp = ringYaw[prev];
-        // Far from 0 a float yaw rounds each frame's addition: no bound from there.
-        if (Math.abs(yc) < 3600.0F && Math.abs(yp) < 3600.0F) {
-            noteStep(Math.abs(yc - yp));
-        }
-    }
-
-    private void noteStep(double change) {
-        if (change > 0.0D && change < stepNow) {
-            stepNow = change;
-        }
     }
 
     // ---- ScaffoldE: the same point of every new block -------------------------------------------------------------
