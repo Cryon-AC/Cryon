@@ -148,6 +148,7 @@ public final class Punishments {
             case PACKETORDER_A:
             case PACKETORDER_B:
             case PACKETORDER_C:
+            case PACKETORDER_D:
             case AUTOBLOCK_A:
             case AUTOBLOCK_B:
             case CRITICALS_E:

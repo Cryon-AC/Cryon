@@ -1,4 +1,4 @@
-# PacketOrderA, PacketOrderB, PacketOrderC
+# PacketOrderA, PacketOrderB, PacketOrderC, PacketOrderD
 
 What one 1.8.9 client tick can hold. Exact rules from `Minecraft.runTick`, judged at each tick-ending flying packet.
 Code: `core/.../check/packetorder/PacketOrderChecks.java`; unit tests `PacketOrderChecksTest`. Alerts and
@@ -10,6 +10,7 @@ Code: `core/.../check/packetorder/PacketOrderChecks.java`; unit tests `PacketOrd
 | PacketOrderA | one tick names two different things the crosshair can point at: an entity (attack, `C02` right click) and a block (`C07` START/FINISH, `C08` with a position), or two different entities across attack and right click, or two different blocks across dig and block click | multi-aura, aura + Scaffold/Nuker/ChestAura in the same tick, AutoBlock that clicks a block while hitting |
 | PacketOrderB | a `C07` START or FINISH in a tick without a `C0A` arm swing | packet Nuker/FastBreak/GhostHand that send digs without the click |
 | PacketOrderC | a `C09` slot change after other actions of its tick that is not directly followed by the attack, right click, dig, release or `C08` it synced for | NoSlow and AutoBlock "switch" modes (`C09` to another slot and straight back) |
+| PacketOrderD | a `C16` open inventory after a swing, attack, right click, `C08`, release, dig, drop or window click/close of its tick; a `C07` drop after a swing, attack, right click, `C08`, release, dig or window click/close; a window click or close after the tick's `C16` | AutoArmor, InventoryCleaner and AutoPot modules that open the inventory and click at once, or drop and open around their own clicks |
 
 ## Rules
 
@@ -70,6 +71,37 @@ are not judged. Wanted: legit traces with fast hotbar scrolling in fights, and N
 judging off until the next slow dig ends. A `C09` directly followed by a hit on a bait or the guard clone (hidden from
 the checks) is that hit's sync, not a lone slot change: a legit hit on a clone that peeked out after a hotbar key no
 longer fails.
+
+## PacketOrderD: inventory key, drop key and clicks (2026-12-22, #268)
+
+Read from the decompiled 1.8.9 client (`Minecraft.runTick`, Mojang's jar) and the same method of 1.7.10, which has the
+same order:
+
+1. `updateController` (`C09` sync).
+2. An open screen handles every queued mouse and keyboard event (`GuiScreen.handleInput` drains both queues) and ticks
+   (`C0E` clicks, `C0D` close).
+3. Only with no screen, or one that lets the keys through (`GuiInventory`), the key handling: mouse and keyboard queues
+   (empty after 2), hotbar keys, the inventory key (`C16`, then `displayGuiScreen(GuiInventory)`, which releases every
+   key), the drop key (`C07` drop), chat, then either the release of a used item or the attack/use/pick clicks
+   (`C0A` with `C02`/`C07` START, `C08`, `C02` interact), the held use button, and `sendClickBlockToController` (dig,
+   or ABORT).
+4. The world tick: `C0B`s and the flying packet.
+
+So in one tick a `C16` never follows a swing, attack, right click, `C08`, release, dig, drop or window click/close; a
+drop never follows those (except `C16`); and no window click or close follows the tick's `C16` (the new screen takes
+input from the next tick). A tick that opens the inventory or drops is judged at its flying packet; the first broken
+rule fails (weight 2, threshold 2.5, decay 0.05; alerts only).
+
+- Not judged: a tick with an action sent after the previous flying packet (BadPacketsK's "post"), a camera on another
+  entity, possible spectator mode (hotbar keys and middle click drive the spectator menu), 1.9+ clients.
+- Only robust rules: with the game window unfocused and pause-on-lost-focus off (F3+P), `displayGuiScreen` keeps the
+  keys pressed, so attacks and drops after the tick's `C16` are not judged.
+
+**Measured.** All 191 traces in `replay/src/test/resources` (corpus, archive and the rest): 125 ticks with an
+inventory open or a drop judged on 32 traces, 0 failures. `PacketOrderInventoryTest`: the vanilla order passes (open,
+drop, attack, abort; click, close, release in `GuiInventory`; drop then item use), each broken rule fails, spectator
+not judged. 24-seed packet fuzzer: 0 flags. Wanted: AutoArmor/InventoryCleaner traces. Source: GrimAC's PacketOrderG,
+K and L (idea only, no code copied; the order there is a newer client's).
 
 ## Known false positives and risks
 

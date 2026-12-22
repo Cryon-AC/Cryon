@@ -567,6 +567,7 @@ class CorpusTest {
             ctx.addInteractListener(packetOrder);
             ctx.addFlagListener(packetOrder);
             ctx.addTickListener(packetOrder);
+            ctx.addWindowListener(packetOrder);
             ctx.addFlagListener(autoBlock);
             ctx.addItemUseListener(autoBlock);
             ctx.addPlaceListener(autoBlock);
@@ -796,6 +797,7 @@ class CorpusTest {
             } else if (PacketOrderChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d ticks)", t.id(), packetOrder.failures(t),
                         packetOrder.violations(t), t == CheckType.PACKETORDER_A ? packetOrder.judgedTargetTicks()
+                                : t == CheckType.PACKETORDER_D ? packetOrder.judgedOrderTicks()
                                 : packetOrder.judgedDigTicks()));
             } else if (AutoBlockChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d)", t.id(), autoBlock.failures(t),
@@ -956,6 +958,7 @@ class CorpusTest {
         assertEquals(0, nuker.failures(CheckType.NUKER_C), "NukerC failed a trace");
         assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_A), "PacketOrderA failed a trace");
         assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_B), "PacketOrderB failed a trace");
+        assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_D), "PacketOrderD failed a trace");
         assertEquals(0, autoBlock.failures(CheckType.AUTOBLOCK_A), "AutoBlockA failed a trace");
         assertEquals(0, autoBlock.failures(CheckType.AUTOBLOCK_B), "AutoBlockB failed a trace");
         assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_A), "ChestStealerA failed a trace");
