@@ -1004,6 +1004,7 @@ at any size from 0.005 to 0.04).
 | 1.14+ | On ladders and vines under a low ceiling with the jump key held (38 of 680 runs): within 10 ticks of the last jump the key does not jump (`noJumpDelay`) but still climbs, which no input tried on the ground | A third jump input there (`MovementPredictor.HELD`) |
 | 1.14+ | A sneak let go in the first of the skipped idle ticks still slows that tick (the pose is the tick before's); the idle run started without it | The idle run starts in the last tick's pose |
 | 1.9+ | After skipped idle ticks, states tied from that start counted as all the client may have left | The motion counts as uncertain for a tick |
+| 1.9+ | The sine table (vanilla or fast math) of the closest input was remembered from loosely judged ticks and ticks without a position too, by chance the wrong one, and an idle tick is only tried with that one (0.00006 off, #379) | Only a tick that lands exactly decides the table |
 | All | A knockback in the tick of a jump, with its push against a wall or its lift against a ceiling: the tick ends where a jump without it ends, so the knockback stayed owed and VelocityD called it ignored | The knockback is tried on the input that landed; if it ends there too, it is no longer owed |
 | All | While the motion is still learned, a tick the knockback explained best took it, though the client could have moved so without it, and the real one had none left | Within the tolerance both count: the knockback may come later |
 

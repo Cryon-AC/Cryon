@@ -394,6 +394,10 @@ class MovementPredictorTest {
                 };
             }
             boolean afterTie = predictor.keptStarts() > 0;
+            if (cheat == Cheat.TIE_LIFT && i % 40 == 0) {
+                // Fast math switched in the settings: until a tick shows it, two sine tables can end alike.
+                client.trig = (client.trig + 1) % 3;
+            }
             client.tick(cw, keyForward, keyStrafe, jump, item);
             client.sneaking = clientSneak;
             if (cheat == Cheat.TIE_LIFT && afterTie) {
@@ -1049,7 +1053,8 @@ class MovementPredictorTest {
      * Two inputs that end in the same place and leave different states (a jump and a step onto a slab, keys against a
      * wall in water): the next tick starts from each of them and is judged as strictly as any (before 2026-12-20 the
      * motion was learned again over three ticks, at 0.01 + the difference, or not judged when the on-ground differed).
-     * A cheat that lifts itself 0.006 in exactly those ticks fails in each.
+     * A cheat that lifts itself 0.006 in exactly those ticks fails in each. Its client also switches fast math now and
+     * then: with the right sine table remembered (#379) an exact tick rarely has a second input that ends alike.
      */
     @Test
     void ticksAfterATieAreJudged() {
