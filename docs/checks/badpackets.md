@@ -106,6 +106,15 @@ is confirmed.
 | BadPacketsE | 21 tick-ending flying packets in a row without a position | `positionUpdateTicks >= 20` forces a position |
 | BadPacketsF | Two sprint or two sneak actions before one tick-ending flying packet (NoStop) | `onUpdateWalkingPlayer` sends at most one of each per tick; 0 on all traces, see `wtap.md` |
 
+**BadPacketsC for 1.9+ clients (2026-12-22): a click on an entity the client was not sent.** A crosshair only picks
+what is in the client's world, so an attack or right click on an entity id fails if that id's first spawn is written
+only after the click, or was written but certainly not processed (a transaction written before it is not answered).
+Crystal auras that attack the id their next crystal will get do this. The server counts entity ids up, so only ids
+above every one the client was sent are looked at (`UnspawnedTargets`, no entity map), and nothing fails until that id
+really is spawned: an id only another plugin's hidden packets use never is. Ids from 2^30 (name tag and NPC plugins)
+are left out. A removed and re-shown entity is not a first spawn. 1.8.9 clients are judged as before. Exact; no trace
+yet.
+
 Not judged: riding (a `C06` every tick), a tick in which a server teleport, join or respawn may have applied (a new
 player entity reports from 0/0 and from position 0; the session starts in `PlayerJoinEvent`, so it can miss a spawn
 plugin's `S08` written earlier in that event, whose answer it then sees as a tick), an attack on itself while the

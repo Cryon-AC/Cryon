@@ -53,6 +53,8 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWo
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.version.Protocols;
+import io.netty.buffer.ByteBuf;
+
 import java.util.List;
 
 /**
@@ -376,6 +378,10 @@ final class OutboundBridge implements PacketListener {
             sink.serverKeepAlive(now, new WrapperPlayServerKeepAlive(event).getId());
         } else if (type == PacketType.Play.Server.WORLD_BORDER) {
             worldBorder(new WrapperPlayServerWorldBorder(event), sink, now);
+        } else if (type == PacketType.Play.Server.SPAWN_ENTITY && Protocols.newerThan18(session.protocol())) {
+            if (spawnObject((ByteBuf) event.getByteBuf(), sink, now)) {
+                schedulePostTransaction(event, session);
+            }
         }
         shield.onPacketSend(event, session, type);
         GuardCloneService.Clone clone = session.guardClone();
@@ -544,6 +550,29 @@ final class OutboundBridge implements PacketListener {
             ByteBufHelper.readerIndex(buf, start);
         }
         return decode ? flags(new WrapperPlayServerEntityMetadata(event).getEntityMetadata()) : -1;
+    }
+
+    /**
+     * 1.8 {@code S0E}: var-int entity id, byte type, int x, y, z (1/32), then the rest. Only an end crystal is
+     * reported (Reach/Hitbox judge a 1.9+ client's hits on it); true if it was one. Read without moving the reader
+     * index and without allocating: dropped items and arrows come here too.
+     */
+    static boolean spawnObject(ByteBuf buf, ConnectionEvents sink, long now) {
+        int at = buf.readerIndex();
+        int entityId = 0;
+        byte part;
+        int shift = 0;
+        do {
+            part = buf.getByte(at++);
+            entityId |= (part & 0x7F) << shift;
+            shift += 7;
+        } while (part < 0 && shift < 35);
+        int type = buf.getByte(at++);
+        if (type != ConnectionEvents.OBJECT_ENDER_CRYSTAL) {
+            return false;
+        }
+        sink.serverSpawnObject(now, entityId, type, buf.getInt(at), buf.getInt(at + 4), buf.getInt(at + 8));
+        return true;
     }
 
     /**

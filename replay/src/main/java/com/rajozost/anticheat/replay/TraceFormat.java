@@ -205,6 +205,12 @@ public final class TraceFormat {
      */
     public static final byte SERVER_SLOT_ITEM = 79;
 
+    /**
+     * {@code int entityId, short type, int fixedX, fixedY, fixedZ}: an {@code S0E} object, its raw 1.8 type (end
+     * crystals for 1.9+ clients, from 2026-12-22). See {@code ConnectionEvents.serverSpawnObject}.
+     */
+    public static final byte SERVER_SPAWN_OBJECT = 80;
+
     private TraceFormat() {
     }
 }

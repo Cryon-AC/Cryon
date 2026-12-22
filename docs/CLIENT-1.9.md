@@ -109,7 +109,8 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   ViaVersion the server sees 1.8 frames). `PlayerContext.inputKeysThroughout()` has the keys held in every input state
   since the last tick (a key let go in a tick whose only flying packet was a use rotation). Read by the 1.21.2+
   branches of JumpA (NoJumpDelay from the jump key, `checks/jump.md`), InventoryWalkC (keys behind a screen,
-  `checks/inventory.md`) and SprintA (sprint without the forward impulse out of water, or hungry, `checks/sprint.md`);
+  `checks/inventory.md`), SprintA (sprint without the forward impulse out of water, or hungry, `checks/sprint.md`) and
+  RefillA/B (own inventory clicked without its screen, `checks/refill.md`);
   PredictionA, NoSlow and KeepSprint can once the 1.9+ movement engine runs.
 - **ViaVersion's options** (from 2026-12-22): the ones in `research/modern-clients.md` section 3 are read once at
   startup from its `config.yml` (`ViaConfig`, defaults for a missing key; the hitbox margin only on 5.7.0+), logged

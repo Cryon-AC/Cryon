@@ -43,7 +43,10 @@ import java.util.function.Supplier;
  *   <li><b>BadPacketsC</b>, a value the client cannot hold: a pitch beyond +-90 (the mouse clamps it in every frame; only a
  *       server teleport can set one, so the pitch of the last teleport answer is not judged), a {@code C09} slot
  *       outside 0-8, or an attack or right click on its own entity (the mouse-over never returns the camera entity;
- *       not judged while the camera may be another entity or spectator mode is possible).</li>
+ *       not judged while the camera may be another entity or spectator mode is possible). For 1.9+ clients also a
+ *       click on an entity id before its first spawn was written, or before the client can have processed it
+ *       ({@code UnspawnedTargets}): a crosshair only picks what is in the client's world. Crystal auras that attack
+ *       the id the next crystal will get.</li>
  *   <li><b>BadPacketsD</b>, a repeat: a {@code C05}/{@code C06} rotation equal to the last one sent (the client sends
  *       a rotation only when it differs from {@code lastReportedYaw/Pitch}), or a {@code C09} to the slot of the last
  *       {@code C09}. Not judged while riding (a {@code C06} every tick) or in a tick where a teleport or respawn may
@@ -1106,6 +1109,12 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     public void onRemovedTarget(PlayerContext player, int entityId, boolean attack, long nanos) {
         judge(player, U, (attack ? "attacked" : "right-clicked") + " player " + entityId
                 + ", which its client had already removed from the world (S13 processed)");
+    }
+
+    @Override
+    public void onUnspawnedTarget(PlayerContext player, int entityId, boolean spawnWritten, long nanos) {
+        judge(player, C, "clicked entity " + entityId + (spawnWritten ? " before its client processed the spawn"
+                : " before it was spawned to its client"));
     }
 
     @Override

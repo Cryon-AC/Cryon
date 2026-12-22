@@ -101,6 +101,59 @@ class MobCombatTest {
         assertFalse(mobFlags.get(0));
     }
 
+    /** An end crystal (2 x 2) seen by a 1.9+ client, which has no pick border; {@code yaw} -90 looks along +x. */
+    private void attackCrystal(double blocks, float yaw, boolean moved) {
+        ctx.clientVersion(0, 774);
+        ctx.clientTickEnd(0);
+        ctx.setTrackMobs(false);
+        ctx.serverSpawnObject(10, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, (int) Math.round(blocks * 32), 64 * 32, 0);
+        if (moved) {
+            ctx.serverEntityTeleport(10, 7, (int) Math.round(blocks * 32) + 8, 64 * 32, 0, false);
+        }
+        sync(11);
+        ctx.clientFlying(12, true, 0, 64, 0, true, yaw, 0F, true);
+        sync(13);
+        ctx.clientFlying(14, true, 0, 64, 0, true, yaw, 0F, true);
+        ctx.clientAttack(15, 7);
+        ctx.clientSwing(15);
+        ctx.clientFlying(16, false, 0, 0, 0, true, yaw, 0F, true);
+    }
+
+    @Test
+    void endCrystalWithinReachConnects() {
+        attackCrystal(3.9, -90F, false);
+        assertEquals(HitValidator.ALLOW, (int) verdicts.get(0));
+        assertTrue(mobFlags.get(0));
+        // 3.9 is sent as 125/32 = 3.90625; half width 1.0, no border.
+        assertEquals(2.90625, rays.get(0), 1e-5);
+    }
+
+    @Test
+    void endCrystalBeyondReachIsRefused() {
+        attackCrystal(4.2, -90F, false);
+        assertEquals(HitValidator.REACH, (int) verdicts.get(0));
+    }
+
+    @Test
+    void lookBesideTheCrystalMisses() {
+        // Its near face is 1.5 away and 1 wide to either side: 45 degrees passes it.
+        attackCrystal(2.5, -45F, false);
+        assertEquals(HitValidator.HITBOX, (int) verdicts.get(0));
+    }
+
+    @Test
+    void movedCrystalIsUnknown() {
+        attackCrystal(6.0, -90F, true);
+        assertEquals(-2, (int) verdicts.get(0));
+    }
+
+    /** Nothing changes for a 1.8.9 client: its crystals stay unknown targets. */
+    @Test
+    void crystalsOf18ClientsAreNotTracked() {
+        ctx.serverSpawnObject(10, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 6 * 32, 64 * 32, 0);
+        assertEquals(0, ctx.mobs().size());
+    }
+
     @Test
     void viaClientsDoNotTrackMobs() {
         ctx.setTrackMobs(false);

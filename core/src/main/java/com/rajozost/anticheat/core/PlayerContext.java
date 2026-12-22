@@ -674,6 +674,13 @@ public final class PlayerContext implements ConnectionEvents {
 
         /** An attack ({@code attack}) or right click on a player whose destroy ({@code S13}) the client processed. */
         void onRemovedTarget(PlayerContext player, int entityId, boolean attack, long nanos);
+
+        /**
+         * A 1.9+ client clicked an entity it had not been sent: the spawn is written only now ({@code spawnWritten}
+         * false when the click arrived), or was written but certainly not processed ({@code true}).
+         */
+        default void onUnspawnedTarget(PlayerContext player, int entityId, boolean spawnWritten, long nanos) {
+        }
     }
 
     public void addPacketFieldListener(PacketFieldListener listener) {
@@ -692,13 +699,35 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     private final RemovedPlayers removed = new RemovedPlayers();
+    /** Clicks of a 1.9+ client on entities it was never sent (crystal auras that guess the next entity id). */
+    private final UnspawnedTargets unspawned = new UnspawnedTargets();
 
     /** True if the client has certainly removed player {@code id} from its world. */
     public boolean certainlyRemoved(int id) {
         return removed.certainlyRemoved(id, latency.ackedSequence());
     }
 
+    /** A first-time spawn of {@code id} is being written. */
+    private void entitySpawned(int id, long nanos) {
+        if (unspawned.spawned(id, latency.sentSequence())) {
+            unspawnedTarget(id, false, nanos);
+        }
+    }
+
+    private void unspawnedTarget(int id, boolean spawnWritten, long nanos) {
+        for (PacketFieldListener listener : listeners.packetField) {
+            try {
+                listener.onUnspawnedTarget(this, id, spawnWritten, nanos);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+    }
+
     private void removedTarget(int id, boolean attack, long nanos) {
+        if (Protocols.newerThan18(protocol) && unspawned.clicked(id, latency.ackedSequence())) {
+            unspawnedTarget(id, true, nanos);
+        }
         if (!removed.isEmpty() && removed.certainlyRemoved(id, pickAcked())) {
             for (PacketFieldListener listener : listeners.packetField) {
                 try {
@@ -1434,6 +1463,7 @@ public final class PlayerContext implements ConnectionEvents {
         if (nanos == snapshotNanos) {
             snapshotView(entities.get(entityId), fixedX, fixedY, fixedZ);
         }
+        entitySpawned(entityId, nanos);
     }
 
     /**
@@ -1709,7 +1739,8 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
         mobs.forget(entityId);
         mobHulls.forget(entityId);
-        if (!trackMobs || !MobSizes.tracked(type)) {
+        entitySpawned(entityId, nanos);
+        if (!trackMobs && type != MobSizes.ENDER_CRYSTAL || !MobSizes.tracked(type)) {
             return;
         }
         if (mobs.size() >= MAX_MOBS) {
@@ -1723,13 +1754,30 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
+        if (type == ConnectionEvents.OBJECT_ENDER_CRYSTAL && Protocols.newerThan18(protocol)) {
+            // A box that stands still, for Reach/Hitbox as a mob's; forgotten when a plugin moves it (mobMoved).
+            serverSpawnMob(nanos, entityId, MobSizes.ENDER_CRYSTAL, fixedX, fixedY, fixedZ);
+        } else {
+            entitySpawned(entityId, nanos);
+        }
+    }
+
+    /** End crystals have no interpolation model: the server never moves one, so one a plugin moves is not judged. */
+    private void mobMoved(TrackedPlayer mob) {
+        if (mob != null && mob.mobType() == MobSizes.ENDER_CRYSTAL) {
+            mobs.forget(mob.entityId());
+        }
+    }
+
+    @Override
     public void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         TrackedPlayer player = entities.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
         if (mobHulls.size() > 0) {
             promoteMob(entityId);
             mobHulls.onRelativeMove(entityId, deltaX, deltaY, deltaZ);
         }
-        mobs.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
+        mobMoved(mobs.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence()));
         if (player != null) {
             entityMoved(entityId, nanos);
         }
@@ -1772,7 +1820,7 @@ public final class PlayerContext implements ConnectionEvents {
             promoteMob(entityId);
             mobHulls.onTeleport(entityId, fixedX, fixedY, fixedZ);
         }
-        mobs.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
+        mobMoved(mobs.onTeleport(entityId, fixedX, fixedY, fixedZ, latency.sentSequence()));
         if (player != null) {
             entityMoved(entityId, nanos);
         }
@@ -1789,6 +1837,7 @@ public final class PlayerContext implements ConnectionEvents {
             }
             mobs.onDestroy(id, seq);
             mobHulls.onDestroy(id, seq);
+            unspawned.destroyed(id);
         }
     }
 
@@ -1958,6 +2007,7 @@ public final class PlayerContext implements ConnectionEvents {
         border.join(latency.sentSequence());
         terrainClosedAt = teleports.answers() + teleports.pending() + 1L;
         selfEntityId = entityId;
+        unspawned.known(entityId);
         // handleJoinGame makes a new PlayerControllerMP (currentPlayerItem 0), but traces and late registrations see a
         // join written mid-session: the controller's slot is unknown until the next C09.
         lastSlotPacket = -1;

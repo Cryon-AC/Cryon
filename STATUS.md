@@ -304,6 +304,10 @@ caught (`docs/checks/jump.md`, `inventory.md`, `sprint.md`). Needs a real 1.21.x
 From 2026-12-22 (#265, G1 of #270) Reach/Hitbox and KillAuraI follow the item pick ViaVersion 5.7+ gives 1.21.11+
 clients on a 1.8 server (head yaw, box + 0.1F, hit point within 3.1F; before, such legit hits beyond 3.0 failed
 ReachA): simulated 1.21.11/26.4.1 0 of 52,733 legit hits fail (806 beyond 3.0), reach 3.4 over it 90 % of hits caught.
+The keys also give
+RefillA/B on 1.21.2+ (own inventory clicked without its screen: AutoTotem, AutoArmor, Refill; `docs/checks/refill.md`),
+BadPacketsC fails a 1.9+ click on an entity the client was not sent yet (crystal auras that guess the next id), and a
+1.9+ client's hits on end crystals are judged by Reach/Hitbox (`docs/research/modern-clients.md`, section 5).
 
 Not checks, but in `main`:
 

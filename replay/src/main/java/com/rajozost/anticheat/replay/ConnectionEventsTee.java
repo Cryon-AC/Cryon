@@ -165,6 +165,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
+        first.serverSpawnObject(nanos, entityId, type, fixedX, fixedY, fixedZ);
+        second.serverSpawnObject(nanos, entityId, type, fixedX, fixedY, fixedZ);
+    }
+
+    @Override
     public void traceFlag(long nanos, String check, boolean confirmed, int count, float magnitude, int pingMillis,
                           String detail) {
         first.traceFlag(nanos, check, confirmed, count, magnitude, pingMillis, detail);

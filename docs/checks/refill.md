@@ -33,8 +33,35 @@ confirmed. A click pressed right before the screen appeared lands once.
 
 1.9-1.11.2 send `C16` before the own inventory as 1.8.9 does and are judged by A alike; 1.12+ send none (1.12.2's
 `CPacketClientStatus.State`: respawn and stats only) and are not judged by A. B counts the ticks between `C16` and the
-click and judges only clients that send a flying packet every tick, so no 1.9+ client.
+click and judges only clients that send a flying packet every tick, so no 1.9+ client. 1.21.2+ clients are judged by their keys instead (below).
 Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).
+
+## 1.21.2+: judged by the keys (2026-12-22)
+
+A 1.12+ client opens its own inventory without a packet, so there is no `C16`. A 1.21.2+ client's keys reach Cryon in
+front of ViaVersion (`docs/CLIENT-1.9.md`), and with its tick end every tick is exact. Class `KeyedRefillChecks`.
+Decompiled 1.21.11: only `Minecraft.handleKeybinds` opens an `InventoryScreen`, inside a tick and before the player's
+own tick, and window 0 is clicked only from a screen's mouse and key callbacks, between ticks. So the last tick before
+a click ran with the screen open.
+
+- **RefillA**: `setScreen` lets go of every key (`KeyMapping.releaseAll`), and that tick sent them up. A click in
+  window 0 with movement keys still down, closed again (`C0D`) before the next tick ends, had no screen. From 1.21.9
+  the sneak and sprint keys count too (a toggled one stays down before that). A window left open with keys down is
+  InventoryWalkC's, not reported twice. Not judged when the last tick sent no position (riding, or a chunk not loaded
+  before 1.21.4: the player's tick may not have run), or in creative. Weight 2, the second is confirmed.
+- **RefillB**: the screen opened no earlier than the tick of the last attack, use or dig, or the last tick the mouse
+  turned the player (`MouseHandler.turnPlayer` needs a grabbed mouse; not while riding: a boat turns its passenger).
+  An armour slot (5-8), or a second slot, clicked before the next tick after the one that could open it and at most
+  110 ms later is faster than a hand. A single click elsewhere is not judged: from 1.21.9 an attack click can still
+  run in the tick that opened the screen (`ToggleKeyMapping.release` keeps its clicks), and one pressed in a fight can
+  land on the new screen, where the cursor starts in the middle. Buffer as above: the third in a row is confirmed.
+
+This is what AutoTotem, AutoArmor, Refill and inventory cleaners do in a fight. Mods that move items without a screen
+(hotbar refill of Inventory Profiles Next, Tweakeroo's hand restock) do the same and flag while the player walks.
+
+Measured: `KeyedRefillChecksTest` (vanilla order with fights, accidental clicks and closes in the click's own tick: 0
+failures; silent swaps, armour and pick-and-place clicks confirmed). No 1.21.2+ trace with keys exists yet: wanted are
+a legit one with much inventory use in and between fights, and one with AutoTotem or AutoArmor.
 
 ## Name in the alert (AutoArmor, Refill, InvManager)
 

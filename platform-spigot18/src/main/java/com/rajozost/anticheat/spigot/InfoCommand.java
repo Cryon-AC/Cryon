@@ -33,6 +33,7 @@ import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
+import com.rajozost.anticheat.core.check.refill.KeyedRefillChecks;
 import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
@@ -104,8 +105,8 @@ final class InfoCommand {
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
                 : version + ", via-translated, " + VIA_CHECKS
                 + (ctx.skipsTicks() ? ", skips idle ticks" : "")
-                + (ctx.inputReported() ? ", keys read (" + ctx.inputPackets() + " input packets; JumpA, InventoryWalkC and"
-                + " SprintA judge them)" : ""))
+                + (ctx.inputReported() ? ", keys read (" + ctx.inputPackets() + " input packets; JumpA, InventoryWalkC,"
+                + " SprintA and RefillA/B judge them)" : ""))
                 + "; version from " + session.versionSource() + ")");
         ClientChecks client = session.check(ClientChecks.class);
         if (client != null) {
@@ -191,6 +192,15 @@ final class InfoCommand {
                             + "without forward out of water, %d hungry; SprintA %d failed / %d flags (buffer %.2f)",
                     keyedSprint.judged(), keyedSprint.omniTicks(), keyedSprint.hungryTicks(), keyedSprint.failures(),
                     keyedSprint.violations(), keyedSprint.buffer()));
+        }
+        KeyedRefillChecks keyedRefill = session.check(KeyedRefillChecks.class);
+        if (keyedRefill != null && ctx.inputReported()) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Refill (keys) %d inventories judged; "
+                            + "RefillA %d failed / %d flags (buffer %.2f), RefillB %d failed / %d flags (buffer %.2f)",
+                    keyedRefill.opensJudged(), keyedRefill.failures(CheckType.REFILL_A),
+                    keyedRefill.violations(CheckType.REFILL_A), keyedRefill.buffer(CheckType.REFILL_A),
+                    keyedRefill.failures(CheckType.REFILL_B), keyedRefill.violations(CheckType.REFILL_B),
+                    keyedRefill.buffer(CheckType.REFILL_B)));
         }
         CombatChecks combat = session.check(CombatChecks.class);
         if (combat == null) {
