@@ -122,6 +122,12 @@ class CorpusTest {
                 CheckType.KNOCKBACK_DISPLACE_C}) {
             c = c.with(t, c.get(t).withEnabled(true));
         }
+        for (String id : System.getProperty("checks.off", "").split(",")) {
+            if (!id.isEmpty()) {
+                CheckType t = CheckType.byId(id);
+                c = c.with(t, c.get(t).withEnabled(false));
+            }
+        }
         return c;
     }
 

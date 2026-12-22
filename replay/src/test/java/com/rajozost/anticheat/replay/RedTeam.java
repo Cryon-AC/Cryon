@@ -465,6 +465,9 @@ final class RedTeam {
     }
 
     /** Replays the setting with each seed; stops at the first caught seed unless {@code all}. */
+    /** {@link ConsolidationTest}: also records the violations of {@link #predictionFlags} on this thread. */
+    static final ThreadLocal<ConsolidationTest.Rec> REC = new ThreadLocal<>();
+
     Eval evaluate(Attack a, double[] x, long[] seeds, boolean all) throws IOException {
         evaluations++;
         Eval e = new Eval(x.clone(), a.advantage.applyAsDouble(x));
@@ -511,12 +514,15 @@ final class RedTeam {
     }
 
     /** PredictionA's family and the families of the checks on its prediction, wired as {@code MovementSimulationTest}. */
-    private void predictionFlags(Attack a, double[] x, long seed, Map<String, Integer> counts) {
+    void predictionFlags(Attack a, double[] x, long seed, Map<String, Integer> counts) {
         com.rajozost.anticheat.core.check.prediction.PredictionChecks prediction =
                 new com.rajozost.anticheat.core.check.prediction.PredictionChecks(() -> cfg, v -> {
                     for (String family : a.scope) {
                         if (v.check.family().equals(family)) {
                             counts.merge(v.check.id(), 1, Integer::sum);
+                            if (REC.get() != null) {
+                                REC.get().add(v);
+                            }
                             return;
                         }
                     }
@@ -525,6 +531,11 @@ final class RedTeam {
         world.depthStrider = seed % 2 == 1 ? 0 : -1;
         com.rajozost.anticheat.core.PlayerContext ctx =
                 new com.rajozost.anticheat.core.PlayerContext(new java.util.UUID(0, seed), "sim");
+        ConsolidationTest.Rec rec = REC.get();
+        if (rec != null) {
+            rec.start = -1;
+            ctx.addTickListener((p, nanos) -> rec.tick(nanos));
+        }
         ctx.addTickListener(prediction);
         ctx.addMotionListener(prediction);
         ctx.addItemUseListener(prediction);
@@ -537,6 +548,9 @@ final class RedTeam {
                     for (String family : a.scope) {
                         if (v.check.family().equals(family)) {
                             counts.merge(v.check.id(), 1, Integer::sum);
+                            if (REC.get() != null) {
+                                REC.get().add(v);
+                            }
                             return;
                         }
                     }
