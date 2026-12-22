@@ -990,6 +990,7 @@ every 14-25 ticks): 78 of 3,000 runs failed PredictionA, 74 of them once. One fa
 | On slime the motion of a stopped fall goes on upwards, behind a position that does not show it: it counted as learned after three ticks | Such a tick does not count towards the three; the ones the floor does not stop do |
 | The lift against a ladder's wall (0.2) or out of a liquid (0.3) replaces the vertical motion, and a start not known exactly does not say whether the wall was touched | The slack covers the lift and no lift |
 | A start known only to within 0.03 (the client left a position out) next to a block's edge, the edge of a ladder or vine, or a floor edge a sneak holds back at: a knockback, a jump or a step meets it from one side and passes it from the other | A miss there is tried from eight starts around the slack, each moved by what it misses: if a start within the slack lands on the client's move, the tick is not judged. As strict as in open space, where the slack allows the same |
+| Such a start, and the closest tick is stopped by a wall the client just did not reach: the correction aimed from the stopped end, so it was stopped too and the motion was lost | Aimed from where the tick wanted to go |
 | Such a start, and the tick ends exactly against a wall: the client may have been stopped there, or have just reached it | The slack covers the motion the wall takes |
 
 Standing still for 4 of 12 ticks (`pauseEvery`) meets the last two most: 5 of 200 runs failed, now 0 of 600. The red team's

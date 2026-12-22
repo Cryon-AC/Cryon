@@ -958,6 +958,20 @@ public final class MovementPredictor {
                 ey = t.y - trial.y;
                 ez = t.z - trial.z;
             }
+            if (followed && !best.flying && best.collidedHorizontally
+                    && Math.sqrt(ex * ex + ey * ey + ez * ez) > LANDED) {
+                // The same against a wall the client just did not reach.
+                double clipX = best.x - start.x - best.wantedX;
+                double clipZ = best.z - start.z - best.wantedZ;
+                trial.copyFrom(start);
+                trial.corrX = dx + (Math.abs(clipX) <= LANDED ? 0.0D : clipX);
+                trial.corrY = Math.abs(dy) <= LANDED ? 0.0D : dy;
+                trial.corrZ = dz + (Math.abs(clipZ) <= LANDED ? 0.0D : clipZ);
+                runChosen(w, t, trial);
+                ex = t.x - trial.x;
+                ey = t.y - trial.y;
+                ez = t.z - trial.z;
+            }
             // A sneaking tick on the ground the prediction missed may have been held at an edge the corrected tick no
             // longer reaches (the correction aims at the held position): the motion behind it is not known either.
             boolean maybeEdged = trial.edged || t.sneaking && start.onGround && offset > LANDED;

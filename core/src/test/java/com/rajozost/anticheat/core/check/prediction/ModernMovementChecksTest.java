@@ -290,12 +290,12 @@ class ModernMovementChecksTest {
      * Knockbacks that 1 of 300 random runs met: a jump in the same tick that hides it (PredictionA, VelocityD), a step
      * under a ceiling only a sprint jump reached (VelocityB), a ceiling that stopped another tick of its window than the
      * closest (VelocityA), taken while the motion was still learned (PredictionA), a start 0.03 off that a sneak held
-     * back over an edge (PredictionA) or that was off the vine (107).
+     * back over an edge (PredictionA) or that was off the vine (107), a wall the client just did not reach (498).
      */
     @Test
     void rareLegitKnockbacksFailNothing() {
         failNothing(false, new int[][] {{754, 142}, {757, 38}, {757, 82}, {757, 106}, {763, 162}, {768, 115},
-                {774, 153}});
+                {774, 153}, {498, 2009}});
         failNothing(true, new int[][] {{107, 1052}});
     }
 
