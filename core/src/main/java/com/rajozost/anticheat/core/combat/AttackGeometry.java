@@ -202,6 +202,26 @@ public final class AttackGeometry {
     }
 
     /**
+     * Rotation-free upper bound on the distance from the attacker's eye to {@code target}'s hitbox, over the eye heights
+     * and every target candidate: at most the reach limit when the target was certainly within reach. A client that
+     * skips idle ticks may stand up to the omission threshold off its last sent position.
+     */
+    public double maxPointDistance(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean sneaking,
+                                   boolean sneakUncertain, TrackedPlayer target) {
+        int eyeCount = eyes(sneaking, sneakUncertain);
+        double most = 0.0D;
+        for (int c = 0; c < target.branchCount(); c++) {
+            target.certainBox(c, tight).expand(border);
+            double radius = target.branchRadius(c);
+            for (int e = 0; e < eyeCount; e++) {
+                most = Math.max(most,
+                        Intersections.pointDistance(eyeBaseX, eyeBaseY + eyeHeights[e], eyeBaseZ, tight) + radius);
+            }
+        }
+        return skipsTicks ? most + omittedRadius : most;
+    }
+
+    /**
      * As {@link #minPointDistance} for a {@link TrackedPlayer#degraded} target, whose branches no longer hold every
      * position the client can show: the distance to {@link TrackedPlayer#hullBox} (grown by the border), which does.
      * NaN if the target is not degraded.
@@ -680,7 +700,7 @@ public final class AttackGeometry {
             if (inset >= target.halfWidth() + border) {
                 return false;
             }
-            target.branchBox(c, box).expand(border - inset);
+            target.certainBox(c, box).expand(border - inset);
             for (int e = 0; e < eyeCount; e++) {
                 double ey = eyeBaseY + eyeHeights[e];
                 for (int l = 0; l < lookCount; l++) {

@@ -227,6 +227,8 @@ public final class KillAuraSimulation {
         public double secondYawDeg = Double.NaN;
         /** The sprint reset after hits ({@link SprintReset}). */
         public SprintReset sprintReset = SprintReset.NONE;
+        /** DOUBLE_TAP: ticks the toggle timer runs (7; 1.21.11's option {@code sprintWindow} allows 0-10). */
+        public int sprintWindow = 7;
         /** {@link SprintReset#HAND}, {@link SprintReset#MODULE}, {@link SprintReset#BLOCK_HIT}: share of hits reset. */
         public double resetChance = 1.0D;
         /** MODULE and BLOCK_HIT: ticks from the hit to W let go (or the block), uniform. */
@@ -879,7 +881,7 @@ public final class KillAuraSimulation {
             }
             if (!sprinting && forward && !forwardBefore && t >= guiUntil) {
                 if (toggleTimer <= 0) {
-                    toggleTimer = 7;
+                    toggleTimer = p.sprintWindow;
                 } else {
                     sprinting = true;
                 }

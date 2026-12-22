@@ -591,9 +591,19 @@ final class AttackQueue {
      * True if the mouse-over of the tick this flying packet ends ({@code curYaw}/{@code curPitch} its rotation) certainly
      * held player {@code entityId}: every legitimate look enters its box within 3.0 ({@link AttackGeometry#certainlyPicked}).
      * False whenever that is not sure (no exact eye, a teleport, riding, spectator or another camera, a degraded or
-     * unspawned target). Call before the flying packet moves the attacker or the entities.
+     * unspawned target). Call before the flying packet moves the attacker or the entities. {@code tickProven}: as
+     * {@link #resolve(float, float, boolean)}; without it the eye of a client that skips idle ticks is not exact.
      */
-    boolean certainlyPicked(int entityId, float curYaw, float curPitch) {
+    boolean certainlyPicked(int entityId, float curYaw, float curPitch, boolean tickProven) {
+        geometry.setTickProven(tickProven);
+        try {
+            return certainlyPicked(entityId, curYaw, curPitch);
+        } finally {
+            geometry.setTickProven(false);
+        }
+    }
+
+    private boolean certainlyPicked(int entityId, float curYaw, float curPitch) {
         TrackedPlayer target = entities.get(entityId);
         boolean legacy = owner.legacyClient();
         if (target == null || target.degraded() || !target.spawnedOnClient(latency.ackedSequence())
@@ -607,6 +617,15 @@ final class AttackQueue {
         return geometry.certainlyPicked(self.baseX(), self.baseY(), self.baseZ(), self.sneaking(),
                 self.eyeHeightUncertain(), self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(),
                 self.tickPitch(), target, AttackResult.SURVIVAL_REACH);
+    }
+
+    /**
+     * The most the eye can be from {@code target}'s box where both stand now ({@link AttackGeometry#maxPointDistance}),
+     * whatever the look. Not for a degraded target.
+     */
+    double maxPointDistance(TrackedPlayer target) {
+        pose();
+        return geometry.maxPointDistance(self.x(), self.y(), self.z(), self.sneaking(), self.eyeHeightUncertain(), target);
     }
 
     /**

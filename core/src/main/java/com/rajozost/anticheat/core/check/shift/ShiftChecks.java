@@ -41,7 +41,7 @@ public final class ShiftChecks implements AttackListener, PlayerContext.TickList
 
     static final int AIM = 0;
     static final int ACCURACY = 1;
-    static final int CLICKS = 2;
+    public static final int CLICKS = 2;
     static final int PING = 3;
     static final int STREAMS = 4;
     static final String[] NAME = {"aim error", "accuracy", "cps", "ping floor"};
@@ -84,6 +84,7 @@ public final class ShiftChecks implements AttackListener, PlayerContext.TickList
     /** Target speed (blocks per tick, horizontal) from which a target counts as moving. */
     static final double MOVING = 0.1D;
     private static final long SECOND = 1_000_000_000L;
+    private static final long TICK = SECOND / 20L;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -112,6 +113,8 @@ public final class ShiftChecks implements AttackListener, PlayerContext.TickList
     private int fightAttacks;
     private int fightTicks;
     private int fightTickClicks;
+    /** A client that skips idle ticks: time on the current click sample. */
+    private long fightNanos;
     private int pingTicks;
 
     private int ticksSinceHit = Integer.MAX_VALUE;
@@ -174,6 +177,10 @@ public final class ShiftChecks implements AttackListener, PlayerContext.TickList
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        // The flying packets of a client that skips idle ticks do not count its ticks: its clicks are measured against
+        // time (delays cancel over a sample) and the fight ends by it.
+        boolean skips = player.skipsTicks();
+        long span = skips ? nanos - now : TICK;
         now = nanos;
         trackTarget(player);
         if (ticksSinceHit <= FIGHT_WINDOW) {
@@ -187,14 +194,21 @@ public final class ShiftChecks implements AttackListener, PlayerContext.TickList
                 fightAttacks = 0;
             }
             fightTickClicks += clicks;
-            if (++fightTicks == FIGHT_TICKS) {
+            if (skips) {
+                fightNanos += span;
+                if (fightNanos >= FIGHT_TICKS * TICK) {
+                    sample(player, CLICKS, (double) fightTickClicks * SECOND / fightNanos);
+                    fightNanos = 0L;
+                    fightTickClicks = 0;
+                }
+            } else if (++fightTicks == FIGHT_TICKS) {
                 sample(player, CLICKS, 20.0D * fightTickClicks / FIGHT_TICKS);
                 fightTicks = 0;
                 fightTickClicks = 0;
             }
         }
         if (ticksSinceHit < Integer.MAX_VALUE) {
-            ticksSinceHit++;
+            ticksSinceHit += skips ? (int) Math.max(1L, Math.min(FIGHT_TICKS, (span + TICK / 2L) / TICK)) : 1;
         }
         if (++pingTicks >= PING_TICKS) {
             pingTicks = 0;

@@ -1491,6 +1491,11 @@ public final class CheckService implements ViolationSink {
             session.register(new FastEatChecks(cfg, sink, modernTimer));
             session.register(new FastBowChecks(cfg, sink, modernTimer));
             session.register(new RegenChecks(cfg, sink, modernTimer));
+            // Counted in client ticks: a skipped idle tick leaves the reset or click it may move out (tickGap). WTapC
+            // belongs to PredictionChecks.
+            session.register(new WTapChecks(cfg, sink));
+            session.register(new HitSelectChecks(cfg, sink));
+            session.register(new ShiftChecks(cfg, sink));
             if (Protocols.playerInputPacketId(session.protocol()) >= 0) {
                 // 1.21.2+ keys (ViaInputTap, Via on this server; nothing to judge without them): JumpA (NoJumpDelay
                 // from the jump key), InventoryWalkC (keys behind a screen) and SprintA (sprint without the forward
@@ -1909,7 +1914,7 @@ public final class CheckService implements ViolationSink {
             "GroundSpoof", "Jump", "Sprint", "FastLadder",
             "KillAura", "Aim", "AutoClicker", "AutoBlock",
             "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
-            "BadPackets", "PacketOrder",
+            "BadPackets", "PacketOrder", "WTap", "HitSelect", "Shift",
             "InventoryWalk", "ChestStealer", "Refill", "AutoPot", "FastEat", "FastBow", "Regen"));
 
     /**

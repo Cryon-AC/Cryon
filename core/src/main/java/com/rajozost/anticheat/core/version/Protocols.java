@@ -501,6 +501,28 @@ public final class Protocols {
     }
 
     /**
+     * Ticks a double tap of the forward key has from its first press ({@code sprintToggleTimer}, 7) to start the sprint
+     * without the sprint key. 1.21.11 reads them from the option {@code sprintWindow} (0-10, default 7), which 1.21.4
+     * does not have: the longest one from 1.21.5 on.
+     */
+    public static int doubleTapWindow(int protocol) {
+        return protocol >= V1_21_5 ? 10 : 7;
+    }
+
+    /**
+     * The double tap also starts the sprint off the ground: under water from 1.13, anywhere in 1.21.11 (1.21.4 still
+     * asks for the ground or water).
+     */
+    public static boolean doubleTapOffGround(int protocol) {
+        return protocol >= V1_13;
+    }
+
+    /** The double tap may follow a tick with the sneak key down: 1.21.11 (1.21.4 does not allow it). */
+    public static boolean doubleTapSneaking(int protocol) {
+        return protocol >= V1_21_5;
+    }
+
+    /**
      * 1.16+ with ViaVersion's {@code cancel-swing-in-inventory} (on by default): an arm swing sent while a window the
      * server opened is open (from the {@code S2D} ViaVersion passed on until a close either way) is dropped.
      */

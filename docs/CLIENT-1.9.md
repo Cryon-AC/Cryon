@@ -744,6 +744,33 @@ Measured: `RefillVersionTest`, `ChestStealerVersionTest`, `AutoPotVersionTest`, 
 300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of these families (before: RefillA 124 seeds,
 AutoPotA 1); 300 vanilla 1.8.9 seeds unchanged.
 
+## WTap, HitSelect and Shift (from 2026-12-22)
+
+Read from `LocalPlayer.aiStep`/`sendPosition` (`EntityPlayerSP` up to 1.13.2) and `Player.attack` of 1.12.2, 1.13.2,
+1.14.4, 1.16.5, 1.18.2, 1.20.4, 1.21.1, 1.21.4 and 1.21.11:
+
+| Fact | 1.8.9 | 1.9+ |
+|---|---|---|
+| Sprint action | only when `isSprinting != wasSprinting` | the same: WTapB unchanged |
+| Order in a tick | attack, sprint action, move | the same |
+| A hit's sprint stop, sprint key held | undone in the same tick | the same (from 1.14 not while an item is in use) |
+| Double tap, first press to start | 7 ticks | 7; 1.21.11: the option `sprintWindow`, 0-10 (10 used from 1.21.5, `Protocols.doubleTapWindow`) |
+| Double tap needs | ground, not sneaking | from 1.13 ground or water; 1.21.11 neither (`doubleTapOffGround`, `doubleTapSneaking`) |
+| Item use stops the sprint | yes | up to 1.13.2; from 1.14 only a hit's stop in the tick of the use |
+| Attack charge | none | full a tick after every attack (ViaVersion sends attack speed 20): no rhythm for HitSelect to misread |
+
+- **Skipped ticks.** These checks measure times in client ticks, and a client that skips idle ticks may have run more than
+  it sent flying packets. `TickMark` bounds them over the whole range from the hit to the click or start: the late packet
+  that would count once per span (`tickGap`) counts once. A time is long by the flying packets alone, short only with every
+  possible tick added, and otherwise left out (`unsureResets()`, `unsure()`).
+- **HitSelect** uses the release's eyes, pick border and target boxes for "certainly in reach" (`PlayerContext
+  .maxPointDistance`), and the crosshair proof of a fake swing works in ticks proven adjacent.
+- **ShiftA** compares the player with itself; its clicks per second count time instead of flying packets.
+- **Measured** (`ViaResetSimulationTest`, 10 minutes per run): hands that W-tap, W-tap in a rhythm, double-tap and
+  blockhit on ten releases from 1.9 to 1.21.11, at 40, 120 (40 jitter) and 250 ms (80 jitter): 0 failures. The perfect
+  reset (WTapA), the fixed delay (WTapE) and HitSelect are confirmed on every release and network; the locked reset with a
+  random hold (WTapD, close to its margin on 1.8.9 too) at 40 ms only.
+
 ## Known gaps
 
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing. TimerRange (0.45x
@@ -765,6 +792,8 @@ AutoPotA 1); 300 vanilla 1.8.9 seeds unchanged.
 - Aim on 1.13+: no real trace yet; the numbers come from the simulation with each release's decompiled mouse code.
   AimK and AimL judge only up to 1.12.2. With fractional cursor deltas (macOS, Wayland) the mouse step is not learnt,
   and the checks that need it (KillAuraD, N, AimG, AimN, AimO's limit) judge less.
+- WTapA/D on 1.9-1.21.1 need the hit and the next tick proven adjacent: with 80 ms of jitter a player who does not run
+  has few such resets, and WTapA then takes minutes instead of seconds.
 - BadPacketsF, K, L and PacketOrderA, C need spans proven one tick: a skipped tick shadows the next second of spans
   (`SkippedTicks`), so an idle 1.9-1.21.1 client is judged less than a 1.8.9 one.
 - ChestStealerB, AutoPotA/B, FastBowB and InventoryWalkA need spans proven one tick, and ChestStealerC and AutoPotC

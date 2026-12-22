@@ -60,3 +60,10 @@ clicking before they are within reach). Simulated: waiting + click 0-1 tick is c
 
 **Known false positives (theoretical).** A hand that deliberately waits with the finger ready and happens to click in
 the tick after the hit 3 of 4 times. Alerts only (ban-vl 0).
+
+## 1.9+ clients (2026-12-22, #261)
+
+Both checks judge 1.9+ clients (ViaVersion) as version branches, alerts only: reach with the release's eyes and boxes (no
+pick border), and a click on time or fast only if every tick the client may have skipped still leaves it so
+(`docs/CLIENT-1.9.md`, "WTap, HitSelect and Shift"). Simulated on five releases at 40-250 ms: every hand passes, HitSelect
+is confirmed.

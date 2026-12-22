@@ -200,6 +200,8 @@ public final class PlayerContext implements ConnectionEvents {
     private int skippedBeforeTick;
     /** {@link #tickGap}: set with every tick-ending flying packet. */
     private int tickGap;
+    /** {@link #tickGaps}. */
+    private long tickGaps;
     /** Tick-ending flying packets since the translator's last idle filler (capped at {@link SkippedTicks#WINDOW}). */
     private int sinceIdleFiller = SkippedTicks.WINDOW;
     /** Swing packets ({@code C0A}) so far. */
@@ -866,9 +868,11 @@ public final class PlayerContext implements ConnectionEvents {
             } else {
                 tickGap = skippedBeforeTick;
             }
+            tickGaps += tickGap;
             // A click without a dig: did the tick's mouse-over certainly hold the probed player (HitSelectA)?
             clickPickedProbe = pickProbe >= 0 && clicksThisTick > 0 && ticksSinceDig > 0
-                    && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
+                    && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(),
+                    tickGap == 0);
             attacks.onTick(nanos);
             // A span proven one tick (tickGap 0): its attacks were aimed from where the previous tick ended.
             attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(), tickGap == 0);
@@ -2580,6 +2584,21 @@ public final class PlayerContext implements ConnectionEvents {
         return tickGap;
     }
 
+    /** Sum of {@link #tickGap} over every flying packet so far ({@code TickMark}). */
+    public long tickGaps() {
+        return tickGaps;
+    }
+
+    /** {@link SkippedTicks#now}: how far the last tick-ending flying packet came behind their count (skipping clients). */
+    public double skipClock() {
+        return skippedTicks.now();
+    }
+
+    /** {@link SkippedTicks#floor}: the least {@link #skipClock} of the last second's packets. */
+    public double skipFloor() {
+        return skippedTicks.floor();
+    }
+
     /**
      * Between tick-ending flying packets: for a packet arriving at {@code nanos}, the most ticks beyond its own the
      * client may have run since the last tick-ending flying packet ({@link #tickGap} as a flying packet arriving then
@@ -2735,6 +2754,14 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public boolean clickPickedProbe() {
         return clickPickedProbe;
+    }
+
+    /**
+     * The most the client's eye can be from {@code target}'s box where both stand now, over its eye heights, its
+     * release's pick border and every candidate of the target; the target must not be degraded.
+     */
+    public double maxPointDistance(TrackedPlayer target) {
+        return attacks.maxPointDistance(target);
     }
 
     /** Valid during {@link TickListener} callbacks: left clicks of this tick, without digging and placing swings. */

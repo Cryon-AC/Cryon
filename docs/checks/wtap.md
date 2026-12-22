@@ -220,6 +220,13 @@ WTapD and passes at 62 % now; a fixed 3-tick delay passed at any share before WT
 No legit trace has two sprint packets in one tick. SpeedC: simulator (`SpeedChecksTest`) 160 legit runs with random
 sprint, sneak, jump, sprint hits and Speed effects: 0 failures; a NoStop client is confirmed (28/24 and 26/21 in 60 s).
 
+## 1.9+ clients (2026-12-22, #261)
+
+WTapA, B, D and E judge 1.9+ clients (ViaVersion) as version branches, alerts only. The sprint rules of each release and
+the ticks it may have skipped are in `docs/CLIENT-1.9.md` ("WTap, HitSelect and Shift"). Simulated hands on ten releases
+and three networks: 0 failures; the modules above are caught by the same checks. WTapC judges 1.8.9 only
+(PredictionChecks).
+
 ## Known gaps and false positives
 
 - WTap with a random delay (2-4 ticks) or pauses looks like a fast human W-tapper: WTapA does not catch it. WTapE

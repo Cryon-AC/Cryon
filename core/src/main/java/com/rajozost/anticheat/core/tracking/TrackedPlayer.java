@@ -1480,6 +1480,13 @@ public final class TrackedPlayer {
         return out.set(x - halfWidth, y, z - halfWidth, x + halfWidth, y + height, z + halfWidth);
     }
 
+    /** {@link #branchBox} with {@link #certainHeight}: the box the client shows at least. */
+    public Aabb certainBox(int index, Aabb out) {
+        branchBox(index, out);
+        out.maxY = state[index * STRIDE + Y] + certainHeight();
+        return out;
+    }
+
     public double branchX(int index) {
         return state[index * STRIDE + X];
     }
