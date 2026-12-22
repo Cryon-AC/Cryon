@@ -58,7 +58,7 @@ final class PacketFuzzer {
     /** Packet kinds counted in {@link #counts} (coverage of the requested packet types). */
     static final String[] KINDS = {"C03", "C04", "C05", "C06", "C0F", "C00", "C02 attack", "C02 interact", "C08 block",
             "C08 use", "C07", "C09", "C13", "C0A", "C0B", "C0E", "C0D", "C16", "S08", "S12", "chaos", "keys", "off hand",
-            "rotation", "pose/scale/reach"};
+            "rotation", "pose/scale/reach", "/tick"};
     static final int K_FLYING = 0;
     static final int K_POS = 1;
     static final int K_LOOK = 2;
@@ -84,6 +84,7 @@ final class PacketFuzzer {
     static final int K_OFFHAND = 22;
     static final int K_ROTATION = 23;
     static final int K_SHAPE = 24;
+    static final int K_TICK_COMMAND = 25;
 
     static final int SELF = 1;
     static final int TARGET = 2;
@@ -172,6 +173,8 @@ final class PacketFuzzer {
     private static final int D_SCALE = 13;
     private static final int D_SELF_SCALE = 14;
     private static final int D_RANGE = 15;
+    private static final int D_TICK_STATE = 16;
+    private static final int D_TICK_STEP = 17;
     private long upBase;
     private long upJitter;
     private long downBase;
@@ -181,6 +184,13 @@ final class PacketFuzzer {
     private long serverNext;
     /** How far the server's tick schedule is behind (a lag spike being caught up), in ns; 0 on time. */
     private long serverBehind;
+    /** The server's tick ({@code TickRateManager.nanosecondsPerTick}): {@code /tick rate} changes it. */
+    private long serverLength = TICK;
+    /** An operator uses {@code /tick} (1.20.3+) all along: rate, freeze, step. Set before {@link #run}. */
+    boolean tickCommands;
+    private float serverRate = 20.0F;
+    private boolean serverFrozen;
+    private final TickTimer tickTimer = new TickTimer();
     /** Seed statistics for the report: frame-rate changes and server lag spikes. */
     int frameRateChanges;
     int serverLagSpikes;
@@ -393,15 +403,23 @@ final class PacketFuzzer {
             // Minecraft.runGameLoop: the packets that arrived, then the ticks that are due (Minecraft.Timer: whole
             // 50 ms steps since the start, at most 10 in one frame), then the frame.
             serverUntil(frameAt);
+            // Minecraft.runTick (1.20.3+) counts the due ticks before it handles the packets of the frame.
+            int dueBefore = tickCommands ? tickTimer.advance(frameAt) : 0;
             processDown(frameAt);
-            long behind = (frameAt - clientStart) / TICK + 1 - done;
-            if (behind > 10) {
-                // Ticks beyond 10 are dropped, not caught up.
-                clientStart += (behind - 10) * TICK;
-                behind = 10;
+            long behind;
+            if (tickCommands) {
+                behind = Math.min(10, dueBefore);
+            } else {
+                behind = (frameAt - clientStart) / TICK + 1 - done;
+                if (behind > 10) {
+                    // Ticks beyond 10 are dropped, not caught up.
+                    clientStart += (behind - 10) * TICK;
+                    behind = 10;
+                }
             }
             int due = (int) behind;
             for (int k = 0; k < due && done < ticks; k++) {
+                tickTimer.tick();
                 clientTick(frameAt, done++);
             }
             // A frame now and then takes far longer (a chunk loads, the GC): the ticks behind catch up in one frame.
@@ -414,7 +432,7 @@ final class PacketFuzzer {
             }
         }
         condition(rateFrom, frameAt, C_FPS, 1_000_000_000L / frame);
-        serverUntil(clientStart + (ticks + 20L) * TICK);
+        serverUntil(tickCommands ? frameAt + 20L * TICK : clientStart + (ticks + 20L) * TICK);
         flushUp(Long.MAX_VALUE);
         if (mode == Mode.VANILLA && upQueued != upWritten) {
             throw new IllegalStateException("uplink lost packets: " + upQueued + " queued, " + upWritten
@@ -519,14 +537,14 @@ final class PacketFuzzer {
                 serverLagSpikes++;
                 condition(t, t + took, C_SERVER_LAG, took / MS);
                 serverNext += took;
-                serverBehind = took - TICK;
+                serverBehind = took - serverLength;
             } else if (serverBehind > 0) {
                 // Catching up: each missed tick runs at once (1-5 ms), until the schedule is met again.
                 long took = (1 + r.nextInt(5)) * MS;
                 serverNext += took;
-                serverBehind = Math.max(0L, serverBehind - (TICK - took));
+                serverBehind = Math.max(0L, serverBehind - (serverLength - took));
             } else {
-                serverNext += TICK;
+                serverNext += serverLength;
             }
         }
         flushUp(until);
@@ -600,12 +618,81 @@ final class PacketFuzzer {
                 chaosServer(t + 5);
             }
         }
+        if (tickCommands && n.nextInt(150) == 0) {
+            tickCommand(t + 5);
+        }
         if (postTransaction) {
             // OutboundBridge.schedulePostTransaction: one behind the packets of this tick.
             postTransaction = false;
             sink.serverTransaction(t + 6, 0, tx, false);
             down(t + 6, D_TX, tx, 0, 0, 0, 0);
             tx = (short) (tx == -30_000 ? -1 : tx - 1);
+        }
+    }
+
+    /**
+     * {@code /tick rate}, {@code /tick freeze}, {@code /tick unfreeze} or {@code /tick step}, at times two at once. The
+     * server's own ticks follow the rate, also while it is frozen.
+     */
+    private void tickCommand(long t) {
+        do {
+            int k = n.nextInt(6);
+            if (k == 0 && serverFrozen) {
+                int steps = 1 + n.nextInt(40);
+                sink.serverTickSteps(t, steps);
+                down(t, D_TICK_STEP, steps, 0, 0, 0, 0);
+            } else {
+                if (k < 3) {
+                    serverFrozen = !serverFrozen;
+                    if (serverFrozen) {
+                        // ServerTickRateManager.stopStepping.
+                        sink.serverTickSteps(t, 0);
+                        down(t, D_TICK_STEP, 0, 0, 0, 0, 0);
+                    }
+                } else {
+                    serverRate = k == 3 ? 20.0F : k == 4 ? 1.0F + n.nextFloat() * 19.0F : 20.0F + n.nextFloat() * 80.0F;
+                    serverLength = (long) (1.0E9D / serverRate);
+                }
+                sink.serverTickRate(t, serverRate, serverFrozen);
+                down(t, D_TICK_STATE, serverFrozen ? 1 : 0, serverRate, 0, 0, 0);
+            }
+            count(K_TICK_COMMAND);
+        } while (n.nextInt(4) == 0);
+    }
+
+    /**
+     * {@code DeltaTracker.Timer} and the client's {@code TickRateManager} (1.20.3+): a frame divides the milliseconds since
+     * the last one by the length of a tick then, {@code max(50 ms, 1 s / rate)} while the game runs, 50 ms while it is
+     * frozen; whether it runs is decided once a tick.
+     */
+    private static final class TickTimer {
+        private long lastMs = -1L;
+        private float residual = 1.0F;
+        private float msPerTick = 50.0F;
+        private boolean frozen;
+        private boolean runs = true;
+        private int steps;
+
+        int advance(long nanos) {
+            long ms = nanos / MS;
+            float ticks = lastMs < 0L ? 0.0F : (ms - lastMs) / (runs ? Math.max(50.0F, msPerTick) : 50.0F);
+            lastMs = ms;
+            residual += ticks;
+            int whole = (int) residual;
+            residual -= whole;
+            return whole;
+        }
+
+        void state(float rate, boolean freeze) {
+            msPerTick = (long) (1.0E9D / Math.max(rate, 1.0F)) / 1.0E6F;
+            frozen = freeze;
+        }
+
+        void tick() {
+            runs = !frozen || steps > 0;
+            if (steps > 0) {
+                steps--;
+            }
         }
     }
 
@@ -842,6 +929,12 @@ final class PacketFuzzer {
                     break;
                 case D_RANGE:
                     entityReach = b;
+                    break;
+                case D_TICK_STATE:
+                    tickTimer.state((float) b, a != 0L);
+                    break;
+                case D_TICK_STEP:
+                    tickTimer.steps = (int) a;
                     break;
                 case D_DESTROY:
                     cTarget = false;
