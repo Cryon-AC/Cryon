@@ -15,7 +15,7 @@ final class SetbackRules {
     static final double DEFAULT_WINDOW_SECONDS = 5.0D;
 
     static final SetbackRules DEFAULT = new SetbackRules(DEFAULT_MAX_UNANSWERED,
-            (long) (DEFAULT_WINDOW_SECONDS * 1e9), true);
+            (long) (DEFAULT_WINDOW_SECONDS * 1e9), true, true);
 
     /**
      * At most this many setbacks the client has not processed (answered, or moved on past the transaction after it
@@ -26,11 +26,17 @@ final class SetbackRules {
     final long windowNanos;
     /** On every setback, the 3x3x3 blocks around the target's feet are sent again (a desynced block cannot recur). */
     final boolean resyncBlocks;
+    /**
+     * Setbacks go out with relative yaw/pitch of 0, so the client keeps its own look instead of snapping back to the
+     * server's last known rotation ({@link com.rajozost.anticheat.core.punish.SetbackRotation}). Not for 1.7 clients.
+     */
+    final boolean keepRotation;
 
-    SetbackRules(int maxUnanswered, long windowNanos, boolean resyncBlocks) {
+    SetbackRules(int maxUnanswered, long windowNanos, boolean resyncBlocks, boolean keepRotation) {
         this.maxUnanswered = maxUnanswered;
         this.windowNanos = windowNanos;
         this.resyncBlocks = resyncBlocks;
+        this.keepRotation = keepRotation;
     }
 
     /**
@@ -82,6 +88,7 @@ final class SetbackRules {
         double window = Math.max(0.0D, file.getDouble("mitigation.setback-loop.window-seconds",
                 DEFAULT_WINDOW_SECONDS));
         return new SetbackRules(max, (long) (window * 1e9),
-                file.getBoolean("mitigation.setback-resync-blocks", true));
+                file.getBoolean("mitigation.setback-resync-blocks", true),
+                file.getBoolean("mitigation.setback-keep-rotation", true));
     }
 }

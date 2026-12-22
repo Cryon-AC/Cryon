@@ -5,10 +5,12 @@ plugins {
 
 allprojects {
     group = "com.rajozost.anticheat"
-    // CI sets BUILD_NUMBER (Actions run number) and BUILD_SHA, so every downloaded jar has its own name and version,
+    // The release workflow sets RELEASE_VERSION (the tag without "v", e.g. 0.2.0; docs/RELEASING.md). Otherwise CI sets
+    // BUILD_NUMBER (Actions run number) and BUILD_SHA, so every downloaded jar has its own name and version,
     // e.g. 0.1.0-build42-1a2b3c4. Local builds stay 0.1.0-SNAPSHOT.
-    version = System.getenv("BUILD_NUMBER")?.takeIf { it.isNotBlank() }
-        ?.let { n -> "0.1.0-build$n" + (System.getenv("BUILD_SHA")?.take(7)?.let { "-$it" } ?: "") }
+    version = System.getenv("RELEASE_VERSION")?.takeIf { it.isNotBlank() }
+        ?: System.getenv("BUILD_NUMBER")?.takeIf { it.isNotBlank() }
+            ?.let { n -> "0.1.0-build$n" + (System.getenv("BUILD_SHA")?.take(7)?.let { "-$it" } ?: "") }
         ?: "0.1.0-SNAPSHOT"
 
     repositories {
