@@ -253,6 +253,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** {@link #clientPackets} of the last C09, and of the last C09 a hidden attack directly followed. */
     private long slotPacketCount = -1;
     private long hiddenSyncedSlot = -1;
+    /** The aborted dig the held button may go on with, without a START ({@link #digging} stays false). */
+    private final ResumedDig resumedDig = new ResumedDig();
     /** Client ticks since the last digging packet; swings this close to one are block hits, not clicks. */
     private int ticksSinceDig = Integer.MAX_VALUE;
     private boolean placeSwingPending;
@@ -322,7 +324,10 @@ public final class PlayerContext implements ConnectionEvents {
      */
     private boolean startSinceStop;
     private boolean digStopKnown;
-    /** A C07 ABORT ({@code 1}) or FINISH ({@code 2}) sent this span with no START since the last one, or -1. */
+    /**
+     * A C07 ABORT ({@code 1}) or FINISH ({@code 2}) sent this span with no START since the last one, or -1. One FINISH
+     * after an ABORT is the resumed dig's ({@link ResumedDig}).
+     */
     private int strayDigThisTick = -1;
     /** Teleport answers matched by the previous tick-ending flying packet ({@link #teleportedAfterPick}). */
     private long answersAtTickEnd;
@@ -860,6 +865,11 @@ public final class PlayerContext implements ConnectionEvents {
             } else {
                 tickGap = skippedBeforeTick;
             }
+            if (clicksThisTick > 0 && attacksThisTick == 0 && resumedDig.possible()
+                    && resumedDig.aimedAt(self, protocol, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch())) {
+                // The held button's swing on the block it was aborted on; one a tick (1.9+: the span's ticks).
+                clicksThisTick = skipsTicks() ? 0 : clicksThisTick - 1;
+            }
             // A click without a dig: did the tick's mouse-over certainly hold the probed player (HitSelectA)?
             clickPickedProbe = pickProbe >= 0 && clicksThisTick > 0 && ticksSinceDig > 0
                     && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
@@ -1110,11 +1120,18 @@ public final class PlayerContext implements ConnectionEvents {
         if (action == DIG_START) {
             startSinceStop = true;
             digStopKnown = true;
+            resumedDig.start();
         } else if (action == DIG_ABORT || action == DIG_FINISH) {
-            // BadPacketsX: PlayerControllerMP sends ABORT (clickBlock, resetBlockRemoving) and FINISH
-            // (onPlayerDamageBlock) only while isHittingBlock, which only a START sets and both of them clear.
-            if (digStopKnown && !startSinceStop && strayDigThisTick < 0) {
+            // BadPacketsX: PlayerControllerMP sends ABORT (clickBlock, resetBlockRemoving) only while isHittingBlock,
+            // which only a START sets and both stops clear, and FINISH (onPlayerDamageBlock) for a START's block, once.
+            boolean started = !digStopKnown || startSinceStop;
+            if (!started && !(action == DIG_FINISH && resumedDig.possible()) && strayDigThisTick < 0) {
                 strayDigThisTick = action;
+            }
+            if (started && action == DIG_ABORT) {
+                resumedDig.abort();
+            } else {
+                resumedDig.reset();
             }
             startSinceStop = false;
             digStopKnown = true;
@@ -1152,6 +1169,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
+        resumedDig.target(x, y, z);
         if (startPending) {
             startPending = false;
             int id = legacyClient() && blockId > 0 && blockId < 4096 ? LegacyBlocks.map(blockId << 4) >>> 4 : blockId;
@@ -1890,6 +1908,7 @@ public final class PlayerContext implements ConnectionEvents {
         digging = false;
         digStopKnown = false;
         startPending = false;
+        resumedDig.reset();
         // A new player (rotation 0/0, reporting from 0, 0, 0). The session starts in PlayerJoinEvent, after JoinGame: an
         // S08 a spawn plugin wrote earlier in that event is applied (and answered) unseen, before any transaction the
         // session writes.
@@ -2680,7 +2699,8 @@ public final class PlayerContext implements ConnectionEvents {
 
     /**
      * Valid during {@link TickListener} callbacks: a {@code C07} ABORT ({@code 1}) or FINISH ({@code 2}) sent this span
-     * with no START since the previous ABORT or FINISH, or -1 (BadPacketsX).
+     * with no START since the previous ABORT or FINISH, or -1 (BadPacketsX); not one FINISH after an ABORT, which ends
+     * a dig the held button resumed.
      */
     public int strayDigThisTick() {
         return strayDigThisTick;

@@ -152,11 +152,12 @@ import java.util.function.Supplier;
  * written after the {@code S13} is answered (and no new spawn came) no click can reach it. KillAura with a kept target
  * id, backtrack modes that keep removed entities. Exact.
  * <p><b>BadPacketsX</b>, a dig stopped that was never started: {@code PlayerControllerMP} sends {@code C07 ABORT}
- * ({@code clickBlock} before a new START, {@code resetBlockRemoving}) and {@code FINISH} ({@code onPlayerDamageBlock})
- * only while {@code isHittingBlock}, which only a START sets and both of them clear, so two stops without a START
- * between them never come from a 1.8.9 (or 1.7.10) client. Disablers and packet miners that send ABORT or FINISH on
- * their own (CivBreak-style rebreaks). Learned from the first C07 START, ABORT or FINISH after a join or trace start.
- * Exact.
+ * ({@code clickBlock} before a new START, {@code resetBlockRemoving}) only while {@code isHittingBlock}, which only a
+ * START sets and both stops clear, and {@code FINISH} ({@code onPlayerDamageBlock}) for the block of the last START,
+ * whose position a FINISH destroys. An ABORT keeps that position, so a held button back on the block goes on with no new
+ * START and ends in one FINISH; any other stop without a START since the last one never comes from a 1.8.9 (or 1.7.10)
+ * client. Disablers and packet miners that send ABORT or FINISH on their own (CivBreak-style rebreaks). Learned from the
+ * first C07 START, ABORT or FINISH after a join or trace start. Exact.
  * <p>Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
  * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
@@ -418,7 +419,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         if (strayDig >= 0) {
             judge(player, X, strayDig == ConnectionEvents.DIG_ABORT
                     ? "aborted digging (C07 ABORT) with no dig started since its last ABORT or FINISH"
-                    : "finished digging (C07 FINISH) with no dig started since its last ABORT or FINISH");
+                    : "finished digging (C07 FINISH) with no dig started since its last FINISH");
         }
         int abilities = player.illegalAbilitiesThisTick();
         if (abilities >= 0) {

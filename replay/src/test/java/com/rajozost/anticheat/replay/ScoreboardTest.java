@@ -178,6 +178,7 @@ class ScoreboardTest {
             ctx.addFlagListener(killAura);
             ctx.addItemUseListener(killAura);
             ctx.addPlaceListener(killAura);
+            ctx.addDigListener(killAura);
             ctx.addAttackListener(lag);
             ctx.addTickListener(lag);
             ctx.addTransactionListener(lag);

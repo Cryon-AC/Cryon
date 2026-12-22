@@ -210,7 +210,12 @@ final class PacketFuzzer {
     private float clickMean;
     private boolean using;
     private int useLeft;
+    /** isHittingBlock. */
     private boolean digging;
+    /** currentBlock is (digX, digY, digZ): an ABORT leaves it, a break sets its y to -1. */
+    private boolean digCurrent;
+    /** currentItemHittingBlock. */
+    private int digSlot;
     private boolean digKey;
     private int digX;
     private int digY;
@@ -629,6 +634,7 @@ final class PacketFuzzer {
                         // (sendClickBlockToController(false) aborts it).
                         clickBlock(at);
                         digging = false;
+                        digDamage = 0.0F;
                         dig(at, ConnectionEvents.DIG_ABORT, digX, digY, digZ, 0, false);
                     } else if (hit.type == Hit.ENTITY) {
                         sync(at);
@@ -897,7 +903,9 @@ final class PacketFuzzer {
      * The attack key on a block (PlayerControllerMP 1.8.9): a fresh press swings and {@code clickBlock}s (START, no
      * break delay check); every tick the key is held {@code onPlayerDamageBlock} first spends {@code blockHitDelay},
      * then adds the relative hardness (START tick included) or starts the block now under the crosshair, and swings;
-     * at 1 it sends FINISH and waits 5 held ticks. Letting go aborts ({@code resetBlockRemoving}).
+     * at 1 it sends FINISH and waits 5 held ticks. Letting go or looking off the block aborts ({@code
+     * resetBlockRemoving}); with the key held on the same block again ({@code isHittingPosition}) the damage starts over
+     * without a new START.
      */
     private void digTick(long at) {
         boolean fresh = false;
@@ -924,6 +932,7 @@ final class PacketFuzzer {
         if (hit.type != Hit.BLOCK) {
             if (digging) {
                 digging = false;
+                digDamage = 0.0F;
                 dig(at, ConnectionEvents.DIG_ABORT, digX, digY, digZ, 0, false);
             }
             return;
@@ -931,7 +940,7 @@ final class PacketFuzzer {
         sync(at);
         if (blockHitDelay > 0) {
             blockHitDelay--;
-        } else if (digging && hit.x == digX && hit.y == digY && hit.z == digZ) {
+        } else if (hittingPosition()) {
             int state = world.state(digX, digY, digZ);
             if (state == 0) {
                 digging = false;
@@ -943,6 +952,7 @@ final class PacketFuzzer {
             digDamage += state == DIRT ? strength / 0.5F / 30.0F : strength / 1.5F / 100.0F;
             if (digDamage >= 1.0F) {
                 digging = false;
+                digCurrent = false;
                 dig(at, ConnectionEvents.DIG_FINISH, digX, digY, digZ, hit.face, true);
                 removePlaced(digX, digY, digZ);
                 world.set(digX, digY, digZ, 0);
@@ -958,7 +968,7 @@ final class PacketFuzzer {
 
     /** clickBlock: aborts the block it was on, starts this one (no damage yet). */
     private void clickBlock(long at) {
-        if (digging && hit.x == digX && hit.y == digY && hit.z == digZ) {
+        if (digging && hittingPosition()) {
             return;
         }
         if (digging) {
@@ -966,6 +976,8 @@ final class PacketFuzzer {
         }
         sync(at);
         digging = true;
+        digCurrent = true;
+        digSlot = slot;
         digX = hit.x;
         digY = hit.y;
         digZ = hit.z;
@@ -973,11 +985,16 @@ final class PacketFuzzer {
         dig(at, ConnectionEvents.DIG_START, digX, digY, digZ, hit.face, true);
     }
 
+    private boolean hittingPosition() {
+        return digCurrent && slot == digSlot && hit.x == digX && hit.y == digY && hit.z == digZ;
+    }
+
     /** The attack key let go: resetBlockRemoving. */
     private void releaseDigKey(long at) {
         digKey = false;
         if (digging) {
             digging = false;
+            digDamage = 0.0F;
             dig(at, ConnectionEvents.DIG_ABORT, digX, digY, digZ, 0, false);
         }
     }

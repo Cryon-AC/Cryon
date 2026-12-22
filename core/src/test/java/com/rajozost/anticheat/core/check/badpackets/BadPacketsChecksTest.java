@@ -620,6 +620,26 @@ class BadPacketsChecksTest {
     }
 
     @Test
+    void resumedDigFinishesOnceX() {
+        // A player walks through the crosshair: ABORT; back on the block with the button held, the client goes on
+        // (isHittingPosition only) and sends FINISH with no new START.
+        player.clientDigging(-700 * MS, ConnectionEvents.DIG_START);
+        player.clientFlying(-690 * MS, true, 1, 70, 5, true, 0, 0, true);
+        player.clientDigging(-680 * MS, ConnectionEvents.DIG_ABORT);
+        player.clientFlying(-670 * MS, true, 1, 70, 5, true, 0, 0, true);
+        player.clientDigging(-660 * MS, ConnectionEvents.DIG_FINISH);
+        player.clientFlying(-650 * MS, true, 1, 70, 5, true, 0, 0, true);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_X));
+        // The break destroyed currentBlock's y: another FINISH, or an ABORT, needs a START.
+        player.clientDigging(-640 * MS, ConnectionEvents.DIG_FINISH);
+        player.clientFlying(-630 * MS, true, 1, 70, 5, true, 0, 0, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_X));
+        player.clientDigging(-620 * MS, ConnectionEvents.DIG_ABORT);
+        player.clientFlying(-610 * MS, true, 1, 70, 5, true, 0, 0, true);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_X));
+    }
+
+    @Test
     void joinForgetsTheDigStateX() {
         player.clientDigging(-700 * MS, ConnectionEvents.DIG_START);
         player.clientDigging(-690 * MS, ConnectionEvents.DIG_ABORT);

@@ -454,6 +454,7 @@ class CorpusTest {
             ctx.addItemUseListener(killAura);
             ctx.addPlaceListener(killAura);
             ctx.addInteractListener(killAura);
+            ctx.addDigListener(killAura);
             ctx.addAttackListener(lag);
             ctx.addTickListener(lag);
             ctx.addTransactionListener(lag);

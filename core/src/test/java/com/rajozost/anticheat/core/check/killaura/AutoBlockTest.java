@@ -149,14 +149,61 @@ class AutoBlockTest {
         assertEquals(0, failures());
     }
 
-    @Test
-    void foodIsNotJudged() {
+    private void eat() {
         ctx.traceItemUse(t++, ConnectionEvents.USE_CONSUME);
         ctx.clientBlockPlace(t++, ConnectionEvents.PLACE_FACE_USE_ITEM);
+    }
+
+    /** One server tick: a transaction the client answers at once. */
+    private void serverTick() {
+        ctx.serverTransaction(t++, 0, nextTransaction, false);
+        ctx.clientTransaction(t++, 0, nextTransaction--, true);
+    }
+
+    @Test
+    void attackWhileEatingFails() {
+        attack();
+        eat();        // attack, then the right click in the same tick: vanilla
+        tick();
+        serverTick();
+        assertEquals(0, failures(), raised.toString());
+        attack();     // runTick drops attack clicks while the item is in use
+        tick();
+        assertEquals(1, failures(), raised.toString());
+        assertTrue(raised.get(0).detail.contains("eating"), raised.toString());
+        release();
         tick();
         attack();
         tick();
-        assertEquals(0, failures());
+        assertEquals(1, failures(), raised.toString());
+    }
+
+    @Test
+    void attackAfterTheMealIsNotJudged() {
+        eat();
+        tick();
+        for (int i = 0; i < KillAuraChecks.CONSUME_TRANSACTIONS; i++) {
+            serverTick();
+            tick();
+        }
+        attack();     // the server cannot have finished the 32 ticks yet
+        tick();
+        assertEquals(1, failures(), raised.toString());
+        serverTick();
+        attack();     // the client may have processed the S19 that ended the meal
+        tick();
+        assertEquals(1, failures(), raised.toString());
+    }
+
+    @Test
+    void attackWhileEatingAfterAServerEndIsNotJudged() {
+        eat();
+        tick();
+        ctx.serverSetSlot(t++, 0, 36); // the server replaced the stack in hand (a plugin cancelled the meal)
+        serverTick();
+        attack();
+        tick();
+        assertEquals(0, failures(), raised.toString());
     }
 
     @Test

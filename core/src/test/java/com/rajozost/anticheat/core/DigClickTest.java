@@ -76,6 +76,51 @@ class DigClickTest {
         assertEquals(10 - 6, clicksOverIdleTicks());
     }
 
+    /** The look from the feet at (0.5, 64, 0.5) onto the middle of the block at 1, 63, 1, and one past it. */
+    private static final float ON_BLOCK_YAW = -45F;
+    private static final float ON_BLOCK_PITCH = 56F;
+
+    private void lookTick(float yaw, float pitch) {
+        ctx.clientFlying(t++, true, 0.5, 64, 0.5, true, yaw, pitch, true);
+    }
+
+    @Test
+    void resumedDigSwingsAreNoClicks() {
+        start(false);
+        ctx.clientSwing(t++);
+        dig(ConnectionEvents.DIG_START, STONE);
+        lookTick(ON_BLOCK_YAW, ON_BLOCK_PITCH);
+        dig(ConnectionEvents.DIG_ABORT, STONE);
+        for (int i = 0; i < 10; i++) {
+            lookTick(90F, -40F);
+        }
+        clicks.clear();
+        // Back on the block, the button still held: it swings every tick with no START.
+        for (int i = 0; i < 40; i++) {
+            ctx.clientSwing(t++);
+            lookTick(ON_BLOCK_YAW, ON_BLOCK_PITCH);
+        }
+        assertEquals(0, clicks.stream().mapToInt(Integer::intValue).sum(), clicks.toString());
+        // Looking elsewhere a swing is a click, and so is a second one in a tick on the block.
+        clicks.clear();
+        ctx.clientSwing(t++);
+        lookTick(90F, -40F);
+        ctx.clientSwing(t++);
+        ctx.clientSwing(t++);
+        lookTick(ON_BLOCK_YAW, ON_BLOCK_PITCH);
+        assertEquals(java.util.Arrays.asList(1, 1), clicks);
+        // Its FINISH ends it.
+        dig(ConnectionEvents.DIG_FINISH, STONE);
+        tick();
+        for (int i = 0; i < 6; i++) {
+            lookTick(ON_BLOCK_YAW, ON_BLOCK_PITCH);
+        }
+        clicks.clear();
+        ctx.clientSwing(t++);
+        lookTick(ON_BLOCK_YAW, ON_BLOCK_PITCH);
+        assertEquals(java.util.Arrays.asList(1), clicks);
+    }
+
     @Test
     void instantBreakWhileHittingKeepsTheHit() {
         start(false);

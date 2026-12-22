@@ -149,6 +149,62 @@ class FastBreakChecksTest {
         assertEquals(0, checks.failures());
     }
 
+    /** START, {@code before} ticks of damage, ABORT, {@code away} ticks elsewhere, then FINISH after {@code after}. */
+    private void mineResumed(int before, int away, int after) {
+        int x = nextX++;
+        ticks(DELAY);
+        ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
+        ctx.digTarget(nanos, x, 64, 0, STONE, IRON_PICKAXE, 0);
+        ticks(before);
+        ctx.clientDigging(nanos, ConnectionEvents.DIG_ABORT);
+        ticks(away);
+        ticks(after);
+        ctx.clientDigging(nanos, ConnectionEvents.DIG_FINISH);
+        ctx.digTarget(nanos, x, 64, 0, STONE, IRON_PICKAXE, 0);
+        tick(true);
+    }
+
+    @Test
+    void resumedDigStartsOverAtTheAbort() {
+        // resetBlockRemoving clears the damage, not currentBlock: the held button goes on without a START.
+        int n = vanillaTicks(STONE, IRON_PICKAXE, 0, 1.0F);
+        for (int i = 0; i < 10; i++) {
+            mineResumed(3, 0, n);
+            mineResumed(n - 1, 4, n);
+        }
+        assertEquals(0, checks.failures());
+        assertEquals(20, checks.judged());
+        // The damage before the ABORT does not count, and none at all in one tick (START, ABORT, FINISH).
+        mineResumed(n - 1, 0, n - 1);
+        assertEquals(1, checks.failures());
+        mineResumed(0, 0, 0);
+        assertEquals(2, checks.failures());
+        assertTrue(checks.violations() > 0);
+    }
+
+    @Test
+    void attackTicksDealNoDamage() {
+        int n = vanillaTicks(STONE, IRON_PICKAXE, 0, 1.0F);
+        for (int hits = 0; hits < 2; hits++) {
+            int x = nextX++;
+            ticks(DELAY);
+            ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
+            ctx.digTarget(nanos, x, 64, 0, STONE, IRON_PICKAXE, 0);
+            ticks(1);
+            ctx.clientDigging(nanos, ConnectionEvents.DIG_ABORT);
+            ticks(3);
+            if (hits > 0) {
+                ctx.clientSwing(nanos);
+                ctx.clientAttack(nanos, 7);
+            }
+            ticks(n - 3);
+            ctx.clientDigging(nanos, ConnectionEvents.DIG_FINISH);
+            ctx.digTarget(nanos, x, 64, 0, STONE, IRON_PICKAXE, 0);
+            tick(true);
+            assertEquals(hits, checks.failures(), "the crosshair was on the entity in that tick");
+        }
+    }
+
     @Test
     void miningInTheAirIsFiveTimesSlower() {
         int n = vanillaTicks(STONE, DIAMOND_PICKAXE, 0, 0.2F);
