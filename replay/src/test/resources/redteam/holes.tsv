@@ -113,6 +113,12 @@ glide-motion	0.000000	% langsommere fald	slow 0	5/5	0.195: FlyA 2778 PredictionA
 highjump-motion	0.000000	blokke/tick ekstra	extra 0	5/5	0: FlyA 55 PredictionA 455
 spider-motion	0.000000	blokke/tick op	climb 0	5/5	0: PredictionA 474 SpeedC 3
 water-lift	0.000000	blokke/tick op	lift 0	5/5	0: PredictionA 1374 SpeedA 19 VelocityD 5
+strafe-motion	0.000000	grader pr. tick	deg 0	5/5	0.005: PredictionA 1919 VelocityD 4
+lowhop-motion	0.000000	blokke/tick lavere	low 0	5/5	0: PredictionA 455
+fastfall-motion	0.000000	blokke/tick ekstra	extra 0	5/5	0: FlyA 2944 PredictionA 3207 VelocityJ 121
+step-chance	0.000000	% af vægkontakterne	chance 0	5/5	0.195: PredictionA 1
+nofall-packet	0.000000	spoofede fald (laveste seed)	cooldownS 300	5/5	1: GroundSpoofA 3
+nofall-omit	0.000000	spoofede fald (laveste seed)	cooldownS 300	5/5	1: PredictionA 4
 sneak-sprint	1.953125	% af sneak-ticks i sprint	share 0.02	0/5	2.344: NoSlowA 9 SprintC 2
 wtap-perfect	31.250000	% af slagene	chance 0.313	5/5	32: WTapA 1
 wtap-random-1-3	60.156250	% af slagene	chance 0.602	4/5	60.9: WTapD 1
