@@ -13,19 +13,8 @@ import com.rajozost.anticheat.core.PlayerContext;
  */
 public final class TickSpans {
 
-    private boolean idle;
-
     /** For the flying packet being handled: true if its span is proven one tick. */
     public boolean next(PlayerContext player) {
-        idle = player.skipsTicks() && player.tickStatusOnly();
         return player.skippedBeforeTick() == 0;
-    }
-
-    /**
-     * The flying packet {@link #next} was last called for changed nothing, from a client that skips idle ticks: a
-     * 1.21.2+ client that begins or stops to touch a wall ({@code PlayerContext} drops ViaVersion's idle packets).
-     */
-    public boolean idle() {
-        return idle;
     }
 }

@@ -428,7 +428,6 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     public void onClientTick(PlayerContext player, long nanos) {
         abortUnfollowed(player);
         boolean oneTick = spans.next(player);
-        boolean idle = spans.idle();
         // A use ViaVersion cancelled leaves its use rotation as a flying packet (UseRotations): excused at most once
         // in USE_DELAY_TICKS.
         if (ticksSinceMaybeUse < USE_DELAY_TICKS) {
@@ -438,7 +437,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         if (maybeUse) {
             ticksSinceMaybeUse = 0;
         }
-        judgePackets(player, oneTick, idle, maybeUse);
+        judgePackets(player, oneTick, maybeUse);
         int dead = player.deadActionThisTick();
         if (dead > 0) {
             judge(player, N, DEAD_NAMES[dead] + " while dead (the death screen was open)");
@@ -462,14 +461,10 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                 judge(player, M, "ignored a teleport (answered a later transaction without answering the S08)");
             }
         }
-        // A translator's idle filler (1.9+ on a proxy's ViaVersion) comes on its own 50 ms clock, also while the game
-        // is frozen: it is no proof that the client kept ticking.
-        if (!idle) {
-            if (lastTick == Long.MIN_VALUE || nanos - lastTick > SMOOTH_GAP_MS * MS) {
-                smoothSince = nanos;
-            }
-            lastTick = nanos;
+        if (lastTick == Long.MIN_VALUE || nanos - lastTick > SMOOTH_GAP_MS * MS) {
+            smoothSince = nanos;
         }
+        lastTick = nanos;
         CheckSettings s = config.get().get(CheckType.BADPACKETS_B);
         checks[1].pass(s);
         LatencyTracker latency = player.latency();
@@ -598,7 +593,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                 + (actions > 1 ? " (" + actions + " actions this tick)" : ""));
     }
 
-    private void judgePackets(PlayerContext player, boolean oneTick, boolean idle, boolean maybeUse) {
+    private void judgePackets(PlayerContext player, boolean oneTick, boolean maybeUse) {
         judgedTicks++;
         judgeSprintBlock(player);
         judgeWindowActions(player);
@@ -644,8 +639,6 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         // BadPacketsE: positionUpdateTicks forces a position every 21st tick at the latest.
         if (player.self().positionExact() || riding || forced) {
             noPositionRun = 0;
-        } else if (idle) {
-            // The translator's idle filler is no tick of the client: its position refresh counts real ticks.
         } else if (++noPositionRun >= MAX_NO_POSITION_TICKS) {
             noPositionRun = 0;
             judge(player, E, MAX_NO_POSITION_TICKS + " movement packets in a row without a position");
@@ -653,9 +646,6 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         // BadPacketsL: a position sent without moving 0.03 (1.18.2+: 2.0E-4) before positionUpdateTicks reached 20.
         if (riding || forced) {
             sentKnown = false;
-        } else if (idle) {
-            // A filler stands for ticks the client ran without a packet: how many is not known.
-            sentExact = false;
         } else {
             ticksSinceSent++;
             if (!oneTick) {
