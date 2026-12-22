@@ -406,6 +406,14 @@ public final class MovementSimulation {
     public int sneakSprintTicks;
     /** Ticks a vertical motion cheat applied in. */
     public int verticalTicks;
+    /**
+     * Rides (0: none): in its first tick and this many ticks after each ride the server puts the player on a pig
+     * somewhere else for 1-4 s and then removes the pig ({@code S13}) without another word, as a 1.8.8 server does when
+     * a vehicle dies. The client puts the player on top of it ({@code World.removeEntity}) and walks on from there.
+     */
+    public int rideEvery;
+    /** Rides ended. */
+    public int rides;
     private final PlayerPhysics dry = new PlayerPhysics();
 
     public MovementSimulation(long seed, int ticks, Cheat cheat, ConnectionEvents sink) {
@@ -939,6 +947,15 @@ public final class MovementSimulation {
                     pitch = 0.0F;
                     sink.clientFlying(at, true, p.x, p.y, p.z, true, yaw, pitch, false);
                     teleports++;
+                } else if (qKind[qHead] == KIND_MOUNT) {
+                    ridden = qA[qHead];
+                } else if (qKind[qHead] == KIND_VEHICLE_GONE) {
+                    // Entity.mountEntity(null): on top of the vehicle, with the motion of the last riding tick.
+                    p.x = TELEPORTS[ridden * 3];
+                    p.y = TELEPORTS[ridden * 3 + 1] + PIG_HEIGHT;
+                    p.z = TELEPORTS[ridden * 3 + 2];
+                    ridden = -1;
+                    rides++;
                 } else if (qKind[qHead] == KIND_ABILITIES) {
                     // NetHandlerPlayClient.handlePlayerAbilities.
                     p.flying = (qA[qHead] & FLYING) != 0;
@@ -983,6 +1000,10 @@ public final class MovementSimulation {
                 }
                 qHead = (qHead + 1) % QUEUE;
                 qSize--;
+            }
+            if (ridden >= 0) {
+                rideTick(p, at + 1, forward, strafe, jump, yaw, pitch);
+                continue;
             }
             if (r.nextInt(8) == 0) {
                 forward = r.nextInt(3) - 1;
@@ -1534,6 +1555,49 @@ public final class MovementSimulation {
         }
     }
 
+    /**
+     * {@code Entity.updateRidden} and {@code EntityPlayerSP.onUpdate} on a vehicle: the motion starts at 0 and the move
+     * is undone by the seat; only the look and the keys are sent, no position and no sprint or sneak change.
+     */
+    private void rideTick(PlayerPhysics p, long at, int forward, int strafe, boolean jump, float yaw, float pitch) {
+        double x = TELEPORTS[ridden * 3];
+        double y = TELEPORTS[ridden * 3 + 1] + PIG_HEIGHT * 0.75D - 0.35D;
+        double z = TELEPORTS[ridden * 3 + 2];
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        p.motionX = 0.0D;
+        p.motionY = 0.0D;
+        p.motionZ = 0.0D;
+        p.tick(world, forward, strafe, jump, false);
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        sink.clientFlying(at, false, 0.0D, 0.0D, 0.0D, true, yaw, pitch, p.onGround);
+        sink.clientSteerVehicle(at, strafe * 0.98F, forward * 0.98F, jump, false);
+    }
+
+    /** One server tick of {@link #rideEvery}. */
+    private void serverRide(long nanos, long half) {
+        if (rideLeft > 0) {
+            if (--rideLeft == 0) {
+                sink.serverDestroyEntities(nanos + 2, new int[]{PIG});
+                lastDelivery = queue(KIND_VEHICLE_GONE, Math.max(lastDelivery, nanos + 2 + half), 0, 0, 0);
+            }
+        } else if (++sinceRide >= rideEvery) {
+            sinceRide = 0;
+            rideLeft = 20 + kr.nextInt(60);
+            int t = kr.nextInt(TELEPORTS.length / 3);
+            if (!boxClear(TELEPORTS[t * 3], TELEPORTS[t * 3 + 1] + PIG_HEIGHT, TELEPORTS[t * 3 + 2])) {
+                t = 0;
+            }
+            sink.serverSpawnMob(nanos + 2, PIG, 90, (int) (TELEPORTS[t * 3] * 32.0D),
+                    (int) (TELEPORTS[t * 3 + 1] * 32.0D), (int) (TELEPORTS[t * 3 + 2] * 32.0D));
+            sink.serverAttachEntity(nanos + 2, SELF, PIG);
+            lastDelivery = queue(KIND_MOUNT, Math.max(lastDelivery, nanos + 2 + half), t, 0, 0);
+        }
+    }
+
     /** An {@code S12} for the client (with its transactions when {@link #bracketKnockback}); the next server tick. */
     private long velocity(long nextServer, long at, long half, int velX, int velY, int velZ) {
         long next = serverUntil(nextServer, at + 2, half);
@@ -1596,6 +1660,14 @@ public final class MovementSimulation {
     private static final int KIND_TP = 4;
     private static final int KIND_EAT_END = 5;
     private static final int KIND_ABILITIES = 6;
+    private static final int KIND_MOUNT = 7;
+    private static final int KIND_VEHICLE_GONE = 8;
+    private static final int PIG = 4_000;
+    private static final double PIG_HEIGHT = 0.8999999761581421D;
+    /** The {@link #TELEPORTS} place of the pig the client rides, -1 on foot; the server's ticks left on it and since. */
+    private int ridden = -1;
+    private int rideLeft;
+    private int sinceRide = Integer.MAX_VALUE / 2;
     /** S39/C13 flags: flying, allowFlying. */
     private static final int FLYING = 2;
     private static final int ALLOW = 4;
@@ -1657,7 +1729,10 @@ public final class MovementSimulation {
             sink.serverSetSlot(nanos + 3, 0, 36);
             lastDelivery = queue(KIND_EAT_END, Math.max(lastDelivery, nanos + 3 + half), 0, 0, 0);
         }
-        if (--nextTeleport <= 0) {
+        if (rideEvery > 0) {
+            serverRide(nanos, half);
+        }
+        if (rideLeft == 0 && --nextTeleport <= 0) {
             nextTeleport = 600 + r.nextInt(1200);
             int t = r.nextInt(TELEPORTS.length / 3);
             int yaw = r.nextInt(360) - 180;

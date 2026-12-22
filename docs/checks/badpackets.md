@@ -408,9 +408,10 @@ the player sitting on anything.
 
 **The proof.** `EntityPlayerSP.onUpdate` only sends `C0C` while `isRiding()`, and `C0B RIDING_JUMP`/`OPEN_INVENTORY`
 only while `isRidingHorse()`. The client only mounts when the server sends `S1B` with its entity (a client-side
-`interactFirst` never mounts in `isRemote`). So the client's riding is a subset of the server's. A riding packet while
-every `S1B` and respawn written to the player has been processed (a later transaction is answered) and none of them left
-it on an animal/vehicle fails. Exact; only judged once the player's own entity is known.
+`interactFirst` never mounts in `isRemote`), and it dismounts when its vehicle leaves its world (`S13`). So the client's
+riding is a subset of the server's. A riding packet while every `S1B`, respawn and removal of its vehicle written to the
+player has been processed (a later transaction is answered) and none of them left it on an animal/vehicle fails. Exact;
+only judged once the player's own entity is known.
 
 **Buffer.** Like P. Alerts only, ban-vl 0.
 

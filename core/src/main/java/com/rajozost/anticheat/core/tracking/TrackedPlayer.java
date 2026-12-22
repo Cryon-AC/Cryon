@@ -83,6 +83,15 @@ public final class TrackedPlayer {
      * ({@link UpdateRules#teleportMayAddRotation}): both the client that got it and the one that did not are kept.
      */
     private static final byte KIND_MAYBE_ROTATION = 3;
+    /** The first teleport after the client put the entity off a vehicle no model follows ({@link #onPutOff}). */
+    private static final byte KIND_PLACED = 4;
+    /**
+     * How far from that teleport the client may show it when it handles it: both that vehicle and the teleport's place
+     * are in view, so more than any two such places are apart. Not a margin: gone after 3 interpolation steps.
+     */
+    private static final double PUT_OFF_RADIUS = 1024.0D;
+    /** The ball around a teleport with every position the client's near rule keeps: 1/32, 1/64 and 1/32 off it. */
+    private static final double NEAR_RADIUS = 3.0D / 64.0D;
     /** {@code 1.0 / 3}: the first step of a release that interpolates by fraction ({@link UpdateRules#lerpsByFraction}). */
     private static final double THIRD = 1.0D / 3.0D;
     /** 1.21.2+ snap a position sync farther than this from the shown position ({@code distanceToSqr > 4096}). */
@@ -91,6 +100,8 @@ public final class TrackedPlayer {
     private final int entityId;
     /** How the viewer's release applies updates ({@link #setVersion}). */
     private UpdateRules rules = UpdateRules.V1_8;
+    /** {@link #onPutOff}, and no teleport was written since. */
+    private boolean putOff;
     /** {@code S0F} type of a tracked mob, or -1 for a player. */
     private final int mobType;
     /** Box half width and height as the client's {@code Entity.setPosition} builds it. */
@@ -277,12 +288,25 @@ public final class TrackedPlayer {
         enqueue(KIND_ROTATION, seq);
     }
 
+    /**
+     * The client puts the entity off a vehicle no model follows (a boat, a minecart, a seat of armor stands): it shows
+     * it on top of that vehicle, wherever it is in view. Where that is stays unknown until the client handles the next
+     * teleport, which a server writes first of all for an entity that rode ({@code EntityTrackerEntry}); from there the
+     * entity moves on as after any other, so the uncertainty is gone with that teleport's 3 steps.
+     */
+    public void onPutOff() {
+        putOff = true;
+    }
+
     public void onTeleport(int fixedX, int fixedY, int fixedZ, long seq) {
         serverX = fixedX;
         serverY = fixedY;
         serverZ = fixedZ;
-        enqueue(KIND_TELEPORT, seq);
-        if (rules.teleportSnapsFar && mayBeFarFrom(fixedX / 32.0D, fixedY / 32.0D, fixedZ / 32.0D)) {
+        boolean placed = putOff;
+        putOff = false;
+        enqueue(placed ? KIND_PLACED : KIND_TELEPORT, seq);
+        // (A snap to the first place after a vehicle is in the ball of its steps.)
+        if (!placed && rules.teleportSnapsFar && mayBeFarFrom(fixedX / 32.0D, fixedY / 32.0D, fixedZ / 32.0D)) {
             // The client puts it there at once when it handles the update, not over 3 ticks: until the box of where
             // it can be is resolved again, hits are judged on that box.
             markDegraded();
@@ -311,7 +335,8 @@ public final class TrackedPlayer {
         }
         for (long u = queueHead; u < queueTail && far <= SNAP_DISTANCE_SQUARED; u++) {
             int slot = (int) u & queueMask;
-            far = Math.max(far, squared(targetX[slot] / 32.0D - x, clientTargetY(slot) - y,
+            double r = slotRadius(slot);
+            far = Math.max(far, r * r + squared(targetX[slot] / 32.0D - x, clientTargetY(slot) - y,
                     targetZ[slot] / 32.0D - z));
         }
         return far > SNAP_DISTANCE_SQUARED;
@@ -333,7 +358,12 @@ public final class TrackedPlayer {
      */
     private double clientTargetY(int slot) {
         double y = targetY[slot] / 32.0D;
-        return kinds[slot] == KIND_TELEPORT ? y + rules.teleportLift : y;
+        return kinds[slot] == KIND_TELEPORT || kinds[slot] == KIND_PLACED ? y + rules.teleportLift : y;
+    }
+
+    /** How far from the target of queued update {@code slot} the client may show the entity until it has handled it. */
+    private double slotRadius(int slot) {
+        return kinds[slot] == KIND_PLACED ? PUT_OFF_RADIUS : 0.0D;
     }
 
     public void onDestroy(long seq) {
@@ -372,7 +402,7 @@ public final class TrackedPlayer {
         seqBefore[slot] = seq;
         queueTail++;
         if (hullActive) {
-            include(serverX / 32.0D, clientTargetY(slot), serverZ / 32.0D, 0.0D);
+            include(serverX / 32.0D, clientTargetY(slot), serverZ / 32.0D, slotRadius(slot));
         }
     }
 
@@ -617,7 +647,7 @@ public final class TrackedPlayer {
         }
         for (long u = queueHead; u < queueTail; u++) {
             int slot = (int) u & queueMask;
-            include(targetX[slot] / 32.0D, clientTargetY(slot), targetZ[slot] / 32.0D, 0.0D);
+            include(targetX[slot] / 32.0D, clientTargetY(slot), targetZ[slot] / 32.0D, slotRadius(slot));
         }
     }
 
@@ -657,12 +687,13 @@ public final class TrackedPlayer {
             double x = targetX[slot] / 32.0D;
             double y = clientTargetY(slot);
             double z = targetZ[slot] / 32.0D;
-            minX = Math.min(minX, x);
-            minY = Math.min(minY, y);
-            minZ = Math.min(minZ, z);
-            maxX = Math.max(maxX, x);
-            maxY = Math.max(maxY, y);
-            maxZ = Math.max(maxZ, z);
+            double r = slotRadius(slot);
+            minX = Math.min(minX, x - r);
+            minY = Math.min(minY, y - r);
+            minZ = Math.min(minZ, z - r);
+            maxX = Math.max(maxX, x + r);
+            maxY = Math.max(maxY, y + r);
+            maxZ = Math.max(maxZ, z + r);
         }
         out[0] = minX;
         out[1] = minY;
@@ -734,6 +765,7 @@ public final class TrackedPlayer {
      *       branch with a radius stands for positions within it: if all of them are near, each stays where it is, so
      *       the branch keeps its radius (no steps left: 0, which moves nothing, as steps towards itself do); if only
      *       some are, both successors are built, the staying and the moving one.</li>
+     *   <li>The first teleport after a vehicle of unknown place comes from anywhere in view ({@link #onPutOff}).</li>
      *   <li>A rotation-only packet targets the server position, the shown position (the entity stops) or the running
      *       target ({@link UpdateRules#rotationOnly}).</li>
      *   <li>ViaVersion's possible rotation-only packet after a teleport: both successors.</li>
@@ -751,6 +783,18 @@ public final class TrackedPlayer {
             double ux = targetX[slot] / 32.0D;
             double uy = clientTargetY(slot);
             double uz = targetZ[slot] / 32.0D;
+            if (kind == KIND_PLACED) {
+                // From wherever its vehicle was: the ball around the new place holds it, there or on its way there.
+                if (rules.nearTeleportStays) {
+                    emit(next, coarse, ux, uy, uz, ux, uy, uz, NEAR_RADIUS, clock, 0, u + 1, count);
+                }
+                px = tx = ux;
+                py = ty = uy;
+                pz = tz = uz;
+                r = PUT_OFF_RADIUS;
+                inc = 3;
+                continue;
+            }
             if (kind == KIND_MAYBE_ROTATION) {
                 // Sent: restarts towards the teleport's position (a rotation-only packet up to 1.14.4). Or not.
                 emit(next, coarse, px, py, pz, ux, uy, uz, r, clock, 3, u + 1, count);
@@ -1270,7 +1314,7 @@ public final class TrackedPlayer {
             out[o] = x;
             out[o + 1] = y;
             out[o + 2] = z;
-            out[o + 3] = 0.0D;
+            out[o + 3] = slotRadius(slot);
             lx = x;
             ly = y;
             lz = z;
@@ -1302,12 +1346,13 @@ public final class TrackedPlayer {
             double x = targetX[slot] / 32.0D;
             double y = clientTargetY(slot);
             double z = targetZ[slot] / 32.0D;
-            minX = Math.min(minX, x);
-            minY = Math.min(minY, y);
-            minZ = Math.min(minZ, z);
-            maxX = Math.max(maxX, x);
-            maxY = Math.max(maxY, y);
-            maxZ = Math.max(maxZ, z);
+            double r = slotRadius(slot);
+            minX = Math.min(minX, x - r);
+            minY = Math.min(minY, y - r);
+            minZ = Math.min(minZ, z - r);
+            maxX = Math.max(maxX, x + r);
+            maxY = Math.max(maxY, y + r);
+            maxZ = Math.max(maxZ, z + r);
         }
         double dx = maxX - minX;
         double dy = maxY - minY;
@@ -1380,12 +1425,13 @@ public final class TrackedPlayer {
                 double x = targetX[slot] / 32.0D;
                 double y = clientTargetY(slot);
                 double z = targetZ[slot] / 32.0D;
-                minX = Math.min(minX, x);
-                minY = Math.min(minY, y);
-                minZ = Math.min(minZ, z);
-                maxX = Math.max(maxX, x);
-                maxY = Math.max(maxY, y);
-                maxZ = Math.max(maxZ, z);
+                double r = slotRadius(slot);
+                minX = Math.min(minX, x - r);
+                minY = Math.min(minY, y - r);
+                minZ = Math.min(minZ, z - r);
+                maxX = Math.max(maxX, x + r);
+                maxY = Math.max(maxY, y + r);
+                maxZ = Math.max(maxZ, z + r);
             }
         }
         out[0] = minX;
