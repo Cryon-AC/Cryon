@@ -3,6 +3,7 @@ package com.rajozost.anticheat.live;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -1040,9 +1041,9 @@ public class Bot {
         p.moveSpeed = moveSpeed();
         p.tick(world, keyForward, keyStrafe, keyJump, slowed);
         p.crouched = keySneak; // 1.14+ Player.updatePlayerPose at the end of the tick; not read before 1.14
-        if (!world.loaded(floor(p.x), floor(p.z))) {
+        if (world.protocol() < Protocols.V1_16_4 && !world.loaded(floor(p.x), floor(p.z))) {
             // EntityLivingBase.moveEntityWithHeading: the move found no blocks there; motionY = -0.1 (posY > 0) instead
-            // of gravity, then the drag.
+            // of gravity, then the drag. 1.16.4+ falls with gravity there (ClientLevel.hasChunk is always true).
             p.motionY = (p.y > 0.0D ? -0.1D : 0.0D) * 0.9800000190734863D;
         }
         if (go && started) {
