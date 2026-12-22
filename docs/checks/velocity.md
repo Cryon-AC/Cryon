@@ -682,6 +682,9 @@ flags (`CheckService.viaFlagOnly`). Facts and sources: `docs/CLIENT-1.9.md`.
 - The first tick after soul sand under the feet (1.15+, up to half a block below them) is not followed: its motion was
   slowed x0.4. After idle ticks VelocityJ's floor must be plain everywhere the drift may have moved the start to (a
   client 0.013 over the edge onto ice kept 0.89 instead of 0.55).
+- VelocityA (2026-12-22, a real 1.12.2 client in `docs/CLIENT-1.9.md`'s harness): knocked out of a cobweb the client rose
+  0.018 of 0.36 and stood still after; the tick after, its position left out, was the closer one by its slack and lay
+  outside the web. On 1.9+ a miss now needs the space of every tick the velocity may have arrived in to be clear.
 - VelocityD (from #212): runs inside PredictionA, which predicts 1.9+ with the release's movement code
   (`docs/CLIENT-1.9.md`, "PredictionA and VelocityD"), never with a velocity put
   into a skipped idle tick (a knockback always moves the client past the threshold). `ModernMovementTest`: 0 legit

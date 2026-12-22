@@ -280,6 +280,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
      * exactly this unless something stopped or raised it (a ceiling, a step up onto a slab or stair).
      */
     private double launchY = Double.NaN;
+    /** The space one tick's y move may have swept (network thread scratch). */
+    private final double[] columnBox = new double[6];
     /** VelocityJ: the last height judged and the one the client's gravity gives (network thread scratch). */
     private double verticalDy;
     private double verticalExpected;
@@ -1116,10 +1118,21 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                     p.verticalExact = true;
                     miss = Math.min(miss, -slack);
                 }
-                if (miss < p.verticalMiss) {
-                    p.verticalMiss = miss;
+                boolean closer = miss < p.verticalMiss;
+                // 1.9+: a cobweb around the tick the velocity did arrive in may leave another one closer to it (its
+                // slack), so a miss needs the space of every tick clear.
+                boolean spread = protocol >= Protocols.V1_9 && miss > 0.0D && p.verticalMiss > 0.0D
+                        && p.verticalMiss < Double.MAX_VALUE;
+                if (closer || spread) {
+                    double[] space = spread ? columnBox : p.verticalBox;
                     column(p, jumpTop, prevOnGround ? accel + SPRINT_JUMP_BOOST + 0.05D : -1.0D, slack,
-                            startUnreported, p.verticalBox);
+                            startUnreported, space);
+                    if (spread) {
+                        p.spreadVertical(space);
+                    }
+                }
+                if (closer) {
+                    p.verticalMiss = miss;
                     p.verticalDy = dy;
                 }
             }
@@ -2087,6 +2100,14 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         }
         /** Share of the horizontal knockback the best-fitting tick moved along it (NaN before one). */
         double taken = Double.NaN;
+
+        /** Widens the space of the y move by another tick the velocity may have arrived in. */
+        void spreadVertical(double[] space) {
+            for (int i = 0; i < 3; i++) {
+                verticalBox[i] = Math.min(verticalBox[i], space[i]);
+                verticalBox[i + 3] = Math.max(verticalBox[i + 3], space[i + 3]);
+            }
+        }
 
         /** Reused for a new velocity: everything judged about the last one is forgotten. */
         void reset(long seq, double vx, double vy, double vz) {

@@ -437,6 +437,7 @@ public final class ModernMovementSimulation {
             boolean grounded = client.onGround;
             boolean hover = beforeMove(client, forward, strafe, sprint, slow || item);
             client.tick(w, forward, strafe, jump, item);
+            client.endPose(w);
             if (cheat == Cheat.STEP && grounded && client.collidedHorizontally) {
                 step(client, bx, bz);
             } else if (cheat == Cheat.FAST_FALL && grounded && !client.onGround && client.motionY < 0.0D) {

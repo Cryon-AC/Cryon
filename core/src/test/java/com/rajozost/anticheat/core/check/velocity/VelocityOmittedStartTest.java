@@ -121,4 +121,40 @@ class VelocityOmittedStartTest {
         }
         assertTrue(checks.failures(CheckType.VELOCITY_A) >= 4, "failures " + checks.failures(CheckType.VELOCITY_A));
     }
+
+    /**
+     * A real 1.12.2 client standing in a cobweb: the knockback lifts it 0.018 (0.05 of 0.36) and out of the web, and it
+     * stays there. The tick after, with its position left out, is closer to the velocity by its slack.
+     */
+    private void knockedOutOfACobweb() {
+        for (int i = 0; i < 4; i++) {
+            tick(true, 9.111833107401669D, 4.0D, 13.54442028130555D, true);
+        }
+        ctx.serverEntityVelocity(0, 7, 9049, 2880, -1451);
+        ctx.clientFlying(0, true, 9.394614357401668D, 4.018000000268221D, 13.49907653130555D, true, YAW, PITCH, false);
+        checks.drain(view);
+        tick(false, 0.0D, 0.0D, 0.0D, true);
+        tick(false, 0.0D, 0.0D, 0.0D, true);
+    }
+
+    @Test
+    void aCobwebAroundAnotherTickOfTheWindowMayHaveHeldTheRise() {
+        ctx.clientVersion(0, 340);
+        view = (minX, minY, minZ, maxX, maxY, maxZ, acked) -> minY >= 4.0D
+                && !(minX < 9.0D && maxX > 8.0D && minY < 5.0D && maxY > 4.0D && minZ < 14.0D && maxZ > 13.0D);
+        for (int i = 0; i < 4; i++) {
+            knockedOutOfACobweb();
+        }
+        assertEquals(0, checks.failures(CheckType.VELOCITY_A));
+    }
+
+    @Test
+    void theSameRiseInTheOpenIsStillJudged() {
+        ctx.clientVersion(0, 340);
+        view = (minX, minY, minZ, maxX, maxY, maxZ, acked) -> minY >= 4.0D;
+        for (int i = 0; i < 4; i++) {
+            knockedOutOfACobweb();
+        }
+        assertTrue(checks.failures(CheckType.VELOCITY_A) >= 4, "failures " + checks.failures(CheckType.VELOCITY_A));
+    }
 }

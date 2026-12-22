@@ -491,6 +491,7 @@ public final class ModernClientSimulation {
                 client.motionY = 0.2D;
             }
             client.tick(clientWorld, forward, strafe, jump, item);
+            client.endPose(clientWorld);
             if (sneak != lastTickSneak) {
                 sneakChanges++;
                 lastTickSneak = sneak;

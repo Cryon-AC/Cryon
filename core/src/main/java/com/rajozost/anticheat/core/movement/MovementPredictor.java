@@ -971,8 +971,13 @@ public final class MovementPredictor {
                     groundPhase(w, t);
                 }
                 state.copyFrom(trial);
+                boolean learning = settle < SETTLED;
                 // From one of the states the last tick may have left, exactly: as known as before that tick.
                 settle = pinned && exactStart ? SETTLED : exactStart ? settle + 1 : 1;
+                if (learning && !pinned && trial.bounced && Protocols.newerThan18(t.protocol)) {
+                    // On slime the vertical motion goes on unseen, and how much the slime slows depends on it.
+                    settle = Math.min(settle, SETTLED - 1);
+                }
                 if (settle >= SETTLED) {
                     motionSlack = 0.0D;
                 } else {
@@ -1265,7 +1270,8 @@ public final class MovementPredictor {
                         ghost.exactBox = false;
                         for (int n = 1; n <= most; n++) {
                             ghostPrev.copyFrom(ghost);
-                            ghost.crouched = ghostPrev.sneaking;
+                            // The key of the tick before the run counts in its first tick: that one is not slowed yet.
+                            ghost.crouched = n == 1 ? from.sneaking : sneak;
                             ghost.dry = !wet;
                             ghost.tick(w, FORWARD[keys], STRAFE[keys], jump, item);
                             ghost.endPose(w);

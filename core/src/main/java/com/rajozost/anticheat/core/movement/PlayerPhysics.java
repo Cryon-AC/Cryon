@@ -99,6 +99,8 @@ public final class PlayerPhysics {
      * of the motion from before the move).
      */
     public boolean ceilingHeld;
+    /** The move ended on slime that bounced it: the position no longer shows the vertical motion, which goes on. */
+    boolean bounced;
     // ---- predictor controls -----------------------------------------------------------------------------------------
     /** Vanilla's sine table. */
     public static final int TRIG_VANILLA = 0;
@@ -213,6 +215,7 @@ public final class PlayerPhysics {
         edged = o.edged;
         floorOnly = o.floorOnly;
         ceilingHeld = o.ceilingHeld;
+        bounced = o.bounced;
         trig = o.trig;
         legacy = o.legacy;
         ySize = o.ySize;
@@ -245,6 +248,7 @@ public final class PlayerPhysics {
         edged = false;
         floorOnly = false;
         ceilingHeld = false;
+        bounced = false;
         // Entity.onEntityUpdate: handleWaterMovement (also pushes along the flow, unless the flight the tick began
         // with holds the player: EntityPlayer.isPushedByWater).
         boolean flewBefore = flyToggle == 0 ? flying : flyToggle == TOGGLE_STOP;
@@ -1011,6 +1015,7 @@ public final class PlayerPhysics {
         if (oy != dy) {
             // Block.onLanded: slime bounces (unless sneaking), everything else stops.
             if (underId == 165 && !sneaking) {
+                bounced = true;
                 if (motionY < 0.0D) {
                     motionY = -motionY;
                 }
@@ -1707,11 +1712,8 @@ public final class PlayerPhysics {
         }
         if (collidedVertically) {
             // Block.updateEntityAfterFallOn: slime bounces, unless sneaking.
-            if (sneaking || !onSlime(w)) {
-                motionY = 0.0D;
-            } else if (motionY < 0.0D) {
-                motionY = -motionY;
-            }
+            bounced = !sneaking && onSlime(w);
+            motionY = bounced ? Math.abs(motionY) : 0.0D;
         }
         if (protocol < Protocols.V1_21_2) {
             stepOnSlime(w);
