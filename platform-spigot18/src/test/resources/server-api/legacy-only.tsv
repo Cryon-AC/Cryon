@@ -74,6 +74,7 @@ com.rajozost.anticheat.spigot.DigTargets	org.bukkit.inventory.ItemStack.getTypeI
 com.rajozost.anticheat.spigot.FishBaitService	org.bukkit.Material.STATIONARY_WATER:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.FishBaitService	org.bukkit.event.player.PlayerFishEvent.getHook()Lorg/bukkit/entity/Fish;	missing
 com.rajozost.anticheat.spigot.FishHooks	org.bukkit.event.player.PlayerFishEvent.getHook()Lorg/bukkit/entity/Fish;	missing
+com.rajozost.anticheat.spigot.ItemKeys	org.bukkit.Material.getMaterial(I)Lorg/bukkit/Material;	legacy-only
 com.rajozost.anticheat.spigot.ItemUseKinds	org.bukkit.Material.GOLD_SWORD:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.ItemUseKinds	org.bukkit.Material.WOOD_SWORD:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.ItemUseKinds	org.bukkit.inventory.ItemStack.getTypeId()I	legacy-only
