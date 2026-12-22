@@ -103,6 +103,16 @@ public final class Protocols {
         return protocol >= V1_14 ? (double) 1.27F : (double) (1.62F - 0.08F);
     }
 
+    /**
+     * The lowest box the client may move with (width 0.6F always): 1.8F up to 1.8.9; 1.9-1.12.2 1.65F while sneaking
+     * ({@code EntityPlayer.updateSize}, kept under a low ceiling until the standing box fits); 1.13 0.6F while swimming
+     * (kept likewise out of the water), 1.14+ also crawling ({@code Pose.SWIMMING}, when neither the standing nor the
+     * crouching 1.5F box fits).
+     */
+    public static double lowestBox(int protocol) {
+        return protocol >= V1_13 ? (double) 0.6F : protocol >= V1_9 ? (double) 1.65F : (double) 1.8F;
+    }
+
     /** 1.13+: sprinting in water swims, with the swimming pose's eye height 0.4F. */
     public static boolean swims(int protocol) {
         return protocol >= V1_13;
@@ -138,6 +148,17 @@ public final class Protocols {
         return protocol < V1_11;
     }
 
+    /**
+     * 1.21.11+: ViaVersion 5.7.0+ ({@code use-1_8-hitbox-margin}, on by default) gives every item such a client holds
+     * on a 1.8 server an {@code attack_range} component (reach 3, creative 4, margin 0.1), and with one in its hand the
+     * client picks with it first ({@code LocalPlayer.raycastHitResult}): the head yaw, the box grown by the margin, the
+     * hit point on the real box within 3.1 ({@code AttackRange.isInRange}). Fists have no component and keep the normal
+     * pick. Assumed on: a server that turned the option off only makes this lenient.
+     */
+    public static boolean picksWithItemRange(int protocol) {
+        return protocol >= V1_21_11;
+    }
+
     /** The {@link LookVector} formula of the client's look vector. */
     public static int lookFormula(int protocol) {
         return protocol >= V1_21_11 ? LookVector.FORMULA_DOUBLE_INDEX
@@ -147,6 +168,11 @@ public final class Protocols {
     /** Smallest move the client reports: {@code sqrt(9.0E-4) = 0.03} up to 1.18.1, {@code 2.0E-4} from 1.18.2. */
     public static double movementThreshold(int protocol) {
         return protocol >= V1_18_2 ? 2.0E-4D : 0.03D;
+    }
+
+    /** 1.21.9+: an entity velocity arrives rounded to 15 bits of the vector's scale ({@link LowPrecisionVelocity}). */
+    public static boolean lowPrecisionVelocity(int protocol) {
+        return protocol >= V1_21_9;
     }
 
     /** The client's own test, on the squared move: {@code > 9.0E-4}, from 1.18.2 {@code > Mth.square(2.0E-4)}. */
@@ -451,6 +477,15 @@ public final class Protocols {
      */
     public static boolean picksFire(int protocol) {
         return protocol >= V1_16;
+    }
+
+    /**
+     * From 1.14 the client keeps the block it dug after a break ({@code destroyBlockPos}); up to 1.13.2
+     * {@code onPlayerDestroyBlock} sets its y to -1. With the button held, a block that comes back (a refused break, a
+     * cobblestone generator) is then dug on without a new START.
+     */
+    public static boolean keepsBrokenBlock(int protocol) {
+        return protocol >= V1_14;
     }
 
     // Packet facts per release for the packet checks (BadPackets, PacketOrder), from the decompiled clients and

@@ -11,8 +11,12 @@ to find a bypass, the red team finds it first and says how much advantage is lef
 ./gradlew :replay:redTeam -Dredteam.update=true            # rewrite the baseline after an intended change
 ```
 
-Output: `replay/build/redteam/hulkort.md` (table, Danish) and `holes.tsv`. CI runs it as its own step after the build
-and appends the table to the job summary.
+Output: `replay/build/redteam/hulkort.md` (table, Danish) and `holes.tsv`. CI runs it as its own job and appends the
+table to the job summary; a PR that touches neither `geometry`, `core`, `replay` nor the build files skips it
+(`.github/scripts/heavy-needed.sh`, also for JMH-budget), `main` never does.
+
+The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). Each search depends only on its own attack
+(seeds and random come from the id), so the hole map is the same for any number of threads.
 
 ## How it searches
 

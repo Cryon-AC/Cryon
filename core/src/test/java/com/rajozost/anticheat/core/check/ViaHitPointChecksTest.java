@@ -263,7 +263,10 @@ class ViaHitPointChecksTest {
             assertEquals(runs, misplace, Protocols.name(protocol) + ": misplace 0.1 must be caught in every fight");
             // A span that may hold a skipped tick is judged on every view it may have shown (eye within the move
             // threshold, optional ticks of the target): a box grown by a few hundredths is caught less there.
-            int floor = Protocols.skipsTicks(protocol, protocol >= Protocols.V1_21_2) ? runs / 2 : runs;
+            // A 1.21.11+ attack is allowed along two yaws (the item pick's and the normal one), so an attack just beside
+            // the box along the one often lies on it along the other: one fight more to confirm at the most.
+            int floor = Protocols.skipsTicks(protocol, protocol >= Protocols.V1_21_2) ? runs / 2
+                    : Protocols.picksWithItemRange(protocol) ? runs - 1 : runs;
             assertTrue(edge >= floor, Protocols.name(protocol) + ": a box grown 0.04 caught in " + edge);
         }
     }

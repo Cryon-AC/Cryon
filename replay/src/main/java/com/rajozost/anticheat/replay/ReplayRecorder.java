@@ -333,6 +333,9 @@ public final class ReplayRecorder implements ConnectionEvents {
     /** The records a trace started now needs to know the state the client is in (see {@code Diagnostics}). */
     private void keyframe(ConnectionEvents w, long now) {
         PlayerContext ctx = context;
+        if (ctx.serverProtocol() != 47) {
+            w.serverVersion(now, ctx.serverProtocol());
+        }
         if (ctx.protocol() != 47) {
             w.clientVersion(now, ctx.protocol());
         }
@@ -344,6 +347,9 @@ public final class ReplayRecorder implements ConnectionEvents {
         }
         if (ctx.inputReported()) {
             w.clientInput(now, InputKeys.STATE | ctx.inputKeys());
+        }
+        if (ctx.attackCharge().viaSpeed() > 0.0F) {
+            w.serverViaAttackSpeed(now, ctx.attackCharge().viaSpeed());
         }
         if (ctx.selfFlagsReported()) {
             w.serverSelfFlags(now, -1);
@@ -1033,6 +1039,24 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void serverSlotItem(long nanos, int windowId, int slot, int item) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverSlotItem(nanos, windowId, slot, item);
+        end(nanos);
+    }
+
+    @Override
+    public void serverViaAttackSpeed(long nanos, float speed) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverViaAttackSpeed(nanos, speed);
+        end(nanos);
+    }
+
+    @Override
     public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
         if (!begin(nanos)) {
             return;
@@ -1075,6 +1099,15 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.traceEntityView(nanos, entityId, minX, minY, minZ, maxX, maxY, maxZ);
+        end(nanos);
+    }
+
+    @Override
+    public void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.traceScan(nanos, reset, x0, y0, z0, x1, y1, z1);
         end(nanos);
     }
 

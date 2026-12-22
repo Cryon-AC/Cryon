@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core;
 
+import com.rajozost.anticheat.core.combat.AttackCharge;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
@@ -19,6 +20,7 @@ import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.IdleSkips;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.UseRotations;
 import com.rajozost.anticheat.core.version.ViaSettings;
@@ -106,6 +108,8 @@ public final class PlayerContext implements ConnectionEvents {
     private boolean lastInteractQueued;
     private final ContextListeners listeners = new ContextListeners();
     private final AttackQueue attacks = new AttackQueue(this, latency, self, entities, mobs, gameMode, listeners);
+    /** A 1.9+ client's attack charge at each attack (1.8 and 1.7 have none). */
+    private final AttackCharge charge = new AttackCharge();
     private final TeleportQueue teleports = new TeleportQueue(this, latency, self, listeners);
     private long clientPackets;
     private final TransactionAnswers answers = new TransactionAnswers();
@@ -308,6 +312,8 @@ public final class PlayerContext implements ConnectionEvents {
     private long translatorAnswerDue = Long.MIN_VALUE;
     private int translatorAnswerWindow;
     private volatile int protocol = 47;
+    /** The server's protocol ({@link #serverVersion}); 47 for 1.8.8. Set before any packet, read when checks attach. */
+    private volatile int serverProtocol = Protocols.V1_8;
     /** Action packets ({@code ORDER_*}) since the previous tick-ending flying packet. */
     private int actionsThisTick;
     private long orderAcked;
@@ -318,13 +324,13 @@ public final class PlayerContext implements ConnectionEvents {
     /** Flags of a {@code C13} sent this span while the client certainly could not fly, or -1. */
     private int illegalAbilitiesThisTick = -1;
     /**
-     * A {@code C07 START} since the last ABORT or FINISH (any game mode, also one that broke the block at once), and
-     * whether that is known: from the first C07 START, ABORT or FINISH of the session (a trace or registration that
-     * began mid-game, or a new controller after a join, may follow a START it did not see).
+     * The last C07 START, ABORT or FINISH (any game mode, also a START that broke the block at once), or -1 while it is
+     * not known: before the first one of the session (a trace or registration that began mid-game, or a new controller
+     * after a join, may follow one it did not see).
      */
-    private boolean startSinceStop;
-    private boolean digStopKnown;
-    /** A C07 ABORT ({@code 1}) or FINISH ({@code 2}) sent this span with no START since the last one, or -1. */
+    private int lastDig = -1;
+    private final ResumedDig resumedDig = new ResumedDig();
+    /** A C07 ABORT ({@code 1}) or FINISH ({@code 2}) sent this span that no dig of the client allows, or -1. */
     private int strayDigThisTick = -1;
     /** Teleport answers matched by the previous tick-ending flying packet ({@link #teleportedAfterPick}). */
     private long answersAtTickEnd;
@@ -400,6 +406,13 @@ public final class PlayerContext implements ConnectionEvents {
 
         /** A keep-alive answer whose id matches no pending keep-alive. */
         default void onUnknownKeepAlive(PlayerContext player, long id, long nanos) {
+        }
+
+        /**
+         * A keep-alive is still unanswered although the client answered {@code later} transactions written after it (see
+         * {@link LatencyTracker#ignoredKeepAlive()}).
+         */
+        default void onIgnoredKeepAlive(PlayerContext player, long later, long nanos) {
         }
     }
 
@@ -874,6 +887,8 @@ public final class PlayerContext implements ConnectionEvents {
                 tickGap = skippedBeforeTick;
             }
             tickGaps += tickGap;
+            clicksThisTick = resumedDig.clicks(this, clicksThisTick, attacksThisTick + hiddenAttacksThisTick,
+                    hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             // A click without a dig: did the tick's mouse-over certainly hold the probed player (HitSelectA)?
             clickPickedProbe = pickProbe >= 0 && clicksThisTick > 0 && ticksSinceDig > 0
                     && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(),
@@ -914,6 +929,7 @@ public final class PlayerContext implements ConnectionEvents {
                     && (latency.ackedSequence() != orderAcked || teleports.answers() != orderAnswers) ? orderKind : -1;
             orderKind = -1;
             actionsThisTick = 0;
+            charge.onTickEnd(latency.ackedSequence());
             self.endTick();
             entityActionThisTick = false;
             serverRotations.endTick(latency.ackedSequence());
@@ -1020,6 +1036,7 @@ public final class PlayerContext implements ConnectionEvents {
             hiddenSyncedSlot = slotPacketCount;
         }
         hiddenAttacksThisTick++;
+        charge.hidden();
     }
 
     @Override
@@ -1044,7 +1061,9 @@ public final class PlayerContext implements ConnectionEvents {
             // client may have run since its last flying packet, as at a use; the next one counts this span again.
             coverSkippedTicks(skippedTicks.bound(nanos), skippedTicks.allowance(nanos));
         }
-        boolean queued = attacks.enqueue(nanos, entityId, swung, entityActionThisTick, teleports.answers());
+        byte attackCharge = charge.onAttack(latency.ackedSequence());
+        boolean queued = attacks.enqueue(nanos, entityId, swung, entityActionThisTick, teleports.answers(),
+                attackCharge);
         if (modern) {
             expectSwing(entityId, queued);
         }
@@ -1097,6 +1116,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientSwing(long nanos) {
         clientPackets++;
         swingFollows();
+        charge.onSwing();
         orderAction(ORDER_SWING);
         swingArmed = true;
         swungThisTick = true;
@@ -1116,6 +1136,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientDigging(long nanos, int action) {
         clientPackets++;
+        charge.onDigging(action);
         orderAction(ORDER_DIG);
         // Holding the button on a block swings every tick (sendClickBlockToController), also through the 5-tick
         // blockHitDelay after a break and when instant-breaking a block per tick (a new START each tick).
@@ -1123,17 +1144,18 @@ public final class PlayerContext implements ConnectionEvents {
         // No vanilla C07 comes between clickMouse's C0A and C02.
         swingArmed = false;
         startPending = false;
-        if (action == DIG_START) {
-            startSinceStop = true;
-            digStopKnown = true;
-        } else if (action == DIG_ABORT || action == DIG_FINISH) {
-            // BadPacketsX: PlayerControllerMP sends ABORT (clickBlock, resetBlockRemoving) and FINISH
-            // (onPlayerDamageBlock) only while isHittingBlock, which only a START sets and both of them clear.
-            if (digStopKnown && !startSinceStop && strayDigThisTick < 0) {
+        if (action == DIG_START || action == DIG_ABORT || action == DIG_FINISH) {
+            if (strayDigThisTick < 0 && strayDig(action)) {
                 strayDigThisTick = action;
             }
-            startSinceStop = false;
-            digStopKnown = true;
+            lastDig = action;
+            if (action == DIG_START) {
+                resumedDig.started();
+            } else if (action == DIG_ABORT || Protocols.keepsBrokenBlock(protocol)) {
+                resumedDig.stopped();
+            } else {
+                resumedDig.ended();
+            }
         }
         if (action == DIG_START) {
             // clickBlock sends ABORT for the block it was hitting right before the START and keeps isHittingBlock.
@@ -1166,10 +1188,27 @@ public final class PlayerContext implements ConnectionEvents {
         }
     }
 
+    /**
+     * BadPacketsX: no dig of the client allows this ABORT or FINISH after {@link #lastDig}. {@code PlayerControllerMP}
+     * sends ABORT ({@code clickBlock}, {@code resetBlockRemoving}) only while {@code isHittingBlock}, which only a START
+     * sets and every ABORT and FINISH clears. FINISH ({@code onPlayerDamageBlock}) asks {@code isHittingPosition}
+     * instead: after an ABORT (the crosshair left the block, the button stayed down) the client goes on with the same
+     * block without a new START. A FINISH ends that too up to 1.13.2 ({@link Protocols#keepsBrokenBlock}), but not in
+     * adventure mode, where {@code onPlayerDestroyBlock} returns before that.
+     */
+    private boolean strayDig(int action) {
+        if (action == DIG_ABORT) {
+            return lastDig == DIG_ABORT || lastDig == DIG_FINISH;
+        }
+        return action == DIG_FINISH && lastDig == DIG_FINISH && !Protocols.keepsBrokenBlock(protocol)
+                && !gameMode.possibly(GameModeTracker.ADVENTURE);
+    }
+
     @Override
     public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
         if (startPending) {
             startPending = false;
+            resumedDig.target(x, y, z);
             int id = legacyClient() && blockId > 0 && blockId < 4096 ? LegacyBlocks.map(blockId << 4) >>> 4 : blockId;
             if (BreakSpeed.damage(id, itemId, efficiency) == Double.POSITIVE_INFINITY) {
                 // Hardness 0 breaks at once whatever the tool and effects (getPlayerRelativeBlockHardness is infinite).
@@ -1199,6 +1238,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientBlockPlace(long nanos, int face) {
         clientPackets++;
+        charge.onPlace(face, nextUseKind);
         orderAction(ORDER_PLACE);
         swingArmed = false; // rightClickMouse runs after the tick's clickMouse calls: never between C0A and C02
         worldAction(WORLD_USE);
@@ -1292,6 +1332,16 @@ public final class PlayerContext implements ConnectionEvents {
                 for (TransactionListener listener : listeners.transaction) {
                     try {
                         listener.onTransactionAck(this, latency.ackedSequence(), latency.lastRttNanos(), nanos);
+                    } catch (Throwable failure) {
+                        ListenerFailures.failed(listener, failure);
+                    }
+                }
+            }
+            long later = latency.ignoredKeepAlive();
+            if (later > 0) {
+                for (KeepAliveListener listener : listeners.keepAlive) {
+                    try {
+                        listener.onIgnoredKeepAlive(this, later, nanos);
                     } catch (Throwable failure) {
                         ListenerFailures.failed(listener, failure);
                     }
@@ -1414,6 +1464,11 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void serverVersion(long nanos, int protocol) {
+        this.serverProtocol = protocol;
+    }
+
+    @Override
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
         self.setLegacyEye(legacyClient());
@@ -1427,6 +1482,11 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientTickEnd(long nanos) {
         tickEnd = true;
         attacks.setVersion(protocol, true);
+    }
+
+    @Override
+    public void serverViaAttackSpeed(long nanos, float speed) {
+        charge.viaAttackSpeed(speed);
     }
 
     @Override
@@ -1616,6 +1676,14 @@ public final class PlayerContext implements ConnectionEvents {
     /** The protocol the client joined with (47 = 1.8.x, 4/5 = 1.7 through ViaRewind). */
     public int protocol() {
         return protocol;
+    }
+
+    /**
+     * The protocol of the server itself (47 = 1.8.8). Fixed for the session before its first packet; checks read it
+     * when they are attached, never per packet ({@code docs/design/multi-server-version.md}).
+     */
+    public int serverProtocol() {
+        return serverProtocol;
     }
 
     /**
@@ -1845,6 +1913,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverRespawn(long nanos) {
+        charge.newPlayer(latency.sentSequence());
         life.respawn(latency.sentSequence());
         border.respawn(latency.sentSequence());
         terrainClosedAt = teleports.answers() + teleports.pending() + 1L;
@@ -1894,6 +1963,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverJoinGame(long nanos, int entityId) {
+        charge.newPlayer(latency.sentSequence());
         life.join(latency.sentSequence());
         border.join(latency.sentSequence());
         terrainClosedAt = teleports.answers() + teleports.pending() + 1L;
@@ -1904,7 +1974,8 @@ public final class PlayerContext implements ConnectionEvents {
         cameraEntityId = -1;
         // The new controller is not hitting a block (isHittingBlock false); a respawn keeps the controller.
         digging = false;
-        digStopKnown = false;
+        lastDig = -1;
+        resumedDig.ended();
         startPending = false;
         // A new player (rotation 0/0, reporting from 0, 0, 0). The session starts in PlayerJoinEvent, after JoinGame: an
         // S08 a spawn plugin wrote earlier in that event is applied (and answered) unseen, before any transaction the
@@ -1942,10 +2013,19 @@ public final class PlayerContext implements ConnectionEvents {
         }
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
-        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
+        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D); 1.21.9+ gets it rounded.
+        double x = velX / 8000.0D;
+        double y = velY / 8000.0D;
+        double z = velZ / 8000.0D;
+        if (Protocols.lowPrecisionVelocity(protocol)) {
+            double scale = LowPrecisionVelocity.scale(x, y, z);
+            x = LowPrecisionVelocity.component(x, scale);
+            y = LowPrecisionVelocity.component(y, scale);
+            z = LowPrecisionVelocity.component(z, scale);
+        }
         for (MotionListener listener : listeners.motion) {
             try {
-                listener.onServerVelocity(this, velX / 8000.0D, velY / 8000.0D, velZ / 8000.0D);
+                listener.onServerVelocity(this, x, y, z);
             } catch (Throwable failure) {
                 ListenerFailures.failed(listener, failure);
             }
@@ -1981,6 +2061,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                     int[] operations) {
+        charge.ownAttributes(latency.sentSequence());
         moveAttributeBefore = moveAttribute;
         moveAttribute = IdleSkips.attributeValue(base, amounts, operations);
         for (MotionListener listener : listeners.motion) {
@@ -2051,6 +2132,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientHeldItemChange(long nanos, int slot) {
         clientPackets++;
+        charge.onHeldItemChange(slot);
         orderAction(ORDER_HELD_ITEM);
         // The same slot again keeps the stack in hand, and with it the server's item use.
         boolean changed = heldSlot < 0 || slot != heldSlot;
@@ -2112,6 +2194,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
         clientPackets++;
+        charge.onWindowClick();
         // 1.13+ handle the screen's input while the frame polls its events, after its ticks: no tick's action.
         if (Protocols.windowClicksInTick(protocol)) {
             orderAction(ORDER_WINDOW_CLICK);
@@ -2198,6 +2281,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverHeldItemChange(long nanos, int slot) {
+        charge.onServerHeldItemChange(slot, latency.sentSequence());
         if (slot >= 0 && slot <= 8) {
             heldSlot = slot;
         }
@@ -2230,6 +2314,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverSetSlot(long nanos, int windowId, int slot) {
+        charge.onSetSlot(windowId, slot, latency.sentSequence());
         if (windowId == -1) {
             // The stack on the cursor.
             return;
@@ -2243,7 +2328,13 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void serverSlotItem(long nanos, int windowId, int slot, int item) {
+        charge.slotItem(windowId, slot, item);
+    }
+
+    @Override
     public void serverWindowItems(long nanos, int windowId) {
+        charge.onWindowItems(windowId, latency.sentSequence());
         itemUseEnd(true);
     }
 
@@ -2261,6 +2352,14 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public long slotSyncedByHiddenAttack() {
         return hiddenSyncedSlot;
+    }
+
+    /**
+     * The attack button may still be down since the last dig's ABORT: the client then digs on at the same block, with a
+     * swing and a slot sync every tick, without a new START ({@link ResumedDig}).
+     */
+    public boolean mayResumeDig() {
+        return resumedDig.possible();
     }
 
     /**
@@ -2282,6 +2381,11 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public boolean swingMayBeDroppedInTick() {
         return swingDropInTick && Protocols.swingDroppedInWindow(protocol);
+    }
+
+    /** Between flying packets: ViaVersion may have dropped an arm swing since the last one ({@link #swingMayBeDroppedInTick}). */
+    public boolean swingMayBeDropped() {
+        return swingDropThisTick && Protocols.swingDroppedInWindow(protocol);
     }
 
     /** The hotbar slot (0-8) the client holds in wire order, or -1 before the first slot change was seen. */
@@ -2343,6 +2447,11 @@ public final class PlayerContext implements ConnectionEvents {
 
     public LatencyTracker latency() {
         return latency;
+    }
+
+    /** What the packets prove about a 1.9+ client's attack charge (meaningless for 1.8 and 1.7 clients). */
+    public AttackCharge attackCharge() {
+        return charge;
     }
 
     public SelfState self() {
@@ -2711,7 +2820,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     /**
      * Valid during {@link TickListener} callbacks: a {@code C07} ABORT ({@code 1}) or FINISH ({@code 2}) sent this span
-     * with no START since the previous ABORT or FINISH, or -1 (BadPacketsX).
+     * that no dig of the client allows ({@link #strayDig}), or -1 (BadPacketsX).
      */
     public int strayDigThisTick() {
         return strayDigThisTick;
@@ -2798,12 +2907,19 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /**
-     * Of {@link #unansweredTeleports()}: those proven only by a transaction answer that skipped older ones. The inbound
-     * stream lost a stretch of packets there (a vanilla client never skips; BadPacketsA judges that), and the teleport
-     * answers may have been in it.
+     * Of {@link #unansweredTeleports()}: those in a burst of setbacks to the place the client had already answered, lost
+     * together with transaction answers ({@link #setbackBurstLost()}).
      */
-    public long unansweredTeleportsAfterSkip() {
+    public long unansweredTeleportsInLostBurst() {
         return teleports.unansweredAfterSkip();
+    }
+
+    /**
+     * In {@link TransactionListener#onTransactionAnomaly}: the skipped stretch held a burst of five or more setbacks to the
+     * place the client had already answered (seen on a legit player stuck in a block).
+     */
+    public boolean setbackBurstLost() {
+        return teleports.burstLost(latency.ackedSequence());
     }
 
     /**

@@ -5,7 +5,7 @@ checks: alerts and `violations.log` only, nothing is punished.
 
 | Check | Fails | Targets |
 |---|---|---|
-| PingSpoofA | a keep-alive answered after a transaction the server wrote after that keep-alive | Ping spoof (keep-alive answers held back, so the server and tab list show a higher ping), and any cheat that holds keep-alives apart from the rest of the stream |
+| PingSpoofA | a keep-alive answered after a transaction the server wrote after that keep-alive, or not answered at all while 40 such transactions were | Ping spoof (keep-alive answers held back, so the server and tab list show a higher ping), and any cheat that holds keep-alives apart from the rest of the stream |
 | PingSpoofB | a keep-alive answer whose id the server never sent, or already got an answer for | Made-up or repeated keep-alive answers (ping spoof that answers ahead, broken packet-cancel modules) |
 
 ## Model
@@ -22,6 +22,11 @@ both answers alike and TCP keeps the order.
 A ping-spoof module that holds keep-alive answers for more than about one server tick (the gap to the next
 transaction) fails on every keep-alive. A module that holds the whole stream (FakeLag, Blink) keeps the order and does
 not fail here; that is the lag checks' job.
+
+A keep-alive that is never answered fails too (2026-12-22): once 40 transactions written after it are answered, it is not
+coming. The 1.8 server does not kick for it. Each keep-alive counts once, with full weight. Exempt: one that was still
+unanswered when the next was written, because an old BungeeCord remembers only the last id and drops the first answer.
+Simulator: `sim-disabler-keepalive-drop`; legit patterns and traces 0.
 
 PingSpoofB only judges once one keep-alive was matched (earlier ones may have been written before tracking began, e.g.
 a trace started mid-session) and while no pending keep-alive was ever dropped (64 unanswered).

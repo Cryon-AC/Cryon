@@ -241,14 +241,21 @@ public final class Session {
     private double safeZ;
 
     /**
-     * @param viaTickEnd  ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (5.13+,
-     *                    {@code AntiCheatPlugin.viaTickEnd})
-     * @param viaSettings the options of ViaVersion on this server ({@code ViaSettings} bits), or -1 without it
+     * @param viaTickEnd     ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (5.13+,
+     *                       {@code AntiCheatPlugin.viaTickEnd})
+     * @param viaSettings    the options of ViaVersion on this server ({@code ViaSettings} bits), or -1 without it
+     * @param viaAttackSpeed the attack speed ViaVersion on this server writes into a 1.9+ client's own S20, 0 for none
+     *                       ({@code AntiCheatPlugin.viaAttackSpeed})
+     * @param serverProtocol the server engine's protocol ({@code ServerEngine.protocol}, 47 for 1.8.8)
      */
-    Session(User user, boolean viaTickEnd, int viaSettings) {
+    Session(User user, boolean viaTickEnd, int viaSettings, float viaAttackSpeed, int serverProtocol) {
         this.user = user;
         this.context = new PlayerContext(user.getUUID(), user.getName());
         this.sink = context;
+        if (serverProtocol != Protocols.V1_8) {
+            // Before everything else, also the client's version: the checks pick their server rules from it.
+            context.serverVersion(System.nanoTime(), serverProtocol);
+        }
         ClientVersion version = user.getClientVersion();
         // Protocol 47 covers 1.8 - 1.8.9. Other versions join through ViaVersion and behave differently.
         this.nativeClient = version != null && version.getProtocolVersion() == ClientVersion.V_1_8.getProtocolVersion();
@@ -262,6 +269,9 @@ public final class Session {
             }
             if (viaSettings >= 0) {
                 context.clientViaSettings(System.nanoTime(), viaSettings);
+            }
+            if (viaAttackSpeed > 0.0F && Protocols.newerThan18(protocol)) {
+                context.serverViaAttackSpeed(System.nanoTime(), viaAttackSpeed);
             }
         }
         // OutboundBridge reports the server's echoes of the own flag byte (S1C index 0) from the first packet on.

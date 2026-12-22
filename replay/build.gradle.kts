@@ -9,7 +9,7 @@ dependencies {
 tasks.named<Test>("test") {
     // MarginAuditTest replays every trace many times on all cores.
     if (System.getProperty("margins.audit") != null) maxHeapSize = "4g"
-    listOf("simulator.update", "traces.pseudonymize", "traces.rename", "simulator.base", "timerheadroom", "scoreboard", "scoreboard.out", "warmup", "warmup.seconds", "advantage", "advantage.out", "advantage.tol", "advantage.hits", "advantage.calmcap", "advantage.interp", "prediction.traces", "prediction.debug", "reachstats", "reachstats.out", "edgestats", "edgestats.out", "rotdump", "rotdump.out", "aimcorrection", "aimcorrection.out", "aimcorrection.sim", "rotfloat", "rotfloat.out", "rotfloat.dump", "gcdfix", "gcdfix.out", "aimreaction", "aimreaction.out", "worldstats", "worldstats.out", "packetrate", "packetrate.out", "profilestats", "profilestats.out", "clickdump", "clickdump.out", "motordump", "motordump.out", "swingdump", "swingdump.out", "trigdump", "trigdump.out", "hsdump", "hsdump.out", "vgdump", "vgdump.out", "bhdump", "bhdump.out", "sprintrepeat", "sprintrepeat.out", "wtapdump", "wtapdump.out", "attacktiming", "attacktiming.out", "packetorder", "packetorder.out", "autoblock", "autoblock.out", "answergap", "answergap.out", "highfloor", "highfloor.out", "highfloor.margin", "highfloor.factor", "highfloor.warmup", "lagsignal", "lagsignal.out", "lagsignal.warmup", "combatscore", "combatscore.out", "aimdump", "aimdump.out", "misplacestats", "misplacestats.out", "aimdump.kai", "adaptive.off", "margins.audit", "margins.audit.match", "margins.audit.threads", "margins.audit.out", "margins.audit.shard", "simulator.dump", "simulator.dump.match", "airstats", "load.players", "load.visible", "load.ticks", "load.spread", "load.warmup", "load.drainThreads", "fuzz.seed", "fuzz.seeds", "fuzz.offset", "fuzz.ticks", "fuzz.memory.ticks", "fuzz.budget", "exactreturn", "exactreturn.event", "bridge.debug", "bridge.bench", "bridge.module", "bridge.seeds", "bridge.sweep", "bridge.seed", "bridge.technique", "aimfrozen", "aimfrozen.out", "phase.traces").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    listOf("simulator.update", "traces.pseudonymize", "traces.rename", "simulator.base", "timerheadroom", "scoreboard", "scoreboard.out", "warmup", "warmup.seconds", "advantage", "advantage.out", "advantage.tol", "advantage.hits", "advantage.calmcap", "advantage.interp", "prediction.traces", "prediction.debug", "reachstats", "reachstats.out", "edgestats", "edgestats.out", "rotdump", "rotdump.out", "aimcorrection", "aimcorrection.out", "aimcorrection.sim", "rotfloat", "rotfloat.out", "rotfloat.dump", "gcdfix", "gcdfix.out", "aimreaction", "aimreaction.out", "worldstats", "worldstats.out", "packetrate", "packetrate.out", "profilestats", "profilestats.out", "clickdump", "clickdump.out", "motordump", "motordump.out", "swingdump", "swingdump.out", "trigdump", "trigdump.out", "hsdump", "hsdump.out", "vgdump", "vgdump.out", "bhdump", "bhdump.out", "sprintrepeat", "sprintrepeat.out", "wtapdump", "wtapdump.out", "attacktiming", "attacktiming.out", "packetorder", "packetorder.out", "autoblock", "autoblock.out", "answergap", "answergap.out", "highfloor", "highfloor.out", "highfloor.margin", "highfloor.factor", "highfloor.warmup", "lagsignal", "lagsignal.out", "lagsignal.warmup", "combatscore", "combatscore.out", "aimdump", "aimdump.out", "misplacestats", "misplacestats.out", "aimdump.kai", "adaptive.off", "margins.audit", "margins.audit.match", "margins.audit.threads", "margins.audit.out", "margins.audit.shard", "simulator.dump", "simulator.dump.match", "airstats", "load.players", "load.visible", "load.ticks", "load.spread", "load.warmup", "load.drainThreads", "fuzz.seed", "fuzz.seeds", "fuzz.offset", "fuzz.ticks", "fuzz.memory.ticks", "fuzz.budget", "exactreturn", "exactreturn.event", "bridge.debug", "bridge.bench", "bridge.module", "bridge.seeds", "bridge.sweep", "bridge.seed", "bridge.technique", "aimfrozen", "aimfrozen.out", "phase.traces", "humanfit", "humanfit.iters", "humanfit.refine").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
 }
 
 // Compact text summary of one trace or a folder for fix threads (docs/TRACE-SUMMARY.md):
@@ -56,7 +56,7 @@ tasks.register<JavaExec>("thresholds") {
 }
 
 // Automatic red team (docs/REDTEAM.md): searches each cheat's settings for the strongest one no check flags.
-// ./gradlew :replay:redTeam [-Dredteam.match=<regex on the attack id>] [-Dredteam.update=true] [-Dredteam.budget=150]
+// ./gradlew :replay:redTeam [-Dredteam.match=<regex on the attack id>] [-Dredteam.update=true] [-Dredteam.budget=150] [-Dredteam.threads=<cores>]
 tasks.register<Test>("redTeam") {
     description = "Writes build/redteam/hulkort.md: the largest undetected advantage per cheat."
     val test = project.the<SourceSetContainer>()["test"]
@@ -64,9 +64,12 @@ tasks.register<Test>("redTeam") {
     classpath = test.runtimeClasspath
     filter { includeTestsMatching("*RedTeamTest") }
     systemProperty("redteam", "true")
-    listOf("redteam.match", "redteam.update", "redteam.budget").forEach { k ->
+    listOf("redteam.match", "redteam.update", "redteam.budget", "redteam.threads").forEach { k ->
         System.getProperty(k)?.let { systemProperty(k, it) }
     }
+    // Not part of the coverage report, and the probes (one shared array per class, written on every branch) make the
+    // parallel searches fight over the same cache lines: 13 times slower per attack than one at a time.
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
     testLogging { showStandardStreams = true }
     outputs.upToDateWhen { false }
 }

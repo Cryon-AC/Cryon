@@ -124,16 +124,30 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
             ticks = 0;
             delayTicks = 0;
         } else if (action == ConnectionEvents.DIG_ABORT) {
-            digging = false;
-            awaitingStart = false;
+            if (awaitingStart) {
+                digging = false;
+                awaitingStart = false;
+            } else if (digging) {
+                // The block and item stay the client's (isHittingPosition): with the button held it digs on from 0
+                // without a new START once the crosshair is back, from the next tick (a 26.3+ client's teleport ABORT
+                // comes before its tick's dig). Every such tick swings once.
+                swingsAtStart = player.swings() - 1L;
+                damageTicks = 0;
+                damagePending = modern && slot;
+                progress = 0.0F;
+                totalStrength = 0.0D;
+                ticks = 0;
+                delayTicks = 0;
+            }
         } else if (action == ConnectionEvents.DIG_FINISH) {
-            awaitingFinish = digging && !awaitingStart;
+            // Swings ViaVersion dropped while a window the server opened was open do not bound the ticks: not judged.
+            awaitingFinish = digging && !awaitingStart && !player.swingMayBeDropped();
             if (awaitingFinish) {
                 if (modern) {
                     // The ticks since the last flying packet up to this one: its own and those it may have skipped;
                     // the FINISH's tick swings after it.
                     span(player, player.tickGapAt(nanos), 0);
-                } else if (damagePending) {
+                } else if (damagePending && progress < 1.0F) {
                     damage(player);
                 }
             }
@@ -258,11 +272,14 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     public void onClientTick(PlayerContext player, long nanos) {
         awaitingFinish = false;
         int gap = 0;
+        if (player.swingMayBeDroppedInTick()) {
+            digging = false;
+        }
         if (digging && !awaitingStart) {
             if (modern) {
                 gap = player.tickGap();
                 span(player, gap, 1);
-            } else if (damagePending) {
+            } else if (damagePending && progress < 1.0F) {
                 damage(player);
             }
         } else if (modern) {

@@ -42,6 +42,17 @@ import java.util.function.Supplier;
  * ({@link #SWIM_KEPT}, {@link #CURRENT}). A client that skips idle ticks ({@link PlayerContext#skipsTicks}) may send
  * one position for several ticks: InventoryWalkA judges only ticks whose span and the previous one's are proven one
  * tick ({@link TickSpans}).
+ *
+ * <p>InventoryWalkD (sprinting into a window): opening a screen releases every key, and with it open
+ * {@code MovementInputFromOptions} reads forward 0, so {@code onLivingUpdate} stops the sprint
+ * ({@code moveForward < 0.8}) in the first world tick with the screen and {@code onUpdateWalkingPlayer} sends
+ * {@code C0B STOP_SPRINTING} before that tick's flying packet; it cannot start again while the screen stays. A window
+ * click ({@code C0E}) or close ({@code C0D}) sent while the window was certainly open at the previous tick-ending
+ * flying packet and the last {@code C0B} still says sprinting is an InvMove that keeps the keys. Sneaking is not
+ * counted: the toggle-sneak mods of legit 1.8.9 clients set {@code MovementInput.sneak} themselves, with a screen open
+ * too. The first tick of a window is not judged (a server window can open and be clicked before the tick's world
+ * update), nor riding, nor 1.13+ clients (they keep a sprint without input while swimming along the ground). Exact;
+ * each failure adds 2.
  */
 public final class InventoryChecks implements PlayerContext.TickListener, PlayerContext.WindowListener {
 
@@ -83,6 +94,13 @@ public final class InventoryChecks implements PlayerContext.TickListener, Player
     private float lastPitch;
     private final SubCheck b = new SubCheck(CheckType.INVENTORY_WALK_B);
     private long turnTicksJudged;
+    private final SubCheck d = new SubCheck(CheckType.INVENTORY_WALK_D);
+    private long sprintClicksJudged;
+    /**
+     * The window was certainly open at the last tick-ending flying packet and no server window was written since (a
+     * screen the client closed without a packet, as in a portal, must not arm the first tick of a new server window).
+     */
+    private boolean sprintArmed;
 
     public InventoryChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
@@ -128,6 +146,47 @@ public final class InventoryChecks implements PlayerContext.TickListener, Player
         judgeTurn(player);
     }
 
+    @Override
+    public void onServerOpenWindow(PlayerContext player, int windowId, long nanos) {
+        sprintArmed = false;
+    }
+
+    @Override
+    public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
+        judgeSprint(player, "clicked in");
+    }
+
+    @Override
+    public void onWindowClose(PlayerContext player, boolean fromServer) {
+        if (!fromServer) {
+            closedThisTick = true;
+            judgeSprint(player, "closed");
+        }
+    }
+
+    /**
+     * InventoryWalkD: a click or close while the window was certainly open at the previous tick-ending flying packet
+     * ({@link #sprintArmed}, so a world tick ran with the screen) and the last {@code C0B} still says sprinting.
+     */
+    private void judgeSprint(PlayerContext player, String what) {
+        if (!sprintArmed || player.selfPossiblyRiding() || Protocols.swims(player.protocol())) {
+            return;
+        }
+        CheckSettings s = config.get().get(CheckType.INVENTORY_WALK_D);
+        if (!s.enabled) {
+            return;
+        }
+        sprintClicksJudged++;
+        if (!player.self().sprintKnown() || !player.self().sprinting()) {
+            d.pass(s);
+            return;
+        }
+        int open = player.openWindow();
+        d.failWeighted(player, s, sink, 2.0D, 1.0D, String.format("%s %s while still sprinting (a screen releases the"
+                + " keys in its first tick)", what, open == 0 ? "the inventory" : open < 0 ? "a window"
+                : "window " + open));
+    }
+
     /** InventoryWalkB: a rotation change in a tick a proven window was on screen for its whole span. */
     private void judgeTurn(PlayerContext player) {
         boolean open = player.windowCertainlyOpen();
@@ -156,6 +215,7 @@ public final class InventoryChecks implements PlayerContext.TickListener, Player
             b.pass(s);
         }
         openLastTick = open;
+        sprintArmed = open;
         lastYaw = yaw;
         lastPitch = pitch;
         rotationKnown = true;
@@ -187,24 +247,27 @@ public final class InventoryChecks implements PlayerContext.TickListener, Player
         windowFailed = false;
     }
 
-    @Override
-    public void onServerOpenWindow(PlayerContext player, int windowId, long nanos) {
-    }
-
-    @Override
-    public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
-    }
-
-    @Override
-    public void onWindowClose(PlayerContext player, boolean fromServer) {
-        if (!fromServer) {
-            closedThisTick = true;
-        }
-    }
-
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.INVENTORY_WALK_A || type == CheckType.INVENTORY_WALK_B;
+        return type == CheckType.INVENTORY_WALK_A || type == CheckType.INVENTORY_WALK_B
+                || type == CheckType.INVENTORY_WALK_D;
+    }
+
+    public long failuresD() {
+        return d.failures();
+    }
+
+    public int violationsD() {
+        return d.violations();
+    }
+
+    public double bufferD() {
+        return d.buffer();
+    }
+
+    /** Window clicks and closes InventoryWalkD judged (window certainly open since the last tick, sprint known). */
+    public long sprintClicksJudged() {
+        return sprintClicksJudged;
     }
 
     public double bufferB() {

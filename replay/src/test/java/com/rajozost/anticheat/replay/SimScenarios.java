@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.replay;
 
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation.SprintReset;
@@ -7,6 +8,8 @@ import com.rajozost.anticheat.core.sim.AutomationSimulation;
 import com.rajozost.anticheat.core.sim.AutomationSimulation.Activity;
 import com.rajozost.anticheat.core.sim.AutomationSimulation.Module;
 import com.rajozost.anticheat.core.sim.BridgeSimulation;
+import com.rajozost.anticheat.core.sim.HumanClicks;
+import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 
@@ -78,10 +81,21 @@ final class SimScenarios {
     /**
      * {@link NetworkSimulation}: packet timing over the line (ping, jitter, loss, bursts, freezes, lag cheats, timer)
      * and the hit geometry are exact; the player stands still, ignores knockback and aims by atan2, so movement,
-     * velocity, aim and packet-content checks are out.
+     * velocity, aim and packet-content checks are out (of BadPackets only the transaction and teleport order is exact).
      */
     static final String[] NETWORK_SCOPE = {"Reach", "Hitbox", "Misplace", "Timer", "Backtrack", "FakeLag", "Blink",
-            "PingSpoof", "LagScore", "AutoClicker", "Crasher", "TickBase"};
+            "PingSpoof", "LagScore", "AutoClicker", "Crasher", "TickBase",
+            "BadPacketsA", "BadPacketsB", "BadPacketsM"};
+
+    /** {@code scope} names families, or single checks by ID. */
+    static boolean inScope(CheckType t, String[] scope) {
+        for (String name : scope) {
+            if (t.family().equals(name) || t.id().equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /** {@link NetworkSimulation} with blocks between the players ({@code Config.blocks}): the wall checks too. */
     static final String[] WALL_SCOPE = {"Wall", "Reach", "Hitbox", "Misplace", "Timer", "Backtrack", "FakeLag", "Blink",
@@ -303,6 +317,19 @@ final class SimScenarios {
                     c.cheatMs = 60;
                     c.cheatOnTick = true;
                 }));
+        s.add(network("sim-disabler-transaction-drop", "cheat", "BadPacketsA",
+                "one C0F dropped every 10 s, the rest answered on time", 153, c -> {
+                    c.cheat = NetworkSimulation.Cheat.TRANSACTION_DROP;
+                    c.cheatMs = 10_000;
+                }));
+        s.add(network("sim-disabler-transaction-stop", "cheat", "BadPacketsB",
+                "no C0F at all from 10 s on, keep-alives and ticks go on", 154, c -> {
+                    c.cheat = NetworkSimulation.Cheat.TRANSACTION_DROP;
+                    c.cheatMs = 0;
+                }));
+        s.add(network("sim-disabler-keepalive-drop", "cheat", "PingSpoofA",
+                "no C00 at all from 10 s on, transactions answered on time", 155, c ->
+                c.cheat = NetworkSimulation.Cheat.KEEPALIVE_DROP));
         s.add(network("sim-bypass-timer-pulse", "cheat", "TimerA,TimerB", "Timer Pulse: 20 ticks 0.5x, 20 ticks 2x", 45, c ->
                 c.cheat = NetworkSimulation.Cheat.TIMER_PULSE));
         s.add(network("sim-bypass-timer-pulse-balanced", "cheat", "TimerA,TimerB",
@@ -618,6 +645,7 @@ final class SimScenarios {
                     p.resetDelayMax = 2;
                     p.resetHoldMax = 2;
                 }));
+        humans(s);
         s.add(sprint("sim-hitselect-10", "cheat", "HitSelectA", "HitSelect: every click in the 10 ticks after a landed"
                 + " hit dropped, 12 CPS", 208, p -> {
                     p.cps = 12;
@@ -954,6 +982,90 @@ final class SimScenarios {
             KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
             p.durationMs = 300_000;
             p.reportSelfFlags = true;
+            tweak.accept(p);
+            new KillAuraSimulation(p, seed).run(sink);
+        });
+    }
+
+    /**
+     * {@link KillAuraSimulation} with a hand and clicks fitted to a legit corpus trace ({@link HumanHand},
+     * {@link HumanClicks}, {@code docs/HUMAN-MODEL.md}): the aim and click families. The opponents stand still, so
+     * the bearings change slower than in a real fight.
+     */
+    static final String[] HUMAN_SCOPE = {"Aim", "KillAura", "Reach", "Hitbox", "Misplace", "AutoClicker"};
+
+    /** Ping, jitter and fps the fitted players are spread over (index by player, cycled). */
+    private static final double[][] HUMAN_LINES = {{40, 10}, {80, 20}, {150, 40}};
+    private static final double[] HUMAN_FPS = {120, 60, 240, 144};
+
+    /**
+     * Every fitted legit hand with its own trace's clicks (another fitted player's where the trace has too few), and
+     * every fitted clicker over {@link NetworkSimulation}'s exact lag model.
+     */
+    private static void humans(List<Scenario> s) {
+        for (int i = 0; i < HumanHand.CORPUS.length; i++) {
+            HumanHand.Skill hand = HumanHand.CORPUS[i];
+            HumanClicks.Skill clicks = HumanClicks.CORPUS[i % HumanClicks.CORPUS.length];
+            for (HumanClicks.Skill c : HumanClicks.CORPUS) {
+                if (c.trace.equals(hand.trace)) {
+                    clicks = c;
+                }
+            }
+            double[] line = HUMAN_LINES[i % HUMAN_LINES.length];
+            double fps = HUMAN_FPS[i % HUMAN_FPS.length];
+            HumanClicks.Skill fitted = clicks;
+            String name = "sim-legit-human-" + hand.trace.replaceFirst("^legit-", "");
+            s.add(human(name, humanKnown(name), "fitted hand of " + hand.trace
+                    + ", clicks of " + clicks.trace + ", " + (int) line[0] + " ms, jitter " + (int) line[1] + ", "
+                    + (int) fps + " fps", 300 + i, p -> {
+                        p.human(hand, fitted);
+                        p.pingMs = line[0];
+                        p.jitterMs = line[1];
+                        p.fps = fps;
+                        p.fightMinMs = 2_000;
+                        p.fightMaxMs = 12_000;
+                    }));
+        }
+        for (int i = 0; i < HumanClicks.CORPUS.length; i++) {
+            HumanClicks.Skill clicks = HumanClicks.CORPUS[i];
+            double[] line = HUMAN_LINES[i % HUMAN_LINES.length];
+            s.add(network("sim-legit-net-human-" + clicks.trace.replaceFirst("^legit-", ""), "legit", "-",
+                    "fitted clicks of " + clicks.trace + " for whole fights of 6-15 s, " + (int) line[0]
+                            + " ms, jitter " + (int) line[1], 330 + i, c -> {
+                        c.clicker = NetworkSimulation.Clicker.HUMAN;
+                        c.humanClicks = clicks;
+                        c.down.baseMs = line[0] / 2;
+                        c.up.baseMs = line[0] / 2;
+                        c.down.jitterMs = line[1] / 2;
+                        c.up.jitterMs = line[1] / 2;
+                        c.fights = new long[][]{{20_000, 32_000}, {45_000, 52_000}, {65_000, 80_000},
+                                {95_000, 101_000}, {108_000, 116_000}};
+                    }));
+        }
+    }
+
+    /**
+     * What the fitted players get here and not in their own traces ({@code docs/HUMAN-MODEL.md}, "In the simulator"):
+     * the opponents stand still, so a hand that matches a player's fights rarely misses (KillAuraI: no clicks off the
+     * target, unconfirmed) and corrects with less of the target's motion in AimM's fit (single windows at 0.18-0.21,
+     * unconfirmed).
+     */
+    private static String humanKnown(String name) {
+        switch (name) {
+            case "sim-legit-human-drop4-alfa":
+                return "KillAuraI";
+            case "sim-legit-human-lag75-delta002-02":
+            case "sim-legit-human-velocity-LEGITCPS034":
+                return "AimM";
+            default:
+                return "-";
+        }
+    }
+
+    private static Scenario human(String name, String known, String notes, long seed,
+                                  Consumer<KillAuraSimulation.Profile> tweak) {
+        return new Scenario(name, "legit", "-", known, notes, HUMAN_SCOPE, sink -> {
+            KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
             tweak.accept(p);
             new KillAuraSimulation(p, seed).run(sink);
         });

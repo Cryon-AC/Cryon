@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -55,7 +56,9 @@ import java.util.function.Consumer;
  * its pose allows (standing, sneaking, and swimming from 1.13), and for a client that skips idle ticks the boxes grown
  * by the move such a tick hides (the eye may be that far from the reported position). Every one of them counts for
  * "on", so off is off for all of them. A span that may hold ticks without a flying packet is not judged
- * ({@code unknown}): its clicks may have come from any of them.
+ * ({@code unknown}): its clicks may have come from any of them. A 1.21.11+ client holding an item picks first with
+ * its attack range ({@code AttackGeometry.itemHitDistance}): with the previous tick's yaw, into the box grown by 0.1,
+ * its hit point within 3.1; that is on too.
  */
 final class TriggerCheck implements Consumer<TrackedPlayer> {
 
@@ -128,6 +131,10 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
     private final Vec3 look = new Vec3();
     private final Aabb box = new Aabb();
     private final double[] boxes = new double[MAX_BOXES * 6];
+    /** Per scanned box: grown by nothing but the release's border, so the item pick's hit point is exact there. */
+    private final boolean[] boxExact = new boolean[MAX_BOXES];
+    private final Aabb itemGrown = new Aabb();
+    private boolean itemPick;
     private int boxCount;
     private boolean boxOverflow;
     private double eyeX;
@@ -165,7 +172,8 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
             // The previous tick's state, decided now: the mouse-over at the start of this tick (its clicks) looks
             // from the eye at the end of the previous tick at the boxes then, with this tick's pitch and either yaw.
             boolean on = prevNear && (crosshairOn(scanYaw, player.self().pitch())
-                    || crosshairOn(player.self().yaw(), player.self().pitch()));
+                    || crosshairOn(player.self().yaw(), player.self().pitch())
+                    || itemPick && itemOn(scanYaw, player.self().pitch()));
             track(tick - 1, prevNear, on);
             if (prevNear) {
                 int c = player.clicksThisTick();
@@ -223,6 +231,33 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
         sneakEye = Protocols.sneakEyeHeight(protocol);
         swimEye = Protocols.swims(protocol);
         grow = player.skipsTicks() ? Protocols.movementThreshold(protocol) : 0.0D;
+        itemPick = Protocols.picksWithItemRange(protocol);
+    }
+
+    /**
+     * True if the 1.21.11+ item pick along this look sends an attack on a scanned box: its hit point within
+     * {@link AttackGeometry#ITEM_LIMIT}; on a box that stands for several positions (grown by a skipped tick's move or
+     * a branch radius), the box's nearest point within it and the look into the box grown by the margin.
+     */
+    private boolean itemOn(float yaw, float pitch) {
+        if (boxOverflow) {
+            return true;
+        }
+        LookVector.variant(formula, 0, yaw, pitch, look);
+        for (int i = 0; i < boxCount; i++) {
+            int o = i * 6;
+            box.set(boxes[o], boxes[o + 1], boxes[o + 2], boxes[o + 3], boxes[o + 4], boxes[o + 5]);
+            for (int e = 0; e < eyeCount; e++) {
+                double d = AttackGeometry.itemHitDistance(eyeX, eyes[e], eyeZ, look.x, look.y, look.z, box, itemGrown);
+                if (d != Intersections.MISS && !boxExact[i]) {
+                    d = Intersections.pointDistance(eyeX, eyes[e], eyeZ, box);
+                }
+                if (d <= AttackGeometry.ITEM_LIMIT) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -376,6 +411,7 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
                 boxOverflow = true;
                 continue;
             }
+            boxExact[boxCount] = grow == 0.0D && target.branchRadius(b) == 0.0D;
             int o = boxCount++ * 6;
             boxes[o] = box.minX;
             boxes[o + 1] = box.minY;

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.wall;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
+import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
@@ -16,10 +17,10 @@ import java.util.List;
  *
  * <p>The cover of a player is the part every candidate position shares: its boxes grown by the release's pick border
  * ({@link #setBorder}), as high as the client certainly shows them ({@link TrackedPlayer#certainHeight}: newer releases
- * shrink a sneaking player), shrunk by each candidate's radius and {@link AttackGeometry#NUMERIC_SLACK}. Players the client may not have, may have removed, or
- * may show elsewhere do not count: spawn not certainly processed, a destroy written, degraded tracking, possibly
- * ridden by the eye's owner, or reported by the platform as unreliable (dead, spectator, sleeping). The ray must enter
- * the cover at least {@link #GAP} before the target. Not thread-safe; one per check, on the network thread.
+ * shrink a sneaking player), shrunk by each candidate's radius and {@link AttackGeometry#NUMERIC_SLACK}. Players the
+ * client may not have, may have removed, or may show elsewhere do not count: spawn not certainly processed, a destroy
+ * written, degraded tracking, possibly ridden by the eye's owner, or reported by the platform as unreliable (dead,
+ * spectator, sleeping). The ray must enter the cover at least {@link #GAP} before the target ({@link #setPick}). Not thread-safe; one per check, on the network thread.
  */
 public final class PlayerCovers {
 
@@ -35,6 +36,8 @@ public final class PlayerCovers {
     private final Aabb box = new Aabb();
     /** The pick border of the viewer's release ({@code Protocols.pickBorder}): 0.1 up to 1.8, 0 from 1.9. */
     private double border = Aabb.COLLISION_BORDER;
+    /** How far before the target a cover must be entered: {@link #GAP}, more for an item pick ({@link #setPick}). */
+    private double gap = GAP;
     private final List<double[]> covers = new ArrayList<>();
     private final List<TrackedPlayer> coverPlayers = new ArrayList<>();
     private final WallGeometry.Blocker blocker = this::cover;
@@ -61,6 +64,18 @@ public final class PlayerCovers {
      */
     public void setBorder(double border) {
         this.border = border;
+        this.gap = GAP;
+    }
+
+    /**
+     * The border for the pick of {@code a}. An item pick (1.21.11+) takes the nearest hit point, and the target's may
+     * lie {@link AttackGeometry#ITEM_DEPTH} nearer than where the look enters its margin, so a cover counts from that
+     * far before the target on. The cover's own margin never counts: only its real box is surely hit where the look
+     * enters it.
+     */
+    public void setPick(AttackResult a) {
+        border = a.pickBorder;
+        gap = a.itemPick ? AttackGeometry.ITEM_DEPTH : GAP;
     }
 
     /**
@@ -154,12 +169,12 @@ public final class PlayerCovers {
                 double k;
                 if (dir[axis] > 0.0D) {
                     k = o[axis];
-                    if (eye[axis + 3] > k || k > part[axis] - GAP) {
+                    if (eye[axis + 3] > k || k > part[axis] - gap) {
                         continue;
                     }
                 } else if (dir[axis] < 0.0D) {
                     k = o[axis + 3];
-                    if (eye[axis] < k || k < part[axis + 3] + GAP) {
+                    if (eye[axis] < k || k < part[axis + 3] + gap) {
                         continue;
                     }
                 } else {
@@ -265,13 +280,13 @@ public final class PlayerCovers {
             for (int axis = 0; axis < 3; axis++) {
                 // Eye before the plane, part after it: the plane anywhere in the cover between them.
                 double low = Math.max(eye[axis + 3], o[axis]);
-                double high = Math.min(part[axis] - GAP, o[axis + 3]);
+                double high = Math.min(part[axis] - gap, o[axis + 3]);
                 if (low <= high && (WallGeometry.crossesInside(eye, part, axis, low, o)
                         || WallGeometry.crossesInside(eye, part, axis, high, o))) {
                     return i;
                 }
                 // Part before the plane, eye after it.
-                low = Math.max(part[axis + 3] + GAP, o[axis]);
+                low = Math.max(part[axis + 3] + gap, o[axis]);
                 high = Math.min(eye[axis], o[axis + 3]);
                 if (low <= high && (WallGeometry.crossesInside(eye, part, axis, high, o)
                         || WallGeometry.crossesInside(eye, part, axis, low, o))) {

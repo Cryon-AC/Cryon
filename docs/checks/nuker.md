@@ -39,8 +39,9 @@ thread then confirms: the block's record started with this dig, nothing but the 
 state touched it, no ghost, no block event by anyone else, and the world still holds the same block. Otherwise the dig
 is not judged. A FINISH is judged only when its START is older than 3 s (the START unsettles the block).
 
-**Buffer.** A failure weighs 2, threshold 2.5: the second is confirmed. Not judged in spectator. Live only: traces hold
-the block id of each dig (`digTarget`) but not the client's own view, so `CorpusTest` cannot replay it.
+**Buffer.** A failure weighs 2, threshold 2.5: the second is confirmed. Not judged in spectator. Replay: traces from
+2026-12-22 record the box the platform read each tick (`traceScan`), so `CorpusTest` judges a dig whose cell has been
+known (block or confirmed air) for 3 s. Older traces are not judged.
 
 ## NukerC: aborting or finishing a block that was not started (2026-12-19)
 

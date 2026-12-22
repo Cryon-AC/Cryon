@@ -22,12 +22,14 @@ import java.util.function.Supplier;
  * transaction takes, and the anti-cheat writes one every tick.
  * <ul>
  *   <li><b>PingSpoofA</b>: a keep-alive answered after a transaction written after it. Magnitude: how many such
- *       transactions were answered first. 1.19.4+ ({@link Protocols#defersKeepAliveWhileFrozen}) answer a keep-alive
- *       that came while the game sat in {@code glfwPollEvents} for over 200 ms (a dragged window) in the first tick
- *       after it, behind the transactions that frame answered at its start and before that tick's movement packet; no
- *       tick runs while the game is frozen. So such a keep-alive is judged only when a tick's flying packet came
- *       between the first transaction answered ahead of it and its answer (TCP keeps that order whatever the network
- *       does). A client that holds keep-alives while it plays sends ticks in between.</li>
+ *       transactions were answered first. Also a keep-alive that stays unanswered while the transactions after it are
+ *       answered ({@link LatencyTracker#ignoredKeepAlive()}).
+ *       1.19.4+ ({@link Protocols#defersKeepAliveWhileFrozen}) answer a keep-alive that came while the game sat in
+ *       {@code glfwPollEvents} for over 200 ms (a dragged window) in the first tick after it, behind the transactions
+ *       that frame answered at its start and before that tick's movement packet; no tick runs while the game is frozen.
+ *       So such a keep-alive is judged only when a tick's flying packet came between the first transaction answered
+ *       ahead of it and its answer (TCP keeps that order whatever the network does). A client that holds keep-alives
+ *       while it plays sends ticks in between.</li>
  *   <li><b>PingSpoofB</b>: a keep-alive answer that matches no keep-alive the server wrote and has not answered yet,
  *       once ids are reliable ({@link LatencyTracker#keepAliveIdsReliable()}). Not id 0 while the client's terrain
  *       screen may be open ({@link PlayerContext#terrainScreenMayBeOpen()}): it sends that one itself. Nothing passes
@@ -109,6 +111,9 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     static final double G_SKIP_SHARE = 0.1D;
     /** PingSpoofA, 1.19.4+: the transactions answered when the last tick's flying packet came. */
     private long ackedAtTick = -1L;
+    /** PingSpoofA, 1.19.4+: a keep-alive that looks ignored but may come with the next tick (-1: none), its count. */
+    private long ignoredSeq = -1L;
+    private long ignoredLater;
     /** PingSpoofE: first judgement this long after the first answer with the status ping known, then every step. */
     static final int E_FIRST_SECONDS = 60;
     static final int E_STEP_SECONDS = 30;
@@ -290,6 +295,9 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         }
         LatencyTracker latency = player.latency();
         long before = latency.lastKeepAliveSequence();
+        if (before >= ignoredSeq) {
+            ignoredSeq = -1L;
+        }
         if (gOvSeq < 0 && before > 0 && !latency.hasOverflowed() && latency.ackedSequence() < before) {
             gOvSeq = before;
             gOvAnswered = nanos;
@@ -312,6 +320,26 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         }
         fail(player, 0, s, ahead, String.format("keep-alive answered after %d later transaction%s, rtt %.0f ms", ahead,
                 ahead == 1 ? "" : "s", rttNanos / 1e6));
+    }
+
+    /** PingSpoofA, the keep-alive that is never answered: the 1.8 server does not kick for it, so a cheat may drop them. */
+    @Override
+    public void onIgnoredKeepAlive(PlayerContext player, long later, long nanos) {
+        long before = player.latency().ackedSequence() - later;
+        if (ackedAtTick <= before && Protocols.defersKeepAliveWhileFrozen(player.protocol())) {
+            // The burst of answers after a freeze: a 1.19.4+ client answers the keep-alive in the tick that follows.
+            ignoredSeq = before;
+            ignoredLater = later;
+            return;
+        }
+        ignored(player, later);
+    }
+
+    private void ignored(PlayerContext player, long later) {
+        CheckSettings s = config.get().get(CheckType.PINGSPOOF_A);
+        if (s.enabled && !player.latency().hasOverflowed()) {
+            fail(player, 0, s, FULL_WEIGHT_AT, "keep-alive not answered, " + later + " later transactions were");
+        }
     }
 
     @Override
@@ -368,6 +396,10 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
             return;
         }
         ackedAtTick = player.latency().ackedSequence();
+        if (ignoredSeq >= 0L) {
+            ignoredSeq = -1L;
+            ignored(player, ignoredLater);
+        }
         if (gOvClosed != Long.MIN_VALUE) {
             if (nanos - gOvClosed <= G_TICKING_NANOS) {
                 gOvertakes[gSlot(Math.floorDiv(gOvClosed, SECOND))]++;

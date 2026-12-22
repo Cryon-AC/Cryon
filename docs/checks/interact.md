@@ -1,4 +1,4 @@
-# InteractA, InteractB, InteractC, InteractD
+# InteractA, InteractB, InteractC, InteractD, InteractE
 
 Block interactions the 1.8.9 client could not have made from where it stood: opening chests or pressing buttons
 through walls (ChestAura, GhostHand), through other players, digging out of reach or without looking (Nuker), and
@@ -12,6 +12,7 @@ checks: alert and `violations.log` only, `ban-vl: 0`, nothing cancelled.
 | InteractB | every such line enters another player's box (grown by 0.1) first | clicking/digging a block behind or under another player |
 | InteractC | the dug block (`C07` START/FINISH) is farther than 4.5 (5.0 creative) from both eye heights | Nuker, BlockReach on digging, freecam far away |
 | InteractD | no ray along the tick's candidate rotations enters the dug block | Nuker, digging without turning (silent rotations), freecam |
+| InteractE | the dug face (`C07` START/FINISH) of a full cube faces away from every possible eye point | Nuker, packet miners and FastBreak packets that name a fixed face |
 
 Block *clicks* out of reach or without looking are ScaffoldC/ScaffoldB (they judge every `C08` with a face, chests
 included); Interact adds the same for digging, and line of sight (walls, players) for both.
@@ -32,7 +33,13 @@ block. The same eye and rotation candidates as Scaffold are used.
   state, chunk loaded, the client certainly had it, not changed/sent/dug in the last 3 s). Judged on the main thread
   100 ms after arrival and confirmed on a later tick only if the same wall still stands; dropped within 3 s of a
   teleport, respawn or world change. Rotation-free and reach-free: a wall on the line to a point within reach is
-  within reach too.
+  within reach too. From 2026-12-22 (#225) a dig also fails when every candidate look ray (InteractD's rotations,
+  both eye heights, all trig variants) that enters the block (grown by the eye's slack) within reach enters a full block first (walls shrunk by
+  the slack; an omitted position puts the real eye up to 0.03 away, found by the packet fuzzer, seed 128): the pick stops at the first block it enters, so a Nuker/GhostHand that looks through a low wall
+  at a block whose top shows over it is caught although some line of sight is open. Judged and confirmed as above;
+  not when the server set the look. `InteractChecksTest` (low wall: through it fails, over it passes).
+  From the same day `CorpusTest` replays InteractA on every trace with blocks (`TraceBlockView`, as WallA): 49
+  interactions judged per preset, 0 failures.
 - **InteractB**: WallB's cover model (`PlayerCovers`, shared with WallB): the part of each other player's box every
   candidate position shares; players not certainly spawned on the client, being destroyed, ridden, dead, spectating
   or sleeping do not count. Skipped while the eye may be inside a player's box. From packets only (replayable).
@@ -40,7 +47,10 @@ block. The same eye and rotation candidates as Scaffold are used.
   box, so this is never stricter than the real hit point. From 2026-12-22 (#225), when the look is the client's own and
   a candidate look ray (InteractD's rotations, both eye heights, all trig variants) enters the cell, the nearest such
   entry is the distance instead: the pick stops at the reach, so a block whose near corner is in reach but whose look
-  hits it further away (BlockReach on a far face) fails. `InteractReachRayTest`.
+  hits it further away (BlockReach on a far face) fails. The cell is
+  grown by the position slack (0.03 when the client left its last move out) for this ray: along a wall an eye 0.03 to
+  the side moves the entry by several times that, and only taking the slack off the distance failed legit digs at the
+  edge of the reach. `InteractReachRayTest`.
 - **InteractD**: as ScaffoldB with the whole cell as target (every 1.8 ray box lies in its cell). Skipped in a tick
   where the server set the rotation (S08, respawn). From 2026-12-22 (#225) also silent rotations: a Breaker/Nuker that
   turns the sent look to the block only for the START and the FINISH (1.8.9 sends nothing between them) passes the ray
@@ -113,3 +123,28 @@ Older traces of creative players that start at join still replay as survival.
 3. `nuker-<client>` / `ghosthand-<client>` / `freecam-<client>`: Nuker (all radii), GhostHand, ChestAura, freecam with
    chest open and block breaking.
 4. `interact-player-<client>`: a chest behind a standing player, opened with ChestAura.
+
+## InteractE: the dug face (2026-12-22, #268)
+
+**Rule.** The pick's ray enters the block through a face whose outer side the eye is on, and `clickBlock` /
+`onPlayerDamageBlock` send that face (`objectMouseOver.sideHit`) with START and FINISH. So the top of a block can only
+be dug from at or above its top plane, its bottom from at or below its bottom plane, and each side from that side.
+InteractE fails a START or FINISH whose face plane every possible eye point lies behind: both eye heights (1.62 and
+1.54 while the sneak state is uncertain), the last reported position with 0.03 slack after an omitted position, plus
+0.01 for float rounding and `margin` (0).
+
+- Only full cubes (`ScaffoldChecks.pickFullCube`): their pick box is the cell. Any other block's box needs its data,
+  which the dig record does not carry.
+- Not judged while the eye may be inside the block (the ray leaves through any face), ABORT (`clickBlock` aborts the
+  old block with the new block's face; BadPacketsT judges that order), a tick with a server rotation, riding, possible
+  spectator mode or a camera on another entity.
+- Rotation-free, unlike InteractD: a Nuker that turns to every block still fails when it names a fixed face (often
+  UP or DOWN) for blocks on the other side.
+
+**Measured.** All 185 corpus and archive traces: 57 faces judged on 9 traces (34 on `legit-tunnel-mining-delta-01`),
+0 failures.
+
+Source: GrimAC's PositionBreakA (idea only, no code copied; Grim compares the face with the block's collision shape
+and grows the eye by the movement threshold). Unit tests: `InteractFaceTest` (every visible face passes, a face
+behind the eye fails on every axis, slabs and unloaded blocks are not judged, eye inside the block, ABORT). Weight
+`1 + min(1, distance behind / 0.25)`, threshold 2.5, decay 0.05. Alerts only.

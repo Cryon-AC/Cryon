@@ -310,13 +310,13 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             eye[1] = a.eyeY + a.eyeLowUpright - a.eyeSlack - EYE_SLACK;
             lowEye = a.eyeY + AttackGeometry.SWIM_EYE_HEIGHT - a.eyeSlack - EYE_SLACK;
         }
-        double[][] targets = targetBoxes(target, box, a.pickBorder);
+        double[][] targets = targetBoxes(target, box, a.targetBorder());
         if (!withinReach(eye, targets)) {
             // Beyond every reach (ReachA's attack, refused by hit validation): the proofs walk the block layers between
             // eye and target, so a far position the client claims would cost unbounded main-thread work.
             return null;
         }
-        return new Query(a.arrivalNanos, a.targetId, eye, lowEye, targets, looks(a), a.reachLimit,
+        return new Query(a.arrivalNanos, a.targetId, eye, lowEye, targets, looks(a), a.lookLimit(),
                 a.ackedSequenceAtArrival, a.reachLimit != AttackResult.SURVIVAL_REACH, player.uuid(), player.name(),
                 player.latency().medianRttNanos());
     }

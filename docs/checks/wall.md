@@ -504,6 +504,10 @@ release (decompiled clients; `RayShapes.*(..., protocol)`, `AttackResult`, `Prot
   block of the player, something in the way of a standing one, or a block the client may not have had (`LowPose`). Asked
   only for attacks that would fail, and again at the confirmation. WallB and WallE run on the network thread without
   the world and keep the low eye for every sprinting 1.13+ client.
+- **1.21.11+ with an item in hand.** The look only has to reach the target's box grown by 0.1 (ViaVersion's attack
+  range, `docs/CLIENT-1.9.md`, "The 1.21.11+ item pick"), along the yaw of the previous tick too. Another player covers
+  with its real box, and only from 0.3 before the target's margin on: the nearest hit point wins, and it lies up to
+  0.29 from where the look entered the margin.
 - **Eye and look.** The exact eye and the tick's own look in a span proven one tick, every eye and look a skipped idle
   tick allows otherwise (`docs/CLIENT-1.9.md`, "Reach, Hitbox, Misplace").
 

@@ -127,6 +127,21 @@ public final class AttackResult {
     public double eyeHigh;
     public double pickBorder;
     public int lookFormula;
+    /** The client may have picked with an item's attack range ({@code AttackGeometry.itemPick}, 1.21.11+). */
+    public boolean itemPick;
+
+    /** How far beyond the target's box a look may enter and still have picked it: the item pick's margin or the border. */
+    public double targetBorder() {
+        return itemPick ? AttackGeometry.ITEM_BORDER : pickBorder;
+    }
+
+    /**
+     * The longest a look may run before it enters the box grown by {@link #targetBorder}: {@link #reachLimit}, or for
+     * an item pick, whose hit point lies {@code AttackGeometry.ITEM_DEPTH} or less from there, its own limit and that.
+     */
+    public double lookLimit() {
+        return itemPick ? reachLimit + AttackGeometry.ITEM_MARGIN + AttackGeometry.ITEM_DEPTH : reachLimit;
+    }
 
     /** Number of (eye, rotation, box) combinations evaluated. */
     public int combinations;
@@ -146,6 +161,11 @@ public final class AttackResult {
     public boolean swung;
     /** True if a sneak or sprint change (entity action) arrived earlier in the same client tick. */
     public boolean afterEntityAction;
+    /**
+     * A 1.9+ client's attack charge when it arrived: {@link AttackCharge#FULL} (surely above 0.9),
+     * {@link AttackCharge#LOW} or {@link AttackCharge#UNKNOWN}. Meaningless for 1.8 and 1.7 clients.
+     */
+    public byte charge = AttackCharge.UNKNOWN;
     /** {@code LatencyTracker.ackedSequence()} when the attack arrived. */
     public long ackedSequenceAtArrival;
     /** {@code PlayerContext.teleportAnswers()} when the attack arrived. */
@@ -219,6 +239,7 @@ public final class AttackResult {
         freshPointDistance = Double.NaN;
         floorNanos = -1;
         windowNanos = -1;
+        charge = AttackCharge.UNKNOWN;
     }
 
     @Override

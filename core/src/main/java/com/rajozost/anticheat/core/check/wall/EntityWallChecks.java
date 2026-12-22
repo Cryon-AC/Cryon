@@ -156,8 +156,8 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
             return;
         }
         SelfState self = player.self();
-        double[][] targets = WallChecks.targetBoxes(target, box, a.pickBorder, targetsBySize);
-        covers.setBorder(a.pickBorder);
+        double[][] targets = WallChecks.targetBoxes(target, box, a.targetBorder(), targetsBySize);
+        covers.setPick(a);
         int outcome = covers.hiddenBehind(player, a.targetId, WallChecks.eyeBox(a, a.eyeSlack, eye), targets, occluders,
                 true);
         if (outcome == PASS) {
@@ -236,7 +236,7 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
             return;
         }
         looks.fill(a.lookFormula, a.prevYaw, a.prevPitch, a.curYaw, a.curPitch, a.tickYaw, a.tickPitch);
-        int outcome = looks.coveredAlong(covers, eye, targets, a.reachLimit + AttackGeometry.NUMERIC_SLACK);
+        int outcome = looks.coveredAlong(covers, eye, targets, a.lookLimit() + AttackGeometry.NUMERIC_SLACK);
         if (outcome == PlayerCovers.NOT_AIMED) {
             return;
         }

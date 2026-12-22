@@ -19,7 +19,13 @@ import java.util.Random;
  */
 public final class ModernClientSimulation {
 
-    public enum Cheat { NONE, KB_IGNORE, KB_SCALE, SPEED_TINY, AIR_ACCEL, FAST_CLIMB, SOUL_SAND_SPEED }
+    /** {@code MINI_JUMP}: a hop of 0.2 instead of a jump, hitting as it falls (MiniJump criticals). */
+    public enum Cheat { NONE, KB_IGNORE, KB_SCALE, SPEED_TINY, AIR_ACCEL, FAST_CLIMB, SOUL_SAND_SPEED, THIN_PHASE, MINI_JUMP }
+
+    /** {@link Arena} feature: ladders, vines, snow layers, soul sand. */
+    public static final int SURFACES = 1;
+    /** {@link Arena} feature: fences, walls, panes and iron bars, joined and alone. */
+    public static final int JOINS = 2;
 
     /** Receives each packet; {@code t} is reused for the next one. */
     public interface Sink {
@@ -51,11 +57,21 @@ public final class ModernClientSimulation {
         /** x, z of a vine column standing free (y 1 to 5). */
         public static final int[] FREE_VINE = {16, 4};
 
+        /** x, z of the fences, walls and panes a {@link #JOINS} run walks into now and then. */
+        public static final int[][] THIN = {{3, 2}, {5, 2}, {7, 6}, {3, 5}, {5, 20}, {3, 20}, {8, 18}, {20, 4},
+            {18, 7}, {17, 12}, {20, 12}, {6, 12}};
+
         public Arena(long seed) {
-            this(seed, false);
+            this(seed, 0);
         }
 
         public Arena(long seed, boolean surfaces) {
+            this(seed, surfaces ? SURFACES : 0);
+        }
+
+        public Arena(long seed, int features) {
+            boolean surfaces = (features & SURFACES) != 0;
+            boolean joins = (features & JOINS) != 0;
             Random r = new Random(seed);
             for (int x = 0; x < SIZE; x++) {
                 for (int z = 0; z < SIZE; z++) {
@@ -90,6 +106,14 @@ public final class ModernClientSimulation {
                         set(x, 1, z, 78 << 4 | r.nextInt(8));
                     } else if (surfaces && p < 0.19) {
                         set(x, 0, z, 88 << 4);
+                    } else if (joins && p < 0.23) {
+                        int[] thin = {85 << 4, 113 << 4, 188 << 4, 139 << 4, 139 << 4 | 1, 101 << 4, 102 << 4,
+                            160 << 4 | r.nextInt(16)};
+                        int piece = thin[r.nextInt(thin.length)];
+                        set(x, 1, z, piece);
+                        if (r.nextInt(3) == 0) {
+                            set(x, 2, z, piece);
+                        }
                     }
                 }
             }
@@ -122,6 +146,48 @@ public final class ModernClientSimulation {
                         set(FREE_VINE[0], y, FREE_VINE[1], 106 << 4 | 1);
                     }
                 }
+            }
+            if (joins) {
+                // A fence pen, a wall with a corner (stone above one straight piece, a torch above another), a pane
+                // line meeting iron bars, and a fence, a pane and a wall alone; cleared above.
+                for (int x = 3; x <= 7; x++) {
+                    for (int z = 2; z <= 6; z++) {
+                        clear(x, z);
+                        if (x == 3 || x == 7 || z == 2 || z == 6) {
+                            set(x, 1, z, 85 << 4);
+                        }
+                    }
+                }
+                for (int x = 2; x <= 8; x++) {
+                    clear(x, 20);
+                    set(x, 1, 20, 139 << 4);
+                }
+                for (int z = 17; z < 20; z++) {
+                    clear(8, z);
+                    set(8, 1, z, 139 << 4 | 1);
+                }
+                set(5, 2, 20, 1 << 4);
+                set(3, 2, 20, 50 << 4 | 5);
+                for (int z = 2; z <= 7; z++) {
+                    clear(20, z);
+                    set(20, 1, z, 102 << 4);
+                }
+                for (int x = 16; x < 20; x++) {
+                    clear(x, 7);
+                    set(x, 1, 7, 101 << 4);
+                }
+                clear(17, 12);
+                set(17, 1, 12, 113 << 4);
+                clear(20, 12);
+                set(20, 1, 12, 160 << 4 | 3);
+                clear(6, 12);
+                set(6, 1, 12, 139 << 4);
+            }
+        }
+
+        private void clear(int x, int z) {
+            for (int y = 1; y < 8; y++) {
+                set(x, y, z, 0);
             }
         }
 
@@ -160,9 +226,24 @@ public final class ModernClientSimulation {
      */
     public static Counts run(int protocol, long seed, int ticks, Cheat cheat, boolean tickEnd, boolean surfaces,
                              Sink sink) {
+        return run(protocol, seed, ticks, cheat, tickEnd, surfaces ? SURFACES : 0, 0, sink);
+    }
+
+    /**
+     * {@code features}: the arena's {@link #SURFACES} (and now and then a climb: walk to a ladder or vine and press on,
+     * sometimes holding jump or sneak) and {@link #JOINS} (and now and then a walk into a fence, wall or pane);
+     * {@code via}: what is known of ViaVersion ({@link ModernBlocks#of(PredictionWorld, int, int)}).
+     */
+    public static Counts run(int protocol, long seed, int ticks, Cheat cheat, boolean tickEnd, int features, int via,
+                             Sink sink) {
+        boolean surfaces = (features & SURFACES) != 0;
+        boolean joins = (features & JOINS) != 0;
         Random r = new Random(seed * 1_000_003L + protocol);
-        Arena arena = new Arena(seed, surfaces);
-        ModernBlocks w = new ModernBlocks().of(arena, protocol);
+        Arena arena = new Arena(seed, features);
+        ModernBlocks w = new ModernBlocks().of(arena, protocol, via);
+        // THIN_PHASE: the client moves as if fences, walls and panes were air.
+        ModernBlocks clientWorld = cheat == Cheat.THIN_PHASE ? new ModernBlocks().of(new Thinless(arena), protocol, via)
+                : w;
         Random climbs = new Random(seed * 31L + protocol);
         int climbLeft = 0;
         double targetX = 0;
@@ -188,6 +269,7 @@ public final class ModernClientSimulation {
         int forward = 0;
         int strafe = 0;
         boolean jump = false;
+        int hopTick = 0;
         boolean sneak = false;
         boolean prevSneak = false;
         boolean item = false;
@@ -232,7 +314,13 @@ public final class ModernClientSimulation {
                 }
                 yaw += (float) (r.nextGaussian() * 15.0);
             }
-            if (surfaces && climbLeft == 0 && climbs.nextInt(120) == 0) {
+            if (joins && climbLeft == 0 && climbs.nextInt(100) == 0) {
+                // Walks into a fence, wall or pane and on (no climb: climbLeft counts the walk).
+                climbLeft = 30 + climbs.nextInt(50);
+                int[] at = Arena.THIN[climbs.nextInt(Arena.THIN.length)];
+                targetX = at[0] + 0.2 + climbs.nextDouble() * 0.6;
+                targetZ = at[1] + 0.2 + climbs.nextDouble() * 0.6;
+            } else if (surfaces && climbLeft == 0 && climbs.nextInt(120) == 0) {
                 climbLeft = 40 + climbs.nextInt(60);
                 int k = climbs.nextInt(Arena.LADDERS.length + Arena.VINES.length + 1);
                 if (k < Arena.LADDERS.length) {
@@ -260,6 +348,12 @@ public final class ModernClientSimulation {
             boolean wall = client.collidedHorizontally;
             boolean sprint = forward > 0 && !sneak && !item && r.nextInt(20) != 0 && !wall;
             int attacks = idleLeft == 0 && r.nextInt(25) == 0 ? 1 : 0;
+            if (cheat == Cheat.MINI_JUMP) {
+                // One hop every 16 ticks; its fourth packet goes down, the attack comes in the next tick.
+                hopTick = client.onGround && i % 16 == 0 ? 1 : hopTick == 0 ? 0 : hopTick + 1;
+                attacks = hopTick == 5 ? 1 : 0;
+                jump = false;
+            }
             t.unknown = false;
             t.reset = false;
             t.noJudge = false;
@@ -319,7 +413,10 @@ public final class ModernClientSimulation {
             double by = client.y;
             double bz = client.z;
             boolean wasGround = client.onGround;
-            client.tick(w, forward, strafe, jump, item);
+            if (hopTick == 1) {
+                client.motionY = 0.2D;
+            }
+            client.tick(clientWorld, forward, strafe, jump, item);
             if (sneak != lastTickSneak) {
                 sneakChanges++;
                 lastTickSneak = sneak;
@@ -396,6 +493,33 @@ public final class ModernClientSimulation {
             sink.packet(i, t, w, client);
         }
         return out;
+    }
+
+    /** The arena with every fence, wall, pane and iron bar taken out ({@link Cheat#THIN_PHASE}). */
+    private static final class Thinless implements PredictionWorld {
+        private final Arena arena;
+
+        Thinless(Arena arena) {
+            this.arena = arena;
+        }
+
+        @Override
+        public int state(int x, int y, int z) {
+            int s = arena.state(x, y, z);
+            int id = s >>> 4;
+            boolean thin = id == 85 || id == 113 || (id >= 188 && id <= 192) || id == 139 || id == 101 || id == 102
+                    || id == 160;
+            return thin ? 0 : s;
+        }
+
+        @Override
+        public void at(long ackedSequence) {
+        }
+
+        @Override
+        public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+            return true;
+        }
     }
 
     /** A copy of every field {@link #run} sets. */

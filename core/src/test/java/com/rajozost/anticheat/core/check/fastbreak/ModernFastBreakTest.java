@@ -237,4 +237,45 @@ class ModernFastBreakTest {
         dig(PISTON, DIAMOND_PICKAXE, 10, n, true, 1);
         assertEquals(10, checks.failures());
     }
+
+    /**
+     * ViaVersion (1.16+) drops the swings from the S2D it writes on, before the client has the window: the last ticks
+     * of a dig reach us without them, so they do not bound its ticks.
+     */
+    @Test
+    void windowOpenedDuringADigIsNotJudged() {
+        client(V1_16_5, false);
+        int n = vanilla(STONE, DIAMOND_PICKAXE, V1_16_5);
+        for (int b = 0; b < 10; b++) {
+            int x = nextX++;
+            for (int d = 0; d < FastBreakChecks.BREAK_DELAY_TICKS; d++) {
+                endTick();
+            }
+            ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
+            ctx.digTarget(nanos, x, 64, 0, STONE, DIAMOND_PICKAXE, 0);
+            swing(2);
+            endTick();
+            ctx.serverOpenWindow(nanos, 5);
+            for (int i = 2; i < n; i++) {
+                endTick();
+            }
+            finish(x, STONE, DIAMOND_PICKAXE);
+            endTick();
+            ctx.clientCloseWindow(nanos, 5);
+            endTick();
+        }
+        assertEquals(0, checks.failures(), "max x" + checks.maxSpeed());
+        // Without a window the same missing swings fail.
+        int x = nextX++;
+        endTick();
+        ctx.clientDigging(nanos, ConnectionEvents.DIG_START);
+        ctx.digTarget(nanos, x, 64, 0, STONE, DIAMOND_PICKAXE, 0);
+        swing(2);
+        for (int i = 1; i < n; i++) {
+            endTick();
+        }
+        finish(x, STONE, DIAMOND_PICKAXE);
+        endTick();
+        assertEquals(1, checks.failures());
+    }
 }

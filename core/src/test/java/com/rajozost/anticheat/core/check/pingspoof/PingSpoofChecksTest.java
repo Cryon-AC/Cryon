@@ -54,6 +54,70 @@ class PingSpoofChecksTest {
         assertTrue(violations.isEmpty(), violations.toString());
     }
 
+    /** A keep-alive every 2 s that the client never answers, {@code later} ms before a second one; 20 tx a second. */
+    private void ignoreKeepAlives(int seconds, long later) {
+        for (long t = 0; t < seconds * 1000L; t += 50) {
+            transaction(t * MS);
+            if (t % 2000 == 0) {
+                player.serverKeepAlive(t * MS + MS, t);
+                if (later > 0) {
+                    player.serverKeepAlive((t + later) * MS, t + 1);
+                    player.clientKeepAlive((t + later + 20) * MS, t + 1);
+                }
+            }
+            answerTransaction((t + 30) * MS);
+        }
+    }
+
+    @Test
+    void droppedKeepAlivesFailA() {
+        ignoreKeepAlives(8, 0);
+        assertEquals(3, checks.failures(CheckType.PINGSPOOF_A), "once per keep-alive, 2 s after it");
+        assertEquals(2, checks.violations(CheckType.PINGSPOOF_A));
+    }
+
+    /**
+     * 1.19.4+: a window dragged for 3 s. The first frame after it answers its 60 transactions, the tick in that frame the
+     * keep-alive, then its flying packet: not ignored. A keep-alive that this tick does not answer is.
+     */
+    @Test
+    void keepAliveDeferredByAFrozenWindowIsNotIgnoredA() {
+        for (boolean drops : new boolean[]{false, true}) {
+            PlayerContext client = new PlayerContext(UUID.randomUUID(), "modern");
+            PingSpoofChecks a = new PingSpoofChecks(CheckConfig::defaults, violations::add);
+            client.addKeepAliveListener(a);
+            client.addTransactionListener(a);
+            client.addTickListener(a);
+            client.clientVersion(0L, 762);
+            short sent = -1;
+            short answered = -1;
+            for (long t = 0; t < 40_000; t += 50) {
+                boolean frozen = t % 10_000 >= 5_000 && t % 10_000 < 8_000;
+                client.serverTransaction(t * MS, 0, sent--, false);
+                if (t % 10_000 == 5_300) {
+                    client.serverKeepAlive(t * MS + MS, t);
+                }
+                if (frozen) {
+                    continue;
+                }
+                while (answered > sent) {
+                    client.clientTransaction((t + 30) * MS, 0, answered--, true);
+                }
+                if (t % 10_000 == 8_000 && !drops) {
+                    client.clientKeepAlive((t + 30) * MS, t - 2_700);
+                }
+                client.clientFlying((t + 31) * MS, true, t * 0.01D, 64.0D, 0.0D, false, 0.0F, 0.0F, true);
+            }
+            assertEquals(drops ? 4 : 0, a.failures(CheckType.PINGSPOOF_A), "drops " + drops);
+        }
+    }
+
+    @Test
+    void keepAliveOvertakenInAProxyPasses() {
+        ignoreKeepAlives(8, 10); // an old proxy keeps one id: the answer to the first of two under way is dropped
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_A));
+    }
+
     @Test
     void heldKeepAliveFails() {
         long t = 0;

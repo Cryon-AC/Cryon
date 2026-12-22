@@ -1,0 +1,296 @@
+# Modern servers: one engine per server version
+
+Status: **design, accepted by the owner (2026-12-22)**, built in the phases of §5. Claim and progress: #307.
+
+Cryon runs on PaperSpigot 1.8.8 today, with 1.8.9 clients (and 1.7 and 1.9+ clients through ViaRewind/ViaVersion).
+This document is the plan for running the same anticheat on modern servers (Paper 1.20.5-1.21.x and 26.x first,
+then older modern servers), the way Grim runs on 1.8-26.x, without giving up anything on 1.8.8.
+
+## 1. Rules
+
+1. **1.8.8 stays the primary and strictest target.** Its behaviour stays bit-identical (corpus, simulator, red team,
+   Grim benchmark and live test unchanged) and its hot paths get no extra work.
+2. **One engine per server, chosen once at startup.** The plugin reads the server version in `onEnable` and builds
+   one `ServerEngine`. Nothing branches on the server version per packet or per tick. Classes of the engine that was
+   not chosen are never loaded, so every call through the engine interface has a single implementation in the JVM and
+   HotSpot inlines it (class hierarchy analysis): the abstraction costs nothing at run time.
+3. **One core, one contract.** `ConnectionEvents` stays the only way the server's and the client's packets reach the
+   checks, and traces keep recording exactly that. A modern engine translates the modern wire into it. What the core
+   must know about the server arrives as a contract fact, recorded in traces like `clientVersion`.
+4. **Unknown is never judged.** A block, item, entity or mechanic the engine does not model yet makes the tick
+   uncertain (`BlockStates.UNKNOWN`, as `ModernBlocks` does for 1.9+ clients today), never a flag.
+5. **Exact before broad.** Each modelled modern fact is proven against the vanilla code of that release (the physics
+   oracle, `docs/PHYSICS-ORACLE.md`; from 26.1 Mojang ships unobfuscated jars), not copied on trust.
+6. **Grim (GPL-3.0) is a reference for server-side data**: block shapes, entity sizes, what ViaVersion does to old
+   clients. Copied code follows the usual rule (original copyright line, `CREDITS.md`). The checks stay Cryon's own
+   and stricter.
+7. **Performance is designed in, not added later**: no per-packet allocation, array lookups instead of maps in hot
+   paths, tables built once at startup, the world read on the main thread without allocating.
+
+## 2. What assumes a 1.8 server today
+
+The Bukkit API is the small part. The wire protocol, the block and entity data model and the server's own rules are
+the large parts.
+
+### 2.1 Bukkit API (executable inventory)
+
+`ServerApiGuardTest` reads every class file of `platform-spigot18` and checks each Bukkit type and member it uses
+against the Spigot API of 1.17.1 (the oldest modern server planned) and 26.4.1 (the newest): missing there, only
+working for pre-1.13 ids and data there (`Material.getId`, `Block.getData`, `org.bukkit.material`), or a class that
+became an interface (`InventoryView`) or the other way round. `platform-spigot18/src/test/resources/server-api/legacy-only.tsv`
+lists every such use; it may shrink, never grow. Classes in `com.rajozost.anticheat.spigot.engine.legacy` are exempt,
+because only a 1.8.8 server loads them. On 2026-12-22, 110 uses in 13 classes:
+
+| Class | What it uses | Replaced by |
+|---|---|---|
+| `BukkitBlockView`, `BukkitMotionView`, `BukkitPredictionWorld`, `WallService`, `TraceBlocks`, `DigTargets` | `World.getBlockTypeIdAt`, `Block.getTypeId`/`getData`, 1.8 `Material` names, y in 0..255 | The engine's world reader (§3.5) |
+| `ItemUseKinds`, `ClientBlockChanges`, `DigTargets` | `ItemStack.getTypeId`, 1.8 item names, `Enchantment.DIG_SPEED` | Canonical item ids (§3.7) |
+| `BukkitPredictionWorld` | `PotionEffectType.FAST_DIGGING` | Canonical effects (§3.7) |
+| `VelocityProbe`, `FishBaitService`, `FishHooks` | `STATIONARY_WATER`, `WEB`, `PlayerFishEvent.getHook` returning `Fish` | Engine method |
+| `menu.CheckMenu` | 24 1.8 material names for icons, `InventoryView` as a class | Engine icon table |
+| `BanWaveCommand` | `Bukkit.getServerName` | A config value |
+
+Reflection into the server, which the test cannot see: `GuardCloneService.nextEntityId` reads
+`net.minecraft.server.<v1_8_R3>.Entity.entityCount` (an `AtomicInteger` named `ENTITY_COUNTER` on modern servers),
+`PistonBlocks` reads CraftBukkit 1.8's anonymous `val$moved` list, `EspShield` reflects the tab name's Adventure type,
+`AntiCheatPlugin.viaTickEnd` probes a ViaVersion class. All have fallbacks; the modern engine gets its own.
+
+`plugin.yml` has no `api-version`, so a 1.13+ server would load Cryon as a legacy plugin (Bukkit's
+`Commodore` rewrite of every `Material`). The modern engine needs `api-version` set, which 1.8.8 ignores; that is
+also why the 1.8 names must live only in classes a modern server never loads.
+
+### 2.2 Wire protocol
+
+`InboundBridge`, `OutboundBridge`, `EspShield`, `Pinger`, `Session` and `HitHold` decode the 1.8 wire through
+PacketEvents and write `ConnectionEvents`. PacketEvents gives one wrapper per packet for every server version, but
+the packets themselves change. With ViaVersion on the server, PacketEvents sees the server's format, whatever the
+client speaks. Differences that reach Cryon's code (marked **[verify]** where not yet read in the vanilla code):
+
+| Release | Change | Where Cryon depends on the 1.8 form |
+|---|---|---|
+| 1.9 | Entity moves are 1/4096 deltas, spawns and teleports absolute doubles | Contract positions are 1/32 fixed point (`serverEntityRelativeMove`, `serverEntityTeleport`, `serverSpawnPlayer`); `TrackedPlayer`, `EntityTracker`, `GuardCloneChecks`, `WTapChecks` |
+| 1.9 | Teleports carry an id, the client answers `TELEPORT_CONFIRM` | `TeleportQueue` matches answers by position; `SetbackGovernor` assumes 1.8's "moves ignored until one matches" |
+| 1.9 | Use item (`USE_ITEM`) split from block placement, hands, off hand | `PLACE_FACE_USE_ITEM` (255) in `InboundBridge`, `ItemUseKinds`, NoSlow, AutoBlock |
+| 1.9 | `MAP_CHUNK_BULK` gone; riding through `SET_PASSENGERS`; `VEHICLE_MOVE` | `BlockSync` chunk following, `RidingTracker` |
+| 1.12.2 | Keep-alive ids are longs | Already long in the contract |
+| 1.13 | Block states flattened into one global id per state | Every block id in the contract (`traceBlock`, block changes) is `id << 4 \| data` |
+| 1.14 | Poses (swimming, crawling) change boxes and eye heights | Target boxes, `AttackGeometry` |
+| 1.15 | Spawn packets no longer carry metadata | `spawnFlags` in `OutboundBridge`, `EspShield` |
+| 1.17 | `WINDOW_CONFIRMATION` gone: `PING`/`PONG` | `Pinger`, `Session.nextTransaction`, `LatencyTracker` (ids, windows) |
+| 1.17/1.18 | World height per dimension (overworld −64..319) | y in 0..255 in the platform readers (the core's block keys already hold y in −2048..2047) |
+| 1.19 | Dig and use packets carry a sequence; `BLOCK_CHANGED_ACK` | `BlockSync`, `ClientBlockChanges` (the ack makes the client's predicted blocks exact) |
+| 1.19.3 | `PLAYER_INFO` split into update and remove | `EspShield`, tab-list pseudonyms |
+| 1.19.4 | `BUNDLE` delimiters around spawn groups | `Pinger` must not write a ping inside a bundle |
+| 1.20.2 | Configuration phase (also re-entered later); `SPAWN_PLAYER` gone; chunk batches | Session start, latency (no pongs while configuring), `OutboundBridge` |
+| 1.20.3 | `TICKING_STATE`/`TICKING_STEP` (`/tick rate`, freeze) | Timer, Blink, FakeLag and every check that counts 50 ms ticks |
+| 1.20.5 | Item components; attributes `entity_interaction_range`, `block_interaction_range`, `scale`, `step_height`, `gravity`, `jump_strength` | Reach uses 3.0 and the 1.8 box; PredictionA's constants |
+| 1.21.2 | `CLIENT_TICK_END` every tick; `PLAYER_INPUT` keys; flying flags byte; `ENTITY_POSITION_SYNC`; teleports with relative velocity | Already read for 1.21.2+ clients before ViaVersion (`clientTickEnd`, keys, #271); arrive natively on a modern server |
+| 1.21.4 | `PLAYER_LOADED` after join and respawn | Join grace periods |
+| 1.21.5 | Hashed item stacks in window clicks | `clientClickedItem` |
+| 1.21.6 | Sneak only through `PLAYER_INPUT` **[verify]** | `ACTION_START_SNEAKING` in the contract |
+| 1.21.9 | Velocity packed (`LpVec3`) in velocity and spawn packets **[verify]** | `serverEntityVelocity` takes the 1.8 short/8000 form |
+| 26.1 | Unobfuscated server jar, Java 25 | Reflection names (§3.5) |
+
+Entity metadata indices move between releases (health, flags, pose); PacketEvents does not abstract them, so the
+engine owns an index table per release.
+
+### 2.3 Blocks, items, entities in the core
+
+- **Blocks.** Every block in the core is the 1.8 state `id << 4 | data` (`BlockStates`, `BlockShapes`, `RayShapes`,
+  `BlockHardness`, `LegacyBlocks`, `ModernBlocks`, `ScaffoldChecks.unpickable`, `ClickEffects`, the trace records).
+  `BlockStates.either` packs a second state in bits 16-27, so states are 12 bits.
+- **Items.** Item ids are 1.8 ids (`clientClickedItem`, `traceUsedItem`, `DigTargets`, `ItemUseKinds`;
+  `getId(ClientVersion.V_1_8)` in the bridges).
+- **Entities.** Mob types are 1.8 legacy type ids (`serverSpawnMob`, `MobSizes`, `MobHulls`); object entities
+  (boats, minecarts, crystals) are not tracked.
+- **Effects, enchantments, attributes.** 1.8 potion ids in `serverEntityEffect`; Depth Strider, Knockback,
+  Efficiency read through 1.8 Bukkit names; movement speed through `serverMovementSpeed`.
+
+### 2.4 The server's own rules the checks rely on
+
+These are server behaviour, not client behaviour, so a modern server changes them even for the same client:
+
+| Rule on 1.8.8 | Checks | Modern server |
+|---|---|---|
+| The player ticks once per flying packet (`PlayerConnection` runs `EntityPlayer` per packet) | FastEat, FastBow, Regen, `TimerA` drop of excess ticks | Ticks per server tick: timer gives no extra eating, drawing or regeneration; the drop is not needed |
+| Moves are ignored until one matches the teleport | `SetbackGovernor`, BadPacketsM | Moves ignored until the teleport id is confirmed |
+| Sprint knockback once per sprint start | WTap, KeepSprint | Also needs an attack charge above 0.9 |
+| Hurt resistance halves damage, 10 ticks | HitSelect | Same timer, plus attack charge and sweep |
+| No attack cooldown, sword blocking | KillAura, AutoBlock, BlockHit, AutoClicker | Cooldown, shields, sweep, crits rules |
+| Spigot 1.8.8's own limits (chat, window clicks) | Crasher | Other limits and other crash bugs |
+
+### 2.5 Already version-aware (reused unchanged)
+
+The client side is already modelled per release (`C/version/Protocols`, `docs/CLIENT-1.9.md`): 1.9+ movement as
+version branches in `PlayerPhysics` (#222), exact entity interpolation per client release (#280, #297), 1.9+ aim,
+click and combat branches (#197, #265, #294), 1.21.2+ keys and tick ends (#271). On a modern server these branches
+serve the native clients; the modern engine only has to feed them the modern server's data.
+
+### 2.6 Tests and tooling
+
+`TestServer` (live test) and the physics oracle run Paper/Spigot 1.8.8 only; the live bots speak protocol 47;
+`PacketFuzzTest`, the simulator and the red team generate 1.8 server traffic. Each needs a modern counterpart before
+a modern server is called supported.
+
+## 3. Design
+
+### 3.1 Engine selection
+
+```
+AntiCheatPlugin.onEnable
+  ServerEngines.select(PacketEvents server version)   // once
+    1.8.8           -> LegacyEngine     (today's code, unchanged)
+    1.20.5 .. 26.x  -> ModernEngine     (loaded by name: Class.forName, never linked from common code)
+    anything else   -> refused with a clear message (as today for non-1.8 servers)
+```
+
+`ServerEngine` hands out everything that depends on the server: the packet bridges, the ping packet factory, the
+world readers (`BlockView`, `PredictionWorld`, `MotionView`), block, item, entity and effect mapping, the menu's
+icons, and the server's rules (§3.4). Common code (`CheckService`, `Session`, `MainTick`, commands, services) only
+talks to the interface. Hot paths call the engine through `final` fields; with one implementation loaded the JIT
+inlines the calls.
+
+### 3.2 Modules and Java versions
+
+- `platform-spigot18` keeps the common plugin code and the 1.8.8 engine, compiled to Java 8 against spigot-api 1.8.8.
+  1.8-only classes move into `spigot.engine.legacy` as they are touched; until then the guard's list names them.
+- A new module `platform-modern` holds the modern engine, compiled with `--release 17` against spigot-api 1.17.1 (the
+  oldest planned API; the newest is checked by the guard), and depends on `platform-spigot18`. It is shaded into the
+  same jar. Its classes are only loaded on a modern server, which runs Java 21 or 25, so Java 8 servers never see
+  Java 17 bytecode. One jar for every server.
+- `plugin.yml` gets `api-version` when the modern engine ships (§2.1).
+
+### 3.3 The contract
+
+What maps onto existing events: pings and pongs onto `serverTransaction`/`clientTransaction` (window 0, the same
+negative id range); 1.21.2+ tick ends, keys and use rotations onto the events that already carry them for
+1.21.2+ clients on 1.8.8.
+
+New facts and records, each with a trace record, viewer entry and replay support, added in the PR that first needs
+it (signatures are decided there):
+
+| Event | Why |
+|---|---|
+| `serverVersion(protocol)` | Before every other record, like `clientVersion`; absent means 1.8.8, so every existing trace replays as before |
+| Exact entity positions (1/4096 deltas, absolute doubles) | 1/32 loses the precision modern clients see; with #280's model, positions become 1/4096 internally (1/32 is 128/4096, exact for 1.8) |
+| Teleport id and confirm | `TeleportQueue` matches by id, exact |
+| Configuration start/end | No pongs while configuring; nothing is judged |
+| Tick rate and steps | Timer and the lag checks count server ticks, not 50 ms |
+| Block sequence ack | The client's own predicted block changes end exactly at the ack |
+| Object entities (crystals, boats, minecarts) | Collision and crystal hits |
+
+### 3.4 The server version in the core
+
+`serverVersion` sets `PlayerContext.serverProtocol()` once per session. Checks read it when they are attached
+(`CheckService.attach`), not per event: a check whose rule does not exist on that server is not registered, and a
+check whose rule differs gets its variant chosen in its constructor. The 1.8.8 path stays exactly what runs today.
+
+### 3.5 Blocks and the world
+
+**Canonical states.** The core keeps one `int` per block. On 1.8.8 it is `id << 4 | data`, as now. A modern engine
+maps each server state (its global id) to the state the client in question collides with:
+
+1. a state whose shapes and movement effects equal a 1.8 state's for that client's release maps to that 1.8 state
+   (stone, wool, slabs, most cubes, plants, rails, carpets, ...), so every 1.8 table (`BlockShapes`, `RayShapes`,
+   `BlockHardness`) keeps working;
+2. anything else is `UNKNOWN` until phase 4 gives modern shapes their own range above the 1.8 states (a shape id per
+   distinct collision shape: 26.x has tens of thousands of states but far fewer shapes), widening the packed `either` states
+   from 12 to 14 bits. The 1.8 states stay below 4096 and their path does not change.
+
+Tables are `int[]` indexed by global state id, one per client family (1.8 through ViaRewind, 1.9-1.12, 1.13-1.20.x,
+1.21+, as far as their shapes differ), built once at engine start from PacketEvents' state data. Each player points
+at its family's table: one array read per block. For clients older than the server, the table follows ViaVersion's
+own mapping data when ViaVersion is installed, so the state is the one the client was actually sent; Grim
+models this with client-version branches in its collision data.
+
+**Reading the world.** Bukkit's `getBlockData` allocates a wrapper per call. The modern reader binds
+`MethodHandle`s once at startup to the vanilla level (`ServerLevel.getChunkSource().getChunkNow`, the chunk sections,
+`Block.BLOCK_STATE_REGISTRY.getId`): a loaded check, two array reads and an identity-map lookup, no allocation, main
+thread only (inside `ParallelDrain` as today). Paper runs Mojang's names from 1.20.5 and every server is unobfuscated
+from 26.1, so one reader covers Paper 1.20.5+ and all 26.x servers. Spigot before 26.1 (obfuscated) and Paper
+1.17-1.20.4 (Spigot names) get name tables per release in a later phase. Where no reader binds, the world checks are
+not judged; the rest still runs.
+
+`BlockSync` (the blocks the client may hold differently) stays: Cryon follows the differences instead of keeping a
+copy of every chunk per player, which is where Grim spends its memory.
+
+### 3.6 Entities
+
+Players and mobs keep their tracking (#280), in 1/4096 units. Mob types map to canonical types (the 1.8 id where it
+exists, new ids after 255) with their box per release, including `scale` (1.20.5+). Object entities are added for
+crystals and collisions.
+
+### 3.7 Items, effects, enchantments, attributes
+
+Canonical ids: the 1.8 id where one exists (`ClientVersion.V_1_8` in PacketEvents), new ids above for modern items.
+The modern engine reads effects, enchantments and attributes through registry keys once per change, never by
+name per tick. Reach takes the client's interaction range from the attribute the server sent (1.20.5+), so a server
+that changes it does not cause false flags or a hole.
+
+### 3.8 Traces, replay, simulator
+
+Modern traces carry `serverVersion`. `traceBlock` records the server's raw state on a modern server; replay maps it
+with the same tables, which live in a module without Bukkit or PacketEvents runtime dependencies (generated at build
+time from PacketEvents' data), so a mapping fixed later also fixes old traces. The simulator, red team and fuzzer
+get a modern-server mode in phase 2.
+
+### 3.9 Performance: what is measured
+
+- 1.8.8: JMH budget per check family unchanged (`jmh-budget.properties`), `PerfGuardTest`, `ServerLoadTest`, and
+  `LivePerfTest` on Paper 1.8.8 before and after each phase.
+- Modern: the same suites on the modern engine: JMH for the bridges and the table lookups, `LivePerfTest` on modern
+  Paper, `ServerLoadTest` with modern traffic.
+- Rules enforced in review: no `ServerVersion` comparisons outside engine selection and check attachment; no
+  allocation in the readers and bridges beyond what 1.8.8 does today.
+
+### 3.10 Where Cryon goes beyond Grim
+
+- One engine chosen at startup instead of server-version comparisons spread through the code.
+- The server's world plus tracked differences instead of a chunk copy per player.
+- Old clients on modern servers judged against the blocks ViaVersion actually sent them.
+- Movement proven tick for tick against Mojang's own code per release (physics oracle).
+- Combat checks that are already deeper than Grim's (`docs/research/other-anticheats.md`, `GrimBenchmarkTest`).
+
+### 3.11 Hot swap (CultAC): not now
+
+CultAC (GPL-3.0, a Grim fork for Paper 1.21.2+) has a loader plugin that runs the anticheat as a separate runtime
+and swaps it for a new build while the server runs (`/cult update`, checked by sha256; the old runtime drains).
+Not built here, by the owner's decision (2026-12-22): selecting an engine per server needs no class loader, a swap
+drops every session's state (latency history, buffers) for a blind moment, class-loader leaks through netty handlers
+and threads are hard to rule out, every swap warms the JIT up again, and loading code at run time is a supply-chain
+risk. The design keeps it possible: the engine is chosen in one place, all state lives in objects owned by the
+plugin instance, `onDisable` already leaves no threads or handlers behind (3× `/reload` in the live test), and
+`ConnectionEvents` is the seam a loader could keep while swapping what is behind it.
+
+### 3.12 Not in scope now
+
+Folia (regionized threads, no single main thread for `MainTick`), Bedrock players (Geyser), servers older than
+1.17 other than 1.8.8 (1.9-1.12.2 keep 1.8's numeric block ids and most of its Bukkit API, so they may come cheaply
+later).
+
+## 4. Risks
+
+- **Via on modern servers.** Old clients through ViaBackwards and ViaRewind send translated packets with their own
+  quirks (Grim has many of these). Phase 6 is about them; until then those clients get the reduced set
+  `Session.fullChecks()` already defines for Via clients.
+- **Two engines drifting.** Every check must behave the same on both for the same client; the simulator and the
+  fuzzer run each pattern on both engines once phase 2 exists.
+- **Server forks.** Paper is the target; Purpur and others are tested in the live test as they come up.
+- **PacketEvents' range.** The shaded PacketEvents 2.14.0 knows servers up to 26.3; 26.4 needs 2.15.x. Each upgrade
+  is its own PR, proven on 1.8.8 by the live test before the modern engine relies on it. `ServerEngines` refuses a
+  server PacketEvents cannot name.
+
+## 5. Phases
+
+Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical throughout.
+
+| Phase | Content | Done when |
+|---|---|---|
+| 0 | This document; `ServerApiGuardTest` and the inventory | Merged |
+| 1 | `serverVersion` in the contract and traces; `ServerEngine` with `LegacyEngine`; startup selection | Corpus, simulator, JMH unchanged |
+| 2 | Contract additions (§3.3); `platform-modern` with bridges, pings, entity tracking; combat checks, Timer and the packet checks on native 1.20.5-26.x clients; world checks not judged; live test on modern Paper with modern-protocol bots | A legit bot gives 0 flags and every cheat bot is caught on Paper 1.21.x |
+| 3 | Modern world: allocation-free reader, mapping tables; PredictionA, Wall, Phase, Interact, Scaffold on the mapped blocks | The oracle passes on a modern server's blocks |
+| 4 | Modern movement and blocks: every collision shape (Grim's `CollisionData` as the base, proven by the oracle), water/lava flow, swimming, crawling, elytra, riptide, powder snow, honey, bubble columns, scaffolding | PredictionA judges every block of 26.x |
+| 5 | Modern combat: attack cooldown, sweep, crits, shields, crystals, totems, mace, spears; interaction-range attributes | Red team holes for each mechanic tracked |
+| 6 | Older and newer clients on modern servers (ViaBackwards, ViaRewind, 1.8.9 included), with Via's mapping chain | 1.8.9 bots through ViaRewind: 0 flags legit |
+| 7 | Paper 1.17-1.20.4, Spigot, 1.9-1.12.2 servers | Live test per version |
