@@ -55,6 +55,11 @@ the platform stamps every camera packet onto another entity with the transaction
 is skipped when the client may have processed one since the previous flying packet. Spans with spectator mode possible
 at either end are skipped too (`KillAuraPacketTest`).
 
+1.9+ clients (from 2026-12-21) attack first and swing after, so for them the swing must follow the attack. The other two
+rules hold as they are (from 2026-12-22, #243), in a span that held one tick: 1.9-1.21.1 clients send no flying packet for
+an idle tick. A pass and a failure weigh the same share there: all where the move proves the tick, an eighth where only
+the packets' timing does, nothing in a longer span (`docs/CLIENT-1.9.md`, "When a span is proven one tick").
+
 **In the middle of a dig (2026-12-22, #323).** The mouse-over that gave the attack its entity is still the tick's when
 `sendClickBlockToController` runs after the clicks. It is no block, so `resetBlockRemoving` sends `C07 ABORT` in the
 attack's own tick (left out only while an item is in use, i.e. after a `C08` of that tick). A `C07` START in an earlier
@@ -842,8 +847,8 @@ fighting.
   (KillAuraM catches 3 targets within 10 ticks; a switch between only 2 targets passes both).
 - KillAuraB skips attacks while the attacker or the target may be riding, like the reach checks;
   KillAuraA and KillAuraD still judge riding players, and no riding trace exists yet.
-- 1.9+ clients (ViaVersion, from 2026-12-21): KillAuraA (the swing directly after the attack), KillAuraB and KillAuraI
-  (only on spans proven one tick) as version branches, only flags; from 2026-12-22 also KillAuraD, F, G, M and N with
+- 1.9+ clients (ViaVersion, from 2026-12-21): KillAuraA (the swing directly after the attack, from 2026-12-22 the whole
+  order), KillAuraB and KillAuraI (only on spans proven one tick) as version branches, only flags; from 2026-12-22 also KillAuraD, F, G, M and N with
   the tick gap of each flying packet (KillAuraF and G: a one-frame snap of a 1.11+ client at a low frame rate is not
   judged). E and J follow with the 1.9+ shield. Facts, rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and
   AutoClicker" and "Aim".

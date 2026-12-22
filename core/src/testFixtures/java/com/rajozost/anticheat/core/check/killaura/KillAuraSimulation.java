@@ -271,6 +271,11 @@ public final class KillAuraSimulation {
         /** How the aura makes the use look over before it attacks through it ({@link Hide}). */
         public Hide busyHide = Hide.NONE;
         /**
+         * {@link Aura#SPRINT_RESET} and {@link Aura#POST}: below 1 the hand clicks as without an aura, and the module puts
+         * this share of its hits out of the vanilla order.
+         */
+        public double disorderShare = 1.0D;
+        /**
          * A legit player's hand fitted to a corpus trace ({@link HumanHand}, {@code docs/HUMAN-MODEL.md}): aims in
          * fights in place of the default hand. Null: the default hand.
          */
@@ -888,17 +893,7 @@ public final class KillAuraSimulation {
             switch (p.aura) {
                 case NONE:
                 case SMOOTH:
-                    if (modern()) {
-                        if (hit != -1) {
-                            attack(hit);
-                        }
-                        swing();
-                    } else {
-                        swing();
-                        if (hit != -1) {
-                            attack(hit);
-                        }
-                    }
+                    handClick(hit);
                     break;
                 case NO_SWING:
                     if (hit != -1) {
@@ -906,9 +901,16 @@ public final class KillAuraSimulation {
                     }
                     break;
                 case SPRINT_RESET:
-                    up(t, (s, nn) -> s.clientEntityAction(nn, ConnectionEvents.ACTION_STOP_SPRINTING));
-                    up(t, (s, nn) -> s.clientEntityAction(nn, ConnectionEvents.ACTION_START_SPRINTING));
-                    click(FRONT_ID);
+                case POST:
+                    if (p.disorderShare < 1.0D && (hit != FRONT_ID || auraRnd.nextDouble() >= p.disorderShare)) {
+                        handClick(hit);
+                    } else if (p.aura == Aura.POST) {
+                        auraClicks++;
+                    } else {
+                        up(t, (s, nn) -> s.clientEntityAction(nn, ConnectionEvents.ACTION_STOP_SPRINTING));
+                        up(t, (s, nn) -> s.clientEntityAction(nn, ConnectionEvents.ACTION_START_SPRINTING));
+                        click(FRONT_ID);
+                    }
                     break;
                 case MULTI:
                     click(FRONT_ID);
@@ -925,7 +927,7 @@ public final class KillAuraSimulation {
                     }
                     break;
                 default:
-                    // POST and the rotation auras attack from the movement event.
+                    // The rotation auras attack from the movement event.
                     auraClicks++;
                     break;
             }
@@ -1250,6 +1252,15 @@ public final class KillAuraSimulation {
         int bx = digX;
         up(t, (s, n) -> s.clientDigging(n, action));
         up(t, (s, n) -> s.digTarget(n, bx, 63, 1, 1, 270, 0));
+    }
+
+    /** {@code clickMouse}: hits what the crosshair holds, or swings at nothing. */
+    private void handClick(int hit) {
+        if (hit == -1) {
+            swing();
+        } else {
+            click(hit);
+        }
     }
 
     private void swing() {

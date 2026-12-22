@@ -477,10 +477,16 @@ Facts (decompiled clients, ViaVersion source, cheat sources):
 Checks (version branches in `KillAuraChecks.modernTick`, `TriggerCheck.version`, `AutoClickerChecks`; only flags, also
 with ViaVersion on the proxy through `LateViaCombat`):
 
-- **KillAuraA**: the swing must come directly after the attack; a transaction answer may come
-  between, any other packet breaks the pair (`PlayerContext.swingFollows`). 1.21.11+ spectators are exempt.
-- **KillAuraB**: two players in one tick, judged only where the span is proven one tick
-  (`skippedBeforeTick() == 0`).
+- **KillAuraA**: the swing must come directly after the attack; a transaction answer may come between, any other packet
+  breaks the pair (`PlayerContext.swingFollows`). 1.21.11+ spectators are exempt.
+  From 2026-12-22 (#243) also the rest of 1.8.9's order: no sprint or sneak change of the same tick before the attack,
+  and no transaction or teleport answer between it and its tick's flying packet. It needs a span of one tick: a player
+  who sneaks in a tick without a flying packet and hits in the next sends the same packets. Where the move proves the
+  tick, an attack counts as on 1.8.9; where only the packets' timing does ("When a span is proven one tick"), an eighth
+  of that, failed or passed, and a failure is reported only once ten confirm. In a longer span the order counts for
+  nothing, either way.
+- **KillAuraB**: two players in one tick, judged only where the span is proven one tick (`skippedBeforeTick() == 0`).
+  Where only the packets' timing proves it, a failure is reported once a second one confirms it (from 2026-12-22).
 - **KillAuraI** (triggerbot): the mouse-over with the release's pick (no border, its look formula and pick yaw, standing,
   sneaking and swimming eyes, the eye grown by the move threshold), judged only on proven one-tick spans; for 1.21.11+
   also the item pick (from 2026-12-22, "The 1.21.11+ item pick").
@@ -500,14 +506,14 @@ with ViaVersion on the proxy through `LateViaCombat`):
 - The aim checks of KillAuraChecks (KillAuraD, F, G, M, N, AimA-O): "Aim" below. KillAuraE and J (blocking and use)
   follow with the 1.9+ shield and off hand.
 
-KillAuraA is Grim's `PacketOrderB` rule for 1.9+ (an attack whose next packet, answers aside, is not its swing), here
-behind ViaVersion on a 1.8 server. Grim has no autoclicker or triggerbot check to compare with.
+KillAuraA's swing rule is Grim's `PacketOrderB` for 1.9+ (an attack whose next packet, answers aside, is not its
+swing), here behind ViaVersion on a 1.8 server. Grim has no autoclicker or triggerbot check to compare with.
 
 Measured:
 
 - Real 1.21.9+ trace (`ViaTraceTest`): 0 attacks without a swing, KillAuraA/B/I 0 failures. Its two swings per attack
   double its click rate: AutoClickerA 18 failures (a cheat trace; no vanilla client swings twice).
-- `ModernAuraTest` (19 cases: order, idle packets, spectators, item-use swings, one-tick proof, skipped spans,
+- `ModernAuraTest` (26 cases: order, idle packets, spectators, item-use swings, one-tick proof, skipped spans,
   a bounded clicker on a 1.12.2 client standing still a tick every 10 s fails AutoClickerH, a clicker in every tick
   over 0-80 ms of jitter fails AutoClickerD).
 - `ViaTriggerTest`: every `TriggerTest` case (legit hands pass, triggerbots fail) as a 1.12.2 and a 1.21.1 client.
@@ -530,6 +536,59 @@ Measured:
   interval not judged) the every-tick clicker under jitter was caught once in 6 runs.
 - Without the version branches (1.9+ judged as 1.8.9) nearly every 1.9+ attack fails KillAuraA (its swing comes after
   it).
+- KillAuraA's order (2026-12-22): an aura that resets its sprint before each attack and one that attacks after its
+  movement packet, confirmed in 10 of 10 fights of 30 seconds on 1.9, 1.12.2 and 1.21.1 as on 1.8.9 (before: 0 of 10).
+  Red team `via-aura-sprintreset-*` and `via-aura-post-*`, a module that breaks the order on a share of its hits only,
+  five minutes: caught from 2.3-2.7 % of the hits on (before: never). Legit: 0 failures in 1,890 fights (23 profiles,
+  three ways to sprint, ten seeds, three releases; 1.29 million attacks), and 0 reported in 396 hours of a player who
+  stands still, sneaks and switches targets on 11 bad networks (8.5 million attacks, 240,000 of them right after a sneak
+  or sprint change; the fullest buffer 0.75 of 2.5).
+
+## When a span is proven one tick (from 2026-12-22, #243)
+
+A 1.9-1.21.1 client sends nothing for a tick in which it neither moved nor turned, so what lies between two of its
+flying packets may come from several ticks. KillAuraB and I, KillAuraA's order, AutoBlock, Interact, the exact eye of
+Reach and Hitbox and others judge only a span that held one (`PlayerContext.tickGap() == 0`). Two things prove that:
+
+- **The move** (`PlayerContext.tickCertain`, `IdleSkips`): the tick moved the player further than one after a skipped
+  tick can. It holds whatever the network does. In the legit corpus 22 % of the attacks come in such a tick (median
+  trace 24 %).
+- **The timing** (`SkippedTicks`): the packets of the last second leave no room for another tick. That holds as long as
+  one of them came in time. After an uplink stall of more than a second none is left in the window: what the stall held
+  up arrives at once, and until 2026-12-22 every packet of that burst read as one tick, however many the client skipped.
+  Now each packet keeps the server time the client had answered by then (`LatencyTracker.answeredNanos`, when the last
+  own transaction it answered was written), and three of the last twenty must not have come further behind that than this
+  one (20 ms of slack). Otherwise the answers bound the span instead (`SkippedTicks.most`): the client ran no more ticks
+  in it than the server time it answered holds, and one more. That is never less than two ticks, so it proves nothing,
+  and the checks that count ticks get what the span can have held.
+
+Measured on 18 simulated networks (jitter, spikes, steps, ramps, stalls of 0.3-3 s that drain at once or slowly, each way
+and both, server lag) at 12-250 FPS, 18.7 million spans of a client that skips one tick in ten:
+
+| Rule | Spans with a skipped tick called one tick | One-tick spans proven |
+|---|---|---|
+| arrival times alone (before) | 10.2 % (181,192 of 1,780,944) | 18.5 % |
+| and one packet no further behind | 0.29 % (5,113) | 10.8 % |
+| and three (now) | 0.019 % (342) | 7.4 % |
+
+What it proves less is mostly what it had proven by luck in stalls: at 60 FPS a steady line keeps 14.9 of 14.9 %, one
+with 0-40 ms of jitter 11.6 of 11.6 %, one with spikes of 50-400 ms 14.1 of 16.5 %. What is left comes when the delay
+falls by a tick on the way up just as it rises on the way down.
+
+The movement checks (PredictionA, SpeedA-C, FlyA) take the same bound for the ticks they let a player slide on unseen.
+A legit walker whose uplink stalls every 5-25 s failed them where it had let go of the keys in such a burst (1.12.2, 1.14
+and 1.16.5, each 12 runs of 5 minutes per stall length; `ModernMovementSimulation.uplinkStall`):
+
+| Stall | Before | Now |
+|---|---|---|
+| 0.6 s | 0 | 0 |
+| 1.2 s | PredictionA 15, SpeedB 5, FlyA 2 | 0 |
+| 2.5 s | PredictionA 354, FlyA 86, SpeedB 63, SpeedC 7, SpeedA 2 | 0 |
+
+They judge 0-1.5 % fewer ticks for it.
+
+`SkippedTicksSimulationTest` holds the model to this (15 networks), `ModernAuraTest` and
+`ModernMovementLegitTest.legitClientAfterLongUplinkStallsFailsNothing` a burst after a stall of two seconds.
 
 ## The 1.21.11+ item pick (from 2026-12-22)
 
@@ -983,7 +1042,7 @@ AutoPotA 1); 300 vanilla 1.8.9 seeds unchanged.
   BadPacketsL and D excuse it at most every other tick-ending packet.
 - KillAuraB/I and AutoClickerB, E, H, I and J need proven ticks. With heavy jitter (80 ms) most spans of a
   1.9-1.21.1 client may hold a skipped tick, and they judge little (no false flags, few detections); D and G judge
-  with the window's tick budget, A/C and KillAuraA judge everything. E could take the budget too (an interval at
+  with the window's tick budget, A/C and KillAuraA's swing rule judge everything. E could take the budget too (an interval at
   `low + 1` that may be longer is a possible outlier); not built.
 - KeepSprint for 1.9+ judges only charged hits: with ViaVersion's speed nearly all; without it (or before the own
   `S20` is answered) only hits 5 ticks after the last one, so a fast clicker on such a server is hardly judged.

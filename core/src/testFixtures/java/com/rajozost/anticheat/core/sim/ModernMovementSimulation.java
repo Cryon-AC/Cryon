@@ -123,6 +123,11 @@ public final class ModernMovementSimulation {
     private final ConnectionEvents sink;
     private final Random r;
     private final Random cr;
+    /** Nanos the way to the server stands still for, every 5-25 s; then everything it held arrives at once. 0: never. */
+    public long uplinkStall;
+    private final Random sr;
+    private long stallStart = -1;
+    private long stallEnd = -1;
     /** Server packets on their way to the client: {deliver nanos, kind, a, b, c}. */
     private final ArrayDeque<long[]> toClient = new ArrayDeque<>();
     private long nextServer;
@@ -175,6 +180,7 @@ public final class ModernMovementSimulation {
         this.r = new Random(seed * 1_000_003L + protocol);
         this.cr = new Random(seed * 7_919L + protocol);
         this.ur = new Random(seed * 104_729L + protocol);
+        this.sr = new Random(seed * 15_485_863L + protocol);
         this.via = via;
         this.arena = new Arena(seed, features);
     }
@@ -286,6 +292,7 @@ public final class ModernMovementSimulation {
                 }
             }
             long at = Math.max(lastArrival + 4, clientT + half + JITTER_STEP * r.nextInt(4));
+            at = Math.max(at, held(clientT));
             serverUntil(at);
             for (int a = 0; a < answerCount; a++) {
                 sink.clientTransaction(at, 0, answers[a], true);
@@ -771,6 +778,18 @@ public final class ModernMovementSimulation {
             sink.serverSelfFlags(t, flags);
             deliver(t, KIND_FLAGS, flags, 0, 0);
         }
+    }
+
+    /** The end of the uplink stall running at {@code now}, or 0. */
+    private long held(long now) {
+        if (uplinkStall == 0) {
+            return 0;
+        }
+        if (now >= stallEnd) {
+            stallStart = now + (5 + sr.nextInt(20)) * 1_000_000_000L;
+            stallEnd = stallStart + uplinkStall;
+        }
+        return now >= stallStart ? stallEnd : 0;
     }
 
     private void deliver(long sent, int kind, long a, long b, long c) {

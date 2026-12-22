@@ -132,6 +132,45 @@ class ViaKillAuraSimulationTest {
         }
     }
 
+    /**
+     * 1.8.9's packet order holds for 1.9+ too: an aura that resets its sprint before the attack, and one that attacks
+     * from its movement event, fail KillAuraA. The simulated player strafes slowly, so only the packets' timing proves its
+     * ticks and ten failures confirm; still caught in every run.
+     */
+    @Test
+    void aurasInTheWrongOrderFailA() {
+        for (int protocol : PROTOCOLS) {
+            for (Aura aura : new Aura[]{Aura.SPRINT_RESET, Aura.POST}) {
+                for (long seed = 1; seed <= SEEDS; seed++) {
+                    Profile p = new Profile().named(aura.name());
+                    p.aura = aura;
+                    p.durationMs = 60_000;
+                    Run r = run(p, protocol, seed);
+                    assertTrue(r.aura.violations(CheckType.KILLAURA_A) > 0, protocol + " " + aura + " seed " + seed
+                            + ": failed " + r.aura.failures(CheckType.KILLAURA_A) + " of "
+                            + r.aura.judged(CheckType.KILLAURA_A));
+                }
+            }
+        }
+    }
+
+    /** A hand's W-taps and double taps change the sprint after the tick's attack, never before it. */
+    @Test
+    void handSprintResetsPassA() {
+        for (int protocol : PROTOCOLS) {
+            for (KillAuraSimulation.SprintReset reset : new KillAuraSimulation.SprintReset[]{
+                    KillAuraSimulation.SprintReset.HAND, KillAuraSimulation.SprintReset.DOUBLE_TAP}) {
+                for (long seed = 1; seed <= SEEDS; seed++) {
+                    Profile p = new Profile().named(reset.name());
+                    p.sprintReset = reset;
+                    Run r = run(p, protocol, seed);
+                    assertTrue(r.aura.judged(CheckType.KILLAURA_A) > 0);
+                    assertEquals(0, r.failed(CheckType.KILLAURA_A), protocol + " " + reset + " seed " + seed);
+                }
+            }
+        }
+    }
+
     @Test
     void auraOnTwoPlayersATickFailsB() {
         for (int protocol : PROTOCOLS) {

@@ -478,7 +478,7 @@ public enum CheckType {
     /** AimAssist: the mouse step (sensitivity) of pitch changes near fights differs from the one outside them. */
     AIM_G("Aim", "G", "mouse sensitivity changed only during fights (aim assist)"),
     /** Aim smoothing: 5 yaw turns in a row are the same share of the angle left to the target, within a mouse step. */
-    AIM_H("Aim", "H", "aim turned a fixed share of the angle left to the target (smoothing)"),
+    AIM_H("Aim", "H", "aim turned by a share of the angle left to the target (smoothing)"),
     /** Aim spread: the aim error on 20 hits barely moved while the direction to the target spread 10+ degrees. */
     AIM_I("Aim", "I", "hit the same spot of a moving target every time (aim error spread under 1 degree)"),
     /** Reaction time: over 400 combat ticks the yaw follows the target's own motion at 0-1 ticks, not 3-5 (aim assist). */

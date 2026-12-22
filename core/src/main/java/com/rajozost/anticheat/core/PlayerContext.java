@@ -964,7 +964,7 @@ public final class PlayerContext implements ConnectionEvents {
             resolveBeforeTickEnd(nanos, self.yaw(), self.pitch());
         }
         if (teleportAnswer) {
-            skippedTicks.answered(nanos);
+            skippedTicks.answered(nanos, latency.answeredNanos(nanos));
         }
         if (teleportAnswer && respawnPending && teleports.takeRespawnAnswer()) {
             // The answer to an S08 written after the S07 comes from the new player entity.
@@ -980,14 +980,16 @@ public final class PlayerContext implements ConnectionEvents {
                 // Ticks run since the previous flying packet without one of their own come before this tick's
                 // mouse-over, so before its clicks and attacks are resolved.
                 int skipped = movedEveryTick ? 0 : skippedTicks.bound(nanos);
-                oneTick = skippedTicks.anchored() && skipped == 0;
+                long answered = latency.answeredNanos(nanos);
+                int most = movedEveryTick ? 0 : skippedTicks.most(skipped, nanos, answered);
+                oneTick = movedEveryTick || skippedTicks.anchored() && most == 0;
                 coverSkippedTicks(skipped, skippedTicks.allowance(nanos));
                 if (!hasLook || yaw != self.yaw() || pitch != self.pitch() || protocol < Protocols.V1_17) {
-                    skippedTicks.record(nanos);
+                    skippedTicks.record(nanos, answered);
                 }
                 // else: a tick with two position-and-look packets, its own and one for a use that ViaVersion cancelled
                 // (tickMaybeUse); a tick alone sends a look only when it turned. Counting both would hide a skipped tick.
-                skippedBeforeTick = skipped;
+                skippedBeforeTick = most;
             } else {
                 skippedBeforeTick = 0;
             }
@@ -2973,10 +2975,21 @@ public final class PlayerContext implements ConnectionEvents {
     /**
      * Ticks the client may have run without a flying packet before the last tick-ending one ({@link SkippedTicks}
      * bound, 0 when its move proves none): 0 means that packet's span was one tick. Always 0 for a client that ends
-     * every tick with one.
+     * every tick with one. Never 0 where the delay fell since every earlier packet, so that arrival times cannot tell
+     * ({@link SkippedTicks#most}: the burst after a long stall). It is a measurement all the same, wrong for about one
+     * span with a skipped tick in 5,000; {@link #tickCertain} cannot err.
      */
     public int skippedBeforeTick() {
         return skippedBeforeTick;
+    }
+
+    /**
+     * Whether everything the client sent since the previous tick-ending flying packet certainly lies in the last one's
+     * tick, whatever the network did: the client ends every tick with a flying packet, or this one moved it further than
+     * a tick after a skipped one can ({@link #movedEveryTick}).
+     */
+    public boolean tickCertain() {
+        return movedEveryTick || !skipsTicks();
     }
 
     /**
@@ -2995,7 +3008,7 @@ public final class PlayerContext implements ConnectionEvents {
      * would get it). 0 for a client that ends every tick with a flying packet.
      */
     public int tickGapAt(long nanos) {
-        return skipsTicks() ? skippedTicks.bound(nanos) : 0;
+        return mostTicksSince(nanos, 0L);
     }
 
     /**
@@ -3005,7 +3018,13 @@ public final class PlayerContext implements ConnectionEvents {
      * with a flying packet.
      */
     public int ticksEndedBeforeClick(long nanos) {
-        return tickGapAt(Protocols.windowClicksInTick(protocol) ? nanos : nanos + SkippedTicks.TICK_NANOS);
+        return mostTicksSince(nanos, Protocols.windowClicksInTick(protocol) ? 0L : SkippedTicks.TICK_NANOS);
+    }
+
+    /** {@link #tickGapAt}, with room for {@code more} nanoseconds of ticks since the packet's own. */
+    private int mostTicksSince(long nanos, long more) {
+        return skipsTicks()
+                ? skippedTicks.most(skippedTicks.bound(nanos + more), nanos, latency.answeredNanos(nanos)) : 0;
     }
 
     /**

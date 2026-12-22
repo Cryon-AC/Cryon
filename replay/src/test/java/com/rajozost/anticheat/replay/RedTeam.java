@@ -2,6 +2,7 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.killaura.AuraSimulation;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation;
 import com.rajozost.anticheat.core.sim.BridgeSimulation;
 import com.rajozost.anticheat.core.sim.MovementSimulation;
@@ -751,6 +752,42 @@ final class RedTeam {
         }
     }
 
+    /**
+     * Auras whose attacks sit where no client puts them (KillAuraA, #243): after a sprint reset of the same tick, or
+     * after the tick's movement packet, for a share of the hits. As 1.8.9, 1.12.2 (skips idle ticks, leaves out moves up
+     * to 0.03) and 1.21.1 (skips idle ticks), whose spans KillAuraA has to prove one tick first.
+     */
+    private static void attackOrder(List<Attack> list) {
+        String[] names = {"1.8.9", "1.12.2", "1.21.1"};
+        int[] protocols = {47, 340, 767};
+        KillAuraSimulation.Aura[] auras = {KillAuraSimulation.Aura.SPRINT_RESET, KillAuraSimulation.Aura.POST};
+        for (int i = 0; i < names.length; i++) {
+            int protocol = protocols[i];
+            for (KillAuraSimulation.Aura aura : auras) {
+                boolean reset = aura == KillAuraSimulation.Aura.SPRINT_RESET;
+                Attack a = new Attack((protocol > 47 ? "via-aura-" : "aura-") + (reset ? "sprintreset-" : "post-")
+                        + names[i], (reset ? "KillAura med sprint-reset før slaget på " : "KillAura der slår efter"
+                        + " bevægelsespakken på ") + names[i] + ", 40 ms", "% af slagene",
+                        new Param[]{new Param("share", 0.0, 1.0, false)}, new double[]{0.0}, new double[]{0.005},
+                        x -> x[0] * 100.0, new String[]{"KillAura"}, SEEDS, (x, seed, sink) -> {
+                            KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
+                            p.protocol = protocol;
+                            p.durationMs = 300_000.0D;
+                            p.pingMs = 40.0D;
+                            p.jitterMs = 15.0D;
+                            if (x[0] > 0) {
+                                p.aura = aura;
+                                p.disorderShare = x[0];
+                            }
+                            new KillAuraSimulation(p, seed).run(sink);
+                            return null;
+                        });
+                a.floor = true;
+                list.add(protocol > 47 ? modern(a) : a);
+            }
+        }
+    }
+
     private static Attack modern(Attack a) {
         a.modern = true;
         return a;
@@ -1264,6 +1301,32 @@ final class RedTeam {
                 });
         yawOnly.floor = true;
         list.add(yawOnly);
+        // An aura whose smoothing leaves no tick-to-tick pattern (2026-12-22, #243): a new random share every tick towards
+        // a point that drifts over a strafing player, whole mouse counts over the frames, some clicks missed. Ten minutes
+        // of fights: AimH judges how each turn onto the player starts.
+        Attack randomShare = new Attack("aura-random-share", "KillAura der drejer en ny tilfældig andel hver tick mod et"
+                + " vandrende punkt på en modstander i bevægelse (10 minutter)", "andel af vinklen pr. tick",
+                new Param[]{new Param("share", 0.0, 1.0, false), new Param("spread", 0.0, 0.8, false),
+                        new Param("wander", 0.0, 0.5, false)},
+                new double[]{0.0, 0.0, 0.0}, new double[]{0.02, 0.04, 0.05}, x -> x[0], AIM_SCOPE, SEEDS,
+                (x, seed, sink) -> {
+                    AuraSimulation.Profile p = new AuraSimulation.Profile();
+                    p.durationMs = 600_000.0D;
+                    if (x[0] > 0) {
+                        p.aura = true;
+                        p.shareMin = Math.max(0.01, x[0] - x[1] / 2.0);
+                        p.shareMax = Math.min(1.0, x[0] + x[1] / 2.0);
+                        p.point = AuraSimulation.Point.WANDER;
+                        p.wander = x[2];
+                        p.missShare = 0.15D;
+                        p.inset = 0.1D;
+                    }
+                    new AuraSimulation(p, seed).run(sink);
+                    return null;
+                });
+        randomShare.floor = true;
+        list.add(randomShare);
+        attackOrder(list);
         // Server lag: a legit player while the server's main thread stalls or runs slow. Any flag is a false one.
         list.add(serverLag("serverlag-stall", "Serverlag: main thread står stille hvert 10. s (GC, langsomt tick)",
                 "ms stop", new Param("stallMs", 0, 5000, true), new double[]{0}, new double[]{10},

@@ -581,7 +581,9 @@ server has no attack cooldown, and the hit is measured the same.
     skipped tick moves on by 50 ms and a delay by the delay. Over the last 20 packets, the most ticks the client can
     have skipped is how far the clock moved on beyond the earliest of them, plus 20 ms slack (measured: simulated
     networks up to 200 ms of jitter fail nothing down to 0). Timing alone cannot tell a skip from a delay that grew,
-    so this is an upper bound.
+    so this is an upper bound, if one of the twenty came in time. From 2026-12-22 (#243) how far behind the server the
+    client was tells that: after an uplink stall of over a second no span is taken for one tick
+    (`docs/CLIENT-1.9.md`, "When a span is proven one tick").
   - **Which views**: the skipped ticks are optional entity ticks over the acknowledged sequences since the last
     packet (each branch both ticked and not), at most 5 one by one; beyond, the branches whose clock allows it become
     the ball around every position and target they can reach. Each branch has a skip clock: it may take a skipped
