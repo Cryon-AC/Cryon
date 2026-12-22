@@ -95,7 +95,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     private long lastReachOnlyAttack = Long.MIN_VALUE / 2;
     /** {@link #evaluatedAttacks} at the latest miss whose nearest point was within reach; far in the past if none. */
     private long lastMissAttack = Long.MIN_VALUE / 2;
-    /** The acknowledged sequence at BacktrackE's last failure ({@link #sameHeldView}). */
+    /** The acknowledged sequence at BacktrackE's last failure ({@link #heldViewShare}). */
     private long heldViewAcked = Long.MIN_VALUE;
     /** {@link AttackResult#heldSerial} at BacktrackE's last failure. */
     private long heldViewSerial = -1L;
@@ -106,11 +106,11 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
      */
     private static final long HELD_REPEAT_NANOS = 400_000_000L;
     /**
-     * Weight of a hit right after the client caught up, still aimed at the old view: a TCP stall ends like that too,
-     * whenever a hit follows it within a few ticks, so it takes several (measured: docs/checks/backtrack-fakelag.md),
-     * and none is reported before they add up.
+     * The first failure in {@link #STALLS_APART_NANOS} has this share of its weight: a lost segment now and then is
+     * a line's, whatever its length (measured: docs/checks/backtrack-fakelag.md).
      */
-    private static final double RELEASED_WEIGHT = 0.5D;
+    private static final double STALL_WEIGHT = 0.2D;
+    private static final long STALLS_APART_NANOS = 5_000_000_000L;
 
     /** Hits within reach per interpretation block of HitboxC (see class comment). */
     static final int INTERPRETATION_BLOCK = 64;
@@ -188,17 +188,10 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         if (a.status == AttackResult.Status.HELD && !a.spectatorPossible) {
             // Acknowledgements held back beyond the window (a spawn or a teleport): only the fresh view says what the
             // client can have shown, so only BacktrackE judges.
-            double held = HitValidator.backtrackExcess(a);
             CheckConfig cfg = config.get();
-            if (held == held && !sameHeldView(cfg, held, a)) {
-                judge(player, cfg, CheckType.BACKTRACK_E, held, a, CombatAttribution.NONE,
-                        fails(cfg, CheckType.BACKTRACK_E, held) ? String.format("hit with its answers held %.0fms over"
-                                + " the %.0fms floor (window +%.0fms, %s not answered): %s on the target's positions"
-                                + " within the window",
-                        a.heldNanos / 1e6, a.floorNanos / 1e6, a.windowNanos / 1e6,
-                        a.mob ? "a mob's spawn or a teleport" : "a spawn or a teleport",
-                        a.freshRayDistance == Double.POSITIVE_INFINITY ? "misses"
-                                : String.format("ray %.3f", a.freshRayDistance)) : null);
+            double held = HitValidator.backtrackExcess(a);
+            if (held == held) {
+                judgeHeldView(player, cfg, held, a);
             }
             return;
         }
@@ -293,54 +286,73 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         undecided = false;
 
         // BacktrackE: a hit that connects only on the client's held-back view of the target.
-        double held = HitValidator.backtrackExcess(a);
-        if (held == held && a.minRayDistance <= a.reachLimit && !sameHeldView(cfg, held, a)) {
-            judgeHeldView(player, cfg, held, a);
+        if (a.minRayDistance <= a.reachLimit && a.floorNanos >= 0L) {
+            double held = HitValidator.backtrackExcess(a);
+            // A view that is not held back passes: the stalls of a line must not add up over a whole session (#132).
+            judgeHeldView(player, cfg, held == held ? held : 0.0D, a);
         }
     }
 
+    /**
+     * One held view alone is what a TCP stall shows (#132): a failure reports nothing until several together reach the
+     * threshold.
+     */
     private void judgeHeldView(PlayerContext player, CheckConfig cfg, double held, AttackResult a) {
-        double share = a.answersHeld ? 1.0D : RELEASED_WEIGHT;
+        double share = 1.0D;
         String detail = null;
         if (fails(cfg, CheckType.BACKTRACK_E, held)) {
+            share = heldViewShare(a);
+            if (share == 0.0D) {
+                return;
+            }
             CheckSettings s = cfg.get(CheckType.BACKTRACK_E);
             SubCheck c = checks[INDEX[CheckType.BACKTRACK_E.ordinal()]];
             if (c.buffer() + share * weight(held) < s.threshold) {
                 c.failQuietly(s, share * weight(held));
                 return;
             }
-            String on = a.freshRayDistance == Double.POSITIVE_INFINITY ? "misses"
-                    : String.format("%.3f", a.freshRayDistance);
-            detail = a.answersHeld ? String.format(
-                    "hit where the target was %.0fms+ ago: view held %.0fms over the %.0fms floor (window +%.0fms), "
-                            + "ray %.3f on the held view, %s on its positions within the window",
-                    (a.windowNanos + a.floorNanos) / 1e6, a.heldNanos / 1e6, a.floorNanos / 1e6, a.windowNanos / 1e6,
-                    a.minRayDistance, on) : String.format(
-                    "hit on a view held beyond the window (+%.0fms over the %.0fms floor), answered just before it: "
-                            + "ray %.3f on that view, %s on the target's positions within the window",
-                    a.windowNanos / 1e6, a.floorNanos / 1e6, a.minRayDistance, on);
+            detail = heldViewDetail(a);
         }
         judge(player, cfg, CheckType.BACKTRACK_E, held, a, CombatAttribution.NONE, share, detail);
     }
 
     /**
-     * BacktrackE judges one held view once: a failing hit while the client has answered nothing since the last
-     * failure's (the same stall or hold) is not judged again (#132). One downlink TCP stall gives a hit per click on a
-     * view exactly as late as a hold's, so it must not confirm alone; a second stall or hold does. The hit itself is
-     * still refused ({@link HitValidator}).
+     * Weight of a hit that connects only on a held view, 0 for one that tells nothing new: the client has answered
+     * nothing since the last failure, or the same stall or hold was judged less than {@link #HELD_REPEAT_NANOS} ago.
+     * One downlink TCP stall gives a hit per click on a view exactly as late as a hold's; lost segments come one at a
+     * time ({@link #STALL_WEIGHT}), a Backtrack holds in hit after hit. The hit itself is still refused
+     * ({@link HitValidator}).
      */
-    private boolean sameHeldView(CheckConfig cfg, double held, AttackResult a) {
-        if (!(held > cfg.get(CheckType.BACKTRACK_E).margin)) {
-            return false;
+    private double heldViewShare(AttackResult a) {
+        boolean sameHold = a.heldSerial == heldViewSerial;
+        long since = a.arrivalNanos - heldViewNanos;
+        if (a.ackedSequenceAtArrival == heldViewAcked
+                || sameHold && (!a.answersHeld || since < HELD_REPEAT_NANOS)) {
+            return 0.0D;
         }
-        if (a.ackedSequenceAtArrival == heldViewAcked || a.heldSerial == heldViewSerial
-                && (!a.answersHeld || a.arrivalNanos - heldViewNanos < HELD_REPEAT_NANOS)) {
-            return true;
-        }
+        boolean alone = !sameHold && (heldViewSerial < 0L || since > STALLS_APART_NANOS);
         heldViewAcked = a.ackedSequenceAtArrival;
         heldViewSerial = a.heldSerial;
         heldViewNanos = a.arrivalNanos;
-        return false;
+        return alone ? STALL_WEIGHT : 1.0D;
+    }
+
+    private static String heldViewDetail(AttackResult a) {
+        String on = a.freshRayDistance == Double.POSITIVE_INFINITY ? "misses"
+                : String.format("ray %.3f", a.freshRayDistance);
+        double window = a.windowNanos / 1e6;
+        double floor = a.floorNanos / 1e6;
+        if (a.status == AttackResult.Status.HELD) {
+            return String.format("hit with its answers held %.0fms over the %.0fms floor (window +%.0fms, %s not "
+                            + "answered): %s on the target's positions within the window",
+                    a.heldNanos / 1e6, floor, window, a.mob ? "a mob's spawn or a teleport" : "a spawn or a teleport", on);
+        }
+        return a.answersHeld ? String.format("hit where the target was %.0fms+ ago: view held %.0fms over the %.0fms "
+                        + "floor (window +%.0fms), ray %.3f on the held view, %s on its positions within the window",
+                window + floor, a.heldNanos / 1e6, floor, window, a.minRayDistance, on)
+                : String.format("hit on a view held beyond the window (+%.0fms over the %.0fms floor), answered just "
+                        + "before it: ray %.3f on that view, %s on the target's positions within the window",
+                window, floor, a.minRayDistance, on);
     }
 
     /** A recent miss whose nearest point was within reach: no longer ray explains it. */
@@ -610,7 +622,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         judge(player, cfg, type, magnitude, a, owner, 1.0D, detail);
     }
 
-    /** {@code share}: of the full weight ({@link #RELEASED_WEIGHT}). */
+    /** {@code share}: of the full weight ({@link #STALL_WEIGHT}). */
     private void judge(PlayerContext player, CheckConfig cfg, CheckType type, double magnitude, AttackResult a,
                        int owner, double share, String detail) {
         CheckSettings s = cfg.get(type);
