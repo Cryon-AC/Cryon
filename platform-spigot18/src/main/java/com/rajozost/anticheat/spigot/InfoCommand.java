@@ -762,14 +762,16 @@ final class InfoCommand {
         CrasherChecks crasher = session.check(CrasherChecks.class);
         if (crasher != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Crasher %d packets, %d window clicks, %d payloads judged:"
-                    + " A %d failed / %d flags, B %d / %d, C %d / %d, D %d / %d; %d chat/commands/tab: E %d / %d",
+                    + " A %d failed / %d flags, B %d / %d, C %d / %d, D %d / %d; %d chat/commands/tab: E %d / %d;"
+                    + " %d creative/tab-text: F %d / %d",
                     crasher.packets(), crasher.clicksJudged(), crasher.payloadsJudged(),
                     crasher.failures(CheckType.CRASHER_A), crasher.violations(CheckType.CRASHER_A),
                     crasher.failures(CheckType.CRASHER_B), crasher.violations(CheckType.CRASHER_B),
                     crasher.failures(CheckType.CRASHER_C), crasher.violations(CheckType.CRASHER_C),
                     crasher.failures(CheckType.CRASHER_D), crasher.violations(CheckType.CRASHER_D),
                     crasher.chatsJudged(), crasher.failures(CheckType.CRASHER_E),
-                    crasher.violations(CheckType.CRASHER_E)));
+                    crasher.violations(CheckType.CRASHER_E), crasher.screenJudged(),
+                    crasher.failures(CheckType.CRASHER_F), crasher.violations(CheckType.CRASHER_F)));
         }
         AutoPotChecks autoPot = session.check(AutoPotChecks.class);
         if (autoPot != null) {

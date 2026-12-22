@@ -144,6 +144,7 @@ public final class Punishments {
             case CRASHER_C:
             case CRASHER_D:
             case CRASHER_E:
+            case CRASHER_F:
             case PACKETORDER_A:
             case PACKETORDER_B:
             case PACKETORDER_C:

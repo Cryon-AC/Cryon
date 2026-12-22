@@ -17,6 +17,7 @@ import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClickWindow;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientChatMessage;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientTabComplete;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClientStatus;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCloseWindow;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSettings;
@@ -142,6 +143,12 @@ final class InboundBridge implements PacketListener {
                 }
             });
         }
+    }
+
+    /** The client may be in creative, or its game mode is not known yet (seeded from Bukkit right after the join). */
+    private static boolean creativePossible(Session session) {
+        GameModeTracker mode = session.context().gameMode();
+        return !mode.known() || mode.possibly(GameModeTracker.CREATIVE);
     }
 
     /** The protocol id of a Bukkit game mode (S01/S2B value), or -1. */
@@ -481,7 +488,19 @@ final class InboundBridge implements PacketListener {
                         ? CrasherChecks.CHAT_COMMAND : CrasherChecks.CHAT_MESSAGE;
                 if (crasher.onChat(session.context(), now, kind) && checks.punishments().mitigate(CheckType.CRASHER_E)) {
                     event.setCancelled(true);
+                } else if (kind == CrasherChecks.CHAT_TAB && crasher.onTabText(session.context(),
+                        new WrapperPlayClientTabComplete(event).getText().length(),
+                        session.versionPending() || creativePossible(session))
+                        && checks.punishments().mitigate(CheckType.CRASHER_F)) {
+                    // CrasherF: longer than GuiChat's field; every tab completion runs on the main thread.
+                    event.setCancelled(true);
                 }
+            }
+        } else if (type == PacketType.Play.Client.CREATIVE_INVENTORY_ACTION) {
+            // CrasherF: the client sends it only in creative; the server ignores it otherwise (after decoding the item).
+            if (crasher != null && crasher.onCreativeAction(session.context(), creativePossible(session))
+                    && checks.punishments().mitigate(CheckType.CRASHER_F)) {
+                event.setCancelled(true);
             }
         } else if (type == PacketType.Play.Client.ANIMATION) {
             sink.clientSwing(now);

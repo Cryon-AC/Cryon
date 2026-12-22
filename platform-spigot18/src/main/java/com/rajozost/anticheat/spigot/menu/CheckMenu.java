@@ -1842,6 +1842,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.CRASHER_C, "Spam with books, signs or plugin messages, or a book over the limits.");
         CHECK_TEXT.put(CheckType.CRASHER_D, "Position or rotation that is not a number or lies outside the world.");
         CHECK_TEXT.put(CheckType.CRASHER_E, "More chat messages, commands or tab completions than typing or clicking sends (flood).");
+        CHECK_TEXT.put(CheckType.CRASHER_F, "A creative inventory packet outside creative, or a tab completion longer than the chat field holds.");
         CHECK_TEXT.put(CheckType.BADPACKETS_H, "Hit, swung, dug or clicked with a window open (inventory aura).");
         CHECK_TEXT.put(CheckType.SPEED_C, "Moved at sprint speed while the client said it was not sprinting (NoStop).");
         CHECK_TEXT.put(CheckType.AUTOFISH_A, "Reeled the rod in at most one tick after the bite, three times in a row.");

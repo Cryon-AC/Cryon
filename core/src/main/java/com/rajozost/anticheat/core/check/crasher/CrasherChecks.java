@@ -6,11 +6,12 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.function.Supplier;
 
 /**
- * CrasherA-E: packets that only exist to lag or crash the server. Each method answers whether the packet failed, so
+ * CrasherA-F: packets that only exist to lag or crash the server. Each method answers whether the packet failed, so
  * the platform can drop it before the server handles it (per-check {@code mitigate}). See
  * {@code docs/checks/crasher.md}.
  *
@@ -40,6 +41,12 @@ import java.util.function.Supplier;
  *       every command and tab completion runs on the main thread.</li>
  *   <li><b>CrasherD</b> (numbers): a position or rotation that is NaN or infinite, or a position beyond the world
  *       border's 30,000,000 blocks (y beyond +-{@value #MAX_Y}). Exact.</li>
+ *   <li><b>CrasherF</b> (packets outside their screen): a {@code C10} creative inventory action while the client cannot
+ *       be in creative ({@code PlayerControllerMP.sendSlotPacket} and {@code sendPacketDropItem} send it only when
+ *       {@code isCreative()}, from the creative inventory, a creative pick-block or drop), and a {@code C14} tab
+ *       completion longer than {@value #TAB_TEXT_LIMIT} characters outside creative from a 1.7-1.10 client
+ *       ({@code GuiChat}'s field holds {@value #TAB_TEXT_LIMIT} and the request carries the text up to the cursor;
+ *       only a command block, edited in creative, holds more). Exact.</li>
  * </ul>
  * A failure weighs 2 (threshold 2.5: the second is confirmed); a flood reports at most once a second with the number of
  * packets that failed in it, so a crasher cannot flood the alert log either. O(1) per packet, no allocation unless
@@ -65,6 +72,8 @@ public final class CrasherChecks {
     static final double MAX_XZ = 3.0E7D;
     static final double MAX_Y = 1.0E6D;
     static final int MAX_SLOT = 89;
+    /** CrasherF: characters {@code GuiChat}'s field holds on 1.7-1.10 clients (1.11 raised it to 256). */
+    static final int TAB_TEXT_LIMIT = 100;
     /**
      * Packets a connection may send before its session exists (before {@code PlayerJoinEvent}). A 1.8.9 client sends a
      * handful there (settings, brand, a Forge handshake of a few dozen, a keep-alive a second in the terrain screen).
@@ -100,6 +109,7 @@ public final class CrasherChecks {
     private final SubCheck payload = new SubCheck(CheckType.CRASHER_C);
     private final SubCheck numbers = new SubCheck(CheckType.CRASHER_D);
     private final SubCheck chat = new SubCheck(CheckType.CRASHER_E);
+    private final SubCheck screen = new SubCheck(CheckType.CRASHER_F);
 
     private final Bucket packets = new Bucket(FLOOD_BURST);
     private final Bucket edits = new Bucket(EDIT_BURST);
@@ -111,6 +121,7 @@ public final class CrasherChecks {
     private long clicksJudged;
     private long payloadsJudged;
     private long chatsJudged;
+    private long screenJudged;
     private long droppedFlood;
     private long droppedOther;
 
@@ -298,6 +309,44 @@ public final class CrasherChecks {
     }
 
     /**
+     * CrasherF: a {@code C10} creative inventory action. {@code creative}: the client may be in creative (or its game
+     * mode is not known yet). True if it failed. The 1.8.8 server ignores the action outside creative, but only after
+     * it decoded the item's NBT, which is what item crashers send it for.
+     */
+    public boolean onCreativeAction(PlayerContext player, boolean creative) {
+        CheckSettings s = config.get().get(CheckType.CRASHER_F);
+        if (!s.enabled || creative) {
+            return false;
+        }
+        screenJudged++;
+        droppedOther++;
+        screen.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT,
+                "creative inventory action (C10) outside creative (the 1.8.9 client never sends it)");
+        return true;
+    }
+
+    /**
+     * CrasherF: a {@code C14} tab completion of {@code length} characters. {@code exempt}: the client may be in creative
+     * (a command block's field) or its version is not known yet. Judged for 1.7-1.10 clients only. True if it failed.
+     */
+    public boolean onTabText(PlayerContext player, int length, boolean exempt) {
+        CheckSettings s = config.get().get(CheckType.CRASHER_F);
+        int protocol = player.protocol();
+        if (!s.enabled || exempt || protocol < 0 || protocol >= Protocols.V1_11) {
+            return false;
+        }
+        screenJudged++;
+        if (length <= TAB_TEXT_LIMIT + (int) s.margin) {
+            screen.pass(s);
+            return false;
+        }
+        droppedOther++;
+        screen.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, "tab completion of " + length
+                + " characters (the chat field holds " + TAB_TEXT_LIMIT + ")");
+        return true;
+    }
+
+    /**
      * CrasherA/B: packets dropped before the session existed (between the server's PLAY handler and
      * {@code PlayerJoinEvent}, where the platform judges without a session): {@code flood} beyond the
      * {@link #BEFORE_JOIN_PACKETS} a client sends there, {@code invalid} clicks, book edits and sign updates the client
@@ -407,6 +456,8 @@ public final class CrasherChecks {
                 return numbers;
             case CRASHER_E:
                 return chat;
+            case CRASHER_F:
+                return screen;
             default:
                 throw new IllegalArgumentException(type.id() + " is not a Crasher check");
         }
@@ -442,7 +493,12 @@ public final class CrasherChecks {
         return chatsJudged;
     }
 
-    /** Packets that failed CrasherA / B-E (dropped when the check's mitigation is on). */
+    /** CrasherF: creative actions outside creative and tab completions judged. */
+    public long screenJudged() {
+        return screenJudged;
+    }
+
+    /** Packets that failed CrasherA / B-F (dropped when the check's mitigation is on). */
     public long failedFlood() {
         return droppedFlood;
     }

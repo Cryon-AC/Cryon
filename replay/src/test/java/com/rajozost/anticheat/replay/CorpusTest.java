@@ -984,7 +984,7 @@ class CorpusTest {
             assertEquals(0, killAura.failures(CheckType.KILLAURA_I), "KillAuraI failed a legit trace");
         }
         for (CheckType t : new CheckType[]{CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.CRASHER_C,
-                CheckType.CRASHER_D, CheckType.CRASHER_E}) {
+                CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.CRASHER_F}) {
             assertEquals(0, crasher.failures(t), t.id() + " failed a trace");
         }
         if (!expected.contains("Timer")) {
