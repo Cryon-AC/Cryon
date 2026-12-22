@@ -290,4 +290,24 @@ class PacketOrderChecksTest {
         tick();
         assertEquals(0, checks.failures(CheckType.PACKETORDER_C));
     }
+
+    @Test
+    void switchingBackInTheTickOfTheBreakFails() {
+        // Silent AutoTool: C09 to the tool, FINISH, C09 back, all in one tick. The held-button exception does not
+        // cover it: onPlayerDamageBlock syncs before it sends FINISH and nothing after it in the tick syncs.
+        for (int i = 0; i < 3; i++) {
+            slot(3);
+            swing();
+            dig(ConnectionEvents.DIG_START, i, 63, 1);
+            swing();
+            tick();
+            tick();
+            slot(4);
+            dig(ConnectionEvents.DIG_FINISH, i, 63, 1);
+            swing();
+            slot(3);
+            tick();
+        }
+        assertEquals(3, checks.failures(CheckType.PACKETORDER_C), raised.toString());
+    }
 }
