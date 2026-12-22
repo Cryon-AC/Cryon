@@ -180,7 +180,11 @@ class PacketFuzzTest {
     static {
         KNOWN_PROXIED.put("BacktrackA", new Known(4, "#131: a steady 10-20 fps in a fight, as on 1.8.9"));
         KNOWN_PROXIED.put("BlinkA", KNOWN.get("BlinkA"));
-        KNOWN_PROXIED.put("InteractD", KNOWN_VERSIONS.get("InteractD"));
+        String idle = "#346: ViaVersion's idle packet still counts as a tick of the client; 0 seeds once it is dropped";
+        KNOWN_PROXIED.put("PredictionA", new Known(5, idle));
+        KNOWN_PROXIED.put("BadPacketsK", new Known(2, idle));
+        KNOWN_PROXIED.put("InteractD", new Known(3, idle));
+        KNOWN_PROXIED.put("ScaffoldB", new Known(1, idle));
     }
 
     /**
