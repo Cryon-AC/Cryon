@@ -1,4 +1,4 @@
-# AimA-AimO (aim heuristics, AimAssist, GCD fix, one-frame turns, smoothing without momentum, combat acceleration entropy, frozen pitch)
+# AimA-AimP (aim heuristics, AimAssist, GCD fix, one-frame turns, smoothing without momentum, combat acceleration entropy, frozen pitch, reflexes)
 
 Heuristics on combat rotations of the kind other anticheats run in their "aim" checks (Vulcan, Karhu, Grim's aim
 processor; ideas only, our own code). A rotation is judged while the player attacked within the last 20 ticks; ticks
@@ -107,7 +107,7 @@ target drifts into a still crosshair).
 
 **Review (2026-12-20).** A swing + attack on an entity id nobody has (or a player the client has not spawned) once per
 approach made the attacked target unknown and dropped every approach; the same attack every 6 ticks kept AimJ's runs
-too short to judge. AimF, AimI, AimJ, KillAuraG and KillAuraN now follow the first player of the tick's attacks that the
+too short to judge. AimF, AimI, AimP, KillAuraG and KillAuraN now follow the first player of the tick's attacks that the
 client knows (`AimEvasionTest`). **Not caught:** an assist that carries the crosshair half a half-width past the centre
 on purpose on 1 approach in 20 (5 % > the 4 of 150 allowed): the crosshair never leaves the player.
 
@@ -178,6 +178,21 @@ as before, plus 2 more failures on Charli's velocity test 3, which already had r
 `AimAssistTest`: a share of 0.2 turned only every second tick now fails (passed before); hand-like shares with the
 same pauses pass.
 
+**How often, not how many (2026-12-22, #331).** A run of 5 turns within one mouse step each fits any hand now and then,
+and only a turn that no share explains took from the buffer, so long fights added runs up. Fourteen hands fitted to
+the corpus (`docs/HUMAN-MODEL.md`), ten minutes against a strafing player, 42 sessions per sensitivity:
+
+| Sensitivity | 70 % | 100 % | 120 % | 150 % | 200 % |
+|---|---|---|---|---|---|
+| Runs per 1,000 judged turns | 0.0 | 0.2 | 0.5 | 1.7 | 7.9 |
+| Sessions confirmed before | 1 | 6 | 7 | 16 | 27 |
+| Now | 0 | 0 | 0 | 0 | 0 |
+
+Smoothing cheats make 4-34 runs per 1,000 at 100 %. So every judged turn that does not complete a run takes 0.01, a
+run weighs 2 up to a step of 0.155 degree (about 102 %) and `2 x (0.155 / step)^2` above it, and the threshold is 4:
+three runs within about 200 judged turns confirm. The cost, in 432 short simulated smoothing sessions of all
+kinds: AimH confirms 77 instead of 97, some aim check 342 instead of 353. No red team hole grew. `AimSensitivityTest`.
+
 **Not caught:** smoothing with a share that varies more than a mouse step's worth per tick, or a capped constant turn
 speed (exact repeats of that speed are AimD).
 
@@ -218,49 +233,12 @@ ping jitter and interpolation (ReachA judges every transaction branch with the c
 1E-6), velocity after a hit with jump reset told apart (VelocityA-F, jump reset modules VelocityE), and hitbox
 expansion accumulated over hits (HitboxB with ReachA's 2-in-100 buffer).
 
-## AimJ: reaction time to the target's own moves (2026-12-08)
+## AimJ and AimO: now part of AimP (2026-12-22)
 
-A statistical model over long windows instead of a fixed pattern. Code: `ReactionCheck`; unit tests
-`AimReactionTest`; research harness `AimReactionStatsTest` (`-Daimreaction=<dirs>`).
-
-**Idea.** A hand reacts to what it sees with the eye's and arm's delay; an aim assist reads the rendered target
-every frame and turns at once. Each combat tick (an attack within 20 ticks, the last attacked player 1-6 blocks
-away, tracked exactly) pairs the yaw turn with the angle the target itself moved, seen from the player's previous
-position (the player's own walking is left out, since a hand can anticipate its own keys). Over 400 such ticks
-(about 20 s of fighting) the correlation between the turn and the target's motion k ticks earlier is measured for
-k = 0-6. Humans: correlation spread over lags 2-6, peaking at 3-5. Vape AimAssist: sharp peak at lag 1, gone by 3.
-
-**Rule.** lead = max(corr lag 0, lag 1) - max(corr lag 3, 4, 5). Fails when lead > **0.30 minus `margin`**. Windows
-where lags 0-1 correlate under 0.3 (no tracking at all) are not judged. A server rotation, riding, spectator, an
-untracked target or a target change breaks the run of consecutive ticks (the window keeps its sums). A spike (the yaw
-leaves by 10+ degrees and comes back within a quarter of that after 1-2 ticks: a silent flick, a hit-flick) is
-replaced by the straight line between its ends, so ticks are paired 2 ticks late. Buffer as AimA-E (threshold 3.5):
-the second failed window confirms. Alerts only, ban-vl 0. Cost per tick: two `atan2` and 21 multiply-adds, no
-allocation.
-
-**Review (2026-12-20).** One silent flick of 45-170 degrees and straight back every 5-20 s swamped the turn variance:
-lags 0-1 fell under 0.3 and every window was thrown away unjudged. With spikes straightened the assist fails at every
-flick size and rate (`AimEvasionTest`). Measured again (corpus, archive, project traces): largest legit lead 0.20
-(`legit-player-lag75-190ms`), Vape AimAssist 0.38 -> 0.44, 0 legit failures. A flat cap on the turn size was tried
-first: capping at 10 degrees cost the Vape detection (0.29), at 20 degrees a 19-degree flick still swamped the window.
-
-**Measured (2026-12-08, corpus + 172 project traces):**
-
-| Trace | Largest lead | AimJ |
-|---|---|---|
-| Every `legit-*` trace (alfa, delta002, Charli, Bravo1, ping 15-340 ms, loss, bad wifi) | 0.19 in the check's windows, 0.27 in sliding windows (`legit-player-lag75-190ms`) | 0 failures |
-| All other cheat traces (reach, backtrack, fakelag, velocity, keepsprint with Vape/Drip/Slinky) | 0.20 | 0 |
-| `aimassist-vape-adaptive-closest` | 0.38 | 1 failure (not confirmed: the trace holds only 2 judged windows) |
-| Vape KillAura traces | not judged (the aura turns without tracking the target's moves) | 0 |
-
-Only 53 windows in all traces were judged (a window needs 400 ticks of fighting one player at 1-6 blocks), so the
-limit rests on few legit windows; `CorpusTest` asserts 0 AimJ failures on every legit trace. Simulated
-(`AimReactionTest`): an assist that closes 80 % of the angle to the last rendered position each tick fails and is
-confirmed; hands reacting after 3-5 ticks with 1 degree of jitter pass.
-
-**Not caught:** an assist that waits one extra tick before turning (peak at lag 2 sits inside the human band), and
-auras that do not track the target's movement at all (KillAuraF/HitboxA and AimI cover those). Known risk: a
-player who predicts a target's strafe perfectly; the closest legit window is 0.27.
+AimJ (2026-12-08) compared the correlation of the turn with the target's moves 0-1 and 3-5 ticks earlier over 400 combat
+ticks. It saw strong assists that turn at once (Vape AimAssist 0.44, limit 0.30, legit at most 0.27), but not weak or
+delayed ones. AimO (2026-12-21, #123) was the yaw that tracks while the pitch stays frozen. AimP finds everything both
+found and says it in one flag; see AimP below. The IDs are never reused.
 
 **Generic distribution statistics measured first and not built.** On combat yaw turns over 200-tick windows (422
 legit windows, 19 legit traces; aim cheats: Vape KillAura/AimAssist, alfa's aura, Slinky through walls):
@@ -278,7 +256,7 @@ Every cheat sits inside the legit range on each statistic. A Mahalanobis distanc
 (leave-one-trace-out on legit) gives legit windows up to 12.2 and the cheat traces a largest window of 4.2-12.5: no separation either. The spread
 between players, sensitivities and pings is larger than the difference an aim cheat makes, so a model of the
 rotation distribution alone cannot judge without a per-player baseline. Only measures tied to the target's motion
-(AimI's error spread, AimJ's reaction time) separate.
+(AimI's error spread, AimP's reflexes) separate.
 
 ## AimK: turns on the float of a GCD fix (2026-12-19)
 
@@ -384,7 +362,7 @@ archive and project traces: 22.
 counts over a few frames every ~280 turns never reached 300. Now an off turn costs 100: legit runs at a steady 22 FPS
 (1-3 % off) reach 171-243 instead of 171-205 (`OneFrameEvasionTest`, 0 violations); an aura needs an off turn every
 ~110 turns to stay under (`auraWithARareMouseLikeTickIsConfirmed`: one every 120 ticks is confirmed). Every 40 ticks
-still evades; that is AimF/AimI/AimJ's.
+still evades; that is AimF/AimI/AimP's.
 
 **Measured (2026-12-20, corpus + project traces; per-turn dump of 214 distinct traces, then `KillAuraChecks` on 294
 trace runs):**
@@ -407,7 +385,7 @@ Red team: `aim-smoothing-mouse` 0.826 -> 0.016 of the angle per tick (caught abo
 as the GCD-fix variant.
 
 **Not caught:** an assist that spreads its counts over the frames of the tick (Vape AimAssist; the red team's
-`aim-smoothing-frames`): bit-exact vanilla, so it is left to AimF, AimI, AimJ, KillAuraI and (from 2026-12-20) AimM. An assist that adds its
+`aim-smoothing-frames`): bit-exact vanilla, so it is left to AimF, AimI, AimP, KillAuraI and (from 2026-12-20) AimM. An assist that adds its
 counts once per tick on top of a hand that keeps turning (the hand's frames put the sum off one frame). An aura that
 also turns once per tick in calm closes its own gate (as for AimK). A yaw made huge once in calm (36,000: the yaw float
 gets too coarse to tell frames apart) with pitch turns under 2 counts. Skipping turns on some ticks does not help: each
@@ -478,67 +456,100 @@ the hitbox instead of the centre (its error to the centre is not what it correct
 0.35 of the limit); clients under 20 FPS are judged only in stretches with a frame before every tick (the simulated
 hand at 15-18 FPS stays under 0.06).
 
-## AimO: the yaw tracks the target while the pitch stays frozen (2026-12-21, #123)
+## AimP: the aim follows the target like no hand can (2026-12-22, #331)
 
-Code: `FrozenPitchCheck`, run by `KillAuraChecks`; unit tests `FrozenPitchCheckTest`; research tool
-`AimFrozenPitchStatsTest` (`-Daimfrozen=<dirs>`). `AimN` is reserved for #80.
+One check for aim that tracks without a hand: an aura, an aim assist alone, or one on top of the player's own hand. Two
+signs fail into one buffer: the turn answers a move before a hand can have seen it, or the yaw tracks while the pitch
+stays frozen. It replaces AimJ and AimO. Code: `ReflexCheck` and `FrozenPitchCheck`; tests `AimReflexTest`,
+`AimReactionTest`, `AimEvasionTest`, `FrozenPitchCheckTest`; research harness `HumanTracksTest` (`-Dhumantracks=true`),
+real traces `AimReactionStatsTest` (`-Daimreaction=<dirs>`).
 
-**Idea.** An aim assist that turns only the yaw (a horizontal pull while the hand is off the mouse) can play its turns
-out as whole mouse counts, so KillAuraD, AimK and AimL see a mouse, and with a little noise AimD/AimH/AimI/AimM pass it
-too (red team without AimO: 0.195 of the angle per tick unflagged). What it cannot fake without extra work is the hand's
-vertical axis: a hand that follows a player across the screen moves the mouse along a wobbling, slanted line, and the
-1.8.9 client applies every vertical count to the pitch (`EntityRenderer.updateCameraAndRender`, `Entity.setAngles`).
-So a long run of ticks in which the yaw follows the attacked player while the pitch is the exact same float is the tell.
+### Reflexes
+
+How much of the turn answers what was **new** in the target's move, in the client tick that applied it or within 100 ms
+of the first frame that drew it? A person needs 150-250 ms.
+
+**Rule.** Each fight tick k (an attack within 20 ticks, the attacked player 1-6 blocks away and at one exact position,
+at most 30 degrees off) gives a row: a turn against the angle the target's move of tick k was worth, with 13 controls: a
+constant, the last three turns, the target's four earlier moves, four of the player's own moves and the older error.
+What the controls explain (a hand that follows a steady strafe, its own keys, its momentum) is not new and does not
+count. Over 400 rows the regression gives a heteroscedasticity-robust t value, for four turns:
+
+| Turn of | Shows | Used as |
+|---|---|---|
+| ticks k + 1 and k + 2 | an assist that turns with the frames | the **later** score |
+| ticks k - 1 and k | foresight (a player who knows the strafe by heart, a repeating pattern) | its positive t is taken off the later score |
+| tick k | an aura that aims in the client tick, before its flying packet | the **in-tick** score, times 1.25 |
+| tick k - 1 | foresight again: half as sure there as in tick k, so it counts 3 times | its positive t is taken off the in-tick score |
+
+An answer in tick k alone also shows in ticks k - 1 and k together, at 1 / sqrt(2) of its t value, so the in-tick score is
+at most sqrt(2) times that one; a chance peak in one tick is not. For a hand both scores are close to normal with
+standard deviation 1.5. A window fails when the sum of a score's last 1-12 values, over the root of their number, passes
+`margin` (**5**), so a weak assist adds up over minutes. Weight 2 at the margin up to 3.5 at 1.75 times it, threshold
+3.5: one clear window or two in a row confirm. Alerts only, ban-vl 0, no mitigation. 1.9+ clients too.
+
+### Frozen pitch
+
+An aim assist that turns only the yaw can play its turns out as whole mouse counts, so the mouse checks see a mouse. A
+hand that follows a player across the screen moves the mouse along a wobbling, slanted line, and the 1.8.9 client
+applies every vertical count to the pitch (`EntityRenderer.updateCameraAndRender`, `Entity.setAngles`).
 
 **Rule.** A run: consecutive ticks in a fight (an attack on the same player within 20 ticks) whose pitch is the exact
-float of the tick before and not clamped at +-90 (a hand pushing past straight up or down leaves the pitch there). A
-tick of the run *tracks* when the player's horizontal bearing from the eye (1-6 blocks away, client view, first branch)
-moved by at least 0.25 degree, the yaw turned the same way, and the yaw now lies inside the player's box seen from the
-eye (`atan(0.4 / distance)` of the bearing). A tick whose yaw turned and ended off the box (or with the target out of
-range) is *off*. Every *limit* tracking ticks of one run with at most half as many off ticks fail. A server rotation,
-riding, spectator, an unknown look, another target, the end of the fight or any pitch change ends the run; ticks
-without a yaw turn neither count nor end it. A run with 3+ tracking ticks that never failed passes. A failure weighs 2,
-threshold 3.5, decay 0.02: a second failure (two failed runs, or 2 x limit tracking ticks in one run) confirms. Alerts
-only, ban-vl 0, no mitigation.
+float of the tick before and not clamped at +-90. A tick of the run *tracks* when the player's horizontal bearing from the
+eye (1-6 blocks away, client view, first branch) moved by at least 0.25 degree, the yaw turned the same way, and the yaw
+now lies inside the player's box seen from the eye (`atan(0.4 / distance)` of the bearing). A tick whose yaw turned and
+ended off the box (or with the target out of range) is *off*. Every *limit* tracking ticks of one run with at most half
+as many off ticks fail with weight 2, so two failed runs, or twice the limit in one, confirm. A server rotation, riding,
+spectator, an unknown look, another target, the end of the fight or any pitch change ends the run; ticks without a yaw
+turn neither count nor end it. Only the reflex windows take from the buffer.
 
-**Limit and the mouse step.** `margin` (12) tracking ticks, or 80 ticks per degree of mouse step when that is more. A
-coarse step (high sensitivity, one count up to 0.61 degrees at 200 %) leaves a hand's small vertical wobble under one
-count for longer: the first version with a flat limit of 12 failed the simulated legit hand at 200 % (3 of 40 sessions,
-longest run 17). The step is KillAuraD's calm step, raised to the run's smallest yaw turn (whole counts, so never below
-the real step) up to twice the calm step and 0.6144: a step learnt as half the real one, or before a sensitivity change,
-cannot lower the limit much. While no calm step is known (a session that starts with a fight), AimO learns one from
-every pitch change of the player, fights included (`MouseStep`, re-fitted every 32nd change once known); while neither
-is known the limit is 97 (`MouseStep.MAX_STEP`). Limits with a one-count turn in the run: 12 at 100 % sensitivity or
-below, 17 at 120 %, 31 at 160 %, 50 at 200 %; up to twice that when the run's smallest turn is 2+ counts.
+**Limit and the mouse step.** 12 tracking ticks, or 80 per degree of mouse step when that is more: a coarse step (0.61
+degrees at 200 %) leaves a hand's small vertical wobble under one count for longer, and a flat 12 failed the simulated
+hand there. The step is KillAuraD's calm step, raised to the run's smallest yaw turn (whole counts, so never below the
+real step) up to twice the calm step and 0.6144. While no calm step is known, one is learnt from every pitch change of
+the player (`MouseStep`); while neither is known the limit is 97. Limits: 12 at 100 % or below, 17 at 120 %, 31 at 160 %,
+50 at 200 %.
 
-**Measured (2026-12-21).**
+### Measured
 
-| Traces | Most tracking ticks in one frozen-pitch run | AimO |
-|---|---|---|
-| All 180 corpus and archive traces (legit, pending and every cheat trace: all with a hand on the mouse; 15-340 ms, loss, bad wifi) | 6 (`legit-highping-200ms-25min`, ~200 ms), then 5 (Charli's velocity test) | 0 failures |
-| `legit-highping-200ms-25min`: 140 ticks with a frozen pitch while the yaw swings 2,679 degrees (pure sideways mouse moves while circling a player at 0.2-1.8 blocks) | 6 tracking; the swings are off the box | 0 |
-| Vape AimAssist (`aimassist-vape-adaptive-closest`, `killaura-vape-angle25-aimassist`, `killaura-aimassist-lag75`): moves the pitch too | 1, 1, 3 | 0 (not this check's) |
-| `KillAuraSimulation` legit hand, every profile of `KillAuraChecksTest`, 8-25 FPS with stutters, sensitivity 0-200 %, 200 % with cinematic camera, OptiFine zoom, a zoom that scales the mouse, 20/400 FPS, 250 ms with 80 ms jitter and 30-60 s fights, 10 seeds each | 12 at 200 % (2-minute sessions), 20 at 200 % in 30-60 s fights; 5-9 at 100 % | 0 failures |
-| `AimSensitivityTest` (legit hand, 10 sensitivities x 7 frame rates/camera modes, 3-minute fights, 3 seeds) | | 0 failures |
-| `KillAuraSimulation` yaw-only assist (`smoothYawOnly`), share 0.2-1.0, noise 0-2 degrees, GCD fix / one frame / spread over the frames, 100 % sensitivity, 5 seeds | 49-84 | confirmed 5/5 every setting, 35-105 s (fights of 2-6 s every 4-10 s) |
-| Same with noise 1 at 120 % / 160 % / 200 % sensitivity (10 seeds, 2 minutes) | 17-73 | confirmed 8-10/10 / 8-9/10 / 3/10 (share 0.2) to 9/10 (share 1.0) |
+Simulated cheats in the recorded fights of the corpus' legit players (`FightTracks`, moving opponents, 20 minutes a
+session, 79 settings x 4 sessions; "before" is AimJ, AimO and the first AimP side by side):
 
-Red team `aim-assist-yaw-only` (new): 0.195 -> 0.016 of the angle per tick (at 0.031 AimD catches the noiseless
-assist; with noise AimO catches it from there up). The other aim rows are unchanged.
+| Cheat | Sessions | Confirmed before | Now | Median time |
+|---|---|---|---|---|
+| Aura, turns at once | 20 | 0 by the first AimP | 12 | 36 s |
+| Smoothing aura (share, constant speed, eased, momentum) | 240 | 170 by the first AimP | 215 | 93 s |
+| Yaw only | 24 | 23 by the first AimP | 24 | 64 s |
+| Assist on a human hand, 0.35-0.5 of the angle a tick | 16 | 16 | 16 | 155-312 s |
+| Assist on a human hand, 0.1-0.2 | 16 | 5 | 5 | 14-15 min |
+| All | 316 | 254 by any of the three | **272**, none of the 254 lost | 97 s (before 167 s) |
 
-**Cost.** Per fight tick one `atan2`, one `atan`, one square root and three `IEEEremainder`; no allocation after
-construction. Replaying the 121 corpus traces (201,186 ticks, Xeon 2.3 GHz, JDK 21, timer cost subtracted): about 45 ns
-per tick with a known calm step, about 100 ns while it learns its own step from the pitch changes; 0 bytes per tick.
-`PerfGuardTest` `alloc.checks` 240.5 B/tick on this branch against 246.4 on `main` (noise; AimO allocates nothing).
+Against opponents who stand still or walk in a line nothing changed (30 of 284 sessions, the yaw-only ones): there is
+nothing new in such a target's move, and other checks judge those fights.
 
-**Not caught.** An assist that also moves the pitch (any vertical count ends the run: that is the other aim checks'
-job, and #80's); an assist that only pulls while the target is under 1 or over 6 blocks away; a yaw that follows the
-target from outside its box; at 120-200 % sensitivity runs shorter than the higher limit.
+Legit: 14 fitted hands (`docs/HUMAN-MODEL.md`), 112 sessions of 20 minutes in recorded fights, 2,001 windows: highest
+score 3.9, **0 failures**. Frozen pitch: 0 failures on 180 corpus and archive traces (longest run 6) and on the
+simulated hand at 0-200 % sensitivity, cinematic, zoom and 8-400 FPS.
 
-**Known risk.** A mouse with angle snapping (or a player who moves the mouse purely sideways) who also tracks a
-strafing player for 12+ ticks at 100 % sensitivity or below: the one such player in the corpus (`legit-highping-200ms-
-25min`, 36 % of fight turns with a frozen pitch) never tracked for more than 6. Wanted: the Drip Lite AimAssist trace
-(Cryon-data) and legit traces at 150-200 % sensitivity and with angle snapping.
+Recorded traces: every legit trace stays at 3.8 or below except two of 2026-10, `legit-player-lag75-190ms` (6.7) and
+`legit-player-lag150-330ms` (8.6), which fail one window each, unconfirmed (`?AimP` in `corpus.tsv`). Eight traces of
+other cheats fail too (reach, backtrack, lag range, fake lag; three are confirmed), as does the AimAssist trace (7.7,
+unconfirmed: it holds one window). On the two legit traces the turn answers 50-100 ms after the move, as on the
+AimAssist trace; on every other legit trace after 200-250 ms. The clients used there had an aim assist, and it is not
+known whether it was on, so **AimP only alerts until legit traces without a cheat client settle it**; those now hold 36
+windows, too few to tell.
+
+**Cost.** Per fight tick three `atan2`, one `atan` and a write to a ring of floats; per 400 rows four 14 x 14 solves.
+About 18 KB per player, allocated at the first fight. JMH (`ReplayBench -p family=KillAura`, two
+runs each): time within the noise (3.8-4.2 against 3.7-4.1 microseconds per client tick with the bare context), 4 B per
+tick more.
+
+**Known risk.** A mouse with angle snapping (or a player who moves the mouse purely sideways) who also tracks a strafing
+player for 12+ ticks at 100 % sensitivity or below: the one such player in the corpus (`legit-highping-200ms-25min`, 36 %
+of fight turns with a frozen pitch) never tracked for more than 6.
+
+**Needs.** Long legit traces of strafing fights by several players without a cheat client, also at 150-200 % sensitivity
+and with angle snapping.
 
 ## Red team: smoothing shapes and sensitivity (2026-12-20, issue #43)
 
@@ -556,7 +567,7 @@ with a confirmed Aim/KillAura violation (`AimSmoothingShapesTest`):
 | momentum, share 1, momentum 0.24, smooth noise | 4 | 17 (AimM, KillAuraI) |
 | share 0.88, smooth noise, 4 counts | 2 | 19 (AimM) |
 
-**Open:** AimM/AimJ: a smoothed assist towards a wandering aim point is not yet separated from a hand; research notes are private.
+**Open:** AimM: a smoothed assist towards a wandering aim point is not yet separated from a hand; research notes are private.
 
 **AimD at high sensitivity (false flag, fixed).** At 150-200 % sensitivity one mouse step is 0.33-0.61 degree, so
 AimD's "turns of half a degree" are one or two counts, and a hand tracking a target turns by the same few counts tick
@@ -565,9 +576,7 @@ up to 498 times per profile at 200 %, 139-297 at 180 %, 10-51 at 150 %. Since 20
 step is 0.25 degree or more (about 130 % and up) AimD counts only turns of 8 steps or more; below that nothing changed
 (every corpus player is at 87 % or lower, the simulator baseline and the red-team holes are unchanged). Left at high
 sensitivity: AimD 2-13 confirmed with cinematic camera in fights or 20 FPS, more with a zoom that scales the mouse in
-fights; AimH also rises with sensitivity on the simulated hand (its slack is one mouse step), but that hand is
-exponential by construction (AimH's own pattern), so it needs a real trace. Wanted: a legit trace at 150-200 %
-sensitivity.
+fights (AimH rose with sensitivity too, see its section). Wanted: a legit trace at 150-200 % sensitivity.
 
 
 ## AimN: statistical acceleration over combat windows
