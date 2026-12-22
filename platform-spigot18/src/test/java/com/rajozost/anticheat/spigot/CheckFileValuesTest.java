@@ -133,4 +133,57 @@ class CheckFileValuesTest {
         CheckFileValues.set(file, CheckType.BLINK_A, "ban-weight", 0);
         assertNull(file.get("checks.BlinkA"));
     }
+
+    @Test
+    void everyRegisteredDefaultCanBeOmittedAndEachOverrideRoundTrips() throws Exception {
+        YamlConfiguration file = new YamlConfiguration();
+        file.set("alerts.cooldown-ms", 123);
+        for (CheckType type : CheckType.values()) {
+            for (String key : CheckFileValues.KEYS) {
+                Object value = CheckFileValues.defaultValue(type, key);
+                CheckFileValues.set(file, type, key, value);
+                assertFalse(file.isSet("checks." + type.id() + "." + key));
+                Object changed = value instanceof Boolean ? !((Boolean) value)
+                        : ((Number) value).doubleValue() + 1.0D;
+                CheckFileValues.set(file, type, key, changed);
+                assertTrue(CheckFileValues.same(file.get("checks." + type.id() + "." + key), changed));
+            }
+        }
+        YamlConfiguration reloaded = new YamlConfiguration();
+        reloaded.loadFromString(file.saveToString());
+        for (CheckType type : CheckType.values()) {
+            for (String key : CheckFileValues.KEYS) {
+                String path = "checks." + type.id() + "." + key;
+                assertTrue(CheckFileValues.same(file.get(path), reloaded.get(path)), path);
+                CheckFileValues.set(reloaded, type, key, CheckFileValues.defaultValue(type, key));
+            }
+            assertNull(reloaded.get("checks." + type.id()));
+        }
+        assertTrue(left(reloaded).isEmpty());
+        assertEquals(123, reloaded.getInt("alerts.cooldown-ms"));
+    }
+
+    @Test
+    void clearingOneOverrideDoesNotRemoveAnother() {
+        YamlConfiguration file = new YamlConfiguration();
+        CheckType type = CheckType.REACH_A;
+        CheckFileValues.set(file, type, "alerts", false);
+        CheckFileValues.set(file, type, "enabled", false);
+        CheckFileValues.set(file, type, "alerts", CheckFileValues.defaultValue(type, "alerts"));
+        assertFalse(file.isSet("checks.ReachA.alerts"));
+        assertTrue(file.isSet("checks.ReachA.enabled"));
+        assertFalse(file.getBoolean("checks.ReachA.enabled", true));
+    }
+
+
+    @Test
+    void unknownKeysAndDifferentYamlTypesAreNotTreatedAsDefaults() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> CheckFileValues.defaultValue(CheckType.REACH_A, "invalid"));
+        assertFalse(CheckFileValues.same(null, 0));
+        assertFalse(CheckFileValues.same("0", 0));
+        assertFalse(CheckFileValues.same(false, 0));
+        assertTrue(CheckFileValues.same(2, 2.0D));
+    }
+
 }

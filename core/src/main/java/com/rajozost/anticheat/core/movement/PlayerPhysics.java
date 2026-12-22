@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.movement;
 
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.geometry.DoubleIndexMath;
 import com.rajozost.anticheat.geometry.FastMath;
 import com.rajozost.anticheat.geometry.ModernFastMath;
 import com.rajozost.anticheat.geometry.VanillaMath;
@@ -110,6 +112,18 @@ public final class PlayerPhysics {
      * without {@link #TOUCH} on the horizontal axes (the vertical extent is the sent y itself).
      */
     public boolean exactBox;
+    /**
+     * The client's protocol ({@code Protocols}), from the view {@link #tick} reads ({@link BlockStates#protocol}): 1.9+
+     * clients move by their release's code (version branches, {@code docs/CLIENT-1.9.md}).
+     */
+    public int protocol = Protocols.V1_8;
+    /**
+     * 1.14+: the crouching pose of the end of the last tick ({@code Player.updatePlayerPose}: the shift key then), which
+     * slows this tick's input ({@code isMovingSlowly}); the shift key itself ({@link #sneaking}) holds at edges.
+     */
+    public boolean crouched;
+    /** Fall distance as the client counts it (float), NaN not known. 1.16.2+ holds a sneak at an edge in the air. */
+    public float fallDistance = Float.NaN;
     /** Added to the motion right before the move: the predictor's correction to the position the client sent. */
     public double corrX;
     public double corrY;
@@ -154,6 +168,9 @@ public final class PlayerPhysics {
         legacy = o.legacy;
         ySize = o.ySize;
         exactBox = o.exactBox;
+        protocol = o.protocol;
+        crouched = o.crouched;
+        fallDistance = o.fallDistance;
         corrX = o.corrX;
         corrY = o.corrY;
         corrZ = o.corrZ;
@@ -165,6 +182,8 @@ public final class PlayerPhysics {
      */
     public void tick(BlockStates w, int forward, int strafe, boolean jump, boolean usingItem) {
         legacy = w.legacy();
+        protocol = w.protocol();
+        boolean modern = Protocols.newerThan18(protocol);
         uncertain = false;
         bumped = false;
         edged = false;
@@ -177,11 +196,20 @@ public final class PlayerPhysics {
             // 1.7.10 EntityPlayerSP.onLivingUpdate.
             ySize = 0.2F;
         }
-        // EntityPlayerSP.onLivingUpdate pushes the player out of normal cubes at four points.
-        pushOut(w, x - PUSH_OFFSET, z + PUSH_OFFSET);
-        pushOut(w, x - PUSH_OFFSET, z - PUSH_OFFSET);
-        pushOut(w, x + PUSH_OFFSET, z - PUSH_OFFSET);
-        pushOut(w, x + PUSH_OFFSET, z + PUSH_OFFSET);
+        if (modern) {
+            // 1.9+ push out with their own rules (1.14: moveTowardsClosestSpace): not played, a push is uncertain.
+            pushOutModern(w);
+        } else {
+            // EntityPlayerSP.onLivingUpdate pushes the player out of normal cubes at four points.
+            pushOut(w, x - PUSH_OFFSET, z + PUSH_OFFSET);
+            pushOut(w, x - PUSH_OFFSET, z - PUSH_OFFSET);
+            pushOut(w, x + PUSH_OFFSET, z - PUSH_OFFSET);
+            pushOut(w, x + PUSH_OFFSET, z + PUSH_OFFSET);
+        }
+        if (flying && modern) {
+            // 1.9+ flight is not modelled (abilities, the pose, the 1.14+ input).
+            uncertain = true;
+        }
         if (flying) {
             // EntityPlayerSP.onLivingUpdate, before super.onLivingUpdate (so before the 0.005 cut). 1.7.10: a fixed
             // 0.15 (double), whatever the fly speed.
@@ -197,23 +225,49 @@ public final class PlayerPhysics {
         if (jumpTicks > 0) {
             jumpTicks--;
         }
-        if (Math.abs(motionX) < 0.005D) {
-            motionX = 0.0D;
+        if (!modern) {
+            if (Math.abs(motionX) < 0.005D) {
+                motionX = 0.0D;
+            }
+            if (Math.abs(motionY) < 0.005D) {
+                motionY = 0.0D;
+            }
+            if (Math.abs(motionZ) < 0.005D) {
+                motionZ = 0.0D;
+            }
+        } else {
+            // LivingEntity.aiStep: 0.003 per axis; 1.21.5+ zeroes x and z together by the horizontal length.
+            if (Protocols.horizontalCutoffByLength(protocol)) {
+                if (motionX * motionX + motionZ * motionZ < 9.0E-6D) {
+                    motionX = 0.0D;
+                    motionZ = 0.0D;
+                }
+            } else {
+                if (Math.abs(motionX) < 0.003D) {
+                    motionX = 0.0D;
+                }
+                if (Math.abs(motionZ) < 0.003D) {
+                    motionZ = 0.0D;
+                }
+            }
+            if (Math.abs(motionY) < 0.003D) {
+                motionY = 0.0D;
+            }
         }
-        if (Math.abs(motionY) < 0.005D) {
-            motionY = 0.0D;
-        }
-        if (Math.abs(motionZ) < 0.005D) {
-            motionZ = 0.0D;
-        }
-        // MovementInputFromOptions + EntityPlayerSP.onLivingUpdate (sneak x0.3, item in use x0.2).
+        // MovementInputFromOptions + EntityPlayerSP.onLivingUpdate (sneak x0.3, item in use x0.2). 1.14+: the sneak
+        // slowdown follows the last tick's pose (crouched).
         float moveStrafe = strafe;
         float moveForward = forward;
-        if (sneaking) {
+        boolean slow = Protocols.sneakSlowsByPose(protocol) ? crouched : sneaking;
+        if (Protocols.squareInput(protocol)) {
+            squareInput(strafe, forward, usingItem, slow);
+            moveStrafe = inStrafe;
+            moveForward = inForward;
+        } else if (slow) {
             moveStrafe = (float) ((double) moveStrafe * 0.3D);
             moveForward = (float) ((double) moveForward * 0.3D);
         }
-        if (usingItem) {
+        if (usingItem && !Protocols.squareInput(protocol)) {
             moveStrafe *= 0.2F;
             moveForward *= 0.2F;
         }
@@ -229,8 +283,10 @@ public final class PlayerPhysics {
         } else {
             jumpTicks = 0;
         }
-        moveStrafe *= 0.98F;
-        moveForward *= 0.98F;
+        if (!Protocols.squareInput(protocol)) {
+            moveStrafe *= 0.98F;
+            moveForward *= 0.98F;
+        }
         if (flying) {
             // EntityPlayer.moveEntityWithHeading: the vertical motion after the move is the one before it x 0.6,
             // whatever the move, the liquid or the gravity did to it (the correction is part of the motion before).
@@ -249,18 +305,46 @@ public final class PlayerPhysics {
      */
     public void push(BlockStates w, double dx, double dy, double dz) {
         legacy = w.legacy();
-        move(w, dx, dy, dz);
+        protocol = w.protocol();
+        moveAny(w, dx, dy, dz);
+    }
+
+    /** {@code Entity.move} of the client's release. */
+    private void moveAny(BlockStates w, double dx, double dy, double dz) {
+        if (Protocols.modernCollision(protocol)) {
+            moveModern(w, dx, dy, dz);
+        } else {
+            move(w, dx, dy, dz);
+        }
     }
 
     private void jump() {
-        motionY = (double) JUMP_MOTION;
-        if (jumpBoost != 0) {
-            motionY += (double) ((float) jumpBoost * 0.1F);
+        if (protocol >= Protocols.V1_14) {
+            // LivingEntity.jumpFromGround: the power in float; 1.20.5+ no jump without power, 1.21.2+ keeps a faster
+            // upward motion.
+            float f = JUMP_MOTION;
+            if (jumpBoost != 0) {
+                f += 0.1F * (float) jumpBoost;
+            }
+            if (protocol >= Protocols.V1_20_5 && f <= 1.0E-5F) {
+                return;
+            }
+            motionY = protocol >= Protocols.V1_21_2 ? Math.max((double) f, motionY) : (double) f;
+        } else {
+            motionY = (double) JUMP_MOTION;
+            if (jumpBoost != 0) {
+                motionY += (double) ((float) jumpBoost * 0.1F);
+            }
         }
         if (sprinting) {
             float f = yaw * 0.017453292F;
-            motionX -= (double) (sin(f) * 0.2F);
-            motionZ += (double) (cos(f) * 0.2F);
+            if (protocol >= Protocols.V1_20_5) {
+                motionX += (double) (-sin(f)) * 0.2D;
+                motionZ += (double) cos(f) * 0.2D;
+            } else {
+                motionX -= (double) (sin(f) * 0.2F);
+                motionZ += (double) (cos(f) * 0.2F);
+            }
         }
     }
 
@@ -319,10 +403,13 @@ public final class PlayerPhysics {
             return;
         }
         float f4 = 0.91F;
+        float slip = 0.6F;
         if (onGround) {
-            f4 = slipperiness(w) * 0.91F;
+            slip = slipperiness(w);
+            f4 = slip * 0.91F;
         }
-        float f = 0.16277136F / (f4 * f4 * f4);
+        float f = Protocols.newerThan18(protocol) ? Protocols.groundAcceleration(protocol, slip)
+                : 0.16277136F / (f4 * f4 * f4);
         float f5;
         if (onGround) {
             f5 = moveSpeed * f;
@@ -347,7 +434,7 @@ public final class PlayerPhysics {
             }
         }
         correct();
-        move(w, motionX, motionY, motionZ);
+        moveAny(w, motionX, motionY, motionZ);
         if (collidedHorizontally && onLadder(w)) {
             motionY = 0.2D;
         }
@@ -377,11 +464,17 @@ public final class PlayerPhysics {
     }
 
     private float sin(float f) {
-        return trig == TRIG_VANILLA ? VanillaMath.sin(f) : trig == TRIG_FAST ? FastMath.sin(f) : ModernFastMath.sin(f);
+        if (trig == TRIG_VANILLA) {
+            return protocol >= Protocols.V1_21_11 ? DoubleIndexMath.sin(f) : VanillaMath.sin(f);
+        }
+        return trig == TRIG_FAST ? FastMath.sin(f) : ModernFastMath.sin(f);
     }
 
     private float cos(float f) {
-        return trig == TRIG_VANILLA ? VanillaMath.cos(f) : trig == TRIG_FAST ? FastMath.cos(f) : ModernFastMath.cos(f);
+        if (trig == TRIG_VANILLA) {
+            return protocol >= Protocols.V1_21_11 ? DoubleIndexMath.cos(f) : VanillaMath.cos(f);
+        }
+        return trig == TRIG_FAST ? FastMath.cos(f) : ModernFastMath.cos(f);
     }
 
     /** {@code (double) this.width * 0.35D}. */
@@ -460,6 +553,9 @@ public final class PlayerPhysics {
             // EntityPlayer.moveEntityWithHeading: the fly speed, doubled by this tick's sprint (1.7.10: not doubled).
             return legacy ? flySpeed : flySpeed * (float) (sprinting ? 2 : 1);
         }
+        if (Protocols.newerThan18(protocol)) {
+            return Protocols.airSpeed(protocol, sprinting, airSprinting);
+        }
         float f = SPEED_IN_AIR;
         if (airSprinting) {
             f = (float) ((double) f + (double) SPEED_IN_AIR * 0.3D);
@@ -468,6 +564,31 @@ public final class PlayerPhysics {
     }
 
     private void moveFlying(float strafe, float forward, float friction) {
+        if (Protocols.doubleInput(protocol)) {
+            // 1.14+ Entity.getInputVector: doubles, normalised only past length 1 (before 1.17 by a float length).
+            double s = strafe;
+            double fw = forward;
+            double lsq = s * s + fw * fw;
+            if (lsq < 1.0E-7D) {
+                return;
+            }
+            if (lsq > 1.0D) {
+                double len = protocol >= Protocols.V1_17 ? Math.sqrt(lsq) : (double) (float) Math.sqrt(lsq);
+                if (len < 1.0E-4D) {
+                    return;
+                }
+                s /= len;
+                fw /= len;
+            }
+            s *= (double) friction;
+            fw *= (double) friction;
+            float rad = yaw * 0.017453292F;
+            float f1 = sin(rad);
+            float f2 = cos(rad);
+            motionX += s * (double) f2 - fw * (double) f1;
+            motionZ += fw * (double) f2 + s * (double) f1;
+            return;
+        }
         float f = strafe * strafe + forward * forward;
         if (f >= 1.0E-4F) {
             f = (float) Math.sqrt((double) f);
@@ -477,8 +598,10 @@ public final class PlayerPhysics {
             f = friction / f;
             strafe *= f;
             forward *= f;
-            float f1 = sin(yaw * (float) Math.PI / 180.0F);
-            float f2 = cos(yaw * (float) Math.PI / 180.0F);
+            // 1.9+: Mth.DEG_TO_RAD (0.017453292F) instead of (float) PI / 180.
+            float rad = Protocols.newerThan18(protocol) ? yaw * 0.017453292F : yaw * (float) Math.PI / 180.0F;
+            float f1 = sin(rad);
+            float f2 = cos(rad);
             motionX += (double) (strafe * f2 - forward * f1);
             motionZ += (double) (forward * f2 + strafe * f1);
         }
@@ -502,6 +625,12 @@ public final class PlayerPhysics {
         bMaxZ = z + HALF_WIDTH;
     }
 
+    /**
+     * Longest move simulated per axis, in blocks: every block it crosses is read, for every input. Only a velocity, fly
+     * speed or attribute the server sent asks for more ({@code MovementPredictor.MAX_FOLLOW} ends the client's).
+     */
+    static final double MAX_MOVE = 40.0D;
+
     private void move(BlockStates w, double dx, double dy, double dz) {
         freeH = Math.sqrt(dx * dx + dz * dz);
         if (legacy) {
@@ -517,6 +646,19 @@ public final class PlayerPhysics {
             motionY = 0.0D;
             motionZ = 0.0D;
         }
+        if (!(Math.abs(dx) <= MAX_MOVE && Math.abs(dy) <= MAX_MOVE && Math.abs(dz) <= MAX_MOVE)) {
+            // Too far, or not a number: not modelled. The player stays, and the motion is learned from the client.
+            uncertain = true;
+            wantedX = 0.0D;
+            wantedY = 0.0D;
+            wantedZ = 0.0D;
+            collidedHorizontally = false;
+            clipH = 0.0D;
+            motionX = 0.0D;
+            motionY = 0.0D;
+            motionZ = 0.0D;
+            return;
+        }
         double ox = dx;
         double oy = dy;
         double oz = dz;
@@ -524,7 +666,9 @@ public final class PlayerPhysics {
         double dz0 = dz;
         if (onGround && sneaking) {
             double d6 = 0.05D;
-            for (; dx != 0.0D && empty(w, bMinX + dx, bMinY - 1.0D, bMinZ, bMaxX + dx, bMaxY - 1.0D, bMaxZ); ox = dx) {
+            // 1.11+ looks one step height down instead of a block.
+            double drop = Protocols.sneakEdgeDrop(protocol);
+            for (; dx != 0.0D && empty(w, bMinX + dx, bMinY - drop, bMinZ, bMaxX + dx, bMaxY - drop, bMaxZ); ox = dx) {
                 if (dx < d6 && dx >= -d6) {
                     dx = 0.0D;
                 } else if (dx > 0.0D) {
@@ -533,7 +677,7 @@ public final class PlayerPhysics {
                     dx += d6;
                 }
             }
-            for (; dz != 0.0D && empty(w, bMinX, bMinY - 1.0D, bMinZ + dz, bMaxX, bMaxY - 1.0D, bMaxZ + dz); oz = dz) {
+            for (; dz != 0.0D && empty(w, bMinX, bMinY - drop, bMinZ + dz, bMaxX, bMaxY - drop, bMaxZ + dz); oz = dz) {
                 if (dz < d6 && dz >= -d6) {
                     dz = 0.0D;
                 } else if (dz > 0.0D) {
@@ -543,7 +687,7 @@ public final class PlayerPhysics {
                 }
             }
             for (; dx != 0.0D && dz != 0.0D
-                    && empty(w, bMinX + dx, bMinY - 1.0D, bMinZ + dz, bMaxX + dx, bMaxY - 1.0D, bMaxZ + dz); oz = dz) {
+                    && empty(w, bMinX + dx, bMinY - drop, bMinZ + dz, bMaxX + dx, bMaxY - drop, bMaxZ + dz); oz = dz) {
                 if (dx < d6 && dx >= -d6) {
                     dx = 0.0D;
                 } else if (dx > 0.0D) {
@@ -947,9 +1091,423 @@ public final class PlayerPhysics {
         return d;
     }
 
+    // ---- 1.9+ (version branches) -------------------------------------------------------------------------------------
+
+    /** 1.21.5+ input after {@link #squareInput} (floats, sneak, item and 0.98 applied). */
+    private float inStrafe;
+    private float inForward;
+
+    /**
+     * 1.21.5+ {@code ClientInput}: the keys normalised ({@code Vec2.normalized}), x0.98, the item (x0.2) and the
+     * crouching pose (x0.3), then scaled for square movement ({@code modifyInputSpeedForSquareMovement}).
+     */
+    private void squareInput(int strafe, int forward, boolean usingItem, boolean slow) {
+        float sx = (float) strafe;
+        float sz = (float) forward;
+        float len = (float) Math.sqrt((double) (sx * sx + sz * sz));
+        if (len < 1.0E-4F) {
+            inStrafe = 0.0F;
+            inForward = 0.0F;
+            return;
+        }
+        sx /= len;
+        sz /= len;
+        sx *= 0.98F;
+        sz *= 0.98F;
+        if (usingItem) {
+            sx *= 0.2F;
+            sz *= 0.2F;
+        }
+        if (slow) {
+            sx *= 0.3F;
+            sz *= 0.3F;
+        }
+        float length = (float) Math.sqrt((double) (sx * sx + sz * sz));
+        if (length <= 0.0F) {
+            inStrafe = sx;
+            inForward = sz;
+            return;
+        }
+        float scale = 1.0F / length;
+        float ux = sx * scale;
+        float uz = sz * scale;
+        float ax = Math.abs(ux);
+        float az = Math.abs(uz);
+        float extra = az > ax ? ax / az : az / ax;
+        float distance = (float) Math.sqrt((double) (1.0F + extra * extra));
+        float m = Math.min(length * distance, 1.0F);
+        inStrafe = ux * m;
+        inForward = uz * m;
+    }
+
+    /**
+     * 1.9+ push out of blocks (not played): at the four points of {@link #pushOut}, a cell whose boxes reach into the
+     * box's height there would push. Only a box already inside a block meets one (a 1.14+ crouching or crawling pose
+     * under a low ceiling); the tick is then uncertain.
+     */
+    private void pushOutModern(BlockStates w) {
+        // The four points are the corners of a rectangle, so their cells are every cell from (x0, z0) to (x1, z1):
+        // one collect over them, then each box against the cell it lies in (the query of one point).
+        int x0 = floor(x - PUSH_OFFSET);
+        int x1 = floor(x + PUSH_OFFSET);
+        int z0 = floor(z - PUSH_OFFSET);
+        int z1 = floor(z + PUSH_OFFSET);
+        double minY = y + 1.0E-7D;
+        double maxY = y + HEIGHT - 1.0E-7D;
+        collide(w, x0 + 1.0E-7D, minY, z0 + 1.0E-7D, x1 + 1.0D - 1.0E-7D, maxY, z1 + 1.0D - 1.0E-7D);
+        if (uncertain) {
+            return;
+        }
+        for (int i = 0; i < boxes.size(); i++) {
+            for (int cx = x0; cx <= x1; cx++) {
+                for (int cz = z0; cz <= z1; cz++) {
+                    if (boxes.maxX(i) > cx + 1.0E-7D && boxes.minX(i) < cx + 1.0D - 1.0E-7D
+                            && boxes.maxY(i) > minY && boxes.minY(i) < maxY
+                            && boxes.maxZ(i) > cz + 1.0E-7D && boxes.minZ(i) < cz + 1.0D - 1.0E-7D) {
+                        uncertain = true;
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    /** Result of {@link #collideBoxes}. */
+    private double cX;
+    private double cY;
+    private double cZ;
+
+    /**
+     * 1.14+ {@code Entity.collideBoundingBox}: the boxes in the box grown along the move, then
+     * {@link #collideBoxes}. A move of zero is not collided.
+     */
+    private void collideAll(BlockStates w, double minX, double minY, double minZ, double maxX, double maxY,
+                            double maxZ, double dx, double dy, double dz) {
+        if (dx == 0.0D && dy == 0.0D && dz == 0.0D) {
+            cX = 0.0D;
+            cY = 0.0D;
+            cZ = 0.0D;
+            return;
+        }
+        collide(w, minX + Math.min(0, dx), minY + Math.min(0, dy), minZ + Math.min(0, dz),
+                maxX + Math.max(0, dx), maxY + Math.max(0, dy), maxZ + Math.max(0, dz));
+        collideBoxes(minX, minY, minZ, maxX, maxY, maxZ, dx, dy, dz);
+    }
+
+    /**
+     * 1.14+ {@code Entity.collideWithShapes} against {@link #boxes}: y first, then z before x if {@code |x| < |z|}
+     * (else x, then z); an axis of 0 is not collided, and {@code Shapes.collide} answers 0 for a move under 1.0E-7
+     * once a box is in the list.
+     */
+    private void collideBoxes(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                              double dx, double dy, double dz) {
+        int n = boxes.size();
+        if (dy != 0.0D) {
+            for (int i = 0; i < n; i++) {
+                if (Math.abs(dy) < 1.0E-7D) {
+                    dy = 0.0D;
+                    break;
+                }
+                dy = yOffset(i, minX, minY, minZ, maxX, maxY, maxZ, dy);
+            }
+            if (dy != 0.0D) {
+                minY += dy;
+                maxY += dy;
+            }
+        }
+        boolean zFirst = Math.abs(dx) < Math.abs(dz);
+        if (zFirst && dz != 0.0D) {
+            for (int i = 0; i < n; i++) {
+                if (Math.abs(dz) < 1.0E-7D) {
+                    dz = 0.0D;
+                    break;
+                }
+                dz = zOffset(i, minX, minY, minZ, maxX, maxY, maxZ, dz);
+            }
+            if (dz != 0.0D) {
+                minZ += dz;
+                maxZ += dz;
+            }
+        }
+        if (dx != 0.0D) {
+            for (int i = 0; i < n; i++) {
+                if (Math.abs(dx) < 1.0E-7D) {
+                    dx = 0.0D;
+                    break;
+                }
+                dx = xOffset(i, minX, minY, minZ, maxX, maxY, maxZ, dx);
+            }
+            if (!zFirst && dx != 0.0D) {
+                minX += dx;
+                maxX += dx;
+            }
+        }
+        if (!zFirst && dz != 0.0D) {
+            for (int i = 0; i < n; i++) {
+                if (Math.abs(dz) < 1.0E-7D) {
+                    dz = 0.0D;
+                    break;
+                }
+                dz = zOffset(i, minX, minY, minZ, maxX, maxY, maxZ, dz);
+            }
+        }
+        cX = dx;
+        cY = dy;
+        cZ = dz;
+    }
+
+    /** {@code Player.isAboveGround} (MC-2404, 1.16.2+): on the ground, or ground within the step height less the fall. */
+    private boolean aboveGround(BlockStates w) {
+        if (onGround) {
+            return true;
+        }
+        if (!Protocols.sneakEdgeInAir(protocol)) {
+            return false;
+        }
+        double step = (double) STEP_F;
+        if (Float.isNaN(fallDistance)) {
+            // Not known: ground within the step height holds or not by the fall distance.
+            if (!canFall(w, 0.0D, 0.0D, step)) {
+                uncertain = true;
+            }
+            return false;
+        }
+        return fallDistance < STEP_F && !canFall(w, 0.0D, 0.0D, (double) (STEP_F - fallDistance));
+    }
+
+    private static final float STEP_F = 0.6F;
+
+    /**
+     * {@code Player.canFallAtLeast}: nothing to stand on within {@code h} below the box moved by {@code ox, oz}. 1.20.5+
+     * only the space under the feet; before, the whole box moved down.
+     */
+    private boolean canFall(BlockStates w, double ox, double oz, double h) {
+        if (Protocols.sneakEdgeUnderFeet(protocol)) {
+            double below = protocol >= Protocols.V1_21_5 ? 1.0E-7D : (double) 1.0E-5F;
+            return empty(w, bMinX + 1.0E-7D + ox, bMinY - h - below, bMinZ + 1.0E-7D + oz,
+                    bMaxX - 1.0E-7D + ox, bMinY - 1.0E-7D, bMaxZ - 1.0E-7D + oz);
+        }
+        return empty(w, bMinX + ox, bMinY - h, bMinZ + oz, bMaxX + ox, bMaxY - h, bMaxZ + oz);
+    }
+
+    /** Candidate step heights (1.21+), sorted, {@link #stepCount} of them. */
+    private float[] stepHeights = new float[16];
+    private int stepCount;
+
+    /**
+     * 1.14+ {@code Entity.move} and {@code Entity.collide} (from 1.14 the step and the clip rules of the release; the
+     * sneak edge with {@link #aboveGround}; a crouching or crawling pose under blocks is uncertain).
+     */
+    private void moveModern(BlockStates w, double dx, double dy, double dz) {
+        freeH = Math.sqrt(dx * dx + dz * dz);
+        box();
+        if (inWeb) {
+            // Not modelled for 1.9+ (cobweb is unknown in ModernBlocks).
+            inWeb = false;
+            uncertain = true;
+        }
+        // The pose: a box that meets a block above 0.6 is crouching (1.5) or crawling (0.6), not the standing box here.
+        collide(w, bMinX, bMinY + 0.6D, bMinZ, bMaxX, bMaxY, bMaxZ);
+        if (boxes.size() > 0) {
+            uncertain = true;
+        }
+        if (crouched || sneaking) {
+            // A crouching box may go under a block the standing one would hit (its pose changes at the tick's end).
+            collide(w, bMinX + Math.min(0, dx), bMinY + 1.5D + Math.min(0, dy), bMinZ + Math.min(0, dz),
+                    bMaxX + Math.max(0, dx), bMaxY + Math.max(0, dy), bMaxZ + Math.max(0, dz));
+            if (boxes.size() > 0) {
+                uncertain = true;
+            }
+        }
+        double dx0 = dx;
+        double dz0 = dz;
+        if (!flying && sneaking && aboveGround(w)) {
+            // Player.maybeBackOffFromEdge.
+            double drop = (double) STEP_F;
+            double d6 = 0.05D;
+            while (dx != 0.0D && canFall(w, dx, 0.0D, drop)) {
+                if (dx < d6 && dx >= -d6) {
+                    dx = 0.0D;
+                } else if (dx > 0.0D) {
+                    dx -= d6;
+                } else {
+                    dx += d6;
+                }
+            }
+            while (dz != 0.0D && canFall(w, 0.0D, dz, drop)) {
+                if (dz < d6 && dz >= -d6) {
+                    dz = 0.0D;
+                } else if (dz > 0.0D) {
+                    dz -= d6;
+                } else {
+                    dz += d6;
+                }
+            }
+            while (dx != 0.0D && dz != 0.0D && canFall(w, dx, dz, drop)) {
+                if (dx < d6 && dx >= -d6) {
+                    dx = 0.0D;
+                } else if (dx > 0.0D) {
+                    dx -= d6;
+                } else {
+                    dx += d6;
+                }
+                if (dz < d6 && dz >= -d6) {
+                    dz = 0.0D;
+                } else if (dz > 0.0D) {
+                    dz -= d6;
+                } else {
+                    dz += d6;
+                }
+            }
+        }
+        edged = dx != dx0 || dz != dz0;
+        bumped = edged;
+        wantedX = dx;
+        wantedY = dy;
+        wantedZ = dz;
+        double ox = dx;
+        double oy = dy;
+        double oz = dz;
+        double sMinX = bMinX;
+        double sMinY = bMinY;
+        double sMinZ = bMinZ;
+        double sMaxX = bMaxX;
+        double sMaxY = bMaxY;
+        double sMaxZ = bMaxZ;
+        collideAll(w, sMinX, sMinY, sMinZ, sMaxX, sMaxY, sMaxZ, ox, oy, oz);
+        double rx = cX;
+        double ry = cY;
+        double rz = cZ;
+        boolean vClip = oy != ry;
+        boolean stepTried = (onGround || vClip && oy < 0.0D) && (ox != rx || oz != rz);
+        if (stepTried) {
+            double step = (double) STEP_F;
+            if (Protocols.candidateStep(protocol)) {
+                // 1.21+: from the box as the fall left it, each height of the boxes met, lowest first.
+                boolean fell = vClip && oy < 0.0D;
+                double lift = fell ? ry : 0.0D;
+                double aMinY = sMinY + lift;
+                double aMaxY = sMaxY + lift;
+                double qMinY = aMinY + (fell ? 0.0D : (double) -1.0E-5F);
+                collide(w, sMinX + Math.min(0, ox), qMinY, sMinZ + Math.min(0, oz), sMaxX + Math.max(0, ox),
+                        aMaxY + step, sMaxZ + Math.max(0, oz));
+                collectStepHeights(aMinY, (float) ry);
+                double h0 = rx * rx + rz * rz;
+                for (int c = 0; c < stepCount; c++) {
+                    collideBoxes(sMinX, aMinY, sMinZ, sMaxX, aMaxY, sMaxZ, ox, (double) stepHeights[c], oz);
+                    if (cX * cX + cZ * cZ > h0) {
+                        rx = cX;
+                        ry = cY + lift;
+                        rz = cZ;
+                        break;
+                    }
+                }
+            } else {
+                // 1.14-1.20.6: up and across; up from the box grown along the move, then across; then down again.
+                collideAll(w, sMinX, sMinY, sMinZ, sMaxX, sMaxY, sMaxZ, ox, step, oz);
+                double ax = cX;
+                double ay = cY;
+                double az = cZ;
+                collideAll(w, sMinX + Math.min(0, ox), sMinY, sMinZ + Math.min(0, oz), sMaxX + Math.max(0, ox),
+                        sMaxY, sMaxZ + Math.max(0, oz), 0.0D, step, 0.0D);
+                double up = cY;
+                if (up < step) {
+                    collideAll(w, sMinX, sMinY + up, sMinZ, sMaxX, sMaxY + up, sMaxZ, ox, 0.0D, oz);
+                    if (cX * cX + cZ * cZ > ax * ax + az * az) {
+                        ax = cX;
+                        ay = cY + up;
+                        az = cZ;
+                    }
+                }
+                if (ax * ax + az * az > rx * rx + rz * rz) {
+                    collideAll(w, sMinX + ax, sMinY + ay, sMinZ + az, sMaxX + ax, sMaxY + ay, sMaxZ + az,
+                            0.0D, -ay + oy, 0.0D);
+                    rx = ax;
+                    ry = ay + cY;
+                    rz = az;
+                }
+            }
+        }
+        if (protocol < Protocols.V1_18_2 && ox != rx && oz != rz) {
+            // 1.14-1.18.1 clip both axes in a corner by rules not played here.
+            uncertain = true;
+        }
+        double lsq = rx * rx + ry * ry + rz * rz;
+        if (lsq > 1.0E-7D || protocol >= Protocols.V1_21_2 && ox * ox + oy * oy + oz * oz - lsq < 1.0E-7D) {
+            x += rx;
+            y += ry;
+            z += rz;
+        }
+        boolean xClip = Protocols.clipByEpsilon(protocol) ? Math.abs(rx - ox) >= (double) 1.0E-5F : ox != rx;
+        boolean zClip = Protocols.clipByEpsilon(protocol) ? Math.abs(rz - oz) >= (double) 1.0E-5F : oz != rz;
+        collidedHorizontally = xClip || zClip;
+        clipH = Math.max(Math.abs(ox - rx), Math.abs(oz - rz));
+        if (collidedHorizontally || ry > oy) {
+            floorOnly = !bumped && !collidedHorizontally && !stepTried && oy < 0.0D && ry <= 0.0D;
+            bumped = true;
+        }
+        if (flying && ry < oy) {
+            bumped = true;
+            ceilingHeld = true;
+        }
+        boolean collidedVertically = oy != ry;
+        onGround = collidedVertically && oy < 0.0D;
+        if (onGround) {
+            fallDistance = 0.0F;
+        } else if (ry < 0.0D) {
+            fallDistance = (float) ((double) fallDistance - ry);
+        }
+        if (xClip) {
+            motionX = 0.0D;
+        }
+        if (zClip) {
+            motionZ = 0.0D;
+        }
+        if (collidedVertically) {
+            // Block.updateEntityAfterFallOn (slime is unknown for 1.9+).
+            motionY = 0.0D;
+        }
+        box();
+        blockCollisions(w);
+    }
+
+    /**
+     * 1.21 {@code collectCandidateStepUpHeights}: each y bound of {@link #boxes}, as a float above {@code minY}, from 0
+     * to the step height, not the height the fall stopped at; sorted, without repeats.
+     */
+    private void collectStepHeights(double minY, float skip) {
+        stepCount = 0;
+        for (int i = 0; i < boxes.size(); i++) {
+            addStepHeight((float) (boxes.minY(i) - minY), skip);
+            addStepHeight((float) (boxes.maxY(i) - minY), skip);
+        }
+    }
+
+    private void addStepHeight(float f, float skip) {
+        if (f < 0.0F || f == skip || f > STEP_F) {
+            return;
+        }
+        int at = 0;
+        while (at < stepCount && stepHeights[at] < f) {
+            at++;
+        }
+        if (at < stepCount && stepHeights[at] == f) {
+            return;
+        }
+        if (stepCount == stepHeights.length) {
+            stepHeights = java.util.Arrays.copyOf(stepHeights, stepCount * 2);
+        }
+        System.arraycopy(stepHeights, at, stepHeights, at + 1, stepCount - at);
+        stepHeights[at] = f;
+        stepCount++;
+    }
+
     // ---- surroundings -----------------------------------------------------------------------------------------------
 
     private float slipperiness(BlockStates w) {
+        if (Protocols.newerThan18(protocol)) {
+            return slipperinessModern(w);
+        }
         int s = w.state(floor(x), floor(y) - 1, floor(z));
         if (s == BlockStates.UNKNOWN) {
             uncertain = true;
@@ -957,6 +1515,49 @@ public final class PlayerPhysics {
         }
         switch (s >>> 4) {
             case 79: case 174:
+                return 0.98F;
+            case 165:
+                return 0.8F;
+            default:
+                return 0.6F;
+        }
+    }
+
+    /**
+     * 1.9+: the block at {@link Protocols#frictionY}. From 1.20 friction comes from the block that supports the box
+     * ({@code mainSupportingBlockPos}), which may be another column than the centre's: a box over cells of different
+     * friction is uncertain.
+     */
+    private float slipperinessModern(BlockStates w) {
+        int by = Protocols.frictionY(protocol, y);
+        float f = friction(w.state(floor(x), by, floor(z)));
+        if (protocol >= Protocols.V1_20) {
+            int x0 = floor(x - HALF_WIDTH);
+            int x1 = floor(x + HALF_WIDTH);
+            int z0 = floor(z - HALF_WIDTH);
+            int z1 = floor(z + HALF_WIDTH);
+            for (int i = x0; i <= x1; i++) {
+                for (int k = z0; k <= z1; k++) {
+                    if (friction(w.state(i, by, k)) != f) {
+                        uncertain = true;
+                    }
+                }
+            }
+        }
+        return f;
+    }
+
+    /** Slipperiness of a state (unknown: 0.6 and the tick is uncertain). */
+    private float friction(int s) {
+        if (s == BlockStates.UNKNOWN) {
+            uncertain = true;
+            return 0.6F;
+        }
+        switch ((s & ~BlockStates.OR_AIR) >>> 4) {
+            case 79: case 174:
+                if ((s & BlockStates.OR_AIR) != 0) {
+                    uncertain = true;
+                }
                 return 0.98F;
             case 165:
                 return 0.8F;
