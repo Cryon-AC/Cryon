@@ -136,6 +136,9 @@ also written as packets: `ModernEncoder` turns each event into the bytes a vanil
   never do, and no position outside the world and no slot outside the hotbar reaches the core.
 - **Memory**: 10,000 new ids in every client packet, twice: the session does not grow in the second half.
 
+An operator uses `/tick rate`, `freeze` and `step` all along on a third of the legit connections, and on every one of
+`PacketFuzzTest.modernServerTickCommands`.
+
 Known, in a sweep of 600 connections: a 1.20.5-1.20.6 client's rotation for a use counts as its movement when the server
 writes a packet before the use-item packet arrives (5 connections, one TimerC failure, not confirmed); ReachA and ReachB
 once with BacktrackE's cause (#132, #261).
@@ -176,6 +179,8 @@ Measured 2026-12-22 on CI's 300 version seeds, every one right after a TCP stall
 | KillAuraI flagged legit 1.9+ clients that click on blocks around their target: the START comes before the swing and was no missed click | `PlayerContext.blockClickThisTick`, `TriggerCheck` | `TriggerTest.humanWhoseMissesClickOnABlockPasses`; 0 of 2,000 modern-server seeds after |
 | AutoClickerI flagged a legit player whose `scale` the server had changed: the held dig was looked for from the unscaled eye | `ResumedDig` | `ModernDigTest`; 0 of 2,000 seeds after |
 | Modern servers: NaN, infinite and out-of-world positions, and slots outside the hotbar, reached the checks | `ModernInboundBridge`: dropped, as on 1.8.8 (CrasherD's rule) | `ModernBridgeFuzzTest` |
+| Modern servers: TimerB (up to 26 confirmed in a connection) after `/tick step` followed by `/tick rate`: the steps left run at the new rate | `TickRate.state` | `TickRateTest.stepsLeftRunAtARateSetDuringThem`, `PacketFuzzTest.modernServerTickCommands` |
+| 1.21.2+ servers: extra ticks and guessed keys for clients older than 1.21.2, from ViaBackwards' own 50 ms timer (120 ticks a minute for a 1.8.9 client on a jittery line) | `ModernInboundBridge`: tick ends and keys only from 1.21.2+ clients | `ViaBackwardsTicksTest` |
 | PredictionA hung on a 1.14+ client's move of millions of blocks (a server velocity or a far claimed position): every block on the way was read | `PlayerPhysics.moveModern`: not simulated above `MAX_MOVE`, as in `move` (#257) | `PlayerPhysicsTest.aMotionNoPlayerHasIsNotModelledAndReadsNoBlocksOnItsWay` (1.8 and 1.21.11) |
 | WallD hung on a target candidate with a radius of 1.4E17 (seed 4000029): 2^32 x 2^32 cells are 0 in a `long`, below the limit | `Cells.more` compares each side first (WallGeometry, PhaseChecks). The radius itself grows by sqrt(3) per covered tick for a target at rest under a 1.9+ client: fixed in #297 | `WallGeometryTest.aTargetThatMayBeAnywhereCostsBoundedWork`, `CellsTest`; versionsChaos 300 seeds, 0 hangs after |
 | Harness: PredictionA failed on 8 of 28 vanilla seeds while building, and on 6 of 300 while digging out the block it stood on | `PacketFuzzTest.Extra`: the client's own placements and digs reach the world as the plugin's `BlockSync.clientState` has them (`TraceWorld.placement`, new `TraceWorld.dig`), not as plain changes a tick judged later already sees | 0 of 300 seeds after |

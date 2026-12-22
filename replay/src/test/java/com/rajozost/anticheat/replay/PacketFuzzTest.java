@@ -129,6 +129,8 @@ class PacketFuzzTest {
         final boolean fills;
         final int server;
         final String name;
+        /** {@link PacketFuzzer#tickCommands}. */
+        final boolean tickCommands;
 
         Client(int protocol, boolean tickEnd) {
             this(protocol, tickEnd, false);
@@ -141,15 +143,22 @@ class PacketFuzzTest {
             this.server = Protocols.V1_8;
             this.name = Protocols.name(protocol).replace(' ', '_') + (tickEnd ? "+tickend" : "")
                     + (fills ? "+filled" : "");
+            this.tickCommands = false;
         }
 
         /** On a modern server, which sees the end of every 1.21.2+ tick itself. */
         Client(int protocol, int server) {
+            this(protocol, server, false);
+        }
+
+        Client(int protocol, int server, boolean tickCommands) {
             this.protocol = protocol;
             this.tickEnd = Protocols.sendsTickEnd(protocol);
             this.fills = false;
             this.server = server;
-            this.name = Protocols.name(protocol).replace(' ', '_') + "-on-" + Protocols.name(server).replace(' ', '_');
+            this.name = Protocols.name(protocol).replace(' ', '_') + "-on-" + Protocols.name(server).replace(' ', '_')
+                    + (tickCommands ? "+tick" : "");
+            this.tickCommands = tickCommands;
         }
 
         boolean modernServer() {
@@ -289,6 +298,7 @@ class PacketFuzzTest {
                 name)) {
             PacketFuzzer f = new PacketFuzzer(seed, mode, ticks, client.protocol, client.tickEnd, client.fills,
                     client.server);
+            f.tickCommands = client.tickCommands;
             f.run(w);
             if (into != null) {
                 System.arraycopy(f.counts, 0, into.counts, 0, into.counts.length);
@@ -644,6 +654,15 @@ class PacketFuzzTest {
     void filled() {
         vanillaRuns("Versions, idle ticks filled by the proxy", "filled", 6_000_001, PacketFuzzTest::filled,
                 KNOWN_FILLED);
+    }
+
+    /** {@link #modernServer} while an operator uses {@code /tick rate}, {@code freeze} and {@code step} all along. */
+    @Test
+    void modernServerTickCommands() {
+        vanillaRuns("Modern server, /tick", "modernServerTickCommands", 8_000_001, seed -> {
+            Client c = modern(seed);
+            return new Client(c.protocol, c.server, true);
+        }, KNOWN_MODERN);
     }
 
     private static void vanillaRuns(String title, String test, long base, java.util.function.LongFunction<Client> pick,

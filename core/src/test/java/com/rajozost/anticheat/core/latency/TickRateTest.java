@@ -58,6 +58,28 @@ class TickRateTest {
         is(r, 50, 50);
     }
 
+    /** {@code TickRateManager.frozenTicksToRun} stays when the rate changes: the steps left run at the new one. */
+    @Test
+    void stepsLeftRunAtARateSetDuringThem() {
+        for (float before : new float[]{20F, 10F}) {
+            TickRate r = new TickRate();
+            r.state(before, true, 0);
+            r.step(6, 0);
+            r.state(4F, true, 0);
+            for (int seq = 1; seq < 9; seq++) {
+                assertEquals(250, r.longest() / MS, "tick " + seq + " from " + before);
+                r.onTick(seq);
+            }
+            for (int seq = 9; seq < 30; seq++) {
+                r.onTick(seq);
+            }
+            is(r, 50, 50);
+            // None are left: a rate set now waits for the end of the freeze.
+            r.state(5F, true, 30);
+            is(r, 50, 50);
+        }
+    }
+
     @Test
     void moreChangesThanSlotsKeepEveryLength() {
         TickRate r = new TickRate();

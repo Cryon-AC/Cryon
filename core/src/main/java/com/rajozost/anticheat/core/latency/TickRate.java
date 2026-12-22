@@ -34,6 +34,9 @@ public final class TickRate {
     private final long[] sequence = new long[PENDING];
     private final int[] steps = new int[PENDING];
     private int count;
+    /** At most this many ticks of the last /tick step are left, and the transaction written before it. */
+    private int stepping;
+    private long stepSequence;
 
     /** The oldest change was handled: the newest answer at the first tick after it. -1 while not proven. */
     private long provenAt = -1;
@@ -49,13 +52,28 @@ public final class TickRate {
     public void state(float rate, boolean frozen, long seq) {
         this.rate = rate;
         this.frozen = frozen;
-        change(frozen ? NORMAL_NANOS : normal(), 0, seq);
+        if (frozen && stepping > 0) {
+            // TickRateManager.frozenTicksToRun outlives a state packet: the steps left run at the new rate.
+            stepThenFreeze(stepping, seq);
+        } else {
+            change(frozen ? NORMAL_NANOS : normal(), 0, seq);
+        }
     }
 
     /** {@code ClientboundTickingStepPacket}: a frozen client runs this many ticks normally, then freezes again. */
     public void step(int ticks, long seq) {
-        if (frozen && ticks > 0 && normal() != NORMAL_NANOS) {
-            change(normal(), 0, seq);
+        // Also at 20 ticks a second or before a freeze, where it changes nothing yet: a rate or a freeze may follow.
+        stepping = Math.max(ticks, 0);
+        stepSequence = seq;
+        if (frozen && ticks > 0) {
+            stepThenFreeze(ticks, seq);
+        }
+    }
+
+    private void stepThenFreeze(int ticks, long seq) {
+        long normal = normal();
+        change(normal, 0, seq);
+        if (normal != NORMAL_NANOS) {
             change(NORMAL_NANOS, ticks, seq);
         }
     }
@@ -94,6 +112,9 @@ public final class TickRate {
 
     /** Before each client tick is judged; {@code acked} is the newest transaction the client has answered. */
     public void onTick(long acked) {
+        if (stepping > 0 && acked > stepSequence) {
+            stepping--;
+        }
         if (count == 0) {
             return;
         }
