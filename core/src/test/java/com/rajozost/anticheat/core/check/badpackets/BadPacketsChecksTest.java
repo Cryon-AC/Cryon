@@ -293,6 +293,27 @@ class BadPacketsChecksTest {
     }
 
     @Test
+    void pitchBeyondNinetyFromTheStartFailsC() {
+        tick(false, true, 0, 120.0F);
+        tick(false, true, 5, 150.0F); // a Derp that was on from the join: every look counts
+        tick(false, true, 10, -170.0F);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_C));
+    }
+
+    @Test
+    void teleportPitchBeyondNinetyPasses() {
+        teleport(-1, 5, 90.0F, 100.0F, 0);
+        teleportAnswer(-1, 5, 90.0F, 100.0F);
+        player.serverTransaction(-30 * MS, 0, (short) -2, false);
+        answer(-2); // the teleport is certainly applied: the ticks after it are judged
+        player.clientFlying(-10 * MS, true, 5, 70, 5, true, 90.0F, 100.0F, true); // reported before a frame clamps it
+        player.clientFlying(40 * MS, true, 5, 70, 5, true, 91.0F, 90.0F, true);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_C));
+        player.clientFlying(90 * MS, true, 5, 70, 5, true, 92.0F, 100.5F, true);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_C));
+    }
+
+    @Test
     void repeatedOrInvalidSlotFails() {
         player.clientHeldItemChange(0, 3);
         player.clientHeldItemChange(0, 4);
@@ -506,6 +527,21 @@ class BadPacketsChecksTest {
         assertEquals(1, player.unansweredTeleports());
         player.clientFlying(-50 * MS, true, 2, 70, 5, true, 13.0F, 10.0F, true);
         assertEquals(1, checks.failures(CheckType.BADPACKETS_M), "one failure per ignored teleport");
+    }
+
+    @Test
+    void teleportLostWithSkippedTransactionsIsLeftToA() {
+        teleport(-1, 5, 90.0F, 10.0F, 0);
+        teleportAnswer(-1, 5, 90.0F, 10.0F);
+        teleport(-2, 6, 90.0F, 10.0F, 0);
+        player.serverTransaction(-110 * MS, 0, (short) -3, false);
+        player.serverTransaction(-105 * MS, 0, (short) -4, false);
+        // A stretch of inbound packets was lost: the answers to -2, -3 and the C06 never arrive.
+        answer(-4);
+        player.clientFlying(-100 * MS, true, 1, 70, 5, true, 12.0F, 10.0F, true);
+        assertEquals(1, player.unansweredTeleports());
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_M));
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_A));
     }
 
     @Test
