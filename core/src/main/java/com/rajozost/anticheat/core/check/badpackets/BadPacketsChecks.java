@@ -56,6 +56,9 @@ import java.util.function.Supplier;
  * than {@value #WRAP_RESIDUE} and to a yaw within one turn of 0, is a rotation computed in +-180 ({@code atan2}) and
  * sent without adding it to the client's yaw (auras, silent rotations). The most a hand turned in one tick in 266
  * traces is 178 degrees. Not judged while riding, in a teleport or respawn tick, or while the camera may be elsewhere.
+ * <p><b>BadPacketsW</b>, a spectate outside spectator mode: the 1.8.9 client sends {@code C18} only from the spectator
+ * menu, which takes input only while the player is a spectator. Exact (a game-mode change in flight keeps spectator
+ * possible).
  * <p>G and H are exact rules from {@code EntityPlayerSP.onLivingUpdate} and {@code Minecraft.displayGuiScreen}:
  * <ul>
  *   <li><b>BadPacketsG</b>, sprinting while blocking with a sword: a used item scales {@code moveForward} by 0.2, below
@@ -181,6 +184,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final int T = 19;
     private static final int U = 20;
     private static final int V = 21;
+    private static final int W = 22;
     /** BadPacketsV: a turn this big in one tick that lands within {@link #WRAP_RESIDUE} of a whole turn. */
     static final double WRAP_MIN_TURN = 320.0D;
     /** BadPacketsV: the turn minus the nearest whole multiple of 360 degrees, and the quiet tick before it. */
@@ -205,7 +209,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M,
         CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q,
         CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U,
-        CheckType.BADPACKETS_V};
+        CheckType.BADPACKETS_V, CheckType.BADPACKETS_W};
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -299,6 +303,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private int seenRespawnsOnly;
     private long judgedClicks;
     private long judgedFields;
+    /** W: {@code C18} spectate packets judged (game mode known). */
+    private long judgedSpectates;
 
     private long lastTick = Long.MIN_VALUE;
     /** Arrival of the first tick after the last gap over {@link #SMOOTH_GAP_MS}. */
@@ -903,6 +909,9 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                 bad = String.format("clicked a block with cursor %d, %d, %d sixteenths (C08; at most 16)",
                         e >> 16 & 0xFF, e >> 8 & 0xFF, e & 0xFF);
             }
+        } else if (kind == ConnectionEvents.RAW_SPECTATE) {
+            judgeSpectate(player);
+            return;
         } else if (kind == ConnectionEvents.RAW_ENTITY_ACTION) {
             int self = player.selfEntityId();
             if (self != -1 && b != self) {
@@ -918,6 +927,25 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             pass(T);
         } else {
             judge(player, T, bad);
+        }
+    }
+
+    /**
+     * W: the 1.8.9 client sends {@code C18} only from the spectator menu ({@code GuiSpectator}: teleport to a player or
+     * team), which takes input only while the player is a spectator. A game-mode change in flight keeps spectator
+     * possible ({@link GameModeTracker#possibly}); an unknown game mode is not judged.
+     */
+    private void judgeSpectate(PlayerContext player) {
+        GameModeTracker mode = player.gameMode();
+        if (!mode.known()) {
+            return;
+        }
+        judgedSpectates++;
+        if (mode.possibly(GameModeTracker.SPECTATOR)) {
+            pass(W);
+        } else {
+            judge(player, W, "spectated (C18) in game mode " + mode.latest()
+                    + " (1.8.9 sends it only from the spectator menu)");
         }
     }
 
@@ -1019,6 +1047,11 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     /** T: C07/C08/C0B packets whose raw fields were judged. */
     public long judgedFields() {
         return judgedFields;
+    }
+
+    /** BadPacketsW: {@code C18} spectate packets judged. */
+    public long judgedSpectates() {
+        return judgedSpectates;
     }
 
     /** S: window clicks judged (the container's counter was known). */

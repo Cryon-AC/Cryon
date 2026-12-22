@@ -504,6 +504,9 @@ final class InboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Client.ANIMATION) {
             sink.clientSwing(now);
+        } else if (type == PacketType.Play.Client.SPECTATE) {
+            // BadPacketsW: only the spectator menu sends it.
+            sink.clientRawFields(now, ConnectionEvents.RAW_SPECTATE, 0, 0, 0, 0, 0);
         } else if (type == PacketType.Play.Client.ENTITY_ACTION) {
             WrapperPlayClientEntityAction action = new WrapperPlayClientEntityAction(event);
             WrapperPlayClientEntityAction.Action a = action.getAction();

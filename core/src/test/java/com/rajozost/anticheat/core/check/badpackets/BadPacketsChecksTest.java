@@ -979,4 +979,34 @@ class BadPacketsChecksTest {
         player.clientAttack(-840 * MS, 7);
         assertEquals(2, checks.failures(CheckType.BADPACKETS_U));
     }
+
+    private void spectate(long ms) {
+        player.clientRawFields(ms * MS, ConnectionEvents.RAW_SPECTATE, 0, 0, 0, 0, 0);
+    }
+
+    @Test
+    void spectateOnlyAsSpectatorW() {
+        player.serverJoinGame(-900 * MS, 42);
+        spectate(-899); // game mode not known yet
+        assertEquals(0, checks.judgedSpectates());
+        player.serverGameMode(-898 * MS, 0);
+        spectate(-897);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_W));
+        // Into spectator: possible as soon as the change is written, certain once a later transaction is answered.
+        player.serverGameMode(-896 * MS, 3);
+        spectate(-895);
+        send(-1, -1);
+        answer(-1);
+        spectate(-894);
+        // Back to survival: still possible until the client answered past the change.
+        player.serverGameMode(-893 * MS, 0);
+        spectate(-892);
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_W));
+        send(-2, -2);
+        answer(-2);
+        spectate(-891);
+        assertEquals(2, checks.failures(CheckType.BADPACKETS_W));
+        assertEquals(5, checks.judgedSpectates());
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_T));
+    }
 }

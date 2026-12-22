@@ -89,7 +89,10 @@ public final class TraceFormat {
     public static final byte JOIN_PING = 57;
     /** {@code short actionNumber}: the action number a {@code C0E} carries; precedes its click (from 2026-11-23). */
     public static final byte CLIENT_CLICK_ACTION = 58;
-    /** {@code byte kind, int a, b, c, d, e}: raw C07/C08/C0B fields; precedes the packet's record (from 2026-11-23). */
+    /**
+     * {@code byte kind, int a, b, c, d, e}: raw C07/C08/C0B fields; precedes the packet's record (from 2026-11-23).
+     * Kind 4 is a {@code C18} spectate on its own (from 2026-12-22).
+     */
     public static final byte CLIENT_RAW_FIELDS = 59;
     /** {@code byte kind, int hookId, b, c, d}: a signal about the own fishing hook (from 2026-11-24). */
     public static final byte SERVER_FISH_SIGNAL = 60;

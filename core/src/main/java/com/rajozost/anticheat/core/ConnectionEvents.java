@@ -359,10 +359,16 @@ public interface ConnectionEvents {
     int RAW_PLACE_NO_ITEM = 1 << 24;
     /** {@link #clientRawFields}: {@code C0B}; a = 1.8 action id, b = entity id, c = aux (jump boost). */
     int RAW_ENTITY_ACTION = 3;
+    /**
+     * {@link #clientRawFields}: a {@code C18} spectate, with no other event of its own and no fields (from 2026-12-22,
+     * BadPacketsW).
+     */
+    int RAW_SPECTATE = 4;
 
     /**
      * Raw fields of a {@code C07}, {@code C08} or {@code C0B} (the {@code RAW_*} kinds), sent right before the packet's
-     * own event (from 2026-11-23). Fields the 1.8.9 client fills with constants (BadPacketsT).
+     * own event (from 2026-11-23), or a {@code C18} ({@link #RAW_SPECTATE}). Fields the 1.8.9 client fills with
+     * constants (BadPacketsT).
      */
     default void clientRawFields(long nanos, int kind, int a, int b, int c, int d, int e) {
     }

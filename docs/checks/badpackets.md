@@ -496,3 +496,22 @@ and exactly to a whole turn.
 one tick ever: 178° (180° flicks, 182 turns over 150°, none over 210°). None of our aura traces (Vape, Drip, alfa) wrap
 yaw, so no cheat trace is caught yet: the check takes clients that do (typically home-made/cheap auras and rotation
 modules without "yaw fix"). Unit tests in `BadPacketsChecksTest`.
+
+## BadPacketsW: spectate outside spectator mode (2026-12-22, #268)
+
+**The proof.** The 1.8.9 client sends `C18` only from the spectator menu (`GuiSpectator`: teleport to a player or a
+team), and `Minecraft.runTick` feeds the menu (mouse wheel, number keys, middle click) only while `isSpectator()`. A
+`C18` while the client cannot be a spectator fails: no applied or pending spectator game mode (`GameModeTracker`; a
+change written to the client keeps both modes possible until a later transaction is answered). Not judged while the
+game mode is not known yet. The packet has no other event, so the bridge records it as raw fields of kind
+`RAW_SPECTATE` (4) and it is in traces from 2026-12-22.
+
+**Why.** The 1.8.8 server ignores a spectate outside spectator mode, so a client that sends one runs a teleport exploit
+or a packet module (Grim: BadPacketsK). Weight 2, threshold 2.5, decay 0.05. Alerts only, ban-vl 0.
+
+**Known false positives.** None from vanilla. `isSpectator()` reads the player's own tab-list entry (`S38`); a plugin
+that shows the player as a spectator in its own tab list while the server keeps it in another mode would make the menu
+usable (it would also give the client noclip, so no plugin does that).
+
+**Measured.** No trace has a `C18` yet. `BadPacketsChecksTest.spectateOnlyAsSpectatorW`: unknown game mode not judged,
+survival fails, spectator passes from the write, the change back to survival passes until the client answered past it.

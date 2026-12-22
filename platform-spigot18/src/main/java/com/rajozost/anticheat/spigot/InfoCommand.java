@@ -685,6 +685,9 @@ final class InfoCommand {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BadPacketsV %d yaw turns, %d failed / %d flags",
                     badPackets.judgedTurns(), badPackets.failures(CheckType.BADPACKETS_V),
                     badPackets.violations(CheckType.BADPACKETS_V)));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BadPacketsW %d spectates, %d failed / %d flags",
+                    badPackets.judgedSpectates(), badPackets.failures(CheckType.BADPACKETS_W),
+                    badPackets.violations(CheckType.BADPACKETS_W)));
         }
         WTapChecks wtap = session.check(WTapChecks.class);
         if (wtap != null) {
