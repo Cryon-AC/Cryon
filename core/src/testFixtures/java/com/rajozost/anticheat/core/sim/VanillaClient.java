@@ -36,6 +36,9 @@ public interface VanillaClient {
 
     void velocity(double x, double y, double z);
 
+    /** An absolute teleport ({@code handleMovePlayer}): the position, the look and no motion. */
+    void teleport(double x, double y, double z, float yaw, float pitch);
+
     /** Starts or stops drawing a bow. */
     void useItem(boolean use);
 

@@ -1859,6 +1859,16 @@ public final class PlayerPhysics {
                 : Protocols.modernCollision(protocol) ? (double) 1.5F : (double) 1.65F;
     }
 
+    /**
+     * A tick of a 1.9+ client that is not played (a teleport on its way, a ride): the shift key and the pose it ends
+     * with. One that swam or crawled may still.
+     */
+    void skipped(boolean sneaks) {
+        sneaking = sneaks;
+        body = (body & (SWIMS | BODY_UNSURE)) != 0 || (body & POSE) == SWIMMING ? body | BODY_UNSURE
+                : sneaks ? CROUCHING : STANDING;
+    }
+
     /** Whether the pose of {@link #body} is not standing (crouching, swimming or crawling). */
     static boolean slowPose(int body) {
         return (body & POSE) != STANDING;

@@ -43,6 +43,7 @@ import java.util.function.IntPredicate;
  * <li>{@code w} water, {@code l} lava: a pool with steps, slabs, a ladder and soul sand, a shallow flow, waterfalls
  * <li>{@code b} cobwebs, {@code j} slime
  * <li>{@code d} Depth Strider boots, {@code u} draws a bow
+ * <li>{@code t} teleports: somewhere else, back to where it was a few ticks ago, and off a vehicle it rode
  * <li>{@code K} no knockback
  * </ul>
  */
@@ -50,7 +51,14 @@ public final class VanillaClientRun implements VanillaClient.Output {
 
     private static final long TICK = 50_000_000L;
     private static final int SELF = 1;
+    private static final int VEHICLE = 50;
     private static final int V1_21_6 = 771;
+
+    private static final int TRANSACTION = 0;
+    private static final int VELOCITY = 1;
+    private static final int TELEPORT = 2;
+    private static final int MOUNT = 3;
+    private static final int DISMOUNT = 4;
 
     /** Flags by check id. */
     public final Map<String, Integer> flags = new TreeMap<>();
@@ -79,6 +87,14 @@ public final class VanillaClientRun implements VanillaClient.Output {
     private long lastArrival;
     private short transaction = -1;
     private int knockbackIn = 80;
+    private int teleportIn = 60;
+    private int rideLeft;
+    private boolean riding;
+    private float yaw;
+    private float pitch = 10;
+    /** The last positions sent, for a setback. */
+    private final double[][] sent = new double[8][];
+    private int sentCount;
     private boolean sentFlying;
     private boolean shiftSent;
     private boolean usingItem;
@@ -184,13 +200,47 @@ public final class VanillaClientRun implements VanillaClient.Output {
                 int x = (int) (random.nextGaussian() * 3200);
                 int z = (int) (random.nextGaussian() * 3200);
                 player.serverEntityVelocity(now, SELF, x, 2880, z);
-                toClient(now, 1, x, 2880, z);
+                toClient(now, VELOCITY, x, 2880, z);
+            }
+            if (features.contains("t")) {
+                teleports(now);
             }
             short id = transaction;
             transaction = (short) (id == Short.MIN_VALUE ? -1 : id - 1);
             player.serverTransaction(now, 0, id, false);
-            toClient(now, 0, id, 0, 0);
+            toClient(now, TRANSACTION, id, 0, 0);
         }
+    }
+
+    private static final double[][] SPOTS = {{12.5, 4, 12.5}, {12.5, 7, 12.5}, {13.7, 4.42, 11.3}, {6.5, 2, 6.5},
+            {6.5, 5, 6.5}};
+
+    private void teleports(long now) {
+        if (rideLeft > 0) {
+            if (--rideLeft == 0) {
+                player.serverAttachEntity(now, SELF, -1);
+                toClient(now, DISMOUNT, 0, 0, 0);
+                teleport(now, SPOTS[random.nextInt(SPOTS.length)]);
+            }
+        } else if (--teleportIn <= 0) {
+            teleportIn = 20 + random.nextInt(100);
+            int kind = random.nextInt(4);
+            if (kind == 0) {
+                rideLeft = 5 + random.nextInt(40);
+                player.serverAttachEntity(now, SELF, VEHICLE);
+                toClient(now, MOUNT, 0, 0, 0);
+            } else if (kind == 1 || sentCount < sent.length) {
+                teleport(now, SPOTS[random.nextInt(SPOTS.length)]);
+            } else {
+                teleport(now, sent[(sentCount - 1 - random.nextInt(sent.length)) & 7]);
+            }
+        }
+    }
+
+    private void teleport(long now, double[] to) {
+        player.serverPlayerPosLook(now, to[0], to[1], to[2], 0.0F, 0.0F, 0);
+        toClient(now, TELEPORT, Double.doubleToRawLongBits(to[0]), Double.doubleToRawLongBits(to[1]),
+                Double.doubleToRawLongBits(to[2]));
     }
 
     private void velocity(double x, double y, double z) {
@@ -212,8 +262,7 @@ public final class VanillaClientRun implements VanillaClient.Output {
         player.serverJoinGame(start, SELF);
         player.serverGameMode(start, ConnectionEvents.GAME_MODE_SURVIVAL);
         player.serverHealth(start, 20F, 20);
-        float yaw = random.nextFloat() * 360;
-        float pitch = 10;
+        yaw = random.nextFloat() * 360;
         client.spawn(12.5, 4, 12.5, yaw, pitch);
         if (features.contains("d")) {
             arena.strider = 1 + random.nextInt(3);
@@ -232,20 +281,22 @@ public final class VanillaClientRun implements VanillaClient.Output {
         double seekZ = 0;
         for (tick = 0; tick < ticks; tick++) {
             now += TICK;
-            List<Short> answers = new ArrayList<>();
+            List<long[]> arrived = new ArrayList<>();
             while (!toClient.isEmpty() && toClient.peek()[0] <= now) {
-                long[] p = toClient.poll();
-                if (p[1] == 0) {
-                    answers.add((short) p[2]);
-                } else {
-                    velocity(p[2] / 8000.0D, p[3] / 8000.0D, p[4] / 8000.0D);
-                }
+                arrived.add(toClient.poll());
             }
             at = Math.max(lastArrival + 4, now + oneWay + 3_000_000L * random.nextInt(4));
             server(at);
-            for (short id : answers) {
-                player.clientTransaction(at, 0, id, true);
+            for (long[] p : arrived) {
+                receive(p);
+            }
+            if (riding) {
+                // A passenger's tick: the look and the keys.
+                yaw += (float) (random.nextGaussian() * 10);
                 lastArrival = at;
+                player.clientFlying(at, false, 0, 0, 0, true, yaw, pitch, client.onGround());
+                player.clientSteerVehicle(at, 0.0F, 0.98F, false, false);
+                continue;
             }
             boolean wet = inLiquid();
             if (idle > 0) {
@@ -282,6 +333,27 @@ public final class VanillaClientRun implements VanillaClient.Output {
             client.tick(keys, yaw, pitch, this);
         }
         return this;
+    }
+
+    /** A packet at the client, before its tick. */
+    private void receive(long[] p) {
+        if (p[1] == TRANSACTION) {
+            player.clientTransaction(at, 0, (short) p[2], true);
+            lastArrival = at;
+        } else if (p[1] == VELOCITY) {
+            velocity(p[2] / 8000.0D, p[3] / 8000.0D, p[4] / 8000.0D);
+        } else if (p[1] == TELEPORT) {
+            double x = Double.longBitsToDouble(p[2]);
+            double y = Double.longBitsToDouble(p[3]);
+            double z = Double.longBitsToDouble(p[4]);
+            yaw = 0.0F;
+            pitch = 0.0F;
+            client.teleport(x, y, z, yaw, pitch);
+            lastArrival = at;
+            player.clientFlying(at, true, x, y, z, true, yaw, pitch, false);
+        } else {
+            riding = p[1] == MOUNT;
+        }
     }
 
     private static final double[][] GOALS = {{6, 6}, {8, 4}, {3, 5.5}, {18, 5}, {17.5, 21.5}, {15.5, 19.5}};
@@ -337,6 +409,9 @@ public final class VanillaClientRun implements VanillaClient.Output {
             boolean ground) {
         sentFlying = true;
         lastArrival = at;
+        if (pos) {
+            sent[sentCount++ & 7] = new double[] {x, y, z};
+        }
         player.clientFlying(at, pos, x, y, z, look, yaw, pitch, ground);
     }
 

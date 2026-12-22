@@ -702,9 +702,9 @@ public final class Protocols {
 
     /**
      * How far into a block the player's box must reach before the block does something to it (cobweb, lava;
-     * {@code Entity.checkInsideBlocks}): 0.001 up to 1.20.1, {@code 1.0E-7} from 1.20.2 and {@code 1.0E-5F} from 1.21.2.
+     * {@code Entity.checkInsideBlocks}): 0.001 up to 1.19.2, {@code 1.0E-7} from 1.19.3 and {@code 1.0E-5F} from 1.21.2.
      */
     public static double insideMargin(int protocol) {
-        return protocol >= V1_21_2 ? (double) 1.0E-5F : protocol >= V1_20_2 ? 1.0E-7D : 0.001D;
+        return protocol >= V1_21_2 ? (double) 1.0E-5F : protocol >= V1_19_3 ? 1.0E-7D : 0.001D;
     }
 }

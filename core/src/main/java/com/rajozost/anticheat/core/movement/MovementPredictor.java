@@ -463,6 +463,13 @@ public final class MovementPredictor {
             pistons.lose(world);
             altStartCount = 0;
             sinceVelocity = Integer.MAX_VALUE;
+            if (Protocols.newerThan18(t.protocol)) {
+                // What the client takes from this tick into the next: a teleport keeps its on-ground, keys and pose.
+                lastReportedGround = t.onGround;
+                lastSprinting = t.sprinting;
+                lastSneaking = t.sneaking;
+                state.skipped(t.sneaking);
+            }
             return;
         }
         if (t.reset) {

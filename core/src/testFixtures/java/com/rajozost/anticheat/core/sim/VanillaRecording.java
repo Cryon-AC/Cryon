@@ -117,6 +117,13 @@ public final class VanillaRecording implements VanillaClient {
     }
 
     @Override
+    public void teleport(double x, double y, double z, float yaw, float pitch) {
+        bx = Double.doubleToRawLongBits(x);
+        by = Double.doubleToRawLongBits(y);
+        bz = Double.doubleToRawLongBits(z);
+    }
+
+    @Override
     public void useItem(boolean use) {
     }
 
@@ -251,6 +258,14 @@ public final class VanillaRecording implements VanillaClient {
         @Override
         public void velocity(double x, double y, double z) {
             client.velocity(x, y, z);
+        }
+
+        @Override
+        public void teleport(double x, double y, double z, float yaw, float pitch) {
+            bx = Double.doubleToRawLongBits(x);
+            by = Double.doubleToRawLongBits(y);
+            bz = Double.doubleToRawLongBits(z);
+            client.teleport(x, y, z, yaw, pitch);
         }
 
         @Override
