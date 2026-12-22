@@ -5,6 +5,8 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation;
 import com.rajozost.anticheat.core.sim.BridgeSimulation;
 import com.rajozost.anticheat.core.sim.MovementSimulation;
+import com.rajozost.anticheat.core.sim.HumanClicks;
+import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -666,6 +668,12 @@ final class RedTeam {
      */
     private static Attack smoothShape(String id, String cheat, String unit, KillAuraSimulation.SmoothShape shape,
                                       Param[] params, double[] resolution) {
+        return smoothShape(id, cheat, unit, shape, params, resolution, false);
+    }
+
+    /** {@link #smoothShape}; {@code yawOnly}: the pitch keeps its float ({@code KillAuraSimulation.Profile#smoothYawOnly}). */
+    private static Attack smoothShape(String id, String cheat, String unit, KillAuraSimulation.SmoothShape shape,
+                              Param[] params, double[] resolution, boolean yawOnly) {
         Attack a = new Attack(id, cheat, unit, params, new double[params.length], resolution, x -> x[0], AIM_SCOPE,
                 SEEDS, (x, seed, sink) -> {
                     KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
@@ -676,6 +684,7 @@ final class RedTeam {
                         p.smoothMax = x[0];
                         p.smoothMouseCounts = true;
                         p.smoothFrames = true;
+                        p.smoothYawOnly = yawOnly;
                         for (int i = 1; i < params.length; i++) {
                             switch (params[i].name) {
                                 case "momentum":
@@ -698,6 +707,58 @@ final class RedTeam {
                     new KillAuraSimulation(p, seed).run(sink);
                     return null;
                 });
+        a.floor = true;
+        return a;
+    }
+
+    /** Ticks of recorded fights per seed of {@link #assistOnHand}: 10 minutes. */
+    private static final int ASSIST_TICKS = 12_000;
+
+    /**
+     * An aim assist that turns a share of the angle left to the target per tick, spread over the frames in whole mouse
+     * counts, on top of a fitted hand ({@link HumanHand}) aiming at the opponents of recorded fights
+     * ({@link FightTracks}). Each seed is another hand, fight, ping and frame rate.
+     */
+    private static Attack assistOnHand(String id, String cheat) {
+        Attack a = new Attack(id, cheat, "andel af vinklen pr. tick", new Param[]{new Param("share", 0.0, 1.0, false)},
+                new double[]{0.0}, new double[]{0.02}, x -> x[0], AIM_SCOPE, SEEDS, (x, seed, sink) -> {
+            int k = (int) (Math.abs(seed) % HumanHand.CORPUS.length);
+            KillAuraSimulation.Profile p = SimScenarios.fighter(k, FightTracks.session(k, ASSIST_TICKS));
+            p.assistShare = x[0];
+            p.assistPitch = true;
+            new KillAuraSimulation(p, seed).run(sink);
+            return null;
+        });
+        a.floor = true;
+        return a;
+    }
+
+    /**
+     * A smoothing aura ({@link #smoothShape}) against the moving opponents of recorded fights, with the noise the search
+     * hid it best with from AimM on standing ones.
+     */
+    private static Attack smoothInFight(String id, String cheat, String unit, KillAuraSimulation.SmoothShape shape,
+                                        Param strength, double resolution, double momentum, double noiseDeg,
+                                        double noiseCorr, int noiseCounts) {
+        Attack a = new Attack(id, cheat, unit, new Param[]{strength}, new double[]{0.0}, new double[]{resolution},
+                x -> x[0], AIM_SCOPE, SEEDS, (x, seed, sink) -> {
+            int k = (int) (Math.abs(seed) % HumanHand.CORPUS.length);
+            KillAuraSimulation.Profile p = SimScenarios.fighter(k, FightTracks.session(k, ASSIST_TICKS));
+            if (x[0] > 0) {
+                p.aura = KillAuraSimulation.Aura.SMOOTH;
+                p.smoothShape = shape;
+                p.smoothMin = x[0];
+                p.smoothMax = x[0];
+                p.smoothMouseCounts = true;
+                p.smoothFrames = true;
+                p.smoothMomentum = momentum;
+                p.smoothNoiseDeg = noiseDeg;
+                p.smoothNoiseCorr = noiseCorr;
+                p.smoothNoiseCounts = noiseCounts;
+            }
+            new KillAuraSimulation(p, seed).run(sink);
+            return null;
+        });
         a.floor = true;
         return a;
     }
@@ -1195,6 +1256,15 @@ final class RedTeam {
                     c.tickCap20 = 21;
                     c.tickCap60 = 63;
                 }));
+        // The fitted hands' click model (docs/HUMAN-MODEL.md) without a hand's fatigue.
+        list.add(network("clicker-human-model", "Autoclicker, der klikker som menneskemodellen uden at blive træt",
+                "CPS i snit", 20, new Param[]{new Param("cps", 8, 24, false), new Param("cv", 0.05, 0.6, false),
+                        new Param("double", 0.0, 0.2, false), new Param("hesitation", 0.0, 0.2, false)},
+                new double[]{8, 0.12, 0.0, 0.15}, new double[]{0.1, 0.02, 0.005, 0.01}, x -> humanCps(x), (c, x) -> {
+                    c.clicker = NetworkSimulation.Clicker.HUMAN;
+                    c.humanClicks = new HumanClicks.Skill("model", 1000.0D / x[0], x[1], x[2], x[3], HESITATION_MS,
+                            0.0D, 0.0D);
+                }));
         for (int mode = 0; mode < 3; mode++) {
             // Aim: smoothing in the KillAura simulation (1.8.9 mouse steps, render and tick order, fights in front):
             // rounded by a "GCD fix", whole counts in one frame per tick, or whole counts spread over the frames.
@@ -1223,6 +1293,19 @@ final class RedTeam {
             aim.floor = true;
             list.add(aim);
         }
+        list.add(assistOnHand("aim-assist-hand", "AimAssist oven på en rigtig hånd (menneskemodellen, optagede kampe)"));
+        list.add(smoothInFight("aim-fight-linear", "Aim-smoothing med fast hastighed mod bevægelige modstandere",
+                "grader pr. tick", KillAuraSimulation.SmoothShape.LINEAR, new Param("speedDeg", 0.0, 30.0, false), 0.5,
+                0.0, 2.6, 0.8, 0));
+        list.add(smoothInFight("aim-fight-eased", "Aim-smoothing ad en blød kurve mod bevægelige modstandere",
+                "andel af vinklen pr. tick", KillAuraSimulation.SmoothShape.EASED, new Param("share", 0.0, 1.0, false),
+                0.02, 0.0, 2.4, 0.91, 0));
+        list.add(smoothInFight("aim-fight-momentum", "Aim-smoothing med momentum mod bevægelige modstandere",
+                "andel af vinklen pr. tick", KillAuraSimulation.SmoothShape.MOMENTUM, new Param("share", 0.0, 1.0, false),
+                0.02, 0.236, 2.76, 0.91, 0));
+        list.add(smoothInFight("aim-fight-jitter", "Aim-smoothing med støj i hele musetællinger mod bevægelige modstandere",
+                "andel af vinklen pr. tick", KillAuraSimulation.SmoothShape.SHARE, new Param("share", 0.0, 1.0, false),
+                0.02, 0.0, 2.65, 0.75, 4));
         // Aim smoothing shapes other than a share of the angle (2026-12-20, red team item 3), all played out over the
         // frames (bit-exact mouse arithmetic): a capped constant speed, an eased (Bezier) path, a share plus momentum,
         // and a share with correlated noise and whole-count noise. Strength = x[0] (degrees per tick for linear).
@@ -1264,6 +1347,24 @@ final class RedTeam {
                 });
         yawOnly.floor = true;
         list.add(yawOnly);
+        // The other smoothing shapes turning the yaw only (2026-12-22, #381): every other aim check passes their strongest
+        // settings, so these rows hold what AimP's frozen pitch alone adds.
+        list.add(smoothShape("aim-yaw-only-linear", "AimAssist kun vandret, fast hastighed, over alle frames",
+                "grader pr. tick", KillAuraSimulation.SmoothShape.LINEAR, new Param[]{new Param("speedDeg", 0.0, 30.0,
+                        false), new Param("noiseDeg", 0.0, 3.0, false), new Param("noiseCorr", 0.0, 0.95, false)},
+                new double[]{0.1, 0.05, 0.05}, true));
+        list.add(smoothShape("aim-yaw-only-eased", "AimAssist kun vandret, blød kurve (Bezier), over alle frames",
+                "andel af vinklen pr. tick", KillAuraSimulation.SmoothShape.EASED, new Param[]{new Param("share", 0.0,
+                        1.0, false), new Param("noiseDeg", 0.0, 3.0, false), new Param("noiseCorr", 0.0, 0.95, false)},
+                new double[]{0.01, 0.05, 0.05}, true));
+        list.add(smoothShape("aim-yaw-only-momentum", "AimAssist kun vandret, andel + momentum, over alle frames",
+                "andel af vinklen pr. tick", KillAuraSimulation.SmoothShape.MOMENTUM, new Param[]{new Param("share", 0.0,
+                        1.0, false), new Param("momentum", 0.0, 0.9, false), new Param("noiseDeg", 0.0, 3.0, false),
+                        new Param("noiseCorr", 0.0, 0.95, false)}, new double[]{0.01, 0.02, 0.05, 0.05}, true));
+        list.add(smoothShape("aim-yaw-only-jitter", "AimAssist kun vandret, glidende støj og tilfældige musetællinger",
+                "andel af vinklen pr. tick", KillAuraSimulation.SmoothShape.SHARE, new Param[]{new Param("share", 0.0,
+                        1.0, false), new Param("noiseDeg", 0.0, 3.0, false), new Param("noiseCorr", 0.0, 0.95, false),
+                        new Param("noiseCounts", 0, 8, true)}, new double[]{0.01, 0.05, 0.05, 1}, true));
         // Server lag: a legit player while the server's main thread stalls or runs slow. Any flag is a false one.
         list.add(serverLag("serverlag-stall", "Serverlag: main thread står stille hvert 10. s (GC, langsomt tick)",
                 "ms stop", new Param("stallMs", 0, 5000, true), new double[]{0}, new double[]{10},
@@ -1951,6 +2052,13 @@ final class RedTeam {
         // The floor of an exponential with mean m ticks: 1 / (e^(1/m) - 1).
         double mean = p1 + 2.0 * p2 + tail * (3.0 + 1.0 / (Math.exp(1.0 / tailMean) - 1.0));
         return mean <= 0 ? 0.0 : 20.0 / mean;
+    }
+
+    private static final double HESITATION_MS = 200.0D;
+
+    /** Mean rate of {@link HumanClicks} without fatigue: {cps, cv, double share, hesitation share}. */
+    private static double humanCps(double[] x) {
+        return 1000.0D / (x[2] * 27.5D + (1.0D - x[2]) * 1000.0D / x[0] + x[3] * HESITATION_MS);
     }
 
     private static Attack network(String id, String cheat, String unit, int pingMs, Param[] params, double[] vanilla,
