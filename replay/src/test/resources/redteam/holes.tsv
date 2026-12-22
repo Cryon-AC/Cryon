@@ -151,6 +151,9 @@ clicker-burst	12.500000	CPS i rykkene	cps 12.5, spread 0.1, onMs 2250, offMs 600
 clicker-ticks	15.558320	CPS i snit	p0 0.056, p2 0.118, pTail 0.073	4/5	15.6: AutoClickerA 1
 clicker-ticks-capped	15.669020	CPS i snit	p0 0.25, p2 0.381, pTail 0.044, tailMean 1.781	4/5	15.7: AutoClickerA 1
 clicker-human-model	13.230987	CPS i snit	cps 24, cv 0.15, double 0.104, hesitation 0.177	0/5	13.2: AutoClickerA 1
+clicker-fights	15.986094	CPS	cps 15.986, spread 0.325, fightMs 4491	5/5	16: AutoClickerH 2
+clicker-ground	12.339469	CPS på målet	cps 12.339, spread 0.06, ground 0	5/5	12.4: AutoClickerE 61
+clicker-blockhit	8.044255	CPS i snit	cps 8.044, spread 0.724, block 0	5/5	8.133: AutoClickerH 1
 aim-smoothing	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.023: AimK 27 AimM 3 HitboxA 45 HitboxC 361
 aim-smoothing-mouse	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.031: AimD 51 AimN 7
 aim-smoothing-frames	0.116518	andel af vinklen pr. tick	share 0.117, spread 0.031, noiseDeg 2.102	0/5	0.125: AimM 10
