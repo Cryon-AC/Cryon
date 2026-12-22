@@ -51,18 +51,17 @@ class UseRotationsTest {
     void heldOnlyWhereTheVersionWritesOne() {
         PlayerContext ctx = player(V1_17_1);
         // Within 0.03 of the last sent position (a move below the threshold), onGround as sent.
-        assertTrue(UseRotations.candidate(V1_17_1, ctx.self(), 0, 0.52D, 64.0D, 0.51D, true));
-        assertFalse(UseRotations.candidate(V1_17_1, ctx.self(), 0, 0.54D, 64.0D, 0.5D, true));
-        assertFalse(UseRotations.candidate(V1_17_1, ctx.self(), 0, 0.5D, 64.0D, 0.5D, false));
-        assertFalse(UseRotations.candidate(V1_17_1, ctx.self(), 1, 0.5D, 64.0D, 0.5D, true));
+        assertTrue(UseRotations.candidate(V1_17_1, ctx.self(), 0.52D, 64.0D, 0.51D, true));
+        assertFalse(UseRotations.candidate(V1_17_1, ctx.self(), 0.54D, 64.0D, 0.5D, true));
+        assertFalse(UseRotations.candidate(V1_17_1, ctx.self(), 0.5D, 64.0D, 0.5D, false));
         // 1.18.2+: the threshold is 0.0002.
-        assertTrue(UseRotations.candidate(V1_20_4, ctx.self(), 0, 0.5001D, 64.0D, 0.5D, true));
-        assertFalse(UseRotations.candidate(V1_20_4, ctx.self(), 0, 0.501D, 64.0D, 0.5D, true));
+        assertTrue(UseRotations.candidate(V1_20_4, ctx.self(), 0.5001D, 64.0D, 0.5D, true));
+        assertFalse(UseRotations.candidate(V1_20_4, ctx.self(), 0.501D, 64.0D, 0.5D, true));
         // 1.16.5 sends none; 1.21+ only at the exact last position (ViaVersion's stored one).
-        assertFalse(UseRotations.candidate(V1_16_5, ctx.self(), 0, 0.5D, 64.0D, 0.5D, true));
-        assertFalse(UseRotations.candidate(V1_21_1, ctx.self(), 0, 0.5001D, 64.0D, 0.5D, true));
-        assertTrue(UseRotations.candidate(V1_21_1, ctx.self(), 0, 0.5D, 64.0D, 0.5D, true));
-        assertFalse(UseRotations.candidate(Protocols.V1_8, ctx.self(), 0, 0.5D, 64.0D, 0.5D, true));
+        assertFalse(UseRotations.candidate(V1_16_5, ctx.self(), 0.5D, 64.0D, 0.5D, true));
+        assertFalse(UseRotations.candidate(V1_21_1, ctx.self(), 0.5001D, 64.0D, 0.5D, true));
+        assertTrue(UseRotations.candidate(V1_21_1, ctx.self(), 0.5D, 64.0D, 0.5D, true));
+        assertFalse(UseRotations.candidate(Protocols.V1_8, ctx.self(), 0.5D, 64.0D, 0.5D, true));
     }
 
     @Test
@@ -98,6 +97,52 @@ class UseRotationsTest {
         assertFalse(uses.offer(V1_20_4, ctx.self(), 0, 5, 1.0D, 64.0D, 0.5D, 30F, 5F, true, log));
         assertEquals("UFF", kinds.toString());
         assertEquals(0, uses.held());
+    }
+
+    /**
+     * A right click while a teleport is under way (rubber banding while eating): its packet is no tick either, and the
+     * answer still answers, also in the air, where the two are equal.
+     */
+    @Test
+    void aUseDuringATeleportIsNoTickAndHidesNoAnswer() {
+        for (int protocol : new int[]{V1_17_1, V1_20_4, V1_21_1}) {
+            PlayerContext ctx = player(protocol);
+            StringBuilder kinds = new StringBuilder();
+            ConnectionEvents log = log(ctx, kinds);
+            UseRotations uses = new UseRotations();
+            ctx.serverPlayerPosLook(2, 3.5D, 70.0D, 0.5D, 10F, 5F, 0);
+            // The use comes before the teleport reached the client.
+            assertTrue(uses.offer(protocol, ctx.self(), 1, 3, 0.5D, 64.0D, 0.5D, 10F, 5F, true, log));
+            uses.take(log);
+            assertEquals("U", kinds.toString());
+            assertEquals(0, ctx.teleportAnswers());
+            // The answer, and a use in the first tick after it: where the teleport put the client, not on ground.
+            float yaw = 10F;
+            if (!uses.offer(protocol, ctx.self(), 1, 4, 3.5D, 70.0D, 0.5D, yaw, 5F, false, log)) {
+                uses.flush(ctx.self(), log);
+                log.clientFlying(4, true, 3.5D, 70.0D, 0.5D, true, yaw, 5F, false);
+            }
+            assertEquals(1, ctx.teleportAnswers());
+            // The client keeps the ground it reported last (here true) until its next tick.
+            assertTrue(uses.offer(protocol, ctx.self(), 0, 5, 3.5D, 70.0D, 0.5D, yaw, 5F, true, log));
+            uses.take(log);
+            assertEquals("UFU", kinds.toString());
+        }
+    }
+
+    @Test
+    void anAnswerEqualToTheUseAfterItGoesOn() {
+        PlayerContext ctx = player(V1_20_4);
+        ctx.clientFlying(2, true, 0.5D, 66.0D, 0.5D, false, 0F, 0F, false);
+        ctx.serverPlayerPosLook(3, 0.5D, 66.0D, 0.5D, 10F, 5F, 0);
+        StringBuilder kinds = new StringBuilder();
+        ConnectionEvents log = log(ctx, kinds);
+        UseRotations uses = new UseRotations();
+        assertTrue(uses.offer(V1_20_4, ctx.self(), 1, 4, 0.5D, 66.0D, 0.5D, 10F, 5F, false, log));
+        assertTrue(uses.offer(V1_20_4, ctx.self(), 1, 5, 0.5D, 66.0D, 0.5D, 10F, 5F, false, log));
+        uses.take(log);
+        assertEquals("FU", kinds.toString());
+        assertEquals(1, ctx.teleportAnswers());
     }
 
     /**

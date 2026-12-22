@@ -15,7 +15,8 @@ import com.rajozost.anticheat.core.self.SelfState;
  * held before it a use rotation. A use ViaVersion cancels (off hand, sword blocking) leaves its packet before the next
  * one's, so up to {@link #CAPACITY} are held. A held packet followed by anything else is a use rotation if it repeats
  * the rotation last sent (a client sends a position-and-look packet for a tick only when it turned), otherwise the
- * client's flying packet, as before.
+ * client's flying packet, as before. With a teleport under way the held packets may hold its answer: those not proven
+ * to be a use's go on as flying packets.
  *
  * <p>Network thread only (the connection's single writer); fixed fields, no allocation.
  */
@@ -33,15 +34,17 @@ public final class UseRotations {
     private float yaw;
     private float pitch;
     private boolean onGround;
+    /** Teleports were not yet answered: the first held packet may be an answer. */
+    private boolean teleporting;
 
     /**
      * Holds the packet if it may be a use rotation; the caller passes it on otherwise (after {@link #flush}).
      *
-     * @param pendingTeleports teleports not yet answered: a teleport answer is never held
+     * @param pendingTeleports teleports not yet answered
      */
     public boolean offer(int protocol, SelfState self, int pendingTeleports, long nanos, double x, double y, double z,
             float yaw, float pitch, boolean onGround, ConnectionEvents sink) {
-        if (!candidate(protocol, self, pendingTeleports, x, y, z, onGround)) {
+        if (!candidate(protocol, self, x, y, z, onGround)) {
             flush(self, sink);
             return false;
         }
@@ -51,6 +54,7 @@ public final class UseRotations {
             flush(self, sink);
         }
         if (held == 0) {
+            teleporting = pendingTeleports > 0;
             nanos0 = nanos;
             this.x = x;
             this.y = y;
@@ -65,10 +69,18 @@ public final class UseRotations {
         return true;
     }
 
-    /** A use-item packet ({@code C08} with face 255) came next: every held packet was written for a use. */
+    /**
+     * A use-item packet ({@code C08} with face 255) came next: every held packet was written for a use. With a teleport
+     * under way the one before the last may have answered it (in the air the two are equal), and goes on as a flying
+     * packet.
+     */
     public void take(ConnectionEvents sink) {
         for (int i = 0; i < held; i++) {
-            sink.clientUseRotation(i == 0 ? nanos0 : nanos1, x, y, z, yaw, pitch, onGround);
+            if (teleporting && i < held - 1) {
+                sink.clientFlying(nanos0, true, x, y, z, true, yaw, pitch, onGround);
+            } else {
+                sink.clientUseRotation(i == 0 ? nanos0 : nanos1, x, y, z, yaw, pitch, onGround);
+            }
         }
         held = 0;
     }
@@ -77,7 +89,7 @@ public final class UseRotations {
     public void flush(SelfState self, ConnectionEvents sink) {
         for (int i = 0; i < held; i++) {
             long at = i == 0 ? nanos0 : nanos1;
-            if (self.hasPosition() && yaw == self.yaw() && pitch == self.pitch()) {
+            if (!teleporting && self.hasPosition() && yaw == self.yaw() && pitch == self.pitch()) {
                 sink.clientUseRotation(at, x, y, z, yaw, pitch, onGround);
             } else {
                 sink.clientFlying(at, true, x, y, z, true, yaw, pitch, onGround);
@@ -91,15 +103,15 @@ public final class UseRotations {
         return held;
     }
 
-    public static boolean candidate(int protocol, SelfState self, int pendingTeleports, double x, double y, double z,
-            boolean onGround) {
-        if (!self.hasPosition() || pendingTeleports > 0) {
+    /** The packet has the shape of a use's: where the client last reported to be, on the ground it was on. */
+    public static boolean candidate(int protocol, SelfState self, double x, double y, double z, boolean onGround) {
+        if (!self.hasPosition()) {
             return false;
         }
         if (Protocols.useCarriesRotation(protocol)) {
             return x == self.x() && y == self.y() && z == self.z();
         }
-        if (!Protocols.useSendsPosition(protocol) || onGround != self.onGround()) {
+        if (!Protocols.useSendsPosition(protocol) || onGround != self.tickGround()) {
             return false;
         }
         double dx = x - self.x();
