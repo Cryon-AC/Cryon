@@ -85,7 +85,6 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 | BacktrackA | A steady 10-20 fps in a fight with jitter: answers wait up to a frame (P1) while about one tick per frame still looks smooth. | 2 | 8 | #131 |
 | BacktrackE | A TCP stall in a fight. Uplink: a burst after a silence longer than two retransmission timeouts (2 × (floor + 200 ms); the generator draws 200-800 ms at any floor) is judged by arrival, and its answers read as a held view; shorter uplink stalls are dated by the tick clock (`UplinkClock`). Downlink: the client really sees the target late, as a hold does; counted once per held view. Since #207 (tracking survives a near teleport and a full set of branches instead of giving up) BacktrackE judges stalls it used to skip on a lost target: 23 → 31 seeds of 1,300. | 6 | 31 | #132 |
 | CriticalsC | Low frame rates (mostly 25-35 fps): flying packets on the frame grid stretch the median fall past the margin. | 2 | 9 | #82 |
-| KnockbackDelayD | A 430 ms frame hitch a few ticks after a knockback at 282 ms ping. | 1 | 1 | #124 |
 | BlinkA | An uplink TCP stall of about a second. Log only by design (STATUS.md: cannot be told from TCP retransmission). | 0 | 1 | - |
 | VelocityB | Knockback into a block placed a few ticks before, during a downlink stall. | 0 | 0 (1 in 600 with the earlier generator) | #124 |
 
@@ -97,6 +96,7 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 | WallA/WallC: an attack from a far claimed position walked every block layer between eye and target on the main thread (chaos and memory seeds hung) | `WallChecks.capture`: attacks beyond every reach are not judged (#136) | `WallChecksTest.attacksFromBeyondReachAreNotJudgedAndCostBoundedWork` (hangs without the fix); chaos 300 seeds and memory 0 hangs after |
 | NoSlowA flagged a jump out of a sneak at a block edge while raising the sword (2 of 1,300 vanilla seeds): vanilla shortens that move but keeps its motion | `NoSlowChecks`: the kept motion is bounded over the held moves (#41) | `VanillaMovementTest.blockingNeverFlags` (block edges, one block path; both fail without the fix); 0 of 1,300 seeds after |
 | Harness: speed/no-slow/keep-sprint views judged moves while flight was allowed; unbounded block loops for huge boxes and saturated coordinates | `CorpusTest` (as the plugin's `BukkitMotionView`: `mayFly`, `MAX_BLOCKS`, chunks only inside the world) | chaos seeds hung before |
+| KnockbackDelayD flagged three frame hitches that fell in 3 of 4 judged knockback windows (seed 16, 1 of 1,300 seeds) | `KnockbackDelayChecks`: the reference rate's prior counts independent windows (the references overlap 9 of 10 ticks), #239 | `KnockbackDelayChecksTest.aFewHitchesInKnockbackWindowsDoNotFailKnockbackDelayD` (fails before); 0 of 1,300 seeds after |
 | Generator: one-tick W-taps every time (WTapA read them as automated resets); server catch-up ran ahead of the schedule | `PacketFuzzer` | WTapA 1 of 1,300 seeds before, 0 after |
 
 ## Cost
