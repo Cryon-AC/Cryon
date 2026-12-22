@@ -61,6 +61,7 @@ class IdleFillerTest {
             assertEquals(0, test.clicks.size());
             assertEquals(packets + 2, test.ctx.clientPackets(), "it comes between no two packets");
             test.tick(true);
+            assertEquals(packets + 3, test.ctx.clientPackets(), "a flying packet is one packet");
             assertEquals(1, test.clicks.size());
             assertEquals(2, test.clicks.get(0), "both swings are the next flying packet's");
         }

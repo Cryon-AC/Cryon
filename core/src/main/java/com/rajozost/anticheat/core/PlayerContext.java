@@ -949,10 +949,6 @@ public final class PlayerContext implements ConnectionEvents {
         if (swingDue) {
             attackWithoutSwing();
         }
-        clientPackets++;
-        if (swingDue) {
-            attackWithoutSwing();
-        }
         if (useLook) {
             useLook = false;
             if (!hasLook) {
