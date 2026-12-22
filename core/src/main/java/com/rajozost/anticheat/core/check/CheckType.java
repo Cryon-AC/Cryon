@@ -484,8 +484,8 @@ public enum CheckType {
     AIM_H("Aim", "H", "aim turned a fixed share of the angle left to the target (smoothing)"),
     /** Aim spread: the aim error on 20 hits barely moved while the direction to the target spread 10+ degrees. */
     AIM_I("Aim", "I", "hit the same spot of a moving target every time (aim error spread under 1 degree)"),
-    /** Reaction time: over 400 combat ticks the yaw follows the target's own motion at 0-1 ticks, not 3-5 (aim assist). */
-    AIM_J("Aim", "J", "aim reacted to the target's moves without a human reaction time (aim assist)"),
+    // AimJ (the turn's correlation with the target's moves peaked at 0-1 ticks) and AimO (the yaw tracked with a frozen
+    // pitch) went into AimP on 2026-12-22. The IDs are never reused.
     /**
      * GCD fix: in fights, 28 of 32 turns whose float tells land on the float of a turn applied once per tick by whole
      * mouse steps, not on the one a mouse makes frame by frame.
@@ -503,10 +503,12 @@ public enum CheckType {
     AIM_M("Aim", "M", "aim closed a share of the angle to the target each tick without a hand's momentum (smoothing)"),
     AIM_N("Aim", "N", "combat mouse acceleration distribution differs from calm turns"),
     /**
-     * Yaw-only aim assist: in one fight the yaw follows the attacked player on 12 ticks (per failure; more at high
-     * sensitivity) while the pitch stays the exact same float; legit at most 6.
+     * The aim follows the target without a hand: over 400 fight ticks (or up to 12 times that) the yaw answers the
+     * unforeseeable part of the target's moves in the same tick or within 100 ms of the first frame that shows them (a
+     * hand needs 150-250 ms), or the yaw tracks the target on 12 ticks of one fight (more at high sensitivity) while the
+     * pitch stays the exact same float (legit at most 6).
      */
-    AIM_O("Aim", "O", "aim followed the target with the yaw only while the pitch stayed frozen (aim assist)"),
+    AIM_P("Aim", "P", "aim followed the target like no hand can: faster than it can be seen, or with a frozen pitch"),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick"),
     PACKETORDER_B("PacketOrder", "B", "dug a block without swinging its arm in that tick"),
     /** A C09 neither at the tick start nor directly before its action: slot switched and back (NoSlow/AutoBlock). */

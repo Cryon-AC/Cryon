@@ -15,7 +15,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** AimJ: the yaw follows the target's own moves without a reaction time. */
+/** AimP on a target that changes its speed every tick: assists of every delay and strength against hands. */
 class AimReactionTest {
 
     private static final int A = 7;
@@ -80,7 +80,7 @@ class AimReactionTest {
                 ctx.clientSwing(t++);
                 ctx.clientAttack(t++, A);
             }
-            ctx.clientFlying(t++, true, 0.5D, 64, 0.5D, true, yaw, 0.0F, true);
+            ctx.clientFlying(t++, true, 0.5D, 64, 0.5D, true, yaw, (i & 1) * 0.15F, true);
         }
     }
 
@@ -88,15 +88,14 @@ class AimReactionTest {
     void aimAssistReactingAtOnceFails() {
         // Turns on the position the client showed in the last frame: the turn follows the target's move at lag 1.
         fight(new Random(1), 0, 0.8D, 0.3D, 2000);
-        assertTrue(checks.failures(CheckType.AIM_J) >= 2, raised.toString());
-        assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.AIM_J && v.confirmed), raised.toString());
+        assertTrue(checks.failures(CheckType.AIM_P) >= 2, raised.toString());
+        assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.AIM_P && v.confirmed), raised.toString());
     }
 
     @Test
-    void aimAssistWithAddedDelayIsNotCaught() {
-        // Known gap: an assist that waits one more tick before it turns peaks at lag 2, inside the human band.
+    void aimAssistWithATickOfDelayFails() {
         fight(new Random(2), 1, 0.8D, 0.3D, 2000);
-        assertEquals(0, checks.failures(CheckType.AIM_J), raised.toString());
+        assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.AIM_P && v.confirmed), raised.toString());
     }
 
     @Test
@@ -104,21 +103,18 @@ class AimReactionTest {
         for (int delay = 3; delay <= 5; delay++) {
             fight(new Random(delay), delay, 0.3D, 1.0D, 2000);
         }
-        // Windows whose turns barely follow the target at lags 0-1 are not judged; the rest must pass.
-        assertEquals(0, checks.failures(CheckType.AIM_J), raised.toString());
+        assertEquals(0, checks.failures(CheckType.AIM_P), raised.toString());
     }
 
     @Test
-    void slowAssistReactingAtOnceIsNotCaught() {
-        // Known gap (2026-12-20, #43): an assist that turns at once but closes only 20-50 % of the angle per tick
-        // spreads its correlation over lags 0-5 like an exponential filter, so the lead stays under the limit. With an
-        // aim point that wanders smoothly (correlation 0.9 per tick) it passes AimM too. A regression of the turn on
-        // lags 0-6 of the target's motion reads its instant gain exactly (0.2-0.5), but legit traces reach 0.66.
+    void slowAssistReactingAtOnceFails() {
+        // Closes only 20-50 % of the angle per tick, towards an aim point that wanders smoothly (#43): AimJ, which
+        // compared correlations, and AimM passed it.
         for (double gain : new double[]{0.2, 0.3, 0.5}) {
             AimReactionTest x = new AimReactionTest();
             x.fight(new Random(7), 0, gain, 0.3D, 3.0D, 0.9D, 2000);
-            assertTrue(x.checks.judged(CheckType.AIM_J) > 0, "gain " + gain);
-            assertEquals(0, x.checks.failures(CheckType.AIM_J), "gain " + gain);
+            assertTrue(x.raised.stream().anyMatch(v -> v.check == CheckType.AIM_P && v.confirmed),
+                    "gain " + gain + ": " + x.checks.reflexScore());
         }
     }
 
@@ -128,6 +124,6 @@ class AimReactionTest {
             yaw += 1.0F;
             ctx.clientFlying(t++, true, 0.5D, 64, 0.5D, true, yaw, 0.0F, true);
         }
-        assertEquals(0, checks.judged(CheckType.AIM_J));
+        assertEquals(0, checks.judged(CheckType.AIM_P));
     }
 }

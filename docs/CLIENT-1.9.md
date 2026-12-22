@@ -656,12 +656,12 @@ Facts (decompiled clients, the "Mouse turn" to "Clicks" rows above):
 Checks (`KillAuraChecks.aimTick` with the tick gap, version branches, only flags; the Aim family is in
 `CheckService.viaFlagOnly`):
 
-- Windows "within N ticks" (combat, fight and attack windows of KillAuraD/F/G/M/N, AimF, H, J, M, O) count the most
+- Windows "within N ticks" (combat, fight and attack windows of KillAuraD/F/G/M/N, AimF, H, M, P) count the most
   ticks a span may hold, windows "more than N ticks" (AimN's calm) one tick per packet. Runs of consecutive ticks
-  (AimA-C, H, J, M, N's pairs, KillAuraN's share runs, AimO's tracking) start again after a span that may hold skipped
+  (AimA-C, H, M, P, N's pairs, KillAuraN's share runs) start again after a span that may hold skipped
   ticks; KillAuraF and G judge an attack after the snap or jump only where it surely came within their window.
   An attack before the translator's idle filler belongs to the client's next own packet.
-- AimF, KillAuraG and AimO: the crosshair half width 0.3. AimE: the sneaking eye of the release.
+- AimF, KillAuraG and AimP's frozen pitch: the crosshair half width 0.3. AimE: the sneaking eye of the release.
 - KillAuraF and G for 1.11+: a snap (or jump) attacked in its own tick whose next tick did not turn, or held exactly
   before the return, is one frame of a low frame rate and not judged. An aura that re-aims in the next tick is.
 - AimD for 1.13-1.20.4: 7 equal turns in 20 instead of 6 (`AimHeuristics.REPEAT_LIMIT_EVENTS`).
@@ -677,7 +677,7 @@ Measured:
 
   | Check | 1.8.9 | 1.12.2 | 1.16.5 | 1.20.1 | 1.21.1 | 1.21.4 (tick end) |
   |---|---|---|---|---|---|---|
-  | KillAuraD, M, N, AimJ, K, L, M, N, O | 0 | 0 | 0 | 0 | 0 | 0 |
+  | KillAuraD, M, N, AimK, L, M, N, P | 0 | 0 | 0 | 0 | 0 | 0 |
   | KillAuraF / G | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 1 / 0 |
   | AimA / B / C | 1 / 0 / 3 | 1 / 0 / 1 | 5 / 1 / 1 | 1 / 0 / 4 | 2 / 0 / 4 | 2 / 0 / 4 |
   | AimD / E / F / G | 24 / 8 / 7 / 9 | 25 / 2 / 4 / 6 | 12 / 2 / 5 / 6 | 11 / 0 / 5 / 6 | 16 / 0 / 5 / 5 | 17 / 0 / 4 / 5 |
@@ -689,7 +689,8 @@ Measured:
   seeds), before the cursor-event limit AimD failed 174-182 times on 1.16.5 and 1.20.1 against 74-89 per frame (10
   seeds, failures).
 - Auras on every release (2 seeds each): rotating visibly or silently confirmed by KillAuraD, a switch aura by
-  KillAuraF/G, a smoothing assist over the frames by AimM, a yaw-only assist by AimO.
+  KillAuraF/G, a smoothing assist over the frames by AimM, a yaw-only assist and one on a human hand by
+  AimP.
 - `ViaAimRulesTest`: the one-frame rules (1.11 and 1.21.1 not judged, 1.8.9 and 1.9 judged, a re-aiming tick judged),
   AimD's limit per release.
 - Real 1.21.9+ trace (`ViaTraceTest`): AimD 3, AimM 1 failures, as 1.8.9 AimD 3, AimM 2 (the gap rule drops one
@@ -968,7 +969,7 @@ AutoPotA 1); 300 vanilla 1.8.9 seeds unchanged.
   shifted by the jump (`adjustInterpolationTargetFromDeltas`); the hull the model judges on does not hold that shift.
 - Aim on 1.13+: no real trace yet; the numbers come from the simulation with each release's decompiled mouse code.
   AimK and AimL judge only up to 1.12.2. With fractional cursor deltas (macOS, Wayland) the mouse step is not learnt,
-  and the checks that need it (KillAuraD, N, AimG, AimN, AimO's limit) judge less.
+  and the checks that need it (KillAuraD, N, AimG, AimN, AimP's frozen pitch) judge less.
 - CriticalsC does not judge 1.9+ (a fall's length is only known in ticks proven adjacent). CriticalsA cannot see a step
   of 0.0002 or more from 1.18.2 on: CriticalsE judges those by the movement.
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing. TimerB judges only

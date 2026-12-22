@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * AimO: the yaw follows the attacked player while the pitch is the exact same float tick after tick (a yaw-only aim
+ * AimP's frozen pitch: the yaw follows the attacked player while the pitch is the exact same float tick after tick (a yaw-only aim
  * assist). Synthetic fights against a player standing 2 blocks east while the attacker strafes north (the bearing moves
  * about 2.9 degrees per tick), after calm mouse turns at 100 % sensitivity (step 0.15 degrees) so the step is learnt;
  * then {@link KillAuraSimulation}: every legit hand profile never fails, a yaw-only assist with the hand off the mouse
@@ -101,11 +101,11 @@ class FrozenPitchCheckTest {
     }
 
     private long failures() {
-        return checks.failures(CheckType.AIM_O);
+        return checks.failures(CheckType.AIM_P);
     }
 
     private boolean confirmed() {
-        return raised.stream().anyMatch(v -> v.check == CheckType.AIM_O && v.confirmed);
+        return raised.stream().anyMatch(v -> v.check == CheckType.AIM_P && v.confirmed);
     }
 
     @Test
@@ -237,7 +237,7 @@ class FrozenPitchCheckTest {
             long[] now = {0};
             ctx.addTickListener((pp, nanos) -> now[0] = nanos);
             checks = new KillAuraChecks(CheckConfig::defaults, v -> {
-                if (v.check == CheckType.AIM_O && v.confirmed && firstConfirm < 0) {
+                if (v.check == CheckType.AIM_P && v.confirmed && firstConfirm < 0) {
                     firstConfirm = now[0] / 1e9;
                 }
             });
@@ -302,16 +302,16 @@ class FrozenPitchCheckTest {
             all.add(p);
         }
         StringBuilder out = new StringBuilder(String.format(
-                "AimO, legit, %d seeds: judged runs, most tracking ticks in one frozen-pitch run%n", SEEDS));
+                "AimP, frozen pitch, legit, %d seeds: judged runs, most tracking ticks in one frozen-pitch run%n", SEEDS));
         for (Profile p : all) {
             int longest = 0;
             long judged = 0;
             for (long seed = 1; seed <= SEEDS; seed++) {
                 Run r = new Run(p, seed);
-                assertEquals(0, r.checks.failures(CheckType.AIM_O), p + " seed " + seed + ": longest "
+                assertEquals(0, r.checks.failures(CheckType.AIM_P), p + " seed " + seed + ": longest "
                         + r.checks.longestFrozenPitchRun());
                 longest = Math.max(longest, r.checks.longestFrozenPitchRun());
-                judged += r.checks.judged(CheckType.AIM_O);
+                judged += r.checks.judgedFrozenPitchRuns();
             }
             out.append(String.format("  %-34s %4d  %d%n", p, judged, longest));
         }
@@ -320,7 +320,7 @@ class FrozenPitchCheckTest {
 
     @Test
     void yawOnlyAssistIsConfirmed() {
-        StringBuilder out = new StringBuilder("AimO, yaw-only assist, 5 seeds x 2 min: confirmed, seconds to the first"
+        StringBuilder out = new StringBuilder("AimP, yaw-only assist, 5 seeds x 2 min: confirmed, seconds to the first"
                 + " confirmation (worst), most tracking ticks in one run\n");
         for (double share : new double[]{0.2, 0.3, 0.5, 0.8, 1.0}) {
             for (double noise : new double[]{0.0, 1.0, 2.0}) {
@@ -341,6 +341,49 @@ class FrozenPitchCheckTest {
                     assertEquals(5, confirmed, p + ": confirmed in " + confirmed + " of 5");
                 }
             }
+        }
+        System.out.print(out);
+    }
+
+    /**
+     * The strongest yaw-only assist of each smoothing shape that every other check passes (the red team's
+     * {@code aim-yaw-only-*} rows, #381): only the frozen pitch catches them, so AimP confirms each one
+     * on every seed. Settings: strength, noise (degrees), noise correlation, then momentum or whole-count noise.
+     */
+    @Test
+    void yawOnlyShapesNoOtherCheckCatchesAreConfirmed() {
+        Object[][] shapes = {
+                {KillAuraSimulation.SmoothShape.LINEAR, 30.0, 2.669, 0.847, 0.0, 0},
+                {KillAuraSimulation.SmoothShape.EASED, 0.392, 0.0, 0.614, 0.0, 0},
+                {KillAuraSimulation.SmoothShape.MOMENTUM, 1.0, 2.391, 0.877, 0.752, 0},
+                {KillAuraSimulation.SmoothShape.SHARE, 0.973, 2.553, 0.877, 0.0, 2},
+        };
+        StringBuilder out = new StringBuilder("AimP, yaw-only shapes no other check catches, 5 seeds x 2 min: confirmed,"
+                + " seconds to the first confirmation (worst)\n");
+        for (Object[] s : shapes) {
+            Profile p = new Profile().named("yaw only, " + s[0]);
+            p.aura = Aura.SMOOTH;
+            p.smoothShape = (KillAuraSimulation.SmoothShape) s[0];
+            p.smoothMin = (Double) s[1];
+            p.smoothMax = (Double) s[1];
+            p.smoothNoiseDeg = (Double) s[2];
+            p.smoothNoiseCorr = (Double) s[3];
+            p.smoothMomentum = (Double) s[4];
+            p.smoothNoiseCounts = (Integer) s[5];
+            p.smoothMouseCounts = true;
+            p.smoothFrames = true;
+            p.smoothYawOnly = true;
+            int confirmed = 0;
+            double worst = 0;
+            for (long seed = 1; seed <= 5; seed++) {
+                Run r = new Run(p, seed);
+                if (r.firstConfirm >= 0) {
+                    confirmed++;
+                    worst = Math.max(worst, r.firstConfirm);
+                }
+            }
+            out.append(String.format("  %-28s %d/5  %4.0f s%n", p, confirmed, worst));
+            assertEquals(5, confirmed, p + ": confirmed in " + confirmed + " of 5");
         }
         System.out.print(out);
     }

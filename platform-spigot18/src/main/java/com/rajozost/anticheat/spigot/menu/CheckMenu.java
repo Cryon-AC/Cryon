@@ -1816,7 +1816,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AIM_F, "The aim slid onto the target and almost never went past its middle (at most 4 of 150); humans overshoot (AimAssist).");
         CHECK_TEXT.put(CheckType.AIM_H, "5 turns in a row were the same share of the angle left to the target (smoothing), also against a moving target.");
         CHECK_TEXT.put(CheckType.AIM_I, "Hit the same point on the target in 20 hits in a row while the target moved around the player.");
-        CHECK_TEXT.put(CheckType.AIM_J, "The aim followed the target's movements without human reaction time (0-1 tick instead of 2-6) over 20 seconds of combat (AimAssist).");
         CHECK_TEXT.put(CheckType.KILLAURA_N, "Turned smoothly (fixed share of the angle) onto a new target and then switched to it (smooth switch aura).");
         CHECK_TEXT.put(CheckType.AIM_K, "In fights the aim kept landing on the exact float a GCD fix computes (whole mouse steps added "
                 + "once per tick), not the one a mouse makes frame by frame. Catches auras that round their turns to the mouse step.");
@@ -1825,8 +1824,9 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AIM_N, "Combat mouse acceleration is unusually repetitive compared with the player’s calm mouse movement.");
         CHECK_TEXT.put(CheckType.AIM_M, "Over 15 seconds of fighting each turn closed a share of the angle left to the target without "
                 + "carrying on from the last turn like a hand does. Catches smoothing aim assists, also when spread over every frame.");
-        CHECK_TEXT.put(CheckType.AIM_O, "In one fight the yaw followed the target for 12+ ticks while the pitch did not move at all "
-                + "(not even one mouse step). A hand tracking a player also moves the mouse up and down; catches aim assists that only turn the yaw.");
+        CHECK_TEXT.put(CheckType.AIM_P, "The aim followed the target like no hand can: over 20+ seconds of fighting it answered the target's sudden "
+                + "moves within 100 ms of seeing them (a human needs 150-250 ms), or it tracked the target for 12+ ticks while the pitch did not "
+                + "move at all. Catches tracking auras and aim assists, also ones that only help the player's own hand.");
         CHECK_TEXT.put(CheckType.AIM_G, "The mouse sensitivity in combat differed from out of combat (AimAssist with its own GCD).");
         CHECK_TEXT.put(CheckType.BADPACKETS_I, "Released an item (C07) it was not using (fake unblock, NoSlow spam).");
         CHECK_TEXT.put(CheckType.AUTORESPAWN_A, "Respawn under 20 ticks after death: the death screen's buttons only work after 20 ticks (AutoRespawn).");
