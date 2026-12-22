@@ -322,6 +322,14 @@ public final class MovementPredictor {
     private double groundTie = GROUND_TIE;
     private int bestKeys;
     private boolean bestJump;
+    /** The chosen tick's jump key: {@link #NO_JUMP}, {@link #JUMP} or {@link #HELD}. */
+    private int bestJumpKey;
+    /** {@link #HELD} is tried as well in this tick. */
+    private boolean jumpHeld;
+    private static final int NO_JUMP = 0;
+    private static final int JUMP = 1;
+    /** The jump key down within 10 ticks of the last jump: no jump, but 1.14+ still climbs with it. */
+    private static final int HELD = 2;
     /** Exact ticks since the last jump from the ground, -1 once landed or before any (names Bhop misses). */
     private int jumpArc = -1;
     /** Ticks after a jump that a miss is named for the jump (a 1.8.9 sprint jump lands after 11-12). */
@@ -602,6 +610,7 @@ public final class MovementPredictor {
         // Flying, the jump key lifts the player anywhere.
         mayJump = start.onGround || liquid || (fuzzy && lastReportedGround && !airSetback) || groundSetback
                 || mayFly || climbJump(w, start, t);
+        jumpHeld = heldClimbs(w);
         // While not settled the start's on-ground may be wrong: the client's report is tried as well.
         stateGround = start.onGround;
         otherGround = fuzzy && lastReportedGround != stateGround && !airSetback || groundSetback;
@@ -704,6 +713,7 @@ public final class MovementPredictor {
                 boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
                 mayJump = start.onGround || liquid || fuzzy && lastReportedGround && !airSetback || groundSetback
                         || mayFly || climbJump(w, start, t);
+                jumpHeld = heldClimbs(w);
                 stateGround = start.onGround;
                 otherGround = fuzzy && lastReportedGround != stateGround && !airSetback || groundSetback;
                 anyStrider = t.depthStrider < 0 && liquid;
@@ -725,6 +735,7 @@ public final class MovementPredictor {
             boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
             mayJump = start.onGround || liquid || (fuzzy && lastReportedGround && !airSetback) || groundSetback
                     || mayFly || climbJump(w, start, t);
+            jumpHeld = heldClimbs(w);
             stateGround = start.onGround;
             otherGround = fuzzy && lastReportedGround != stateGround && !airSetback || groundSetback;
             anyStrider = t.depthStrider < 0 && liquid;
@@ -742,6 +753,7 @@ public final class MovementPredictor {
             }
             boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
             mayJump = start.onGround || liquid || groundSetback || mayFly || climbJump(w, start, t);
+            jumpHeld = heldClimbs(w);
             stateGround = start.onGround;
             otherGround = groundSetback;
             anyStrider = t.depthStrider < 0 && liquid;
@@ -1182,7 +1194,8 @@ public final class MovementPredictor {
         }
         if (ghostUsed || ghostSeen) {
             // Idle ticks may have run before it (one run of several that end alike, or none): the motion is not
-            // certain.
+            // certain, and states tied from this start are not all it may have left.
+            altStartCount = 0;
             settle = 0;
             motionSlack = Math.max(motionSlack, Math.min(MAX_SLACK, 2.0D * omit));
         }
@@ -1269,6 +1282,7 @@ public final class MovementPredictor {
                             prepareStart(ghost, t, flyFirst);
                             boolean liquid = start.inWater || start.inLava;
                             boolean mayJump = start.onGround || liquid || groundSetback || climbJump(w, start, t);
+                            jumpHeld = heldClimbs(w);
                             boolean otherGround = groundSetback;
                             search(w, t, 0, 0, otherGround, start.onGround, mayJump);
                             if (this.bestScore < before) {
@@ -1460,14 +1474,14 @@ public final class MovementPredictor {
                         effCombo = e;
                         for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                             boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
-                            for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
-                                boolean jump = j == 1;
+                            for (int j = 0; j <= jumpKeys(mayJump); j++) {
+                                boolean jump = j == JUMP;
                                 if (!jump && e != 0 && jumpOnly(t, e)) {
                                     continue;
                                 }
                                 for (int n = 0; n < 9; n++) {
                                     int keys = n == 0 ? lastKeys : (n <= lastKeys ? n - 1 : n);
-                                    run(w, t, trial, vel, k, trig, sprintSpeed, item, jump, keys);
+                                    run(w, t, trial, vel, k, trig, sprintSpeed, item, j, keys);
                                     if (trial.flying && !trial.onGround && (t.fly & ClientFlight.FLYING) == 0) {
                                         // A C13 stop: a flying move must have landed (the stop is sent after it).
                                         continue;
@@ -1525,6 +1539,7 @@ public final class MovementPredictor {
                                         bestVariant = curVariant;
                                         bestKeys = keys;
                                         bestJump = jump;
+                                        bestJumpKey = j;
                                         bestItem = item;
                                         bestSlowdowns = k;
                                         bestSprintSpeed = sprintSpeed;
@@ -1646,9 +1661,9 @@ public final class MovementPredictor {
                 for (int m = 0; m <= 2; m++) {
                     for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                         boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
-                        for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                        for (int j = 0; j <= jumpKeys(mayJump); j++) {
                             for (int keys : FORWARD_KEYS) {
-                                run(w, t, trial, vel, k, m, true, item, j == 1, keys);
+                                run(w, t, trial, vel, k, m, true, item, j, keys);
                                 double dx = t.x - trial.x;
                                 double dy = t.y - trial.y;
                                 double dz = t.z - trial.z;
@@ -1691,12 +1706,12 @@ public final class MovementPredictor {
                                 boolean sprintSpeed = sp == 0 ? t.sprinting : !t.sprinting;
                                 for (int e = 0; e < effects(t); e++) {
                                     effCombo = e;
-                                    for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                                    for (int j = 0; j <= jumpKeys(mayJump); j++) {
                                         if (j == 0 && e != 0 && jumpOnly(t, e)) {
                                             continue;
                                         }
                                         for (int keys = 0; keys < 9; keys++) {
-                                            run(w, t, trial, vel, k, m, sprintSpeed, true, j == 1, keys);
+                                            run(w, t, trial, vel, k, m, sprintSpeed, true, j, keys);
                                             double dx = t.x - trial.x;
                                             double dy = t.y - trial.y;
                                             double dz = t.z - trial.z;
@@ -1751,12 +1766,12 @@ public final class MovementPredictor {
                                     boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
                                     for (int e = 0; e < effects(t); e++) {
                                         effCombo = e;
-                                        for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                                        for (int j = 0; j <= jumpKeys(mayJump); j++) {
                                             if (j == 0 && e != 0 && jumpOnly(t, e)) {
                                                 continue;
                                             }
                                             for (int keys = 0; keys < 9; keys++) {
-                                                run(w, t, trial, vel, k, m, false, item, j == 1, keys);
+                                                run(w, t, trial, vel, k, m, false, item, j, keys);
                                                 double dx = t.x - trial.x;
                                                 double dy = t.y - trial.y;
                                                 double dz = t.z - trial.z;
@@ -1816,12 +1831,12 @@ public final class MovementPredictor {
                                 boolean sprintSpeed = sp == 0 ? t.sprinting : !t.sprinting;
                                 for (int e = 0; e < effects(t); e++) {
                                     effCombo = e;
-                                    for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                                    for (int j = 0; j <= jumpKeys(mayJump); j++) {
                                         if (j == 0 && e != 0 && jumpOnly(t, e)) {
                                             continue;
                                         }
                                         for (int keys : NOT_FORWARD_KEYS) {
-                                            run(w, t, trial, vel, k, m, sprintSpeed, false, j == 1, keys);
+                                            run(w, t, trial, vel, k, m, sprintSpeed, false, j, keys);
                                             double dx = t.x - trial.x;
                                             double dy = t.y - trial.y;
                                             double dz = t.z - trial.z;
@@ -1869,7 +1884,7 @@ public final class MovementPredictor {
                                 continue;
                             }
                             effCombo = e;
-                            run(w, t, trial, vel, k, preferTrig, t.sprinting, false, false, 0);
+                            run(w, t, trial, vel, k, preferTrig, t.sprinting, false, NO_JUMP, 0);
                             double dx = t.x - trial.x;
                             double dy = t.y - trial.y;
                             double dz = t.z - trial.z;
@@ -1919,6 +1934,20 @@ public final class MovementPredictor {
         }
         return climbNear(w, p.x, p.y, p.z)
                 || t.exact && !within(t.x - p.x, t.y - p.y, t.z - p.z, 1.0D) && climbNear(w, t.x, t.y, t.z);
+    }
+
+    /**
+     * 1.14+ on the ground beside or on a ladder or vine: the jump key held within 10 ticks of the last jump (a low
+     * ceiling) does not jump, but climbs. In the air the jump key never jumps, so there it is the same as {@link #JUMP}.
+     */
+    private boolean heldClimbs(BlockStates w) {
+        return w.protocol() >= Protocols.V1_14 && (start.onGround || lastReportedGround)
+                && climbNear(w, start.x, start.y, start.z);
+    }
+
+    /** The last jump key {@link #search} and the runs after it try, from {@link #NO_JUMP}. */
+    private int jumpKeys(boolean mayJump) {
+        return !mayJump ? NO_JUMP : jumpHeld ? HELD : JUMP;
     }
 
     private static boolean climbNear(BlockStates w, double x, double y, double z) {
@@ -2093,12 +2122,12 @@ public final class MovementPredictor {
                         effCombo = e;
                         for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                             boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
-                            for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                            for (int j = 0; j <= jumpKeys(mayJump); j++) {
                                 if (j == 0 && e != 0 && jumpOnly(t, e)) {
                                     continue;
                                 }
                                 for (int keys = 0; keys < 9; keys++) {
-                                    run(w, t, trial, vel, k, preferTrig, sprintSpeed, item, j == 1, keys);
+                                    run(w, t, trial, vel, k, preferTrig, sprintSpeed, item, j, keys);
                                     min = Math.min(min, distance(t, trial));
                                     if (min <= enough) {
                                         return min;
@@ -2191,9 +2220,9 @@ public final class MovementPredictor {
         if (t.velocity == 2) {
             // Dropped: the inputs alone, with the motion the client had (the search had to apply it).
             for (int k = 0; k <= slowdowns; k++) {
-                for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                for (int j = 0; j <= jumpKeys(mayJump); j++) {
                     for (int keys = 0; keys < 9; keys++) {
-                        run(w, t, trial, false, k, trigBefore, bestSprintSpeed, bestItem, j == 1, keys);
+                        run(w, t, trial, false, k, trigBefore, bestSprintSpeed, bestItem, j, keys);
                         if (distance(t, trial) <= tolerance) {
                             follow(t, trial);
                             knockbackFound = true;
@@ -2217,8 +2246,7 @@ public final class MovementPredictor {
         for (int cand = 0; cand <= (velocityTick ? t.velAlts : 0); cand++) {
         velCand = cand;
         for (int k = 0; k <= slowdowns; k++) {
-            for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
-                boolean jump = j == 1;
+            for (int jump = NO_JUMP; jump <= jumpKeys(mayJump); jump++) {
                 for (int keys = 0; keys < 9; keys++) {
                     scaleH = 0.0D;
                     scaleV = 0.0D;
@@ -2315,7 +2343,7 @@ public final class MovementPredictor {
      * wall that clips an axis at the solution leaves that axis telling nothing, though it moved between 0 and 1.
      * Leaves {@link #trial} as it was (the run at h, v).
      */
-    private int sensitive(BlockStates w, Tick t, int k, boolean jump, int keys, boolean vel, double h, double v,
+    private int sensitive(BlockStates w, Tick t, int k, int jump, int keys, boolean vel, double h, double v,
                           boolean fitH, boolean fitV) {
         double x = trial.x;
         double y = trial.y;
@@ -2391,18 +2419,18 @@ public final class MovementPredictor {
     private void runChosen(BlockStates w, Tick t, PlayerPhysics p) {
         velCand = usedCand;
         effCombo = bestEffCombo;
-        run(w, t, p, usedVelocity, bestSlowdowns, best.trig, bestSprintSpeed, bestItem, bestJump, bestKeys,
+        run(w, t, p, usedVelocity, bestSlowdowns, best.trig, bestSprintSpeed, bestItem, bestJumpKey, bestKeys,
                 p.corrX, p.corrY, p.corrZ);
         velCand = 0;
     }
 
     private void run(BlockStates w, Tick t, PlayerPhysics p, boolean vel, int slowdowns, int trig,
-                     boolean sprintSpeed, boolean item, boolean jump, int keys) {
+                     boolean sprintSpeed, boolean item, int jump, int keys) {
         run(w, t, p, vel, slowdowns, trig, sprintSpeed, item, jump, keys, 0.0D, 0.0D, 0.0D);
     }
 
     private void run(BlockStates w, Tick t, PlayerPhysics p, boolean vel, int slowdowns, int trig,
-                     boolean sprintSpeed, boolean item, boolean jump, int keys, double cx, double cy, double cz) {
+                     boolean sprintSpeed, boolean item, int jump, int keys, double cx, double cy, double cz) {
         p.copyFrom(start);
         p.trig = trig;
         int e = effCombo;
@@ -2442,7 +2470,10 @@ public final class MovementPredictor {
             p.motionX *= HIT_SLOWDOWN;
             p.motionZ *= HIT_SLOWDOWN;
         }
-        p.tick(w, FORWARD[keys], STRAFE[keys], jump, item);
+        if (jump == HELD) {
+            p.jumpTicks = 2;
+        }
+        p.tick(w, FORWARD[keys], STRAFE[keys], jump != NO_JUMP, item);
         simulations++;
     }
 
@@ -2608,10 +2639,10 @@ public final class MovementPredictor {
                         boolean sprintSpeed = s == 0 ? t.sprinting : !t.sprinting;
                         for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                             boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
-                            for (int j = 0; j <= 1; j++) {
+                            for (int j = 0; j <= jumpKeys(true); j++) {
                                 velCand = vel && usedVelocity ? usedCand : 0;
                                 effCombo = bestEffCombo;
-                                run(w, t, minorTrial, vel, k, best.trig, sprintSpeed, item, j == 1, keys);
+                                run(w, t, minorTrial, vel, k, best.trig, sprintSpeed, item, j, keys);
                                 velCand = 0;
                                 if (minorTrial.collidedHorizontally && score(t, minorTrial) <= tolerance
                                         && minorWall(t.yaw, keys, minorTrial.x - start.x, minorTrial.z - start.z,

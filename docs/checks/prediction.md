@@ -989,6 +989,11 @@ every 14-25 ticks): 78 of 3,000 runs failed PredictionA, 74 of them once. One fa
 | The lift against a ladder's wall (0.2) or out of a liquid (0.3) replaces the vertical motion, and a start not known exactly does not say whether the wall was touched | The slack covers the lift and no lift |
 | A start known only to within 0.03 (the client left a position out) next to a block's edge: a knockback or a jump meets the block from one side of the edge and passes it from the other | A miss there is tried from the four corners of the slack; if one explains the client's move the tick is not judged |
 
+1.14+ clients on ladders and vines under a low ceiling with the jump key held: 38 of 680 runs failed. Within 10 ticks of
+the last jump the key does not jump (`noJumpDelay`) but still climbs, which no input tried on the ground. It is a third
+jump input there now (`MovementPredictor.HELD`); 1 of 2,040 runs fails since
+(`ModernMovementChecksTest.heldJumpKeyOnALadderFailsNothing`).
+
 `MovementSimulationTest.rareLegitStatesFailNothing` keeps 18 of those runs; 17 of them fail without these changes (#342
 fixed the other).
 
