@@ -928,6 +928,8 @@ public final class ModernMovementSimulation {
         toServer.add(new long[] {at, IN_USE, item});
         usingShield = item == ConnectionEvents.USE_BLOCK && sword == SwordBlocking.VIA_SHIELD;
         usingSlot = slot;
+        // A stack replaced before the use began is the one it uses.
+        handReplaced = false;
         using = item != ConnectionEvents.USE_BLOCK || sword == SwordBlocking.VIA_SWORD || usingShield && shield;
         if (usingShield && !shield) {
             deliver(at, KIND_SHIELD, 1, 0, 0);
