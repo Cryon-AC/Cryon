@@ -403,7 +403,7 @@ columns, honey, powder snow, soul speed, elytra, riptide, wind charges, levitati
 | Falling water pulls down | beside a block with a solid side: 1.12 cubes but ice, leaves, glass, glowstone, beacon, sea lantern | beside a block whose far side is sturdy (`isFaceSturdy`: the collision shape covers it; never leaves or ice; soul sand and eight layers of snow from 1.16) |
 | Swimming | - | sprint with the eyes in water (1.16+: at the end of the last tick; 1.17.1+ also water at the feet), until the sprint or the water ends; the box is 0.6 high, the look pulls the motion up or down |
 | Crouching | the box is 1.65 high while sneaking, from the end of the tick | the box is 1.5 high; under a lower ceiling the player crawls (0.6) and moves at the sneak speed. 1.21.4 also stops its sprint then |
-| Depth Strider | boots, as 1.8.9 | the same; 1.21+ the attribute |
+| Depth Strider | boots, as 1.8.9 | the same; 1.21+ the attribute, which ViaVersion sends with some packets that carry the boots: none and every level worn in the session are tried in each tick |
 | In lava | 1.8's box | 1.14, 1.15: a flag the last move's end left (a teleport keeps it); 1.16+ by the fluid's height |
 | Cobweb met | the box less 0.001 where the move ended | the same up to 1.19.2, less 1.0E-7 from 1.19.3, 1.0E-5 from 1.21.2; 1.21.2+ also on the way there (up to 1.21.4 only for a move of a block, from 1.21.5 axis by axis) |
 | Slime | as 1.8.9 | the block 0.2 under the feet (1.20+: under the supporting block); from 1.21.2 walking on it slows behind the whole tick's friction and gravity, before that within the move |
