@@ -99,6 +99,8 @@ public final class PlayerPhysics {
      * of the motion from before the move).
      */
     public boolean ceilingHeld;
+    /** Stopped vertically on slime, which keeps the motion: it goes on behind a position that does not show it. */
+    public boolean bounced;
     // ---- predictor controls -----------------------------------------------------------------------------------------
     /** Vanilla's sine table. */
     public static final int TRIG_VANILLA = 0;
@@ -183,6 +185,7 @@ public final class PlayerPhysics {
         edged = o.edged;
         floorOnly = o.floorOnly;
         ceilingHeld = o.ceilingHeld;
+        bounced = o.bounced;
         trig = o.trig;
         legacy = o.legacy;
         ySize = o.ySize;
@@ -209,6 +212,7 @@ public final class PlayerPhysics {
         edged = false;
         floorOnly = false;
         ceilingHeld = false;
+        bounced = false;
         // Entity.onEntityUpdate: handleWaterMovement (also pushes along the flow, unless the flight the tick began
         // with holds the player: EntityPlayer.isPushedByWater).
         boolean flewBefore = flyToggle == 0 ? flying : flyToggle == TOGGLE_STOP;
@@ -924,6 +928,13 @@ public final class PlayerPhysics {
             uncertain = true;
         }
         int underId = under >>> 4;
+        // Slime turns a fall round and leaves a lift as it is (below): the position does not show which motion it was.
+        bounced = underId == 165 && collidedVertically && !sneaking;
+        if (bounced && oy > 0.0D) {
+            // A jump and a bounce stopped by a ceiling or a step alike go on with different motions.
+            bumped = true;
+            floorOnly = false;
+        }
         // EntityLivingBase.updateFallState: out of water, the moved box is tested again (and pushed along the flow)
         // before the collided axes stop; the push then takes the branch's friction. A fall into water is pushed twice.
         if (!inWater && waterPush(w, !flying)) {
@@ -1977,6 +1988,13 @@ public final class PlayerPhysics {
     public boolean touchesCeiling(BlockStates w) {
         box();
         collide(w, bMinX, bMaxY, bMinZ, bMaxX, bMaxY + TOUCH, bMaxZ);
+        return boxes.size() > 0;
+    }
+
+    /** A wall touches a side of the box, where a move along it ends ({@code isCollidedHorizontally}). */
+    boolean touchesSide(BlockStates w) {
+        box();
+        collide(w, bMinX - TOUCH, bMinY + SWEEP_HAIR, bMinZ - TOUCH, bMaxX + TOUCH, bMaxY - SWEEP_HAIR, bMaxZ + TOUCH);
         return boxes.size() > 0;
     }
 

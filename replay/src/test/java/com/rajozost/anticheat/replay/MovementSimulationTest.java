@@ -293,6 +293,37 @@ class MovementSimulationTest {
      * checks on PredictionA's prediction judge there as everywhere (before 2026-12-17 VelocityD, SprintA/B and
      * GroundSpoofA/B skipped every tick the server allowed flight and 5 s after).
      */
+    /**
+     * Legit runs that each failed PredictionA once or a few times (3,000 seeded runs, 2026-12-22): the seed and the
+     * play, 0 as usual, 1 in the double-jump hub, 2 hit every 14 to 25 ticks.
+     */
+    private static final long[][] RARE = {
+            {36, 1}, {51, 1}, {74, 1}, // flying or walking alike after the S39 that takes the flight away
+            {39, 1}, {83, 0}, {149, 2}, // a teleport out of a cobweb, and off a floor with the jump key down
+            {209, 0}, {519, 1}, {554, 2}, {756, 2}, {925, 1}, // the lift of a ladder from a start not known exactly
+            {104, 1}, // the climb out of the pool, the same
+            {323, 1}, {418, 2}, {442, 1}, {857, 2}, // a start within 0.03 of a block's edge
+            {694, 1}, {841, 2}, // slime: the bounce goes on behind a position that does not show it
+    };
+
+    @Test
+    void rareLegitStatesFailNothing() {
+        List<String> failed = new ArrayList<>();
+        for (long[] run : RARE) {
+            Map<CheckType, Integer> flags = run(run[0], Cheat.NONE, run[1] == 1, sim -> {
+                if (run[1] == 2) {
+                    sim.hitMin = 14;
+                    sim.hitRange = 12;
+                    sim.bracketKnockback = true;
+                }
+            });
+            if (!flags.isEmpty()) {
+                failed.add("seed " + run[0] + " play " + run[1] + ": " + flags);
+            }
+        }
+        assertTrue(failed.isEmpty(), String.join("\n", failed));
+    }
+
     @Test
     void doubleJumpHub() {
         for (long seed = 1; seed <= 8; seed++) {

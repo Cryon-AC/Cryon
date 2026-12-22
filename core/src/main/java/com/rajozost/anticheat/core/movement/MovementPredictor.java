@@ -255,6 +255,8 @@ public final class MovementPredictor {
     private final PlayerPhysics flyBest = new PlayerPhysics();
     private final PlayerPhysics walkBest = new PlayerPhysics();
     private boolean trackFlight;
+    /** The client may have been in a cobweb when the teleport before this tick moved it. */
+    private boolean resetWeb;
     private double flyScore;
     private double walkScore;
     private boolean known;
@@ -320,6 +322,14 @@ public final class MovementPredictor {
     private double groundTie = GROUND_TIE;
     private int bestKeys;
     private boolean bestJump;
+    /** The chosen tick's jump key: {@link #NO_JUMP}, {@link #JUMP} or {@link #HELD}. */
+    private int bestJumpKey;
+    /** {@link #HELD} is tried as well in this tick. */
+    private boolean jumpHeld;
+    private static final int NO_JUMP = 0;
+    private static final int JUMP = 1;
+    /** The jump key down within 10 ticks of the last jump: no jump, but 1.14+ still climbs with it. */
+    private static final int HELD = 2;
     /** Exact ticks since the last jump from the ground, -1 once landed or before any (names Bhop misses). */
     private int jumpArc = -1;
     /** Ticks after a jump that a miss is named for the jump (a 1.8.9 sprint jump lands after 11-12). */
@@ -455,6 +465,12 @@ public final class MovementPredictor {
         curVariant = -1;
         bestVariant = -1;
         if (t.unknown) {
+            if (t.exact) {
+                state.x = t.x;
+                state.y = t.y;
+                state.z = t.z;
+            }
+            lastReportedGround = t.onGround;
             known = false;
             pistons.lose(world);
             altStartCount = 0;
@@ -462,6 +478,9 @@ public final class MovementPredictor {
             return;
         }
         if (t.reset) {
+            // Entity.isInWeb and onGround outlive the S08 (setPositionAndRotation touches neither): the client's next
+            // move is still slowed by a cobweb it left, and it may still jump off a floor it left.
+            resetWeb |= state.webNear(world, omit + LANDED);
             altStartCount = 0;
             sinceVelocity = Integer.MAX_VALUE;
             state.x = t.resetX;
@@ -591,6 +610,7 @@ public final class MovementPredictor {
         // Flying, the jump key lifts the player anywhere.
         mayJump = start.onGround || liquid || (fuzzy && lastReportedGround && !airSetback) || groundSetback
                 || mayFly || climbJump(w, start, t);
+        jumpHeld = heldClimbs(w);
         // While not settled the start's on-ground may be wrong: the client's report is tried as well.
         stateGround = start.onGround;
         otherGround = fuzzy && lastReportedGround != stateGround && !airSetback || groundSetback;
@@ -622,9 +642,10 @@ public final class MovementPredictor {
             }
             dig.air = bestAir;
         }
-        if (!landed && fuzzy && posSlack > 0.0D && start.webNear(w, posSlack + LANDED)) {
+        if (!landed && (resetWeb || fuzzy && posSlack > 0.0D && start.webNear(w, posSlack + LANDED))) {
             // The start is only known to within the slack and a cobweb is that near: the client's own position may
-            // have been in it or out of it (Entity.isInWeb comes from where the last move ended).
+            // have been in it or out of it (Entity.isInWeb comes from where the last move ended, also where that was
+            // before a teleport).
             boolean web = start.inWeb;
             start.inWeb = !web;
             for (int f = 0; f < (mayFly && mayWalk ? 2 : 1); f++) {
@@ -665,6 +686,7 @@ public final class MovementPredictor {
             pistons.resolveAliases();
         }
         }
+        resetWeb = false;
         boolean ghostUsed = false;
         ghostSeen = false;
         boolean ghostTried = false;
@@ -691,6 +713,7 @@ public final class MovementPredictor {
                 boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
                 mayJump = start.onGround || liquid || fuzzy && lastReportedGround && !airSetback || groundSetback
                         || mayFly || climbJump(w, start, t);
+                jumpHeld = heldClimbs(w);
                 stateGround = start.onGround;
                 otherGround = fuzzy && lastReportedGround != stateGround && !airSetback || groundSetback;
                 anyStrider = t.depthStrider < 0 && liquid;
@@ -712,6 +735,7 @@ public final class MovementPredictor {
             boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
             mayJump = start.onGround || liquid || (fuzzy && lastReportedGround && !airSetback) || groundSetback
                     || mayFly || climbJump(w, start, t);
+            jumpHeld = heldClimbs(w);
             stateGround = start.onGround;
             otherGround = fuzzy && lastReportedGround != stateGround && !airSetback || groundSetback;
             anyStrider = t.depthStrider < 0 && liquid;
@@ -729,6 +753,7 @@ public final class MovementPredictor {
             }
             boolean liquid = start.inWater || start.inLava || nearLiquid(w, start);
             mayJump = start.onGround || liquid || groundSetback || mayFly || climbJump(w, start, t);
+            jumpHeld = heldClimbs(w);
             stateGround = start.onGround;
             otherGround = groundSetback;
             anyStrider = t.depthStrider < 0 && liquid;
@@ -742,9 +767,13 @@ public final class MovementPredictor {
             double near = EPSILON + (fuzzy ? LOOSE + posSlack + motionSlack : 0.0D);
             if (Math.max(flyScore, walkScore) <= this.bestScore + near) {
                 double d = divergence(flyBest, walkBest);
+                if (Math.max(flyScore, walkScore) > LANDED) {
+                    // Not kept as starts (only the closest of each was), and the correction that follows the client
+                    // moves them apart: a flight keeps 0.6 of it, a fall 0.98.
+                    tieOverflow |= d > 0.0D;
+                    d = Math.max(d, correctedFlightGap(t));
+                }
                 this.spread = Math.max(this.spread, d);
-                // Not kept as starts (only the closest of each was).
-                tieOverflow |= d > 0.0D;
             }
         }
         trackFlight = false;
@@ -790,6 +819,12 @@ public final class MovementPredictor {
             // Only the floor stopped the fall, on flat open ground: every start within the slack lands on the same
             // floor, which only clips (a step, a wall or an edge would turn a small difference into a large one).
             judged = true;
+        }
+        if (judged && !strict && !pinned && t.exact && posSlack > 0.0D && bestScore > tolerance && edgeNear(w, t)
+                && shiftedStart(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump)) {
+            // The start is only known to within the slack, and from the other side of a block's edge there the
+            // client's move is a legit one (a wall, a ceiling or a step it met, or did not).
+            judged = false;
         }
         omniSprint = false;
         if (judged && strict && t.exact && t.sprinting && !t.speedEither && !t.sneaking && FORWARD[bestKeys] != 1
@@ -941,7 +976,9 @@ public final class MovementPredictor {
                 }
                 state.copyFrom(trial);
                 // From one of the states the last tick may have left, exactly: as known as before that tick.
-                settle = pinned && exactStart ? SETTLED : exactStart ? settle + 1 : 1;
+                // Still learning on slime, the vertical motion is not learned: the bounce hides it.
+                settle = pinned && exactStart ? SETTLED : settle < SETTLED && trial.bounced ? 0
+                        : exactStart ? settle + 1 : 1;
                 if (settle >= SETTLED) {
                     motionSlack = 0.0D;
                 } else {
@@ -951,11 +988,12 @@ public final class MovementPredictor {
                     double mz = t.z - start.z;
                     // A jump the slack hid (a jump onto a slab ends where the step does) leaves up to 0.42 more.
                     double vertical = mayJump && posSlack > 0.0D ? MAX_SLACK : 0.08D;
-                    if (offset > LANDED && Protocols.newerThan18(w.protocol())
-                            && (trial.onLadder || trial.endsOnLadder(w))) {
-                        // 1.9+ on a ladder or vine (idle ticks before made the start loose): the lift after the move
-                        // replaced the corrected vertical motion, so it is still not known.
-                        vertical = Math.max(vertical, CLIMB_SLACK);
+                    if (offset > LANDED && (trial.inWater || trial.inLava) && trial.touchesSide(w)) {
+                        // The climb out of a liquid (0.3 up after a move against a wall) replaced the corrected
+                        // vertical motion, or did not (the corrected move may stop where the wall stopped the
+                        // client's).
+                        vertical = Math.max(vertical, Math.abs(0.30000001192092896D
+                                - ((trial.inWater ? 0.800000011920929D : 0.5D) * trial.wantedY - 0.02D)));
                     }
                     motionSlack = Math.max(posSlack, GROUND_FRICTION_GAP * Math.sqrt(mx * mx + mz * mz) + vertical);
                 }
@@ -1158,15 +1196,23 @@ public final class MovementPredictor {
         }
         if (ghostUsed || ghostSeen) {
             // Idle ticks may have run before it (one run of several that end alike, or none): the motion is not
-            // certain.
+            // certain, and states tied from this start are not all it may have left.
+            altStartCount = 0;
             settle = 0;
             motionSlack = Math.max(motionSlack, Math.min(MAX_SLACK, 2.0D * omit));
         }
-        if (t.ghosts > 0 && (best.onLadder || best.endsOnLadder(w))) {
-            // On a ladder or vine after ticks that may have been skipped: the lift after the move (0.2) depends on a
-            // wall or the jump key in each of them, so runs that end alike may leave a climb or a slide.
-            settle = 0;
-            motionSlack = Math.max(motionSlack, CLIMB_SLACK);
+        if (best.onLadder || best.endsOnLadder(w)) {
+            // The lift after a move on a ladder or vine (0.2) depends on a wall or the jump key, which the position
+            // does not show from a start not known exactly.
+            if (t.ghosts > 0) {
+                // After ticks that may have been skipped, runs that end alike may leave a climb or a slide.
+                settle = 0;
+                motionSlack = Math.max(motionSlack, CLIMB_SLACK);
+            } else if (!t.exact || settle < SETTLED && offset > LANDED) {
+                double up = t.exact ? t.y - start.y : 0.0D;
+                motionSlack = Math.max(motionSlack, (t.exact ? 0.0D : 2.0D * omit)
+                        + Math.abs(0.2D - up) * 0.9800000190734863D);
+            }
         }
         lastReportedGround = t.onGround;
         lastSprinting = t.sprinting;
@@ -1238,6 +1284,7 @@ public final class MovementPredictor {
                             prepareStart(ghost, t, flyFirst);
                             boolean liquid = start.inWater || start.inLava;
                             boolean mayJump = start.onGround || liquid || groundSetback || climbJump(w, start, t);
+                            jumpHeld = heldClimbs(w);
                             boolean otherGround = groundSetback;
                             search(w, t, 0, 0, otherGround, start.onGround, mayJump);
                             if (this.bestScore < before) {
@@ -1395,6 +1442,15 @@ public final class MovementPredictor {
         return d <= LANDED ? 0.0D : d;
     }
 
+    /** How far apart {@link #flyBest} and {@link #walkBest} leave the motion once both are corrected to the client. */
+    private double correctedFlightGap(Tick t) {
+        double kept = walkBest.inWater ? 0.800000011920929D : walkBest.inLava ? 0.5D : 0.9800000190734863D;
+        double dx = flyBest.motionX - walkBest.motionX;
+        double dy = flyBest.motionY + 0.6D * (t.y - flyBest.y) - walkBest.motionY - kept * (t.y - walkBest.y);
+        double dz = flyBest.motionZ - walkBest.motionZ;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
     /**
      * Tries every input on {@link #start} and keeps the closest in {@link #best} (only if closer than what an earlier
      * call kept). True if a tick that lands exactly was found.
@@ -1420,14 +1476,14 @@ public final class MovementPredictor {
                         effCombo = e;
                         for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                             boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
-                            for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
-                                boolean jump = j == 1;
+                            for (int j = 0; j <= jumpKeys(mayJump); j++) {
+                                boolean jump = j == JUMP;
                                 if (!jump && e != 0 && jumpOnly(t, e)) {
                                     continue;
                                 }
                                 for (int n = 0; n < 9; n++) {
                                     int keys = n == 0 ? lastKeys : (n <= lastKeys ? n - 1 : n);
-                                    run(w, t, trial, vel, k, trig, sprintSpeed, item, jump, keys);
+                                    run(w, t, trial, vel, k, trig, sprintSpeed, item, j, keys);
                                     if (trial.flying && !trial.onGround && (t.fly & ClientFlight.FLYING) == 0) {
                                         // A C13 stop: a flying move must have landed (the stop is sent after it).
                                         continue;
@@ -1485,6 +1541,7 @@ public final class MovementPredictor {
                                         bestVariant = curVariant;
                                         bestKeys = keys;
                                         bestJump = jump;
+                                        bestJumpKey = j;
                                         bestItem = item;
                                         bestSlowdowns = k;
                                         bestSprintSpeed = sprintSpeed;
@@ -1606,9 +1663,9 @@ public final class MovementPredictor {
                 for (int m = 0; m <= 2; m++) {
                     for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                         boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
-                        for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                        for (int j = 0; j <= jumpKeys(mayJump); j++) {
                             for (int keys : FORWARD_KEYS) {
-                                run(w, t, trial, vel, k, m, true, item, j == 1, keys);
+                                run(w, t, trial, vel, k, m, true, item, j, keys);
                                 double dx = t.x - trial.x;
                                 double dy = t.y - trial.y;
                                 double dz = t.z - trial.z;
@@ -1651,12 +1708,12 @@ public final class MovementPredictor {
                                 boolean sprintSpeed = sp == 0 ? t.sprinting : !t.sprinting;
                                 for (int e = 0; e < effects(t); e++) {
                                     effCombo = e;
-                                    for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                                    for (int j = 0; j <= jumpKeys(mayJump); j++) {
                                         if (j == 0 && e != 0 && jumpOnly(t, e)) {
                                             continue;
                                         }
                                         for (int keys = 0; keys < 9; keys++) {
-                                            run(w, t, trial, vel, k, m, sprintSpeed, true, j == 1, keys);
+                                            run(w, t, trial, vel, k, m, sprintSpeed, true, j, keys);
                                             double dx = t.x - trial.x;
                                             double dy = t.y - trial.y;
                                             double dz = t.z - trial.z;
@@ -1711,12 +1768,12 @@ public final class MovementPredictor {
                                     boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
                                     for (int e = 0; e < effects(t); e++) {
                                         effCombo = e;
-                                        for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                                        for (int j = 0; j <= jumpKeys(mayJump); j++) {
                                             if (j == 0 && e != 0 && jumpOnly(t, e)) {
                                                 continue;
                                             }
                                             for (int keys = 0; keys < 9; keys++) {
-                                                run(w, t, trial, vel, k, m, false, item, j == 1, keys);
+                                                run(w, t, trial, vel, k, m, false, item, j, keys);
                                                 double dx = t.x - trial.x;
                                                 double dy = t.y - trial.y;
                                                 double dz = t.z - trial.z;
@@ -1776,12 +1833,12 @@ public final class MovementPredictor {
                                 boolean sprintSpeed = sp == 0 ? t.sprinting : !t.sprinting;
                                 for (int e = 0; e < effects(t); e++) {
                                     effCombo = e;
-                                    for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                                    for (int j = 0; j <= jumpKeys(mayJump); j++) {
                                         if (j == 0 && e != 0 && jumpOnly(t, e)) {
                                             continue;
                                         }
                                         for (int keys : NOT_FORWARD_KEYS) {
-                                            run(w, t, trial, vel, k, m, sprintSpeed, false, j == 1, keys);
+                                            run(w, t, trial, vel, k, m, sprintSpeed, false, j, keys);
                                             double dx = t.x - trial.x;
                                             double dy = t.y - trial.y;
                                             double dz = t.z - trial.z;
@@ -1829,7 +1886,7 @@ public final class MovementPredictor {
                                 continue;
                             }
                             effCombo = e;
-                            run(w, t, trial, vel, k, preferTrig, t.sprinting, false, false, 0);
+                            run(w, t, trial, vel, k, preferTrig, t.sprinting, false, NO_JUMP, 0);
                             double dx = t.x - trial.x;
                             double dy = t.y - trial.y;
                             double dz = t.z - trial.z;
@@ -1879,6 +1936,20 @@ public final class MovementPredictor {
         }
         return climbNear(w, p.x, p.y, p.z)
                 || t.exact && !within(t.x - p.x, t.y - p.y, t.z - p.z, 1.0D) && climbNear(w, t.x, t.y, t.z);
+    }
+
+    /**
+     * 1.14+ on the ground beside or on a ladder or vine: the jump key held within 10 ticks of the last jump (a low
+     * ceiling) does not jump, but climbs. In the air the jump key never jumps, so there it is the same as {@link #JUMP}.
+     */
+    private boolean heldClimbs(BlockStates w) {
+        return w.protocol() >= Protocols.V1_14 && (start.onGround || lastReportedGround)
+                && climbNear(w, start.x, start.y, start.z);
+    }
+
+    /** The last jump key {@link #search} and the runs after it try, from {@link #NO_JUMP}. */
+    private int jumpKeys(boolean mayJump) {
+        return !mayJump ? NO_JUMP : jumpHeld ? HELD : JUMP;
     }
 
     private static boolean climbNear(BlockStates w, double x, double y, double z) {
@@ -1994,6 +2065,86 @@ public final class MovementPredictor {
     }
 
     /**
+     * True if a block lies within {@link #posSlack} of the way to {@link #best} or to the client's position (a ceiling
+     * counted as high as the tick wanted to rise): a start within the slack may have met it, or passed it.
+     */
+    private boolean edgeNear(BlockStates w, Tick t) {
+        return !start.sweepFree(w, best.x, start.y + Math.max(best.y - start.y, best.wantedY), best.z, posSlack)
+                || !start.sweepFree(w, t.x, t.y, t.z, posSlack);
+    }
+
+    /**
+     * True if a tick from {@link #start} moved by {@link #posSlack} along both axes ends within the tolerance (which
+     * has the slack in it once; the corner is up to 1.42 of it from the client's start) of the client's position, for
+     * any input {@link #search} tries.
+     */
+    private boolean shiftedStart(BlockStates w, Tick t, int striderFrom, int striderTo, boolean otherGround,
+            boolean stateGround, boolean mayJump) {
+        double limit = tolerance + 0.42D * posSlack;
+        boolean ground = start.onGround;
+        int strider = start.depthStrider;
+        int eff = effCombo;
+        double x = start.x;
+        double z = start.z;
+        boolean explained = false;
+        for (int corner = 0; corner < 4 && !explained; corner++) {
+            start.x = x + ((corner & 1) == 0 ? posSlack : -posSlack);
+            start.z = z + ((corner & 2) == 0 ? posSlack : -posSlack);
+            for (int ds = striderFrom; ds <= striderTo && !explained; ds++) {
+                start.depthStrider = ds;
+                for (int g = 0; g <= (otherGround ? 1 : 0) && !explained; g++) {
+                    start.onGround = g == 0 ? stateGround
+                            : t.setbackGround == SETBACK_GROUND ? !stateGround : lastReportedGround;
+                    explained = nearest(w, t, mayJump, limit) <= limit;
+                }
+            }
+        }
+        start.x = x;
+        start.z = z;
+        start.onGround = ground;
+        start.depthStrider = strider;
+        effCombo = eff;
+        velCand = 0;
+        return explained;
+    }
+
+    /** The closest any input from {@link #start} ends to the sent position, or the first within {@code enough}. */
+    private double nearest(BlockStates w, Tick t, boolean mayJump, double enough) {
+        double min = Double.MAX_VALUE;
+        for (int v = 0; v <= 1 + t.velAlts; v++) {
+            boolean vel = v >= 1;
+            if (vel ? t.velocity == 0 : t.velocity == 2) {
+                continue;
+            }
+            velCand = vel ? v - 1 : 0;
+            for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
+                for (int sp = 0; sp <= (t.speedEither ? 1 : 0); sp++) {
+                    boolean sprintSpeed = sp == 0 ? t.sprinting : !t.sprinting;
+                    for (int e = 0; e < effects(t); e++) {
+                        effCombo = e;
+                        for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
+                            boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
+                            for (int j = 0; j <= jumpKeys(mayJump); j++) {
+                                if (j == 0 && e != 0 && jumpOnly(t, e)) {
+                                    continue;
+                                }
+                                for (int keys = 0; keys < 9; keys++) {
+                                    run(w, t, trial, vel, k, preferTrig, sprintSpeed, item, j, keys);
+                                    min = Math.min(min, distance(t, trial));
+                                    if (min <= enough) {
+                                        return min;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return min;
+    }
+
+    /**
      * True if the move from {@link #start} to {@link #best} ran over flat open ground for every start within the
      * slack: the floor under the swept box, grown by the slack on each side, is plain full cubes (see
      * {@link #PLAIN_FLOOR}) whose top is where the player stands, and every cell above it up to the head is air or a
@@ -2071,9 +2222,9 @@ public final class MovementPredictor {
         if (t.velocity == 2) {
             // Dropped: the inputs alone, with the motion the client had (the search had to apply it).
             for (int k = 0; k <= slowdowns; k++) {
-                for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
+                for (int j = 0; j <= jumpKeys(mayJump); j++) {
                     for (int keys = 0; keys < 9; keys++) {
-                        run(w, t, trial, false, k, trigBefore, bestSprintSpeed, bestItem, j == 1, keys);
+                        run(w, t, trial, false, k, trigBefore, bestSprintSpeed, bestItem, j, keys);
                         if (distance(t, trial) <= tolerance) {
                             follow(t, trial);
                             knockbackFound = true;
@@ -2097,8 +2248,7 @@ public final class MovementPredictor {
         for (int cand = 0; cand <= (velocityTick ? t.velAlts : 0); cand++) {
         velCand = cand;
         for (int k = 0; k <= slowdowns; k++) {
-            for (int j = 0; j <= (mayJump ? 1 : 0); j++) {
-                boolean jump = j == 1;
+            for (int jump = NO_JUMP; jump <= jumpKeys(mayJump); jump++) {
                 for (int keys = 0; keys < 9; keys++) {
                     scaleH = 0.0D;
                     scaleV = 0.0D;
@@ -2195,7 +2345,7 @@ public final class MovementPredictor {
      * wall that clips an axis at the solution leaves that axis telling nothing, though it moved between 0 and 1.
      * Leaves {@link #trial} as it was (the run at h, v).
      */
-    private int sensitive(BlockStates w, Tick t, int k, boolean jump, int keys, boolean vel, double h, double v,
+    private int sensitive(BlockStates w, Tick t, int k, int jump, int keys, boolean vel, double h, double v,
                           boolean fitH, boolean fitV) {
         double x = trial.x;
         double y = trial.y;
@@ -2271,18 +2421,18 @@ public final class MovementPredictor {
     private void runChosen(BlockStates w, Tick t, PlayerPhysics p) {
         velCand = usedCand;
         effCombo = bestEffCombo;
-        run(w, t, p, usedVelocity, bestSlowdowns, best.trig, bestSprintSpeed, bestItem, bestJump, bestKeys,
+        run(w, t, p, usedVelocity, bestSlowdowns, best.trig, bestSprintSpeed, bestItem, bestJumpKey, bestKeys,
                 p.corrX, p.corrY, p.corrZ);
         velCand = 0;
     }
 
     private void run(BlockStates w, Tick t, PlayerPhysics p, boolean vel, int slowdowns, int trig,
-                     boolean sprintSpeed, boolean item, boolean jump, int keys) {
+                     boolean sprintSpeed, boolean item, int jump, int keys) {
         run(w, t, p, vel, slowdowns, trig, sprintSpeed, item, jump, keys, 0.0D, 0.0D, 0.0D);
     }
 
     private void run(BlockStates w, Tick t, PlayerPhysics p, boolean vel, int slowdowns, int trig,
-                     boolean sprintSpeed, boolean item, boolean jump, int keys, double cx, double cy, double cz) {
+                     boolean sprintSpeed, boolean item, int jump, int keys, double cx, double cy, double cz) {
         p.copyFrom(start);
         p.trig = trig;
         int e = effCombo;
@@ -2322,7 +2472,10 @@ public final class MovementPredictor {
             p.motionX *= HIT_SLOWDOWN;
             p.motionZ *= HIT_SLOWDOWN;
         }
-        p.tick(w, FORWARD[keys], STRAFE[keys], jump, item);
+        if (jump == HELD) {
+            p.jumpTicks = 2;
+        }
+        p.tick(w, FORWARD[keys], STRAFE[keys], jump != NO_JUMP, item);
         simulations++;
     }
 
@@ -2488,10 +2641,10 @@ public final class MovementPredictor {
                         boolean sprintSpeed = s == 0 ? t.sprinting : !t.sprinting;
                         for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                             boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
-                            for (int j = 0; j <= 1; j++) {
+                            for (int j = 0; j <= jumpKeys(true); j++) {
                                 velCand = vel && usedVelocity ? usedCand : 0;
                                 effCombo = bestEffCombo;
-                                run(w, t, minorTrial, vel, k, best.trig, sprintSpeed, item, j == 1, keys);
+                                run(w, t, minorTrial, vel, k, best.trig, sprintSpeed, item, j, keys);
                                 velCand = 0;
                                 if (minorTrial.collidedHorizontally && score(t, minorTrial) <= tolerance
                                         && minorWall(t.yaw, keys, minorTrial.x - start.x, minorTrial.z - start.z,
