@@ -758,7 +758,8 @@ public final class TrackedPlayer {
                         nearest = m;
                     }
                 }
-                if (squared < sameSquared && ns[no + CLOCK] == clock) {
+                // The nearest with the same skip clock is used only by the coarse merge.
+                if (coarse && squared < sameSquared && ns[no + CLOCK] == clock) {
                     sameSquared = squared;
                     double d = Math.sqrt(squared);
                     if (d < sameDistance) {

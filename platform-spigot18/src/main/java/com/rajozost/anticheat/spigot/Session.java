@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.punish.SetbackFlight;
 import com.rajozost.anticheat.core.punish.SetbackGovernor;
+import com.rajozost.anticheat.core.punish.SetbackRotation;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
@@ -209,6 +210,8 @@ public final class Session {
     long setbackStallLogged = Long.MIN_VALUE;
     /** Our setbacks to the safe position and Blink's, until the client processed them ({@link #setbackOnItsWay}). */
     final SetbackFlight setbackFlight = new SetbackFlight();
+    /** Our setback teleports whose {@code S08} keeps the client's look ({@code OutboundBridge}). */
+    final SetbackRotation setbackRotation = new SetbackRotation();
     /**
      * Main thread: {@link #setbackFlight} in flight, read before this tick's drains ({@code WallService.prepare}), so a
      * setback counted as processed had its answer in the ticks those drains saw.
