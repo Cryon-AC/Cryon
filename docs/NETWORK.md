@@ -73,9 +73,10 @@ Backtrack/FakeLag/Blink suite abstains above an 80 ms floor, so a long detour mo
 
 ## ViaVersion on the server or on the proxy (2026-12-20)
 
-Both work. With ViaVersion on this server, PacketEvents knows each client's version at login. With ViaVersion on the
-proxy, this server only sees 1.8; the version then comes from ViaVersion's player details (Velocity,
-`send-player-details: true`, the default) or from Cryon-Proxy's signed answer (`blinkg-proxy.secret`), and a
-client's flags wait up to 2 s after it joins for it. The startup log line `Client versions: ...` names the setup, and
-`Client versions: ViaVersion runs on the proxy (first: ...)` appears when the first 1.9+ client is named by the proxy.
-Details in [`checks/client.md`](checks/client.md).
+Both work, and 1.9-1.21.1 clients are followed by the same packets in both: the idle packets a proxy's ViaVersion writes
+for skipped ticks are not counted as the client's (`docs/CLIENT-1.9.md`). With ViaVersion on this server, PacketEvents
+knows each client's version at login. With ViaVersion on the proxy, this server only sees 1.8; the version then comes
+from ViaVersion's player details (Velocity, `send-player-details: true`, the default) or from Cryon-Proxy's signed
+answer (`blinkg-proxy.secret`), and a client's flags wait up to 2 s after it joins for it. The startup log line
+`Client versions: ...` names the setup, and `Client versions: ViaVersion runs on the proxy (first: ...)` appears when
+the first 1.9+ client is named by the proxy. Details in [`checks/client.md`](checks/client.md).

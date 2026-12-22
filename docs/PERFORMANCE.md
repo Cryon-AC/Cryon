@@ -411,12 +411,12 @@ The arena is harsher than play: the `Prediction` family on the corpus's legit tr
 collision and step, the push-out probe, both item states tried). The bytes are the predictor's growable box lists
 filling (the 1.8.9 code shows the same), not a per-tick allocation.
 
-`worst` is a bound, not a rate a client can hold: the timing bound counts the ticks since the last packet (fillers
-plus `skippedBeforeTick`, at most 20), so 20 on every packet means one packet a second (or 20 dropped fillers per
-packet, which Timer sees). Over a second the idle-run search is bounded by the client ticks that passed, and one
-`worst` packet a second costs less than the 20 legit packets it replaces. Two exact cuts made for #212 (the same
-result on every simulated release): an idle run without keys is not tried again with the item in use (the item only
-scales the keys), and the 1.9+ push-out probe collects the cells under the four points once instead of four times.
+`worst` is a bound, not a rate a client can hold: the timing bound counts the ticks since the last packet
+(`skippedBeforeTick`, at most 20), so 20 on every packet means one packet a second. Over a second the idle-run search is
+bounded by the client ticks that passed, and one `worst` packet a second costs less than the 20 legit packets it
+replaces. Two exact cuts made for #212 (the same result on every simulated release): an idle run without keys is not
+tried again with the item in use (the item only scales the keys), and the 1.9+ push-out probe collects the cells under
+the four points once instead of four times.
 
 ### WallA/WallC: allocation per attack (2026-12-20)
 
@@ -526,13 +526,6 @@ coarse, 2 forks): 2,201 → 1,863 ns per entity tick (-15 %); coarse unchanged (
 99 visible: packets 15.8-17.0 → 14.6-16.1 ms per server tick, fingerprint identical (`f21bce6b2e7c595d`).
 Tried and dropped: remembering the last merge group (no gain); deferring the nearest root to after the scan (slower).
 
-### 26.3 viewers' queue of steps (2026-12-22)
-
-A 26.3 viewer's branch is a queue of steps (`StepRows`, 93 doubles: 3 KB for an entity with up to 4 branches and
-12 KB at the limit of 16; only for viewers on 26.3). Isolated, 50 entities that move every second tick with the last
-update always unproven: beyond `COARSE_DISTANCE` 0.7-0.8 µs per entity tick (1.21.11: 0.2), nearer 3.0-8.1 µs with 6-13
-branches (1.21.11: 0.6-0.8); no allocation. In the simulator a near entity has 1-3 branches up to 20 ms of jitter.
-
 ### The 1.9-1.21 batch (#319) against main (2026-12-22)
 
 `ServerLoadTest`, 200 players, 20 visible, 1,200 ticks, Java 8, 4 cores, the two versions run in turn; main cdd3b21,
@@ -567,3 +560,10 @@ the changes of the pull requests merged into the batch after 9d1e30e; no 1.9+ bo
 | of which blocks for auto-replays | 0.76 and 0.73 ms | 0.37 and 0.58 ms |
 | packets in, per packet | 40.7 and 42.3 µs | 40.9 and 42.8 µs |
 | main-thread allocation per tick | 67 KB | 48 and 53 KB |
+
+### 26.3 viewers' queue of steps (2026-12-22)
+
+A 26.3 viewer's branch is a queue of steps (`StepRows`, 93 doubles: 3 KB for an entity with up to 4 branches and
+12 KB at the limit of 16; only for viewers on 26.3). Isolated, 50 entities that move every second tick with the last
+update always unproven: beyond `COARSE_DISTANCE` 0.7-0.8 µs per entity tick (1.21.11: 0.2), nearer 3.0-8.1 µs with 6-13
+branches (1.21.11: 0.6-0.8); no allocation. In the simulator a near entity has 1-3 branches up to 20 ms of jitter.

@@ -163,6 +163,7 @@ class TraceRoundTripTest {
             writer.clientInput(6L, 0x100);
             writer.clientInput(7L, 0x7F);
             writer.clientInput(8L, 0x1FF);
+            writer.serverSpawnObject(9L, 77, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 16, 2080, -48, -800, 0, 12);
         }
         List<String> seen = new ArrayList<>();
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
@@ -191,9 +192,17 @@ class TraceRoundTripTest {
             public void clientInput(long nanos, int flags) {
                 seen.add(nanos + " input " + flags);
             }
+
+            @Override
+            public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ,
+                                          int speedX, int speedY, int speedZ) {
+                seen.add(nanos + " object " + entityId + " " + type + " " + fixedX + " " + fixedY + " " + fixedZ + " "
+                        + speedX + " " + speedY + " " + speedZ);
+            }
         });
         assertEquals(java.util.Arrays.asList("1 42 2", "2 42 170", "3 tick end", "4 1.5 64.0 -2.25 90.5 -12.0 true",
-                "5 via 23130", "6 input 256", "7 input 127", "8 input 511"), seen);
+                "5 via 23130", "6 input 256", "7 input 127", "8 input 511",
+                "9 object 77 51 16 2080 -48 -800 0 12"), seen);
     }
 
     @Test
@@ -256,6 +265,25 @@ class TraceRoundTripTest {
             }
         });
         assertEquals(java.util.Collections.singletonList("1 4242 120 -3200 2048 99"), seen);
+    }
+
+    @Test
+    void fireballSpawnRecordRoundTrips() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (TraceWriter writer = new TraceWriter(bytes, "fireball", uuid, "")) {
+            writer.serverSpawnObject(1L, 4242, 63, -3200, 2048, 99, -800, 12, 555);
+        }
+        List<String> seen = new ArrayList<>();
+        new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
+            @Override
+            public void serverSpawnObject(long nanos, int entityId, int type, int x, int y, int z, int speedX,
+                                          int speedY, int speedZ) {
+                seen.add(nanos + " " + entityId + " " + type + " " + x + " " + y + " " + z + " " + speedX + " "
+                        + speedY + " " + speedZ);
+            }
+        });
+        assertEquals(java.util.Collections.singletonList("1 4242 63 -3200 2048 99 -800 12 555"), seen);
     }
 
     @Test

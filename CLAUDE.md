@@ -3,7 +3,7 @@
 Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 1.7.10 via ViaRewind (protokol 4/5,
 1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox, Timer, Velocity, KillAura (A, B, I),
 AutoClicker, BacktrackH, AutoBlock, KeepSprint, Criticals (A, B, D, E), Aim, WTap, BlockHit, HitSelect, Shift, PredictionA/
-VelocityD, GroundSpoof/Jump/Sprint/FastLadderA, Phase, Speed, Fly, Step, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets,
+VelocityD, GroundSpoof/Jump/Sprint/FastLadderA, Phase, Speed, Fly, Step, NoSlow, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets,
 PacketOrder og inventar-familierne (InventoryWalk A/B, ChestStealer, Refill, AutoPot, FastEat, FastBow, Regen) (som
 versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`; sværdblok: `C/version/SwordBlocking`; attack charge:
 `C/combat/AttackCharge`; blokvalg: `C/version/BlockPick`; PredictionA og PhaseC/D kun på blokke
@@ -74,6 +74,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 | `self` | `C/self/SelfState` | Egen position, rotation, onGround, sprint/sneak. |
 | `gameMode` | `C/self/GameModeTracker` | Spiltilstand med transaction-skift. |
 | `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`, `MobSizes`) pr. transaction. |
+| `fireballs` | `C/tracking/Fireballs` | Ildkugler, som klienten flyver dem (AntiFireballA/B), alle mulige positioner pr. transaction. |
 | `riding` | `C/tracking/RidingTracker` | Køretøj/hest. |
 | `attacks` | `C/AttackQueue` | C02 køes og løses ved næste Flying (rotationen fra den), før entities rykkes. |
 | `teleports` | `C/TeleportQueue` | S08 og svarene på dem. |

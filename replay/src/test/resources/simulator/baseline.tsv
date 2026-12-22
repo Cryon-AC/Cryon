@@ -26,9 +26,9 @@ reach-vape-3.25-lag-180ms-short.actrace	cheat	HitboxA=3 ReachB=3
 backtrack-vape-latency100.actrace	cheat	AutoClickerE=4 AutoClickerH=4 BacktrackA=102 BacktrackB=53 BacktrackE=28 BacktrackF=9 LagScoreA=18
 backtrack-drip-delay100.actrace	cheat	AutoClickerH=1 AutoClickerJ=2 BacktrackA=8
 backtrack-drip-delay250.actrace	cheat	AutoClickerJ=7
-lagrange-drip-delay300-crashed.actrace	cheat	AutoClickerH=1 BacktrackE=11 CriticalsD=3 FakeLagB=9 LagScoreA=6
-fakelag-vape-latency300.actrace	pending	AutoClickerH=1 CriticalsD=1
-fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 AutoClickerH=3 AutoClickerI=2 BacktrackA=2 BacktrackE=1 CriticalsC=9 CriticalsD=20 FakeLagB=2 FakeLagC=32 LagScoreA=13 TimerC=4
+lagrange-drip-delay300-crashed.actrace	cheat	AutoClickerH=1 BacktrackE=17 CriticalsD=1 FakeLagB=9 LagScoreA=7
+fakelag-vape-latency300.actrace	pending	AutoClickerH=1
+fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 AutoClickerH=3 AutoClickerI=2 BacktrackA=2 BacktrackE=8 CriticalsC=9 CriticalsD=9 FakeLagB=2 FakeLagC=32 LagScoreA=13 TimerC=4
 fakelag-drip-static200.actrace	pending	AutoClickerH=1
 fakelag-drip-static200-legit-flush.actrace	cheat	CriticalsC=4 CriticalsD=1
 timer-drip-5.0-steps-200ms.actrace	cheat	TimerA=4713 TimerB=194 TimerC=4
@@ -173,7 +173,7 @@ archive/velocity-LEGITCPS034_Charli-20261022-162548.actrace	legit	-
 archive/velocity-Test6033_Charli-20261022-162233.actrace	cheat	VelocityB=68 VelocityF=64
 archive/velocity-test1_Charli-20261022-154108.actrace	pending	KeepSprintA=1
 archive/velocity-test2_Bravo1-20261022-154111.actrace	pending	-
-archive/velocity-test3022_Charli-20261022-155511.actrace	cheat	AutoClickerH=2 SpeedA=3 SpeedC=2 VelocityB=86 VelocityF=84
+archive/velocity-test3022_Charli-20261022-155511.actrace	cheat	AutoClickerH=2 BadPacketsY=1 SpeedA=3 SpeedC=2 VelocityB=86 VelocityF=84
 archive/velocity-test4026_Charli-20261022-160624.actrace	cheat	-
 archive/velocity-test8.1023_alfa-20261022-155517.actrace	cheat	SpeedC=2 VelocityB=102 VelocityF=102
 archive/velocity-velocity-driplite-legit-c100-zombie.actrace	cheat	-
@@ -363,13 +363,21 @@ sim-disabler-sneak	cheat	BadPacketsF=1199
 sim-disabler-abilities	cheat	BadPacketsO=1199
 sim-disabler-vehicle	cheat	BadPacketsR=1199
 sim-disabler-place	cheat	BadPacketsT=1199
-sim-disabler-dig	cheat	BadPacketsT=1199 BadPacketsX=1198
+sim-disabler-dig	cheat	BadPacketsX=1198
+sim-potionsaver	cheat	BadPacketsY=96
+sim-freecam-cancel	cheat	BadPacketsY=148
 sim-legit-inventory-walk	legit	-
 sim-legit-inventory-walk-150ms	legit	-
 sim-invmove	cheat	InventoryWalkA=278
 sim-invmove-rotate	cheat	InventoryWalkA=273 InventoryWalkB=233
 sim-invmanager-silent	cheat	PacketOrderD=93 RefillB=93
 sim-invmanager-no-open	cheat	InventoryWalkA=286 InventoryWalkB=22 RefillA=102
+sim-legit-fireballs	legit	-
+sim-legit-fireballs-150ms	legit	-
+sim-legit-small-fireballs	legit	-
+sim-antifireball	cheat	AntiFireballA=62
+sim-antifireball-no-rotate	cheat	AntiFireballA=67
+sim-antifireball-small	cheat	AntiFireballB=63
 sim-legit-deaths	legit	-
 sim-legit-deaths-300ms	legit	-
 sim-autorespawn	cheat	AutoRespawnA=10

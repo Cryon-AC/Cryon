@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.version.SwordBlocking;
 import org.junit.jupiter.api.Test;
 
@@ -28,7 +29,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * sends {@code USE_ITEM} for each hand with a non-empty stack until one starts a use (a sword starts none before
  * 1.21.4, a shield always). An off-hand use ends without a packet when the off-hand stack changes ({@code
  * updatingUsingItem}: by identity up to 1.12.2, by item from 1.13). ViaVersion follows {@code WorldPacketRewriter1_9}
- * (ViaVersion 5.13): its shield packets are queued on the event loop, behind a transaction write half the time.
+ * (ViaVersion 5.13): its shield packets are queued on the event loop, behind a transaction write half the time. The server
+ * sends its flag byte when it starts or stops blocking, which ViaVersion turns into the client's hand state: that starts
+ * or stops the client's use whatever its key says ({@code LocalPlayer.onSyncedDataUpdated}).
  */
 class ModernAutoBlockTest {
 
@@ -54,7 +57,9 @@ class ModernAutoBlockTest {
         /** "Packet" AutoBlock: sends the block again every tick it blocks, without a release. */
         REBLOCK,
         /** Unblocks and blocks again inside one tick, around its hits. */
-        UNBLOCK_REBLOCK
+        UNBLOCK_REBLOCK,
+        /** Sends a release before its hits, whether or not it blocks. */
+        RELEASE_SPAM
     }
 
     /** One run: a client of {@code protocol} blocking for {@code seconds} behind {@code via} at the given network. */
@@ -89,6 +94,7 @@ class ModernAutoBlockTest {
         // Client-bound packet kinds.
         private static final int DOWN_TRANSACTION = 1;
         private static final int DOWN_OFFHAND = 2;
+        private static final int DOWN_FLAGS = 3;
 
         // Client state.
         private boolean identityUse;
@@ -106,6 +112,13 @@ class ModernAutoBlockTest {
         private boolean viaSecondHand;
         private boolean pingerQueued;
         private int viaPending = -1;
+        // The server's item use, and the flag byte it last sent.
+        private boolean serverBlocking;
+        private boolean serverFlag;
+        long flagStops;
+        long releases;
+        long releasesByFlag;
+        private boolean usedByFlag;
 
         long c08s;
 
@@ -126,6 +139,7 @@ class ModernAutoBlockTest {
             this.identityUse = protocol < 393;
             ctx.clientVersion(0, protocol);
             ctx.addListeners(checks);
+            ctx.addListeners(new BadPacketsChecks(CheckConfig::defaults, v -> failed.merge(v.check, 1, Integer::sum)));
             ctx.serverJoinGame(0, 1);
             if (via == Via.SHOW_SHIELD && protocol < 769) {
                 offhand = nextStack++; // synced with the sword in hand from the join
@@ -158,10 +172,15 @@ class ModernAutoBlockTest {
                 long serverTick = tick * 50 * MS;
                 long clientTick = serverTick + clientPhase;
                 deliverToServer(serverTick);
-                // Server tick: one transaction per player (Pinger).
+                // Server tick: one transaction per player (Pinger), then the entity tracker's flag byte.
                 short id = nextTx--;
                 ctx.serverTransaction(serverTick, 0, id, false);
                 toClient.add(new long[] {down(serverTick), DOWN_TRANSACTION, id});
+                if (serverFlag != serverBlocking) {
+                    serverFlag = serverBlocking;
+                    ctx.serverSelfFlags(serverTick, serverFlag ? 0x10 : 0);
+                    toClient.add(new long[] {down(serverTick), DOWN_FLAGS, serverFlag ? 1 : 0});
+                }
                 pingerQueued = random.nextBoolean();
                 deliverToServer(clientTick);
                 clientTick(clientTick);
@@ -186,6 +205,7 @@ class ModernAutoBlockTest {
                                 viaOffhand(false);
                             }
                         }
+                        serverBlocking = false;
                         ctx.clientDigging(t, ConnectionEvents.DIG_RELEASE_USE_ITEM);
                         flushVia(t);
                         break;
@@ -215,6 +235,7 @@ class ModernAutoBlockTest {
                 }
             }
             c08s++;
+            serverBlocking = true;
             ctx.traceItemUse(t, ConnectionEvents.USE_BLOCK);
             ctx.clientBlockPlace(t, ConnectionEvents.PLACE_FACE_USE_ITEM);
         }
@@ -249,6 +270,14 @@ class ModernAutoBlockTest {
                 long[] p = toClient.poll();
                 if (p[1] == DOWN_TRANSACTION) {
                     send(t, UP_ANSWER, p[2]);
+                } else if (p[1] == DOWN_FLAGS) {
+                    if (p[2] == 1 && using == 0) {
+                        using = 1;
+                        usedByFlag = true;
+                    } else if (p[2] == 0 && using != 0) {
+                        using = 0;
+                        flagStops++;
+                    }
                 } else {
                     offhand = p[2] == 1 ? nextStack++ : 0;
                 }
@@ -257,11 +286,16 @@ class ModernAutoBlockTest {
                 rightClickDelay--;
             }
             player();
+            if (cheat == Cheat.RELEASE_SPAM && using == 0 && random.nextInt(4) == 0) {
+                send(t, UP_RELEASE, 0);
+            }
             // handleKeybinds
             if (using != 0) {
                 if (!keyDown) {
                     send(t, UP_RELEASE, 0);
                     using = 0;
+                    releases++;
+                    releasesByFlag += usedByFlag ? 1 : 0;
                 }
                 presses = 0;
                 if (cheat == Cheat.REBLOCK && using != 0) {
@@ -290,6 +324,7 @@ class ModernAutoBlockTest {
 
         private void startUseItem(long t) {
             rightClickDelay = 4;
+            usedByFlag = false;
             send(t, UP_USE_MAIN, 0);
             if (protocol >= 769) {
                 using = 1; // 1.21.4+: the sword blocks itself (ViaVersion 5.2.1+)
@@ -332,6 +367,7 @@ class ModernAutoBlockTest {
                         String run = protocol + " " + via + " " + net[0] + " ms seed " + seed;
                         assertEquals(0, sim.failures(CheckType.AUTOBLOCK_A), run);
                         assertEquals(0, sim.failures(CheckType.AUTOBLOCK_B), run);
+                        assertEquals(0, sim.failures(CheckType.BADPACKETS_I), run);
                         assertTrue(sim.c08s > 100, run);
                         judged += sim.checks.judgedClicks();
                     }
@@ -351,6 +387,18 @@ class ModernAutoBlockTest {
                     String run = protocol + " " + via + " " + net[0] + " ms";
                     assertTrue(sim.confirmed.getOrDefault(CheckType.AUTOBLOCK_A, 0) > 0, run + ": " + sim.failed);
                 }
+            }
+        }
+    }
+
+    @Test
+    void releasesWithoutAUseAreCaughtThroughTheFlagBytes() {
+        // Each flag byte that starts a use excuses one release: an unblock before every hit is many more.
+        for (int protocol : new int[] {340, 754, 769, 774}) {
+            for (int[] net : NETWORKS) {
+                Sim sim = new Sim(protocol, Via.SHIELD, Cheat.RELEASE_SPAM, net[0], net[1], net[2], 11);
+                sim.run(1_200);
+                assertTrue(sim.failures(CheckType.BADPACKETS_I) > 20, protocol + " " + net[0] + " ms: " + sim.failed);
             }
         }
     }

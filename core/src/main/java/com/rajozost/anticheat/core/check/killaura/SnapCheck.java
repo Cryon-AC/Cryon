@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -32,6 +33,8 @@ import java.util.function.Consumer;
  * attacked in the snap tick and stays there: a snap whose attack came in the snap tick and whose next tick did not
  * turn (or may not have: a skipped tick) is not judged for such a client. 1.8.9 picks with the yaw of the tick before,
  * so its click in the snap tick misses.
+ *
+ * <p>For a 1.9+ client an end crystal counts like a player: crystal auras turn onto the centre of the next one.
  */
 final class SnapCheck implements Consumer<TrackedPlayer> {
 
@@ -144,6 +147,9 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
             bestError = Double.POSITIVE_INFINITY;
             bestTarget = -1;
             player.entities().forEach(this);
+            if (player.mobs().size() > 0 && Protocols.newerThan18(player.protocol())) {
+                player.mobs().forEach(this);
+            }
             if (bestTarget >= 0) {
                 pending = true;
                 pendingTicks = 0;
@@ -171,6 +177,9 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
     /** True if {@code yaw} lands within {@code window} degrees of the pending target's centre again. */
     private boolean lands(PlayerContext player, float yaw, double x, double z, double window) {
         TrackedPlayer target = player.entities().get(pendingTarget);
+        if (target == null && Protocols.newerThan18(player.protocol())) {
+            target = player.mobs().get(pendingTarget);
+        }
         if (target == null) {
             return false;
         }
@@ -194,10 +203,11 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
         prevZ = z;
     }
 
-    /** Scans one tracked player during {@link #onTick}; no allocation. */
+    /** Scans one tracked player or end crystal during {@link #onTick}; no allocation. */
     @Override
     public void accept(TrackedPlayer target) {
-        if (!target.spawnedOnClient(scanAcked) || target.degraded()) {
+        if (!target.spawnedOnClient(scanAcked) || target.degraded()
+                || target.mobType() >= 0 && target.mobType() != MobSizes.ENDER_CRYSTAL) {
             return;
         }
         for (int b = 0; b < target.branchCount(); b++) {

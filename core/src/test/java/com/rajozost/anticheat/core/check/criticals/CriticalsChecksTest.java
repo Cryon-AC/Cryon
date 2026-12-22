@@ -330,28 +330,47 @@ class CriticalsChecksTest {
     @Test
     void lagCriticalsFailD() {
         for (long delay : new long[]{100, 200, 300}) {
-            CriticalsChecks flyingsOnly = lagFight(delay, false, 0.0D, 1);
+            CriticalsChecks flyingsOnly = lagFight(delay, false, 0.0D, 0.0D, 1, 1.0D);
             assertTrue(flyingsOnly.violations(CheckType.CRITICALS_D) > 0, "flyings held " + delay);
-            CriticalsChecks everything = lagFight(delay, true, 0.0D, 2);
+            CriticalsChecks everything = lagFight(delay, true, 0.0D, 0.0D, 2, 1.0D);
             assertTrue(everything.violations(CheckType.CRITICALS_D) > 0, "all held " + delay);
+        }
+    }
+
+    @Test
+    void lagCriticalsOnHalfTheFallsFailD() {
+        // The way up is no critical: it is measured with the ground, so it does not water the held falls down.
+        for (long delay : new long[]{100, 200, 300}) {
+            int confirmed = 0;
+            for (int seed = 0; seed < 20; seed++) {
+                confirmed += lagFight(delay, delay > 100, 0.0D, 0.0D, seed, 0.5D)
+                        .violations(CheckType.CRITICALS_D) > 0 ? 1 : 0;
+            }
+            assertTrue(confirmed >= 18, "held " + delay + ": " + confirmed + " of 20");
         }
     }
 
     @Test
     void packetLossPassesD() {
         for (int seed = 0; seed < 10; seed++) {
-            CriticalsChecks lossy = lagFight(0, false, 0.08D, seed);
+            CriticalsChecks lossy = lagFight(0, false, 0.08D, 0.0D, seed, 1.0D);
             assertEquals(0, lossy.failures(CheckType.CRITICALS_D), "seed " + seed);
+            // Losses that hit the segment behind the attack.
+            CriticalsChecks split = lagFight(0, false, 0.02D, 0.04D, seed, 1.0D);
+            assertEquals(0, split.violations(CheckType.CRITICALS_D), "split, seed " + seed);
         }
     }
 
     /**
      * Jump-and-hit fight on a 20 ms connection. Frames every 10 ms answer the transactions that arrived, then run the
-     * ticks that are due; attacks come right before their tick's flying packet. With {@code holdMs > 0}, every fall
-     * holds the flying packets (and with {@code holdAll} the answers too) for that long while attacks go through at
-     * once. {@code loss} is the chance per tick that the uplink stalls for 40-150 ms, in the air and on the ground.
+     * ticks that are due; attacks come right before their tick's flying packet. With {@code holdMs > 0}, a
+     * {@code share} of the falls holds the flying packets (and with {@code holdAll} the answers too) for that long from
+     * the first falling one the server got, while attacks go through at once. {@code loss} is the chance per tick that
+     * the uplink stalls for 40-150 ms, in the air and on the ground, {@code splitLoss} the chance per attack that only
+     * what follows it does, for 40-250 ms.
      */
-    private static CriticalsChecks lagFight(long holdMs, boolean holdAll, double loss, long seed) {
+    private static CriticalsChecks lagFight(long holdMs, boolean holdAll, double loss, double splitLoss, long seed,
+                                            double share) {
         Random random = new Random(seed);
         List<long[]> events = new ArrayList<>(); // {arrival, kind, a, b}: 0 tx sent, 1 answer, 2 tick, 3 attack
         long ms = 1_000_000L;
@@ -373,6 +392,7 @@ class CriticalsChecksTest {
         boolean onGround = true;
         int groundTicks = 0;
         boolean heldThisJump = false;
+        boolean fallSent = false;
         for (long t = 0; t < end - 1000; t += 10) {
             long uplink = Math.max(t, stallUntil) + 10;
             if (holdUntil >= 0 && t >= holdUntil) {
@@ -417,13 +437,22 @@ class CriticalsChecksTest {
                         motion = 0;
                     }
                 }
-                if (holdMs > 0 && !onGround && motion < 0 && !heldThisJump) {
+                boolean sentFall = fallSent;
+                fallSent = !onGround && motion < -0.08D && !holding;
+                if (holdMs > 0 && !onGround && sentFall && !heldThisJump) {
                     heldThisJump = true;
-                    holdUntil = t + holdMs;
-                    holding = true;
+                    if (random.nextDouble() < share) {
+                        holdUntil = t + holdMs;
+                        holding = true;
+                    }
                 }
                 if (random.nextInt(3) == 0) {
                     events.add(new long[]{uplink * ms, 3, 0, 0});
+                    if (random.nextDouble() < splitLoss) {
+                        // The segment with the flying packet is lost: it and what follows wait for the resend.
+                        stallUntil = t + 40 + random.nextInt(210);
+                        uplink = stallUntil + 10;
+                    }
                 }
                 long[] flying = {100_000L, 2, Double.doubleToLongBits(y), onGround ? 1 : 0};
                 if (holding) {

@@ -844,6 +844,10 @@ final class SimScenarios {
                 Activity.IDLE, Module.DISABLER_PLACE, c -> c.durationMs = 60_000));
         s.add(automation("sim-disabler-dig", "cheat", "BadPacketsX", "Disabler, digging mode: C07 ABORT every tick with no dig started", 346,
                 Activity.IDLE, Module.DISABLER_DIG, c -> c.durationMs = 60_000));
+        s.add(automation("sim-potionsaver", "cheat", "BadPacketsY", "PotionSaver: no movement packets 15 s of every 30 s", 349,
+                Activity.IDLE, Module.POTION_SAVER, c -> c.durationMs = 120_000));
+        s.add(automation("sim-freecam-cancel", "cheat", "BadPacketsY", "Freecam that cancels movement packets 45 s of every 90 s",
+                350, Activity.IDLE, Module.FREECAM_CANCEL, c -> c.durationMs = 180_000));
         s.add(automation("sim-legit-inventory-walk", "legit", "-", "walks a lane, opens the inventory on the way (keys"
                 + " released), clicks 1-3 items, closes after 0.8-2.5 s", 347, Activity.INVENTORY_WALK, Module.NONE,
                 c -> c.durationMs = 300_000));
@@ -865,6 +869,26 @@ final class SimScenarios {
         s.add(automation("sim-invmanager-no-open", "cheat", "RefillA,InventoryWalkA", "the same with open inventory off:"
                 + " 1-3 clicks in one tick, no C16 and no C0D", 352, Activity.INVENTORY_WALK, Module.INVMANAGER_NO_OPEN,
                 c -> c.durationMs = 300_000));
+        s.add(automation("sim-legit-fireballs", "legit", "-", "large fireballs every 3-6 s (a ghast's or thrown): turns to"
+                + " them, clicks when they seem close, hits what the crosshair picks", 353, Activity.FIREBALLS,
+                Module.NONE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-legit-fireballs-150ms", "legit", "-", "the same on a 150 ms line, jitter 50, 144 fps", 354,
+                Activity.FIREBALLS, Module.NONE, c -> {
+                    c.durationMs = 300_000;
+                    c.pingMs = 150;
+                    c.jitterMs = 50;
+                    c.fps = 144;
+                }));
+        s.add(automation("sim-legit-small-fireballs", "legit", "-", "a blaze's small fireballs: swings at them, the"
+                + " crosshair never picks one", 355, Activity.SMALL_FIREBALLS, Module.NONE, c -> c.durationMs = 300_000));
+        s.add(automation("sim-antifireball", "cheat", "AntiFireballA", "AntiFireball: range 4.5, silent rotation to the"
+                + " nearest point, from the fireball's 11th tick", 356, Activity.FIREBALLS, Module.ANTIFIREBALL,
+                c -> c.durationMs = 300_000));
+        s.add(automation("sim-antifireball-no-rotate", "cheat", "AntiFireballA", "AntiFireball with rotations off: hits"
+                + " whatever is within 4.5, wherever it looks", 357, Activity.FIREBALLS, Module.ANTIFIREBALL_NO_ROTATE,
+                c -> c.durationMs = 300_000));
+        s.add(automation("sim-antifireball-small", "cheat", "AntiFireballB", "AntiFireball against a blaze: hits small"
+                + " fireballs", 358, Activity.SMALL_FIREBALLS, Module.ANTIFIREBALL, c -> c.durationMs = 300_000));
         s.add(automation("sim-legit-deaths", "legit", "-", "killed every 30 s, respawn button by hand", 322,
                 Activity.DEATHS, Module.NONE, c -> c.durationMs = 300_000));
         s.add(automation("sim-legit-deaths-300ms", "legit", "-", "the same on a 300 ms line, jitter 100", 327,
@@ -1060,6 +1084,16 @@ final class SimScenarios {
      * every fitted clicker over {@link NetworkSimulation}'s exact lag model.
      */
     private static void humans(List<Scenario> s) {
+        // More seeds of every fitted hand (-Dsimulator.humanSeeds=n, default 1): for margin studies, not in CI.
+        int seeds = Math.max(1, Integer.getInteger("simulator.humanSeeds", 1));
+        for (int k = 0; k < seeds; k++) {
+            humans(s, k);
+        }
+    }
+
+    private static void humans(List<Scenario> s, int round) {
+        String suffix = round == 0 ? "" : "-s" + round;
+        long offset = 1000L * round;
         for (int i = 0; i < HumanHand.CORPUS.length; i++) {
             HumanHand.Skill hand = HumanHand.CORPUS[i];
             HumanClicks.Skill clicks = HumanClicks.CORPUS[i % HumanClicks.CORPUS.length];
@@ -1072,9 +1106,9 @@ final class SimScenarios {
             double fps = HUMAN_FPS[i % HUMAN_FPS.length];
             HumanClicks.Skill fitted = clicks;
             String name = "sim-legit-human-" + hand.trace.replaceFirst("^legit-", "");
-            s.add(human(name, humanKnown(name), "fitted hand of " + hand.trace
+            s.add(human(name + suffix, humanKnown(name), "fitted hand of " + hand.trace
                     + ", clicks of " + clicks.trace + ", " + (int) line[0] + " ms, jitter " + (int) line[1] + ", "
-                    + (int) fps + " fps", 300 + i, p -> {
+                    + (int) fps + " fps", 300 + i + offset, p -> {
                         p.human(hand, fitted);
                         p.pingMs = line[0];
                         p.jitterMs = line[1];
@@ -1086,9 +1120,9 @@ final class SimScenarios {
         for (int i = 0; i < HumanClicks.CORPUS.length; i++) {
             HumanClicks.Skill clicks = HumanClicks.CORPUS[i];
             double[] line = HUMAN_LINES[i % HUMAN_LINES.length];
-            s.add(network("sim-legit-net-human-" + clicks.trace.replaceFirst("^legit-", ""), "legit", "-",
+            s.add(network("sim-legit-net-human-" + clicks.trace.replaceFirst("^legit-", "") + suffix, "legit", "-",
                     "fitted clicks of " + clicks.trace + " for whole fights of 6-15 s, " + (int) line[0]
-                            + " ms, jitter " + (int) line[1], 330 + i, c -> {
+                            + " ms, jitter " + (int) line[1], 330 + i + offset, c -> {
                         c.clicker = NetworkSimulation.Clicker.HUMAN;
                         c.humanClicks = clicks;
                         c.down.baseMs = line[0] / 2;
@@ -1143,7 +1177,7 @@ final class SimScenarios {
      * {@code onUpdateWalkingPlayer}) and the packet-timing families are counted.
      */
     static final String[] AUTOMATION_SCOPE = {"AutoPot", "Refill", "ChestStealer", "WTap", "InventoryWalk", "FastEat", "Regen", "FastBow", "AutoFish",
-            "AutoRespawn", "HorseJump", "AutoBlock", "BadPackets", "PacketOrder", "Timer", "TickBase", "Blink",
+            "AutoRespawn", "HorseJump", "AntiFireball", "AutoBlock", "BadPackets", "PacketOrder", "Timer", "TickBase", "Blink",
             "PingSpoof", "FakeLag", "LagScore"};
 
     private static Scenario automation(String name, String label, String expected, String notes, long seed,

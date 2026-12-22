@@ -340,6 +340,16 @@ public final class Protocols {
     }
 
     /**
+     * 1.21.4+: for at most how many ticks after a join or respawn the client does not tick its player ({@code
+     * LocalPlayer.tick}: only once {@code hasClientLoaded}), 0 for the releases that always do. Up to 1.21.8 the player
+     * counts them ({@code clientLoadedTimeoutTimer} 60: the 60th tick runs), from 1.21.9 the wait ends after 30 s
+     * ({@code LevelLoadTracker.CLIENT_WAIT_TIMEOUT_MS}, a close delay of 0.5 s at most).
+     */
+    public static int worldLoadTicks(int protocol) {
+        return protocol < V1_21_4 ? 0 : protocol < V1_21_9 ? 60 : 620;
+    }
+
+    /**
      * The id of the serverbound {@code PLAYER_INPUT} packet (keys, one byte) in the client's own protocol, or -1 before
      * 1.21.2 and for a number not listed (ViaVersion's {@code ServerboundPackets1_21_2}, {@code 1_21_4},
      * {@code 1_21_5}, {@code 1_21_6} and {@code 26_1}/{@code 26_3}; the same packet in each).

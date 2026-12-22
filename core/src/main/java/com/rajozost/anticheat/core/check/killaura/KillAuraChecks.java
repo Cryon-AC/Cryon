@@ -36,6 +36,14 @@ import java.util.function.Supplier;
  * tick (it was sent after its tick's flying packet: a "post" aura). The last one is not judged in a tick where a
  * server teleport or respawn may have been applied, since a freshly spawned player can skip one flying packet.
  *
+ * <p>An attack also fails if the block the client was breaking stayed open through it (1.8.x). The mouse-over that gave
+ * the attack its entity is still the tick's when {@code sendClickBlockToController} runs after the clicks: it is no
+ * block, so {@code resetBlockRemoving} sends {@code C07 ABORT} in the attack's own tick (left out only while an item is
+ * in use, i.e. after a {@code C08} of that tick). So a START in an earlier tick, an attack in a tick without a
+ * {@code C07} or {@code C08}, and then an ABORT or FINISH with no START between them (which shows the dig was open: a
+ * block broken at once leaves none) never come from vanilla: an aura next to a nuker or bed breaker. A dig resumed after
+ * its ABORT ({@code isHittingBlock} false) sends none and is not judged.
+ *
  * <h2>KillAuraB</h2>
  * Every attack in one tick uses the one mouse-over computed at the start of that tick (T3), so it hits one entity.
  * Two different entities the client knows (players, also degraded, held or riding, and tracked mobs it has spawned)
@@ -47,10 +55,16 @@ import java.util.function.Supplier;
  * ({@code C07 RELEASE_USE_ITEM}) and drops every attack click of that tick; otherwise it handles the attack clicks
  * first and the use clicks ({@code C08}) after them. So an attack fails if a release came in its tick (before or after
  * it), a {@code C08} came before it in its tick, or a sword block or bow draw started in an earlier tick is surely still
- * going: no release, slot change or drop since, no window click that may have moved the stack in hand, and no server packet that may have replaced the stack
- * in hand ({@code S2F}, {@code S30}, {@code S09}, death; also one the client may have processed only after it sent the
- * use). Food and potions end without a packet and are not judged (AutoBlock). In creative mode only the first two are
- * judged: the client may replace the stack in hand on its own, which ends the use without a packet.
+ * going: no release or slot change since, from 1.9 no window click that may have moved the stack in hand (up to 1.8.9
+ * opening the inventory sends the release first), and no server packet that may have replaced the stack in hand
+ * ({@code S2F}, {@code S30}, {@code S09}, death; also one the client may have processed only after it sent the use). Eating and drinking are judged the same way, but the server ends them by itself: only while the client has
+ * answered at most {@link #CONSUME_TRANSACTIONS} transactions past the {@code C08}. In creative mode only the first two
+ * are judged: the client may replace the stack in hand on its own, which ends the use without a packet.
+ *
+ * <p>The server ends a use only when the stack in hand differs at its own player tick, so a slot change out and back
+ * within one server tick, or an inventory it resends, ends the client's meal but not its own. An attack also fails if
+ * the server's flag byte still says "using" {@link #GHOST_TICKS} transactions and ticks after the client's meal ended
+ * with no {@code C08} since, once that happened in {@link #GHOST_MEALS} meals and at least half of all.
  *
  * <p>Not judged: a span between two flying packets that may hold several ticks, because the client's camera may have
  * been on another entity ({@link CameraWatch}; no flying packets then), or attacks while the client may have been in
@@ -64,14 +78,14 @@ import java.util.function.Supplier;
  * that releases one. So a right click fails if its INTERACT has no INTERACT_AT on the same entity directly before it,
  * an INTERACT_AT on a player has no INTERACT directly after it, the hit point is one no ray-traced box gives (inside
  * the player's box off its surface, far outside it, not a number: {@link InteractVector#madeUp}), it came in the tick of
- * a release, or while a sword block or bow draw from an earlier tick is surely still going (as for KillAuraE). Auras'
+ * a release, or while a use from an earlier tick is surely still going (as for KillAuraE). Auras'
  * "interact" AutoBlock modes send these packets themselves, often with the target's absolute position or (0, 0, 0) as
  * the hit point, or INTERACT alone. A hit point just outside the box is the surface of a grown or moved box (Hitboxes,
  * a box-moving Reach): HitboxD and ReachD judge it, so one cheat is not reported as two (since 2026-12-20).
  */
 public final class KillAuraChecks implements AttackListener, PlayerContext.TickListener,
         PlayerContext.FlagListener, PlayerContext.ItemUseListener, PlayerContext.PlaceListener,
-        PlayerContext.InteractListener {
+        PlayerContext.InteractListener, PlayerContext.DigListener {
 
     private static final int MAX_TICK_ATTACKS = 16;
     private static final int NO_SWING = 1;
@@ -80,11 +94,18 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private static final int E_RELEASE = 1;
     private static final int E_AFTER_USE = 2;
     private static final int E_USING = 4;
+    private static final int E_GHOST = 8;
     private static final int J_NO_AT = 1;
     private static final int J_NO_INTERACT = 2;
     private static final int J_POINT = 4;
     private static final int J_RELEASE = 8;
     private static final int J_USING = 16;
+    /**
+     * Transactions past the last one written before the {@code C08} of food or a potion that the client may answer while
+     * it surely still uses it: the server finishes 32 ticks after it handled the packet and only then writes {@code S19}
+     * (one transaction per tick, often more; the same bound as NoSlow and PredictionA).
+     */
+    static final int CONSUME_TRANSACTIONS = 30;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -95,6 +116,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final RotationCheck rotation = new RotationCheck();
     private final SnapCheck snap = new SnapCheck();
     private final TriggerCheck trigger = new TriggerCheck();
+    /** KillAuraI on end crystals: created for the first 1.9+ tick. */
+    private CrystalRhythmCheck crystals;
     private final MultiTargetCheck multiTick = new MultiTargetCheck();
     private final AimHeuristics aim = new AimHeuristics();
     private final OvershootCheck overshoot = new OvershootCheck();
@@ -130,10 +153,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
 
     /** {@link PlayerContext#attacksWithoutSwing} at the last tick: the 1.9+ ones since are KillAuraA's. */
     private long noSwingSeen;
-    /** 1.9+: the last tick was the translator's idle packet ({@link PlayerContext#tickStatusOnly}). */
-    private boolean afterIdlePacket;
-    /** Attacks kept from the translator's idle filler for the next tick's aim checks ({@link #modernTick}). */
-    private int carried;
 
     // The previous tick-ending flying packet.
     private long ackedAtLastTick;
@@ -146,6 +165,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private long tickIndex;
     private int useKind = ConnectionEvents.USE_NONE;
     private long useTick;
+    /** Last transaction written when the current use's {@code C08} was read. */
+    private long useSeq;
     /** Transaction written before the last server packet that may end the client's item use. */
     private long serverEndSeq = Long.MIN_VALUE;
     /**
@@ -162,6 +183,31 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final int[] eFlags = new int[MAX_TICK_ATTACKS];
     private final int[] eTargets = new int[MAX_TICK_ATTACKS];
     private long judgedUseAttacks;
+
+    // KillAuraE's meals the client ended while the server went on with them (ghost meals).
+    /** Transactions and client ticks after the client's end by which the server's flag byte shows its own end. */
+    private static final int GHOST_TICKS = 6;
+    /** Meals with attacks behind the client's back, and their share of all meals (1 / this), before they fail. */
+    private static final int GHOST_MEALS = 3;
+    private static final int GHOST_SHARE = 2;
+    /** Transactions after its {@code C08} from which a meal counts. */
+    private static final int MEAL_TRANSACTIONS = 10;
+    private static final int MEALS_KEPT = 32;
+    /** Last transaction written when the client's meal ended, or -1; and in which tick. */
+    private long ghostSeq = -1;
+    private long ghostTick;
+    /** Last transaction written at the last meal's {@code C08}, or -1. */
+    private long mealSeq = -1;
+    private boolean mealCounted;
+    private boolean ghostCounted;
+    private int meals;
+    private int ghostMeals;
+
+    // KillAuraA's open dig: a START in an earlier tick, not stopped since, and the attacks made meanwhile.
+    private boolean digOpen;
+    private boolean digThisTick;
+    private int digAttacks;
+    private int digTarget;
 
     // KillAuraJ: the right clicks of the current tick; the INTERACT_AT still waiting for its INTERACT.
     private int jCount;
@@ -244,17 +290,59 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             // its use without a C07, so a block started earlier is not surely still going (alfa 2026-11-17, gmc).
             if (surelyUsing(player)) {
                 flags |= E_USING;
+            } else if (ghostMeal(player)) {
+                flags |= E_GHOST;
             }
             eTargets[eCount] = target;
             eFlags[eCount++] = flags;
         }
     }
 
-    /** A sword block or bow draw started in an earlier tick surely still goes on (KillAuraE, KillAuraJ). */
+    /** A use (sword block, bow draw, eating) started in an earlier tick surely still goes on (KillAuraE, KillAuraJ). */
     private boolean surelyUsing(PlayerContext player) {
+        long acked = player.latency().ackedSequence();
         return useKind != ConnectionEvents.USE_NONE && useTick < tickIndex && player.handClicksThisTick() == 0
-                && player.latency().ackedSequence() < useEndSeq
+                && acked < useEndSeq
+                && (useKind != ConnectionEvents.USE_CONSUME || acked <= useSeq + CONSUME_TRANSACTIONS)
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE);
+    }
+
+    /**
+     * An attack in a meal only the server still eats. One such meal is luck (a slot flicked out and back within one
+     * server tick, an inventory update in the ticks in which the use key came up); most of a player's meals never.
+     */
+    private boolean ghostMeal(PlayerContext player) {
+        if (ghostSeq < 0 || !player.serverUsesItem() || tickIndex - ghostTick < GHOST_TICKS
+                || player.latency().sentSequence() - ghostSeq < GHOST_TICKS) {
+            return false;
+        }
+        if (!ghostCounted) {
+            ghostCounted = true;
+            ghostMeals++;
+        }
+        return ghostMeals >= GHOST_MEALS && ghostMeals * GHOST_SHARE >= meals;
+    }
+
+    /** The server's meals: one from its flag's start to its end, however many {@code C08}s it holds. */
+    private void countMeal(PlayerContext player) {
+        if (!player.serverUsesItem()) {
+            mealCounted = false;
+            ghostCounted = false;
+        } else if (!mealCounted && mealSeq >= 0 && player.latency().sentSequence() - mealSeq >= MEAL_TRANSACTIONS) {
+            mealCounted = true;
+            if (++meals > MEALS_KEPT) {
+                meals /= 2;
+                ghostMeals /= 2;
+            }
+        }
+    }
+
+    /** The client's meal is over without the server's word for it. */
+    private void mealEnded(PlayerContext player) {
+        if (useKind == ConnectionEvents.USE_CONSUME) {
+            ghostSeq = player.latency().sentSequence();
+            ghostTick = tickIndex;
+        }
     }
 
     @Override
@@ -315,20 +403,27 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     @Override
     public void onItemUse(PlayerContext player, int kind) {
         useThisTick = true;
-        boolean judged = kind == ConnectionEvents.USE_BLOCK || kind == ConnectionEvents.USE_BOW;
+        boolean judged = kind == ConnectionEvents.USE_BLOCK || kind == ConnectionEvents.USE_BOW
+                || kind == ConnectionEvents.USE_CONSUME;
         // Sent before the client processed a server packet that ends the use: that packet ends this one.
         boolean tracked = judged && player.latency().ackedSequence() > serverEndSeq;
         if (!tracked && surelyUsing(player)) {
             return; // a C08 while an earlier use surely goes on (AutoBlockA) does not end that use
         }
+        if (kind != ConnectionEvents.USE_NONE) {
+            ghostSeq = -1;
+            mealSeq = tracked && kind == ConnectionEvents.USE_CONSUME ? player.latency().sentSequence() : -1;
+        }
         useKind = tracked ? kind : ConnectionEvents.USE_NONE;
         useTick = tickIndex;
+        useSeq = player.latency().sentSequence();
         useEndSeq = Long.MAX_VALUE;
     }
 
     @Override
     public void onItemUseEnd(PlayerContext player, boolean fromServer) {
         if (!fromServer) {
+            mealEnded(player);
             useKind = ConnectionEvents.USE_NONE;
             return;
         }
@@ -345,6 +440,40 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
 
     @Override
     public void onPlaceTarget(PlayerContext player, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
+    }
+
+    @Override
+    public void onDig(PlayerContext player, int action, long nanos) {
+        if (action == ConnectionEvents.DIG_START) {
+            digOpen = true;
+        } else if (action == ConnectionEvents.DIG_ABORT || action == ConnectionEvents.DIG_FINISH) {
+            digOpen = false;
+            if (digAttacks > 0) {
+                CheckSettings s = config.get().get(CheckType.KILLAURA_A);
+                if (s.enabled) {
+                    order.fail(player, s, sink, 1.0D, String.format("attack #%d while breaking a block (%d attack ticks"
+                            + " between C07 START and %s; vanilla aborts the dig in the tick of the attack)", digTarget,
+                            digAttacks, action == ConnectionEvents.DIG_ABORT ? "ABORT" : "FINISH"));
+                }
+            }
+        } else {
+            return;
+        }
+        digThisTick = true;
+        digAttacks = 0;
+    }
+
+    @Override
+    public void onDigTarget(PlayerContext player, int x, int y, int z, int blockId, int itemId, int efficiency) {
+    }
+
+    /** The tick's attacks came in the middle of a dig: judged once its ABORT or FINISH shows that it was open. */
+    private void openDig(PlayerContext player, boolean unknown) {
+        if (digOpen && !digThisTick && count > 0 && !unknown && !useThisTick && !player.legacyClient()) {
+            digAttacks++;
+            digTarget = targets[0];
+        }
+        digThisTick = false;
     }
 
     @Override
@@ -366,6 +495,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             judgeOrder(player, cfg.get(CheckType.KILLAURA_A), forced);
             judgeTargets(player, cfg.get(CheckType.KILLAURA_B), forced);
         }
+        openDig(player, unknown);
         if (eCount > 0 && !unknown) {
             judgeBlocking(player, cfg.get(CheckType.KILLAURA_E));
         }
@@ -377,13 +507,15 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         if (player.handClicksThisTick() > 0 || player.latency().ackedSequence() >= useEndSeq) {
             // A click on the slot in hand may move the stack away, which ends the use without a packet; so does the
             // server packet that replaced it once the client may have processed it.
+            mealEnded(player);
             useKind = ConnectionEvents.USE_NONE;
         }
+        countMeal(player);
         eCount = 0;
         releaseThisTick = false;
         useThisTick = false;
         tickIndex++;
-        aimTick(player, cfg, unknown, spectator, forced, true, 0, unknown || spectator);
+        aimTick(player, cfg, unknown, spectator, forced, 0, unknown || spectator);
         count = 0;
         knownAttack = false;
         firstPlayer = -1;
@@ -403,20 +535,14 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
      * previous call ({@link PlayerContext#tickGap}, 0 for a client that ends every tick with a flying packet). A tick
      * without a flying packet did not turn, so each call's turn is one tick's; the checks count ticks with it, judge
      * what lies within a number of ticks only where it surely does, and join turns into runs of consecutive ticks only
-     * across spans of one tick. KillAuraI ({@code triggerUnknown}: its span is not judged) runs between them in every
-     * call; the rest only on a {@code clientTick} (not on the translator's idle filler).
+     * across spans of one tick. KillAuraI ({@code triggerUnknown}: its span is not judged) runs between them.
      */
     private void aimTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean spectator, boolean forced,
-                         boolean clientTick, int gap, boolean triggerUnknown) {
-        if (clientTick) {
-            rotation.onTick(player, cfg, sink, knownAttack, unknown, forced, gap);
-            // SnapCheck only counts an attack on the player it snapped onto (a tracked one).
-            snap.onTick(player, cfg, targets, count, unknown, forced, gap, sink);
-        }
+                         int gap, boolean triggerUnknown) {
+        rotation.onTick(player, cfg, sink, knownAttack, unknown, forced, gap);
+        // SnapCheck only counts an attack on the player it snapped onto (a tracked one).
+        snap.onTick(player, cfg, targets, count, unknown, forced, gap, sink);
         trigger.onTick(player, cfg, triggerUnknown, forced, sink);
-        if (!clientTick) {
-            return;
-        }
         multiTick.onTick(player, cfg, unknown, forced, gap, sink);
         aim.onTick(player, cfg, knownAttack, unknown, forced, gap, rotation.step(), sink);
         overshoot.onTick(player, cfg.get(CheckType.AIM_F), firstPlayer >= 0, unknown, forced, gap, sink);
@@ -444,46 +570,37 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         // ViaVersion (1.16+) drops swings while a window the server opened is open in its view, which starts before the
         // client processed the S2D: that tick's attacks are not judged.
         if (!unknown && !player.swingMayBeDroppedInTick()) {
-            judgeModernOrder(player, cfg.get(CheckType.KILLAURA_A), noSwing, carried);
+            judgeModernOrder(player, cfg.get(CheckType.KILLAURA_A), noSwing);
         }
-        // The translator's idle packet (ViaVersion on a proxy, or without nms-player-ticking) comes on its own clock:
-        // the attacks on either side of it may lie in one tick of the client's or in several.
-        boolean idle = player.skipsTicks() && player.tickStatusOnly();
-        boolean oneTick = !idle && !afterIdlePacket && player.skippedBeforeTick() == 0;
-        afterIdlePacket = idle;
+        boolean oneTick = player.skippedBeforeTick() == 0;
         if (count > 0 && !unknown && oneTick) {
             judgeTargets(player, cfg.get(CheckType.KILLAURA_B), forced);
         }
-        // The translator's idle filler is no tick of the client's: the next packet's gap covers it.
-        aimTick(player, cfg, unknown, spectator, forced, !idle, player.tickGap(), unknown || spectator || !oneTick);
+        if (crystals == null) {
+            crystals = new CrystalRhythmCheck();
+        }
+        crystals.onTick(player, cfg.get(CheckType.KILLAURA_I), targets, count, oneTick, unknown || spectator,
+                trigger.check(), sink);
+        aimTick(player, cfg, unknown, spectator, forced, player.tickGap(), unknown || spectator || !oneTick);
         jCount = 0;
         eCount = 0;
         openAt = -1;
         useKind = ConnectionEvents.USE_NONE;
         releaseThisTick = false;
         useThisTick = false;
+        digOpen = false;
         tickIndex++;
-        if (idle) {
-            // Its attacks belong to a tick of the client's that ends with a later packet: the aim checks take them
-            // there (KillAuraB is not judged on that span either, and KillAuraA has judged them).
-            carried = count;
-            return;
-        }
-        carried = 0;
         count = 0;
         knownAttack = false;
         firstPlayer = -1;
     }
 
-    /**
-     * KillAuraA for 1.9+: every attack of the tick passes, but those that came without their swing. The first
-     * {@code carried} attacks were judged at the translator's idle filler before.
-     */
-    private void judgeModernOrder(PlayerContext player, CheckSettings s, int noSwing, int carried) {
+    /** KillAuraA for 1.9+: every attack of the tick passes, but those that came without their swing. */
+    private void judgeModernOrder(PlayerContext player, CheckSettings s, int noSwing) {
         if (!s.enabled) {
             return;
         }
-        for (int i = carried + noSwing; i < count; i++) {
+        for (int i = noSwing; i < count; i++) {
             judgedAttacks++;
             order.pass(s);
         }
@@ -536,9 +653,16 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             }
             String detail = "attack #" + eTargets[i] + ((flags & E_RELEASE) != 0 ? " in the tick of an item release"
                     : (flags & E_AFTER_USE) != 0 ? " after an item use in the same tick"
-                    : useKind == ConnectionEvents.USE_BOW ? " while drawing a bow" : " while blocking with a sword");
+                    : (flags & E_GHOST) != 0 ? " while the server still eats or drinks what the client dropped ("
+                    + ghostMeals + " of " + meals + " meals)"
+                    : usingText());
             blocking.fail(player, s, sink, 1.0D, detail);
         }
+    }
+
+    private String usingText() {
+        return useKind == ConnectionEvents.USE_BOW ? " while drawing a bow"
+                : useKind == ConnectionEvents.USE_CONSUME ? " while eating or drinking" : " while blocking with a sword";
     }
 
     private void judgeInteracts(PlayerContext player, CheckSettings s, boolean unknown) {
@@ -574,8 +698,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                         .append(" in the tick of an item release");
             } else if ((flags & J_USING) != 0) {
                 detail.append((flags & (J_NO_AT | J_POINT | J_NO_INTERACT)) != 0 ? "," : ":")
-                        .append(useKind == ConnectionEvents.USE_BOW ? " while drawing a bow"
-                                : " while blocking with a sword");
+                        .append(usingText());
             }
             interact.fail(player, s, sink, 1.0D, detail.toString());
         }
@@ -597,6 +720,16 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             }
         }
         multi.pass(s);
+    }
+
+    /** KillAuraI: the current run of end crystals hit the same number of ticks after they appeared. */
+    int crystalStreak() {
+        return crystals == null ? 0 : crystals.streak();
+    }
+
+    /** KillAuraI: end crystals whose first tick was certain. */
+    public long crystalsJudged() {
+        return crystals == null ? 0L : crystals.judged();
     }
 
     private SubCheck sub(CheckType type) {

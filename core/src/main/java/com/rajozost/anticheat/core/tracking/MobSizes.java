@@ -12,7 +12,8 @@ import com.rajozost.anticheat.core.version.Protocols;
  *
  * <p>Left out (size 0, not tracked): slimes and magma cubes (size from metadata), giants, the ender dragon (parts with
  * their own ids), and mobs that move on the client by their own motion or swim/fly with client-side movement (ghast,
- * bat, squid, guardian, wither). Armor stands, boats and minecarts are objects ({@code S0E}), not mobs.
+ * bat, squid, guardian, wither). Armor stands, boats and minecarts are objects ({@code S0E}), not mobs; the end crystal
+ * is one too, but stands still, so its box is known (1.9+ clients only, {@code PlayerContext.serverSpawnObject}).
  *
  * <p>Other releases build the same mobs with their own sizes ({@link #halfWidth(int, int)}; docs/CLIENT-1.9.md,
  * "Other entities"): 1.7.10's constructors ({@code setSize}; ViaRewind shows a rabbit as a chicken and an endermite as
@@ -23,13 +24,16 @@ import com.rajozost.anticheat.core.version.Protocols;
  */
 public final class MobSizes {
 
-    private static final float[] WIDTH = new float[128];
-    private static final float[] HEIGHT = new float[128];
-    private static final String[] NAME = new String[128];
-    private static final float[] WIDTH_17 = new float[128];
-    private static final float[] HEIGHT_17 = new float[128];
-    private static final float[] WIDTH_19 = new float[128];
-    private static final float[] HEIGHT_19 = new float[128];
+    /** The {@code EntityList} id of the end crystal ({@code EntityEnderCrystal}, {@code S0E} type 51): 2 x 2. */
+    public static final int ENDER_CRYSTAL = 200;
+
+    private static final float[] WIDTH = new float[ENDER_CRYSTAL + 1];
+    private static final float[] HEIGHT = new float[ENDER_CRYSTAL + 1];
+    private static final String[] NAME = new String[ENDER_CRYSTAL + 1];
+    private static final float[] WIDTH_17 = new float[ENDER_CRYSTAL + 1];
+    private static final float[] HEIGHT_17 = new float[ENDER_CRYSTAL + 1];
+    private static final float[] WIDTH_19 = new float[ENDER_CRYSTAL + 1];
+    private static final float[] HEIGHT_19 = new float[ENDER_CRYSTAL + 1];
     private static final int RABBIT = 101;
     private static final int ENDERMITE = 67;
 
@@ -57,6 +61,7 @@ public final class MobSizes {
         size(100, 1.4F, 1.6F, "EntityHorse");
         size(101, 0.6F, 0.7F, "Rabbit");
         size(120, 0.6F, 1.8F, "Villager");
+        size(ENDER_CRYSTAL, 2.0F, 2.0F, "EnderCrystal");
 
         // 1.7.10 (bao/sg EntityList, each class's setSize; Entity's own 0.6 by 1.8 where a class sets none).
         legacy(50, 0.6F, 1.8F);
@@ -106,6 +111,7 @@ public final class MobSizes {
         modern(100, 1.3964844F, 1.6F);
         modern(RABBIT, 0.4F, 0.5F);
         modern(120, 0.6F, 1.95F);
+        modern(ENDER_CRYSTAL, 2.0F, 2.0F);
     }
 
     /** 26.1+: {@code EntityTypes.RABBIT sized(0.49F, 0.6F)}. */

@@ -95,8 +95,10 @@ echo may explain (WTapD's window: exact with echo reports, 3 transactions guesse
 (neither fast nor slow, like a blockhit), so a module that always stops in the hit tick is judged on the starts no echo
 explains. With the key proven the echo excuses nothing.
 
-Blockhit is not judged (from 2026-11-29): if a `C08` (item use, e.g. sword block) comes after the sprint hit and before
-START, the reset is the block's. `EntityPlayerSP.onLivingUpdate` multiplies input by 0.2 while an item is used, so the
+Blockhit is not judged (from 2026-11-29): if a `C08` (item use, e.g. sword block) comes after the sprint hit in the tick
+of the STOP, the reset is the block's (from 2026-12-22; before, any `C08` until START excused it). An item that is not
+kept in use (a block, a rod, `USE_NONE`) slows nobody and excuses nothing, and a `C08` after the STOP did not cause it: a
+START the tick after is judged, a later one is not (the use may have kept the sprint off). `EntityPlayerSP.onLivingUpdate` multiplies input by 0.2 while an item is used, so the
 sprint stops in the blocking tick, and START comes when the block is released. That is fast and regular for any
 blockhitter (Vape BlockHit 100 % gave many WTapA flags in test replay 24/25), but it is not a W-tap. The reset is
 counted neither as fast nor as slow. A vanilla client cannot hit while blocking, so the block always comes after the
@@ -132,7 +134,7 @@ corpus hand in 10 of 20 seeds). Measured with `WTapDumpTest`'s method on every b
 
 Same resets as WTapA, but only after the first sprinting hit on a **player** since the last START
 (`EntityOtherPlayerMP.attackEntityFrom` returns true, so the client's `attackTargetEntityWithCurrentItem` runs
-`setSprinting(false)`; a mob's returns false on the client) and only when no item use came between the hit and the
+`setSprinting(false)`; a mob's returns false on the client) and only when no item use after the hit came in the tick of the
 stop (a blockhit: see below). WTapD keeps a ring of the last 20 resets, WTapE the current run; O(1) per packet.
 
 **What a 1.8.9 hand can send** (`EntityPlayerSP.onLivingUpdate`, `onUpdateWalkingPlayer`; tick order C02 → C0B sprint

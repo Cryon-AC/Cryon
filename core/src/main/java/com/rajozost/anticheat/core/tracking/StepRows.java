@@ -259,6 +259,10 @@ final class StepRows {
             double x = p.updateX(u);
             double y = p.updateY(u);
             double z = p.updateZ(u);
+            if (p.placedAgain(u)) {
+                fromAnywhere(s, depth, x, y, z);
+                continue;
+            }
             if (x != tx || y != ty || z != tz || ((int) w[o + FLAGS] & FRESH) != 0) {
                 append(s, depth, x, y, z, MOVE_TICKS);
                 continue;
@@ -588,6 +592,25 @@ final class StepRows {
                 w[o + TOP_SPEED] = w[o + SPEED];
             }
             w[o + SLACK] += MOVE_TICKS - n;
+        }
+    }
+
+    /**
+     * The first position after a vehicle no model follows ({@link TrackedPlayer#onPutOff}): the step starts wherever
+     * the entity was put down in view, or it is still on its way through the steps before the ride. All of it is fog
+     * until the new end is reached.
+     */
+    private void fromAnywhere(Scratch s, int depth, double x, double y, double z) {
+        double[] w = s.work;
+        int o = depth * ROW;
+        boolean walking = w[o + COUNT] > 0.0D || w[o + SLACK] > 0.0D;
+        ball(s.ball, x, y, z, TrackedPlayer.PUT_OFF_RADIUS);
+        startInFog(w, o, s.ball);
+        w[o + FLAGS] = (int) w[o + FLAGS] | OFF_PATH;
+        append(s, depth, x, y, z, MOVE_TICKS);
+        if (walking) {
+            // A running interpolation ignores the update if it restates its end: then there are 3 ticks less to walk.
+            w[o + SLACK] += n;
         }
     }
 

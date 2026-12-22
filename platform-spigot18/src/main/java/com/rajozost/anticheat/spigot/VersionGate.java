@@ -9,9 +9,9 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.Plugin;
 
 /**
- * {@code client-version.kick} (on by default): keeps clients that not every check judges (1.9+ through ViaVersion) off
- * the server. Such clients are judged only by ReachA/B and HitboxA/B, so a cheat client with a built-in version
- * switcher (ViaMCP) could otherwise join as 1.9+ and leave every other check behind. 1.8.x and 1.7 (ViaRewind) pass.
+ * {@code client-version.kick} (on by default): keeps 1.9+ clients (through ViaVersion) off the server. Most checks judge
+ * them by their release's rules, but only with alerts, so a cheat client with a built-in version switcher (ViaMCP)
+ * could otherwise join as 1.9+ and be stopped by little more than Reach and Hitbox. 1.8.x and 1.7 (ViaRewind) pass.
  * {@code client-version.kick-unknown} (on by default): the same for a client whose version PacketEvents does not know.
  * ClientE reports them whether or not they are kicked. Main thread, once per join; behind a proxy the version can
  * arrive after the join ({@link ClientVersions}), and the gate decides then ({@link #onLateVersion}).

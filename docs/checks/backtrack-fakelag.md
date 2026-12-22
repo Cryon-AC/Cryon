@@ -1368,6 +1368,22 @@ seconds' fastest answers (`highFloorBand`); on a clean slow line that spread is 
 | Legit 100 / 150 / 300 ms lines: clean, jitter 40, jitter 150, 3 % loss, Wi-Fi bursts, 15 fps | 0 |
 | Corpus (legit-highping-200ms-25min, legit-player-lag150-330ms, legit-lag75-delta002-02 now judge 2 fights each) | 0 stepped |
 
+**Under 20 fps only in fights (2026-12-22, #323).** The packet fuzzer (seed 87) failed G on a client at 173 fps that
+dropped to 12 and 15 fps in its fights. A client answers at the start of a frame, and a frame longer than a tick beats
+with the server's ticks: at 15 fps (67 ms) an answer waits one of four phases 17 ms apart, at 12 fps one of five, at
+10 fps one of two 50 ms apart, so even the fastest answer of a second may wait up to a tick. Such a second is told by
+its ticks: every frame runs one right after its answers, and some run two. A fighting second with 3+ catch-up ticks and
+no answer left without a tick for 15 ms counts for the 60 ms rule only, unless most of the calm seconds were as slow.
+
+| Simulator (300 s, 7 fights; 10 / 12 / 15 fps in fights, 173 outside) | before | now |
+|---|---|---|
+| Legit, steady frames and frames ±8 %, 4 phases, 20 and 80 ms lines | up to 7 of 7 fights stepped (10-36 ms) | 0 |
+| Backtrack 80 ms | fails every seed | fails every seed (big step) |
+| 15 fps all the time: legit / Backtrack 30 ms | 0 / fails every seed | 0 / fails every seed |
+
+Known false positive: a client at exactly 20 fps in its fights and faster outside them (every frame runs one tick, as a
+cheat that flushes its queue on the tick does).
+
 **Stalled lines and jitter at any floor (2026-12-20).** The per-answer gap drop (review fix above) and judging floors
 over 80 ms (#27) each passed alone; together they failed two legit cases, so `main` went red and #30 put the 80 ms
 gate back. Two changes bring G back above 80 ms without them:

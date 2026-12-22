@@ -32,7 +32,8 @@ import java.util.function.Supplier;
  * A break <b>fails</b> when that damage is below {@code 1 / (1 + margin)}, i.e. it was more than {@code 1 + margin}
  * times as fast as vanilla. Creative play is not judged; nor is a block that changed between START and FINISH.
  * An ABORT, and an instant START elsewhere, start the damage over ({@link #restart}). The FINISH item counts only if
- * the slot has not changed since the START's tick: a client that changes its item starts the dig again.
+ * the slot has not changed since the START's tick: a client that changes its item starts the dig again. A tick with an
+ * attack deals no damage (1.8.x): its one mouse-over was the entity, not the block.
  *
  * <h2>1.9+ clients ({@code docs/CLIENT-1.9.md})</h2>
  * Same damage per tick, with the release's tool and hardness rules where they break faster ({@link BreakSpeed}). The
@@ -300,7 +301,8 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
             if (modern) {
                 gap = player.tickGap();
                 span(player, gap, 1);
-            } else if (damagePending && progress < 1.0F) {
+            } else if (damagePending && progress < 1.0F
+                    && (player.attacksThisTick() == 0 || player.cameraAwayThisTick())) {
                 damage(player);
             }
         } else if (modern) {

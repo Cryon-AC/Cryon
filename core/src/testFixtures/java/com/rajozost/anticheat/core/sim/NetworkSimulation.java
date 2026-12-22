@@ -224,6 +224,8 @@ public final class NetworkSimulation {
          * to the server's 50 ms ticks: every transaction waits the same part of a frame.
          */
         public boolean steadyFrames;
+        /** Frames differ from the interval by up to this share, unless {@link #steadyFrames}. */
+        public double frameJitter = 0.2;
         /** TRANSACTION_DELAY and SMART_BACKTRACK: release held packets only in a frame that runs a tick. */
         public boolean cheatOnTick;
         /** Windows [from, to) ms with this frame interval instead (tabbed out, a slow PC). */
@@ -982,7 +984,7 @@ public final class NetworkSimulation {
                     interval = cfg.longFrameMinMs + random.nextInt((int) (cfg.longFrameMaxMs - cfg.longFrameMinMs + 1));
                 }
                 frameAt = cfg.steadyFrames ? Math.max(frameAt + interval, t + 1)
-                        : t + interval * (0.8 + 0.4 * random.nextDouble());
+                        : t + interval * (1.0 - cfg.frameJitter + 2.0 * cfg.frameJitter * random.nextDouble());
                 if (releasesOnTick() && t - tickBase >= tickMs) {
                     gateRelease(t);
                 }

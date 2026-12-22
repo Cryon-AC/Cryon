@@ -219,7 +219,8 @@ public final class CheckMenu implements Listener {
                     new Tile("HitSelect", Material.WATCH, 0, null),
                     new Tile("KnockbackDelay", Material.STICK, 0, null),
                     new Tile("KnockbackDisplace", Material.FISHING_ROD, 0, null),
-                    new Tile("Shift", Material.COMPASS, 0, null)),
+                    new Tile("Shift", Material.COMPASS, 0, null),
+                    new Tile("AntiFireball", Material.GHAST_TEAR, 0, null)),
             new Category("Movement", Material.LEATHER_BOOTS, 0, "Movement against vanilla physics.", 21,
                     new Tile("Fly", Material.FEATHER, 0, null),
                     new Tile("Step", Material.WOOD_STAIRS, 0, null),
@@ -1577,6 +1578,7 @@ public final class CheckMenu implements Listener {
         FAMILY_TEXT.put("TickBase", "Stops its ticks while the game runs and catches up on all of them at once right"
                 + " before a hit (TickBase).");
         FAMILY_TEXT.put("AutoRespawn", "Respawned before the death screen's buttons can be pressed.");
+        FAMILY_TEXT.put("AntiFireball", "Hit fireballs away without having them under the crosshair.");
         FAMILY_TEXT.put("HorseJump", "Jumped with the horse harder than the space bar charged the jump.");
         FAMILY_TEXT.put("Tower", "Builds up under itself faster than a jump can lift the player (Tower).");
         FAMILY_TEXT.put("AutoFish", "Reels the fishing rod in faster than a human can react to a bite.");
@@ -1829,6 +1831,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.AIM_G, "The mouse sensitivity in combat differed from out of combat (AimAssist with its own GCD).");
         CHECK_TEXT.put(CheckType.BADPACKETS_I, "Released an item (C07) it was not using (fake unblock, NoSlow spam).");
         CHECK_TEXT.put(CheckType.AUTORESPAWN_A, "Respawn under 20 ticks after death: the death screen's buttons only work after 20 ticks (AutoRespawn).");
+        CHECK_TEXT.put(CheckType.ANTIFIREBALL_A, "Hit a fireball from beyond reach or without looking at it.");
+        CHECK_TEXT.put(CheckType.ANTIFIREBALL_B, "Hit a blaze's small fireball or a wither skull, which no crosshair can hit.");
         CHECK_TEXT.put(CheckType.HORSEJUMP_A, "Horse jump with more power than the ticks the space bar was held (full jump on a tap).");
         CHECK_TEXT.put(CheckType.BADPACKETS_J, "Answered a teleport with its own rotation instead of the server's (NoRotate).");
         CHECK_TEXT.put(CheckType.BADPACKETS_Q, "Answered a decoy transaction that 1.8.9 never answers: the client makes its own answers (disabler, ping spoof, backtrack).");
@@ -1836,6 +1840,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BADPACKETS_V, "Yaw jumped whole turns (e.g. 179 to -179) from a calm tick: rotation computed in ±180 and sent without adding it to the client's yaw (aura). 1.8.9 never wraps yaw.");
         CHECK_TEXT.put(CheckType.BADPACKETS_W, "Sent a spectate packet outside spectator mode (only the spectator menu sends it).");
         CHECK_TEXT.put(CheckType.BADPACKETS_X, "Aborted a dig it had not started, or finished two digs with one start (disabler, packet miner). 1.8.9 only aborts a dig it started.");
+        CHECK_TEXT.put(CheckType.BADPACKETS_Y, "Kept answering the server but sent no movement packets (Freecam, PotionSaver, Freeze). 1.8.9 sends one every tick, also when standing still.");
         CHECK_TEXT.put(CheckType.BADPACKETS_U, "Hit a player the client had already removed from its world (aura with a stored target, backtrack).");
         CHECK_TEXT.put(CheckType.BADPACKETS_S, "Click in a window with a click number the client's counter cannot give: the click is hand-built (InvManager, ChestStealer, AutoArmor).");
         CHECK_TEXT.put(CheckType.BADPACKETS_R, "Sent riding packets (C0C, horse jump, horse inventory) without sitting on anything (disabler).");

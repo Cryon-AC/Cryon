@@ -143,6 +143,10 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
   put back where it cheated, still on the ground as far as 1.8.9 knows (`onGround` survives an `S08`), so it could
   jump from there. Seen live under 300 ms (`LiveLagTest`, the glide bot 1.1 blocks above a legit jump's peak). The
   target lets go with that setback's answer; a failure after it holds a new one.
+  PredictionA judges its ticks 3 late, so for up to 4 ticks after that answer the old target was still held and no longer
+  covered: another check's failure (FlyA on the last gliding tick) sent it, and the client, standing on the ground by
+  then, jumped from it (#340: y 6.420 against 5.249, 1 of 24 glide bots in a minute, 0 of 72 since). A target from a tick before the
+  last teleport the client processed now counts as stale too (`PredictionChecks.setbackStale`).
 - Loop limit (`mitigation.setback-loop`, `SetbackGovernor`): at most `max-unanswered` (3) setbacks the client has not
   processed within `window-seconds` (5); then none until it processes a teleport (any, also a server one), logged at
   most once a minute. Processed = answered, or passed: the client answered the transaction after it without the

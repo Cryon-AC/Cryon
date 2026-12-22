@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
+import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
@@ -45,6 +46,8 @@ final class AttackQueue {
     private final double[] eyeBoxScratch = new double[6];
     private final AttackResult attackResult = new AttackResult();
     private final AttackResult freshResult = new AttackResult();
+    /** The geometry of a hit on a fireball (AntiFireball), kept apart: other listeners see it as UNKNOWN_TARGET. */
+    private final AttackResult fireballResult = new AttackResult();
     private final CalmJitter calmJitter = new CalmJitter();
     private final UplinkClock uplink = new UplinkClock();
     /** The attack that just arrived ({@link #onArrival}), dated by {@link #uplink}. */
@@ -227,6 +230,11 @@ final class AttackQueue {
         return true;
     }
 
+    /** An attack or a right click's hit point waits for the look of its tick ({@link #resolve}). */
+    boolean waiting() {
+        return pendingCount > 0 || hitCount > 0;
+    }
+
     /** The swing a 1.9+ client sends after an attack arrived: it belongs to the attack queued last. */
     void markSwung() {
         if (pendingCount > 0) {
@@ -369,6 +377,10 @@ final class AttackQueue {
                 }
             } else if (target == null) {
                 r.status = AttackResult.Status.UNKNOWN_TARGET;
+                Fireballs.Fireball fireball = owner.fireballs().get(pendingTargets[i]);
+                if (fireball != null) {
+                    judgeFireball(i, fireball, curYaw, curPitch, reachLimit, freshSeq);
+                }
             } else if (!target.spawnedOnClient(latency.ackedSequence())) {
                 // The client attacks it, so it shows it: if even a client answering within the window had answered
                 // the spawn, this one holds its answers (review 2026-12-20: they kept every such hit unjudged).
@@ -514,6 +526,36 @@ final class AttackQueue {
     /** Whether {@link TrackedPlayer#fresh} is followed for this client's ticks and this target. */
     private boolean followsFresh(TrackedPlayer target) {
         return !owner.skipsTicks() && !target.queued();
+    }
+
+    /**
+     * A hit on a fireball: one that cannot be picked at all (small fireball, wither skull) is recorded as such, a large
+     * one judged like a hit on a player with the fireball's branches and pick border 1.0. Not judged while the eye or
+     * the client's view is uncertain (no position or look yet, a teleport in flight, riding, another camera, idle
+     * ticks without packets, answers held beyond the window), nor for a 1.7 client (its fireball positions are not
+     * modelled).
+     */
+    private void judgeFireball(int i, Fireballs.Fireball fireball, float curYaw, float curPitch, double reachLimit,
+                               long freshSeq) {
+        if (!fireball.possiblySpawned(latency.ackedSequence())) {
+            return;
+        }
+        if (!fireball.pickable()) {
+            owner.fireballHit(fireball.type(), Double.NaN, Double.NaN, reachLimit);
+            return;
+        }
+        fireball.onOwnHit();
+        if (!fireball.possiblyShown() || owner.legacyClient() || !self.hasPosition() || !self.hasLook()
+                || owner.teleportedAfterPick(pendingAnswers[i]) || owner.pendingTeleports() > 0
+                || owner.anyRiding(pendingTargets[i]) || owner.cameraAwayThisTick() || owner.skipsTicks()
+                || pendingStalled[i] || freshSeq > latency.ackedSequence()) {
+            return;
+        }
+        AttackResult f = fireballResult;
+        geometry.evaluate(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), self.sneaking(),
+                self.eyeHeightUncertain(), self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(),
+                self.tickPitch(), fireball, Fireballs.PICK_BORDER, reachLimit, f);
+        owner.fireballHit(fireball.type(), f.reachExpansion, f.minRayDistance, reachLimit);
     }
 
     /** True if the next attack would not fit the queue ({@link #MAX_PENDING_ATTACKS}). */

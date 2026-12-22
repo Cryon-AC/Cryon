@@ -20,7 +20,8 @@ import java.util.Arrays;
  * every time.
  *
  * <p>For every formula, the telling turns away from calm (an attack within 20 ticks) fill windows of
- * {@value #WINDOW}; a window with at least {@code margin} of them on the formula's float fails. A formula is judged
+ * {@value #WINDOW}; a window with at least {@code margin} of them on the formula's float fails, or more where the
+ * player's own calm turns land on it often ({@link #byChance}). A formula is judged
  * once the player's own calm turns have missed its float {@value #CALM_MIN} times (any calm turn, by a few ulps) and at
  * most {@value #CALM_MAX_SHARE} of the last telling calm turns (up to {@value #CALM_WINDOW}) landed on it. A client
  * that turns that way itself lands on it every time and is never judged. A failed window starts every formula's window
@@ -32,6 +33,8 @@ final class GcdFixCheck {
     static final int CALM_WINDOW = 16;
     static final int CALM_MIN = 4;
     static final double CALM_MAX_SHARE = 0.75D;
+    /** Standard deviations a failing window lies over the player's own chance share. */
+    private static final double CHANCE_SD = 4.0D;
     /** Turns of at least this many counts make up the frames profile. */
     static final int BIG_TURN = 4;
 
@@ -142,7 +145,7 @@ final class GcdFixCheck {
             return false;
         }
         judged++;
-        if (matches < Math.ceil(s.margin * WINDOW - 1e-9D)) {
+        if (matches < Math.min(WINDOW, Math.ceil(WINDOW * Math.max(s.margin, byChance(f)) - 1e-9D))) {
             check.pass(s);
             return false;
         }
@@ -155,8 +158,22 @@ final class GcdFixCheck {
         return true;
     }
 
+    /**
+     * The share of a window the player's own mouse reaches by chance once in 30,000 windows: {@value #CHANCE_SD} standard
+     * deviations over the share of its calm telling turns on formula {@code f}'s float (that share one standard error
+     * up, from two hits and two misses at the start). Near slider 200 % a mouse lands on some formulas two times in three.
+     */
+    private double byChance(int f) {
+        double n = calmTelling[f] + 4.0D;
+        double share = (calmMatched[f] + 2.0D) / n;
+        share = Math.min(1.0D, share + Math.sqrt(share * (1.0D - share) / n));
+        return share + CHANCE_SD * Math.sqrt(share * (1.0D - share) / WINDOW);
+    }
+
     private void clear() {
         armed = 0;
+        Arrays.fill(calmTelling, 0L);
+        Arrays.fill(calmMatched, 0L);
         Arrays.fill(fight, 0);
         Arrays.fill(fightMatches, 0);
         Arrays.fill(calmBits, 0);

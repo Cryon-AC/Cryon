@@ -79,7 +79,7 @@ final class RidingReach {
         if (selfId == -1 || !riding.possiblyRiding(selfId, acked)) {
             footEye(eyeCount++);
         } else {
-            if (!riding.known(selfId, acked)) {
+            if (!riding.known(selfId, acked) || riding.unplaced(selfId)) {
                 return Double.NaN;
             }
             if (riding.possiblyOnFoot(selfId, acked)) {
@@ -109,7 +109,7 @@ final class RidingReach {
         boolean targetOnFoot = true;
         int riderCount = 0;
         if (riding.possiblyRiding(targetId, acked)) {
-            if (target.mobType() >= 0 || !riding.known(targetId, acked)) {
+            if (target.mobType() >= 0 || !riding.known(targetId, acked) || riding.unplaced(targetId)) {
                 return Double.NaN;
             }
             targetOnFoot = riding.possiblyOnFoot(targetId, acked);

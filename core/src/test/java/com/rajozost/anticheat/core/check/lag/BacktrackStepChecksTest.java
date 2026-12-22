@@ -56,6 +56,45 @@ class BacktrackStepChecksTest {
         legit("15 fps", c -> c.fps = 15);
     }
 
+    /** A fight that drops the frame rate under 20 fps: there even the fastest answer of a second waits on a frame. */
+    @Test
+    void aLowFrameRateOnlyInFightsNeverFails() {
+        for (int fps : new int[]{10, 12, 15}) {
+            for (boolean steady : new boolean[]{false, true}) {
+                for (int phaseMs = 0; phaseMs < 16; phaseMs += 5) {
+                    int phase = phaseMs;
+                    legit(fps + (steady ? " fps steady" : " fps") + " in fights, phase " + phase, c -> {
+                        c.fps = 173;
+                        c.fightFps = fps;
+                        c.steadyFrames = steady;
+                        c.frameJitter = 0.08;
+                        c.down.baseMs += phase;
+                    });
+                }
+            }
+        }
+    }
+
+    /** At 15 fps all the time the calm seconds wait on the frames too; in fights only, the big step still counts. */
+    @Test
+    void aLowFrameRateDoesNotHideTheBacktrack() {
+        for (long seed : SEEDS) {
+            BacktrackStepChecks always = run(seed, 20, c -> {
+                c.fps = 15;
+                c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                c.cheatMs = 30;
+            });
+            assertTrue(always.failures() > 0, "15 fps, seed " + seed + ": " + always.steppedFights() + " stepped");
+            BacktrackStepChecks inFights = run(seed, 20, c -> {
+                c.fps = 173;
+                c.fightFps = 15;
+                c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                c.cheatMs = 80;
+            });
+            assertTrue(inFights.failures() > 0, "15 fps in fights, seed " + seed);
+        }
+    }
+
     @Test
     void smallConstantBacktrackFailsEverySeed() {
         for (int ms : new int[]{20, 30, 50, 70, 100}) {

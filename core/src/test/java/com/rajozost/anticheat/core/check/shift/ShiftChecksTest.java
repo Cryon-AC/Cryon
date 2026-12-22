@@ -96,4 +96,116 @@ class ShiftChecksTest {
         }
         assertEquals(failures, out.size(), "the new level is the player's now");
     }
+
+    /** In-order (TCP) delays of one direction: jitter, and a retransmission of 200-400 ms for a lost packet. */
+    private static final class Line {
+        final Random r;
+        final double oneWay;
+        final double jitter;
+        final double loss;
+        private double t;
+        private double up;
+        private double down;
+
+        Line(double oneWay, double jitter, double loss, long seed) {
+            this.oneWay = oneWay;
+            this.jitter = jitter;
+            this.loss = loss;
+            r = new Random(seed);
+        }
+
+        private double delay() {
+            double most = 0.0D;
+            // Three packets a tick each way, the transaction behind them.
+            for (int i = 0; i < 3; i++) {
+                double d = oneWay + jitter * (2.0D * r.nextDouble() - 1.0D);
+                most = Math.max(most, r.nextDouble() < loss ? d + 200.0D + r.nextInt(201) : d);
+            }
+            return most;
+        }
+
+        /** The last 64 round trips after 10 more seconds, sorted. */
+        double[] block() {
+            double[] rtt = new double[64];
+            for (int i = 0; i < 200; i++) {
+                t += 50.0D;
+                down = Math.max(down, t + delay());
+                // The client's next frame at 100 fps.
+                up = Math.max(up, down + 10.0D * r.nextDouble() + delay());
+                if (i >= 136) {
+                    rtt[i - 136] = up - t;
+                }
+            }
+            java.util.Arrays.sort(rtt);
+            return rtt;
+        }
+    }
+
+    private static final double[][] LINES = {{5, 1, 0}, {30, 5, 0.005}, {75, 15, 0.01}, {150, 40, 0.03}, {40, 30, 0},
+            {60, 20, 0.05}, {100, 80, 0.02}};
+
+    private void round(Line line, double hold, double aim, double cps) {
+        seconds += 10;
+        shift.onClientTick(ctx, seconds * S);
+        if (aim > 0.0D) {
+            shift.sample(ctx, ShiftChecks.AIM, Math.log(aim) + random.nextGaussian() * 0.2D);
+        }
+        shift.sample(ctx, ShiftChecks.CLICKS, cps + random.nextGaussian() * 0.8D);
+        double[] rtt = line.block();
+        shift.ping(ctx, rtt[0] + hold, rtt[16] - rtt[0]);
+    }
+
+    /** #345: a player whose click rate comes and goes, on a line whose fastest round trip moves by itself. */
+    @Test
+    void jitterAndPacketLossAreNoPingShift() {
+        for (double[] l : LINES) {
+            for (int seed = 0; seed < 20; seed++) {
+                ShiftChecksTest t = new ShiftChecksTest();
+                t.random = new Random(seed);
+                Line line = new Line(l[0], l[1], l[2], seed);
+                for (int i = 0; i < 1000; i++) {
+                    t.round(line, 0.0D, 0.0D, i / 15 % 2 == 0 ? 7.0D : 12.0D);
+                }
+                assertTrue(t.out.isEmpty(), () -> java.util.Arrays.toString(l) + ": " + t.out.get(0).detail);
+                assertTrue(t.shift.maxCusum(ShiftChecks.CLICKS) > ShiftChecks.H);
+            }
+        }
+    }
+
+    @Test
+    void lagSwitchedOnWithAnAimAssistFails() {
+        for (double[] l : LINES) {
+            if (l[2] > 0.03D) {
+                // 5 % loss: the fastest round trip of this line moves by more than the cheat's 80 ms.
+                continue;
+            }
+            for (int seed = 0; seed < 10; seed++) {
+                ShiftChecksTest t = new ShiftChecksTest();
+                t.random = new Random(seed);
+                Line line = new Line(l[0], l[1], l[2], seed);
+                for (int i = 0; i < 40; i++) {
+                    t.round(line, 0.0D, 4.5D, 10.0D);
+                }
+                assertTrue(t.out.isEmpty());
+                for (int i = 0; i < 12; i++) {
+                    t.round(line, 80.0D, 1.5D, 10.0D);
+                }
+                assertTrue(!t.out.isEmpty() && t.out.get(0).detail.contains("ping floor"), java.util.Arrays.toString(l)
+                        + " seed " + seed + ": " + t.shift.summary());
+            }
+        }
+    }
+
+    @Test
+    void oneShiftCountsForOneFailureOnly() {
+        for (int i = 0; i < 30; i++) {
+            round(4.5D, 0.5D, 10.0D, 40.0D);
+        }
+        // One step of the ping that settles at once, and a click rate that stays up.
+        round(4.5D, 0.5D, 16.0D, 100.0D);
+        for (int i = 0; i < 5; i++) {
+            round(4.5D, 0.5D, 16.0D, 40.0D);
+        }
+        assertEquals(1, out.size(), out.toString());
+    }
 }

@@ -209,6 +209,7 @@ public final class BanRules {
             case BADPACKETS_V:
             case BADPACKETS_W:
             case BADPACKETS_X:
+            case BADPACKETS_Y:
             case WTAP_B:
             case WTAP_C:
             case PINGSPOOF_E:
@@ -226,6 +227,8 @@ public final class BanRules {
             case KNOCKBACK_DELAY_C:
             case KNOCKBACK_DELAY_D:
             case KNOCKBACK_DELAY_E:
+            case ANTIFIREBALL_A:
+            case ANTIFIREBALL_B:
             case HORSEJUMP_A:
             case AUTORESPAWN_A:
             case CRASHER_A:
