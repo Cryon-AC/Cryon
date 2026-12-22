@@ -343,4 +343,36 @@ class BadPacketsVersionTest {
         assertEquals(2, failures(CheckType.BADPACKETS_S));
         assertTrue(checks.violations(CheckType.BADPACKETS_S) > 0);
     }
+
+    private void merchantWindow(int protocol) {
+        version(protocol);
+        player.serverJoinGame(-900 * MS, 42);
+        player.serverTransaction(-890 * MS, 0, (short) -1, false);
+        player.serverOpenWindow(-890 * MS, 7);
+        player.serverTransaction(-890 * MS, 0, (short) -2, false);
+        player.clientTransaction(-885 * MS, 0, (short) -1, true);
+        player.clientTransaction(-885 * MS, 0, (short) -2, true);
+        player.clientClickAction(-880 * MS, 1);
+        player.clientWindowClick(-880 * MS, 7, 0, 0, 0);
+        // A trade selected: ViaVersion's resync click (drag end, random number) between the client's own clicks.
+        player.clientClickAction(-870 * MS, 12345);
+        player.clientWindowClick(-870 * MS, 7, -999, 2, 5);
+        player.clientClickAction(-860 * MS, 2);
+        player.clientWindowClick(-860 * MS, 7, 2, 0, 0);
+    }
+
+    @Test
+    void translatorTradeResyncIsNotJudgedS() {
+        merchantWindow(498); // 1.14.4: ItemPacketRewriter1_14 writes the click for SELECT_TRADE
+        assertEquals(0, failures(CheckType.BADPACKETS_S));
+        player.clientClickAction(-850 * MS, 4);
+        player.clientWindowClick(-850 * MS, 7, 2, 0, 0);
+        assertEquals(1, failures(CheckType.BADPACKETS_S));
+    }
+
+    @Test
+    void dragEndWithAWrongNumberBeforeFourteenFailsS() {
+        merchantWindow(404); // 1.13.2: no SELECT_TRADE, ViaVersion writes no click
+        assertTrue(failures(CheckType.BADPACKETS_S) > 0);
+    }
 }

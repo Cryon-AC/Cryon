@@ -415,6 +415,8 @@ container's next number is also allowed. The counter wraps at 32767 as in the cl
   the next click teaches the counter again (before this a CrasherB flag was always followed by a false BadPacketsS).
 - A window whose `S2D` was not seen.
 - When creative is possible: `GuiContainerCreative` clicks window 0 with its own container's counter.
+- 1.14-1.16.5 (2026-12-22): a drag end on slot -999 in a server window. ViaVersion writes one with a random number
+  for every trade the client selects; the next click teaches the window's counter again. From 1.17 S is not judged.
 
 **Buffer.** Like P. An inserted click gives two failures (its own number and the next real one), so it is confirmed at
 once. Alerts only, ban-vl 0.

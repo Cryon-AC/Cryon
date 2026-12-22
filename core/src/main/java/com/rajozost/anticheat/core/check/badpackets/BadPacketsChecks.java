@@ -835,6 +835,13 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             inventoryCounter.forget();
             windowCounter.forget();
         }
+        if (windowId != 0 && slot == -999 && button == 2 && mode == 5
+                && Protocols.translatorClicksForTrades(player.protocol())) {
+            // A drag end, or ViaVersion's trade resync with a random number in its shape: the next click learns the
+            // window's counter again.
+            windowCounter.forget();
+            return;
+        }
         ClickCounter c;
         if (windowId == 0) {
             c = inventoryCounter;

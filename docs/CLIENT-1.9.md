@@ -262,6 +262,9 @@ ViaVersion 5.13's rewriters; `Protocols` names each one):
   and ViaVersion writes 0 (`clickCarriesCounter`: no BadPacketsS). 1.20.5-1.21.4 with ViaVersion's
   `ignore-1_20_5-1_21_4-click-items` (on by default): right after each click ViaVersion writes its own
   `C0F(window, 0, true)` (`translatorAnswersClicks`; not judged by Q).
+- Trades: for each `SELECT_TRADE` of a 1.14-1.16.5 client ViaVersion writes a resync click of its own
+  (`ItemPacketRewriter1_14`: slot -999, button 2, mode 5, random number; `translatorClicksForTrades`). A click of that
+  shape in a server window is not judged by S, and the next click teaches the window's counter again.
 - Teleport answers: the yaw is `yaw % 360` up to 1.19.2 and as sent from 1.19.3; the pitch is `pitch % 360` on 1.8.9,
   `clamp(pitch, -90, 90) % 360` on 1.9-1.19.2 (`absMoveTo`), as sent on 1.19.3-1.21.1 (`setXRot`), and
   `clamp(pitch % 360, -90, 90)` from 1.21.2 (`teleportYaw`/`teleportPitch`, BadPacketsJ). A riding 1.21.2+ client does

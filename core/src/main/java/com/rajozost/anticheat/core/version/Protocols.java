@@ -322,6 +322,15 @@ public final class Protocols {
     }
 
     /**
+     * 1.14-1.16.5: for every trade a client selects ({@code SELECT_TRADE}), ViaVersion writes a window click of its own
+     * to resync the merchant window ({@code ItemPacketRewriter1_14}): slot -999, button 2, mode 5 (the end of a left
+     * drag) with a random click number. From 1.17 no click carries a number ({@link #clickCarriesCounter}).
+     */
+    public static boolean translatorClicksForTrades(int protocol) {
+        return protocol >= V1_14 && protocol < V1_17;
+    }
+
+    /**
      * 1.20.5-1.21.4 with ViaVersion's {@code ignore-1_20_5-1_21_4-click-items} (on by default): right after every
      * window click ViaVersion writes its own transaction answer for that window with number 0
      * ({@code ItemPacketRewriter1_17}), which the client never sent.
