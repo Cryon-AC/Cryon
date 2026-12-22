@@ -84,6 +84,7 @@ versions came. `versions` cycles through 1.7.10, 1.9, 1.12.2, 1.13.2, 1.14.4, 1.
 | 1.9+ (ViaVersion) | The release's pick: border 0, look formula (1.13+), current yaw (1.11+), crouching eye 1.27 (1.14+). Attack, block click or miss first, the swing after. No sword block. No `C16` when the inventory opens (1.12+). The movement by `PlayerPhysics`' version branches (`World.protocol`), the sneak slowdown by the last tick's pose (1.14+, `crouched`). |
 | 1.9-1.21.1, and 1.21.2+ without ViaVersion 5.13 | A tick sends a flying packet only when it moved past the release's threshold (0.03, 0.0002 from 1.18.2) or 20 ticks passed, turned, or changed onGround (1.21.2+: or its wall contact). |
 | 1.21.2+ with the tick end | `clientTickEnd` at the join; a tick that sent no movement ends with a status-only flying packet, unless a teleport answer since the last tick end counted as its movement. |
+| 1.21.4+ with the tick end | After the join up to 59 ticks (from 1.21.9: 199) that only end, half of them with the player hanging in the air: the world loads (`hasClientLoaded`), the player does not tick. |
 | 1.21+ (chaos) | ViaVersion's use-item rotation (`clientUseRotation`) with any values, mostly followed by a use. |
 
 **Wiring.** A 1.9+ stream is replayed as `CheckService.attach` wires such a client: `CorpusTest.Probe.protocol()`

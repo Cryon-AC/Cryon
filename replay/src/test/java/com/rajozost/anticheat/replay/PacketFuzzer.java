@@ -416,6 +416,14 @@ final class PacketFuzzer {
         if (modern) {
             p.fallDistance = 0.0F;
         }
+        if (tickEnd && Protocols.worldLoadTicks(protocol) > 0) {
+            loading = r.nextInt(Math.min(200, Protocols.worldLoadTicks(protocol)));
+            if (r.nextBoolean()) {
+                // Spawned in the air: the player hangs there until it ticks.
+                p.y = 66.0D;
+                p.onGround = false;
+            }
+        }
         yaw = r.nextFloat() * 360.0F - 180.0F;
         pitch = 0.0F;
         headYaw = yaw;
@@ -676,8 +684,20 @@ final class PacketFuzzer {
         }
     }
 
+    /** 1.21.4+ with {@link #tickEnd}: ticks until the world is loaded ({@code LocalPlayer.tick}: hasClientLoaded). */
+    private int loading;
+
     private void clientTick(long ct, int index) {
         long at = ct;
+        if (loading > 0) {
+            // The player does not tick, but the tick end still becomes a flying packet (the new player's ground: false).
+            loading--;
+            if (!teleportAnswered) {
+                send(at, Pk.flying(false, 0, 0, 0, false, 0, 0, false));
+            }
+            teleportAnswered = false;
+            return;
+        }
         if (leftLock > 0) {
             leftLock--;
         }
