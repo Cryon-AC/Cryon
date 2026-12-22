@@ -2420,13 +2420,15 @@ public final class PlayerPhysics {
         if (s.inWater) {
             float friction = sprinting ? 0.9F : 0.8F;
             float speed = 0.02F;
-            float strider = (float) Math.min(3, depthStrider);
+            // 1.21+: an attribute, a third for each level.
+            boolean attribute = protocol >= Protocols.V1_21;
+            float strider = attribute ? (float) (Math.min(3, depthStrider) / 3.0D) : (float) Math.min(3, depthStrider);
             if (!onGround) {
                 strider *= 0.5F;
             }
             if (strider > 0.0F) {
-                friction += (0.54600006F - friction) * strider / 3.0F;
-                speed += (moveSpeed - speed) * strider / 3.0F;
+                friction += attribute ? (0.54600006F - friction) * strider : (0.54600006F - friction) * strider / 3.0F;
+                speed += attribute ? (moveSpeed - speed) * strider : (moveSpeed - speed) * strider / 3.0F;
             }
             moveFlying(strafe, forward, speed);
             correct();

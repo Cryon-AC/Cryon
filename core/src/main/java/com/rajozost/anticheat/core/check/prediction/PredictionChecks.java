@@ -1566,11 +1566,13 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             striderSeq = l == null ? Long.MAX_VALUE : l.sentSequence() + 1;
             lastStrider = strider;
         }
-        striderSeen |= strider > 0;
+        striderWorn |= 1 << Math.max(0, Math.min(3, strider));
         // 1.21+ has it as an attribute, which ViaVersion sends only with some packets that carry the boots: after boots
         // with it, the client may have it or not whatever it wears now.
+        boolean attribute = t.protocol >= Protocols.V1_21;
+        t.striders = attribute ? striderWorn : 0xF;
         t.depthStrider = read - striderChanged < STRIDER_SETTLE && qAcked[i] <= striderSeq
-                || striderSeen && t.protocol >= Protocols.V1_21 ? -1 : strider;
+                || attribute && striderWorn != 1 ? -1 : strider;
         // The answer to this check's own setback is judged: the client stands at the target with the motion the S12
         // after it set (a velocity the client must take). Its on-ground flag is its own (a teleport keeps it): on a
         // target on the ground both are tried; in the air the start is in the air, so a setback never lends a jump.
@@ -1825,8 +1827,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** Most one-tick simulations one predicted tick took. */
     private long maxSimulations;
     private int lastStrider = -1;
-    /** Boots with Depth Strider were worn in this session. */
-    private boolean striderSeen;
+    /** The Depth Strider levels worn in this session, one bit each; none always. */
+    private int striderWorn = 1;
     private long striderChanged = Long.MIN_VALUE / 2;
     /** The transaction the client must have answered past to hold the server's Depth Strider level. */
     private long striderSeq;
