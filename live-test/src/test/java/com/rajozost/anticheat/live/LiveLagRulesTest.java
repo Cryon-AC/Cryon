@@ -55,6 +55,11 @@ class LiveLagRulesTest {
         assertNull(LiveLagTest.known(velo, "setback loop: 2 setbacks and 2 S08 in the 5 s after the cheats stopped and"
                 + " settled"));
         assertNull(LiveLagTest.known(bot("LagSpeed6", false), "pushed 10.5, its legit twin 85.9"));
+        LiveLagTest.Lagged fixed = bot("LagVeloFixed6", false);
+        assertTrue(LiveLagTest.known(fixed, "pushed 1.6, its legit twin 3.4").startsWith("#172"));
+        assertTrue(LiveLagTest.known(fixed, "the server held it at y 7.393, its twin at most 7.201")
+                .startsWith("#172"));
+        assertNull(LiveLagTest.known(fixed, "cheat never set back"));
     }
 
     /** A loop repeats: a cheat may get one late setback (a check's memory), never two; a legit bot none. */
