@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
@@ -14,6 +15,7 @@ import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwordBlocking;
 import org.junit.jupiter.api.Test;
 
 import java.io.BufferedInputStream;
@@ -164,8 +166,12 @@ class ViaTraceTest {
                     v -> failed.merge(v.check, 1, Integer::sum));
             AutoClickerChecks clicker = new AutoClickerChecks(CheckConfig::defaults,
                     v -> failed.merge(v.check, 1, Integer::sum));
+            AutoBlockChecks block = new AutoBlockChecks(CheckConfig::defaults,
+                    v -> failed.merge(v.check, 1, Integer::sum),
+                    SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM);
             ctx.addListeners(aura);
             ctx.addListeners(clicker);
+            ctx.addListeners(block);
             ctx.addTickListener((p, nanos) -> {
                 info[0]++;
                 if (p.skippedBeforeTick() == 0) {
@@ -182,10 +188,13 @@ class ViaTraceTest {
             });
             reader.replay(ctx);
             System.out.printf("via reach-via-foxtrotplayer: %d ticks, %d one-tick spans; %d attack ticks, %d one-tick;"
-                    + " %d attacks, %d clicks, %d without swing; click intervals of unknown length %d; failures %s%n",
+                    + " %d attacks, %d clicks, %d without swing; click intervals of unknown length %d; AutoBlock"
+                    + " judged %d clicks, %d release ticks; failures %s%n",
                     info[0], info[1], info[2], info[3], info[4], info[5], ctx.attacksWithoutSwing(),
-                    clicker.unknownIntervals(), failed);
+                    clicker.unknownIntervals(), block.judgedClicks(), block.judgedTicks(), failed);
             assertEquals(0L, ctx.attacksWithoutSwing(), "every attack swung");
+            assertEquals(0, failed.getOrDefault(CheckType.AUTOBLOCK_A, 0).intValue(), "AutoBlockA, 1.12.2 shield");
+            assertEquals(0, failed.getOrDefault(CheckType.AUTOBLOCK_B, 0).intValue(), "AutoBlockB, 1.12.2 shield");
         }
     }
 
