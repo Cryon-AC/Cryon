@@ -57,6 +57,7 @@ import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwordBlocking;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -294,7 +295,8 @@ class CorpusTest {
                 return true;
             default:
                 return t == CheckType.BACKTRACK_E || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
-                        || KillAuraChecks.judges(t) || AutoClickerChecks.judges(t) || PredictionChecks.judges(t);
+                        || KillAuraChecks.judges(t) || AutoClickerChecks.judges(t) || PredictionChecks.judges(t)
+                        || AutoBlockChecks.judges(t);
         }
     }
 
@@ -418,7 +420,8 @@ class CorpusTest {
         AutoFishChecks autoFish = new AutoFishChecks(cfg, rate);
         NukerChecks nuker = new NukerChecks(cfg, rate);
         PacketOrderChecks packetOrder = new PacketOrderChecks(cfg, rate);
-        AutoBlockChecks autoBlock = new AutoBlockChecks(cfg, rate);
+        AutoBlockChecks autoBlock = new AutoBlockChecks(cfg, rate,
+                via ? SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM : 0);
         ChestStealerChecks stealer = new ChestStealerChecks(cfg, rate);
         AutoPotChecks autoPot = new AutoPotChecks(cfg, rate);
         RefillChecks refill = new RefillChecks(cfg, rate);

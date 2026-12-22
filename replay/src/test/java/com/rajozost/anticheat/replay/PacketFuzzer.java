@@ -990,12 +990,17 @@ final class PacketFuzzer {
             return;
         }
         if (fresh) {
-            // clickMouse: the swing, then clickBlock on the block under the crosshair.
-            send(at, Pk.swing());
+            // clickMouse: the swing, then clickBlock on the block under the crosshair; 1.9+ startAttack swings after it.
+            if (!modern) {
+                send(at, Pk.swing());
+            }
             if (hit.type == Hit.BLOCK) {
                 clickBlock(at);
             } else {
                 leftLock = 10;
+            }
+            if (modern) {
+                send(at, Pk.swing());
             }
         }
         // sendClickBlockToController(true)
