@@ -288,6 +288,9 @@ public final class PlayerContext implements ConnectionEvents {
     /** The tick's flying packet had the shape of a use rotation ({@link UseRotations#candidate}) no use followed. */
     private boolean tickMaybeUse;
     private boolean tickStatusOnly;
+    private boolean tickIdlePacket;
+    /** The tick's position proves that no tick was skipped before it ({@link #movedTooFarForSkip}). */
+    private boolean movedEveryTick;
     /** A C0A arrived since the previous flying packet. */
     private boolean swungThisTick;
     /** Valid during {@link TickListener} callbacks: a C0A arrived in the tick that just ended. */
@@ -573,11 +576,24 @@ public final class PlayerContext implements ConnectionEvents {
     /** Receives the rotation a 1.17+ client's use-item packet aims with ({@link ConnectionEvents#clientUseRotation}). */
     public interface UseRotationListener {
         /** Before the use it was written for; {@link #self()} still holds the last flying packet's rotation. */
-        void onUseRotation(PlayerContext player, float yaw, float pitch);
+        void onUseRotation(PlayerContext player, long nanos, float yaw, float pitch);
     }
 
     public void addUseRotationListener(UseRotationListener listener) {
         listeners.useRotation.add(listener);
+    }
+
+    /**
+     * Receives the status-only packets a client that skips idle ticks ({@link #skipsTicks}) sends in no tick of its
+     * own: onGround as it was, so ViaVersion wrote it for a skipped tick (its idle filler, on its own 50 ms clock), or a
+     * client that no vanilla one is. The server runs a player tick for each.
+     */
+    public interface IdlePacketListener {
+        void onIdlePacket(PlayerContext player, long nanos);
+    }
+
+    public void addIdlePacketListener(IdlePacketListener listener) {
+        listeners.idlePacket.add(listener);
     }
 
     /**
@@ -816,8 +832,20 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientFlying(long nanos, boolean hasPos, double x, double y, double z,
                              boolean hasLook, float yaw, float pitch, boolean onGround) {
         clientPackets++;
+        // A 1.21.2+ client also sends one when its horizontal collision changed: its own, if no filler can arrive.
+        boolean idlePacket = !hasPos && !hasLook && skipsTicks() && onGround == self.tickGround()
+                && !(Protocols.sendsTickEnd(protocol) && idleFillerHidden());
+        if (idlePacket) {
+            for (IdlePacketListener listener : listeners.idlePacket) {
+                try {
+                    listener.onIdlePacket(this, nanos);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
+                }
+            }
+        }
         if (swingDue) {
-            if (skipsTicks() && !hasPos && !hasLook && onGround == self.onGround()) {
+            if (idlePacket) {
                 // The translator's idle filler (its own task, between any two packets): not the client's.
                 swingDuePassed++;
             } else {
@@ -836,17 +864,16 @@ public final class PlayerContext implements ConnectionEvents {
         if (teleportAnswer && respawnPending && teleports.takeRespawnAnswer()) {
             // The answer to an S08 written after the S07 comes from the new player entity.
             respawnProcessed();
+            self.newPlayerGround(onGround);
         }
         if (!teleportAnswer) {
             // The flying packet proves the camera is back on the player; the span since the previous one may have
             // been spent looking through another entity if such a camera packet was not certainly processed then.
+            movedEveryTick = hasPos && (skipsTicks() || useTickThisTick) && movedTooFarForSkip(x, y, z);
             if (skipsTicks()) {
                 // Ticks run since the previous flying packet without one of their own come before this tick's
                 // mouse-over, so before its clicks and attacks are resolved.
-                int skipped = skippedTicks.bound(nanos);
-                if (skipped > 0 && hasPos && movedTooFarForSkip(x, y, z)) {
-                    skipped = 0;
-                }
+                int skipped = movedEveryTick ? 0 : skippedTicks.bound(nanos);
                 coverSkippedTicks(skipped, skippedTicks.allowance(nanos));
                 skippedTicks.record(nanos);
                 skippedBeforeTick = skipped;
@@ -856,10 +883,11 @@ public final class PlayerContext implements ConnectionEvents {
             cameraAwayThisTick = cameraAwaySeq != Long.MIN_VALUE && cameraAwaySeq >= serverRotations.ackedAtLastTick();
             tickHadLook = hasLook;
             tickMaybeUse = hasPos && hasLook
-                    && UseRotations.candidate(protocol, self, teleports.pending(), x, y, z, onGround);
+                    && UseRotations.candidate(protocol, self, x, y, z, onGround);
             // A 1.9+ client sends a status-only packet only when its ground changed; one that did not change it was
             // written by a translator for an idle tick (Protocols.skipsTicks).
-            tickStatusOnly = !hasPos && !hasLook && onGround == self.onGround();
+            tickIdlePacket = idlePacket;
+            tickStatusOnly = !hasPos && !hasLook && onGround == (skipsTicks() ? self.tickGround() : self.onGround());
             if (!skipsTicks()) {
                 tickGap = 0;
             } else if (tickStatusOnly) {
@@ -1506,7 +1534,7 @@ public final class PlayerContext implements ConnectionEvents {
         useLookPitch = pitch;
         for (UseRotationListener listener : listeners.useRotation) {
             try {
-                listener.onUseRotation(this, yaw, pitch);
+                listener.onUseRotation(this, nanos, yaw, pitch);
             } catch (Throwable failure) {
                 ListenerFailures.failed(listener, failure);
             }
@@ -1548,9 +1576,17 @@ public final class PlayerContext implements ConnectionEvents {
         }
         double dx = x - self.x();
         double dz = z - self.z();
-        // A 1.14+ client's box is 1.5 high crouching and 0.6 crawling.
+        double moved = dx * dx + dz * dz;
+        if (moved <= IdleSkips.LEAST * IdleSkips.LEAST) {
+            return false;
+        }
+        // A 1.14+ client's box is 1.5 high crouching and 0.6 crawling. Only one that holds sneak jumps with the sprint
+        // boost in either after a skipped tick: no crouching player starts to sprint on land, and one that still
+        // sprints moves in every tick, or runs into something and stops sprinting (LocalPlayer.aiStep), unless
+        // sneaking holds it back at an edge.
+        boolean sneaks = self.sneaking() || self.sneakChangedWithin(2);
         boolean mayJump = IdleSkips.mayHaveJumped(self.y(), y - self.y(), POSE_HEIGHTS,
-                protocol >= Protocols.V1_14 ? POSE_HEIGHTS.length : 1);
+                protocol >= Protocols.V1_14 && sneaks ? POSE_HEIGHTS.length : 1);
         // Entities close enough to push the player: boxes overlapping, the client's view lagging the server's.
         int pushers = entities.near(x, z, Aabb.PLAYER_HALF_WIDTH, PUSH_LAG) + mobs.near(x, z, Aabb.PLAYER_HALF_WIDTH,
                 PUSH_LAG);
@@ -1558,7 +1594,7 @@ public final class PlayerContext implements ConnectionEvents {
         boolean maySprint = !self.sprintKnown() || self.sprinting();
         double most = IdleSkips.maxMoveAfterSkip(Protocols.movementThresholdSquared(protocol),
                 Math.max(moveAttribute, moveAttributeBefore), maySprint, mayJump, pushers);
-        return dx * dx + dz * dz > most * most;
+        return moved > most * most;
     }
 
     private static final double[] POSE_HEIGHTS = {(double) 1.8F, (double) 1.5F, (double) 0.6F};
@@ -2418,6 +2454,31 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public boolean tickStatusOnly() {
         return tickStatusOnly;
+    }
+
+    /** Valid during {@link TickListener} callbacks: this is no tick of the client ({@link IdlePacketListener}). */
+    public boolean tickIdlePacket() {
+        return tickIdlePacket;
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks, for a client that skips idle ticks ({@link #skipsTicks}) or a tick
+     * with a {@link #clientUseRotation} before it: the tick's position is farther from the last sent one than a tick
+     * after a skipped one can move ({@link IdleSkips}), so the client sent a flying packet for every tick since. A tick
+     * without this proof may still follow the previous one directly.
+     */
+    public boolean movedEveryTick() {
+        return movedEveryTick;
+    }
+
+    /**
+     * ViaVersion runs on this server and its idle filler never reaches the checks: the server ticks an idle player
+     * itself ({@code nms-player-ticking}), or no one does ({@code simulate-pt} off). Every flying packet is then the
+     * client's own (or written for one of its uses). False if the filler may arrive, or if it is not known.
+     */
+    public boolean idleFillerHidden() {
+        return viaSettingsReported && ((viaSettings & ViaSettings.NMS_PLAYER_TICKING) != 0
+                || (viaSettings & ViaSettings.SIMULATE_PT) == 0);
     }
 
     public UUID uuid() {

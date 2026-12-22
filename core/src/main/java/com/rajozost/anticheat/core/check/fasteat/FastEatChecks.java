@@ -31,7 +31,8 @@ public final class FastEatChecks implements PlayerContext.ItemUseListener, Playe
 
     private boolean eating;
     private int ticks;
-    private int excess;
+    /** {@link TimerChecks#excessTicks()} when the use began. */
+    private long excessBefore;
     private long judged;
 
     public FastEatChecks(Supplier<CheckConfig> config, ViolationSink sink, TimerChecks timer) {
@@ -42,18 +43,19 @@ public final class FastEatChecks implements PlayerContext.ItemUseListener, Playe
 
     @Override
     public void onItemUse(PlayerContext player, int kind) {
-        eating = kind == ConnectionEvents.USE_CONSUME || kind == ConnectionEvents.USE_UNCLEAR;
-        ticks = 0;
-        excess = 0;
+        boolean eats = kind == ConnectionEvents.USE_CONSUME || kind == ConnectionEvents.USE_UNCLEAR;
+        if (!eats || !eating) {
+            ticks = 0;
+            excessBefore = timer.excessTicks();
+        }
+        // Another use of the item in use restarts nothing on the server (EntityHuman.a): the count goes on.
+        eating = eats;
     }
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (eating) {
             ticks++;
-            if (timer.excessThisTick()) {
-                excess++;
-            }
         }
     }
 
@@ -71,6 +73,7 @@ public final class FastEatChecks implements PlayerContext.ItemUseListener, Playe
             return;
         }
         judged++;
+        long excess = timer.excessTicks() - excessBefore;
         if (excess > s.margin) {
             check.fail(player, s, sink, excess, String.format("%d of %d ticks while eating beyond real time",
                     excess, ticks));
