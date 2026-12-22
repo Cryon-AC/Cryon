@@ -24,8 +24,8 @@ item is in use.
 
 **A.** So no `C08` can come while the client is still using an item from an earlier tick. "Surely still using": a
 sword block or bow draw (`traceItemUse` kind) started in an earlier tick, and since then no release, no slot change
-(`C09` to another slot), no window click on the slot in hand (slot 36 + held slot in window 0, or a number-key swap
-with it; any other click cannot move a stack of one, review 2026-12-20), not creative (the client swaps the stack in
+(`C09` to another slot), from 1.9 no window click on the slot in hand (slot 36 + held slot in window 0, or a number-key
+swap with it; up to 1.8.9 the release comes before any click, 2026-12-22, `docs/checks/killaura.md`), not creative (the client swaps the stack in
 hand itself), and no server packet that may have replaced the stack in hand (`S2F`/`S30` on the held slot, `S09`,
 respawn) that the client may have processed: until it answered the transaction written before that packet the use
 surely goes on (review 2026-12-20: it was dropped when the packet was written, so the durability update after each hit
@@ -77,9 +77,8 @@ release in which a re-block is not judged; the first moment of a block is not se
 
 **Also 1.9+:** the client drops its stack and moves window stacks itself (1.8.9 waits for the server), so a drop or
 any window click ends the use; a click on its off-hand slot reaches the server as a throw. B is judged only on spans
-proven to be one tick (`PlayerContext.skippedBeforeTick() == 0`, no idle packet of the translator in or before it):
-a release and the next block may lie in two ticks that sent one flying packet. The translator's idle packet is no tick
-for A either (it may split the presses of one tick).
+proven to be one tick (`PlayerContext.skippedBeforeTick() == 0`): a release and the next block may lie in two ticks
+that sent one flying packet.
 
 **Not on this server.** Shield warm-up (5 ticks), the axe disabling a shield, sweep attacks, offhand swaps (`PLAYER_ACTION`
 status 6 is cancelled by ViaVersion; the client never swaps by itself), totems and the mace are server-side 1.9+

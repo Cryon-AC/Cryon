@@ -362,7 +362,8 @@ class ClientChecksTest {
         checks.onClientTick(ctx, 0L);
         checks.onPluginMessage(ctx, "FML|HS", modList("mcp", "9.19", "FML", "8.0.99.99", "Forge", "11.15.1.1722"));
         assertEquals(1, count(CheckType.CLIENT_E));
-        assertTrue(raised.get(0).detail.contains("unknown version"), raised.get(0).detail);
+        assertTrue(raised.get(0).detail.contains("unknown version through ViaVersion: only ReachA/B"),
+                raised.get(0).detail);
         assertEquals(0, count(CheckType.CLIENT_F));
     }
 

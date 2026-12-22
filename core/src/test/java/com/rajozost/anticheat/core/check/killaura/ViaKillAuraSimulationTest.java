@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.killaura;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation.Aura;
@@ -93,6 +94,25 @@ class ViaKillAuraSimulationTest {
                                 r.clicker.unsureSpans(), r.clicker.unknownIntervals(), r.clicker.clicks(),
                                 r.ctx.attacksWithoutSwing());
                     }
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
+    }
+
+    /** The same fights (teleports, respawns, high ping, idle ticks among them) fail neither Reach nor Hitbox. */
+    @Test
+    void legitFightsStayInReach() {
+        List<String> problems = new ArrayList<>();
+        for (int protocol : new int[] {340, 754, 767}) {
+            for (Profile profile : KillAuraChecksTest.legitProfiles()) {
+                for (long seed = 1; seed <= SEEDS; seed++) {
+                    profile.protocol = protocol;
+                    String run = protocol + " " + profile.name + " seed " + seed + ": ";
+                    PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+                    ctx.addListeners(new CombatChecks(CheckConfig::defaults, v -> problems.add(run + v.check + " "
+                            + v.detail)));
+                    new KillAuraSimulation(profile, seed).run(ctx);
                 }
             }
         }

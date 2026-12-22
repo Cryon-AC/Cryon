@@ -74,6 +74,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 | `self` | `C/self/SelfState` | Egen position, rotation, onGround, sprint/sneak. |
 | `gameMode` | `C/self/GameModeTracker` | Spiltilstand med transaction-skift. |
 | `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`, `MobSizes`) pr. transaction. |
+| `fireballs` | `C/tracking/Fireballs` | Ildkugler, som klienten flyver dem (AntiFireballA/B), alle mulige positioner pr. transaction. |
 | `riding` | `C/tracking/RidingTracker` | Køretøj/hest. |
 | `attacks` | `C/AttackQueue` | C02 køes og løses ved næste Flying (rotationen fra den), før entities rykkes. |
 | `teleports` | `C/TeleportQueue` | S08 og svarene på dem. |

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,7 @@ import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -32,6 +34,10 @@ class GcdFixReplayStatsTest {
     private static final int TARGET = 1_000_000;
     private static final String[] NAMES = {"f^3*1.2F", "pow*1.2F", "f1*0.15D,float add", "f1*0.15D double",
             "double f^3*1.2,float add", "double f^3*1.2 double", "one frame"};
+    /** Share of the fight in which the fix turns ({@code -Dgcdfix.share}): an assist that lets go now and then. */
+    private static final double SHARE = Double.parseDouble(System.getProperty("gcdfix.share", "1.0"));
+    private static final int STRETCH_TICKS = 10;
+    private static final CheckConfig CONFIG = config();
     private static final Pattern SLIDER = Pattern.compile("sensitivity slider (\\d+)/142");
     private static final Pattern EDITED = Pattern.compile("sensitivity (\\S+) in options");
 
@@ -65,6 +71,18 @@ class GcdFixReplayStatsTest {
                 w.flush();
             }
         }
+    }
+
+    /** The defaults, AimK at {@code -Dgcdfix.margin} when set. */
+    private static CheckConfig config() {
+        CheckConfig c = CheckConfig.defaults();
+        String margin = System.getProperty("gcdfix.margin");
+        if (margin == null) {
+            return c;
+        }
+        CheckSettings s = c.get(CheckType.AIM_K);
+        return c.with(CheckType.AIM_K, new CheckSettings(s.enabled, s.alerts, s.threshold, s.decay,
+                Double.parseDouble(margin)));
     }
 
     private static void collect(File dir, List<File> files) {
@@ -129,7 +147,7 @@ class GcdFixReplayStatsTest {
     private static String run(String name, Looks t, int formula, float sensitivity, PrintWriter w) {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "r");
         List<Object> raised = new ArrayList<>();
-        KillAuraChecks checks = new KillAuraChecks(CheckConfig::defaults, raised::add);
+        KillAuraChecks checks = new KillAuraChecks(() -> CONFIG, raised::add);
         ctx.addAttackListener(checks);
         ctx.addTickListener(checks);
         ctx.addFlagListener(checks);
@@ -150,13 +168,18 @@ class GcdFixReplayStatsTest {
             fight[i] |= last - i <= 20;
             fightTicks += fight[i] ? 1 : 0;
         }
+        Random stretches = new Random(7L);
+        boolean assist = false;
         long time = 10;
         float yaw = 0.0F;
         float pitch = 0.0F;
         int firstViolation = -1;
         int firstViolationL = -1;
         for (int i = 0; i < t.n; i++) {
-            boolean aimed = formula >= 0 && fight[i] && i > 0 && t.look[i] && t.look[i - 1];
+            if (i % STRETCH_TICKS == 0) {
+                assist = stretches.nextDouble() < SHARE;
+            }
+            boolean aimed = formula >= 0 && assist && fight[i] && i > 0 && t.look[i] && t.look[i - 1];
             if (aimed) {
                 yaw = aura(formula, sensitivity, yaw, t.yaw[i - 1], t.yaw[i], false);
                 pitch = aura(formula, sensitivity, pitch, t.pitch[i - 1], t.pitch[i], true);

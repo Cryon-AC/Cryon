@@ -67,7 +67,7 @@ Nothing was copied; Grim and ViaVersion are named in `CREDITS.md` already.
 | 1.20.5 | Item components | Via translates items; `ignore-1_20_5-1_21_4-click-items`, `emulate-negative-jump-boost` | `ExploitB` (books) | Crasher is version-free | - |
 | 1.21 | Use-item carries the rotation; duplicate packet gone | Via writes a `C06` before each use (`fix-1_21-placement-rotation`, on) | `BadPacketsJ` | `clientUseRotation` | - |
 | 1.21.2 | `CLIENT_TICK_END` every tick | Via 5.13+: a status-only flying packet when the tick sent no movement | `TickTimer`, `PacketOrderO`, `BadPacketsR` (native packets only) | `sendsTickEnd`, `skipsTicks`; exact ticks for these clients | - |
-| 1.21.2 | `PLAYER_INPUT` with every key | Cancelled by Via unless riding (then a steer packet) | Grim's movement and sprint checks use it on 1.21.2+ servers | Read before Via (`ViaInputTap`, `clientInput`, from 2026-12-22); JumpA, InventoryWalkC and SprintA judge them | G7 |
+| 1.21.2 | `PLAYER_INPUT` with every key | Cancelled by Via unless riding (then a steer packet) | Grim's movement and sprint checks use it on 1.21.2+ servers | Read before Via (`ViaInputTap`, `clientInput`, from 2026-12-22); JumpA, InventoryWalkC, SprintA and RefillA/B judge them | G7 |
 | 1.21.2 | Status-only flying also on horizontal collision; boats lerp 3 steps | Passed | `BadPacketsW`, `ReachInterpolationData` | Status-only rule in `CLIENT-1.9.md` | - |
 | 1.21.4 | `PLAYER_LOADED`; sword blocks as a consumable | Loaded cancelled; Via gives swords a block-animation consumable, no shield | sprint checks 1.21.4 branch | AutoBlock/NoSlow off for 1.9+ | G8 |
 | 1.21.5 | Horizontal cutoff by length; new input normalisation; swords get `blocks_attacks`; minecarts lerp 3 | Via adds `blocks_attacks` to swords | `InputTransformer`, `TeleportData` | `horizontalCutoffByLength`; PredictionA in #222 | - |
@@ -90,7 +90,7 @@ detected by class.
 | Option | Default | Effect with a 1.8 backend | Checks it touches |
 |---|---|---|---|
 | `use-1_8-hitbox-margin` | true (5.7.0+) | 1.21.11+: every item gets `attack_range` with a 0.1 hitbox margin, survival range 3, creative 4 (below) | ReachA-D, HitboxA-D, KillAuraI (G1) |
-| `simulate-pt`, `nms-player-ticking` | true, true | Idle filler packets or a direct player tick | Timer, Velocity, combat (handled) |
+| `simulate-pt`, `nms-player-ticking` | true, true | Idle filler packets (dropped, `PlayerContext.idlePacket`) or a direct player tick | Timer, Velocity, combat (handled) |
 | `shield-blocking`, `no-delay-shield-blocking`, `show-shield-when-sword-in-hand` | true, false, false | Up to 1.21.3: sword block = off-hand shield; the main-hand use is cancelled unless no-delay | AutoBlock, BlockHit, NoSlow 1.9+ (G8) |
 | `cancel-swing-in-inventory` | true | 1.16+: swings with a container open never arrive | BadPacketsH, KillAura with a window (G8) |
 | `change-1_9-hitbox`, `change-1_14-hitbox` | false, false | The server's own box of a sneaking 1.9+/1.14+ player is 1.6/1.5 (Bukkit listener) | PredictionA, Phase 1.9+ (G6) |
@@ -105,11 +105,11 @@ detected by class.
 (current pitch, the head yaw `Player.aiStep` set at the end of the previous tick, as 1.9-1.10 did) from the minimum
 range to `maxRange + max(0, deltaMovement · look)`; an entity counts if the ray crosses its box, or the box grown by the
 margin, and then the hit point is where the line from that entry towards the box's centre meets the real box
-(`ProjectileUtil.getManyEntityHitResult`); the closest hit wins. If that finds no entity, the normal pick runs (current
-yaw, entity reach 3.0, no border). `Minecraft.startAttack` then sends the attack only if the hit point is within
-`maxRange + margin` (3.1 with ViaVersion's component) of the eye (`AttackRange.isInRange`). So with any item: border 0.1,
-both yaws, and a reach bound that grows with the attacker's own motion along the look but is capped by the 3.1 hit
-point.
+(`ProjectileUtil.getManyEntityHitResult`); the closest hit wins. A block on that ray before every entity is the result,
+too. If it finds nothing, the normal pick runs (current yaw, entity reach 3.0, no border). `Minecraft.startAttack` then
+sends the attack only if the hit point is within `maxRange + margin` (3.1 with ViaVersion's component) of the eye
+(`AttackRange.isInRange`). So with any item: border 0.1, both yaws, and a reach bound that grows with the attacker's own
+motion along the look but is capped by the 3.1 hit point.
 
 ## 4. What other anticheats do
 
@@ -136,7 +136,32 @@ has both), and the families still off for 1.9+ (#261).
   ViaFabricPlus is set to (swing order, criticals, weapon choice, NoFall, sneak, tower, NoSlow): set to 1.8, it joins
   as protocol 47 and sends 1.8 packets in 1.8 order.
 - Cooldown-timed auras (Meteor, Wurst) attack every tick on ViaVersion's attack speed 20 (`1.9-combat.md`).
-- Crystal, anchor, totem, elytra, mace and spear modules have nothing to act on here.
+- Crystal, anchor, totem, elytra, mace and spear modules have no items to act on here (end crystals stand in the End
+  only), but the packets they send break the same client rules on every server.
+
+**Modern combat modules and the rule each one breaks** (LiquidBounce nextgen's source, Meteor and Wurst module lists;
+the client rules from decompiled 1.21.11). A crosshair picks one thing per tick (`Minecraft.tick`: `pick`, then
+`handleKeybinds` with every click of the tick), hotbar keys are read before attack and use, and window 0 is clicked only
+from a screen.
+
+| Module | Rule broken | Check | On a 1.8 server |
+|---|---|---|---|
+| CrystalAura: place and break in one tick | An entity and a block in one tick | PacketOrderA | Yes (#306) |
+| CrystalAura: attacks the id the next crystal will get | A click on an entity the client was not sent | BadPacketsC | Yes (2026-12-22) |
+| CrystalAura: reach, look, several crystals in a tick | Reach 3.0 and the look on the 2 x 2 box, one target per tick | ReachA/B, HitboxA/B, KillAuraB | Crystals in the End (2026-12-22) |
+| CrystalAura: places through a crystal it did not hit | The crosshair is on the crystal, not on the block behind it | InteractB | Crystals in the End (2026-12-22) |
+| CrystalAura: hits from the packet handler, outside the tick | Clicks come only from a tick | BadPacketsK | Yes (#306) |
+| CrystalAura: hits every crystal at the same delay | None; a hand's timing spreads | KillAuraI | Needs a modern server (2026-12-22) |
+| CrystalAura: turns onto the crystal's centre in one tick | None; a hand's flick takes several ticks | KillAuraF | Crystals in the End (2026-12-22) |
+| AnchorAura, BedAura: place, charge and set off in one tick | One block picked per tick, no slot change between two clicks | FastPlaceB, PacketOrderC | Yes (#304, 2026-12-22); beds explode in the Nether and End |
+| AnchorAura, BedAura: one click per tick | Look, reach and line of sight to each block | ScaffoldB/C, InteractA, FastPlaceA | Yes (#303, #304) |
+| Attribute swap, AutoWeapon: switch, hit, switch back in one tick | A slot change after a click of the same tick | PacketOrderC | Yes (#306, 2026-12-22) |
+| AutoTotem, AutoArmor, Refill, inventory cleaner | Window 0 clicked with no screen open | RefillA, InventoryWalkC (1.21.2+), RefillB (1.9+) | Yes (2026-12-22) |
+| MaceKill, TPAura, ElytraTarget | Movement no input gives | PredictionA, ReachA | Mace and elytra need a modern server |
+
+On a modern server (#307) the engine feeds the same events: `serverSpawnObject` for crystals, the client's own keys and
+tick ends without ViaVersion. What needs new server facts there (totem pops, anchor charges, attribute-based reach)
+belongs to that engine's combat phase.
 
 Cheat clients built this way reach this server as protocol 47 and meet the full 1.8.9 rules; the 1.9+ branches matter
 for everyone on a native 1.9+ client through ViaVersion, cheating or not.

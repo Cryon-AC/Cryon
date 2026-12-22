@@ -55,11 +55,12 @@ checks cover the rotations themselves), and anything that requires seeing the cl
 cheats in a legit client send exactly the legit client's packets and are only caught by the behaviour checks.
 
 ## Version (ClientE, ClientF, `client-version.kick`)
-1.9+ clients through ViaVersion are only judged by ReachA/B and HitboxA/B (plus Crasher and Client), because the
-rest builds on 1.8.9 physics and packets; 1.7 clients through ViaRewind get every check with 1.7.10's rules
-([`docs/CLIENT-1.7.md`](../CLIENT-1.7.md)). That is a gap: a cheat client with a built-in version switcher (ViaMCP in
-e.g. Rise, LiquidBounce and Raven forks) can join as 1.9+ and escape all other checks.
-- **ClientE** shows staff every such join (alert + `violations.log`), so they can see who plays around the checks.
+1.9+ clients through ViaVersion are judged by most checks with their own release's rules
+([`docs/CLIENT-1.9.md`](../CLIENT-1.9.md), `CheckService.VIA_FLAG_ONLY`), but only with alerts, except ReachA/B and
+HitboxA/B; 1.7 clients through ViaRewind get every check with 1.7.10's rules
+([`docs/CLIENT-1.7.md`](../CLIENT-1.7.md)). A cheat client with a built-in version switcher (ViaMCP in e.g. Rise,
+LiquidBounce and Raven forks) that joins as 1.9+ is therefore alerted on where a 1.8.9 client is stopped.
+- **ClientE** shows staff every such join (alert + `violations.log`).
 - **ClientF** catches the version switcher on Forge clients: Forge sends its own version in the mod list (10.12/10.13 =
   1.7, 11.14/11.15 = 1.8, 12-14 = 1.9-1.12). A 1.8.9 Forge (11.15) on a 1.7 or 1.9+ connection is a 1.8.9 client
   posing as another version. An unknown or missing Forge version is not judged. Requires
@@ -71,7 +72,7 @@ e.g. Rise, LiquidBounce and Raven forks) can join as 1.9+ and escape all other c
   to `true` once (`migrations.client-version-kick`); set it to `false` afterwards to let 1.9+ in, and ClientE still
   reports each of them.
 - **`client-version.kick-unknown`** (default on from 2026-12-20): kicks a client whose version PacketEvents does not
-  know (protocol -1: a snapshot, a number it has no entry for); no check is built for it. ClientE reports it either way
+  know (protocol -1: a snapshot, a number it has no entry for); it has no rules to be judged by. ClientE reports it either way
   ("joined with an unknown version"); let in, only ReachA/B and HitboxA/B judge it.
 
 ### ViaVersion on the proxy (from 2026-12-20)

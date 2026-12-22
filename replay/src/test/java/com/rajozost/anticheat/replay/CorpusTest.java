@@ -21,6 +21,7 @@ import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
+import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
@@ -39,6 +40,7 @@ import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
+import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.fly.FlyChecks;
@@ -452,6 +454,7 @@ class CorpusTest {
         KnockbackOrderChecks knockbackOrder = new KnockbackOrderChecks(cfg, rate);
         BadPacketsChecks badPackets = new BadPacketsChecks(cfg, rate);
         HorseJumpChecks horseJump = new HorseJumpChecks(cfg, rate);
+        AntiFireballChecks fireball = new AntiFireballChecks(cfg, rate);
         AutoRespawnChecks autoRespawn = new AutoRespawnChecks(cfg, rate);
         AutoFishChecks autoFish = new AutoFishChecks(cfg, rate);
         NukerChecks nuker = new NukerChecks(cfg, rate);
@@ -473,10 +476,11 @@ class CorpusTest {
         HitSelectChecks hitSelect = new HitSelectChecks(cfg, rate);
         VelocityHitChecks velocityHit = new VelocityHitChecks(cfg, rate);
         ShiftChecks shift = new ShiftChecks(cfg, rate);
-        // The 1.21.2+ branches of JumpA, InventoryWalkC and SprintA (keys read before ViaVersion); a trace without
-        // keys gives them nothing.
+        // The 1.21.2+ branches of JumpA, InventoryWalkC, SprintA and RefillA/B (keys read before ViaVersion); a trace
+        // without keys gives them nothing.
         JumpChecks keyedJump = new JumpChecks(cfg, rate);
         InventoryWalkChecks keyedWalk = new InventoryWalkChecks(cfg, rate);
+        ModernRefillChecks modernRefill = new ModernRefillChecks(cfg, rate);
         SprintChecks keyedSprint = new SprintChecks(cfg, rate);
         InventoryChecks inventory = new InventoryChecks(cfg, rate);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, rate);
@@ -531,6 +535,7 @@ class CorpusTest {
             ctx.addItemUseListener(killAura);
             ctx.addPlaceListener(killAura);
             ctx.addInteractListener(killAura);
+            ctx.addDigListener(killAura);
             ctx.addAttackListener(lag);
             ctx.addTickListener(lag);
             ctx.addTransactionListener(lag);
@@ -651,6 +656,7 @@ class CorpusTest {
             ctx.addPacketFieldListener(badPackets);
             ctx.addVehicleListener(horseJump);
             ctx.addTickListener(horseJump);
+            ctx.addTickListener(fireball);
             ctx.addHealthListener(autoRespawn);
             ctx.addDeathListener(autoRespawn);
             ctx.addTickListener(autoRespawn);
@@ -700,9 +706,7 @@ class CorpusTest {
             ctx.addListeners(backtrackWait);
             ctx.addListeners(backtrackStep);
             ctx.addListeners(flush);
-            ctx.addFlagListener(wtap);
-            ctx.addTickListener(wtap);
-            ctx.addMotionListener(wtap);
+            ctx.addListeners(wtap);
             ctx.addFlagListener(hitSelect);
             ctx.addTickListener(hitSelect);
             ctx.addMotionListener(hitSelect);
@@ -721,6 +725,7 @@ class CorpusTest {
             ctx.addTickListener(shift);
             ctx.addListeners(keyedJump);
             ctx.addListeners(keyedWalk);
+            ctx.addListeners(modernRefill);
             ctx.addListeners(keyedSprint);
             ctx.addTickListener((p, nanos) -> keyedSprint.drain(noSlowView));
             ctx.addTickListener(inventory);
@@ -889,6 +894,9 @@ class CorpusTest {
             } else if (AutoRespawnChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d respawns, fewest %d ticks)", t.id(), autoRespawn.failures(),
                         autoRespawn.violations(), autoRespawn.judged(), autoRespawn.fewestTicks()));
+            } else if (AntiFireballChecks.judges(t)) {
+                summary.append(String.format(" %s %d/%d (%d fireball hits)", t.id(), fireball.failures(t),
+                        fireball.violations(t), fireball.judged()));
             } else if (HorseJumpChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d horse jumps)", t.id(), horseJump.failures(),
                         horseJump.violations(), horseJump.judged()));
@@ -1050,6 +1058,11 @@ class CorpusTest {
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_T), "BadPacketsT failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_U), "BadPacketsU failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_X), "BadPacketsX failed a trace");
+        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_Y), "BadPacketsY failed a trace");
+        if (!label.equals("cheat")) {
+            assertEquals(0, fireball.failures(CheckType.ANTIFIREBALL_A), "AntiFireballA failed a trace without a cheat");
+            assertEquals(0, fireball.failures(CheckType.ANTIFIREBALL_B), "AntiFireballB failed a trace without a cheat");
+        }
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_V), "BadPacketsV failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_W), "BadPacketsW failed a trace");
         if (!label.equals("cheat")) {
@@ -1202,6 +1215,7 @@ class CorpusTest {
                         : PingSpoofChecks.judges(t) ? pingSpoof.failures(t)
                         : LagScoreChecks.judges(t) ? lagScoreHolder[0].failures()
                         : BadPacketsChecks.judges(t) ? badPackets.failures(t)
+                        : AntiFireballChecks.judges(t) ? fireball.failures(t)
                         : HorseJumpChecks.judges(t) ? horseJump.failures()
                         : AutoRespawnChecks.judges(t) ? autoRespawn.failures()
                         : t == CheckType.AUTOFISH_B ? autoFish.baitFailures()
@@ -1271,6 +1285,7 @@ class CorpusTest {
                         : PingSpoofChecks.judges(t) ? pingSpoof.violations(t)
                         : LagScoreChecks.judges(t) ? lagScoreHolder[0].violations()
                         : BadPacketsChecks.judges(t) ? badPackets.violations(t)
+                        : AntiFireballChecks.judges(t) ? fireball.violations(t)
                         : HorseJumpChecks.judges(t) ? horseJump.violations()
                         : AutoRespawnChecks.judges(t) ? autoRespawn.violations()
                         : t == CheckType.AUTOFISH_B ? autoFish.baitViolations()

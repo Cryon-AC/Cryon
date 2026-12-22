@@ -132,21 +132,6 @@ public final class SelfState {
     }
 
     /**
-     * True if the client's next player tick must send a position: it stands farther than the client's threshold from
-     * the last one a tick sent (only after a teleport answer, which leaves that reference alone), or no tick has sent
-     * one yet (the join's teleport).
-     */
-    public boolean owesPosition(double thresholdSquared) {
-        if (!hasOmitReference) {
-            return hasPosition;
-        }
-        double dx = x - omitX;
-        double dy = y - omitY;
-        double dz = z - omitZ;
-        return dx * dx + dy * dy + dz * dz > thresholdSquared;
-    }
-
-    /**
      * Marks the flying packet just applied as tick-ending. A teleport answer also carries a rotation (the S08's), but
      * {@code handlePlayerPosLook} sets it with {@code setPositionAndRotation}, which leaves {@code rotationYawHead}
      * alone: the next tick's mouse-over still aims with the yaw of the last tick-ending packet.

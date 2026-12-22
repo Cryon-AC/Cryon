@@ -16,7 +16,7 @@ Code: `core/.../check/killaura/AimHeuristics.java`, run by `KillAuraChecks`. Uni
 | AimA | the yaw turns (1+ degree each, same direction) with a constant non-zero acceleration (within 0.02 degree) 4 ticks in a row | 2 | auras/aim assists with linear easing |
 | AimB | each yaw turn is the same fraction of the previous one (within 0.01) 4 ticks in a row | 2 | exponential "smooth" rotations (turn k % of the remaining angle) |
 | AimC | while the attacked player's horizontal angle moves 1+ degree per tick, the yaw follows it within 0.05 degree 4 ticks in a row | 2 | aim lock / tracking aim assist |
-| AimD | 6 of the last 20 combat yaw turns of 0.5+ degree are the exact same float | 4 | fixed-speed rotations |
+| AimD | 6 of the last 20 combat yaw turns of 0.5+ degree are the exact same float; 9 from about 102 % sensitivity (from about 130 % only turns of 8+ mouse steps) | 4 | fixed-speed rotations |
 | AimE | the pitch aims at the same height on the attacked player (within 0.001 block) at a distance changed by 0.02+, 3 times within 200 ticks | 1 per trace | auras computing pitch with `atan2` to a fixed point |
 
 Buffer: a failure weighs 2, a pass takes 0.02, threshold 3.5 (a second failure within 25 passes is confirmed).
@@ -30,6 +30,23 @@ Buffer: a failure weighs 2, a pass takes 0.02, threshold 3.5 (a second failure w
   steps with irregular sizes and looks like a human on all five.
 - No trace yet holds an aura with smooth (linear/exponential) rotations, so A, B and C have only unit tests on the
   cheat side.
+
+**AimD by sensitivity (2026-12-22).** The coarser the mouse step, the fewer counts a hand's turns differ by, and the more
+of them are equal by chance. The first grid (2026-12-20) had no sensitivity between 100 % and 150 %; the live test's legit
+fighter at 120 % found the gap. Simulated hand, 16 two-minute fights each, fights with a confirmed AimD at 60 / 144 / 300
+FPS, and slow fixed-speed auras (1 and 2 degrees per tick) caught in 8 fights:
+
+| Equal turns | 100 %: hand | 100 %: auras | 120 %: hand | 120 %: auras |
+|---|---|---|---|---|
+| 6 (before) | **0 / 0 / 1** | **7, 0** | 10 / 16 / 16 | 8, 8 |
+| 7 | 0 / 0 / 0 | 6, 0 | 2 / 6 / 11 | 8, 7 |
+| 8 | 0 / 0 / 0 | 3, 0 | 0 / 0 / 3 | 8, 3 |
+| 9 | 0 / 0 / 0 | 0, 0 | **0 / 0 / 0** | **8, 0** |
+
+`AimSensitivityTest` now covers 104, 120 and 130 %. Faster auras close the angle in one or two ticks, so their turns differ;
+they are the other checks' part at every limit. At 100 % the limit stays 6: with 7 a hole of the red team's
+`aim-assist-yaw-only` grows, and the hand fails 1 fight of 48. Real players in the corpus are all at 87 % or less (limit 6,
+unchanged).
 
 ## Known false positives and risks
 
@@ -308,6 +325,11 @@ The 4-6 traces not confirmed have under ~10 s of calm (the formula is never arme
 (velocity tests). Simulated (`GcdFixTest`): a mouse at 20-1000 FPS at three sensitivities 0 failures; every formula
 that differs from vanilla at that sensitivity fails and confirms; a client turning once per tick by a formula is never
 judged; a sensitivity change is found again.
+
+**Margin tried at 25 of 32 (2026-12-22), kept at 28.** Legit windows of the corpus hold at most 18, but the simulated
+hand reaches 21-28 at some sensitivities (106 %, 150-200 %): there a turn spread over a few frames often rounds to the
+float of the fix. Since then a window must also lie four standard deviations over the share of the player's own calm
+turns on that float (`byChance`); at most sensitivities that stays under 28.
 
 **Sensitivity search (2026-12-20).** A calm pitch change that no candidate makes at all (no whole count of any
 sensitivity) is skipped: it neither misses nor rules anything out. Before, tiny pitch nudges (0.0055 degrees every 4th

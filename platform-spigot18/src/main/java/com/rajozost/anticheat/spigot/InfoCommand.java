@@ -21,6 +21,7 @@ import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
+import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
@@ -29,6 +30,7 @@ import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
 import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
+import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
@@ -64,6 +66,7 @@ import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.rating.CheatRating;
 import com.rajozost.anticheat.core.rating.LinkQuality;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import java.util.Locale;
@@ -104,8 +107,8 @@ final class InfoCommand {
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
                 : version + ", via-translated, " + VIA_CHECKS
                 + (ctx.skipsTicks() ? ", skips idle ticks" : "")
-                + (ctx.inputReported() ? ", keys read (" + ctx.inputPackets() + " input packets; JumpA, InventoryWalkC and"
-                + " SprintA judge them)" : ""))
+                + (ctx.inputReported() ? ", keys read (" + ctx.inputPackets() + " input packets; JumpA, InventoryWalkC,"
+                + " SprintA and RefillA/B judge them)" : ""))
                 + "; version from " + session.versionSource() + ")");
         ClientChecks client = session.check(ClientChecks.class);
         if (client != null) {
@@ -192,6 +195,15 @@ final class InfoCommand {
                     keyedSprint.judged(), keyedSprint.omniTicks(), keyedSprint.hungryTicks(), keyedSprint.failures(),
                     keyedSprint.violations(), keyedSprint.buffer()));
         }
+        ModernRefillChecks modernRefill = session.check(ModernRefillChecks.class);
+        if (modernRefill != null && !Protocols.announcesInventory(ctx.protocol())) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Refill (1.12+) %d inventories judged; "
+                            + "RefillA %d failed / %d flags (buffer %.2f), RefillB %d failed / %d flags (buffer %.2f)",
+                    modernRefill.opensJudged(), modernRefill.failures(CheckType.REFILL_A),
+                    modernRefill.violations(CheckType.REFILL_A), modernRefill.buffer(CheckType.REFILL_A),
+                    modernRefill.failures(CheckType.REFILL_B), modernRefill.violations(CheckType.REFILL_B),
+                    modernRefill.buffer(CheckType.REFILL_B)));
+        }
         CombatChecks combat = session.check(CombatChecks.class);
         if (combat == null) {
             sender.sendMessage(ChatColor.WHITE + " combat checks: not running");
@@ -213,7 +225,7 @@ final class InfoCommand {
                     || ChestStealerChecks.judges(type) || AutoPotChecks.judges(type) || RefillChecks.judges(type)
                     || FastEatChecks.judges(type) || FastBowChecks.judges(type)
                     || RegenChecks.judges(type) || TowerChecks.judges(type) || TickBaseChecks.judges(type) || BacktrackWaitChecks.judges(type) || BacktrackStepChecks.judges(type) || FlushChecks.judges(type)
-                    || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
+                    || AntiFireballChecks.judges(type) || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
                     || AutoRespawnChecks.judges(type)
                     || CrasherChecks.judges(type)) {
                 continue;
@@ -737,6 +749,9 @@ final class InfoCommand {
                     badPackets.violations(CheckType.BADPACKETS_W)));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BadPacketsX digs stopped unstarted: %d failed / %d flags",
                     badPackets.failures(CheckType.BADPACKETS_X), badPackets.violations(CheckType.BADPACKETS_X)));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BadPacketsY longest answered silence %d ms: %d failed / %d flags",
+                    badPackets.longestSilenceMs(), badPackets.failures(CheckType.BADPACKETS_Y),
+                    badPackets.violations(CheckType.BADPACKETS_Y)));
         }
         WTapChecks wtap = session.check(WTapChecks.class);
         if (wtap != null) {
@@ -867,6 +882,14 @@ final class InfoCommand {
         if (tower != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " TowerA %d tower placements, %d failed / %d flags"
                     + " (buffer %.2f)", tower.placementsJudged(), tower.failures(), tower.violations(), tower.buffer()));
+        }
+        AntiFireballChecks fireball = session.check(AntiFireballChecks.class);
+        if (fireball != null) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " AntiFireballA %d fireball hits judged, %d"
+                    + " failed / %d flags, AntiFireballB %d hits on small fireballs or skulls / %d flags",
+                    fireball.judged(), fireball.failures(CheckType.ANTIFIREBALL_A),
+                    fireball.violations(CheckType.ANTIFIREBALL_A), fireball.failures(CheckType.ANTIFIREBALL_B),
+                    fireball.violations(CheckType.ANTIFIREBALL_B)));
         }
         HorseJumpChecks horseJump = session.check(HorseJumpChecks.class);
         if (horseJump != null) {

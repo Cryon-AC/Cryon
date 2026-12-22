@@ -3,6 +3,7 @@ package com.rajozost.anticheat.replay;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.sim.ClientEntityView;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -114,6 +115,8 @@ final class PacketFuzzer {
     private final boolean modern;
     /** 1.9+ without {@link #tickEnd}: a tick that moved nothing sends nothing. */
     private final boolean skips;
+    /** ViaVersion on the proxy ({@code simulate-pt}): it writes a status-only packet for each idle tick ({@link #fill}). */
+    private final boolean fills;
     final int[] counts = new int[KINDS.length];
 
     private final Random r;
@@ -193,6 +196,11 @@ final class PacketFuzzer {
     private final PlayerPhysics p = new PlayerPhysics();
     private float yaw;
     private float pitch;
+    /**
+     * Where the client shows the other player at the end of each tick (x, y, z; null while it has none), if set before
+     * {@link #run}.
+     */
+    java.util.List<double[]> shown;
     /** {@code rotationYawHead} at tick start: the yaw sent at the end of the previous tick (T6). */
     private float headYaw;
     private float sentYaw;
@@ -213,18 +221,9 @@ final class PacketFuzzer {
     private double moveThreshold = 9.0E-4D;
     private boolean sentSneak;
     private float mouseStep;
-    /** The other player as the client sees it (P3: three interpolation steps towards the server position). */
+    /** The other player as the client's release shows it. */
     private boolean cTarget;
-    private double cServerX;
-    private double cServerY;
-    private double cServerZ;
-    private double tX;
-    private double tY;
-    private double tZ;
-    private double tgtX;
-    private double tgtY;
-    private double tgtZ;
-    private int tInc;
+    private final ClientEntityView target;
     private int slot;
     private int syncedSlot;
     private int intent = I_WALK;
@@ -255,9 +254,19 @@ final class PacketFuzzer {
     private int digAway;
     private float digAwayYaw;
     private float digAwayPitch;
+    /** Ticks the crosshair stays on the other player in the middle of a dig. */
+    private int digPlayer;
     /** Where on the block the crosshair rests: a hand comes back to another point than it left. */
     private float digAimYaw;
     private float digAimPitch;
+    /** A block generator: ticks until the block last dug out is back. */
+    private int regrowIn;
+    private int regrowX;
+    private int regrowY;
+    private int regrowZ;
+    private int aimedX;
+    private int aimedY = Integer.MIN_VALUE;
+    private int aimedZ;
     /** Ticks another placed block than the nearest is aimed at. */
     private int digOther;
     private int digOtherIndex;
@@ -285,10 +294,10 @@ final class PacketFuzzer {
     private final Hit hit = new Hit();
 
     PacketFuzzer(long seed, Mode mode, int ticks) {
-        this(seed, mode, ticks, Protocols.V1_8, false);
+        this(seed, mode, ticks, Protocols.V1_8, false, false);
     }
 
-    PacketFuzzer(long seed, Mode mode, int ticks, int protocol, boolean tickEnd) {
+    PacketFuzzer(long seed, Mode mode, int ticks, int protocol, boolean tickEnd, boolean fills) {
         if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
             throw new IllegalArgumentException("only 1.21.2+ clients end their ticks: " + protocol);
         }
@@ -296,10 +305,15 @@ final class PacketFuzzer {
         this.mode = mode;
         this.ticks = ticks;
         this.protocol = protocol;
+        this.target = new ClientEntityView(protocol, false, seed);
         this.tickEnd = tickEnd;
         this.legacy = Protocols.legacy(protocol);
         this.modern = Protocols.newerThan18(protocol);
         this.skips = Protocols.skipsTicks(protocol, tickEnd);
+        if (fills && !skips) {
+            throw new IllegalArgumentException("only a client that skips idle ticks gets the filler: " + protocol);
+        }
+        this.fills = fills;
         this.world.protocol = protocol;
         this.moveThreshold = Protocols.movementThresholdSquared(protocol);
         this.r = new Random(seed * 0x9E3779B97F4A7C15L + mode.ordinal());
@@ -415,6 +429,16 @@ final class PacketFuzzer {
         p.onGround = true;
         if (modern) {
             p.fallDistance = 0.0F;
+        }
+        if (tickEnd && Protocols.worldLoadTicks(protocol) > 0) {
+            loading = r.nextInt(Math.min(200, Protocols.worldLoadTicks(protocol)));
+            // The new player has not moved yet, so it is on no ground: a knockback taken while loading meets air control.
+            p.onGround = loading == 0;
+            if (r.nextBoolean()) {
+                // Spawned in the air: the player hangs there until it ticks.
+                p.y = 66.0D;
+                p.onGround = false;
+            }
         }
         yaw = r.nextFloat() * 360.0F - 180.0F;
         pitch = 0.0F;
@@ -605,34 +629,14 @@ final class PacketFuzzer {
                     // handleKeepAlive runs on the network thread: answered above, on arrival (T10).
                     break;
                 case D_MOVE:
-                    cServerX += b;
-                    cServerY += c;
-                    cServerZ += d;
-                    interpolateTo(cServerX / 32.0D, cServerY / 32.0D, cServerZ / 32.0D);
+                    target.move((int) b, (int) c, (int) d);
                     break;
                 case D_TELEPORT_ENTITY:
-                    cServerX = b;
-                    cServerY = c;
-                    cServerZ = d;
-                    double nx = b / 32.0D;
-                    double ny = c / 32.0D + 0.015625D;
-                    double nz = d / 32.0D;
-                    // P5: within 1/32 (x, z) and 1/64 (y) the current position stays the target.
-                    if (Math.abs(tX - nx) < 0.03125D && Math.abs(tY - ny) < 0.015625D && Math.abs(tZ - nz) < 0.03125D) {
-                        interpolateTo(tX, tY, tZ);
-                    } else {
-                        interpolateTo(nx, ny, nz);
-                    }
+                    target.teleport((int) b, (int) c, (int) d);
                     break;
                 case D_SPAWN:
                     cTarget = true;
-                    cServerX = b;
-                    cServerY = c;
-                    cServerZ = d;
-                    tX = tgtX = b / 32.0D;
-                    tY = tgtY = c / 32.0D;
-                    tZ = tgtZ = d / 32.0D;
-                    tInc = 0;
+                    target.spawn((int) b, (int) c, (int) d);
                     break;
                 case D_DESTROY:
                     cTarget = false;
@@ -676,8 +680,20 @@ final class PacketFuzzer {
         }
     }
 
+    /** 1.21.4+ with {@link #tickEnd}: ticks until the world is loaded ({@code LocalPlayer.tick}: hasClientLoaded). */
+    private int loading;
+
     private void clientTick(long ct, int index) {
         long at = ct;
+        if (loading > 0) {
+            // The player does not tick, but the tick end still becomes a flying packet (the new player's ground: false).
+            loading--;
+            if (!teleportAnswered) {
+                send(at, Pk.flying(false, 0, 0, 0, false, 0, 0, false));
+            }
+            teleportAnswered = false;
+            return;
+        }
         if (leftLock > 0) {
             leftLock--;
         }
@@ -705,7 +721,6 @@ final class PacketFuzzer {
         double ex = p.x;
         double ey = p.y + eye;
         double ez = p.z;
-        int hitsThisTick = 0;
         boolean releasedUse = false;
         if (using && (--useLeft <= 0 || screen || intent != I_BLOCK)) {
             // onStoppedUsingItem: the sword let go (C07 status 5 at the origin, face down).
@@ -730,16 +745,7 @@ final class PacketFuzzer {
                         clickBlock(at);
                         resetBlockRemoving(at);
                     } else if (hit.type == Hit.ENTITY) {
-                        sync(at);
-                        send(at, Pk.attack(TARGET));
-                        if (p.sprinting && hitsThisTick == 0) {
-                            // V5: a knockback hit slows and stops the sprint; with the sprint key down it starts
-                            // again in the same tick (no C0B).
-                            p.motionX *= 0.6D;
-                            p.motionZ *= 0.6D;
-                            hitStopped = true;
-                        }
-                        hitsThisTick++;
+                        attackTarget(at);
                     } else {
                         leftLock = 10;
                     }
@@ -750,6 +756,7 @@ final class PacketFuzzer {
             }
             if (intent == I_DIG) {
                 distractDig();
+                regrow(at);
                 digTick(at);
             } else if (digKey) {
                 releaseDigKey(at);
@@ -765,20 +772,11 @@ final class PacketFuzzer {
         }
         move(at);
         // The other player's interpolation step, after ours (it joined later, so it is later in the entity list).
-        if (tInc > 0) {
-            tX += (tgtX - tX) / tInc;
-            tY += (tgtY - tY) / tInc;
-            tZ += (tgtZ - tZ) / tInc;
-            tInc--;
+        target.tick();
+        if (shown != null) {
+            shown.add(cTarget ? new double[]{target.x, target.y, target.z} : null);
         }
         headYaw = yaw;
-    }
-
-    private void interpolateTo(double x, double y, double z) {
-        tgtX = x;
-        tgtY = y;
-        tgtZ = z;
-        tInc = 3;
     }
 
     private void chooseIntent(long at) {
@@ -899,12 +897,10 @@ final class PacketFuzzer {
         switch (intent) {
             case I_FIGHT:
                 if (cTarget) {
-                    double dx = tX - p.x;
-                    double dz = tZ - p.z;
-                    double dy = tY + 0.9D - (p.y + 1.62D);
-                    wantYaw = (float) Math.toDegrees(Math.atan2(-dx, dz)) + aimNoiseYaw * 0.3F;
-                    wantPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))
-                            + aimNoisePitch * 0.3F;
+                    double dx = target.x - p.x;
+                    double dz = target.z - p.z;
+                    wantYaw = targetYaw() + aimNoiseYaw * 0.3F;
+                    wantPitch = targetPitch() + aimNoisePitch * 0.3F;
                     if (!goal && dx * dx + dz * dz > 6.0D) {
                         forward = 1;
                     }
@@ -921,6 +917,12 @@ final class PacketFuzzer {
             case I_DIG:
                 if (placed > 0) {
                     int k = digOther > 0 && digOtherIndex < placed ? digOtherIndex : nearestPlaced();
+                    if (placedX[k] != aimedX || placedY[k] != aimedY || placedZ[k] != aimedZ) {
+                        aimedX = placedX[k];
+                        aimedY = placedY[k];
+                        aimedZ = placedZ[k];
+                        newDigAim();
+                    }
                     double dx = placedX[k] + 0.5D - p.x;
                     double dz = placedZ[k] + 0.5D - p.z;
                     double dy = placedY[k] + 0.5D - (p.y + 1.62D);
@@ -937,6 +939,11 @@ final class PacketFuzzer {
                     if (digAway > 0) {
                         wantYaw += digAwayYaw;
                         wantPitch += digAwayPitch;
+                    }
+                    if (digPlayer > 0 && cTarget) {
+                        forward = 0;
+                        wantYaw = targetYaw();
+                        wantPitch = targetPitch();
                     }
                 }
                 break;
@@ -994,6 +1001,17 @@ final class PacketFuzzer {
         return v < lo ? lo : v > hi ? hi : v;
     }
 
+    /** The yaw to the other player's middle. */
+    private float targetYaw() {
+        return (float) Math.toDegrees(Math.atan2(p.x - target.x, target.z - p.z));
+    }
+
+    private float targetPitch() {
+        double dx = target.x - p.x;
+        double dz = target.z - p.z;
+        return (float) -Math.toDegrees(Math.atan2(target.y + 0.9D - (p.y + 1.62D), Math.sqrt(dx * dx + dz * dz)));
+    }
+
     private int nearestPlaced() {
         int best = 0;
         double bestD = Double.MAX_VALUE;
@@ -1026,6 +1044,16 @@ final class PacketFuzzer {
         } else if (r.nextInt(80) == 0) {
             releaseDigKey(at);
             return;
+        } else if (hit.type == Hit.ENTITY && leftLock <= 0 && digRandom.nextInt(3) == 0) {
+            // The key let go and pressed again on the player in front of the block (clickMouse), then held on: back on
+            // the block the client digs on without a START.
+            if (!modern) {
+                send(at, Pk.swing());
+            }
+            attackTarget(at);
+            if (modern) {
+                send(at, Pk.swing());
+            }
         }
         if (fresh) {
             // clickMouse: the swing, then clickBlock on the block under the crosshair; 1.9+ startAttack swings after it.
@@ -1068,16 +1096,35 @@ final class PacketFuzzer {
                 world.set(digX, digY, digZ, 0);
                 send(at, Pk.block(digX, digY, digZ, 0));
                 digDamage = 0.0F;
-                if (!modern) {
+                if (protocol < Protocols.V1_14) {
                     // onPlayerDestroyBlock: currentBlock's y becomes -1, so a block put back there needs a START.
                     digItem = Integer.MIN_VALUE;
                 }
                 blockHitDelay = 5;
+                if (digRandom.nextInt(3) == 0) {
+                    regrowIn = 1 + digRandom.nextInt(8);
+                    regrowX = digX;
+                    regrowY = digY;
+                    regrowZ = digZ;
+                }
             }
         } else {
             clickBlock(at);
         }
         send(at, Pk.swing());
+    }
+
+    /** PlayerControllerMP.attackEntity and the player's own slowdown (once a tick here). */
+    private void attackTarget(long at) {
+        sync(at);
+        send(at, Pk.attack(TARGET));
+        if (p.sprinting) {
+            // V5: a knockback hit slows and stops the sprint; with the sprint key down it starts again in the same tick
+            // (no C0B).
+            p.motionX *= 0.6D;
+            p.motionZ *= 0.6D;
+            hitStopped = true;
+        }
     }
 
     /** clickBlock: aborts the block it was on, starts this one (no damage yet). */
@@ -1122,9 +1169,32 @@ final class PacketFuzzer {
         return slot == 0 ? SWORD : slot == 1 ? DIRT_ID : 0;
     }
 
+    /** The block dug out comes back where it was (a generator) with the attack key still down, and is dug again. */
+    private void regrow(long at) {
+        if (regrowIn == 0 || --regrowIn > 0) {
+            return;
+        }
+        int x = regrowX;
+        int y = regrowY;
+        int z = regrowZ;
+        if (placed >= MAX_PLACED || world.state(x, y, z) != 0 || boxTouches(p.x, p.y, p.z, x, y, z)
+                || (cTarget && boxTouches(target.x, target.y, target.z, x, y, z))
+                || targetSpawned && boxTouches(sx / 32.0D, sy / 32.0D, sz / 32.0D, x, y, z)) {
+            return;
+        }
+        world.set(x, y, z, DIRT);
+        send(at, Pk.block(x, y, z, DIRT));
+        digOther = 40;
+        digOtherIndex = placed;
+        placedX[placed] = x;
+        placedY[placed] = y;
+        placedZ[placed] = z;
+        placed++;
+    }
+
     /**
      * What a hand does while it holds the attack key on a block: the crosshair slips off for a moment, goes to another
-     * block, or the hotbar slot changes (same or other item).
+     * block or to the other player (who gets hit), or the hotbar slot changes (same or other item).
      */
     private void distractDig() {
         if (digAway > 0) {
@@ -1133,14 +1203,16 @@ final class PacketFuzzer {
         if (digOther > 0) {
             digOther--;
         }
+        if (digPlayer > 0) {
+            digPlayer--;
+        }
         if (!digKey) {
             return;
         }
         int k = digRandom.nextInt(120);
         if (k < 4 && digAway == 0) {
             digAway = 2 + digRandom.nextInt(8);
-            digAimYaw = (digRandom.nextFloat() - 0.5F) * 12.0F;
-            digAimPitch = (digRandom.nextFloat() - 0.5F) * 12.0F;
+            newDigAim();
             digAwayYaw = (digRandom.nextFloat() - 0.5F) * 100.0F;
             digAwayPitch = digRandom.nextInt(3) == 0 ? 0.0F : -20.0F - digRandom.nextFloat() * 60.0F;
         } else if (k < 6 && placed > 1) {
@@ -1148,7 +1220,16 @@ final class PacketFuzzer {
             digOtherIndex = digRandom.nextInt(placed);
         } else if (k < 8) {
             slot = digRandom.nextInt(9);
+        } else if (k < 11 && digPlayer == 0) {
+            digPlayer = 3 + digRandom.nextInt(10);
+            newDigAim();
         }
+    }
+
+    /** No hand comes back to the exact spot on the block. */
+    private void newDigAim() {
+        digAimYaw = (digRandom.nextFloat() - 0.5F) * 12.0F;
+        digAimPitch = (digRandom.nextFloat() - 0.5F) * 12.0F;
     }
 
     /** A C07 with the platform's dig target for START and FINISH (the held item; dirt under it). */
@@ -1181,7 +1262,7 @@ final class PacketFuzzer {
             int ny = hit.y + FACE_Y[hit.face];
             int nz = hit.z + FACE_Z[hit.face];
             if (ny > 65 || world.state(nx, ny, nz) != 0 || boxTouches(p.x, p.y, p.z, nx, ny, nz)
-                    || (cTarget && boxTouches(tX, tY, tZ, nx, ny, nz))
+                    || (cTarget && boxTouches(target.x, target.y, target.z, nx, ny, nz))
                     || targetSpawned && boxTouches(sx / 32.0D, sy / 32.0D, sz / 32.0D, nx, ny, nz)) {
                 return;
             }
@@ -1209,8 +1290,8 @@ final class PacketFuzzer {
             sync(at);
             if (!legacy) {
                 // 1.7.10 has no INTERACT_AT (ViaRewind passes its INTERACT on alone).
-                send(at, Pk.interact(TARGET, true, (float) (hit.hx - tX), (float) (hit.hy - tY),
-                        (float) (hit.hz - tZ)));
+                send(at, Pk.interact(TARGET, true, (float) (hit.hx - target.x), (float) (hit.hy - target.y),
+                        (float) (hit.hz - target.z)));
             }
             send(at, Pk.interact(TARGET, false, Float.NaN, Float.NaN, Float.NaN));
         } else if (hit.type == Hit.BLOCK) {
@@ -1420,7 +1501,8 @@ final class PacketFuzzer {
         if (cTarget) {
             double border = Protocols.pickBorder(protocol);
             double w = PlayerPhysics.HALF_WIDTH + border;
-            box.set(tX - w, tY - border, tZ - w, tX + w, tY + PlayerPhysics.HEIGHT + border, tZ + w);
+            box.set(target.x - w, target.y - border, target.z - w, target.x + w,
+                    target.y + PlayerPhysics.HEIGHT + border, target.z + w);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
             if (d < blockDist && d <= BLOCK_REACH) {
                 if (d > ENTITY_REACH) {
@@ -1586,6 +1668,9 @@ final class PacketFuzzer {
             case 1:
                 sink.serverSpawnMob(t, id, r.nextInt(256), r.nextInt(20_000) - 10_000, r.nextInt(8192),
                         r.nextInt(20_000) - 10_000);
+                sink.serverSpawnObject(t, 34 + r.nextInt(24), 63 + r.nextInt(4), r.nextInt(20_000) - 10_000,
+                        r.nextInt(8192), r.nextInt(20_000) - 10_000, r.nextInt(1601) - 800, r.nextInt(1601) - 800,
+                        r.nextInt(1601) - 800);
                 break;
             case 2:
                 sink.serverEntityRelativeMove(t, id, r.nextInt(256) - 128, r.nextInt(256) - 128, r.nextInt(256) - 128,
@@ -1999,8 +2084,39 @@ final class PacketFuzzer {
         upSize++;
     }
 
+    /** The translator's idle task ({@link #fill}): its next run, when it next writes, and the client's last ground. */
+    private long fillPoll;
+    private long nextFill = Long.MAX_VALUE;
+    private boolean fillGround;
+
+    /**
+     * ViaVersion's {@code ViaIdleThread} up to {@code until}: every 50 ms, a status-only packet with the client's last
+     * ground if no packet of the connection is ahead of its 20 per second ({@code MovementTracker}: every flying packet,
+     * the client's or its own, moves the next one on by 50 ms, at most 20 behind).
+     */
+    private void fill(long until) {
+        if (nextFill == Long.MAX_VALUE) {
+            return;
+        }
+        for (; fillPoll <= until; fillPoll += TICK) {
+            if (nextFill <= fillPoll) {
+                written = Math.max(fillPoll, written);
+                sink.clientFlying(written, false, 0.0D, 0.0D, 0.0D, false, 0.0F, 0.0F, fillGround);
+                count(K_FLYING);
+                nextFill(fillPoll);
+            }
+        }
+    }
+
+    private void nextFill(long now) {
+        nextFill = Math.max(nextFill + TICK, now - 20L * TICK);
+    }
+
     private void flushUp(long until) {
         while (upSize > 0 && upAt[upHead] <= until) {
+            if (fills) {
+                fill(upAt[upHead]);
+            }
             write(upPacket[upHead], upAt[upHead]);
             upPacket[upHead] = null;
             upHead = (upHead + 1) & (QUEUE - 1);
@@ -2022,6 +2138,14 @@ final class PacketFuzzer {
                     break;
                 }
                 sink.clientFlying(t, k.b1, k.x, k.y, k.z, k.b2, k.f1, k.f2, k.b3);
+                if (fills) {
+                    if (nextFill == Long.MAX_VALUE) {
+                        nextFill = t;
+                        fillPoll = t + r.nextInt((int) TICK);
+                    }
+                    nextFill(t);
+                    fillGround = k.b3;
+                }
                 count(k.b1 ? (k.b2 ? K_POS_LOOK : K_POS) : (k.b2 ? K_LOOK : K_FLYING));
                 break;
             case Pk.TX:

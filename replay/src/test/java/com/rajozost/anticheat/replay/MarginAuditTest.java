@@ -32,11 +32,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * what that buys on the cheat traces. {@code CorpusTest} holds every legit trace at 0 failures, so a margin that is
  * too tight cannot exist in the corpus; this shows the opposite, margins looser than the evidence needs.
  * <ol>
- *   <li>Sweep: every margin scaled by the same factor at once, to find each margin's strict direction (the one with
- *   more failures over all traces) and a first bound.</li>
+ *   <li>Sweep: every margin halved and doubled at once, to find each margin's strict direction (the one with more
+ *   failures over all traces).</li>
  *   <li>Edge: one check at a time (the others at their defaults, so adaptive strictness from other families does not
- *   leak in), bisection between the default and the sweep's strictest value for the strictest margin with no new
- *   legit/pending failure.</li>
+ *   leak in). Every trace that can count the check is replayed at the strictest value; the bisection between it and the
+ *   default for the strictest margin with no new legit/pending failure then replays only the legit/pending traces that
+ *   failed at the last dirty value (a trace clean at one value is clean at every looser one), and the cheat traces at
+ *   the edge.</li>
  * </ol>
  * {@code ./gradlew :replay:test --tests '*MarginAuditTest*' -Dmargins.audit=true [-Dmargins.audit.match=<regex on the
  * check id>]} writes {@code replay/build/margin-audit.md} and {@code .tsv}. The edge is the corpus's edge, not a
@@ -45,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @EnabledIfSystemProperty(named = "margins.audit", matches = ".+")
 class MarginAuditTest {
 
-    private static final double[] SWEEP = {0.0D, 0.5D, 0.75D, 0.9D, 1.25D, 2.0D, 4.0D};
+    private static final double[] SWEEP = {0.5D, 2.0D};
     private static final int BISECT = 6;
     private static final File OUT = new File(System.getProperty("margins.audit.out", "build/margin-audit") + ".md");
     private static final File TSV = new File(System.getProperty("margins.audit.out", "build/margin-audit") + ".tsv");
@@ -93,7 +95,10 @@ class MarginAuditTest {
             Map<String, TreeMap<String, Integer>> baseline = SimulatorTest.readBaseline(
                     CorpusTest.class.getResourceAsStream("/simulator/baseline.tsv"));
             for (SimulatorTest.Result r : def) {
-                assertEquals(baseline.get(r.name), r.counts, r.name + ": parallel replay differs from the baseline");
+                // Patterns outside the baseline (extra human seeds, -Dsimulator.humanSeeds) have no recorded counts.
+                if (baseline.containsKey(r.name)) {
+                    assertEquals(baseline.get(r.name), r.counts, r.name + ": parallel replay differs from the baseline");
+                }
             }
             // -Dmargins.audit.shard=i/n: every n-th audited check from i, to split the run over n JVMs.
             String[] shard = System.getProperty("margins.audit.shard", "0/1").split("/");
@@ -148,7 +153,26 @@ class MarginAuditTest {
                 Score cleanScore = d;
                 Score dirty = null;
                 double dirtyAt = Double.NaN;
-                Score extreme = score(t, run(pool, base.with(t, margin(s, strictest)), traces), def);
+                List<Integer> judged = new ArrayList<>();
+                for (int i = 0; i < traces.size(); i++) {
+                    String[] scope = traces.get(i).scope;
+                    if (scope == null || SimScenarios.inScope(t, scope)) {
+                        judged.add(i);
+                    }
+                }
+                List<SimulatorTest.Result> strict = run(pool, base.with(t, margin(s, strictest)), traces, judged, def);
+                Score extreme = score(t, strict, def);
+                List<Integer> legit = new ArrayList<>();
+                List<Integer> cheat = new ArrayList<>();
+                for (int i : judged) {
+                    if (def.get(i).cheatFor(t.id())) {
+                        if (strict.get(i).count(t.id()) > 0) {
+                            cheat.add(i);
+                        }
+                    } else if (strict.get(i).count(t.id()) > def.get(i).count(t.id())) {
+                        legit.add(i);
+                    }
+                }
                 if (extreme.newLegit == 0) {
                     clean = strictest;
                     cleanScore = extreme;
@@ -159,17 +183,19 @@ class MarginAuditTest {
                     double b = strictest;
                     for (int k = 0; k < BISECT; k++) {
                         double m = (a + b) / 2.0D;
-                        Score sc = score(t, run(pool, base.with(t, margin(s, m)), traces), def);
+                        List<SimulatorTest.Result> res = run(pool, base.with(t, margin(s, m)), traces, legit, def);
+                        Score sc = score(t, res, def);
                         if (sc.newLegit == 0) {
                             a = m;
                             clean = m;
-                            cleanScore = sc;
                         } else {
                             b = m;
                             dirty = sc;
                             dirtyAt = m;
+                            legit.removeIf(i -> res.get(i).count(t.id()) <= def.get(i).count(t.id()));
                         }
                     }
+                    cleanScore = score(t, run(pool, base.with(t, margin(s, clean)), traces, cheat, def), def);
                 }
                 double headroom = Math.abs(s.margin - clean) / Math.abs(s.margin) * 100.0D;
                 rows.add(new String[]{t.id(), num(s.margin), dir, num(clean),
@@ -178,6 +204,7 @@ class MarginAuditTest {
                         dirty == null ? "-" : num(dirtyAt),
                         dirty == null ? "clean at the extreme" : dirty.newLegit + " new on " + dirty.worst
                                 + " (" + dirty.worstCount + ")"});
+                System.out.println("margin audit: " + String.join(" | ", rows.get(rows.size() - 1)));
             }
             write(rows, traces.size(), (System.nanoTime() - start) / 1e9);
         } finally {
@@ -226,17 +253,34 @@ class MarginAuditTest {
 
     private static List<SimulatorTest.Result> run(ExecutorService pool, CheckConfig cfg, List<Trace> traces)
             throws Exception {
+        List<Integer> every = new ArrayList<>();
+        for (int i = 0; i < traces.size(); i++) {
+            every.add(i);
+        }
+        return run(pool, cfg, traces, every, null);
+    }
+
+    /** Replays the traces at {@code indices}; the others keep their result from {@code rest}. */
+    private static List<SimulatorTest.Result> run(ExecutorService pool, CheckConfig cfg, List<Trace> traces,
+            List<Integer> indices, List<SimulatorTest.Result> rest) throws Exception {
         long t0 = System.nanoTime();
         List<Future<SimulatorTest.Result>> futures = new ArrayList<>();
-        for (Trace t : traces) {
+        for (int i : indices) {
+            Trace t = traces.get(i);
             futures.add(pool.submit(() -> SimulatorTest.replay(t.name, t.label, t.expected, t.known, t.scope, cfg,
                     () -> new ByteArrayInputStream(t.bytes))));
         }
-        List<SimulatorTest.Result> out = new ArrayList<>();
-        for (Future<SimulatorTest.Result> f : futures) {
-            out.add(f.get());
+        List<SimulatorTest.Result> out = rest == null ? new ArrayList<>() : new ArrayList<>(rest);
+        for (int k = 0; k < futures.size(); k++) {
+            SimulatorTest.Result r = futures.get(k).get();
+            if (rest == null) {
+                out.add(r);
+            } else {
+                out.set(indices.get(k), r);
+            }
         }
-        System.out.println(String.format(Locale.ROOT, "margin audit: run %.1f s", (System.nanoTime() - t0) / 1e9));
+        System.out.println(String.format(Locale.ROOT, "margin audit: %d traces, %.1f s", indices.size(),
+                (System.nanoTime() - t0) / 1e9));
         return out;
     }
 

@@ -38,7 +38,8 @@ class ShapedGeometryTest {
     }
 
     private WallGeometry.Proof prove(double[] eye, double[] target, BlockView view) {
-        return WallGeometry.prove(eye, target, (e, part) -> WallGeometry.blockingPlane(e, part, view, 0L), true);
+        return WallGeometry.prove(eye, target, (e, part) -> WallGeometry.blockingPlane(e, part, view, 0L), true,
+                new WallGeometry.Scratch());
     }
 
     private void row(int x, int y0, int y1, int z0, int z1, int state) {
@@ -223,7 +224,7 @@ class ShapedGeometryTest {
             }
             BlockView view = shaped();
             WallGeometry.Proof proof = WallGeometry.prove(eye, target,
-                    (e, part) -> BeamGeometry.blockingPlane(e, part, dir, view, 0L), true);
+                    (e, part) -> BeamGeometry.blockingPlane(e, part, dir, view, 0L), true, new WallGeometry.Scratch());
             if (proof == null) {
                 continue;
             }

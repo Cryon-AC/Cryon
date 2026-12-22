@@ -162,6 +162,15 @@ class AutoClickerChecksTest {
     }
 
     @Test
+    void burstOverTheLegitMaximumFailsAtOnce() {
+        // 18 clicks in 10 ticks (36 a second): the first count above the margin of 34.
+        click(new int[]{0, 1}, 100);
+        click(new int[]{2, 2, 2, 1, 2, 2, 2, 1, 2, 2}, 10);
+        assertEquals(18, checks.maxBurstClicks());
+        assertEquals(1, checks.failures(CheckType.AUTOCLICKER_C));
+    }
+
+    @Test
     void clickInEveryTickIsConfirmed() {
         // A clicker at 20 clicks/s: one click per tick. 100 intervals, then the second judged step confirms.
         click(new int[]{1}, 111);
@@ -330,8 +339,9 @@ class AutoClickerChecksTest {
     }
 
     /**
-     * The first swing off the block proves the button was let go: from there on every swing counts, on it too. The one
-     * that turns away may still have picked the block with the last packet's pitch.
+     * Every swing off the block counts, and none on it: a click there would send a START, so it is the held button's
+     * (sendClickBlockToController), also after a miss. The one that turns away may still have picked the block with the
+     * last packet's pitch.
      */
     @Test
     void clickerAfterAnAbortCounts() {
@@ -346,15 +356,18 @@ class AutoClickerChecksTest {
         for (int i = 0; i < 40; i++) {
             lookTick(1, 0.0F);
         }
-        assertEquals(79, checks.clicks());
+        assertEquals(39, checks.clicks());
         // Two swings in one tick are no held button either.
         abortedDig();
         lookTick(2, 0.0F);
         lookTick(1, 0.0F);
-        assertEquals(82, checks.clicks());
+        assertEquals(42, checks.clicks());
     }
 
-    /** A target in front of the aborted block: the first attack ends the excuse, for its own swing and all after it. */
+    /**
+     * A target in front of the aborted block: its attacks count. The button held on after the last one digs on once the
+     * target is out of the way (sendClickBlockToController, isHittingPosition): no clicks.
+     */
     @Test
     void attacksInFrontOfTheAbortedBlockCount() {
         abortedDig();
@@ -366,7 +379,7 @@ class AutoClickerChecksTest {
         for (int i = 0; i < 20; i++) {
             lookTick(1, 0.0F);
         }
-        assertEquals(60, checks.clicks());
+        assertEquals(40, checks.clicks());
         // 1.9+: the attack, then its swing.
         ctx.clientVersion(nanos, 774);
         abortedDig();
@@ -374,7 +387,7 @@ class AutoClickerChecksTest {
             ctx.clientAttack(nanos, 7);
             lookTick(1, 0.0F);
         }
-        assertEquals(100, checks.clicks());
+        assertEquals(80, checks.clicks());
     }
 
     /** Clicks with gaps drawn uniformly from {@code minMs..maxMs} milliseconds, seen per 50 ms tick. */

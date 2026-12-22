@@ -7,6 +7,8 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.check.speed.SpeedFollower;
+import com.rajozost.anticheat.core.check.wtap.SprintEchoes;
 import com.rajozost.anticheat.core.combat.AttackCharge;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -41,8 +43,9 @@ import java.util.function.Supplier;
  * 60%): a hit fails when no vanilla factor explains the move and some factor from 0 to 0.58 does; it passes when 0.6
  * does and 0 does not. Everything else is unclear: walls (the platform's {@link MotionView}), ice and slime
  * (other friction), steps and cut jumps, sneaking at edges, pushes from a player within reach of the boxes, a velocity
- * or explosion, moves too slow to tell. Speed levels the session did not see (a trace started mid-session, plugins
- * changing the speed attribute) are learned from plain ground moves without hits.
+ * or explosion, moves too slow to tell. The ground acceleration follows the
+ * movement speed attribute the server sent ({@link SpeedFollower}); while that is not known (a trace started
+ * mid-session) Speed levels are learned from plain ground moves without hits.
  *
  * <h2>Was the client sprinting?</h2>
  * The client reports sprint changes ({@code C0B}) at the end of its tick, after its clicks, so the state after the
@@ -51,13 +54,12 @@ import java.util.function.Supplier;
  * The server stops the sprint itself on a damaging sprint hit, so after a hit the echo of the next flag change (the
  * hit itself, sneaking, blocking) may say "not sprinting". A client holding the sprint key starts sprinting again in
  * the same tick, after the click, and sends nothing; only a hit in the first tick after such an echo is unslowed. A
- * hit is therefore not judged while an echo of a packet that may have changed the server's flags may have been
- * processed right before the hit's tick: from the moment the client answered the transaction written before that
- * packet until it answered {@link #ECHO_TRANSACTIONS} more before its previous tick ended. Such a packet only counts
- * if the client was sprinting after it (see {@link #armFresh}), and hits only while the server may still be
- * sprinting (a later hit on the same target past its invulnerability surely stopped it). After a catch-up burst of
- * transactions (a frozen client) the order of echo and hit is unknown and the hit is not judged either. An echo only
- * ever leaves a hit unslowed, never slowed more, so KeepSprintB judges hits inside echo windows too.
+ * hit is therefore not judged while an echo with the sprint bit off may have been processed right before the hit's
+ * tick ({@link SprintEchoes}): exactly the tick that answered the transaction before the echo and not yet the one after
+ * it, where the stream reports the echoes; guessed from the packets that may have changed the server's flags in older
+ * traces and for 1.9+ clients. After a catch-up burst of transactions (a frozen client) the order of echo and hit is
+ * unknown and the hit is not judged either. An echo only ever leaves a hit unslowed, never slowed more, so KeepSprintB
+ * judges hits inside echo windows too.
  *
  * <h2>1.9+ clients (ViaVersion)</h2>
  * {@code Player.attack} counts sprinting as knockback only when the attack charge was above 0.9 (decompiled 1.21.11
@@ -86,7 +88,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     static final double SPRINT_JUMP_BOOST = (double) 0.2F;
     static final double JUMP_MOTION = (double) 0.42F;
     /** Ground acceleration while sprinting at friction 0.6: 0.1 * 1.3 * 0.16277136 / (0.6 * 0.91)^3. */
-    static final double GROUND_ACCEL = 0.13D * 1.0001D;
+    static final double GROUND_MULTIPLIER = 1.0001D;
+    static final double GROUND_ACCEL = 0.13D * GROUND_MULTIPLIER;
     /** {@code EntityPlayer.speedInAir} * 1.3 for sprinting. */
     static final double AIR_ACCEL = (double) 0.026F;
     static final double AIR_FRICTION = (double) 0.91F;
@@ -94,20 +97,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     /** Factors tried for a KeepSprint client: 0.62, 0.64 ... 1.0 (A) and 0, 0.02 ... 0.58 (B). */
     static final double KEEP_STEP = 0.02D;
     static final int MAX_SLOWDOWNS = 4;
-    /**
-     * Transactions after a flag packet within which the server has certainly echoed it: the packet is handled in
-     * the server tick it arrives in or the next one, the echo goes out in the tick after that, and every server tick
-     * starts with a transaction.
-     */
-    static final int ECHO_TRANSACTIONS = 3;
-    static final int MAX_FLAG_PACKETS = 64;
     /** Transactions the client may answer between two of its ticks before the tick counts as a catch-up burst. */
     static final int MAX_ACK_STEP = 4;
-    /**
-     * Server ticks (one transaction each) between two hits on one target after which the second certainly finds it
-     * vulnerable: 10 ticks of hurtResistantTime, plus one for the tick each hit may wait before it is handled.
-     */
-    static final int INVULNERABLE_TRANSACTIONS = 12;
     /** Highest Speed level learned from moves (Speed V), and how long a learned level lasts without being needed. */
     static final int MAX_LEARNED_SPEED = 4;
     static final int LEARNED_SPEED_TICKS = 1200;
@@ -125,12 +116,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
 
     // Network thread.
     private final ArrayDeque<Long> velocities = new ArrayDeque<>();
-    private final long[] flagSeqs = new long[MAX_FLAG_PACKETS];
-    private final boolean[] flagArmed = new boolean[MAX_FLAG_PACKETS];
-    private int flagHead;
-    private int flagCount;
-    /** Flag packets of the current client tick (the newest ones), not yet armed or disarmed. */
-    private int flagFresh;
+    private final SprintEchoes echoes = new SprintEchoes();
+    private final SpeedFollower attribute = new SpeedFollower();
     private final Effect speed = new Effect();
     private final Effect weakness = new Effect();
     private long explosionSeq = -1;
@@ -138,11 +125,6 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     private long learnedAt;
     /** Ticks still affected by a velocity or explosion the client applied. */
     private int motionHold;
-    /** The server may consider the player sprinting / certainly does (see the class comment). */
-    private boolean serverMaySprint;
-    private boolean serverSurelySprints;
-    private int firstAttackTarget = -1;
-    private long firstAttackSeq;
 
     private int playerHits;
     private boolean unclearAttack;
@@ -207,77 +189,19 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
 
     @Override
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
-        long seq = player.latency().sentSequence();
-        boolean risky;
-        switch (cause) {
-            case START_SPRINTING:
-                // Its echo says "sprinting".
-                serverMaySprint = true;
-                serverSurelySprints = true;
-                firstAttackTarget = -1;
-                // A client sprinting again before an echo arrives has its sprint stopped by it.
-                for (int i = 0; i < flagCount; i++) {
-                    flagArmed[(flagHead + i) % MAX_FLAG_PACKETS] = true;
-                }
-                risky = false;
-                break;
-            case STOP_SPRINTING:
-                serverMaySprint = false;
-                serverSurelySprints = false;
-                risky = true;
-                break;
-            case ATTACK:
-                // A damaging hit stops the server's sprint, and the echo says so. Whether this one was damaging is
-                // not known: the target may still be invulnerable (EntityLivingBase.hurtResistantTime, 10 ticks
-                // after its last damage). A hit on the same target that the server handled more than 10 ticks after
-                // an earlier one is damaging if the target can be damaged at all; after it the server's sprint is
-                // certainly off (or the target is immune, and the server never stops the sprint).
-                risky = serverMaySprint;
-                serverSurelySprints = false;
-                if (serverMaySprint) {
-                    if (firstAttackTarget != target) {
-                        firstAttackTarget = target;
-                        firstAttackSeq = seq;
-                    } else if (seq - firstAttackSeq >= INVULNERABLE_TRANSACTIONS) {
-                        serverMaySprint = false;
-                    }
-                }
-                break;
-            default:
-                // Sneaking or item use: the echo carries the server's sprint, which may already be off.
-                risky = !serverSurelySprints;
-                break;
-        }
-        if (!risky) {
-            return;
-        }
-        if (flagCount > 0 && flagSeqs[(flagHead + flagCount - 1) % MAX_FLAG_PACKETS] == seq) {
-            return;
-        }
-        if (flagCount == MAX_FLAG_PACKETS) {
-            flagHead = (flagHead + 1) % MAX_FLAG_PACKETS;
-            flagCount--;
-            flagFresh = Math.max(0, flagFresh - 1);
-        }
-        int slot = (flagHead + flagCount) % MAX_FLAG_PACKETS;
-        flagSeqs[slot] = seq;
-        flagArmed[slot] = false;
-        flagCount++;
-        flagFresh++;
+        echoes.onFlagPacket(cause, target, player.latency().sentSequence());
     }
 
-    /**
-     * An echo that says "not sprinting" only changes a client that is sprinting when it arrives. A client that sent
-     * no {@code STOP_SPRINTING} by the end of the packet's tick (it holds the sprint key, so a hit does not stop its
-     * sprint for long) or that starts sprinting again before the echo ({@code START_SPRINTING}) can be stopped by it.
-     * A client that taps W to sprint stops its sprint at the hit itself and is unaffected until it sprints again.
-     */
-    private void armFresh(boolean sprinting) {
-        for (int i = flagCount - flagFresh; i < flagCount; i++) {
-            int slot = (flagHead + i) % MAX_FLAG_PACKETS;
-            flagArmed[slot] |= sprinting;
-        }
-        flagFresh = 0;
+    @Override
+    public void onServerSelfFlags(PlayerContext player, int flags) {
+        echoes.onSelfFlags(flags, player.latency().sentSequence());
+        attribute.onServerSelfFlags(player, flags);
+    }
+
+    @Override
+    public void onServerMovementSpeed(PlayerContext player, double base, long[] uuidMost, long[] uuidLeast,
+                                      double[] amounts, int[] operations) {
+        attribute.onServerMovementSpeed(player, base, uuidMost, uuidLeast, amounts, operations);
     }
 
     @Override
@@ -296,6 +220,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     @Override
     public void onServerEffect(PlayerContext player, int effectId, int amplifier) {
         long seq = player.latency().sentSequence();
+        attribute.onServerEffect(player, effectId, amplifier);
         if (effectId == SPEED) {
             speed.set(amplifier + 1, seq);
         } else if (effectId == WEAKNESS) {
@@ -336,6 +261,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
         version(player);
+        attribute.tick(player);
         // 1.21+: a later hit of the tick has a reset charge and no enchantment counts, so it never slows.
         int hits = oneSlowdown ? Math.min(playerHits, 1) : playerHits;
         // 1.9+: the sprint knockback needs the first attack of the tick to have been charged (class comment).
@@ -377,7 +303,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
             motionHold--;
         }
 
-        if (usable && prevUsable && hits == 0 && !unclear) {
+        if (usable && prevUsable && hits == 0 && !unclear && !attribute.known()) {
             observeSpeed(self);
         }
         // The client caught up on many server ticks at once (a freeze, a burst after packet loss): it may have run
@@ -385,11 +311,11 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         boolean burst = acked - prevAcked > MAX_ACK_STEP || prevAcked - ppAcked > MAX_ACK_STEP;
         if (usable && prevUsable && hits > 0 && !unclear && !burst && prevSprinting && weakness.max() == 0) {
             sprintHits++;
-            judge(player, self, acked, hits, echoPossible(hitAcked));
+            judge(player, self, acked, hits,
+                    echoes.possible(!modern && player.selfFlagsReported(), hitAcked, prevAcked));
         }
         prevFree = usable && prevUsable && !unclear && freeMove(self, hits);
-        armFresh(self.sprinting());
-        pruneFlags();
+        echoes.tickEnd(self.sprinting(), acked);
 
         prevUsable = usable;
         ppX = prevX;
@@ -456,32 +382,17 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         return false;
     }
 
+    /**
+     * The most a sprinting client accelerates on a plain floor in this tick: by the movement speed attribute the server
+     * sent it, or while that is not known by the Speed effects and moves seen so far.
+     */
+    private double groundAccel() {
+        return attribute.known() ? attribute.maxSprint() * GROUND_MULTIPLIER
+                : groundAccel(Math.max(speed.max(), learnedSpeed));
+    }
+
     static double groundAccel(int speedLevel) {
         return GROUND_ACCEL * (1.0D + 0.2D * speedLevel);
-    }
-
-    /**
-     * True if the echo of a flag packet may have been processed right before this tick: the client had answered the
-     * transaction written before the packet when it hit, but not all of the next {@link #ECHO_TRANSACTIONS} by the
-     * end of its previous tick.
-     */
-    private boolean echoPossible(long hitAcked) {
-        for (int i = 0; i < flagCount; i++) {
-            int slot = (flagHead + i) % MAX_FLAG_PACKETS;
-            long seq = flagSeqs[slot];
-            if (flagArmed[slot] && seq <= hitAcked && seq + ECHO_TRANSACTIONS > prevAcked) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private void pruneFlags() {
-        // Echoes processed before the tick that just ended can no longer precede a hit.
-        while (flagCount > flagFresh && flagSeqs[flagHead] + ECHO_TRANSACTIONS <= prevAcked) {
-            flagHead = (flagHead + 1) % MAX_FLAG_PACKETS;
-            flagCount--;
-        }
     }
 
     private void judge(PlayerContext player, SelfState self, long acked, int hits, boolean echo) {
@@ -511,7 +422,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
             // A rise off the ground that is no free jump: a step, a slab or a ceiling touched the player.
             return;
         }
-        double accel = prevOnGround ? groundAccel(Math.max(speed.max(), learnedSpeed)) : AIR_ACCEL;
+        double accel = prevOnGround ? groundAccel() : AIR_ACCEL;
         float yawRad = self.yaw() * (float) Math.PI / 180.0F;
         float sin = VanillaMath.sin(yawRad);
         float cos = VanillaMath.cos(yawRad);
@@ -631,7 +542,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
                 || (dz == 0.0D && cut(bz * SLOWDOWN, bx * SLOWDOWN) != 0.0D)) {
             return false;
         }
-        double accel = prevOnGround ? groundAccel(Math.max(speed.max(), learnedSpeed)) : AIR_ACCEL;
+        double accel = prevOnGround ? groundAccel() : AIR_ACCEL;
         float yawRad = self.yaw() * (float) Math.PI / 180.0F;
         float sin = VanillaMath.sin(yawRad);
         float cos = VanillaMath.cos(yawRad);
