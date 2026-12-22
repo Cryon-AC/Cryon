@@ -135,6 +135,11 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
   and which fields carry the client's version. Read from the source (2026-12-20), own parser; no code taken.
 - The protocol numbers and release names in `core/.../version/Protocols.java` are facts of the protocol, listed as
   ViaVersion's `ProtocolVersion` names them.
+- Sword blocking of 1.9+ clients (`core/.../version/SwordBlocking.java`, the 1.9+ branch of `AutoBlockChecks`,
+  `ViaSwordBlocking`): how ViaVersion translates `USE_ITEM` and releases with its shield patch and settings
+  (`WorldPacketRewriter1_9`, `EntityTracker1_9.setSecondHand`), the blocking swords of 1.21.4+
+  (`BlockItemPacketRewriter1_21_4`/`1_21_5`, from 5.2.1/5.3.0) and that its packets are queued (`scheduleSend`).
+  Read from the source (2026-12-22), facts only; the model and the test's translation are our own.
 
 ### Not used
 

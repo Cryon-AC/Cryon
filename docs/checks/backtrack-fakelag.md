@@ -141,8 +141,8 @@ has hits); every Backtrack, LagRange and Knockback Delay trace is unchanged (Vap
 
 ## BacktrackC
 
-Added 2026-11-09 after the owner recorded a live cheater (PeterPleb, Backtrack Delay 100, Min range 2.01, Max range
-3.25; `backtrack-peterpleb-delay100-range2.01-3.25`). That Backtrack holds rarely and briefly: 17 holds in 63 s, each
+Added 2026-11-09 after the owner recorded a live cheater (india, Backtrack Delay 100, Min range 2.01, Max range
+3.25; `backtrack-india-delay100-range2.01-3.25`). That Backtrack holds rarely and briefly: 17 holds in 63 s, each
 one batch of transactions answered 40-105 ms above an 8 ms floor. BacktrackB needs holds of 150 ms+; Reach sees nothing
 (transactions are held with the entity moves, longest hit 2.98). What gives it away is *when* it holds:
 
@@ -165,7 +165,7 @@ calm baseline is needed. Counts in `heldPerSecond` (30 ints) and two 16-slot rin
 
 | Trace | BacktrackC | First failure | First confirmed | BacktrackA |
 |---|---|---|---|---|
-| PeterPleb, Backtrack Delay 100, range 2.01-3.25 (63 s, 289 hits) | 7 / 6 | 14.8 s | 24.8 s | 8 / 7, confirmed 24.8 s |
+| india, Backtrack Delay 100, range 2.01-3.25 (63 s, 289 hits) | 7 / 6 | 14.8 s | 24.8 s | 8 / 7, confirmed 24.8 s |
 | every other trace (232: all legit incl. bad wifi, Clumsy lag/drop, high ping; all cheats) | 0 | | | |
 
 Looser settings tried for headroom: 3 holds at a 10% share and a 25 ms release window still give 0 on every legit trace
@@ -1170,7 +1170,7 @@ and 8 fights, no allocation.
 | Simulator Backtrack 50 ms, 80 ms line | ≈ 50 ms | partly: answers above the 80 ms floor gate are skipped |
 | Legit simulator: clean, jitter 40/150, 2-3 % loss, Wi-Fi bursts and power save, downlink holds, 15 fps, all at once, Wi-Fi only while fighting (20 and 80 ms lines) | largest single fight 20 ms, otherwise ≤ 8 ms | 0 |
 | Legit corpus and archive, also after the 40 s calm warm-up | third largest step within 5 min at most 4 ms | 0 |
-| Real Backtrack traces (Vape 0-100 / Latency 100, Drip LagRange, PeterPleb 40-105) | intermittent holds, short fights | 0 (BacktrackA/C/F catch them) |
+| Real Backtrack traces (Vape 0-100 / Latency 100, Drip LagRange, india 40-105) | intermittent holds, short fights | 0 (BacktrackA/C/F catch them) |
 
 Known false positives: a line that gets slower only while fighting (e.g. a router that shapes the player's own
 uploads during fights) in three fights within 5 min; none of the legit traces shows it. Not judged: fights with fewer

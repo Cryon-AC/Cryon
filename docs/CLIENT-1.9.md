@@ -103,7 +103,10 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   startup from its `config.yml` (`ViaConfig`, defaults for a missing key; the hitbox margin only on 5.7.0+), logged
   (`Client versions: ViaVersion's options the checks follow: ...`) and reported per translated session
   (`clientViaSettings`, `version.ViaSettings`, trace record 74). Without the record the checks assume the defaults.
-- Attack speed is set to 20 for the own player (no cooldown), swing packets lose their hand and a 1.9+ client swings
+- Attack speed is set to 20 for the own player, with the tool modifiers zeroed, in each attribute packet the server
+  sends for that player (`EntityPacketRewriter1_9`, `UPDATE_ATTRIBUTES`); before the first one the client's default
+  of 4 holds (a 5-tick charge). The charge scales no damage on a 1.8 server; on the client it still decides whether
+  a sprint hit slows the attacker (see "Combat mechanics" below). Swing packets lose their hand and a 1.9+ client swings
   after the attack, `ACCEPT_TELEPORTATION` is dropped (the C06 answer passes), 1.17+ ping/pong become transactions.
   The clicks and the attack order are used by KillAura and AutoClicker (below); teleports follow in a later phase.
 - Other players' sneaking: a 1.14+ client takes another player's pose from the server (`RemotePlayer` does not compute
@@ -111,6 +114,22 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   box is 0.6 by 1.5 (`Player.POSES`) from the moment that packet is processed (`refreshDimensions`). Modelled from
   2026-12-20: the flag byte of every tracked player is recorded (`serverEntityFlags`, trace record 67) and a 1.14+
   viewer's target is 1.5 high once a later transaction is answered; while a change waits for it, 1.8 (the larger box).
+
+## Combat mechanics of 1.9+ on a 1.8 server (from 2026-12-22)
+
+Read in ViaVersion `29e220a` (5.13.x) and the decompiled 1.9.4, 1.12.2, 1.16.5, 1.21.3, 1.21.4 and 26.1 clients.
+
+| Mechanic | What reaches this server | Judged by |
+|---|---|---|
+| Sword blocking (shields) | A 1.8 sword block (`C08` face 255, `C07` release). What blocks on the client is ViaVersion's doing: 1.9-1.21.3 a shield it puts in the off hand (`shield-blocking`, default on; `no-delay-shield-blocking` forwards the main hand's `USE_ITEM`, else the off hand's; `show-shield-when-sword-in-hand` keeps the shield while a sword is held), taken away at every release, drop and other use and given back with the next block through its own packets; 1.21.4 (ViaVersion 5.2.1+) the sword as a consumable with the block animation; 1.21.5+ (5.3.0+) the sword with `blocks_attacks`. With `shield-blocking` off a 1.9-1.21.3 sword blocks nothing on the client and sends a `C08` every 4 ticks while the key is held. | AutoBlockA/B (`SwordBlocking`, `docs/checks/autoblock.md`) |
+| Attack cooldown | No damage effect (1.8 server). ViaVersion's attack speed 20 (above) makes the charge full a tick after each attack. On the client the charge (above 0.9) decides whether a sprint hit slows the attacker to 0.6 and stops its sprint. | KeepSprint (next part, #265) |
+| Crits | Decided by the 1.8 server from the client's own movement packets (falling, not on the ground); the 1.9+ client's own crit rule (charge, not sprinting) only draws particles. | Criticals (to be agreed in #82) |
+| Shield warm-up, axe disables a shield, sweep attacks, mace smash | Server-side 1.9+ rules: never run here. | - |
+| Offhand swap (`F`), totems | `PLAYER_ACTION` status 6 is cancelled by ViaVersion, and the client swaps only when the server says so (`handleKeybinds` sends the packet, nothing else). A click on the off-hand slot is sent as a throw (`-999`) and the slot wiped. No totem exists. | - |
+| Use from the off hand | Off-hand `USE_ITEM_ON` and entity interactions are cancelled; an off-hand `USE_ITEM` only passes as the shield patch's block. | - |
+
+A 1.9+ client moves window stacks and drops its stack in hand itself (1.8.9 waits for the server), so a window click or
+a drop may end its item use without a release.
 
 ## Timer and Velocity (from 2026-12-21)
 

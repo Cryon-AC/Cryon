@@ -90,8 +90,8 @@ final class InfoCommand {
                 ? version + " via ViaVersion on the proxy, only Client, Reach/Hitbox, Timer, Velocity and PredictionA"
                         + " (flag only)"
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
-                : version + ", via-translated, only Reach/Hitbox, Timer, Velocity, KillAura, AutoClicker and"
-                        + " PredictionA (flag only)"
+                : version + ", via-translated, only Reach/Hitbox, Timer, Velocity, KillAura, AutoClicker, PredictionA"
+                        + " and AutoBlock (flag only)"
                 + (ctx.skipsTicks() ? ", skips idle ticks" : "")
                 + (ctx.inputReported() ? ", keys read (" + ctx.inputPackets() + " input packets; JumpA, InventoryWalkC and"
                 + " SprintA judge them)" : ""))

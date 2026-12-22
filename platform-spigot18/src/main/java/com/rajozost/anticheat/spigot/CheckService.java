@@ -1418,8 +1418,9 @@ public final class CheckService implements ViolationSink {
             // motion cutoff, axis order and edge rule; ticks it may have skipped: TickGaps), only flags (punish).
             // So does PredictionA (with VelocityD): the release's movement code tick by tick.
             // So do KillAura (A: the attack-then-swing order; B and I on spans proven one tick, I with the release's
-            // pick) and AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval
-            // across it). The rest of the model (aim, HitboxC's aim interpretations) is still 1.8-specific.
+            // pick), AutoClicker (clicks of a span that may hold skipped ticks spread over them, no interval
+            // across it) and AutoBlock (the sword block ViaVersion gives the release, B on spans proven one tick).
+            // The rest of the model (aim, HitboxC's aim interpretations) is still 1.8-specific.
             // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
             session.context().setTrackMobs(false);
             CombatChecks checks = session.keep(new CombatChecks(cfg, sink, false));
@@ -1442,6 +1443,10 @@ public final class CheckService implements ViolationSink {
                 session.register(new InventoryWalkChecks(cfg, sink));
                 session.register(new SprintChecks(cfg, sink));
             }
+            // Sword blocks as the release blocks through this server's ViaVersion: its shield in the off hand
+            // (1.9-1.21.3, shield-blocking), or the sword itself (1.21.4+, ViaVersion 5.2.1+).
+            session.register(new AutoBlockChecks(cfg, sink,
+                    ViaSwordBlocking.features(plugin.getServer().getPluginManager().getPlugin("ViaVersion"))));
             return;
         }
         // LagScoreA: the lag checks' failures together (fed in onViolation); costs nothing until one fails.
