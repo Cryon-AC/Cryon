@@ -55,6 +55,7 @@ class LiveModernServerTest {
                 "ReachA", "ReachB", "AutoClickerA", "AutoClickerC", "AutoClickerH", "AutoClickerJ"));
         CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "KillAuraF", "KillAuraI", "AimD", "AimP"));
         CHEATS.put(ModernClient.Cheat.CLICKER, Arrays.asList("AutoClickerD", "AutoClickerE", "AutoClickerI"));
+        CHEATS.put(ModernClient.Cheat.PLACER, Arrays.asList("InteractF"));
     }
 
     private static final String SESSION = " closed: client protocol (\\d+), (\\d+) of (\\d+) pings answered, median"
@@ -201,7 +202,7 @@ class LiveModernServerTest {
         }
         Thread.sleep(500L);
         client.startWork();
-        for (int i = 0; client.working() && i < 100; i++) {
+        for (int i = 0; client.working() && i < 200; i++) {
             Thread.sleep(100L);
         }
         Thread.sleep(500L);
@@ -211,12 +212,12 @@ class LiveModernServerTest {
     /** The clicks of {@link ModernClient#startWork} as the trace has them, and the fight as its replay judges it. */
     private static final List<String> CLICKS = Arrays.asList(
             "item 49", "click 1", "at -193 -61 -197, 8 16 8",
-            "slot 1",
+            "item 276", "slot 1",
             "item 276", "click 1", "at -193 -60 -197, 8 16 8", "item 276", "does 0", "click 255",
             "off hand 2: 426 0 -193 -60 -197 1", "off hand 0: -1 0 0 0 0 0",
             "off hand 4: -1 0 0 0 0 0", "off hand 4: -1 0 0 0 0 0",
             "dig 0", "digs -193 -60 -197 with 276", "dig 1",
-            "slot 2", "item 261", "does 2", "click 255", "dig 5",
+            "item 261", "slot 2", "item 261", "does 2", "click 255", "dig 5",
             "window 0 37 0 0", "closed 0");
 
     private static void trace(TestServer server, List<String> problems, StringBuilder report) throws Exception {

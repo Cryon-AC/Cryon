@@ -82,6 +82,9 @@ A tick in which the client may have applied a server teleport or respawn is not 
 attacks). The design's extra condition (§5.C, "only if both targets cannot be on one ray") was dropped in review: a ray
 through two players still selects only the nearer one (T3). It had let 82 of 230 two-target ticks of test 2 pass.
 
+On 1.9+ a hit on an end crystal opens up what is behind it (`HitCrystals`, `docs/checks/packetorder.md`): the pair of
+that crystal and a target hit after it is not judged; a target hit before the crystal, and two targets after it, are.
+
 ## KillAuraM: several targets within half a second (2026-12-06)
 
 A switch aura with a short switch delay (100-300 ms) alternates targets between ticks, so KillAuraB (one tick) never

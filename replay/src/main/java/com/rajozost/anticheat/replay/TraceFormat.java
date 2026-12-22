@@ -265,6 +265,18 @@ public final class TraceFormat {
     public static final byte SERVER_ROTATION = 91;
 
     /**
+     * {@code boolean offHand, int x, y, z, byte face, float cursorX, cursorY, cursorZ}: the exact point of a right click
+     * on a block (from 2026-12-22). See {@code ConnectionEvents.clientClickPoint}.
+     */
+    public static final byte CLIENT_CLICK_POINT = 93;
+
+    /** Nothing: a totem of this player's popped (from 2026-12-22). See {@code ConnectionEvents.serverTotemPop}. */
+    public static final byte SERVER_TOTEM_POP = 94;
+
+    /** {@code int sequence}: a block prediction's number (from 2026-12-22). See {@code ConnectionEvents.clientBlockSequence}. */
+    public static final byte CLIENT_BLOCK_SEQUENCE = 95;
+
+    /**
      * {@code int entityId, byte kind, float width, float height, float speed, double gravity}: the vehicle this client
      * moves itself (modern servers, from 2026-12-22). See {@code ConnectionEvents.serverVehicle}.
      */

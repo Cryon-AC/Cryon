@@ -266,6 +266,25 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void clientClickPoint(long nanos, boolean offHand, int x, int y, int z, int face, float cursorX,
+                                 float cursorY, float cursorZ) {
+        first.clientClickPoint(nanos, offHand, x, y, z, face, cursorX, cursorY, cursorZ);
+        second.clientClickPoint(nanos, offHand, x, y, z, face, cursorX, cursorY, cursorZ);
+    }
+
+    @Override
+    public void clientBlockSequence(long nanos, int sequence) {
+        first.clientBlockSequence(nanos, sequence);
+        second.clientBlockSequence(nanos, sequence);
+    }
+
+    @Override
+    public void serverTotemPop(long nanos) {
+        first.serverTotemPop(nanos);
+        second.serverTotemPop(nanos);
+    }
+
+    @Override
     public void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
         first.clientOffhand(nanos, kind, item, use, x, y, z, face);
         second.clientOffhand(nanos, kind, item, use, x, y, z, face);

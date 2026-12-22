@@ -161,6 +161,10 @@ public final class BanRules {
             case INTERACT_C:
             case INTERACT_D:
             case INTERACT_E:
+            case INTERACT_F:
+            case CRYSTALAURA_A:
+            case ANCHORAURA_A:
+            case AUTOTOTEM_A:
             case CLIENT_A:
             case CLIENT_B:
             case CLIENT_C:

@@ -995,6 +995,34 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void clientClickPoint(long nanos, boolean offHand, int x, int y, int z, int face, float cursorX,
+                                 float cursorY, float cursorZ) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientClickPoint(nanos, offHand, x, y, z, face, cursorX, cursorY, cursorZ);
+        end(nanos);
+    }
+
+    @Override
+    public void clientBlockSequence(long nanos, int sequence) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientBlockSequence(nanos, sequence);
+        end(nanos);
+    }
+
+    @Override
+    public void serverTotemPop(long nanos) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverTotemPop(nanos);
+        end(nanos);
+    }
+
+    @Override
     public void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
         if (!begin(nanos)) {
             return;

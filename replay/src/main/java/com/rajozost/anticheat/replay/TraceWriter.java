@@ -583,6 +583,43 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void clientClickPoint(long nanos, boolean offHand, int x, int y, int z, int face, float cursorX,
+                                 float cursorY, float cursorZ) {
+        try {
+            head(TraceFormat.CLIENT_CLICK_POINT, nanos);
+            out.writeBoolean(offHand);
+            out.writeInt(x);
+            out.writeInt(y);
+            out.writeInt(z);
+            out.writeByte(face);
+            out.writeFloat(cursorX);
+            out.writeFloat(cursorY);
+            out.writeFloat(cursorZ);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientBlockSequence(long nanos, int sequence) {
+        try {
+            head(TraceFormat.CLIENT_BLOCK_SEQUENCE, nanos);
+            out.writeInt(sequence);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverTotemPop(long nanos) {
+        try {
+            head(TraceFormat.SERVER_TOTEM_POP, nanos);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void traceUsedItem(long nanos, int itemId, int data) {
         try {
             head(TraceFormat.TRACE_USED_ITEM, nanos);

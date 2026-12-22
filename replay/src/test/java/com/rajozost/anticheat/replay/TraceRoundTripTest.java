@@ -235,6 +235,9 @@ class TraceRoundTripTest {
             writer.clientOffhand(1L, ConnectionEvents.OFFHAND_USE_ON, ConnectionEvents.ITEM_RESPAWN_ANCHOR,
                     ConnectionEvents.USE_NONE, -30_000_000, -64, 30_000_000, 5);
             writer.clientOffhand(2L, ConnectionEvents.OFFHAND_USE, -1, ConnectionEvents.USE_UNKNOWN, 0, 0, 0, 0);
+            writer.serverTotemPop(2L);
+            writer.clientBlockSequence(2L, 70_000);
+            writer.clientClickPoint(2L, true, -30_000_000, -64, 30_000_000, 5, 1.0F, 0.123456F, 0.5F);
             writer.clientOffhand(3L, ConnectionEvents.OFFHAND_SWAP, -1, ConnectionEvents.USE_NONE, 0, 0, 0, 0);
         }
         List<String> seen = new ArrayList<>();
@@ -243,8 +246,26 @@ class TraceRoundTripTest {
             public void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
                 seen.add(nanos + " " + kind + " " + item + " " + use + " " + x + " " + y + " " + z + " " + face);
             }
+
+            @Override
+            public void serverTotemPop(long nanos) {
+                seen.add(nanos + " pop");
+            }
+
+            @Override
+            public void clientBlockSequence(long nanos, int sequence) {
+                seen.add(nanos + " number " + sequence);
+            }
+
+            @Override
+            public void clientClickPoint(long nanos, boolean offHand, int x, int y, int z, int face, float cursorX,
+                                         float cursorY, float cursorZ) {
+                seen.add(nanos + " " + offHand + " " + x + " " + y + " " + z + " " + face + " " + cursorX + " "
+                        + cursorY + " " + cursorZ);
+            }
         });
-        assertEquals(java.util.Arrays.asList("1 2 2001 0 -30000000 -64 30000000 5", "2 1 -1 -1 0 0 0 0",
+        assertEquals(java.util.Arrays.asList("1 2 2001 0 -30000000 -64 30000000 5", "2 1 -1 -1 0 0 0 0", "2 pop",
+                "2 number 70000", "2 true -30000000 -64 30000000 5 1.0 0.123456 0.5",
                 "3 4 -1 0 0 0 0 0"), seen);
     }
 

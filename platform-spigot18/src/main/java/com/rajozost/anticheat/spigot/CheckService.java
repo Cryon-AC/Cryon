@@ -13,6 +13,7 @@ import com.rajozost.anticheat.core.check.LateViaKillAura;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
@@ -35,6 +36,7 @@ import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
+import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
@@ -68,9 +70,11 @@ import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
+import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
+import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
@@ -442,7 +446,8 @@ public final class CheckService implements ViolationSink {
             CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.CRASHER_F, CheckType.VEHICLE_A, CheckType.VEHICLE_B, CheckType.VEHICLE_C, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
             CheckType.HITBOX_C, CheckType.NOSLOW_B, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
-            CheckType.WALL_E);
+            CheckType.WALL_E, CheckType.CRYSTALAURA_A, CheckType.ANCHORAURA_A,
+            CheckType.AUTOTOTEM_A, CheckType.INTERACT_F);
 
     /**
      * No mitigation by default ({@code mitigate: false}): a confirmed violation only alerts and logs. These shipped
@@ -472,6 +477,7 @@ public final class CheckService implements ViolationSink {
             CheckType.AUTOTOOL_A, CheckType.AUTOTOOL_B, CheckType.FASTLADDER_A, CheckType.AUTOCLICKER_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_P,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
             CheckType.WALL_E, CheckType.INTERACT_E, CheckType.INVENTORY_WALK_D, CheckType.CRASHER_F, CheckType.VEHICLE_A, CheckType.VEHICLE_B, CheckType.VEHICLE_C,
+            CheckType.CRYSTALAURA_A, CheckType.ANCHORAURA_A, CheckType.AUTOTOTEM_A, CheckType.INTERACT_F,
             // Alert/log only (STATUS): aim and click statistics, the baits and ReachC/BacktrackE never cancel hits.
             CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D, CheckType.AIM_E, CheckType.AIM_F,
             CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.KILLAURA_F,
@@ -1724,7 +1730,8 @@ public final class CheckService implements ViolationSink {
 
     /** What {@link #attachModern} registers, for the server log. */
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, KillAuraA, B, D, F, G, I, M and N, AimA-I, K-N and P,"
-            + " AutoClicker, PacketOrderA-C, TimerA-C and BadPacketsA, B and M";
+            + " AutoClicker, PacketOrderA-C, TimerA-C, BadPacketsA, B and M, CrystalAuraA, AnchorAuraA, AutoTotemA"
+            + " and InteractF";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -1751,6 +1758,20 @@ public final class CheckService implements ViolationSink {
         session.registerAutoClicker(new AutoClickerChecks(cfg, sink));
         // One crosshair pick per tick, the swing of every dig, the slot changes of a tick (D and E are 1.8's).
         session.register(new PacketOrderChecks(cfg, sink));
+        // End crystals, respawn anchors and totems by a module's timing: never on 1.8.8, which has none of them.
+        if (Protocols.newerThan18(session.protocol())) {
+            session.register(new CrystalAuraChecks(cfg, sink));
+        }
+        if (Math.min(session.engine().protocol(), session.protocol()) >= Protocols.V1_11) {
+            session.register(new AutoTotemChecks(cfg, sink));
+        }
+        if (Math.min(session.engine().protocol(), session.protocol()) >= Protocols.V1_16) {
+            session.register(new AnchorAuraChecks(cfg, sink));
+        }
+        // Clicks on blocks by their exact point, hand and prediction number; O(1) per click.
+        if (session.protocol() >= Protocols.V1_11) {
+            session.register(new ClickPointChecks(cfg, sink));
+        }
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------
@@ -2041,7 +2062,8 @@ public final class CheckService implements ViolationSink {
             "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
             "BadPackets", "PacketOrder",
             "AutoFish", "HorseJump", "AutoRespawn", "AntiFireball",
-            "InventoryWalk", "ChestStealer", "Refill", "AutoPot", "FastEat", "FastBow", "Regen"));
+            "InventoryWalk", "ChestStealer", "Refill", "AutoPot", "FastEat", "FastBow", "Regen",
+            "CrystalAura", "AnchorAura", "AutoTotem"));
 
     /**
      * The families in {@link #VIA_FLAG_ONLY} on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and

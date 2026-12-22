@@ -194,6 +194,8 @@ public interface ConnectionEvents {
     int ATTRIBUTE_ENTITY_RANGE = 0;
     /** {@link #serverEntityAttribute}: {@code scale}, which multiplies a living entity's box and eye height. */
     int ATTRIBUTE_SCALE = 1;
+    /** {@link #serverEntityAttribute}: {@code block_interaction_range}, how far this client may click a block. */
+    int ATTRIBUTE_BLOCK_RANGE = 2;
 
     /**
      * The value of an entity's attribute after its modifiers, from {@code ClientboundUpdateAttributesPacket} of a modern
@@ -587,6 +589,13 @@ public interface ConnectionEvents {
     default void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
     }
 
+    /**
+     * A totem of undying of this player's popped: entity status 35 for its own entity (1.11+ servers, from 2026-12-22).
+     * The client shows it in the frame that handles the packet; the emptied hand follows with the server's next slots.
+     */
+    default void serverTotemPop(long nanos) {
+    }
+
     /** {@link #clientOffhand}: the off hand swings (a use of its item that succeeded). */
     int OFFHAND_SWING = 0;
     /** {@link #clientOffhand}: {@code USE_ITEM} with the off hand. */
@@ -609,6 +618,23 @@ public interface ConnectionEvents {
     }
 
     /**
+     * The exact point of a {@code USE_ITEM_ON} (1.11+ clients on a modern server, from 2026-12-22), written before the
+     * {@link #clientBlockPlace} or {@link #clientOffhand} it belongs to: the clicked block, the face, and the hit point
+     * inside the block as the floats the client sent, which {@link #placeTarget} cuts to 1/16.
+     */
+    default void clientClickPoint(long nanos, boolean offHand, int x, int y, int z, int face, float cursorX,
+                                  float cursorY, float cursorZ) {
+    }
+
+    /**
+     * The number of the client's block prediction ({@code BlockStatePredictionHandler}, 1.19+ client and server, from
+     * 2026-12-22), written before the dig START or FINISH, the click on a block or the item use that carries it. The
+     * client counts them up by one from 1 in every new world.
+     */
+    default void clientBlockSequence(long nanos, int sequence) {
+    }
+
+    /**
      * {@link #serverEntitySpawn} type of an object: this bit and its 1.8 {@code S0E} id (an end crystal: 51). A mob keeps
      * its plain 1.8 id.
      */
@@ -621,12 +647,19 @@ public interface ConnectionEvents {
      */
     int ITEM_MODERN = 2000;
     int ITEM_RESPAWN_ANCHOR = 2001;
+    /** {@link #traceUsedItem}: a block of glowstone, which charges a respawn anchor (1.8's id). */
+    int ITEM_GLOWSTONE = 89;
+    /** {@link #traceUsedItem}: a totem of undying (1.11's id). */
+    int ITEM_TOTEM = 449;
+    int ITEM_END_CRYSTAL = 426;
+    int ITEM_OBSIDIAN = 49;
 
     /**
      * Not a packet: the held item of a {@code C08} item use (face {@link #PLACE_FACE_USE_ITEM}) as the server saw it
      * when the packet arrived, its 1.8 item id (0 for an empty hand, -1 if not known) and damage value; written right
      * before {@link #traceItemUse} for the same packet (AutoPotC, from 2026-12-19). On a modern server also before the
-     * {@link #clientBlockPlace} of a click on a block.
+     * {@link #clientBlockPlace} of a click on a block, and before a {@link #clientHeldItemChange}: the item it takes in
+     * hand (from 2026-12-22).
      */
     default void traceUsedItem(long nanos, int itemId, int data) {
     }

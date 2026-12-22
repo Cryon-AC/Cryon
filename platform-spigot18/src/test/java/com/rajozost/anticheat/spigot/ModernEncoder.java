@@ -51,7 +51,7 @@ final class ModernEncoder implements InvocationHandler {
             "serverEntityTeleport", "serverPlayerPosLook", "serverFishSignal", "serverSlotItem"));
 
     private static final Set<String> WAITS_FOR_THE_NEXT = new HashSet<>(Arrays.asList("traceUsedItem", "traceItemUse",
-            "clientBlockPlace", "clientUseRotation"));
+            "clientBlockPlace", "clientUseRotation", "clientClickPoint", "clientBlockSequence"));
 
     /** What the simulation sent and what the core got, in order, with their times. */
     final List<String> sent = new ArrayList<>();
@@ -63,6 +63,9 @@ final class ModernEncoder implements InvocationHandler {
     /** Whether the client ends each tick with a packet the server has. */
     private final boolean tickEnds;
     private int stateId;
+    /** Of the next click, dig or use. */
+    private int sequence;
+    private float[] point;
     private boolean diggingPending;
     private int digAction;
     private int placeFace = Integer.MIN_VALUE;
@@ -169,6 +172,12 @@ final class ModernEncoder implements InvocationHandler {
                 break;
             case "clientSwing":
                 in(PacketType.Play.Client.ANIMATION, t, b -> varInt(b, 0));
+                break;
+            case "clientClickPoint":
+                point = new float[]{(float) a[6], (float) a[7], (float) a[8]};
+                break;
+            case "clientBlockSequence":
+                sequence = (int) a[1];
                 break;
             case "clientOffhand":
                 offhand(t, (int) a[1], (int) a[2], (int) a[3], (int) a[4], (int) a[5], (int) a[6], (int) a[7]);
@@ -343,6 +352,7 @@ final class ModernEncoder implements InvocationHandler {
             }
             case "serverEntityAttribute": {
                 Attribute attribute = (int) a[2] == ConnectionEvents.ATTRIBUTE_SCALE ? Attributes.SCALE
+                        : (int) a[2] == ConnectionEvents.ATTRIBUTE_BLOCK_RANGE ? Attributes.BLOCK_INTERACTION_RANGE
                         : Attributes.ENTITY_INTERACTION_RANGE;
                 wire.send(new WrapperPlayServerUpdateAttributes((int) a[1], Collections.singletonList(
                         new WrapperPlayServerUpdateAttributes.Property(attribute, (double) a[3],
@@ -465,12 +475,13 @@ final class ModernEncoder implements InvocationHandler {
     private void use(long t, int hand) {
         in(PacketType.Play.Client.USE_ITEM, t, b -> {
             varInt(b, hand);
-            varInt(b, stateId++);
+            varInt(b, sequence);
             if (wire.serverProtocol >= Protocols.V1_21) {
                 b.writeFloat(1.0F);
                 b.writeFloat(2.0F);
             }
         });
+        sequence = 0;
     }
 
     private void useOn(long t, int hand, int x, int y, int z, int face, float cx, float cy, float cz) {
@@ -478,15 +489,17 @@ final class ModernEncoder implements InvocationHandler {
             varInt(b, hand);
             block(b, x, y, z);
             varInt(b, face);
-            b.writeFloat(cx);
-            b.writeFloat(cy);
-            b.writeFloat(cz);
+            b.writeFloat(point == null ? cx : point[0]);
+            b.writeFloat(point == null ? cy : point[1]);
+            b.writeFloat(point == null ? cz : point[2]);
             b.writeBoolean(false);
             if (wire.serverProtocol >= Protocols.V1_21_2) {
                 b.writeBoolean(false);
             }
-            varInt(b, stateId++);
+            varInt(b, sequence);
         });
+        point = null;
+        sequence = 0;
     }
 
     private void dig(long t, int action, int x, int y, int z) {
@@ -495,8 +508,9 @@ final class ModernEncoder implements InvocationHandler {
             varInt(b, action);
             block(b, x, y, z);
             b.writeByte(1);
-            varInt(b, stateId++);
+            varInt(b, sequence);
         });
+        sequence = 0;
     }
 
     private void action(long t, int action) {
