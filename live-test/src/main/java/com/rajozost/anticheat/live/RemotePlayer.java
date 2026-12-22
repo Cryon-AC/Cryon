@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.live;
 
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.geometry.Aabb;
 
 /**
  * Another player as the client shows it. 1.8.9 ({@code EntityOtherPlayerMP}): the server position in 1/32 blocks, and a
@@ -24,6 +25,7 @@ public final class RemotePlayer {
     private double targetY;
     private double targetZ;
     private int increments;
+    private boolean crouching;
 
     RemotePlayer(int entityId, int protocol, int sx, int sy, int sz) {
         this.protocol = protocol;
@@ -85,6 +87,20 @@ public final class RemotePlayer {
         } else {
             target(d0, d1, d2);
         }
+    }
+
+    /**
+     * S1C's flags, -1 without: from 1.14 ViaVersion puts the crouching pose in the packet that sets the sneak flag, and
+     * the pose has a 1.5-high box.
+     */
+    void flags(int flags) {
+        if (flags >= 0) {
+            crouching = protocol >= Protocols.V1_14 && (flags & 0x02) != 0;
+        }
+    }
+
+    double height() {
+        return crouching ? (double) 1.5F : Aabb.PLAYER_HEIGHT;
     }
 
     private void target(double tx, double ty, double tz) {

@@ -417,12 +417,9 @@ public final class ModernBot extends Bot {
     static final int ATTACK_SPEED_ID = 4;
     private static final UUID SPRINT_UUID = UUID.fromString("662A6B8D-DA3E-4C1C-8813-96A4A62F2B9F");
 
-    /** Entity metadata: only the own entity's flags (index 0, a byte), which carry the server's sprint flag. */
+    /** Entity metadata: only the flags (index 0, a byte): the server's sprint flag, other players' sneak flag. */
     private void metadata(Buf in) {
         int eid = in.readVarInt();
-        if (eid != entityId) {
-            return;
-        }
         int index = in.readUnsignedByte();
         if (index != 0) {
             return;

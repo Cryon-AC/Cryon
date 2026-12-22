@@ -620,7 +620,9 @@ public class Bot {
                     sz -= dz / dist * shift;
                 }
             }
-            box.setPlayer(sx, r.y, sz).expand(pickBorder);
+            box.setPlayer(sx, r.y, sz);
+            box.maxY = r.y + r.height();
+            box.expand(pickBorder);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
             if (d == 0.0D || d < bestD || (best == null && d == 0.0D)) {
                 if (d <= reach) {
@@ -853,6 +855,7 @@ public class Bot {
         Aabb other = new Aabb();
         for (RemotePlayer r : players.values()) {
             other.setPlayer(r.x, r.y, r.z);
+            other.maxY = r.y + r.height();
             if (other.maxX > x && other.minX < x + 1 && other.maxY > y && other.minY < y + 1 && other.maxZ > z
                     && other.minZ < z + 1) {
                 return false;
@@ -1235,12 +1238,17 @@ public class Bot {
                 }
                 break;
             }
-            case 0x1C: { // Entity Metadata: the server's sprint flag for the own entity (V9)
+            case 0x1C: { // Entity Metadata: the server's sprint flag for the own entity (V9), others' sneak flag
                 int eid = in.readVarInt();
                 if (eid == entityId) {
                     int flags = in.readMetadataFlags();
                     if (flags >= 0) {
                         sprinting = (flags & 0x08) != 0;
+                    }
+                } else {
+                    RemotePlayer r = players.get(eid);
+                    if (r != null) {
+                        r.flags(in.readMetadataFlags());
                     }
                 }
                 break;
