@@ -66,7 +66,8 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
     // The current outbound gap: last flying packet, earliest answer since, best proof lead since.
     private long lastFlying = NONE;
     private long firstAnswer = Long.MAX_VALUE;
-    private long lead;
+    /** Signed: under the round trip it is negative, and lead + floor still bounds the frames' distance. */
+    private long lead = NONE;
     // TickBaseA's proof without the answers of the burst's own frame: leads proven by earlier clusters of answers
     // (answers less than BURST_GAP apart), the current cluster's best lead, and when its last answer arrived.
     private long settledLead;
@@ -164,8 +165,8 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
         long provenA = lastAnswer != NONE && nanos - lastAnswer > BURST_GAP_NANOS ? Math.max(settledLead, clusterLead)
                 : settledLead;
         boolean proofA = provenA >= LEAD_MS * MS + Math.round(s.margin * MS);
-        boolean proofB = !proofA && lead > 0 && writesDense && fastest >= 0 && maxExcess <= RESPONSIVE_EXCESS_MS * MS
-                && lead + fastest >= RESPONSIVE_SPAN_MS * MS
+        boolean proofB = !proofA && lead != NONE && writesDense && fastest >= 0
+                && maxExcess <= RESPONSIVE_EXCESS_MS * MS && lead + fastest >= RESPONSIVE_SPAN_MS * MS
                 + Math.round(config.get().get(CheckType.TICKBASE_B).margin * MS);
         if (!episode && lastFlying != NONE && (proofA || proofB)) {
             episode = true;
@@ -180,7 +181,7 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
         }
         lastFlying = nanos;
         firstAnswer = Long.MAX_VALUE;
-        lead = 0;
+        lead = NONE;
         settledLead = 0;
         clusterLead = 0;
         lastAnswer = NONE;

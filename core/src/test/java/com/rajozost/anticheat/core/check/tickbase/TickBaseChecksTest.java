@@ -149,6 +149,41 @@ class TickBaseChecksTest {
         assertTrue(violations.get(2).confirmed);
     }
 
+    /** The proof is lead + round trip, so a round trip longer than the pause (a negative lead) proves as much. */
+    @Test
+    void shortResponsivePauseFailsBWhateverThePing() {
+        long rtt = 200 * MS;
+        List<Violation> raised = new ArrayList<>();
+        TickBaseChecks far = new TickBaseChecks(CheckConfig::defaults, raised::add, (player, nanos) -> rtt);
+        long t = 0;
+        long s = 1;
+        for (int k = 0; k < 3; k++) {
+            for (int i = 0; i < 40; i++) {
+                t += 50 * MS;
+                far.onTransactionAck(ctx, s++, rtt, t - MS);
+                far.onClientTick(ctx, t);
+            }
+            // Two ticks held: three prompt answers 50 ms apart in the 150 ms before the burst.
+            for (int i = 0; i < 3; i++) {
+                far.onTransactionAck(ctx, s++, rtt, t + (20 + i * 50) * MS);
+            }
+            t += 150 * MS;
+            for (int i = 0; i < 3; i++) {
+                far.onClientTick(ctx, t + i * 300_000L);
+            }
+            AttackResult hit = new AttackResult();
+            hit.arrivalNanos = t + 600_000L;
+            far.onAttack(ctx, hit);
+        }
+        for (int i = 0; i < 10; i++) {
+            t += 50 * MS;
+            far.onTransactionAck(ctx, s++, rtt, t - MS);
+            far.onClientTick(ctx, t);
+        }
+        assertEquals(3, raised.size());
+        assertEquals(com.rajozost.anticheat.core.check.CheckType.TICKBASE_B, raised.get(0).check);
+    }
+
     /** The same pause where the frames stalled (the first answer of the pause late): no proof. */
     @Test
     void hitchIsNotResponsive() {

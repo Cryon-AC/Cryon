@@ -86,6 +86,14 @@ Not caught: Past 1 and Future 1. They move one tick by up to 50 ms, inside what 
 Known risk: a client whose network thread answers transactions while the game thread is stalled would look
 prompt during a hitch (the reason TickBaseA keeps 100 ms). None of the traces shows it with the gates above.
 
+**Any ping (2026-12-22).** The bound is on `lead + floor`, not on the lead alone, and the lead is signed: when the round
+trip is longer than the pause, transaction 2 was written before answer 1 arrived, the lead is negative, and
+`f_b - f_a >= lead + floor` holds all the same. TickBaseB used to ask for a positive lead as well, so its precision
+depended on the ping. That condition is gone; the 75 ms span, the prompt rule and the dense-writes rule are unchanged.
+Corpus, archive and simulator baseline unchanged, 0 TickBase flags in 300 vanilla and 300 version fuzzer seeds. On lines
+with more than about 20 ms of jitter the prompt rule still refuses the proof. Test:
+`shortResponsivePauseFailsBWhateverThePing`.
+
 ## Tick bank (red team 2026-12-22)
 
 A variant that keeps ticking: the client attacks on its fresh view, holds that tick's flying packet and the next ticks'
