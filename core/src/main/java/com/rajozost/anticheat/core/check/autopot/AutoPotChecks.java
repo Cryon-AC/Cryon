@@ -190,7 +190,7 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     // ---- AutoPotB, 1.17+: the use's own rotation -------------------------------------------------------------------
 
     @Override
-    public void onUseRotation(PlayerContext player, float yaw, float pitch) {
+    public void onUseRotation(PlayerContext player, long nanos, float yaw, float pitch) {
         useTurned = rotationKnown && (yaw != lastYaw || pitch != lastPitch);
         fromYaw = lastYaw;
         fromPitch = lastPitch;

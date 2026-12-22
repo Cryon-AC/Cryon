@@ -77,7 +77,9 @@ the tick closest on both axes, which with ping and a wall on one axis could be t
     threshold), the start may be up to 0.03 off the last sent position on every axis, plus the drift of skipped idle
     ticks on 1.9+. Before 2026-12-22 (#252) each sweep had it along its own axis, and the z sweep on its x side, but
     the x sweep's z side (1.8 order) and VelocityA's column (in the air none, on the ground only its 0.05 margin) took
-    the last sent box, so a block 0.01-0.03 beside it could stop the knockback while the axis counted as clear.
+    the last sent box, so a block 0.01-0.03 beside it could stop the knockback while the axis counted as clear. The
+    boxes are shrunk by 1E-6 on their sides (before 2026-12-22 by 0.001: a ceiling 0.0006 in over the player stopped a
+    knockback and VelocityA counted the column as clear).
     Packet fuzzer (the earlier generator, seed 337, 1 in 600): a client 0.018 off its sent position was knocked into
     the block beside it and VelocityB failed it ("moved 0.237 along 0.400 velocity"). `VelocityOmittedStartTest`: the
     knockback into the block and the rise under a ceiling beside an omitted start are not judged (each failed 4 of 4
@@ -677,6 +679,9 @@ flags (`CheckService.viaFlagOnly`). Facts and sources: `docs/CLIENT-1.9.md`.
   before is not proven adjacent, and an axis the idle drift explains (2 thresholds after drag and the sprint-jump
   boost) is not judged on its own. VelocityC, H and J follow only ticks `adjacentInOpenAir()` proves; unreported drift
   is added to their slack. VelocityG drops hits merged with an unproven gap.
+- The first tick after soul sand under the feet (1.15+, up to half a block below them) is not followed: its motion was
+  slowed x0.4. After idle ticks VelocityJ's floor must be plain everywhere the drift may have moved the start to (a
+  client 0.013 over the edge onto ice kept 0.89 instead of 0.55).
 - VelocityD (from #212): runs inside PredictionA, which predicts 1.9+ with the release's movement code
   (`docs/CLIENT-1.9.md`, "PredictionA and VelocityD"), never with a velocity put
   into a skipped idle tick (a knockback always moves the client past the threshold). `ModernMovementTest`: 0 legit

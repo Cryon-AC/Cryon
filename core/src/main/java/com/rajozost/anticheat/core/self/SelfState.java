@@ -34,6 +34,7 @@ public final class SelfState {
     private float pitch;
     private boolean hasLook;
     private boolean onGround;
+    private boolean tickGround;
     private long lastFlyingNanos;
     private float tickYaw;
     private float tickPitch;
@@ -77,13 +78,39 @@ public final class SelfState {
             this.hasLook = true;
         }
         this.onGround = onGround;
+        if (!teleportAnswer) {
+            tickGround = onGround;
+        }
         this.lastFlyingNanos = nanos;
+    }
+
+    /**
+     * A new player entity (after a respawn) answered its first teleport: it starts with this onGround
+     * ({@link #tickGround}), as ViaVersion's idle filler does.
+     */
+    public void newPlayerGround(boolean onGround) {
+        tickGround = onGround;
     }
 
     /** The client reported this rotation in a packet that was not applied as a flying packet. */
     public void turned(float yaw, float pitch) {
         this.yaw = yaw;
         this.pitch = pitch;
+    }
+
+    /**
+     * True if the client's next player tick must send a position: it stands farther than the client's threshold from
+     * the last one a tick sent (only after a teleport answer, which leaves that reference alone), or no tick has sent
+     * one yet (the join's teleport).
+     */
+    public boolean owesPosition(double thresholdSquared) {
+        if (!hasOmitReference) {
+            return hasPosition;
+        }
+        double dx = x - omitX;
+        double dy = y - omitY;
+        double dz = z - omitZ;
+        return dx * dx + dy * dy + dz * dz > thresholdSquared;
     }
 
     /**
@@ -116,6 +143,7 @@ public final class SelfState {
         this.tickPitch = pitch;
         this.hasLook = true;
         this.onGround = onGround;
+        this.tickGround = onGround;
     }
 
     /** Sneak changes ({@code C0B}) since the connection began: two between flying packets passed the other state. */
@@ -240,6 +268,15 @@ public final class SelfState {
 
     public boolean onGround() {
         return onGround;
+    }
+
+    /**
+     * The onGround of the last flying packet that was no teleport answer: what a 1.9+ client compares its next one with
+     * ({@code LocalPlayer.lastOnGround}). It answers a teleport with false whatever it stands on and leaves this as it
+     * is, and ViaVersion's idle filler repeats this one too.
+     */
+    public boolean tickGround() {
+        return tickGround;
     }
 
     public boolean sneaking() {

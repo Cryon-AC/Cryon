@@ -59,6 +59,14 @@ final class TraceWorld implements PredictionWorld {
     private long columnKey = Long.MIN_VALUE;
     private int columnState;
 
+    /** Forgets everything and gives the memory back: a check that keeps the last view it read must not hold a world. */
+    void release() {
+        cells.release();
+        placed.release();
+        loads.release();
+        unloads.release();
+    }
+
     /**
      * A {@code traceChunk} record ({@code ConnectionEvents.CHUNK_*}), written after transaction {@code sentSequence}
      * (the replaying context's). Mirrors {@code BlockSync.chunkLoaded/chunkUpdated/chunkUnloaded/clear}.
@@ -374,6 +382,13 @@ final class TraceWorld implements PredictionWorld {
         void clear() {
             java.util.Arrays.fill(keys, EMPTY);
             size = 0;
+        }
+
+        /** Empties the map and gives its arrays back ({@link TraceWorld#release}). */
+        void release() {
+            keys = newKeys(1024);
+            values = new int[1024];
+            clear();
         }
 
         boolean containsKey(long key) {

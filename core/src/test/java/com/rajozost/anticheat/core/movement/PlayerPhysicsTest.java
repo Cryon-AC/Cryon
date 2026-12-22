@@ -320,4 +320,27 @@ class PlayerPhysicsTest {
         r.tick(new World().put(0, 64, 0, 152, 0), 0, 0, false, false);
         assertEquals(0.5, r.x, 0.0);
     }
+
+    /** A knockback up from the ground against a ceiling's edge steps under it: the step ends lower, still a bump. */
+    @Test
+    void stepUnderACeilingEdgeIsABump() {
+        World w = new World().put(1, 66, 0, 1, 0);
+        for (int protocol : new int[] {Protocols.V1_8, 340, 578, Protocols.V1_20}) {
+            PlayerPhysics p = standing(0.65, 64, 0.5);
+            p.protocol = protocol;
+            p.motionX = 0.4;
+            p.motionY = 0.36;
+            p.tick(w, 0, 0, false, false);
+            assertTrue(p.x > 1.0, protocol + " x " + p.x);
+            assertEquals(64.0, p.y, 1.0e-9, protocol + " y");
+            assertFalse(p.collidedHorizontally, protocol + " wall");
+            assertTrue(p.bumped, protocol + " bumped");
+        }
+        PlayerPhysics open = standing(0.2, 64, 0.5);
+        open.motionX = 0.4;
+        open.motionY = 0.36;
+        open.tick(w, 0, 0, false, false);
+        assertEquals(64.36, open.y, 1.0e-9);
+        assertFalse(open.bumped);
+    }
 }

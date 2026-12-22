@@ -74,7 +74,7 @@ public class Bot {
     public static final int ACTION_START_SPRINTING = 3;
     public static final int ACTION_STOP_SPRINTING = 4;
 
-    private static final UUID SPRINT_MODIFIER = UUID.fromString("662A6B8D-DA3E-4C1C-8813-96EA6097278D");
+    static final UUID SPRINT_MODIFIER = UUID.fromString("662A6B8D-DA3E-4C1C-8813-96EA6097278D");
 
     public final String name;
     public final Random random;
@@ -134,6 +134,8 @@ public class Bot {
     /** Respawn packets ({@code S07}) received. */
     public volatile int respawns;
     public float health = 20.0F;
+    /** Health lost in all (half hearts; healing in between does not count). */
+    public volatile float healthLost;
     public int food = 20;
     public boolean allowFlying;
     public long ticks;
@@ -208,7 +210,7 @@ public class Bot {
     /** 1.9+: no player tick (and no movement packet) while the chunk under the player is not loaded. */
     protected boolean skipUnloaded;
     /** Eye height while sneaking ({@code Protocols.sneakEyeHeight}: 1.54 up to 1.13.2, 1.27 from 1.14). */
-    protected float sneakEye = 1.62F - 0.08F;
+    public float sneakEye = 1.62F - 0.08F;
     /** The pick: a player's box grows by this ({@code Protocols.pickBorder}). */
     protected double pickBorder = Aabb.COLLISION_BORDER;
     /** The pick aims with the current yaw (1.11+), not the head yaw of the last tick. */
@@ -620,7 +622,9 @@ public class Bot {
                     sz -= dz / dist * shift;
                 }
             }
-            box.setPlayer(sx, r.y, sz).expand(pickBorder);
+            box.setPlayer(sx, r.y, sz);
+            box.maxY = r.y + r.height();
+            box.expand(pickBorder);
             double d = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
             if (d == 0.0D || d < bestD || (best == null && d == 0.0D)) {
                 if (d <= reach) {
@@ -853,6 +857,7 @@ public class Bot {
         Aabb other = new Aabb();
         for (RemotePlayer r : players.values()) {
             other.setPlayer(r.x, r.y, r.z);
+            other.maxY = r.y + r.height();
             if (other.maxX > x && other.minX < x + 1 && other.maxY > y && other.minY < y + 1 && other.maxZ > z
                     && other.minZ < z + 1) {
                 return false;
@@ -1161,7 +1166,9 @@ public class Bot {
                 chat.add(in.readString());
                 break;
             case 0x06: { // Update Health
-                health = in.readFloat();
+                float now = in.readFloat();
+                healthLost += Math.max(0.0F, health - now);
+                health = now;
                 food = in.readVarInt();
                 if (health <= 0.0F && respawnIn < 0) {
                     // GuiGameOver enables its buttons after 20 ticks; a person clicks Respawn a while after that.
@@ -1191,7 +1198,7 @@ public class Bot {
             case 0x0C: { // Spawn Player
                 int eid = in.readVarInt();
                 UUID uuid = in.readUuid();
-                RemotePlayer r = new RemotePlayer(eid, in.readInt(), in.readInt(), in.readInt());
+                RemotePlayer r = new RemotePlayer(eid, world.protocol(), in.readInt(), in.readInt(), in.readInt());
                 r.name = tabNames.get(uuid);
                 entityUuids.put(eid, uuid);
                 players.put(eid, r);
@@ -1220,7 +1227,7 @@ public class Bot {
                 RemotePlayer r = players.get(eid);
                 if (r != null) {
                     if (id == 0x16) {
-                        r.move(0, 0, 0);
+                        r.rotate();
                     } else {
                         r.move(in.readByte(), in.readByte(), in.readByte());
                     }
@@ -1235,12 +1242,17 @@ public class Bot {
                 }
                 break;
             }
-            case 0x1C: { // Entity Metadata: the server's sprint flag for the own entity (V9)
+            case 0x1C: { // Entity Metadata: the server's sprint flag for the own entity (V9), others' sneak flag
                 int eid = in.readVarInt();
                 if (eid == entityId) {
                     int flags = in.readMetadataFlags();
                     if (flags >= 0) {
                         sprinting = (flags & 0x08) != 0;
+                    }
+                } else {
+                    RemotePlayer r = players.get(eid);
+                    if (r != null) {
+                        r.flags(in.readMetadataFlags());
                     }
                 }
                 break;

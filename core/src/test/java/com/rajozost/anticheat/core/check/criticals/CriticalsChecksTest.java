@@ -298,6 +298,33 @@ class CriticalsChecksTest {
         }
     }
 
+    /** Ticks wait for the client's next frame: at 46 ms a frame half the falls of a held jump key take one more. */
+    @Test
+    void lowFrameRatesPassC() {
+        for (double fps : new double[]{12, 18, 21.6D, 22, 23, 25.5D, 28, 30, 33, 36, 45, 52, 60, 75}) {
+            for (int seed = 0; seed < 8; seed++) {
+                Result legit = simulate(1.0D, 0, seed, fps * (0.98D + 0.005D * seed), seed % 2 == 0 ? 1 : 8,
+                        seed % 4 != 0);
+                assertEquals(0, legit.checks.failures(CheckType.CRITICALS_C), fps + " fps: " + legit);
+                assertTrue(legit.checks.airPhases() > 20, legit.toString());
+            }
+        }
+    }
+
+    @Test
+    void slowTimersFailCAtEveryFrameRate() {
+        for (double fps : new double[]{20, 22, 25.5D, 28, 30, 33, 36, 45, 52, 60, 75, 144}) {
+            for (int jitter : new int[]{1, 8}) {
+                Result slow = simulate(0.8D, 250, 3, fps, jitter, true);
+                assertTrue(slow.checks.violations(CheckType.CRITICALS_C) > 0, fps + " fps: " + slow);
+                if (fps >= 60) {
+                    Result mild = simulate(0.95D, 250, 3, fps, jitter, true);
+                    assertTrue(mild.checks.violations(CheckType.CRITICALS_C) > 0, fps + " fps: " + mild);
+                }
+            }
+        }
+    }
+
     // ---- CriticalsD ----------------------------------------------------------------------------------------------
 
     @Test
@@ -451,10 +478,17 @@ class CriticalsChecksTest {
      * way down, then at double speed on the ground until it caught up, for at most {@code boostMs}.
      */
     private static Result simulate(double airSpeed, long boostMs, long seed) {
+        return simulate(airSpeed, boostMs, seed, 100, 15, false);
+    }
+
+    /**
+     * {@code fps}: frames a second, each 5 % shorter or longer (none at 100); {@code hops}: holds the jump key.
+     */
+    private static Result simulate(double airSpeed, long boostMs, long seed, double fps, int jitterMs, boolean hops) {
         Random random = new Random(seed);
         List<long[]> events = new ArrayList<>(); // {arrival, kind, a, b}: kind 0 tx sent, 1 tx answer, 2 tick
         long oneWay = 20_000_000L;
-        long frame = 10_000_000L;
+        long frame = (long) (1e9D / fps);
         long end = 60_000_000_000L;
         long lastUp = 0;
         long lastDown = 0;
@@ -478,8 +512,11 @@ class CriticalsChecksTest {
         boolean onGround = true;
         int groundTicks = 0;
         for (long t = 0; t < end - 2_000_000_000L; t += frame) {
+            if (fps != 100) {
+                frame = (long) (1e9D / fps * (0.95D + 0.1D * random.nextDouble()));
+            }
             while (next < downlink.size() && downlink.get(next)[0] <= t) {
-                long arrive = Math.max(lastUp, t + oneWay + (long) (random.nextDouble() * 15_000_000L));
+                long arrive = Math.max(lastUp, t + oneWay + (long) (random.nextDouble() * jitterMs * 1_000_000L));
                 lastUp = arrive;
                 events.add(new long[]{arrive, 1, downlink.get(next)[1], 0});
                 next++;
@@ -501,7 +538,7 @@ class CriticalsChecksTest {
                 boolean attack = false;
                 if (onGround) {
                     groundTicks++;
-                    if (groundTicks >= 4 + random.nextInt(4)) {
+                    if (hops || groundTicks >= 4 + random.nextInt(4)) {
                         motion = 0.42D;
                         groundTicks = 0;
                     }
@@ -518,7 +555,7 @@ class CriticalsChecksTest {
                         attack = motion < 0 && random.nextInt(3) == 0;
                     }
                 }
-                long arrive = Math.max(lastUp, t + oneWay + (long) (random.nextDouble() * 15_000_000L));
+                long arrive = Math.max(lastUp, t + oneWay + (long) (random.nextDouble() * jitterMs * 1_000_000L));
                 lastUp = arrive;
                 events.add(new long[]{arrive, 2, Double.doubleToLongBits(y), (onGround ? 1 : 0) | (attack ? 2 : 0)});
             }
