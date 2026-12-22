@@ -107,10 +107,16 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     private static final long HELD_REPEAT_NANOS = 400_000_000L;
     /**
      * The first failure in {@link #STALLS_APART_NANOS} has this share of its weight: a lost segment now and then is
-     * a line's, whatever its length (measured: docs/checks/backtrack-fakelag.md).
+     * a line's, whatever its length (measured: docs/checks/backtrack-fakelag.md). It gets the rest back when the player
+     * turns out to hold answers more often than a line loses segments ({@link AttackResult#heldOften}) within
+     * {@link #WITHHELD_NANOS}.
      */
     private static final double STALL_WEIGHT = 0.2D;
     private static final long STALLS_APART_NANOS = 5_000_000_000L;
+    private static final long WITHHELD_NANOS = 60_000_000_000L;
+    /** Weight kept back from failures since {@link #withheldNanos} was last more than {@link #WITHHELD_NANOS} ago. */
+    private double withheld;
+    private long withheldNanos;
 
     /** Hits within reach per interpretation block of HitboxC (see class comment). */
     static final int INTERPRETATION_BLOCK = 64;
@@ -295,33 +301,47 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
 
     /**
      * One held view alone is what a TCP stall shows (#132): a failure reports nothing until several together reach the
-     * threshold.
+     * threshold. {@code held}: blocks beyond reach on the positions within the window, 0 when the view was not held back.
      */
     private void judgeHeldView(PlayerContext player, CheckConfig cfg, double held, AttackResult a) {
-        double share = 1.0D;
-        String detail = null;
-        if (fails(cfg, CheckType.BACKTRACK_E, held)) {
-            share = heldViewShare(a);
-            if (share == 0.0D) {
-                return;
+        CheckSettings s = cfg.get(CheckType.BACKTRACK_E);
+        SubCheck c = checks[INDEX[CheckType.BACKTRACK_E.ordinal()]];
+        if (!fails(cfg, CheckType.BACKTRACK_E, held)) {
+            // A client that holds answers more often than a line does shows nothing by the hits in between.
+            if (!a.heldOften) {
+                c.pass(s);
             }
-            CheckSettings s = cfg.get(CheckType.BACKTRACK_E);
-            SubCheck c = checks[INDEX[CheckType.BACKTRACK_E.ordinal()]];
-            if (c.buffer() + share * weight(held) < s.threshold) {
-                c.failQuietly(s, share * weight(held));
-                return;
-            }
-            detail = heldViewDetail(a);
+            return;
         }
-        judge(player, cfg, CheckType.BACKTRACK_E, held, a, CombatAttribution.NONE, share, detail);
+        double share = heldViewShare(a);
+        if (share == 0.0D) {
+            return;
+        }
+        double full = weight(held);
+        double w = share * full;
+        if (withheld > 0.0D && a.arrivalNanos - withheldNanos > WITHHELD_NANOS) {
+            withheld = 0.0D;
+        }
+        if (a.heldOften) {
+            w += withheld;
+            withheld = 0.0D;
+        } else if (w < full) {
+            withheld += full - w;
+            withheldNanos = a.arrivalNanos;
+        }
+        if (c.buffer() + w < s.threshold) {
+            c.failQuietly(s, w);
+            return;
+        }
+        judge(player, cfg, CheckType.BACKTRACK_E, held, a, CombatAttribution.NONE, w / full, heldViewDetail(a));
     }
 
     /**
-     * Weight of a hit that connects only on a held view, 0 for one that tells nothing new: the client has answered
-     * nothing since the last failure, or the same stall or hold was judged less than {@link #HELD_REPEAT_NANOS} ago.
-     * One downlink TCP stall gives a hit per click on a view exactly as late as a hold's; lost segments come one at a
-     * time ({@link #STALL_WEIGHT}), a Backtrack holds in hit after hit. The hit itself is still refused
-     * ({@link HitValidator}).
+     * Share of a failure's weight, 0 for one that tells nothing new: the client has answered nothing since the last
+     * failure, or the same stall or hold was judged less than {@link #HELD_REPEAT_NANOS} ago. One downlink TCP stall
+     * gives a hit per click on a view exactly as late as a hold's; lost segments come one at a time
+     * ({@link #STALL_WEIGHT}), a Backtrack holds in hit after hit or again and again ({@link AttackResult#heldOften}).
+     * The hit itself is still refused ({@link HitValidator}).
      */
     private double heldViewShare(AttackResult a) {
         boolean sameHold = a.heldSerial == heldViewSerial;
@@ -334,7 +354,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         heldViewAcked = a.ackedSequenceAtArrival;
         heldViewSerial = a.heldSerial;
         heldViewNanos = a.arrivalNanos;
-        return alone ? STALL_WEIGHT : 1.0D;
+        return alone && !a.heldOften ? STALL_WEIGHT : 1.0D;
     }
 
     private static String heldViewDetail(AttackResult a) {

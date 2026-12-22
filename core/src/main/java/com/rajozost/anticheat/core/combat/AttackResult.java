@@ -176,6 +176,8 @@ public final class AttackResult {
     public double freshPointDistance = Double.NaN;
     /** Which stretch of ticks held beyond the window came last, counted from 1 (0: none yet). */
     public long heldSerial;
+    /** Whether so many of those began in the last minute that no line explains them (BacktrackE's weight). */
+    public boolean heldOften;
     /**
      * Whether an answer was held beyond the window when the attack arrived; false with a fresh view to judge
      * ({@link #freshRayDistance}): the client answered everything first, but still showed the old view.
@@ -326,6 +328,7 @@ public final class AttackResult {
         heldNanos = a.heldNanos;
         answersStalled = a.answersStalled;
         heldSerial = a.heldSerial;
+        heldOften = a.heldOften;
         answersHeld = a.answersHeld;
         freshRayDistance = a.freshRayDistance;
         freshPointDistance = a.freshPointDistance;
