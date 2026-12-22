@@ -401,8 +401,8 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         boolean sneakUncertain = self.eyeHeightUncertain();
         double lowEye = sneakUncertain || self.sneaking() ? SelfState.EYE_HEIGHT_SNEAKING : SelfState.EYE_HEIGHT;
         double highEye = sneakUncertain || !self.sneaking() ? SelfState.EYE_HEIGHT : SelfState.EYE_HEIGHT_SNEAKING;
-        return new double[]{self.x() - slack, self.y() + lowEye - slack, self.z() - slack,
-                self.x() + slack, self.y() + highEye + slack, self.z() + slack};
+        return new double[]{self.baseX() - slack, self.baseY() + lowEye - slack, self.baseZ() - slack,
+                self.baseX() + slack, self.baseY() + highEye + slack, self.baseZ() + slack};
     }
 
     /**

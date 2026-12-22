@@ -881,6 +881,10 @@ class BadPacketsChecksTest {
         teleportAnswer(-1, 5, 12.5F, 10.0F);
         teleport(-2, 6, 90.0F, 10.0F, 0);
         teleportAnswer(-2, 6, 12.5F, 3.0F);
+        // A tick may end there in the client's own rotation: judged when no answer comes before the next transaction's.
+        assertEquals(1, checks.failures(CheckType.BADPACKETS_J));
+        player.serverTransaction(0, 0, (short) -3, false);
+        answer(-3);
         assertEquals(2, checks.failures(CheckType.BADPACKETS_J));
         assertTrue(violations.get(violations.size() - 1).confirmed);
     }

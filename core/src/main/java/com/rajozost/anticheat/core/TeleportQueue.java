@@ -11,7 +11,8 @@ import com.rajozost.anticheat.core.version.Protocols;
  */
 final class TeleportQueue {
 
-    private static final int CAPACITY = 16;
+    /** A server that catches up on 1.5 s of ticks can write a setback in each of 30, all before the first answer. */
+    private static final int CAPACITY = 64;
     private static final int ROTATIONS = 4;
     /** Unanswered teleports to one place that make a lost setback burst ({@link #burstLost}). */
     private static final int BURST = 5;
@@ -42,7 +43,7 @@ final class TeleportQueue {
     private long unanswered;
     /** Of {@link #unanswered}: in a lost setback burst ({@link #burstLost}), with skipped transactions. */
     private long unansweredAfterSkip;
-    /** A C06 at the first pending teleport's position, in another rotation, from where the client already stood. */
+    /** A C06 at the first pending teleport's position, in another rotation: a tick, or a wrong answer. */
     private boolean answerDeferred;
     /**
      * The last teleport matched to an answer, until the transaction written after it is answered: its sequence (-1
@@ -78,10 +79,12 @@ final class TeleportQueue {
 
     /**
      * A flying packet arrived (before {@code self} saw it): true if it answers a teleport, which then counts in
-     * {@link #answers()}.
+     * {@link #answers()}. {@code acted}: the client sent an action since the last flying packet, in a tick that
+     * certainly ends with one, so this is that one (answers go out at the start of a frame, before its ticks). Not
+     * certain for a client that skips idle ticks, nor for a 1.21.2+ one after an answer, which stands for the tick's.
      */
     boolean onFlying(long nanos, boolean hasPos, double x, double y, double z,
-                     boolean hasLook, float yaw, float pitch, boolean onGround) {
+                     boolean hasLook, float yaw, float pitch, boolean onGround, boolean acted) {
         boolean teleportAnswer = false;
         // The client answers a processed teleport immediately from the packet handler with a C06 at exactly the
         // teleport position and onGround=false (NetHandlerPlayClient.handlePlayerPosLook). It can only do so after
@@ -100,13 +103,13 @@ final class TeleportQueue {
                 && !(atHead && rotationMatches(yaw, pitch))) {
             teleportAnswer = true;
             answeredSeq = -1;
-        } else if (atHead) {
-            if (!confirmed && self.hasPosition() && self.x() == x && self.y() == y && self.z() == z
-                    && !rotationMatches(yaw, pitch)) {
-                // The client already stood at the teleport position: a tick with no movement and no ground
-                // (the first tick after its chunk loads at join) sends this same C06 in its current rotation,
-                // between the frame that processed the transaction before the S08 and the frame that processes
-                // the S08. The answer follows; judge this one only if none does before the next transaction.
+        } else if (atHead && !(acted && self.hasPosition() && self.x() == x && self.y() == y && self.z() == z)) {
+            if (!confirmed && !rotationMatches(yaw, pitch)) {
+                // A tick may end at the teleport's place by itself, in the client's own rotation, between the frame
+                // that processed the transaction before the S08 and the frame that processes the S08: one with no
+                // movement and no ground (the first tick after its chunk loads at join), or a jump on the spot, which
+                // passes the same heights every time, set back to one of them. The answer follows; judge this one
+                // only if none does before the next transaction.
                 if (!answerDeferred) {
                     answerDeferred = true;
                     deferredAnswerNanos = nanos;

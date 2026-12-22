@@ -508,7 +508,8 @@ reminder, tick end, idle filler, use rotations, teleports; freezes, stalls on ei
   `excessTicks()`, which FastEatA, FastBowA and RegenA take off:
   - a status-only packet that changes nothing (`IdlePacketListener`), when ViaVersion's filler is off or hidden from the
     plugin, or more than ViaVersion's own rule allows (one per 50 ms without a flying packet, counted from the clock
-    the client's last answer proved, 1 s and 50 ms of slack);
+    the client's last answer proved, 1 s and 50 ms of slack. Not the client's own: after a teleport answer
+    near its last reported position, and a 1.21.2+ client's when it begins or stops to touch a wall);
   - a use rotation (the position-and-look before a use item) while the client certainly uses the item already, or more
     than 50 a second over a 1 s bank.
 - **A use during a teleport.** The packet a 1.17+ client sends with a right click between a teleport and its answer was

@@ -254,6 +254,58 @@ final class PacketFuzzer {
     private boolean crouchedPose;
     /** 1.21.2+ with {@link #tickEnd}: a teleport answer was sent since the last tick end. */
     private boolean teleportAnswered;
+    /**
+     * Many teleports instead of one in 2 minutes ({@link #teleports}): warps, setbacks to where the client just was, bursts
+     * and several places at once, also in the air, through ping, stalls and lag. Its own choices, so the other runs'
+     * streams do not change.
+     */
+    private Random teleports;
+    private TeleportAnswer teleportCheat = TeleportAnswer.VANILLA;
+    /** Setbacks: the ticks left of a series, and its place. */
+    private int setbacks;
+    private double setbackX;
+    private double setbackY;
+    private double setbackZ;
+    /** Ticks left of jumping on the spot: every jump passes the same heights, also the one a setback goes to. */
+    private int hopping;
+    private final double[] pastX = new double[PAST];
+    private final double[] pastY = new double[PAST];
+    private final double[] pastZ = new double[PAST];
+    private int past;
+    private static final int PAST = 32;
+    /** {@link TeleportAnswer#LATE}: the answer held back, and the ticks until it goes out. */
+    private Pk lateAnswer;
+    private int lateIn;
+    /** {@link TeleportAnswer#SWAPPED}: the answer that waits for the next one. */
+    private Pk swapped;
+    /** Answers the client changed. */
+    int cheated;
+
+    /** What the client does with an S08: vanilla, or one of the ways a cheat handles it. */
+    enum TeleportAnswer {
+        VANILLA,
+        /** Neither moves nor answers (AntiSetback). */
+        IGNORED,
+        /** Moves, and answers 1-3 ticks later; its transaction answers do not wait. */
+        LATE,
+        /** Answers twice: one more flying packet. */
+        TWICE,
+        /** Answers two teleports in the wrong order. */
+        SWAPPED,
+        /** Answers on the ground. */
+        GROUND,
+        /** Answers in its own rotation (NoRotate). */
+        OWN_ROTATION,
+        /** Answers 0.05 blocks beside the place. */
+        BESIDE
+    }
+
+    /** Turns on the many teleports; the client handles {@code answer} of them as that says (all unless it is VANILLA). */
+    PacketFuzzer teleports(TeleportAnswer answer) {
+        teleports = new Random(seed * 0x9E3779B97F4A7C15L + 77);
+        teleportCheat = answer;
+        return this;
+    }
     /** The squared move the client reports ({@link Protocols#movementThresholdSquared}). */
     private double moveThreshold = 9.0E-4D;
     private boolean sentSneak;
@@ -590,6 +642,9 @@ final class PacketFuzzer {
                 down(t + 3, D_POSLOOK, 0, nx, 64.0D, nz, ny);
             }
         }
+        if (teleports != null) {
+            manyTeleports(t + 3);
+        }
         if (mode == Mode.VANILLA && r.nextInt(400) == 0 && !serverDead && chunksAt == 0) {
             // The other player hits us: an S12 (the client takes it as it comes, V1), bracketed by transactions as the
             // plugin's OutboundBridge writes them.
@@ -794,6 +849,135 @@ final class PacketFuzzer {
         tx = (short) (tx == -30_000 ? -1 : tx - 1);
     }
 
+    private void manyTeleports(long t) {
+        Random q = teleports;
+        if (setbacks > 0) {
+            // A series, as our setbacks and other plugins' do it: every tick to the same place, the camera left alone.
+            setbacks--;
+            teleport(t, setbackX, setbackY, setbackZ, 0.0F, 0.0F, ROTATION_RELATIVE);
+            return;
+        }
+        if (hopping > 0 && past >= PAST && q.nextInt(8) == 0) {
+            int i = Math.floorMod(past - 2 - q.nextInt(12), PAST);
+            if (world.empty(pastX[i], pastY[i], pastZ[i])) {
+                teleport(t, pastX[i], pastY[i], pastZ[i], 0.0F, 0.0F, q.nextBoolean() ? ROTATION_RELATIVE : 0);
+            }
+            return;
+        }
+        if (Double.isNaN(sentX) || q.nextInt(25) != 0) {
+            return;
+        }
+        double x = sentX;
+        double y = sentY;
+        double z = sentZ;
+        if (!world.empty(x, y, z)) {
+            return; // it has built where it stood: no plugin sets a player back into a block
+        }
+        switch (q.nextInt(6)) {
+            case 0: // back to where the client was, also in the air
+                teleport(t, x, y, z, 0.0F, 0.0F, ROTATION_RELATIVE);
+                break;
+            case 1:
+                setbacks = 1 + q.nextInt(q.nextInt(4) == 0 ? 30 : 6);
+                setbackX = x;
+                setbackY = y;
+                setbackZ = z;
+                break;
+            case 2: { // a burst within one tick
+                float turn = q.nextFloat() * 360.0F - 180.0F;
+                for (int i = 2 + q.nextInt(11); i > 0; i--) {
+                    teleport(t, x, y, z, turn, 0.0F, 0);
+                }
+                break;
+            }
+            case 3: { // two places within one tick
+                warp(t);
+                teleport(t, x, y, z, q.nextFloat() * 360.0F - 180.0F, q.nextFloat() * 60.0F - 30.0F, 0);
+                break;
+            }
+            default:
+                warp(t);
+        }
+    }
+
+    private void warp(long t) {
+        Random q = teleports;
+        double x = Math.floor(p.x) + 0.5D + q.nextInt(5) - 2;
+        double z = Math.floor(p.z) + 0.5D + q.nextInt(5) - 2;
+        double y = q.nextInt(4) == 0 ? 65.0D + q.nextDouble() : 64.0D;
+        if (Math.abs(x) < ROAM && Math.abs(z) < ROAM && world.free(x, 64.0D, z) && world.free(x, 66.0D, z)) {
+            teleport(t, x, y, z, q.nextFloat() * 1440.0F - 720.0F, q.nextFloat() * 180.0F - 90.0F, 0);
+        }
+    }
+
+    private static final int ROTATION_RELATIVE = 8 | 16;
+
+    private void teleport(long t, double x, double y, double z, float turn, float look, int flags) {
+        sink.serverPlayerPosLook(t, x, y, z, turn, look, flags);
+        count(K_TELEPORT);
+        down(t, D_POSLOOK, (long) Float.floatToIntBits(look) << 8 | flags, x, y, z, turn);
+    }
+
+    /** {@link TeleportAnswer}: true if the client moves there. */
+    private boolean answer(long at, double x, double y, double z, float turn, float look) {
+        Pk vanilla = Pk.flying(true, x, y, z, true, turn, look, false);
+        if (swapped != null) {
+            send(at, vanilla);
+            send(at, swapped);
+            swapped = null;
+            return true;
+        }
+        if (teleportCheat != TeleportAnswer.VANILLA) {
+            cheated++;
+        }
+        switch (teleportCheat) {
+            case IGNORED:
+                return false;
+            case LATE:
+                if (lateAnswer != null) {
+                    send(at, lateAnswer);
+                }
+                lateAnswer = vanilla;
+                lateIn = 1 + teleports.nextInt(3);
+                return true;
+            case TWICE:
+                send(at, vanilla);
+                send(at, vanilla);
+                return true;
+            case SWAPPED:
+                if (downSize > 0 && holdsTeleport()) {
+                    swapped = vanilla;
+                } else {
+                    cheated--;
+                    send(at, vanilla);
+                }
+                return true;
+            case GROUND:
+                send(at, Pk.flying(true, x, y, z, true, turn, look, true));
+                return true;
+            case OWN_ROTATION:
+                send(at, Pk.flying(true, x, y, z, true, yaw, pitch, false));
+                return true;
+            case BESIDE:
+                send(at, Pk.flying(true, x + 0.05D, y, z, true, turn, look, false));
+                return true;
+            default:
+                send(at, vanilla);
+                return true;
+        }
+    }
+
+    /** Another teleport has arrived behind this one. */
+    private boolean holdsTeleport() {
+        for (int i = 0; i < downSize; i++) {
+            int j = (downHead + i) & (QUEUE - 1);
+            if (downKind[j] == D_POSLOOK) {
+                return downAt[j] <= downAt[(downHead - 1) & (QUEUE - 1)] + MS;
+            }
+        }
+        return false;
+    }
+
     /** The other player walks around ours at 1.5-3.5 blocks, at most a sprint per tick (relative moves). */
     private void moveTarget(long t) {
         if (r.nextInt(40) == 0) {
@@ -897,16 +1081,24 @@ final class PacketFuzzer {
                 case D_POSLOOK:
                     // handlePlayerPosLook: position, no motion, rotation, and the C06 at once (M4); the last reported
                     // position stays, so the tick's own flying packet carries the position again.
+                    float turned = (a & 8) != 0 ? yaw + qYaw : qYaw;
+                    float looked = (a & 16) != 0 ? pitch : Float.intBitsToFloat((int) (a >> 8));
+                    turned = Protocols.teleportYaw(protocol, turned);
+                    looked = Protocols.teleportPitch(protocol, looked);
+                    if (!answer(at, b, c, d, turned, looked)) {
+                        break;
+                    }
                     p.x = b;
                     p.y = c;
                     p.z = d;
                     p.motionX = 0.0D;
                     p.motionY = 0.0D;
                     p.motionZ = 0.0D;
-                    yaw = qYaw;
-                    pitch = 0.0F;
-                    headYaw = yaw;
-                    send(at, Pk.flying(true, p.x, p.y, p.z, true, yaw, pitch, false));
+                    if (teleportCheat != TeleportAnswer.OWN_ROTATION) {
+                        yaw = turned;
+                        pitch = looked;
+                        headYaw = yaw;
+                    }
                     teleportAnswered = true;
                     if (legacy) {
                         p.ySize = 0.0F; // 1.7.10 setPositionAndRotation
@@ -956,6 +1148,10 @@ final class PacketFuzzer {
 
     private void clientTick(long ct, int index) {
         long at = ct;
+        if (lateAnswer != null && --lateIn <= 0) {
+            send(at, lateAnswer);
+            lateAnswer = null;
+        }
         if (loading > 0) {
             // The player does not tick, but the tick end still becomes a flying packet (the new player's ground: false).
             // It starts once the chunk is there, and is counted from the respawn, chunk or not.
@@ -997,6 +1193,7 @@ final class PacketFuzzer {
         // PlayerControllerMP.updateController: the slot chosen last tick goes out now.
         sync(at);
         steer();
+        hop();
         boolean sneakBefore = p.sneaking;
         // 1.7.10: posY is the eye, minY + 1.62 - ySize (1.54 while sneaking, rising back over a few ticks after).
         float eye = legacy ? 1.62F - p.ySize
@@ -1133,6 +1330,27 @@ final class PacketFuzzer {
         if (slot != syncedSlot) {
             syncedSlot = slot;
             send(at, Pk.held(slot));
+        }
+    }
+
+    /** {@link #teleports}: at times it jumps on the spot, and the server sets it back to where it was some ticks ago. */
+    private void hop() {
+        if (teleports == null) {
+            return;
+        }
+        pastX[past % PAST] = p.x;
+        pastY[past % PAST] = p.y;
+        pastZ[past % PAST] = p.z;
+        past++;
+        if (hopping == 0 && teleports.nextInt(400) == 0 && !p.flying) {
+            hopping = 100;
+        }
+        if (hopping > 0 && !screen) {
+            hopping--;
+            forward = 0;
+            strafe = 0;
+            sneakKey = false;
+            jumpKey = true;
         }
     }
 
@@ -2622,6 +2840,20 @@ final class PacketFuzzer {
 
         void set(int x, int y, int z, int state) {
             changed.put(key(x, y, z), state);
+        }
+
+        /** No block in the player's box at these feet. */
+        boolean empty(double x, double y, double z) {
+            for (int bx = PlayerPhysics.floor(x - 0.3D); bx <= PlayerPhysics.floor(x + 0.3D); bx++) {
+                for (int bz = PlayerPhysics.floor(z - 0.3D); bz <= PlayerPhysics.floor(z + 0.3D); bz++) {
+                    for (int by = PlayerPhysics.floor(y); by <= PlayerPhysics.floor(y + 1.8D); by++) {
+                        if (state(bx, by, bz) != 0) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
         }
 
         boolean free(double x, double y, double z) {
