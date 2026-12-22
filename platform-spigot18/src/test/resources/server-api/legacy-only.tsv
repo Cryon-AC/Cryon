@@ -33,6 +33,7 @@ com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.Material.getId()I	legac
 com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.World.getBlockTypeIdAt(III)I	missing
 com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.block.Block.getData()B	legacy-only
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.BED_BLOCK:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.CARPET:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.COBBLE_WALL:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.CROPS:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.DOUBLE_PLANT:Lorg/bukkit/Material;	missing

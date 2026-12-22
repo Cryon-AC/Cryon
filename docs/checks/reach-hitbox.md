@@ -532,6 +532,27 @@ Not judged yet: hits on mobs, clients before 1.20.5 (ViaBackwards: they know nei
 scale the client was told are unknown). Right-click hit points (ReachC, ReachD, HitboxD) are not registered. An item
 with a custom `attack_range` component would let a legit client hit farther than its attribute says: vanilla has it
 only on spears, whose stab is another packet; a server that gives it to other weapons needs ReachA/B and HitboxA/B off.
+A hit only the swimming eye explains is judged with it: the server's blocks are not looked up yet (`SwimHits`).
+
+## Red team of the 1.9+ branches (2026-12-22, #236)
+
+The version branches judged a hit on whatever a 1.9+ client could have had, also where its packets say more. Searched
+with 1.12.2, 1.21.1 and 1.21.11 clients (`docs/REDTEAM.md`, `via-*`) and closed:
+
+- **The swimming eye without water** (HitboxA, ReachA/B). Any sprinting 1.13+ client could have its eye 0.4 above its
+  feet, so a hit over the target's head was explained by it: on 1.21.1 a box grown 1.5 blocks upwards (the most
+  searched) passed with the crosshair in the air above the target, on 1.21.11 one grown 0.47. Now such a hit waits, a
+  tick at most, until the main thread has looked for water or a low block around the attacker (`SwimHits`, `SwimPose`,
+  `BukkitMotionView.upright`).
+- **An eye never exact, and the previous rotation always allowed** (ReachA, HitboxA/B), for 1.9-1.21.1: up to 0.029
+  blocks of reach or box on 1.12.2, and a rotation a tick old. Now only for spans that may hold a skipped tick
+  (`AttackGeometry.setSpan`).
+- **Both sneaking heights within a tick of a change**: now the one of the state last sent before each attack.
+- **A target left alone by an idling client**: its box grew with every idle second, up to where every hit was within
+  it. Exact again (`TrackedPlayer.coverUnseenTicks` per branch; `UnseenTicksTest`).
+
+Facts, limits and measurements: "The eye of a 1.9+ client" in `docs/CLIENT-1.9.md`. Cooldown abuse gives no reach: a 1.8
+server has no attack cooldown, and the hit is measured the same.
 
 ## Limitations
 
@@ -547,7 +568,7 @@ only on spears, whose stab is another packet; a server that gives it to other we
 - Clients joining through ViaVersion (1.9+) get ReachA/B and HitboxA/B only, with their release's geometry
   (`AttackGeometry.setVersion`, facts and sources in `docs/CLIENT-1.9.md`, from 2026-12-20): no pick border from 1.9,
   the crouching eye 1.27 from 1.14 (standing too while it may fly), the swimming eye 0.4 for a 1.13+ client that may
-  sprint, the current rotation only from 1.11 (head yaw up to 1.10), the 1.13+ look formula and the 1.21.11+ double
+  sprint and stands near water (from 2026-12-22, below), the current rotation only from 1.11 (head yaw up to 1.10), the 1.13+ look formula and the 1.21.11+ double
   table index, an omitted position within 0.0002 from 1.18.2, and a sneaking target 1.5 high from 1.14 (once its flag
   is certainly processed), and for 1.21.11+ the item pick ViaVersion 5.7+ switches on (from 2026-12-22, details in
   `docs/CLIENT-1.9.md`): with the head yaw into the box grown by 0.1F, the client's own hit point within 3.1F, every
@@ -557,8 +578,9 @@ only on spears, whose stab is another packet; a server that gives it to other we
   them beyond 3.0; 400,000 random rays: every one of 240,076 attacks the client's own code sends (53,873 on the margin
   only) is admitted. Cheats over it: reach 3.4 (hits beyond 3.15) 90 % of hits caught, a box grown 0.15 more 4 %.
   Known leniency: the ray length (3 plus the motion along the look) is not bounded, so a hit point up to 3.1 counts
-  even where the client's ray was too short. 1.9-1.21.1 skip idle ticks: their eye is never
-  exact, the previous tick's whole rotation is a further look, and every attack is judged (from 2026-12-21; before,
+  even where the client's ray was too short. 1.9-1.21.1 skip idle ticks: their eye is exact
+  and the previous tick's whole rotation no further look only where the packets prove a span of one tick (from
+  2026-12-22), and every attack is judged (from 2026-12-21; before,
   `SteadyTickGate` dropped every attack after a tick without a flying packet, so leaving out one packet a second hid
   every hit). 1.21.2+ end every tick with a flying packet when ViaVersion 5.13+ on this server turns
   `CLIENT_TICK_END` into one, and are then judged with one tick per packet and an exact eye; with an older ViaVersion

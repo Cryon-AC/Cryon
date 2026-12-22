@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -124,8 +125,53 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         return true;
     }
 
+    /** 1.13+ hits that wait for the main thread to look for water; made with the first one (network thread). */
+    private volatile SwimHits swimHits;
+
+    /** Whether hits wait for {@link #drain}. Any thread. */
+    public boolean hasQueued() {
+        SwimHits hits = swimHits;
+        return hits != null && hits.waiting();
+    }
+
+    /**
+     * Main thread: whether the attackers of the hits that only a swimming client's eye explains can have been swimming.
+     * They are judged on the player's next tick or attack, on its network thread.
+     */
+    public void drain(MotionView world) {
+        SwimHits hits = swimHits;
+        if (hits != null) {
+            hits.answer(world);
+        }
+    }
+
+    /** Judges the hits {@link #drain} has answered, in order. */
+    private void judgeAnswered(PlayerContext player) {
+        SwimHits hits = swimHits;
+        if (hits != null) {
+            for (AttackResult a = hits.take(); a != null; a = hits.take()) {
+                judgeAttack(player, a);
+            }
+        }
+    }
+
     @Override
     public void onAttack(PlayerContext player, AttackResult a) {
+        judgeAnswered(player);
+        // A modern server's blocks are not looked up (yet): a hit there is judged with the swimming eye at once.
+        if (a.swimEye && !a.spectatorPossible && player.modernSelf() == null) {
+            SwimHits hits = swimHits;
+            if (hits == null) {
+                swimHits = hits = new SwimHits();
+            }
+            if (hits.add(a)) {
+                return;
+            }
+        }
+        judgeAttack(player, a);
+    }
+
+    private void judgeAttack(PlayerContext player, AttackResult a) {
         if (a.status == AttackResult.Status.HELD && !a.spectatorPossible) {
             // Acknowledgements held back beyond the window (a spawn or a teleport): only the fresh view says what the
             // client can have shown, so only BacktrackE judges.
@@ -286,10 +332,14 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     /** Moving share of hits only longer reach explains among those beyond reach (reach-only or ambiguous). */
     private double reachOnlyShare;
 
-    /** Releases reports held for {@link #HOLD_NANOS}, so a fight's last hits are reported when no attack follows. */
+    /**
+     * Judges hits the main thread has answered and releases reports held for {@link #HOLD_NANOS}, so a fight's last hits
+     * are reported when no attack follows.
+     */
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         tickNanos = nanos;
+        judgeAnswered(player);
         if (heldCount > 0 && nanos - heldNanos[heldFirst] >= HOLD_NANOS) {
             releaseHeld(Long.MIN_VALUE, nanos - HOLD_NANOS, attribution.attackOwner(reachShown()), false);
         }

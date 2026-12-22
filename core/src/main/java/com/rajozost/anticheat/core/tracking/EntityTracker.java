@@ -212,7 +212,7 @@ public final class EntityTracker {
             for (int slot = 0; slot < players.capacity(); slot++) {
                 TrackedPlayer p = players.valueAt(slot);
                 if (p != null) {
-                    p.coverUnseenTicks(ackedHi, beyond);
+                    p.coverUnseenTicks(ackedHi, beyond, generation);
                 }
             }
         }

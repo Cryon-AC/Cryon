@@ -62,6 +62,14 @@ public final class VanillaCombatSimulation {
         public double misplace = 0.0;
         /** Hitbox cheat: the mouse-over ray hits the target box grown by this much on every side (0: vanilla). */
         public double hitboxExpand = 0.0;
+        /** Hitbox cheat: the target box's top this much higher in the mouse-over (0: vanilla). */
+        public double hitboxTop = 0.0;
+        /** Height above the target's feet the player aims at (0.9: the middle of the box). */
+        public double aimHeight = 0.9;
+        /** The attacker's feet this much above the target's (a ledge); negative: below. */
+        public double rise = 0.0;
+        /** 1.13+: the player swims: it sprints, with its eyes 0.4 above its feet. */
+        public boolean swimming;
         /**
          * Box-moving reach (Drip Lite style): the mouse-over ray hits the target's box moved this much horizontally
          * towards the viewer, while the target keeps its position, so hit points are relative to the unmoved target.
@@ -166,10 +174,24 @@ public final class VanillaCombatSimulation {
     public static final class TrueAttack {
         public final long clientTick;
         public final double distance;
+        /** The attacker's feet and the target as this client had them when it picked. */
+        public final double feetX;
+        public final double feetY;
+        public final double feetZ;
+        public final double targetX;
+        public final double targetY;
+        public final double targetZ;
 
-        TrueAttack(long clientTick, double distance) {
+        TrueAttack(long clientTick, double distance, double feetX, double feetY, double feetZ, double targetX,
+                   double targetY, double targetZ) {
             this.clientTick = clientTick;
             this.distance = distance;
+            this.feetX = feetX;
+            this.feetY = feetY;
+            this.feetZ = feetZ;
+            this.targetX = targetX;
+            this.targetY = targetY;
+            this.targetZ = targetZ;
         }
     }
 
@@ -237,6 +259,7 @@ public final class VanillaCombatSimulation {
         this.cfg = cfg;
         this.random = new Random(cfg.seed);
         this.view = new ClientEntityView(cfg.protocol, cfg.mobType >= 0, 263L);
+        this.cPosY += cfg.rise;
     }
 
     public List<TrueAttack> attacks() {
@@ -335,6 +358,10 @@ public final class VanillaCombatSimulation {
         }
         if (cfg.teleportEveryTicks > 0 || cfg.moveAccel > 0 || cfg.serverProtocol != 47) {
             wire.add(new Timed(serverTime, order++, (s, n) -> s.serverJoinGame(n, SELF_ID)));
+        }
+        if (cfg.swimming) {
+            wire.add(new Timed(serverTime, order++,
+                    (s, n) -> s.clientEntityAction(n, ConnectionEvents.ACTION_START_SPRINTING)));
         }
         spawnTarget(serverTime, false);
 
@@ -692,7 +719,7 @@ public final class VanillaCombatSimulation {
             return;
         }
         double dx = view.x - cPosX, dz = view.z - cPosZ;
-        double dy = (view.y + (modernServer() ? 0.5 * eHeight : 0.9)) - (cPosY + eyeHeight());
+        double dy = (view.y + (modernServer() ? 0.5 * eHeight : cfg.aimHeight)) - (cPosY + eyeHeight());
         float wantYaw = (float) (Math.toDegrees(Math.atan2(-dx, dz)) + random.nextGaussian() * cfg.aimNoiseDeg);
         float wantPitch = (float) (-Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))
                 + random.nextGaussian() * cfg.aimNoiseDeg);
@@ -803,6 +830,7 @@ public final class VanillaCombatSimulation {
                     : cfg.mobType >= 0
                     ? new Aabb().set(bX - mobHalf, view.y, bZ - mobHalf, bX + mobHalf, view.y + clientMobHeight(), bZ + mobHalf)
                     : new Aabb().setPlayer(bX, view.y, bZ)).expand(Protocols.pickBorder(cfg.protocol) + cfg.hitboxExpand);
+            box.maxY += cfg.hitboxTop;
             // 1.21.11+ with an item: ViaVersion's attack range picks first (LocalPlayer.raycastHitResult); when it
             // finds the target, its hit point decides (Minecraft.startAttack), else the normal pick runs.
             double[] itemPoint = null;
@@ -841,7 +869,7 @@ public final class VanillaCombatSimulation {
             } else if (!bank && d <= reach && allowed && d >= cfg.minHitDistance
                     && random.nextDouble() < cfg.clickChance
                     && (!far || random.nextDouble() < cfg.farHitChance)) {
-                attacks.add(new TrueAttack(clientTick, d));
+                attacks.add(new TrueAttack(clientTick, d, cPosX, cPosY, cPosZ, view.x, view.y, view.z));
                 if (Protocols.swingsAfterAttack(cfg.protocol)) {
                     // 1.9+ startAttack: the attack, then its swing.
                     toServerAt(frameTime, (s, n) -> s.clientAttack(n, TARGET_ID));
@@ -972,7 +1000,8 @@ public final class VanillaCombatSimulation {
         if (bankedAttack && eSpawned) {
             Aabb now = new Aabb().setPlayer(view.x, view.y, view.z).expand(Protocols.pickBorder(cfg.protocol));
             attacks.add(new TrueAttack(bankedTick,
-                    Intersections.pointDistance(bankedEyeX, bankedEyeY, bankedEyeZ, now)));
+                    Intersections.pointDistance(bankedEyeX, bankedEyeY, bankedEyeZ, now), bankedEyeX,
+                    bankedEyeY - eyeHeight(), bankedEyeZ, view.x, view.y, view.z));
             bankedAttacks++;
             toServerAt(frameTime, (s, n) -> s.clientSwing(n));
             toServerAt(frameTime, (s, n) -> s.clientAttack(n, TARGET_ID));
@@ -985,6 +1014,9 @@ public final class VanillaCombatSimulation {
     }
 
     private double eyeHeight() {
+        if (cfg.swimming) {
+            return 0.4F;
+        }
         double eye = sneaking ? Protocols.sneakEyeHeight(cfg.protocol) : (double) 1.62F;
         return cScale == 1.0F ? eye : (double) ((float) eye * cScale);
     }
