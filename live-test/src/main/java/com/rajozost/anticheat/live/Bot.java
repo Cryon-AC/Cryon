@@ -129,6 +129,8 @@ public class Bot {
     public int swings;
     public int placesSent;
     public int teleportsReceived;
+    /** Teleports that turned the view by relative 0 (yaw and pitch): the plugin's setbacks keep the client's look. */
+    public int lookKeepingTeleports;
     /** Respawn packets ({@code S07}) received. */
     public volatile int respawns;
     public float health = 20.0F;
@@ -1354,6 +1356,9 @@ public class Bot {
             z += p.z;
         } else {
             p.motionZ = 0.0D;
+        }
+        if ((flags & 0x18) == 0x18 && tyaw == 0.0F && tpitch == 0.0F) {
+            lookKeepingTeleports++;
         }
         if ((flags & 0x10) != 0) { // X_ROT
             tpitch += pitch;

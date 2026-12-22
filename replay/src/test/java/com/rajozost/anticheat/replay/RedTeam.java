@@ -1265,6 +1265,17 @@ final class RedTeam {
         list.add(branchCheat("soulsand-speed", "NoSlow på soul sand", MovementSimulation.BRANCH_SOUL_SAND, 3.0));
         list.add(branchCheat("ice-speed", "IceSpeed: hurtigere på is", MovementSimulation.BRANCH_ICE, 1.6));
         list.add(branchCheat("slime-speed", "NoSlow på slime", MovementSimulation.BRANCH_SLIME, 3.0));
+        // Lava and vines (2026-12-22, #224): the pool as lava, the ladder as vines.
+        list.add(movementCheat("lava-speed", "LavaSpeed: hurtigere vandret i lava", "% hurtigere",
+                new Param("speed", 1.0, 3.0, false), 0.002, sim -> {
+                    sim.lavaPool = true;
+                    sim.branch = MovementSimulation.BRANCH_LAVA;
+                }, (sim, x) -> sim.branchSpeed = x[0]));
+        list.add(movementCheat("vine-speed", "FastLadder: hurtigere op ad vines", "% hurtigere",
+                new Param("speed", 1.0, 2.0, false), 0.002, sim -> {
+                    sim.vines = true;
+                    sim.branch = MovementSimulation.BRANCH_LADDER;
+                }, (sim, x) -> sim.branchSpeed = x[0]));
         // The same with every other position sent look-only: the start is only known to within the slack.
         list.add(branchCheat("water-speed-omit", "WaterSpeed med hver anden position udeladt",
                 MovementSimulation.BRANCH_WATER, 2.0, 2));
@@ -1320,6 +1331,41 @@ final class RedTeam {
                 new Param("climb", 0.0, 0.2, false), 0.0005, x -> x[0], (sim, x) -> sim.wallClimb = x[0]));
         list.add(motionCheat("water-lift", "Jesus/Dolphin: løft i vand", "blokke/tick op",
                 new Param("lift", 0.0, 0.1, false), 0.0002, x -> x[0], (sim, x) -> sim.waterLift = x[0]));
+        // Modern Speed/Fly/Step/NoFall modes (2026-12-22, issue #224): strafe in the air, low hops, fast falls, a 1-block
+        // step on a share of the wall contacts and a packet NoFall on a share of the falls.
+        list.add(motionCheat("strafe-motion", "Strafe: farten drejet mod tasterne i luften", "grader pr. tick",
+                new Param("deg", 0.0, 45.0, false), 0.01, x -> x[0], (sim, x) -> sim.strafeDeg = x[0]));
+        list.add(motionCheat("lowhop-motion", "LowHop: lavere hop til bhop", "blokke/tick lavere",
+                new Param("low", 0.0, 0.2, false), 0.0005, x -> x[0], (sim, x) -> sim.jumpLow = x[0]));
+        list.add(motionCheat("fastfall-motion", "FastFall/ReverseStep: hurtigere fald", "blokke/tick ekstra",
+                new Param("extra", 0.0, 0.5, false), 0.0005, x -> x[0], (sim, x) -> sim.fallFast = x[0]));
+        list.add(motionCheat("jesus-chance", "Jesus Solid på en del af tickene i vandoverfladen", "% af tickene",
+                new Param("chance", 0.0, 1.0, false), 0.002, x -> x[0] * 100.0, (sim, x) -> sim.jesusChance = x[0]));
+        list.add(motionCheat("lava-lift", "Jesus i lava: løft hvert tick", "blokke/tick op",
+                new Param("lift", 0.0, 0.1, false), 0.0002, x -> x[0], (sim, x) -> {
+                    sim.lavaPool = true;
+                    sim.lavaLift = x[0];
+                }));
+        list.add(motionCheat("slime-bounce", "Højere hop fra slime", "blokke/tick ekstra",
+                new Param("extra", 0.0, 0.3, false), 0.0005, x -> x[0], (sim, x) -> sim.slimeBounce = x[0]));
+        list.add(motionCheat("ladder-drop", "FastLadder ned: hurtigere ned ad stigen", "blokke/tick ekstra",
+                new Param("extra", 0.0, 0.3, false), 0.0005, x -> x[0], (sim, x) -> sim.ladderDrop = x[0]));
+        list.add(motionCheat("vine-drop", "FastLadder ned ad vines", "blokke/tick ekstra",
+                new Param("extra", 0.0, 0.3, false), 0.0005, x -> x[0], (sim, x) -> {
+                    sim.vines = true;
+                    sim.ladderDrop = x[0];
+                }));
+        list.add(motionCheat("hurt-boost", "Damage boost: ekstra fart mod tasterne i 10 ticks efter et slag",
+                "blokke/tick ekstra", new Param("boost", 0.0, 0.3, false), 0.0005, x -> x[0], (sim, x) -> {
+                    sim.hitMin = 14;
+                    sim.hitRange = 12;
+                    sim.bracketKnockback = true;
+                    sim.hurtBoost = x[0];
+                }));
+        list.add(motionCheat("step-chance", "Step 1.0 på en del af vægkontakterne", "% af vægkontakterne",
+                new Param("chance", 0.0, 1.0, false), 0.002, x -> x[0] * 100.0, (sim, x) -> sim.stepChance = x[0]));
+        list.add(noFall("nofall-packet", "Smart NoFall: on-ground i ét tick pr. fald over 3 blokke, med pause", false));
+        list.add(noFall("nofall-omit", "Smart NoFall: ét tick pr. fald look-only med on-ground, med pause", true));
         list.add(motionCheat("sneak-sprint", "Sprint mens man sniger", "% af sneak-ticks i sprint",
                 new Param("share", 0.0, 1.0, false), 0.005, x -> x[0] * 100.0, (sim, x) -> sim.sneakSprint = x[0]));
 
@@ -1659,6 +1705,29 @@ final class RedTeam {
         a.floorSlack = 0;
         a.prediction = true;
         return a;
+    }
+
+    /**
+     * A "smart" NoFall that claims the ground once per fall over 3 blocks, at most once per {@code cooldown} seconds,
+     * so its failures are spaced by at least that much. Measured: the fewest falls a seed actually spoofed unflagged.
+     */
+    private static Attack noFall(String id, String cheat, boolean omit) {
+        Attack a = new Attack(id, cheat, "spoofede fald (laveste seed)",
+                new Param[]{new Param("cooldownS", 0.0, 300.0, false)}, new double[]{300.0}, new double[]{1.0},
+                x -> 300.0 - x[0], MOVEMENT_FULL_SCOPE, SEEDS, (x, seed, sink) -> {
+                    MovementSimulation sim = new MovementSimulation(seed, 6_000, MovementSimulation.Cheat.NONE, sink);
+                    sim.noFallOnce = !omit && x[0] < 300.0D;
+                    sim.noFallOmit = omit && x[0] < 300.0D;
+                    sim.noFallCooldown = (int) Math.round(x[0] * 20.0D);
+                    sim.run();
+                    double spoofs = sim.noFallSpoofs;
+                    return new double[]{spoofs, spoofs, sim.noFallFalls == 0 ? 0.0D : spoofs / sim.noFallFalls};
+                });
+        a.floor = true;
+        a.floorSlack = 0;
+        a.prediction = true;
+        a.effectUnit = "fald";
+        return measured(a);
     }
 
     /**

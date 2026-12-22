@@ -84,10 +84,11 @@ final class InfoCommand {
         sender.sendMessage(ChatColor.AQUA + ctx.name() + ChatColor.WHITE + " (client "
                 + (session.versionPending() ? "1.8.x, waiting for the proxy to name the version"
                 : session.nativeClient() ? "1.8.x" : session.versionMisjudged()
-                ? version + " via ViaVersion on the proxy, only Client, Reach/Hitbox, Timer and Velocity (flag only)"
+                ? version + " via ViaVersion on the proxy, only Client, Reach/Hitbox, Timer, Velocity and PredictionA"
+                        + " (flag only)"
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
-                : version + ", via-translated, only Reach/Hitbox, Timer, Velocity, KillAura, AutoClicker and AutoBlock"
-                + " (flag only)"
+                : version + ", via-translated, only Reach/Hitbox, Timer, Velocity, KillAura, AutoClicker, PredictionA"
+                        + " and AutoBlock (flag only)"
                 + (ctx.skipsTicks() ? ", skips idle ticks" : ""))
                 + "; version from " + session.versionSource() + ")");
         ClientChecks client = session.check(ClientChecks.class);

@@ -32,8 +32,12 @@ A position the client stands on that the server does not have (ghost block, a bl
 position itself miss (PredictionA) or the tick uncertain; GroundSpoof needs the position to be exactly right, so a
 desync cannot fail it alone.
 
-Buffer: a failure adds 2, a judged tick takes `decay` (0.002) off, threshold 2.5: the second failure within about
-1000 judged ticks confirms. The alert shows the position, the predicted motionY, how far the engine has the player
+Buffer: a GroundSpoofA failure adds 2.5 and confirms at once (threshold 2.5); a GroundSpoofB failure adds 2 and the
+second within about 1000 judged ticks confirms; a judged tick takes `decay` (0.002) off. Since 2026-12-22 (#224) one
+GroundSpoofA failure is enough: a "smart" NoFall that claims the ground once per fall over 3 blocks spaces its failures
+by the falls, and with one such fall every 40 s or more the decay emptied a weight of 2 before the next one, so it was
+never confirmed. The rule is exact (a 1.8.9 client never differs; 0 failures on every legit trace and simulated client),
+so one failure is proof. The alert shows the position, the predicted motionY, how far the engine has the player
 falling and how far the closest input with the reported flag ends.
 
 ## Fall damage owed (`mitigate`, off by default)

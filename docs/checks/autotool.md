@@ -26,3 +26,14 @@ The strict margin (2) is what the corpus allows, but it rests on only 33 switche
 a player who presses the number key and clicks within the same 50 ms twice in a row (fast switching between stone,
 dirt and wood). Wanted: a legit mining trace with quick tool switches, and AutoTool cheat traces (Vape/Raven, with
 and without "switch back"). Raise `margin` if a legit trace fails.
+
+## One tick late (2026-12-22, #225)
+
+An AutoTool that switches on the dig event instead of before it sends START with the old item, and in the next tick
+C09 to the tool, ABORT and START at the same block (`PlayerControllerMP.clickBlock` restarts a block when the held
+item changed). That restart was not judged, and its START (no switch in its tick) ended the streak, so the module
+never failed. Now a fresh START without a switch is held one tick: a restart of the same block with a switch to a
+faster item in the next tick counts as a dig switched at its start. A hand that notices the wrong tool switches 3+
+ticks later (a reaction), which is not counted. `AutoToolChecksTest`: one tick late fails from the 2nd dig; a hand
+switching 3-6 ticks late 0 flags. Corpus and simulator unchanged.
+

@@ -36,6 +36,12 @@ Added 2026-12-09 (58 traces). Held by the baseline, worth a look in a fix thread
 the five test-server traces named AutoRespawnA; several Vape/Slinky autoclicker traces and two Drip Lite "legit"
 velocity traces raise nothing.
 
+Added 2026-12-22: the four legit traces that only one test replayed (`legit-join-lag-10tps` for Timer,
+`legit-staircase-stack-1/-2` for Tower, `legit-stuck-in-block-setbacks` for Timer; they were in `traces/`) and
+`legit-bow-taps-echo-foxtrot-01`, so every check runs on them. Held by the baseline: `legit-stuck-in-block-setbacks`
+BadPacketsD 14 / L 14 / M 272 (the setback bursts). PredictionA is not counted here (it needs the trace's blocks,
+`PredictionTraceTest` only prints it): it confirms 14 on `legit-join-lag-10tps` and 23 on `legit-staircase-stack-1`.
+
 ## Report
 
 `replay/build/simulator-report.md`: status, problems and a table of flags per trace with the change against the
