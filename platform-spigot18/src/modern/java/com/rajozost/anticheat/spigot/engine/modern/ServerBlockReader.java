@@ -32,6 +32,14 @@ final class ServerBlockReader {
     private final Method getFluid = method(STATE, "getFluidState");
     private final Method suffocates = method(STATE, "isSuffocating", type(GETTER), type(POSITION));
     private final Method replaceable = method(STATE, "canBeReplaced");
+    private final Method motion = method(STATE, "blocksMotion");
+    private final Method sturdy = method(STATE, "isFaceSturdy", type(GETTER), type(POSITION),
+            type("net.minecraft.core.Direction"));
+    /** North, east, south, west: the order of {@link BlockTable#STURDY}. */
+    private final Object[] around = {constant("net.minecraft.core.Direction", "NORTH"),
+        constant("net.minecraft.core.Direction", "EAST"), constant("net.minecraft.core.Direction", "SOUTH"),
+        constant("net.minecraft.core.Direction", "WEST")};
+    private final Class<?> ice = type(BLOCKS + "IceBlock");
     private final Method offset = method(STATE, "hasOffsetFunction");
     private final Method isTagged = method(STATE, "is", type("net.minecraft.tags.TagKey"));
     private final Method toBoxes = method("net.minecraft.world.phys.shapes.VoxelShape", "toAabbs");
@@ -156,6 +164,14 @@ final class ServerBlockReader {
         }
         if ((Boolean) offset.invoke(state)) {
             traits |= BlockTable.OFFSET;
+        }
+        if ((Boolean) motion.invoke(state)) {
+            traits |= BlockTable.MOTION;
+        }
+        for (int d = 0; d < 4; d++) {
+            if (!ice.isInstance(block) && (Boolean) sturdy.invoke(state, nowhere, origin, around[d])) {
+                traits |= BlockTable.STURDY << d;
+            }
         }
         if (ladder.isInstance(block)) {
             traits |= BlockTable.LADDER | facing(state);

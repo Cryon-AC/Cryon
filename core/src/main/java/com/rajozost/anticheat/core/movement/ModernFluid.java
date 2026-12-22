@@ -107,7 +107,7 @@ final class ModernFluid {
             uncertain = true;
             return false;
         }
-        if (s <= 0xFFF) {
+        if (!BlockStates.twoStates(s)) {
             return kind(s);
         }
         boolean first = kind(BlockStates.first(s));
@@ -118,7 +118,7 @@ final class ModernFluid {
     }
 
     private boolean kind(int s) {
-        return lava ? PlayerPhysics.lava(s >>> 4) : PlayerPhysics.water(s >>> 4);
+        return lava ? BlockEffects.lava(w, s) : BlockEffects.water(w, s);
     }
 
     /** {@code FluidState.getHeight}: full with the same liquid above. */
@@ -127,8 +127,8 @@ final class ModernFluid {
     }
 
     /** {@code getOwnHeight}: level 0 a source, 1-7 flowing, 8 and up falling. */
-    private static float ownHeight(int s) {
-        int level = s & 15;
+    private float ownHeight(int s) {
+        int level = BlockEffects.level(w, BlockStates.first(s));
         return level == 0 || level >= 8 ? FULL : (float) (8 - level) / 9.0F;
     }
 
@@ -157,7 +157,7 @@ final class ModernFluid {
                 fz += (double) ((float) oz * drop);
             }
         }
-        if ((here & 15) >= 8) {
+        if (BlockEffects.level(w, BlockStates.first(here)) >= 8) {
             for (int d = 0; d < 4; d++) {
                 int ox = d == 1 ? 1 : d == 3 ? -1 : 0;
                 int oz = d == 0 ? -1 : d == 2 ? 1 : 0;
@@ -190,14 +190,13 @@ final class ModernFluid {
         return protocol >= Protocols.V1_17 ? Math.sqrt(lsq) : (double) (float) Math.sqrt(lsq);
     }
 
-    private static boolean anyLiquid(int s) {
-        int id = BlockStates.first(s) >>> 4;
-        return PlayerPhysics.water(id) || PlayerPhysics.lava(id);
+    private boolean anyLiquid(int s) {
+        return BlockEffects.liquid(w, BlockStates.first(s));
     }
 
     private boolean blocksMotion(int s) {
-        boolean first = BlockShapes.blocksMovement(BlockStates.first(s) >>> 4);
-        if (BlockStates.twoStates(s) && first != BlockShapes.blocksMovement(BlockStates.second(s) >>> 4)) {
+        boolean first = BlockEffects.blocksMotion(w, BlockStates.first(s));
+        if (BlockStates.twoStates(s) && first != BlockEffects.blocksMotion(w, BlockStates.second(s))) {
             uncertain = true;
         }
         return first;
@@ -216,6 +215,9 @@ final class ModernFluid {
         if (BlockStates.twoStates(s)) {
             uncertain = true;
             return false;
+        }
+        if (BlockEffects.tabled(s)) {
+            return w.table().is(s, BlockTable.STURDY << d);
         }
         if (id == 0 || id == 79 || PlayerPhysics.water(id) || PlayerPhysics.lava(id)) {
             return false;

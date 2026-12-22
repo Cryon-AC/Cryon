@@ -39,6 +39,9 @@ public final class PlayerPhysics {
     /** With {@link #collidedHorizontally}: how much of the wanted horizontal move a wall took (largest axis). */
     public double clipH;
     public boolean inWeb;
+    /** With {@link #inWeb}: what holds the next move ({@link BlockEffects#stuck}), a cobweb but on a modern server. */
+    int stuckIn;
+    private static final int STUCK_EITHER = 3;
     public int jumpTicks;
     // ---- per-tick facts the server knows -------------------------------------------------------------------------
     public float yaw;
@@ -55,6 +58,9 @@ public final class PlayerPhysics {
     public int jumpBoost;
     /** Depth Strider: the highest level on any armor piece ({@code EnchantmentHelper.getDepthStriderModifier}), 0-3. */
     public int depthStrider;
+    /** 1.21+ attributes the server told the client: {@code sneaking_speed} and {@code movement_efficiency}. */
+    public float sneakSpeed = 0.3F;
+    public float efficiency;
     /** {@code capabilities.isFlying} during this tick's move. */
     public boolean flying;
     /** {@code capabilities.getFlySpeed()}. */
@@ -203,6 +209,7 @@ public final class PlayerPhysics {
     ModernStart start;
     private ModernStart ownStart;
     private ModernFluid fluid;
+    private SpecialMotion special;
     /** Added to the motion right before the move: the predictor's correction to the position the client sent. */
     public double corrX;
     public double corrY;
@@ -221,6 +228,7 @@ public final class PlayerPhysics {
         collidedHorizontally = o.collidedHorizontally;
         clipH = o.clipH;
         inWeb = o.inWeb;
+        stuckIn = o.stuckIn;
         jumpTicks = o.jumpTicks;
         yaw = o.yaw;
         sprinting = o.sprinting;
@@ -229,6 +237,8 @@ public final class PlayerPhysics {
         moveSpeed = o.moveSpeed;
         jumpBoost = o.jumpBoost;
         depthStrider = o.depthStrider;
+        sneakSpeed = o.sneakSpeed;
+        efficiency = o.efficiency;
         otherMotionY = o.otherMotionY;
         liftEither = o.liftEither;
         flying = o.flying;
@@ -402,6 +412,9 @@ public final class PlayerPhysics {
             squareInput(strafe, forward, usingItem, slow);
             moveStrafe = inStrafe;
             moveForward = inForward;
+        } else if (first != null && slow) {
+            moveStrafe *= sneakSpeed;
+            moveForward *= sneakSpeed;
         } else if (slow) {
             moveStrafe = (float) ((double) moveStrafe * 0.3D);
             moveForward = (float) ((double) moveForward * 0.3D);
@@ -412,13 +425,13 @@ public final class PlayerPhysics {
         }
         if (jump) {
             if (first != null) {
-                jumpModern(first);
+                jumpModern(w, first);
             } else if (inWater) {
                 motionY += 0.03999999910593033D;
             } else if (inLava()) {
                 motionY += 0.03999999910593033D;
             } else if (onGround && jumpTicks == 0) {
-                jump();
+                jump(w);
                 jumpTicks = 10;
             }
         } else {
@@ -428,6 +441,9 @@ public final class PlayerPhysics {
             moveStrafe *= 0.98F;
             moveForward *= 0.98F;
         }
+        double startX = x;
+        double startY = y;
+        double startZ = z;
         if (flying) {
             // EntityPlayer.moveEntityWithHeading: the vertical motion after the move is the one before it x 0.6,
             // whatever the move, the liquid or the gravity did to it (the correction is part of the motion before).
@@ -440,6 +456,7 @@ public final class PlayerPhysics {
         if (protocol >= Protocols.V1_21_2) {
             // Entity.applyEffectsFromBlocks, from 1.21.2 behind the whole travel, with the motion it leaves.
             stepOnSlime(w);
+            insideEffects(w, startX, startY, startZ);
         }
     }
 
@@ -463,11 +480,11 @@ public final class PlayerPhysics {
         }
     }
 
-    private void jump() {
+    private void jump(BlockStates w) {
         if (protocol >= Protocols.V1_14) {
             // LivingEntity.jumpFromGround: the power in float; 1.20.5+ no jump without power, 1.21.2+ keeps a faster
             // upward motion.
-            float f = JUMP_MOTION;
+            float f = JUMP_MOTION * jumpFactor(w);
             if (jumpBoost != 0) {
                 f += 0.1F * (float) jumpBoost;
             }
@@ -1505,8 +1522,8 @@ public final class PlayerPhysics {
             sz *= 0.2F;
         }
         if (slow) {
-            sx *= 0.3F;
-            sz *= 0.3F;
+            sx *= sneakSpeed;
+            sz *= sneakSpeed;
         }
         float length = (float) Math.sqrt((double) (sx * sx + sz * sz));
         if (length <= 0.0F) {
@@ -1744,9 +1761,16 @@ public final class PlayerPhysics {
         if (inWeb) {
             // Entity.stuckSpeedMultiplier, set by the cobweb the last move ended in.
             inWeb = false;
-            dx *= 0.25D;
-            dy *= (double) 0.05F;
-            dz *= 0.25D;
+            uncertain |= stuckIn == STUCK_EITHER;
+            if (stuckIn == BlockEffects.BERRY_BUSH) {
+                dx *= (double) 0.8F;
+                dy *= 0.75D;
+                dz *= (double) 0.8F;
+            } else {
+                dx *= 0.25D;
+                dy *= (double) 0.05F;
+                dz *= 0.25D;
+            }
             motionX = 0.0D;
             motionY = 0.0D;
             motionZ = 0.0D;
@@ -1923,9 +1947,11 @@ public final class PlayerPhysics {
             motionZ = 0.0D;
         }
         if (collidedVertically) {
-            // Block.updateEntityAfterFallOn: slime bounces, unless sneaking.
-            bounced = !sneaking && onSlime(w);
-            motionY = bounced ? Math.abs(motionY) : 0.0D;
+            // Block.updateEntityAfterFallOn: slime bounces, a bed by two thirds, unless sneaking.
+            int bounce = sneaking ? BlockEffects.FREE : bounce(w);
+            bounced = bounce != BlockEffects.FREE;
+            motionY = !bounced ? 0.0D : motionY < 0.0D && bounce == BlockEffects.BED ? -motionY * (double) 0.66F
+                    : Math.abs(motionY);
             if (bounced && oy > 0.0D) {
                 // A jump and a bounce stopped by a ceiling or a step alike go on with different motions.
                 bumped = true;
@@ -1937,6 +1963,9 @@ public final class PlayerPhysics {
         }
         box();
         insideBlocks(w, x0, y0, z0);
+        if (protocol < Protocols.V1_21_2) {
+            insideEffects(w, x0, y0, z0);
+        }
         if (protocol >= Protocols.V1_15 && !flying) {
             // Entity.move: setDeltaMovement(getDeltaMovement().multiply(f, 1.0D, f)), f = getBlockSpeedFactor().
             double f = speedFactor(w);
@@ -1952,6 +1981,9 @@ public final class PlayerPhysics {
      */
     private double speedFactor(BlockStates w) {
         int feet = w.state(floor(x), floor(y), floor(z));
+        if (w.table() != null) {
+            return (double) speedFactor(w, feet);
+        }
         if (feet != BlockStates.UNKNOWN && !BlockStates.twoStates(feet) && water(feet >>> 4)) {
             // Water at the feet: the block below does not count.
             return 1.0D;
@@ -2001,18 +2033,86 @@ public final class PlayerPhysics {
         return first;
     }
 
-    /** 1.14+: slime 0.2 under the feet ({@code Entity.getOnPosLegacy}); not known: no, and the tick is uncertain. */
-    private boolean onSlime(BlockStates w) {
+    /**
+     * 1.14+: whether the block 0.2 under the feet ({@code Entity.getOnPosLegacy}) is slime, or on a modern server a bed
+     * ({@link BlockEffects#bounce}); not known: neither, and the tick is uncertain.
+     */
+    private int bounce(BlockStates w) {
         int by = floor(y - (double) 0.2F);
+        if (w.table() != null) {
+            return (int) under(w, by, BOUNCE);
+        }
         int s = protocol >= Protocols.V1_20 && onGround ? isSupport(w, by, SLIME) : is(w.state(floor(x), by, floor(z)), SLIME);
         uncertain |= s < 0;
-        return s == 1;
+        return s == 1 ? BlockEffects.SLIME : BlockEffects.FREE;
+    }
+
+    /** {@link #under}: the property asked for. */
+    private static final int FRICTION = 0;
+    private static final int SPEED = 1;
+    private static final int JUMP = 2;
+    private static final int BOUNCE = 3;
+
+    /**
+     * On a modern server: a property of the block at height {@code by} a player stands on (1.20+ the supporting block's
+     * column, or a column of the box if it differs: uncertain) or floats over.
+     */
+    private float under(BlockStates w, int by, int property) {
+        if (!onGround) {
+            return property(w, w.state(floor(x), by, floor(z)), property);
+        }
+        supportCells(w);
+        float first = property(w, w.state(supportX0, by, supportZ0), property);
+        for (int i = supportX0; i <= supportX1; i++) {
+            for (int k = supportZ0; k <= supportZ1; k++) {
+                if (property(w, w.state(i, by, k), property) != first) {
+                    uncertain = true;
+                }
+            }
+        }
+        return first;
+    }
+
+    private float property(BlockStates w, int s, int property) {
+        if (s == BlockStates.UNKNOWN) {
+            uncertain = true;
+        }
+        boolean none = s == BlockStates.UNKNOWN || s == 0;
+        switch (property) {
+            case FRICTION:
+                return none ? 0.6F : w.table().friction(s);
+            case SPEED:
+                return none ? 1.0F : w.table().speed(s);
+            case JUMP:
+                return none ? 1.0F : w.table().jump(s);
+            default:
+                return none ? BlockEffects.FREE : BlockEffects.bounce(w, s);
+        }
+    }
+
+    /** {@link #speedFactor(BlockStates)} on a modern server, {@code movement_efficiency} (1.21+) included. */
+    private float speedFactor(BlockStates w, int feet) {
+        float f = property(w, feet, SPEED);
+        boolean liquid = feet > 0 && w.table().is(feet, BlockTable.LIQUID) && BlockEffects.water(w, feet);
+        if (f == 1.0F && !liquid) {
+            f = under(w, Protocols.frictionY(protocol, y), SPEED);
+        }
+        return f + efficiency * (1.0F - f);
+    }
+
+    /** {@code Entity.getBlockJumpFactor}: honey's half, at the feet or under them; 1 on 1.8's blocks. */
+    private float jumpFactor(BlockStates w) {
+        if (w.table() == null) {
+            return 1.0F;
+        }
+        float f = property(w, w.state(floor(x), floor(y), floor(z)), JUMP);
+        return f == 1.0F ? under(w, Protocols.frictionY(protocol, y), JUMP) : f;
     }
 
     /** 1.14+ {@code SlimeBlock.stepOn}: walking on it slows, unless sneaking. */
     private void stepOnSlime(BlockStates w) {
         double up = Math.abs(motionY);
-        if (onGround && !sneaking && up < 0.1D && onSlime(w)) {
+        if (onGround && !sneaking && up < 0.1D && bounce(w) == BlockEffects.SLIME) {
             double d = 0.4D + up * 0.2D;
             motionX *= d;
             motionZ *= d;
@@ -2269,7 +2369,7 @@ public final class PlayerPhysics {
 
     private boolean waterAtFeet(BlockStates w) {
         int s = w.state(floor(x), floor(y), floor(z));
-        return s != BlockStates.UNKNOWN && water(BlockStates.first(s) >>> 4);
+        return s != BlockStates.UNKNOWN && BlockEffects.water(w, BlockStates.first(s));
     }
 
     /** The eyes of the pose under the water's surface ({@code Entity.isEyeInFluid}, 1.14 {@code isUnderLiquid}). */
@@ -2365,7 +2465,7 @@ public final class PlayerPhysics {
     }
 
     /** 1.14+ {@code LivingEntity.aiStep} with the jump key: up in a liquid deeper than 0.4 (or off the ground), else a jump. */
-    private void jumpModern(ModernStart s) {
+    private void jumpModern(BlockStates w, ModernStart s) {
         if (flying) {
             return;
         }
@@ -2386,7 +2486,7 @@ public final class PlayerPhysics {
             shallow = s.water > 0.0D;
         }
         if ((onGround || shallow) && jumpTicks == 0) {
-            jump();
+            jump(w);
             jumpTicks = 10;
         }
     }
@@ -2404,8 +2504,7 @@ public final class PlayerPhysics {
                 if (head == BlockStates.UNKNOWN || BlockStates.twoStates(head)) {
                     uncertain = true;
                 }
-                int id = BlockStates.first(head) >>> 4;
-                if (head != BlockStates.UNKNOWN && (water(id) || lava(id))) {
+                if (head != BlockStates.UNKNOWN && BlockEffects.liquid(w, BlockStates.first(head))) {
                     motionY += (look - motionY) * 0.06D;
                 }
             } else {
@@ -2487,6 +2586,9 @@ public final class PlayerPhysics {
             web = webOnTheWay(w, x0, y0, z0, e);
         }
         if (web && !flying) {
+            if (w.table() != null && stuckIn != STUCK_EITHER && otherStuck(w, x0, y0, z0)) {
+                stuckIn = STUCK_EITHER;
+            }
             inWeb = true;
             fallDistance = 0.0D;
         }
@@ -2537,6 +2639,150 @@ public final class PlayerPhysics {
         return false;
     }
 
+    /**
+     * What the blocks of a modern server do to a player inside them ({@code entityInside}; from 1.21.2 behind the
+     * travel): a honey block slows the fall along its side, a bubble column carries. In the cells the box ended in, and
+     * from 1.21.5 before those in the ones it passed ({@link #webOnTheWay}).
+     */
+    private void insideEffects(BlockStates w, double x0, double y0, double z0) {
+        BlockTable table = w.table();
+        if (table == null || flying || !effectsNear(w, table, x0, y0, z0)) {
+            return;
+        }
+        double h = height();
+        double e = insideMargin();
+        visits = 0;
+        double px = x0;
+        double py = y0;
+        double pz = z0;
+        boolean first = protocol >= Protocols.V1_21_9;
+        boolean zFirst = protocol >= Protocols.V1_21_9 ? Math.abs(wantedX) < Math.abs(wantedZ)
+                : Math.abs(x - x0) < Math.abs(z - z0);
+        for (int i = protocol >= Protocols.V1_21_5 ? 0 : 3; i < 3; i++) {
+            boolean alongY = i == 0;
+            boolean alongZ = !alongY && (i == 1) == zFirst;
+            double d = alongY ? y - y0 : alongZ ? z - z0 : x - x0;
+            if (d == 0.0D) {
+                continue;
+            }
+            double fromX = px;
+            double fromY = py;
+            double fromZ = pz;
+            if (alongY) {
+                py = y;
+            } else if (alongZ) {
+                pz = z;
+            } else {
+                px = x;
+            }
+            boolean down = alongY && d < 0.0D;
+            if (first && Math.abs(d) >= (double) 1.0E-5F) {
+                insideAt(w, table, fromX, fromY, fromZ, px, py, pz, h, e, down);
+            }
+            first = false;
+            insideAt(w, table, px, py, pz, px, py, pz, h, e, down);
+            // What a part longer than the box crossed is not played.
+            uncertain |= Math.abs(d) >= (alongY ? Math.min(h, 0.9999D) : 0.6D);
+        }
+        insideAt(w, table, x, y, z, x, y, z, h, e, false);
+    }
+
+    /** The cells {@link #insideEffects} was in this tick: each has its effect once. */
+    private long[] visited = new long[16];
+    private int visits;
+
+    /** The cells of the box at {@code px, py, pz}, on the part of the move that ends at {@code tx, ty, tz}. */
+    private void insideAt(BlockStates w, BlockTable table, double px, double py, double pz, double tx, double ty,
+                          double tz, double h, double e, boolean down) {
+        int x0 = floor(px - HALF_WIDTH + e);
+        int y0 = floor(py + e);
+        int z0 = floor(pz - HALF_WIDTH + e);
+        int x1 = floor(px + HALF_WIDTH - e);
+        int y1 = floor(py + h - e);
+        int z1 = floor(pz + HALF_WIDTH - e);
+        for (int n = y0; n <= y1; n++) {
+            int j = down ? y1 + y0 - n : n;
+            for (int i = x0; i <= x1; i++) {
+                for (int k = z0; k <= z1; k++) {
+                    int s = w.state(i, j, k);
+                    int traits = s < BlockTable.FIRST ? 0 : table.traits(s);
+                    if ((traits & INSIDE) == 0 || !visit(i, j, k)) {
+                        continue;
+                    }
+                    if ((traits & BlockTable.HONEY) != 0) {
+                        honey(i, j, k);
+                    } else if (tx - HALF_WIDTH + e < i + 1 && tx + HALF_WIDTH - e > i && ty + e < j + 1
+                            && ty + h - e > j && tz - HALF_WIDTH + e < k + 1 && tz + HALF_WIDTH - e > k) {
+                        bubbles(w, i, j, k, (traits & BlockTable.BUBBLES_DOWN) != 0);
+                    }
+                }
+            }
+        }
+    }
+
+    private static final int INSIDE = BlockTable.HONEY | BlockTable.BUBBLES_UP | BlockTable.BUBBLES_DOWN;
+
+    private boolean visit(int i, int j, int k) {
+        long cell = (long) i << 38 | (long) (k & 0x3FFFFFF) << 12 | j & 0xFFF;
+        for (int n = 0; n < visits; n++) {
+            if (visited[n] == cell) {
+                return false;
+            }
+        }
+        if (visits == visited.length) {
+            visited = java.util.Arrays.copyOf(visited, visits * 2);
+        }
+        visited[visits++] = cell;
+        return true;
+    }
+
+    /** Any block with an effect inside in the box around the whole move. */
+    private boolean effectsNear(BlockStates w, BlockTable table, double x0, double y0, double z0) {
+        int bx = floor(Math.max(x0, x) + HALF_WIDTH);
+        int by = floor(Math.max(y0, y) + height());
+        int bz = floor(Math.max(z0, z) + HALF_WIDTH);
+        for (int i = floor(Math.min(x0, x) - HALF_WIDTH); i <= bx; i++) {
+            for (int j = floor(Math.min(y0, y)); j <= by; j++) {
+                for (int k = floor(Math.min(z0, z) - HALF_WIDTH); k <= bz; k++) {
+                    int s = w.state(i, j, k);
+                    if (s >= BlockTable.FIRST && table.is(s, INSIDE)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private void honey(int bx, int by, int bz) {
+        if (!SpecialMotion.honeySliding(protocol, onGround, x, y, z, motionY, bx, by, bz, 0.6F)) {
+            return;
+        }
+        if (special == null) {
+            special = new SpecialMotion();
+        }
+        special.set(motionX, motionY, motionZ).honeySlide(protocol);
+        motionX = special.motionX;
+        motionY = special.motionY;
+        motionZ = special.motionZ;
+        fallDistance = 0.0D;
+    }
+
+    private void bubbles(BlockStates w, int bx, int by, int bz, boolean down) {
+        int above = w.state(bx, by + 1, bz);
+        if (above == BlockStates.UNKNOWN) {
+            uncertain = true;
+            return;
+        }
+        boolean free = above == 0 || w.table().boxes(above).length == 0 && w.table().fluid(above) == BlockTable.DRY;
+        if (SpecialMotion.bubbleColumnTop(protocol, above == 0, free)) {
+            motionY = SpecialMotion.bubbleAbove(motionY, down);
+        } else {
+            motionY = SpecialMotion.bubbleInside(motionY, down);
+            fallDistance = 0.0D;
+        }
+    }
+
     private boolean webIn(BlockStates w, double px, double py, double pz, double h, double e) {
         return touchBlocks(w, px - HALF_WIDTH, py, pz - HALF_WIDTH, px + HALF_WIDTH, py + h, pz + HALF_WIDTH, e, false);
     }
@@ -2561,13 +2807,32 @@ public final class PlayerPhysics {
             for (int j = ay; j <= by; j++) {
                 for (int k = az; k <= bz; k++) {
                     int s = w.state(i, j, k);
-                    if (s != BlockStates.UNKNOWN && s >>> 4 == 30) {
+                    if (s != BlockStates.UNKNOWN && BlockEffects.stuck(w, s) != BlockEffects.FREE) {
                         return false;
                     }
                 }
             }
         }
         return true;
+    }
+
+    /** Something else than {@link #stuckIn} that holds a player, in the box around the whole move. */
+    private boolean otherStuck(BlockStates w, double x0, double y0, double z0) {
+        int bx = floor(Math.max(x0, x) + HALF_WIDTH);
+        int by = floor(Math.max(y0, y) + height());
+        int bz = floor(Math.max(z0, z) + HALF_WIDTH);
+        for (int i = floor(Math.min(x0, x) - HALF_WIDTH); i <= bx; i++) {
+            for (int j = floor(Math.min(y0, y)); j <= by; j++) {
+                for (int k = floor(Math.min(z0, z) - HALF_WIDTH); k <= bz; k++) {
+                    int s = w.state(i, j, k);
+                    int stuck = s == BlockStates.UNKNOWN ? BlockEffects.FREE : BlockEffects.stuck(w, s);
+                    if (stuck != BlockEffects.FREE && stuck != stuckIn) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** The cells of the box less {@code e}: true if one is a cobweb; the other effects only if {@code all}. */
@@ -2589,7 +2854,10 @@ public final class PlayerPhysics {
                         continue;
                     }
                     int id = s >>> 4;
-                    if (id == 30) {
+                    int stuck = BlockEffects.stuck(w, s);
+                    if (stuck != BlockEffects.FREE) {
+                        // The last one the client asks holds it: in which order is not played.
+                        stuckIn = web && stuck != stuckIn ? STUCK_EITHER : stuck;
                         web = true;
                     } else if (all && id == 88 && protocol < Protocols.V1_15) {
                         // From 1.15 soul sand slows by its speed factor instead (speedFactor).
@@ -2637,6 +2905,9 @@ public final class PlayerPhysics {
      */
     private float slipperinessModern(BlockStates w) {
         int by = Protocols.frictionY(protocol, y);
+        if (w.table() != null) {
+            return under(w, by, FRICTION);
+        }
         float f = friction(w.state(floor(x), by, floor(z)));
         if (protocol >= Protocols.V1_20) {
             supportCells(w);
@@ -2672,6 +2943,13 @@ public final class PlayerPhysics {
             uncertain = true;
             return false;
         }
+        if (s >= BlockTable.FIRST) {
+            int bx = floor(x);
+            int by = floor(y);
+            int bz = floor(z);
+            uncertain |= BlockEffects.climbsUnsure(w, s, bx, by, bz);
+            return BlockEffects.climbs(w, s, bx, by, bz);
+        }
         return ladder(s >>> 4);
     }
 
@@ -2693,7 +2971,8 @@ public final class PlayerPhysics {
      * move, also when the move started off the ladder. A block not known is none (as at the start).
      */
     boolean endsOnLadder(BlockStates w) {
-        return ladder(w.state(floor(x), floor(y), floor(z)) >> 4);
+        int s = w.state(floor(x), floor(y), floor(z));
+        return s >= BlockTable.FIRST ? BlockEffects.climbs(w, s, floor(x), floor(y), floor(z)) : ladder(s >> 4);
     }
 
     /** {@code Material.water}: still and flowing water. */
@@ -3151,8 +3430,7 @@ public final class PlayerPhysics {
                         uncertain = true;
                         continue;
                     }
-                    int id = s >>> 4;
-                    if (water(id) || lava(id)) {
+                    if (BlockEffects.liquid(w, s)) {
                         return true;
                     }
                 }

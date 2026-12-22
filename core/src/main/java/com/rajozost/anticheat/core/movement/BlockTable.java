@@ -55,6 +55,20 @@ public final class BlockTable {
      */
     public static final int JOINS = 1 << 17;
     private static final int FACING = 18;
+    /** {@code blocksMotion}: a flow does not run over it and down. */
+    public static final int MOTION = 1 << 21;
+    /**
+     * {@code isFaceSturdy} of its side to the north, and one bit on each for the east, south and west: a falling liquid
+     * beside it pulls down ({@code FlowingFluid.isSolidFace}: never ice).
+     */
+    public static final int STURDY = 1 << 22;
+    /** A whole cube that does nothing to a player but hold them, or nothing at all: found by {@link Builder#add}. */
+    public static final int PLAIN = 1 << 26;
+    public static final int OPEN = 1 << 27;
+    /** A liquid's own block (or a bubble column), not a block that holds one: found by {@link Builder#add}. */
+    public static final int LIQUID = 1 << 28;
+    private static final int EFFECTS = CLIMBABLE | TRAPDOOR_OPEN | COBWEB | BERRY_BUSH | SLIME | BED | HONEY
+            | BUBBLES_UP | BUBBLES_DOWN | UNSURE;
 
     /** {@link #fluid}: none; otherwise the amount 1-8 with {@link #FALLING} and {@link #LAVA}. */
     public static final int DRY = 0;
@@ -172,7 +186,12 @@ public final class BlockTable {
             double[] o = unsure ? b : Arrays.equals(outline, CUBE) ? CUBE : Arrays.equals(outline, b) ? b
                     : outline.clone();
             int t = o == CUBE && !unsure ? traits | OUTLINE_CUBE : traits;
-            if (b.length == 0 && o.length == 0 && fluid == DRY && (t & ~REPLACEABLE) == 0) {
+            if (fluid != DRY) {
+                t |= o.length == 0 && !unsure ? LIQUID : 0;
+            } else if ((t & EFFECTS) == 0 && friction == 0.6F && speed == 1.0F && jump == 1.0F) {
+                t |= b == CUBE ? PLAIN : b.length == 0 ? OPEN : 0;
+            }
+            if (b.length == 0 && o.length == 0 && fluid == DRY && (t & ~(REPLACEABLE | OPEN)) == 0) {
                 return 0;
             }
             Key key = new Key(b, o, friction, speed, jump, fluid, t);

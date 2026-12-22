@@ -2460,7 +2460,7 @@ public final class MovementPredictor {
         for (int x = x0; x <= x1; x++) {
             for (int z = z0; z <= z1; z++) {
                 int s = w.state(x, y, z);
-                if (s < 0 || !BlockShapes.fullCube(s >>> 4, w.protocol())) {
+                if (s < 0 || BlockStates.twoStates(s) || !BlockEffects.fullCube(w, s)) {
                     return true;
                 }
             }
@@ -2776,8 +2776,7 @@ public final class MovementPredictor {
             for (int y = y0; y <= y1; y++) {
                 for (int z = z0; z <= z1; z++) {
                     int s = w.state(x, y, z);
-                    int id = s >>> 4;
-                    if (s == BlockStates.UNKNOWN || (id >= 8 && id <= 11)) {
+                    if (BlockEffects.mayBeLiquid(w, s)) {
                         return true;
                     }
                 }
@@ -2824,8 +2823,8 @@ public final class MovementPredictor {
             for (int by = y0; by <= y1; by++) {
                 for (int bz = z0; bz <= z1; bz++) {
                     int s = w.state(bx, by, bz);
-                    int id = (s & ~(BlockStates.OR_AIR | BlockStates.OR_STATE)) >>> 4;
-                    if (s == BlockStates.UNKNOWN || (s & BlockStates.OR_STATE) != 0 || id == 65 || id == 106) {
+                    if (s == BlockStates.UNKNOWN || (s & BlockStates.OR_STATE) != 0
+                            || BlockEffects.mayClimb(w, BlockStates.first(s))) {
                         return true;
                     }
                 }
@@ -2935,8 +2934,7 @@ public final class MovementPredictor {
             for (int y = y0; y <= y1; y++) {
                 for (int z = z0; z <= z1; z++) {
                     int s = w.state(x, y, z);
-                    int id = s >>> 4;
-                    if (s == BlockStates.UNKNOWN || (id >= 8 && id <= 11)) {
+                    if (BlockEffects.mayBeLiquid(w, s)) {
                         return true;
                     }
                 }
@@ -3076,18 +3074,27 @@ public final class MovementPredictor {
                     return false;
                 }
                 int f = w.state(x, floorY, z);
-                if (f < 0 || !PLAIN_FLOOR[f >>> 4] || !BlockShapes.fullCube(f >>> 4, w.protocol())) {
+                if (f < 0 || !plainFloor(w, f)) {
                     return false;
                 }
                 for (int y = floorY + 1; y <= y1; y++) {
                     int s = w.state(x, y, z);
-                    if (s != 0 && (s < 0 || !OPEN[s >>> 4])) {
+                    if (s != 0 && (s < 0 || !open(w, s))) {
                         return false;
                     }
                 }
             }
         }
         return true;
+    }
+
+    private static boolean plainFloor(BlockStates w, int s) {
+        return s < BlockTable.FIRST ? PLAIN_FLOOR[s >>> 4] && BlockShapes.fullCube(s >>> 4, w.protocol())
+                : BlockTable.holds(s) && w.table().is(s, BlockTable.PLAIN);
+    }
+
+    private static boolean open(BlockStates w, int s) {
+        return s < BlockTable.FIRST ? OPEN[s >>> 4] : BlockTable.holds(s) && w.table().is(s, BlockTable.OPEN);
     }
 
     /**
@@ -3859,6 +3866,11 @@ public final class MovementPredictor {
         @Override
         public int protocol() {
             return world.protocol();
+        }
+
+        @Override
+        public BlockTable table() {
+            return world.table();
         }
 
         @Override
