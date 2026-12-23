@@ -45,6 +45,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -222,6 +223,10 @@ class PacketFuzzTest {
 
     /** Every 15th seed instead, so the other seeds keep their release: the queue of 26.3 and the steps of 26.4. */
     static final Client[] NEWEST = {new Client(Protocols.V26_3, true), new Client(Protocols.V26_4, true)};
+
+    /** Those of them whose ticks ViaVersion ends, but for the ones after a teleport's answer. */
+    private static final Client[] ENDS_TICKS = Stream.concat(Arrays.stream(VERSIONS), Arrays.stream(NEWEST))
+            .filter(c -> c.tickEnd).toArray(Client[]::new);
 
     static Client version(long seed) {
         if (seed % 15 == 0) {
@@ -1029,6 +1034,17 @@ class PacketFuzzTest {
         trackedView(8_500_001, seed -> clients[(int) Math.floorMod(seed, (long) clients.length)]);
     }
 
+    /**
+     * As {@link #trackedViewHoldsWhatTheClientShows} for every version, teleported all the time: ViaVersion hides a
+     * 1.21.2+ client's tick after an answer ({@link PlayerContext#answersHideTicks}), and a tick in the air may look like
+     * the answer to the next teleport.
+     */
+    @Test
+    void trackedViewHoldsWhatATeleportedClientShows() {
+        trackedView(7_600_001, seed -> (seed % 4 == 0 ? V1_8 : seed % 4 == 1 ? ENDS_TICKS[(int) (seed / 4
+                % ENDS_TICKS.length)] : version(seed)).teleported(PacketFuzzer.TeleportAnswer.VANILLA));
+    }
+
     private static void trackedView(long base, java.util.function.LongFunction<Client> pick) {
         List<String> problems = new ArrayList<>();
         long[] judged = new long[1];
@@ -1036,9 +1052,13 @@ class PacketFuzzTest {
             Client c = pick.apply(seed);
             PacketFuzzer f = new PacketFuzzer(seed, PacketFuzzer.Mode.VANILLA, ticks(2400), c.protocol, c.tickEnd, false,
                     0L, c.server);
+            if (c.teleports != null) {
+                f.teleports(c.teleports);
+            }
             f.shown = new ArrayList<>();
             PlayerContext ctx = new PlayerContext(new UUID(0L, seed), "fuzz");
             List<double[]> views = new ArrayList<>();
+            List<Integer> ticks = new ArrayList<>();
             ctx.addTickListener((p, nanos) -> {
                 TrackedPlayer t = p.entities().get(PacketFuzzer.TARGET);
                 boolean known = t != null && t.spawnedOnClient(p.latency().ackedSequence()) && !t.degraded();
@@ -1050,11 +1070,12 @@ class PacketFuzzTest {
                     view[4 * b + 3] = t.branchRadius(b);
                 }
                 views.add(view);
+                ticks.add(f.shownAt);
             });
             f.run(ctx);
-            for (int i = 0; i < Math.min(views.size(), f.shown.size()); i++) {
+            for (int i = 0; i < views.size(); i++) {
                 double[] view = views.get(i);
-                double[] at = f.shown.get(i);
+                double[] at = ticks.get(i) < 0 ? null : f.shown.get(ticks.get(i));
                 if (view == null || at == null) {
                     continue;
                 }

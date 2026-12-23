@@ -232,6 +232,28 @@ public final class EntityTracker {
     }
 
     /**
+     * As {@link #skippedTicks} for a client that ends every tick with a flying packet but for up to {@code count} here
+     * ({@code PlayerContext.answersHideTicks}): no clock counts them.
+     */
+    public void hiddenTicks(long ackedLo, long ackedHi, int count, double viewerX, double viewerZ) {
+        if (freshViews > 0) {
+            // They would need the same ticks; the next held tick starts them again.
+            for (int slot = players.next(0); slot >= 0; slot = players.next(slot + 1)) {
+                players.valueAt(slot).endFresh();
+            }
+            freshViews = 0;
+        }
+        if (count > MAX_SKIPPED_TICKS) {
+            for (int slot = players.next(0); slot >= 0; slot = players.next(slot + 1)) {
+                players.valueAt(slot).coverUnseenTicks(ackedHi, Double.POSITIVE_INFINITY, generation);
+            }
+        }
+        for (int i = Math.min(count, MAX_SKIPPED_TICKS); i > 0; i--) {
+            tick(ackedLo, ackedHi, viewerX, viewerZ, true, Double.POSITIVE_INFINITY, 0.0D);
+        }
+    }
+
+    /**
      * How many entities may touch a player box at ({@code x}, {@code z}) on the client: the server has them within
      * both boxes' half widths plus {@code lag} on both horizontal axes. No allocation.
      */

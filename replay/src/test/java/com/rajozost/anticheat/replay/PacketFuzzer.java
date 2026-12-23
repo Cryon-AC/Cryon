@@ -286,6 +286,8 @@ final class PacketFuzzer {
      * {@link #run}.
      */
     java.util.List<double[]> shown;
+    /** While the core reads a flying packet: which of {@link #shown} its tick ended with, -1 for one that ended none. */
+    int shownAt = -1;
     /** {@code rotationYawHead} at tick start: the yaw sent at the end of the previous tick (T6). */
     private float headYaw;
     private float sentYaw;
@@ -1617,6 +1619,12 @@ final class PacketFuzzer {
     private int loading;
     private int waited;
 
+    /** The flying packet of the tick {@link #show} comes for. */
+    private Pk endsTick(Pk flying) {
+        flying.tick = shown == null ? -1 : shown.size();
+        return flying;
+    }
+
     private void show() {
         if (shown != null) {
             shown.add(cTarget ? new double[]{target.x, target.y, target.z} : null);
@@ -1639,10 +1647,10 @@ final class PacketFuzzer {
                 loading = 0;
             }
             target.tick();
-            show();
             if (tickEnd && !teleportAnswered) {
-                send(at, Pk.flying(false, 0, 0, 0, false, 0, 0, false));
+                send(at, endsTick(Pk.flying(false, 0, 0, 0, false, 0, 0, false)));
             }
+            show();
             teleportAnswered = false;
             return;
         }
@@ -2508,15 +2516,15 @@ final class PacketFuzzer {
             sentPitch = pitch;
         }
         if (!modern || hasPos || hasLook) {
-            send(at, Pk.flying(hasPos, p.x, p.y, p.z, hasLook, yaw, pitch, p.onGround));
+            send(at, endsTick(Pk.flying(hasPos, p.x, p.y, p.z, hasLook, yaw, pitch, p.onGround)));
         } else if (p.onGround != sentOnGround || protocol >= Protocols.V1_21_2
                 && p.collidedHorizontally != sentCollided) {
             // 1.9+ sendPosition: status only when onGround changed (1.21.2+: or the wall contact).
-            send(at, Pk.flying(false, 0, 0, 0, false, 0, 0, p.onGround));
+            send(at, endsTick(Pk.flying(false, 0, 0, 0, false, 0, 0, p.onGround)));
         } else if (tickEnd && !teleportAnswered) {
             // CLIENT_TICK_END of a tick without movement: ViaVersion writes a status-only flying packet (5.13+), unless
             // a teleport answer since the last tick end counted as this tick's movement (markMovementReceived).
-            send(at, Pk.flying(false, 0, 0, 0, false, 0, 0, p.onGround));
+            send(at, endsTick(Pk.flying(false, 0, 0, 0, false, 0, 0, p.onGround)));
         }
         sentOnGround = p.onGround;
         sentCollided = p.collidedHorizontally;
@@ -3008,6 +3016,8 @@ final class PacketFuzzer {
         int g;
         int blockId;
         int itemId;
+        /** {@link #endsTick}. */
+        int tick = -1;
         int efficiency;
 
         Pk(int type) {
@@ -3258,6 +3268,7 @@ final class PacketFuzzer {
         for (; fillPoll <= until; fillPoll += TICK) {
             if (nextFill <= fillPoll) {
                 written = Math.max(fillPoll, written);
+                shownAt = -1;
                 sink.clientFlying(written, false, 0.0D, 0.0D, 0.0D, false, 0.0F, 0.0F, fillGround);
                 count(K_FLYING);
                 nextFill(fillPoll);
@@ -3297,6 +3308,7 @@ final class PacketFuzzer {
                     count(K_CHAOS);
                     break;
                 }
+                shownAt = k.tick;
                 sink.clientFlying(t, k.b1, k.x, k.y, k.z, k.b2, k.f1, k.f2, k.b3);
                 if (core != null) {
                     compareState(k, t);

@@ -351,6 +351,13 @@ final class AttackQueue {
         return self.sprinting() || !self.sprintKnown() || self.sprintChangedWithin(1);
     }
 
+    private void span(boolean oneTick) {
+        geometry.setSpan(oneTick);
+        if (!oneTick && owner.answersHideTicks()) {
+            geometry.setHiddenTick();
+        }
+    }
+
     /**
      * Resolves every pending attack with the rotation of the flying packet that ended their tick. {@code oneTick}: the
      * span since the previous flying packet was certainly one tick ({@link AttackGeometry#setSpan}).
@@ -358,7 +365,7 @@ final class AttackQueue {
     void resolve(float curYaw, float curPitch, boolean oneTick) {
         boolean legacy = owner.legacyClient();
         pose();
-        geometry.setSpan(oneTick);
+        span(oneTick);
         // The last target evaluated in this tick and its status: the attacker, the rotations and the target's branches
         // do not change within the loop, and listeners change no field but the status, so a repeat keeps r's geometry.
         TrackedPlayer evaluated = null;
@@ -819,7 +826,7 @@ final class AttackQueue {
      * {@link #resolve}; without it the eye of a client that skips idle ticks is not exact.
      */
     boolean certainlyPicked(int entityId, float curYaw, float curPitch, boolean oneTick) {
-        geometry.setSpan(oneTick);
+        span(oneTick);
         try {
             return certainlyPicked(entityId, curYaw, curPitch);
         } finally {

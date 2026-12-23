@@ -818,6 +818,10 @@ public final class TrackedPlayer implements PickTarget {
         }
     }
 
+    void endFresh() {
+        freshActive = false;
+    }
+
     /** Whether every branch here stands within {@link #MERGE_DISTANCE} of one of {@code other}'s on the same step. */
     private boolean shows(TrackedPlayer other) {
         if (branchCount != other.branchCount) {
@@ -1024,8 +1028,9 @@ public final class TrackedPlayer implements PickTarget {
     }
 
     /**
-     * As the end of {@link #tick} for a viewer with a queue of steps: the client has processed every update and is somewhere in the hull,
-     * with steps left that end there too. One branch of fog ({@link QueueRows#fog}) with radius {@code r}.
+     * As the end of {@link #tick} for a viewer with a queue of steps: the client has processed every update and is
+     * somewhere in the hull, with steps left that end there too. One branch of fog ({@link QueueRows#fog}) with radius
+     * {@code r}.
      */
     private void resumeSteps(double r) {
         double earliestClock = Double.POSITIVE_INFINITY;

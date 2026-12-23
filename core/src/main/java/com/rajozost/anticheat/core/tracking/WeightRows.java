@@ -3,9 +3,9 @@ package com.rajozost.anticheat.core.tracking;
 import java.util.Arrays;
 
 /**
- * The branches of one entity as a 26.4 client shows it on a server that states steps ({@code SteppedInterpolationHandler},
- * docs/CLIENT-1.9.md "Other entities"). Updates queue up as steps with a weight, and whatever is queued, the client is
- * at the end {@link #TICKS} ticks after the last update:
+ * The branches of one entity as a 26.4 client shows it on a server that states steps
+ * ({@code SteppedInterpolationHandler}, docs/CLIENT-1.9.md "Other entities"). Updates queue up as steps with a weight,
+ * and whatever is queued, the client is at the end {@link #TICKS} ticks after the last update:
  *
  * <pre>
  * startInterpolating:  add the steps; total += their weights; left = 3

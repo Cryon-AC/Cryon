@@ -525,6 +525,14 @@ rotation-only packet, and a mob's box is its type's in the viewer's release (1.7
 further behind than any other release does. Its branches are queues (`StepRows`); before, a legitimate 26.3 player could
 fail ReachA/B without any ping (simulated: 163 of 21,534 hits beyond reach, up to 3.44, now 0).
 
+From 2026-12-23 the tick after a teleport's answer, which ViaVersion hides when a 1.21.2+ client did not move in it
+(`PlayerContext.answersHideTicks`), is a tick that may have run: the target's positions with and without it, and a hit's
+aim as the answer or as the next packet says. Before, the target was one tick behind for a few ticks after a pearl or a
+setback. In 1,000 fuzzed connections with about 280 teleports each, the place the client showed was outside the model at
+some tick in 282 of those with a 1.21.2+ client, by up to 1.6 blocks (with several hidden ticks in a row), and in one
+with a 1.8 client: a tick in the air, between two setbacks to one place, whose packet looks like the second one's answer.
+Now 0 in 3,000. Nothing changes without a teleport.
+
 Also fixed: a 1.9-1.21.1 client that may have run ticks without a flying packet (`coverUnseenTicks`) made each such
 branch the ball around the box of the balls, whose radius grows by up to `sqrt(3)` every time. An entity at rest under
 an idling client grew without bound (over 10,000 blocks in `longIdleStretchesAndStallsFailNothing`), so its hits were
