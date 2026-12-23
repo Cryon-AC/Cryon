@@ -253,6 +253,14 @@ sim-bypass-transaction-delay-60-tick	cheat	PingSpoofG=22
 sim-disabler-transaction-drop	cheat	BadPacketsA=11
 sim-disabler-transaction-stop	cheat	BadPacketsB=12 HitboxA=72
 sim-disabler-keepalive-drop	cheat	PingSpoofA=432
+sim-legit-blockhit-net-loss	legit	-
+sim-legit-blockhit-net-wifi	legit	-
+sim-legit-blockhit-net-stutter	legit	-
+sim-legit-blockhit-net-stalls	legit	-
+sim-autoblock-20ms	cheat	BlockHitA=102
+sim-autoblock-80ms	cheat	BlockHitA=19
+sim-autoblock-answers-150ms	cheat	BlockHitA=21
+sim-autoblock-blink-80ms	cheat	BlockHitA=25
 sim-bypass-timer-pulse	cheat	TickBaseB=2 TimerA=398 TimerB=622
 sim-bypass-timer-pulse-balanced	cheat	TickBaseB=2 TimerA=734 TimerB=512
 sim-bypass-timer-pulse-mild	cheat	TimerA=64 TimerB=15

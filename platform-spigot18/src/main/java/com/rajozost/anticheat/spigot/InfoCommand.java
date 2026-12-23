@@ -695,9 +695,9 @@ final class InfoCommand {
         }
         BlockHitChecks blockHit = session.check(BlockHitChecks.class);
         if (blockHit != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BlockHitA %d held blocks through hits, %d failed / %d flags"
-                    + " (buffer %.2f)", blockHit.episodes(), blockHit.failures(), blockHit.violations(),
-                    blockHit.buffer()));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BlockHitA %d held blocks through hits, hidden releases"
+                    + " %.0f%% of the limit, %d failed / %d flags (buffer %.2f)", blockHit.episodes(),
+                    100.0D * blockHit.hidden(), blockHit.failures(), blockHit.violations(), blockHit.buffer()));
         }
         HitSelectChecks hitSelect = session.check(HitSelectChecks.class);
         if (hitSelect != null) {

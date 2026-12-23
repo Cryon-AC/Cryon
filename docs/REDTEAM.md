@@ -30,7 +30,10 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
   `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`/`smoothFrames`), the clickers
   `NetworkSimulation.Clicker.HUMANIZED`, `PLAYBACK` (recorded hand clicks, `HandClicks`), `BUTTERFLY`, `DRAG`, `BURST`
   and `TICKS` (whole tick gaps, optional CPS limiter), `NetworkSimulation.groundShare` and `blockShare` (clicks that hit
-  the ground, a tick of sword block after a click; 2026-12-22, #326), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag),
+  the ground, a tick of sword block after a click; 2026-12-22, #326), the cheat `NetworkSimulation.Cheat.AUTOBLOCK` with
+  `upTicksMin`/`upTicksMax`, `downTicks` and `holdsBlock`, and `blockUpMs`/`blockDownMs`/`blockSigma` (a hand that
+  block-hits, by mouse events) with `hitFrameMs` (a client whose frame takes longer at every hit; 2026-12-23, #426),
+  `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag),
   `fightFps` / `longFramesPerSecond` / `longFrameMaxMs` / `tickCostMs` (a client whose frame rate falls, that stutters,
   or that works long on every tick in fights), `Link.tcp` / `Link.oneSegment` (lost packets sent again as TCP does, one
   by one or a tick at a time) and `cheatOnTick` for Smart Backtrack too (2026-12-22, #131), the Backtracks

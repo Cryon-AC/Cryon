@@ -4023,6 +4023,14 @@ public final class PlayerContext implements ConnectionEvents {
         return slidBefore && skippedBeforeTick <= SLIDE_GAP ? 0 : skippedBeforeTick;
     }
 
+    /**
+     * Valid during {@link TickListener} callbacks: the player slid on into this tick from its last sent move, so it
+     * probably sent every tick since ({@link #likelyGap}), however long the packet took.
+     */
+    public boolean slidOn() {
+        return slidBefore;
+    }
+
     /** As {@link #likelyGap}, for a packet arriving at {@code nanos} ({@link #tickGapAt}). */
     public int likelyGapAt(long nanos) {
         int gap = tickGapAt(nanos);

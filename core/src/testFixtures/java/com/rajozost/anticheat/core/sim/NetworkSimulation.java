@@ -175,7 +175,14 @@ public final class NetworkSimulation {
          * The hit is still aimed at the old view, which only moves on at the end of the tick, while no answer is
          * outstanding any more.
          */
-        FLUSH_ON_HIT
+        FLUSH_ON_HIT,
+        /**
+         * AutoBlock: the player hits and puts the sword up in the same tick, lets it down after {@code upTicksMin}-
+         * {@code upTicksMax} ticks and hits again {@code downTicks} ticks later. From {@code cheatChance} of the
+         * releases on, every own packet waits until the sword is up again, {@code cheatMs} at most: the server sees a
+         * block that hardly ever ends.
+         */
+        AUTOBLOCK
     }
 
     /** How the client decides to attack while fighting and in reach. */
@@ -252,9 +259,12 @@ public final class NetworkSimulation {
         public double longFramesPerSecond;
         public long longFrameMinMs = 50;
         public long longFrameMaxMs = 100;
+        /** The frame after a tick that hits takes this much longer (its particles and sounds), 0.5-1.5x of it at random. */
+        public double hitFrameMs;
         /**
          * While fighting: how long the client works on each of a frame's ticks (a weak PC). The frame's answers leave
-         * before the first, a tick's flying packet {@link #tickSendShare} into that tick.
+         * before the first, a tick's flying packet {@link #tickSendShare} into that tick. A hand that block-hits
+         * ({@link #blockUpMs}) clicks and lets go at its start: {@code Minecraft.runTick} reads the mouse before the world.
          */
         public double tickCostMs;
         public double tickSendShare = 0.3;
@@ -400,6 +410,21 @@ public final class NetworkSimulation {
          * go of the item and throws the presses away ({@code runTick}, {@code isUsingItem}).
          */
         public double blockShare;
+        /**
+         * Above 0: the player blocks between the hits by hand (block-hitting) in place of the {@code clicker}. A left
+         * click, the right button down up to 40 ms later and up again after this long, the next click
+         * {@link #blockDownMs} after that (both log-normal, spread {@link #blockSigma}). The first tick of a frame
+         * reads the frame's mouse events, and a click while the sword is still up is lost ({@code Minecraft.runTick}).
+         */
+        public double blockUpMs;
+        public double blockDownMs = 110;
+        public double blockSigma = 0.3D;
+        /** AUTOBLOCK: ticks the sword stays up (uniform), and from its release to the next hit. */
+        public int upTicksMin = 1;
+        public int upTicksMax = 4;
+        public int downTicks = 1;
+        /** AUTOBLOCK: the ticks with the sword up wait for the next block too, not only those from the release on. */
+        public boolean holdsBlock;
         /** HUMAN clicker: the fitted player ({@link HumanClicks#CORPUS}). */
         public HumanClicks.Skill humanClicks = HumanClicks.CORPUS[0];
         /** Server lag: ms per server tick (50: 20 TPS). */
@@ -556,6 +581,8 @@ public final class NetworkSimulation {
     private final ArrayDeque<long[]> outGate = new ArrayDeque<>();
     private long gateDelay;
     private boolean chancePassed;
+    /** AUTOBLOCK: the own packets wait for the next block. */
+    private boolean hiding;
     private long lastInRange = -1_000_000;
     private long recoilUntil = -1;
     private boolean inReachNow;
@@ -581,6 +608,7 @@ public final class NetworkSimulation {
         this.random = new Random(cfg.seed);
         this.cheatRandom = new Random(cfg.seed * 7919L + 17);
         this.viaRandom = new Random(cfg.seed * 104_729L + 3);
+        this.blockRandom = new Random(cfg.seed * 15_485_863L + 5);
         this.sink = sink;
         this.downBursts = bursts(cfg.down);
         this.upBursts = bursts(cfg.up);
@@ -598,6 +626,7 @@ public final class NetworkSimulation {
             case RANDOM_FAKELAG:
             case LAG_RANGE:
             case CONSTANT_DELAY:
+            case AUTOBLOCK:
                 if (kind == FLYING) {
                     holds.add(ms);
                 }
@@ -830,6 +859,11 @@ public final class NetworkSimulation {
             outGate.add(new long[]{t, kind, id});
             return;
         }
+        if (hiding && (kind != KEEPALIVE_ANSWER || cfg.blinkHoldsKeepAlives)
+                && (kind != TX_ANSWER || !cfg.blinkPassesAnswers)) {
+            outGate.add(new long[]{t, kind, id});
+            return;
+        }
         long out = Math.max(outLast, cheatOut(t, kind));
         outLast = out;
         held(kind, out - t);
@@ -858,7 +892,7 @@ public final class NetworkSimulation {
                 : cfg.cheatMinMs + (long) (cheatRandom.nextDouble() * (cfg.cheatMs - cfg.cheatMinMs + 1));
     }
 
-    /** RANDOM_FAKELAG: everything held goes on the wire at {@code t}, in order. */
+    /** RANDOM_FAKELAG, AUTOBLOCK: everything held goes on the wire at {@code t}, in order. */
     private void flushOut(long t) {
         while (!outGate.isEmpty()) {
             long[] p = outGate.poll();
@@ -1212,6 +1246,7 @@ public final class NetworkSimulation {
                         sink.clientDigging(nanos, ConnectionEvents.DIG_ABORT);
                         break;
                     case BLOCK:
+                        sink.traceItemUse(nanos, ConnectionEvents.USE_BLOCK);
                         sink.clientBlockPlace(nanos, 255);
                         break;
                     case RELEASE:
@@ -1250,6 +1285,9 @@ public final class NetworkSimulation {
             }
             if (gatesIncoming() && !releasesOnTick()) {
                 gateRelease(t);
+            }
+            if (hiding && !outGate.isEmpty() && t - outGate.peek()[0] >= cfg.cheatMs) {
+                show(t);
             }
             if (cfg.cheat == Cheat.RANDOM_FAKELAG && !outGate.isEmpty() && t - outGate.peek()[0] >= gateDelay
                     || cfg.cheat == Cheat.BLINK && !outGate.isEmpty() && t >= blinkEnd(outGate.peek()[0])) {
@@ -1308,9 +1346,15 @@ public final class NetworkSimulation {
                 }
                 clickTicks = (int) due;
                 double cost = cfg.tickCostMs > 0 && fighting(t) ? cfg.tickCostMs : 0;
+                frameHit = false;
                 for (long k = 0; k < due; k++) {
                     tickBase += tickMs;
-                    tick(t + Math.round((k + cfg.tickSendShare) * cost));
+                    readsMouse = k == 0;
+                    tick(t + Math.round(k * cost), t + Math.round((k + cfg.tickSendShare) * cost));
+                }
+                frameAt = Math.max(frameAt, t + due * cost); // the next frame waits for this one's ticks
+                if (frameHit && cfg.hitFrameMs > 0.0D) {
+                    frameAt += cfg.hitFrameMs * (0.5D + blockRandom.nextDouble());
                 }
             }
         }
@@ -1340,8 +1384,11 @@ public final class NetworkSimulation {
         }
     }
 
-    /** One client tick written at {@code t}: its attack (if any) and its flying packet. */
-    private void tick(long t) {
+    /**
+     * One client tick, written at {@code t}: its attack (if any) and its flying packet. {@code start} is when the client
+     * began it, and when a hand that block-hits clicks and lets go.
+     */
+    private void tick(long start, long t) {
         // Nobody fights at a few frames a second: a tabbed-out player only takes hits.
         boolean inReach = true;
         if (cfg.movingTarget) {
@@ -1407,7 +1454,15 @@ public final class NetworkSimulation {
             attacks = Math.max(attacks, 1);
             forceAttack = false;
         }
-        if (blocking) {
+        boolean raises = false;
+        if (cfg.blockUpMs > 0.0D || cfg.cheat == Cheat.AUTOBLOCK) {
+            boolean wanted = fighting(t) && !inside(cfg.slowFrames, t);
+            int clicked = cfg.blockUpMs > 0.0D ? blocksByHand(start, wanted) : autoBlocks(t, wanted && inReach);
+            attacks = inReach ? clicked : 0;
+            misses = clicked - attacks;
+            raises = blocking && !wasBlocking;
+            wasBlocking = blocking;
+        } else if (blocking) {
             send(t, RELEASE, 0);
             blocking = false;
             attacks = 0;
@@ -1423,8 +1478,9 @@ public final class NetworkSimulation {
                 }
             }
         }
+        long clicksAt = cfg.blockUpMs > 0.0D ? start : t;
         for (int i = 0; i < misses; i++) {
-            send(t, SWING, 0);
+            send(clicksAt, SWING, 0);
         }
         if (cfg.fillerAttackMs > 0 && attacks == 0 && t - lastSent >= cfg.fillerAttackMs) {
             send(t, FILLER_ATTACK, 0);
@@ -1435,7 +1491,7 @@ public final class NetworkSimulation {
             handleReceived(t);
         }
         for (int i = 0; i < attacks; i++) {
-            send(t, ATTACK, 0);
+            send(clicksAt, ATTACK, 0);
             lastAttack = t;
             lastSent = t;
             if (cfg.cheat == Cheat.BACKTRACK_ON_HIT) {
@@ -1449,6 +1505,11 @@ public final class NetworkSimulation {
             send(t, BLOCK, 0);
             blocking = true;
         }
+        if (raises) {
+            send(clicksAt, BLOCK, 0);
+            show(clicksAt);
+        }
+        frameHit |= attacks > 0;
         if (cfg.knockbackMoves) {
             // EntityLivingBase: small motion zeroed, the move (clipped by the floor), then gravity and drag.
             double m = Math.abs(clientMotionY) < 0.005D ? 0.0D : clientMotionY;
@@ -1530,11 +1591,103 @@ public final class NetworkSimulation {
         return groundChanged || tickEnds() ? flags : -1;
     }
 
-    /** {@link Config#blockShare}: the sword is up since the last tick. */
+    /** The sword is up since the last tick. */
     private boolean blocking;
     /** {@link Config#cooldownTicks}: ticks until the next attack may come. */
     private int cooldownLeft;
 
+    // Block-hitting: Config.blockUpMs (mouse events, ms) and Cheat.AUTOBLOCK (ticks).
+    private final Random blockRandom;
+    private boolean wasBlocking;
+    /** A tick of this frame hit. */
+    private boolean frameHit;
+    /** This tick is the first of its frame: it reads the mouse events since the last such tick. */
+    private boolean readsMouse = true;
+    /** The next mouse event (ms, below 0: none planned): 0 left click, 1 right button down, 2 right button up. */
+    private double nextMouse = -1;
+    private int mouseEvent;
+    private boolean useHeld;
+    private int rightClickDelay;
+    private long swordTick;
+    private long swordAt;
+
+    /** {@link Config#blockUpMs}: {@code Minecraft.runTick}'s clicks and use key for the hand's mouse events. */
+    private int blocksByHand(long t, boolean wanted) {
+        if (nextMouse < 0 && wanted) {
+            nextMouse = t + blockRandom.nextInt(200);
+            mouseEvent = 0;
+        }
+        int left = 0;
+        int right = 0;
+        while (readsMouse && nextMouse >= 0 && nextMouse <= t) {
+            if (mouseEvent == 0) {
+                if (!wanted) {
+                    nextMouse = -1; // the fight is over
+                    break;
+                }
+                left++;
+                nextMouse += 40.0D * blockRandom.nextDouble();
+            } else if (mouseEvent == 1) {
+                right++;
+                useHeld = true;
+                nextMouse += handMs(cfg.blockUpMs);
+            } else {
+                useHeld = false;
+                nextMouse += handMs(cfg.blockDownMs);
+            }
+            mouseEvent = (mouseEvent + 1) % 3;
+        }
+        if (rightClickDelay > 0) {
+            rightClickDelay--;
+        }
+        if (blocking) {
+            if (!useHeld) {
+                send(t, RELEASE, 0);
+                blocking = false;
+            }
+            return 0;
+        }
+        if (right > 0 || useHeld && rightClickDelay == 0) {
+            rightClickDelay = 4;
+            blocking = true;
+        }
+        return left;
+    }
+
+    private double handMs(double mean) {
+        double sigma = cfg.blockSigma;
+        return mean * Math.exp(sigma * blockRandom.nextGaussian() - sigma * sigma / 2.0D);
+    }
+
+    /** {@link Cheat#AUTOBLOCK}: one tick of the module. */
+    private int autoBlocks(long t, boolean wanted) {
+        swordTick++;
+        if (blocking) {
+            if (swordTick >= swordAt) {
+                boolean hide = wanted && blockRandom.nextDouble() < cfg.cheatChance;
+                if (!hide) {
+                    flushOut(t);
+                }
+                hiding = hide;
+                send(t, RELEASE, 0);
+                blocking = false;
+                swordAt = swordTick + cfg.downTicks;
+            }
+            return 0;
+        }
+        if (!wanted || swordTick < swordAt) {
+            return 0;
+        }
+        swordAt = swordTick + cfg.upTicksMin + blockRandom.nextInt(cfg.upTicksMax - cfg.upTicksMin + 1);
+        blocking = true;
+        return 1;
+    }
+
+    /** {@link Cheat#AUTOBLOCK}: what waited goes on the wire. */
+    private void show(long t) {
+        hiding = cfg.holdsBlock && fighting(t);
+        flushOut(t);
+    }
     // LOGNORMAL clicker.
     private double nextPress = -1;
     private double comboCps;
@@ -1988,7 +2141,7 @@ public final class NetworkSimulation {
                 skipTicks--;
                 continue;
             }
-            tick(t);
+            tick(t, t);
             tickCount++;
             if (cfg.cheat == Cheat.TIMER_RANGE) {
                 if (rangeTicks > 0) {

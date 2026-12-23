@@ -148,6 +148,15 @@ blink-mixed-150ms	594.000000
 blink-both-150ms	816.000000
 blink-rare-150ms	629.000000
 lagswitch-150ms	160.000000
+autoblock-20ms	60.673443
+autoblock-answers-20ms	23.940929
+autoblock-blink-20ms	0.000000
+autoblock-80ms	86.834450
+autoblock-answers-80ms	33.839510
+autoblock-blink-80ms	0.000000
+autoblock-150ms	80.877804
+autoblock-answers-150ms	26.524627
+autoblock-blink-150ms	0.000000
 pingspoof	0.000000
 pingspoof-keepalive	44.000000
 pingspoof-transaction	0.000000
