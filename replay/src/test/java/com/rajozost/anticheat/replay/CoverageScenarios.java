@@ -166,7 +166,7 @@ final class CoverageScenarios {
 
     /** Whom and when the player hits: HitSelect, BlockHit and KillAuraM. */
     private static void fights(List<Scenario> s) {
-        // Ten minutes: the module waits about once in 35 s here, and HitSelectB needs eight waits.
+        // Ten minutes: the module waits about once in 35 s here, and HitSelectB reports it at the 8th wait or so.
         s.add(cheat("sim-hitselect-first-hit", "HitSelectB", "HitSelect that waits for the first hit: no click next to the"
                 + " opponent until it hits, then one every other tick", 461, Activity.SPARRING, Module.WAIT_FOR_HIT,
                 c -> c.durationMs = 600_000));

@@ -69,10 +69,18 @@ silence was counted when the server sent the hit. The legit PvP bots of the live
 
 **Measured (2026-12-23).** Simulated, 6,960 fights of 15 minutes (1,740 hours): hands at 6-13 CPS that rest 150-3,000 ms
 after 3-25 % of their clicks, and hands that hit every 10-20 ticks (spread 0.5-4) against an opponent with a rhythm of
-its own. 1 fight is flagged; the old rule flagged 918 of 1,740 (`FirstHitTest`). Reactions of 3-6 ticks: 0 failures. The
-module, over the first 25 waits of a fight: flagged in 468 of 480 fights at 12 CPS, 397 of 480 at 8, 210 of 480 at 6. Real
+its own. 1 fight is flagged; the old rule flagged 918 of 1,740 (`FirstHitTest`). Reactions of 3-6 ticks: 0 failures. Real
 traces: 0 failures, and only 4 engagements beside 4,728 landed hits, because most players are clicking before they are
 within reach.
+
+The module is caught later than before. Flagged of 480 simulated fights (5 and 100 ms ping, waits of different lengths),
+by how often it has waited, and the wait it is reported at; in brackets the old rule:
+
+| Clicker under it | 25 waits | 50 | 100 | 200 | Reported at wait |
+|---|---|---|---|---|---|
+| 6 CPS | 210 (379) | 401 (468) | 463 (480) | 480 (480) | 22 (15) |
+| 8 CPS | 397 (476) | 470 (480) | 480 (480) | 480 (480) | 13 (8) |
+| 12 CPS | 468 (480) | 480 (480) | 480 (480) | 480 (480) | 9 (5) |
 
 **Known false positives (theoretical).** A hand whose clicks fall right after a hit by chance again and again, although
 its own silences seldom end that way (the 1 in 6,960 above). Alerts only (ban-vl 0).

@@ -14,7 +14,7 @@ only).
 | KillAuraD | a stretch of a fight holds rotations that are not whole mouse steps of the player's own sensitivity, while the movement around it is | combat rotation (a failed stretch counts once) | mean offset, in steps |
 | KillAuraE | an attack while an item is in use (sword block, bow, eating, drinking), in the tick of a release, or after an item use in its tick (AutoBlock) | attack | 1 |
 | KillAuraF | a yaw turn of 15+ degrees in one tick ends within 0.15 degrees of a player's centre, the next tick turns at most 1 degree, and one of the two ticks has an attack (aura snap) | turn of 15+ degrees with a player 1-6 blocks away | 1 |
-| KillAuraM | 3 different players attacked within 10 ticks, each attack with its own swing, and the hits together came 8 ticks sooner than a hand turns between them (switch aura) | client tick with attacks | 1 |
+| KillAuraM | 3 different players attacked within 10 ticks, each attack with its own swing, by a player who turns from one to the next for longer than a hand keeps it up (switch aura) | client tick with attacks | 1 |
 | KillAuraN | 5 yaw turns in a row are one share of the angle left to a player other than the current target (AimH's rule) and get smaller, and that player is attacked within 10 ticks (smoothed switch aura) | target switch | 1 |
 | KillAuraJ | a right click on a player (`C02` INTERACT/INTERACT_AT) that `rightClickMouse` cannot send: unpaired packets, a hit point off the hitbox, or while blocking (aura "interact" AutoBlock) | right click | 1 |
 
@@ -97,31 +97,32 @@ sees two. A hand has to swing the crosshair from one player to the next, stop it
 
 - Every attack with its own arm swing (`C0A` directly before) on a player the client knew (status OK) is kept with its
   tick. At the end of each tick with such an attack, the distinct targets within the last 10 ticks are counted. **3 +
-  `margin` (0)** that came faster than a hand turns (next point) fail, at most once per 10 ticks. Weight 1, threshold 2.5
-  (the second window confirms), decay 0.05 per judged tick. Alerts only, ban-vl 0.
-- **Faster than a hand (2026-12-22).** Three players in half a second alone prove nothing: in a crowd they stand side by
-  side, or walk into the crosshair one after the other. But every hit says where the crosshair was: on that player's
-  box, so within an interval of yaws seen from the eye (every position and eye the client may have shown). The shortest
-  way through these intervals in the order of the hits is the least any hand turned. Each of its swings (a stretch one
-  way of 10+ degrees) takes a hand 3 ticks, to stop and turn back: tapping back and forth between targets as far apart
-  as they are wide takes 180 ms a move (Fitts 1954), and here a click has to follow. Every 40 degrees take one tick
-  more. The ticks the hits left it short of add up, time without a swing pays them back, and at **8 ticks** no hand made
-  them. A failure starts the count over.
+  `margin` (0)** fail when the player turns for longer than a hand keeps it up (next point), at most once per 10 ticks.
+  Weight 1, threshold 2.5 (the second window confirms), decay 0.05 per judged tick. Alerts only, ban-vl 0.
+- **Longer than a hand keeps it up (2026-12-23, #244).** Three players in half a second alone prove nothing: in a crowd
+  they stand side by side, or walk into the crosshair one after the other. But every hit says where the crosshair was:
+  on that player's box, so within an interval of yaws seen from the eye (every position and eye the client may have
+  shown). The shortest way through these intervals in the order of the hits is the least any hand turned. Each of its
+  swings (a stretch one way of 10+ degrees) takes a hand 3 ticks, to stop and turn back: tapping back and forth between
+  targets as far apart as they are wide takes 180 ms a move (Fitts 1954), and here a click has to follow. Every 40
+  degrees take one tick more. The rest of a hand's time goes into seeing, aiming and clicking. What the turning takes
+  beyond half of the time adds up, time with less turning pays it back, and at **30 ticks** (three seconds of turning
+  without a pause) no hand made the hits. An aura that goes on then fails in every window.
 - Not judged: ticks with the camera on another entity, spectator, or a server-set rotation (they clear the window).
-- Measured on simulated fights with 2-6 moving opponents (`AuraSimulation`; 30-240 FPS, 20-250 ms ping, hands that stay
-  on one player and hands that take the next after every hit). In 129 hours of them no hand was more than 4.3 ticks
-  short:
+- Measured on simulated fights with 1-8 opponents (`AuraSimulation`; 30-240 FPS, 20-250 ms ping, hands that stay on one
+  player and hands that take the next after every hit, fights of 4-120 s without a pause):
 
   | | 3 players in 10 ticks (before) | Now |
   |---|---|---|
-  | Hands, 72 fights of 3 minutes (`CrowdFightTest`) | 71 confirmed, 6,766 failures | 0 failures |
-  | Hands with random settings, 3,000 fights of 5 minutes | 2,016 confirmed | 0 failures |
-  | Auras that take the next of 3 players every tick or every 2nd (`CrowdFightTest`, `MultiTargetTest`) | confirmed | confirmed |
+  | Hands, 108 fights of 3 minutes (`CrowdFightTest`) | 107 confirmed, 11,522 failures | 0 failures |
+  | Hands with random settings, 5 minutes each | 2,016 of 3,000 confirmed | 0 failures in 9,000 |
+  | Auras that take the next of 3 players every 1 to 4 ticks (`CrowdFightTest`, `MultiTargetTest`) | confirmed | confirmed |
 
+  Amid moving opponents no hand was owed more than 11.1 ticks. Around opponents that stand still (3,000 of the 9,000
+  fights) a hand that takes the next one after every hit reached the limit in 101 fights, but never hit three of them
+  within 10 ticks.
 - Traces (corpus + project, 2026-12-06): none, legit or cheat, attacked 3 players within 10 ticks; the closest is Drip
   autoclicker 005 with 3 targets in 37 ticks. `CorpusTest` asserts 0 failures on every trace.
-- Left to other checks: an aura that gives every player 3 ticks or more turns no faster than a very quick hand might. How
-  it turns tells it: KillAuraF (snap), AimH, KillAuraN.
 - Wanted: a legit FFA/teamfight trace with 3+ opponents close together.
 
 ## KillAuraN: smoothed turn onto a new target (2026-12-07)
@@ -148,8 +149,9 @@ next one is invisible to it until the first hit on the new one, and KillAuraF on
   | Hands at 120-200 %, 36 fights of 5 minutes (`CrowdFightTest`) | 19 confirmed | 0 confirmed, none reported |
   | Hands with random settings, 3,000 fights of 5 minutes | 303 confirmed | 2 confirmed, both below 140 % |
   | Auras with a share of 0.1-0.5, fixed or drawn, at 50-200 %, 192 fights of 5 minutes | 166 confirmed | 146 confirmed |
+  | The same auras, by AimH | 145 confirmed | 188 confirmed (its rule for the first tick of a turn, #408) |
+  | The same auras, by either | 175 confirmed | 192 confirmed |
 
-  AimH confirms the other 46 (188 of the 192 in all).
 - Measured (2026-12-07): corpus + project traces hold only 45 judged switches (two-target Vape auras switch without
   rotating at all), **0 failures**. Simulated (`SpreadSwitchTest`, 40-degree switches rounded to whole mouse steps): a
   fixed share 0.3 fails and confirms; a share drawn from 0.28-0.32 each tick fails 1 of 6 switches (it fits one share
