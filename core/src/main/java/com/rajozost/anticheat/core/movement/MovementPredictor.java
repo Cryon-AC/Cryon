@@ -1775,7 +1775,31 @@ public final class MovementPredictor {
     private boolean shownMotion(BlockStates w, double startSlack) {
         return !best.uncertain && !best.bounced && !best.flying && !start.flying && !start.inWeb && !best.inWeb
                 && !start.inWater && !start.inLava && !best.inWater && !best.inLava && !best.onLadder
-                && !best.endsOnLadder(w) && !liquidWithin(w, start, startSlack);
+                && !best.endsOnLadder(w) && !liquidWithin(w, start, startSlack) && !liftsNear(w, startSlack + omit);
+    }
+
+    private static final int SLIME = 165;
+
+    /**
+     * A ladder or vine at the feet, or slime under them, within {@code margin} of the last sent position: a client that
+     * reached it climbs or bounces, and the closest tick, which did not, does not show that motion.
+     */
+    private boolean liftsNear(BlockStates w, double margin) {
+        int x1 = PlayerPhysics.floor(sentX + margin);
+        int y1 = PlayerPhysics.floor(sentY + margin);
+        int z1 = PlayerPhysics.floor(sentZ + margin);
+        for (int x = PlayerPhysics.floor(sentX - margin); x <= x1; x++) {
+            for (int z = PlayerPhysics.floor(sentZ - margin); z <= z1; z++) {
+                for (int y = PlayerPhysics.floor(sentY - 0.2D - margin); y <= y1; y++) {
+                    int s = w.state(x, y, z);
+                    // Also a block the client may not have, or have as another one.
+                    if (s >>> 12 != 0 || PlayerPhysics.ladder(s >>> 4) || s >>> 4 == SLIME) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** A new start: the position is the client's, the motion is learned from the next tick. */

@@ -573,6 +573,7 @@ class VanillaClientTest {
         "mixed | knockback+explosion+effects+hunger+jitter | 115",
         "mixed | hits | 123",
         "shapes-sneak | effects | 134",
+        "mixed | hunger | 231",
         "mixed | relative | 105",
         "mixed | knockback+hits+jitter | 105",
         "speed-jump-boost | explosion | 82",
