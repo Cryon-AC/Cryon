@@ -7,6 +7,16 @@ changes on the way. Code: `core/.../version/Protocols.java` (one method per fact
 Release by release against Grim, ViaVersion's settings, ViaFabricPlus and the open gaps:
 [`research/modern-clients.md`](research/modern-clients.md).
 
+## Where it is in the code
+
+- Which checks judge a 1.9+ client, and that they only flag: `CheckService.VIA_FLAG_ONLY`, `Session.fullChecks()`.
+- Version: PacketEvents, or the proxy (`ClientVersions`, `vv:proxy_details`; violations wait until it is known:
+  `LateViaCombat`, `LateVersion`). Protocol numbers and facts: `Protocols`.
+- Ticks without a flying packet: `SkippedTicks`, `IdleSkips`. Held keys on 1.21.2+: `ViaInputTap`, in front of
+  ViaVersion's decoder → `Session.clientInput`.
+- Sword blocking: `SwordBlocking`; attack charge: `AttackCharge`; block picking: `BlockPick`; block shapes for rays:
+  `RayShapes`; blocks PredictionA and PhaseC/D judge on: `ModernBlocks`.
+
 ## Sources
 
 - **Vanilla clients, decompiled** (Mojang's own jars, `piston-data.mojang.com`, Vineflower): 1.9.4, 1.10.2, 1.11,
