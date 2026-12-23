@@ -20,7 +20,7 @@ an alert names it in brackets: `Reach (A)`, `Aim (KillAuraD)`. `violations.log` 
 | Aim | Rotations made by an aimbot or aim assist instead of a mouse. | AimH, AimM, AimP; KillAuraD, KillAuraN |
 | Wall | Hits through blocks or through another player. | WallA, WallB, WallC, WallD, WallE |
 | AutoClicker | Clicks too fast or too regular for a hand. | AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ |
-| Velocity | Takes less knockback than the server sent, or takes it late. | VelocityA, VelocityB, VelocityC, VelocityE, VelocityG, VelocityI, VelocityJ; KnockbackDelayA, KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE |
+| Velocity | Takes less knockback than the server sent, or takes it late. | VelocityA, VelocityB, VelocityC, VelocityE, VelocityG, VelocityI, VelocityJ; KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE |
 | KeepSprint | Keeps its speed or its sprint after a sprint hit. | KeepSprintA, KeepSprintB; WTapB, WTapC |
 | HitTiming | Hits, blocks or resets its sprint with a timing no hand keeps (WTap, HitSelect, BlockHit). | BlockHitA; HitSelectA, HitSelectB; WTapA, WTapD, WTapE |
 | Criticals | Critical hits without a real fall. | CriticalsA, CriticalsB, CriticalsC, CriticalsD, CriticalsE |
@@ -28,7 +28,7 @@ an alert names it in brackets: `Reach (A)`, `Aim (KillAuraD)`. `violations.log` 
 | NoSlow | Is not slowed down while using an item. | NoSlowA, NoSlowB |
 | Phase | Moves into or through blocks (Phase, NoClip, VClip). | PhaseA, PhaseB, PhaseC, PhaseD |
 | InventoryWalk | Walks, turns or sprints with an inventory open. | InventoryWalkA, InventoryWalkB, InventoryWalkC, InventoryWalkD |
-| Timer | The client runs faster or slower than 20 ticks per second, or saves ticks up (TickBase). | TimerA, TimerB, TimerC; TickBaseA, TickBaseB |
+| Timer | The client runs faster or slower than 20 ticks per second, or saves ticks up (TickBase). | TimerA, TimerB; TickBaseA, TickBaseB |
 | Backtrack | Holds the server's packets back to hit targets where they were. | BacktrackA, BacktrackB, BacktrackC, BacktrackE, BacktrackF, BacktrackG; BlinkG |
 | Blink | Holds its own packets back while the game keeps running (Blink, FakeLag). | BlinkB, BlinkD, BlinkE, BlinkF; FakeLagA, FakeLagC, FakeLagD |
 | PingSpoof | Fakes a ping or answers the server's probes wrongly. | PingSpoofA, PingSpoofB, PingSpoofC, PingSpoofD, PingSpoofE, PingSpoofF, PingSpoofG, PingSpoofH; BadPacketsA, BadPacketsB, BadPacketsQ, BadPacketsY |

@@ -75,11 +75,12 @@ import java.util.function.Supplier;
  * A tick that neither moved past the move threshold, turned nor changed onGround sends nothing (and a 1.21.2+ client
  * the same without the tick end). The same engine judges them, as a version branch: a skipped tick only makes the
  * client look slower, so TimerA (clamped to {@code clock}: idle time is never banked beyond one catch-up frame, as
- * after any stall) needs nothing else. TimerB judges only ticks that the client's own motion proves came right after the previous packet
- * ({@link TickGaps#adjacentInFreeFall}: a fall, proven free by the two moves before it, since a hover in flight or a
- * 1.13+ sink in water moves less than the threshold and may skip ticks; {@code PlayerContext.movedEveryTick}: a move
- * no tick after a skipped one can make). Any other tick keeps the balance and moves its clock up to the present, so time
- * the client spent idle never counts as missing ticks and a slow walk adds up across the stops in between.
+ * after any stall) needs nothing else. TimerB judges only ticks that the client's own motion proves came right after
+ * the previous packet ({@link TickGaps#adjacentInFreeFall}: a fall, proven free by the two moves before it, since a
+ * hover in flight or a 1.13+ sink in water moves less than the threshold and may skip ticks; {@code
+ * PlayerContext.movedEveryTick}: a move no tick after a skipped one can make). Any other tick keeps the balance and
+ * moves its clock up to the present, so time the client spent idle never counts as missing ticks and a slow walk adds
+ * up across the stops in between.
  * The status-only packets a translator writes for skipped ticks ({@code PlayerContext.tickStatusOnly}: ViaVersion on a
  * proxy, or with {@code nms-player-ticking: false}, on its own 50 ms clock) are not the client's ticks and are left out.
  *
@@ -92,8 +93,9 @@ import java.util.function.Supplier;
  *
  * <h2>Modern servers</h2>
  * A 1.21.2+ client's own {@code CLIENT_TICK_END} is read there, so every tick is seen, a teleport answer is never one,
- * and nothing is given back for it. Ticks are as long as the server's {@code /tick} makes them ({@link TickRate}): TimerA
- * counts the shortest length the client may run, TimerB the longest, and a change starts both again as a join does. The server ticks no player for a packet, so no packet but a tick counts for TimerA.
+ * and nothing is given back for it. Ticks are as long as the server's {@code /tick} makes them ({@link TickRate}):
+ * TimerA counts the shortest length the client may run, TimerB the longest, and a change starts both again as a join
+ * does. The server ticks no player for a packet, so no packet but a tick counts for TimerA.
  */
 public final class TimerChecks implements PlayerContext.TickListener, PlayerContext.TeleportAnswerListener,
         PlayerContext.TransactionListener, PlayerContext.UseRotationListener, PlayerContext.IdlePacketListener,

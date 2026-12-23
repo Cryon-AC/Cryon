@@ -110,7 +110,7 @@ blocks beyond the target shown at release in the simulator). Measurements in `do
   while fighting vs. the calm median), BacktrackA/B (holds tied to combat). Network simulator, Backtrack 100/200 at
   80-300 ms RTT with 10/40 ms jitter: BacktrackD (since 2026-12-20 part of G) confirmed in every seed, 0 on the legit lines. Holds tied to distance
   were measured and rejected on 2026-11-16 (`backtrack-fakelag.md`).
-- **Knockback acknowledged but the movement delayed**: KnockbackDelayA/B (all 6 KB-delay traces confirmed).
+- **Knockback acknowledged but the movement delayed**: KnockbackDelayB (all 6 KB-delay traces confirmed).
 - **FakeLag released in fixed bundles**: BlinkD (same-length holds).
 
 ## 1.9+ clients (2026-12-22)

@@ -21,6 +21,8 @@ config or a violation history that still names one is read without an error. How
 | VelocityD | the share of the knockback taken | PredictionA (the share is in its detail) |
 | VelocityF, VelocityH | a few percent of the knockback cut, in its tick or in the air after | PredictionA, VelocityB, C, J |
 | ScaffoldG | the same turn for every block click | ScaffoldD, E, I |
+| TimerC | drift of the arrival times (a slow speed-up at high ping) | TimerA |
+| KnockbackDelayA | knockbacks held above 21 ms | KnockbackDelayB, C |
 | SpeedB, SpeedC, StepA, StepB | strafe direction, sprint speed without sprint, step height | PredictionA, WTapC |
 | FastEatA, FastBowA, RegenA | eating, drawing and healing on extra ticks | TimerA, BadPacketsE |
 | FlyA, FlyB, SpeedA | gravity in the air, ground claimed over air, speed above the keys' most | PredictionA (every move against the whole of vanilla's physics), GroundSpoofA, B (claimed ground) |
@@ -41,6 +43,10 @@ In the red team five smoothing holes grew from 0.016 to 0.031-0.047 of the angle
 ScaffoldG, VelocityF and VelocityH went with them: 4,609 replays confirm the same with and without them, and
 of the red team's 124 attacks one grows, a knockback shaved in the air with the prediction switched off (0 to 0.78 % per
 tick).
+
+TimerC and KnockbackDelayA followed on the same measurement: no replay is lost. A 1 % timer at 200 ms ping is confirmed
+after 33 instead of 20 s, a Vape knockback delay of 25-75 ms after 4.2 instead of 3.1 s. FakeLagC was tried too and stays:
+no replay is lost without it, but Vape's dynamic FakeLag is confirmed after 33 instead of 3.6 s.
 
 Five more were on the list and stay, because each is the only one that catches an attack. All but BacktrackB had no row in the
 simulator, so the measurement could not see them; they have one now.
