@@ -434,8 +434,9 @@ Hands: a near-perfect resetter (60 % / 20 % / 20 %) and one aiming with -3..+3 t
 hops with the key held 10 / 33 / 70 % of the time and a resetter who also hops (100 seeds each): 0 failures, lowest
 tail 10^0 (the test fails below 10^-2). Red team (`velocity-jumpreset`, `MovementSimulation` duel with its random
 walker, inventory and bunny hops): see "Red team" below. Traces (175, `ScoreboardTest`): 0 on every legit trace;
-Drip Lite Legit (`velocity-driplite-legit-c76-zombie`, a jump-reset module, VelocityE 11 / 9) 2 failures, not
-confirmed in its 76 s; Drip Legit (`velocity-drip-legit-alfa`) 0 (VelocityE's).
+Drip Lite Legit (`velocity-driplite-legit-c76-zombie`, a jump-reset module, VelocityE 11 / 9) and Drip Legit
+(`velocity-drip-legit-alfa`) 0 (VelocityE's). Up to 2026-12-23 the first had 2 unconfirmed failures: a knockback the player
+took standing still counted only when it jumped, so its 28 resets of 61 (46 %) looked like 28 of 47 (60 %).
 
 **Known risks:** a module that resets under about 40 % of its knockbacks behind 12 %+ random jumps passes, as does one
 that jumps in the tick before as often as in the knockback tick (which gives up the reset on those knockbacks). Wanted:
