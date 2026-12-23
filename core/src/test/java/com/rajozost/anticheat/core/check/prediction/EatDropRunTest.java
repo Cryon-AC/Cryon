@@ -34,6 +34,7 @@ class EatDropRunTest {
 
     private static final int HOTBAR_SLOT = 0;
     private static final int HAND_WINDOW_SLOT = 36 + HOTBAR_SLOT;
+    private static final int BREAD = 297;
     private static final int EAT_TICKS = 32;
     private static final int FOOD_GAIN = 6;
 
@@ -115,7 +116,8 @@ class EatDropRunTest {
                         using = false;
                     }
                 } else if (d.type == STACK) {
-                    stackReplaced = true;
+                    // Ends a use of the old stack; one that starts after this packet uses the new stack.
+                    stackReplaced = using;
                 } else {
                     clientFood = d.value;
                 }
@@ -163,6 +165,7 @@ class EatDropRunTest {
                     res.raceUses++;
                 }
                 ctx.traceItemUse(nanos, kind);
+                ctx.traceUsedItem(nanos, BREAD, 0);
                 ctx.clientBlockPlace(nanos, ConnectionEvents.PLACE_FACE_USE_ITEM);
                 if (serverFood < 20) {
                     serverUseLeft = EAT_TICKS;

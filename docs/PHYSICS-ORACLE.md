@@ -1,6 +1,6 @@
 # Physics oracle
 
-`PlayerPhysics` (the 1.8.9 movement code PredictionA and its relatives run) is checked tick by tick against Mojang's
+`PlayerPhysics` (the 1.8.9 movement code PredictionA (with its input rules) and its relatives run) is checked tick by tick against Mojang's
 own 1.8.8 movement code. Before, every test of it was circular: the simulator's and the live test's clients move with
 `PlayerPhysics` too, so a wrong friction or block shape was wrong on both sides and passed.
 
@@ -64,7 +64,7 @@ was slowed to 0.4x by the model (`FlightPhysicsTest.flyingOverSlimeIsNotSlowedBy
 `VanillaClientTest` plays the same scenarios with vanilla's movement as a legit 1.8.9 client end to end: each tick it
 sends what `EntityPlayerSP.onUpdateWalkingPlayer` sends (sprint and sneak actions on a change, then the flying packet:
 the position only after a move over 0.03 or every 20 ticks, the look on a change) into a `PlayerContext` with
-PredictionA and its relatives (SprintA/B, WTapC, NoSlowB, InventoryWalkC, JumpA, GroundSpoof, CriticalsE,
+PredictionA (with its input rules) and its relatives (GroundSpoof, CriticalsE,
 KillAuraH, FastLadderA) and the Timer checks, judged against the same blocks. The server side is answered before the
 first tick (join, game mode, health, abilities, the S20 attribute with Speed/Slowness, the S1D Jump Boost, the join
 teleport). `VanillaPlayer` keeps the client's sprint rules (the sprint key, stop below 0.8 forward, on a wall hit, after

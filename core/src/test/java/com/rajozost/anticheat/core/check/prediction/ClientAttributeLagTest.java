@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.movement.InputRule;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 
 import org.junit.jupiter.api.Test;
@@ -174,7 +175,8 @@ class ClientAttributeLagTest {
     private final ClientHasteTest.World world = new ClientHasteTest.World();
     private final List<String> failures = new ArrayList<>();
     private final PredictionChecks checks = new PredictionChecks(CheckConfig::defaults, v -> {
-        if (v.check == CheckType.PREDICTION_A || v.check == CheckType.SPRINT_A || v.check == CheckType.SPRINT_B) {
+        // This client jumps in every tick it can, which no key does.
+        if (v.check == CheckType.PREDICTION_A && !v.detail.startsWith(InputRule.JUMP.cheat)) {
             failures.add(v.check + " " + v.detail);
         }
     });

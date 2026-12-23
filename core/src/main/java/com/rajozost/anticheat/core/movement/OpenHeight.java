@@ -7,7 +7,7 @@ import com.rajozost.anticheat.core.version.Protocols;
  * threshold, so after standing still its start and its motion are only known to within a slack. The height does not need
  * the slack: with no block near the box, no velocity and no effect, the vertical motion depends neither on where in the
  * slack the client is nor on its keys. From the ground the first tick in the air is the full jump or one tick of gravity
- * (off an edge); after that each tick follows from the one before.
+ * (off an edge); after that each tick follows from the one before. Next to blocks only the most it can rise is known.
  */
 final class OpenHeight {
 
@@ -22,6 +22,8 @@ final class OpenHeight {
     /** Ticks not judged after a pending velocity (it may be applied later than predicted). */
     static final int CALM_TICKS = 5;
     private static final double HAIR = 1.0E-7D;
+    /** How far into a block's side the box may reach by rounding alone. */
+    private static final double FLUSH = 1.0E-9D;
     /** One tick's box touches at most this many columns and cells (a longer move is not judged here). */
     private static final int MAX_COLUMNS = 16;
     private static final int LILY_PAD = 111;
@@ -51,6 +53,8 @@ final class OpenHeight {
     private double from = Double.NaN;
     /** The move up into the last tick, when it and the tick before it held positions; else NaN. */
     private double moved = Double.NaN;
+    /** The one before {@link #moved}. */
+    private double movedBefore = Double.NaN;
     private boolean lastExact;
     /** Gravity made the motion after the last tick. */
     private boolean fell;
@@ -145,11 +149,30 @@ final class OpenHeight {
         return false;
     }
 
+    /**
+     * How much higher than gravity lets it the client went in the air next to blocks (a wall climbed, a slow fall along
+     * one), 0 if it did not or the rule does not hold here. Neither its keys nor where in the slack it is matter: a
+     * block only ever shortens a move, except by a step up, and a step or a jump takes a floor within the tick's fall.
+     * {@code inside}: {@link PlayerPhysics#inside()} before the tick or after it.
+     */
+    double climbed(BlockStates w, MovementPredictor.Tick t, double limit, int inside) {
+        if (!t.exact || !known || !fell || wait > 0 || t.ghosts > 0 || Double.isNaN(moved)
+                || Double.isNaN(movedBefore) || Protocols.legacy(t.protocol)) {
+            return 0.0D;
+        }
+        double motion = (moved - GRAVITY) * DRAG;
+        // The motion the last move had, if nothing stopped it, or less; so small that it may be taken as 0: that.
+        boolean zero = Math.abs(motion) < (Protocols.newerThan18(t.protocol) ? ZERO_MODERN : ZERO) + limit;
+        double off = t.y - from - (zero ? Math.max(motion, 0.0D) : motion);
+        return off > limit && !supported(w, t, motion, inside) ? off : 0.0D;
+    }
+
     /** After every tick {@link #miss} was asked about. */
     void next(BlockStates w, MovementPredictor.Tick t) {
         wait = Math.max(0, wait - 1);
         if (t.exact) {
             // Ticks left out on the way (the top of a jump): the move is more than one tick's.
+            movedBefore = moved;
             moved = lastExact && t.ghosts == 0 ? t.y - from : Double.NaN;
             beforeX = known ? x : t.x;
             beforeZ = known ? z : t.z;
@@ -207,6 +230,58 @@ final class OpenHeight {
 
     private static double closer(double a, double b) {
         return Math.abs(a) <= Math.abs(b) ? a : b;
+    }
+
+    /**
+     * Whether a floor may have been under the client before or after this tick, or something else near the box may
+     * have lifted it: a liquid, a ladder, slime, a piston, a block it may see otherwise.
+     */
+    private boolean supported(BlockStates w, MovementPredictor.Tick t, double motion, int inside) {
+        // A tick moves down first, then sideways: it may end on the ground beside the block it stood on.
+        double minX = Math.min(Math.min(x, beforeX), t.x) - PlayerPhysics.HALF_WIDTH;
+        double maxX = Math.max(Math.max(x, beforeX), t.x) + PlayerPhysics.HALF_WIDTH;
+        double minZ = Math.min(Math.min(z, beforeZ), t.z) - PlayerPhysics.HALF_WIDTH;
+        double maxZ = Math.max(Math.max(z, beforeZ), t.z) + PlayerPhysics.HALF_WIDTH;
+        // A fall onto a floor while against a wall tries the step (0.6 up, sideways, 0.6 down), which ends where the fall
+        // began, on the ground: the last tick may have landed on a floor as far down as it wanted to fall.
+        double fall = Math.min(0.0D, (movedBefore - GRAVITY) * DRAG);
+        double low = Math.min(Math.min(t.y, y + motion), Math.min(y, y - moved + fall)) - NEAR;
+        int x0 = PlayerPhysics.floor(minX - NEAR);
+        int x1 = PlayerPhysics.floor(maxX + NEAR);
+        int y0 = PlayerPhysics.floor(low) - 1;
+        int y1 = PlayerPhysics.floor(Math.max(Math.max(y, t.y), y - moved) + PlayerPhysics.HEIGHT);
+        int z0 = PlayerPhysics.floor(minZ - NEAR);
+        int z1 = PlayerPhysics.floor(maxZ + NEAR);
+        if (x1 - x0 >= MAX_COLUMNS || z1 - z0 >= MAX_COLUMNS || (x1 - x0 + 1) * (z1 - z0 + 1) > MAX_COLUMNS
+                || y1 - y0 > MAX_HEIGHT) {
+            return true;
+        }
+        // A wall the box is flush with is no floor; one it is an ulp in is, as before it moved along the axis.
+        double flushX = (inside & 1) != 0 ? -FLUSH : FLUSH;
+        double flushZ = (inside & 2) != 0 ? -FLUSH : FLUSH;
+        boxes.clear();
+        for (int bx = x0; bx <= x1; bx++) {
+            for (int bz = z0; bz <= z1; bz++) {
+                if (w.borderWall(bx, bz) != 0) {
+                    return true;
+                }
+                for (int by = y0; by <= y1; by++) {
+                    int state = w.state(bx, by, bz);
+                    if (state == 0) {
+                        continue;
+                    }
+                    if (state < 0 || state >>> 12 != 0 || MOVES[state >>> 4]) {
+                        return true;
+                    }
+                    BlockShapes.collect(w, bx, by, bz, minX + flushX, low, minZ + flushZ, maxX - flushX, y + HAIR,
+                            maxZ - flushZ, boxes);
+                    if (boxes.size() > 0 || boxes.uncertain()) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /**

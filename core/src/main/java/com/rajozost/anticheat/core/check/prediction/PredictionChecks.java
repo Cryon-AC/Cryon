@@ -9,6 +9,9 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.wtap.SprintEchoes;
+import com.rajozost.anticheat.core.combat.AttackCharge;
+import com.rajozost.anticheat.core.combat.AttackListener;
+import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.criticals.CriticalsHop;
 import com.rajozost.anticheat.core.check.noslow.SureUse;
@@ -18,6 +21,7 @@ import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.MoveFixTracker;
+import com.rajozost.anticheat.core.movement.InputRule;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
@@ -48,43 +52,26 @@ import java.util.function.Supplier;
  * had; a velocity the prediction used is dropped.
  */
 public final class PredictionChecks implements PlayerContext.TickListener, PlayerContext.MotionListener,
-        PlayerContext.ItemUseListener, PlayerContext.HealthListener, PlayerContext.FlagListener {
+        PlayerContext.ItemUseListener, PlayerContext.HealthListener, PlayerContext.FlagListener, AttackListener {
 
     static final int MAX_QUEUED = 256;
     static final int LOOKAHEAD = 3;
     static final int MAX_VELOCITIES = 16;
+    /** What a knockback taken whole takes off {@link #knockbacks}, in passed ticks. */
+    static final int KNOCKBACK_PASSES = 5;
     /** Buffer added per failure: 1 plus up to 1 more at {@link #FULL_WEIGHT_AT}. */
     static final double FULL_WEIGHT_AT = 0.1D;
-    /** 1.8.9 {@code EntityLivingBase.jumpTicks}: a held jump key jumps again this many ticks after the last jump. */
-    static final int JUMP_DELAY = 10;
-    /**
-     * JumpA: the longest jump-to-jump cycle it counts. Under a 2-block ceiling the next jump can come 3 ticks after the
-     * last, so a re-press needs the key up in one of the 2 ticks between: a hand mashing space misses some. From 4
-     * ticks up (higher ceilings, a block up) a hand re-presses at ease, so those jumps tell nothing.
-     */
-    static final int JUMP_CYCLE = 3;
-    /**
-     * JumpA: such jumps in a row that pass. A player tapping space under a 2-block ceiling made at most 16 in a row
-     * (legit-jumpspam trace, 2026-11-17); NoJumpDelay made 82. Strict: exactly the legit maximum.
-     */
-    static final int JUMP_STREAK = 16;
-    /**
-     * JumpA: ticks after the last short jump in which the run still continues (1.5 s). One open-ground jump between
-     * head-hitters (3 + 13 + 3 ticks from short jump to short jump) keeps it; a longer pause ends it, as a hand that
-     * stopped mashing starts a new run.
-     */
-    static final int JUMP_RUN_GAP = 30;
     /** {@link #groundSpoof}: the client's on-ground is the prediction's (or not judged). */
     public static final int GROUND_OK = 0;
     /** {@link #groundSpoof}: on-ground reported, the position is in the air (GroundSpoofA). */
     public static final int GROUND_CLAIMED = 1;
     /** {@link #groundSpoof}: in the air reported, the position landed (GroundSpoofB). */
     public static final int AIR_CLAIMED = 2;
-    private static final long NO_JUMP = Long.MIN_VALUE / 2;
 
     private static final int JUMP_BOOST = 8;
     private static final int HASTE = 3;
     private static final int BLINDNESS = 15;
+    private static final int WEAKNESS = 18;
 
     // Tick flags.
     private static final int UNKNOWN = 1;
@@ -93,12 +80,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int GROUND = 1 << 3;
     private static final int SPRINT = 1 << 4;
     private static final int SNEAK = 1 << 5;
+    /** A hit of this tick certainly slowed the client ({@link InputRule#HIT}). */
+    private static final int HIT_SURE = 1 << 6;
     /** The client may or may not have processed a change of its movement speed attribute or Jump Boost. */
     private static final int EFFECT_UNSURE = 1 << 8;
     private static final int SPEED_EITHER = 1 << 9;
-    /** The client certainly has food 6 or less (SprintA): it cannot sprint. */
+    /** The client certainly has food 6 or less: it cannot sprint ({@link InputRule#HUNGER}). */
     private static final int HUNGRY = 1 << 10;
-    /** SprintB: the sprint started in this tick while the client certainly had Blindness (it cannot start then). */
+    /** The sprint started in this tick while the client certainly had Blindness ({@link InputRule#BLIND}). */
     private static final int BLIND_START = 1 << 11;
     /** The client may fly in this tick and may hold either of two fly speeds (an S39 maybe processed). */
     private static final int FLY_SPEED_UNSURE = 1 << 12;
@@ -124,14 +113,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * of one that still loads the world and takes no knockback yet.
      */
     private static final int FORGET = 1 << 20;
-    /** NoSlowB: the client surely uses its item in this tick (see {@link #surelyUsing}). */
+    /** The client surely uses its item in this tick (see {@link #surelyUsing}). */
     private static final int ITEM_SURE = 1 << 14;
-    /** InventoryWalkC: a proven window was on the client's screen for the whole tick (as InventoryWalkB decides it). */
+    /** A proven window was on the client's screen for the whole tick (as InventoryWalkB decides it). */
     private static final int WINDOW_SURE = 1 << 15;
     /** KillAuraH: the player attacked within the last {@link #FIGHT_TICKS} client ticks (a silent aura rotates then). */
     private static final int FIGHT = 1 << 16;
     /**
-     * WTapC: the client sent {@code STOP_SPRINTING} in this tick and nothing outside the move explains it: no hit (its
+     * The client sent {@code STOP_SPRINTING} in this tick and nothing outside the move explains it: no hit (its
      * own {@code attackTargetEntityWithCurrentItem} stops the sprint), food certainly above 6, no echo of the server's
      * flags maybe processed, the sprint younger than {@link #SPRINT_TICKS}, a native 1.8 client, the player entity known.
      */
@@ -141,8 +130,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * later (a player not holding the sprint key then sends the stop). {@link #sinceStart} reads 599 in that tick.
      */
     static final int SPRINT_TICKS = 599;
-    /** WTapC is enabled: {@link #load} only asks the prediction for stops then (main thread). */
-    private boolean stopOn;
     /**
      * KillAuraH judges key changes only this many ticks after an attack: a silent aura's rotations differ from the
      * camera only while it has a target, and outside fights a legit client's W+strafe to W while turning toward the
@@ -153,13 +140,13 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** 1.8.9 {@code EntityPlayerSP.onLivingUpdate}: sprinting needs food above 6 (or being allowed to fly). */
     static final int SPRINT_FOOD = 6;
 
-    // SprintA food (network thread): the food the client certainly has, and S06 sent it may not have processed yet.
+    // Food (network thread): the food the client certainly has, and S06 sent it may not have processed yet.
     // The client only lowers its food itself (exhaustion), never raises it, so it has at most the confirmed level.
     private int foodConfirmed = 20;
     private int foodPending;
     private int foodPendingMax;
     private long foodSeq = -1;
-    // SprintB Blindness (network thread): certainly blind, and a change sent the client may not have processed yet.
+    // Blindness (network thread): certainly blind, and a change sent the client may not have processed yet.
     private boolean blindConfirmed;
     private boolean blindPending;
     private long blindSeq = -1;
@@ -172,7 +159,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private long sprintStopSeq = -1;
     /** The shift key of the tick before (1.14+: this tick's crouching pose). */
     private boolean lastSneak;
-    // WTapC (network thread).
+    // Sprint stops (network thread).
     private final SprintEchoes echoes = new SprintEchoes();
     /** Client ticks since the last {@code START_SPRINTING}; {@link Integer#MAX_VALUE} before the first. */
     private int sinceStart = Integer.MAX_VALUE;
@@ -195,9 +182,19 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final ClientFlight flight = new ClientFlight();
     /** The client's Jump Boost (S1D, S1E, new entities). */
     private final ClientJumpBoost jump = new ClientJumpBoost();
+    /** Weakness, whose levels reach the client as those of Jump Boost do. */
+    private final ClientJumpBoost weakness = new ClientJumpBoost();
+    // This tick's attacks: on a player entity of the client, the first one (1.9+: at full charge), any not surely one.
+    private int playerHits;
+    private boolean attacked;
+    private boolean firstCharged;
+    private boolean unclearHit;
     private boolean lastSprint;
     private boolean itemPossible;
-    /** NoSlowB (network thread): the use the client surely holds, as in NoSlowA. */
+    /** Network thread, {@link #WINDOW_SURE}: a window was open at the end of the last tick, and is proven. */
+    private boolean windowOpenLast;
+    private boolean windowArmed;
+    /** Network thread: the use the client surely holds, as in NoSlowA. */
     private final SureUse use;
     /** Slot held when the last tick was queued: a C09 to another one before the next tick ended the use before it. */
     private int sureSlot = -2;
@@ -313,6 +310,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private volatile String name;
     private volatile long pingNanos;
     private final SubCheck predictionA = new SubCheck(CheckType.PREDICTION_A);
+    /**
+     * PredictionA's misses that cut or refused a knockback, which come once per knockback and not every tick: only the
+     * knockbacks taken whole count as passes, so what the ticks between two of them take off does not hide a cheat that
+     * cuts some of them.
+     */
+    private final SubCheck knockbacks = new SubCheck(CheckType.PREDICTION_A);
     /** The check that names a move PredictionA also fails (Phase); null: none. Main thread. */
     private MoveOwner moveOwner;
 
@@ -350,23 +353,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private double aloneX = Double.NaN;
     private double aloneY;
     private double aloneZ;
-    // JumpA (main thread)
-    /**
-     * Client ticks drained: one per flying packet, plus for a client that skips idle ticks the most it may have run
-     * without one before it ({@link MovementPredictor#idleBound}: the timing bound unless the search proved no idle tick
-     * ends there; 0 for 1.8). Counting every one that may have run only makes the gap between two jumps longer.
-     */
-    private long drained;
-    private long lastJump = NO_JUMP;
-    private long landed = NO_JUMP;
-    private boolean groundBefore;
-    private int jumpStreak;
-    private long lastShortJump = NO_JUMP;
-    private int longestJumpStreak;
-    private long groundJumps;
-    private long shortJumps;
-    private long waitedJumps;
-    private final SubCheck jumpA = new SubCheck(CheckType.JUMP_A);
+    /** Per {@link InputRule}: ticks held to it by where they ended, and breaks of it (main thread). */
+    private final long[] ruleJudged = new long[InputRule.values().length];
+    private final long[] ruleBroken = new long[InputRule.values().length];
+    private final JumpRun jumps = new JumpRun();
 
     // FastLadderA (drain thread)
     private final LadderClimb climb = new LadderClimb();
@@ -387,18 +377,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.PREDICTION_A || type == CheckType.JUMP_A
-                || type == CheckType.SPRINT_A
-                || type == CheckType.NOSLOW_B
-                || type == CheckType.INVENTORY_WALK_C
-                || type == CheckType.SPRINT_B
-                || type == CheckType.SPRINT_C
-                || type == CheckType.KILLAURA_H
+        return type == CheckType.PREDICTION_A || type == CheckType.KILLAURA_H
                 || type == CheckType.GROUNDSPOOF_A
                 || type == CheckType.GROUNDSPOOF_B
                 || type == CheckType.CRITICALS_E
-                || type == CheckType.FASTLADDER_A
-                || type == CheckType.WTAP_C;
+                || type == CheckType.FASTLADDER_A;
     }
 
     // ---- network thread ---------------------------------------------------------------------------------------------
@@ -475,7 +458,46 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (effectId == JUMP_BOOST) {
             // -1 is also the removal (S1E): level 0 either way.
             jump.server(player.latency().ackedSequence(), amplifier + 1, player.latency().sentSequence());
+        } else if (effectId == WEAKNESS) {
+            weakness.server(player.latency().ackedSequence(), amplifier + 1, player.latency().sentSequence());
         }
+    }
+
+    @Override
+    public void onAttack(PlayerContext player, AttackResult attack) {
+        boolean onPlayer = attack.status == AttackResult.Status.OK || attack.status == AttackResult.Status.DEGRADED
+                || attack.status == AttackResult.Status.UNAIMED;
+        if (onPlayer) {
+            playerHits++;
+        } else if (attack.status != AttackResult.Status.UNKNOWN_TARGET) {
+            unclearHit = true;
+        }
+        // Sprint reported before the hit is not the order a vanilla client sends (KillAuraA): its sprint is not known.
+        unclearHit |= attack.afterEntityAction;
+        if (!attacked) {
+            attacked = true;
+            firstCharged = onPlayer && attack.charge == AttackCharge.FULL;
+        }
+    }
+
+    /**
+     * Whether a hit of this tick certainly slowed the client: {@code EntityPlayer.attackTargetEntityWithCurrentItem}
+     * counts sprinting as one knockback level, and with one the attacker loses 40 % of its sideways motion when the hit
+     * lands, which it always does on another player's entity ({@code EntityOtherPlayerMP.attackEntityFrom}) and never
+     * on a mob's. The hit is made before the move and before the tick's own sprint report, so with the sprint of the
+     * tick before, unless the server's echo of the flags may have stopped that unseen ({@link SprintEchoes}). 1.9+: only
+     * with a charge above 0.9, which an attack earlier in the tick resets.
+     */
+    private boolean surelySlowed(PlayerContext player, long acked, int ghosts) {
+        boolean modern = Protocols.newerThan18(protocol);
+        boolean slowed = playerHits > 0 && !unclearHit && lastSprint && (!modern || firstCharged && ghosts == 0)
+                && weakness.level() == 0 && weakness.levels() == 1
+                && !echoes.possible(!modern && player.selfFlagsReported(), acked, prevTickAcked);
+        playerHits = 0;
+        attacked = false;
+        firstCharged = false;
+        unclearHit = false;
+        return slowed;
     }
 
     @Override
@@ -515,6 +537,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 player.latency().sentSequence())) {
             // The new entity has no effects: Jump Boost comes back only with a new S1D.
             jump.server(player.latency().ackedSequence(), 0, speed.newEntitySeq());
+            weakness.server(player.latency().ackedSequence(), 0, speed.newEntitySeq());
             flight.newEntity(speed.newEntitySeq());
             foodConfirmed = 20;
             foodSeq = -1;
@@ -558,7 +581,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         use.end(player, false);
     }
 
-    /** NoSlowB: the client surely uses its item in the tick that just ended. */
+    /** The client surely uses its item in the tick that just ended. */
     private boolean surelyUsing(PlayerContext player, long acked) {
         return use.surely(player, acked) && player.openWindow() == -1;
     }
@@ -588,7 +611,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     /**
-     * WTapC, network thread: this tick's {@code STOP_SPRINTING} has none of the client's reasons the packets show (see
+     * Network thread: this tick's {@code STOP_SPRINTING} has none of the client's reasons the packets show (see
      * {@link #STOP_FREE}); the move decides the rest (forward key, sneaking, item, wall). A 1.9+ client stops for the
      * same ones ({@code LocalPlayer.aiStep}), 1.21.4 also for the crouching pose (the shift key of the tick before) or
      * an item in use, 1.21.9+ also for blindness; and not after a tick it may have run without a packet, whose move may
@@ -765,6 +788,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         // fight at close range moves the client exactly as alone. Ticks there are judged.
         checkRespawn(player);
         jump.tick(acked);
+        weakness.tick(acked);
+        if (surelySlowed(player, acked, ghosts)) {
+            flags |= HIT_SURE;
+        }
         boolean effectUnsure = jump.levels() > 1;
         // A stop may be the server's sprint-off echo, which leaves the sprint modifier on, and a start its sprint-on
         // echo, which leaves it off (ClientSpeed, SprintEchoes).
@@ -824,7 +851,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             // EntityPlayerSP.onLivingUpdate: food > 6 || capabilities.allowFlying (the client's, from S39).
             flags |= HUNGRY;
         }
-        // InventoryWalkC: open at the end of the last tick and of this one, proven (C16 or a click) since it opened; or
+        // Open at the end of the last tick and of this one, proven (C16 or a click) since it opened; or
         // proven in this tick and not closed: runTick opens and clicks screens before the move, with the keys released.
         boolean windowOpen = player.windowCertainlyOpen();
         boolean windowProof = player.windowProofsThisTick() > 0;
@@ -961,29 +988,16 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         PredictionWorld world = legacy ? legacyWorld.of(serverWorld)
                 : modern ? modernWorld.of(serverWorld, version, via) : serverWorld;
         CheckSettings s = config.get().get(CheckType.PREDICTION_A);
-        CheckSettings jumpSettings = config.get().get(CheckType.JUMP_A);
-        boolean jumps = jumpSettings.enabled;
         CheckSettings groundA = config.get().get(CheckType.GROUNDSPOOF_A);
         CheckSettings groundB = config.get().get(CheckType.GROUNDSPOOF_B);
         boolean ground = groundA.enabled || groundB.enabled;
-        CheckSettings sprintSettings = config.get().get(CheckType.SPRINT_A);
-        CheckSettings sprintB = config.get().get(CheckType.SPRINT_B);
-        CheckSettings sprintC = config.get().get(CheckType.SPRINT_C);
         CheckSettings fix = config.get().get(CheckType.KILLAURA_H);
         CheckSettings critE = config.get().get(CheckType.CRITICALS_E);
-        CheckSettings noSlowB = config.get().get(CheckType.NOSLOW_B);
-        CheckSettings invWalk = config.get().get(CheckType.INVENTORY_WALK_C);
         CheckSettings fastLadder = config.get().get(CheckType.FASTLADDER_A);
-        CheckSettings wtapC = config.get().get(CheckType.WTAP_C);
         if (modern) {
-            // 1.9+: PredictionA, JumpA, GroundSpoofA/B, SprintA-C, WTapC, FastLadderA, CriticalsE and NoSlowB,
-            // each with the release's rule (the ticks a skipping client may have run without a packet, the sprint rules
-            // of its aiStep, the flag byte that ends an item use). The rest read 1.8.9 rules the version branches do
-            // not have yet (the window proofs, the fight's move fix).
+            // The fight's move fix reads 1.8.9 rules the version branches do not have yet.
             fix = OFF;
-            invWalk = OFF;
         }
-        stopOn = wtapC.enabled;
         if (sbHeld && !sbTaken) {
             // Ticks that arrived since the last drain move the target on before this drain's ticks take their
             // velocities off the queue (a burst): the ghost applies each one when the client got it.
@@ -999,9 +1013,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             holdTick();
             ladderTick(world, fastLadder);
-            if (!s.enabled && !jumps && !ground && !sprintSettings.enabled
-                    && !sprintB.enabled && !sprintC.enabled && !fix.enabled && !critE.enabled && !noSlowB.enabled
-                    && !invWalk.enabled && !wtapC.enabled) {
+            if (!s.enabled && !ground && !fix.enabled && !critE.enabled) {
                 predictor.forget();
                 continue;
             }
@@ -1013,30 +1025,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             consumeVelocity();
             recordState();
-            if (jumps) {
-                jumpTick(jumpSettings);
-            }
-            if (sprintSettings.enabled) {
-                sprintTick(sprintSettings);
-            }
-            if (sprintB.enabled) {
-                sprintBTick(sprintB);
-            }
-            if (sprintC.enabled) {
-                sprintCTick(sprintC);
-            }
+            InputRule rule = brokenRule();
             if (fix.enabled) {
                 moveFixTick(fix);
-            }
-            // NoSlowB and InventoryWalkC: MovementPredictor tries their slowdown only in ticks that walked.
-            if (noSlowB.enabled) {
-                noSlowTick(noSlowB);
-            }
-            if (invWalk.enabled) {
-                invWalkTick(invWalk);
-            }
-            if (wtapC.enabled) {
-                stopTick(wtapC);
             }
             if (ground) {
                 groundTick(world, groundA, groundB);
@@ -1046,15 +1037,26 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             } else if (critE.enabled) {
                 hop.tick(predictor, tick, critE, sink, uuid, name, pingNanos);
             }
+            if (!s.enabled) {
+                continue;
+            }
             // Flight is predicted (ClientFlight): PredictionA judges while the player may fly.
-            if (!s.enabled || !predictor.judged()) {
+            double excess = predictor.offset() - predictor.tolerance();
+            if (rule != null && !(predictor.judged() && excess > 0.0D)) {
+                judged += predictor.judged() ? 1 : 0;
+                failRule(s, rule);
+                continue;
+            }
+            if (!predictor.judged()) {
                 continue;
             }
             judged++;
-            double excess = predictor.offset() - predictor.tolerance();
             if (excess <= 0.0D) {
                 maxPassed = Math.max(maxPassed, predictor.offset());
                 predictionA.pass(s);
+                if (knockbackTaken == read - 1) {
+                    knockbacks.pass(s, KNOCKBACK_PASSES);
+                }
                 continue;
             }
             if (excess <= s.margin) {
@@ -1065,6 +1067,24 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (sbHeld && !sbTaken) {
             project(world);
         }
+    }
+
+    /**
+     * 1.8.9 to 1.13.2: a sneaking tick's input is scaled by 0.3, so it does not sprint. 1.14+: the slowdown and the
+     * sprint rules follow the crouching pose, which is the shift key the client sent with the tick before (it reads the
+     * key before this tick's input, {@code LocalPlayer.aiStep}). So only a tick right after one that sent the sneak (no
+     * idle tick between) is crouched for certain. 1.21.4 stops the sprint then ({@code shouldStopSprinting}); the other
+     * releases keep a running sprint and only never start one crouched ({@code canStartSprinting}, {@code
+     * forwardImpulse >= 0.8} after the 0.3).
+     */
+    private boolean sneakStops() {
+        MovementPredictor.Tick t = tick;
+        boolean sneakBefore = lastTickSneaking;
+        boolean sprintBefore = lastTickSprinting;
+        lastTickSneaking = !t.unknown && t.sneaking;
+        lastTickSprinting = !t.unknown && t.sprinting;
+        return !Protocols.sneakSlowsByPose(t.protocol)
+                || t.ghosts == 0 && sneakBefore && (Protocols.sneakStopsSprint(t.protocol) || !sprintBefore);
     }
 
     /** The predicted end of the tick just drained ({@link #replayFrom}); a tick the model does not know is none. */
@@ -1123,63 +1143,105 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     /**
-     * JumpA, per drained tick. 1.8.9's {@code jumpTicks} lets a held key jump again only {@link #JUMP_DELAY} ticks
-     * after the last jump and is cleared with the key up, which is not sent; so a jump sooner proves a re-press, not a
-     * cheat. Only jumps the prediction proved count (no input without the jump key ends there), so slime bounces,
-     * knockback and steps never do.
+     * The rule of the client's own input ({@link InputRule}) the drained tick broke, null if none: by where it ended
+     * ({@link MovementPredictor#broken}), by a jump run no hand makes, or by the packets. {@code
+     * EntityPlayerSP.onLivingUpdate} stops the sprint before the move (and never starts it) at 6 food or less, and
+     * sends the stop before the tick's flying packet; it never starts one while the player has Blindness. Hungry: the
+     * client answered a transaction written after an S06 with 6 or less, and no S06 with more is in flight.
      */
-    private void jumpTick(CheckSettings s) {
-        drained += 1 + predictor.idleBound();
+    private InputRule brokenRule() {
         MovementPredictor.Tick t = tick;
-        if (t.unknown || t.pending || t.reset) {
-            lastJump = NO_JUMP;
-            jumpStreak = 0;
-        } else {
-            if (groundBefore && lastJump != NO_JUMP && landed == NO_JUMP) {
-                landed = drained;
-            }
-            if (predictor.groundJump()) {
-                groundJumps++;
-                judgeJump(s);
-                lastJump = drained;
-                landed = NO_JUMP;
+        boolean jump = jumps.tick(t, predictor);
+        if (t.unknown) {
+            return null;
+        }
+        for (InputRule rule : PLACE_RULES) {
+            if (predictor.heldTo(rule)) {
+                ruleJudged[rule.ordinal()]++;
             }
         }
-        groundBefore = t.onGround;
+        if (hungry && t.sprinting && !t.pending) {
+            return InputRule.HUNGER;
+        }
+        if (blindStart) {
+            return InputRule.BLIND;
+        }
+        return predictor.broken() != null ? predictor.broken() : jump ? InputRule.JUMP : null;
     }
 
+    /** The rules judged by where a tick ends ({@link InputRule#byPlace}). */
+    private static final InputRule[] PLACE_RULES = {InputRule.ITEM, InputRule.WINDOW, InputRule.SNEAK,
+            InputRule.FORWARD, InputRule.HIT, InputRule.STOP};
+
     /**
-     * JumpA, at a proven ground jump with {@link #lastJump} known. A jump {@link #JUMP_CYCLE} or fewer ticks after it
-     * needed the key up in a tick between and down again (a re-press in 2 ticks or less): the run grows, and past
-     * {@link #JUMP_STREAK} it fails. A jump that came a tick or more after the first tick it stood on the ground within
-     * the delay (a held key, a late press) ends the run. A jump the delay never touched (it landed after the delay ran
-     * out: open ground) or one 4-9 ticks after the last right at landing (a re-press a hand makes at ease) says nothing
-     * and leaves the run as it is, so one open-ground jump between head-hitters does not reset NoJumpDelay's run. A
-     * pause of more than {@link #JUMP_RUN_GAP} ticks after the last short jump, a teleport or an unknown tick ends it.
+     * PredictionA for a tick some input explains, but none the client allows in it: as a miss by how far the closest
+     * allowed input ends from it. The rules the packets decide add 1.
      */
-    private void judgeJump(CheckSettings s) {
-        if (lastJump == NO_JUMP) {
+    private void failRule(CheckSettings s, InputRule rule) {
+        MovementPredictor.Tick t = tick;
+        double by = rule == predictor.broken() ? predictor.brokenBy() : 1.0D;
+        if (rule.byPlace() && by - predictor.tolerance() <= s.margin) {
             return;
         }
-        long since = drained - lastJump;
-        if (since <= JUMP_CYCLE) {
-            shortJumps++;
-            if (drained - lastShortJump > JUMP_RUN_GAP) {
-                jumpStreak = 0;
-            }
-            lastShortJump = drained;
-            jumpStreak++;
-            longestJumpStreak = Math.max(longestJumpStreak, jumpStreak);
-            if (jumpStreak > JUMP_STREAK + (int) s.margin) {
-                String detail = String.format("%d jumps in a row %d or fewer ticks after the last (this one %d), every "
-                        + "time the delay mattered; a held key waits %d", jumpStreak, JUMP_CYCLE, since, JUMP_DELAY);
-                jumpA.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, jumpStreak - JUMP_STREAK, detail);
-            }
-        } else if (landed != NO_JUMP && landed < drained && landed < lastJump + JUMP_DELAY) {
-            waitedJumps++;
-            jumpStreak = 0;
-            jumpA.pass(s);
+        ruleBroken[rule.ordinal()]++;
+        boolean back = rule.setsBack;
+        if (back) {
+            hold(true);
         }
+        String detail;
+        switch (rule) {
+            case WALL:
+                detail = String.format("still sprinting at %.4f %.4f %.4f after a wall took %.4f of the last move (any "
+                        + "wall hit stops the sprint)", t.x, t.y, t.z, by);
+                break;
+            case HUNGER:
+                detail = String.format("sprinting with food %d or less", SPRINT_FOOD);
+                break;
+            case BLIND:
+                detail = "started sprinting with Blindness";
+                break;
+            case JUMP:
+                detail = jumps.detail();
+                break;
+            default:
+                detail = String.format("keys %d/%d%s at %.4f %.4f %.4f; the closest move %s ends %.5f away (tolerance "
+                                + "%.5f)", predictor.forward(), predictor.strafe(),
+                        predictor.jumped() ? " and a jump" : "", t.x, t.y, t.z, rule.allowed, by,
+                        predictor.tolerance());
+                break;
+        }
+        predictionA.failWeighted(uuid, name, pingNanos, s, sink,
+                rule.byPlace() ? 1.0D + Math.min(1.0D, by / FULL_WEIGHT_AT) : 1.0D, by, rule.cheat + ": " + detail,
+                back);
+    }
+
+    /** Ticks held to {@code rule} by where they ended ({@link InputRule#byPlace}). Main thread. */
+    public long judged(InputRule rule) {
+        return ruleJudged[rule.ordinal()];
+    }
+
+    /** Breaks of {@code rule}. Main thread. */
+    public long broken(InputRule rule) {
+        return ruleBroken[rule.ordinal()];
+    }
+
+    /** Ground jumps the prediction proved. */
+    public long groundJumps() {
+        return jumps.jumps();
+    }
+
+    /** Of them, those {@link JumpRun#CYCLE} or fewer ticks after the last. */
+    public long shortJumps() {
+        return jumps.shorts();
+    }
+
+    /** Of them, those that stood on the ground first while the delay ran. */
+    public long waitedJumps() {
+        return jumps.waited();
+    }
+
+    public int longestJumpStreak() {
+        return jumps.longest();
     }
 
     /**
@@ -1232,193 +1294,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     private boolean hungry;
+    /** The sneak and sprint the client sent with the last drained tick ({@link #sneakStops}). */
+    private boolean lastTickSneaking;
+    private boolean lastTickSprinting;
     /** KillAuraH: this tick is within {@link #FIGHT_TICKS} of an attack. */
     private boolean fight;
     private boolean blindStart;
-    private final SubCheck sprintA = new SubCheck(CheckType.SPRINT_A);
-
-    /**
-     * SprintA: {@code EntityPlayerSP.onLivingUpdate} stops the sprint before the move when {@code moveForward < 0.8}
-     * or the food is 6 or less (and never starts it then), and sends the stop before the tick's flying packet. So a
-     * tick the client reported sprinting had the forward key down (the prediction proves no forward input ends there
-     * otherwise) and food above 6 (the client answered a transaction written after an S06 with 6 or less, and no
-     * S06 with more is in flight).
-     */
-    private void sprintTick(CheckSettings s) {
-        MovementPredictor.Tick t = tick;
-        if (t.unknown || t.pending) {
-            return;
-        }
-        String detail;
-        double amount;
-        if (hungry && t.sprinting) {
-            detail = String.format("sprinting with food %d or less (1.8.9 stops the sprint at 6)", SPRINT_FOOD);
-            amount = 1.0D;
-        } else if (predictor.omniSprint()) {
-            detail = String.format("sprinting with keys %d/%d at %.4f %.4f %.4f; the closest move with the forward key "
-                            + "ends %.5f away (tolerance %.5f)", predictor.forward(), predictor.strafe(), t.x, t.y, t.z,
-                    predictor.sprintOffset(), predictor.tolerance());
-            amount = predictor.sprintOffset();
-        } else {
-            if (t.sprinting && predictor.judged()) {
-                sprintA.pass(s);
-            }
-            return;
-        }
-        if (amount <= predictor.tolerance() + s.margin && !hungry) {
-            return;
-        }
-        sprintA.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, amount, detail);
-    }
-
-    private final SubCheck wtapC = new SubCheck(CheckType.WTAP_C);
-    private long stopsJudged;
-
-    /**
-     * WTapC (NoStop sprint reset): {@code EntityPlayerSP.onLivingUpdate} stops the sprint before the move only when
-     * {@code moveForward < 0.8} (no forward key, sneaking, an item in use), the last move hit a wall, or the food is 6
-     * or less; the client's own hit and the server's echo of its flags stop it too, and so does
-     * {@code sprintingTicksLeft} after 600 ticks. A stop with none of them (the packets rule out the hit, food, echo
-     * and age; the prediction proves the forward key and a wall-free move before) is a module that turns the sprint
-     * off while the player keeps running (Slinky Sprint Reset "NoStop", LiquidBounce SuperKnockback "SprintTap"), so
-     * the server gives the next hit sprint knockback again. Exact: each one fails. 1.9+ clients by their release's
-     * reasons ({@link #stopUnexplained}).
-     */
-    private void stopTick(CheckSettings s) {
-        if (!predictor.stopChecked()) {
-            return;
-        }
-        stopsJudged++;
-        MovementPredictor.Tick t = tick;
-        if (!predictor.forwardStop() || predictor.forwardStopOffset() <= predictor.tolerance() + s.margin) {
-            wtapC.pass(s);
-            return;
-        }
-        String detail = String.format("NoStop: stopped sprinting at %.4f %.4f %.4f with the forward key down (the "
-                        + "closest move without it ends %.5f away, tolerance %.5f) and no hit, wall, sneak, item, "
-                        + "hunger or server echo", t.x, t.y, t.z, predictor.forwardStopOffset(),
-                predictor.tolerance());
-        wtapC.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, predictor.forwardStopOffset(), detail);
-    }
-
-    public long stopFailures() {
-        return wtapC.failures();
-    }
-
-    public int stopViolations() {
-        return wtapC.violations();
-    }
-
-    public double stopBuffer() {
-        return wtapC.buffer();
-    }
-
-    /** WTapC: stops with no reason in the packets that the prediction could judge. */
-    public long stopsJudged() {
-        return stopsJudged;
-    }
-
-    private final SubCheck invWalkC = new SubCheck(CheckType.INVENTORY_WALK_C);
-    private long invWalkJudged;
-    // Network thread: InventoryWalkC's window proof (see WINDOW_SURE).
-    private boolean windowOpenLast;
-    private boolean windowArmed;
-
-    /**
-     * InventoryWalkC: a tick a proven window was on screen for (the client reads no movement key and no jump then)
-     * that the prediction reached only with keys or a jump. Every start, velocity, block, liquid and attack the
-     * prediction knows is tried without input, so coasting, knockback, ice and water pass.
-     */
-    private void invWalkTick(CheckSettings s) {
-        MovementPredictor.Tick t = tick;
-        if (t.unknown || !t.windowSure || !predictor.judged() || !predictor.strict() || !t.exact
-                || predictor.offset() > predictor.tolerance()) {
-            return;
-        }
-        invWalkJudged++;
-        if (!predictor.invWalk() || predictor.invWalkOffset() <= predictor.tolerance() + s.margin) {
-            invWalkC.pass(s);
-            return;
-        }
-        double amount = predictor.invWalkOffset();
-        double weight = 1.0D + Math.min(1.0D, amount / NOSLOW_FULL_WEIGHT_AT);
-        String detail = String.format("moved with keys %d/%d%s at %.4f %.4f %.4f with a window open; the closest move "
-                        + "without keys ends %.5f away (tolerance %.5f)", predictor.forward(), predictor.strafe(),
-                predictor.jumped() ? " and a jump" : "", t.x, t.y, t.z, amount, predictor.tolerance());
-        invWalkC.failWeighted(uuid, name, pingNanos, s, sink, weight, amount, detail);
-    }
-
-    public long invWalkFailures() {
-        return invWalkC.failures();
-    }
-
-    public int invWalkViolations() {
-        return invWalkC.violations();
-    }
-
-    public double invWalkBuffer() {
-        return invWalkC.buffer();
-    }
-
-    /** InventoryWalkC: ticks judged (a window on screen the whole tick, the move explained strictly). */
-    public long invWalkJudged() {
-        return invWalkJudged;
-    }
-
-    private final SubCheck noSlowB = new SubCheck(CheckType.NOSLOW_B);
-    private long noSlowJudged;
-    private double noSlowMax;
-
-    /**
-     * NoSlowB: a tick the client surely used its item in (sword block, drawn bow, food, drink; as NoSlowA decides it)
-     * that the prediction reached only without the item's 0.2 input. Every start, velocity, block, liquid and attack the
-     * prediction knows is tried with the slowdown, so walls, ice, water and knockback that NoSlowA skips are judged.
-     */
-    private void noSlowTick(CheckSettings s) {
-        MovementPredictor.Tick t = tick;
-        if (t.unknown || !t.itemSure || !predictor.judged() || !predictor.strict() || !t.exact
-                || predictor.offset() > predictor.tolerance()) {
-            return;
-        }
-        noSlowJudged++;
-        if (!predictor.noSlow() || predictor.noSlowOffset() <= predictor.tolerance() + s.margin) {
-            noSlowB.pass(s);
-            return;
-        }
-        double amount = predictor.noSlowOffset();
-        noSlowMax = Math.max(noSlowMax, amount);
-        double weight = 1.0D + Math.min(1.0D, amount / NOSLOW_FULL_WEIGHT_AT);
-        String detail = String.format("moved with keys %d/%d at %.4f %.4f %.4f while using an item; the closest move "
-                        + "with the item's slowdown ends %.5f away (tolerance %.5f)", predictor.forward(),
-                predictor.strafe(), t.x, t.y, t.z, amount, predictor.tolerance());
-        noSlowB.failWeighted(uuid, name, pingNanos, s, sink, weight, amount, detail);
-    }
-
-    /** NoSlowB: offset (blocks) at which a failure gets the full weight of 2. */
-    static final double NOSLOW_FULL_WEIGHT_AT = 0.05D;
-
-    public long noSlowFailures() {
-        return noSlowB.failures();
-    }
-
-    public int noSlowViolations() {
-        return noSlowB.violations();
-    }
-
-    public double noSlowBuffer() {
-        return noSlowB.buffer();
-    }
-
-    /** Ticks surely in use that the prediction judged strictly and reached (passed or failed). */
-    public long noSlowJudged() {
-        return noSlowJudged;
-    }
-
-    /** Largest offset of a failed tick (0 without failures). */
-    public double noSlowMax() {
-        return noSlowMax;
-    }
-
     private final MoveFixTracker moveFix = new MoveFixTracker();
     /** CriticalsE (main thread): critical hits after hops the prediction proves no 1.8.9 input makes. */
     private final CriticalsHop hop = new CriticalsHop();
@@ -1463,124 +1344,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     public CriticalsHop criticalsHop() {
         return hop;
-    }
-
-    private final SubCheck sprintB = new SubCheck(CheckType.SPRINT_B);
-
-    /**
-     * SprintB: {@code EntityPlayerSP.onLivingUpdate} stops the sprint when the last move hit a wall
-     * ({@code isCollidedHorizontally}, checked after any start), and never starts it while the player has Blindness.
-     * So a tick reported sprinting right after a move a wall certainly clipped, or a sprint start while the client
-     * certainly had Blindness, is not a 1.8.9 client.
-     */
-    private void sprintBTick(CheckSettings s) {
-        MovementPredictor.Tick t = tick;
-        if (t.unknown) {
-            return;
-        }
-        String detail;
-        double amount;
-        if (blindStart) {
-            detail = "started sprinting with Blindness (1.8.9 cannot start a sprint while blind)";
-            amount = 1.0D;
-        } else if (predictor.wallSprint()) {
-            detail = String.format("still sprinting at %.4f %.4f %.4f after a wall took %.4f of the last move (1.8.9 "
-                    + "stops the sprint after any wall hit)", t.x, t.y, t.z, predictor.wallClip());
-            amount = predictor.wallClip();
-        } else {
-            if (t.sprinting && predictor.judged()) {
-                sprintB.pass(s);
-            }
-            return;
-        }
-        sprintB.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, amount, detail);
-    }
-
-    private final SubCheck sprintC = new SubCheck(CheckType.SPRINT_C);
-    private long sneakSprintJudged;
-    /** SprintC (main thread): the sneak and sprint the client sent with the last drained tick (1.14+ pose rules). */
-    private boolean lastTickSneaking;
-    private boolean lastTickSprinting;
-
-    /**
-     * SprintC: {@code MovementInputFromOptions} scales a sneaking player's input by 0.3, so {@code moveForward < 0.8}
-     * and {@code EntityPlayerSP.onLivingUpdate} stops the sprint before the move (and cannot start it), sending the
-     * stop ahead of the tick's flying packet. A tick reported sprinting and sneaking that only the sprint explains
-     * (the prediction proves no input at walk speed ends there) is not a 1.8.9 client. 1.9-1.13.2 the same; 1.14+ by
-     * the crouching pose ({@link Protocols#sneakStopsSprint}): see the method.
-     */
-    private void sprintCTick(CheckSettings s) {
-        MovementPredictor.Tick t = tick;
-        boolean sneakBefore = lastTickSneaking;
-        boolean sprintBefore = lastTickSprinting;
-        lastTickSneaking = !t.unknown && t.sneaking;
-        lastTickSprinting = !t.unknown && t.sprinting;
-        // Only a tick the search ran on in this very tick and that stayed judged: the predictor clears the result
-        // first in every tick, so a tick that relearns the state (after an unknown tick, a new start) judges nothing.
-        if (t.unknown || !predictor.sneakSprintChecked() || !predictor.judged()) {
-            return;
-        }
-        if (Protocols.sneakSlowsByPose(t.protocol)) {
-            // 1.14+: the slowdown and the sprint rules follow the crouching pose, which is the shift key the client
-            // sent with the tick before (it reads the key before this tick's input, LocalPlayer.aiStep). So only a tick
-            // right after one that sent the sneak (no idle tick between) is crouched for certain. 1.21.4 stops the
-            // sprint then (shouldStopSprinting); the other releases keep a running sprint and only never start one
-            // crouched (canStartSprinting, forwardImpulse >= 0.8 after the 0.3).
-            boolean stops = Protocols.sneakStopsSprint(t.protocol);
-            if (t.ghosts > 0 || !sneakBefore || !stops && sprintBefore) {
-                return;
-            }
-        }
-        sneakSprintJudged++;
-        double amount = predictor.sneakSprintOffset();
-        if (!predictor.sneakSprint() || amount <= predictor.tolerance() + s.margin) {
-            sprintC.pass(s);
-            return;
-        }
-        String detail = String.format("sprinting while sneaking at %.4f %.4f %.4f; the closest move without the sprint "
-                + "ends %.5f away (tolerance %.5f)", t.x, t.y, t.z, amount, predictor.tolerance());
-        sprintC.failWeighted(uuid, name, pingNanos, s, sink, 1.0D, amount, detail);
-    }
-
-    /** SprintC: ticks the search judged (reported sprinting and sneaking, strict, the speed attribute known). */
-    public long sprintCJudged() {
-        return sneakSprintJudged;
-    }
-
-    public long sprintCFailures() {
-        return sprintC.failures();
-    }
-
-    public int sprintCViolations() {
-        return sprintC.violations();
-    }
-
-    public double sprintCBuffer() {
-        return sprintC.buffer();
-    }
-
-    public long sprintBFailures() {
-        return sprintB.failures();
-    }
-
-    public int sprintBViolations() {
-        return sprintB.violations();
-    }
-
-    public double sprintBBuffer() {
-        return sprintB.buffer();
-    }
-
-    public long sprintFailures() {
-        return sprintA.failures();
-    }
-
-    public int sprintViolations() {
-        return sprintA.violations();
-    }
-
-    public double sprintBuffer() {
-        return sprintA.buffer();
     }
 
     /** The client clicked a block and was then inside one the server holds: only that one can have come back around it. */
@@ -1638,10 +1401,13 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.sneaking = (flags & SNEAK) != 0;
         t.itemUse = qItem[i];
         t.itemSure = (flags & ITEM_SURE) != 0;
-        t.windowSure = (flags & WINDOW_SURE) != 0;
-        t.stopJudged = stopOn && (flags & STOP_FREE) != 0;
+        // 1.9+: no window proofs yet.
+        t.windowSure = (flags & WINDOW_SURE) != 0 && !Protocols.newerThan18(t.protocol);
+        t.sneakStops = sneakStops();
+        t.hitSure = (flags & HIT_SURE) != 0;
+        t.stopJudged = (flags & STOP_FREE) != 0;
         // The next tick is always queued here (drain keeps LOOKAHEAD ticks back).
-        t.nextStop = stopOn && (qFlags[(int) ((read + 1) % MAX_QUEUED)] & STOP_FREE) != 0;
+        t.nextStop = (qFlags[(int) ((read + 1) % MAX_QUEUED)] & STOP_FREE) != 0;
         t.attacks = qAttacks[i];
         if (t.attacks > 0) {
             // Every attack of the tick slows only with a Knockback item; else the first (which stops the sprint).
@@ -2221,7 +1987,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     private void fail(CheckSettings s, double excess) {
-        hold();
+        hold(false);
         maxOffset = Math.max(maxOffset, predictor.offset());
         double weight = 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT);
         MovementPredictor.Tick t = tick;
@@ -2236,6 +2002,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (t.exact && moveOwner != null && moveOwner.owns(t.x, t.y, t.z)) {
             predictionA.failQuietly(s, weight);
             return;
+        }
+        if (predictor.knockbackFound()) {
+            predictionA.atLeast(knockbacks);
+            knockbacks.failQuietly(s, weight);
         }
         predictionA.failWeighted(uuid, name, pingNanos, s, sink, weight, excess, detail);
     }
@@ -2391,9 +2161,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * clears (falls go on falling, knockback the cheat refused is taken). The ticks after are predicted from the
      * client's cheated state, so the target holds until the answer to the setback restarts the prediction. A refused
      * knockback, or one that reaches the client before the setback, runs the target on to where the client gets it
-     * ({@link #project}, #172).
+     * ({@link #project}, #172). With {@code allowed} the tick broke an {@link InputRule}: where the closest input that
+     * keeps it ends.
      */
-    private void hold() {
+    private void hold(boolean allowed) {
         if (sbHeld) {
             return;
         }
@@ -2402,13 +2173,21 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         sbTaken = false;
         sbHeldAt = read - 1;
         sbAge = 0;
-        sbX = p.predictedX();
-        sbY = p.predictedY();
-        sbZ = p.predictedZ();
-        sbMX = p.predictedMotionX();
-        sbMY = p.predictedMotionY();
-        sbMZ = p.predictedMotionZ();
-        sbGround = p.predictedOnGround();
+        if (allowed) {
+            p.copyAllowed(ghost);
+            sbX = ghost.x;
+            sbY = ghost.y;
+            sbZ = ghost.z;
+        } else {
+            p.copyPredicted(ghost);
+            sbX = p.predictedX();
+            sbY = p.predictedY();
+            sbZ = p.predictedZ();
+        }
+        sbMX = ghost.motionX;
+        sbMY = ghost.motionY;
+        sbMZ = ghost.motionZ;
+        sbGround = ghost.onGround;
         sbTargets++;
         // #172: a server velocity that left the queue within KNOCKBACK_TICKS (refused, cut or taken; the setback's own
         // S12 only when it carries a knockback) goes on after this tick: the target follows it over the ticks until the
@@ -2417,7 +2196,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (sbProject) {
             sbProjected++;
         }
-        p.copyPredicted(ghost);
         ghost.corrX = 0.0D;
         ghost.corrY = 0.0D;
         ghost.corrZ = 0.0D;
@@ -3101,38 +2879,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     public double groundBuffer(CheckType type) {
         return (type == CheckType.GROUNDSPOOF_A ? groundA : groundB).buffer();
-    }
-
-    public double jumpBuffer() {
-        return jumpA.buffer();
-    }
-
-    public int jumpViolations() {
-        return jumpA.violations();
-    }
-
-    public long jumpFailures() {
-        return jumpA.failures();
-    }
-
-    /** JumpA: most jumps in a row {@link #JUMP_CYCLE} or fewer ticks after the last. */
-    public int longestJumpStreak() {
-        return longestJumpStreak;
-    }
-
-    /** Jumps off the ground the prediction proved. */
-    public long groundJumps() {
-        return groundJumps;
-    }
-
-    /** JumpA: proven jumps {@link #JUMP_CYCLE} or fewer ticks after the last. */
-    public long shortJumps() {
-        return shortJumps;
-    }
-
-    /** JumpA: proven jumps that waited on the ground within the delay (end the run). */
-    public long waitedJumps() {
-        return waitedJumps;
     }
 
     /** The sine table the client's ticks show: a {@code PlayerPhysics.TRIG_*} value. */

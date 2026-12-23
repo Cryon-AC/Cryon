@@ -88,6 +88,26 @@ class IdleKeysTest {
         assertEquals(0.0D, predictor.offset(), 1.0E-9D);
     }
 
+    /** Walks back, taps forward for one tick and lets go: two idle ticks with keys of their own, then a sent one. */
+    @Test
+    void aTapInTheFirstIdleTickIsFollowed() {
+        client.x = 0.5D;
+        client.y = 1.0D;
+        client.z = 0.5D;
+        client.onGround = true;
+        for (int i = 0; i < 27; i++) {
+            tick(i < 20 ? 0 : -1, 0, false, i < 20);
+        }
+        assertTrue(predictor.strict());
+        tick(1, 0, false, false);
+        tick(0, 0, false, false);
+        assertEquals(2, hidden);
+        tick(0, 0, false, false);
+        assertEquals(0, hidden);
+        assertTrue(predictor.judged());
+        assertEquals(0.0D, predictor.offset(), 1.0E-9D);
+    }
+
     @Test
     void theIdleTickThatReleasesSneakStillCrouches() {
         client.x = 0.5D;

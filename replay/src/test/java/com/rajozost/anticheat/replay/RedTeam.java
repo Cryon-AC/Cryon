@@ -561,6 +561,7 @@ final class RedTeam {
         ctx.addTickListener(prediction);
         ctx.addMotionListener(prediction);
         ctx.addItemUseListener(prediction);
+        ctx.addAttackListener(prediction);
         ctx.addFlagListener(prediction);
         ctx.addHealthListener(prediction);
         ctx.addTickListener((p, nanos) -> prediction.drain(world));
@@ -2054,8 +2055,8 @@ final class RedTeam {
                     sim.motionScale = x[0];
                 }));
         // NoJumpDelay with the jump key held over head-hitters (2-block ceilings 2 wide, 6 open between): the held key's
-        // jumpTicks capped at 10 - saved before every tick, or drawn per jump from (9 - saved) to 9. Judged by the Jump
-        // family alone (JUMP_SCOPE).
+        // jumpTicks capped at 10 - saved before every tick, or drawn per jump from (9 - saved) to 9. Judged by
+        // PredictionA alone (JUMP_SCOPE).
         list.add(jumpCheat("nojumpdelay", "NoJumpDelay: hop før 10 ticks under loft", "ticks sparet pr. hop",
                 new Param("saved", 0.0, 10.0, false), 1.0, x -> Math.floor(x[0]), (sim, x) -> {
                     headHitters(sim);
@@ -2587,10 +2588,10 @@ final class RedTeam {
     }
 
     /**
-     * The Jump family alone: an earlier jump is a move vanilla makes too (a re-press in the air), so no other check is
-     * meant to see it, and their own edge cases in this world (ladders under a ceiling) would hide the jump checks'.
+     * PredictionA alone (its NoJumpDelay rule): an earlier jump is a move vanilla makes too (a re-press in the air), so
+     * no other check is meant to see it.
      */
-    static final String[] JUMP_SCOPE = {"Jump"};
+    static final String[] JUMP_SCOPE = {"Prediction"};
 
     /** A {@link MovementSimulation} jump-timing cheat with one setting, judged by {@link #JUMP_SCOPE}. */
     private static Attack jumpCheat(String id, String cheat, String unit, Param p, double resolution,
@@ -2709,6 +2710,7 @@ final class RedTeam {
         // VelocityC raises the vanilla walk now and then (docs/REDTEAM.md): a setting passes with no flag over that.
         a.floor = true;
         a.floorSlack = 0;
+        a.prediction = true;
         return a;
     }
 }

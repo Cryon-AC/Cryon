@@ -955,6 +955,14 @@ public final class PlayerPhysics {
         return (slipX ? 1 : 0) | (slipZ ? 2 : 0);
     }
 
+    /**
+     * Whether the client's box may stand an ulp in a block it touches, as a teleport or a rounded clip leaves it: it
+     * goes along that one as before, and lands on its top. Bit 0 along x, bit 1 along z.
+     */
+    int inside() {
+        return (exactX || slipX ? 1 : 0) | (exactZ || slipZ ? 2 : 0);
+    }
+
     /** Whether a move of {@code d} that clipped the box to {@code edge} may have rounded past it. */
     private static boolean slipped(double d, double edge) {
         return Math.abs(edge) > TOUCH && Math.getExponent(d) >= Math.getExponent(edge);
@@ -3387,7 +3395,7 @@ public final class PlayerPhysics {
     }
 
     /**
-     * WTapC: true if no block's collision box (and no block not known) lies within {@code margin} sideways of the box
+     * {@link InputRule#STOP}: true if no block's collision box (and no block not known) lies within {@code margin} sideways of the box
      * swept from this position to {@code (toX, toY, toZ)}. The floor and ceiling the box only touches do not count
      * (a hair is taken off the top and bottom). False for a way too long to look at ({@link #SWEEP_MAX}). Does not
      * change this object's state but its scratch list.

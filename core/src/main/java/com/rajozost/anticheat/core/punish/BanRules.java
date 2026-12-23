@@ -118,8 +118,6 @@ public final class BanRules {
             case PREDICTION_A:
             case JUMP_A:
             case SPRINT_A:
-            case SPRINT_B:
-            case SPRINT_C:
             case KILLAURA_H:
             case KILLAURA_I:
             case KILLAURA_J:
@@ -204,7 +202,6 @@ public final class BanRules {
             case BADPACKETS_X:
             case BADPACKETS_Y:
             case WTAP_B:
-            case WTAP_C:
             case PINGSPOOF_E:
             case PINGSPOOF_F:
             case PINGSPOOF_G:

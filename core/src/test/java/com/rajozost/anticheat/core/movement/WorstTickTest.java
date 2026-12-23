@@ -210,9 +210,9 @@ class WorstTickTest {
         PlayerPhysics s = p.state();
         return "judged " + p.judged() + " offset " + p.offset() + " tolerance " + p.tolerance() + " ties "
                 + p.velocityTies() + " used " + p.usedVelocity() + p.usedCandidate() + " kept " + p.keptStarts()
-                + " wall " + p.wallSprint() + p.wallFree() + " sneak " + p.sneakSprint() + " stop " + p.forwardStop()
-                + " ground " + (p.groundOffset() < 1.0E-9D ? 0.0D : Math.min(p.groundOffset(), 0.05D)) + " share " + p.knockbackFound() + " at " + s.x + " " + s.y + " "
-                + s.z + " motion " + s.motionX + " " + s.motionY + " " + s.motionZ + " " + s.onGround;
+                + " broken " + p.broken() + p.wallFree()
+                + " ground " + (p.groundOffset() < 1.0E-9D ? 0.0D : Math.min(p.groundOffset(), 0.05D))
+                + " share " + p.knockbackFound() + " at " + s.x + " " + s.y + " " + s.z + " motion " + s.motionX + " " + s.motionY + " " + s.motionZ + " " + s.onGround;
     }
 
     private BlockStates world(int protocol, int[] ids, int sparse, boolean dense) {
@@ -281,6 +281,10 @@ class WorstTickTest {
             t.itemUse = r.nextInt(5) == 0 ? 2 : item ? 1 : 0;
             t.speedEither = r.nextInt(12) == 0;
             t.attacks = r.nextInt(15) == 0 ? 1 : 0;
+            t.itemSure = t.itemUse == 1 && r.nextBoolean();
+            t.sneakStops = t.protocol <= Protocols.V1_8;
+            t.stopJudged = !t.sprinting && r.nextInt(4) == 0;
+            t.nextStop = r.nextInt(4) == 0;
             t.ghosts = t.protocol > Protocols.V1_8 && r.nextInt(6) == 0 ? 1 + r.nextInt(3) : 0;
             if (pending == 0 && r.nextInt(20) == 0) {
                 pending = 1 + r.nextInt(r.nextInt(3) == 0 ? 1 + MovementPredictor.MAX_VELOCITY_ALTS : 2);

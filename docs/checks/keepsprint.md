@@ -56,7 +56,7 @@ unslowed. Measured on the corpus: of 454 legit sprinting hits that fell inside s
 
 So a hit is skipped while an echo may have been processed right before its tick. The plugin reports every own flag byte
 it sends (`serverSelfFlags`, since 2026-12-19) between two transactions, so since 2026-12-22 that is exactly the tick that
-answered the transaction before a sprint-off echo and not yet the one after it (`SprintEchoes`, as WTapC). Simulated
+answered the transaction before a sprint-off echo and not yet the one after it (`SprintEchoes`). Simulated
 KeepSprint x1.00 at 30 ms jitter: 279 of 392 hits judged instead of 78, and hits on two players in turn at 10 CPS are
 judged like hits on one (400+ of 600); legit with the echo applied by the client, one and two targets, 4 networks, 320
 runs of 60 s: 0 failures.
@@ -171,6 +171,26 @@ KeepSprintB, same runs (KeepSprintA confirms none of them):
 | 50 % | x0.00 | 75-105 | 20-32 | 19-30 |
 
 The simulator is written from the same facts, so this proves consistency, not real-world accuracy.
+
+### Against PredictionA (2026-12-23)
+
+PredictionA now holds a tick with a hit to the same rule (`input-rules.md`): one of the tick's sprinting hits has to have
+slowed the client. The traces above hold no blocks, so there almost none of their ticks can be judged. On a flat floor
+as high as the one the player last stood on (`./gradlew :replay:consolidation`, `flat.tsv`; wrong at walls and steps) most
+can. Failed ticks with a hit, and the others, which show how well the floor fits:
+
+| Trace | Ticks with a hit failed | Other ticks failed | KeepSprintA / B |
+|---|---|---|---|
+| Vape retain 0.65, live | 40 of 54 | 2 of 727 | 20 |
+| Vape retain 0.65, reset off | 93 of 111 | 12 of 689 | 76 |
+| Vape retain 0.7, reset off | 80 of 94 | 0 of 450 | 73 |
+| Vape retain 1.0, reset off | 32 of 49 | 0 of 396 | 31 |
+| Slinky 4 (not flagged before) | 231 of 280 | 9 of 500 | 0 / 1 |
+| Slinky 5 | 181 of 235 | 14 of 323 | 0 / 5 |
+| Slinky 6, legit | 6 of 239 | 11 of 307 | 0 |
+
+The other KeepSprint traces were played on uneven ground (other ticks fail as well) and fail 58 to 91 % of their hits.
+On a server the blocks are known, so PredictionA needs no flat floor there.
 
 ## 1.9+ clients (from 2026-12-22)
 

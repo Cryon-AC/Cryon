@@ -13,6 +13,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.movement.InputRule;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 
 import org.junit.jupiter.api.Test;
@@ -83,6 +84,9 @@ class SprintEchoLagTest {
 
         /** Moves with the sprint modifier while it reports the stop after its hits (KeepSprint hiding from SprintA). */
         private boolean keepModifier;
+        /** The share of its sideways motion the client keeps in a sprinting hit. */
+        private double kept = 0.6D;
+        private int slowedHits;
         /** Client ticks moved with a modifier other than the flag says (the case under test happened). */
         private int mismatched;
 
@@ -93,6 +97,7 @@ class SprintEchoLagTest {
             ctx.addTickListener(prediction);
             ctx.addMotionListener(prediction);
             ctx.addItemUseListener(prediction);
+            ctx.addAttackListener(prediction);
             ctx.addHealthListener(prediction);
             ctx.addFlagListener(prediction);
             ctx.addTickListener((pc, n) -> {
@@ -101,6 +106,7 @@ class SprintEchoLagTest {
             // The stream reports the server's flag echoes (live since 2026-12-19).
             ctx.serverSelfFlags(0L, -1);
             ctx.serverJoinGame(0L, 1);
+            ctx.serverSpawnPlayer(0L, TARGET, 16, 0, 80);
             client.p.x = 0.5;
             client.p.y = 0.0;
             client.p.z = 0.5;
@@ -183,8 +189,9 @@ class SprintEchoLagTest {
                     ctx.clientSwing(nanos);
                     ctx.clientAttack(nanos, TARGET);
                     if (client.sprint) {
-                        client.p.motionX *= 0.6D;
-                        client.p.motionZ *= 0.6D;
+                        client.p.motionX *= kept;
+                        client.p.motionZ *= kept;
+                        slowedHits++;
                         client.setSprinting(false);
                     }
                     if (serverSprint) {
@@ -248,6 +255,26 @@ class SprintEchoLagTest {
             t.run(800, 5 + delay);
             long prediction = t.failures.stream().filter(f -> f.startsWith("PredictionA")).count();
             assertTrue(prediction > 20, "delay " + delay + ": PredictionA " + prediction);
+        }
+    }
+
+    /** KeepSprint: more or less kept than vanilla's 60 % is no slowdown the client can have, and neither is none. */
+    @Test
+    void keepingTheSpeedOfAHitIsCaught() {
+        for (int delay = 0; delay <= 6; delay += 3) {
+            for (int kept = 0; kept <= 100; kept += 10) {
+                if (kept == 60) {
+                    continue;
+                }
+                Sim t = new Sim(delay, 1, 1);
+                t.kept = kept / 100.0D;
+                t.run(800, 5 + delay);
+                String what = "delay " + delay + ", kept " + kept + " %: " + t.failures.size() + " of " + t.slowedHits;
+                assertTrue(t.failures.size() * 10 >= t.slowedHits * 7, what);
+                if (kept == 100) {
+                    assertTrue(t.failures.stream().allMatch(f -> f.contains(InputRule.HIT.cheat)), t.failures.toString());
+                }
+            }
         }
     }
 }

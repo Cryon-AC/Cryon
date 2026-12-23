@@ -4,7 +4,7 @@
 (protocol 47), or a 1.7.10 or 1.9-1.21 client ("Client versions" below), against a modelled server, written through the same `ConnectionEvents` contract the plugin feeds, as an
 `.actrace`. `PacketFuzzTest` replays it through every replayable check exactly as `CorpusTest.run` wires them (trace
 writer and reader included), plus the ones `CorpusTest.run` leaves out (`PacketFuzzTest.Extra`: PredictionA with
-GroundSpoof, Jump, Sprint, NoSlowB and the rest of `PredictionChecks`, PhaseA-D, Inventory, AuraBait,
+its input rules, GroundSpoof and the rest of `PredictionChecks`, PhaseA-D, Inventory, AuraBait,
 GuardClone, Client), so every check the plugin registers runs on every stream. Everything comes from one `java.util.Random` per seed, so the same seed always writes the
 same bytes (`deterministic()` compares hashes) and every failure reproduces from its seed alone.
 

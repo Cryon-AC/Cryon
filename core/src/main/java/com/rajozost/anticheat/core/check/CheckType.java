@@ -174,7 +174,6 @@ public enum CheckType {
     KEEPSPRINT_B("KeepSprint", "B", "lost more speed than vanilla after a sprinting hit"),
     /** While using an item (sword block, bow, food, potion) the input moved the player further than 0.2x allows. */
     NOSLOW_A("NoSlow", "A", "not slowed while using an item"),
-    NOSLOW_B("NoSlow", "B", "moved where only an input without the item-use slowdown leads (prediction)"),
     /** Inbound packets held from the moment the player's own knockback arrived, again and again, with smooth ticks. */
     KNOCKBACK_DELAY_A("KnockbackDelay", "A", "held its own knockback back"),
     /** Inbound packets held 15+ ms from the own knockback on, on nearly every knockback (short Knockback Delay). */
@@ -271,11 +270,6 @@ public enum CheckType {
     WTAP_A("WTap", "A", "sprint reset after hits too fast and regular for a hand"),
     /** The same sprint action twice in a row; the 1.8.9 client alternates START and STOP per player entity (NoStop). */
     WTAP_B("WTap", "B", "started sprinting again without stopping (NoStop)"),
-    /**
-     * Stopped sprinting with the forward key down and no 1.8.9 reason (hit, wall, sneak, item, hunger, server echo),
-     * to reset the sprint without slowing down (Slinky Sprint Reset "NoStop", SprintTap).
-     */
-    WTAP_C("WTap", "C", "stopped sprinting while running forward with no reason (NoStop sprint reset)"),
     /** Stopped sprinting in the very tick of its hits and started again without a double tap, too often for a hand. */
     WTAP_D("WTap", "D", "sprint reset locked to the tick of the hit"),
     /** Stopped sprinting the same number of ticks after its hits, too regularly for a hand. */
@@ -314,9 +308,6 @@ public enum CheckType {
      * or backwards), or food 6 or less (sprint while hungry).
      */
     SPRINT_A("Sprint", "A", "sprinted without the forward key or while hungry (OmniSprint)"),
-    SPRINT_B("Sprint", "B", "kept sprinting after hitting a wall or started sprinting while blind"),
-    /** Moved at sprint speed while sneaking: 1.8.9 stops the sprint before the move when the sneak key scales the input. */
-    SPRINT_C("Sprint", "C", "sprinted while sneaking"),
     /** Joined with another protocol than 1.8's through ViaVersion/ViaRewind; only Reach/Hitbox judge it. */
     CLIENT_E("Client", "E", "joined with a version only Reach/Hitbox judge (1.9+)"),
     /** The Forge version in the mod list belongs to another Minecraft version than the protocol (ViaMCP spoof). */

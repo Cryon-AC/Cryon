@@ -330,7 +330,7 @@ final class OutboundBridge implements PacketListener {
                     }
                 }
                 if (dead || sprintOff) {
-                    // A sprint-off echo may stop a sprinting client (WTapC): bound to the tick it is processed in.
+                    // A sprint-off echo may stop a sprinting client (PredictionA's sprint stops): bound to the tick it is processed in.
                     schedulePostTransaction(event, session);
                 }
             } else {

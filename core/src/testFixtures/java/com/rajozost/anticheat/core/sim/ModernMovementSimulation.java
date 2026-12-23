@@ -33,13 +33,13 @@ public final class ModernMovementSimulation {
         NOFALL,
         /** Off-ground claimed on half the ground ticks (AntiHunger/NoGround): GroundSpoofB. */
         NO_GROUND,
-        /** Sprints with any movement key and never stops for the missing forward key (OmniSprint): SprintA. */
+        /** Sprints with any movement key and never stops for the missing forward key (OmniSprint): PredictionA. */
         OMNI_SPRINT,
-        /** Keeps the sprint after a wall the release stops it for (KeepSprint on walls): SprintB. */
+        /** Keeps the sprint after a wall the release stops it for (KeepSprint on walls): PredictionA. */
         WALL_SPRINT,
-        /** Sprints crouched: starts it 1.14+, keeps it where sneaking stops it (1.8 rules, 1.21.4): SprintC. */
+        /** Sprints crouched: starts it 1.14+, keeps it where sneaking stops it (1.8 rules, 1.21.4): PredictionA. */
         SNEAK_SPRINT,
-        /** Jumps again as soon as it lands while the key is held (NoJumpDelay): JumpA. */
+        /** Jumps again as soon as it lands while the key is held (NoJumpDelay): PredictionA. */
         NO_JUMP_DELAY,
         /** Walks on into a wall that stopped it on the ground, as if it were not there (Phase/NoClip): PhaseA/B. */
         PHASE,
@@ -57,9 +57,9 @@ public final class ModernMovementSimulation {
         STEP,
         /** Is on the floor a block below in the tick it walks off an edge (ReverseStep): PredictionA. */
         FAST_FALL,
-        /** Turns the sprint off for 1-3 ticks every 1.5-3.5 s with the forward key down (NoStop sprint reset): WTapC. */
+        /** Turns the sprint off for 1-3 ticks every 1.5-3.5 s with the forward key down (NoStop): PredictionA. */
         NO_STOP,
-        /** Walks at full speed while it uses an item, with {@link #itemUse} (NoSlow): NoSlowA and NoSlowB. */
+        /** Walks at full speed while it uses an item, with {@link #itemUse} (NoSlow): NoSlowA and PredictionA. */
         NO_SLOW,
         /** Attacks while it uses an item, with {@link #clicks} (KillAura): KillAuraE. */
         HIT_USING,

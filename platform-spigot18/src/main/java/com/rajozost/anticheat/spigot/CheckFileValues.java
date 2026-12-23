@@ -44,7 +44,8 @@ final class CheckFileValues {
     static final String[] REMOVED_CHECKS = {"BacktrackD", "CombatScoreA", "AimJ", "AimO", "AimA", "AimB", "AimC",
             "AimE", "AimF", "AutoClickerF", "AutoRespawnA", "BlinkA", "BlinkC", "FakeLagB",
             "FastBowA", "FastEatA", "FlyA", "FlyB", "HitboxC", "KnockbackDisplaceA", "LagScoreA",
-            "RegenA", "ShiftA", "SpeedA", "SpeedB", "SpeedC", "StepA", "StepB", "VelocityD"};
+            "NoSlowB", "RegenA", "ShiftA", "SpeedA", "SpeedB", "SpeedC", "SprintB", "SprintC", "StepA", "StepB",
+            "VelocityD", "WTapC"};
 
     /** Set once a config.yml listing every check with its defaults (before 2026-12-16) has been cut down. */
     static final String SHORT_CONFIG_MIGRATION = "migrations.short-config";

@@ -25,7 +25,7 @@ public enum Check {
     VELOCITY("Velocity", "Takes less knockback than the server sent, or takes it late.",
             "Velocity", "KnockbackDelay"),
     KEEPSPRINT("KeepSprint", "Keeps its speed or its sprint after a sprint hit.",
-            "KeepSprint", "WTapB", "WTapC"),
+            "KeepSprint", "WTapB"),
     HITTIMING("HitTiming", "Hits, blocks or resets its sprint with a timing no hand keeps (WTap,"
             + " HitSelect, BlockHit).", "WTap", "HitSelect", "BlockHit"),
     CRITICALS("Criticals", "Critical hits without a real fall.", "Criticals"),

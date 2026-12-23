@@ -23,9 +23,16 @@ public final class Violation {
     public final String detail;
     /** Median transaction round trip at the time, or -1 if unknown. */
     public final long pingNanos;
+    /** False if the check only reports this failure: no setback, whatever the check's mitigation says. */
+    public final boolean setsBack;
 
     public Violation(CheckType check, UUID player, String playerName, int count, boolean confirmed, double buffer,
                      double magnitude, String detail, long pingNanos) {
+        this(check, player, playerName, count, confirmed, buffer, magnitude, detail, pingNanos, true);
+    }
+
+    public Violation(CheckType check, UUID player, String playerName, int count, boolean confirmed, double buffer,
+                     double magnitude, String detail, long pingNanos, boolean setsBack) {
         this.check = check;
         this.player = player;
         this.playerName = playerName;
@@ -35,6 +42,7 @@ public final class Violation {
         this.magnitude = magnitude;
         this.detail = detail;
         this.pingNanos = pingNanos;
+        this.setsBack = setsBack;
     }
 
     @Override

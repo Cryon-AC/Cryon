@@ -17,7 +17,7 @@ final class MenuTour {
 
     /** Two of the owner's own values and a check with every rule off, under the names of before. */
     static final String OLD_CONFIG = "checks:\n  ReachA:\n    alerts: false\n  MisplaceA:\n    ban-vl: 9\n"
-            + "  NoSlowA:\n    enabled: false\n  NoSlowB:\n    enabled: false\n";
+            + "  NoSlowA:\n    enabled: false\n";
 
     /** The categories on the detections page. */
     private static final int[] CATEGORIES = {19, 21, 23, 25};
