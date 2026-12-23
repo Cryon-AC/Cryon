@@ -683,9 +683,38 @@ Starts and packets:
 
 0 PredictionA failures and 0 flags: `VanillaClientTest` seeds 0-127 (13 scenarios x 11 mixes of events, and every
 scenario without), `ServerEvents17Test` seeds 0-127 but one run, `BlockChangesTest` seeds 0-63. The runs that failed
-before and lie beyond the 12 seeds CI plays are kept in the tests' `RARE` tables. Known and left: on 1.7.10, two `S08`s
-to one position in flight with a relative look, where the tick between them stands exactly there, can be taken for the
-second answer (`speed-jump-boost`, seed 22).
+before and lie beyond the 12 seeds CI plays are kept in the tests' `RARE` tables.
+
+### Round 3c: items in use, and setbacks a client ignores (2026-12-22)
+
+The oracle's client now also eats, draws and blocks (`ITEMS` in `VanillaClientTest`, `ClientItems`: vanilla's
+`EntityPlayer`/`PlayerControllerMP` item rules), drops with Q, switches slots with the keys and the wheel, and the
+server changes its hand behind its back: `S2F` for the held slot, another slot and another window, `S30`, `S09` to
+another slot and to the one it has, `S06` around the full food level. Every case below flagged that client (PredictionA,
+NoSlowA or NoSlowB) and does not any more; none is a wider tolerance, only which hand the client can have had:
+
+| The client | Before |
+|---|---|
+| Dropped from the stack in use (Q): it uses it until the server's `S2F`, which the next transactions bracket | The use was over at the drop |
+| Got an `S09` to the slot it already has: nothing changes | The use was taken as ended |
+| Got an `S2F` for a slot it only then switches to: the new stack replaces the one it uses | Only the slot held when the `S2F` was written counted |
+| Got an `S2F` for another window, or with its held slot unknown: the stack in hand may be another | Taken as certainly replaced |
+| Uses an item while an `S09` or another item for its hand is on the way: it uses the old one | The use had the kind of the new item |
+| Switched itself just before an `S09` came: the `S09` hides that switch, no `C09` tells it | The use was still sure |
+| Was taken to a slot by an `S09` and went back with a key in the same tick: the use goes on, though it reports both | The use was over at the first `C09` |
+| Is still full (`S06` on its way), or already hungry when the server has it full | The food was judged as eaten, or not at all |
+| Left out its position in the tick after a teleport's answer: it stands near where it last reported itself | NoSlowA measured from the teleport's target |
+
+`PlayerContext.handMayDiffer/handItemMayDiffer/handChangeSeq/mayBeFull/reportedSlot` hold these rules for both checks
+(`HandOnItsWayTest`). 0 failures and 0 flags: 13 scenarios x 15 mixes of events x 30 seeds. The harness can fail: the same
+client without the slowdown is flagged by NoSlowA and NoSlowB on stone, ice and terrain (`noSlowIsFlagged`).
+
+`ignoredSetbacksFail`: a client that answers a setback and goes on from where it was fails PredictionA within 8 ticks
+when it goes on 0.2 blocks or more from the target (over 9 of 10 in every scenario, all but one or two; nearer it may have
+walked there; in a cobweb the moves are too short to tell).
+
+Known and left: the arrows a bow needs are the server's count (an arrow on its way changes the kind); a plugin that takes
+a meal back in the tick the client starts it, without an `S06`.
 
 ## Physics oracle (2026-12-20)
 

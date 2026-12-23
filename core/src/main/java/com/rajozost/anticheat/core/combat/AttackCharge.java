@@ -92,6 +92,10 @@ public final class AttackCharge {
     /** Keys of the hotbar slots from {@code serverSlotItem}, for the next {@code S2F}/{@code S30}. */
     private final int[] nextItems = new int[HOTBAR];
     private int nextItemMask;
+    /** The platform names the items ({@code serverSlotItem}); traces before 2026-12-22 do not. */
+    private boolean named;
+    /** Per slot, the transaction written before the last packet that may have put another item there, or -1. */
+    private final long[] otherItem = new long[HOTBAR];
 
     /** Client ticks ended so far; the tick in progress is {@code ticks + 1}. */
     private long ticks;
@@ -128,6 +132,7 @@ public final class AttackCharge {
 
     public AttackCharge() {
         java.util.Arrays.fill(hotbar, ITEM_UNKNOWN);
+        java.util.Arrays.fill(otherItem, -1L);
     }
 
     /** The client's release: whether a teleport aborts its dig ({@code Protocols.teleportAbortsDig}). */
@@ -336,6 +341,7 @@ public final class AttackCharge {
     /** The item the next {@code S2F}/{@code S30} puts into window 0's {@code slot} ({@code serverSlotItem}). */
     public void slotItem(int windowId, int slot, int item) {
         int h = slot - HOTBAR_FIRST_SLOT;
+        named = true;
         if (windowId == 0 && h >= 0 && h < HOTBAR) {
             nextItems[h] = item;
             nextItemMask |= 1 << h;
@@ -351,6 +357,7 @@ public final class AttackCharge {
         if (windowId != 0) {
             // Another window holds the hotbar at other indices.
             java.util.Arrays.fill(hotbar, ITEM_UNKNOWN);
+            java.util.Arrays.fill(otherItem, seq);
             serverChange(seq);
             nextItemMask = 0;
             return;
@@ -366,6 +373,7 @@ public final class AttackCharge {
     public void onWindowItems(int windowId, long seq) {
         if (windowId != 0) {
             java.util.Arrays.fill(hotbar, ITEM_UNKNOWN);
+            java.util.Arrays.fill(otherItem, seq);
             serverChange(seq);
         } else {
             for (int h = 0; h < HOTBAR; h++) {
@@ -378,8 +386,9 @@ public final class AttackCharge {
     private void setHotbar(int h, int item, long seq) {
         int before = hotbar[h];
         hotbar[h] = item;
-        if (h == held || held < 0) {
-            if (item == ITEM_UNKNOWN || before == ITEM_UNKNOWN || item != before) {
+        if (item == ITEM_UNKNOWN || before == ITEM_UNKNOWN || item != before) {
+            otherItem[h] = seq;
+            if (h == held || held < 0) {
                 serverChange(seq);
             }
         }
@@ -436,6 +445,14 @@ public final class AttackCharge {
         changeLo[changeCount] = seq;
         changeHi[changeCount] = seq;
         changeCount++;
+    }
+
+    /**
+     * The transaction written before the last packet that may have put another item into hotbar slot {@code h} (its use
+     * is then not the one the server sees until the client has it), or -1. Not known without the items' names.
+     */
+    public long otherItemSeq(int h) {
+        return named ? otherItem[h] : -1L;
     }
 
     private static boolean keptOnUse(int item) {

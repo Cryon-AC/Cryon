@@ -6,8 +6,10 @@ import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import net.minecraft.server.AttributeModifier;
 import net.minecraft.server.AxisAlignedBB;
@@ -139,6 +141,41 @@ class VanillaClientTest {
         }
     }
 
+    /** NoSlowA's view of the scenario's blocks: only air above a stone floor is clear. */
+    private static final class Clear implements MotionView {
+        private static final int STONE = 1 << 4;
+        private final World world;
+
+        Clear(World world) {
+            this.world = world;
+        }
+
+        @Override
+        public boolean clear(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, long acked) {
+            for (int x = floor(minX); x <= floor(maxX); x++) {
+                for (int z = floor(minZ); z <= floor(maxZ); z++) {
+                    for (int y = floor(minY) - 1; y <= floor(maxY); y++) {
+                        int state = world.state(x, y, z);
+                        if (state != 0 && (state != STONE || y >= floor(minY))) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return !world.hasBorder;
+        }
+
+        @Override
+        public boolean plainFloor(double x, double y, double z, long acked) {
+            int state = world.state(floor(x), floor(y) - 1, floor(z));
+            return state == 0 || state == STONE;
+        }
+
+        private static int floor(double d) {
+            return (int) Math.floor(d);
+        }
+    }
+
     static final class Result {
         final String name;
         long ticks;
@@ -157,8 +194,27 @@ class VanillaClientTest {
         final Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
         final List<String> details = new ArrayList<>();
 
+        /** Setbacks answered and ignored, by how far away the client went on (0.1 blocks each), and those failed at once. */
+        final int[] ignored = new int[20];
+        final int[] caught = new int[20];
+        private int ignoredTick = -1;
+        private int ignoredAt;
+
         Result(String name) {
             this.name = name;
+        }
+
+        void ignored(int tick, double away) {
+            ignoredTick = tick;
+            ignoredAt = Math.min(ignored.length - 1, (int) (away * 10.0D));
+            ignored[ignoredAt]++;
+        }
+
+        void failed(int tick) {
+            if (ignoredTick >= 0 && tick >= ignoredTick && tick <= ignoredTick + 8) {
+                caught[ignoredAt]++;
+                ignoredTick = -1;
+            }
         }
     }
 
@@ -189,7 +245,16 @@ class VanillaClientTest {
             ctx.addItemUseListener(prediction);
             ctx.addFlagListener(prediction);
             ctx.addHealthListener(prediction);
-            ctx.addTickListener((p, n) -> prediction.drain(world));
+            NoSlowChecks noSlow = new NoSlowChecks(() -> cfg, sink);
+            ctx.addTickListener(noSlow);
+            ctx.addMotionListener(noSlow);
+            ctx.addItemUseListener(noSlow);
+            ctx.addFlagListener(noSlow);
+            Clear clear = new Clear(world);
+            ctx.addTickListener((p, n) -> {
+                prediction.drain(world);
+                noSlow.drain(clear);
+            });
 
             ctx.serverJoinGame(nanos, SELF);
             if (s.borderSize > 0.0D) {
@@ -361,7 +426,7 @@ class VanillaClientTest {
     private static final int S12 = 4;
     private static final int S27 = 5;
     private static final int S1D = 6;
-    private static final int S06 = 7;
+    static final int S06 = 7;
     private static final int S08R = 8;
     private static final int BOW = 261;
     /** The other player the client hits. */
@@ -384,10 +449,17 @@ class VanillaClientTest {
     static final int JITTER = 64;
     /** {@code /tp ~ ~ ~}: S08 with relative coordinates. */
     static final int RELATIVE = 128;
+    /** Blocks, eats and draws ({@link ClientItems}) instead of tapping a bow. */
+    static final int ITEMS = 256;
+    /** Not the server's: the client moves as if it used no item (NoSlow). */
+    static final int NO_SLOW = 512;
+    /** Nor this: the client answers a setback and goes on from where it was. */
+    static final int IGNORES = 1024;
     private static final Map<Integer, List<Result>> EVENTS = new LinkedHashMap<>();
 
     private static String eventNames(int events) {
-        String[] names = {"setback", "knockback", "explosion", "hits", "effects", "hunger", "jitter", "relative"};
+        String[] names = {"setback", "knockback", "explosion", "hits", "effects", "hunger", "jitter", "relative",
+            "items", "noslow", "ignores"};
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < names.length; i++) {
             if ((events & 1 << i) != 0) {
@@ -402,7 +474,8 @@ class VanillaClientTest {
         int[] sets = {KNOCK, EXPLODE, HITS, EFFECTS, HUNGER, JITTER, RELATIVE, KNOCK | HITS | JITTER,
                 KNOCK | EXPLODE | EFFECTS | HUNGER | JITTER,
                 SETBACK | KNOCK | EXPLODE | HITS | EFFECTS | HUNGER | JITTER,
-                SETBACK | KNOCK | EXPLODE | JITTER | RELATIVE};
+                SETBACK | KNOCK | EXPLODE | JITTER | RELATIVE, ITEMS, HUNGER | ITEMS, HITS | JITTER | ITEMS,
+                SETBACK | KNOCK | EXPLODE | HITS | EFFECTS | HUNGER | JITTER | ITEMS};
         return Stream.of("stone", "ice", "room", "terrain", "terrain-sneak", "shapes-sneak", "slime", "water", "web",
                         "ladders", "steps", "mixed", "speed-jump-boost")
                 .filter(n -> Scenario.all().stream().anyMatch(x -> x.name.equals(n)))
@@ -427,6 +500,48 @@ class VanillaClientTest {
                                         + r.judged + " judged): " + r.details);
                             }
                         })));
+    }
+
+    /** The harness can fail: the client of {@link #ITEMS} without the slowdown is flagged by NoSlowA and NoSlowB. */
+    @TestFactory
+    Stream<DynamicTest> noSlowIsFlagged() {
+        return Stream.of("stone", "ice", "terrain")
+                .filter(n -> ONLY.isEmpty() || n.equals(ONLY) || ONLY.equals("noslow"))
+                .map(n -> DynamicTest.dynamicTest(n, () -> {
+                    Result r = new Result(n + " (noslow)");
+                    for (int seed = 0; seed < 2; seed++) {
+                        runWithServer(scenario(n), seed, r, ITEMS | NO_SLOW);
+                    }
+                    System.out.println(r.name + " " + r.flags);
+                    assertTrue(r.flags.containsKey(CheckType.NOSLOW_B), n + " " + r.flags);
+                }));
+    }
+
+    /**
+     * A client that answers each setback and goes on from where it was: PredictionA fails the tick after the answer,
+     * which starts from the server's position ({@code MovementPredictor.teleport}).
+     */
+    @TestFactory
+    Stream<DynamicTest> ignoredSetbacksFail() {
+        return Stream.of("stone", "ice", "terrain", "water", "web", "mixed")
+                .filter(n -> ONLY.isEmpty() || n.equals(ONLY) || ONLY.equals("ignores"))
+                .map(n -> DynamicTest.dynamicTest(n, () -> {
+                    Result r = new Result(n + " (ignored setbacks)");
+                    for (int seed = 0; seed < 4; seed++) {
+                        runWithServer(scenario(n), seed, r, SETBACK | IGNORES);
+                    }
+                    System.out.println(r.name + " " + java.util.Arrays.toString(r.ignored) + " caught "
+                            + java.util.Arrays.toString(r.caught));
+                    // Nearer than 0.2 blocks (or in a cobweb) the client may have walked there from the target.
+                    int away = 0;
+                    int caught = 0;
+                    for (int i = 2; i < r.ignored.length; i++) {
+                        away += r.ignored[i];
+                        caught += r.caught[i];
+                    }
+                    assertTrue(away > 0 && caught * 10 >= away * 9 || n.equals("web") && caught > 0,
+                            r.name + ": " + caught + " of " + away + " seen");
+                }));
     }
 
     /**
@@ -476,7 +591,7 @@ class VanillaClientTest {
             }
             Result r = new Result(line);
             int events = 0;
-            for (int bits = 0; bits < 256; bits++) {
+            for (int bits = 0; bits < NO_SLOW; bits++) {
                 events = eventNames(bits).equals(part[1]) ? bits : events;
             }
             for (String seed : part[2].split(" ")) {
@@ -577,6 +692,11 @@ class VanillaClientTest {
         boolean drawing = false;
         int bowLeft = 1 + r.nextInt(6);
         int sprintUp = 0;
+        ClientItems items = (events & ITEMS) == 0 ? null
+                : new ClientItems(new Random(seed * 4391L + s.name.hashCode()), v, ctx);
+        if (items != null) {
+            items.join(0L);
+        }
         int clientTicks = TICKS + FLUSH;
         for (int i = 0; i < clientTicks + up; i++) {
             if (i < clientTicks) {
@@ -586,6 +706,9 @@ class VanillaClientTest {
                 StringBuilder got = new StringBuilder();
                 boolean teleported = false;
                 for (double[] p : toClient.getOrDefault(t, Collections.emptyList())) {
+                    if (items != null && items.receive(p, got)) {
+                        continue;
+                    }
                     if (p[0] == S32) {
                         short id = (short) p[1];
                         out.add(n -> ctx.clientTransaction(n, 0, id, true));
@@ -593,6 +716,12 @@ class VanillaClientTest {
                         v.serverFlags((int) p[1]);
                         got.append(" S1C ").append((int) p[1]);
                     } else if (p[0] == S08) {
+                        double wasX = v.locX;
+                        double wasY = v.locY;
+                        double wasZ = v.locZ;
+                        double motX = v.motX;
+                        double motY = v.motY;
+                        double motZ = v.motZ;
                         // handlePlayerPosLook answers at once, from the packet handler (not a tick).
                         v.serverTeleport(p[1], p[2], p[3], (float) p[4], (float) p[5]);
                         double ax = v.locX;
@@ -609,6 +738,16 @@ class VanillaClientTest {
                             result.setbacks++;
                         }
                         teleported = true;
+                        if ((events & IGNORES) != 0) {
+                            double dx = wasX - ax;
+                            double dy = wasY - ay;
+                            double dz = wasZ - az;
+                            v.setPosition(wasX, wasY, wasZ);
+                            v.motX = motX;
+                            v.motY = motY;
+                            v.motZ = motZ;
+                            result.ignored(t, Math.sqrt(dx * dx + dy * dy + dz * dz));
+                        }
                     } else if (p[0] == S12) {
                         v.motX = p[1] / 8000.0D;
                         v.motY = p[2] / 8000.0D;
@@ -654,7 +793,7 @@ class VanillaClientTest {
                     }
                 }
                 Scenario.Input in = keys.next(v.locX, v.locZ);
-                if ((events & HITS) != 0 && !drawing && ev.nextInt(6) == 0) {
+                if ((events & HITS) != 0 && !drawing && ev.nextInt(6) == 0 && (items == null || !items.using())) {
                     // Minecraft.clickMouse: the swing, the attack, its slowdown; before the tick.
                     v.hit();
                     boolean counts = ev.nextBoolean();
@@ -668,7 +807,14 @@ class VanillaClientTest {
                     });
                 }
                 // Minecraft.runTick: the use key before the player's tick (rightClickMouse, onStoppedUsingItem).
-                if (--bowLeft <= 0) {
+                if (items != null) {
+                    boolean before = items.using();
+                    items.tick(out, got);
+                    drawing = items.using();
+                    if (before && !drawing) {
+                        sprintUp = r.nextInt(3);
+                    }
+                } else if (--bowLeft <= 0) {
                     drawing = !drawing;
                     bowLeft = drawing ? 1 + r.nextInt(5) : 1 + r.nextInt(6);
                     if (drawing) {
@@ -691,7 +837,7 @@ class VanillaClientTest {
                 v.strafeKey = in.strafe;
                 v.jumpKey = in.jump;
                 v.sneakKey = in.sneak;
-                v.usingItem = drawing;
+                v.usingItem = drawing && (events & NO_SLOW) == 0;
                 v.sprintKey = sprintUp == 0;
                 if (sprintUp > 0) {
                     sprintUp--;
@@ -741,15 +887,27 @@ class VanillaClientTest {
                         recent.delete(0, recent.indexOf("\n", 2000) + 1);
                     }
                     recent.append(String.format(Locale.ROOT, "  t%d%s | %s%s | sprint %b modifier %b | %s%s%n", t,
-                            got, in, drawing ? " bow" : "", sprint, v.sprintModifier(), PhysicsOracleTest.state(v),
+                            got, in, drawing ? " using" : "", sprint, v.sprintModifier(), PhysicsOracleTest.state(v),
                             moved ? " SENT" : ""));
                 }
                 out.add(n -> {
                     judge.tick[0] = t;
+                    long failed = judge.prediction.failures();
+                    if (DEBUG && items != null) {
+                        judge.recent.append(String.format(Locale.ROOT, "  srv%d%s | pos %.4f %.4f %.4f%n", t, items.log,
+                                x, y, z));
+                        items.log.setLength(0);
+                    }
                     ctx.clientFlying(n, moved, x, y, z, rotated, yaw, pitch, ground);
+                    if (judge.prediction.failures() > failed) {
+                        result.failed(t);
+                    }
                     if (rotated) {
                         srv.yaw = yaw;
                         srv.pitch = pitch;
+                    }
+                    if (items != null) {
+                        items.serverFlying();
                     }
                     if (!moved || srv.awaiting) {
                         return;
@@ -812,8 +970,15 @@ class VanillaClientTest {
             // What the server's own tick (or a packet it handled) wrote before the tick's transaction, or after it.
             List<double[]> back = new ArrayList<>();
             boolean before = ev.nextBoolean();
+            boolean itemsLater = items != null && items.nextBoolean();
+            if (items != null && !itemsLater) {
+                items.serverTick(n, back);
+            }
+            if (items != null) {
+                srv.using = items.serverUsing();
+            }
             if (before) {
-                events(events, ev, ctx, n, srv, back);
+                events(events, ev, ctx, n, srv, items, back);
             }
             short id = srv.nextId--;
             ctx.serverTransaction(n, 0, id, false);
@@ -854,8 +1019,11 @@ class VanillaClientTest {
                 ctx.serverMovementSpeed(n, 0.10000000149011612D, most, least, amounts, ops);
                 back.add(packet);
             }
+            if (itemsLater) {
+                items.serverTick(n + 500L, back);
+            }
             if (!before) {
-                events(events, ev, ctx, n + (ev.nextBoolean() ? 1_000L : TICK / 3), srv, back);
+                events(events, ev, ctx, n + (ev.nextBoolean() ? 1_000L : TICK / 3), srv, items, back);
             }
             for (double[] p : back) {
                 int stall = (events & JITTER) != 0 && ev.nextInt(25) == 0 ? 1 + ev.nextInt(3) : 0;
@@ -876,7 +1044,8 @@ class VanillaClientTest {
     }
 
     /** What the server does this tick besides its echoes: packets written now, in order. */
-    private static void events(int events, Random r, PlayerContext ctx, long n, Server srv, List<double[]> back) {
+    private static void events(int events, Random r, PlayerContext ctx, long n, Server srv, ClientItems items,
+                               List<double[]> back) {
         if ((events & KNOCK) != 0 && r.nextInt(15) == 0) {
             for (int k = r.nextInt(5) == 0 ? 2 : 1; k > 0; k--) {
                 double a = r.nextDouble() * Math.PI * 2.0D;
@@ -920,8 +1089,12 @@ class VanillaClientTest {
         }
         if ((events & HUNGER) != 0 && r.nextInt(20) == 0) {
             int food = r.nextBoolean() ? 6 : 7 + r.nextInt(14);
-            ctx.serverHealth(n, 20.0F, food);
-            back.add(new double[] {S06, food});
+            if (items != null) {
+                items.setFood(food);
+            } else {
+                ctx.serverHealth(n, 20.0F, food);
+                back.add(new double[] {S06, food});
+            }
         }
         if ((events & RELATIVE) != 0 && r.nextInt(40) == 0) {
             int rel = r.nextInt(3) == 0 ? 1 + r.nextInt(7) : 7;

@@ -275,7 +275,7 @@ Found by these bots (2026-12-22), all fixed with a regression test:
 | Adaptive strictness tightened TimerA to 15 ms, under a slow client's frame (`TimerChecks.frameFloor`, #428) | TimerA confirmed for low-fps players another check had flagged |
 
 `LiveHumansTest.known()` lists what may still confirm: BacktrackG at exactly 20 fps (#402),
-KnockbackDelayA and B on lines with jitter or loss (#441).
+BacktrackA on the line that loses 2 % of the packets (fixed by #433), KnockbackDelayA and B on lines with jitter or loss (#441).
 
 ## Platform CPU (`LivePerfTest`, B4)
 
