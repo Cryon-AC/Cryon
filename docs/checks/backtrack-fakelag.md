@@ -1437,7 +1437,8 @@ cheat switching on and off.
   so a Backtrack that holds on after the fight does not pass as a line that moved.
 - *Frames as long as a tick.* At about 20 fps the answers of a whole fight can wait alike for their frame, and the calm
   blocks may happen to stray less. From 3 blocks beyond the first of each fight, the blocks' own spread within the
-  fights counts where it is wider than the calm one, by at most the 50²/12 ms² that such frames add.
+  fights counts where it is wider than the calm one, up to twice its standard deviation: a hold that lets go within a
+  fight spreads them more.
 - *FakeLag* flushes its own packets every few ticks, which spreads ticks and answers alike. It shows by ticks that
   arrive together with an answer between them (a slow frame answers everything before its first tick) in 14 %+ of the
   fight's ticks and at most 4 % of the calm ones; such a fight gets no allowance for frames or lost segments.
@@ -1451,7 +1452,7 @@ O(1) per answer and tick, a sort of 24 per block and of at most 144 per fight, n
 | Simulator, 2026-12-23, sessions with a failure | before | with the moving line and the fights' own spread |
 |---|---|---|
 | Legit, ping that moves 10-40 ms each way over 2-40 s, 2,880 sessions of 300 s | 190 | 13 |
-| Legit, always 18-22 fps, fights of some seconds, 10,800 sessions of 130 s | 11 | 3 |
+| Legit, always 18-22 fps, fights of some seconds, 10,800 sessions of 130 s | 11 | 4 |
 
 Backtrack of 10-100 ms, pulsed and on hit, is caught as much as before.
 

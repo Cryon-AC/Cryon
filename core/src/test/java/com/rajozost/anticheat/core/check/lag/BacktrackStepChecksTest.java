@@ -482,6 +482,28 @@ class BacktrackStepChecksTest {
         }
     }
 
+    /** The last block of a short fight is mostly sent after it, when the Backtrack has let go: no reason for doubt. */
+    @Test
+    void aBacktrackInShortFightsFails() {
+        long[][] fights = new long[25][];
+        for (int i = 0; i < fights.length; i++) {
+            fights[i] = new long[]{20_000 + i * 10_000L, 22_000 + i * 10_000L};
+        }
+        for (Client client : Client.values()) {
+            for (long holdMs : new long[]{30, 100}) {
+                for (long seed : SEEDS) {
+                    BacktrackStepChecks g = run(client, seed, 60, c -> {
+                        c.fights = fights;
+                        c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                        c.cheatMs = holdMs;
+                    });
+                    assertTrue(g.failures() > 0, client + ", " + holdMs + " ms, seed " + seed + ": "
+                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                }
+            }
+        }
+    }
+
     /** At 20 fps the answers of a whole fight can wait alike for their frame, longer than those of the calm play did. */
     @Test
     void framesAsLongAsATickNeverFail() {
