@@ -52,16 +52,17 @@ public final class ModernBot extends Bot {
     private static final int BLOCK = 18;
     private static final int MULTI_BLOCK = 19;
     private static final int BATCH_FINISHED = 20;
+    private static final int RESPAWN = 21;
     private static final int[][] IN = {
         // 1.12.2
         {0x1F, 0x1A, 0x23, 0x2F, 0x11, 0x05, 0x26, 0x27, 0x28, 0x4C, -1, 0x32, 0x3E, 0x41, 0x3A, 0x4E, 0x3C, 0x20,
-            0x0B, 0x10, -1},
+            0x0B, 0x10, -1, 0x35},
         // 1.16.5
-        {31, 25, 36, 52, 17, 4, 39, 40, 41, 86, -1, 54, 70, 73, 63, 88, 68, 32, 11, 59, -1},
+        {31, 25, 36, 52, 17, 4, 39, 40, 41, 86, -1, 54, 70, 73, 63, 88, 68, 32, 11, 59, -1, 57},
         // 1.20.1
-        {35, 26, 40, 60, 50, 3, 43, 44, 45, 104, -1, 62, 84, 87, 77, 106, 82, 36, 10, 67, -1},
+        {35, 26, 40, 60, 50, 3, 43, 44, 45, 104, -1, 62, 84, 87, 77, 106, 82, 36, 10, 67, -1, 65},
         // 1.21.4
-        {39, 29, 44, 66, 55, 1, 47, 48, 50, 119, 32, 71, 95, 98, 99, 124, 93, 40, 9, 78, 12},
+        {39, 29, 44, 66, 55, 1, 47, 48, 50, 119, 32, 71, 95, 98, 99, 124, 93, 40, 9, 78, 12, 76},
     };
 
     // Serverbound, by meaning (ServerboundPackets1_12_1, 1_16_2, 1_19_4, 1_21_4).
@@ -124,7 +125,7 @@ public final class ModernBot extends Bot {
     private boolean lastGround;
     private boolean lastCollision;
     private int positionReminder;
-    private int lastInput = -1;
+    private int lastInput;
     /** Attribute registry ids seen in 1.21.4 attribute updates, with their base values (for the report). */
     public final Map<Integer, Double> attributeBases = new ConcurrentHashMap<>();
 
@@ -274,6 +275,9 @@ public final class ModernBot extends Bot {
             case BATCH_FINISHED:
                 deliver(0x101, new Buf());
                 break;
+            case RESPAWN:
+                deliver(0x07, new Buf());
+                break;
             default:
                 break;
         }
@@ -320,11 +324,16 @@ public final class ModernBot extends Bot {
         float pt = b.readFloat();
         int flags = b.readInt();
         // The translator sends no motion, relative on exactly the relative axes: an absolute one ends at 0 as in 1.8,
-        // which is what the 1.8 layout plays (PositionMoveRotation.calculateAbsolute).
-        if (mx != 0.0D || my != 0.0D || mz != 0.0D || (flags >> 5 & 7) != (flags & 7)) {
+        // which is what the 1.8 layout plays (PositionMoveRotation.calculateAbsolute). Only the teleport it adds after
+        // each respawn (position 0 0 0 relative, yaw -180) stops the motion on relative axes too.
+        int stopped = flags & 7 & ~(flags >> 5);
+        if (mx != 0.0D || my != 0.0D || mz != 0.0D || (flags >> 5 & 7 & ~flags) != 0) {
             throw new IllegalStateException("teleport with motion " + mx + " " + my + " " + mz + ", flags " + flags);
         }
         teleportIds.add(tid);
+        if (stopped != 0) {
+            deliver(0x102, new Buf().writeByte(stopped));
+        }
         deliver(0x08, new Buf().writeDouble(x).writeDouble(y).writeDouble(z).writeFloat(yw).writeFloat(pt)
                 .writeByte(flags & 0x1F));
     }
@@ -468,6 +477,16 @@ public final class ModernBot extends Bot {
             sendRaw(out[S_BATCH], new Buf().writeFloat(rate));
             return;
         }
+        if (id == 0x102) {
+            int axes = b.readByte();
+            p.motionX = (axes & 1) != 0 ? 0.0D : p.motionX;
+            p.motionY = (axes & 2) != 0 ? 0.0D : p.motionY;
+            p.motionZ = (axes & 4) != 0 ? 0.0D : p.motionZ;
+            return;
+        }
+        if (id == 0x07) {
+            newLocalPlayer();
+        }
         if (id == 0x100 + CHUNK) {
             chunks.chunk(b, world);
             return;
@@ -481,6 +500,21 @@ public final class ModernBot extends Bot {
             return;
         }
         super.handle(id, b);
+    }
+
+    /**
+     * A respawn makes a new {@code LocalPlayer} that has sent nothing yet. 1.16+ hand it the held sneak key and the
+     * sprint; the death screen has let go of both long before.
+     */
+    private void newLocalPlayer() {
+        lastX = Double.NaN;
+        lastYaw = 0.0F;
+        lastPitch = 0.0F;
+        lastGround = false;
+        lastCollision = false;
+        positionReminder = 0;
+        lastInput = 0;
+        loadedSent = false;
     }
 
     // ---- outbound: the bot's 1.8 packets in the release's layout ---------------------------------------------------

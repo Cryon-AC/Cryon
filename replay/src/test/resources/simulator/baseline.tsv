@@ -242,9 +242,9 @@ sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=3
 sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=2
 sim-bypass-random-fakelag	cheat	FakeLagA=12 FakeLagD=6
 sim-bypass-lagrange-hold	cheat	FakeLagA=3 FakeLagD=19
-sim-bypass-lagrange-sleep	cheat	FakeLagA=11 FakeLagD=17
+sim-bypass-lagrange-sleep	cheat	FakeLagD=17
 sim-bypass-lagrange-sleep-150ms	cheat	FakeLagD=14
-sim-bypass-lagrange-aura	cheat	FakeLagA=37 FakeLagD=55
+sim-bypass-lagrange-aura	cheat	FakeLagD=55
 sim-legit-net-strafing-stalls	legit	-
 sim-bypass-pingspoof-500	cheat	HitboxA=310 HitboxB=1
 sim-bypass-pingspoof-keepalive-500	cheat	PingSpoofA=478

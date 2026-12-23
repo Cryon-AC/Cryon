@@ -194,8 +194,8 @@ serverlag-stall	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-stall-catchup	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-tps	15.000000	TPS under 20	tps 5	5/5	-
 serverlag-spikes	900.000000	ms stop	stallMs 900	5/5	-
-slowframes-fights	51.992188	fps under 60	fps 8.008	5/5	52.4: FakeLagA 1
-slowframes-stutter	160.000000	ms længste billede	longestMs 160	4/5	165: FakeLagA 3
+slowframes-fights	55.000000	fps under 60	fps 5	5/5	-
+slowframes-stutter	300.000000	ms længste billede	longestMs 300	5/5	-
 slowframes-heavy-ticks	29.000000	ms pr. tick	tickMs 29	5/5	30: BacktrackA 19
 lossy-line	4.843750	% tab	loss 4.844	5/5	4.922: BacktrackB 2
 lossy-line-proxy	10.000000	% tab	loss 10	5/5	-

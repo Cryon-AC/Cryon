@@ -270,6 +270,11 @@ Swimming stays on 1.12.2: 1.13+ water (swimming pose, the water-drag changes) is
 `-Dlive.humans.blocks=true` prints the blocks around each bot and every chunk and block update with
 `live.humans.debug`.
 
+One walker per release (`VDie...`) is killed every 15 s and clicks Respawn after 1.5-3 s (Spigot 1.8.8 sends two respawn
+packets per death): a new player entity with its first packets, and on 1.21.2+ the teleport ViaVersion adds after each
+respawn (position 0 0 0 relative, yaw -180), whose confirmation it drops while the position answer goes on to the server.
+First run (120 s, 7 deaths each): 0 flags.
+
 ### PvP under ping, jitter and low FPS (`-Dlive.scenario=pvp`, `viapvp`)
 
 The fights where false flags hurt most, all legit. `pvp` is 1.8.9 (45 bots), `viapvp` the same roster on 1.12.2, 1.16.5,
