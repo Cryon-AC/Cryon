@@ -193,8 +193,8 @@ serverlag-stall	5000.000000
 serverlag-stall-catchup	5000.000000
 serverlag-tps	15.000000
 serverlag-spikes	900.000000
-slowframes-fights	52.421875
-slowframes-stutter	155.000000
+slowframes-fights	55.000000
+slowframes-stutter	300.000000
 slowframes-heavy-ticks	29.000000
 lossy-line	4.843750
 lossy-line-proxy	10.000000

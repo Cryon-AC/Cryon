@@ -30,7 +30,8 @@ frames explain, see "BacktrackA and slow frames".
 
 **Outbound hold (FakeLagA).** A gap of 150 ms to 2 s between two flying packets that ends in a burst whose
 transaction answers (arriving up to 20 ms after the gap ends) are more than 150 ms (+ `margin`) above the floor. Gaps
-over 2 s are freezes and belong to the timer checks (TimerB's freeze allowance).
+over 2 s are freezes and belong to the timer checks (TimerB's freeze allowance). From 2026-12-23 the late answers must
+also come between the ticks: all of them in one row is a game that froze, see "FakeLagA, frame hitches and lost packets".
 
 **Combat hold.** A hold counts only if the player attacked within 1 s before it began or while it lasted.
 
@@ -214,6 +215,37 @@ Tests: `LagNetworkSimulationTest.backtrackATellsLostPacketsFromHeldPackets` (13 
 `.backtrackATellsSlowFramesFromHeldPackets` (9 of 18), `LagChecksTest.holdsOfOneRoundTripAreNotSteady` and
 `.holdsOfOneRoundTripAreJudgedByTheirRate`, simulator `sim-legit-net-fights-heavy-ticks`, `sim-legit-net-tcp-loss` and
 `-proxy`, red team `slowframes-heavy-ticks`, `lossy-line` and `lossy-line-proxy`.
+
+## FakeLagA and frame hitches (2026-12-23, #456)
+
+A legit player whose PC hitches for 110-300 ms only while fighting (more players, particles and sounds) failed FakeLagA:
+the stalls stand out from calm play exactly as a module's do. So did the live test's legit bots on a 30 fps client with
+hitches. No margin moved.
+
+**A freeze answers in one row.** The client answers whatever waits at the start of a frame, before that frame's ticks.
+After a freeze every answer it delayed therefore comes in one row, with no flying packet in between. An outage both ways
+brings the held ticks first and the late answers after them, also in one row. Packets held on the way out arrive in the
+order they were written: answer, tick, answer, tick. A stall counts only if its late answers come in at least 2 rows with
+a flying packet between them. An answer is late if it was due (sent + floor) more than 25 ms, and twice what this
+player's answers usually take above the floor, before the stall ended. What a later slow frame delays was not due then
+and does not count, so the answers can be read for 250 ms after the stall: Drip's LagRange lets its queue go in parts
+about 50 ms apart. A freeze in calm play no longer raises the calm rate either.
+
+| Legit, five-minute sessions with seven fights | Before: failed / confirmed | Now |
+|---|---|---|
+| Hitches of 110-500 ms, 48 lines (20-60 ms, jitter 3-20, 30-144 fps, heavy ticks, 1 % loss, 1.16.5) | 886 / 832 of 1,920 | 0 of 1,920 |
+| 80 harder ones (100-600 ms, jitter 35, 2 % loss, 10-240 fps, 1.8.9 and 1.16.5) | 5,370 / 5,179 of 8,000 | 3 / 0 of 8,000 |
+| 64 lossy lines without hitches (0.5-4 %, 1.8.9 and 1.16.5) | 23 / 10 of 6,400 | 16 / 8 of 6,400 |
+| Legit corpus and archive over eleven worse lines | 3 / 3 of 5,368 | 3 / 2 of 5,368 |
+
+Every real cheat trace has the same FakeLagA failures as before. Simulated FakeLag, Blink and LagRange are caught as often
+on clean lines and more often on lossy ones, where a freeze in calm play no longer hides them.
+
+A LagRange that puts the client to sleep (`sim-bypass-lagrange-sleep`, `-aura`) is judged by FakeLagD, with as many
+flags as before.
+
+Left: a line that loses 1-4 % of its packets stalls the uplink a few times early in a fight by chance, in 1 of 400
+sessions. Requires more testing.
 
 ## BacktrackB
 
@@ -1517,8 +1549,7 @@ gate back. Two changes bring G back above 80 ms without them:
 - Corpus `legit-player-lag75-drop3` after the 40 s calm warm-up (Clumsy 75 ms + 3 % drop, floor 163 ms): most answers
   wait behind tick gaps, and the few kept ones right after each stall are still 25-67 ms above the floor while TCP
   recovers; the old whole-second drop had hidden them, so 5 of 5 fights stepped (calm spread 8-9 ms). Fix: a second
-  with more dropped than kept answers is not filed. A freeze cheat would have to freeze half of every second, which the
-  freeze checks (FakeLagA, TickBaseA) flag on their own.
+  with more dropped than kept answers is not filed.
 
 | Test | Before | After |
 |---|---|---|
@@ -1545,7 +1576,7 @@ gate back. Two changes bring G back above 80 ms without them:
 | G: answers to transactions written just before the first hit are dropped | true, harmless: 1-2 calm answers per fight |
 | G: 1.7 clients, frame rate | no effect: the step is fight minus calm on the same client; per-second minima of ~20 answers lose at most a frame |
 | G: a loss burst under 150 ms lifts the minimum | wrong: the minimum of a second comes from answers outside the burst |
-| G: a cheat can blank G by freezing 160 ms every second | the freeze alone is flagged (FakeLagA, TickBaseA, with no Backtrack at all) |
+| G: a cheat can blank G by freezing 160 ms every second | no longer: only the answers the freeze may have delayed are left out (#464, `aFreezeEverySecondDoesNotHideTheBacktrack`) |
 | G alerts on every stepped fight once 3 are stepped | by design: each stepped fight is new evidence, at most one per fight |
 | F: drop instead of cap answers over 500 ms; `strata == 0` skips the pass | would hide long holds; nothing to decay while there is no verdict |
 | Performance (sqrt, `String.format` on failure) | negligible: per pair, not per packet; formatting only on a failure. F now compares squared distances |

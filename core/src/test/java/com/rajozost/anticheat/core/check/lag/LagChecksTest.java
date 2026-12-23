@@ -203,6 +203,24 @@ class LagChecksTest {
         assertEquals(0, checks.failures(CheckType.BACKTRACK_A));
     }
 
+    /** A game that freezes only in fights answers all that waited in one frame, before that frame's ticks (#456). */
+    @Test
+    void frameHitchesWhileFightingAreNoFakeLag() {
+        for (boolean answersFirst : new boolean[]{true, false}) {
+            Wire hitching = new Wire(8, 8);
+            hitching.answersFirst = answersFirst;
+            hitching.holds(hitching.hitches, 15_000, 3_000, 300, 6, true);
+            LagChecks checks = hitching.run(40_000);
+            assertEquals(6, checks.combatHolds(CheckType.FAKELAG_A));
+            assertEquals(0, checks.failures(CheckType.FAKELAG_A));
+
+            Wire holding = new Wire(8, 8);
+            holding.answersFirst = answersFirst;
+            holding.holds(holding.outboundHolds, 15_000, 3_000, 200, 6, true);
+            assertEquals(4, holding.run(40_000).failures(CheckType.FAKELAG_A));
+        }
+    }
+
     @Test
     void unevenHoldsBeforeAnyTimeOutOfCombatAreNotJudged() {
         Wire w = new Wire(8, 8);
