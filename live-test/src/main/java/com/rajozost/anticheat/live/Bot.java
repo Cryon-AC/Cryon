@@ -149,6 +149,8 @@ public class Bot {
     private int sentHeldSlot;
     public int openWindow;
     public int[][] windowSlots;
+    /** The last opened window's title (chat JSON). */
+    public volatile String windowTitle = "";
     public int windowSize;
     private short nextAction;
     /** A screen is open (inventory or a container): keys are up. */
@@ -1157,6 +1159,19 @@ public class Bot {
         }
     }
 
+    /** A plain left (button 0) or right (button 1) click on a slot of the open window. */
+    public void click(int slot, int button) {
+        int[] item = windowSlots[slot];
+        nextAction++;
+        Buf b = new Buf().writeByte(openWindow).writeShort(slot).writeByte(button).writeShort(nextAction).writeByte(0);
+        if (item == null) {
+            b.writeShort(-1);
+        } else {
+            b.writeItem(item[0], item[1], item[2]);
+        }
+        send(C_CLICK_WINDOW, b);
+    }
+
     // ---- packets ------------------------------------------------------------------------------------------------
 
     public Collection<RemotePlayer> players() {
@@ -1364,7 +1379,7 @@ public class Bot {
             case 0x2D: { // Open Window
                 openWindow = in.readUnsignedByte();
                 in.readString();
-                in.readString();
+                windowTitle = in.readString();
                 windowSize = in.readUnsignedByte();
                 windowSlots = new int[windowSize + 36][];
                 for (int i = 0; i < 36; i++) {

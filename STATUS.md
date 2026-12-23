@@ -1,6 +1,7 @@
 # Status
 
-Overview of all checks. Details and measurements: `docs/checks/<family>.md`.
+Overview of all rules by ID; the 24 checks they make up: `docs/CHECKS.md`. Details and measurements:
+`docs/checks/<family>.md`.
 
 **About the PRs:** All code is in `main`. It arrived on 2026-10-24 via PR #17 (integration/testbuild), which collected
 #1, #2, #13-#16 and #18-#20. #3-#12 were merged into the branch `phase2-reach-hitbox` (from PR #2) and reached `main` that way.

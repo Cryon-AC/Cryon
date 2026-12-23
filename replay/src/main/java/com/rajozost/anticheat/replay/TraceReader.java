@@ -211,6 +211,9 @@ public final class TraceReader {
             case TraceFormat.SERVER_TICK_STEPS:
                 sink.serverTickSteps(nanos, in.readInt());
                 break;
+            case TraceFormat.SERVER_RESPAWN_KEEPS:
+                sink.serverRespawnKeeps(nanos, in.readByte());
+                break;
             case TraceFormat.SERVER_RESPAWN:
                 sink.serverRespawn(nanos);
                 break;
