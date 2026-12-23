@@ -2412,6 +2412,16 @@ public final class MovementPredictor {
                             mayFly, first);
                 }
             }
+            // The same with a sprint or a sneak that began and ended between the packets.
+            int tapped = (t.ghostSprintEither ? 1 : 0) | (t.ghostSneakEither ? 2 : 0);
+            for (int tap = 1; tap <= tapped; tap++) {
+                for (int first = 1; first < 9 && bestScore > looseSlack && bestScore < IDLE_GAP * omit; first++) {
+                    for (int si = 0; si <= starts && (tap & ~tapped) == 0 && bestScore > LANDED; si++) {
+                        used |= ghostSearch(si == 0 ? state : altStarts[si - 1], w, t, flyFirst, preferTrig,
+                                groundSetback, mayFly, first, tap);
+                    }
+                }
+            }
         }
         return used;
     }
@@ -2541,6 +2551,12 @@ public final class MovementPredictor {
      */
     private boolean ghostSearch(PlayerPhysics from, BlockStates w, Tick t, boolean flyFirst, int trig,
                                 boolean groundSetback, boolean mayFly, int first) {
+        return ghostSearch(from, w, t, flyFirst, trig, groundSetback, mayFly, first, 0);
+    }
+
+    /** With the other sprint (1), sneak (2) or both (3) than the last tick's in those first ticks. */
+    private boolean ghostSearch(PlayerPhysics from, BlockStates w, Tick t, boolean flyFirst, int trig,
+                                boolean groundSetback, boolean mayFly, int first, int tap) {
         if (mayFly) {
             return false;
         }
@@ -2552,8 +2568,8 @@ public final class MovementPredictor {
         idleFirst.copyFrom(from);
         for (int n = 1; n < most && this.bestScore > LANDED; n++) {
             ghostPrev.copyFrom(idleFirst);
-            boolean sprint = lastSprinting && FORWARD[first] == 1;
-            prepareIdle(idleFirst, t, sprint, lastSneaking, trig);
+            boolean sprint = lastSprinting != ((tap & 1) != 0) && FORWARD[first] == 1;
+            prepareIdle(idleFirst, t, sprint, lastSneaking != ((tap & 2) != 0), trig);
             idleFirst.airSprinting = n == 1 ? lastSprinting : sprint;
             idleFirst.crouched = ghostPrev.sneaking;
             idleFirst.tick(w, FORWARD[first], STRAFE[first], false, t.itemUse == 1);
@@ -2562,7 +2578,7 @@ public final class MovementPredictor {
             if (!idles(idleFirst) || sameState(idleFirst, ghostPrev)) {
                 break;
             }
-            improved |= idleRuns(idleFirst, w, t, flyFirst, trig, groundSetback, most - n, first, sprint);
+            improved |= idleRuns(idleFirst, w, t, flyFirst, trig, groundSetback, most - n, tap == 0 ? first : -1, sprint);
         }
         return improved;
     }
@@ -2621,6 +2637,7 @@ public final class MovementPredictor {
         boolean improved = false;
         boolean itemEither = t.itemUse == 2;
         boolean wet = from.inWater || from.inLava || nearLiquid(w, from);
+        boolean climbs = climbJump(w, from, t);
         // A swimmer on the bottom (or with the shift key) keeps its sprint without the forward key.
         boolean swims = (from.body & PlayerPhysics.SWIMS) != 0;
         for (int sn = 0; sn <= (lastSneaking != t.sneaking || t.ghostSneakEither ? 1 : 0); sn++) {
@@ -2630,8 +2647,9 @@ public final class MovementPredictor {
                 for (int u = 0; u <= (itemEither ? 1 : 0); u++) {
                     boolean item = itemEither ? u == 1 : t.itemUse == 1;
                     // A hit since the last packet may have cut the motion in the idle tick already; it ended the sprint.
-                    // In a liquid the jump key may be held too: it lifts by less than the threshold.
-                    int inputs = wet ? 18 : 9;
+                    // In a liquid the jump key may be held too: it lifts by less than the threshold. 1.14+: by a ladder
+                    // it climbs after the move, which only the next tick shows.
+                    int inputs = wet || climbs ? 18 : 9;
                     int runs = sprint ? inputs : inputs * (1 + Math.min(t.attacks, MAX_SLOWDOWNS));
                     for (int run = 0; run < runs; run++) {
                         int in = run % inputs;
@@ -2666,6 +2684,10 @@ public final class MovementPredictor {
                             ghost.crouched = n == 1 ? from.sneaking : sneak;
                             ghost.airSprinting = n == 1 ? sprintBefore : sprint;
                             ghost.dry = !wet;
+                            if (jump && !wet) {
+                                // A jump off the ground sends a position: only a key held on since the last one does not.
+                                ghost.jumpTicks = 2;
+                            }
                             if (either && !apart) {
                                 ghostOther.copyFrom(ghost);
                                 dig.air = !dig.air;
