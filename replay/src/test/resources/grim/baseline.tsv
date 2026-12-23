@@ -1,11 +1,11 @@
 # Grim benchmark baseline (GrimBenchmarkTest). ./gradlew :replay:grimBenchmark -Dgrim.update=true
 # family	cheat	ours caught	grim caught	legit	ours false alerts	grim false alerts
-family	Reach	16	16	15	161	0	0
-family	Hitbox	14	14	12	161	0	2
-family	Timer	29	27	13	161	0	0
-family	Lag	45	41	10	161	0	1
-family	PingSpoof	10	10	3	161	0	0
-family	AutoClicker	30	28	0	161	0	0
+family	Reach	16	16	15	165	0	0
+family	Hitbox	14	14	12	165	0	2
+family	Timer	29	27	13	165	0	0
+family	Lag	49	44	10	165	0	1
+family	PingSpoof	10	10	3	165	0	0
+family	AutoClicker	30	28	0	165	0	0
 # attack	family	ours	grim	open	kind
 attack	reach-100-40ms	Reach	0.000000	0.000000	-	cheat
 attack	reach-50-40ms	Reach	0.000000	0.000000	-	cheat
@@ -54,16 +54,16 @@ attack	lagrange-sleep-150ms	Lag	99.000000	1000.000000	-	cheat
 attack	backtrack-filler-20ms	Lag	8.000000	500.000000	open	cheat
 attack	backtrack-mob-20ms	Lag	294.000000	500.000000	open	cheat
 attack	backtrack-continuous-20ms	Lag	294.000000	500.000000	open	cheat
-attack	backtrack-filler-80ms	Lag	12.000000	500.000000	open	cheat
+attack	backtrack-filler-80ms	Lag	8.000000	500.000000	open	cheat
 attack	backtrack-mob-80ms	Lag	306.000000	500.000000	open	cheat
 attack	backtrack-continuous-80ms	Lag	306.000000	500.000000	open	cheat
 attack	backtrack-100ms	Lag	12.000000	500.000000	open	cheat
 attack	backtrack-continuous-100ms	Lag	489.000000	500.000000	open	cheat
-attack	flush-backtrack-20ms	Lag	36.000000	500.000000	open	cheat
-attack	flush-backtrack-80ms	Lag	36.000000	500.000000	open	cheat
+attack	flush-backtrack-20ms	Lag	12.000000	500.000000	open	cheat
+attack	flush-backtrack-80ms	Lag	28.000000	500.000000	open	cheat
 attack	split-backtrack-20ms	Lag	28.000000	500.000000	open	cheat
 attack	split-backtrack-80ms	Lag	32.000000	500.000000	open	cheat
-attack	pulse-backtrack-20ms	Lag	24.000000	500.000000	open	cheat
+attack	pulse-backtrack-20ms	Lag	8.000000	500.000000	open	cheat
 attack	pulse-backtrack-80ms	Lag	12.000000	500.000000	open	cheat
 attack	smart-backtrack-150ms	Lag	54.910973	500.000000	open	cheat
 attack	smart-backtrack-twin-150ms	Lag	31.000000	500.000000	open	cheat
