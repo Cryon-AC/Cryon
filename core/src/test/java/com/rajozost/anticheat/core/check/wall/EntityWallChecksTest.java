@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwimPose;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -180,27 +181,39 @@ class EntityWallChecksTest {
 
     /**
      * The cover stands 0.9 higher. A standing eye (1.62) and 1.12's sneaking one (1.54) see only through it to the target;
-     * below 1.4 one sees under it. A 1.14+ client without room to stand has such an eye, and no packet says so.
+     * below 1.4 one sees under it. A 1.14+ client without room to stand has such an eye: the blocks around it say so.
      */
     @Test
-    void aCoverOnlyALowerPoseSeesUnderIsNoProof() {
+    void aCoverOnlyALowerPoseSeesUnderIsAProofWithRoomToStand() {
         for (int protocol : new int[]{47, 340, Protocols.V1_14, Protocols.V1_21_11}) {
-            EntityWallChecksTest t = walking(protocol);
-            t.moveCover(1.75, 64.90625, 0.5);
-            t.attack(TARGET);
-            t.attack(TARGET);
-            boolean proof = protocol < Protocols.V1_14;
-            assertEquals(proof ? 2 : 0, t.checks.failures(), Protocols.name(protocol));
-            assertEquals(proof ? 2 : 0, t.checks.judged(), Protocols.name(protocol));
-            // Half in the way, with the look through its middle.
-            t = walking(protocol);
-            t.moveCover(1.75, 64.90625, protocol == 47 ? 0.2 : 0.28);
-            t.pitch = 10F;
-            t.attack(TARGET);
-            t.attack(TARGET);
-            assertEquals(0, t.checks.failures(), Protocols.name(protocol));
-            assertEquals(proof ? 1 : 0, Math.min(1, t.checks.aimedFailures()), Protocols.name(protocol));
+            for (int pose : new int[]{SwimPose.OWN, SwimPose.CROUCHED, SwimPose.LYING}) {
+                aCoverALowerPoseSeesUnder(protocol, pose);
+            }
         }
+    }
+
+    private static void aCoverALowerPoseSeesUnder(int protocol, int pose) {
+        EntityWallChecksTest t = walking(protocol);
+        t.moveCover(1.75, 64.90625, 0.5);
+        t.attack(TARGET);
+        t.attack(TARGET);
+        boolean asks = protocol >= Protocols.V1_14;
+        assertEquals(asks ? 0 : 2, t.checks.failures(), Protocols.name(protocol));
+        assertEquals(asks, t.checks.hasQueued(), Protocols.name(protocol));
+        t.checks.drain((x, y, z, maySwim, slack, acked) -> pose);
+        t.attack(COVER);
+        boolean proof = !asks || pose == SwimPose.OWN;
+        assertEquals(proof ? 2 : 0, t.checks.failures(), Protocols.name(protocol));
+        // Half in the way, with the look through its middle.
+        t = walking(protocol);
+        t.moveCover(1.75, 64.90625, protocol == 47 ? 0.2 : 0.28);
+        t.pitch = 10F;
+        t.attack(TARGET);
+        t.attack(TARGET);
+        t.checks.drain((x, y, z, maySwim, slack, acked) -> pose);
+        t.attack(COVER);
+        assertEquals(0, t.checks.failures(), Protocols.name(protocol));
+        assertEquals(proof ? 1 : 0, Math.min(1, t.checks.aimedFailures()), Protocols.name(protocol));
     }
 
     /** On one level every eye looks into the cover: a lower pose changes nothing. */

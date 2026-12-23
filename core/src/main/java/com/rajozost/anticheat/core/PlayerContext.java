@@ -1778,7 +1778,7 @@ public final class PlayerContext implements ConnectionEvents {
         }
         if (putBacks != null && !BlockShapes.passable(blockId)) {
             putBacks.changed(x, y, z, isDoor(blockId) ? 1 : 0, reachesUp(blockId) ? 1.5D : 1.0D, true, self,
-                    latency.sentSequence());
+                    changeRange(), latency.sentSequence());
         }
         for (DigListener listener : listeners.dig) {
             try {
@@ -1787,6 +1787,11 @@ public final class PlayerContext implements ConnectionEvents {
                 ListenerFailures.failed(listener, failure);
             }
         }
+    }
+
+    /** How far from its eyes the client may change a block. */
+    private double changeRange() {
+        return modernSelf == null ? PutBacks.RANGE : Math.max(PutBacks.RANGE, modernSelf.blockRange());
     }
 
     private static boolean isDoor(int blockId) {
@@ -1803,7 +1808,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
         if (putBacks != null) {
             // A door, gate or trapdoor it may have opened; a door changes both halves.
-            putBacks.changed(x, y, z, 1, 1.5D, false, self, latency.sentSequence());
+            putBacks.changed(x, y, z, 1, 1.5D, false, self, changeRange(), latency.sentSequence());
         }
         for (PlaceListener listener : listeners.place) {
             try {

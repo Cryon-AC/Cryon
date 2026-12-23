@@ -772,7 +772,10 @@ What `AttackGeometry` measures a hit from, by what the packets prove (Reach, Hit
 - **No room (2026-12-23)**. A 1.14+ client under a block 1.5 to 1.8 above its feet crouches (eye 1.27) and under a lower
   one lies (0.4), without shift or sprint, and no packet says so. A 1.9-1.13.2 client that sneaked in keeps its eye at
   1.54 after the shift key, a 1.13 one that swam in at 0.4. Their hits wait in the same way (`lowestPose`), without the
-  water for a client that does not sprint. Before, they were judged from the standing eye and could fail Hitbox.
+  water for a client that does not sprint, and get the eyes of the poses the blocks allow: with 1.5 blocks of room a 1.14+
+  client has the crouching eye and not the lying one. Before, they were judged from the standing eye and could fail
+  Hitbox. The box is widened by the move the client may have left out (0.03); that alone does not put it under the
+  second block of a full wall it stands beside, only a block over open or partly filled space counts there.
 - A use's own flying packet (1.17+, the position and look repeated) is not counted as a tick: counting it hid a skipped
   one for a second.
 
