@@ -610,7 +610,8 @@ as the player being fought would be:
 | a skin | the opponent's |
 
 Without a fight (`/ac probe`) it wears iron and the tested player's own skin. The live test's `Cheat360Aura` hits
-only what such an AntiBot lets through.
+only what such an AntiBot lets through. It found that none of our fake players had ever worn anything on 1.8.8: the
+conversion of the items failed there without a word (2026-12-23, fixed for KillAuraL's clone too).
 
 **The rule** (`AuraBaitChecks`). Every client tick from the spawn until the attack (or until 2 s after the removal,
 which travels with the ping) records the angle between the look (vanilla look vector) and the direction from the eye
@@ -668,11 +669,11 @@ targeting. KillAuraK's bait behind the back never gets picked by such an aura (o
 **The clone** (`GuardCloneService`). When a player hits a guard (a player with one of
 `guard-clone.guard-permissions`, registered default false so ops are not guards) and KillAuraL is enabled, the server
 shows only that player a packet-only copy of the guard: same armor and held item (stripped like Anti-ESP strips them
-when it is on), the guard's sneak, sprint and block flags, and a health that follows the guard's as this client is
-shown it: `health-offset` (1.0) above it (at most 20, equal at 20) while the guard's real health is above `low-health`
-(4.0), so an aura sorting by health keeps the guard; `health-offset` below it from `low-health` on (checked on every
-hit on the guard and every 5 ticks, one metadata packet when it crosses), so the aura switches to the clone for the
-last hit. The clone is shown from the first hit anyway, so it has existed for seconds when it matters (antibots that
+when it is on; on 1.8.8 only from 2026-12-23, it wore nothing before), the guard's sneak, sprint and block flags, and a
+health that follows the guard's as this client is shown it: `health-offset` (1.0) above it (at most 20, equal at 20)
+while the guard's real health is above `low-health` (4.0), so an aura sorting by health keeps the guard;
+`health-offset` below it from `low-health` on (checked on every hit on the guard and every 5 ticks, one metadata packet
+when it crosses), so the aura switches to the clone for the last hit. The clone is shown from the first hit anyway, so it has existed for seconds when it matters (antibots that
 filter entities younger than a few ticks or that appear mid-fight). `low-health: 0` keeps it below the guard always. `spawn-mode: low-health` (default) shows the clone only once the guard is at
 `low-health`, so few players ever see it; the price is age: an aura whose antibot skips entities younger than a few
 seconds ignores it for the last hit. `spawn-mode: early` shows it from the first hit (above the guard until

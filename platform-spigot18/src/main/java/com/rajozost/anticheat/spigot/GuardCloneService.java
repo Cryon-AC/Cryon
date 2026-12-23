@@ -32,6 +32,7 @@ import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.shield.MetadataSpoof;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
 import com.rajozost.anticheat.core.perf.Perf;
+import io.github.retrooper.packetevents.util.SpigotConversionUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
@@ -52,7 +53,6 @@ import org.bukkit.scoreboard.Team;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -113,8 +113,6 @@ final class GuardCloneService implements Listener {
     private static Field entityCount;
     private static boolean entityCountFailed;
     private static Constructor<?> teamInfoConstructor;
-    private static Method fromBukkitItem;
-    private static boolean fromBukkitItemFailed;
     private boolean warnedTeam;
     private static final long PERMS_REFRESH_NANOS = 5_000_000_000L;
     private List<String> perms;
@@ -769,24 +767,15 @@ final class GuardCloneService implements Listener {
         return strip && !item.isEmpty() ? EspShield.strip(item) : item;
     }
 
+    /**
+     * Called directly: {@code Class.getMethod} on this PacketEvents class reads every signature in it, and one names a
+     * class 1.8.8 does not have.
+     */
     private static ItemStack item(org.bukkit.inventory.ItemStack stack) {
         if (stack == null || stack.getType() == org.bukkit.Material.AIR) {
             return ItemStack.EMPTY;
         }
-        if (!fromBukkitItemFailed) {
-            try {
-                Method m = fromBukkitItem;
-                if (m == null) {
-                    m = Class.forName("io.github.retrooper.packetevents.util.SpigotConversionUtil")
-                            .getMethod("fromBukkitItemStack", org.bukkit.inventory.ItemStack.class);
-                    fromBukkitItem = m;
-                }
-                return (ItemStack) m.invoke(null, stack);
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-                fromBukkitItemFailed = true;
-            }
-        }
-        return ItemStack.EMPTY;
+        return SpigotConversionUtil.fromBukkitItemStack(stack);
     }
 
     /** Main thread: ends the clone (its packets go out on the attacker's network thread). */
