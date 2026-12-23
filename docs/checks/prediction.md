@@ -879,6 +879,14 @@ counted as air before the dig (the plugin's `BlockSync` does not know it then, a
     longer owed (`shapes-sneak` 21098). A client that ignores the knockback in the open still owes it. Such a tick
     is explained either way, so this search has a quarter of a tick's reads (`MAX_READS`): with all of them it ran into
     the cap so often that a cheat in a crowded tick kept 155 of 187 misses, now 178 (`WorstTickTest`).
+- **After a stop the motion is known two positions earlier.** The first position after one that was left out hides up to
+  0.03 of its move. But from a position that was sent, the next one shows the whole move, and the motion after it is that
+  move times the friction, whatever it was before (`movedFreely`). So the third position is judged to 1.0E-5, before the
+  fifth, and the second within 0.04, before 0.18. Only with a known on-ground, no wall, liquid, ladder, cobweb, slime or
+  sneak edge within the slack and nothing dug. And a tick that ended on the ground was no jump, which left the tick after
+  it unjudged (`jumpHidden`). Fuzzer, 1.8.9: positions sent and not judged 4.6 % of all ticks to 3.5 %, judged loosely
+  5.9 % to 4.9 %. Red team, 0.005 blocks added to the second or third position after a stop (`burst-second`, `-third`):
+  1 and 393 PredictionA flags to 521 and 1,018 (`ShownMotionTest`).
 - **1.9+: a key tapped in the first of two idle ticks** (fuzzer, filled 6040152: walked back, tapped forward, let go).
   Two idle ticks were tried with one input for both, or with none or the last keys in the first. A miss near enough now
   tries every key there (`IdleKeysTest.aTapInTheFirstIdleTickIsFollowed`).
