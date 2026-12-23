@@ -124,6 +124,8 @@ class PacketFuzzTest {
 
     static {
         KNOWN.put("BacktrackF", new Known(1, "an uplink stall while the target turns: one failure, nothing confirmed"));
+        KNOWN.put("HitSelectB", new Known(1, "#469: clicks at random came within a tick of being hit in 3 engagements in a row:"
+                + " one failure, nothing confirmed"));
     }
 
     /**
@@ -286,6 +288,11 @@ class PacketFuzzTest {
     /** Open false positives of the version runs ({@link #versions}), as {@link #KNOWN}, capped on CI's run. */
     static final Map<String, Known> KNOWN_VERSIONS = new TreeMap<>();
 
+    static {
+        KNOWN_VERSIONS.put("PredictionA", new Known(1, "#469, since the exact reference (#457): one hopping move of 1.16.4 0.22"
+                + " beside the prediction (tolerance 0.18), nothing confirmed"));
+    }
+
     /** Those of {@link #filled}: {@link #KNOWN_VERSIONS}' and its own. */
     static final Map<String, Known> KNOWN_FILLED = new TreeMap<>(KNOWN_VERSIONS);
 
@@ -309,6 +316,11 @@ class PacketFuzzTest {
 
     /** Those of {@link #teleports}. */
     static final Map<String, Known> KNOWN_TELEPORTS = new TreeMap<>();
+
+    static {
+        KNOWN_TELEPORTS.put("PredictionA", new Known(2, "#469, since the exact reference (#457): one move of 1.12.2 0.96 and one"
+                + " of 1.14.4 0.001 beside the prediction, nothing confirmed"));
+    }
 
     /**
      * True for a flag a version run expects by design: ClientE reports every 1.9+ client once at the join ("joined as

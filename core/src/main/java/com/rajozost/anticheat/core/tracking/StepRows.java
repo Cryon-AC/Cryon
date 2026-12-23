@@ -163,7 +163,7 @@ final class StepRows extends QueueRows {
     // ---- a client tick
 
     @Override
-    void step(TrackedPlayer p, TrackedPlayer.Generation next, Scratch s, boolean coarse, int depth, long count,
+    void step(TrackedPlayer p, Generation next, Scratch s, boolean coarse, int depth, long count,
                       double clock, boolean optional) {
         double[] w = s.work;
         int o = depth * ROW;
@@ -422,7 +422,7 @@ final class StepRows extends QueueRows {
                 far = Math.max(far, old * old);
             }
         }
-        out[d + 3] = Math.max(out[d + 3], Math.sqrt(far)) + TrackedPlayer.ENCLOSE_SLACK;
+        out[d + 3] = Math.max(out[d + 3], Math.sqrt(far)) + Generation.ENCLOSE_SLACK;
     }
 
     /**

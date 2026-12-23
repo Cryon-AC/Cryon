@@ -46,9 +46,9 @@ import java.util.function.Supplier;
  *
  * <p>Network thread. Fixed arrays, at most {@value #MAX_PENDING} clicks a tick, up to 48 rays per click.
  */
-public final class ClickPointChecks extends CheckFamily implements PlayerContext.BlockClickListener,
-        PlayerContext.DigListener, PlayerContext.InteractListener, PlayerContext.CrystalListener,
-        PlayerContext.TickListener {
+public final class ClickPointChecks extends CheckFamily
+        implements PlayerContext.BlockClickListener, PlayerContext.DigListener,
+        PlayerContext.InteractListener, PlayerContext.CrystalListener, PlayerContext.TickListener {
 
     static final int MAX_PENDING = 8;
     /** Rounding of the look and the cursor, which are floats. */
@@ -72,7 +72,7 @@ public final class ClickPointChecks extends CheckFamily implements PlayerContext
     private static final int CRYSTALS = 64;
     private static final int NO_NUMBER = Integer.MIN_VALUE;
 
-    private final SubCheck check = checks[0];
+    private final SubCheck check = sub(CheckType.INTERACT_F);
     private final BlockPick pick = new BlockPick();
 
     // The clicks of the current tick, with the state of their arrival.

@@ -17,6 +17,7 @@ import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.self.StaleUse;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
+import com.rajozost.anticheat.core.tracking.Generation;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
@@ -87,7 +88,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final LatencyTracker latency = new LatencyTracker();
     private final SelfState self = new SelfState();
     /** Both trackers are ticked one after the other on the connection thread, so they build branches in one place. */
-    private final TrackedPlayer.Generation branchScratch = new TrackedPlayer.Generation();
+    private final Generation branchScratch = new Generation();
     private final EntityTracker entities = new EntityTracker(branchScratch);
     /** Mobs of a {@link MobSizes#tracked} type, for Reach/Hitbox on mobs (players stay in {@link #entities}). */
     private final EntityTracker mobs = new EntityTracker(branchScratch);

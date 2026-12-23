@@ -38,9 +38,10 @@ import java.util.function.Supplier;
  * action in the {@link #QUIET} ticks before it says nothing for the speed. A pop right after the player's own explosion is
  * left out: that one a hand knows. Network thread only; no allocation unless the check reports.
  */
-public final class AutoTotemChecks extends CheckFamily implements PlayerContext.TickListener,
-        PlayerContext.TransactionListener, PlayerContext.WindowListener, PlayerContext.OffhandListener,
-        PlayerContext.LeftClickListener, PlayerContext.PlaceListener, TickGrid.Ticks {
+public final class AutoTotemChecks extends CheckFamily
+        implements PlayerContext.TickListener, PlayerContext.TransactionListener,
+        PlayerContext.WindowListener, PlayerContext.OffhandListener, PlayerContext.LeftClickListener,
+        PlayerContext.PlaceListener, TickGrid.Ticks {
 
     /** The first tick after the pop's in which a hand's key can be an answer to it. */
     static final int REACTION = 3;
@@ -81,7 +82,7 @@ public final class AutoTotemChecks extends CheckFamily implements PlayerContext.
     private static final int MODE_SWAP = 2;
     private static final long NONE = Long.MIN_VALUE;
 
-    private final SubCheck check = checks[0];
+    private final SubCheck check = sub(CheckType.AUTOTOTEM_A);
     private final Evidence evidence = new Evidence(4);
     private final TickGrid grid = new TickGrid(this);
 
