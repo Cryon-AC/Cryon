@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.movement;
 
+import java.util.Arrays;
+
 import com.rajozost.anticheat.core.version.Protocols;
 
 /**
@@ -57,6 +59,8 @@ final class InputSearch {
     boolean tieOverflow;
     /** {@link ClientState#altStartCount} before this tick: its start is one of them. */
     int startsKept;
+    /** Of flying and walking, the one the client more likely did: tried first. */
+    boolean flyFirst;
     /** Tests: tries every input on the floor too ({@link #floorDecides} never stops the search). */
     boolean everyInput;
     /**
@@ -64,16 +68,17 @@ final class InputSearch {
      * came from.
      */
     int curStart;
+    /** The places of the moving pistons being tried ({@link PistonHypotheses#apply}), -1 without one. */
     int curVariant;
+    /** Set whenever an input becomes the chosen one. */
+    boolean chose;
     /** Distance to the sent position of the closest tried tick that ends with the client's on-ground (exact ticks). */
     double groundOffset;
     double groundTie = Margins.GROUND_TIE;
-    /** {@link #HELD} is tried as well in this tick. */
-    boolean jumpHeld;
     static final int NO_JUMP = 0;
     static final int JUMP = 1;
     /** The jump key down within 10 ticks of the last jump: no jump, but 1.14+ still climbs with it. */
-    private static final int HELD = 2;
+    static final int HELD = 2;
     /** The combination of attribute and Jump Boost the trial being run uses ({@link #effects}, 0 the certain ones). */
     int effCombo;
     long simulations;
@@ -119,6 +124,42 @@ final class InputSearch {
         this.pistons = pistons;
         this.chosen = chosen;
         this.client = client;
+    }
+
+    /** Nothing tried yet, for a tick that starts as {@code from} tells. */
+    void begin(ClientTick t, TickStart from) {
+        startsKept = from.others;
+        mostStarts = t.depthStrider < 0 ? ClientState.MAX_LEVEL_STARTS : ClientState.MAX_TIE_STARTS;
+        flyFirst = t.mayFly() && (!t.eitherFlight() || client.lastFlying);
+        // Flying or not (a C13 that stops the flight, an S39 maybe processed): both are tried, so that two that end in
+        // the same place with different motions (a stop in the air with the jump and sneak keys) leave the spread.
+        trackFlight = t.eitherFlight() && (t.fly & ClientFlight.FLYING) != 0;
+        flyScore = Double.MAX_VALUE;
+        walkScore = Double.MAX_VALUE;
+        looseSlack = from.fuzzy ? Margins.EPSILON + Margins.LOOSE + client.posSlack + client.motionSlack
+                : Margins.LANDED;
+        // While the start is only known to within the slack, the client's on-ground decides between ticks that end
+        // within that slack of each other (a step and a jump onto the same slab).
+        groundTie = from.fuzzy ? Math.max(Margins.GROUND_TIE, client.posSlack) : Margins.GROUND_TIE;
+        faces = t.exact ? start.faces(t.x, t.y, t.z) : PlayerPhysics.ALL_FACES;
+        Arrays.fill(velScores, Double.MAX_VALUE);
+        curVariant = -1;
+        velCand = 0;
+        effCombo = 0;
+        found = false;
+        bestScore = Double.MAX_VALUE;
+        minFreeScore = Double.MAX_VALUE;
+        groundOffset = Double.MAX_VALUE;
+        uncertainScore = Double.MAX_VALUE;
+        maxFreeH = 0.0D;
+        spread = 0.0D;
+        tieEndCount = 0;
+        tieOverflow = false;
+        tieUncertain = false;
+        otherUncertain = false;
+        anyUncertain = false;
+        unsureInput = false;
+        cutAny = false;
     }
 
     /** {@link #reach} of the nearest position the client may have reported last. */
@@ -193,8 +234,7 @@ final class InputSearch {
      * {@link #search} from {@link #start} after a tick with {@code sprint} and the shift key {@code crouched}, if it
      * had others.
      */
-    boolean searchAfter(boolean sprint, boolean crouched, BlockStates w, ClientTick t, int striderFrom, int striderTo,
-                                boolean otherGround, boolean stateGround, boolean mayJump, boolean eitherFlight) {
+    boolean searchAfter(boolean sprint, boolean crouched, BlockStates w, ClientTick t, StartOptions open) {
         boolean sprintBefore = start.airSprinting;
         boolean crouchedBefore = start.crouched;
         if (sprintBefore == sprint && crouchedBefore == crouched) {
@@ -205,9 +245,9 @@ final class InputSearch {
         start.airSprinting = sprint;
         start.crouched = crouched;
         start.start = null;
-        for (int f = 0; f < (eitherFlight ? 2 : 1); f++) {
+        for (int f = 0; f < (t.eitherFlight() ? 2 : 1); f++) {
             start.flying = f == 0 ? flying : !flying;
-            landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+            landed |= search(w, t, open);
         }
         start.flying = flying;
         start.airSprinting = sprintBefore;
@@ -217,7 +257,7 @@ final class InputSearch {
     }
 
     /** {@link #start} from {@code from} with this tick's look, keys, effects and flight; no correction. */
-    void prepareStart(PlayerPhysics from, ClientTick t, boolean flyFirst) {
+    void prepareStart(PlayerPhysics from, ClientTick t) {
         start.copyFrom(from);
         // 1.14+: the pose comes from the end of the last tick (its shift key, standing while flying).
         start.crouched = from.sneaking;
@@ -239,6 +279,28 @@ final class InputSearch {
         start.corrX = 0.0D;
         start.corrY = 0.0D;
         start.corrZ = 0.0D;
+    }
+
+    /**
+     * What {@link #start} leaves open. {@code nearLiquid}: it, or the start of the idle ticks that led there, has a
+     * liquid that near ({@link Surroundings#nearLiquid}); {@code groundOpen}: {@link TickStart#groundOpen}.
+     */
+    void options(BlockStates w, ClientTick t, boolean nearLiquid, boolean groundOpen, StartOptions open) {
+        // The jump key only matters on the ground or in a liquid, which this tick's start decides (the water test
+        // runs at its beginning): tried unless the player is clearly in the air. Flying, it lifts the player anywhere.
+        boolean liquid = start.inWater || start.inLava || nearLiquid;
+        start.dry = !liquid;
+        boolean groundSetback = t.setbackGround == ClientTick.SETBACK_GROUND;
+        boolean airSetback = t.setbackGround == ClientTick.SETBACK_AIR;
+        open.mayJump = start.onGround || liquid || groundOpen && client.lastReportedGround && !airSetback
+                || groundSetback || t.mayFly() || Surroundings.climbJump(w, start, t);
+        open.jumpHeld = heldClimbs(w);
+        // While not settled the start's on-ground may be wrong: the client's report is tried as well.
+        open.ground = start.onGround;
+        open.eitherGround = (groundOpen || airSetback) && client.lastReportedGround != start.onGround || groundSetback;
+        boolean anyStrider = t.depthStrider < 0 && liquid;
+        open.striderFrom = anyStrider ? 0 : Math.max(0, t.depthStrider);
+        open.striderTo = anyStrider ? 3 : open.striderFrom;
     }
 
     /**
@@ -297,18 +359,16 @@ final class InputSearch {
      * Tries every input on {@link #start} and keeps the closest in {@link Choice#end} (only if closer than what an
      * earlier call kept). True if a tick that lands exactly was found.
      */
-    boolean search(BlockStates w, ClientTick t, int striderFrom, int striderTo, boolean otherGround,
-            boolean stateGround, boolean mayJump) {
+    boolean search(BlockStates w, ClientTick t, StartOptions open) {
         if (cutsMoves) {
             trial.recall();
         }
-        boolean landed = searchAll(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+        boolean landed = searchAll(w, t, open);
         trial.forget();
         return landed;
     }
 
-    private boolean searchAll(BlockStates w, ClientTick t, int striderFrom, int striderTo, boolean otherGround,
-            boolean stateGround, boolean mayJump) {
+    private boolean searchAll(BlockStates w, ClientTick t, StartOptions open) {
         start.start = null;
         // An input that ends farther off than the closest one, than any tolerance the tick may get (looseSlack, and
         // the caller's margin) and than two sine tables differ changes nothing below but how far a move could go.
@@ -318,14 +378,13 @@ final class InputSearch {
         trial.aimX = t.exact ? t.x : client.sentX;
         trial.aimY = t.exact ? t.y : client.sentY;
         trial.aimZ = t.exact ? t.z : client.sentZ;
-        for (int ds = striderFrom; ds <= striderTo; ds++) {
+        for (int ds = open.striderFrom; ds <= open.striderTo; ds++) {
         if (otherStrider(t, ds)) {
             continue;
         }
         start.depthStrider = ds;
-        for (int g = 0; g <= (otherGround ? 1 : 0); g++) {
-        start.onGround = g == 0 ? stateGround : t.setbackGround == ClientTick.SETBACK_GROUND ? !stateGround
-                : client.lastReportedGround;
+        for (int g = 0; g <= (open.eitherGround ? 1 : 0); g++) {
+        start.onGround = open.ground == (g == 0);
         for (int v = 0; v <= 1 + t.velAlts; v++) {
             boolean vel = v >= 1;
             if (vel ? t.velocity == 0 : t.velocity == 2) {
@@ -342,7 +401,7 @@ final class InputSearch {
                         for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                             // Either: as in the last tick first.
                             boolean item = t.itemUse == 2 ? u == 0 == client.lastItem : t.itemUse == 1;
-                            for (int j = 0; j <= jumpKeys(mayJump); j++) {
+                            for (int j = 0; j <= open.jumpKeys(); j++) {
                                 boolean jump = j == JUMP;
                                 if (!jump && e != 0 && jumpOnly(t, e)) {
                                     continue;
@@ -443,6 +502,7 @@ final class InputSearch {
                                         bestScore = score;
                                         chosen.end.copyFrom(trial);
                                         found = true;
+                                        chose = true;
                                         chosen.usedVelocity = vel;
                                         chosen.idleTook = false;
                                         chosen.usedCand = velCand;
@@ -479,7 +539,7 @@ final class InputSearch {
                                         // Nor in a corner that keeps the x motion of keys that press into it.
                                         // As well while a knockback may have come in it that ends there too.
                                         if ((t.exact ? score <= Margins.LANDED
-                                                && (!trial.bumped || !otherGround && floorDecides(w, t))
+                                                && (!trial.bumped || !open.eitherGround && floorDecides(w, t))
                                                 && !trial.inWater
                                                 && !trial.inLava && !trial.onLadder && !trial.endsOnLadder(w)
                                                 && !edgeMayHold(w, t)
@@ -700,18 +760,16 @@ final class InputSearch {
      * what they would have met is only looked up when a verdict hangs on it. Only those whose move, cut short or up a
      * step, may end within {@code reach} of the client's position.
      */
-    boolean meetsUnknown(BlockStates w, ClientTick t, double reach, int striderFrom, int striderTo,
-            boolean otherGround, boolean stateGround, boolean mayJump) {
+    boolean meetsUnknown(BlockStates w, ClientTick t, double reach, StartOptions open) {
         boolean ground = start.onGround;
         int strider = start.depthStrider;
         int eff = effCombo;
         boolean uncertain = false;
-        for (int ds = striderFrom; ds <= striderTo && !uncertain; ds++) {
+        for (int ds = open.striderFrom; ds <= open.striderTo && !uncertain; ds++) {
             start.depthStrider = ds;
-            for (int g = 0; g <= (otherGround ? 1 : 0) && !uncertain; g++) {
-                start.onGround = g == 0 ? stateGround
-                        : t.setbackGround == ClientTick.SETBACK_GROUND ? !stateGround : client.lastReportedGround;
-                uncertain = meetsUnknown(w, t, reach, mayJump);
+            for (int g = 0; g <= (open.eitherGround ? 1 : 0) && !uncertain; g++) {
+                start.onGround = open.ground == (g == 0);
+                uncertain = anyMeetsUnknown(w, t, reach, open);
             }
         }
         start.onGround = ground;
@@ -721,7 +779,7 @@ final class InputSearch {
         return uncertain;
     }
 
-    private boolean meetsUnknown(BlockStates w, ClientTick t, double reach, boolean mayJump) {
+    private boolean anyMeetsUnknown(BlockStates w, ClientTick t, double reach, StartOptions open) {
         for (int v = t.velocity == 2 ? 1 : 0; v <= (t.velocity == 0 ? 0 : 1 + t.velAlts); v++) {
             velCand = Math.max(0, v - 1);
             for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
@@ -730,7 +788,7 @@ final class InputSearch {
                         effCombo = e;
                         for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                             boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
-                            for (int j = 0; j <= jumpKeys(mayJump); j++) {
+                            for (int j = 0; j <= open.jumpKeys(); j++) {
                                 for (int keys = 0; keys < 9; keys++) {
                                     aim(trial, t, reach);
                                     run(w, t, trial, v > 0, k, client.preferTrig, (s == 0) == t.sprinting, item, j,
@@ -754,14 +812,9 @@ final class InputSearch {
      * ceiling) does not jump, but climbs. In the air the jump key never jumps, so there it is the same as {@link
      * #JUMP}.
      */
-    boolean heldClimbs(BlockStates w) {
+    private boolean heldClimbs(BlockStates w) {
         return w.protocol() >= Protocols.V1_14 && (start.onGround || client.lastReportedGround)
                 && Surroundings.climbNear(w, start.x, start.y, start.z);
-    }
-
-    /** The last jump key {@link #search} and the runs after it try, from {@link #NO_JUMP}. */
-    int jumpKeys(boolean mayJump) {
-        return !mayJump ? NO_JUMP : jumpHeld ? HELD : JUMP;
     }
 
     /**

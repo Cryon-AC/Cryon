@@ -12,6 +12,7 @@ final class TickFollower {
     private final ShiftedStart shifts;
     private final TeleportStart teleports;
     private final Verdict verdict;
+    private final TickStart from;
 
     /** The vertical motions a player standing still on a floor starts a tick with: none, or one tick of gravity. */
     private static final double[] GROUND_PHASES = {0.0D, -0.0784000015258789D};
@@ -30,10 +31,8 @@ final class TickFollower {
      * with every input through every block on its way, so the client would decide what a tick costs.
      */
     static final double MAX_FOLLOW = 10.0D;
-    /** {@link ClientState#otherStart} as the tick began. */
-    int startOthers;
     /** The last tick was the client's own: the on-ground it told is the one this tick starts with. */
-    boolean groundShown;
+    private boolean groundShown;
     /** {@link #groundShown} for the next tick. */
     boolean ownTick;
     /** Exact ticks since the last jump from the ground, -1 once landed or before any (names Bhop misses). */
@@ -43,7 +42,7 @@ final class TickFollower {
     boolean groundJump;
 
     TickFollower(DigView dig, Choice chosen, ClientState client, InputSearch search, ShiftedStart shifts,
-            TeleportStart teleports, Verdict verdict) {
+            TeleportStart teleports, Verdict verdict, TickStart from) {
         this.dig = dig;
         this.chosen = chosen;
         this.client = client;
@@ -51,17 +50,24 @@ final class TickFollower {
         this.shifts = shifts;
         this.teleports = teleports;
         this.verdict = verdict;
+        this.from = from;
+    }
+
+    void begin() {
+        groundJump = false;
+        groundShown = ownTick;
+        ownTick = false;
     }
 
     /**
      * After a tick with a position: {@link ClientState#state} becomes the chosen tick, corrected to end where the
      * client did, with what is known of its motion ({@link ClientState#settle}, {@link ClientState#motionSlack}, {@link
-     * ClientState#altStarts}). Returns {@code spread}, how far the motions of the inputs that end alike lie apart.
-     * {@code flightOpen}: flying and not were both possible.
+     * ClientState#altStarts}).
      */
-    double follow(BlockStates w, ClientTick t, double spread, double slack, double motionSlackBefore, boolean pinned,
-                          boolean mayJump, boolean mayFly, boolean flightOpen, boolean mixedDigs,
-                          boolean anyStrider) {
+    void follow(BlockStates w, ClientTick t) {
+        boolean pinned = from.pinned;
+        boolean mayFly = t.mayFly();
+        boolean mayJump = from.options.mayJump;
         double dx = t.x - chosen.end.x;
         double dy = t.y - chosen.end.y;
         double dz = t.z - chosen.end.z;
@@ -78,6 +84,7 @@ final class TickFollower {
             jumpArc++;
         }
         // Follow the client: the same tick with the difference added to the motion before the move.
+        double slack = client.posSlack + client.motionSlack;
         boolean exactStart = client.posSlack == 0.0D;
         boolean missed = false;
         boolean plainLanded = false;
@@ -187,7 +194,7 @@ final class TickFollower {
             boolean bounce = search.trial.bounced && client.settle <= 1 && !pinned;
             client.state.copyFrom(search.trial);
             boolean shown = client.settle < Margins.SETTLED && verdict.offset <= verdict.tolerance && !mayFly
-                    && !mixedDigs && dig.touched == 0
+                    && !from.mixedBlocks && dig.touched == 0
                     && movedFreely(w, t);
             // From one of the states the last tick may have left, exactly: as known as before that tick.
             client.settle = bounce ? 0 : exactStart && (pinned || shown) ? Margins.SETTLED : exactStart ? client.settle
@@ -229,10 +236,10 @@ final class TickFollower {
                 client.motionSlack =
                         Math.max(client.posSlack, GROUND_FRICTION_GAP * Math.sqrt(mx * mx + mz * mz) + vertical);
                 if (bounce) {
-                    client.motionSlack = Math.min(Margins.MAX_SLACK, client.motionSlack + motionSlackBefore);
+                    client.motionSlack = Math.min(Margins.MAX_SLACK, client.motionSlack + from.motionSlack);
                 }
             }
-            if ((verdict.offset > Margins.LANDED || verdict.shifted || startOthers != 0) && !verdict.strict
+            if ((verdict.offset > Margins.LANDED || verdict.shifted || from.wallMotions != 0) && !verdict.strict
                     && !pinned) {
                 wallUnsure(w);
                 ceilingUnsure(w, t);
@@ -303,14 +310,14 @@ final class TickFollower {
                 search.start.grazed = 0;
                 double d = InputSearch.divergence(chosen.end, search.phase);
                 if (d > 0.0D && InputSearch.distance(t, search.phase) <= Margins.LANDED) {
-                    spread = Math.max(spread, d);
+                    verdict.spread = Math.max(verdict.spread, d);
                     search.keepTie(search.phase);
                 }
             }
         }
-        if (spread > 0.0D) {
+        if (verdict.spread > 0.0D) {
             if (plainLanded && (verdict.strict || pinned) && exactStart && search.tieEndCount > 0 && !search.tieOverflow
-                    && !chosen.end.uncertain && !mixedDigs) {
+                    && !chosen.end.uncertain && !from.mixedBlocks) {
                 // Inputs that end alike and leave different states (a jump and a step onto a slab, keys against
                 // a wall in water): all of them were tried and kept, so the next tick starts from each of them
                 // and is judged at once (before 2026-12-20 it learned the motion again over three ticks).
@@ -320,17 +327,17 @@ final class TickFollower {
                 client.altStartCount = search.tieEndCount;
             }
             client.settle = 0;
-            client.motionSlack = Math.max(client.motionSlack, Math.min(spread, Margins.MAX_SLACK));
+            client.motionSlack = Math.max(client.motionSlack, Math.min(verdict.spread, Margins.MAX_SLACK));
         }
-        if (anyStrider && chosen.end.inWater && !chosen.end.flying) {
+        if (from.options.anyStrider() && chosen.end.inWater && !chosen.end.flying) {
             // Boots not known in water: each Depth Strider level has its own friction. From an exact start the levels
             // that land are the ones the client may have (kept above if they differ). A correction ends in the same
             // place with every level: each leaves its own motion, all of them starts of the next tick.
             boolean landed = plainLanded && exactStart && verdict.offset <= Margins.LANDED;
-            client.poseLost = landed ? spread > 0.0D
-                    && (client.poseLost || search.tieOverflow && spread >= Margins.MAX_SLACK) : client.poseLost;
-            if (landed ? spread > 0.0D && (search.tieOverflow || !verdict.strict && !pinned)
-                    : client.poseLost || !plainLanded || !exactStart || spread > 0.0D || client.settle == 0
+            client.poseLost = landed ? verdict.spread > 0.0D
+                    && (client.poseLost || search.tieOverflow && verdict.spread >= Margins.MAX_SLACK) : client.poseLost;
+            if (landed ? verdict.spread > 0.0D && (search.tieOverflow || !verdict.strict && !pinned)
+                    : client.poseLost || !plainLanded || !exactStart || verdict.spread > 0.0D || client.settle == 0
                             || client.otherStart != 0
                     || !striderStarts(w, t)) {
                 client.altStartCount = 0;
@@ -375,7 +382,7 @@ final class TickFollower {
                 client.altStart(i).splitSupport(w, dig);
             }
         }
-        if (flightOpen) {
+        if (t.eitherFlight()) {
             // A cobweb does not catch a flying player (EntityPlayer.setInWeb), and whether it flew is not known.
             client.state.flying = false;
             client.webUnsure |= client.state.webAt(w) != 0;
@@ -385,7 +392,6 @@ final class TickFollower {
         client.sentX = t.x;
         client.sentY = t.y;
         client.sentZ = t.z;
-        return spread;
     }
 
     /**
@@ -470,9 +476,10 @@ final class TickFollower {
      * After a tick whose position the client left out: {@link ClientState#state} becomes the chosen tick, within {@link
      * ClientState#posSlack}.
      */
-    void followLeftOut(BlockStates w, ClientTick t, double bestScore, double startSlack, boolean pistonsNear) {
+    void followLeftOut(BlockStates w, ClientTick t) {
+        double startSlack = from.posSlack;
         // Judged as how far beyond the 0.03 sphere around the last sent position the closest tick ends.
-        verdict.offset = Math.max(0.0D, bestScore - (chosen.end.onGround == t.onGround ? 0.0D : search.groundTie));
+        verdict.offset = Math.max(0.0D, verdict.score - (chosen.end.onGround == t.onGround ? 0.0D : search.groundTie));
         verdict.groundMismatch = chosen.end.onGround != t.onGround;
         client.state.copyFrom(chosen.end);
         client.settle = 0;
@@ -490,7 +497,7 @@ final class TickFollower {
             }
         }
         double slack = client.motionSlack * Margins.SLACK_DECAY;
-        if (!pistonsNear && startedAtSent(startSlack) && shownMotion(w, t, startSlack)) {
+        if (from.pistons == 0 && startedAtSent(startSlack) && shownMotion(w, t, startSlack)) {
             // Whatever the motion was before: after the tick it is its move times the friction (0 on an axis a block
             // stopped). The client moved from within the slack of the last sent position to within the threshold of
             // it, so that is the start, with no motion but what the move can hide. 1.9+: ticks before it may have
@@ -637,23 +644,6 @@ final class TickFollower {
     /** Whether a move of {@code by} along one axis is one of {@code wanted} that an edge stopped short. */
     private static boolean heldBack(double by, double wanted) {
         return wanted > 0.0D ? by < wanted : by > wanted;
-    }
-
-    /**
-     * A tick without a position ended on the ground where one does not get there (or the other way round), and the
-     * client may have run another one before it without a packet: two may, where the closest tick is one the client
-     * leaves out (a knockback's is not).
-     */
-    boolean landedUnseen(ClientTick t) {
-        if (t.exact || t.ghosts == 0 || chosen.end.onGround == t.onGround) {
-            return false;
-        }
-        // After a teleport the first of them may have sent its position, taken for the answer: it is the start's.
-        return search.reach(chosen.end, client.sentX, client.sentY, client.sentZ, PlayerPhysics.ALL_FACES)
-                <= client.omit
-                || t.reset
-                        && search.reach(chosen.end, search.start.x, search.start.y, search.start.z,
-                        PlayerPhysics.ALL_FACES) <= client.omit;
     }
 
     /**

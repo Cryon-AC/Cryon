@@ -45,4 +45,21 @@ final class Choice {
     boolean air;
     /** {@link DigView#pack} of the chest and anvil bounds the best input used. */
     int shared;
+
+    /** Makes {@code start} the one this input was played from. */
+    void restoreStart(PlayerPhysics start) {
+        start.onGround = startGround;
+        start.inWeb = startWeb;
+        start.body = startBody;
+        start.start = null;
+        start.airSprinting = startSprint;
+        start.crouched = startCrouched;
+        start.motionX = startMotionX;
+        start.motionY = startMotionY;
+        start.motionZ = startMotionZ;
+        start.pastX = startPastX;
+        start.pastZ = startPastZ;
+        start.depthStrider = strider;
+        start.flying = end.flying;
+    }
 }

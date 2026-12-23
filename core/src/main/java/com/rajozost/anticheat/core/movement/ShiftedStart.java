@@ -11,18 +11,21 @@ final class ShiftedStart {
     private final ClientState client;
     private final InputSearch search;
     private final Verdict verdict;
+    private final StartOptions options;
 
     /** The tick from the middle of the starts {@link #find} tries. */
     private final PlayerPhysics middle = new PlayerPhysics();
 
     private final BoxList edgeBoxes = new BoxList();
 
-    ShiftedStart(DigView dig, Choice chosen, ClientState client, InputSearch search, Verdict verdict) {
+    ShiftedStart(DigView dig, Choice chosen, ClientState client, InputSearch search, Verdict verdict,
+            StartOptions options) {
         this.dig = dig;
         this.chosen = chosen;
         this.client = client;
         this.search = search;
         this.verdict = verdict;
+        this.options = options;
     }
 
     /**
@@ -170,8 +173,7 @@ final class ShiftedStart {
      * its edge, or under it. So do those that move to a floor or a ceiling: the one straight below may fall past its
      * edge.
      */
-    boolean find(BlockStates w, ClientTick t, int striderFrom, int striderTo, boolean otherGround,
-            boolean stateGround, boolean mayJump) {
+    boolean find(BlockStates w, ClientTick t) {
         boolean moved = search.start.motionX != client.state.motionX || search.start.motionY != client.state.motionY
                 || search.start.motionZ != client.state.motionZ;
         boolean found = false;
@@ -179,11 +181,8 @@ final class ShiftedStart {
         for (int a = 0; a < (dig.touched > 0 ? 2 : 1) && !found; a++) {
             // A block the client may have broken itself: with it there, and gone.
             dig.air = chosen.air != (a == 1);
-            found = find(w, t, search.start.motionX, search.start.motionY, search.start.motionZ, striderFrom, striderTo,
-                    otherGround, stateGround, mayJump)
-                    || moved && find(w, t, client.state.motionX, client.state.motionY, client.state.motionZ,
-                            striderFrom, striderTo,
-                    otherGround, stateGround, mayJump);
+            found = find(w, t, search.start.motionX, search.start.motionY, search.start.motionZ)
+                    || moved && find(w, t, client.state.motionX, client.state.motionY, client.state.motionZ);
         }
         dig.air = chosen.air;
         if (found) {
@@ -200,8 +199,7 @@ final class ShiftedStart {
     }
 
     /** {@link #find} around one motion. */
-    private boolean find(BlockStates w, ClientTick t, double mx, double my, double mz, int striderFrom, int striderTo,
-            boolean otherGround, boolean stateGround, boolean mayJump) {
+    private boolean find(BlockStates w, ClientTick t, double mx, double my, double mz) {
         boolean ground = search.start.onGround;
         int strider = search.start.depthStrider;
         int eff = search.effCombo;
@@ -242,15 +240,14 @@ final class ShiftedStart {
                 wallZ[a] = known ? search.start.z - middleZ : 0.0D;
             }
         }
-        for (int ds = striderFrom; ds <= striderTo; ds++) {
+        for (int ds = options.striderFrom; ds <= options.striderTo; ds++) {
             if (InputSearch.otherStrider(t, ds)) {
                 continue;
             }
             search.start.depthStrider = ds;
-            for (int g = 0; g <= (otherGround ? 1 : 0); g++) {
-                search.start.onGround = g == 0 ? stateGround
-                        : t.setbackGround == ClientTick.SETBACK_GROUND ? !stateGround : client.lastReportedGround;
-                if (explained(w, t, mayJump)) {
+            for (int g = 0; g <= (options.eitherGround ? 1 : 0); g++) {
+                search.start.onGround = options.ground == (g == 0);
+                if (explained(w, t)) {
                     search.velCand = 0;
                     return true;
                 }
@@ -333,7 +330,7 @@ final class ShiftedStart {
     }
 
     /** {@link #find} with the on-ground and the Depth Strider level of {@link InputSearch#start}: every input. */
-    private boolean explained(BlockStates w, ClientTick t, boolean mayJump) {
+    private boolean explained(BlockStates w, ClientTick t) {
         for (int v = 0; v <= 1 + t.velAlts; v++) {
             boolean vel = v >= 1;
             if (vel ? t.velocity == 0 : t.velocity == 2) {
@@ -347,7 +344,7 @@ final class ShiftedStart {
                         search.effCombo = e;
                         for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                             boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
-                            for (int j = 0; j <= search.jumpKeys(mayJump); j++) {
+                            for (int j = 0; j <= options.jumpKeys(); j++) {
                                 if (j == 0 && e != 0 && InputSearch.jumpOnly(t, e)) {
                                     continue;
                                 }

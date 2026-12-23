@@ -9,9 +9,12 @@ final class InputJudge {
     private final ClientState client;
     private final InputSearch search;
     private final Verdict verdict;
+    private final TickStart from;
 
     /** {@link InputSearch#start} of the chosen tick while {@link #judgeInput} tries the others. */
     private final PlayerPhysics chosenStart = new PlayerPhysics();
+    /** What the other start being tried leaves open. */
+    private final StartOptions otherOptions = new StartOptions();
     /** 1.18+, InputRule.WALL: the other keys tried for a minor wall ({@link #minorWallPossible}). */
     private final PlayerPhysics minorTrial = new PlayerPhysics();
     /** The {@link InputRule}s the last tick was held to by where it ended, as bits. Cleared first in every tick. */
@@ -22,10 +25,13 @@ final class InputJudge {
     /** With {@link #broken}: the closest tick that keeps every rule. */
     final PlayerPhysics allowed = new PlayerPhysics();
     /** 1.13+ in water, or the tick that leaves it: the sprint follows a swim's rules, not the walk's. */
-    boolean swimRules;
+    private boolean swimRules;
     // InputRule.WALL: the last judged tick certainly ended against a wall (no input that did not hit one lands there).
-    boolean wallCertain;
-    double wallCertainClip;
+    private boolean wallCertain;
+    private double wallCertainClip;
+    private boolean wallBefore;
+    private double clipBefore;
+    private boolean freeBefore;
     // KillAuraH: the last tick's keys are the only ones that explain it.
     boolean keysCertain;
     // InputRule.STOP: the last tick (asked for with Tick#nextStop) certainly hit no wall: strict, landed, and no block
@@ -35,18 +41,41 @@ final class InputJudge {
      * InputRule.STOP: how far beyond the swept box a block still counts as a wall that may have been touched (the sent
      * position is exact; this covers rounding of the client's box and the tolerance of the inputs that end there).
      */
-    static final double WALL_MARGIN = 1.0E-4D;
+    private static final double WALL_MARGIN = 1.0E-4D;
     /**
      * A clip this small is not judged: the 1.8.9 test is {@code x != wanted}, and a clip near rounding could fall
      * either way between the model and the client.
      */
-    static final double WALL_CLIP = 1.0E-6D;
+    private static final double WALL_CLIP = 1.0E-6D;
 
-    InputJudge(Choice chosen, ClientState client, InputSearch search, Verdict verdict) {
+    InputJudge(Choice chosen, ClientState client, InputSearch search, Verdict verdict, TickStart from) {
         this.chosen = chosen;
         this.client = client;
         this.search = search;
         this.verdict = verdict;
+        this.from = from;
+    }
+
+    /** Before a tick: nothing broken, and what the last one proved about its wall kept for this one. */
+    void begin() {
+        wallBefore = wallCertain;
+        clipBefore = wallCertainClip;
+        freeBefore = wallFree;
+        wallCertain = false;
+        wallFree = false;
+        keysCertain = false;
+        rules = 0;
+        broken = null;
+        brokenBy = 0.0D;
+    }
+
+    /** After a tick whose inputs were not all tried: nothing was proved. */
+    void giveUp() {
+        broken = null;
+        rules = 0;
+        wallCertain = false;
+        keysCertain = false;
+        wallFree = false;
     }
 
     /**
@@ -54,13 +83,20 @@ final class InputJudge {
      * input that keeps every rule it was held to is looked for, over every start, velocity and attack {@link
      * InputSearch#search} tries. If none ends within the tolerance, the tick broke the rule.
      */
-    void judgeInput(BlockStates w, ClientTick t, double bestScore, int striderFrom, int striderTo,
-                            boolean otherGround, boolean stateGround, boolean mayJump, boolean mayFly,
-                            boolean mixedDigs, boolean freeBefore, int starts, boolean flyFirst,
-                            boolean groundSetback) {
-        if (!verdict.judged || !verdict.strict || !t.exact || !(bestScore <= verdict.tolerance)) {
+    void judgeInput(BlockStates w, ClientTick t) {
+        // 1.13+ in water the sprint follows other rules (a swim keeps it without the forward key, and against a wall),
+        // and so it does in the tick that leaves it (the client goes by the eyes of the tick before).
+        swimRules = Protocols.modernCollision(t.protocol)
+                && (chosen.end.inWater || (chosen.startBody & (PlayerPhysics.SWIMS | PlayerPhysics.EYES_WET)) != 0);
+        if (from.idleSeen || from.pistons != 0) {
+            // After idle ticks that may have run, their unknown keys and this tick's can make up for each other. Beside
+            // a moving piston only the chosen of its places would be tried again.
             return;
         }
+        if (!verdict.judged || !verdict.strict || !t.exact || !(verdict.score <= verdict.tolerance)) {
+            return;
+        }
+        boolean mayFly = t.mayFly();
         boolean forward = InputSearch.FORWARD[chosen.keys] == 1;
         InputRule first = null;
         if (t.itemSure && !mayFly) {
@@ -80,7 +116,7 @@ final class InputJudge {
             if (!t.sneaking) {
                 rules |= InputRule.FORWARD.bit();
                 first = first == null && !forward ? InputRule.FORWARD : first;
-            } else if (t.sneakStops && !mayFly && !mixedDigs) {
+            } else if (t.sneakStops && !mayFly && !from.mixedBlocks) {
                 // Two dug blocks of which one may be broken were only tried all-or-nothing: no proof then (as STOP).
                 rules |= InputRule.SNEAK.bit();
                 first = first == null ? InputRule.SNEAK : first;
@@ -96,7 +132,7 @@ final class InputJudge {
                 && !t.sneaking && !mayFly && !swimRules
                 && !(t.protocol == Protocols.V1_21_4 && PlayerPhysics.slowPose(chosen.startBody))
                         && !chosen.end.uncertain
-                && !chosen.end.inWater && !chosen.end.inLava && !chosen.end.onLadder && !mixedDigs) {
+                && !chosen.end.inWater && !chosen.end.inLava && !chosen.end.onLadder && !from.mixedBlocks) {
             // The sprint stops only when moveForward < 0.8, the last move hit a wall, or the food is 6 or less. With
             // the tick before wall-free and the rest excluded by the caller, the forward key must have been up. A swim
             // has its own stops, and 1.21.4 stops one whose pose crouches or crawls (LocalPlayer.isMovingSlowly).
@@ -106,24 +142,18 @@ final class InputJudge {
         if (first == null) {
             return;
         }
-        double closest = allowedOnly(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
-        if (starts > 0 && closest > verdict.tolerance) {
+        double closest = allowedOnly(w, t, from.options);
+        if (from.others > 0 && closest > verdict.tolerance) {
             chosenStart.copyFrom(search.start);
-            for (int si = 0; si <= starts && closest > verdict.tolerance; si++) {
+            for (int si = 0; si <= from.others && closest > verdict.tolerance; si++) {
                 if (si == chosen.startIndex) {
                     continue;
                 }
-                search.prepareStart(si == 0 ? client.state : client.altStarts[si - 1], t, flyFirst);
-                boolean liquid = search.start.inWater || search.start.inLava
-                        || Surroundings.nearLiquid(w, search.start);
-                search.jumpHeld = search.heldClimbs(w);
-                closest = Math.min(closest,
-                        allowedOnly(w, t, striderFrom, striderTo, groundSetback, search.start.onGround,
-                        search.start.onGround || liquid || groundSetback || mayFly
-                                || Surroundings.climbJump(w, search.start, t)));
+                search.prepareStart(client.start(si), t);
+                search.options(w, t, Surroundings.nearLiquid(w, search.start), false, otherOptions);
+                closest = Math.min(closest, allowedOnly(w, t, otherOptions));
             }
             search.start.copyFrom(chosenStart);
-            search.jumpHeld = search.heldClimbs(w);
         }
         if (closest > verdict.tolerance) {
             broken = first;
@@ -137,8 +167,7 @@ final class InputJudge {
      * and effect alternatives); the closest tick is left in {@link #allowed}. {@link InputSearch#start} is left as the
      * chosen tick set it. Runs only on a tick whose chosen input breaks a rule (hardly ever for legit play).
      */
-    private double allowedOnly(BlockStates w, ClientTick t, int striderFrom, int striderTo, boolean otherGround,
-            boolean stateGround, boolean mayJump) {
+    private double allowedOnly(BlockStates w, ClientTick t, StartOptions open) {
         double min = Double.MAX_VALUE;
         boolean still = (rules & InputRule.WINDOW.bit()) != 0;
         boolean walk = (rules & InputRule.SNEAK.bit()) != 0;
@@ -152,14 +181,13 @@ final class InputJudge {
         search.start.sprinting = sprinting && !walk;
         search.trial.recall();
         search:
-        for (int ds = striderFrom; ds <= striderTo; ds++) {
+        for (int ds = open.striderFrom; ds <= open.striderTo; ds++) {
             if (InputSearch.otherStrider(t, ds)) {
                 continue;
             }
             search.start.depthStrider = ds;
-            for (int g = 0; g <= (otherGround ? 1 : 0); g++) {
-                search.start.onGround = g == 0 ? stateGround
-                        : t.setbackGround == ClientTick.SETBACK_GROUND ? !stateGround : client.lastReportedGround;
+            for (int g = 0; g <= (open.eitherGround ? 1 : 0); g++) {
+                search.start.onGround = open.ground == (g == 0);
                 for (int v = 0; v <= 1 + t.velAlts; v++) {
                     boolean vel = v >= 1;
                     if (vel ? t.velocity == 0 : t.velocity == 2) {
@@ -176,8 +204,7 @@ final class InputJudge {
                                     boolean item = used || (t.itemUse == 2 ? u == 0 : t.itemUse == 1);
                                     for (int e = 0; e < InputSearch.effects(t); e++) {
                                         search.effCombo = e;
-                                        for (int j = 0; j <= (still ? InputSearch.NO_JUMP : search.jumpKeys(mayJump));
-                                                j++) {
+                                        for (int j = 0; j <= (still ? InputSearch.NO_JUMP : open.jumpKeys()); j++) {
                                             if (j == InputSearch.NO_JUMP && e != 0 && InputSearch.jumpOnly(t, e)) {
                                                 continue;
                                             }
@@ -217,6 +244,40 @@ final class InputJudge {
         return min;
     }
 
+    /**
+     * What the tick, now followed, proved of its keys and its wall. {@link InputRule#WALL}: {@code
+     * EntityPlayerSP.onLivingUpdate} stops the sprint before the move when the last move hit a wall ({@code
+     * isCollidedHorizontally}), after any start, so a tick reported sprinting had no wall clip the tick before. "Hit a
+     * wall" only when the last tick was strict, landed exactly, and no input that missed every wall ends there
+     * (pressing into a wall and walking along it can end in the same place). 1.9+: not after idle ticks the client may
+     * have run without a packet (the last of them sets the collision the stop reads).
+     */
+    void close(BlockStates w, ClientTick t) {
+        if (!verdict.judged || !verdict.strict || !t.exact || !(verdict.offset <= verdict.tolerance)) {
+            return;
+        }
+        PlayerPhysics end = chosen.end;
+        boolean alone = verdict.spread == 0.0D && !from.mixedBlocks;
+        keysCertain = alone && !end.bumped && !end.inWater && !end.inLava && !end.onLadder;
+        if (wallBefore && broken == null && t.ghosts == 0 && t.sprinting) {
+            broken = InputRule.WALL;
+            brokenBy = clipBefore;
+        }
+        if (alone && !end.uncertain && !swimRules && client.state.collidedHorizontally
+                && client.state.clipH > WALL_CLIP && search.minFreeScore > verdict.tolerance
+                && !(Protocols.minorWallKeepsSprint(t.protocol) && minorWallPossible(w, t))) {
+            wallCertain = true;
+            wallCertainClip = client.state.clipH;
+        }
+        if (t.nextStop && !end.uncertain && !from.mixedBlocks) {
+            // InputRule.STOP: isCollidedHorizontally for the next tick's stop test comes from this move. A clipped
+            // input ends flush against a block inside the box swept from the start to where it ends (y, then x, then
+            // z, each monotone; a step is only tried after a clip), so with no block there no input that ends here hit
+            // one.
+            wallFree = search.start.sweepFree(w, t.x, t.y, t.z, WALL_MARGIN + from.posSlack + verdict.tolerance);
+        }
+    }
+
     /** Whether the tick's {@link #rules} allow these movement keys. */
     private boolean keysAllowed(int keys) {
         boolean forward = InputSearch.FORWARD[keys] == 1;
@@ -237,7 +298,7 @@ final class InputJudge {
      * each knockback, item, jump, speed and hit choice the search had; only on a tick that would prove a wall
      * otherwise.
      */
-    boolean minorWallPossible(BlockStates w, ClientTick t) {
+    private boolean minorWallPossible(BlockStates w, ClientTick t) {
         double mx = client.state.x - search.start.x;
         double mz = client.state.z - search.start.z;
         for (int keys = 1; keys < 9; keys++) {
@@ -257,7 +318,7 @@ final class InputJudge {
                         boolean sprintSpeed = s == 0 ? t.sprinting : !t.sprinting;
                         for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
                             boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
-                            for (int j = 0; j <= search.jumpKeys(true); j++) {
+                            for (int j = 0; j <= (from.options.jumpHeld ? InputSearch.HELD : InputSearch.JUMP); j++) {
                                 search.velCand = vel && chosen.usedVelocity ? chosen.usedCand : 0;
                                 search.effCombo = chosen.effects;
                                 search.run(w, t, minorTrial, vel, k, chosen.end.trig, sprintSpeed, item, j, keys);

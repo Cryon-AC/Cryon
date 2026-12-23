@@ -5,6 +5,10 @@ final class Verdict {
 
     // Result of the last tick.
     boolean judged;
+    /** How far the closest input ends from the client (its score), from the start that explains it. */
+    double score;
+    /** How far apart the motions of the inputs that end where the chosen one does lie. */
+    double spread;
     double offset;
     double tolerance;
     boolean groundMismatch;

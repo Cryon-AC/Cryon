@@ -7,6 +7,7 @@ final class KnockbackShare {
     private final ClientState client;
     private final InputSearch search;
     private final Verdict verdict;
+    private final StartOptions options;
 
     /** A sprinting hit multiplies the motion by 0.6 (EntityPlayer.attackTargetEntityWithCurrentItem). */
     static final double HIT_SLOWDOWN = 0.6D;
@@ -29,11 +30,12 @@ final class KnockbackShare {
     double vertical;
     int tick;
 
-    KnockbackShare(Choice chosen, ClientState client, InputSearch search, Verdict verdict) {
+    KnockbackShare(Choice chosen, ClientState client, InputSearch search, Verdict verdict, StartOptions options) {
         this.chosen = chosen;
         this.client = client;
         this.search = search;
         this.verdict = verdict;
+        this.options = options;
     }
 
     /**
@@ -45,7 +47,7 @@ final class KnockbackShare {
      * from shares 0 and 1 (and as a projection on x/z), then checked by running it. Found if one ends within the
      * tolerance.
      */
-    void find(BlockStates w, ClientTick t, boolean mayJump) {
+    void find(BlockStates w, ClientTick t) {
         boolean velocityTick = t.velocity != 0;
         tick = velocityTick ? 0 : client.sinceVelocity;
         explosion = velocityTick && t.velocityAdds;
@@ -54,7 +56,7 @@ final class KnockbackShare {
         if (t.velocity == 2) {
             // Dropped: the inputs alone, with the motion the client had (the search had to apply it).
             for (int k = 0; k <= slowdowns; k++) {
-                for (int j = 0; j <= search.jumpKeys(mayJump); j++) {
+                for (int j = 0; j <= options.jumpKeys(); j++) {
                     for (int keys = 0; keys < 9; keys++) {
                         search.run(w, t, search.trial, false, k, trigBefore, chosen.sprintSpeed, chosen.playedItem, j,
                                 keys);
@@ -81,7 +83,7 @@ final class KnockbackShare {
         for (int cand = 0; cand <= (velocityTick ? t.velAlts : 0); cand++) {
         search.velCand = cand;
         for (int k = 0; k <= slowdowns; k++) {
-            for (int jump = InputSearch.NO_JUMP; jump <= search.jumpKeys(mayJump); jump++) {
+            for (int jump = InputSearch.NO_JUMP; jump <= options.jumpKeys(); jump++) {
                 for (int keys = 0; keys < 9; keys++) {
                     search.scaleH = 0.0D;
                     search.scaleV = 0.0D;

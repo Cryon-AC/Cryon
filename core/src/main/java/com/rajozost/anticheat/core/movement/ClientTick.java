@@ -174,4 +174,14 @@ public final class ClientTick {
      */
     public boolean ghostSneakEither;
     public boolean ghostSprintEither;
+
+    /** The client may have flown in it, or land out of a flight. */
+    boolean mayFly() {
+        return (fly & (ClientFlight.FLYING | ClientFlight.LANDING)) != 0;
+    }
+
+    /** It may have flown or walked. */
+    boolean eitherFlight() {
+        return mayFly() && (fly & ClientFlight.WALKING) != 0;
+    }
 }

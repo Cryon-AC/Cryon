@@ -1,0 +1,345 @@
+package com.rajozost.anticheat.core.movement;
+
+/**
+ * Searches a tick from everything it may start from: every state the last tick may have left, beside a moving piston in
+ * each of its places, after idle ticks the client may have skipped, and what else about a start is not certain, tried
+ * while nothing lands.
+ */
+final class StartSearch {
+
+    private final DigView dig;
+    private final PistonHypotheses pistons;
+    private final Choice chosen;
+    private final ClientState client;
+    private final InputSearch search;
+    private final IdleTicks idle;
+    private final TickStart from;
+
+    /** Another start's inputs may end farther from its own by the motion under 0.005 a tick begins with zeroing. */
+    private static final double OTHER_REACH = 0.01D;
+    /** An input landed, from any start so far. */
+    private boolean landed;
+    /** Chests and anvils of two kinds touched and no variant landed: not every mix was tried. */
+    private boolean mixedShared;
+
+    StartSearch(DigView dig, PistonHypotheses pistons, Choice chosen, ClientState client, InputSearch search,
+            IdleTicks idle, TickStart from) {
+        this.dig = dig;
+        this.pistons = pistons;
+        this.chosen = chosen;
+        this.client = client;
+        this.search = search;
+        this.idle = idle;
+        this.from = from;
+    }
+
+    /**
+     * Searches the tick. The closest input is then in {@link Choice}, with its start in {@link InputSearch#start} and
+     * what that leaves open in {@link TickStart#options}. False if no input was played to its end.
+     */
+    boolean run(BlockStates world, BlockStates w, ClientTick t) {
+        begin(world, t);
+        search.begin(t, from);
+        dig.touched = 0;
+        dig.shared = 0;
+        int shared = dig.pack();
+        chosen.air = false;
+        chosen.effects = 0;
+        chosen.shared = shared;
+        chosen.startIndex = 0;
+        chosen.variant = -1;
+        chosen.tieMask = 0;
+        landed = false;
+        mixedShared = false;
+        for (int si = 0; si <= from.others; si++) {
+            for (int vi = 0; vi < Math.max(1, from.pistons); vi++) {
+                search.curStart = si;
+                search.prepareStart(client.start(si), t);
+                if (from.pistons > 0) {
+                    search.curVariant = vi;
+                    dig.world = pistons.apply(vi, search.start);
+                    if (from.pistons > 1 && pistons.aliasOf(vi, search.start) >= 0) {
+                        // The same world and the same pushed start as an earlier variant: it ends where that one does.
+                        continue;
+                    }
+                }
+                dig.air = false;
+                dig.unpack(shared);
+                search.options(w, t, Surroundings.nearLiquid(w, search.start), from.groundOpen, from.options);
+                searchStart(w, t);
+            }
+            if (from.pistons > 1) {
+                pistons.resolveAliases();
+            }
+        }
+        idleTicks(w, t);
+        returnToChosen(w, t);
+        compareFlight(w, t);
+        from.mixedBlocks = dig.touched > 1 || mixedShared;
+        if (!search.found) {
+            return false;
+        }
+        // The runs that follow (the input rules, knockback, the chosen tick) use the chosen blocks and effects, and
+        // search no variant (their scores are not the variants').
+        dig.air = chosen.air;
+        search.effCombo = chosen.effects;
+        search.curVariant = -1;
+        chosen.restoreStart(search.start);
+        return true;
+    }
+
+    /** What the last tick left: the starts, and how well they are known. */
+    private void begin(BlockStates world, ClientTick t) {
+        from.keys = client.lastKeys;
+        from.wallMotions = client.otherStart;
+        from.liftedY = client.liftedY;
+        client.otherStart = 0;
+        from.webUnsure = client.webUnsure;
+        client.webUnsure = false;
+        // Piston moves the client may be playing: each variant is searched as a world of its own (from each start).
+        from.pistons = pistons.begin(world, client.state.x, client.state.y, client.state.z);
+        if (t.depthStrider < 0 && client.altStartCount > 0 && Math.min(t.attacks, InputSearch.MAX_SLOWDOWNS) > 1) {
+            // Each start with each level and each number of slowdowns: more time than a client that sends attacks by
+            // the dozen may take. It is followed from one of them, within the slack.
+            client.altStartCount = 0;
+            client.altLearning = false;
+            client.settle = 0;
+            client.motionSlack = Math.max(client.motionSlack, Margins.STRIDER_SLACK);
+        }
+        // After a tick that ended alike with inputs that leave different states, each of them is a start (all exact).
+        from.others = client.altStartCount;
+        from.pinned = client.altStartCount > 0 && !client.altLearning;
+        client.altStartCount = 0;
+        client.altLearning = false;
+        from.fuzzy = client.settle < Margins.SETTLED && !from.pinned;
+        from.groundOpen = from.fuzzy || client.groundUnsure;
+        client.groundUnsure = false;
+        from.afterIdle = false;
+        from.idleTried = false;
+        from.idleSeen = false;
+        idle.ghostSeen = false;
+    }
+
+    /** Every input from {@link InputSearch#start}, and from what else it may be while none lands. */
+    private void searchStart(BlockStates w, ClientTick t) {
+        for (int f = 0; f < (t.eitherFlight() ? 2 : 1); f++) {
+            search.start.flying = search.flyFirst == (f == 0);
+            search.trigFrom = 0;
+            search.trigTo = 1;
+            boolean here = search.search(w, t, from.options);
+            landed |= here;
+            if (!here && search.bestScore > Margins.EPSILON
+                    && (!from.fuzzy || search.bestScore < Margins.TRIG_GAP)) {
+                // The least likely sine table only when the two likeliest explain nothing, and only as near as the
+                // tables differ.
+                search.trigFrom = 2;
+                search.trigTo = 2;
+                landed |= search.search(w, t, from.options);
+                search.trigFrom = 0;
+            }
+        }
+        if (dig.touched > 0 && (!landed || search.heldWithoutIt(w, t))) {
+            // A block the client may have broken itself (its own dig, maybe refused): the same inputs with it gone.
+            dig.air = true;
+            searchFlights(w, t);
+            dig.air = chosen.air;
+        }
+        if (!landed && from.fuzzy && client.resetUnsure) {
+            // The first tick of a new player entity: the sprint its air speed comes from is not the last one's.
+            landed = search.searchAfter(!search.start.airSprinting, search.start.crouched, w, t, from.options);
+        }
+        if (!landed && t.reset && t.ghosts > 0) {
+            // An idle tick between two teleport answers: the last one cleared its move, not the sprint or the pose.
+            landed = idle.afterHiddenTick(w, t, from.options);
+        }
+        if (!landed && (from.webUnsure || from.fuzzy && (client.resetUnsure
+                || client.posSlack > 0.0D && search.start.webNear(w, client.posSlack + Margins.LANDED)))) {
+            // The start is only known to within the slack and a cobweb is that near: the client's own position may
+            // have been in it or out of it (Entity.isInWeb comes from where the last move ended). A teleport keeps
+            // the cobweb of the move before it, wherever that ended. The last move may also have ended in a cobweb
+            // the client may not have had.
+            boolean web = search.start.inWeb;
+            search.start.inWeb = !web;
+            searchFlights(w, t);
+            search.start.inWeb = web;
+        }
+        if (!landed && PlayerPhysics.otherBody(search.start.body) != search.start.body) {
+            int body = search.start.body;
+            search.start.body = PlayerPhysics.otherBody(body);
+            landed |= search.search(w, t, from.options);
+            search.start.body = body;
+        }
+        if (from.wallMotions != 0 && search.curStart == 0 && search.bestScore > search.looseSlack) {
+            wallMotions(w, t);
+        }
+        if (search.bestScore > Margins.LANDED) {
+            pastFaces(w, t);
+        }
+        if (dig.shared != 0 && search.bestScore > Margins.LANDED) {
+            sharedBounds(w, t);
+        }
+    }
+
+    /** Every input from {@link InputSearch#start}, walking and flying if the client may have done either. */
+    private void searchFlights(BlockStates w, ClientTick t) {
+        for (int f = 0; f < (t.eitherFlight() ? 2 : 1); f++) {
+            search.start.flying = search.flyFirst == (f == 0);
+            landed |= search.search(w, t, from.options);
+        }
+    }
+
+    /** From the other motions a tick against a wall may have left ({@link ClientState#otherStart}). */
+    private void wallMotions(BlockStates w, ClientTick t) {
+        double mx = search.start.motionX;
+        double my = search.start.motionY;
+        double mz = search.start.motionZ;
+        for (int o = 1; o <= from.wallMotions && !landed; o++) {
+            if ((o & ~from.wallMotions) != 0) {
+                continue;
+            }
+            double cx = (o & 1) != 0 ? mx : 0.0D;
+            double cy = (o & ClientState.OTHER_LIFT) != 0 ? my - from.liftedY : 0.0D;
+            double cz = (o & 2) != 0 ? mz : 0.0D;
+            if (search.bestScore > Math.sqrt(cx * cx + cy * cy + cz * cz) + search.looseSlack + OTHER_REACH) {
+                // Farther than the same input ends from the other start.
+                continue;
+            }
+            search.start.motionX = mx - cx;
+            search.start.motionY = (o & ClientState.OTHER_LIFT) != 0 ? from.liftedY : my;
+            search.start.motionZ = mz - cz;
+            searchFlights(w, t);
+        }
+        search.start.motionX = mx;
+        search.start.motionY = my;
+        search.start.motionZ = mz;
+    }
+
+    /**
+     * The last move's clip may have rounded an ulp past the face it ended on ({@link PlayerPhysics#slips}), and the
+     * client goes through a face it is past.
+     */
+    private void pastFaces(BlockStates w, ClientTick t) {
+        int slips = search.start.slips();
+        for (int past = 1; past <= slips; past++) {
+            if ((past & ~slips) != 0) {
+                continue;
+            }
+            search.start.pastX = (past & 1) != 0;
+            search.start.pastZ = (past & 2) != 0;
+            searchFlights(w, t);
+        }
+        search.start.pastX = false;
+        search.start.pastZ = false;
+    }
+
+    /**
+     * 1.8 chests and anvils collide with the bounds of the last one the client ray-traced or rendered ({@link
+     * BlockStates#sharedBounds}): the other variants, one block kind at a time, while nothing landed exactly.
+     */
+    private void sharedBounds(BlockStates w, ClientTick t) {
+        int touched = dig.shared;
+        for (int g = 0; g < DigView.KINDS && search.bestScore > Margins.LANDED; g++) {
+            if ((touched & 1 << g) == 0) {
+                continue;
+            }
+            int keep = dig.bounds[g];
+            for (int v = 0; v < DigView.VARIANTS[g] && search.bestScore > Margins.LANDED; v++) {
+                if (v != keep) {
+                    dig.bounds[g] = v;
+                    searchFlights(w, t);
+                }
+            }
+            dig.bounds[g] = keep;
+        }
+        if (Integer.bitCount(touched) > 1) {
+            // Two kinds each with another variant: only one kind at a time was tried.
+            mixedShared = search.bestScore > Margins.LANDED;
+        }
+        dig.unpack(chosen.shared);
+    }
+
+    /** The tick after idle ticks the client may have run since its last packet ({@link ClientTick#ghosts}). */
+    private void idleTicks(BlockStates w, ClientTick t) {
+        if (t.ghosts <= 0 || from.pistons != 0 || t.mayFly()) {
+            return;
+        }
+        // From a start only known to within the slack, an idle run that ends a little nearer proves nothing, unless it
+        // passed the wall this one met.
+        double enough = from.fuzzy && !chosen.end.collidedHorizontally ? Math.min(search.looseSlack, client.omit)
+                : Margins.LANDED;
+        boolean air = dig.air;
+        if (search.bestScore > enough) {
+            // The tick from each idle run that stays as the client would have to (ghostSearch), from each start (after
+            // a tie, each state it left). Without one the tick is judged as it is. Also before a tick that sent only a
+            // look: within 0.0002 of the last position (1.18.2+) it is judged nearly as exactly.
+            for (int a = 0; a < (dig.touched > 0 ? 2 : 1) && search.bestScore > Margins.LANDED; a++) {
+                // A block the client may have broken itself before them: with it there, and gone.
+                dig.air = air != (a == 1);
+                from.afterIdle |= idle.idleSearch(w, t, from.others, from.keys);
+                if (t.velocity != 0 && search.bestScore > Margins.LANDED) {
+                    from.afterIdle |= idle.idlePush(w, t, from.others);
+                }
+            }
+        } else if (t.exact) {
+            // Landed without idle ticks; one may still have run unseen (held at an edge, or at rest with a motion
+            // too small to move it past the threshold), leaving another motion than the one followed.
+            // From a start only known to within the slack: the motion that lands may be one the skipped ticks left.
+            idle.ghostSeen = from.fuzzy && search.bestScore > Margins.LANDED;
+            for (int a = 0; a < (dig.touched > 0 ? 2 : 1); a++) {
+                // With a block the client may have broken itself there, and gone.
+                dig.air = air != (a == 1);
+                for (int si = 0; si <= from.others && !idle.ghostSeen; si++) {
+                    idle.ghostSeen = idle.ghostPossible(client.start(si), w, t);
+                }
+            }
+        } else {
+            return;
+        }
+        dig.air = chosen.air;
+        from.idleTried = true;
+        from.idleSeen = idle.ghostSeen;
+    }
+
+    /** Back to the start and the piston places the chosen tick came from, if others were tried after them. */
+    private void returnToChosen(BlockStates w, ClientTick t) {
+        if (from.afterIdle) {
+            search.curStart = InputSearch.GHOST_START;
+            search.prepareStart(search.idleRun, t);
+        } else if (search.curStart != chosen.startIndex || search.curVariant != chosen.variant) {
+            search.curStart = chosen.startIndex;
+            search.prepareStart(client.start(chosen.startIndex), t);
+            if (chosen.variant >= 0) {
+                search.curVariant = chosen.variant;
+                dig.world = pistons.apply(chosen.variant, search.start);
+            }
+        } else {
+            return;
+        }
+        // As in its search: a block of its own dig is there. Of several starts, the chosen one's on-ground is the one
+        // that led here.
+        dig.air = false;
+        search.options(w, t, Surroundings.nearLiquid(w, search.start),
+                from.groundOpen && (from.afterIdle || from.others == 0), from.options);
+        dig.unpack(chosen.shared);
+    }
+
+    /**
+     * Flying or not, both possible: the closest of each, if both end as near the client, leave different motions (a
+     * flight keeps 0.6 of it, a fall adds gravity), and either may be what the client did.
+     */
+    private void compareFlight(BlockStates w, ClientTick t) {
+        double other = Math.max(search.flyScore, search.walkScore);
+        double near = Margins.EPSILON + (from.fuzzy ? Margins.LOOSE + client.posSlack + client.motionSlack : 0.0D);
+        if (search.trackFlight && other < Double.MAX_VALUE && other <= search.bestScore + near) {
+            double d = InputSearch.divergence(search.flyBest, search.walkBest);
+            if (other > Margins.LANDED) {
+                // Not kept as starts (only the closest of each was), and the correction that follows the client moves
+                // them apart: a flight keeps 0.6 of it, a fall 0.98.
+                search.tieOverflow |= d > 0.0D;
+                d = Math.max(d, search.correctedFlightGap(w, t));
+            }
+            search.spread = Math.max(search.spread, d);
+        }
+        search.trackFlight = false;
+    }
+}

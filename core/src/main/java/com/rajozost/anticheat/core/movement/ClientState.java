@@ -89,6 +89,11 @@ final class ClientState {
         this.dig = dig;
     }
 
+    /** The start {@code i} of a tick: 0 {@link #state}, from 1 {@link #altStarts}. */
+    PlayerPhysics start(int i) {
+        return i == 0 ? state : altStarts[i - 1];
+    }
+
     /** The square of the distance to where {@link #answerGap} says the client may have reported itself. */
     double toAnswer(double x, double y, double z) {
         double dx = x - answerX;
@@ -199,6 +204,13 @@ final class ClientState {
         lastReportedGround = t.onGround;
         lastSprinting = t.sprinting;
         lastSneaking = t.sneaking;
+    }
+
+    /** What the last tick was is not known: neither is the motion it left. */
+    void loseMotion() {
+        settle = 0;
+        motionSlack = Margins.MAX_SLACK;
+        altStartCount = 0;
     }
 
     /** Whether {@code p} is where the client sends nothing: within the threshold of the last sent position. */
