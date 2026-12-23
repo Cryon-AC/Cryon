@@ -413,6 +413,77 @@ class BacktrackStepChecksTest {
         }
     }
 
+    /** A line whose ping moves up to 40 ms each way over a fight and back: a few fights stand above the calm before them. */
+    @Test
+    void aLineThatMovesOverAFightNeverFails() {
+        for (Client client : Client.values()) {
+            for (double drift : new double[]{10, 20, 40}) {
+                for (long seed = 1; seed <= 12; seed++) {
+                    BacktrackStepChecks g = run(client, seed, 60, c -> {
+                        c.down.jitterMs = c.up.jitterMs = 10;
+                        drift(c, drift, 40_000);
+                    });
+                    assertEquals(0, g.failures(), client + ", " + drift + " ms, seed " + seed + ": " + g.steppedFights()
+                            + " of " + g.judgedFights() + " fights stepped");
+                }
+            }
+        }
+    }
+
+    @Test
+    void aLineThatMovesDoesNotHideTheBacktrack() {
+        for (Client client : Client.values()) {
+            for (long seed : SEEDS) {
+                BacktrackStepChecks g = run(client, seed, 60, c -> {
+                    drift(c, 10, 15_000);
+                    c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                    c.cheatMs = 20;
+                });
+                assertTrue(g.failures() > 0, client + ", seed " + seed + ": " + g.steppedFights() + " of "
+                        + g.judgedFights() + " fights stepped");
+            }
+        }
+    }
+
+    /** What it still holds after the fight is no line that moved. */
+    @Test
+    void aBacktrackThatHoldsOnAfterTheFightFails() {
+        for (Client client : Client.values()) {
+            for (long afterMs : new long[]{4_000, 8_000}) {
+                for (long seed : SEEDS) {
+                    BacktrackStepChecks g = run(client, seed, 60, c -> {
+                        c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                        c.cheatMs = 20;
+                        c.cheatAfterMs = afterMs;
+                    });
+                    assertTrue(g.failures() > 0, client + ", " + afterMs + " ms on, seed " + seed + ": "
+                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                }
+            }
+        }
+    }
+
+    /** At 20 fps the answers of a whole fight can wait alike for their frame, longer than those of the calm play did. */
+    @Test
+    void framesAsLongAsATickNeverFail() {
+        for (Client client : Client.values()) {
+            for (long seed = 1; seed <= 60; seed++) {
+                Consumer<NetworkSimulation.Config> line = fewHits(seed, 20);
+                BacktrackStepChecks g = run(client, seed, 60, c -> {
+                    line.accept(c);
+                    c.frameJitter = 0.08;
+                });
+                assertEquals(0, g.failures(), client + ", seed " + seed + ": " + g.steppedFights() + " of "
+                        + g.judgedFights() + " fights stepped");
+            }
+        }
+    }
+
+    private static void drift(NetworkSimulation.Config c, double ms, long everyMs) {
+        c.down.driftMs = c.up.driftMs = ms;
+        c.down.driftEveryMs = c.up.driftEveryMs = everyMs;
+    }
+
     private static Consumer<NetworkSimulation.Config> fewHits(long seed, int fps) {
         return c -> {
             c.fps = fps;
