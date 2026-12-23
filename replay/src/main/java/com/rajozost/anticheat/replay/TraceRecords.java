@@ -201,28 +201,6 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
-    public void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed,
-                              double gravity) {
-        record(TraceFormat.SERVER_VEHICLE, nanos).i32(entityId).i8(kind).f32(width).f32(height).f32(speed).f64(gravity)
-                .end();
-    }
-
-    @Override
-    public void clientVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
-        record(TraceFormat.CLIENT_VEHICLE_MOVE, nanos).f64(x).f64(y).f64(z).f32(yaw).f32(pitch).end();
-    }
-
-    @Override
-    public void serverVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
-        record(TraceFormat.SERVER_VEHICLE_MOVE, nanos).f64(x).f64(y).f64(z).f32(yaw).f32(pitch).end();
-    }
-
-    @Override
-    public void serverVehicleMotion(long nanos, int entityId, double x, double y, double z) {
-        record(TraceFormat.SERVER_VEHICLE_MOTION, nanos).i32(entityId).f64(x).f64(y).f64(z).end();
-    }
-
-    @Override
     public void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
         record(TraceFormat.CLIENT_STEER_VEHICLE, nanos).f32(strafe).f32(forward).i8((jump ? 1 : 0) | (unmount ? 2 : 0))
                 .end();
@@ -519,7 +497,6 @@ abstract class TraceRecords implements ConnectionEvents {
         }
         r.end();
     }
-
 
     @Override
     public void traceFlag(long nanos, String check, boolean confirmed, int count, float magnitude, int pingMillis,

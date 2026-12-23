@@ -143,7 +143,6 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         this.name = name;
     }
 
-
     public void addTransactionListener(TransactionListener listener) {
         listeners.transaction.add(listener);
     }
@@ -260,28 +259,6 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     public void clientRidingJump(long nanos, int boost) {
         clientPackets++;
         listeners.onRidingJump(nanos, boost);
-    }
-
-    @Override
-    public void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed,
-                              double gravity) {
-        listeners.onServerVehicle(entityId, kind, width, height, speed, gravity);
-    }
-
-    @Override
-    public void clientVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
-        clientPackets++;
-        listeners.onVehicleMove(nanos, x, y, z, yaw, pitch);
-    }
-
-    @Override
-    public void serverVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
-        listeners.onServerVehicleMove(x, y, z);
-    }
-
-    @Override
-    public void serverVehicleMotion(long nanos, int entityId, double x, double y, double z) {
-        listeners.onServerVehicleMotion(entityId, x, y, z);
     }
 
     @Override

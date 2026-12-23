@@ -107,7 +107,7 @@ jobs:
             17
       - uses: gradle/actions/setup-gradle@v4
       # Paper 1.8.8 build 445 and Paper 1.21.11 build 133 (LiveModernServerTest), their patched jars and PacketEvents
-      # 2.14.0 (sha256 checked by TestServer), and the vehicle oracle's renamed vanilla 1.20.1 (PrepareVanilla20).
+      # 2.14.0 (sha256 checked by TestServer).
       - uses: actions/cache@v4
         with:
           path: ~/.cache/anticheat-live
@@ -133,9 +133,6 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.modernJava=$JAVA_HOME_21_X64/bin/java
-      - name: Køretøjs-orakel (vanilla 1.20.1 mod VehicleA-C)
-        if: ${{ !cancelled() }}
-        run: ./gradlew :live-test:oracle20Test --no-daemon -Dlive.cache=$HOME/.cache/anticheat-live
       - name: Live-rapport
         if: always()
         run: |

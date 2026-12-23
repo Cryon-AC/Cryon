@@ -26,7 +26,7 @@ Progress: [`STATUS.md`](STATUS.md) · The 22 checks: [`docs/CHECKS.md`](docs/CHE
   displacement.
 - **Lag abuse:** Backtrack, FakeLag, Blink, PingSpoof, Timer, TickBase.
 - **Movement:** full 1.8.9 movement prediction (PredictionA: speed, fly, step, spider, strafe) with setbacks, Phase, Jump, NoSlow,
-  GroundSpoof, Sprint, HorseJump. Experimental, not active yet: vehicle flight and speed for modern servers.
+  GroundSpoof, Sprint, HorseJump.
 - **Player/world:** InventoryWalk, ChestStealer, AutoPot, Refill, FastBreak, FastPlace, Nuker, Scaffold,
   Tower, FastBow, AutoFish, Interact, BadPackets, Crasher, client brand checks.
 - **Anti-ESP:** hides other players' health, effects, gear details and (optionally) names from cheat clients.
