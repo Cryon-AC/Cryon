@@ -321,6 +321,7 @@ final class StartSearch {
         search.options(w, t, Surroundings.nearLiquid(w, search.start),
                 from.groundOpen && (from.afterIdle || from.others == 0), from.options);
         dig.unpack(chosen.shared);
+        dig.air = chosen.air;
     }
 
     /**
