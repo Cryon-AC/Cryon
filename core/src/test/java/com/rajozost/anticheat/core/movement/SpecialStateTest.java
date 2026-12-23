@@ -30,6 +30,26 @@ class SpecialStateTest {
         assertTrue(s.certain(SpecialState.SLOW_FALLING_LEVEL, 21L), "other effects are not tracked here");
     }
 
+    /** The effects the movement code has no rule for, and what a new player entity has of them. */
+    @Test
+    void anUnknownEffectIsPossibleUntilTheClientSurelyLostIt() {
+        long seq = 10L;
+        for (int effect : new int[] {SpecialState.LEVITATION, SpecialState.SLOW_FALLING, SpecialState.DOLPHINS_GRACE,
+            SpecialState.WEAVING}) {
+            assertFalse(s.effectPossible(seq - 1));
+            s.effect(effect, 0, seq, seq - 1);
+            assertFalse(s.effectPossible(seq - 1));
+            assertTrue(s.effectPossible(seq));
+            assertTrue(s.effectPossible(seq + 1));
+            s.newEntity(seq + 2, seq + 1);
+            assertTrue(s.effectPossible(seq + 2));
+            assertFalse(s.effectPossible(seq + 3));
+            seq += 10L;
+        }
+        s.effect(7, 3, seq, seq - 1);
+        assertFalse(s.effectPossible(seq + 1));
+    }
+
     @Test
     void severalInFlightWidenTheRange() {
         s.effect(SpecialState.SLOW_FALLING, 0, 10L, 9L);

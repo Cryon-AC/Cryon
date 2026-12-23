@@ -58,6 +58,53 @@ class TeleportIdTest {
     }
 
     @Test
+    void aPlaceTheTeleportDidNotPutTheClientAtIsATick() {
+        teleport(1, 5, 0);
+        ctx.clientTeleportConfirm(1, 1);
+        position(2, 5.0001, false);
+        assertEquals(Collections.singletonList(2L), ticks);
+        assertEquals(0, ctx.teleportAnswers());
+        assertEquals(1, ctx.unansweredTeleports());
+
+        // Relative: from where it last said it was.
+        teleport(2, 3, 0x01);
+        ctx.clientTeleportConfirm(3, 2);
+        position(4, 9, false);
+        assertEquals(Arrays.asList(2L, 4L), ticks);
+        teleport(3, 3, 0x01);
+        ctx.clientTeleportConfirm(5, 3);
+        position(6, 12, false);
+        assertEquals(Arrays.asList(2L, 4L), ticks);
+        assertEquals(1, ctx.teleportAnswers());
+        assertEquals(2, ctx.unansweredTeleports());
+    }
+
+    /** From 1.21.2 on the motion has its own relative axes, and a teleport may add to it. */
+    @Test
+    void theMotionATeleportLeaves() {
+        assertEquals("0", left(0x07, 0D)); // relative coordinates say nothing of the motion
+        assertEquals("5", left(0x05 << 5, 0D));
+        assertEquals("unknown", left(0x07 << 5, 0.5D));
+        assertEquals("unknown", left(0x07 << 5 | 1 << 8, 0D)); // turned with the head
+        assertEquals("7", left(0x07 << 5, 0D));
+    }
+
+    /** What the tick after the teleport starts with: the axes that kept their motion. */
+    private String left(int flags, double motion) {
+        String[] out = new String[1];
+        PlayerContext.TickListener listener = (p, nanos) ->
+                out[0] = p.teleportMotionUnknown() ? "unknown" : Integer.toString(p.teleportAnswerKeeps());
+        ctx.addTickListener(listener);
+        int id = (int) ctx.teleportAnswers() + 1;
+        ctx.serverTeleport(0, id, 0, (flags & 2) != 0 ? 0 : 64, 0, motion, 0, 0, 0F, 0F, flags);
+        ctx.clientTeleportConfirm(id * 10, id);
+        position(id * 10 + 1, 0, false);
+        assertEquals(id, ctx.teleportAnswers());
+        position(id * 10 + 2, 0, true);
+        return out[0];
+    }
+
+    @Test
     void severalTeleportsToOnePlaceAreAnsweredOneByOne() {
         for (int id = 1; id <= 3; id++) {
             teleport(id, 5, 0);
