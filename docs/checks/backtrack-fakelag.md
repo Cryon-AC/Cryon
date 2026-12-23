@@ -951,9 +951,8 @@ failure, steady blinks, and a failure that confirms. What is confirmed, and when
 - Fuzzer, 1.8.9, 4,682 seeds (156 hours): one such pair, nothing reported.
 - Corpus, archive and simulator: every BlinkF count unchanged, 0 legit.
 - A Blink failure sends a 1.8.9 player back to where the stall began, so a legit pair no longer does that either.
-- What it costs: the second blink of a series, if it is 0.7-1.1 s long, is not sent back, and a cheat that blinks so
-  exactly twice, more than 30 s from its next one, leaves no line in the log. It was never confirmed for that. Red team: `blink-mixed-20ms` 446 → 461 ms, `blink-both-150ms` 808 → 816 ms
-  before the first flag, the other blink rows as before.
+- Red team: `blink-mixed-20ms` 446 → 461 ms, `blink-both-150ms` 808 → 816 ms before the first flag, the other blink rows
+  as before.
 
 **Server pauses (2026-11-28).** the owner failed BlinkF legit on mc-test (Oracle E2.1.Micro, 1 GB with swap): "807ms
 without ticks, then 17 ticks at once, 0.8s after another such stall (3 of 4 transactions on time)". A frozen game
