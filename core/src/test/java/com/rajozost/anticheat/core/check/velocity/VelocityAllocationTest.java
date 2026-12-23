@@ -60,7 +60,6 @@ class VelocityAllocationTest {
             ctx.addTickListener(checks);
             ctx.addAttackListener(checks);
             ctx.addMotionListener(checks);
-            ctx.addItemUseListener(checks);
         } else {
             // The listener lists dispatched every tick, so that only the checks' own allocation is measured.
             ctx.addTickListener((p, n) -> { });

@@ -561,7 +561,6 @@ class CorpusTest {
             ctx.addAttackListener(velocity);
             ctx.addTickListener(velocity);
             ctx.addMotionListener(velocity);
-            ctx.addItemUseListener(velocity);
             ctx.addTickListener((p, nanos) -> velocity.drain(velocityView));
             ctx.addTickListener(clicker);
             ctx.addTickListener(criticals);
@@ -741,10 +740,7 @@ class CorpusTest {
         StringBuilder summary = new StringBuilder(prefix + String.format("%-28s %-5s %4d attacks (%d not evaluated):",
                 file, label, checks.evaluatedAttacks(), notOk[0]));
         for (CheckType t : CheckType.values()) {
-            if (t == CheckType.VELOCITY_H) {
-                summary.append(String.format(" %s %d/%d (%d of %d cut)", t.id(), velocity.failures(t),
-                        velocity.violations(t), velocity.afterCuts(), velocity.afterJudged()));
-            } else if (VelocityChecks.judges(t)) {
+            if (VelocityChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d", t.id(), velocity.failures(t), velocity.violations(t)));
             } else if (t.family().equals("Timer")) {
                 summary.append(String.format(" %s %d/%d", t.id(), timer.failedTicks(t), timer.violations(t)));
@@ -802,8 +798,8 @@ class CorpusTest {
                         fastPlace.failures(t), fastPlace.violations(t), fastPlace.judged(), fastPlace.longestRun(1),
                         fastPlace.longestRun(2), fastPlace.longestRun(3), fastPlace.sameTickClicks()));
             } else if (ScaffoldChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d clicks, %d turns)", t.id(), scaffold.failures(t),
-                        scaffold.violations(t), scaffold.judged(), scaffold.turnsJudged()));
+                summary.append(String.format(" %s %d/%d (%d clicks)", t.id(), scaffold.failures(t),
+                        scaffold.violations(t), scaffold.judged()));
             } else if (InteractChecks.judges(t)) {
                 if (t != CheckType.INTERACT_A) {
                     summary.append(String.format(" %s %d/%d (%d digs, %d with a player near)", t.id(),

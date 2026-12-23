@@ -72,8 +72,6 @@ public enum CheckType {
     BACKTRACK_G("Backtrack", "G", "fastest answer slower in fight after fight"),
     /** Outbound packets held back and released in bursts again and again while attacking. */
     FAKELAG_A("FakeLag", "A", "own packets held back while fighting"),
-    /** A keep-alive answered ahead of an own transaction written before it, while held ticks kept coming. */
-    FAKELAG_C("FakeLag", "C", "keep-alive answered ahead of own packets held back"),
     /** Own packets held until an own attack and flushed with it, stall after stall (FakeLag flush on attack). */
     FAKELAG_D("FakeLag", "D", "own packets held until an own attack, then sent with it"),
     BLINK_B("Blink", "B", "own packets held back while the connection was proven to work"),
@@ -97,20 +95,10 @@ public enum CheckType {
      */
     VELOCITY_E("Velocity", "E", "jump reset exactly on every knockback (jump-reset module)"),
     /**
-     * Knockbacks cut by less than an input could add, hidden behind an input length no key gives ("half a W"), again
-     * and again: closet anti-knockback that VelocityB's bound lets pass, also inside a jump reset.
-     */
-    VELOCITY_F("Velocity", "F", "took a little less knockback again and again (input no key gives)"),
-    /**
      * A hit on a player in the very tick the client applies its knockback (x/z x0.6) far more often than the player's
      * own hit rate in the ticks before allows: attack-reduce velocity modules.
      */
     VELOCITY_G("Velocity", "G", "hit exactly in the knockback tick again and again (attack-reduce velocity)"),
-    /**
-     * In the air ticks after a knockback, a move that no key input of a 1.8.9 length explains (friction, attack
-     * slowdowns and one key exact), again and again: anti-knockback that shaves the motion a little every tick.
-     */
-    VELOCITY_H("Velocity", "H", "shaved its knockback a little in the air again and again (input no key gives)"),
     /**
      * Jumps from the ground in the very tick the client applies its knockback far more often than in the tick before
      * it: a jump-reset module, also one that jumps at random in fights so that VelocityE sees early jumps.
@@ -216,8 +204,6 @@ public enum CheckType {
     SCAFFOLD_E("Scaffold", "E", "aimed at the same point of every new block"),
     /** A block click on air, a liquid or fire as the client held it: the look ray never stops there. */
     SCAFFOLD_F("Scaffold", "F", "clicked air or a liquid (no block there to click)"),
-    /** Block clicks in a row whose ticks turned the look by the same yaw and pitch change, 2+ degrees each (rotations). */
-    SCAFFOLD_G("Scaffold", "G", "turned by the same angle for every block click"),
     SCAFFOLD_H("Scaffold", "H", "clicked a point that is not on the face it named"),
     /**
      * The look came back bit for bit to the one it had before turning 30+ degrees (yaw) and 10+ (pitch) away for a

@@ -374,14 +374,6 @@ final class InfoCommand {
                             + " %d failed / %d flags (buffer %.2f)", velocity.jumpResets(), velocity.earlyJumps(),
                     velocity.failures(CheckType.VELOCITY_E), velocity.violations(CheckType.VELOCITY_E),
                     velocity.buffer(CheckType.VELOCITY_E)));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " VelocityF %d knockbacks judged exactly, %d cut beyond the"
-                            + " keys; %d failed / %d flags (buffer %.2f)", velocity.cutJudged(), velocity.cuts(),
-                    velocity.failures(CheckType.VELOCITY_F), velocity.violations(CheckType.VELOCITY_F),
-                    velocity.buffer(CheckType.VELOCITY_F)));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " VelocityH %d knockbacks followed exactly in the air, %d"
-                            + " shaved; %d failed / %d flags (buffer %.2f)", velocity.afterJudged(), velocity.afterCuts(),
-                    velocity.failures(CheckType.VELOCITY_H), velocity.violations(CheckType.VELOCITY_H),
-                    velocity.buffer(CheckType.VELOCITY_H)));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " VelocityI %d ground ticks in the window, lowest chance "
                             + "10^%.1f; %d failed / %d flags (buffer %.2f)", velocity.jumpTimingTicks(),
                     velocity.jumpTimingLowestLog(), velocity.failures(CheckType.VELOCITY_I),
@@ -483,7 +475,7 @@ final class InfoCommand {
                     + scaffold.snapsJudged() + " with calm looks around, " + scaffold.anchorsJudged()
                     + " with moved aim, " + scaffold.clicksJudged() + " with the block known on the client, "
                     + scaffold.facesJudged() + " on a full cube judged for their hit point, "
-                    + scaffold.turnsJudged() + " turns compared, " + scaffold.returnsJudged()
+                    + scaffold.returnsJudged()
                     + " clicks checked for an exact look back):");
             for (CheckType type : CheckType.values()) {
                 if (ScaffoldChecks.judges(type)) {

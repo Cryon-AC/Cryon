@@ -42,18 +42,6 @@ class VelocityChecksTest {
             return true;
         }
     };
-    /** The same without a proven floor: sneaking on the ground is not judged (as before 2026-12-20). */
-    private static final MotionView NO_FLOOR = new MotionView() {
-        @Override
-        public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-            return true;
-        }
-
-        @Override
-        public boolean plainFloor(double x, double y, double z, long acked) {
-            return true;
-        }
-    };
     /** What the client does in the tick it applies a knockback. */
     static final int KEYS_RANDOM = 0;
     /** Jump reset: forward held, sprinting, a jump when on the ground. */
@@ -68,8 +56,6 @@ class VelocityChecksTest {
      * cannot tell a jump.
      */
     static final int KEYS_PHANTOM_JUMP = 4;
-    /** The view the simulation drains with. */
-    private static MotionView view = OPEN_AIR;
     /** Swing + C02 on an id the server never spawned, sent in every knockback tick (they slow nothing on the client). */
     private static int bogusAttacks;
     /**
@@ -96,18 +82,11 @@ class VelocityChecksTest {
         long judged;
         long failedA;
         long failedB;
-        long failedF;
-        long failedH;
         long failedJ;
         int confirmedJ;
         int confirmedA;
         int confirmedB;
-        int confirmedF;
-        int confirmedH;
         int confirmedC;
-        /** Knockbacks VelocityH judged in the air ticks after, and those it found cut. */
-        long afterJudged;
-        long afterCuts;
         int hits;
         int delayedCuts;
         /** Ticks a 1.9+ client sent nothing for (idle). */
@@ -178,10 +157,6 @@ class VelocityChecksTest {
             }
             if (v.check == CheckType.VELOCITY_A) {
                 r.failedA++;
-            } else if (v.check == CheckType.VELOCITY_F) {
-                r.failedF++;
-            } else if (v.check == CheckType.VELOCITY_H) {
-                r.failedH++;
             } else if (v.check == CheckType.VELOCITY_J) {
                 r.failedJ++;
             } else {
@@ -194,7 +169,7 @@ class VelocityChecksTest {
         ctx.addTickListener(checks);
         ctx.addAttackListener(checks);
         ctx.addMotionListener(checks);
-        MotionView drainView = view;
+        MotionView drainView = OPEN_AIR;
         ctx.addTickListener((p, n) -> checks.drain(drainView));
 
         PriorityQueue<Event> wire = new PriorityQueue<>();
@@ -465,14 +440,10 @@ class VelocityChecksTest {
         r.judged = checks.judged();
         r.confirmedA = checks.violations(CheckType.VELOCITY_A);
         r.confirmedB = checks.violations(CheckType.VELOCITY_B);
-        r.confirmedF = checks.violations(CheckType.VELOCITY_F);
-        r.confirmedH = checks.violations(CheckType.VELOCITY_H);
         r.confirmedJ = checks.violations(CheckType.VELOCITY_J);
         r.verticalJudged = checks.verticalJudged();
         r.groundAfterJudged = checks.groundAfterJudged();
         r.confirmedC = checks.violations(CheckType.VELOCITY_C);
-        r.afterJudged = checks.afterJudged();
-        r.afterCuts = checks.afterCuts();
         return r;
     }
 
@@ -483,7 +454,7 @@ class VelocityChecksTest {
             for (long seed = 1; seed <= 30; seed++) {
                 Result r = simulate(seed, 120, 1.0D, 1.0D, n[0], n[1]);
                 assertTrue(r.judged > 100, "too few velocities judged: " + r.judged);
-                assertEquals(0, r.failedA + r.failedB + r.failedF + r.failedH + r.failedJ, "net " + n[0] + "+" + n[1] + " seed " + seed + ": "
+                assertEquals(0, r.failedA + r.failedB + r.failedJ, "net " + n[0] + "+" + n[1] + " seed " + seed + ": "
                         + r.details);
             }
         }
@@ -508,7 +479,7 @@ class VelocityChecksTest {
                                     n[0], n[1], r.skipped, r.judged);
                         }
                         assertTrue(r.judged > 50, "too few velocities judged: " + r.judged);
-                        assertEquals(0, r.failedA + r.failedB + r.failedF + r.failedH + r.failedJ, "protocol "
+                        assertEquals(0, r.failedA + r.failedB + r.failedJ, "protocol "
                                 + protocol + " net " + n[0] + "+" + n[1] + " seed " + seed + ": " + r.details);
                     }
                 }
@@ -566,32 +537,9 @@ class VelocityChecksTest {
             }
             bogusAttacks = 4;
             Result legit = simulate(4, 60, 1.0D, 1.0D, 40, 30);
-            assertEquals(0, legit.failedA + legit.failedB + legit.failedF + legit.failedH, legit.details.toString());
+            assertEquals(0, legit.failedA + legit.failedB, legit.details.toString());
         } finally {
             bogusAttacks = 0;
-        }
-    }
-
-    /**
-     * Closet anti-knockback: a few percent cut, hidden in a jump reset or behind keys the client did not press, facing
-     * the attacker (the knockback along a key direction). VelocityB accepts any input length up to 0.13, so a cut
-     * passes as "half a W"; VelocityF knows the lengths the keys give.
-     */
-    @Test
-    void closetCutsAreConfirmed() {
-        double[] kept = {0.98D, 0.95D, 0.9D, 0.85D};
-        int[] modes = {KEYS_JUMP_RESET, KEYS_NONE};
-        for (int mode : modes) {
-            for (double h : kept) {
-                Result r = simulate(5, 60, h, 1.0D, 40, 30, mode);
-                System.out.printf("%s horizontal %.0f%%: %d hits, VelocityB %d failed / %d confirmed, VelocityF %d "
-                                + "failed / %d confirmed%n", mode == KEYS_JUMP_RESET ? "jump reset" : "no keys", h * 100,
-                        r.hits, r.failedB, r.confirmedB, r.failedF, r.confirmedF);
-                assertTrue(r.confirmedB + r.confirmedF > 0, "mode " + mode + " horizontal " + h + " not confirmed");
-                if (mode == KEYS_NONE) {
-                    assertTrue(r.confirmedF > 0, "VelocityF: horizontal " + h + " not confirmed");
-                }
-            }
         }
     }
 
@@ -603,32 +551,16 @@ class VelocityChecksTest {
     @Test
     void phantomSprintJumpIsConfirmed() {
         Result r = simulate(5, 120, 1.0D, 1.0D, 40, 30, KEYS_PHANTOM_JUMP);
-        System.out.printf("phantom sprint jump: %d hits, VelocityB %d failed / %d confirmed, VelocityF %d failed / %d "
-                + "confirmed%n", r.hits, r.failedB, r.confirmedB, r.failedF, r.confirmedF);
+        System.out.printf("phantom sprint jump: %d hits, VelocityB %d failed / %d confirmed%n", r.hits,
+                r.failedB, r.confirmedB);
         assertTrue(r.confirmedB > 0, "phantom sprint jump not confirmed: " + r.details);
     }
 
     @Test
-    void sneakTapCutsAreConfirmedOnAFullFloor() {
-        for (double h : new double[]{0.95D, 0.9D, 0.8D}) {
-            Result r = simulate(5, 60, h, 1.0D, 40, 30, KEYS_SNEAK);
-            System.out.printf("sneak tap, horizontal %.0f%%: %d hits, VelocityB %d / %d, VelocityF %d / %d%n", h * 100,
-                    r.hits, r.failedB, r.confirmedB, r.failedF, r.confirmedF);
-            assertTrue(r.confirmedB + r.confirmedF > 0, "horizontal " + h + " not confirmed");
-            // Without a proven floor the edge may explain the knockback tick: only VelocityF's cuts are gone (the hole
-            // before 2026-12-20; VelocityC still follows the air ticks after).
-            view = NO_FLOOR;
-            try {
-                Result old = simulate(5, 60, h, 1.0D, 40, 30, KEYS_SNEAK);
-                System.out.printf("  without a floor: VelocityB/C %d, VelocityF %d%n", old.failedB, old.failedF);
-                assertTrue(old.failedF < r.failedF, "no floor, horizontal " + h);
-            } finally {
-                view = OPEN_AIR;
-            }
-        }
+    void legitimateSneakTapsNeverFail() {
         for (int seed = 0; seed < 20; seed++) {
             Result legit = simulate(seed, 120, 1.0D, 1.0D, 60, 80, KEYS_SNEAK);
-            assertEquals(0, legit.failedA + legit.failedB + legit.failedF + legit.failedH, legit.details.toString());
+            assertEquals(0, legit.failedA + legit.failedB, legit.details.toString());
         }
     }
 
@@ -638,7 +570,7 @@ class VelocityChecksTest {
         for (int mode : modes) {
             for (long seed = 1; seed <= 20; seed++) {
                 Result r = simulate(seed, 120, 1.0D, 1.0D, 60, 80, mode);
-                assertEquals(0, r.failedA + r.failedB + r.failedF + r.failedH + r.failedJ, "mode " + mode + " seed " + seed + ": " + r.details);
+                assertEquals(0, r.failedA + r.failedB + r.failedJ, "mode " + mode + " seed " + seed + ": " + r.details);
             }
         }
     }
@@ -655,50 +587,11 @@ class VelocityChecksTest {
                 for (int mode = KEYS_RANDOM; mode <= KEYS_NONE; mode++) {
                     // Up to 8 at once on the worst line: more velocities in flight than the check keeps.
                     Result r = simulate(seed, 120, 1.0D, 1.0D, n[0], n[1], mode, n[0] >= 150 ? 8 : 3);
-                    assertEquals(0, r.failedA + r.failedB + r.failedF + r.failedH + r.failedJ, "net " + n[0] + "+" + n[1] + " mode " + mode
+                    assertEquals(0, r.failedA + r.failedB + r.failedJ, "net " + n[0] + "+" + n[1] + " mode " + mode
                             + " seed " + seed + ": " + r.details);
                 }
             }
         }
-    }
-
-    /**
-     * VelocityH: the first tick taken in full, then a little shaved off the motion in every air tick after it, which
-     * VelocityC's bound (one air input of any length up to 0.026) lets pass.
-     */
-    @Test
-    void airShavingIsConfirmed() {
-        double[] keep = {0.995D, 1.0D / 1.014D, 0.98D, 0.95D};
-        for (int mode = KEYS_RANDOM; mode <= KEYS_NONE; mode++) {
-            for (double k : keep) {
-                Result r = simulate(11, 60, 1.0D, 1.0D, 40, 30, mode, 1, k);
-                System.out.printf("mode %d keeps %.4f per air tick: %d hits, VelocityB/C %d failed, B %d / C %d "
-                                + "confirmed, VelocityH %d of %d cut, %d failed / %d confirmed%n", mode, k, r.hits,
-                        r.failedB, r.confirmedB, r.confirmedC, r.afterCuts, r.afterJudged, r.failedH, r.confirmedH);
-                assertTrue(r.confirmedH > 0, "mode " + mode + " keep " + k + " not confirmed");
-            }
-        }
-    }
-
-    @Test
-    void legitimateAirTicksAreAllJudgedExactly() {
-        long judged = 0;
-        for (long seed = 1; seed <= 10; seed++) {
-            for (int mode = KEYS_RANDOM; mode <= KEYS_NONE; mode++) {
-                Result r = simulate(seed, 120, 1.0D, 1.0D, 60, 80, mode);
-                assertEquals(0, r.afterCuts, "seed " + seed + " mode " + mode + ": " + r.details);
-                judged += r.afterJudged;
-            }
-        }
-        assertTrue(judged > 1000, "too few knockbacks judged in the air: " + judged);
-    }
-
-    @Test
-    void closetCutsAreConfirmedInFfa() {
-        Result r = simulate(7, 60, 0.95D, 1.0D, 40, 30, KEYS_NONE, 3);
-        System.out.printf("FFA no keys horizontal 95%%: %d hits, VelocityB %d / %d, VelocityF %d / %d%n", r.hits,
-                r.failedB, r.confirmedB, r.failedF, r.confirmedF);
-        assertTrue(r.confirmedB + r.confirmedF > 0);
     }
 
     /**
@@ -722,9 +615,9 @@ class VelocityChecksTest {
                 for (int mode = KEYS_RANDOM; mode <= KEYS_NONE; mode++) {
                     Result r = simulate(5, 120, 1.0D, 1.0D, 40, 30, mode);
                     System.out.printf("delay %d keeps %.0f%% horizontal, %.0f%% vertical%s, mode %d: %d cuts, "
-                                    + "VelocityC %d / H %d / J %d confirmed (J %d failed)%n", delayTicks,
+                                    + "VelocityC %d / J %d confirmed (J %d failed)%n", delayTicks,
                             delayHorizontal * 100, delayVertical * 100, delayGroundOnly ? " on ground hits" : "",
-                            mode, r.delayedCuts, r.confirmedC, r.confirmedH, r.confirmedJ, r.failedJ);
+                            mode, r.delayedCuts, r.confirmedC, r.confirmedJ, r.failedJ);
                     assertTrue(r.delayedCuts > 15, "too few cuts: " + r.delayedCuts);
                     assertTrue(r.confirmedJ > 0, "delay " + delayTicks + " " + c[1] + "/" + c[2] + " mode " + mode
                             + " not confirmed");
@@ -734,29 +627,6 @@ class VelocityChecksTest {
             delayTicks = 0;
             delayHorizontal = 1.0D;
             delayVertical = 1.0D;
-            delayGroundOnly = false;
-            kbMinGap = 0;
-        }
-    }
-
-    /** A few percent cut one tick after a ground hit passes VelocityJ's bound (one air input); VelocityH's exact keys. */
-    @Test
-    void smallDelayedCutsOnGroundHitsAreConfirmed() {
-        try {
-            delayTicks = 1;
-            delayGroundOnly = true;
-            kbMinGap = 30;
-            for (double k : new double[]{0.9D, 0.95D, 0.98D}) {
-                delayHorizontal = k;
-                Result r = simulate(13, 240, 1.0D, 1.0D, 40, 30, KEYS_NONE);
-                System.out.printf("delay 1 keeps %.0f%% on ground hits, no keys: %d cuts, VelocityH %d of %d cut, "
-                                + "%d confirmed, J %d confirmed%n", k * 100, r.delayedCuts, r.afterCuts, r.afterJudged,
-                        r.confirmedH, r.confirmedJ);
-                assertTrue(r.confirmedH + r.confirmedJ > 0, "keep " + k + " not confirmed");
-            }
-        } finally {
-            delayTicks = 0;
-            delayHorizontal = 1.0D;
             delayGroundOnly = false;
             kbMinGap = 0;
         }
@@ -773,7 +643,7 @@ class VelocityChecksTest {
                 for (long seed = 1; seed <= 10; seed++) {
                     for (int mode = KEYS_RANDOM; mode <= KEYS_NONE; mode++) {
                         Result r = simulate(seed, 120, 1.0D, 1.0D, 60, 80, mode);
-                        assertEquals(0, r.failedJ + r.failedH, "gap " + gap + " seed " + seed + " mode " + mode + ": "
+                        assertEquals(0, r.failedJ, "gap " + gap + " seed " + seed + " mode " + mode + ": "
                                 + r.details);
                         vertical += r.verticalJudged;
                         ground += r.groundAfterJudged;

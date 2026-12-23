@@ -168,7 +168,7 @@ class LiveServerTest {
                 "KeepSprintA", "KeepSprintB"));
         r.add(new Role("SprintDummy", true, 304.5, GROUND, 100.5, 90.0F, target(304.5, 100.5)));
         r.add(new Role("CheatVelocity", false, 303.5, GROUND, 200.5, 90.0F, Cheats.velocity(),
-                "VelocityA", "VelocityB", "VelocityC", "VelocityF"));
+                "VelocityA", "VelocityB", "VelocityC"));
         r.add(new Role("VeloHitter", true, 300.5, GROUND, 200.5, -90.0F, new Fighter("CheatVelocity")));
         r.add(new Role("CheatAura", false, 300.5, GROUND, 300.5, 0.0F, Cheats.multiAura("AuraDummyA", "AuraDummyB"),
                 "KillAuraB", "HitboxA", "KillAuraA"));
@@ -195,7 +195,7 @@ class LiveServerTest {
         r.add(new Role("CheatNoSlow", false, 400.5, GROUND, 100.5, 0.0F, Cheats.noSlow(400.5, 100.5),
                 "NoSlowA", "NoSlowB", "PredictionA").give("iron_sword", 1));
         r.add(new Role("CheatBlink", false, 400.5, GROUND, 200.5, 0.0F, Cheats.blink(400.5, 200.5, 50, 120),
-                "BlinkB", "BlinkD", "BlinkE", "BlinkF", "FakeLagA", "FakeLagC"));
+                "BlinkB", "BlinkD", "BlinkE", "BlinkF", "FakeLagA"));
         r.add(new Role("CheatFly", false, 400.5, GROUND, 300.5, 0.0F, Cheats.fly(400.5, 300.5),
                 "PredictionA", "GroundSpoofA", "GroundSpoofB"));
         // Strafe, Step and NoStop: SpeedB, SpeedC, StepA and StepB judged them until 2026-12-22, PredictionA does now.

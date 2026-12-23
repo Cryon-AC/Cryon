@@ -285,7 +285,6 @@ class CorpusBench {
         ctx.addAttackListener(velocity);
         ctx.addTickListener(velocity);
         ctx.addMotionListener(velocity);
-        ctx.addItemUseListener(velocity);
         ctx.addTickListener((p, nanos) -> velocity.drain(OPEN_AIR));
         ctx.addAttackListener(keepSprint);
         ctx.addTickListener(keepSprint);

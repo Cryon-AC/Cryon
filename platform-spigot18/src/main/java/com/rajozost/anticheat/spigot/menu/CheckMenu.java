@@ -1608,7 +1608,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BACKTRACK_E, "Hits only land where the opponent stood longer ago than the player's "
                 + "ping explains. The hit is rejected (no damage, no knockback). Log only.");
         CHECK_TEXT.put(CheckType.FAKELAG_A, "Own packets held back during combat.");
-        CHECK_TEXT.put(CheckType.FAKELAG_C, "Keep-alive sent past own packets that were held back.");
         CHECK_TEXT.put(CheckType.FAKELAG_D, "Own packets held until the player attacks, then sent with the attack,"
                 + " stall after stall (FakeLag with flush on attack), at any ping.");
         CHECK_TEXT.put(CheckType.BLINK_B, "Ticks held back while the connection provably worked.");
@@ -1624,12 +1623,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.VELOCITY_C, "Knockback stopped too early in the air.");
         CHECK_TEXT.put(CheckType.VELOCITY_E, "Jumps exactly in the knockback tick again and again, but never too early "
                 + "(jump reset module, e.g. Drip Legit).");
-        CHECK_TEXT.put(CheckType.VELOCITY_F, "Takes slightly less knockback again and again and hides it in a key press "
-                + "no key gives (closet velocity, also in jump reset).");
         CHECK_TEXT.put(CheckType.VELOCITY_G, "Hits exactly in the tick the knockback lands, far more often than the player's "
                 + "own click rate allows (the hit cuts 40 % of the knockback: attack-reduce velocity).");
-        CHECK_TEXT.put(CheckType.VELOCITY_H, "Shaves a little off the knockback in the air ticks after it, again and "
-                + "again, in a way no key press explains (smooth/AAC-push anti-knockback).");
         CHECK_TEXT.put(CheckType.VELOCITY_J, "Cuts the knockback a tick later, where VelocityC does not look: lands "
                 + "sooner than its gravity allows, or slows down in the first air tick after a hit on the ground.");
         CHECK_TEXT.put(CheckType.VELOCITY_I, "Jumps in the very tick the knockback lands far more often than a tick "
@@ -1692,7 +1687,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.SCAFFOLD_D, "Turned towards the block only for the click and straight back (silent rotations).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_E, "Hit the same point on every new block, even though the aim had to move (computed aim).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_F, "Clicked air, water, lava or fire, which the crosshair can never stop on (AirPlace, LiquidPlace).");
-        CHECK_TEXT.put(CheckType.SCAFFOLD_G, "Turned by exactly the same angle for block click after block click (computed rotations).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_H, "Clicked a point that is not on the block face it named (the block goes where the crosshair could not put it).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_I, "Turned away to place a block and came back to exactly the same look as before (silent rotations).");
         CHECK_TEXT.put(CheckType.CLIENT_A, "The brand (MC|Brand) contains a banned client name.");

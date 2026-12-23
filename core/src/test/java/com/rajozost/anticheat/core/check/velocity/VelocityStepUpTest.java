@@ -179,7 +179,6 @@ class VelocityStepUpTest {
         }
         assertEquals(0, checks.failures(CheckType.VELOCITY_J));
         assertEquals(0, checks.failures(CheckType.VELOCITY_C));
-        assertEquals(0, checks.failures(CheckType.VELOCITY_H));
     }
 
     @Test
@@ -201,7 +200,6 @@ class VelocityStepUpTest {
         }
         assertEquals(0, checks.failures(CheckType.VELOCITY_J));
         assertEquals(0, checks.failures(CheckType.VELOCITY_C));
-        assertEquals(0, checks.failures(CheckType.VELOCITY_H));
     }
 
     @Test

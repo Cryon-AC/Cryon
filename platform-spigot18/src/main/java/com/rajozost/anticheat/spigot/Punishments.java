@@ -74,7 +74,6 @@ public final class Punishments {
             case SCAFFOLD_D:
             case SCAFFOLD_E:
             case SCAFFOLD_F:
-            case SCAFFOLD_G:
             case SCAFFOLD_H:
             case SCAFFOLD_I:
             case CLIENT_A:
@@ -122,9 +121,7 @@ public final class Punishments {
             case BACKTRACK_F:
             case BACKTRACK_G:
             case VELOCITY_E:
-            case VELOCITY_F:
             case VELOCITY_G:
-            case VELOCITY_H:
             case VELOCITY_I:
             case VELOCITY_J:
             case KNOCKBACK_DELAY_C:

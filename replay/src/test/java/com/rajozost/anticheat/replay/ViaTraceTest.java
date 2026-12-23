@@ -108,7 +108,6 @@ class ViaTraceTest {
             ctx.addTickListener(velocity);
             ctx.addAttackListener(velocity);
             ctx.addMotionListener(velocity);
-            ctx.addItemUseListener(velocity);
             KeepSprintChecks keepSprint = new KeepSprintChecks(CheckConfig::defaults,
                     v -> failed.merge(v.check, 1, Integer::sum));
             ctx.addTickListener(keepSprint);

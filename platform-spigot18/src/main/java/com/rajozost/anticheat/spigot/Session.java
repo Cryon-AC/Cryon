@@ -92,7 +92,7 @@ public final class Session {
     static final int PROBE_SILENCE_MS = 100;
     static final int PROBE_EVERY_MS = 100;
     static final int PROBE_MAX_SILENCE_MS = 10_000;
-    /** FakeLagC: a probe at least this often while the player ticks normally. */
+    /** BadPacketsB and PingSpoofG: a probe at least this often while the player ticks normally. */
     static final int PROBE_STEADY_MS = 250;
     private static final int PROBE_CAPACITY = 128;
     /** Probe ids count down from here; the server's own ids are its clock in milliseconds. */
@@ -1174,9 +1174,9 @@ public final class Session {
      * writes an own keep-alive every {@value #PROBE_EVERY_MS} ms (up to {@value #PROBE_MAX_SILENCE_MS} ms). The 1.8.9
      * client answers keep-alives on its network thread, so an answer that comes while ticks do not proves the
      * connection works (BlinkB). If {@code steady}: also one at least every {@value #PROBE_STEADY_MS} ms while the
-     * player ticks. A keep-alive the client answers ahead of a transaction written before it, while held ticks keep
-     * coming, shows a client that holds its own packets and lets keep-alives through (FakeLagC); the server writes one
-     * only every 2 s. The answers are dropped before the server sees them. A 1.9+ client answers them the same way
+     * player ticks. A keep-alive the client answers while it never answers a transaction written before it shows a client
+     * that drops transactions (BadPacketsB), and its round trip is compared with theirs (PingSpoofG); the server
+     * writes one only every 2 s. The answers are dropped before the server sees them. A 1.9+ client answers them the same way
      * (1.19.4+ hold them while the window is frozen, {@code Protocols.defersKeepAliveWhileFrozen}); it sends nothing
      * while it stands still, and ViaVersion's idle packets do not count as its flying packets ({@code InboundBridge}). Returns the keep-alive for the
      * {@link Pinger} to write, or null.

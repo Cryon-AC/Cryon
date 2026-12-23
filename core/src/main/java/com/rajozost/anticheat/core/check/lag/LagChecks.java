@@ -8,7 +8,6 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
-import com.rajozost.anticheat.core.latency.LatencyTracker;
 
 import java.util.Arrays;
 import java.util.function.Supplier;
@@ -16,7 +15,7 @@ import java.util.function.Supplier;
 /**
  * BacktrackA and FakeLagA: packets held back on purpose while fighting; BacktrackB: incoming packets held back for a
  * large share of the time while fighting (own hit or knockback within 10 s); BacktrackC: short inbound holds from
- * one hit to the next; Blink: own packets held back at any time; FakeLagC: a keep-alive answered ahead of own packets held back. See {@code docs/checks/backtrack-fakelag.md}.
+ * one hit to the next; Blink: own packets held back at any time; See {@code docs/checks/backtrack-fakelag.md}.
  *
  * <h2>Model</h2>
  * A hold shows up as own transactions answered later than the connection's <em>floor</em> (the fastest round trip in
@@ -301,20 +300,6 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private static final double FLUSH_WEIGHT = 1.5D;
     private static final int FLUSH_CAPACITY = 16;
     private static final int ATTACK_CAPACITY = 16;
-    /**
-     * FakeLagC: a keep-alive answered while an own transaction the server wrote before it is still unanswered, and at
-     * least {@value #OVERTAKE_MIN_TICKS} (+ {@code margin}) flying packets arrive before that answer. Downstream the
-     * client reads both in order (TCP), answers the keep-alive at once on its network thread and the transaction in its
-     * next frame, before that frame's ticks; upstream its packets arrive in the order it wrote them. So the only ticks
-     * that can come between are the rest of the frame running when the transaction arrived: at most
-     * {@value #OVERTAKE_FRAME_TICKS} (a 1.8.9 frame catches up at most 10 ticks), written back to back. More ticks,
-     * or ticks spread over {@value #OVERTAKE_SPREAD_MS} ms or more, were written in later frames that held the
-     * answer back: the client holds its own packets and lets keep-alives through.
-     */
-    static final int OVERTAKE_MIN_TICKS = 3;
-    static final int OVERTAKE_FRAME_TICKS = 10;
-    static final int OVERTAKE_SPREAD_MS = 150;
-    private static final double OVERTAKE_FULL_WEIGHT_TICKS = 20.0D;
 
     private static final long MS = 1_000_000L;
     private static final long FLOOR_WINDOW_NANOS = FLOOR_WINDOW_SECONDS * 1_000_000_000L;
@@ -445,18 +430,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private final int[] heldPerSecond = new int[FLUSH_WINDOW_SECONDS];
     private final long[] heldSecond = new long[FLUSH_WINDOW_SECONDS];
 
-    // FakeLagC: the newest own transaction written before a keep-alive the client answered first, and the ticks since.
-    private long overtakeSeq = -1;
-    private int overtakeTicks;
-    private long overtakeFirstTick;
-    private long overtakeLastTick;
-    private long overtakeAnswered;
-
     /** The checks in {@link #index} order. */
     private final SubCheck[] checks = SubCheck.of(CheckType.BACKTRACK_A, CheckType.FAKELAG_A, CheckType.BLINK_B,
-            CheckType.BACKTRACK_C, CheckType.BLINK_D, CheckType.FAKELAG_C, CheckType.BLINK_E, CheckType.BLINK_F,
+            CheckType.BACKTRACK_C, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F,
             CheckType.BLINK_G, CheckType.BACKTRACK_B);
-    private final long[] combatHolds = new long[10];
+    private final long[] combatHolds = new long[9];
 
     // Hits made on a held-back view of the target (AttackResult.heldAdvantage), shown in the Backtrack alerts.
     private static final int ADVANTAGE_HITS = 32;
@@ -530,9 +508,6 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
 
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
-        if (overtakeSeq >= 0 && sequence >= overtakeSeq) {
-            overtaken(player, nanos);
-        }
         long floor = floor(nanos);
         addFloorSample(nanos, rttNanos);
         long sent = nanos - rttNanos;
@@ -613,32 +588,6 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (proves(sent)) {
             proofSent = Math.max(proofSent, sent);
         }
-        LatencyTracker latency = player.latency();
-        long before = latency.lastKeepAliveSequence();
-        if (overtakeSeq < 0 && before > 0 && !latency.hasOverflowed() && latency.ackedSequence() < before) {
-            overtakeSeq = before;
-            overtakeTicks = 0;
-            overtakeAnswered = nanos;
-        }
-    }
-
-    /** FakeLagC: the transaction a keep-alive overtook is answered; judge the ticks that came in between. */
-    private void overtaken(PlayerContext player, long nanos) {
-        overtakeSeq = -1;
-        CheckSettings s = config.get().get(CheckType.FAKELAG_C);
-        long spread = overtakeTicks > 1 ? overtakeLastTick - overtakeFirstTick : 0;
-        if (overtakeTicks < OVERTAKE_MIN_TICKS + Math.round(s.margin)
-                || overtakeTicks <= OVERTAKE_FRAME_TICKS && spread < OVERTAKE_SPREAD_MS * MS) {
-            return;
-        }
-        combatHolds[5]++;
-        if (!s.enabled) {
-            return;
-        }
-        checks[5].failWeighted(player, s, sink, 1.0D + Math.min(1.0D, overtakeTicks / OVERTAKE_FULL_WEIGHT_TICKS),
-                overtakeTicks, String.format(
-                        "keep-alive answered %.0fms before a transaction sent before it; %d ticks over %.0fms came between",
-                        (nanos - overtakeAnswered) / 1e6, overtakeTicks, spread / 1e6));
     }
 
     /**
@@ -662,7 +611,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             return;
         }
         inFlagged = sent;
-        blinkFailure(player, CheckType.BLINK_G, 8, age, String.format(
+        blinkFailure(player, CheckType.BLINK_G, 7, age, String.format(
                 "a transaction unanswered for %.0fms (floor %.0fms) although the client's machine had acknowledged it"
                         + " %.0fms earlier, while its ticks kept coming", age / 1e6, floor / 1e6,
                 (nanos - inFirstProof) / 1e6));
@@ -712,10 +661,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         }
         CheckConfig cfg = config.get();
         if (!confirmed(cfg, CheckType.BACKTRACK_A, 0)
-                && !confirmed(cfg, CheckType.BACKTRACK_B, 9)
+                && !confirmed(cfg, CheckType.BACKTRACK_B, 8)
                 && !confirmed(cfg, CheckType.BACKTRACK_C, 3)
-                && !confirmed(cfg, CheckType.FAKELAG_A, 1)
-                && !confirmed(cfg, CheckType.FAKELAG_C, 5)) {
+                && !confirmed(cfg, CheckType.FAKELAG_A, 1)) {
             return false;
         }
         if (player.latency().oldestPendingAgeNanos(nanos) > floor + INBOUND_EXCESS_MS * MS) {
@@ -763,13 +711,6 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             blinkOnTime = 0;
         }
         proofSent = -1;
-        if (overtakeSeq >= 0) {
-            if (overtakeTicks == 0) {
-                overtakeFirstTick = nanos;
-            }
-            overtakeTicks++;
-            overtakeLastTick = nanos;
-        }
         tickAttacked = lastFlying >= 0 && lastAttack != Long.MIN_VALUE && lastAttack - lastFlying > 0;
         if (lastFlying >= 0) {
             long gap = nanos - lastFlying;
@@ -801,11 +742,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         decay(cfg.get(CheckType.BLINK_B), 2);
         decay(cfg.get(CheckType.BACKTRACK_C), 3);
         decay(cfg.get(CheckType.BLINK_D), 4);
-        decay(cfg.get(CheckType.FAKELAG_C), 5);
-        decay(cfg.get(CheckType.BLINK_E), 6);
-        decay(cfg.get(CheckType.BLINK_F), 7);
-        decay(cfg.get(CheckType.BLINK_G), 8);
-        decay(cfg.get(CheckType.BACKTRACK_B), 9);
+        decay(cfg.get(CheckType.BLINK_E), 5);
+        decay(cfg.get(CheckType.BLINK_F), 6);
+        decay(cfg.get(CheckType.BLINK_G), 7);
+        decay(cfg.get(CheckType.BACKTRACK_B), 8);
     }
 
     private void finishStall(PlayerContext player) {
@@ -907,20 +847,20 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         }
         if (own >= BLINKE_MIN_STALL_MS * MS && blinkTicks >= FULL_BURST_SHARE * (stalled / TICK_NANOS)
                 && blinkAnswers >= BLINK_MIN_ANSWERS && onTimeB) {
-            blinkFailure(player, CheckType.BLINK_E, 6, stalled, String.format(
+            blinkFailure(player, CheckType.BLINK_E, 5, stalled, String.format(
                     "%.0fms without ticks, then %d ticks at once; %d of %d transactions sent meanwhile were handled on"
                             + " time", stalled / 1e6, blinkTicks, blinkOnTime, blinkAnswers));
             return;
         }
         if (repeatedLong) {
-            blinkFailure(player, CheckType.BLINK_F, 7, stalled, String.format(
+            blinkFailure(player, CheckType.BLINK_F, 6, stalled, String.format(
                     "%.0fms without ticks, then %d ticks at once, %.1fs after another such stall (%d of %d"
                             + " transactions on time)%s", stalled / 1e6, blinkTicks,
                     (blinkStart - prevLongStall) / 1e9, blinkOnTime, blinkAnswers, pausedNote(paused)));
             return;
         }
         if (steadyBlinks) {
-            blinkFailure(player, CheckType.BLINK_F, 7, stalled, String.format(
+            blinkFailure(player, CheckType.BLINK_F, 6, stalled, String.format(
                     "%.0fms without ticks, then %d ticks at once (%d of %d transactions on time); %d of the last %d"
                             + " stalls lasted over %.0fms, longer than a lost packet at a %.0fms floor%s",
                     stalled / 1e6, blinkTicks, blinkOnTime, blinkAnswers, steadyStalls, steadyOf,
@@ -1080,11 +1020,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (shareCalmSeconds < SHARE_MIN_CALM_SECONDS || held / 1e9 < SHARE_RATIO * calmShare * SHARE_WINDOW_SECONDS) {
             return;
         }
-        combatHolds[9]++;
+        combatHolds[8]++;
         if (!s.enabled) {
             return;
         }
-        checks[9].failWeighted(player, s, sink, 1.0D + Math.min(1.0D, excess / 1e6 / FULL_WEIGHT_AT_MS), held / 1e6,
+        checks[8].failWeighted(player, s, sink, 1.0D + Math.min(1.0D, excess / 1e6 / FULL_WEIGHT_AT_MS), held / 1e6,
                 String.format("incoming packets held %.0fms of the last %ds in %d holds (this one %.0fms) above the "
                                 + "%.0fms floor with smooth ticks", held / 1e6, SHARE_WINDOW_SECONDS, holds,
                         excess / 1e6, floor / 1e6) + advantageNote());
@@ -1358,20 +1298,17 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (type == CheckType.BLINK_D) {
             return 4;
         }
-        if (type == CheckType.FAKELAG_C) {
+        if (type == CheckType.BLINK_E) {
             return 5;
         }
-        if (type == CheckType.BLINK_E) {
+        if (type == CheckType.BLINK_F) {
             return 6;
         }
-        if (type == CheckType.BLINK_F) {
+        if (type == CheckType.BLINK_G) {
             return 7;
         }
-        if (type == CheckType.BLINK_G) {
-            return 8;
-        }
         if (type == CheckType.BACKTRACK_B) {
-            return 9;
+            return 8;
         }
         throw new IllegalArgumentException(type.id() + " is not a lag check");
     }
@@ -1380,7 +1317,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     public static boolean judges(CheckType type) {
         return type == CheckType.BACKTRACK_A || type == CheckType.FAKELAG_A
                 || type == CheckType.BLINK_B || type == CheckType.BACKTRACK_C || type == CheckType.BLINK_D
-                || type == CheckType.FAKELAG_C || type == CheckType.BLINK_E
+                || type == CheckType.BLINK_E
                 || type == CheckType.BLINK_F || type == CheckType.BLINK_G
                 || type == CheckType.BACKTRACK_B;
     }

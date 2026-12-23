@@ -225,7 +225,6 @@ class VanillaMovementTest {
         ctx.addAttackListener(velocity);
         ctx.addTickListener(velocity);
         ctx.addMotionListener(velocity);
-        ctx.addItemUseListener(velocity);
         ctx.addTickListener(phase);
         ctx.addTickListener(prediction);
         ctx.addMotionListener(prediction);

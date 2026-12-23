@@ -252,20 +252,6 @@ public final class CheckConfig {
     public static final CheckSettings VELOCITY_E_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
 
     /**
-     * VelocityF fails a cut knockback only while 5 of the last 20 judged were cut; each one taken exactly takes decay
-     * off. Margin is the blocks of unexplained input still accepted per knockback: 0 (the 0.002 float slack is in the
-     * check). See {@code docs/checks/velocity.md}.
-     */
-    public static final CheckSettings VELOCITY_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
-
-    /**
-     * VelocityH fails a knockback cut in the air ticks after it only while 5 of the last 20 judged were cut; each one
-     * followed exactly takes decay off. Margin is the blocks off every key input still accepted: 0 (the 1e-4 float
-     * slack is in the check). See {@code docs/checks/velocity.md}.
-     */
-    public static final CheckSettings VELOCITY_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
-
-    /**
      * VelocityG fails a hit in the knockback tick while that many such hits among the last 40 knockbacks are less
      * likely than 10^-margin under the player's own hit rate in the ticks before them; each knockback tick without a
      * hit takes decay off. See {@code docs/checks/velocity.md}.
@@ -408,8 +394,6 @@ public final class CheckConfig {
     public static final CheckSettings SCAFFOLD_E_SETTINGS = new CheckSettings(true, true, 3.5D, 1.0D, 0.0D);
     /** ScaffoldF: exact, a failure weighs 2, decay per click on a block that was there; the second is confirmed. */
     public static final CheckSettings SCAFFOLD_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
-    /** ScaffoldG: a repeated turn weighs 1, a different one removes 0.5; margin = degrees added to the 2 degree turn. */
-    public static final CheckSettings SCAFFOLD_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
     /** ScaffoldH: exact (the hit point lies on the named face of a full cube), a failure weighs 2; the second is
      *  confirmed. */
     public static final CheckSettings SCAFFOLD_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
@@ -523,7 +507,6 @@ public final class CheckConfig {
             case BLINK_E:
             case BLINK_F:
             case BLINK_G:
-            case FAKELAG_C:
             case FAKELAG_D:
             case BADPACKETS_B:
                 return LAG_SETTINGS;
@@ -620,12 +603,8 @@ public final class CheckConfig {
                 return KNOCKBACK_DISPLACE_C_SETTINGS;
             case VELOCITY_E:
                 return VELOCITY_E_SETTINGS;
-            case VELOCITY_F:
-                return VELOCITY_F_SETTINGS;
             case VELOCITY_G:
                 return VELOCITY_G_SETTINGS;
-            case VELOCITY_H:
-                return VELOCITY_H_SETTINGS;
             case VELOCITY_I:
                 return VELOCITY_I_SETTINGS;
             case VELOCITY_J:
@@ -695,8 +674,6 @@ public final class CheckConfig {
                 return SCAFFOLD_E_SETTINGS;
             case SCAFFOLD_F:
                 return SCAFFOLD_F_SETTINGS;
-            case SCAFFOLD_G:
-                return SCAFFOLD_G_SETTINGS;
             case SCAFFOLD_H:
                 return SCAFFOLD_H_SETTINGS;
             case SCAFFOLD_I:

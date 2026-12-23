@@ -146,7 +146,6 @@ public final class BanRules {
             case SCAFFOLD_D:
             case SCAFFOLD_E:
             case SCAFFOLD_F:
-            case SCAFFOLD_G:
             case SCAFFOLD_H:
             case SCAFFOLD_I:
             case INTERACT_A:
@@ -208,9 +207,7 @@ public final class BanRules {
             case KILLAURA_K:
             case AUTOFISH_B:
             case VELOCITY_E:
-            case VELOCITY_F:
             case VELOCITY_G:
-            case VELOCITY_H:
             case VELOCITY_I:
             case VELOCITY_J:
             case KNOCKBACK_DELAY_C:

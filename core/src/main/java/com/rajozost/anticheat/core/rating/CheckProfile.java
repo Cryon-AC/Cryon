@@ -45,11 +45,11 @@ public final class CheckProfile {
         clear(200.0D, CheckType.BACKTRACK_A, CheckType.BACKTRACK_B, CheckType.BACKTRACK_C, CheckType.FAKELAG_A,
                 CheckType.KNOCKBACK_DELAY_A, CheckType.KNOCKBACK_DELAY_B);
         clear(2000.0D, CheckType.BLINK_B, CheckType.BADPACKETS_B);
-        clear(20.0D, CheckType.FAKELAG_C, CheckType.PINGSPOOF_A);
+        clear(20.0D, CheckType.PINGSPOOF_A);
         clear(50.0D, CheckType.BACKTRACK_G);
         clear(500.0D, CheckType.FAKELAG_D);
-        clear(0.2D, CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C, CheckType.VELOCITY_F,
-                CheckType.VELOCITY_H, CheckType.VELOCITY_J);
+        clear(0.2D, CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C,
+                CheckType.VELOCITY_J);
         clear(5.0D, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_C);
         clear(0.1D, CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B);
         clear(0.05D, CheckType.NOSLOW_A, CheckType.NOSLOW_B);
@@ -67,7 +67,7 @@ public final class CheckProfile {
         lagSensitive(CheckType.TIMER_B, CheckType.TIMER_C, CheckType.FAKELAG_A, CheckType.BACKTRACK_B,
                 CheckType.KNOCKBACK_DELAY_A, CheckType.KNOCKBACK_DELAY_B,
                 CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E, CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C,
-                CheckType.VELOCITY_F, CheckType.VELOCITY_H, CheckType.VELOCITY_J, CheckType.BADPACKETS_B,
+                CheckType.VELOCITY_J, CheckType.BADPACKETS_B,
                 CheckType.CRITICALS_C, CheckType.CRITICALS_D, CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B,
                 // Incoming holds: a bad downlink (Wi-Fi) holds them too (legit-charli/alfa 2026-11-17).
                 CheckType.BACKTRACK_A, CheckType.BACKTRACK_C, CheckType.BACKTRACK_E,
@@ -80,7 +80,7 @@ public final class CheckProfile {
                 CheckType.KILLAURA_A, CheckType.KILLAURA_B, CheckType.TIMER_A, CheckType.PINGSPOOF_A,
                 CheckType.PINGSPOOF_B, CheckType.BADPACKETS_A);
         tier(Tier.VALIDATED, CheckType.KILLAURA_D, CheckType.TIMER_B, CheckType.BACKTRACK_A, CheckType.BACKTRACK_B,
-                CheckType.BACKTRACK_C, CheckType.FAKELAG_A, CheckType.FAKELAG_C,
+                CheckType.BACKTRACK_C, CheckType.FAKELAG_A,
                 CheckType.BLINK_B, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.VELOCITY_A, CheckType.VELOCITY_B,
                 CheckType.VELOCITY_C, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_C,
                 CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B, CheckType.KNOCKBACK_DELAY_A,
