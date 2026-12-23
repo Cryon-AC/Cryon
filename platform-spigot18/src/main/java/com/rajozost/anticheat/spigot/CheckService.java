@@ -45,6 +45,8 @@ public final class CheckService implements ViolationSink {
     private final Alerts alerts;
     private final ViolationLog log;
     private final BanService bans;
+    /** Tells other plugins of every flag. */
+    private final ApiEvents apiEvents = new ApiEvents();
     private final HistoryService history;
     /** Alt linking (fingerprints of every account, compared with the banned ones). */
     private final AltService alts;
@@ -101,6 +103,10 @@ public final class CheckService implements ViolationSink {
 
     Alerts alerts() {
         return alerts;
+    }
+
+    ApiEvents apiEvents() {
+        return apiEvents;
     }
 
     ViolationLog log() {
@@ -265,6 +271,9 @@ public final class CheckService implements ViolationSink {
     }
 
     private void judge(Session session, Violation v) {
+        if (session != null && session.exemptions.covers(v.check)) {
+            return; // failed just before the exemption, or held back until now
+        }
         // Rating first: the log, the history and the alert all show it. O(families), no blocking.
         long now = System.nanoTime();
         CheatRating rating = rating(v.player);
@@ -301,7 +310,11 @@ public final class CheckService implements ViolationSink {
         failedCount.incrementAndGet(v.check.ordinal());
         if (v.confirmed) {
             confirmedCount.incrementAndGet(v.check.ordinal());
+            if (session != null) {
+                session.penalties.countFlag(v.check);
+            }
         }
+        apiEvents.flagged(v);
         TelemetryService t = telemetry;
         if (t != null) {
             t.onViolation(session, v);

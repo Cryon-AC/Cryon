@@ -400,7 +400,7 @@ the same to 1.9-1.21 clients; everything else stays flag-only. What differs:
   `PredictionChecks`.
 - A target run on along a refused knockback (`docs/checks/prediction.md`) counted packets. A 1.9-1.21.1 client that stands
   still sends one a second, so an anti-knockback client was lifted a little higher by each hit (12.5 blocks).
-  `PredictionChecks.projectByClock` runs the target on by the clock.
+  `TargetRun.projectByClock` runs the target on by the clock.
 - 1.17+: the first tick after a teleport equals its answer and looked like the position packet of a use-item
   (`UseRotations`), so the client still counted as near the place before the teleport: the next failure sent it back
   there, once through a wall. While the client owes the position after an answer, that packet is its tick.

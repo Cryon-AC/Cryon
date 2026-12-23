@@ -1032,7 +1032,7 @@ positives. Not built yet.
 ## Setback on wrong movement (2026-12-04)
 
 Before: only a confirmed failure (buffer 3) set back, to the last position on the ground without failures, with the motion reset
-(a teleport resets it), and PredictionA's `mitigate` was off. Now (`PredictionChecks.hold`, `Setbacks.predictionSetback`):
+(a teleport resets it), and PredictionA's `mitigate` was off. Now (`SetbackTarget.hold`, `Setbacks.predictionSetback`):
 
 | Part | How |
 |---|---|
@@ -1068,7 +1068,7 @@ knockback per round trip. A knockback taken while that chain was still on the wa
 hits held the client far above where a legit client stands (the live lag test's anti-knockback bot: pushed 10.5 blocks
 against its legit twin's 85.9, and held above it).
 
-Now (`PredictionChecks.hold`, `replayFrom`, `project`; main thread, inside the drain) a held target follows the
+Now (`SetbackTarget.hold`, `replayFrom`, `project`; main thread, inside the drain) a held target follows the
 knockback as a legit client without keys that took it would move:
 
 | Part | How |

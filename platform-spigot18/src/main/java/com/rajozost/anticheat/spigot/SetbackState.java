@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.punish.SetbackFlight;
@@ -27,6 +28,8 @@ final class SetbackState {
     private volatile long lastMoveFailNanos = Long.MIN_VALUE;
     /** 0 none, else {@link #ASKED}, with {@link #PLACE} if a check that judges the position asked. */
     private final AtomicInteger pending = new AtomicInteger();
+    /** The rule that asked last. */
+    private volatile CheckType askedBy;
     // Blink. Network thread: the position after the last tick before the newest stall of 150 ms+ (a blink's start), and
     // the target copied from it when a Blink check fails; the main thread reads the target after taking the flag (the
     // AtomicBoolean orders the plain fields).
@@ -91,9 +94,9 @@ final class SetbackState {
         return lastMoveFailNanos;
     }
 
-    /** {@code place}: asked by a check that judges the position itself ({@link SetbackRules#judgesPlace}). */
-    void request(boolean place) {
-        int asked = place ? ASKED | PLACE : ASKED;
+    void request(CheckType by) {
+        askedBy = by;
+        int asked = SetbackRules.judgesPlace(by) ? ASKED | PLACE : ASKED;
         int was;
         do {
             was = pending.get();
@@ -124,10 +127,11 @@ final class SetbackState {
      * Network thread, when a Blink check fails at the end of a burst: set the player back to where it stood when the
      * held stall began. Nothing if no stall was seen.
      */
-    void requestBlink() {
+    void requestBlink(CheckType by) {
         if (preStallNanos == Long.MIN_VALUE) {
             return;
         }
+        askedBy = by;
         blinkBackNanos = preStallNanos;
         blinkBackX = preStallX;
         blinkBackY = preStallY;
@@ -155,6 +159,11 @@ final class SetbackState {
     /** Main thread: the setback requested since the last call ({@link #ASKED} bits, cleared), 0 if none. */
     int take() {
         return pending.getAndSet(0);
+    }
+
+    /** The rule that asked for a setback last; null before the first. */
+    CheckType askedBy() {
+        return askedBy;
     }
 
     void countSent() {

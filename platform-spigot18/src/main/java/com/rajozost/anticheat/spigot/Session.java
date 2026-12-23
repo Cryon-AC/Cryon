@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.Exemptions;
 import com.rajozost.anticheat.core.check.RuleSource;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.Violation;
@@ -56,6 +57,8 @@ public final class Session {
     /** The player's usual ping in ms from earlier sessions (lag alerts), -1 until known. */
     private volatile long normalPingMillis = -1L;
     private volatile AdaptiveStrictness strictness;
+    /** The checks another plugin turned off for a moment; set by {@code CheckRegistry.attach}, before anyone sees the session. */
+    volatile Exemptions exemptions;
     /** The latest client settings ({@code C15}) for alt linking: locale, then view, chat and skin packed; null until sent. */
     private volatile String settingsLocale;
     private volatile int settingsPacked = -1;

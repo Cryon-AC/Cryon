@@ -4,6 +4,10 @@ repositories {
     maven("https://hub.spigotmc.org/nexus/content/repositories/snapshots/")
 }
 
+// The plugin jar is the shaded one (shadowJar), registered when platform-spigot18 is configured.
+evaluationDependsOn(":platform-spigot18")
+val pluginJar = project(":platform-spigot18").tasks.named<Jar>("shadowJar")
+
 // The test server's helper plugin (LiveHelper: spawn on join, a slow join, respawn at spawn).
 val helper = sourceSets.create("helper")
 
@@ -12,16 +16,13 @@ dependencies {
     "implementation"(testFixtures(project(":core"))) // HumanHand, and the modern client's view of other players
     "testImplementation"(project(":replay")) // reads the traces the modern server records
     "helperCompileOnly"("org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT") { isTransitive = false }
+    "helperCompileOnly"(files(pluginJar)) // Cryon's API as another plugin gets it (docs/API.md)
 }
 
 val helperJar = tasks.register<Jar>("helperJar") {
     archiveBaseName.set("LiveHelper")
     from(helper.output)
 }
-
-// The plugin jar is the shaded one (shadowJar), registered when platform-spigot18 is configured.
-evaluationDependsOn(":platform-spigot18")
-val pluginJar = project(":platform-spigot18").tasks.named<Jar>("shadowJar")
 
 tasks.named<Test>("test") {
     // The server is started from the plugin jar this build makes.

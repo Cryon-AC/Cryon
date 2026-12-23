@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -10,6 +11,8 @@ final class SessionPenalties {
 
     /** Confirmed violations per {@link CheckType} ordinal; the auto-ban's counters live per UUID, across rejoins. */
     private final AtomicIntegerArray confirmedVl = new AtomicIntegerArray(CheckType.values().length);
+    /** Confirmed flags per {@link Check} ordinal, also those that cost nothing (1.9+ clients). */
+    private final AtomicIntegerArray flags = new AtomicIntegerArray(Check.values().length);
     private volatile long cancelHitsUntil = Long.MIN_VALUE;
     private final AtomicInteger cancelledAttacks = new AtomicInteger();
     private final AtomicInteger mitigatedAttacks = new AtomicInteger();
@@ -36,6 +39,15 @@ final class SessionPenalties {
     /** Confirmed violations of {@code type} this session. */
     int confirmed(CheckType type) {
         return confirmedVl.get(type.ordinal());
+    }
+
+    void countFlag(CheckType type) {
+        flags.incrementAndGet(Check.of(type).ordinal());
+    }
+
+    /** Confirmed flags of {@code check} this session. */
+    int flags(Check check) {
+        return flags.get(check.ordinal());
     }
 
     void cancelHitsUntil(long nanos) {

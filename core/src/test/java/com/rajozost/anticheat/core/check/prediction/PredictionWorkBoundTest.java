@@ -105,7 +105,7 @@ class PredictionWorkBoundTest {
     @ValueSource(booleans = {false, true})
     void aFarMoveEveryTickIsFlaggedEveryTime(boolean sneaking) {
         run(sneaking, i -> 0.5D + 100.0D * i, i -> 0.0D, i -> 0.5D + 100.0D * i);
-        assertEquals(MOVES - PredictionChecks.LOOKAHEAD, flags);
+        assertEquals(MOVES - TickQueue.LOOKAHEAD, flags);
     }
 
     @ParameterizedTest
@@ -113,6 +113,6 @@ class PredictionWorkBoundTest {
     void movesThatGrowEveryTickAreFlaggedEveryTime(boolean sneaking) {
         // From moves that are followed (5 blocks) to ones that are not.
         run(sneaking, i -> 0.5D + 3.5D * i * i, i -> 0.0D, i -> 0.5D + 3.5D * i * i);
-        assertEquals(MOVES - PredictionChecks.LOOKAHEAD, flags);
+        assertEquals(MOVES - TickQueue.LOOKAHEAD, flags);
     }
 }
