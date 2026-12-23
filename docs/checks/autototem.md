@@ -58,6 +58,8 @@ No allocation unless the check reports.
 | 2 ticks | 192/192 | 83 |
 | 3, 5 or 10 ticks | 572/576 | 95-102 |
 
+- An AutoTotem that clicks the totem over in an inventory it never opened is RefillA's, RefillB's or InventoryWalkC's on
+  1.21.2+, whatever its delay (`docs/checks/refill.md`).
 - Simulator patterns `sim19-*totem*` (`docs/SIMULATOR.md`), unit tests `AutoTotemChecksTest`.
 - Requires more testing.
 

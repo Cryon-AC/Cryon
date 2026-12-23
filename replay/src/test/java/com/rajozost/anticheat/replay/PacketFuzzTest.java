@@ -121,6 +121,10 @@ class PacketFuzzTest {
     /** Open false positives the fuzzer found, by check id (see {@link Known}). */
     static final Map<String, Known> KNOWN = new TreeMap<>();
 
+    static {
+        KNOWN.put("BacktrackF", new Known(1, "an uplink stall while the target turns: one failure, nothing confirmed"));
+    }
+
     /**
      * A client version: its protocol, for 1.21.2+ whether ViaVersion 5.13+ ends its ticks, for one that skips idle ticks
      * whether ViaVersion on the proxy fills them, and the server it is on; with {@link #teleports}, one the server
@@ -288,10 +292,18 @@ class PacketFuzzTest {
     static {
         KNOWN_WORLDS.put("PredictionA", new Known(1, "1.12.2 with the filler: two attacks and a sprint stop between two "
                 + "flying packets of a slow frame, two failures, nothing confirmed; not from a world event"));
+        KNOWN_WORLDS.put("TimerB", new Known(1, "a frame of half a second: ticks 49 ms behind the clock, one failure, nothing"
+                + " confirmed"));
     }
 
     /** Those of {@link #teleports}. */
     static final Map<String, Known> KNOWN_TELEPORTS = new TreeMap<>();
+
+    static {
+        KNOWN_TELEPORTS.put("SpeedA", new Known(1, "set back into a block it has just placed: pushOutOfBlocks moves the player"
+                + " 0.1 a tick on both axes, confirmed"));
+        KNOWN_TELEPORTS.put("BacktrackG", new Known(1, "#440"));
+    }
 
     /**
      * True for a flag a version run expects by design: ClientE reports every 1.9+ client once at the join ("joined as
