@@ -11,7 +11,7 @@ On GitHub #1-#16 and #18-#20 therefore show as closed, not merged; only #17 show
 *Tested* = catches real cheat traces, with 0 failures on every legit trace in the corpus. *Requires more testing* =
 passes its unit tests and the simulator, and waits for more real traces or time on a live server.
 
-**How everything is tested, on every build of `main`:** all real traces are replayed (`docs/SIMULATOR.md`) and must give no new
+**How everything is tested, on every build of `main` (the red team and newer clients once a day):** all real traces are replayed (`docs/SIMULATOR.md`) and must give no new
 false flag and lose no detection; a red team searches each cheat's settings for the strongest one that passes
 (`docs/REDTEAM.md`); a packet fuzzer plays 300 vanilla connections with lag, stalls and frame-rate changes
 (`docs/FUZZ.md`); and bots, legit and cheating, play on a real Paper 1.8.8 server (`docs/LIVE-TEST.md`).

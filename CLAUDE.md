@@ -159,9 +159,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Human model (`docs/HUMAN-MODEL.md`): `HumanHand`/`HumanClicks` (testFixtures `sim/`) fittet pr. legit-trace,
   `HumanModelTest` validerer mod corpus (også AimM's regression og AutoClickerG's excess), legit-scenarier i
   `SimScenarios.humans` (`KillAuraSimulation.Profile.human`, `NetworkSimulation.Clicker.HUMAN`); refit `HumanFitTool`.
-- `RedTeamTest` (`./gradlew :replay:redTeam`, eget CI-job, `docs/REDTEAM.md`): søger hver snydetypes indstillinger mod
+- `RedTeamTest` (`./gradlew :replay:redTeam`, dagligt i Cryon-data, `docs/REDTEAM.md`): søger hver snydetypes indstillinger mod
   simulatoren efter den stærkeste, intet check flagger (hulkort); fejler, hvis et hul vokser mod
-  `replay/src/test/resources/redteam/holes.tsv`. Bevidst ændring: `-Dredteam.update=true` og commit filen.
+  den private `redteam/holes.tsv` i Cryon-data (`-Dredteam.dir=<mappe>`). Bevidst ændring: `-Dredteam.update=true` og commit filen dér.
 - `GrimBenchmarkTest` (`./gradlew :replay:grimBenchmark`, eget CI-job, `docs/GRIM-BENCHMARK.md`): samme traces og
   red team-angreb mod vores checks og en port af Grims (`replay/src/test/.../grim/`, kun testkode); fanget, tid,
   falske pr. familie; fejler, hvis en familie falder bag Grim mod `grim/baseline.tsv`. Bevidst ændring: `-Dgrim.update=true`.

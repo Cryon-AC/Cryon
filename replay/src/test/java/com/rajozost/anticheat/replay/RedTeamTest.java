@@ -7,8 +7,6 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -26,16 +24,14 @@ import static org.junit.jupiter.api.Assertions.fail;
 /**
  * The automatic red team ({@link RedTeam}, docs/REDTEAM.md): searches every cheat's settings for the strongest one no
  * check flags and writes the hole map, {@code build/redteam/hulkort.md} and {@code build/redteam/holes.tsv}. The settings
- * stay in those local files: the output, which CI shows, and the committed baseline carry none.
- * Compared with {@code redteam/holes.tsv}: a hole that grew (a check got weaker) or a vanilla setting that is flagged
- * fails the run. Opt-in, its own task and CI step:
- * {@code ./gradlew :replay:redTeam [-Dredteam.match=<regex on the id>] [-Dredteam.update=true]}.
+ * stay in those local files. A vanilla setting that is flagged fails the run. So does a hole that grew (a check got
+ * weaker) against {@code holes.tsv} in {@code -Dredteam.dir}: that baseline is private, and without the property nothing
+ * is compared. Opt-in, its own task:
+ * {@code ./gradlew :replay:redTeam [-Dredteam.dir=<folder>] [-Dredteam.match=<regex on the id>] [-Dredteam.update=true]}.
  */
 @EnabledIfSystemProperty(named = "redteam", matches = "true")
 class RedTeamTest {
 
-    private static final String BASELINE = "redteam/holes.tsv";
-    private static final File BASELINE_SOURCE = new File("src/test/resources/" + BASELINE);
     private static final File OUT = new File("build/redteam");
     /** A hole may grow this much (relative) before it fails: the search path moves when a check changes. */
     private static final double GROWTH = 0.05D;
@@ -54,8 +50,11 @@ class RedTeamTest {
             if (!match.equals(".*")) {
                 fail("-Dredteam.update=true needs every attack (no -Dredteam.match)");
             }
-            BASELINE_SOURCE.getParentFile().mkdirs();
-            Files.write(BASELINE_SOURCE.toPath(), baselineTsv(holes).getBytes(StandardCharsets.UTF_8));
+            File file = baselineFile("holes.tsv");
+            if (file == null) {
+                fail("-Dredteam.update=true needs -Dredteam.dir=<folder of the private baseline>");
+            }
+            Files.write(file.toPath(), baselineTsv(holes).getBytes(StandardCharsets.UTF_8));
         }
         Map<String, Double> baseline = readBaseline();
         List<String> problems = new ArrayList<>();
@@ -129,7 +128,13 @@ class RedTeamTest {
         return was == 0 ? "fra 0" : String.format(Locale.ROOT, "%.0f %%", 100 * Math.abs(h.advantage() / was - 1));
     }
 
-    /** The committed baseline: only what the comparison needs. */
+    /** A file of the private baseline ({@code -Dredteam.dir}, an absolute path), null when no folder is given. */
+    static File baselineFile(String name) {
+        String dir = System.getProperty("redteam.dir", "");
+        return dir.isEmpty() ? null : new File(dir, name);
+    }
+
+    /** The baseline: only what the comparison needs. */
     private static String baselineTsv(List<RedTeam.Hole> holes) {
         StringBuilder b = new StringBuilder("# Red team baseline (RedTeamTest), written with "
                 + "./gradlew :replay:redTeam -Dredteam.update=true\n# attack\tlimit\n");
@@ -187,13 +192,14 @@ class RedTeamTest {
         return md.toString();
     }
 
-    private static Map<String, Double> readBaseline() throws IOException {
+    /** Attack to hole; empty without {@code -Dredteam.dir}. A folder without the file fails: nothing would be compared. */
+    static Map<String, Double> readBaseline() throws IOException {
         Map<String, Double> out = new TreeMap<>();
-        InputStream in = RedTeamTest.class.getResourceAsStream("/" + BASELINE);
-        if (in == null) {
+        File file = baselineFile("holes.tsv");
+        if (file == null) {
             return out;
         }
-        try (BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+        try (BufferedReader r = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
             String line;
             while ((line = r.readLine()) != null) {
                 if (line.isEmpty() || line.startsWith("#")) {
