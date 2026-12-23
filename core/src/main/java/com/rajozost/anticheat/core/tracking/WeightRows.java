@@ -131,7 +131,7 @@ final class WeightRows extends QueueRows {
     // ---- a client tick
 
     @Override
-    void step(TrackedPlayer p, TrackedPlayer.Generation next, Scratch s, boolean coarse, int depth, long count,
+    void step(TrackedPlayer p, Generation next, Scratch s, boolean coarse, int depth, long count,
               double clock, boolean optional) {
         double[] w = s.work;
         int o = depth * ROW;
