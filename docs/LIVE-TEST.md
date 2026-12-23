@@ -162,10 +162,11 @@ Fails when:
   where the fighters stand), takes fewer than 10 knockbacks, or is held more than 0.05 higher than its twin;
 - the fixed pair's anti-knockback bot gets a setback for less than half of the pushes, moves less than 90 % of its
   twin's way per push with each of them, is lifted more per push than its twin on average, or is held more than one
-  push's arc (0.961) above the highest point of all the legit twins on the schedule. How many pushes get a setback (62-84 % over 11 runs) and how many
-  land in the air (the twin's own highest point: 6.80-7.38) are the line's luck, so neither the way per push (69-95 % of
-  the twin's in the same runs) nor the two highest points compare one to one; the way per setback (106-119 %) and the
-  mean rise (0.22-0.31 against 0.41-0.46) do;
+  push's arc (0.961) above the highest point a legit twin on the schedule got to, in this run or one before
+  (`LiveLagTest.HIGHEST_TWIN`). How many pushes get a setback (62-84 % over 11 runs) and how many land in the air (a
+  twin's own highest point: 6.47-8.67 over 107 of them) are the line's luck, so neither the way per push (69-95 % of the
+  twin's in the same runs) nor the two highest points compare one to one; the way per setback (106-119 %) and the mean
+  rise (0.22-0.31 against 0.41-0.46) do;
 - between the two counts a legit bot gets any setback or `S08`, or a cheat more than one of either (a setback loop:
   a loop repeats itself a round trip apart; a single late one is a check's memory, such as TimerA's buffer keeping a
   timer cheat confirmed for about a minute, and is listed in the report); any bot loses its connection; or the plugin
@@ -235,8 +236,10 @@ release (`Protocols`, `docs/CLIENT-1.9.md`):
   formula.
 - Other players (`RemotePlayer`): near teleports and rotation-only packets by the release ("Other entities" in
   `docs/CLIENT-1.9.md`); 1.8.9's rules gave legit 1.16.5 and 1.20.1 bots HitboxA failures no such client can cause.
-- Teleports confirmed before their answer, transactions answered as 1.12 transactions or 1.21.4 pongs, keep-alives
-  on the network thread, chunk batches acknowledged, `PLAYER_LOADED` after the first position (1.21.4), and the own
+- Teleports confirmed before their answer, and answered in the rotation the release stores (`Protocols.teleportYaw`:
+  1.19.3+ keeps the yaw as sent; the bots took it `% 360` on every release until 2026-12-23, so a server correction
+  several turns round gave a legit 1.20.1 bot BadPacketsJ and PredictionA), transactions answered as 1.12 transactions or
+  1.21.4 pongs, keep-alives on the network thread, chunk batches acknowledged, `PLAYER_LOADED` after the first position (1.21.4), and the own
   entity's sprint flag and movement speed attribute (1.21.4: registry id with the player's base 0.1, modifier
   `minecraft:sprinting`) from the server.
 

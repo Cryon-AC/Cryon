@@ -91,14 +91,16 @@ class LiveLagRulesTest {
     }
 
     /**
-     * CI: ViaVelo21 at 7.842 while the four legit twins with the same pushes reached 6.471 to 7.934, its own 6.868: how
-     * high a run gets is the line's luck. Another schedule's or a cheat's height does not count.
+     * CI: ViaVelo21 at 7.842 while the four legit twins with the same pushes reached 6.471 to 7.934, its own 6.868, and
+     * LagVeloFixed6 at 8.664 with its only twin at 7.048, where a legit twin of another run got to 8.67: how high a run
+     * gets is the line's luck. Another schedule's or a cheat's height does not count.
      */
     @Test
     void theHighestPointIsThatOfAllTwinsOnTheSchedule() {
         LiveLagTest.Lagged own = twinAt(6.868D, true, true);
-        assertEquals(7.934D, LiveLagTest.highest(own, Arrays.asList(own, twinAt(7.934D, true, true),
-                twinAt(9.0D, false, true), twinAt(9.0D, true, false))), 0.0D);
+        assertEquals(LiveLagTest.HIGHEST_TWIN, LiveLagTest.highest(own, Arrays.asList(own, twinAt(7.934D, true, true),
+                twinAt(9.5D, false, true), twinAt(9.5D, true, false))), 0.0D);
+        assertEquals(8.934D, LiveLagTest.highest(own, Arrays.asList(own, twinAt(8.934D, true, true))), 0.0D);
         LiveLagTest.Lagged fighters = twinAt(6.2D, true, false);
         assertEquals(6.2D, LiveLagTest.highest(fighters, Arrays.asList(fighters, own)), 0.0D);
     }
