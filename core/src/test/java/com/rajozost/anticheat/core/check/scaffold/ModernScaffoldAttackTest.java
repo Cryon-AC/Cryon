@@ -128,18 +128,6 @@ class ModernScaffoldAttackTest {
         assertTrue(checks.failures(CheckType.SCAFFOLD_D) >= 40, how + ": " + checks.failures(CheckType.SCAFFOLD_D));
     }
 
-    @ParameterizedTest
-    @EnumSource(Packets.class)
-    void theSameTurnForEveryClickFailsG(Packets how) {
-        join(V1_12_2);
-        for (int i = 0; i < 60; i++) {
-            idle(how, 3);
-            float yaw = drift + 40.0F;
-            tick(how, yaw, 50.0F, () -> clickFloor(yaw, 50.0F, EYE));
-        }
-        assertTrue(checks.failures(CheckType.SCAFFOLD_G) >= 40, how + ": " + checks.failures(CheckType.SCAFFOLD_G));
-    }
-
     /** The aim is the centre of every new block. */
     private void bridge(Packets how, int blocks, double eye) {
         for (int i = 0; i < blocks; i++) {

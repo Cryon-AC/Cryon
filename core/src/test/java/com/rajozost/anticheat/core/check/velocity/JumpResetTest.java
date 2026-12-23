@@ -29,7 +29,7 @@ class JumpResetTest {
     private static long[] run(Jumper jumper) {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         long[] result = new long[3];
-        VelocityChecks velocity = new VelocityChecks(CheckConfig::defaults, v -> {
+        JumpResetChecks velocity = new JumpResetChecks(CheckConfig::defaults, v -> {
             if (v.check == CheckType.VELOCITY_E) {
                 result[0]++;
                 if (v.confirmed) {
@@ -37,11 +37,8 @@ class JumpResetTest {
                 }
             }
         });
-        MotionView open = (a, b, c, d, e, f, acked) -> true;
         ctx.addTickListener(velocity);
         ctx.addMotionListener(velocity);
-        ctx.addAttackListener(velocity);
-        ctx.addTickListener((p, n) -> velocity.drain(open));
         ctx.serverJoinGame(0, SELF);
 
         double x = 0.0D;
@@ -102,7 +99,6 @@ class JumpResetTest {
             my = (my - 0.08D) * 0.98D;
             ctx.clientFlying(t, true, x, y, z, true, 0.0F, 0.0F, onGround);
         }
-        velocity.drain(open);
         result[2] = velocity.jumpResets();
         return result;
     }

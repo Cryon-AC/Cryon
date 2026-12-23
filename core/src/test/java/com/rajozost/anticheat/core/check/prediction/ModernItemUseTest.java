@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core.check.prediction;
 
-import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.Outcome;
 import com.rajozost.anticheat.core.movement.InputRule;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation.Cheat;
@@ -15,7 +14,7 @@ import static com.rajozost.anticheat.core.check.prediction.ModernMovementChecksT
 import static com.rajozost.anticheat.core.check.prediction.ModernMovementChecksTest.run;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** NoSlowA and PredictionA for 1.9+ clients that use bows, food and sword blocks through ViaVersion. */
+/** PredictionA for 1.9+ clients that use bows, food and sword blocks through ViaVersion. */
 class ModernItemUseTest {
 
     /** By the keys and by the server's flag byte (ViaVersion's hand state). */
@@ -33,23 +32,16 @@ class ModernItemUseTest {
                         sim.itemUse = true;
                         sim.screens = screens;
                     });
-                    assertTrue(o.noSlow.judged() > TICKS / 50, protocol + " NoSlowA judged " + o.noSlow.judged());
                     assertTrue(o.prediction.judged(InputRule.ITEM) > TICKS / 50,
                             protocol + " PredictionA judged " + o.prediction.judged(InputRule.ITEM));
-                    if (!o.flags.isEmpty() || o.noSlow.failures() > 0) {
-                        failures.add(protocol + (tickEnd ? "+end" : "") + " seed " + seed + " NoSlow fails "
-                                + o.noSlow.failures() + " " + o.flags + " "
+                    if (!o.flags.isEmpty()) {
+                        failures.add(protocol + (tickEnd ? "+end" : "") + " seed " + seed + " " + o.flags + " "
                                 + o.details);
                     }
                 }
             }
         }
         assertTrue(failures.isEmpty(), String.join("\n", failures));
-    }
-
-    @Test
-    void noSlowIsNoSlowA() {
-        ModernMovementChecksTest.expect(Cheat.NO_SLOW, CheckType.NOSLOW_A, sim -> sim.itemUse = true);
     }
 
     @Test

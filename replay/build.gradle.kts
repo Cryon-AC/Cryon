@@ -62,7 +62,7 @@ tasks.register<JavaExec>("thresholds") {
 }
 
 // Automatic red team (docs/REDTEAM.md): searches each cheat's settings for the strongest one no check flags.
-// ./gradlew :replay:redTeam [-Dredteam.match=<regex on the attack id>] [-Dredteam.update=true] [-Dredteam.budget=150] [-Dredteam.threads=<cores>]
+// ./gradlew :replay:redTeam [-Dredteam.dir=<folder of the private baseline>] [-Dredteam.match=<regex on the attack id>] [-Dredteam.update=true] [-Dredteam.budget=150] [-Dredteam.threads=<cores>]
 tasks.register<Test>("redTeam") {
     description = "Writes build/redteam/hulkort.md: the largest undetected advantage per cheat."
     val test = project.the<SourceSetContainer>()["test"]
@@ -70,7 +70,7 @@ tasks.register<Test>("redTeam") {
     classpath = test.runtimeClasspath
     filter { includeTestsMatching("*RedTeamTest") }
     systemProperty("redteam", "true")
-    listOf("checks.off", "redteam.match", "redteam.update", "redteam.budget", "redteam.threads").forEach { k ->
+    listOf("checks.off", "redteam.dir", "redteam.match", "redteam.update", "redteam.budget", "redteam.threads").forEach { k ->
         System.getProperty(k)?.let { systemProperty(k, it) }
     }
     // Not part of the coverage report, and the probes (one shared array per class, written on every branch) make the
@@ -96,7 +96,7 @@ tasks.register<Test>("consolidation") {
 }
 
 // Cryon against GrimAC (docs/GRIM-BENCHMARK.md): the same traces and red-team attacks through our checks and a port of
-// Grim's. ./gradlew :replay:grimBenchmark [-Dgrim.redteam=false] [-Dgrim.match=<regex on the attack id>] [-Dgrim.update=true]
+// Grim's. ./gradlew :replay:grimBenchmark [-Dredteam.dir=<folder of the private baseline>] [-Dgrim.match=<regex on the attack id>] [-Dgrim.update=true]
 tasks.register<Test>("grimBenchmark") {
     description = "Writes build/grim-benchmark/report.md: detection, time to detect and false flags against Grim."
     val test = project.the<SourceSetContainer>()["test"]
@@ -104,7 +104,7 @@ tasks.register<Test>("grimBenchmark") {
     classpath = test.runtimeClasspath
     filter { includeTestsMatching("*GrimBenchmarkTest") }
     systemProperty("grimbench", "true")
-    listOf("grim.redteam", "grim.match", "grim.update", "redteam.budget").forEach { k ->
+    listOf("redteam.dir", "grim.match", "grim.update", "redteam.budget").forEach { k ->
         System.getProperty(k)?.let { systemProperty(k, it) }
     }
     testLogging { showStandardStreams = true }
@@ -132,7 +132,7 @@ tasks.register<JavaExec>("jmh") {
     mainClass.set("com.rajozost.anticheat.replay.BenchMain")
     workingDir = projectDir
 }
-// CI budget (.github/workflows/build.yml, job JMH-budget): the hot paths may not get more than 10 % slower or
+// CI budget (.github/workflows/daily.yml, job JMH-budget): the hot paths may not get more than 10 % slower or
 // allocate more than 10 % more. -Pbudget=update writes new values for the running JDK.
 tasks.register<JavaExec>("jmhBudget") {
     group = "verification"

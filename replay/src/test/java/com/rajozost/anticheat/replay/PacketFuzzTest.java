@@ -83,14 +83,13 @@ class PacketFuzzTest {
 
     /**
      * Checks whose verdicts are statistics of a person, not facts about what the client can send: the aim checks, the
-     * combat score built on them, KillAuraF/G's snap onto the target (and back) and ScaffoldG's repeated build turn judge how a hand moves a
-     * mouse, and the fuzzer's mouse is
+     * combat score built on them and KillAuraF/G's snap onto the target (and back) judge how a hand moves a mouse, and the fuzzer's mouse is
      * a controller with tremor (vanilla-valid steps, M5, but no human). A flag there says nothing about the client model
      * and is not counted. Every other check must stay at 0 (or at its {@link #KNOWN} false positive).
      */
     static boolean notModelled(CheckType t) {
         return t.family().equals("Aim") || t.family().equals("CombatScore") || t == CheckType.KILLAURA_F
-                || t == CheckType.KILLAURA_G || t == CheckType.SCAFFOLD_G;
+                || t == CheckType.KILLAURA_G;
     }
 
     /**

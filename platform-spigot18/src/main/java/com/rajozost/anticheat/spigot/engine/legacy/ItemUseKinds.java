@@ -9,7 +9,7 @@ import org.bukkit.inventory.PlayerInventory;
 
 /**
  * What a 1.8 item use ({@code C08} with face 255) does with the held item, from the server's view when the packet
- * arrives (NoSlowA). Mirrors {@code Item.onItemRightClick} of the 1.8 items that call {@code setItemInUse}: swords
+ * arrives (SureUse). Mirrors {@code Item.onItemRightClick} of the 1.8 items that call {@code setItemInUse}: swords
  * always, bows with an arrow in the inventory or in creative, food when the player can eat (golden apples always),
  * drinkable potions and milk. Called on the network thread, which reads the inventory without a lock: a stack moved
  * in the same moment gives a wrong answer at worst, never an exception.

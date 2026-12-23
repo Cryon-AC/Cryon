@@ -20,7 +20,6 @@ final class TimingScenarios {
     /** What {@link #hitsInTheKnockbackTick} models: which tick a hit comes in; the player does not move. */
     static final String[] KNOCKBACK_HIT_SCOPE = {"VelocityG"};
 
-
     private static final long MS = 1_000_000L;
     private static final long TICK = 50 * MS;
     private static final int SELF = 1;

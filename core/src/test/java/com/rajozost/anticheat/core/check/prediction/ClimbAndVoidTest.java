@@ -10,11 +10,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * Spider, FastLadder and AntiVoid against PredictionA and FastLadderA ({@link LadderClimb}). A scripted 1.8.9 client
+ * Spider, FastLadder and AntiVoid against PredictionA. A scripted 1.8.9 client
  * climbs a ladder, a vine and a plain wall, and falls into a pit. PredictionA explains every legit tick it judges and
- * sees AntiVoid (a bounce in open air); it never judges a climb (each tick against the wall is a bump it only judges
- * strictly, and climbing and non-climbing keys tie), which is why FastLadderA exists. Spider on a plain wall is
- * PredictionA's: gravity alone decides how high a client in the air gets, whatever its keys do against the wall.
+ * sees AntiVoid (a bounce in open air). A climb straight up is judged by its height alone, since the keys that climb and
+ * those that do not end alike. Spider on a plain wall is too: gravity alone decides how high a client in the air gets,
+ * whatever its keys do against the wall.
  */
 class ClimbAndVoidTest {
 
@@ -48,9 +48,6 @@ class ClimbAndVoidTest {
     static final class Result {
         long judged;
         long failed;
-        long ladderJudged;
-        long ladderFailed;
-        double maxLegitRise;
         double maxY;
     }
 
@@ -83,7 +80,6 @@ class ClimbAndVoidTest {
         c.onGround = true;
         float yaw = pit ? -90.0F : 90.0F;
         MovementPredictor p = new MovementPredictor();
-        LadderClimb climb = new LadderClimb();
         MovementPredictor.Tick t = new MovementPredictor.Tick();
         Result out = new Result();
         boolean bounced = false;
@@ -133,15 +129,6 @@ class ClimbAndVoidTest {
             t.sneaking = false;
             t.itemUse = 0;
             t.attacks = 0;
-            double excess = climb.tick(w, t, false);
-            if (!Double.isNaN(excess)) {
-                out.ladderJudged++;
-                if (excess > 0.0D) {
-                    out.ladderFailed++;
-                } else {
-                    out.maxLegitRise = Math.max(out.maxLegitRise, climb.lastRise());
-                }
-            }
             p.tick(w, t);
             out.maxY = Math.max(out.maxY, c.y);
             if (p.judged()) {
@@ -160,14 +147,11 @@ class ClimbAndVoidTest {
         Result vine = run(1.6, 8.5, false, 80, Cheat.NONE);
         Result wall = run(1.6, 12.5, false, 40, Cheat.NONE);
         Result fall = run(4.5, 6.5, true, 60, Cheat.NONE);
-        System.out.println("legit: ladder " + ladder.ladderJudged + " climbing ticks (max rise " + ladder.maxLegitRise
-                + "), vine " + vine.ladderJudged + ", PredictionA judged wall " + wall.judged + ", fall " + fall.judged);
+        System.out.println("legit: PredictionA judged wall " + wall.judged + ", fall " + fall.judged);
         assertTrue(ladder.maxY > 5.0, "climbed " + ladder.maxY);
         assertTrue(vine.maxY > 5.0, "climbed " + vine.maxY);
         assertTrue(wall.maxY < 0.01, "a plain wall is not climbable");
-        assertTrue(ladder.ladderJudged > 40 && vine.ladderJudged > 40 && fall.judged > 20 && wall.judged > 20);
-        assertEquals(0, ladder.ladderFailed);
-        assertEquals(0, vine.ladderFailed);
+        assertTrue(fall.judged > 20 && wall.judged > 20);
         assertEquals(0, ladder.failed);
         assertEquals(0, vine.failed);
         assertEquals(0, wall.failed);
@@ -198,7 +182,6 @@ class ClimbAndVoidTest {
         for (Result r : new Result[] {top, slide}) {
             assertTrue(r.judged > 20, "judged " + r.judged);
             assertEquals(0, r.failed, "PredictionA");
-            assertEquals(0, r.ladderFailed, "FastLadderA");
         }
     }
 
@@ -208,13 +191,11 @@ class ClimbAndVoidTest {
         Result fastVine = run(1.6, 8.5, false, 80, Cheat.FAST_LADDER);
         Result spider = run(5.0, 12.5, false, 80, Cheat.SPIDER);
         Result antiVoid = run(4.5, 6.5, true, 60, Cheat.ANTI_VOID);
-        System.out.println("FastLadderA ladder " + fastLadder.ladderFailed + "/" + fastLadder.ladderJudged + ", vine "
-                + fastVine.ladderFailed + "/" + fastVine.ladderJudged + "; PredictionA AntiVoid " + antiVoid.failed
+        System.out.println("PredictionA FastLadder " + fastLadder.failed + "/" + fastLadder.judged + " to " + fastLadder.maxY
+                + ", vine " + fastVine.failed + "/" + fastVine.judged + ", AntiVoid " + antiVoid.failed
                 + "/" + antiVoid.judged + ", Spider " + spider.failed + "/" + spider.judged);
-        assertTrue(fastLadder.ladderFailed > 20, "FastLadder");
-        assertTrue(fastVine.ladderFailed > 20, "FastLadder on a vine");
-        assertEquals(0, fastLadder.failed, "PredictionA cannot judge a climb");
-        assertEquals(0, spider.ladderFailed, "a plain wall is not FastLadderA's");
+        assertTrue(fastLadder.failed > 20, "FastLadder");
+        assertTrue(fastVine.failed > 20, "FastLadder on a vine");
         assertTrue(spider.failed > 50, "Spider " + spider.failed);
         assertTrue(antiVoid.failed >= 1, "AntiVoid");
         assertTrue(spider.failed >= 30, "Spider failed " + spider.failed + " of 40 ticks");

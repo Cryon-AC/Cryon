@@ -5,9 +5,9 @@ them, and writes per check family how many cheats each catches, how fast, and ho
 alerts. It answers "do we beat Grim, and where not" with numbers, and fails CI when a family falls behind.
 
 ```
-./gradlew :replay:grimBenchmark                              # traces + red team, about 1 min
-./gradlew :replay:grimBenchmark -Dgrim.redteam=false         # traces only, about 10 s
-./gradlew :replay:grimBenchmark -Dgrim.match='clicker.*'     # some red-team attacks
+./gradlew :replay:grimBenchmark                              # traces, about 10 s
+./gradlew :replay:grimBenchmark -Dredteam.dir=/path/to/redteam   # + red team against its private baseline, 5-10 min
+./gradlew :replay:grimBenchmark -Dredteam.dir=... -Dgrim.match='clicker.*'   # some red-team attacks
 ./gradlew :replay:grimBenchmark -Dgrim.update=true           # rewrite grim/baseline.tsv after an intended change
 ```
 
@@ -55,14 +55,15 @@ Grim catch in them is real, and a miss is what a server running Grim would see.
   threshold. **Time**: seconds from the trace's first record to that.
 - **False**: legit traces with an alert in the family (any flag in parentheses).
 - **Red team**: `RedTeam`'s search with Grim as the judge (raw flags, the same strict criterion the red team uses for
-  us), for every attack that is not aim, velocity or movement. Our hole comes from `redteam/holes.tsv`, which
-  `RedTeamTest` keeps current. Server-lag attacks are legit players: there more is better.
+  us), for every attack that is not aim, velocity or movement. Our hole comes from the private `holes.tsv`
+  ([REDTEAM.md](REDTEAM.md)), so this part only runs with `-Dredteam.dir`. Server-lag attacks are legit players: there more is better.
 - **Kun Grim alerter**: every trace where Grim alerts and we have no confirmed violation in a compared family: leads
   for review (a Grim false alert on a cheat trace, or something we miss).
 
 ## Baseline and CI
 
-`replay/src/test/resources/grim/baseline.tsv`: per family the counts above, per red-team attack both holes. The run
+`replay/src/test/resources/grim/baseline.tsv`: per family the counts above. Both holes per red-team
+attack are in `grim.tsv` next to the private `holes.tsv`. The run
 fails when a family that was level with or ahead of Grim falls behind it (fewer caught, more false alerts, a larger
 red-team hole by more than 5 %), or when our own numbers get worse than the baseline. Gains pass and show in the
-report. CI job "Grim-benchmark" runs it on every push.
+report. CI job "Grim-benchmark" runs the traces on every push; the red-team part runs daily with the red team.

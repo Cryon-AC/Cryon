@@ -177,7 +177,7 @@ A second search for 1.8.9 bypasses after the reviews above (riders, mobs over 96
 not repeated). Nothing in the hit model changed; one new red-team attack.
 
 - **Small reach and expand** (3.05-3.1 blocks, 0.05-0.1 expand, on every hit or a share of them): the red team's
-  `reach-*` and `hitbox-*` attacks stay at their `holes.tsv` sizes (at most 0.006 blocks).
+  `reach-*` and `hitbox-*` attacks are unchanged.
 - **Interpolation.** The decompiled 1.8.9 client (`NetHandlerPlayClient.handleEntityTeleport`) puts a teleported
   target at `serverPos / 32` with no offset, as the model does; relative moves and the 3-step interpolation match
   `TrackedPlayer`. An interpolation the client skips or slows only shows positions the branches already hold.

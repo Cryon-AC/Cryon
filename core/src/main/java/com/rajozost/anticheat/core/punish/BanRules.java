@@ -137,14 +137,12 @@ public final class BanRules {
             case AUTOCLICKER_J:
             case AUTOTOOL_A:
             case AUTOTOOL_B:
-            case FASTLADDER_A:
             case SCAFFOLD_A:
             case SCAFFOLD_B:
             case SCAFFOLD_C:
             case SCAFFOLD_D:
             case SCAFFOLD_E:
             case SCAFFOLD_F:
-            case SCAFFOLD_G:
             case SCAFFOLD_H:
             case SCAFFOLD_I:
             case INTERACT_A:
@@ -208,11 +206,8 @@ public final class BanRules {
             case PINGSPOOF_H:
             case AUTOFISH_B:
             case VELOCITY_E:
-            case VELOCITY_F:
             case VELOCITY_G:
-            case VELOCITY_H:
             case VELOCITY_I:
-            case VELOCITY_J:
             case KNOCKBACK_DELAY_C:
             case KNOCKBACK_DELAY_D:
             case KNOCKBACK_DELAY_E:

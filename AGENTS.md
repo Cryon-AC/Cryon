@@ -99,6 +99,24 @@ Handoff
 - Request review (`review`) for: new checks or algorithms, changed thresholds/defaults, simulator baseline or
   red-team hole changes, hot-path (netty/main thread) code, the trace format, and anything security-relevant.
 
+### Daily checks
+
+`build.yml` runs on every PR. The slow checks run once a day on `main`: `daily.yml` here (JMH budget, live test with 1.9+
+clients and a modern server; only a build that passed becomes the day's test build) and the red team in the private
+repository. A failure opens an issue in its repository: fix or revert before other work. Start them by hand on your
+branch before merging:
+
+| The PR changes | Run |
+|---|---|
+| the engine, lag, combat or PredictionA checks, the simulator | red team (team-1 can start it) |
+| the packet path, entity tracking, a check's per-tick code | Daily checks with `jobs: jmh` |
+| 1.9+ clients, `ModernEngine`, Via | Daily checks with `jobs: live` |
+
+```
+gh api -X POST repos/cryon-ac/cryon/actions/workflows/daily.yml/dispatches -f ref=<branch> -f 'inputs[jobs]=jmh'
+gh api -X POST repos/cryon-ac/cryon-data/actions/workflows/red-team.yml/dispatches -f ref=main -f 'inputs[ref]=<branch>'
+```
+
 ### Needs `human:approval`
 
 - Enabling kick/ban/mitigation for a check, or changing `punishment`.
@@ -133,5 +151,5 @@ This repository is public.
   not checked against the face; needs ScaffoldH"), never a recipe.
 - Branches and PRs in this repository are public as soon as they are pushed. So the bypass test is pushed only
   together with its fix, in one PR, never as a test-only PR or branch first. Closed holes may be named (as in
-  `RedTeam.java`). Red team settings stay in `replay/build/redteam/` and the private repository.
+  `RedTeam.java`). Red team results and their baseline stay in `replay/build/redteam/` and the private repository.
 - Comments an agent posts on GitHub end with a one-line footer naming its team (`team-1`).

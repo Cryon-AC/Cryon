@@ -194,7 +194,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** Network thread, {@link #WINDOW_SURE}: a window was open at the end of the last tick, and is proven. */
     private boolean windowOpenLast;
     private boolean windowArmed;
-    /** Network thread: the use the client surely holds, as in NoSlowA. */
+    /** Network thread: the use the client surely holds. */
     private final SureUse use;
     /** Slot held when the last tick was queued: a C09 to another one before the next tick ended the use before it. */
     private int sureSlot = -2;
@@ -341,6 +341,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         this.moveOwner = owner;
     }
     private long judged;
+    private long knockbacksTaken;
     private double maxOffset;
     private double maxPassed;
     /**
@@ -358,12 +359,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final long[] ruleBroken = new long[InputRule.values().length];
     private final JumpRun jumps = new JumpRun();
 
-    // FastLadderA (drain thread)
-    private final LadderClimb climb = new LadderClimb();
-    private final SubCheck ladder = new SubCheck(CheckType.FASTLADDER_A);
-    private long ladderJudged;
-    private double ladderMaxPassed;
-
     public PredictionChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this(config, sink, 0);
     }
@@ -380,8 +375,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         return type == CheckType.PREDICTION_A || type == CheckType.KILLAURA_H
                 || type == CheckType.GROUNDSPOOF_A
                 || type == CheckType.GROUNDSPOOF_B
-                || type == CheckType.CRITICALS_E
-                || type == CheckType.FASTLADDER_A;
+                || type == CheckType.CRITICALS_E;
     }
 
     // ---- network thread ---------------------------------------------------------------------------------------------
@@ -993,7 +987,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         boolean ground = groundA.enabled || groundB.enabled;
         CheckSettings fix = config.get().get(CheckType.KILLAURA_H);
         CheckSettings critE = config.get().get(CheckType.CRITICALS_E);
-        CheckSettings fastLadder = config.get().get(CheckType.FASTLADDER_A);
         if (modern) {
             // The fight's move fix reads 1.8.9 rules the version branches do not have yet.
             fix = OFF;
@@ -1012,7 +1005,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 read++;
             }
             holdTick();
-            ladderTick(world, fastLadder);
             if (!s.enabled && !ground && !fix.enabled && !critE.enabled) {
                 predictor.forget();
                 continue;
@@ -1055,6 +1047,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 maxPassed = Math.max(maxPassed, predictor.offset());
                 predictionA.pass(s);
                 if (knockbackTaken == read - 1) {
+                    knockbacksTaken++;
                     knockbacks.pass(s, KNOCKBACK_PASSES);
                 }
                 continue;
@@ -1104,42 +1097,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         stMY[i] = p.predictedMotionY();
         stMZ[i] = p.predictedMotionZ();
         stGround[i] = p.predictedOnGround();
-    }
-
-    /** FastLadderA: see {@link LadderClimb}. */
-    private void ladderTick(PredictionWorld w, CheckSettings s) {
-        if (!s.enabled) {
-            climb.forget();
-            return;
-        }
-        double excess = climb.tick(w, tick, mayFly);
-        if (Double.isNaN(excess)) {
-            return;
-        }
-        ladderJudged++;
-        if (excess > s.margin) {
-            ladder.failWeighted(uuid, name, pingNanos, s, sink, 1.0D + Math.min(1.0D, excess / 0.25D), excess,
-                    climb.detail());
-        } else {
-            ladderMaxPassed = Math.max(ladderMaxPassed, climb.lastRise());
-            ladder.pass(s);
-        }
-    }
-
-    public long ladderJudged() {
-        return ladderJudged;
-    }
-
-    public double ladderMaxPassed() {
-        return ladderMaxPassed;
-    }
-
-    public long ladderFailures() {
-        return ladder.failures();
-    }
-
-    public int ladderViolations() {
-        return ladder.violations();
     }
 
     /**
@@ -2844,6 +2801,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     public long judged() {
         return judged;
+    }
+
+    /** Velocities the client surely took whole, in a judged tick. */
+    public long knockbacksTaken() {
+        return knockbacksTaken;
     }
 
     /** Ticks judged with the state fully known (the strict tolerance). */

@@ -304,7 +304,7 @@ public final class Session {
 
     // Position-and-look packets that may have been written for a use-item packet (1.17-1.20.6: the client's own,
     // 1.21+: ViaVersion's): held until the client's next packet tells. What the server writes in between is reported
-    // first: it says nothing about the held one, and taken for a tick it made the client a tick too fast (TimerC).
+    // first: it says nothing about the held one, and taken for a tick it made the client a tick too fast.
     // Network thread only.
     private final UseRotations useRotations = new UseRotations();
 

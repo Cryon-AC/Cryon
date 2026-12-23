@@ -22,18 +22,15 @@ public enum Check {
             "Aim", "KillAuraD", "KillAuraN"),
     WALL("Wall", "Hits through blocks or through another player.", "Wall"),
     AUTOCLICKER("AutoClicker", "Clicks too fast or too regular for a hand.", "AutoClicker"),
-    VELOCITY("Velocity", "Takes less knockback than the server sent, or takes it late.",
+    VELOCITY("Velocity", "Times its jumps, hits or its connection to the knockback the server sent.",
             "Velocity", "KnockbackDelay"),
-    KEEPSPRINT("KeepSprint", "Keeps its speed or its sprint after a sprint hit.",
-            "KeepSprint", "WTapB"),
     HITTIMING("HitTiming", "Hits, blocks or resets its sprint with a timing no hand keeps (WTap,"
             + " HitSelect, BlockHit).", "WTap", "HitSelect", "BlockHit"),
     CRITICALS("Criticals", "Critical hits without a real fall.", "Criticals"),
 
     MOVEMENT("Movement", "Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall,"
-            + " ladders and mounts.", "Prediction", "FastLadder", "Jump", "Sprint", "GroundSpoof",
+            + " NoSlow, KeepSprint, less knockback, ladders and mounts.", "Prediction", "Jump", "Sprint", "GroundSpoof",
             "HorseJump", "Vehicle"),
-    NOSLOW("NoSlow", "Is not slowed down while using an item.", "NoSlow"),
     PHASE("Phase", "Moves into or through blocks (Phase, NoClip, VClip).", "Phase"),
     INVENTORY_WALK("InventoryWalk", "Walks, turns or sprints with an inventory open.",
             "InventoryWalk"),

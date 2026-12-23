@@ -67,7 +67,7 @@ class EntityScansTest {
     }
 
     @Test
-    void predictionAndMotionScansFromParallelLanesTakeTurns() throws Exception {
+    void predictionScansFromParallelLanesTakeTurns() throws Exception {
         Section section = new Section(new ArrayList<>());
         World world = world(section);
         Player player = player(world, section);
@@ -76,20 +76,17 @@ class EntityScansTest {
         AtomicInteger blocked = new AtomicInteger();
         run(lane -> {
             BukkitPredictionWorld prediction = new BukkitPredictionWorld(null, null, new ConcurrentHashMap<>());
-            BukkitMotionView motion = new BukkitMotionView(null);
             for (int i = 0; i < ROUNDS; i++) {
                 long now = 1_000_000_000L + i * 50_000_000L;
                 prediction.use(player, null, null, now);
-                motion.use(player, null, now, Long.MIN_VALUE);
-                // A boat a block away blocks both: the scans' results are read as before.
-                if (!prediction.alone(0.2D, 64.0D, 0.2D, 0.8D, 65.8D, 0.8D)
-                        && !motion.alone(0.2D, 64.0D, 0.2D, 0.8D, 65.8D, 0.8D)) {
+                // A boat a block away blocks it: the scan's result is read as before.
+                if (!prediction.alone(0.2D, 64.0D, 0.2D, 0.8D, 65.8D, 0.8D)) {
                     blocked.incrementAndGet();
                 }
             }
         });
 
-        assertEquals(2 * LANES * ROUNDS, section.scans.get());
+        assertEquals(LANES * ROUNDS, section.scans.get());
         assertEquals(LANES * ROUNDS, blocked.get());
         assertEquals(0, section.overlaps.get(), "entity scans from two lanes overlapped");
     }

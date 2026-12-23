@@ -2,13 +2,11 @@ package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
-import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
@@ -147,11 +145,6 @@ class VanillaMovementTest {
             return true;
         }
 
-        @Override
-        public boolean plainFloor(double x, double y, double z, long a) {
-            return !SLIPPERY[id(floor(x), floor(y) - 1, floor(z))];
-        }
-
         // BlockView (Phase): full cubes.
 
         @Override
@@ -208,24 +201,12 @@ class VanillaMovementTest {
             }
         };
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
-        NoSlowChecks noSlow = new NoSlowChecks(() -> cfg, sink);
-        KeepSprintChecks keepSprint = new KeepSprintChecks(() -> cfg, sink);
-        VelocityChecks velocity = new VelocityChecks(() -> cfg, sink);
+        JumpResetChecks velocity = new JumpResetChecks(() -> cfg, sink);
         PhaseChecks phase = new PhaseChecks(() -> cfg, sink);
         PredictionChecks prediction = new PredictionChecks(() -> cfg, sink);
         TimerChecks timer = new TimerChecks(() -> cfg, sink);
-        ctx.addTickListener(noSlow);
-        ctx.addMotionListener(noSlow);
-        ctx.addItemUseListener(noSlow);
-        ctx.addFlagListener(noSlow);
-        ctx.addAttackListener(keepSprint);
-        ctx.addTickListener(keepSprint);
-        ctx.addMotionListener(keepSprint);
-        ctx.addFlagListener(keepSprint);
-        ctx.addAttackListener(velocity);
         ctx.addTickListener(velocity);
         ctx.addMotionListener(velocity);
-        ctx.addItemUseListener(velocity);
         ctx.addTickListener(phase);
         ctx.addTickListener(prediction);
         ctx.addMotionListener(prediction);
@@ -235,9 +216,6 @@ class VanillaMovementTest {
         ctx.addHealthListener(prediction);
         ctx.addTickListener(timer);
         ctx.addTickListener((p, n) -> {
-            velocity.drain(world);
-            keepSprint.drain(world);
-            noSlow.drain(world);
             phase.drain(world, false);
             prediction.drain(world);
         });
@@ -452,7 +430,7 @@ class VanillaMovementTest {
         return tests;
     }
 
-    /** PredictionA catches a client that blocks without the slowdown, also where NoSlowA cannot judge (ice, water, walls). */
+    /** PredictionA catches a client that blocks without the slowdown, also on ice, in water and at walls. */
     @TestFactory
     List<DynamicTest> noSlowIsCaught() {
         List<DynamicTest> tests = new ArrayList<>();
@@ -479,8 +457,7 @@ class VanillaMovementTest {
                     Run r = run(w, 0.5, FLOOR, 0.5, seed, (int) seed, blocking(wander(0.0, 0.0,
                             name.equals("water") ? 4.5 : 3.0, name.equals("water") ? 0.5 : 0.15, 0.0, kb)), true);
                     int flags = r.flags.getOrDefault(CheckType.PREDICTION_A, 0);
-                    System.out.printf("VanillaMovement NoSlow %s seed %d: PredictionA %d, NoSlowA %d%n", name, seed,
-                            flags, r.flags.getOrDefault(CheckType.NOSLOW_A, 0));
+                    System.out.printf("VanillaMovement NoSlow %s seed %d: PredictionA %d%n", name, seed, flags);
                     assertTrue(flags > 0, "PredictionA missed NoSlow " + name + " seed " + seed + ": " + r.flags);
                 }
             }));

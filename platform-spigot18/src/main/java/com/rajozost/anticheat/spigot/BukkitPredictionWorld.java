@@ -343,7 +343,7 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
 
     /**
      * The boxes of the players and mobs near {@code player} that a 1.9+ client may push its own player away from, grown
-     * by how far the client's copy of each may be from the server's ({@link #pushFree}; also {@code BukkitMotionView}).
+     * by how far the client's copy of each may be from the server's ({@link #pushFree}).
      * Main thread or a drain lane (entity scans through {@link EntityScans}).
      */
     static void scanPushers(Player player, Location here, BoxSet out) {

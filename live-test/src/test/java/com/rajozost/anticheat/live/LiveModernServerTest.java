@@ -37,7 +37,7 @@ class LiveModernServerTest {
     private static final Map<ModernClient.Cheat, List<String>> CHEATS = new LinkedHashMap<>();
 
     static {
-        CHEATS.put(ModernClient.Cheat.TIMER_FAST, Arrays.asList("TimerA", "TimerC"));
+        CHEATS.put(ModernClient.Cheat.TIMER_FAST, Arrays.asList("TimerA"));
         CHEATS.put(ModernClient.Cheat.TIMER_SLOW, Arrays.asList("TimerB"));
         CHEATS.put(ModernClient.Cheat.DROPS_PINGS, Arrays.asList("BadPacketsA"));
         CHEATS.put(ModernClient.Cheat.IGNORES_TP, Arrays.asList("BadPacketsM"));

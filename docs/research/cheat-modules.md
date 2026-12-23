@@ -6,7 +6,7 @@ settings, mode names) of LiquidBounce legacy (1.8.9) and nextgen (1.20+), FDPCli
 Tenacity (1.8.9), Meteor, Wurst and Thunderhack (1.20+). Research only: no cheat code was read or taken.
 
 Profiles: `sim-*` is a `SimScenarios` pattern (`docs/SIMULATOR.md`, replayed on every build), a plain id is a `RedTeam`
-attack (`docs/REDTEAM.md`, `holes.tsv`), "unit" means the check's own core tests only. The red team keeps how much
+attack (`docs/REDTEAM.md`), "unit" means the check's own core tests only. The red team keeps how much
 of each cheat still passes; this map only says whether a module is played at all and what flags it.
 
 | Mark | Meaning |
@@ -34,7 +34,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | TickBase | LBn FDP | `sim-bypass-tickbase-*`, `tickbase-*`, `tickbank-*` (#264) | TickBaseA/B, TimerA | ✅ |
 | TimerRange | LBn FDP | `sim-bypass-timerrange` | TimerB | ✅ |
 | Criticals (Packet, NoGround, Jump, LowJump, Hop, Visual) | all | unit (`CriticalsHopTest`) | CriticalsA-E, GroundSpoofB | ⏳ #82 |
-| Velocity, AntiKnockback (Simple, Cancel, Reverse, Jump reset, Delay, transaction modes) | all | `velocity-*` (+ #258) | VelocityA-J, KnockbackDelayA-E, PredictionA | ✅ #248 |
+| Velocity, AntiKnockback (Simple, Cancel, Reverse, Jump reset, Delay, transaction modes) | all | `velocity-*` (+ #258) | VelocityA-J, KnockbackDelayB-E, PredictionA | ✅ #248 |
 | KeepSprint | LBn FDP RV | corpus `keepsprint-*` (Vape, Slinky; retain 0.6-1.0) | KeepSprintA/B | ✅ |
 | SuperKnockback, WTap, MoreKB (Packet, WTap, SprintTap) | LB LBn FDP RV | `sim-wtap-module-*`, `wtap-*` | WTapA-E | ✅ |
 | HitSelect | RV VS | `sim-hitselect-10`, `hitselect-10` | HitSelectA/B | ✅ |

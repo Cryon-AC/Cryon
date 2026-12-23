@@ -10,7 +10,7 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
@@ -22,14 +22,14 @@ import java.util.function.Supplier;
  * The movement checks the plugin registers for a 1.9+ client ({@code CheckService.attach}, the branch without
  * {@code Session.fullChecks}: Timer, Velocity, VelocityHit, KnockbackDelay, Phase, PredictionA, BadPackets
  * and PacketOrder, in that order) on one {@link PlayerContext}, drained between client ticks as {@code WallService} drains them (Phase,
- * PredictionA, then Velocity) against an {@link Arena}: a {@link ModernMovementSimulation} run end to
+ * then PredictionA) against an {@link Arena}: a {@link ModernMovementSimulation} run end to
  * end, or its trace replayed.
  */
 public final class ModernMovementRig {
 
     public final PlayerContext context;
     public final TimerChecks timer;
-    public final VelocityChecks velocity;
+    public final JumpResetChecks velocity;
     public final VelocityHitChecks velocityHit;
     public final PhaseChecks phase;
     public final PredictionChecks prediction;
@@ -42,7 +42,7 @@ public final class ModernMovementRig {
     public ModernMovementRig(PlayerContext context, Supplier<CheckConfig> cfg, ViolationSink sink, int via) {
         this.context = context;
         timer = new TimerChecks(cfg, sink);
-        velocity = new VelocityChecks(cfg, sink);
+        velocity = new JumpResetChecks(cfg, sink);
         velocityHit = new VelocityHitChecks(cfg, sink);
         phase = new PhaseChecks(cfg, sink);
         prediction = new PredictionChecks(cfg, sink);
@@ -64,7 +64,6 @@ public final class ModernMovementRig {
             }
             phase.drain(view, arena, false);
             prediction.drain(arena);
-            velocity.drain(motion);
         });
     }
 
@@ -86,19 +85,6 @@ public final class ModernMovementRig {
      */
     public static MotionView motionView(Arena arena) {
         return new MotionView() {
-            private boolean soulSand(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
-                for (int x = floor(minX); x <= floor(maxX); x++) {
-                    for (int z = floor(minZ); z <= floor(maxZ); z++) {
-                        for (int y = floor(minY); y <= floor(maxY); y++) {
-                            if (arena.state(x, y, z) >>> 4 == 88) {
-                                return true;
-                            }
-                        }
-                    }
-                }
-                return false;
-            }
-
             private boolean air(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
                 for (int x = floor(minX); x <= floor(maxX); x++) {
                     for (int z = floor(minZ); z <= floor(maxZ); z++) {
@@ -119,17 +105,6 @@ public final class ModernMovementRig {
             @Override
             public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
                 return air(a, b, c, d, e, f);
-            }
-
-            @Override
-            public boolean plainFloor(double x, double y, double z, long acked) {
-                return arena.state(floor(x), floor(y) - 1, floor(z)) >>> 4 != 79;
-            }
-
-            @Override
-            public boolean soulSandUnder(double x, double y, double z, long acked) {
-                double by = y - 0.5000001D;
-                return soulSand(x - 0.33D, by, z - 0.33D, x + 0.33D, by, z + 0.33D);
             }
         };
     }

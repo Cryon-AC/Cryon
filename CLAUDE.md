@@ -2,9 +2,9 @@
 
 Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 1.7.10 via ViaRewind (protokol 4/5,
 1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox/Misplace, Wall, Timer, Velocity, KillAura,
-AutoClicker, AutoBlock, KeepSprint, Criticals (A, B, D, E), Aim, PredictionA, lag-familierne (Backtrack,
-FakeLag, Blink, TickBase, PingSpoof, KnockbackDelay), KnockbackDisplace, GroundSpoof/Jump/Sprint/FastLadderA,
-Phase, NoSlow, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets, PacketOrder,
+AutoClicker, AutoBlock, Criticals (A, B, D, E), Aim, PredictionA, lag-familierne (Backtrack,
+FakeLag, Blink, TickBase, PingSpoof, KnockbackDelay), KnockbackDisplace, GroundSpoof/Jump/Sprint,
+Phase, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets, PacketOrder,
 inventar-familierne (InventoryWalk A/B, ChestStealer, Refill, AutoPot, FastBow), WTap, BlockHit,
 HitSelect, AutoFish, HorseJump og AntiFireball (som versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`;
 sværdblok: `C/version/SwordBlocking`; attack charge: `C/combat/AttackCharge`; blokvalg: `C/version/BlockPick`;
@@ -46,7 +46,7 @@ PacketEvents (netty-tråd)
                                                                  └─> ReplayRecorder (.actrace)     violations ─> ViolationSink
 P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/ParallelDrain over lanes):
   P/Pinger (transaktioner, én netty-opgave pr. event loop) → P/WallService: drain() af Phase, Prediction, Wall,
-  Interact, Velocity, KeepSprint, NoSlow mod Bukkit-verdenen (BukkitBlockView, BukkitPredictionWorld, BukkitMotionView)
+  Interact, Sprint mod Bukkit-verdenen (BukkitBlockView, BukkitPredictionWorld, BukkitMotionView)
   → P/ReplayService: blokke om flaggede spillere (P/TraceBlocks, læst i lanes).
 ```
 - `P/ViaInputTap`: Netty-handler lige foran ViaVersions `via-decoder` (kun Via på serveren, 1.21.2+): læser
@@ -95,7 +95,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 ## Et check
 - Placering: `C/check/<familie>/<Familie>Checks.java`, tests i `core/src/test/java/.../check/<familie>/`.
   Reach/Hitbox/Misplace: `C/check/CombatChecks.java` + `HitValidator` (block-hit-trefpunkter: `AttackQueue.enqueueHitPoint` → `InteractListener.onHitPoint`); ét snyd flagger i én familie (`C/check/CombatAttribution`, de andre buffer stille). Dokument: `docs/checks/<familie>.md`.
-- Ejeren ser 24 checks (`C/check/Check.java`, `docs/CHECKS.md`): menu, alerts, `violations.log`, config, kommandoer. Hvert
+- Ejeren ser 22 checks (`C/check/Check.java`, `docs/CHECKS.md`): menu, alerts, `violations.log`, config, kommandoer. Hvert
   består af regler = `CheckType`, som dømmer hver for sig og beholder deres ID i traces, telemetri, historik og docs.
   Navn i alerts: `Check.label(type)` = `Reach (A)` / `Reach (MisplaceA)`; i `violations.log`: `Reach(A)`.
 - ID = familie + bogstav (`ReachA`, `TimerB`). Et udgivet ID skifter aldrig betydning; ny algoritme = nyt bogstav.
@@ -159,9 +159,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Human model (`docs/HUMAN-MODEL.md`): `HumanHand`/`HumanClicks` (testFixtures `sim/`) fittet pr. legit-trace,
   `HumanModelTest` validerer mod corpus (også AimM's regression og AutoClickerG's excess), legit-scenarier i
   `SimScenarios.humans` (`KillAuraSimulation.Profile.human`, `NetworkSimulation.Clicker.HUMAN`); refit `HumanFitTool`.
-- `RedTeamTest` (`./gradlew :replay:redTeam`, eget CI-job, `docs/REDTEAM.md`): søger hver snydetypes indstillinger mod
+- `RedTeamTest` (`./gradlew :replay:redTeam`, dagligt i Cryon-data, `docs/REDTEAM.md`): søger hver snydetypes indstillinger mod
   simulatoren efter den stærkeste, intet check flagger (hulkort); fejler, hvis et hul vokser mod
-  `replay/src/test/resources/redteam/holes.tsv`. Bevidst ændring: `-Dredteam.update=true` og commit filen.
+  den private `redteam/holes.tsv` i Cryon-data (`-Dredteam.dir=<mappe>`). Bevidst ændring: `-Dredteam.update=true` og commit filen dér.
 - `GrimBenchmarkTest` (`./gradlew :replay:grimBenchmark`, eget CI-job, `docs/GRIM-BENCHMARK.md`): samme traces og
   red team-angreb mod vores checks og en port af Grims (`replay/src/test/.../grim/`, kun testkode); fanget, tid,
   falske pr. familie; fejler, hvis en familie falder bag Grim mod `grim/baseline.tsv`. Bevidst ændring: `-Dgrim.update=true`.
@@ -202,8 +202,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   `Cryon-0.1.0-build<run>-<sha7>.jar`; lokalt
   `0.1.0-SNAPSHOT`), Unit-tests, Corpus og simulator (summary + PR-kommentar med flyttede flag mod `main`),
   Testdækning (`coverage-build<run>`), Belastningstest, Live-test (`live-test-build<run>`: rapporter, server-log,
-  violations.log, traces). Kompilering fra Gradles build-cache; tests kører altid, dog springer en PR uden ændringer i
-  `geometry`/`core`/`replay`/byggefiler Red team og JMH-budget over (`.github/scripts/heavy-needed.sh`); `main` kører alt.
+  violations.log, traces). Kompilering fra Gradles build-cache; tests kører altid. JMH og live-test med
+  1.9+-klienter og moderne server: `daily.yml`, én gang i døgnet og på en branch efter behov (`AGENTS.md`, "Daily checks").
 - Versionen vises i startup-log (`Build: ...`), `/ac version` og menuen. Installationsvejledninger (dansk) nævner
   den præcise fil; ligger i `/mnt/project-files/builds/<emne>/INSTALLATION.md`.
 - Hver ændring: egen branch fra opdateret `main`, egen PR; merges selv, når buildet er grønt.

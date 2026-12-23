@@ -15,7 +15,7 @@ import com.rajozost.anticheat.core.profile.ProfileStore;
 import com.rajozost.anticheat.core.profile.ProfileTotals;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.history.PlayerHistory;
@@ -238,14 +238,14 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
     }
 
-    /** The session's combat profile so far, with the knockback it took (VelocityChecks); null without a profile. */
+    /** The session's combat profile so far, with the knockback it took (JumpResetChecks); null without a profile. */
     static ProfileTotals profileSnapshot(Session session) {
         CombatProfile profile = session.check(CombatProfile.class);
         if (profile == null) {
             return null;
         }
         ProfileTotals t = profile.snapshot();
-        VelocityChecks velocity = session.check(VelocityChecks.class);
+        JumpResetChecks velocity = session.check(JumpResetChecks.class);
         if (velocity != null) {
             t.knockbacks = velocity.knockbacks();
             t.knockbackTaken = velocity.knockbackTaken();
@@ -962,7 +962,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
     }
 
-    /** {@code /ac checks}: the 24 checks; {@code /ac checks <check>}: that check's rules. */
+    /** {@code /ac checks}: the checks; {@code /ac checks <check>}: that check's rules. */
     private void listChecks(CommandSender sender, String[] args) {
         CheckConfig cfg = checks.config();
         if (args.length > 1) {

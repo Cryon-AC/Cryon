@@ -8,12 +8,10 @@ import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
-import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
-import com.rajozost.anticheat.core.check.velocity.MotionView;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
@@ -93,8 +91,7 @@ class ViaTraceTest {
 
     /**
      * Timer and Velocity judge 1.9+ clients as version branches (CheckService.attach): the real 1.9+ trace (a reach
-     * cheat that skips idle ticks; no timer, no anti-knockback) fails neither family. KeepSprint judges it by the attack
-     * charge (AttackCharge) and confirms it: the client never slows after a charged sprint hit.
+     * cheat that skips idle ticks; no timer, no anti-knockback) fails neither family.
      */
     @Test
     void viaTraceFailsNoTimerOrVelocity() throws IOException {
@@ -109,59 +106,25 @@ class ViaTraceTest {
             // the plugin names it at login.
             ctx.clientVersion(0L, VIA_TRACE_PROTOCOL);
             TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> failed.merge(v.check, 1, Integer::sum));
-            VelocityChecks velocity = new VelocityChecks(CheckConfig::defaults,
+            JumpResetChecks velocity = new JumpResetChecks(CheckConfig::defaults,
                     v -> failed.merge(v.check, 1, Integer::sum));
             VelocityHitChecks hits = new VelocityHitChecks(CheckConfig::defaults,
                     v -> failed.merge(v.check, 1, Integer::sum));
             ctx.addTickListener(timer);
             ctx.addTeleportAnswerListener(timer);
             ctx.addTickListener(velocity);
-            ctx.addAttackListener(velocity);
             ctx.addMotionListener(velocity);
-            ctx.addItemUseListener(velocity);
-            KeepSprintChecks keepSprint = new KeepSprintChecks(CheckConfig::defaults,
-                    v -> failed.merge(v.check, 1, Integer::sum));
-            ctx.addTickListener(keepSprint);
-            ctx.addAttackListener(keepSprint);
-            ctx.addMotionListener(keepSprint);
-            ctx.addFlagListener(keepSprint);
-            TraceWorld blocks = new TraceWorld();
-            TraceHints hints = new TraceHints();
-            MotionView plain = new MotionView() {
-                @Override
-                public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-                    return true;
-                }
-
-                @Override
-                public boolean plainFloor(double x, double y, double z, long acked) {
-                    return true;
-                }
-            };
-            MotionView view = hints.view(CorpusTest.recorded(plain, blocks), ctx, true);
             ctx.addTickListener((p, nanos) -> {
-                if (!blocks.recorded() && p.self().hasPosition() && p.self().positionExact()) {
-                    hints.position(p.self().x(), p.self().y(), p.self().z());
-                }
                 info[0]++;
                 info[1] = p.protocol();
                 if (p.skipsTicks()) {
                     info[2]++;
                 }
-                velocity.drain(view);
-                keepSprint.drain(view);
             });
-            reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
-                @Override
-                public void traceBlock(long nanos, int x, int y, int z, int state) {
-                    blocks.block(x, y, z, state);
-                }
-            }));
-            velocity.drain(view);
-            keepSprint.drain(view);
-            System.out.printf("via reach-via-foxtrotplayer (%s, %d ticks, skips %d): Timer/Velocity/KeepSprint failures"
-                    + " %s, knockbacks judged %d, sprint hits %d, KeepSprint judged %d%n", Protocols.name(info[1]),
-                    info[0], info[2], failed, velocity.judged(), keepSprint.sprintHits(), keepSprint.judged());
+            reader.replay(ctx);
+            System.out.printf("via reach-via-foxtrotplayer (%s, %d ticks, skips %d): Timer/Velocity failures"
+                    + " %s, knockbacks placed %d%n", Protocols.name(info[1]),
+                    info[0], info[2], failed, velocity.knockbacks());
         }
         assertTrue(Protocols.newerThan18(info[1]), "a 1.9+ trace");
         for (CheckType t : CheckType.values()) {
@@ -169,10 +132,6 @@ class ViaTraceTest {
                 assertEquals(0, failed.getOrDefault(t, 0).intValue(), t.id() + " on the 1.9+ trace");
             }
         }
-        // The reach client kept x1.00 of its motion on every sprint hit judged (charged by the speed-4 rule: no
-        // ViaVersion speed in this old trace); a 1.21.9 client slows on each (docs/checks/keepsprint.md).
-        assertEquals(0, failed.getOrDefault(CheckType.KEEPSPRINT_B, 0).intValue(), "KeepSprintB on the 1.9+ trace");
-        assertTrue(failed.getOrDefault(CheckType.KEEPSPRINT_A, 0) >= 5, "KeepSprintA should confirm the reach client");
     }
 
     /**

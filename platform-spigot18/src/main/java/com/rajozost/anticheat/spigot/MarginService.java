@@ -89,8 +89,8 @@ final class MarginService {
         board.define("reach.ray", "ReachA", "blocks", 3.0D);
         board.define("reach.point", "HitboxA", "blocks", 3.0D);
         board.define("prediction.offset", "PredictionA", "blocks", Double.NaN);
-        board.define("knockback.hold", "KnockbackDelayA", "ms",
-                KnockbackDelayChecks.ONSET_MS + c.get(CheckType.KNOCKBACK_DELAY_A).margin);
+        board.define("knockback.hold", "KnockbackDelayB", "ms",
+                KnockbackDelayChecks.SMALL_ONSET_MS + c.get(CheckType.KNOCKBACK_DELAY_B).margin);
         board.define("cps.5s", "AutoClickerA", "cps", c.get(CheckType.AUTOCLICKER_A).margin);
         board.define("cps.1s", "AutoClickerA", "clicks", Double.NaN);
         board.define("ping.excess", "PingSpoofC", "ms", c.get(CheckType.PINGSPOOF_C).margin);
@@ -137,7 +137,7 @@ final class MarginService {
             }
         }
         KnockbackDelayChecks kb = s.check(KnockbackDelayChecks.class);
-        if (kb != null && kb.failures() == 0L) {
+        if (kb != null && kb.failures(CheckType.KNOCKBACK_DELAY_B) == 0L) {
             put("knockback.hold", kb.maxOnsetMs(), name, now, ended);
         }
         AutoClickerChecks clicker = s.check(AutoClickerChecks.class);
