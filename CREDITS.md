@@ -126,8 +126,6 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
   taken.
 - Backtrack research: Grim issue #1080, LiquidBounce issues #5168 and #8115, Slinky's Backtrack documentation,
   AntiFakeLag's Modrinth page (descriptions only).
-- AimK (GCD fix): LiquidBounce legacy `RotationUtils.getFixedSensitivityAngle` (GPL-3.0) and public descriptions of
-  other clients' "sensitivity fix", read to know the arithmetic AimK tells from a mouse's. No code taken.
 - PacketOrderD, clicks in the tick a window closes: TotemGuard's `InventoryF`
   ([Bram1903/TotemGuard](https://github.com/Bram1903/TotemGuard), GPL-3.0; idea only, no code copied). Theirs rests on
   the 1.21 client's `missTime`; ours on the empty input queues of the 1.7.10-1.12.2 clients, which no click-delay mod

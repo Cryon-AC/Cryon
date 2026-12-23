@@ -102,7 +102,7 @@ the server log. Flags on legit bots that do not fail it (listed under "Flag på 
 statistical checks on human input (Aim, AutoClicker, ScaffoldE): a scripted bot is not a human, so those are
 measured on real traces in the corpus. ScaffoldE logs every click on the same 1/16 cell as the last one after the aim
 moved; with the Builder's random aim point that is about 1 in 64 clicks, so a run of 45-60 blocks has one about every
-second time (confirmation needs five in a row). The VeloHitter's fixed 0.6 deg turns give AimD on some runs.
+second time (confirmation needs five in a row).
 
 ### Found by the live test (2026-12-19)
 
@@ -328,7 +328,7 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
   them, absolutely, relatively and to face the other; every such rotation the client answered must be in its session.
   After 15 s `/attribute` gives one of them a reach of 4.5 and the other a scale of 1.6. At least 90 % of their hits must
   be judged, some from beyond 3 blocks, and none flagged (one unconfirmed failure of a check in
-  `CHANCE` in the test, such as AimD on equal turns by chance, is no flag).
+  `CHANCE` in the test, such as AutoClickerH on clicks that are even by chance, is no flag).
 - Ten clients cheat. Each must be flagged by its own check (first in `CHEATS`), and by no check that its cheat does not
   explain:
 

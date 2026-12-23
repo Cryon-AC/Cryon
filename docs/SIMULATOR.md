@@ -241,9 +241,8 @@ a red team attack. 32 patterns cover them now:
 
 - `TimingScenarios`: attacks only one rule sees, which looked redundant until they had a row: `sim-kbdelay-15`
   (KnockbackDelayB), `sim-kbdelay-frozen-250` (KnockbackDelayE), `sim-criticals-timer-0.8` (CriticalsC),
-  `sim-velocity-attack-reduce` (VelocityG), `sim-aim-other-sensitivity` (AimG) and, over `KillAuraSimulation`,
-  `sim-aim-linear-counts` (AimN); each model of `TimingScenarios` also runs as a legit player (`sim-legit-knockback`,
-  `-jump-hits`, `-knockback-hits`, `-sensitivity`). A new check needs a pattern here for each attack it is there for.
+  `sim-velocity-attack-reduce` (VelocityG); each model of `TimingScenarios` also runs as a legit player (`sim-legit-knockback`,
+  `-jump-hits`, `-knockback-hits`). A new check needs a pattern here for each attack it is there for.
 
 What one check adds: `./gradlew :replay:consolidation` writes which checks fire, confirm and come first for every trace
 and red team attack to `replay/build/consolidation/`. `-Dchecks.off=<ids>` runs it, or `:replay:redTeam`, without

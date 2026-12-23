@@ -149,7 +149,7 @@ held 2 ticks fails all 30 hits; the same flick made with the mouse fails B but p
 
 The false flags on the server came from legit hitflicks, which only A and B judge. A hand turns by whole mouse steps:
 on all 178 traces (corpus + archive, ping up to 340 ms, loss) the float of every turn lies within 14 ulps of one
-frame of whole steps (`RotationFloatStatsTest`), under C's tolerance (16 ulps plus the fit error, at least 0.001 deg).
+frame of whole steps, under C's tolerance (16 ulps plus the fit error, at least 0.001 deg).
 The simulator (251 traces and patterns, 62 legit) has C flags only on the four Vape HitFlick traces. Alerts on,
 mitigate on, ban-vl 0. A HitFlick with GCD fix still passes C.
 

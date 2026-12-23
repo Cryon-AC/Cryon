@@ -90,16 +90,6 @@ class ViaAimRulesTest {
             tick(-30.5F);
             tick(-30.5F);
         }
-
-        /** Combat yaw turns of exactly -5 degrees, {@code repeats} of them among turns of +5. */
-        private void repeatedTurns(int repeats) {
-            attack();
-            tick(2.5F);
-            for (int i = 0; i < repeats; i++) {
-                tick(-2.5F);
-                tick(2.5F);
-            }
-        }
     }
 
     @Test
@@ -147,20 +137,5 @@ class ViaAimRulesTest {
         c.silent(ON_TARGET + 3.0F);
         c.silent(ON_TARGET + 3.0F, ON_TARGET + 3.0F);
         assertEquals(2, c.failures(CheckType.KILLAURA_G), c.raised.toString());
-    }
-
-    @Test
-    void repeatedTurnsOfACursorEventClientNeedOneMore() {
-        // 1.13-1.20.4 turn on every cursor event: a turn of the same count is the same float whatever the frames.
-        Client event = new Client(763);
-        event.repeatedTurns(AimHeuristics.REPEAT_LIMIT);
-        assertEquals(0, event.failures(CheckType.AIM_D), event.raised.toString());
-        event.repeatedTurns(AimHeuristics.REPEAT_LIMIT_EVENTS);
-        assertTrue(event.failures(CheckType.AIM_D) >= 1, event.raised.toString());
-        for (int protocol : new int[]{Protocols.V1_8, 340, 767}) {
-            Client frame = new Client(protocol);
-            frame.repeatedTurns(AimHeuristics.REPEAT_LIMIT);
-            assertTrue(frame.failures(CheckType.AIM_D) >= 1, protocol + ": " + frame.raised);
-        }
     }
 }

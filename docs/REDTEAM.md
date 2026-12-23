@@ -58,7 +58,7 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
   (`-Dredteam.budget`). Deterministic: same code, same holes.
 - **Measured advantage** (FakeLag): the hits flush a FakeLag's buffer, so the setting overstates the hold. The
   advantage is the longest hold every seed actually reached (`NetworkSimulation.holds()`).
-- **Floor** (aim, velocity): `KillAuraSimulation`'s hand is a model, and its vanilla profile already raises AimD/F/H/I
+- **Floor** (aim, velocity): `KillAuraSimulation`'s hand is a model, and its vanilla profile already raises AimH
   a few times; a setting passes when no check raises more than 2 above the vanilla profile on the same seeds
   (summed). The vanilla `MovementSimulation` walk raises VelocityC once in 5 seeds (on main after #328),
   so velocity uses the same floor with 0 slack.
@@ -139,15 +139,15 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Knockback Delay, rare long holds | **7.7 ms** per knockback (1 s on 0.8 % of them; 39 ms, 1 s on 4 %, before KnockbackDelayC) | holdMs 1000, chance 0.008 | KnockbackDelayC |
 | Velocity on part of the hits (Chance), only on the ground, behind a sneak tap in the knockback tick | **closed** (0.4-0.8 % caught) | | PredictionA, VelocityB/D |
 | Velocity cut one or more ticks after the knockback tick, horizontal or vertical, with and without PredictionA (2026-12-21) | **closed** (0.4 % caught) | | PredictionA, VelocityD; VelocityC/H/J without PredictionA |
-| Aim smoothing through whole mouse counts spread over every frame (AimAssist style) | **0.117 of the angle per tick** (caught on the 5 new seeds; any share, 100 %, before AimM) | share 0.10-0.13, 2.1° noise | AimM |
+| Aim smoothing through whole mouse counts spread over every frame (AimAssist style) | **0.136 of the angle per tick** (caught on the 5 new seeds; any share, 100 %, before AimM) | share 0.10-0.13, 2.1° noise | AimM |
 | Aim smoothing at a constant speed (linear), over the frames | **5.5 degrees per tick** (AimM confirms it in 18 of 20 10-minute sessions) | 5.47°/tick, smooth noise | AimM |
 | Aim smoothing along an eased (Bezier) path, over the frames | **0.28 of the angle per tick** (a 4-tick path; 4 of 20 10-minute sessions caught) | | AimM |
 | Aim smoothing with momentum / with smooth noise and random counts | search seeds pass up to a share of 1 / 0.88, the new seeds catch both | | AimM, KillAuraI |
 | Aim assist on top of a fitted human hand, in recorded fights (`aim-assist-hand`, 2026-12-22) | **0.23 of the angle per tick** (0.5 on 3 of 14 hands before AimP) | | AimP |
 | The same shapes in recorded fights, opponents moving (`aim-fight-*`, 2026-12-22): linear / eased / momentum / jitter | **4.7 degrees** / **closed** (share 0.016 caught) / **0.09** / **0.13 of the angle per tick** (any share for the last two on standing opponents) | the noise above | AimP |
-| Aim smoothing with a "GCD fix" | **closed** (share 0.023 caught) | | AimK |
-| Aim smoothing through whole mouse counts, once per tick | **closed** (share 0.031 caught; 83 % passed before AimL) | | AimD, AimL |
-| Aim assist turning only the yaw (pitch frozen), whole counts over the frames: share of the angle / constant speed / eased / momentum / smooth noise and random counts (`aim-assist-yaw-only`, `aim-yaw-only-*`, 2026-12-21/22, #381) | **0.016 of the angle / 0.47 degrees per tick / closed / 0.016 / 0.016** (without the frozen pitch: 0.195 / the whole range / 0.39 / the whole range / 0.97) | | AimP's frozen pitch (AimO until 2026-12-22), AimD, AimH |
+| Aim smoothing with a "GCD fix" | **0.031 of the angle per tick** | | AimM |
+| Aim smoothing through whole mouse counts, once per tick | **0.031 of the angle per tick** | | AimH, AimM |
+| Aim assist turning only the yaw (pitch frozen), whole counts over the frames: share of the angle / constant speed / eased / momentum / smooth noise and random counts (`aim-assist-yaw-only`, `aim-yaw-only-*`, 2026-12-21/22, #381) | **0.047 of the angle / 0.47 degrees per tick / closed / 0.047 / 0.047** (without the frozen pitch: 0.195 / the whole range / 0.39 / the whole range / 0.97) | | AimP's frozen pitch (AimO until 2026-12-22), AimH |
 | TickBase Future | **1 tick** (50 ms; what a frame gives a legit client, whom the tightened TimerA flagged for it until 2026-12-22; 2 ticks caught) | ticks 1 | TimerA |
 | Reach and Hitbox, 40 ms line | **closed** (3.006 / +0.005 caught) | | HitboxB, HitboxC |
 | Reach and Hitbox as a 1.12.2, 1.21.1 or 1.21.11 client, 40/150 ms (2026-12-22, #236) | **closed** (0.006 caught; up to 0.029 before) | | HitboxB |
@@ -207,12 +207,9 @@ What it means:
   VelocityJ, without PredictionA a vertical cut after the first tick and a horizontal cut in the first air tick after a
   ground hit passed every Velocity check. Four attacks keep it that way (`velocity-delay`, `velocity-delay-vertical`,
   and the same without PredictionA, `-open`).
-- **Aim smoothing through mouse counts** was the biggest hole until AimL (2026-12-20): an aura that turns a drawn
-  share of the angle per tick and sends it as whole mouse counts through `setAngles` once per tick passed every Aim
-  check up to a share of 0.83. It lands on the float one frame of its counts makes on every turn, where a mouse above
-  20 FPS lands an ulp or more off it on most turns; AimD and AimL now catch it from a share of 0.031 (AimL confirms
-  shares of 0.2-0.83 within 40-80 s of a run; since its review margin of 300 turns between attacks it no longer fires
-  at the floor itself), like AimK catches the same aura with a "GCD fix". The assist that spreads the same counts
+- **Aim smoothing through mouse counts**: an aura that turns a drawn share of the angle per tick and sends it as whole
+  mouse counts once per tick is caught by AimH and AimM from a share of about 0.04 (AimK and AimL, which read the float
+  of the turn, caught it from 0.02-0.03 until they were deleted on 2026-12-23). The assist that spreads the same counts
   evenly over the frames of the tick (`aim-smoothing-frames`, an AimAssist that adds to every frame's mouse delta) is
   bit-exact vanilla and passed every check at any share until AimM (2026-12-20): its turn depends on the error to the
   target alone, a hand's carries on from its last turn. A fit of the turn on both over 300 fight ticks catches it from

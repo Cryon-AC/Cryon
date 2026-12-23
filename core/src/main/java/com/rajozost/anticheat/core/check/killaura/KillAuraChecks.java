@@ -122,8 +122,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final MultiTargetCheck multiTick = new MultiTargetCheck();
     private final AimHeuristics aim = new AimHeuristics();
     private final SilentAimCheck silent = new SilentAimCheck();
-    private final AimSpreadCheck spread = new AimSpreadCheck();
-    private final AimStatisticsCheck statistics = new AimStatisticsCheck();
     private final CorrectionCheck correction = new CorrectionCheck();
     private final ReflexCheck reflex = new ReflexCheck();
     private final SwitchAimCheck switchAim = new SwitchAimCheck();
@@ -617,9 +615,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         multiTick.onTick(player, cfg, unknown, forced, gap, sink);
         aim.onTick(player, cfg, knownAttack, unknown, forced, gap, rotation.step(), sink);
         silent.onTick(player, cfg, firstPlayer, unknown, forced, gap, sink);
-        spread.onTick(player, cfg.get(CheckType.AIM_I), firstPlayer, unknown, forced, sink);
-        statistics.onTick(player, cfg.get(CheckType.AIM_N), knownAttack, unknown, forced, gap, rotation.step(),
-                sink);
         correction.onTick(player, cfg.get(CheckType.AIM_M), firstPlayer, unknown || spectator, forced, gap, sink);
         reflex.onTick(player, cfg.get(CheckType.AIM_P), firstPlayer, unknown || spectator, forced, gap,
                 rotation.step(), sink);
@@ -819,23 +814,12 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return multiTick.check();
             case KILLAURA_N:
                 return switchAim.check();
-            case AIM_I:
-                return spread.check();
             case AIM_M:
                 return correction.check();
-            case AIM_N:
-                return statistics.check();
             case AIM_P:
                 return reflex.check();
-            case AIM_D:
             case AIM_H:
-                return aim.check(type);
-            case AIM_G:
-                return rotation.shiftCheck();
-            case AIM_K:
-                return rotation.gcdFixCheck();
-            case AIM_L:
-                return rotation.oneFrameCheck();
+                return aim.check();
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }
@@ -893,24 +877,12 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return multiTick.judged();
             case KILLAURA_N:
                 return switchAim.judged();
-            case AIM_I:
-                return spread.judged();
             case AIM_M:
                 return correction.judged();
-            case AIM_N:
-                return statistics.judged();
             case AIM_P:
                 return reflex.judged();
-            case AIM_D:
-                return aim.judged();
             case AIM_H:
                 return aim.judgedProportional();
-            case AIM_G:
-                return rotation.judgedShifts();
-            case AIM_K:
-                return rotation.judgedGcdFix();
-            case AIM_L:
-                return rotation.judgedOneFrame();
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }
@@ -946,22 +918,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         return reflex.frozenPitch().longestRunYaw();
     }
 
-    /** AimL: the longest run of fight turns on the float of one frame (research). */
-    public int longestOneFrameRun() {
-        return rotation.longestOneFrameRun();
-    }
-
     /** The estimated mouse step in degrees, or 0 while unknown. */
     public double mouseStep() {
         return rotation.step();
-    }
-
-    /** The exact sensitivity and the float profile of the player's calm turns (see {@code docs/checks/aim.md}, AimK). */
-    public String floatProfile(int protocol) {
-        return rotation.floatProfile(protocol);
-    }
-
-    public String floatProfile() {
-        return floatProfile(Protocols.V1_8);
     }
 }
