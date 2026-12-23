@@ -1333,10 +1333,11 @@ public final class MovementPredictor {
             dig.air = bestAir;
             ghostTried = !mayFly;
         }
-        if (t.ghosts > 0 && t.exact && pistonVariants == 0 && this.bestScore > enough) {
+        if (t.ghosts > 0 && pistonVariants == 0 && this.bestScore > enough) {
             // A client that skips idle ticks may have run some since its last flying packet: the tick from each idle
             // run that stays as the client would have to (ghostSearch), from each start (after a tie, each state it
-            // left). Without one the tick is judged as it is.
+            // left). Without one the tick is judged as it is. Also before a tick that sent only a look: within 0.0002 of
+            // the last position (1.18.2+) it is judged nearly as exactly.
             boolean air = dig.air;
             for (int a = 0; a < (dig.touched > 0 ? 2 : 1) && this.bestScore > LANDED; a++) {
                 // A block the client may have broken itself before them: with it there, and gone.
@@ -2524,7 +2525,7 @@ public final class MovementPredictor {
     }
 
     /**
-     * Idle ticks before an exact tick ({@link Tick#ghosts}): from {@link #state}, runs of one input held for 1 to
+     * Idle ticks before a tick ({@link Tick#ghosts}): from {@link #state}, runs of one input held for 1 to
      * {@code ghosts} ticks (the last tick's rotation, no jump: no packet means no rotation and the same on-ground; the
      * sneak, sprint and item of the last tick or this one), each tick staying within the movement threshold of the
      * last sent position with the last sent on-ground. From the end of every such run the tick's inputs are searched
