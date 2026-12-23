@@ -58,6 +58,8 @@ final class OpenHeight {
     private boolean lastExact;
     /** A floor held the client in the last tick, in the world as it was then: it may be gone in the next one. */
     private boolean stood;
+    /** What the last tick met leaves its mark on the next one, even if it is gone by then: a cobweb, a ladder, slime. */
+    private boolean marked;
     /** Gravity made the motion after the last tick. */
     private boolean fell;
     /** Ticks left that are not judged. */
@@ -90,7 +92,7 @@ final class OpenHeight {
             from = Math.abs(back) <= limit ? t.backY : Double.NaN;
             off = Math.abs(back) > limit ? closer(off, back) : 0.0D;
         }
-        if (!t.exact || t.onGround || !known || !fell || wait > 0 || Protocols.legacy(t.protocol)) {
+        if (!t.exact || t.onGround || !known || !fell || marked || wait > 0 || Protocols.legacy(t.protocol)) {
             return 0.0D;
         }
         if (!(Math.abs(off) > limit)) {
@@ -158,7 +160,7 @@ final class OpenHeight {
      * {@code inside}: {@link PlayerPhysics#inside()} before the tick or after it.
      */
     double climbed(BlockStates w, MovementPredictor.Tick t, double limit, int inside) {
-        if (!t.exact || !known || !fell || stood || wait > 0 || t.ghosts > 0 || Double.isNaN(moved)
+        if (!t.exact || !known || !fell || stood || marked || wait > 0 || t.ghosts > 0 || Double.isNaN(moved)
                 || Double.isNaN(movedBefore) || Protocols.legacy(t.protocol)) {
             return 0.0D;
         }
@@ -169,8 +171,11 @@ final class OpenHeight {
         return off > limit && !supported(w, t, motion, inside) ? off : 0.0D;
     }
 
-    /** After every tick {@link #miss} was asked about; {@code landed}: its move, as predicted, ended on a floor. */
-    void next(BlockStates w, MovementPredictor.Tick t, boolean landed) {
+    /**
+     * After every tick {@link #miss} was asked about. {@code landed}: its move, as predicted, ended on a floor;
+     * {@code marked}: it met something that changes the height of the next one.
+     */
+    void next(BlockStates w, MovementPredictor.Tick t, boolean landed, boolean marked) {
         wait = Math.max(0, wait - 1);
         if (t.exact) {
             // Ticks left out on the way (the top of a jump): the move is more than one tick's.
@@ -193,6 +198,7 @@ final class OpenHeight {
         lastExact = t.exact;
         // With the blocks of this tick: a chunk that comes before the next one does not change the motion it made.
         fell = known && falls(w, t.protocol, x, y, z);
+        this.marked = marked;
         stood = landed || known && t.onGround && (onFloor(w) || boxes.uncertain());
     }
 

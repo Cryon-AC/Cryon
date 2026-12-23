@@ -898,7 +898,8 @@ public final class MovementPredictor {
             giveUp(t);
         }
         heightAlone(world, t, inside | state.inside());
-        height.next(world, t, state.onGround);
+        height.next(world, t, state.onGround,
+                known && (state.inWeb || state.onLadder || state.bounced || state.inWater || state.inLava));
     }
 
     /**
@@ -2221,15 +2222,16 @@ public final class MovementPredictor {
             boolean pushed = Protocols.newerThan18(t.protocol);
             double longest = omit + unsure + (t.ghosts > 0 ? Math.max(startSlack, omit) : startSlack);
             // A sneak that holds the player at an edge keeps the motion behind it. The floor is looked at now: a block
-            // placed before the next position hides the edge (bridging).
-            double edge = best.onGround && (t.sneaking || start.sneaking) && !plainFloorUnder(w) ? EDGE_SLACK : 0.0D;
+            // placed before the next position hides the edge (bridging), and a block that may be dug is one or none.
+            boolean atEdge = (t.sneaking || start.sneaking) && (!plainFloorUnder(w) || dig.touched > 0);
+            double edge = best.onGround && atEdge ? EDGE_SLACK : 0.0D;
             if (edge > 0.0D && best.edged) {
                 // A knockback behind it is far more than the keys' motion.
                 state.motionX = best.motionX;
                 state.motionZ = best.motionZ;
             }
             motionSlack = DRAG * longest + edge;
-            if (t.velocity != 0 && bestStartGround && (t.sneaking || start.sneaking) && !plainFloorUnder(w)) {
+            if (t.velocity != 0 && bestStartGround && atEdge) {
                 // A knockback or explosion it may have taken in this very tick is held there whole.
                 motionSlack = MAX_SLACK;
             }
