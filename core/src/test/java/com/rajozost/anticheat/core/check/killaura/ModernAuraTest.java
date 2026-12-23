@@ -367,14 +367,14 @@ class ModernAuraTest {
         ctx.clientSwing(now + 2);
         ctx.clientAttack(now + 3, B);
         ctx.clientSwing(now + 4);
-        tick();
+        run();
         assertEquals(0, ctx.skippedBeforeTick());
         assertEquals(0, failed.getOrDefault(CheckType.KILLAURA_B, 0));
         ctx.clientAttack(now + 1, B);
         ctx.clientSwing(now + 2);
         ctx.clientAttack(now + 3, 70);
         ctx.clientSwing(now + 4);
-        tick();
+        run();
         assertEquals(1, failed.getOrDefault(CheckType.KILLAURA_B, 0));
     }
 

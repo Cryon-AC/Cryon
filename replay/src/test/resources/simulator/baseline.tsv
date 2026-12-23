@@ -240,7 +240,7 @@ sim-timer-0.8	cheat	TimerB=436
 sim-autoclicker-20cps	cheat	AutoClickerA=105 AutoClickerD=108 AutoClickerE=104 AutoClickerI=58
 sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=3 BacktrackF=5
 sim-bypass-smart-backtrack-always	cheat	BacktrackA=200 BacktrackE=7 BacktrackF=5 BacktrackG=1
-sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=108 BacktrackB=3 BacktrackE=1 BacktrackF=3
+sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=107 BacktrackB=6 BacktrackE=2 BacktrackF=5
 sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=5
 sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=3
 sim-bypass-random-fakelag	cheat	FakeLagA=12 FakeLagD=6
@@ -256,20 +256,20 @@ sim-bypass-transaction-delay-60-tick	cheat	PingSpoofG=22
 sim-disabler-transaction-drop	cheat	BadPacketsA=11
 sim-disabler-transaction-stop	cheat	BadPacketsB=12 HitboxA=72
 sim-disabler-keepalive-drop	cheat	PingSpoofA=432
-sim-bypass-timer-pulse	cheat	TickBaseB=2 TimerA=411 TimerB=641
-sim-bypass-timer-pulse-balanced	cheat	TickBaseB=2 TimerA=742 TimerB=526
-sim-bypass-timer-pulse-mild	cheat	TimerA=74 TimerB=15
-sim-bypass-tickbase-charge	cheat	TimerA=22 TimerC=1
-sim-bypass-tickbase-past	cheat	TickBaseA=53
-sim-bypass-tickbase-future	cheat	TimerA=162
+sim-bypass-timer-pulse	cheat	TickBaseB=2 TimerA=408 TimerB=641
+sim-bypass-timer-pulse-balanced	cheat	TickBaseB=2 TimerA=741 TimerB=526
+sim-bypass-timer-pulse-mild	cheat	TimerA=73 TimerB=15
+sim-bypass-tickbase-charge	cheat	TimerA=24 TimerC=1
+sim-bypass-tickbase-past	cheat	TickBaseA=51
+sim-bypass-tickbase-future	cheat	TimerA=163
 sim-bypass-tickbase-past-1	cheat	-
 sim-bypass-tickbase-future-1	cheat	-
-sim-bypass-tickbase-past-2	cheat	TickBaseB=23
-sim-bypass-tickbase-future-2	cheat	TimerA=51
-sim-bypass-tickbase-past-150ms	cheat	TickBaseB=55
-sim-bypass-tickbase-part	cheat	TickBaseA=52
-sim-bypass-tickbase-spread	cheat	TickBaseB=55
-sim-bypass-timerrange	cheat	TickBaseB=2 TimerA=3 TimerB=17
+sim-bypass-tickbase-past-2	cheat	TickBaseB=28
+sim-bypass-tickbase-future-2	cheat	TimerA=52
+sim-bypass-tickbase-past-150ms	cheat	TickBaseB=47
+sim-bypass-tickbase-part	cheat	FakeLagD=2 TickBaseA=46
+sim-bypass-tickbase-spread	cheat	FakeLagD=46 TickBaseB=55
+sim-bypass-timerrange	cheat	TickBaseB=2 TimerA=2 TimerB=17
 sim-bypass-autoclicker-lognormal	cheat	-
 sim-autoclicker-fixed-10cps	cheat	AutoClickerG=29 AutoClickerH=6
 sim-autoclicker-fixed-7cps	cheat	AutoClickerG=23 AutoClickerH=3
@@ -379,7 +379,7 @@ sim-fastuse-ncp	cheat	BadPacketsE=12 TimerA=235 TimerC=1
 sim-fastuse-timer	cheat	TimerA=64 TimerC=2
 sim-legit-regen	legit	-
 sim-regen-100	cheat	BadPacketsE=149 TimerA=2995 TimerC=1
-sim-regen-10	cheat	BadPacketsE=131 TimerA=2576 TimerC=1
+sim-regen-10	cheat	BadPacketsE=131 TimerA=2575 TimerC=1
 sim-legit-bow	legit	-
 sim-fastbow	cheat	AutoBlockA=27 BadPacketsD=6700 BadPacketsE=335 BadPacketsI=27 TimerA=6695 TimerC=1
 sim-bowaimbot-silent	cheat	FastBowB=21
@@ -426,12 +426,12 @@ sim-aura-post	cheat	BadPacketsK=538 HitboxA=10 KillAuraA=566
 sim-aura-sprint-packets	cheat	BadPacketsF=568 HitboxA=20 KillAuraA=619
 sim-aura-multi	cheat	AutoClickerA=9 AutoClickerC=5 HitboxA=572 KillAuraB=525
 sim-aura-piercing	cheat	AimD=1 AimH=2 AimI=1 AutoClickerA=16 AutoClickerC=7 KillAuraB=520 WallB=242 WallE=320
-sim-aura-visible	cheat	AimI=22 AimM=4 KillAuraD=15 KillAuraF=1
-sim-aura-silent	cheat	AimI=17 AimM=3 KillAuraD=17 KillAuraF=3 KillAuraI=18
+sim-aura-visible	cheat	AimH=4 AimI=22 AimM=4 KillAuraD=15 KillAuraF=1
+sim-aura-silent	cheat	AimH=5 AimI=17 AimM=3 KillAuraD=17 KillAuraF=3 KillAuraI=18
 sim-aura-gcd	cheat	AimI=23 AimM=3 KillAuraF=1
-sim-aura-switch-silent	cheat	AimI=21 BadPacketsV=7 KillAuraD=18 KillAuraF=12 KillAuraI=4 KnockbackDisplaceB=99 KnockbackDisplaceC=4
-sim-aura-switch-fast	cheat	AimI=24 AimM=1 KillAuraD=16 KillAuraG=494 KnockbackDisplaceC=7
-sim-aura-switch-gcd-60	cheat	AimI=24 AimM=1 KillAuraF=25 KnockbackDisplaceB=134
+sim-aura-switch-silent	cheat	AimH=115 AimI=21 BadPacketsV=7 KillAuraD=18 KillAuraF=12 KillAuraI=4 KnockbackDisplaceB=99 KnockbackDisplaceC=4
+sim-aura-switch-fast	cheat	AimH=473 AimI=24 AimM=1 KillAuraD=16 KillAuraG=494 KnockbackDisplaceC=7
+sim-aura-switch-gcd-60	cheat	AimH=173 AimI=24 AimM=1 KillAuraF=25 KnockbackDisplaceB=134
 sim-potionsaver	cheat	BadPacketsY=96
 sim-freecam-cancel	cheat	BadPacketsY=148
 sim-legit-inventory-walk	legit	-
@@ -450,8 +450,8 @@ sim19-legit-fireballs-1.12.2	legit	-
 sim19-legit-fireballs-1.21.1	legit	-
 sim19-legit-fireballs-1.21.4	legit	-
 sim19-legit-fireballs-1.21.11-proxy	legit	-
-sim19-antifireball-1.12.2	cheat	AntiFireballA=43
-sim19-antifireball-no-rotate-1.21.1	cheat	AntiFireballA=60
+sim19-antifireball-1.12.2	cheat	AntiFireballA=38
+sim19-antifireball-no-rotate-1.21.1	cheat	AntiFireballA=51
 sim19-antifireball-1.21.11	cheat	AntiFireballA=64
 sim19-antifireball-small-1.21.4	cheat	AntiFireballB=66
 sim-legit-deaths	legit	-
@@ -470,13 +470,13 @@ sim19-legit-crystal-react-proxy	legit	-
 sim19-legit-crystal-flick	legit	-
 sim19-legit-crystal-human	legit	-
 sim19-crystalaura	cheat	AutoClickerA=1 AutoClickerB=35 AutoClickerD=74 AutoClickerE=34 AutoClickerH=5 AutoClickerI=43 AutoClickerJ=4 BadPacketsV=3 CrystalAuraA=260 FastPlaceA=422 InteractF=45 KillAuraG=1 KillAuraI=5
-sim19-crystalaura-random-delay	cheat	AutoClickerH=4 BadPacketsV=26 CrystalAuraA=1251 InteractF=37 KillAuraG=31
-sim19-crystalaura-1.12	cheat	AutoClickerB=32 AutoClickerD=56 AutoClickerH=1 AutoClickerI=31 BadPacketsV=10 CrystalAuraA=180 FastPlaceA=335 InteractF=859 KillAuraI=7
+sim19-crystalaura-random-delay	cheat	AutoClickerH=4 BadPacketsV=25 CrystalAuraA=1251 InteractF=37 KillAuraG=31
+sim19-crystalaura-1.12	cheat	AutoClickerB=32 AutoClickerD=56 AutoClickerH=1 AutoClickerI=31 BadPacketsV=7 CrystalAuraA=180 FastPlaceA=364 InteractF=859 KillAuraI=7
 sim19-crystal-triggerbot	cheat	CrystalAuraA=10 KillAuraI=4
-sim19-crystalaura-slow	cheat	BadPacketsV=208 CrystalAuraA=756 InteractF=1 KillAuraG=281
+sim19-crystalaura-slow	cheat	BadPacketsV=205 CrystalAuraA=756 InteractF=1 KillAuraG=281
 sim19-crystalaura-no-rotations	cheat	InteractF=277
-sim19-crystalaura-offhand	cheat	AutoClickerJ=11 BadPacketsV=82 InteractF=1615 KillAuraG=218
-sim19-crystalaura-inexact	cheat	BadPacketsV=171 KillAuraG=243
+sim19-crystalaura-offhand	cheat	AutoClickerJ=11 BadPacketsV=81 InteractF=1615 KillAuraG=218
+sim19-crystalaura-inexact	cheat	BadPacketsV=170 KillAuraG=243
 sim19-legit-anchor	legit	-
 sim19-legit-anchor-roll	legit	-
 sim19-legit-anchor-fast-jitter	legit	-
