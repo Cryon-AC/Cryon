@@ -23,7 +23,7 @@ killaura-vape-lowangle-16ms.actrace	cheat	HitboxA=132 HitboxB=17 KillAuraI=2
 legit-player-lag-340ms.actrace	legit	AutoClickerH=1
 legit-player-02.actrace	legit	AutoClickerH=2
 reach-vape-3.25-lag-180ms-short.actrace	cheat	HitboxA=3 ReachB=3
-backtrack-vape-latency100.actrace	cheat	AutoClickerE=4 AutoClickerH=3 BacktrackA=102 BacktrackB=53 BacktrackE=28 BacktrackF=9
+backtrack-vape-latency100.actrace	cheat	AutoClickerE=4 AutoClickerH=3 BacktrackA=102 BacktrackB=53 BacktrackE=28 BacktrackF=5
 backtrack-drip-delay100.actrace	cheat	AutoClickerH=1 AutoClickerJ=2
 backtrack-drip-delay250.actrace	cheat	AimP=1 AutoClickerJ=7
 lagrange-drip-delay300-crashed.actrace	cheat	AutoClickerH=1 BacktrackE=9
@@ -39,7 +39,7 @@ reach-vape-3.25-lag75.actrace	cheat	AimI=1 AimP=3 AutoClickerA=10 ReachA=32 Reac
 hitbox-vape-lag75.actrace	cheat	AutoClickerA=3 HitboxA=173 KillAuraI=3 ReachA=103 ReachB=161
 timer-vape-1.01-200ms.actrace	cheat	TimerA=11 TimerC=3
 killaura-aimassist-lag75.actrace	cheat	AutoClickerD=24 AutoClickerI=10 HitboxA=26 KillAuraI=5
-backtrack-vape-latency0-100.actrace	cheat	BacktrackA=1 BacktrackF=6
+backtrack-vape-latency0-100.actrace	cheat	BacktrackA=1 BacktrackF=2
 lagrange-drip-delay302.actrace	cheat	BacktrackA=2 CriticalsC=4 FakeLagA=5
 legit-drop4-alfa.actrace	legit	-
 legit-lag75-alfa-02.actrace	legit	-
@@ -238,11 +238,11 @@ sim-timer-1.03	cheat	TimerA=71
 sim-timer-1.1	cheat	TimerA=238
 sim-timer-0.8	cheat	TimerB=436
 sim-autoclicker-20cps	cheat	AutoClickerA=105 AutoClickerD=108 AutoClickerE=104 AutoClickerI=58
-sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=3 BacktrackF=5
-sim-bypass-smart-backtrack-always	cheat	BacktrackA=200 BacktrackE=7 BacktrackF=5 BacktrackG=1
-sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=107 BacktrackB=6 BacktrackE=2 BacktrackF=5
-sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=5
-sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=3
+sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=3 BacktrackF=3
+sim-bypass-smart-backtrack-always	cheat	BacktrackA=200 BacktrackE=7 BacktrackF=3 BacktrackG=1
+sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=107 BacktrackB=6 BacktrackE=2 BacktrackF=3
+sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=3
+sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=2
 sim-bypass-random-fakelag	cheat	FakeLagA=12 FakeLagD=6
 sim-bypass-lagrange-hold	cheat	FakeLagA=3 FakeLagD=19
 sim-bypass-lagrange-sleep	cheat	FakeLagA=11 FakeLagD=17

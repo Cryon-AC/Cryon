@@ -46,6 +46,16 @@ class BacktrackWaitChecksTest {
      * its tick: a frame rate in step with the target.
      */
     private List<Violation> run(long floorMs, int jitterMs, boolean cheat, long seed, boolean twin, int frameMs) {
+        return run(floorMs, jitterMs, cheat, seed, twin, frameMs, 0.0D);
+    }
+
+    /**
+     * With {@code loss}, the share of packets both lines lose: a round trip passes before the packet is there, and what
+     * comes after it waits. The player answers a run of transactions at once, and the target stands still for a while and
+     * then makes one long move.
+     */
+    private List<Violation> run(long floorMs, int jitterMs, boolean cheat, long seed, boolean twin, int frameMs,
+                                double loss) {
         Random r = new Random(seed);
         events.clear();
         int ticks = 1200;
@@ -65,11 +75,34 @@ class BacktrackWaitChecksTest {
         }
         long half = floorMs / 2;
         long lastArrival = 0;
+        long targetBack = 0;
+        int moved = 0;
         for (int k = 0; k < ticks; k++) {
             long w = 1000 * MS + k * 50 * MS;
             events.add(new long[]{w, WRITE_TX, k});
-            events.add(new long[]{w + MS, WRITE_MOVE, dir[k] == 1 ? -6 : 6});
+            moved += dir[k] == 1 ? -6 : 6;
+            if (loss > 0.0D && r.nextDouble() < loss) {
+                targetBack = w + (floorMs + 50) * MS;
+            }
+            if (w >= targetBack) {
+                events.add(new long[]{w + MS, WRITE_MOVE, moved});
+                moved = 0;
+            }
             long answer = w + floorMs * MS + (long) (r.nextDouble() * jitterMs * MS);
+            if (loss > 0.0D) {
+                // Three transactions a tick, as a busy server writes them.
+                for (int i = 1; i <= 3; i++) {
+                    long at = w + (i - 3) * 15 * MS;
+                    if (r.nextDouble() < loss) {
+                        answer += (floorMs + 50) * MS;
+                    }
+                    lastArrival = Math.max(lastArrival + 1, answer + (i - 3) * 15 * MS);
+                    if (i < 3) {
+                        events.add(new long[]{at, WRITE_TX, ticks + 2 * k + i});
+                        events.add(new long[]{lastArrival, ANSWER, ticks + 2 * k + i});
+                    }
+                }
+            }
             if (cheat && dir[k] == 0) {
                 // Held until the next closer move reaches the client, at most 150 ms.
                 int j = k;
@@ -138,9 +171,22 @@ class BacktrackWaitChecksTest {
         }
     }
 
+    /** The failure that confirms another is judged on pairs of its own, not on the first one's again. */
+    @Test
+    void everyFailureHasItsOwnPairs() {
+        long before = BacktrackWaitChecks.WARMUP_PAIRS - BacktrackWaitChecks.REPEAT_WARMUP_PAIRS;
+        List<Violation> v = run(80, 20, true, 80);
+        assertTrue(v.size() >= 2, "failures " + v.size());
+        for (Violation one : v) {
+            long pairs = Long.parseLong(one.detail.replaceAll(".*, (\\d+) pairs\\)", "$1"));
+            assertTrue(pairs - before >= BacktrackWaitChecks.REPEAT_WARMUP_PAIRS, before + " then " + pairs);
+            before = pairs;
+        }
+    }
+
     /**
      * Review 2026-12-20: hitting two opponents in turn restarted the move chain on every switch, so few pairs were
-     * made. Also shows that the second failure confirms (decay 0.002 per pair, a failure every 200 pairs adds 2).
+     * made. Also shows that the second failure confirms (decay 0.002 per pair, a failure every 300 pairs adds 2).
      */
     @Test
     void smartBacktrackOnTwoOpponentsFails() {
@@ -161,6 +207,19 @@ class BacktrackWaitChecksTest {
                 assertEquals(0, run(floor, 120, false, seed).size(), floor + " ms, seed " + seed);
             }
         }
+    }
+
+    /**
+     * The answers behind one lost packet, and those before one long move of a target whose line lost one, have one cause,
+     * not ten (#469). Counted one by one they failed 8 times here.
+     */
+    @Test
+    void linesThatLosePacketsNeverFail() {
+        int failed = 0;
+        for (int seed = 0; seed < 200; seed++) {
+            failed += run(300, 80, false, seed, false, 0, 0.05D).size();
+        }
+        assertEquals(0, failed, "failures");
     }
 
     /** At 10-20 fps an answer waits for its frame, whose tick follows at once (#336). */

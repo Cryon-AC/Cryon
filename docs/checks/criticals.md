@@ -132,6 +132,10 @@ all in one fight (151 of 166), which was on a very bad line already when it was 
 a fall reads 0.6 to 1.5 there without any timer. On a calm line (1 and 15 ms of jitter) the timers with a fast fourth
 fall are confirmed in 240 of 240 simulated fights.
 
+**What stays open.** On bad lines a slow timer is confirmed less often within one fight than before #490: 1,797 of 1,963
+at 0.8x (before 1,963), and 1,328 with a fast fourth fall (before 1,816). These are simulated lines; real traces of
+fights over bad lines decide whether the rule stays or both changes (#490, #495) are reverted.
+
 Drip FakeLag Static 200 with Flush has 1 CriticalsC flag instead of 4, and Drip LagRange 302 has 4 instead of 8: their
 holds make falls shorter as well as longer, which is no timer.
 
