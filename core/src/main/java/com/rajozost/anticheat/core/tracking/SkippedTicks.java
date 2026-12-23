@@ -54,10 +54,20 @@ public final class SkippedTicks {
      */
     private static final int VOUCHING = 3;
 
+    /**
+     * {@link #steady}: how many anchors must have come no further behind than the least of the last {@value #SPAN} to
+     * {@code 2 * SPAN} packets, give or take {@link #SLACK_NANOS}. On a line that loses packets both ways hardly any do.
+     */
+    private static final int STEADY = 5;
+    private static final int SPAN = 160;
+
     private final long[] arrivals = new long[WINDOW];
     /** The server time the client had answered by each arrival. */
     private final long[] answers = new long[WINDOW];
     private long recorded;
+    /** How far behind the server's time the packets came at least, in the current {@link #SPAN} and the one before. */
+    private long leastBehind = Long.MAX_VALUE;
+    private long leastBehindBefore = Long.MAX_VALUE;
     /** Arrival of the first flying packet: clocks count from it, so they stay small and exact as doubles. */
     private long origin;
     private double now;
@@ -125,6 +135,46 @@ public final class SkippedTicks {
     }
 
     /**
+     * Most ticks the client can have run without a packet before one that arrives at {@code nanos}, whatever the delay did
+     * each way, for checks that fail a single tick: {@code bound} on a {@link #steady} line. Elsewhere one more, or as many
+     * as the anchor that leaves the least room does: it was sent no later than the server time answered by it plus the
+     * least any packet came behind. The packets of a burst all come late, by several ticks.
+     */
+    public int mostUnsteady(int bound, long nanos, long answered) {
+        if (steady(nanos, answered)) {
+            return bound;
+        }
+        long least = Math.min(nanos - answered, Math.min(leastBehind, leastBehindBefore)) - SLACK_NANOS;
+        int anchors = (int) Math.min(recorded, WINDOW);
+        long most = anchors == 0 ? 0L : Integer.MAX_VALUE;
+        for (int back = 1; back <= anchors; back++) {
+            long answer = answers[(int) ((recorded - back) % WINDOW)];
+            most = Math.min(most, (nanos - least - answer) / TICK_NANOS - back);
+        }
+        return (int) Math.max(bound + 1L, most);
+    }
+
+    /**
+     * Whether {@link #bound} holds whatever the delay did each way: {@link #sure}, and
+     * {@link #STEADY} anchors came about as close behind the server as any packet of the last 8-16 seconds. How far
+     * behind a packet comes is what it took down and up again: where the way up got faster just as the way down got
+     * slower, this packet is no further behind than the anchors, and only the least there was tells that all of them
+     * came late.
+     */
+    boolean steady(long nanos, long answered) {
+        long behind = nanos - answered;
+        long most = Math.min(behind, Math.min(leastBehind, leastBehindBefore)) + SLACK_NANOS;
+        int missing = STEADY;
+        for (int back = (int) Math.min(recorded, WINDOW); back >= 1 && missing > 0; back--) {
+            int anchor = (int) ((recorded - back) % WINDOW);
+            if (arrivals[anchor] - answers[anchor] <= most) {
+                missing--;
+            }
+        }
+        return missing == 0;
+    }
+
+    /**
      * The clock of a flying packet arriving at {@code nanos} that would be recorded next: its arrival less a tick for
      * every packet recorded before it. Equal for packets sent a tick apart with the same delay; it grows by a tick for
      * every tick run without a packet, and moves with the delay.
@@ -171,6 +221,11 @@ public final class SkippedTicks {
         now = clock(nanos);
         arrivals[(int) (recorded % WINDOW)] = nanos;
         answers[(int) (recorded % WINDOW)] = answered;
+        if (recorded % SPAN == 0) {
+            leastBehindBefore = leastBehind;
+            leastBehind = Long.MAX_VALUE;
+        }
+        leastBehind = Math.min(leastBehind, nanos - answered);
         recorded++;
         int anchors = (int) Math.min(recorded, WINDOW);
         double least = Double.POSITIVE_INFINITY;

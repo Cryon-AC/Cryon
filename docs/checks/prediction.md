@@ -167,6 +167,13 @@ the packet arrives until the server's answer has been processed, whatever checks
   `tracking.PutBacks`). The tick starts from there or from where it was. Measured with the real 1.19.4 and 1.21.11
   clients digging down where the server refuses it: 15 of 15 runs of 600 ticks were flagged before
   (3-4 times a run), nothing flags them now (`VanillaRecordingsTest.refusedDigsFlagNothing`).
+- 1.9+ clients send nothing for a tick that stays where it was, which a sneaking one does at the edge of a block it
+  dug. Such idle ticks are tried with the block there and gone; if that decides where they end or with what motion, the
+  tick after them is tried both ways too (the block came back, or was dug only then). `DugUnderSneakTest`.
+- 1.20+: friction, slime and soul sand come from the block that held the client up (`PlayerPhysics.supportCell`,
+  `Entity.checkSupportingBlock`), found with a block it dug since still there or gone. Ticks over the edge of ice or
+  slime were not judged before; in the recordings of the real clients 70-77 % of all ticks are judged now, 62-74 %
+  before (`VanillaRecordingsTest`).
 - Right click on a block (`C08`): the clicked block, its upper and lower neighbour (doors toggle both halves, also
   trapdoors, fence gates, cake), the block next to the clicked face and the one above it (placing, doors, tall
   plants), and for a bed the four blocks around it.
@@ -729,12 +736,26 @@ within a slack. No margin changed; the state after a left-out tick is now what t
   times the friction (0 on an axis a block stopped), and the move is at most from one edge of the 0.03 to the other. So
   the next tick starts at the last sent position with no motion, plus 0.03 of position and 0.033 of motion on plain
   ground (0.059 on ice or in the air). Not in liquids, webs, flight or within that 0.03 of a ladder or slime, where the
-  position does not show the motion; a sneak at an edge keeps 0.15 more, and one at an edge in the air (1.16.2+) all it
-  had: a knockback is still behind it at the top of the arc, where the client moves too little to send
-  (`KnockedAtEdgeTest`). 1.9+: at least 0.08 more, because others push the player after its move.
+  position does not show the motion; a tick held at a sneak edge keeps its own motion, 0.15 around it, and in the air
+  (1.16.2+) all it had: a knockback is still behind the edge at the top of the arc, where the client moves too little to
+  send (`KnockedAtEdgeTest`). 1.9+: at least 0.08 more, because others push the player after its move.
+- **What an idle tick hides** (1.9-1.21.1, `whatAnIdleTickHidesFailsNothing`): the client also takes a velocity in a tick
+  it does not send, when an explosion stops its fall, a ceiling holds the push or it is under the 0.03, and the next push
+  comes with the tick that is sent (`Tick.idleAlts`). It may stand past the edge of ice when the next tick starts, so
+  that tick's friction, and what it keeps of its move, is either block's, or past the end of a wall the tick from the sent
+  position runs into. SprintA/C, NoSlowB, WTapC and InventoryWalkC judge the keys only of a tick that started where the
+  last one ended: after idle ticks two sets of keys can end within a rounding of each other.
+- **An idle tick before a teleport or a landing** (1.9-1.21.1): the teleport takes its move back but not its sprint and
+  pose, so the next tick starts with this tick's as well as with the last sent ones; and two ticks may land where one does
+  not, so a tick without a position that ends on the ground too early is no failure when one may have run before it.
+- **A tick from a loose start that a skipped one may precede** is followed with its motion open: a longer move without idle
+  ticks and a shorter one after some end alike. A wall counts also when the box only passed it on the way.
+- **A ceiling's edge within the slack**: the head met it, which ends the rise, or passed beside it, and a knockback of
+  0.36 ends 0.01 from the ceiling of a 1.65 high client either way. The next tick may go on from both.
 - **The height alone** (`OpenHeight`): with no block within 0.1 of the box, the first tick off the ground is the full jump
   or one tick of gravity, and every later one follows from the one before, whatever the keys and wherever in the slack
-  the client was, on 1.8.9 and every 1.9+ release (`StandingStartTest`).
+  the client was, on 1.8.9 and every 1.9+ release (`StandingStartTest`). Up to 1.13.2 a fall may step onto a carpet and
+  end above it; the tick after it sinks to the carpet without a position, and the height is not known until the next one.
 - **A teleport on its way changes nothing for the client**: its ticks are judged like any other until it answers.
 - **Where the two sides of the slack are not alike** (a wall, a step, a floor edge under a sneak, ice, a ladder, a cobweb,
   a block whose corner pushes the player out) the tick is played from ten starts around the slack, with and without the
@@ -743,11 +764,21 @@ within a slack. No margin changed; the state after a left-out tick is now what t
   block: a move out of one meets nothing. Flat open ground is recognised first (one pass over the cells), and the played
   moves come from a budget of 4,000, refilled by 40 a tick: a client that provokes them in every tick costs 30 % more
   block reads (`FarPositionTest`).
+- **What one tick may cost.** Every start, pending knockback, unsure item and unsure speed multiplies the inputs, and all
+  of them share one cap: 40,000 block reads (about 2 ms). First come the closest starts with every knockback, then the
+  idle ticks, then the starts around the slack. A tick that reaches the cap is possible, never a miss: any of its
+  knockbacks may have been taken, and the motion is learned again. An input that cannot end near the client is cut before
+  its move, where most of its blocks are read: blocks only shorten a move, so it ends between the start and where its
+  motion leads, or a step higher. `WorstTickTest` fails on the worst single tick, and plays predictors with and without
+  the cut side by side: the same verdict, state and knockback in every tick.
 - A teleport next to the last sent position: 1.8.9 measures its 0.03 from the position it last *sent*, so a tick that
   walks from the teleport back to it is left out however far it went. Its motion stays as unknown as before.
 - A step up from a start not exactly known leaves no vertical motion, a jump to the same height does: the client's
   on-ground tells them apart.
 - 1.16.2+: a sneak that holds the player at an edge in the air keeps the motion behind it, as one on the ground does.
+  From a start not exactly known that motion is not known either, and the client's fall distance, which decides whether
+  the edge holds, is only known within what the ticks it left out may have risen and fallen: where that decides, the
+  tick is not judged.
 
 Legit knockbacks that still failed, from simulated players (seeds in
 `ModernMovementChecksTest.rareLegitKnockbacksFailNothing` and `MovementSimulationTest.rareLegitStatesFailNothing`): a sneak

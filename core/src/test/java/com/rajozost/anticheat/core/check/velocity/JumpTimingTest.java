@@ -57,6 +57,9 @@ class JumpTimingTest {
         boolean onGround = true;
         short id = -1;
         long t = 0;
+        double sentX = 0.0D;
+        double sentY = 0.0D;
+        int unsent = 0;
         int next = 30;
         int since = 1000;
         int knockbacks = 0;
@@ -104,7 +107,14 @@ class JumpTimingTest {
             }
             mx *= wasOnGround ? 0.6D * 0.91D : 0.91D;
             my = (my - 0.08D) * 0.98D;
-            ctx.clientFlying(t, true, x, y, 0.0D, true, 0.0F, 0.0F, onGround);
+            // EntityPlayerSP: standing still it leaves the position out, all but every 20th.
+            boolean moved = (x - sentX) * (x - sentX) + (y - sentY) * (y - sentY) > 9.0E-4D || ++unsent >= 20;
+            if (moved) {
+                sentX = x;
+                sentY = y;
+                unsent = 0;
+            }
+            ctx.clientFlying(t, moved, x, y, 0.0D, true, 0.0F, 0.0F, onGround);
             if (knockback) {
                 next = 14 + r.nextInt(12);
             } else {
