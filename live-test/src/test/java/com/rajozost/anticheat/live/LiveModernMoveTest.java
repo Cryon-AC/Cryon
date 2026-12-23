@@ -284,7 +284,8 @@ class LiveModernMoveTest {
                 problems.add(e.getKey() + " cheated " + r.cheated() + " ticks, flagged " + flags);
             }
             for (Violations.Entry f : v.of(e.getKey())) {
-                if (!cheats) {
+                // They dig and click without a look at the block, always at the middle of a side.
+                if (!cheats && !f.check.equals("InteractF")) {
                     problems.add("legit client flagged: " + f.line);
                 }
             }

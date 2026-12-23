@@ -167,7 +167,8 @@ class LiveModernWallTest {
             for (Violations.Entry flag : v.of(e.getKey())) {
                 boolean wall = flag.check.startsWith("Wall");
                 // One failure of another check says nothing of a player; no wall was between a legit one and its hits.
-                if (wall ? !cheats : flag.line.contains("confirmed=true")) {
+                // They dig and click without a look at the block (InteractF).
+                if (wall ? !cheats : flag.line.contains("confirmed=true") && !flag.check.equals("InteractF")) {
                     problems.add((cheats ? "flagged for something else: " : "legit client flagged: ") + flag.line);
                 }
             }
