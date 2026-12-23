@@ -523,7 +523,7 @@ Teleport answers are never ticks and never dropped.
 - Simulator (`droppingExcessTicksLeavesRealTimeTicks`): 1.02x-3x timer keep real time within the one-off margin and
   join catch-up (at most 20 extra ticks in 60 s); 0 dropped ticks for every legit profile (300 ms ping/200 ms jitter,
   freezes, uplink/downlink stalls, server lag, death screens), because a legit tick never fails TimerA.
-- Corpus: unchanged, TimerA has 0 legit failures, so no legit packet is ever dropped. Not live-tested yet.
+- Corpus: unchanged, TimerA has 0 legit failures, so no legit packet is ever dropped. Requires more testing.
 - `/ac info <player>` shows the number of dropped packets.
 
 ## 1.21.2+ clients through ViaVersion (from 2026-12-20)
