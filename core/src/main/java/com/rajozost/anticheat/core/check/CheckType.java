@@ -21,10 +21,6 @@ public enum CheckType {
     HITBOX_B("Hitbox", "B", "look ray reaches the hitbox within reach only if it is grown"),
     /** Attack packets in an order the 1.8.9 client never sends: no arm swing, after sprint/sneak, or after the tick. */
     KILLAURA_A("KillAura", "A", "attack packet order a vanilla client never sends"),
-    /** Two different players attacked in one client tick. */
-    KILLAURA_B("KillAura", "B", "two targets attacked in one tick"),
-    /** Rotations in combat that are not whole mouse steps, while the player's other rotations are. */
-    KILLAURA_D("KillAura", "D", "combat rotation not made by a mouse"),
     /**
      * An attack in a tick that began with an item in use (sword block, bow), or in the tick of a release or after an
      * item use: {@code Minecraft.runTick} drops every attack click while an item is in use (AutoBlock).
@@ -323,18 +319,16 @@ public enum CheckType {
     TICKBASE_B("TickBase", "B", "skipped ticks while running (short pause), then made them up and hit"),
     /** Rotation jumped onto the attacked player, on 1.9+ also an end crystal, only for the attack and straight back. */
     KILLAURA_G("KillAura", "G", "turned onto its target only for the attack and straight back"),
-    /** Keys turned against every turn of the sent yaw: the walk follows a hidden camera (Movement fix). */
     /** Every click next to a player hit, though the crosshair kept leaving it: clicks only on target (triggerbot). */
     KILLAURA_I("KillAura", "I", "clicked only while the crosshair was on a player (triggerbot)"),
+    /** Keys turned against every turn of the sent yaw: the walk follows a hidden camera (Movement fix). */
     KILLAURA_H("KillAura", "H", "turned its keys against every rotation (silent aura Movement fix)"),
     /** Entity right click (C02 INTERACT/INTERACT_AT) that Minecraft.rightClickMouse cannot send (aura AutoBlock). */
     KILLAURA_J("KillAura", "J", "right-clicked a player with packets a vanilla click cannot send (aura AutoBlock)"),
-    // KillAuraK (fake player behind the view) and KillAuraL (copy of a guard) were deleted 2026-12-23
+    // KillAuraB, D and N (caught by the others too), K (fake player behind the view) and L (copy of a guard): deleted 2026-12-23
     // (docs/checks/removed.md). The IDs are never reused.
     /** Three different players attacked within 10 ticks, each with its own swing, by turns no hand keeps up (switch aura). */
     KILLAURA_M("KillAura", "M", "attacked three different players, turning between them faster than a hand keeps up"),
-    /** Smoothed turn onto a new target: 5 smaller and smaller yaw turns, each the same share of the angle left to it. */
-    KILLAURA_N("KillAura", "N", "turned onto a new target with smoothed aim, then switched to it"),
     /** Item use released (C07) while no item was in use (fake unblock, NoSlow release spam). */
     BADPACKETS_I("BadPackets", "I", "released an item it was not using"),
     /** Teleport (S08) answered with a rotation the teleport did not set (NoRotate). */

@@ -41,7 +41,7 @@ public final class CheckProfile {
         // The magnitude at which each check's own buffer gives a failure full weight (its FULL_WEIGHT_AT); 0 for
         // pattern and protocol checks, where the magnitude is not a distance beyond a limit.
         clear(0.25D, CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A, CheckType.HITBOX_B,
-                CheckType.KILLAURA_D, CheckType.BACKTRACK_E);
+                CheckType.BACKTRACK_E);
         clear(200.0D, CheckType.BACKTRACK_A, CheckType.BACKTRACK_B, CheckType.BACKTRACK_C, CheckType.FAKELAG_A,
                 CheckType.KNOCKBACK_DELAY_B);
         clear(2000.0D, CheckType.BLINK_B, CheckType.BADPACKETS_B);
@@ -71,9 +71,9 @@ public final class CheckProfile {
             TIER[i] = Tier.TEST;
         }
         tier(Tier.PROOF, CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A, CheckType.HITBOX_B,
-                CheckType.KILLAURA_A, CheckType.KILLAURA_B, CheckType.TIMER_A, CheckType.PINGSPOOF_A,
+                CheckType.KILLAURA_A, CheckType.TIMER_A, CheckType.PINGSPOOF_A,
                 CheckType.PINGSPOOF_B, CheckType.BADPACKETS_A);
-        tier(Tier.VALIDATED, CheckType.KILLAURA_D, CheckType.TIMER_B, CheckType.BACKTRACK_A, CheckType.BACKTRACK_B,
+        tier(Tier.VALIDATED, CheckType.TIMER_B, CheckType.BACKTRACK_A, CheckType.BACKTRACK_B,
                 CheckType.BACKTRACK_C, CheckType.FAKELAG_A, CheckType.FAKELAG_C,
                 CheckType.BLINK_B, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G,
                 CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_C,

@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** KillAuraA and KillAuraB on hand-written packet sequences. The player stands at (0.5, 64, 0.5) looking at +x. */
+/** KillAuraA on hand-written packet sequences. The player stands at (0.5, 64, 0.5) looking at +x. */
 class KillAuraPacketTest {
 
     private static final int FRONT = 7;
@@ -172,7 +172,6 @@ class KillAuraPacketTest {
         }
         assertTrue(raised.isEmpty(), raised.toString());
         assertEquals(27, checks.judged(CheckType.KILLAURA_A));
-        assertEquals(20, checks.judged(CheckType.KILLAURA_B));
     }
 
     @Test
@@ -218,63 +217,6 @@ class KillAuraPacketTest {
         ctx.clientTransaction(t++, 0, id, true);
         tick();
         assertTrue(of(CheckType.KILLAURA_A).isEmpty(), raised.toString());
-    }
-
-    @Test
-    void twoTargetsInOneTickFail() {
-        click(FRONT);
-        click(BEHIND);
-        tick();
-        List<Violation> b = of(CheckType.KILLAURA_B);
-        assertEquals(1, b.size());
-        assertTrue(b.get(0).detail.contains("#7 and #8"), b.get(0).detail);
-        assertTrue(of(CheckType.KILLAURA_A).isEmpty());
-    }
-
-    @Test
-    void twoTargetsInOneLineFailToo() {
-        // One look ray passes through both, but the tick's one mouse-over picks only the nearer one (T3).
-        click(FRONT);
-        click(FRONT_FAR);
-        tick();
-        assertEquals(1, of(CheckType.KILLAURA_B).size(), raised.toString());
-    }
-
-    @Test
-    void twoTargetsInDifferentFramesPass() {
-        // A transaction answer between the attacks puts them in different frames: they did not share one mouse-over
-        // (KillAuraA judges that order instead).
-        short id = serverTransaction();
-        click(FRONT);
-        ctx.clientTransaction(t++, 0, id, true);
-        click(BEHIND);
-        tick();
-        assertTrue(of(CheckType.KILLAURA_B).isEmpty(), raised.toString());
-    }
-
-    @Test
-    void aPlayerAndAMobInOneTickFail() {
-        // One mouse-over per tick whatever the targets are (review 2026-12-20: only two evaluated players were judged).
-        click(FRONT);
-        click(MOB);
-        tick();
-        assertEquals(1, of(CheckType.KILLAURA_B).size(), raised.toString());
-    }
-
-    @Test
-    void anIdTheClientWasNeverSentIsNotASecondTarget() {
-        click(FRONT);
-        click(4242);
-        tick();
-        assertTrue(of(CheckType.KILLAURA_B).isEmpty(), raised.toString());
-    }
-
-    @Test
-    void sameTargetTwicePasses() {
-        click(BEHIND);
-        click(BEHIND);
-        tick();
-        assertTrue(of(CheckType.KILLAURA_B).isEmpty(), raised.toString());
     }
 
     @Test

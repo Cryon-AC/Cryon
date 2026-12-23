@@ -69,8 +69,8 @@ class IdlePacketTest {
         BLINK("BLINK_"),
         /** Stands still for 8 ticks every 3 s, then runs them at once and attacks. */
         TICK_BASE("TIMER_A"),
-        /** Two players in one tick, a slot change between two clicks. */
-        AURA("KILLAURA_B");
+        /** Hits without an arm swing, a slot change between two clicks. */
+        AURA("KILLAURA_A");
 
         /** A check that fails it. */
         private final String check;
@@ -133,7 +133,6 @@ class IdlePacketTest {
             if (cheat == Cheat.AURA && tick % 7 == 0) {
                 for (int target : new int[]{A, B}) {
                     ctx.clientAttack(at(arrives), target);
-                    ctx.clientSwing(at(arrives));
                     idleBetween(ctx, arrives, idle);
                     ctx.clientHeldItemChange(at(arrives), (tick + target) % 9);
                     idleBetween(ctx, arrives, idle);

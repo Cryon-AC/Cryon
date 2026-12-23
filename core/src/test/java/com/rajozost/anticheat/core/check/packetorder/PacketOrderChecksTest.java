@@ -135,7 +135,7 @@ class PacketOrderChecksTest {
         place(5, 63, 5);
         tick();
         assertEquals(2, count(CheckType.PACKETORDER_A));
-        // Same-kind pairs belong to KillAuraB, NukerA and FastPlaceB.
+        // Same-kind pairs belong to NukerA and FastPlaceB.
         attack(7);
         attack(9);
         tick();

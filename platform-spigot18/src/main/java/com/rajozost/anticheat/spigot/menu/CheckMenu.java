@@ -1568,8 +1568,6 @@ public final class CheckMenu implements Listener {
                 + " was: the client showed it moved.");
         CHECK_TEXT.put(CheckType.MISPLACE_B, "Now and then a hit a little over reach, remembered over hundreds of hits.");
         CHECK_TEXT.put(CheckType.KILLAURA_A, "Attack packets in an order vanilla never sends.");
-        CHECK_TEXT.put(CheckType.KILLAURA_B, "Two targets attacked in the same tick.");
-        CHECK_TEXT.put(CheckType.KILLAURA_D, "Combat rotation not made by a mouse.");
         CHECK_TEXT.put(CheckType.KILLAURA_E, "Hit while the sword was blocking (AutoBlock) or in the same tick as a block.");
         CHECK_TEXT.put(CheckType.KILLAURA_F, "Turned 15+ degrees in one tick exactly onto a player and stopped (aura snap).");
         CHECK_TEXT.put(CheckType.WALL_A, "Attack through a solid wall.");
@@ -1736,7 +1734,6 @@ public final class CheckMenu implements Listener {
                 + "with interact).");
         CHECK_TEXT.put(CheckType.KILLAURA_G, "The aim jumped onto the target only for the hit and exactly back (silent aura).");
         CHECK_TEXT.put(CheckType.AIM_H, "5 turns in a row were the same share of the angle left to the target (smoothing), or most turns onto a player were at full speed from their first tick.");
-        CHECK_TEXT.put(CheckType.KILLAURA_N, "Turned smoothly (fixed share of the angle) onto a new target and then switched to it (smooth switch aura).");
         CHECK_TEXT.put(CheckType.AIM_M, "Over 15 seconds of fighting each turn closed a share of the angle left to the target without "
                 + "carrying on from the last turn like a hand does. Catches smoothing aim assists, also when spread over every frame.");
         CHECK_TEXT.put(CheckType.AIM_P, "The aim followed the target like no hand can: over 20+ seconds of fighting it answered the target's sudden "

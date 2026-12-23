@@ -1017,10 +1017,6 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
         return maxShelfRun;
     }
 
-    public int lastShelfTick() {
-        return lastShelfTick;
-    }
-
     /** AutoClickerI: longest run of single clicks in consecutive ticks so far (intervals). */
     public int maxHeldRun() {
         return maxRun;

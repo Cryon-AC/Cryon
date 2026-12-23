@@ -362,11 +362,6 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
         return kbHits;
     }
 
-    /** Hit ticks among the {@value #BASE_TICKS} ticks before each of {@link #samples}. */
-    public long baseHits() {
-        return baseTotal;
-    }
-
     /** Lowest log10 chance seen over a full window (0 before one). */
     public double lowestLog() {
         return lowestLog;

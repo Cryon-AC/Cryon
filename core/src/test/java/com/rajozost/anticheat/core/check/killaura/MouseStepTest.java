@@ -85,40 +85,6 @@ class MouseStepTest {
         assertEquals(0, mouse.changes());
     }
 
-    @Test
-    void commonStepAcceptsWholeStepsOfAnySensitivity() {
-        for (float sensitivity : new float[]{0.0F, 0.25F, 0.5F, 1.0F}) {
-            double[] values = new double[8];
-            double[] rounding = new double[8];
-            for (int i = 0; i < values.length; i++) {
-                double d;
-                do {
-                    d = Math.abs(tickDelta(sensitivity, (float) (rnd.nextDouble() * 120.0D - 60.0D)));
-                } while (d <= MouseStep.PITCH_TOLERANCE);
-                values[i] = d;
-                rounding[i] = MouseStep.PITCH_TOLERANCE;
-            }
-            assertTrue(MouseStep.commonStep(values, rounding, values.length), "sensitivity " + sensitivity);
-        }
-    }
-
-    @Test
-    void commonStepRejectsComputedAngles() {
-        int accepted = 0;
-        for (int run = 0; run < 200; run++) {
-            double[] values = new double[8];
-            double[] rounding = new double[8];
-            for (int i = 0; i < values.length; i++) {
-                values[i] = 0.05D + rnd.nextDouble() * 4.0D;
-                rounding[i] = MouseStep.PITCH_TOLERANCE;
-            }
-            if (MouseStep.commonStep(values, rounding, values.length)) {
-                accepted++;
-            }
-        }
-        assertEquals(0, accepted, "random angles taken for mouse steps");
-    }
-
     /** Review 2026-12-06 (C1): one single-step change among multiples must not lock the estimate onto twice the step. */
     @Test
     void oneSingleStepSampleKeepsTheRealStep() {

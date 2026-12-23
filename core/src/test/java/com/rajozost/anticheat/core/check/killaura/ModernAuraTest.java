@@ -213,34 +213,11 @@ class ModernAuraTest {
         assertEquals(10L, clicker.clicks());
     }
 
-    @Test
-    void twoTargetsInOneTickFailB() {
-        start(340);
-        bothTargets();
-        run();
-        assertEquals(0, ctx.skippedBeforeTick());
-        assertEquals(1, failed(CheckType.KILLAURA_B));
-    }
-
-    /** Standing still, only the packets' timing says that the span was one tick: a lone failure stays unreported. */
-    @Test
-    void twoTargetsInTicksProvenByTimingFailBTogether() {
-        start(340);
-        bothTargets();
-        tick();
-        assertEquals(0, ctx.skippedBeforeTick());
-        assertEquals(0, failed(CheckType.KILLAURA_B));
-        bothTargets();
-        tick();
-        assertEquals(1, failed(CheckType.KILLAURA_B));
-        assertEquals(1, aura.violations(CheckType.KILLAURA_B));
-    }
-
     /**
      * An uplink stall of 2 s: all its packets arrive at once, and after a second of them no packet sent before the
      * stall is left in {@link SkippedTicks}' window. The client hits A in a tick it stands still in (no flying packet)
-     * and B in the next: two ticks, and KillAuraB took them for one until 2026-12-22 (every packet of the burst came
-     * earlier than the ones before it allowed, which read as no tick to spare).
+     * and B in the next: two ticks, which were taken for one until 2026-12-22 (every packet of the burst came earlier
+     * than the ones before it allowed, which read as no tick to spare).
      */
     @Test
     void burstAfterALongStallProvesNoTick() {
@@ -264,7 +241,6 @@ class ModernAuraTest {
             flying(now + 5);
             assertTrue(ctx.skippedBeforeTick() > 0, "packet " + i + " of the burst");
         }
-        assertEquals(0, failed(CheckType.KILLAURA_B));
         // Its last packets were sent as the stall ended, and the next ones in time: they bound the spans as before.
         for (int i = 0; i < 3; i++) {
             sync();
@@ -357,44 +333,6 @@ class ModernAuraTest {
         assertEquals(0, failed(CheckType.KILLAURA_A));
     }
 
-    /** A mod that removes a crystal at the hit picks again: the next hit meets who stands behind it. */
-    @Test
-    void whoStandsBehindACrystalThatWasHitPassesB() {
-        start(340);
-        ctx.serverEntitySpawn(now, 70, ConnectionEvents.SPAWN_END_CRYSTAL, 3.5D, 64D, 0.5D);
-        sync();
-        ctx.clientAttack(now + 1, 70);
-        ctx.clientSwing(now + 2);
-        ctx.clientAttack(now + 3, B);
-        ctx.clientSwing(now + 4);
-        run();
-        assertEquals(0, ctx.skippedBeforeTick());
-        assertEquals(0, failed.getOrDefault(CheckType.KILLAURA_B, 0));
-        ctx.clientAttack(now + 1, B);
-        ctx.clientSwing(now + 2);
-        ctx.clientAttack(now + 3, 70);
-        ctx.clientSwing(now + 4);
-        run();
-        assertEquals(1, failed.getOrDefault(CheckType.KILLAURA_B, 0));
-    }
-
-    /** Several ticks without a flying packet may each have picked another player. */
-    @Test
-    void twoTargetsInASpanThatMayHoldSkippedTicksPass() {
-        start(340);
-        for (int i = 0; i < 20; i++) {
-            tick();
-        }
-        now += 2 * TICK;
-        ctx.clientAttack(now + 1, A);
-        ctx.clientSwing(now + 2);
-        ctx.clientAttack(now + 3, B);
-        ctx.clientSwing(now + 4);
-        tick();
-        assertEquals(2, ctx.skippedBeforeTick());
-        assertEquals(0, failed.getOrDefault(CheckType.KILLAURA_B, 0));
-    }
-
     /**
      * A span that may hold skipped ticks: its clicks are spread over all of them for the rates, and an interval that
      * starts or ends in it has no known length. Bursts of a click every tick are AutoClickerI's held clicker when the
@@ -437,38 +375,6 @@ class ModernAuraTest {
     /** ViaVersion's idle packet: status only, ground unchanged, on the translator's own clock. */
     private void idlePacket() {
         ctx.clientFlying(now + 3, false, 0, 0, 0, false, 0F, 0F, true);
-    }
-
-    /** Attacks around the translator's idle packet, a skipped tick later: they may lie in two ticks of the client's. */
-    @Test
-    void twoTargetsAroundAnIdlePacketPass() {
-        start(340);
-        now += TICK;
-        ctx.clientAttack(now + 1, A);
-        ctx.clientSwing(now + 2);
-        idlePacket();
-        now += TICK;
-        ctx.clientAttack(now + 4, B);
-        ctx.clientSwing(now + 5);
-        tick();
-        assertEquals(0, failed.getOrDefault(CheckType.KILLAURA_B, 0));
-        assertEquals(0L, noSwing());
-    }
-
-    /** An idle packet, the translator's or its own, does not split a tick (proven by timing: the second is reported). */
-    @Test
-    void twoTargetsInOneTickAroundAnIdlePacketFail() {
-        start(340);
-        for (int i = 0; i < 2; i++) {
-            ctx.clientAttack(now + 1, A);
-            ctx.clientSwing(now + 2);
-            idlePacket();
-            ctx.clientAttack(now + 4, B);
-            ctx.clientSwing(now + 5);
-            tick();
-            assertEquals(i, failed.getOrDefault(CheckType.KILLAURA_B, 0));
-        }
-        assertEquals(0L, noSwing());
     }
 
     /** An idle packet between an attack and its swing: one click, judged with the next flying packet's span. */

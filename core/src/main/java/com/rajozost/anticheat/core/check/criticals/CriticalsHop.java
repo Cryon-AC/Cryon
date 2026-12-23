@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.criticals;
 
+import java.util.function.Consumer;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -139,5 +140,10 @@ public final class CriticalsHop {
     /** Hops with a strict height miss in their first {@link #MAX_HOP_TICKS} ticks (with or without a hit). */
     public long missedHops() {
         return missedHops;
+    }
+
+    /** The rule, for {@code /ac info}. */
+    public void rules(Consumer<SubCheck> each) {
+        each.accept(e);
     }
 }

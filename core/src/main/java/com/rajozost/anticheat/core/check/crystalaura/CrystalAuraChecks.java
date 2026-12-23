@@ -270,11 +270,6 @@ public final class CrystalAuraChecks extends CheckFamily implements PlayerContex
         return (hit ? hits : places).judged();
     }
 
-    /** Ticks in which the next hit was due by the pace of the last ones, since it last spoke for a hand. */
-    public int paced() {
-        return pace.judged();
-    }
-
     /** Clicks after a sooner or later sight than before that followed it. */
     public long followed(boolean hit) {
         return (hit ? hits : places).followed();

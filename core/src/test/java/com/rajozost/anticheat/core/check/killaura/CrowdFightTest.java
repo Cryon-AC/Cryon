@@ -13,7 +13,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** KillAuraM and KillAuraN with several moving opponents: hands and switch auras of {@link AuraSimulation}. */
+/** KillAuraM with several moving opponents: hands and switch auras of {@link AuraSimulation}. */
 class CrowdFightTest {
 
     private final List<Violation> raised = new ArrayList<>();
@@ -25,16 +25,6 @@ class CrowdFightTest {
         checks = new KillAuraChecks(CheckConfig::defaults, raised::add);
         player.addListeners(checks);
         new AuraSimulation(p, seed).run(player);
-    }
-
-    private int reports(CheckType type) {
-        int n = 0;
-        for (Violation v : raised) {
-            if (v.check == type) {
-                n++;
-            }
-        }
-        return n;
     }
 
     private static AuraSimulation.Profile crowd(int opponents, double arc, double minutes) {
@@ -86,50 +76,6 @@ class CrowdFightTest {
                 fight(p, 1L);
                 assertTrue(checks.violations(CheckType.KILLAURA_M) >= 2,
                         "next player every " + ticks + " ticks within " + arc + " degrees");
-            }
-        }
-    }
-
-    /**
-     * Above 100 % sensitivity a hand passes a player at a fitting share now and then: KillAuraN confirmed 19 of these
-     * 36 fights until 2026-12-22.
-     */
-    @Test
-    void handsAtHighSensitivityPassKillAuraN() {
-        int failures = 0;
-        for (int opponents : new int[]{3, 5}) {
-            for (float sensitivity : new float[]{0.6F, 0.8F, 1.0F}) {
-                for (int switches : new int[]{0, 1, 2}) {
-                    for (long seed = 1; seed <= 2; seed++) {
-                        AuraSimulation.Profile p = crowd(opponents, 0.0D, 5.0D);
-                        p.sensitivity = sensitivity;
-                        p.handSwitches = switches;
-                        fight(p, seed);
-                        String fight = opponents + " opponents at " + 200.0F * sensitivity + " %, switches " + switches;
-                        assertTrue(checks.judged(CheckType.KILLAURA_N) > 50, fight);
-                        assertEquals(0, reports(CheckType.KILLAURA_N), fight);
-                        failures += checks.failures(CheckType.KILLAURA_N);
-                    }
-                }
-            }
-        }
-        System.out.printf("KillAuraN, hands in a crowd at 120-200 %% sensitivity: %d runs, none reported%n", failures);
-    }
-
-    /** A smoothed aura that goes from one of three players to the next. */
-    @Test
-    void smoothedSwitchAurasFailKillAuraN() {
-        for (float sensitivity : new float[]{0.5F, 0.75F}) {
-            for (double share : new double[]{0.1D, 0.2D}) {
-                AuraSimulation.Profile p = crowd(3, 0.0D, 2.0D);
-                p.aura = true;
-                p.switchTicks = 20;
-                p.shareMin = share;
-                p.shareMax = share;
-                p.sensitivity = sensitivity;
-                fight(p, 1L);
-                assertTrue(checks.violations(CheckType.KILLAURA_N) >= 1,
-                        "share " + share + " at " + 200.0F * sensitivity + " %");
             }
         }
     }

@@ -420,10 +420,6 @@ public final class JumpResetChecks extends CheckFamily implements PlayerContext.
         return iLowestLog;
     }
 
-    public int jumpTimingTicks() {
-        return iTicks;
-    }
-
     /** VelocityE: knockbacks on the ground met with an exact jump reset, and with a jump 1-3 ticks early. */
     public long jumpResets() {
         return jumpResets;

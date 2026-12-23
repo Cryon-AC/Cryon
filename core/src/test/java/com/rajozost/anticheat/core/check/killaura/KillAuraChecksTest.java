@@ -24,14 +24,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class KillAuraChecksTest {
 
     private static final int SEEDS = 10;
-    private static final CheckType[] CHECKS = {CheckType.KILLAURA_A, CheckType.KILLAURA_B, CheckType.KILLAURA_D};
+    private static final CheckType[] CHECKS = {CheckType.KILLAURA_A};
 
     static final class Result {
         final Map<CheckType, Long> failures = new EnumMap<>(CheckType.class);
         final Map<CheckType, Long> judged = new EnumMap<>(CheckType.class);
         final Map<CheckType, Double> firstFail = new EnumMap<>(CheckType.class);
         final Map<CheckType, Double> firstConfirm = new EnumMap<>(CheckType.class);
-        long failedRotations;
         double step;
         KillAuraSimulation.Stats stats;
 
@@ -64,7 +63,6 @@ class KillAuraChecksTest {
             r.failures.put(t, checks.failures(t));
             r.judged.put(t, checks.judged(t));
         }
-        r.failedRotations = checks.failedRotations();
         r.step = checks.mouseStep();
         r.stats = sim.stats();
         return r;
@@ -172,7 +170,7 @@ class KillAuraChecksTest {
     @Test
     void legitimateClientsNeverFail() {
         StringBuilder out = new StringBuilder(String.format(
-                "KillAura, legit, %d seeds x 2 min: judged (failed) attacks A, attack ticks B, combat rotations D%n",
+                "KillAura, legit, %d seeds x 2 min: judged (failed) attacks A%n",
                 SEEDS));
         for (Profile profile : legitProfiles()) {
             long[] judged = new long[CHECKS.length];
@@ -201,30 +199,25 @@ class KillAuraChecksTest {
                         + "first alert / first confirmed (worst seed)%n", SEEDS));
         for (Aura aura : Aura.values()) {
             if (aura == Aura.NONE || aura == Aura.SWITCH) {
-                continue; // SWITCH is judged by the rotation checks (SwitchAuraTest), not one of A, B, D
+                continue; // judged by the rotation checks (SwitchAuraTest)
             }
             CheckType expected = expectedCheck(aura);
             long failed = 0;
             long judged = 0;
-            long failedRotations = 0;
-            long gcdFailures = 0;
             double worstAlert = 0;
             double worstConfirm = 0;
             for (long seed = 1; seed <= SEEDS; seed++) {
                 Result r = simulate(new Profile().named(aura.name()).aura(aura), seed);
                 for (CheckType t : CHECKS) {
-                    // A GCD aura passing KillAuraD is a known limitation, not a requirement.
-                    if (t != expected && !(aura == Aura.ROTATE_GCD && t == CheckType.KILLAURA_D)) {
+                    if (t != expected) {
                         assertEquals(0, r.failures(t), aura + " seed " + seed + " must not fail " + t.id());
                     }
                 }
                 if (expected == null) {
-                    gcdFailures += aura == Aura.ROTATE_GCD ? r.failures(CheckType.KILLAURA_D) : 0;
                     continue;
                 }
                 failed += r.failures(expected);
                 judged += r.judged(expected);
-                failedRotations += r.failedRotations;
                 switch (aura) {
                     case NO_SWING:
                     case SPRINT_RESET:
@@ -234,10 +227,6 @@ class KillAuraChecksTest {
                     case POST:
                         // The attacks of a tick whose transaction answer has not arrived yet look in order.
                         assertTrue(r.failures(expected) >= 0.95D * r.judged(expected), aura + " seed " + seed);
-                        break;
-                    case MULTI:
-                        assertEquals(r.judged(expected), r.failures(expected), aura + " seed " + seed
-                                + ": every tick with two targets fails");
                         break;
                     default:
                         break;
@@ -249,22 +238,18 @@ class KillAuraChecksTest {
                 worstConfirm = Math.max(worstConfirm, confirm - r.stats.firstFightSeconds);
             }
             if (expected == null) {
-                out.append(String.format("  %-16s no check expected (see docs/checks/killaura.md)%s%n", aura,
-                        aura == Aura.ROTATE_GCD ? String.format(", KillAuraD failed %d runs", gcdFailures) : ""));
+                out.append(String.format("  %-16s not KillAuraA%n", aura));
                 continue;
             }
             out.append(String.format("  %-16s %s %6d / %6d", aura, expected.id(), failed, judged));
-            if (expected == CheckType.KILLAURA_D) {
-                out.append(String.format(" (%d failed runs holding %d rotations)", failed, failedRotations));
-            }
             out.append(String.format("   %.1f / %.1f s%n", worstAlert, worstConfirm));
         }
         System.out.print(out);
     }
 
     /**
-     * The check each aura is built to fail, or null when none can: an aura that rounds its turns to whole mouse steps
-     * makes the rotations a mouse makes.
+     * KillAuraA if the aura breaks a click's order, else null: its turns are judged by the aim checks
+     * ({@link ViaAimSimulationTest}), several players in a tick by HitboxA and KillAuraM.
      */
     private static CheckType expectedCheck(Aura aura) {
         switch (aura) {
@@ -272,33 +257,8 @@ class KillAuraChecksTest {
             case POST:
             case SPRINT_RESET:
                 return CheckType.KILLAURA_A;
-            case MULTI:
-            case MULTI_ALIGNED:
-                return CheckType.KILLAURA_B;
-            case ROTATE_VISIBLE:
-            case ROTATE_SILENT:
-                return CheckType.KILLAURA_D;
             default:
                 return null;
-        }
-    }
-
-    @Test
-    void longFightsAreJudgedWhileTheyLast() {
-        // KillAuraD judges a run once it spans RotationCheck.MAX_RUN_TICKS, so an aura that never stops fighting
-        // still fails about once per that many ticks of fighting.
-        for (Aura aura : new Aura[]{Aura.ROTATE_VISIBLE, Aura.ROTATE_SILENT}) {
-            long failed = 0;
-            for (long seed = 1; seed <= SEEDS; seed++) {
-                Result r = simulate(longFights(new Profile().named(aura.name()).aura(aura)), seed);
-                long expected = r.stats.fightTicks / RotationCheck.MAX_RUN_TICKS;
-                assertTrue(r.failures(CheckType.KILLAURA_D) >= expected * 3 / 4, aura + " seed " + seed + ": "
-                        + r.failures(CheckType.KILLAURA_D) + " failed runs in " + r.stats.fightTicks + " fight ticks");
-                assertTrue(r.firstConfirm.containsKey(CheckType.KILLAURA_D));
-                failed += r.failures(CheckType.KILLAURA_D);
-            }
-            System.out.printf("KillAuraD, %s in fights of 30-60 s, %d seeds x 5 min: %d failed runs%n", aura, SEEDS,
-                    failed);
         }
     }
 

@@ -29,7 +29,7 @@ public final class BanWave {
         /** The check whose verdict queued the ban ({@code {check}}), or {@code Manual}. */
         public final String trigger;
         public final int vl;
-        /** Why ({@code {reason}}), e.g. {@code score 104: ReachA 60, KillAuraD 44}. */
+        /** Why ({@code {reason}}), e.g. {@code score 104: ReachA 60, AimP 44}. */
         public final String summary;
         /** Evidence of the last violation ({@code {detail}}). */
         public final String detail;

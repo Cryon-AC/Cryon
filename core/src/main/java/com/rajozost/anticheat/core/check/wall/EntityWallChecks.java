@@ -385,11 +385,6 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
         return lastAttackNanos;
     }
 
-    /** When WallB last failed (the newest packet's time then), or {@code Long.MIN_VALUE}. */
-    public long lastFailureNanos() {
-        return lastFailureNanos;
-    }
-
     /** Attacks with another player that might have stood in the way. */
     public long judged() {
         return judged;
@@ -419,9 +414,5 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
 
     public int aimedViolations() {
         return aimedCheck.violations();
-    }
-
-    public double aimedBuffer() {
-        return aimedCheck.buffer();
     }
 }

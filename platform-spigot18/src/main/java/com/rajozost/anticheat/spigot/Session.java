@@ -26,6 +26,8 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
+import com.rajozost.anticheat.core.check.RuleSource;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.PlayerEntities;
@@ -43,6 +45,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 
 /**
@@ -874,6 +877,15 @@ public final class Session {
     /** This session's instance of a check class, or null when it was not registered (e.g. a Via client). */
     public <T> T check(Class<T> type) {
         return type.cast(checks.get(type));
+    }
+
+    /** Every rule of the registered checks, for {@code /ac info}. */
+    void eachRule(Consumer<SubCheck> each) {
+        for (Object check : checks.values()) {
+            if (check instanceof RuleSource) {
+                ((RuleSource) check).rules(each);
+            }
+        }
     }
 
     /**

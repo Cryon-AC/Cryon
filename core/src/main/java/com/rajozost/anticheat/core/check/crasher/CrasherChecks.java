@@ -431,11 +431,6 @@ public final class CrasherChecks extends CheckFamily {
         return payloadsJudged;
     }
 
-    /** CrasherE: chat messages, commands and tab completions counted. */
-    public long chatsJudged() {
-        return chatsJudged;
-    }
-
     /** CrasherF: creative actions outside creative and tab completions judged. */
     public long screenJudged() {
         return screenJudged;
