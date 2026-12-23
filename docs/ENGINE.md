@@ -1,0 +1,55 @@
+# The movement engine
+
+`core/.../movement/` plays the client's own movement code from what the server knows and compares the end with the
+position the client sent. `PredictionChecks` (`core/.../check/prediction/`) fills a `ClientTick`, calls
+`MovementPredictor.tick` and turns the result into PredictionA. What it judges and what was measured:
+[checks/prediction.md](checks/prediction.md); how the physics is held to vanilla: [PHYSICS-ORACLE.md](PHYSICS-ORACLE.md).
+
+## One tick
+
+`MovementPredictor.run`, in order:
+
+| Step | Class | What it does |
+|---|---|---|
+| 1 | `TeleportStart` | Where the tick starts after the server moved the client: the answer of a teleport, one that may have been, a setback. |
+| 2 | `StartSearch` | Goes through everything the tick may start from: each state the last tick may have left (`ClientState`), each place of a moving piston (`PistonHypotheses`), after idle ticks no packet told of (`IdleTicks`), and a start inside the slack left by a position the client did not send (`ShiftedStart`). |
+| 3 | `InputSearch` | From one start, plays every input the client may have made (keys, jump, item, sprint hit, knockback, sine table) with `PlayerPhysics` and keeps the closest (`Choice`). |
+| 4 | `TickJudge` | Whether the distance of the closest one proves anything, and how large a legit one may be. The result is the `Verdict`. |
+| 5 | `InputJudge` | The position was reached, but only by an input the client's code never makes (`InputRule`). |
+| 6 | `TickFollower` | The chosen tick becomes the client's state for the next one, with what is not certain of its motion. |
+| 7 | `KnockbackShare` | A tick nothing explains beside a knockback: how much of it was taken (VelocityD). |
+
+What is known for certain is judged to `Margins.EPSILON`; what is not is a list of starts or a slack, never a wider limit
+for everyone. `OpenHeight` follows the height alone where the rest is not known.
+
+## One input
+
+`PlayerPhysics.tick` is the client's tick for one input. Its parts:
+
+| Question | Class |
+|---|---|
+| Which box does the player have, and which pose? | `PlayerBox`, `Body`, `PoseFit` |
+| What do the blocks at the start do? Looked up once for all inputs. | `StartScan`, `ModernStart` |
+| Where do the blocks stop the move? | `BoxClip` with `LegacyMove` (1.8 to 1.13) or `ModernMove` (1.14+) |
+| When is a move not played to its end? | `MoveLimit` |
+| What is it standing on, and in? | `Footing`, `InsideBlocks` |
+| Water and lava | `WaterFlow` (1.8), `FluidTravel` and `ModernFluid` (1.14+) |
+| Is there a wall, a ceiling, open space? Plays no tick. | `WallProbe`, `Surroundings` |
+
+## The world it reads
+
+`BlockStates` is the world as the client sees it: `PredictionWorld` on 1.8.8, `ModernBlocks` and `LegacyBlocks` for a client
+of another release, `BlockTable` on a modern server. A block that may be one of two is read through `DigView`, which
+answers with one of them at a time. The shapes are in `BlockShapes`, what a block is made of in `Materials`.
+
+## Where a change goes
+
+- A fact of the client's code (friction, a shape, an order): the class of the second table. Add a scenario to the physics
+  oracle first and see it fail.
+- Something the server cannot know for certain: another start (`StartSearch`) or a slack (`TickFollower`). A slack loosens
+  every tick it covers, another start does not.
+- A legit tick that should not be judged: `TickJudge`.
+- A cheat that reaches its position with a key the client would not have pressed: `InputRule` and `InputJudge`.
+
+Nothing here may allocate in a tick or read without a bound: `InputSearch.MAX_READS` and `MAX_RUNS` end a search, and
+`HugeMethodTest` fails on a method the JIT would leave interpreted.

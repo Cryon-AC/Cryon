@@ -457,7 +457,7 @@ columns, honey, powder snow, soul speed, elytra, riptide, wind charges, levitati
 
 A teleport clears the motion but keeps the client's on-ground, keys, pose, swim and the cobweb or lava it touched last.
 Ticks with a teleport on its way are not judged; what they leave is taken from the packets and the blocks at the
-position sent (`PlayerPhysics.skipped`). A swim that may have begun there is tried as a second start.
+position sent (`PoseFit.skipped`). A swim that may have begun there is tried as a second start.
 
 ### Checked against the real clients (from 2026-12-22)
 

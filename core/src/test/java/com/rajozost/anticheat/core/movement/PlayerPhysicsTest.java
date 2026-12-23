@@ -289,7 +289,7 @@ class PlayerPhysicsTest {
     }
 
     private static void motionNoPlayerHas(int protocol) {
-        for (double motion : new double[] {PlayerPhysics.MAX_MOVE + 1.0D, 1.0E9D, Double.POSITIVE_INFINITY, Double.NaN}) {
+        for (double motion : new double[] {MoveLimit.MAX_MOVE + 1.0D, 1.0E9D, Double.POSITIVE_INFINITY, Double.NaN}) {
             for (int axis = 0; axis < 3; axis++) {
                 World w = new World();
                 int[] reads = {0};

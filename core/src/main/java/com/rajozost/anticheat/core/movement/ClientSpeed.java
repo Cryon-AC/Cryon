@@ -23,6 +23,10 @@ public final class ClientSpeed {
 
     /** {@code EntityPlayer.applyEntityAttributes}: movement speed base. */
     public static final double DEFAULT_BASE = 0.10000000149011612D;
+    /** {@code EntityLivingBase.sprintingSpeedBoostModifierUUID} and its amount. */
+    private static final long SPRINT_MOST = 0x662A6B8DDA3E4C1CL;
+    private static final long SPRINT_LEAST = 0x881396EA6097278DL;
+    private static final double SPRINT_AMOUNT = 0.30000001192092896D;
     private static final int CAPACITY = 32;
     private static final int MAX_MODIFIERS = 16;
 
@@ -57,7 +61,7 @@ public final class ClientSpeed {
 
     /**
      * An {@code S20} for the player (already filtered to the movement speed attribute): every modifier counts, the
-     * sprint modifier ({@link MoveSpeed#SPRINT_MOST}) is kept apart because the client adds or removes it itself.
+     * sprint modifier ({@link #SPRINT_MOST}) is kept apart because the client adds or removes it itself.
      */
     public void attributes(long seq, double base, long[] most, long[] least, double[] amounts, int[] ops) {
         sawAttributes = true;
@@ -66,7 +70,7 @@ public final class ClientSpeed {
         int totalCount = 0;
         boolean sprintModifier = false;
         for (int i = 0; i < amounts.length; i++) {
-            if (most[i] == MoveSpeed.SPRINT_MOST && least[i] == MoveSpeed.SPRINT_LEAST) {
+            if (most[i] == SPRINT_MOST && least[i] == SPRINT_LEAST) {
                 sprintModifier = true;
                 continue;
             }
@@ -340,7 +344,7 @@ public final class ClientSpeed {
             d1 *= 1.0D + totals[i];
         }
         if (sprinting) {
-            d1 *= 1.0D + MoveSpeed.SPRINT_AMOUNT;
+            d1 *= 1.0D + SPRINT_AMOUNT;
         }
         if (d1 < 0.0D) {
             d1 = 0.0D;

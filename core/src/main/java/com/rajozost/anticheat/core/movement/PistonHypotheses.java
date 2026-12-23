@@ -362,10 +362,6 @@ final class PistonHypotheses {
         }
     }
 
-    double scoreOf(int v) {
-        return varScore[v];
-    }
-
     boolean uncertain(int v) {
         return varMotion[v].uncertain;
     }

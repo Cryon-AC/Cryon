@@ -153,7 +153,7 @@ final class StartSearch {
             landed = idle.afterHiddenTick(w, t, from.options);
         }
         if (!landed && (from.webUnsure || from.fuzzy && (client.resetUnsure
-                || client.posSlack > 0.0D && search.start.webNear(w, client.posSlack + Margins.LANDED)))) {
+                || client.posSlack > 0.0D && search.start.inside.webNear(w, client.posSlack + Margins.LANDED)))) {
             // The start is only known to within the slack and a cobweb is that near: the client's own position may
             // have been in it or out of it (Entity.isInWeb comes from where the last move ended). A teleport keeps
             // the cobweb of the move before it, wherever that ended. The last move may also have ended in a cobweb
@@ -163,9 +163,9 @@ final class StartSearch {
             searchFlights(w, t);
             search.start.inWeb = web;
         }
-        if (!landed && PlayerPhysics.otherBody(search.start.body) != search.start.body) {
+        if (!landed && Body.other(search.start.body) != search.start.body) {
             int body = search.start.body;
-            search.start.body = PlayerPhysics.otherBody(body);
+            search.start.body = Body.other(body);
             landed |= search.search(w, t, from.options);
             search.start.body = body;
         }
@@ -215,21 +215,21 @@ final class StartSearch {
     }
 
     /**
-     * The last move's clip may have rounded an ulp past the face it ended on ({@link PlayerPhysics#slips}), and the
+     * The last move's clip may have rounded an ulp past the face it ended on ({@link PlayerBox#slips}), and the
      * client goes through a face it is past.
      */
     private void pastFaces(BlockStates w, ClientTick t) {
-        int slips = search.start.slips();
+        int slips = search.start.box.slips();
         for (int past = 1; past <= slips; past++) {
             if ((past & ~slips) != 0) {
                 continue;
             }
-            search.start.pastX = (past & 1) != 0;
-            search.start.pastZ = (past & 2) != 0;
+            search.start.box.pastX = (past & 1) != 0;
+            search.start.box.pastZ = (past & 2) != 0;
             searchFlights(w, t);
         }
-        search.start.pastX = false;
-        search.start.pastZ = false;
+        search.start.box.pastX = false;
+        search.start.box.pastZ = false;
     }
 
     /**

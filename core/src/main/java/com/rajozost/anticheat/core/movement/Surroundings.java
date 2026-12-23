@@ -68,7 +68,7 @@ final class Surroundings {
      * touched, wherever a teleport put the player since.
      */
     static boolean nearLiquid(BlockStates w, PlayerPhysics p) {
-        if ((p.body & PlayerPhysics.TOUCHED_LAVA) != 0) {
+        if ((p.body & Body.TOUCHED_LAVA) != 0) {
             return true;
         }
         int x0 = PlayerPhysics.floor(p.x - 1.0D);

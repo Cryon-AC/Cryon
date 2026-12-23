@@ -80,14 +80,14 @@ public final class MovementPredictor {
         search.capped = false;
         dig.reads = 0;
         search.ranBefore = search.simulations;
-        int inside = client.state.inside();
+        int inside = client.state.box.overlaps();
         run(world, t);
         if (search.capped) {
             giveUp(t);
         }
         dig.world = world;
         dig.either = true;
-        heightAlone(world, t, inside | client.state.inside());
+        heightAlone(world, t, inside | client.state.box.overlaps());
         // The move out of a cobweb leaves no motion, whatever its height was.
         height.next(dig, t, client.state.onGround, client.known
                 && (client.state.inWeb || chosen.startWeb || client.state.bounced || client.state.inWater
@@ -115,16 +115,6 @@ public final class MovementPredictor {
         for (int v = 1; v <= 1 + t.velAlts && t.velocity != 0; v++) {
             chosen.tieMask |= 1 << v;
         }
-    }
-
-    /** Whether the last tick reached {@link InputSearch#MAX_READS} or {@link InputSearch#MAX_RUNS}. */
-    public boolean capped() {
-        return search.capped;
-    }
-
-    /** Blocks the last tick's inputs read. */
-    int reads() {
-        return dig.reads;
     }
 
     /**
@@ -195,7 +185,7 @@ public final class MovementPredictor {
         } else {
             follower.followLeftOut(dig, t);
             // The client may have ended in a cobweb this near, which can be gone before its next tick, or out of it.
-            client.webUnsure |= client.state.webNear(dig, client.posSlack + Margins.LANDED);
+            client.webUnsure |= client.state.inside.webNear(dig, client.posSlack + Margins.LANDED);
         }
         judge.close(dig, t);
         inputs.close(dig, t);
@@ -251,7 +241,7 @@ public final class MovementPredictor {
             // the cobweb or lava it touched.
             client.lastSprinting = t.sprinting;
             client.lastSneaking = t.sneaking;
-            client.state.skipped(dig, t.x, t.y, t.z, t.sneaking, t.sprinting);
+            client.state.poses.skipped(dig, t.x, t.y, t.z, t.sneaking, t.sprinting);
         }
     }
 
@@ -280,7 +270,7 @@ public final class MovementPredictor {
         if (beside <= 0.0D || !chosen.startGround || verdict.strict || from.pinned) {
             return;
         }
-        double keeps = search.start.frictionBeside(w, beside);
+        double keeps = search.start.footing.frictionBeside(w, beside);
         if (keeps > 0.0D) {
             double mx = t.x - search.start.x;
             double mz = t.z - search.start.z;
@@ -296,9 +286,9 @@ public final class MovementPredictor {
                 && (t.velocity != 0 || client.sinceVelocity <= KNOCKBACK_TICKS)) {
             // Only what became of the knockback: the tick is a miss already, also if the cap ends the search.
             boolean before = search.capped;
-            search.trial.recall();
+            search.trial.around.recall();
             knockback.find(w, t);
-            search.trial.forget();
+            search.trial.around.forget();
             search.capped = before;
         }
         if (chosen.usedVelocity) {
@@ -330,7 +320,7 @@ public final class MovementPredictor {
             client.settle = 0;
             client.motionSlack = Math.max(client.motionSlack, Math.min(Margins.MAX_SLACK, 2.0D * client.omit));
         }
-        if (t.ghosts > 0 && (chosen.end.onLadder || chosen.end.endsOnLadder(w))) {
+        if (t.ghosts > 0 && (chosen.end.onLadder || chosen.end.around.endsOnLadder(w))) {
             // On a ladder or vine after ticks that may have been skipped: the lift after the move (0.2) depends on a
             // wall or the jump key in each of them, so runs that end alike may leave a climb or a slide.
             client.settle = 0;

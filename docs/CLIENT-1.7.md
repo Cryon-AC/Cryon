@@ -18,8 +18,8 @@ and its replays.
 | 1.7.10 | 1.8.9 | Where |
 |---|---|---|
 | Step height 0.5 (`EntityPlayer.stepHeight`) | 0.6 | `PlayerPhysics` |
-| One step variant (lift found where the box stands), then down by the full step height | Two variants, the better one; down by the lift | `PlayerPhysics.move` |
-| No step while the sneak key is held in the air: `EntityPlayerSP` sets `ySize` to 0.2, `moveEntity` multiplies it by 0.4 and steps only if `ySize < 0.05` or the player sneaks on the ground | No such gate | `PlayerPhysics.move` |
+| One step variant (lift found where the box stands), then down by the full step height | Two variants, the better one; down by the lift | `LegacyMove.move` |
+| No step while the sneak key is held in the air: `EntityPlayerSP` sets `ySize` to 0.2, `moveEntity` multiplies it by 0.4 and steps only if `ySize < 0.05` or the player sneaks on the ground | No such gate | `LegacyMove.move` |
 | Cake 0.4375 high, carpet 0 high | 0.5, 0.0625 | `BlockShapes` (`BlockStates.legacy`) |
 | Slime is lime stained glass, barrier is glass (ViaRewind): no bounce, no slowdown, glass friction, panes join them | Slime bounces and slows | `LegacyBlocks.map` |
 | 1.8 woods' fences, gates, doors are oak; iron trapdoor is a trapdoor; red sandstone stairs/slab are sandstone | — | `LegacyBlocks.map` (same boxes, mapped for the joins) |
@@ -27,7 +27,7 @@ and its replays.
 | Flying: the sprint does not double the fly speed; up and down by a fixed 0.15 | Doubled; `flySpeed * 3` | `PlayerPhysics` |
 | A respawn's new player starts without the old one's sprint and sneak flags (`Minecraft.setDimensionAndSpawnPlayer` copies nothing) | It takes over the old one's data watcher: the sprint flag stays, its speed modifier does not | `SelfState.newEntity`, `ClientSpeed.sprintEither` |
 | `posY` is the eye (`minY + 1.62 - ySize`): the water/lava climb-out test measures the rise of the eye | The feet | `PlayerPhysics.exitY` |
-| `World.isAnyLiquid` starts one block lower on each axis whose min is negative | No such step | `PlayerPhysics.offsetFree` |
+| `World.isAnyLiquid` starts one block lower on each axis whose min is negative | No such step | `WallProbe.offsetFree` |
 | Pistons: a sticky retract that pulls nothing sets the head's cell to air itself; a moving block's box is pulled back in place (an inverted plate stays inverted); no slime launch | The head stays until the server's block change; `new AxisAlignedBB` orders the box | `PistonMotion` |
 
 Proven against vanilla 1.7.10 (`live-test` `oracle17Test`, `docs/PHYSICS-ORACLE.md`): the movement on every

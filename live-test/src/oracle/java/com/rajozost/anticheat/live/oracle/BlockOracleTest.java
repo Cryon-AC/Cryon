@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.movement.Materials;
 import net.minecraft.server.AxisAlignedBB;
 import net.minecraft.server.Block;
 import net.minecraft.server.BlockCobbleWall;
@@ -225,15 +226,15 @@ class BlockOracleTest {
                 check(failures, id, "isNormalCube (isOpenBlockSpace)", BlockShapes.normalCube(id), b.isOccluding());
             }
             check(failures, id, "Material.blocksMovement", BlockShapes.blocksMovement(id), m.isSolid());
-            check(failures, id, "Material.isSolid", PlayerPhysics.solidMaterial(id), m.isBuildable());
-            check(failures, id, "Material.water", PlayerPhysics.water(id), m == Material.WATER);
-            check(failures, id, "Material.lava", PlayerPhysics.lava(id), m == Material.LAVA);
+            check(failures, id, "Material.isSolid", Materials.solidMaterial(id), m.isBuildable());
+            check(failures, id, "Material.water", Materials.water(id), m == Material.WATER);
+            check(failures, id, "Material.lava", Materials.lava(id), m == Material.LAVA);
             check(failures, id, "Material.air", id == 0, m == Material.AIR);
-            check(failures, id, "isOnLadder", PlayerPhysics.ladder(id), b == Blocks.LADDER || b == Blocks.VINE);
-            check(failures, id, "landing block below air", PlayerPhysics.fenceLike(id),
+            check(failures, id, "isOnLadder", Materials.ladder(id), b == Blocks.LADDER || b == Blocks.VINE);
+            check(failures, id, "landing block below air", Materials.fenceLike(id),
                     b instanceof BlockFence || b instanceof BlockCobbleWall || b instanceof BlockFenceGate);
-            if (PlayerPhysics.slipperiness(id) != b.frictionFactor) {
-                failures.add(id + " slipperiness: model " + PlayerPhysics.slipperiness(id) + ", vanilla "
+            if (Materials.slipperiness(id) != b.frictionFactor) {
+                failures.add(id + " slipperiness: model " + Materials.slipperiness(id) + ", vanilla "
                         + b.frictionFactor);
             }
         }

@@ -569,7 +569,7 @@ class MovementPredictorTest {
                 }
             }
             // The ticks a cheat that acts only now and then changes: in a web, the knockback's first ticks.
-            boolean exposedNow = cheat == Cheat.NOWEB ? client.webAt(w) == 1
+            boolean exposedNow = cheat == Cheat.NOWEB ? client.inside.webAt(w) == 1
                     : cheat == Cheat.KB_BOOST && applyNow;
             if (applyNow) {
                 kbAge = 0;
