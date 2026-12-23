@@ -59,6 +59,8 @@ public final class NetworkSimulation {
         public boolean tcp;
         /** With {@link #tcp}: what is written in the same ms is one packet (a proxy that flushes once per tick). */
         public boolean oneSegment;
+        /** With {@link #tcp}: only three later packets or the timeout send a lost one again (a sender without RACK). */
+        public boolean duplicatesOnly;
         /** Bursts per second, each holding this direction for burstMinMs to burstMaxMs. */
         public double burstsPerSecond;
         public double burstMinMs = 100;
@@ -75,6 +77,7 @@ public final class NetworkSimulation {
             l.loss = loss;
             l.tcp = tcp;
             l.oneSegment = oneSegment;
+            l.duplicatesOnly = duplicatesOnly;
             l.burstsPerSecond = burstsPerSecond;
             l.burstMinMs = burstMinMs;
             l.burstMaxMs = burstMaxMs;
@@ -763,7 +766,7 @@ public final class NetworkSimulation {
                 continue;
             }
             // Lost again: only the timeout is left (at least 200 ms on Linux).
-            boolean due = p[4] == 0 ? heard >= 3 || heard >= 1 && 4 * (t - p[3]) >= 5 * rtt
+            boolean due = p[4] == 0 ? heard >= 3 || !link.duplicatesOnly && heard >= 1 && 4 * (t - p[3]) >= 5 * rtt
                     || t - p[3] >= Math.max(200L, 2 * rtt)
                     : t - p[4] >= Math.max(200L, 2 * rtt);
             if (due) {
