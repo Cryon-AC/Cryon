@@ -21,6 +21,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEn
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityStatus;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerHeldItemChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
@@ -62,6 +63,9 @@ final class ModernOutboundBridge implements PacketListener {
     private static final int RELATIVE_X = 1;
     private static final int RELATIVE_Y = 2;
     private static final int RELATIVE_Z = 4;
+
+    /** {@code EntityEvent.TALISMAN_ACTIVATE}. */
+    private static final int TOTEM_POP = 35;
 
     private final SessionRegistry sessions;
     private final ModernWindows windows;
@@ -247,6 +251,14 @@ final class ModernOutboundBridge implements PacketListener {
                     teleport(event, session, now);
                 }
                 break;
+            case ENTITY_STATUS: {
+                WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
+                if (status.getStatus() == TOTEM_POP && status.getEntityId() == session.context().selfEntityId()) {
+                    sink.serverTotemPop(now);
+                    OutboundBridge.schedulePostTransaction(event, session);
+                }
+                break;
+            }
             case DESTROY_ENTITIES: {
                 int[] ids = new WrapperPlayServerDestroyEntities(event).getEntityIds();
                 session.riders().removed(sink, now, ids);
@@ -298,6 +310,7 @@ final class ModernOutboundBridge implements PacketListener {
             case SET_SLOT:
             case SET_PLAYER_INVENTORY:
             case WINDOW_ITEMS:
+            case ENTITY_STATUS:
                 return true;
             case SPAWN_ENTITY:
             case ENTITY_RELATIVE_MOVE:
@@ -423,7 +436,8 @@ final class ModernOutboundBridge implements PacketListener {
         for (WrapperPlayServerUpdateAttributes.Property p : attributes.getProperties()) {
             Attribute a = p.getAttribute();
             int attribute = a == Attributes.SCALE ? ConnectionEvents.ATTRIBUTE_SCALE
-                    : self && a == Attributes.ENTITY_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_ENTITY_RANGE : -1;
+                    : self && a == Attributes.ENTITY_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_ENTITY_RANGE
+                    : self && a == Attributes.BLOCK_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_BLOCK_RANGE : -1;
             if (attribute != -1) {
                 if (self) {
                     session.ownAttributes.set(attribute, p.calcValue(), p.getValue());

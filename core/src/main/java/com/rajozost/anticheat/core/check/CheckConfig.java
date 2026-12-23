@@ -457,6 +457,8 @@ public final class CheckConfig {
      * closest legit return is 11.6); the second is confirmed.
      */
     public static final CheckSettings KILLAURA_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 5.0D);
+    /** CrystalAuraA, AnchorAuraA, AutoTotemA: a failure (weight 2) is {@link Evidence} no hand has; two confirm. */
+    public static final CheckSettings EVIDENCE_SETTINGS = new CheckSettings(true, true, 3.0D, 1.0D, 0.0D);
     /**
      * KillAuraI judges every click next to a player (fails at most every 10): margin is the fewest times the crosshair
      * left the player within the 50 clicks for a window without a miss to fail (legit at most 2).
@@ -756,6 +758,10 @@ public final class CheckConfig {
                 return BACKTRACK_F_SETTINGS;
             case KILLAURA_G:
                 return KILLAURA_G_SETTINGS;
+            case CRYSTALAURA_A:
+            case ANCHORAURA_A:
+            case AUTOTOTEM_A:
+                return EVIDENCE_SETTINGS;
             case KILLAURA_I:
                 return KILLAURA_I_SETTINGS;
             case KILLAURA_J:
