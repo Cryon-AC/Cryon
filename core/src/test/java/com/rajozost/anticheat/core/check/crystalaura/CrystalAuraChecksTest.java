@@ -115,6 +115,30 @@ class CrystalAuraChecksTest {
         });
     }
 
+    /** Hits to a beat that never drifts, off by 12 ms, slower than a module's pace has to be to count. */
+    @Test
+    void drummersNeverFlag() {
+        legit(24, c -> {
+            c.hand = Hand.BEAT;
+            c.cps = 1.7D + c.seed % 8 * 0.2D;
+            c.spread = 12D;
+        });
+    }
+
+    /** The hand aims and places, the module hits what it sees, but never sooner than half a second after its last hit. */
+    @Test
+    void aurasWithAPaceOfTheirOwnAreCaught() {
+        List<Result> fights = fights(12, c -> {
+            c.aura = Aura.BREAK;
+            c.rotate = false;
+            c.hitEvery = 10;
+            c.ticks = 12_000;
+            c.jitter = 1.5D;
+            c.protocol = c.seed % 2 == 0 ? Protocols.V1_21_11 : Protocols.V1_20;
+        });
+        assertTrue(confirmed(fights) >= 9, "caught " + confirmed(fights) + " of 12");
+    }
+
     @Test
     void aurasWithoutDelayAreCaught() {
         assertEquals(12, confirmed(fights(12, c -> c.aura = Aura.FULL)));

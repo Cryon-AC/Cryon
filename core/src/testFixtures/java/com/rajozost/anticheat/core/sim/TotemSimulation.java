@@ -66,6 +66,10 @@ public final class TotemSimulation {
         public int delayMax = -1;
         /** The module clicks the totem and the off-hand slot in window 0 instead of the swap key. */
         public boolean clicks;
+        /** ... and closes the window right after. */
+        public boolean closes;
+        /** The player walks: movement keys down (1.21.2+ sends them) and a position every tick, but behind a screen. */
+        public boolean walks;
         /** Hand and module take a totem from the hotbar into the main hand with a slot change instead. */
         public boolean hotbar;
         /** Slot changes per second that happen to end on a totem, whatever the off hand does. */
@@ -99,6 +103,8 @@ public final class TotemSimulation {
     private float yaw = -90F;
     private float sentYaw = yaw;
     private int sinceMoved;
+    private double x = 0.5D;
+    private int sentKeys;
     private int held;
     private boolean changed;
     /** Swap-key clicks since the last tick, and the times of those to come. */
@@ -335,6 +341,9 @@ public final class TotemSimulation {
                 up(() -> {
                     sink.clientWindowClick(nanos(), 0, 20, 0, 0);
                     sink.clientWindowClick(nanos(), 0, 45, 0, 0);
+                    if (cfg.closes) {
+                        sink.clientCloseWindow(nanos(), 0);
+                    }
                     filled = true;
                 });
             } else if (cfg.hotbar) {
@@ -350,12 +359,21 @@ public final class TotemSimulation {
         if (!screen && r.nextDouble() < cfg.mouse) {
             yaw += (float) ((1 + r.nextInt(5)) * 0.0324D * (r.nextBoolean() ? 1D : -1D));
         }
-        boolean hasPos = ++sinceMoved >= 20;
+        boolean walks = cfg.walks && !screen;
+        int keys = !walks ? 0 : InputKeys.FORWARD | (tick / 13 % 3 == 0 ? InputKeys.LEFT : 0);
+        x += walks ? tick / 200 % 2 == 0 ? 0.2D : -0.2D : 0D;
+        boolean hasPos = ++sinceMoved >= 20 || walks;
         boolean hasLook = yaw != sentYaw;
         if (hasPos || hasLook || keyed()) {
             float py = yaw;
+            double px = x;
+            boolean newKeys = keyed() && keys != sentKeys;
+            sentKeys = keys;
             up(() -> {
-                sink.clientFlying(nanos(), hasPos, 0.5D, 64D, 0.5D, hasLook, py, 0F, true);
+                if (newKeys) {
+                    sink.clientInput(nanos(), keys);
+                }
+                sink.clientFlying(nanos(), hasPos, px, 64D, 0.5D, hasLook, py, 0F, true);
                 if (keyed()) {
                     sink.clientTickEnd(nanos());
                 }

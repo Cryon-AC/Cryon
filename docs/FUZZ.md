@@ -188,6 +188,7 @@ None (2026-12-22, CI's 300 version seeds).
 
 | Finding | Where | Proof |
 |---|---|---|
+| BacktrackA on a 1.13.2 client at 10 fps (`worlds`, seed 9000146), while 1.9+ clients' answers became a sign that they run: the line split one frame's answers by 17 ms, and the first passed for an earlier frame | `LagChecks.earlierFrame`: the last tick, or an answer over 50 ms before (#376) | `ViaBacktrackTest`, "13 fps, jitter 50" (fails before) |
 | BlinkF on two uplink stalls of 0.7-0.8 s within 30 s (`worlds`, seed 9005404, 1.12.2): one short outage of the line looks like one short Blink | `LagChecks`: the first pair of a series is reported with the next Blink failure only (#461) | `LagChecksTest.aFirstPairOfShortStallsWaitsForMore`; 0 reported in 4,682 seeds |
 | A world change in a sprint: a 1.7-1.15 client starts sprinting again without a stop (WTapB, 11 of 200 seeds) | The first sprint action of a new player entity has none before it | `WTapChecksTest.sprintThroughAWorldChangeStartsAgain` |
 | A 1.16+ client keeps what it last sent of sneak and sprint through a respawn; the model reset both (PredictionA, 37 of 300 seeds) | `Protocols.respawnKeepsKeys` | `RespawnKeysTest` |

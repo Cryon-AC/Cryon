@@ -99,6 +99,9 @@ Flag only (`CheckService.viaFlagOnly`). Measured (`InventoryWalkChecksTest`): a 
 InvMove (forward+sprint) every tick; jumping in the inventory from the second tick; toggles before 1.21.9 0; an
 unproven or server-closed window not judged. Needs a real 1.21.x trace with keys.
 
+From 2026-12-23 also 1.21.2+ clients on a 1.21.2+ server, whose keys arrive untranslated: an AutoTotem that clicks without
+closing walks on behind its own window (`docs/checks/refill.md`, "Modern servers"). Requires more testing.
+
 **Simulator (2026-12-22).** `InventoryChecks` now runs in `CorpusTest` and `SimulatorTest` (it did not before): no flag
 moved on the corpus or archive. `sim-invmove` (InventoryMove, walks on with the inventory open) raises InventoryWalkA
 278, `sim-invmove-rotate` also InventoryWalkB 233; the legit walker (keys released while open, 40 ms and 150 ms with

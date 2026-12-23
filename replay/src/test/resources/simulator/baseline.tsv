@@ -366,7 +366,7 @@ sim-tower-motion	cheat	TowerA=1379
 sim-legit-pots	legit	-
 sim-legit-pots-150ms	legit	-
 sim-autopot	cheat	AutoPotA=70 AutoPotB=70 AutoPotC=4 BadPacketsK=68 PacketOrderC=70
-sim-autopot-spread	cheat	AutoPotC=3
+sim-autopot-spread	cheat	AutoPotC=3 PacketOrderC=60
 sim-legit-soup	legit	-
 sim-autosoup	cheat	AutoPotA=75 AutoPotC=4 PacketOrderC=75 PacketOrderD=75
 sim-legit-refill	legit	-
@@ -472,8 +472,9 @@ sim19-legit-crystal-human	legit	-
 sim19-crystalaura	cheat	AutoClickerA=1 AutoClickerB=35 AutoClickerD=74 AutoClickerE=34 AutoClickerH=5 AutoClickerI=43 AutoClickerJ=4 BadPacketsV=3 CrystalAuraA=260 FastPlaceA=422 InteractF=45 KillAuraG=1 KillAuraI=5
 sim19-crystalaura-random-delay	cheat	AutoClickerH=4 BadPacketsV=25 CrystalAuraA=1251 InteractF=37 KillAuraG=31
 sim19-crystalaura-1.12	cheat	AutoClickerB=32 AutoClickerD=56 AutoClickerH=1 AutoClickerI=31 BadPacketsV=7 CrystalAuraA=180 FastPlaceA=364 InteractF=859 KillAuraI=7
-sim19-crystal-triggerbot	cheat	CrystalAuraA=10 KillAuraI=4
-sim19-crystalaura-slow	cheat	BadPacketsV=205 CrystalAuraA=756 InteractF=1 KillAuraG=281
+sim19-crystal-triggerbot	cheat	CrystalAuraA=9 KillAuraI=4
+sim19-crystal-triggerbot-paced	cheat	CrystalAuraA=22
+sim19-crystalaura-slow	cheat	BadPacketsV=205 CrystalAuraA=755 InteractF=1 KillAuraG=281
 sim19-crystalaura-no-rotations	cheat	InteractF=277
 sim19-crystalaura-offhand	cheat	AutoClickerJ=11 BadPacketsV=81 InteractF=1615 KillAuraG=218
 sim19-crystalaura-inexact	cheat	BadPacketsV=170 KillAuraG=243
@@ -483,6 +484,9 @@ sim19-legit-anchor-fast-jitter	legit	-
 sim19-anchoraura	cheat	AnchorAuraA=288
 sim19-anchoraura-random-delay	cheat	AnchorAuraA=303 PacketOrderC=789
 sim19-anchoraura-slow	cheat	AnchorAuraA=33
+sim19-legit-anchor-wheel	legit	-
+sim19-anchoraura-ready	cheat	AnchorAuraA=69
+sim19-anchor-macro	cheat	AnchorAuraA=72
 sim19-legit-totem	legit	-
 sim19-legit-totem-screen	legit	-
 sim19-legit-totem-hold-1.12	legit	-
@@ -492,8 +496,9 @@ sim19-legit-totem-panic	legit	-
 sim19-legit-totem-own-anchors	legit	-
 sim19-autototem	cheat	AutoTotemA=81
 sim19-autototem-random-delay	cheat	AutoTotemA=36
-sim19-autototem-slow	cheat	AutoTotemA=21
+sim19-autototem-slow	cheat	AutoTotemA=21 InventoryWalkB=328 RefillB=1
 sim19-autototem-hotbar	cheat	AutoTotemA=49
+sim19-autototem-inventory	cheat	RefillA=272
 sim-legit-sprint-lane	legit	-
 sim-legit-sprint-lane-150ms	legit	-
 sim-legit-sparring	legit	-

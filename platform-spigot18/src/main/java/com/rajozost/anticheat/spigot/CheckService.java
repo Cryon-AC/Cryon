@@ -1492,8 +1492,6 @@ public final class CheckService implements ViolationSink {
             // (the release's double tap and sneak rules, charged hits), HitSelect and BlockHit. So does AntiFireball
             // (Fireballs: the release's flight and packet rules). MisplaceB and the hit-point checks with the
             // release's pick (CombatChecks, "1.9+ clients").
-            // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
-            session.context().setTrackMobs(false);
             // The lag families judge every 1.9+ client as version branches (docs/CLIENT-1.9.md, "Lag"): answers come
             // at the start of a frame as on 1.8.9; ticks the client skipped and ViaVersion's idle packets are not
             // taken for stalls, bursts or slowed ticks; 1.19.4+ keep-alive answers held behind a frozen window are not
@@ -1722,7 +1720,7 @@ public final class CheckService implements ViolationSink {
     /** What {@link #attachModern} registers, for the server log. */
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, KillAuraA, B, D, F, G, I, M and N, Aim,"
             + " AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA, B and M, CrystalAuraA, AnchorAuraA,"
-            + " AutoTotemA and InteractF";
+            + " AutoTotemA, InteractF, RefillA/B and InventoryWalkC";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -1765,7 +1763,13 @@ public final class CheckService implements ViolationSink {
         }
         // Clicks on blocks by their exact point, hand and prediction number; O(1) per click.
         if (session.protocol() >= Protocols.V1_11) {
-            session.register(new ClickPointChecks(cfg, sink));
+            session.register(new ClickPointChecks(cfg, sink, session.blocks() == null ? null : session.blocks().client()));
+        }
+        // The own inventory clicked without its screen (AutoTotem, AutoArmor, Refill), however long the module waits: by
+        // the keys only a 1.21.2+ client on a server of its age sends, and by its last world action.
+        if (Protocols.sendsTickEnd(Math.min(session.engine().protocol(), session.protocol()))) {
+            session.register(new ModernRefillChecks(cfg, sink));
+            session.register(new InventoryWalkChecks(cfg, sink));
         }
     }
 

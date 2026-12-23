@@ -1,7 +1,7 @@
 # CrystalAuraA
 
 Code: `core/.../check/crystalaura/` (`CrystalAuraChecks`; the timing in `SightTest`, the aim in `ExactAim`, which click
-belongs to which crystal in `TickClicks`), the evidence in `core/.../check/Evidence`, the client's ticks in
+belongs to which crystal in `TickClicks`, the pace in `HitPace`), the evidence in `core/.../check/Evidence`, the client's ticks in
 `core/.../version/TickGrid`. New: alerts and `violations.log` only, nothing is punished (ban-vl 0).
 
 CrystalAuraA fails a player who places, hits or aims at end crystals as no hand can: CrystalAura / AutoCrystal, crystal
@@ -51,10 +51,22 @@ crystal that appeared and places after one that is gone are judged each and both
 - With several crystals at once, a click counts for the crystal its look hits. A click that no look of its tick explains
   is ignored.
 
+## Pace
+
+Many modules also wait at least so many ticks from one hit to the next. When the next crystal is there by then, the hit
+comes in exactly that tick, whatever the module saw and when. `HitPace` takes the ticks between the last two hits (7 to
+24) as the pace, and asks the next times: is the hit in the tick that is due?
+
+- A tick is judged only when a crystal was under the crosshair, on the looks before and after it, and the client had had
+  it for 2 ticks. That does not depend on what the player does, so a hand that waits or misses is judged as well.
+- A hand is taken to meet the tick 0.85 of the time, a module 0.98. A hit that was due and came in another tick takes
+  back what 14 good ones gave. In the simulator a hand that clicks to a beat which never drifts, off by 12 ms, meets it
+  0.89 of the time at most (not enough to gain from it), every other hand less than 0.8.
+
 ## Evidence
 
-Each of the four kinds (hits, places, both, aim) is a sum that never falls below 0 (CUSUM). The strongest one counts,
-less ln 4 because there are four to choose from. A report needs ln 1,000,000, the next one ln 10 more; the second
+Each of the five kinds (hits, places, both, aim, pace) is a sum that never falls below 0 (CUSUM). The strongest one
+counts, less ln 5 because there are five to choose from. A report needs ln 1,000,000, the next one ln 10 more; the second
 confirms (weight 2, threshold 3).
 
 No allocation per tick or click; one instance is about 8 KB, only for the clients it judges. In a crystal fight it adds
@@ -78,9 +90,20 @@ from the sight.
 | the same, 0-1 ticks, drawn anew | 47/48 | 134 s |
 | the hand aims and places, the module hits, no delay | 47/48 | 160 s |
 
+- **Modules with a pace**, the hand aims and places, the module hits at most every so many ticks (24 fights of 10 minutes
+  each):
+
+| Ticks from hit to hit | Caught by the timing alone | With the pace |
+|---|---|---|
+| 8 | 7-9/24 | 17-19/24 |
+| 10 | 4-5/24 | 21-22/24 |
+| 14 | 0/24 | 18-20/24 |
+
+- **Hands and the pace:** highest evidence 5.2 of 15.4, also to a beat that never drifts, off by 12 ms or more. Only the
+  same beat off by 8 ms is reported (7 of 144 fights); a trained drummer is off by about 12 ms.
 - Simulator patterns `sim19-*crystal*` (`docs/SIMULATOR.md`), unit tests `CrystalAuraChecksTest`.
 - Requires more testing.
 
 ## Known false positives
 
-None in the simulator. A hand is assumed not to answer a crystal within 2 ticks.
+None in the simulator with a hand's own rhythm. A hand is assumed not to answer a crystal within 2 ticks.

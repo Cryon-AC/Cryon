@@ -111,7 +111,6 @@ public final class PlayerContext implements ConnectionEvents {
     static final int MAX_MOBS = 96;
     /** Mobs beyond {@link #MAX_MOBS} kept as a box each; beyond this, the rest of a mob farm is not judged. */
     static final int MAX_MOB_HULLS = 1024;
-    private boolean trackMobs = true;
     private final GameModeTracker gameMode = new GameModeTracker();
     /** The world border as the client has it at each tick (S44), for the prediction world. */
     private final ClientBorder border = new ClientBorder();
@@ -328,6 +327,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** The transactions written before the last packet that may have changed the stack in hand, and before the last S09. */
     private long handSeq = -1;
     private long serverSlotSeq = -1;
+    /** Sequence written before the last S01 or S07: the client's new player starts in slot 0. */
+    private long newPlayerSeq = -1;
     /** {@code FoodStats.needFood}: below it. */
     private static final int FULL_FOOD = 20;
     /** The last food level written (S06), -1 for none, and the transaction before the one that made a full client hungry. */
@@ -2200,12 +2201,13 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientInput(long nanos, int flags) {
         inputReported = true;
-        inputUnsure = false;
         if ((flags & InputKeys.STATE) == 0 && respawnPending && respawnInput != INPUT_NEW) {
             // A client sends its keys only when they change: the same ones again are a new player's first. With two
-            // respawns on the way they may be the first one's.
-            respawnInput = respawnsPending == 1 && (flags & InputKeys.ALL) == inputKeys ? INPUT_NEW : INPUT_EITHER;
+            // respawns on the way they may be the first one's, and so they may right after one that left them unsure.
+            respawnInput = respawnsPending == 1 && !inputUnsure && (flags & InputKeys.ALL) == inputKeys ? INPUT_NEW
+                    : INPUT_EITHER;
         }
+        inputUnsure = false;
         inputKeys = flags & InputKeys.ALL;
         if ((flags & InputKeys.STATE) == 0 && protocol >= Protocols.V1_21_6) {
             // ViaVersion makes a sneak action of the key only where it differs from what it holds, and it forgets that
@@ -2553,7 +2555,7 @@ public final class PlayerContext implements ConnectionEvents {
         mobs.forget(entityId);
         mobHulls.forget(entityId);
         entitySpawned(entityId, nanos);
-        if (!trackMobs && type != MobSizes.ENDER_CRYSTAL || !MobSizes.tracked(type, protocol())) {
+        if (!MobSizes.tracked(type, protocol())) {
             return;
         }
         if (mobs.size() >= MAX_MOBS) {
@@ -2881,6 +2883,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverRespawn(long nanos) {
+        newPlayerSeq = latency.sentSequence();
         charge.newPlayer(latency.sentSequence());
         fireballs.clear();
         life.respawn(latency.sentSequence());
@@ -2960,6 +2963,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverJoinGame(long nanos, int entityId) {
+        newPlayerSeq = latency.sentSequence();
         charge.newPlayer(latency.sentSequence());
         fireballs.clear();
         loadingTicks = 0;
@@ -3555,6 +3559,14 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /**
+     * True if the client may have changed its slot for the server after it answered transaction {@code acked}: it had not
+     * proven by then that it processed the last {@code S09}, respawn or join.
+     */
+    public boolean serverMayHaveChangedSlotAfter(long acked) {
+        return acked <= serverSlotSeq || acked <= newPlayerSeq;
+    }
+
+    /**
      * Valid during {@link FlagCause#HELD_ITEM} callbacks: the {@code C09} names the slot the client's last {@code C09}
      * named. {@code PlayerControllerMP.syncCurrentPlayItem} sends one only when the slot changed (a server {@code S09}
      * changes the client's slot, not the controller's, so its echo is a change too).
@@ -3662,18 +3674,6 @@ public final class PlayerContext implements ConnectionEvents {
     /** Mobs this client knows about (see {@link MobSizes}); separate from the players in {@link #entities()}. */
     public EntityTracker mobs() {
         return mobs;
-    }
-
-    /**
-     * Whether mobs are tracked and attacks on them judged. Off for clients translated by Via: other versions give the
-     * same mob other sizes.
-     */
-    public void setTrackMobs(boolean track) {
-        trackMobs = track;
-        if (!track) {
-            mobs.clear();
-            mobHulls.clear();
-        }
     }
 
     public GameModeTracker gameMode() {

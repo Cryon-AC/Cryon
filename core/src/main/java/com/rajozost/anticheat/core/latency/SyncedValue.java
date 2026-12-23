@@ -107,7 +107,7 @@ public final class SyncedValue {
     /** The most values {@link #values} gives. */
     public static final int MAX_VALUES = CAPACITY + 2;
 
-    /** What the client certainly uses, as long as nothing newer is on its way. */
+    /** What the client certainly uses, as long as it is {@link #sure}. */
     public double applied() {
         return appliedHigh;
     }
@@ -115,5 +115,15 @@ public final class SyncedValue {
     /** What the server sent last. */
     public double latest() {
         return count == 0 ? appliedHigh : pending[count - 1];
+    }
+
+    /** Whether the client uses {@link #applied}: no other value is on its way, also not one that is taken back. */
+    public boolean sure() {
+        for (int i = 0; i < count; i++) {
+            if (pending[i] != appliedHigh) {
+                return false;
+            }
+        }
+        return appliedLow == appliedHigh;
     }
 }

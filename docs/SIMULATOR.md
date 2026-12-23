@@ -235,18 +235,22 @@ fishing with baits.
 | `sim19-crystalaura` | CrystalAura, 1.21.11: places and hits on four blocks around it as soon as it can | CrystalAuraA 260, also AutoClickerA, AutoClickerB, AutoClickerD, AutoClickerE, AutoClickerH, AutoClickerI, AutoClickerJ, BadPacketsV, FastPlaceA, InteractF, KillAuraG, KillAuraI |
 | `sim19-crystalaura-random-delay` | the same with a random extra tick before each hit and each place | CrystalAuraA 1251, also AutoClickerH, BadPacketsV, InteractF, KillAuraG |
 | `sim19-crystalaura-1.12` | the same aura on a 1.12 client, which skips idle ticks | CrystalAuraA 180, also AutoClickerB, AutoClickerD, AutoClickerH, AutoClickerI, BadPacketsV, FastPlaceA, InteractF, KillAuraI |
-| `sim19-crystal-triggerbot` | the hand places and aims, the module hits | CrystalAuraA 10, also KillAuraI |
-| `sim19-crystalaura-slow` | CrystalAura with 4-12 ticks before each hit and each place, turns by whole mouse steps | CrystalAuraA 756, also BadPacketsV, InteractF, KillAuraG |
+| `sim19-crystal-triggerbot` | the hand places and aims, the module hits | CrystalAuraA 9, also KillAuraI |
+| `sim19-crystal-triggerbot-paced` | the same, at most one hit every 10 ticks | CrystalAuraA 22 |
+| `sim19-crystalaura-slow` | CrystalAura with 4-12 ticks before each hit and each place, turns by whole mouse steps | CrystalAuraA 755, also BadPacketsV, InteractF, KillAuraG |
 | `sim19-crystalaura-no-rotations` | CrystalAura that never turns: the hand aims, the module clicks the middle of the block 4-12 ticks later | InteractF 277 |
 | `sim19-crystalaura-offhand` | CrystalAura that sends the off hand's click alone, 3-6 ticks before each hit and each place, one degree off | InteractF 1615, also AutoClickerJ, BadPacketsV, KillAuraG |
 | `sim19-crystalaura-inexact` | CrystalAura with 3-6 ticks before each hit and each place, one degree off | KillAuraG 243, also BadPacketsV |
 | `sim19-anchoraura` | AnchorAura: places, charges and sets off a tick apart | AnchorAuraA 288 |
 | `sim19-anchoraura-random-delay` | the same with 0-2 ticks between the clicks | AnchorAuraA 303, also PacketOrderC |
 | `sim19-anchoraura-slow` | the same with 3 ticks between the clicks, always | AnchorAuraA 33 |
+| `sim19-anchoraura-ready` | the same with 3-9 ticks between the clicks, drawn anew; the next item is in the hand the tick after each click | AnchorAuraA 69 |
+| `sim19-anchor-macro` | the hand clicks 9 times a second, a macro changes the slot after each click | AnchorAuraA 72 |
 | `sim19-autototem` | AutoTotem: swap key in the tick that saw the pop | AutoTotemA 81 |
 | `sim19-autototem-random-delay` | the same 0-2 ticks later, on 1.20 | AutoTotemA 36 |
-| `sim19-autototem-slow` | clicks the totem into the off-hand slot 4 ticks later, always | AutoTotemA 21 |
+| `sim19-autototem-slow` | clicks the totem into the off-hand slot 4 ticks later, always | AutoTotemA 21, also InventoryWalkB, RefillB |
 | `sim19-autototem-hotbar` | AutoDoubleHand: takes a totem from the hotbar 0-1 ticks after the pop | AutoTotemA 49 |
+| `sim19-autototem-inventory` | clicks the totem into the off-hand slot at a delay drawn anew, without the inventory's screen, walking | RefillA 272 |
 
 AutoFishB's bait is a `serverFishSignal` record (`FISH_BAIT`); `CorpusTest` calls `baitSent` on it as `FishBaitService` does, judging the invisible variants only (silent, move).
 `InventoryChecks` (InventoryWalkA-C) runs in `CorpusTest` and the simulator from 2026-12-22; it moved no flag on the

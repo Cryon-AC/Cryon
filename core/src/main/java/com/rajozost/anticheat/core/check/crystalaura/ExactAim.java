@@ -50,9 +50,9 @@ final class ExactAim {
             return;
         }
         if (hits == 0) {
-            eyeX = self.x();
-            eyeY = self.y();
-            eyeZ = self.z();
+            eyeX = self.baseX();
+            eyeY = self.baseY();
+            eyeZ = self.baseZ();
             yaw = self.yaw();
             pitch = self.pitch();
         }
@@ -74,7 +74,7 @@ final class ExactAim {
                 : player.modernSelf().eyeScale(player.latency().sentSequence());
         double value = 0D;
         for (int i = 0; i < hits; i++) {
-            if (!anew(i, self.x(), self.y() + eyes[0] * scale, self.z())) {
+            if (!anew(i, self.baseX(), self.baseY() + eyes[0] * scale, self.baseZ())) {
                 continue;
             }
             double off = Double.POSITIVE_INFINITY;
@@ -83,7 +83,7 @@ final class ExactAim {
                 // Turned before the tick's movement or after it, with a look that came before the hit or after it.
                 off = Math.min(off, off(i, eyeX, eyeY + eye, eyeZ, yaw, pitch));
                 off = Math.min(off, off(i, eyeX, eyeY + eye, eyeZ, self.yaw(), self.pitch()));
-                off = Math.min(off, off(i, self.x(), self.y() + eye, self.z(), self.yaw(), self.pitch()));
+                off = Math.min(off, off(i, self.baseX(), self.baseY() + eye, self.baseZ(), self.yaw(), self.pitch()));
             }
             judged++;
             met += off <= CLOSE ? 1 : 0;
