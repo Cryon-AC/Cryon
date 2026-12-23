@@ -210,6 +210,10 @@ A, B and C also judge clients on a modern server (only flags): the client's own 
 exception for a dropped swing there. D and E are 1.8's. 2,000 fuzzed connections and the live test on Paper 1.21.11: 0
 flags.
 
+A click with a spear (1.21.11+) is a dig status of its own, `STAB`, and syncs the slot as an attack does
+(`MultiPlayerGameMode.piercingAttack`). From 2026-12-23 C knows it (`clientHiddenAttack` with `STAB`); before, a spear's key
+and its click after another action of the tick failed.
+
 ## Known false positives and risks
 
 None in the traces. Risks: a client mod that clicks outside `runTick` (none known for 1.8.9); a lossy uplink cannot

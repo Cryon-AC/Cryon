@@ -523,6 +523,7 @@ clients are judged by the same model, fed by the server's own packets instead of
 - **The way in steps**: a 26.3+ server says in every move how the entity got there, in steps with their ticks, and
   26.3 and 26.4 clients walk that queue, each in its own way (`StepRows`, `WeightRows`). The model walks it with them.
 - **No item pick**: ViaVersion's 1.8 `attack_range` component (0.1 more box) does not exist here, so nothing is added.
+  Except in the tick a spear leaves the hand (below).
 - **Riders** sit where a vehicle that is not followed puts them: not judged until their first position sync after it.
 
 | Measured | Result |
@@ -539,8 +540,23 @@ Not judged yet: hits on mobs, clients before 1.20.5 (ViaBackwards: they know nei
 1/32 positions; on a 26.3+ server every client older than the server) and sessions that began after their player joined
 (`/reload`: the reach and scale the client was told are unknown). Right-click hit points (ReachC, ReachD, HitboxD) are not registered. An item
 with a custom `attack_range` component would let a legit client hit farther than its attribute says: vanilla has it
-only on spears, whose stab is another packet; a server that gives it to other weapons needs ReachA/B and HitboxA/B off.
+only on spears; a server that gives it to other weapons needs ReachA/B and HitboxA/B off.
 A hit only the swimming eye explains is judged with it: the server's blocks are not looked up yet (`SwimHits`).
+
+### A spear changed in the click (2026-12-23)
+
+"Spear reach swap": with a spear in the hand, a player presses the key of a mace, axe or sword in the tick of the click.
+A 1.21.11+ client runs its mouse-over at the start of the tick with the spear's `attack_range` (`Minecraft.tick`,
+`LocalPlayer.raycastHitResult`): a ray of 4.5 (6.5 in creative) plus its motion along the head's look, boxes grown by
+0.125. The hotbar key comes after it, and `startAttack` checks the hit point only against the item now in the hand, which
+has no range of its own. The attack goes out with the other weapon and the server takes it (its limit is the reach plus
+3.0), but it failed ReachA and ReachB.
+
+The bridge tells the core when a slot change takes a spear out of the hand (`traceUsedItem` with `ITEM_SPEAR`), and that
+tick's attacks are judged by the spear's pick (`AttackGeometry.setSpear`), with no more motion than the last tick's move
+and a knockback it cannot show yet allow. Every other hit stays on the reach. 49,000 simulated hits of 1.21.11-26.4
+clients on six networks (`ModernServerCombatTest`), 23,000 of them with the spear's range: 0 failures; a longer ray than
+the spear's shows. A spear dropped in the tick of the click (a hit with the bare hand) is not followed.
 
 ## Red team of the 1.9+ branches (2026-12-22, #236)
 

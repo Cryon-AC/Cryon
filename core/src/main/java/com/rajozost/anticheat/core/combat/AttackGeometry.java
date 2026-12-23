@@ -142,6 +142,9 @@ public final class AttackGeometry {
     private boolean swims;
     private boolean flyingShiftStands;
     private boolean itemPick;
+    /** What an item pick grows a box by: {@link #ITEM_BORDER}, or a spear's ({@link #setSpear}). */
+    private double itemBorder = ITEM_BORDER;
+    private double spearExtra;
     // The attacker's pose facts for the next evaluation (setPose).
     private boolean swimPossible;
     /** 1.9+: without room for its box the client has a lower pose than its shift key says ({@link SwimPose}). */
@@ -178,11 +181,32 @@ public final class AttackGeometry {
 
     /**
      * After {@link #setVersion}: the server is not 1.8, so ViaVersion gives the items no attack range and the client
-     * picks without them. An item that has one of its own (a plugin's; the spears' stab is no attack) is not modelled.
+     * picks without them. An item that has one of its own is not modelled, but for a spear ({@link #setSpear}).
      */
     public void nativeItems() {
         itemPick = false;
         cachedLooks = -1;
+    }
+
+    /** What a spear grows a box by ({@code attack_range} of {@code Item.Properties.spear}, 1.21.11+). */
+    private static final double SPEAR_BORDER = 0.125D;
+    /** The most that brings the box's nearest point nearer: at a corner. */
+    public static final double SPEAR_MARGIN = SPEAR_BORDER * Math.sqrt(3.0D);
+
+    /**
+     * For the next evaluations on a modern server: the client may have picked with a spear that left its hand before the
+     * attack. {@code Minecraft.tick} runs the mouse-over before the hotbar keys, and {@code startAttack} checks its hit
+     * point only against the range of the item now in the hand, which has none. The spear's ray goes {@code extra}
+     * beyond the reach; 0: no spear.
+     */
+    public void setSpear(double extra) {
+        boolean spear = extra > 0.0D;
+        if (spear != spearExtra > 0.0D) {
+            itemPick = spear;
+            itemBorder = spear ? SPEAR_BORDER : ITEM_BORDER;
+            cachedLooks = -1;
+        }
+        spearExtra = extra;
     }
 
     /** The scales the client may have now ({@code Attributes.SCALE}): its eye heights are multiplied by them. */
@@ -254,7 +278,7 @@ public final class AttackGeometry {
 
     /** How much an attack's nearest point may lie beyond the reach: {@link #ITEM_MARGIN} for an item pick, else 0. */
     private double attackMargin() {
-        return itemPick ? ITEM_MARGIN : 0.0D;
+        return spearExtra > 0.0D ? spearExtra + SPEAR_MARGIN : itemPick ? ITEM_MARGIN : 0.0D;
     }
 
     /**
@@ -960,7 +984,7 @@ public final class AttackGeometry {
                             continue;
                         }
                         if (item) {
-                            itemBox.copyFrom(tight).expand(ITEM_BORDER + REACH_SLACK);
+                            itemBox.copyFrom(tight).expand(itemBorder + REACH_SLACK);
                         }
                         double need = Intersections.requiredExpansionRounded(ex, ey, ez, lx, ly, lz,
                                 item ? itemBox : box, positionSlack, Double.MAX_VALUE, MAX_EXPANSION,
@@ -984,15 +1008,16 @@ public final class AttackGeometry {
      * within {@link #ITEM_LIMIT}; {@link Intersections#MISS} when the look misses the box grown by {@link #ITEM_BORDER}
      * (the item pick finds nothing and the client falls back to the normal pick, the other looks). The client's own
      * hit point ({@link #itemHitDistance}) when the eye and the box are exact ({@code exact}), else the box's nearest
-     * point less {@code slack}, which no hit point on it is nearer than. Never below 0. No allocation.
+     * point less {@code slack}, which no hit point on it is nearer than. Never below 0. No allocation. For a spear
+     * ({@link #setSpear}) how far the grown box is, less what its ray goes beyond the reach.
      */
     private double itemDistance(double ex, double ey, double ez, double lx, double ly, double lz, double grow,
                                 boolean exact, double slack) {
         itemReal.copyFrom(tight).expand(grow);
-        itemBox.copyFrom(itemReal).expand(ITEM_BORDER + REACH_SLACK);
-        if (Intersections.rayEntryDistanceRounded(ex, ey, ez, lx, ly, lz, itemBox, slack, rounded)
-                == Intersections.MISS) {
-            return Intersections.MISS;
+        itemBox.copyFrom(itemReal).expand(itemBorder + REACH_SLACK);
+        double entry = Intersections.rayEntryDistanceRounded(ex, ey, ez, lx, ly, lz, itemBox, slack, rounded);
+        if (entry == Intersections.MISS || spearExtra > 0.0D) {
+            return entry == Intersections.MISS ? entry : Math.max(0.0D, entry - spearExtra);
         }
         double d = exact ? itemHitDistance(ex, ey, ez, lx, ly, lz, itemReal, itemScratch) : Intersections.MISS;
         if (d == Intersections.MISS) {

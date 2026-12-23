@@ -1530,17 +1530,20 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientHiddenAttack(long nanos, int entityId) {
         clientPackets++;
+        if (clientPackets == slotPacketCount + 1) {
+            // attackEntity's syncCurrentPlayItem sent that C09.
+            hiddenSyncedSlot = slotPacketCount;
+        }
+        charge.hidden();
+        if (entityId == STAB) {
+            return;
+        }
         // The client swung for it (clickMouse): its C0A is not the swing of a later C02.
         swingArmed = false;
         if (Protocols.swingsAfterAttack(protocol)) {
             expectSwing(entityId, false);
         }
-        if (clientPackets == slotPacketCount + 1) {
-            // attackEntity's syncCurrentPlayItem sent that C09.
-            hiddenSyncedSlot = slotPacketCount;
-        }
         hiddenAttacksThisTick++;
-        charge.hidden();
     }
 
     @Override
@@ -2307,6 +2310,11 @@ public final class PlayerContext implements ConnectionEvents {
         }
     }
 
+    /** A velocity, explosion or teleport may have moved the client since the last position it sent. */
+    boolean pushMayBeUnseen() {
+        return serverMotionSeq >= ackedAtLastPosition;
+    }
+
     /**
      * True if this tick's position is farther from the last sent one than a tick after a skipped tick can move
      * ({@link IdleSkips}): the client sent a flying packet for every tick since. Only while nothing but its own
@@ -2318,7 +2326,7 @@ public final class PlayerContext implements ConnectionEvents {
     private boolean movedTooFarForSkip(double x, double y, double z, boolean onGround) {
         if (serverProtocol != Protocols.V1_8 || !self.hasPosition() || !selfCertainlyNotRiding() || selfPossiblyRiding()
                 || possiblyMayFly()
-                || serverMotionSeq >= ackedAtLastPosition) {
+                || pushMayBeUnseen()) {
             return false;
         }
         double dx = x - self.x();
@@ -3387,6 +3395,9 @@ public final class PlayerContext implements ConnectionEvents {
     public void traceUsedItem(long nanos, int itemId, int data) {
         nextUsedItem = itemId;
         nextUsedData = data;
+        if (itemId == ITEM_SPEAR && Protocols.picksWithItemRange(protocol)) {
+            attacks.spear();
+        }
     }
 
     /**
