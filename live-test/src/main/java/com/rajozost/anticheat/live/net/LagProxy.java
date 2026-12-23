@@ -37,10 +37,10 @@ public final class LagProxy implements Closeable {
         private boolean fast;
 
         /**
-         * A lost read is resent once three later reads have reached the other side and their duplicate
-         * acknowledgements have come back (fast retransmit: about one round trip after the third), or at the
-         * retransmission timeout if that is sooner: the round trip plus 200 ms (the server, Linux) or 300 ms (the
-         * client, Windows). Without this every loss waits 200-400 ms, which a busy stream never does.
+         * A lost read is resent as the sender's kernel does it, or at the retransmission timeout if that is sooner: the
+         * round trip plus 200 ms (the server, Linux) or 300 ms (the client, Windows). Linux resends once one later read
+         * is acknowledged and a round trip and a quarter have passed (RACK, RFC 8985: {@code tcp_recovery}), the
+         * client once three later ones are. Without this every loss waits 200-400 ms, which a busy stream never does.
          */
         public Profile fastRetransmit() {
             fast = true;
@@ -231,6 +231,8 @@ public final class LagProxy implements Closeable {
     private static final class Segment {
         long due;
         byte[] data;
+        /** When a resend can arrive at the earliest, if later reads bring one. */
+        long resent;
         /** Reads still missing until a fast retransmit; 0 for a read that was not lost (or was resent). */
         int missing;
     }
@@ -240,7 +242,8 @@ public final class LagProxy implements Closeable {
         Jitter jitter = new Jitter(random, profile.jitterMs);
         ArrayDeque<Segment> queue = new ArrayDeque<>();
         long oneWay = profile.oneWayMs * 1_000_000L;
-        long timeout = 2 * oneWay + ("up".equals(dir) ? 300_000_000L : 200_000_000L);
+        boolean linux = !"up".equals(dir);
+        long timeout = 2 * oneWay + (linux ? 200_000_000L : 300_000_000L);
         Thread reader = new Thread(() -> {
             byte[] buf = new byte[1 << 16];
             try {
@@ -252,14 +255,16 @@ public final class LagProxy implements Closeable {
                     s.data = java.util.Arrays.copyOf(buf, r);
                     if (random.nextDouble() * 100.0D < profile.lossPercent) {
                         s.due += timeout;
-                        s.missing = 3;
+                        s.resent = linux ? now + 7 * oneWay / 2 : 0L;
+                        s.missing = linux ? 1 : 3;
                         stalls.incrementAndGet();
                     }
                     synchronized (queue) {
                         for (Segment lost : queue) {
-                            if (lost.missing > 0 && --lost.missing == 0) {
+                            // A lost read is not acknowledged, so it brings nothing forward.
+                            if (s.missing == 0 && lost.missing > 0 && --lost.missing == 0) {
                                 // There, the acknowledgement back, and the resent segment there again.
-                                lost.due = Math.min(lost.due, now + 3 * oneWay);
+                                lost.due = Math.min(lost.due, Math.max(lost.resent, now + 3 * oneWay));
                             }
                         }
                         queue.addLast(s);
