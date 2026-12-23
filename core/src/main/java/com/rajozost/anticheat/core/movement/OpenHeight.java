@@ -76,6 +76,7 @@ final class OpenHeight {
         }
         double dy = t.y - y;
         double jump = jump(t.jumpBoost);
+        double rise = Math.max(jump, 0.0D);
         double off;
         if (ground) {
             if (dy == 0.0D) {
@@ -84,12 +85,15 @@ final class OpenHeight {
             off = closer(dy - jump, dy + GRAVITY * DRAG);
             if (t.effectAlt) {
                 off = closer(off, dy - jump(t.altJumpBoost));
+                rise = Math.max(rise, jump(t.altJumpBoost));
             }
         } else {
             if (t.ghosts > 0 || Double.isNaN(moved)) {
                 return 0.0D;
             }
             double motion = (moved - GRAVITY) * DRAG;
+            // Knocked up, faster than a jump: a ceiling may be that far away.
+            rise = Math.max(rise, motion);
             if (Math.abs(motion) < (Protocols.newerThan18(t.protocol) ? ZERO_MODERN : ZERO) + limit) {
                 // Taken as 0, or on the edge of it: both.
                 off = closer(dy, dy - motion);
@@ -97,7 +101,7 @@ final class OpenHeight {
                 off = dy - motion;
             }
         }
-        return Math.abs(off) > limit && open(t, w, Math.max(t.y, y + Math.max(jump, 0.0D))) ? off : 0.0D;
+        return Math.abs(off) > limit && open(t, w, Math.max(t.y, y + rise)) ? off : 0.0D;
     }
 
     /** After every tick {@link #miss} was asked about. */

@@ -34,13 +34,14 @@ class StandingStartTest {
     private static final double GRAVITY = 0.08D;
     private static final double DRAG = (double) 0.98F;
 
-    /** Stone up to y=0, optionally a ceiling at y=2. */
+    /** Stone up to y=0, optionally a ceiling at y=2 or another height. */
     private static final class World implements PredictionWorld {
         boolean ceiling;
+        int ceilingY = 2;
 
         @Override
         public int state(int x, int y, int z) {
-            return y < 0 || ceiling && y == 2 ? 1 << 4 : 0;
+            return y < 0 || ceiling && y == ceilingY ? 1 << 4 : 0;
         }
 
         @Override
@@ -263,5 +264,46 @@ class StandingStartTest {
                 assertEquals(0, c.prediction.failures(), what);
             }
         }
+    }
+
+    /**
+     * Knocked up faster than a jump, into a ceiling farther above than a jump reaches (physics oracle, ice with every
+     * server event, seed 202).
+     */
+    @Test
+    void knockedUpIntoACeilingPasses() {
+        for (int[] client : CLIENTS) {
+            for (int height = 7; height <= 16; height++) {
+                World world = new World();
+                world.ceiling = true;
+                world.ceilingY = height;
+                Client c = new Client(client[0], client[1] == 1, false, world);
+                double top = height - (double) 1.8F;
+                double y = 0.0D;
+                double motion = 0.0D;
+                for (int i = 0; i < 400; i++) {
+                    if (i % 100 == 50) {
+                        knockUp(c, 12_800);
+                    }
+                    c.startTick();
+                    if (i % 100 == 50) {
+                        motion = 1.6D;
+                    }
+                    double move = Math.max(-y, Math.min(motion, top - y));
+                    boolean blocked = move != motion;
+                    boolean ground = blocked && motion < 0.0D;
+                    y = ground ? 0.0D : y + move;
+                    motion = ((blocked ? 0.0D : motion) - GRAVITY) * DRAG;
+                    c.endTick(y, ground, false);
+                }
+                String what = Protocols.name(client[0]) + (client[1] == 1 ? " tick end" : "") + ", ceiling " + height;
+                assertTrue(c.prediction.judged() > 60, what + " judged " + c.prediction.judged());
+                assertEquals(0, c.prediction.failures(), what);
+            }
+        }
+    }
+
+    private static void knockUp(Client c, int y) {
+        c.ctx.serverEntityVelocity(c.nanos + MS, 1, 0, y, 0);
     }
 }
