@@ -68,6 +68,45 @@ class WorstTickTest {
         return worst;
     }
 
+    /**
+     * What a client can add by itself, eight hits a tick (each may have slowed it) and an item it may be using, with up
+     * to two knockbacks it may have taken: a speed cheat is judged as often as without a cap.
+     */
+    @Test
+    void aCheatDoesNotHideBehindTheCap() {
+        for (int protocol : PROTOCOLS) {
+            BlockStates world = world(protocol, new int[]{44, 0, 0, 0, 0, 0, 0, 53, 0, 0, 0}, 1, true);
+            for (int pending = 0; pending <= 2; pending++) {
+                int free = speedMisses(world, protocol, pending, Integer.MAX_VALUE);
+                int caught = speedMisses(world, protocol, pending, MovementPredictor.MAX_READS);
+                assertTrue(caught >= 0.9D * free && caught >= 30, caught + " misses with the cap, " + free
+                        + " without, protocol " + protocol + ", " + pending + " knockbacks");
+            }
+        }
+    }
+
+    private static int speedMisses(BlockStates world, int protocol, int pending, int cap) {
+        Random r = new Random(7);
+        MovementPredictor predictor = new MovementPredictor();
+        predictor.readCap = cap;
+        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        t.protocol = protocol;
+        t.exact = true;
+        t.onGround = true;
+        t.y = 1.0;
+        int misses = 0;
+        for (int i = 0; i < 400; i++) {
+            t.x += 0.55;
+            t.z += 0.1 * r.nextGaussian();
+            t.attacks = 8;
+            t.itemUse = 2;
+            knockbacks(t, r, pending);
+            predictor.tick(world, t);
+            misses += predictor.judged() && predictor.offset() > predictor.tolerance() ? 1 : 0;
+        }
+        return misses;
+    }
+
     private static void knockbacks(MovementPredictor.Tick t, Random r, int pending) {
         t.velocity = pending == 0 ? 0 : 1;
         t.velAlts = Math.max(0, pending - 1);

@@ -1414,7 +1414,12 @@ public final class MovementPredictor {
             }
             if (strict && t.exact && offset > tolerance
                     && (t.velocity != 0 || sinceVelocity <= KNOCKBACK_TICKS)) {
+                // Only what became of the knockback: the tick is a miss already, also if the cap ends the search.
+                boolean before = capped;
+                trial.recall();
                 knockback(w, t, mayJump);
+                trial.forget();
+                capped = before;
             }
         }
         if (usedVelocity) {
