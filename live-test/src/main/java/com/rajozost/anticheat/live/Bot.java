@@ -3,6 +3,7 @@ package com.rajozost.anticheat.live;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -1578,9 +1579,9 @@ public class Bot {
         p.x = x;
         p.y = y;
         p.z = z;
-        // setPositionAndRotation -> setRotation stores yaw % 360 and pitch % 360, and the C06 answer carries those.
-        yaw = tyaw % 360.0F;
-        pitch = tpitch % 360.0F;
+        // The answer carries what the release stores: 1.8.9 setRotation yaw % 360 and pitch % 360, 1.19.3+ the yaw as sent.
+        yaw = Protocols.teleportYaw(world.protocol(), tyaw);
+        pitch = Protocols.teleportPitch(world.protocol(), tpitch);
         pendingYawCounts = 0;
         pendingPitchCounts = 0;
         beforeTeleportAnswer();
