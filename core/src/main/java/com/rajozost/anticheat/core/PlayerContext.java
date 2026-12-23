@@ -420,6 +420,8 @@ public final class PlayerContext implements ConnectionEvents {
     private int unpickableHitThisTick = -1;
     /** Teleport answers matched by the previous tick-ending flying packet ({@link #teleportedAfterPick}). */
     private long answersAtTickEnd;
+    /** The acknowledged sequence from which on a tick may be hidden: at the first teleport answer since then. */
+    private long ackedAtAnswer;
 
     public PlayerContext(UUID uuid, String name) {
         this.uuid = uuid;
@@ -1031,7 +1033,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientInteractEntity(long nanos, int entityId, boolean at, float x, float y, float z) {
         clientPackets++;
         orderAction(ORDER_INTERACT);
-        if (protocol >= Protocols.V1_15) {
+        if (protocol >= Protocols.V1_15 && Protocols.useSwings(protocol)) {
             useSwingPacket = clientPackets;
         }
         if (deadActionThisTick < 0 && certainlyDead()) {
@@ -1268,6 +1270,13 @@ public final class PlayerContext implements ConnectionEvents {
         }
         if (teleportAnswer) {
             skippedTicks.answered(nanos, latency.answeredNanos(nanos));
+            if (teleports.answers() - 1L == answersAtTickEnd) {
+                ackedAtAnswer = latency.ackedSequence();
+            } else if (teleports.answeredTwice() && !skipsTicks() && !answersHideTicks()) {
+                // The tick after the first one ended there too, in the air with no motion yet: this may be its packet.
+                ackedAtAnswer = latency.ackedSequence();
+                coverHiddenTicks(1);
+            }
         }
         if (teleportAnswer && respawnPending && teleports.takeRespawnAnswer()) {
             // The answer to an S08 written after the S07 comes from the new player entity.
@@ -1301,7 +1310,12 @@ public final class PlayerContext implements ConnectionEvents {
                     skippedBeforeTick = UNBOUNDED_GAP;
                 }
             } else {
-                skippedBeforeTick = 0;
+                skipped = hiddenTicks();
+                if (skipped > 0) {
+                    skipAllowance = Double.POSITIVE_INFINITY;
+                    coverHiddenTicks(skipped);
+                }
+                skippedBeforeTick = skipped;
             }
             cameraAwayThisTick = cameraMayBeAway();
             if (loadingTicks >= 0 && (hasPos || hasLook || ++loadingTicks >= Protocols.worldLoadTicks(protocol))) {
@@ -1331,7 +1345,11 @@ public final class PlayerContext implements ConnectionEvents {
             fireballs.advance();
             double viewerX = self.hasPosition() ? self.x() : Double.NaN;
             double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
-            if (skipsTicks()) {
+            if (teleports.maybeAnswer()) {
+                // An answer runs no tick.
+                entities.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
+                mobs.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
+            } else if (skipsTicks()) {
                 entities.tick(latency.ackedSequence(), viewerX, viewerZ);
                 mobs.tick(latency.ackedSequence(), viewerX, viewerZ);
             } else {
@@ -1340,7 +1358,11 @@ public final class PlayerContext implements ConnectionEvents {
                 mobs.tick(latency.ackedSequence(), viewerX, viewerZ, fresh);
             }
             if (decoys.size() > 0) {
-                decoys.tick(latency.ackedSequence(), viewerX, viewerZ);
+                if (teleports.maybeAnswer()) {
+                    decoys.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
+                } else {
+                    decoys.tick(latency.ackedSequence(), viewerX, viewerZ);
+                }
             }
             riding.onTick(latency.ackedSequence());
             ackedAtEntityTick = latency.ackedSequence();
@@ -1787,7 +1809,7 @@ public final class PlayerContext implements ConnectionEvents {
         swingArmed = false; // rightClickMouse runs after the tick's clickMouse calls: never between C0A and C02
         worldAction(WORLD_USE);
         if (face != USE_ITEM_FACE) {
-            placeSwingPending = true;
+            placeSwingPending = Protocols.useSwings(protocol);
             usedItem = nextUsedItem;
             nextUsedItem = -1;
             for (PlaceListener listener : listeners.place) {
@@ -1798,7 +1820,7 @@ public final class PlayerContext implements ConnectionEvents {
                 }
             }
         } else {
-            if (Protocols.newerThan18(protocol)) {
+            if (Protocols.newerThan18(protocol) && Protocols.useSwings(protocol)) {
                 useSwingPacket = clientPackets;
             }
             int kind = nextUseKind;
@@ -2029,6 +2051,14 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityStep(long nanos, int entityId, int ticks, boolean more) {
+        TrackedPlayer player = entities.get(entityId);
+        if (player != null) {
+            player.onStep(ticks, more);
+        }
+    }
+
+    @Override
     public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         if (entities.onDelta(entityId, deltaX, deltaY, deltaZ, latency.sentSequence()) != null) {
             entityMoved(entityId, nanos);
@@ -2134,11 +2164,11 @@ public final class PlayerContext implements ConnectionEvents {
         boolean flagPoses = serverProtocol == Protocols.V1_8;
         entities.setSneakBoxes(flagPoses && Protocols.othersCrouch(protocol),
                 flagPoses && Protocols.othersShrink(protocol));
-        entities.setVersion(protocol);
-        mobs.setVersion(protocol);
+        entities.setVersion(protocol, serverProtocol);
+        mobs.setVersion(protocol, serverProtocol);
         fireballs.setVersion(protocol);
         decoys.setSneakBoxes(Protocols.othersCrouch(protocol), Protocols.othersShrink(protocol));
-        decoys.setVersion(protocol);
+        decoys.setVersion(protocol, serverProtocol);
     }
 
     @Override
@@ -2191,9 +2221,13 @@ public final class PlayerContext implements ConnectionEvents {
             skipped = mostTicksSince(nanos, 0L);
             skipAllowance = skippedTicks.allowance(nanos, latency.answeredNanos(nanos));
             coverSkippedTicks(skipped, skipAllowance);
+        } else if (hiddenTicks() > 0) {
+            skipped = hiddenTicks();
+            skipAllowance = Double.POSITIVE_INFINITY;
+            coverHiddenTicks(skipped);
         }
         fireballs.beforePick(latency.ackedSequence(), skipped, skipAllowance);
-        attacks.resolve(yaw, pitch, false);
+        attacks.resolve(yaw, pitch, !skipsTicks() && skipped == 0);
     }
 
     @Override
@@ -2305,6 +2339,26 @@ public final class PlayerContext implements ConnectionEvents {
         coverSkippedTicks(mostTicksSince(nanos, 0L), skippedTicks.allowance(nanos, latency.answeredNanos(nanos)));
     }
 
+    /** The most ticks since the last tick-ending flying packet that a teleport answer hid ({@link #answersHideTicks}). */
+    private int hiddenTicks() {
+        long answered = teleports.answers() - answersAtTickEnd;
+        return answered == 0L || !answersHideTicks() ? 0 : (int) Math.min(answered, UNBOUNDED_GAP);
+    }
+
+    /**
+     * Up to {@code count} ticks since {@link #ackedAtAnswer} that no flying packet ended for this model: each teleport
+     * answer of a 1.21.2+ client may have hidden the one after it ({@link #answersHideTicks}).
+     */
+    private void coverHiddenTicks(int count) {
+        long acked = latency.ackedSequence();
+        double viewerX = self.hasPosition() ? self.x() : Double.NaN;
+        double viewerZ = self.hasPosition() ? self.z() : Double.NaN;
+        long from = Math.min(ackedAtAnswer, acked);
+        entities.hiddenTicks(from, acked, count, viewerX, viewerZ);
+        mobs.hiddenTicks(from, acked, count, viewerX, viewerZ);
+        decoys.hiddenTicks(from, acked, count, viewerX, viewerZ);
+    }
+
     /**
      * Fills {@code out} with what a click arriving at {@code nanos} may have been picked with: the eye and pick facts of
      * the client's release ({@link AttackGeometry#eyeFacts}), its reach and the rotations before the click's tick. For
@@ -2314,6 +2368,8 @@ public final class PlayerContext implements ConnectionEvents {
     public void clickFacts(long nanos, AttackResult out) {
         if (skipsTicks()) {
             coverSkippedTicksUntil(nanos);
+        } else if (hiddenTicks() > 0) {
+            coverHiddenTicks(hiddenTicks());
         }
         attacks.clickFacts(out);
     }
@@ -3811,9 +3867,10 @@ public final class PlayerContext implements ConnectionEvents {
     /**
      * Ticks the client may have run without a flying packet before the last tick-ending one ({@link SkippedTicks}
      * bound, 0 when its move proves none): 0 means that packet's span was one tick. Always 0 for a client that ends
-     * every tick with one. Never 0 where the delay fell since every earlier packet, so that arrival times cannot tell
-     * ({@link SkippedTicks#most}: the burst after a long stall). It is a measurement all the same, wrong for about one
-     * span with a skipped tick in 5,000; {@link #tickCertain} cannot err.
+     * every tick with one, but after a teleport answer that hides a tick ({@link #answersHideTicks}). Never 0 where the
+     * delay fell since every earlier packet, so that arrival times cannot tell ({@link SkippedTicks#most}: the burst
+     * after a long stall). It is a measurement all the same, wrong for about one span with a skipped tick in 5,000;
+     * {@link #tickCertain} cannot err.
      */
     public int skippedBeforeTick() {
         return skippedBeforeTick;
@@ -3842,9 +3899,9 @@ public final class PlayerContext implements ConnectionEvents {
     /**
      * Valid during {@link TickListener} callbacks: the most ticks beyond one that the span since the previous
      * tick-ending flying packet may hold, for checks that count ticks; 0 when it is one tick
-     * ({@link #skippedBeforeTick}). Always 0 for a client that ends every tick with a flying packet (1.8, 1.21.2+ with
-     * {@link #clientTickEnd}). One skipped tick may show in the gaps of many packets: a check that adds them up, or
-     * leaves a span out for one, counts them with a {@link SkipClock}.
+     * ({@link #skippedBeforeTick}). Always 0 for a client that ends every tick with a flying packet (1.8; 1.21.2+ with
+     * {@link #clientTickEnd}, but where {@link #answersHideTicks}). One skipped tick may show in the gaps of many
+     * packets: a check that adds them up, or leaves a span out for one, counts them with a {@link SkipClock}.
      */
     public int tickGap() {
         return skippedBeforeTick;
