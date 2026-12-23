@@ -311,6 +311,28 @@ public final class PlayerContext implements ConnectionEvents {
     private int usedData;
     /** Hotbar slot the client holds as of the last C09/S09 in wire order, or -1 before the first one. */
     private int heldSlot = -1;
+    private long dropSeq = -1;
+    /** The transactions written before the last packet that may have changed the stack in hand, and before the last S09. */
+    private long handSeq = -1;
+    private long serverSlotSeq = -1;
+    /** {@code FoodStats.needFood}: below it. */
+    private static final int FULL_FOOD = 20;
+    /** The last food level written (S06), -1 for none, and the transaction before the one that made a full client hungry. */
+    private int foodSent = -1;
+    private long hungrySeq = -1;
+    /** The slot the client reported before the one an S09 gave it, and the tick of that report. */
+    private int echoFrom = -1;
+    private long echoTick = -2L;
+    /**
+     * The hotbar slots of the {@code S2F}s the client has not certainly processed, oldest first, each with the
+     * transaction written before it. {@code slotChangeLost}: that of the newest one the ring had no room for.
+     */
+    private static final int SLOT_CHANGES = 32;
+    private final int[] slotChanged = new int[SLOT_CHANGES];
+    private final long[] slotChangeSeq = new long[SLOT_CHANGES];
+    private int slotChangeHead;
+    private int slotChangeCount;
+    private long slotChangeLost = -1;
     /**
      * The slot of the client's last {@code C09}, raw, as {@code PlayerControllerMP.currentPlayerItem} holds it, or -1
      * while unknown (after a join, which traces also write mid-session).
@@ -582,6 +604,25 @@ public final class PlayerContext implements ConnectionEvents {
         void onItemUseEnd(PlayerContext player, boolean fromServer);
 
         /**
+         * A server packet changed a stack that may be the one in hand: a slot of another window (which holds the hotbar at
+         * indices of its own), or of the hotbar while the slot in hand is not known. The use may go on after it.
+         */
+        default void onItemUseMayEnd(PlayerContext player) {
+            onItemUseEnd(player, true);
+        }
+
+        /** The use the last end stopped may go on after all: the client is back in the slot an {@code S09} took it from. */
+        default void onItemUseMayGoOn(PlayerContext player) {
+        }
+
+        /**
+         * The server wrote an {@code S09}, also one to the slot in hand. Until the client has processed it, a switch of the
+         * client's own may stop the use without a {@code C09}: the {@code S09} takes it back before it reports the slot.
+         */
+        default void onServerSlot(PlayerContext player) {
+        }
+
+        /**
          * 1.9+ clients: the server's flag byte for the player itself ({@code S1C}), {@code using} its bit 0x10. ViaVersion
          * turns the bit into the client's hand state ({@code EntityPacketRewriter1_9.handleEntityData}), and the client
          * starts or stops its item use by it ({@code LocalPlayer.onSyncedDataUpdated}, 1.9-1.21.11) when it processes
@@ -605,9 +646,23 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     private void itemUseEnd(boolean fromServer) {
+        if (fromServer) {
+            handSeq = latency.sentSequence();
+        }
         for (ItemUseListener listener : listeners.itemUse) {
             try {
                 listener.onItemUseEnd(this, fromServer);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+    }
+
+    private void itemUseMayEnd() {
+        handSeq = latency.sentSequence();
+        for (ItemUseListener listener : listeners.itemUse) {
+            try {
+                listener.onItemUseMayEnd(this);
             } catch (Throwable failure) {
                 ListenerFailures.failed(listener, failure);
             }
@@ -1104,6 +1159,10 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverHealth(long nanos, float health, int food) {
+        if (foodSent >= FULL_FOOD && food < FULL_FOOD) {
+            hungrySeq = latency.sentSequence();
+        }
+        foodSent = food;
         for (HealthListener listener : listeners.health) {
             try {
                 listener.onHealth(this, health, food, nanos);
@@ -1596,6 +1655,7 @@ public final class PlayerContext implements ConnectionEvents {
             flagPacket(nanos, FlagCause.RELEASE_ITEM, -1);
             itemUseEnd(false);
         } else if (action == DIG_DROP_STACK || action == DIG_DROP_ITEM) {
+            dropSeq = latency.sentSequence();
             // From 1.15 Q swings right after a drop (Minecraft.handleKeybinds); 1.8.9 only sends the C07.
             dropPacket = Protocols.newerThan18(protocol) ? clientPackets : -1L;
             ownStackChange();
@@ -2957,6 +3017,14 @@ public final class PlayerContext implements ConnectionEvents {
         orderAction(ORDER_HELD_ITEM);
         // The same slot again keeps the stack in hand, and with it the server's item use.
         boolean changed = heldSlot < 0 || slot != heldSlot;
+        // An S09 took the client to another slot and a key took it back before the tick looked at the stack in use: it
+        // reports both, a tick apart, and the use goes on.
+        long tick = self.tick() - packetAnswers();
+        boolean back = slot == echoFrom && tick - echoTick == 1L;
+        if (!changed && slot != lastSlotPacket) {
+            echoFrom = lastSlotPacket;
+            echoTick = tick;
+        }
         // syncCurrentPlayItem sends C09 only when the slot differs from the last one it sent.
         slotRepeated = lastSlotPacket >= 0 && slot == lastSlotPacket;
         slotPacket = slot;
@@ -2971,6 +3039,15 @@ public final class PlayerContext implements ConnectionEvents {
         flagPacket(nanos, FlagCause.HELD_ITEM, -1);
         if (changed && !offhandUse) {
             itemUseEnd(false);
+            if (back) {
+                for (ItemUseListener listener : listeners.itemUse) {
+                    try {
+                        listener.onItemUseMayGoOn(this);
+                    } catch (Throwable failure) {
+                        ListenerFailures.failed(listener, failure);
+                    }
+                }
+            }
         }
         if (changed && item == ITEM_TOTEM) {
             for (OffhandListener listener : listeners.offhand) {
@@ -3118,10 +3195,21 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverHeldItemChange(long nanos, int slot) {
         charge.onServerHeldItemChange(slot, latency.sentSequence());
-        if (slot >= 0 && slot <= 8) {
-            heldSlot = slot;
+        if (slot < 0 || slot > 8) {
+            return;
         }
-        itemUseEnd(true);
+        serverSlotSeq = latency.sentSequence();
+        if (slot != heldSlot) {
+            heldSlot = slot;
+            itemUseEnd(true);
+        }
+        for (ItemUseListener listener : listeners.itemUse) {
+            try {
+                listener.onServerSlot(this);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
     }
 
     @Override
@@ -3155,13 +3243,31 @@ public final class PlayerContext implements ConnectionEvents {
             // The stack on the cursor.
             return;
         }
-        // Another window holds the hotbar at other indices: any change may replace the stack in hand.
-        boolean hand = windowId != 0 || (heldSlot < 0
-                ? slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT : slot == HOTBAR_FIRST_SLOT + heldSlot)
-                || offhandUse && slot == OFFHAND_SLOT;
-        if (hand) {
-            itemUseEnd(true);
+        if (windowId == 0 && slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT) {
+            slotChange(slot - HOTBAR_FIRST_SLOT);
         }
+        if (offhandUse && slot == OFFHAND_SLOT || windowId == 0 && heldSlot >= 0 && slot == HOTBAR_FIRST_SLOT + heldSlot) {
+            itemUseEnd(true);
+        } else if (windowId != 0 || heldSlot < 0 && slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT) {
+            // Another window holds the hotbar at other indices: any change may replace the stack in hand.
+            itemUseMayEnd();
+        }
+    }
+
+    private void slotChange(int slot) {
+        long acked = latency.ackedSequence();
+        while (slotChangeCount > 0 && acked > slotChangeSeq[slotChangeHead]) {
+            slotChangeHead = (slotChangeHead + 1) % SLOT_CHANGES;
+            slotChangeCount--;
+        }
+        if (slotChangeCount == SLOT_CHANGES) {
+            slotChangeLost = slotChangeSeq[slotChangeHead];
+            slotChangeHead = (slotChangeHead + 1) % SLOT_CHANGES;
+            slotChangeCount--;
+        }
+        int i = (slotChangeHead + slotChangeCount++) % SLOT_CHANGES;
+        slotChanged[i] = slot;
+        slotChangeSeq[i] = latency.sentSequence();
     }
 
     @Override
@@ -3233,6 +3339,56 @@ public final class PlayerContext implements ConnectionEvents {
     /** The hotbar slot (0-8) the client holds in wire order, or -1 before the first slot change was seen. */
     public int heldSlot() {
         return heldSlot;
+    }
+
+    /**
+     * The transaction after which the client's stack in hand may be replaced by a slot packet on its way, also one
+     * written while the server took another slot for the one in hand; {@link Long#MAX_VALUE} with none on its way.
+     */
+    public long handChangeSeq() {
+        long acked = latency.ackedSequence();
+        if (acked <= slotChangeLost) {
+            return acked;
+        }
+        for (int k = 0; k < slotChangeCount; k++) {
+            int i = (slotChangeHead + k) % SLOT_CHANGES;
+            if (slotChanged[i] == heldSlot && acked <= slotChangeSeq[i]) {
+                return slotChangeSeq[i];
+            }
+        }
+        return Long.MAX_VALUE;
+    }
+
+    /**
+     * The slot of the client's last {@code C09}, or -1. The client also reports the slot an {@code S09} gave it, in the
+     * next tick ({@code syncCurrentPlayItem}), and a switch of its own just before that is never reported.
+     */
+    public int reportedSlot() {
+        return lastSlotPacket;
+    }
+
+    /**
+     * True if the client may hold another stack than the one the server has in the player's hand: a packet that changes it
+     * is on its way, or the client dropped from it (Q). {@code EntityPlayerSP.dropOneItem} only sends the {@code C07}, and
+     * the client keeps the stack until the server's {@code S2F}, written after the next transaction at the latest.
+     */
+    public boolean handMayDiffer() {
+        long acked = latency.ackedSequence();
+        return acked <= handSeq || dropSeq >= 0 && acked < dropSeq + 2 || handChangeSeq() != Long.MAX_VALUE;
+    }
+
+    /** True if the client may not be hungry ({@code FoodStats.needFood}): it has not processed an S06 that says so. */
+    public boolean mayBeFull() {
+        return foodSent >= FULL_FOOD || latency.ackedSequence() <= hungrySeq;
+    }
+
+    /**
+     * True if the client may hold another item than the one the server has in the player's hand: an {@code S09}, or a slot
+     * packet with another item, is on its way.
+     */
+    public boolean handItemMayDiffer() {
+        long acked = latency.ackedSequence();
+        return acked <= serverSlotSeq || acked <= (heldSlot < 0 ? handSeq : charge.otherItemSeq(heldSlot));
     }
 
     /**

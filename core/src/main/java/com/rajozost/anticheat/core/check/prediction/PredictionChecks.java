@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.prediction;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.UsableItems;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
@@ -548,7 +549,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     @Override
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
         echoes.onFlagPacket(cause, target, player.latency().sentSequence());
-        if (cause != PlayerContext.FlagCause.HELD_ITEM || player.heldSlot() == sureSlot) {
+        if (cause != PlayerContext.FlagCause.HELD_ITEM || player.reportedSlot() == sureSlot) {
             return;
         }
         // A number key or the wheel stopped the use before the last tick's move; its C09 follows that flying packet.
@@ -591,10 +592,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         // NONE can be food the server just filled to 20: after a Q-drop the server eats its first use on (the drop
         // split the same stack) and finishes it while the client already eats again. Until the client has processed
         // that finish (S19 + S2F, a server end in flight) or the S06 (sent from the next flying packet), it eats at
-        // its old food level.
-        long acked = player.latency().ackedSequence();
-        boolean finishInFlight = itemEndSeq >= 0 && acked <= itemEndSeq;
-        if (kind != ConnectionEvents.USE_NONE || foodSeq >= 0 || finishInFlight) {
+        // its old food level. Or the server's hand is another item, or empty, and the client does not know it yet.
+        if (kind != ConnectionEvents.USE_NONE || foodSeq >= 0 || player.handMayDiffer()
+                || UsableItems.dependsOnClient(player.usedItemId())) {
             // A use after an end starts again; a server end still in flight may or may not cancel it (the client
             // may have processed it before the click): kept possible either way.
             itemPossible = true;
@@ -613,6 +613,24 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             // The client stopped before it sent this: possible for the tick of the end, then cleared.
             itemEnded = true;
         }
+    }
+
+    @Override
+    public void onItemUseMayEnd(PlayerContext player) {
+        // Not sure any more, but still possible: with the item's slowdown or without, both are tried.
+        use.end(player, true);
+    }
+
+    @Override
+    public void onItemUseMayGoOn(PlayerContext player) {
+        itemPossible = true;
+        itemEnded = false;
+        itemEndSeq = -1;
+    }
+
+    @Override
+    public void onServerSlot(PlayerContext player) {
+        use.slotSet();
     }
 
     private boolean itemEnded;
@@ -786,7 +804,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if ((itemPossible && !modern || modern && ghosts == 0) && surelyUsing(player, acked)) {
             flags |= ITEM_SURE;
         }
-        sureSlot = player.heldSlot();
+        sureSlot = player.reportedSlot();
         if (itemEndSeq >= 0 && acked > itemEndSeq) {
             itemEndSeq = -1;
             itemEnded = true;

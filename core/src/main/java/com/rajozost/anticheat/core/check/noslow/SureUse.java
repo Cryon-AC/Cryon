@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.noslow;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.UsableItems;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
@@ -62,7 +63,15 @@ public final class SureUse {
 
     /** A {@code C08} item use. False if a server packet under way may end it as it starts. */
     public boolean start(PlayerContext player, int itemKind) {
-        boolean raced = judged(itemKind) && player.latency().ackedSequence() <= serverEndSeq;
+        if (judged(itemKind) && !Protocols.newerThan18(player.protocol()) && (player.handItemMayDiffer()
+                || UsableItems.needsHunger(player.usedItemId()) && player.mayBeFull())) {
+            // The kind is that of the server's item and hunger: the client still holds another item, or is full.
+            itemKind = ConnectionEvents.USE_UNCLEAR;
+        }
+        // Also one written before the client switched to this slot, which no end of the use in hand then told.
+        long handEnd = player.handChangeSeq();
+        boolean raced = judged(itemKind) && (player.latency().ackedSequence() <= serverEndSeq
+                || handEnd != Long.MAX_VALUE);
         sent = judged(itemKind) ? itemKind : ConnectionEvents.USE_NONE;
         restartSeq = -1;
         protocol = player.protocol();
@@ -70,7 +79,8 @@ public final class SureUse {
         untilSeq = -1;
         if (raced && !Protocols.newerThan18(protocol)) {
             settleEnds(player.latency().ackedSequence());
-            untilSeq = endsLost || endCount == 0 ? -1 : ends[0];
+            long first = Math.min(endCount == 0 ? Long.MAX_VALUE : ends[0], handEnd);
+            untilSeq = endsLost || first == Long.MAX_VALUE ? -1 : first;
             raced = untilSeq < 0;
             kind = raced ? ConnectionEvents.USE_UNCLEAR : itemKind;
             useSeq = player.latency().sentSequence();
@@ -115,6 +125,12 @@ public final class SureUse {
         if (fromServer) {
             serverEndSeq = player.latency().sentSequence();
         }
+    }
+
+    /** {@link PlayerContext.ItemUseListener#onServerSlot}: nothing is sure until the client uses its item again. */
+    public void slotSet() {
+        kind = judged(kind) ? ConnectionEvents.USE_UNCLEAR : kind;
+        untilSeq = -1;
     }
 
     /** Drops the ends the client has processed: it answered a transaction written after them. */

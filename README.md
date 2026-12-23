@@ -33,6 +33,9 @@ Progress: [`STATUS.md`](STATUS.md) · Checks: [`docs/checks/`](docs/checks/)
 
 ## Project status
 
+Developed with the help of AI. Every change is tested against recorded fights, simulated cheats and bots on a real
+Paper 1.8.8 test server.
+
 Cryon is not yet proven on a live server with real players. Read this before you rely on it:
 
 - **Alerts only by default.** Every check alerts and writes `violations.log`; automatic bans are off

@@ -16,8 +16,7 @@ dekompilerede klienter i `docs/CLIENT-1.9.md`); ticks uden flying-pakke følges 
 Versionen: PacketEvents (Via på serveren) eller proxyen (`P/ClientVersions`: `vv:proxy_details`/Cryon-Proxy;
 violations holdes til da). Protokolnumre og navne: `C/version/Protocols`.
 Læs dette kort i stedet for at læse kernefilerne i fuld længde; find resten med `rg` og læs kun linjeintervaller.
-Samarbejde mellem holdene (roller, labels `team-1` til `team-4`, claims, review, privacy): `AGENTS.md`. Nye commits,
-PR'er, issues og branches nævner ikke AI-værktøjer: ingen "Generated with"- eller AI-co-author-linjer.
+Samarbejde mellem holdene (roller, labels `team-1` til `team-4`, claims, review, privacy): `AGENTS.md`.
 Repos: `Cryon-AC/Cryon` (offentligt) og `Cryon-AC/Cryon-data` (privat: rå traces, uploads, åbne huller).
 
 ## Byggeramme
@@ -176,9 +175,10 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   og byttede pakker) = ingen exception/hænger, hukommelse begrænset. Fejl: `-Dfuzz.seed=<n>`, trace i `replay/build/fuzz/`.
 - `PerfGuardTest`, `ServerLoadTest` (`SERVER_LOAD=1`, 200 spillere, CPU/tick, allokering, heap; `docs/PERFORMANCE.md`).
 - JMH (`replay/src/jmh/`, `./gradlew :replay:jmh --args="ReplayBench -p family=Wall"`): ns og B pr. client-tick pr.
-  checkfamilie; `:replay:jmhBudget` (CI-job JMH-budget) fejler ved +10 % tid/allokering mod `jmh-budget.properties`
-  (allokering målt med `-XX:-DoEscapeAnalysis`, så den er eksakt; CI måler base-committet på samme runner og
-  sammenligner med det; `-Pbudget=update` efter bevidst ændring). Ny check-klasse: også i `BenchSession`.
+  checkfamilie; `:replay:jmhBudget` (CI-job JMH-budget) fejler ved +10 % tid/allokering mod base-committet,
+  som CI måler først på samme runner (tid rå, og kun over i to målinger i træk; allokering målt med
+  `-XX:-DoEscapeAnalysis`, så den er eksakt); uden base kun allokering mod
+  `jmh-budget.properties` (`-Pbudget=update` efter bevidst ændring). Ny check-klasse: også i `BenchSession`.
 - Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + plugin, 41 scriptede 1.8.9-bots
   (legit = 0 flag, hver cheat fanget; kendte falske flag i `LiveServerTest.KNOWN`), og `LivePerfTest` (platformens CPU
   med/uden plugin, `-Dlive.scenario=perf`), `LivePacketEventsTest` (`-Dlive.scenario=packetevents`: alene og ved siden af

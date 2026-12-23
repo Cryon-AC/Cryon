@@ -12,7 +12,10 @@ import datetime as dt
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
+import time
 import urllib.error
 import urllib.request
 
@@ -188,22 +191,19 @@ def merged_in_release(tag):
 
 
 def last_post():
-    """Start of the latest run that really posted (marked by its devlog-posted artifact), so nothing is posted twice."""
-    try:
-        arts = gh("/repos/%s/actions/artifacts?name=devlog-posted&per_page=1" % REPO)["artifacts"]
-        if arts:
-            run = gh("/repos/%s/actions/runs/%d" % (REPO, arts[0]["workflow_run"]["id"]))
-        else:
-            # Before the first marker: the latest successful run that was not a dry run.
-            runs = gh("/repos/%s/actions/workflows/devlog.yml/runs?status=success&per_page=20" % REPO)["workflow_runs"]
-            runs = [r for r in runs if str(r["id"]) != os.environ.get("GITHUB_RUN_ID", "")
-                    and r["event"] != "push" and "dry run" not in (r.get("display_title") or "")]
-            if not runs:
-                return None
-            run = runs[0]
-        return dt.datetime.strptime(run["run_started_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
-    except (urllib.error.HTTPError, KeyError, TypeError):
+    """End of the window the latest real post covered, from its devlog-posted artifact, so nothing is posted twice."""
+    arts = [a for a in gh("/repos/%s/actions/artifacts?name=devlog-posted&per_page=100" % REPO)["artifacts"]
+            if not a["expired"]]
+    if not arts:
         return None
+    run = str(max(arts, key=lambda a: a["created_at"])["workflow_run"]["id"])
+    with tempfile.TemporaryDirectory() as d:
+        subprocess.run(["gh", "run", "download", run, "-R", REPO, "-n", "devlog-posted", "-D", d], check=True)
+        with open(os.path.join(d, "devlog-posted.txt")) as f:
+            text = f.read().strip()
+    if text == "posted":  # Markers from before the file held the time: the window ended as the run started.
+        text = gh("/repos/%s/actions/runs/%s" % (REPO, run))["run_started_at"]
+    return dt.datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
 
 
 def role_ping(env_name):
@@ -214,9 +214,9 @@ def role_ping(env_name):
     return "<@&%s>" % role, {"parse": [], "roles": [role]}
 
 
-def mark_posted():
+def mark_posted(end):
     with open("devlog-posted.txt", "w") as f:
-        f.write("posted\n")
+        f.write(end.strftime("%Y-%m-%dT%H:%M:%SZ") + "\n")
 
 
 def render(prs, day, release=None):
@@ -255,11 +255,12 @@ def chunks(text, limit=4000):
     return out
 
 
-def send(text):
+def send(text, end):
     embeds = [{"description": part, "color": COLOR} for part in chunks(text)]
     embeds[-1]["footer"] = {"text": "Cryon", "icon_url": LOGO}
-    payloads = [{"username": "Cryon", "avatar_url": LOGO, "allowed_mentions": {"parse": []},
-                 "embeds": embeds[i:i + 10]} for i in range(0, len(embeds), 10)]
+    # One embed per message: Discord allows 6000 characters across all embeds of a message.
+    payloads = [{"username": "Cryon", "avatar_url": LOGO, "allowed_mentions": {"parse": []}, "embeds": [e]}
+                for e in embeds]
     # One ping per post (the first message), only the Dev Log role.
     content, mentions = role_ping("DISCORD_DEVLOG_ROLE_ID")
     if content:
@@ -271,7 +272,9 @@ def send(text):
             print(json.dumps(p, ensure_ascii=False, indent=2))
         return
     hook = os.environ.get("DISCORD_DEVLOG_WEBHOOK", "")
-    for p in payloads:
+    for i, p in enumerate(payloads):
+        if i:
+            time.sleep(1)  # Below the webhook's rate limit, and the messages stay in order.
         req = urllib.request.Request(hook, data=json.dumps(p).encode("utf-8"), method="POST",
                                      headers={"Content-Type": "application/json", "User-Agent": "cryon-devlog"})
         try:
@@ -280,7 +283,7 @@ def send(text):
         except urllib.error.HTTPError as e:
             print("Discord rejected the post: HTTP %d" % e.code)
             sys.exit(1)
-    mark_posted()
+        mark_posted(end)  # From the first message on, so a later failure never repeats the whole post.
 
 
 def dry_run():
@@ -292,6 +295,7 @@ def main():
         print("DISCORD_DEVLOG_WEBHOOK is not set as a repository Actions secret; nothing sent.")
         sys.exit(1)
     mode = os.environ.get("DEVLOG_MODE", "daily")
+    end = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
     if mode == "release":
         tag = os.environ["DEVLOG_TAG"]
         prs, prev = merged_in_release(tag)
@@ -303,18 +307,21 @@ def main():
             end = dt.datetime.strptime(date, "%Y-%m-%d").replace(hour=22, tzinfo=dt.timezone.utc)
             start = end - dt.timedelta(days=1)
         else:
-            end = dt.datetime.now(dt.timezone.utc)
-            start = last_post() or end - dt.timedelta(days=1)
+            last = last_post()
+            if os.environ.get("DEVLOG_AUTOMATIC") and last and end - last < dt.timedelta(hours=12):
+                print("::notice::Nothing posted: the last dev log went out at %s." % last.isoformat())
+                return
+            start = last or end - dt.timedelta(days=1)
             start = max(start, end - dt.timedelta(days=2))
         prs = merged_between(start, end)
         print("daily %s..%s: %d merged PRs" % (start.isoformat(), end.isoformat(), len(prs)))
-        text = render(prs, (end - dt.timedelta(seconds=1)).astimezone(LOCAL))
+        text = render(prs, (end - dt.timedelta(hours=6)).astimezone(LOCAL))  # After midnight: still that evening's.
     if text is None:
         print("nothing to post")
         if not dry_run() and mode != "release":
-            mark_posted()
+            mark_posted(end)
         return
-    send(text)
+    send(text, end)
 
 
 if __name__ == "__main__":
