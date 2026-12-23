@@ -468,6 +468,15 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
         return type == CheckType.FASTBREAK_A;
     }
 
+    /**
+     * Network thread: the most levels of Haste the client may have now, the old and the new level until it answered a
+     * change (a dig's START that may break its block at once, {@link BreakSpeed#mayBreakAtOnce}).
+     */
+    public int hasteLevel(PlayerContext player) {
+        haste.settle(player.latency().ackedSequence());
+        return haste.max();
+    }
+
     public double buffer() {
         return a.buffer();
     }

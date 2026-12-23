@@ -306,9 +306,9 @@ least three now; the other four (AimB, FastBowA, StepA, StepB) are gone (`docs/c
 | `scaffold-expand-3`, `-6`, `-6-keepy` | places up to 3 or 6 blocks ahead | ScaffoldA 2010 / 2375 / 2159, ScaffoldC - / 1622 / 2137 |
 | `scaffold-airplace`, `-expand` | clicks the empty cell | ScaffoldF 1716 / 2084 |
 | `fastplace-delay-3` | the held button clicks every 3rd tick | FastPlaceC 1978 |
-| `hitselect-first-hit`, `-150ms` | no click until the opponent's hit | HitSelectB 9 / 8 |
+| `hitselect-first-hit`, `-150ms` | no click until the opponent's hit, 10 minutes | HitSelectB 9 / 9 |
 | `blink-block` | holds its packets while it blocks | BlockHitA 22, BlinkD/F |
-| `aura-three-targets-200ms` | switch aura over three players, a hit every 4 ticks | KillAuraM 299 |
+| `aura-three-targets-200ms` | switch aura over three players, a hit every 4 ticks | KillAuraM 280 |
 | `nuker-face-down`, `-up` | Nuker that names the bottom or the top of every block | InteractE 449 / 506 |
 | `packetmine-rebreak` | a FINISH at the hole every 10 ticks | NukerB 521, BadPacketsX 597 |
 

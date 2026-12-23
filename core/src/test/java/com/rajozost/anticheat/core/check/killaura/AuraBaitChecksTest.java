@@ -152,10 +152,41 @@ class AuraBaitChecksTest {
         assertFalse(checks.isBait(BAIT, t));
     }
 
+    /**
+     * On a ping under 50 ms most hits of an aura that takes the bait at once come before any flying packet since the
+     * spawn. They used to be left out (live test, 2026-12-23: every one of them at 9 ms).
+     */
     @Test
-    void noTickSinceTheSpawnIsNotJudged() {
+    void aHitBeforeAnyTickIsJudgedOnTheLookAtTheSpawn() {
+        for (int i = 0; i < 3; i++) {
+            show();
+            hit();
+            checks.baitRemoved(t);
+            look(0F);
+        }
+        assertEquals(3, checks.behindFailures());
+        assertTrue(raised.get(2).confirmed);
+        // The view had turned 80 degrees since the server chose the place: 100 from the bait is not behind.
+        look(80F);
         show();
         hit();
+        assertEquals(3, checks.failures());
+    }
+
+    @Test
+    void aHitBeforeAnyTickWithTheBaitInViewIsNotJudged() {
+        look(120F); // 60 degrees off
+        show();
+        hit();
+        assertEquals(0, checks.failures());
+    }
+
+    @Test
+    void anUnknownLookIsNotJudged() {
+        PlayerContext fresh = new PlayerContext(UUID.randomUUID(), "u");
+        fresh.serverJoinGame(0, 1);
+        checks.baitShown(fresh, t, BAIT, 0.5, 64, 0.5 - AuraBaitChecks.BAIT_DISTANCE);
+        checks.baitAttacked(fresh, t + 1);
         assertEquals(0, checks.failures());
     }
 

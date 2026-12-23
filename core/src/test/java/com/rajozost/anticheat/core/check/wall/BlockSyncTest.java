@@ -1141,4 +1141,208 @@ class BlockSyncTest {
         // Out of the window.
         assertEquals(0, sync.pistonList(14, t + 400_000_000L + BlockSync.WINDOW_NANOS, moves, events, 4));
     }
+
+    // ---- held: own clicks and digs leave a wall standing ------------------------------------------------------------
+
+    private static final int STONE_ID = 1;
+
+    /** A start that cannot break the block at once, or its cancel. */
+    private void harmlessDig(int x, int y, int z, long seq, long now, long acked) {
+        sync.blockDug(x, y, z, false, false, STONE, seq, now, acked);
+    }
+
+    @Test
+    void aBlockTheClientOnlyClicksIsHeldOnceItHandledTheFirstEcho() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        long at = LATER;
+        // A sword click on the wall every 500 ms, each echoed on the next server tick: never stable, always held.
+        for (int i = 0; i < 12; i++) {
+            at = LATER + i * S / 2;
+            long seq = 10 + i * 10;
+            sync.blockClicked(3, 64, 5, BlockSync.ACTIVATE_HERE, seq, at, seq - 1);
+            sync.blockSent(3, 64, 5, STONE, seq, at + S / 20, seq - 1);
+            // An attack right after the click: its echo is still under way.
+            assertFalse(sync.stable(3, 64, 5, seq, at + S / 10));
+            assertEquals(i > 0, sync.held(3, 64, 5, STONE_ID, seq, at + S / 10), "click " + i);
+            assertTrue(sync.held(3, 64, 5, STONE_ID, seq + 1, at + S / 10));
+        }
+        // Held means the block the world holds: not another one.
+        assertFalse(sync.held(3, 64, 5, 2, 200, at + S / 10));
+        assertFalse(sync.held(3, 64, 5, 0, 200, at + S / 10));
+    }
+
+    @Test
+    void aBlockBeingMinedIsHeldUntilTheFinish() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        // The server answers neither a start nor a cancel: nothing to wait for.
+        harmlessDig(3, 64, 5, 9, LATER, 8);
+        assertFalse(sync.stable(3, 64, 5, 9, LATER + S / 10));
+        assertTrue(sync.held(3, 64, 5, STONE_ID, 9, LATER + S / 10));
+        sync.blockDug(3, 64, 5, false, false, -1, 9, LATER + S / 2, 8);
+        assertTrue(sync.held(3, 64, 5, STONE_ID, 9, LATER + S));
+        // The finish breaks it on the client, whatever the server says (WorldGuard sends it back).
+        sync.blockDug(3, 64, 5, true, STONE, 9, LATER + S, 8);
+        assertFalse(sync.held(3, 64, 5, STONE_ID, 20, LATER + S + 1));
+        sync.blockSent(3, 64, 5, STONE, 9, LATER + S + 2, 8);
+        assertFalse(sync.held(3, 64, 5, STONE_ID, 20, LATER + 2 * S));
+        // Another start before it settled does not make it certain again, nor puts that off.
+        harmlessDig(3, 64, 5, 21, LATER + 3 * S, 20);
+        assertFalse(sync.held(3, 64, 5, STONE_ID, 30, LATER + 3 * S + 1));
+        assertTrue(sync.held(3, 64, 5, STONE_ID, 30, LATER + 5 * S));
+    }
+
+    @Test
+    void aStartThatMayBreakAtOnceOrIsNotKnownIsAChange() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.blockDug(3, 64, 5, false, true, STONE, 9, LATER, 8);
+        assertFalse(sync.held(3, 64, 5, STONE_ID, 9, LATER + 1));
+        // Without word on it (every caller before the wall checks asked).
+        sync.blockDug(4, 64, 5, false, STONE, 9, LATER, 8);
+        assertFalse(sync.held(4, 64, 5, STONE_ID, 9, LATER + 1));
+        // Also after harmless ones.
+        harmlessDig(5, 64, 5, 9, LATER, 8);
+        sync.blockDug(5, 64, 5, false, true, STONE, 9, LATER + 1, 8);
+        assertFalse(sync.held(5, 64, 5, STONE_ID, 9, LATER + 2));
+    }
+
+    @Test
+    void clicksAndDigsMixedAreHeldToo() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        // A block-hitting player mines the wall: starts, cancels and sword clicks in any order.
+        harmlessDig(3, 64, 5, 9, LATER, 8);
+        sync.blockClicked(3, 64, 5, BlockSync.ACTIVATE_HERE, 9, LATER + 1, 8);
+        sync.blockSent(3, 64, 5, STONE, 9, LATER + S / 20, 8);
+        harmlessDig(3, 64, 5, 12, LATER + S / 2, 11);
+        assertTrue(sync.held(3, 64, 5, STONE_ID, 10, LATER + S));
+        sync.blockClicked(4, 64, 5, BlockSync.ACTIVATE_HERE, 9, LATER, 8);
+        sync.blockSent(4, 64, 5, STONE, 9, LATER + S / 20, 8);
+        harmlessDig(4, 64, 5, 12, LATER + S / 2, 11);
+        assertTrue(sync.held(4, 64, 5, STONE_ID, 10, LATER + S));
+    }
+
+    @Test
+    void anythingThatMayHaveChangedTheBlockMakesItUnsure() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        // A hoe, a bucket, a slab.
+        sync.blockClicked(3, 64, 5, BlockSync.ACTIVATE_HERE, 9, LATER, 8);
+        sync.blockChanged(3, 64, 5, BlockSync.ACTIVATE_HERE, 9, LATER + 1, 8);
+        assertFalse(sync.held(3, 64, 5, STONE_ID, 20, LATER + S));
+        // A block in hand: the server may have placed it there.
+        sync.blockClicked(4, 64, 5, BlockSync.ACTIVATE_HERE, 9, LATER, 8);
+        sync.blockPlaced(4, 64, 5, STONE, 9, LATER + 1, 8);
+        assertFalse(sync.held(4, 64, 5, STONE_ID, 20, LATER + S));
+        harmlessDig(5, 64, 5, 9, LATER, 8);
+        sync.blockPlaced(5, 64, 5, STONE, 9, LATER + 1, 8);
+        assertFalse(sync.held(5, 64, 5, STONE_ID, 20, LATER + S));
+        // A door opens.
+        sync.blockClicked(6, 64, 5, BlockSync.ACTIVATE_HERE, 9, LATER, 8);
+        assertFalse(sync.held(6, 64, 5, 64, 20, LATER + S));
+        // The server took the block away and put it back, or first sent another.
+        sync.blockClicked(7, 64, 5, BlockSync.ACTIVATE_HERE, 9, LATER, 8);
+        sync.blockSent(7, 64, 5, 0, 9, LATER + 1, 8);
+        sync.blockSent(7, 64, 5, STONE, 9, LATER + 2, 8);
+        assertFalse(sync.held(7, 64, 5, STONE_ID, 20, LATER + S));
+        harmlessDig(8, 64, 5, 9, LATER, 8);
+        sync.blockSent(8, 64, 5, 2 << 4, 9, LATER + 1, 8);
+        sync.blockSent(8, 64, 5, STONE, 9, LATER + 2, 8);
+        assertFalse(sync.held(8, 64, 5, STONE_ID, 20, LATER + S));
+        // The server changed it first, the click came after: as before, only time settles it.
+        sync.blockSent(9, 64, 5, STONE, 9, LATER, 8);
+        sync.blockClicked(9, 64, 5, BlockSync.ACTIVATE_HERE, 9, LATER + 1, 8);
+        assertFalse(sync.held(9, 64, 5, STONE_ID, 20, LATER + S));
+        assertTrue(sync.held(9, 64, 5, STONE_ID, 20, LATER + 4 * S));
+    }
+
+    /**
+     * A wall built, mined or broken just before (or while) the client clicks it is unsure for 3 s, as without the clicks.
+     * They used to renew that each time, so an aura through a fresh wall was never judged (live test, 2026-12-23).
+     */
+    @Test
+    void noTouchPutsOffWhenAChangeSettles() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        // Built by someone else.
+        sync.blockSent(3, 64, 5, STONE, 9, LATER, 8);
+        // Mined by the client, refused by the server.
+        sync.blockDug(4, 64, 5, true, STONE, 9, LATER, 8);
+        sync.blockSent(4, 64, 5, STONE, 9, LATER, 8);
+        // Built by the client.
+        sync.blockPlaced(5, 64, 5, STONE, 9, LATER, 8);
+        sync.placeConfirmed(5, 64, 5, true, 0);
+        sync.blockSent(5, 64, 5, STONE, 9, LATER, 8);
+        // Broken and built again by someone else, long after the clicks on it began.
+        sync.blockClicked(6, 64, 5, BlockSync.ACTIVATE_HERE, 9, LATER - 2 * S, 8);
+        sync.blockSent(6, 64, 5, STONE, 9, LATER - 2 * S + 1, 8);
+        assertTrue(sync.held(6, 64, 5, STONE_ID, 10, LATER - S));
+        sync.blockSent(6, 64, 5, 0, 9, LATER - 1, 8);
+        sync.blockSent(6, 64, 5, STONE, 9, LATER, 8);
+        for (int i = 1; i <= 20; i++) {
+            long at = LATER + i * S / 4;
+            long seq = 10 + i;
+            for (int x = 3; x <= 6; x++) {
+                if (i % 2 == 0) {
+                    sync.blockClicked(x, 64, 5, BlockSync.ACTIVATE_HERE, seq, at, seq - 1);
+                    sync.blockSent(x, 64, 5, STONE, seq, at + S / 20, seq - 1);
+                } else {
+                    harmlessDig(x, 64, 5, seq, at, seq - 1);
+                }
+                assertFalse(sync.stable(x, 64, 5, seq, at + S / 10));
+                assertEquals(at + S / 10 - LATER >= BlockSync.WINDOW_NANOS,
+                        sync.held(x, 64, 5, STONE_ID, seq, at + S / 10), "block " + x + " after " + i * 0.25D + " s");
+            }
+        }
+    }
+
+    @Test
+    void aWallAPluginSetsJustAfterTheClickIsNotHeldBeforeTheClientHasIt() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        // The click marks the cell next to the clicked face (air); a plugin closes a gate there without an event.
+        sync.blockClicked(3, 64, 5, BlockSync.ACTIVATE_NONE, 9, LATER, 8);
+        sync.blockSent(3, 64, 5, STONE, 12, LATER + S / 10, 8);
+        assertFalse(sync.held(3, 64, 5, STONE_ID, 12, LATER + S / 2));
+        assertTrue(sync.held(3, 64, 5, STONE_ID, 13, LATER + S / 2));
+    }
+
+    @Test
+    void airNextToAClickedBlockIsHeldAsAir() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        assertTrue(sync.held(3, 64, 5, 0, 9, LATER));
+        sync.blockClicked(3, 64, 5, BlockSync.ACTIVATE_NONE, 9, LATER, 8);
+        sync.blockSent(3, 64, 5, 0, 9, LATER + S / 20, 8);
+        assertTrue(sync.held(3, 64, 5, 0, 10, LATER + S));
+        assertFalse(sync.held(3, 64, 5, STONE_ID, 10, LATER + S));
+        assertFalse(sync.held(3, 64, 5, -1, 10, LATER + S));
+    }
+
+    @Test
+    void heldNeedsTheChunkAsStableDoes() {
+        assertFalse(sync.held(3, 64, 5, STONE_ID, 9, LATER));
+        sync.chunkLoaded(0, 0, 4, LATER - S);
+        harmlessDig(3, 64, 5, 9, LATER, 8);
+        assertFalse(sync.held(3, 64, 5, STONE_ID, 9, LATER));
+        assertFalse(sync.held(3, 64, 5, STONE_ID, 4, LATER + 2 * S));
+        assertTrue(sync.held(3, 64, 5, STONE_ID, 9, LATER + 2 * S));
+        // A ghost is never held.
+        sync.blockSent(3, 64, 5, 2 << 4, 9, LATER + 1, 8);
+        sync.reconcile((x, y, z) -> STONE);
+        assertFalse(sync.held(3, 64, 5, STONE_ID, 20, LATER + 9 * S));
+    }
+
+    /** {@link BlockSync#clientState} (PredictionA) answers as before whichever way the dig was reported. */
+    @Test
+    void theHarmlessMarkDoesNotChangeWhatPredictionSees() {
+        sync.chunkLoaded(0, 0, 1, 0);
+        BlockSync before = new BlockSync();
+        before.chunkLoaded(0, 0, 1, 0);
+        sync.blockDug(3, 64, 5, false, false, WEB, 7, LATER, 2);
+        before.blockDug(3, 64, 5, false, WEB, 7, LATER, 2);
+        for (int world : new int[]{WEB, 0, STONE}) {
+            for (long tick : new long[]{LATER - 1, LATER + 1}) {
+                assertEquals(before.clientState(3, 64, 5, world, null, 7, LATER + S, tick),
+                        sync.clientState(3, 64, 5, world, null, 7, LATER + S, tick));
+            }
+        }
+        // Another player's change after clicks that set nothing: still the old state until the client handled it.
+        sync.blockClicked(4, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        assertEquals(0, sync.otherChange(4, 64, 5, 0, STONE, LATER + 1, 7, LATER + S));
+    }
 }

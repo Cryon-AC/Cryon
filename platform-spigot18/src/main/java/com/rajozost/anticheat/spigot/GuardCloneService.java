@@ -32,6 +32,7 @@ import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.shield.MetadataSpoof;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
 import com.rajozost.anticheat.core.perf.Perf;
+import io.github.retrooper.packetevents.util.SpigotConversionUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
@@ -52,7 +53,6 @@ import org.bukkit.scoreboard.Team;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -93,7 +93,7 @@ final class GuardCloneService implements Listener {
     private static final String NAME_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
     private static final String[] FIRST = {"Mads", "Noah", "Oliver", "Emil", "Lucas", "Victor", "Magnus", "Frederik",
             "William", "Oscar", "Alfred", "Malthe", "Elias", "Aksel", "Viggo", "Anton", "Johan", "Storm", "Lasse",
-            "Mikkel", "the owner", "Jonas", "Sebastian", "Kasper", "Tobias", "Nikolaj", "Mathias", "Simon", "Felix",
+            "Mikkel", "Philip", "Jonas", "Sebastian", "Kasper", "Tobias", "Nikolaj", "Mathias", "Simon", "Felix",
             "Silas", "Benjamin", "Marcus", "Theo", "Albert", "August", "Carl", "Liam", "Adam", "Hugo", "Arthur"};
     private static final String[] WORDS = {"Pvp", "Dk", "Gamer", "YT", "HD", "Pro", "Kid", "Boy", "Mc", "Craft",
             "Legend", "King", "Ninja", "Wolf", "Fox", "Bear", "Shadow", "Storm", "Ice", "Fire"};
@@ -113,8 +113,6 @@ final class GuardCloneService implements Listener {
     private static Field entityCount;
     private static boolean entityCountFailed;
     private static Constructor<?> teamInfoConstructor;
-    private static Method fromBukkitItem;
-    private static boolean fromBukkitItemFailed;
     private boolean warnedTeam;
     private static final long PERMS_REFRESH_NANOS = 5_000_000_000L;
     private List<String> perms;
@@ -476,14 +474,7 @@ final class GuardCloneService implements Listener {
         meta.add(new EntityData<>(0, EntityDataTypes.BYTE, flags));
         meta.add(new EntityData<>(6, EntityDataTypes.FLOAT, health));
         meta.add(new EntityData<>(10, EntityDataTypes.BYTE, (byte) 0x7F));
-        List<Equipment> gear = new ArrayList<>(5);
-        org.bukkit.inventory.ItemStack[] armor = guard.getInventory().getArmorContents();
-        boolean strip = shield.equipment();
-        gear.add(new Equipment(EquipmentSlot.MAIN_HAND, item(guard.getItemInHand(), strip)));
-        gear.add(new Equipment(EquipmentSlot.BOOTS, item(armor.length > 0 ? armor[0] : null, strip)));
-        gear.add(new Equipment(EquipmentSlot.LEGGINGS, item(armor.length > 1 ? armor[1] : null, strip)));
-        gear.add(new Equipment(EquipmentSlot.CHEST_PLATE, item(armor.length > 2 ? armor[2] : null, strip)));
-        gear.add(new Equipment(EquipmentSlot.HELMET, item(armor.length > 3 ? armor[3] : null, strip)));
+        List<Equipment> gear = gear(guard, shield.equipment());
         Location gl = guard.getLocation();
         final Clone clone = c;
         clones.put(attacker.getUniqueId(), clone);
@@ -636,33 +627,11 @@ final class GuardCloneService implements Listener {
         }
     }
 
-    /** A realistic random name nobody online has: letters, digits and underscores, 3-16 characters. */
-    private static String fakeName() {
+    /** A realistic random name nobody online has. */
+    static String fakeName() {
         ThreadLocalRandom r = ThreadLocalRandom.current();
         for (int attempt = 0; attempt < 20; attempt++) {
-            StringBuilder b = new StringBuilder(16);
-            String first = FIRST[r.nextInt(FIRST.length)];
-            switch (r.nextInt(5)) {
-                case 0:
-                    b.append(first).append(r.nextInt(1, 100));
-                    break;
-                case 1:
-                    b.append(first).append('_').append(WORDS[r.nextInt(WORDS.length)]);
-                    break;
-                case 2:
-                    b.append(first.toLowerCase(Locale.ROOT)).append(r.nextInt(2000, 2016));
-                    break;
-                case 3:
-                    b.append(WORDS[r.nextInt(WORDS.length)]).append(first).append(r.nextInt(10));
-                    break;
-                default:
-                    b.append(first).append(WORDS[r.nextInt(WORDS.length)]).append(r.nextInt(1, 10));
-                    break;
-            }
-            if (b.length() > 16) {
-                b.setLength(16);
-            }
-            String name = b.toString();
+            String name = randomName(r);
             if (Bukkit.getPlayerExact(name) == null) {
                 return name;
             }
@@ -670,8 +639,35 @@ final class GuardCloneService implements Listener {
         return "Mads" + r.nextInt(100, 999);
     }
 
-    /** The guard's signed skin, from its game profile (reflection: authlib is not on the compile path). */
-    private static List<TextureProperty> textures(Player player) {
+    /** A name as players pick them: letters, digits and underscores, 3-16 characters. */
+    static String randomName(ThreadLocalRandom r) {
+        StringBuilder b = new StringBuilder(16);
+        String first = FIRST[r.nextInt(FIRST.length)];
+        switch (r.nextInt(5)) {
+            case 0:
+                b.append(first).append(r.nextInt(1, 100));
+                break;
+            case 1:
+                b.append(first).append('_').append(WORDS[r.nextInt(WORDS.length)]);
+                break;
+            case 2:
+                b.append(first.toLowerCase(Locale.ROOT)).append(r.nextInt(2000, 2016));
+                break;
+            case 3:
+                b.append(WORDS[r.nextInt(WORDS.length)]).append(first).append(r.nextInt(10));
+                break;
+            default:
+                b.append(first).append(WORDS[r.nextInt(WORDS.length)]).append(r.nextInt(1, 10));
+                break;
+        }
+        if (b.length() > 16) {
+            b.setLength(16);
+        }
+        return b.toString();
+    }
+
+    /** The player's signed skin, from its game profile (reflection: authlib is not on the compile path). */
+    static List<TextureProperty> textures(Player player) {
         List<TextureProperty> out = new ArrayList<>(1);
         try {
             Object profile = player.getClass().getMethod("getProfile").invoke(player);
@@ -688,7 +684,8 @@ final class GuardCloneService implements Listener {
         return out;
     }
 
-    private static int ping(Player player) {
+    /** The ping the tab list shows for {@code player}, or -1. */
+    static int ping(Player player) {
         try {
             Object handle = player.getClass().getMethod("getHandle").invoke(player);
             return handle.getClass().getField("ping").getInt(handle);
@@ -703,6 +700,19 @@ final class GuardCloneService implements Listener {
      * online player's.
      */
     static int nextEntityId() {
+        int id = counterId();
+        if (id >= 0) {
+            return id;
+        }
+        int max = 0;
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            max = Math.max(max, p.getEntityId());
+        }
+        return max + ThreadLocalRandom.current().nextInt(200, 2000);
+    }
+
+    /** Main thread: an id taken from the server's own entity counter, or -1 where that cannot be reached. */
+    static int counterId() {
         if (!entityCountFailed) {
             try {
                 Field f = entityCount;
@@ -720,11 +730,35 @@ final class GuardCloneService implements Listener {
                 entityCountFailed = true;
             }
         }
-        int max = 0;
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            max = Math.max(max, p.getEntityId());
-        }
-        return max + ThreadLocalRandom.current().nextInt(200, 2000);
+        return -1;
+    }
+
+    /** What {@code player} holds and wears, as other clients are shown it ({@code strip}: by Anti-ESP). */
+    static List<Equipment> gear(Player player, boolean strip) {
+        org.bukkit.inventory.ItemStack[] armor = player.getInventory().getArmorContents();
+        List<Equipment> gear = new ArrayList<>(5);
+        gear.add(new Equipment(EquipmentSlot.MAIN_HAND, item(player.getItemInHand(), strip)));
+        gear.add(new Equipment(EquipmentSlot.BOOTS, item(armor.length > 0 ? armor[0] : null, strip)));
+        gear.add(new Equipment(EquipmentSlot.LEGGINGS, item(armor.length > 1 ? armor[1] : null, strip)));
+        gear.add(new Equipment(EquipmentSlot.CHEST_PLATE, item(armor.length > 2 ? armor[2] : null, strip)));
+        gear.add(new Equipment(EquipmentSlot.HELMET, item(armor.length > 3 ? armor[3] : null, strip)));
+        return gear;
+    }
+
+    /** The gear of a staff test's fake players: an iron sword and full iron armor. */
+    static List<Equipment> ironGear() {
+        List<Equipment> gear = new ArrayList<>(5);
+        gear.add(new Equipment(EquipmentSlot.MAIN_HAND, item(new org.bukkit.inventory.ItemStack(
+                org.bukkit.Material.IRON_SWORD))));
+        gear.add(new Equipment(EquipmentSlot.BOOTS, item(new org.bukkit.inventory.ItemStack(
+                org.bukkit.Material.IRON_BOOTS))));
+        gear.add(new Equipment(EquipmentSlot.LEGGINGS, item(new org.bukkit.inventory.ItemStack(
+                org.bukkit.Material.IRON_LEGGINGS))));
+        gear.add(new Equipment(EquipmentSlot.CHEST_PLATE, item(new org.bukkit.inventory.ItemStack(
+                org.bukkit.Material.IRON_CHESTPLATE))));
+        gear.add(new Equipment(EquipmentSlot.HELMET, item(new org.bukkit.inventory.ItemStack(
+                org.bukkit.Material.IRON_HELMET))));
+        return gear;
     }
 
     /** As the client is shown it: stripped like Anti-ESP strips other players' gear when {@code strip}. */
@@ -733,24 +767,15 @@ final class GuardCloneService implements Listener {
         return strip && !item.isEmpty() ? EspShield.strip(item) : item;
     }
 
+    /**
+     * Called directly: {@code Class.getMethod} on this PacketEvents class reads every signature in it, and one names a
+     * class 1.8.8 does not have.
+     */
     private static ItemStack item(org.bukkit.inventory.ItemStack stack) {
         if (stack == null || stack.getType() == org.bukkit.Material.AIR) {
             return ItemStack.EMPTY;
         }
-        if (!fromBukkitItemFailed) {
-            try {
-                Method m = fromBukkitItem;
-                if (m == null) {
-                    m = Class.forName("io.github.retrooper.packetevents.util.SpigotConversionUtil")
-                            .getMethod("fromBukkitItemStack", org.bukkit.inventory.ItemStack.class);
-                    fromBukkitItem = m;
-                }
-                return (ItemStack) m.invoke(null, stack);
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-                fromBukkitItemFailed = true;
-            }
-        }
-        return ItemStack.EMPTY;
+        return SpigotConversionUtil.fromBukkitItemStack(stack);
     }
 
     /** Main thread: ends the clone (its packets go out on the attacker's network thread). */
@@ -833,17 +858,7 @@ final class GuardCloneService implements Listener {
         double depth = Math.max(0.05D, Math.min(2.0D, cfg.getDouble("depth", 0.5D)));
         float offset = (float) Math.max(0.5D, cfg.getDouble("health-offset", 1.0D));
         c.healthOffset = offset;
-        List<Equipment> gear = new ArrayList<>(5);
-        gear.add(new Equipment(EquipmentSlot.MAIN_HAND, item(new org.bukkit.inventory.ItemStack(
-                org.bukkit.Material.IRON_SWORD))));
-        gear.add(new Equipment(EquipmentSlot.BOOTS, item(new org.bukkit.inventory.ItemStack(
-                org.bukkit.Material.IRON_BOOTS))));
-        gear.add(new Equipment(EquipmentSlot.LEGGINGS, item(new org.bukkit.inventory.ItemStack(
-                org.bukkit.Material.IRON_LEGGINGS))));
-        gear.add(new Equipment(EquipmentSlot.CHEST_PLATE, item(new org.bukkit.inventory.ItemStack(
-                org.bukkit.Material.IRON_CHESTPLATE))));
-        gear.add(new Equipment(EquipmentSlot.HELMET, item(new org.bukkit.inventory.ItemStack(
-                org.bukkit.Material.IRON_HELMET))));
+        List<Equipment> gear = ironGear();
         List<EntityData<?>> guardMeta = new ArrayList<>(3);
         guardMeta.add(new EntityData<>(0, EntityDataTypes.BYTE, (byte) 0));
         guardMeta.add(new EntityData<>(6, EntityDataTypes.FLOAT, 20.0F));

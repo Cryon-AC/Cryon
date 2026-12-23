@@ -18,6 +18,10 @@ public final class RemotePlayer {
     public int serverZ;
     /** Hits the server let through ({@code S19} status 2). */
     public int hurts;
+    /** Wears armor ({@code S04}). */
+    boolean armored;
+    /** Was sent a move with the ground flag ({@code S15}, {@code S17}). */
+    boolean walked;
     public double x;
     public double y;
     public double z;
