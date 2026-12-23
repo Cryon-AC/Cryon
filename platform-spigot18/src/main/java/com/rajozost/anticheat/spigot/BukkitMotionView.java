@@ -166,7 +166,8 @@ final class BukkitMotionView implements MotionView, SwimPose.Cells {
     }
 
     private boolean settled(int x, int y, int z, long ackedSequence) {
-        return sync.stable(x, y, z, ackedSequence, now) && !recent.changed(world, x, y, z, now);
+        return sync.stable(x, y, z, ackedSequence, now) && !recent.changed(world, x, y, z, now)
+                && !recent.unsent(x, y, z);
     }
 
     private static int floor(double v) {

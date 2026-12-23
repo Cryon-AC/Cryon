@@ -64,6 +64,8 @@ final class WallService implements Listener {
     private ConcurrentHashMap<Class<?>, LongAdder[]> tickPerf;
     private final ParallelDrain.Job drainJob = this::drainItem;
     private final WorldStates worldStates = new WorldStates();
+    /** The world {@link #recent} was last told the unsent blocks of, in this tick. */
+    private World unsentWorld;
     private volatile int viaLinks = RayShapes.LINKS_NONE;
     private final BooleanSupplier validateHits;
     /** The owner's mitigation per check: the Phase glitch guard follows PhaseC's. */
@@ -147,6 +149,11 @@ final class WallService implements Listener {
         int verdict;
         try {
             verdict = checks.refuseHit(event.getEntity().getEntityId(), view, now, session.serverNewWorldNanos());
+            if (verdict != WallChecks.GATE_ALLOW) {
+                // Not behind a wall that was set since the last drain and that the attacker's client has not been sent.
+                sessions.engine().unsentBlocks(attacker.getWorld(), recent);
+                verdict = checks.refuseHit(event.getEntity().getEntityId(), view, now, session.serverNewWorldNanos());
+            }
         } finally {
             long spent = System.nanoTime() - now;
             Perf.recordMain(Perf.Part.HITS, spent);
@@ -179,6 +186,8 @@ final class WallService implements Listener {
         long now = System.nanoTime();
         ConcurrentHashMap<Class<?>, LongAdder[]> perf = Perf.detail();
         recent.prune(now);
+        recent.clearUnsent();
+        unsentWorld = null;
         pistonCells.prune(now);
         obstacles.scan(plugin.getServer().getOnlinePlayers(), now);
         int n = 0;
@@ -232,6 +241,10 @@ final class WallService implements Listener {
         if (online != null) {
             // Before anything reads the blocks: blocks sent that the world does not hold become ghosts.
             worldStates.world = online.getWorld();
+            if (worldStates.world != unsentWorld) {
+                unsentWorld = worldStates.world;
+                sessions.engine().unsentBlocks(unsentWorld, recent);
+            }
             session.blockSync().reconcile(worldStates);
             ScaffoldChecks scaffold = session.check(ScaffoldChecks.class);
             NukerChecks nuker = session.check(NukerChecks.class);

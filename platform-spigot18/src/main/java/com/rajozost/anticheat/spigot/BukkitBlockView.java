@@ -184,10 +184,12 @@ final class BukkitBlockView implements BlockView {
     }
 
     /**
-     * The client certainly held the block {@code id} the world holds: nothing changed it lately, but the client may have
-     * clicked it or started to dig it ({@link BlockSync#held}); a cheat that keeps clicking a wall is still judged on it.
+     * The client certainly held the block {@code id} the world holds: nothing changed it lately and the server has sent
+     * it ({@link RecentChanges#unsent}), but the client may have clicked it or started to dig it
+     * ({@link BlockSync#held}); a cheat that keeps clicking a wall is still judged on it.
      */
     private boolean settled(int x, int y, int z, int id, long ackedSequence) {
-        return sync.held(x, y, z, id, ackedSequence, now) && !recent.changed(world, x, y, z, now);
+        return sync.held(x, y, z, id, ackedSequence, now) && !recent.changed(world, x, y, z, now)
+                && !recent.unsent(x, y, z);
     }
 }
