@@ -61,6 +61,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
+import com.rajozost.anticheat.core.check.wall.LowPose;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.check.ViolationSink;
@@ -71,6 +72,7 @@ import com.rajozost.anticheat.core.rating.CheckProfile;
 import com.rajozost.anticheat.core.rating.LinkQuality;
 import com.rajozost.anticheat.core.rating.Severity;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.version.SwimPose;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
@@ -601,8 +603,22 @@ class CorpusTest {
             ctx.addPlaceListener(scaffold);
             ctx.addTickListener(scaffold);
             if (via) {
-                // The main thread's drain (WallService): the fuzzer's client never swims or crawls.
-                ctx.addTickListener((p, nanos) -> scaffold.drain(ModernClientReplay.DRY));
+                // The main thread's drain (WallService); a trace without blocks was recorded on open, dry ground.
+                MotionView room = new MotionView() {
+                    @Override
+                    public boolean clear(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                                         long ackedSequence) {
+                        return true;
+                    }
+
+                    @Override
+                    public int lowestPose(double x, double y, double z, boolean maySwim, double slack,
+                                          long ackedSequence) {
+                        return blocks.recorded() ? LowPose.lowest(wallView, x, y, z, maySwim, slack, ackedSequence)
+                                : SwimPose.OWN;
+                    }
+                };
+                ctx.addTickListener((p, nanos) -> scaffold.drain(room));
             }
             ctx.addPlaceListener(interact);
             ctx.addDigListener(interact);

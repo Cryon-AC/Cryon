@@ -5,6 +5,8 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.wall.BlockView;
+import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
@@ -16,6 +18,7 @@ import java.util.Random;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -33,6 +36,7 @@ class ModernInteractTest {
     private long now;
     private double px = 0.5;
     private double pz = 0.5;
+    private double py = 64;
     private float yaw = -90F;
     private float pitch;
     private float sentYaw = -90F;
@@ -64,10 +68,31 @@ class ModernInteractTest {
     /** As every client, a look only when it turned (from 1.17 an equal one may belong to a cancelled use). */
     private void tick() {
         boolean turned = yaw != sentYaw || pitch != sentPitch;
-        ctx.clientFlying(now += 50 * MS, true, px, 64, pz, turned, yaw, pitch, true);
+        ctx.clientFlying(now += 50 * MS, true, px, py, pz, turned, yaw, pitch, true);
         sentYaw = yaw;
         sentPitch = pitch;
     }
+
+    /** The main thread's drain (which lower poses had room?) and the client's next tick, which judges what it answered. */
+    private void answered() {
+        checks.drain(world, now, InteractChecks.NEVER, 1, 1);
+        tick();
+    }
+
+    /** The floor at y 63, full blocks from {@link #ceiling} up over the player's column, and no lines of sight cut. */
+    private final BlockView world = new BlockView() {
+        @Override
+        public boolean solid(int x, int y, int z, long ackedSequence) {
+            return wall && x == 1 && y >= 65;
+        }
+
+        @Override
+        public int type(int x, int y, int z, long ackedSequence) {
+            return y < 64 || x == 0 && z == 0 && y >= ceiling ? 1 : 0;
+        }
+    };
+    private int ceiling = 256;
+    private boolean wall;
 
     private void sneak() {
         ctx.clientEntityAction(now += MS, ConnectionEvents.ACTION_START_SNEAKING);
@@ -115,6 +140,9 @@ class ModernInteractTest {
         // 1.13 sneaks with 1.54 (the crouching pose came with 1.14).
         start(Protocols.V1_13);
         crouchedDig();
+        // Its swimming eye would explain them: judged once the world has said there is room to stand.
+        assertEquals(0, checks.failures(CheckType.INTERACT_D));
+        answered();
         assertEquals(2, checks.failures(CheckType.INTERACT_D));
     }
 
@@ -286,6 +314,7 @@ class ModernInteractTest {
         ctx.clientBlockPlace(now += MS, 1);
         ctx.placeTarget(now, 3, 63, 0, 8, 16, 8);
         tick();
+        answered();
     }
 
     private void crystal() {
@@ -384,5 +413,142 @@ class ModernInteractTest {
         roundTrip();
         clickBase();
         assertEquals(0, checks.playerJudged());
+    }
+
+    // ---- 1.9+ under a low block: a lower eye without a packet that says it --------------------------------------------
+
+    /** Digs the block at (3, y, 0), aimed just under its upper edge from {@code eye} over the feet: higher eyes look over it. */
+    private void digFrom(double eye, int y) {
+        pitch = (float) Math.toDegrees(Math.atan2(py + eye - (y + 0.99), 2.5));
+        tick();
+        tick();
+        dig(3, y, 0);
+        answered();
+    }
+
+    /**
+     * Digs only the crouching (1.27, up to 1.13.2 1.54) or the swimming (0.4) eye explains: the client's own where a block
+     * leaves no room for the standing box (1.5 blocks high) or the crouching one either (1 high), a cheat's in the open and
+     * for a client without that pose. A 1.13 client that swam in stays down under both.
+     */
+    @Test
+    void digsFromALowerPoseAreJudgedByTheWorld() {
+        double lying = (double) 0.4F;
+        double crouching = (double) 1.27F;
+        double sneaking = SelfState.EYE_HEIGHT_SNEAKING;
+        double standing = (double) 1.62F;
+        for (int protocol : new int[]{Protocols.V1_9, Protocols.V1_12, Protocols.V1_13, Protocols.V1_14, Protocols.V1_21_11}) {
+            for (int[] room : new int[][]{{0, 65}, {1, 66}, {0, 66}, {0, 256}}) {
+                for (double eye : new double[]{lying, crouching, sneaking, standing}) {
+                    ModernInteractTest test = new ModernInteractTest();
+                    test.start(protocol);
+                    test.py = 64.0 + 0.5 * room[0];
+                    test.ceiling = room[1];
+                    for (int i = 0; i < 20; i++) {
+                        test.digFrom(eye, 65);
+                    }
+                    double height = room[1] - test.py;
+                    double lowest = height >= 1.8 ? standing : protocol < Protocols.V1_13 ? sneaking
+                            : protocol >= Protocols.V1_14 && height >= 1.5 ? crouching : lying;
+                    String what = protocol + ", " + height + " high, eye " + eye + ": ";
+                    assertEquals(eye >= lowest ? 0 : 20, test.checks.failures(CheckType.INTERACT_D), what + test.raised);
+                    assertEquals(0, test.checks.failures(CheckType.INTERACT_C), what + test.raised);
+                    assertEquals(eye < lowest, !test.raised.isEmpty(), what + test.raised);
+                }
+            }
+        }
+    }
+
+    /** 1.21.11, lying under a block at 65 (true) or a cheat in the open that acts as if it did. */
+    private ModernInteractTest lying(boolean roof) {
+        start(Protocols.V1_21_11);
+        ceiling = roof ? 65 : 256;
+        return this;
+    }
+
+    private void judged(CheckType type, int failures) {
+        for (int i = 0; i < 12; i++) {
+            answered();
+        }
+        assertEquals(failures, checks.failures(type), raised.toString());
+        assertEquals(failures > 0, !raised.isEmpty(), raised.toString());
+    }
+
+    /** InteractE: the bottom face of a block at 65, below it only from the eye at 64.4. */
+    @Test
+    void bottomFacesFromBelowOnlyWhenLying() {
+        for (boolean roof : new boolean[]{true, false}) {
+            ModernInteractTest test = new ModernInteractTest().lying(roof);
+            test.pitch = (float) Math.toDegrees(Math.atan2(64.4 - 65.1, 2.5));
+            test.tick();
+            for (int i = 0; i < 5; i++) {
+                test.checks.onRawFields(test.ctx, ConnectionEvents.RAW_DIG, ConnectionEvents.DIG_START, 3, 65, 0, 0, test.now);
+                test.dig(3, 65, 0);
+            }
+            test.answered();
+            assertEquals(5, test.checks.facesJudged());
+            test.judged(CheckType.INTERACT_E, roof ? 0 : 5);
+        }
+    }
+
+    /** InteractC: a block whose nearest point is 4.49 from the lying eye and 4.53 from the standing one. */
+    @Test
+    void reachIsMeasuredFromTheLyingEye() {
+        for (boolean roof : new boolean[]{true, false}) {
+            ModernInteractTest test = new ModernInteractTest().lying(roof);
+            test.px = 0.51;
+            test.tick();
+            for (int i = 0; i < 5; i++) {
+                test.dig(5, 64, 0);
+            }
+            test.judged(CheckType.INTERACT_C, roof ? 0 : 5);
+        }
+    }
+
+    /** InteractB: an end crystal around the standing eye covers everything, the lying eye is below it. */
+    @Test
+    void theLyingEyeLooksUnderACrystal() {
+        for (boolean roof : new boolean[]{true, false}) {
+            ModernInteractTest test = new ModernInteractTest().lying(roof);
+            test.ctx.serverSpawnObject(test.now += MS, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, 16, 65 * 32, 16, 0, 0, 0);
+            test.roundTrip();
+            for (int i = 0; i < 5; i++) {
+                test.clickBase();
+            }
+            test.judged(CheckType.INTERACT_B, roof ? 0 : 5);
+        }
+    }
+
+    /** InteractA: a wall from 65 up hides the block on the floor behind it from every eye but the lying one. */
+    @Test
+    void theLyingEyeLooksUnderAWall() {
+        for (boolean roof : new boolean[]{true, false}) {
+            ModernInteractTest test = new ModernInteractTest().lying(roof);
+            test.wall = true;
+            for (int i = 0; i < 5; i++) {
+                test.digFrom((double) 0.4F, 64);
+            }
+            test.checks.drain(test.world, test.now + 1000 * MS, InteractChecks.NEVER, 1, 1);
+            test.checks.drain(test.world, test.now + 1050 * MS, InteractChecks.NEVER, 1, 1);
+            assertFalse(test.checks.hasQueued());
+            test.judged(CheckType.INTERACT_A, roof ? 0 : 5);
+        }
+    }
+
+    /** What nobody answers any more (a world change, a quit) passes; more than sixteen waiting too. */
+    @Test
+    void clicksNobodyAnswersPass() {
+        lying(false);
+        for (int i = 0; i < 40; i++) {
+            pitch = (float) Math.toDegrees(Math.atan2(64.4 - 65.9, 2.5));
+            dig(3, 65, 0);
+        }
+        checks.clear();
+        assertFalse(checks.hasQueued());
+        tick();
+        assertEquals(0, checks.failures(CheckType.INTERACT_D), raised.toString());
+        dig(3, 65, 0);
+        answered();
+        assertEquals(1, checks.failures(CheckType.INTERACT_D));
     }
 }

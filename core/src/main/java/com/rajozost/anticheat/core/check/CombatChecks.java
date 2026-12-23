@@ -139,7 +139,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         return true;
     }
 
-    /** 1.13+ hits that wait for the main thread to look for water; made with the first one (network thread). */
+    /** 1.13+ hits that wait for the main thread to look for water or a low ceiling; made with the first one (network thread). */
     private volatile SwimHits swimHits;
 
     /** Whether hits wait for {@link #drain}. Any thread. */
@@ -149,7 +149,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
     }
 
     /**
-     * Main thread: whether the attackers of the hits that only a swimming client's eye explains can have been swimming.
+     * Main thread: whether the attackers of the hits that only a lower pose's eye explains can have had that pose.
      * They are judged on the player's next tick or attack, on its network thread.
      */
     public void drain(MotionView world) {
