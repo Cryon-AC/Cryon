@@ -52,31 +52,6 @@ class AimEvasionTest {
             ctx.clientSwing(t++);
             ctx.clientAttack(t++, id);
         }
-
-        /**
-         * AimAssistTest.acquire: 20 degrees off, slowly in (slow entry at 11 off), settle 2 off the centre, then on by
-         * {@code past}. {@code bogus}: one swing + attack on an id nobody has, in the tick after the entry.
-         */
-        void acquire(float past, boolean bogus) {
-            attack(TARGET);
-            tick();
-            yaw = -70.0F;
-            tick();
-            for (int i = 0; i < 6; i++) {
-                yaw -= 3.0F;
-                if (bogus && i == 4) {
-                    attack(BOGUS);
-                }
-                tick();
-            }
-            for (float left = past; left > 0.0F; left -= 5.0F) {
-                yaw -= Math.min(5.0F, left);
-                tick();
-            }
-            for (int i = 0; i < 9; i++) {
-                tick();
-            }
-        }
     }
 
     // ---------------------------------------------------------------- AimP

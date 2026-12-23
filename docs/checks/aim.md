@@ -140,11 +140,10 @@ rotation distribution alone cannot judge without a per-player baseline. Only mea
 
 Code: `CorrectionCheck`, run by `KillAuraChecks`; unit tests `CorrectionTest`.
 
-**Idea.** The red team's last open aim hole (2026-12-20): a smoothing assist that plans each tick's turn from the angle
+**Idea.** A smoothing assist that plans each tick's turn from the angle
 left to the target (a share of it plus noise) and plays its whole mouse counts out over the frames of the next tick
 (`aim-smoothing-frames`, what an AimAssist that adds to the mouse delta of every frame does). Every turn is bit-exact
-mouse arithmetic, and with 2-3 degrees of noise per tick AimH passes it at
-any share (100 % of the angle per tick went unflagged). What is left is the controller: the assist's turn depends on
+mouse arithmetic. What is left is the controller: the assist's turn depends on
 the error alone, while a hand carries on from its last turn (the arm's inertia) and closes the error slowly. A
 least-squares fit of the yaw turn on both separates them:
 

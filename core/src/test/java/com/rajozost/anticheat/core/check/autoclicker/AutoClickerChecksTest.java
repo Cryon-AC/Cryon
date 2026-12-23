@@ -709,16 +709,6 @@ class AutoClickerChecksTest {
         }
     }
 
-    /** 1- and 2-tick gaps (about 14 clicks/s) with one 4-tick gap every 50: never tight, always near-tight. */
-    private static int[] randomisedClicker() {
-        int[] g = new int[50];
-        for (int i = 0; i < g.length; i++) {
-            g[i] = i % 7 == 3 || i % 7 == 5 ? 2 : 1;
-        }
-        g[25] = 4;
-        return g;
-    }
-
     @Test
     void handSlowingFromEighteenToEightClicksPerSecondPassesB() {
         // External review: a rate drift was said to pool 2-tick gaps where 3-tick gaps follow them. Those pairs are

@@ -14,19 +14,6 @@ import java.util.function.Supplier;
 /**
  * PingSpoof: answers held back to look laggier than the line. Why each reference cannot be too small is in
  * {@code docs/checks/pingspoof.md}.
- * <ul>
- *   <li>A: a keep-alive answered after a transaction written after it, or never. Exact: one TCP stream, read in order;
- *       1.19.4+ may defer it while the game is frozen ({@link Protocols#defersKeepAliveWhileFrozen})</li>
- *   <li>B: an answer to a keep-alive that was not sent. Exact</li>
- *   <li>C: the game's ping more than {@code margin} ms above the kernel's TCP round trip, {@value #C_RUN} samples in a
- *       row</li>
- *   <li>D: single transactions held after the client's kernel had them, in {@value #D_NEED} of {@value #D_WINDOW}
- *       seconds</li>
- *   <li>E: the fastest answer more than {@code margin} ms above the server-list ping</li>
- *   <li>F: the same against the keep-alive before the join</li>
- *   <li>G: transactions held while keep-alives get through</li>
- * </ul>
- * O(1) per packet; allocates only when it reports.
  */
 public final class PingSpoofChecks extends CheckFamily implements PlayerContext.KeepAliveListener,
         PlayerContext.TransactionListener, PlayerContext.TickListener {
@@ -305,10 +292,10 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
     }
 
     /**
-     * PingSpoofC: one sample of the kernel's smoothed round trips from the proxy, in nanoseconds ({@code backendRtt}
-     * 0 when the proxy and backend share a host). O(64), no allocation unless it reports.
+     * PingSpoofC: one sample of the kernel's smoothed round trip to the client, in nanoseconds. O(64), no allocation
+     * unless it reports.
      */
-    public void kernelRtt(PlayerContext player, long nanos, long clientRttNanos, long backendRttNanos) {
+    public void kernelRtt(PlayerContext player, long nanos, long clientRttNanos) {
         LatencyTracker latency = player.latency();
         long game = latency.minRecentRttNanos();
         if (game < 0 || clientRttNanos <= 0 || latency.stalled(nanos)) {
@@ -316,7 +303,7 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
         }
         kernelSamples++;
         lastKernelRttNanos = clientRttNanos;
-        long excess = game - clientRttNanos - Math.max(0L, backendRttNanos);
+        long excess = game - clientRttNanos;
         lastExcessNanos = excess;
         maxExcessNanos = Math.max(maxExcessNanos, excess);
         CheckSettings s = settings(CheckType.PINGSPOOF_C);
@@ -335,7 +322,7 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
         }
         fail(player, 2, s, 1.0D + Math.min(1.0D, (excessMs - s.margin) / C_FULL_WEIGHT_MS), excessMs,
                 String.format("game ping %.0f ms, network ping %.0f ms (+%.0f ms held in the client, %d samples in a row)",
-                        game / 1e6, (clientRttNanos + Math.max(0L, backendRttNanos)) / 1e6, excessMs, overRun));
+                        game / 1e6, clientRttNanos / 1e6, excessMs, overRun));
     }
 
     @Override
@@ -574,7 +561,7 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
         return maxExcessNanos;
     }
 
-    /** The proxy's last kernel round trip to the client, or -1. */
+    /** The last kernel round trip to the client, or -1. */
     public long lastKernelRttNanos() {
         return lastKernelRttNanos;
     }

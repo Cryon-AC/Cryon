@@ -4,7 +4,7 @@
 # folder, the build files and this workflow run them. Everything but a PR (main, by hand) always runs them, and so does
 # any doubt (no merge commit, no diff). HEAD is the PR merged into its base: HEAD^1..HEAD is what the PR changes.
 set -u
-unrelated='^(docs|live-test|platform-spigot18|platform-proxy|proxy-protocol)/|^[^/]+\.md$|^LICENSE$'
+unrelated='^(docs|live-test|platform-spigot18)/|^[^/]+\.md$|^LICENSE$'
 
 run=true
 reason="ikke en PR"

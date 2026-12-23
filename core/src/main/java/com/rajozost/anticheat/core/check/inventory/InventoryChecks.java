@@ -22,7 +22,6 @@ import java.util.function.Supplier;
  *   <li>B: any turn. After a failure the window must be proven again (a portal closes it without a packet)</li>
  *   <li>D: a window click or close while still sprinting; not 1.13+, which sprint on while they swim</li>
  * </ul>
- * A client that skips idle ticks is judged only in spans proven one tick ({@link TickSpans}).
  */
 public final class InventoryChecks extends CheckFamily implements PlayerContext.TickListener,
         PlayerContext.WindowListener {

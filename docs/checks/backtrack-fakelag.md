@@ -93,8 +93,6 @@ Grim is GPL; ideas only, no code copied.
 | Drip LagRange, Delay 300 | ~15 ms | 0 | 5 / 4 | 63 s |
 | Drip FakeLag, Static 200, Legit mode + Flush on hit | ~9 ms | 0 | 8 / 7 | 29 s |
 | Vape FakeLag, Dynamic 300 | ~8 ms | 5 / 4 | 2 / 1 | 27 s (BacktrackA) |
-| Vape FakeLag, Latency 300 | ~307 ms | not judged | not judged | not detected |
-| Drip FakeLag, Static 200 | ~208 ms | not judged | not judged | not detected |
 
 The baseline costs speed: a cheater is caught after enough calm time has been seen and the combat rate stands out,
 typically 20-60 s into fighting instead of 5-10 s. All other corpus traces: 0 failures in both checks.
@@ -644,7 +642,7 @@ packets for several frames (no known 1.8.9 client does).
 ## FakeLagD: held until an own attack (2026-12-19)
 
 `core/.../check/lag/FlushChecks.java`. The red team's FakeLag (random holds of up to 0.9 s, released by the player's
-own hit, pause after it) passed every check at 350 ms on a 20 ms line and 516 ms on an 80 ms line: its holds are too
+own hit, pause after it) needs its own check: its holds are too
 rare and too varied for FakeLagA's rate and BlinkD's equal lengths, and they hold the keep-alives too (no FakeLagC or
 BlinkB proof).
 
@@ -1157,27 +1155,13 @@ queue says nothing about the client there. The platform does not read its own ta
 on in spigot.yml, or for a socket from a loopback address, whose address differs from the game address (IP
 forwarding), or that shares its IP with another online player's socket. Not on Windows servers (no `/proc`).
 
-**Behind BungeeCord/Velocity (Cryon-Proxy, 2026-11-18).** The proxy owns the client's socket, so it reads the
-queue. With `bungeecord: true` and `blinkg-proxy.secret` set, `ProxyQueueProbe` sends a question (plugin message
-`ac189:probe`, 10 bytes, `proxy-protocol/ProbeProtocol`) on the player's own connection every 100 ms while a
-transaction is unanswered for 400 ms or more, one in flight per player. It travels behind the transaction on the same
-TCP stream, so when the proxy reads it, the proxy has already forwarded the transaction to the client (BungeeCord and
-Velocity forward on the connection's event loop); the proxy waits 20 ms more for its own flush, reads `/proc/net/tcp`
-and `tcp6` once for every waiting question (row: the client's address, the listener's port, ESTABLISHED) and answers
-`acked` (tx_queue 0), `queued` or `unknown`, signed with HMAC-SHA256 over nonce, status and player UUID with the shared
-secret. `acked` calls `kernelAcked` at the time the question was *sent*, so the transaction's age is never overstated;
-the rest of BlinkG is unchanged (two proofs ≥150 ms apart, ≥500 ms beyond the floor, ticks coming). The proxy never
-forwards the channel: a client cannot answer for it, and could not sign. No answer to the first 50 questions (plugin
-missing) stops the asking until restart, with a warning; a wrong signature and only-`unknown` answers are logged once.
-Not behind classic TCPShield/HAProxy (the proxy's socket is the protection proxy's: no row matches, `unknown`;
-TCPShield Sentry Tunnel keeps the player's own socket, `docs/NETWORK.md`), not for clients
-on the proxy's loopback (a local tunnel acknowledges for them).
+**Not behind BungeeCord/Velocity:** the proxy owns the client's socket. TCPShield Sentry Tunnel keeps the player's own
+socket (`docs/NETWORK.md`).
 
 **Measured:** traces carry no kernel samples, so BlinkG is 0 on every trace by construction; the unit tests
 (`serverPacketsHeldAfterTheClientAcknowledgedThemFailBlinkG`, `downlinkLagFreezesAndShortHoldsAreNotBlinkG`) model
 both sides. It requires more testing. Known false-positive risks: a proxy the detection above misses (e.g. TCPShield
-without IP forwarding and only one player online); behind a proxy, a transaction still in the proxy's own memory when
-it reads the table (not possible on its event loop; covered by the 20 ms wait and the second proof); a client whose network thread is stuck for half a second while
+without IP forwarding and only one player online); a client whose network thread is stuck for half a second while
 the game runs (not seen).
 
 ## Lag audit (2026-11-18)
@@ -1245,8 +1229,7 @@ every lag cheat caught before is caught again.
 
 - **Constant delay is ping.** A cheat that adds the same delay from login on (Vape FakeLag Latency, Drip FakeLag
   Static) is indistinguishable from a player who really has that ping: the server cannot measure one-way delay.
-  Behind a proxy with Cryon-Proxy, PingSpoofC (2026-11-19, `pingspoof.md`) compares it with the kernel's TCP
-  round trip instead. Reach
+  PingSpoofC (`pingspoof.md`) compares it with the kernel's TCP round trip on a direct connection. Reach
   still judges every hit against what the client had been sent, so the gain is limited to what real ping gives.
 - **Slow connections are not judged by BacktrackA/B and FakeLagA/B.** Above an 80 ms floor, real jitter (and Clumsy)
   produces holds of hundreds of milliseconds in every fight, so a hold cannot be told apart from it. BacktrackE-H,
@@ -1582,7 +1565,6 @@ gate back. Two changes bring G back above 80 ms without them:
 | Simulator jitter 0-150 ms, 6 seeds | 1 confirmed | 0 |
 | `legit-player-lag75-drop3` after warm-up | 3 failures (5 of 5 fights stepped) | 0 (1 judged) |
 | `aFreezeEverySecondDoesNotHideTheBacktrack`, `highFloorBacktrackFails`, `smallConstantBacktrackFailsEverySeed` | pass | pass |
-| Red team, all 17 Backtrack attacks | holes as in `holes.tsv` | unchanged (`backtrack-20ms` 8 ms, `backtrack-80ms` 4 ms) |
 | Corpus, simulator baseline | | unchanged |
 
 **Review of 2026-12-20 (F and G, file-only).** Verified against the code and `CheckConfig`; red-team attacks in
@@ -1591,9 +1573,7 @@ gate back. Two changes bring G back above 80 ms without them:
 | Finding | Verdict |
 |---|---|
 | F's buffer never fills (decay per pair against a fail every 200 pairs) | wrong: F's decay is 0.002 (`BACKTRACK_F_SETTINGS`), 200 passes take 0.4, a failure adds 2: the second failure confirms (3.6 of 2.5) |
-| G drops fights under 3 s | not a hole in practice: answers count as fighting up to 1 s after the last hit, so a 2 s fight spans about 3 seconds; red team `backtrack-shortfights-20ms` (2 s every 10 s) 8 ms, caught by G as with long fights |
 | G off above an 80 ms floor | real, fixed (above) |
-| Sustained combat gives G no calm level | real and inherent: a constant delay with no calm second to compare is ping; `backtrack-continuous-*` (BacktrackE) holds 294 ms |
 | Median hides a fight half stepped | by design: a hold only while the target retreats is F's and A's (smart Backtrack 31-52 ms); an upper quartile would count the seconds Wi-Fi lifts |
 | F should compare the answer with the next move's arrival | not possible: the server sees when it wrote the move, not when the client got it; the farther/closer comparison is already the order test |
 | F restarts on every target switch | real, fixed (above) |

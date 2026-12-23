@@ -27,7 +27,7 @@ of combat). Ticks are counted from flying packets, so ping and jitter do not mov
 **Measured (2026-11-23).** 0 failures on 5,188 samples in all project traces and the corpus. Highest legit: 16 of 20
 (`keepsprint-vape-retain1.0-resetoff`, the owner deliberately hitting once per knockback to measure sprint). Hands that
 click almost always hit the dead time (spam clicking: early in 1-2 ticks); hands that time deliberately hit tick 9 or
-13+ now and then. Simulated HitSelect over a 12 CPS clicker and over a hand at 8 CPS: confirmed. No HitSelect trace yet. 2026-12-20 (margin audit, `docs/research/margin-audit-2026-12-20.md`): margin 18 → 17, one above that legit maximum; at 16 that trace fails once, at 17 nothing on any trace fails.
+13+ now and then. Simulated HitSelect over a 12 CPS clicker and over a hand at 8 CPS: confirmed. No HitSelect trace yet. 2026-12-20 (margin audit): margin 18 → 17, one above that legit maximum; at 16 that trace fails once, at 17 nothing on any trace fails.
 
 **Known false positives (theoretical).** A hand that deliberately hits exactly once per knockback and is never early
 in 20 hits in a row. Alerts only (ban-vl 0).

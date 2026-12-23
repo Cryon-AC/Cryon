@@ -397,11 +397,6 @@ final class OutboundBridge implements PacketListener {
             worldBorder(new WrapperPlayServerWorldBorder(event), sink, now);
         }
         shield.onPacketSend(event, session, type);
-        GuardCloneService.Clone clone = session.guardClone();
-        if (clone != null && !event.isCancelled()) {
-            // After the shield: the clone mirrors what this client is shown of the guard.
-            clone.onSend(event, type, now);
-        }
     }
 
     /**

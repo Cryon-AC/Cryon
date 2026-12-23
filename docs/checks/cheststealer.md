@@ -131,5 +131,3 @@ in the own inventory in traces. Alerts only (ban-vl 0).
 
 **Missing:** a legit trace of fast chest emptying (shift-click as fast as possible, also shift double click) and
 ChestStealer traces (Vape/Drip/Slinky, delay 0 and e.g. 50-100 ms).
-
-**Known gaps.** A ChestStealer with a human start delay is alerted only by B; C logs (see C).

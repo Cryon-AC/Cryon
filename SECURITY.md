@@ -5,7 +5,7 @@ An anticheat bypass posted in a public issue helps cheat developers before it is
 - **Bypasses:** a cheat client, module or setting that a check should catch but does not, or a way to make a check
   skip a player (a packet order, a version switch, a lag pattern).
 - **Vulnerabilities:** crashes, lag or memory growth caused by packets, ways to get another player banned or set back,
-  leaks of the BlinkG proxy secret, the report/upload URLs, the Discord webhook or the pseudonym key.
+  leaks of the report/upload URLs or the pseudonym key.
 
 ## How to report
 

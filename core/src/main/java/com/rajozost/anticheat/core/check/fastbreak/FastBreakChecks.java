@@ -17,35 +17,9 @@ import java.util.function.Supplier;
 
 /**
  * FastBreakA: a block finished ({@code C07} FINISH) before the client's ticks since its START could have dealt the
- * block's damage. See {@code docs/checks/fastbreak.md}.
- *
- * <h2>Model (PlayerControllerMP, 1.8.9)</h2>
- * Every tick the attack key is held on a block, {@code onPlayerDamageBlock} first spends {@code blockHitDelay} (5
- * after each break) and otherwise adds the block's relative hardness to {@code curBlockDamageMP}; at 1 it sends
- * FINISH. A fresh click sends START from {@code clickMouse} and damages in the same tick, before the flying packet
- * ends it. The damage of a tick uses {@code onGround} from the move of the tick before, Haste ({@code *(1 + 0.2 *
- * level)}) and the version-specific Mining Fatigue factor.
- *
- * <p>Here each client tick is given the most damage it could have dealt: the platform's {@link BreakSpeed} for the
- * block and the better of the items held at START and FINISH, as on the ground if either of the last two flying
- * packets said so, never in water, with the highest Haste and lowest Mining Fatigue the client may have had (a change
- * counts once a later transaction is acknowledged), the START tick included after a swing in that tick (a fresh click)
- * and the break delay spent on every tick.
- * A break <b>fails</b> when that damage is below {@code 1 / (1 + margin)}, i.e. it was more than {@code 1 + margin}
- * times as fast as vanilla. Creative play is not judged; nor is a block that changed between START and FINISH.
- * An ABORT, and an instant START elsewhere, start the damage over ({@link #restart}). The FINISH item counts only if
- * the slot has not changed since the START's tick: a client that changes its item starts the dig again. A tick with an
- * attack deals no damage (1.8.x): its one mouse-over was the entity, not the block.
- *
- * <h2>1.9+ clients ({@code docs/CLIENT-1.9.md})</h2>
- * Same damage per tick, with the release's tool and hardness rules where they break faster ({@link BreakSpeed}). The
- * order differs: a fresh click sends START, then its swing, then damages and swings again in the same tick; a held
- * click moving to a new block sends START and one swing, without damage in that tick. Every tick spent digging,
- * the break delay included, swings once, after the tick's FINISH. So the ticks dealing damage and spent in the delay
- * since START are at most the swings since START, which bounds them instead of the swing before START. A client that
- * skips idle ticks ({@link PlayerContext#tickGap}) may dig through ticks without a flying packet: the dig and the break
- * delay before it count as many ticks as it can have skipped, each once ({@link SkipClock}) and within the swing bound.
- * Those a break needed are used up for the next one.
+ * block's damage. See {@code docs/checks/fastbreak.md}. <h2>Model (PlayerControllerMP, 1.8.9)</h2> Every tick the
+ * attack key is held on a block, {@code onPlayerDamageBlock} first spends {@code blockHitDelay} (5 after each break)
+ * and otherwise adds the block's relative hardness to {@code curBlockDamageMP}; at 1 it sends FINISH.
  */
 public final class FastBreakChecks extends CheckFamily
         implements PlayerContext.DigListener, PlayerContext.TickListener,

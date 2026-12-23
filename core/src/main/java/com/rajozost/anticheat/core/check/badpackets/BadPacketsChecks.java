@@ -17,34 +17,6 @@ import java.util.function.Supplier;
 /**
  * BadPackets: packets, values and orders the client never sends. The client code behind each rule is in
  * {@code docs/checks/badpackets.md}.
- * <ul>
- *   <li>A: a transaction answered out of order, twice, or never sent</li>
- *   <li>B: transactions left unanswered for {@value #UNANSWERED_MS} ms (+ {@code margin}) while ticks keep coming</li>
- *   <li>C: a value the client cannot hold: pitch, slot, a hit on itself or on an entity it has not spawned</li>
- *   <li>D: a rotation or slot sent again unchanged</li>
- *   <li>E: {@value #MAX_NO_POSITION_TICKS}+ ticks in a row without a position</li>
- *   <li>F: sprint or sneak toggled twice in one tick</li>
- *   <li>G: sprinting on while blocking with a sword</li>
- *   <li>H: hits, digs and clicks in the world with a window open</li>
- *   <li>I: an item released that was not in use</li>
- *   <li>J: a teleport answered with another rotation than it set</li>
- *   <li>K: actions between the tick's flying packet and the next answer ("post")</li>
- *   <li>L: a position within 0.03 of the last one, which the client leaves out</li>
- *   <li>M: a teleport never answered</li>
- *   <li>N: actions in the world while dead</li>
- *   <li>O: flying toggled without the server allowing it</li>
- *   <li>P: steering no keys give</li>
- *   <li>Q: an answer to a transaction that asked for none (the canary)</li>
- *   <li>R: riding packets without riding</li>
- *   <li>S: a window click whose number is not the last one's + 1</li>
- *   <li>T: a constant field filled with something else</li>
- *   <li>U: a hit on an entity the client has removed</li>
- *   <li>V: a yaw wrapped by whole turns</li>
- *   <li>W: a spectate outside spectator mode</li>
- *   <li>X: a dig aborted or finished that was never started</li>
- *   <li>Y: answers to the server without the movement packets</li>
- * </ul>
- * Netty thread, O(1) per packet; allocates only when it reports.
  */
 public final class BadPacketsChecks extends CheckFamily implements PlayerContext.TransactionListener,
         PlayerContext.TickListener, PlayerContext.FlagListener, PlayerContext.ItemUseListener,

@@ -13,31 +13,6 @@ import java.util.function.Supplier;
  * BacktrackF's second rule ({@link BacktrackWaitChecks} owns it and its buffer): the answer to the transaction written
  * right after the other players' moves comes later than the one written right before them, tick after tick. See
  * {@code docs/checks/backtrack-fakelag.md}.
- *
- * <p>The server writes a transaction at the start of a tick and one more after the tick's entity moves, normally a few
- * milliseconds later. The client answers both in the first frame that has them, so the second answer comes when the
- * first did, or, when a frame began between the two, one frame later. A client that delays the moves, or only claims to
- * have seen them later, holds the second answer and lets the first through, which leaves its ping alone.
- *
- * <p>A pair is judged while fighting (an own attack in the last {@value #COMBAT_MS} ms) when both were answered in
- * order and the server wrote them at most {@value #MAX_GAP_MS} ms apart. The second answer is late when
- * <ul>
- *   <li>it came more than {@value #MIN_APART_MS} ms after the first: longer than a frame at 40 fps.
- *   A client at 60 or 40 fps stays in step with the server's ticks, so its frames can begin between the two for
- *   seconds on end;</li>
- *   <li>it lost more to the first than the two were written apart. A frame of {@code T} ms begins between packets
- *   {@code g} ms apart in {@code g} of {@code T} cases and costs {@code T - g} then, so with {@code T - g > g} at most
- *   half of a slower client's pairs are late. Jitter and loss delay either packet and stay below that too;</li>
- *   <li>the first answer did not come with a client tick ({@value #SAME_FRAME_MS} ms), or a tick came well between the
- *   two. Around 20 fps, in step with the server as well, every frame has its tick, so every answer comes with one and
- *   no tick comes between.</li>
- * </ul>
- * Each late pair counts {@code +1}, a pair whose first answer came with a tick {@code -}{@value #WITH_TICK}, any other
- * {@code -}{@value #ON_TIME}, never below 0: that only climbs when more than two thirds are late. A pair on time whose
- * first answer was released together with the one before it says nothing (a hold ends that way) and counts 0. Fails at
- * {@value #EVIDENCE} and starts over. Measured on simulated legit lines (docs): at most 7.
- *
- * <p>O(1) per move, answer and tick, no allocation.
  */
 final class SplitHold {
 

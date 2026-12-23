@@ -18,12 +18,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Red team item 3: smoothing assists of other shapes than a share of the angle (the red team's
  * {@code aim-smoothing-linear}, {@code -eased}, {@code -momentum}, {@code -jitter}), all played out over the frames
  * (bit-exact mouse arithmetic). Prints, per setting, in how many of 20 sessions of 2 and 10 minutes any Aim/KillAura
- * check confirmed and which. The settings are the red team's holes of 2026-12-20 and the next steps up.
+ * check confirmed and which.
  *
  * <p>Asserted: what the red team found caught on its confirmation seeds (momentum, jitter) is confirmed in most
- * 10-minute sessions. The rest is printed only: a share of the angle towards an aim point that wanders smoothly
- * (noise correlated 0.9 from tick to tick, the same model as the simulated hand's own aim) passes at shares up to 0.5
- * in 10 minutes, and the eased path at 0.28 (issue #43).
+ * 10-minute sessions. The rest is printed only.
  */
 class AimSmoothingShapesTest {
 

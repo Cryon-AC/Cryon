@@ -43,15 +43,6 @@ confirmed.
 Cost: one array slot per pending keep-alive (64 longs more per player) and O(1) work per keep-alive answer (one every
 few seconds); nothing is allocated unless a failure is reported.
 
-## Measured (2026-10-29)
-
-All 224 traces in `/mnt/project-files/traces` and the corpus (legit, Clumsy lag 75-340 ms and drop, the 25-minute
-200 ms trace, Backtrack, FakeLag, LagRange, Blink, Knockback Delay, timer cheats): **9,659 keep-alive answers, 0
-failures** in PingSpoofA and PingSpoofB. `CorpusTest` asserts 0 failures on every corpus trace.
-
-Synthetic (`PingSpoofChecksTest`): a keep-alive held 200 ms behind two later transactions fails every time and is
-confirmed from the second; made-up and repeated ids fail PingSpoofB.
-
 ## Known false positives and gaps
 
 - None measured. In theory: a modified client that answers keep-alives later than transactions on purpose, or a proxy
@@ -68,25 +59,18 @@ much more ping: one-way delay cannot be measured, and every check judging holds 
 
 **The proof.** The client's operating system acknowledges every TCP segment the moment it arrives, whatever the game
 does with the data afterwards, so the kernel's round trip on the socket that talks to the client (`tcpi_rtt`) is the
-network's own ping. The game's round trip (transaction written to answer read) is that, plus the proxy-backend hop,
-plus at most one client frame (1.8.9 handles received packets at the start of every frame). A delay added inside the
+network's own ping. The game's round trip (transaction written to answer read) is that, plus at most one client frame (1.8.9 handles received packets at the start of every frame). A delay added inside the
 client, in either direction, shows only in the game's round trip.
 
-**Where it is read.** Spigot 1.8.8's Netty has no `TCP_INFO`, and behind BungeeCord the backend's peer is the proxy, so
-Cryon-Proxy reads it: once a second the backend sends `ac189:probe` type 3 on the player's connection
-(`ProxyQueueProbe`), the proxy reads `tcpInfo().rtt()` of its epoll channels to the client and to that backend
-(`TcpRtt`, by reflection through BungeeCord's `getCh().getHandle()` / Velocity's `getConnection().getChannel()`), and
-answers at once, HMAC-signed like BlinkG (`ProbeProtocol.rttReply`, 35 bytes). Unknown (NIO/io_uring transport, a
-peer that is not the client: HAProxy/TCPShield in front) is answered as `unknown` and never judged.
+**Where it is read.** The `rto` column of `/proc/net/tcp`, once a second ("The kernel's bound" below). Not behind
+BungeeCord/Velocity or HAProxy/TCPShield: there the server's peer is the proxy.
 
-**The rule.** Each sample: `excess = fastest of the last 64 transaction round trips (~3 s) - client kernel rtt -
-backend kernel rtt`. A sample with excess over `margin` (40 ms) extends a run; under it, the run restarts and the
+**The rule.** Each sample: `excess = fastest of the last 64 transaction round trips (~3 s) - kernel rtt`. A sample with excess over `margin` (40 ms) extends a run; under it, the run restarts and the
 buffer loses `decay`. A run of 20 samples (20 s) fails, then every 10 more; weight 1-2 (2 at 140 ms excess), threshold
 2.5, so a constant 200 ms FakeLag is confirmed after ~30 s. Not judged while a transaction is stalled.
 
 **Why legit cannot fail it.** Delayed ACKs (Linux up to 40 ms, Windows up to 200 ms) and network queues raise the kernel
-value, never lower it; the game value is a minimum over ~60 answers, so frame waits and spikes vanish. The proxy-backend
-hop is subtracted.
+value, never lower it; the game value is a minimum over ~60 answers, so frame waits and spikes vanish.
 
 **Known false-positive risks.** Anything that acknowledges TCP for the client: a TCP-terminating VPN/"gaming
 accelerator" or a satellite performance proxy between player and server (ExitLag-like services, if they terminate TCP;
@@ -94,18 +78,18 @@ not verified). Then the kernel times the accelerator. A client stuck under ~10 f
 every answer) could come close. Alerts only, ban-vl 0, until a live test.
 
 **Measured.** Traces carry no kernel samples, so only unit tests (`PingSpoofChecksTest`: constant 200 ms hold fails
-and confirms; 250 ms real ping, delayed ACKs, 30 fps and a 15 s hold pass; `TcpRttTest`, `ProbeProtocolTest`). Needs a
-live test behind the proxy: 2 min legit (also on wifi), then Drip FakeLag Static 200 and Vape FakeLag Latency 300.
-## PingSpoofC without a proxy (2026-11-22)
+and confirms; 250 ms real ping, delayed ACKs, 30 fps and a 15 s hold pass). Requires more testing.
 
-A standalone Linux server (no BungeeCord) now reads an upper bound for the kernel's ping to the client itself, without
+## The kernel's bound (2026-11-22)
+
+The Linux server reads an upper bound for the kernel's ping to the client itself, without
 native code and without `ss`: the `rto` column of `/proc/net/tcp`. Linux sets `RTO = srtt + rttvar`, and
 `tcp_rtt_estimator` never lets `rttvar` fall below `tcp_rto_min` (200 ms; `tcp_rto_min_us` is read if the kernel has it,
 6.11+). The column is in 10 ms units, rounded down. So `srtt < (rto + 1) * 10 ms - 200 ms` (`KernelRto`). The bound is
 at most ~10 ms above the real ping when the connection is calm. Jitter, retransmission and a new socket only make it
 bigger, and that can only hide a cheat, never give a false alarm.
 
-Same rule as before (`kernelRtt`, backend hop 0). `TcpQueueProbe` (which BlinkG already uses) decides which players have
+`TcpQueueProbe` (which BlinkG already uses) decides which players have
 their own socket: not loopback, the same IP as the player's game address (not TCPShield/HAProxy with IP forwarding in
 front) and not two players on one IP. One read of the table per second, only while such players are online.
 
@@ -115,17 +99,16 @@ all players have high ping), the risk is still there, but such a route is rare o
 
 **Measured:** `KernelRtoTest` (the bound is never below srtt for 0.5-400 ms and at most +14 ms on a calm connection),
 `PingSpoofChecksTest.standaloneBoundStillCatchesAConstantHold` (legit 20/80 ms passes, a constant 200 ms hold fails and
-is confirmed). Missing: a live test on a standalone server (2 min legit, then Drip FakeLag Static 200).
+is confirmed).
 
 ## PingSpoofD: hold time per transaction (2026-11-22)
 
 **Gap it closes.** PingSpoofC judges on the fastest transaction over ~3 s. A FakeLag that is only on in fights
 (Vape/Drip "only while fighting", dynamic Backtrack) therefore slips through.
 
-**The proof.** While a transaction has waited 100 ms (`D_PENDING_MS`), the server reads its TCP table every 100 ms.
-Standalone that happens in `/proc/net/tcp` (the same read as BlinkG). Behind a proxy the server asks Cryon-Proxy,
-and it is the same question as BlinkG. If the send queue is empty, the client's kernel has acknowledged everything
-written before the read (or before the question, for proxy answers), minus 50 ms for flush.
+**The proof.** While a transaction has waited 100 ms (`D_PENDING_MS`), the server reads its TCP table every 100 ms. That is
+`/proc/net/tcp`, the same read as BlinkG. If the send queue is empty, the client's kernel has acknowledged everything
+written before the read, minus 50 ms for flush.
 
 The first such moment after a transaction cannot lie before the transaction's arrival plus the ACK's way back. The
 answer takes the same uplink, so `answer - proof` is at least the time the game held it, minus one frame and uplink
@@ -206,8 +189,7 @@ file.
 
 **Measured.** `PeerGuardTest` (address classes, no judging before two players from different IPs, two accounts behind
 one proxy never confirm, shared IP and the proof are remembered after restart, the file holds no IP, a broken file
-starts over) and `ProbeServiceTest` (a second account on the same IP makes both unknown, ping under 1 ms is answered
-unknown). A live test behind a host is missing.
+starts over). A live test behind a host is missing.
 
 ## PingSpoofE: server list ping against game ping, without kernel data (2026-11-23)
 

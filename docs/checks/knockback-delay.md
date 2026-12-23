@@ -74,7 +74,7 @@ lag can hold a knockback's pair, whose two answers go out milliseconds apart (th
 
 **Measured:** `KnockbackDelayChecksTest`: 1 s holds on 4 % and 8 % of the knockbacks (5 minutes, 10 seeds each) all
 confirmed; a lossy line (200-1,200 ms stalls every 5-40 s, 20 seeds) and the random-hold line of the other tests: 0
-failures, lowest tail 10^-3 or higher. Traces (175, `ScoreboardTest`): Slinky 200 ms 22 / 21, Slinky 500 ms 23 / 22,
+failures, lowest tail 10^-3 or higher. Traces (175): Slinky 200 ms 22 / 21, Slinky 500 ms 23 / 22,
 Vape 200-250 19 / 18, Vape 25-75 1 / 0; 0 on every legit trace.
 
 ## KnockbackDelayD: ticks slowed after the knockback (2026-12-20)

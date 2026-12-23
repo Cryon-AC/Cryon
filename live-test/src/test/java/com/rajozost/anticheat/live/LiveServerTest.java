@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.live;
 
-import com.rajozost.anticheat.live.script.AllRoundAura;
 import com.rajozost.anticheat.live.script.Builder;
 import com.rajozost.anticheat.live.script.ChestUser;
 import com.rajozost.anticheat.live.script.Cheats;
@@ -203,21 +202,6 @@ class LiveServerTest {
         }
         r.add(wallAura);
         r.add(new Role("WallDummy", true, 603.5, GROUND, 300.5, 90.0F, new Dummy()));
-        // KillAuraK's bait must pass the aura's AntiBot: it wears what the player in front wears. The wall behind that one
-        // keeps it within reach.
-        AllRoundAura allRound = new AllRoundAura("BaitDummy");
-        Role cheat360 = new Role("Cheat360Aura", false, 700.5, GROUND, 300.5, -90.0F, allRound, "KillAuraK");
-        cheat360.activity = "baits hit";
-        cheat360.activityCount = allRound::hit;
-        cheat360.activityMin = 1;
-        cheat360.never = "baits left out by its AntiBot";
-        cheat360.neverCount = () -> allRound.leftOut().size();
-        cheat360.neverWhy = allRound::leftOut;
-        r.add(cheat360);
-        Role baitDummy = new Role("BaitDummy", true, 703.0, GROUND, 300.5, 90.0F, new Dummy());
-        baitDummy.setup.add("fill 704 " + GROUND + " 298 704 " + (GROUND + 2) + " 302 stone");
-        baitDummy.setup.add("replaceitem entity BaitDummy slot.armor.chest iron_chestplate");
-        r.add(baitDummy);
         r.add(new Role("CheatTimer", false, 400.5, GROUND, 0.5, 0.0F, Cheats.timer(400.5, 0.5, 1.05D),
                 "TimerA", "TimerB", "TimerC"));
         r.add(new Role("CheatNoSlow", false, 400.5, GROUND, 100.5, 0.0F, Cheats.noSlow(400.5, 100.5),
@@ -381,8 +365,7 @@ class LiveServerTest {
             if (helper != null) {
                 server.helper(Paths.get(helper));
             }
-            // KillAuraK is off by default (its baits show in the tab list); here every fighter gets them.
-            server.start("checks:\n  KillAura:\n    rules:\n      K:\n        enabled: true\n");
+            server.start(null);
             // Every bot is traced from its join (the trace is armed while it is offline).
             for (Role role : roles) {
                 server.command("ac trace " + role.name);

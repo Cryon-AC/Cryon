@@ -30,8 +30,6 @@ import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
-import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
-import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
@@ -593,7 +591,6 @@ class ServerLoadTest {
         ctx.addListeners(new com.rajozost.anticheat.core.check.lag.BacktrackStepChecks(CFG, sink));
         ctx.addListeners(new com.rajozost.anticheat.core.check.lag.FlushChecks(CFG, sink));
         ctx.addListeners(new KillAuraChecks(CFG, sink, camera));
-        ctx.addListeners(new AuraBaitChecks(CFG, sink));
         ctx.addListeners(new InventoryChecks(CFG, sink));
         ctx.addListeners(new CriticalsChecks(CFG, sink));
         ctx.addListeners(new LagChecks(CFG, sink));
@@ -601,7 +598,6 @@ class ServerLoadTest {
         ctx.addListeners(p.walls);
         EntityWallChecks entityWalls = new EntityWallChecks(CFG, sink, camera, EntityWallChecks.Occluders.PACKETS_ONLY);
         ctx.addListeners(entityWalls);
-        ctx.addListeners(new GuardCloneChecks(CFG, sink, entityWalls, EntityWallChecks.Occluders.PACKETS_ONLY));
         p.velocity = new VelocityChecks(CFG, sink);
         ctx.addListeners(p.velocity);
         p.keepSprint = new KeepSprintChecks(CFG, sink);

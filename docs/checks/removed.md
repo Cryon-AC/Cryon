@@ -11,7 +11,7 @@ config or a violation history that still names one is read without an error. How
 | AimD | the same turn 6 times in 20 | AimH, M, P, KillAuraD |
 | AimI | hits on one spot of a moving target | AimM, KillAuraD, F, G |
 | AimK, AimL | whole mouse steps added once per tick (GCD fix, smoothing) | AimH, M |
-| AimG, AimN | a mouse step of its own in fights; even acceleration | nothing: see below |
+| AimG, AimN | a mouse step of its own in fights; even acceleration | AimH, M, P, KillAuraD (requires more testing) |
 | AutoClickerF | tight click windows over all sessions | AutoClickerA-E, G-J |
 | BlinkA, BlinkC | long uplink stalls (log only); holds of one length over 1 s | BlinkB, D, E, F |
 | FakeLagB | own packets held and flushed every few ticks | FakeLagA, C, D; a constant short hold through its bunched clicks (AutoClickerD, I) and the late answers to knockbacks (KnockbackDelayE) |
@@ -24,6 +24,7 @@ config or a violation history that still names one is read without an error. How
 | FastEatA, FastBowA, RegenA | eating, drawing and healing on extra ticks | TimerA, BadPacketsE |
 | FlyA, FlyB, SpeedA | gravity in the air, ground claimed over air, speed above the keys' most | PredictionA (every move against the whole of vanilla's physics), GroundSpoofA, B (claimed ground) |
 | AutoRespawnA | a respawn before the death screen's buttons work | nothing: it gives no advantage in a fight |
+| KillAuraK, KillAuraL (2026-12-23) | hits on a fake player behind the view, on a copy behind a guard; both off by default | the other KillAura checks on hits on real players |
 | ShiftA | a cheat switched on mid-session | the checks on that cheat |
 
 FlyA, FlyB, SpeedA and AutoRespawnA followed on 2026-12-23, when the movement prediction had taken over: of 82 replays
@@ -34,8 +35,6 @@ AimD, G, I, K, L and N followed the same day. Over 4,609 replays they confirmed 
 another rule too: one trace of hits through a wall (AimI, the trace has no blocks), one seed of a smoothing, and the
 simulated attacks AimG and AimN were kept for on 2026-12-22 (an assist that rounds to a sensitivity of its own, a linear
 assist in whole counts). No recorded cheat turns like either.
-In the red team five smoothing holes grew from 0.016 to 0.031-0.047 of the angle per tick and one from 0.117 to 0.136
-(`docs/REDTEAM.md`).
 
 Five more were on the list and stay, because each is the only one that catches an attack. All but BacktrackB had no row in the
 simulator, so the measurement could not see them; they have one now.
