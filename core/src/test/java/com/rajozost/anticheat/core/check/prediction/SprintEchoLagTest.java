@@ -87,10 +87,18 @@ class SprintEchoLagTest {
         /** The share of its sideways motion the client keeps in a sprinting hit. */
         private double kept = 0.6D;
         private int slowedHits;
+        /** Transactions the server writes each tick before its tracker does. */
+        private int early;
+        /** Hits without a sprint that an echo stopped after the client had last reported it. */
+        private int unseenStops;
         /** Client ticks moved with a modifier other than the flag says (the case under test happened). */
         private int mismatched;
 
         Sim(int delay, int jitter, long seed) {
+            this(delay, jitter, seed, 0);
+        }
+
+        Sim(int delay, int jitter, long seed, int version) {
             this.delay = delay;
             this.jitter = jitter;
             this.net = new Random(seed * 31 + 7);
@@ -103,6 +111,9 @@ class SprintEchoLagTest {
             ctx.addTickListener((pc, n) -> {
                 prediction.drain(world);
             });
+            if (version != 0) {
+                ctx.clientVersion(0L, version);
+            }
             // The stream reports the server's flag echoes (live since 2026-12-19).
             ctx.serverSelfFlags(0L, -1);
             ctx.serverJoinGame(0L, 1);
@@ -119,6 +130,12 @@ class SprintEchoLagTest {
             arrival = Math.max(arrival, lastArrival);
             lastArrival = arrival;
             inFlight.addLast(new Object[]{arrival, p});
+        }
+
+        private void transaction() {
+            ctx.serverTransaction(nanos, 0, id, false);
+            short sent = id--;
+            send(c -> ctx.clientTransaction(nanos, 0, sent, true));
         }
 
         /** The server's {@code setSprinting}: the flag changes only on a change, the attribute is flagged on every call. */
@@ -168,10 +185,11 @@ class SprintEchoLagTest {
             int keyBack = 0;
             for (int i = 0; i < ticks; i++) {
                 // ---- server tick: its tracker, then the transaction.
+                for (int e = 0; e < early; e++) {
+                    transaction();
+                }
                 flush();
-                ctx.serverTransaction(nanos, 0, id, false);
-                short sent = id--;
-                send(c -> ctx.clientTransaction(nanos, 0, sent, true));
+                transaction();
                 // ---- client frame: the packets that arrived, then the tick.
                 while (!inFlight.isEmpty() && (int) inFlight.peekFirst()[0] <= tick) {
                     ((Packet) inFlight.removeFirst()[1]).apply(client);
@@ -188,6 +206,7 @@ class SprintEchoLagTest {
                 if (attack) {
                     ctx.clientSwing(nanos);
                     ctx.clientAttack(nanos, TARGET);
+                    unseenStops += client.serverSprintState && !client.sprint ? 1 : 0;
                     if (client.sprint) {
                         client.p.motionX *= kept;
                         client.p.motionZ *= kept;
@@ -245,6 +264,29 @@ class SprintEchoLagTest {
         }
         // The client moved with a modifier its flag does not show (an echo between its own changes) many times.
         assertTrue(mismatches > 100, "mismatched ticks " + mismatches);
+    }
+
+    /**
+     * 1.9+: the server writes the echo of a stop 4 to 6 transactions after the client reported it. A hit in the tick that
+     * reads it is made without the sprint the client last reported and slows nothing.
+     */
+    @Test
+    void aLateEchoBeforeAHitIsNoKeepSprint() {
+        int unseen = 0;
+        for (int version : new int[]{340, 758, 767}) {
+            for (int early = 3; early <= 5; early++) {
+                for (int delay = 0; delay <= 6; delay += 2) {
+                    Sim t = new Sim(delay, 1, early, version);
+                    t.early = early;
+                    t.run(1500, version + early * 10 + delay);
+                    String what = version + ", " + early + " early, delay " + delay;
+                    assertEquals(0, t.failures.size(), what + ": " + t.failures);
+                    assertTrue(t.prediction.judged() > 1000, what + " judged " + t.prediction.judged());
+                    unseen += t.unseenStops;
+                }
+            }
+        }
+        assertTrue(unseen > 20, "unseen stops " + unseen);
     }
 
     @Test

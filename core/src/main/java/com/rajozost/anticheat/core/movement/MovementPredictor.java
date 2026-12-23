@@ -1517,10 +1517,11 @@ public final class MovementPredictor {
         // so it does in the tick that leaves it (the client goes by the eyes of the tick before).
         swimRules = Protocols.modernCollision(t.protocol)
                 && (best.inWater || (bestStartBody & (PlayerPhysics.SWIMS | PlayerPhysics.EYES_WET)) != 0);
-        if (!ghostUsed && !ghostSeen) {
-            // After idle ticks that may have run, their unknown keys and this tick's can make up for each other.
+        if (!ghostUsed && !ghostSeen && pistonVariants == 0) {
+            // After idle ticks that may have run, their unknown keys and this tick's can make up for each other. Beside a
+            // moving piston only the chosen of its places would be tried again.
             judgeInput(w, t, bestScore, striderFrom, striderTo, otherGround, stateGround, mayJump, mayFly, mixedDigs,
-                    freeBefore, pistonVariants == 0 ? starts : 0, flyFirst, groundSetback);
+                    freeBefore, starts, flyFirst, groundSetback);
         }
         if (t.exact) {
             spread = follow(w, t, spread, slack, motionSlackBefore, pinned, mayJump, mayFly, mayFly && mayWalk, mixedDigs,
@@ -3354,7 +3355,8 @@ public final class MovementPredictor {
                                                     continue;
                                                 }
                                                 run(w, t, trial, vel, k, m, sprintSpeed, item, j, keys);
-                                                double score = reach(trial, t.x, t.y, t.z, faces);
+                                                // Where a block not known may have stopped it, it is no proof.
+                                                double score = trial.uncertain ? 0.0D : reach(trial, t.x, t.y, t.z, faces);
                                                 if (score < min) {
                                                     min = score;
                                                     allowed.copyFrom(trial);

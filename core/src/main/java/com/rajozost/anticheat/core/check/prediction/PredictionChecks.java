@@ -492,7 +492,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         boolean modern = Protocols.newerThan18(protocol);
         boolean slowed = playerHits > 0 && !unclearHit && lastSprint && (!modern || firstCharged && ghosts == 0)
                 && weakness.level() == 0 && weakness.levels() == 1
-                && !echoes.possible(!modern && player.selfFlagsReported(), acked, prevTickAcked);
+                && !echoes.possible(player.selfFlagsReported(), acked, prevTickAcked);
         playerHits = 0;
         attacked = false;
         firstCharged = false;
