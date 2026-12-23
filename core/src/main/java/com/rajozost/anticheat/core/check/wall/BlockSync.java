@@ -240,15 +240,15 @@ public final class BlockSync {
      */
     private static final long DOOR_HALF = 8192;
     /**
-     * The client may have put a snow layer here, two blocks from the one it clicked ({@link #snowClicked}). A server
-     * that refuses it sends only the clicked block and the one next to it back: {@link #DOOR_HALF} holds here too.
+     * With {@link #DOOR_HALF}: the client may have put a snow layer here, two blocks from the one it clicked ({@link
+     * #snowClicked}). A server that refuses it sends only the clicked block and the one next to it back.
      */
     private static final long SNOW_LAYER = 16384;
     private static final int SNOW = 78;
     /** {@link #ACTIVATE_BELOW} and {@link #snowClicked} clicks waiting for {@link #reconcile}. */
     private static final int DOOR_CLICKS = 16;
     private final long[] doorClicks = new long[DOOR_CLICKS];
-    /** The face of a {@link #snowClicked} one (| 8: what the client held next to it was not known), -1 for a door. */
+    /** The face of a {@link #snowClicked} one, -1 for a door. */
     private final int[] doorFaces = new int[DOOR_CLICKS];
     private int doorClickCount;
     private final long[] drainedDoors = new long[DOOR_CLICKS];
@@ -746,25 +746,40 @@ public final class BlockSync {
     }
 
     /**
-     * The client clicked {@code face} (0-5) of the block with a snow layer, before that marks the block next to it.
-     * {@code ItemSnow.onItemUse} goes on to that one if the clicked block does not take the layer itself
-     * ({@link ClickEffects#takesPlacement}), and {@code ItemBlock.onItemUse} goes on once more from there if that one
-     * does not either (a liquid does not): the layer ends two blocks from the clicked one.
+     * The client clicked {@code face} (0-5) of the block with a snow layer. {@code ItemSnow.onItemUse} goes on to the
+     * block next to it if the clicked one does not take the layer itself ({@link ClickEffects#takesPlacement}), and
+     * {@code ItemBlock.onItemUse} goes on once more from there if that one does not either (a liquid does not): the
+     * layer ends two blocks from the clicked one. Here a click that set nothing; {@link #reconcile} decides whether it
+     * may have set one there.
      */
     public synchronized void snowClicked(int x, int y, int z, int face, long sequence, long nanos, long ackedNow) {
-        int dx = face == 4 ? -1 : face == 5 ? 1 : 0;
-        int dy = face == 0 ? -1 : face == 1 ? 1 : 0;
-        int dz = face == 2 ? -1 : face == 3 ? 1 : 0;
-        long[] next = blocks.get(blockKey(x + dx, y + dy, z + dz));
-        // The client may hold a block of its own there, which the server has not answered.
-        boolean own = next != null && !settled(next, ackedNow, nanos);
-        x += 2 * dx;
-        y += 2 * dy;
-        z += 2 * dz;
-        blockPlaced(x, y, z, SNOW << 4, sequence, nanos, ackedNow);
+        x += 2 * faceX(face);
+        y += 2 * faceY(face);
+        z += 2 * faceZ(face);
+        blockClicked(x, y, z, ACTIVATE_NONE, sequence, nanos, ackedNow);
         long key = blockKey(x, y, z);
-        blocks.get(key)[FLAGS] |= UNANSWERED | SNOW_LAYER;
-        queueDoor(key, own ? face | 8 : face);
+        long[] b = blocks.get(key);
+        if (b == null) {
+            // The table was full and is empty now: every block is unknown for a while.
+            return;
+        }
+        if ((b[FLAGS] & (CLICK_ONLY | UNANSWERED)) == CLICK_ONLY) {
+            b[FIRST_DIG] = nanos;
+        }
+        b[FLAGS] |= UNANSWERED;
+        queueDoor(key, face);
+    }
+
+    private static int faceX(int face) {
+        return face == 4 ? -1 : face == 5 ? 1 : 0;
+    }
+
+    private static int faceY(int face) {
+        return face == 0 ? -1 : face == 1 ? 1 : 0;
+    }
+
+    private static int faceZ(int face) {
+        return face == 2 ? -1 : face == 3 ? 1 : 0;
     }
 
     /**
@@ -1120,7 +1135,16 @@ public final class BlockSync {
     }
 
     private static boolean settled(long[] b, long acked, long now) {
-        return b[SEQ] < acked && now - b[NANOS] >= WINDOW_NANOS && (b[FLAGS] & DOOR_HALF) == 0;
+        return elapsed(b, acked, now) && (b[FLAGS] & DOOR_HALF) == 0;
+    }
+
+    private static boolean elapsed(long[] b, long acked, long now) {
+        return b[SEQ] < acked && now - b[NANOS] >= WINDOW_NANOS;
+    }
+
+    /** Settled, or only held for a snow layer: too many of those must not fill the table ({@link #MAX_BLOCKS}). */
+    private static boolean prunable(long[] b, long acked, long now) {
+        return elapsed(b, acked, now) && (b[FLAGS] & (DOOR_HALF | SNOW_LAYER)) != DOOR_HALF;
     }
 
     /**
@@ -1436,26 +1460,37 @@ public final class BlockSync {
             }
             synchronized (this) {
                 long[] b = blocks.get(key);
-                if (b != null && (b[FLAGS] & UNANSWERED) != 0 && (face < 0 || (b[FLAGS] & SNOW_LAYER) != 0)) {
-                    b[FLAGS] |= DOOR_HALF;
+                if (b != null && (b[FLAGS] & UNANSWERED) != 0) {
+                    b[FLAGS] |= face < 0 ? DOOR_HALF : DOOR_HALF | SNOW_LAYER;
                 }
             }
         }
     }
 
     /**
-     * True if a snow layer the client put at {@code x, y, z} ({@code state}) by the way of {@link #snowClicked} changes
-     * how it moves: in place of a liquid or a vine, on a block, past one that does not take it.
+     * True if the client puts a snow layer at {@code x, y, z} ({@code state}) by a click on {@code face} of the block
+     * two on ({@link #snowClicked}), and it changes how the client moves there: in place of a liquid or a vine.
      */
     private static boolean snowMayStay(WorldStates world, int x, int y, int z, int state, int face) {
-        int id = state >>> 4;
-        if (state <= 0 || (id < 8 || id > 11) && id != 106 || world.state(x, y - 1, z) == 0) {
+        if (!wetOrVine(state) || !ClickEffects.holdsSnow(world.state(x, y - 1, z))) {
             return false;
         }
-        int f = face & 7;
-        int next = world.state(x - (f == 4 ? -1 : f == 5 ? 1 : 0), y - (f == 0 ? -1 : f == 1 ? 1 : 0),
-                z - (f == 2 ? -1 : f == 3 ? 1 : 0));
-        return (face & 8) != 0 || !ClickEffects.takesPlacement(next);
+        int dx = faceX(face);
+        int dy = faceY(face);
+        int dz = faceZ(face);
+        int clicked = world.state(x - 2 * dx, y - 2 * dy, z - 2 * dz);
+        // No ray hits a liquid, and a layer on a layer stays in that block.
+        return clicked > 0 && !ClickEffects.takesPlacement(clicked) && !wet(clicked)
+                && !(clicked >>> 4 == SNOW && dy > 0)
+                && !ClickEffects.takesPlacement(world.state(x - dx, y - dy, z - dz));
+    }
+
+    private static boolean wet(int state) {
+        return state >>> 4 >= 8 && state >>> 4 <= 11;
+    }
+
+    private static boolean wetOrVine(int state) {
+        return state > 0 && (wet(state) || state >>> 4 == 106);
     }
 
     // Main thread only: 16-block sections whose ghosts are not known (value 1; 0 once chunk data replaced them).
@@ -1625,6 +1660,9 @@ public final class BlockSync {
         long flags = b[FLAGS];
         if (world < 0) {
             return -1;
+        }
+        if ((flags & SNOW_LAYER) != 0 && ((flags & CLICK_ONLY) != 0 || elapsed(b, ackedSequence, now))) {
+            return wetOrVine(world) && tickNanos - b[FIRST_DIG] >= 0 ? BlockStates.either(SNOW << 4, world) : world;
         }
         if ((flags & ACT_ONLY) != 0) {
             // Only clicks and their echoes: only onBlockActivated may have changed it on the client.
@@ -1797,10 +1835,6 @@ public final class BlockSync {
      * have placed there either (not replaceable); else not known.
      */
     private int placedState(long[] b, long flags, int world, long ackedSequence, long tickNanos) {
-        if ((flags & (SNOW_LAYER | PLACED)) == SNOW_LAYER && b[PLACE_STATE] == SNOW << 4
-                && ClickEffects.replaceable(world >>> 4)) {
-            return tickNanos - b[FIRST_DIG] < 0 ? world : BlockStates.either(SNOW << 4, world);
-        }
         if ((flags & PLACED) == 0 && b[PLACE_STATE] > 0 && ClickEffects.airLike(world >>> 4)
                 && (flags & SENT_MIXED) == 0 && ((flags & SENT_SOLID) == 0 || b[SENT_STATE] == world)
                 && ((flags & SENT_AIR) == 0 || world == 0)) {
@@ -1945,12 +1979,12 @@ public final class BlockSync {
     private void prune(long ackedNow, long now) {
         int n = 0;
         long[] zero = blocks.zeroValue();
-        if (zero != null && settled(zero, ackedNow, now)) {
+        if (zero != null && prunable(zero, ackedNow, now)) {
             scratchKeys[n++] = 0L;
         }
         for (int i = 0, cap = blocks.capacity(); i < cap; i++) {
             long[] b = blocks.valueAt(i);
-            if (b != null && settled(b, ackedNow, now)) {
+            if (b != null && prunable(b, ackedNow, now)) {
                 if (n == scratchKeys.length) {
                     scratchKeys = java.util.Arrays.copyOf(scratchKeys, n * 2);
                 }

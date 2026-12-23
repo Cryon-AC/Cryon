@@ -234,7 +234,7 @@ final class OpenHeight {
      */
     private static boolean falls(BlockStates w, int protocol, double x, double y, double z) {
         return protocol >= Protocols.V1_16_4 || w.columnLoaded((int) x, (int) z)
-                && w.state((int) x, PlayerPhysics.floor(y), (int) z) != BlockStates.UNKNOWN;
+                && w.there().state((int) x, PlayerPhysics.floor(y), (int) z) != BlockStates.UNKNOWN;
     }
 
     private static double jump(int boost) {

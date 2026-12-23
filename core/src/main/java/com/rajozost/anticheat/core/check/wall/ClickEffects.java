@@ -13,6 +13,7 @@ public final class ClickEffects {
     private static final boolean[] INERT = new boolean[2268];
     private static final boolean[] ACTIVATABLE = new boolean[256];
     private static final boolean[] SIMPLE = new boolean[256];
+    private static final boolean[] HOLDS_SNOW = new boolean[256];
 
     static {
         int[] inert = {
@@ -49,6 +50,14 @@ public final class ClickEffects {
                 129, 130, 133, 152, 153, 155, 158, 159, 161, 162, 165, 168, 169, 170, 172, 173, 174, 179};
         for (int id : simple) {
             SIMPLE[id] = true;
+        }
+        // BlockSnow.canPlaceBlockAt, asked in vanilla 1.8.8 for every block (a snow layer: holdsSnow).
+        int[] holdsSnow = {1, 2, 3, 4, 5, 7, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 24, 25, 35, 41, 42, 43, 45, 46,
+                47, 48, 49, 56, 57, 58, 61, 62, 73, 74, 80, 82, 84, 86, 87, 88, 89, 91, 97, 98, 99, 100, 103, 110, 112,
+                121, 123, 124, 125, 129, 133, 137, 152, 153, 155, 158, 159, 161, 162, 168, 169, 170, 172, 173, 179,
+                181};
+        for (int id : holdsSnow) {
+            HOLDS_SNOW[id] = true;
         }
     }
 
@@ -95,6 +104,12 @@ public final class ClickEffects {
         int id = state >> 4;
         return state >= 0 && (id == 0 || id == 31 || id == 32 || id == 106 || id == 78 && (state & 7) == 0
                 || id == 175 && ((state & 15) == 2 || (state & 15) == 3));
+    }
+
+    /** {@code BlockSnow.canPlaceBlockAt}: a snow layer stands on {@code state} (also on one of seven layers or more). */
+    static boolean holdsSnow(int state) {
+        int id = state >> 4;
+        return state > 0 && id < HOLDS_SNOW.length && (HOLDS_SNOW[id] || id == 78 && (state & 7) >= 6);
     }
 
     /** True if right-clicking block {@code blockId} may change its collision on the client (door, cake, ...). */
