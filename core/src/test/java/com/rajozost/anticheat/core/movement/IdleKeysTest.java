@@ -50,6 +50,7 @@ class IdleKeysTest {
             hidden++;
             return;
         }
+        t.protocol = PROTOCOL;
         t.ghosts = hidden;
         hidden = 0;
         t.exact = true;
@@ -187,6 +188,30 @@ class IdleKeysTest {
             tick(1, 0, false, false);
             assertEquals(1 - i, hidden, "0.0255 from a standing start in the air");
         }
+        assertTrue(predictor.judged());
+        assertEquals(0.0D, predictor.offset(), 1.0E-9D);
+    }
+
+    /** The same with the shift key: 1.14+ takes the pose from the tick before, so the next tick is slowed already. */
+    @Test
+    void anIdleTickBetweenTwoAnswersKeepsItsCrouch() {
+        client.x = 0.5D;
+        client.y = 1.0D;
+        client.z = 0.5D;
+        client.onGround = true;
+        for (int i = 0; i < 20; i++) {
+            tick(0, 0, false, true);
+        }
+        answer(4.0D, 0.0D);
+        teleported();
+        tick(0, 0, false, false);
+        assertEquals(0, hidden);
+        answer(4.0D, 0.0D);
+        tick(0, 0, true, false);
+        assertEquals(1, hidden);
+        answer(4.0D, 0.02D);
+        teleported();
+        tick(1, 0, true, true);
         assertTrue(predictor.judged());
         assertEquals(0.0D, predictor.offset(), 1.0E-9D);
     }

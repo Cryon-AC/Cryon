@@ -1211,8 +1211,7 @@ public final class MovementPredictor {
         }
         if (!landed && t.reset && t.ghosts > 0) {
             // An idle tick between two teleport answers: the last one cleared its move, not the sprint or the pose.
-            landed = afterHiddenTick(w, t, mayFly && mayWalk, flyFirst, striderFrom, striderTo, otherGround,
-                    stateGround, mayJump);
+            landed = afterHiddenTick(w, t, mayFly && mayWalk, striderFrom, striderTo, otherGround, stateGround, mayJump);
         }
         if (!landed && (webUnsure || fuzzy && (resetUnsure
                 || posSlack > 0.0D && start.webNear(w, posSlack + LANDED)))) {
@@ -2485,8 +2484,8 @@ public final class MovementPredictor {
      * {@link #search} from the same start after an idle tick that ran with this tick's sprint or sneak key, or passed
      * through the other one ({@link Tick#ghosts}): air speed and pose come from the tick before.
      */
-    private boolean afterHiddenTick(BlockStates w, Tick t, boolean flyEither, boolean flyFirst, int striderFrom,
-                                    int striderTo, boolean otherGround, boolean stateGround, boolean mayJump) {
+    private boolean afterHiddenTick(BlockStates w, Tick t, boolean flyEither, int striderFrom, int striderTo,
+                                    boolean otherGround, boolean stateGround, boolean mayJump) {
         boolean sprinted = start.airSprinting;
         boolean crouched = start.crouched;
         int other = (sprinted != t.sprinting || t.ghostSprintEither ? 1 : 0)
@@ -2496,15 +2495,9 @@ public final class MovementPredictor {
             if ((o & ~other) != 0) {
                 continue;
             }
-            start.airSprinting = sprinted ^ (o & 1) != 0;
-            start.crouched = crouched ^ (o & 2) != 0;
-            for (int f = 0; f < (flyEither ? 2 : 1); f++) {
-                start.flying = f == 0 ? flyFirst : !flyFirst;
-                landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
-            }
+            landed = searchAfter(sprinted ^ (o & 1) != 0, crouched ^ (o & 2) != 0, w, t, striderFrom, striderTo,
+                    otherGround, stateGround, mayJump, flyEither);
         }
-        start.airSprinting = sprinted;
-        start.crouched = crouched;
         return landed;
     }
 
