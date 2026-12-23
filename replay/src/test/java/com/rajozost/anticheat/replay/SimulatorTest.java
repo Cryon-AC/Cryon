@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.io.BufferedReader;
@@ -115,7 +116,7 @@ class SimulatorTest {
                 java.nio.file.Files.createDirectories(java.nio.file.Paths.get(dump));
                 java.nio.file.Files.write(java.nio.file.Paths.get(dump, s.name + ".actrace"), trace);
             }
-            results.add(replay(s.name, s.label, s.expected, s.known, s.scope, defaults,
+            results.add(replay(s.name, s.label, s.expected, s.known, s.scope, s.protocol, defaults,
                     () -> new ByteArrayInputStream(trace)));
         }
         double seconds = (System.nanoTime() - start) / 1e9;
@@ -213,6 +214,11 @@ class SimulatorTest {
     /** {@code scope}: the families counted for a synthetic pattern, null for a real trace (every check). */
     static Result replay(String name, String label, String expected, String known, String[] scope,
                                  CheckConfig cfg, CorpusTest.IoSupplier source) throws IOException {
+        return replay(name, label, expected, known, scope, Protocols.V1_8, cfg, source);
+    }
+
+    private static Result replay(String name, String label, String expected, String known, String[] scope, int protocol,
+                                 CheckConfig cfg, CorpusTest.IoSupplier source) throws IOException {
         Result r = new Result(name, label, expected, known, scope != null);
         ConnectionEvents none = new NoOpConnectionEvents();
         CorpusTest.run("", name, source, label, expected, () -> cfg, new CorpusTest.Probe() {
@@ -235,6 +241,11 @@ class SimulatorTest {
 
             @Override
             public void summary(String line) {
+            }
+
+            @Override
+            public int protocol() {
+                return protocol;
             }
         });
         return r;

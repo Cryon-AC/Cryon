@@ -822,4 +822,26 @@ class PhaseChecksTest {
             assertTrue(d.checks.failures(CheckType.PHASE_A) > 0, "a hair of " + hair);
         }
     }
+
+    /** The setback that answers a phase starts a hair inside the same wall: the phase before it still counts. */
+    @Test
+    void aSetbackIntoTheWallDoesNotForgiveThePhaseBeforeIt() {
+        World world = new World();
+        for (int y = 64; y < 66; y++) {
+            world.set(0, y, 5);
+        }
+        Drained d = new Drained(world);
+        d.send(0.5D, 64.0D, 4.7D);
+        d.drain();
+        d.send(0.5D, 64.0D, 4.9D);
+        d.drain();
+        assertTrue(d.checks.waiting());
+        d.ctx.serverPlayerPosLook(d.now, 0.5D, 64.0D, 4.7D, 0.0F, 0.0F, 0);
+        d.send(0.5D, 64.0D, 4.7D);
+        d.send(0.5D, 64.0D, 4.8D);
+        for (int i = 0; i < 3; i++) {
+            d.drain();
+        }
+        assertEquals(1, d.checks.failures(CheckType.PHASE_A), d.details().toString());
+    }
 }
