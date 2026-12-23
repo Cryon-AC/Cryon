@@ -51,6 +51,20 @@ class CheckTest {
         assertSame(Check.MOVEMENT, Check.of(CheckType.VEHICLE_A));
     }
 
+    /** Rules that judge a pattern or timing and are not proven on real traces: no cancelled hit, setback or ban. */
+    @Test
+    void unprovenStatisticalRulesOnlyFlag() {
+        for (CheckType rule : EnumSet.of(CheckType.KILLAURA_D, CheckType.KILLAURA_G, CheckType.KILLAURA_I,
+                CheckType.KILLAURA_M, CheckType.INVENTORY_WALK_A, CheckType.CRITICALS_C, CheckType.CRITICALS_D,
+                CheckType.BADPACKETS_B, CheckType.BLINK_G, CheckType.PINGSPOOF_C, CheckType.AUTOCLICKER_C,
+                CheckType.AUTOCLICKER_G)) {
+            assertFalse(rule.rule().mitigates, rule.id());
+            assertFalse(rule.rule().bans, rule.id());
+            assertEquals(0.0D, rule.rule().banWeight, rule.id());
+            assertTrue(rule.rule().settings.alerts, rule.id());
+        }
+    }
+
     @Test
     void lookups() {
         assertSame(Check.AIM, Check.byName("aim"));

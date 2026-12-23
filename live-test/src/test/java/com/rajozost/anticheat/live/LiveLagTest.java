@@ -62,7 +62,7 @@ class LiveLagTest {
      * other check on a legit bot is listed in the table; {@code LiveServerTest} judges those without lag.
      */
     static final Pattern SETBACK_CHECKS = Pattern.compile(
-            "TimerA|Phase[A-D]|PredictionA|InventoryWalkA|Blink[BD-F]");
+            "TimerA|Phase[A-D]|PredictionA|Blink[BD-F]");
 
     /**
      * Known gaps, each open in its own issue: shown in the report, not failing the run. Remove an entry as soon as its

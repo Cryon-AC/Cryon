@@ -160,8 +160,8 @@ own corrections from its console ("<name> moved wrongly!", "moved too quickly!")
 Fails when:
 - a legit bot is set back (before the start or while playing), gets an `S08` while playing that is neither one of our
   setbacks nor a logged server correction, or is flagged by a check that sets back with the default config
-  (`LiveLagTest.SETBACK_CHECKS`: TimerA, PhaseA/B, PredictionA, InventoryWalkA, BlinkB, D-F;
-  not GroundSpoofA, which does not mitigate by default);
+  (`LiveLagTest.SETBACK_CHECKS`: TimerA, PhaseA/B, PredictionA, BlinkB, D-F;
+  not GroundSpoofA and InventoryWalkA, which do not mitigate by default);
 - a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
   held it more than 0.05 higher than its twin; Phase ends past the wall, or stood behind it in any tick; the fighter pair's anti-knockback bot is held
   less than 70 % of its twin's horizontal way per knockback taken (`LiveLagTest.PUSH_PER_HIT`; the net way depends on

@@ -53,9 +53,10 @@ final class HitMitigation {
         if (lag != null && rules.config().get(CheckType.BLINK_B).enabled && lag.heldHit(now)) {
             return true;
         }
-        if (lag != null && rules.config().get(CheckType.BLINK_G).enabled && lag.heldInbound(session.context(), now)) {
+        if (lag != null && rules.config().get(CheckType.BLINK_G).enabled
+                && rules.punishments().mitigate(CheckType.BLINK_G) && lag.heldInbound(session.context(), now)) {
             // BlinkG proved that the client sits on the server's packets right now (Blink In): it aims at a world it
-            // chose to stop updating.
+            // chose to stop updating. Off by default: BlinkG only flags until real traces have proven it.
             return true;
         }
         if (session.check(CombatChecks.class) == null || !session.fullChecks()) {
