@@ -52,8 +52,8 @@ import java.util.function.Supplier;
  * <h2>PhaseB: through a block</h2>
  * A single tick's path is the y, x, z sequence of axis moves from the last position to this one, or, when a wall
  * stopped it on the ground, the step: up by some lift up to 0.6, x, z, then down to the final height (never below the
- * start, but for {@link Protocols#stepFalls}). PhaseB fails when every such path sweeps a full cube that neither end overlaps (a vclip through a floor, an
- * hclip through a wall). Lifts between the candidates tried only add blocks to the sweep, so the candidates cover
+ * start, nor up again, but for {@link Protocols#stepFalls}). PhaseB fails when every such path sweeps a full cube that
+ * neither end overlaps (a vclip through a floor, an hclip through a wall). Lifts between the candidates tried only add blocks to the sweep, so the candidates cover
  * them. When the tick before left its position out, the real start is within 0.03 of the last one sent: the sweeps
  * are shrunk by 0.03.
  *
@@ -259,7 +259,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     private double maxStep = STEP_HEIGHT;
     /** Main thread: 1.14+ also tries z before x. */
     private boolean zFirst;
-    /** 1.14-1.20.6: a step may end lower than it began ({@link Protocols#stepFalls}). */
+    /** 1.14-1.20.6: a step may end lower than it began, or higher than it lifted ({@link Protocols#stepFalls}). */
     private boolean stepFalls;
     /** Main thread: the shapes a 1.9+ client's release has, over the platform's world. */
     private final ModernBlocks modernWorld = new ModernBlocks();
@@ -889,7 +889,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         if (stepPath(step, dy, t)) {
             // The step: up by a lift, x, z, then down to the final height. The fewest cells are swept at the lowest
             // lift and at the lift that just clears the cell layer at the feet.
-            double h0 = Math.max(0.0D, dy);
+            double h0 = lowestLift(dy);
             double h1 = Math.ceil(ay) - ay;
             if (pathClear(view, acked, t, h0, true, false, dx, dy, dz)
                     || (h1 > h0 && h1 <= maxStep && pathClear(view, acked, t, h1, true, false, dx, dy, dz))
@@ -904,9 +904,17 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         return true;
     }
 
-    /** Whether a step may have led to {@code dy}: from or to the ground, up to 0.6 higher and, 1.14-1.20.6, lower too. */
+    /**
+     * Whether a step may have led to {@code dy}: from or to the ground, up to 0.6 higher; 1.14-1.20.6 also lower, and as
+     * high as a jump or a knockback rises ({@link Protocols#stepFalls}).
+     */
     private boolean stepPath(boolean step, double dy, double t) {
-        return (step && dy >= -t || stepFalls && dy < 0.0D) && dy <= maxStep + t;
+        return stepFalls ? step || dy < 0.0D : step && dy >= -t && dy <= maxStep + t;
+    }
+
+    /** A step ends where it lifted to or lower; 1.14-1.20.6 it goes on by the move's own rise from any lift. */
+    private double lowestLift(double dy) {
+        return stepFalls ? 0.0D : Math.max(0.0D, dy);
     }
 
     /**
@@ -1172,7 +1180,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         int by = hitY;
         int bz = hitZ;
         if (stepPath(step, dy, t)) {
-            double lift = Math.max(0.0D, dy);
+            double lift = lowestLift(dy);
             for (int tries = 0; tries < 8 && lift <= maxStep; tries++) {
                 if (shapePathClear(world, t, lift, true, false, dx, dy, dz)) {
                     return false;

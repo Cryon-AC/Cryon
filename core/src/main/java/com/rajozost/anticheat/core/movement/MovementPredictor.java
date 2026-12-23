@@ -284,6 +284,7 @@ public final class MovementPredictor {
     private final PlayerPhysics ghostPrev = new PlayerPhysics();
     private final PlayerPhysics ghostOther = new PlayerPhysics();
     private final PlayerPhysics idleFirst = new PlayerPhysics();
+    private final PlayerPhysics idleBefore = new PlayerPhysics();
     /**
      * Farther off than this many movement thresholds no change of keys between idle ticks explains a tick: each moves
      * less than one, and so does the motion it leaves.
@@ -1963,12 +1964,12 @@ public final class MovementPredictor {
     }
 
     /**
-     * Followed by a correction to a place against a wall: the client may have run into it there (its motion that way is
-     * then 0), which the closest input, from a wrong motion, did not reach. In a liquid or on a ladder the wall also lifts
+     * Followed by a correction to a place against a wall, or against one it passed on the way: the client may have run into
+     * it there (its motion that way is then 0), which the closest input, from a wrong motion, did not reach. In a liquid or on a ladder the wall also lifts
      * it after the move, or did not. Two starts can also both land on the position, one lifted and one not.
      */
     private void wallUnsure(BlockStates w) {
-        otherStart = trial.wallsAhead(w);
+        otherStart = trial.wallsAhead(w, start);
         if ((start.inWater || start.inLava || trial.movedInLiquid() || trial.onLadder || trial.endsOnLadder(w))
                 && trial.touchedWall(w, start)) {
             otherStart |= OTHER_LIFT;
@@ -2177,47 +2178,70 @@ public final class MovementPredictor {
     }
 
     /**
-     * {@link #ghostSearch} with a velocity taken in the first idle tick: a push smaller than the movement threshold (an
-     * explosion far away), one that stops a fall, or one up against a ceiling. The ticks after it go on without one, or
-     * the next push comes with the tick itself.
+     * {@link #ghostSearch} with a velocity taken in an idle tick: a push smaller than the movement threshold (an
+     * explosion far away), one that stops a fall, or one up against a ceiling. The idle ticks before it had no key; the
+     * ones after it go on without a velocity, or the next push comes with the tick itself.
      */
     private boolean idlePush(BlockStates w, Tick t, int starts, boolean flyFirst, boolean groundSetback) {
+        boolean used = false;
+        int most = Math.min(t.ghosts, MAX_GHOSTS);
+        for (int si = 0; si <= starts && this.bestScore > LANDED; si++) {
+            idleBefore.copyFrom(si == 0 ? state : altStarts[si - 1]);
+            boolean sprint = lastSprinting;
+            for (int n = most; n > 0 && this.bestScore > LANDED; n--) {
+                used |= idlePushNow(idleBefore, w, t, flyFirst, groundSetback, n, sprint);
+                ghostPrev.copyFrom(idleBefore);
+                prepareIdle(idleBefore, t, false, lastSneaking, preferTrig);
+                idleBefore.airSprinting = sprint;
+                idleBefore.crouched = ghostPrev.sneaking;
+                idleBefore.tick(w, 0, 0, false, false);
+                idleBefore.endPose(w);
+                simulations++;
+                sprint = false;
+                if (!idles(idleBefore) || sameState(idleBefore, ghostPrev)) {
+                    break;
+                }
+            }
+        }
+        return used;
+    }
+
+    /** {@link #idlePush} in the first of {@code most} idle ticks from {@code from}. */
+    private boolean idlePushNow(PlayerPhysics from, BlockStates w, Tick t, boolean flyFirst, boolean groundSetback,
+                                int most, boolean sprintBefore) {
         int pending = t.velocity;
         boolean used = false;
         int last = t.velAlts + t.idleAlts;
-        for (int c = 0; c <= last; c++) {
-            for (int si = 0; si <= starts && this.bestScore > LANDED; si++) {
-                PlayerPhysics from = si == 0 ? state : altStarts[si - 1];
-                PlayerPhysics p = idleFirst;
+        PlayerPhysics p = idleFirst;
+        for (int c = 0; c <= last && this.bestScore > LANDED; c++) {
+            p.copyFrom(from);
+            push(p, t, c);
+            // Less than 0.003 is no motion (LivingEntity.aiStep).
+            double hidden = Math.max(omit, 0.003D);
+            if (p.motionY > hidden && !p.touchesCeiling(w) || p.motionY < -hidden && !p.onGround) {
+                continue;
+            }
+            if (c <= t.velAlts) {
+                t.velocity = 0;
+                boolean here = idleRuns(p, w, t, flyFirst, preferTrig, groundSetback, most, -1, sprintBefore);
+                t.velocity = pending;
+                if (here) {
+                    used = true;
+                    tieMask = 1 << (c + 1);
+                }
+            }
+            if (c > 0 && this.bestScore > LANDED) {
                 p.copyFrom(from);
                 push(p, t, c);
-                if (p.motionY > omit && !p.touchesCeiling(w) || p.motionY < -omit && !p.onGround) {
-                    continue;
+                int alts = t.velAlts;
+                after(t, c);
+                used |= idleRuns(p, w, t, flyFirst, preferTrig, groundSetback, most, -1, sprintBefore);
+                if (this.bestScore <= LANDED) {
+                    // The tick's velocities are the ones left from here on.
+                    return true;
                 }
-                if (c <= t.velAlts) {
-                    t.velocity = 0;
-                    boolean here = idleRuns(p, w, t, flyFirst, preferTrig, groundSetback,
-                            Math.min(t.ghosts, MAX_GHOSTS), -1, lastSprinting);
-                    t.velocity = pending;
-                    if (here) {
-                        used = true;
-                        tieMask = 1 << (c + 1);
-                    }
-                }
-                if (c > 0 && this.bestScore > LANDED) {
-                    p.copyFrom(from);
-                    push(p, t, c);
-                    int alts = t.velAlts;
-                    after(t, c);
-                    used |= idleRuns(p, w, t, flyFirst, preferTrig, groundSetback, Math.min(t.ghosts, MAX_GHOSTS), -1,
-                            lastSprinting);
-                    if (this.bestScore <= LANDED) {
-                        // The tick's velocities are the ones left from here on.
-                        return true;
-                    }
-                    t.velocity = pending;
-                    restore(t, alts);
-                }
+                t.velocity = pending;
+                restore(t, alts);
             }
         }
         return used;

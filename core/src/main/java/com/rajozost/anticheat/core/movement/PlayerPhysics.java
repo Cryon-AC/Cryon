@@ -3088,17 +3088,31 @@ public final class PlayerPhysics {
      * move the wall stopped there would have left none.
      */
     int wallsAhead(BlockStates w) {
+        return wallsAhead(w, this);
+    }
+
+    /** {@link #wallsAhead(BlockStates)}, also a wall the body touched on its way {@code from} there. */
+    int wallsAhead(BlockStates w, PlayerPhysics from) {
         boolean before = uncertain;
         box();
+        double backX = from.x - x;
+        double backY = from.y - y;
+        double backZ = from.z - z;
+        double minX = bMinX + Math.min(0.0D, backX) + TOUCH;
+        double minY = bMinY + Math.min(0.0D, backY) + TOUCH;
+        double minZ = bMinZ + Math.min(0.0D, backZ) + TOUCH;
+        double maxX = bMaxX + Math.max(0.0D, backX) - TOUCH;
+        double maxY = bMaxY + Math.max(0.0D, backY) - TOUCH;
+        double maxZ = bMaxZ + Math.max(0.0D, backZ) - TOUCH;
         int ahead = 0;
         if (motionX != 0.0D) {
-            collide(w, motionX > 0.0D ? bMaxX : bMinX - TOUCH, bMinY + TOUCH, bMinZ + TOUCH,
-                    motionX > 0.0D ? bMaxX + TOUCH : bMinX, bMaxY - TOUCH, bMaxZ - TOUCH);
+            collide(w, motionX > 0.0D ? bMaxX : bMinX - TOUCH, minY, minZ,
+                    motionX > 0.0D ? bMaxX + TOUCH : bMinX, maxY, maxZ);
             ahead = boxes.size() > 0 ? 1 : 0;
         }
         if (motionZ != 0.0D) {
-            collide(w, bMinX + TOUCH, bMinY + TOUCH, motionZ > 0.0D ? bMaxZ : bMinZ - TOUCH, bMaxX - TOUCH,
-                    bMaxY - TOUCH, motionZ > 0.0D ? bMaxZ + TOUCH : bMinZ);
+            collide(w, minX, minY, motionZ > 0.0D ? bMaxZ : bMinZ - TOUCH, maxX, maxY,
+                    motionZ > 0.0D ? bMaxZ + TOUCH : bMinZ);
             ahead |= boxes.size() > 0 ? 2 : 0;
         }
         uncertain = before;

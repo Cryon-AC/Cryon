@@ -173,7 +173,8 @@ class ModernVelocityTest {
     @Test
     void whatAnIdleTickHidesFailsNothing() {
         nothingFails(new int[][] {{Protocols.V1_9, 1029, 60}, {Protocols.V1_9, 1035, 60}, {404, 2108, 0}, {754, 2130, 30},
-                {340, 2096, 0}, {340, 1022, 60}, {340, 1042, 30}, {404, 1076, 30}, {754, 2105, 30}});
+                {340, 2096, 0}, {340, 1022, 60}, {340, 1042, 30}, {404, 1076, 30}, {754, 2105, 30},
+                {Protocols.V1_9, 3203, 0}, {767, 3017, 0}});
     }
 
     /** From a start not exactly known the head met a ceiling's edge or passed beside it. */
@@ -186,6 +187,24 @@ class ModernVelocityTest {
     @Test
     void aKnockbackBehindASneakEdgeFailsNothing() {
         nothingFails(new int[][] {{754, 2189, 30}, {767, 2197, 0}, {754, 2453, 30}, {754, 2471, 0}});
+    }
+
+    /** From a start not exactly known a wall stopped the client on its way, not where it ended. */
+    @Test
+    void aWallPassedOnTheWayFailsNothing() {
+        nothingFails(new int[][] {{498, 3186, 0}});
+    }
+
+    /** 1.13.2: a fall steps onto a carpet and ends above it, a tick not sent sinks to it, and the jump starts there. */
+    @Test
+    void aJumpAfterSinkingToTheFloorFailsNothing() {
+        nothingFails(new int[][] {{404, 3106, 30}});
+    }
+
+    /** 1.14-1.20.6: a knockback under a low ceiling steps past it and rises behind it. */
+    @Test
+    void aKnockbackThatRisesBehindACeilingFailsNothing() {
+        nothingFails(new int[][] {{498, 3092, 0}});
     }
 
     /** 1.14+ sprints on while it eats: the input is the sprint's x0.2. */

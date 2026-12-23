@@ -362,8 +362,9 @@ public final class Protocols {
 
     /**
      * 1.14-1.20.6: after a step the box goes down by its lift and by the move's own fall ({@code Entity.collide}:
-     * {@code -vec3.y + movement.y}), so a step across a corner and off the edge ends lower than it began. Before, it goes
-     * down by the lift alone; from 1.21 it does not go down again.
+     * {@code -vec3.y + movement.y}), so a step across a corner and off the edge ends lower than it began, and a jump or a
+     * knockback first passes under a low ceiling and then rises. Before, it goes down by the lift alone; from 1.21 it does
+     * not go down again.
      */
     public static boolean stepFalls(int protocol) {
         return protocol >= V1_14 && !candidateStep(protocol);
