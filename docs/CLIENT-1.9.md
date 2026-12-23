@@ -970,8 +970,11 @@ Rules:
   (`InboundBridge`: `Session.markFlying` only for the client's own packets).
 - FakeLagA: a stall of a client that skips idle ticks counts only when its burst holds at least two ticks (an idle span
   ends with one packet). BacktrackA counts fight and calm time only over spans without a gap above 110 ms.
-- BacktrackG keeps the calm answers that came in a tick gap of a client that skips idle ticks: a stall there can only
-  lift the calm level, which hides a step and never makes one.
+- BacktrackG leaves out answers that a client freeze held back. For a client that skips idle ticks an answer shows that
+  it runs as well as a tick does: it stands still in a fight without a tick for up to a second, but answers in every
+  frame, and a frozen one answers nothing. How long its frames are is read from its ticks' arrival (a gap of two ticks
+  counts only when the next one follows at once, otherwise a tick was left out), and from its answers' when it is too
+  still to send enough of them.
 - PingSpoofA for 1.19.4+: a keep-alive answered after a later transaction counts only when a flying packet came between
   the first transaction answer that overtook it and its own answer; without one it may be a frozen window's deferral.
 - PingSpoofG: an overtake that closed without the skipped-frame proof counts for a client that skips idle ticks only
