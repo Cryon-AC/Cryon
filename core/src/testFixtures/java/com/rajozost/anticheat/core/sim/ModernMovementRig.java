@@ -41,7 +41,6 @@ public final class ModernMovementRig {
     /** {@code via}: what is known of ViaVersion on the server ({@code ModernBlocks.of}). */
     public ModernMovementRig(PlayerContext context, Supplier<CheckConfig> cfg, ViolationSink sink, int via) {
         this.context = context;
-        context.setTrackMobs(false);
         timer = new TimerChecks(cfg, sink);
         velocity = new VelocityChecks(cfg, sink);
         velocityHit = new VelocityHitChecks(cfg, sink);

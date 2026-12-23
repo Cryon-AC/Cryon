@@ -1492,8 +1492,6 @@ public final class CheckService implements ViolationSink {
             // (the release's double tap and sneak rules, charged hits), HitSelect and BlockHit. So does AntiFireball
             // (Fireballs: the release's flight and packet rules). MisplaceB and the hit-point checks with the
             // release's pick (CombatChecks, "1.9+ clients").
-            // Other versions give mobs other boxes (1.9+ villagers are taller): their hits on mobs are not judged.
-            session.context().setTrackMobs(false);
             // The lag families judge every 1.9+ client as version branches (docs/CLIENT-1.9.md, "Lag"): answers come
             // at the start of a frame as on 1.8.9; ticks the client skipped and ViaVersion's idle packets are not
             // taken for stalls, bursts or slowed ticks; 1.19.4+ keep-alive answers held behind a frozen window are not
