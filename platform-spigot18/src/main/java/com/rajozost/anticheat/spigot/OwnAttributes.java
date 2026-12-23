@@ -5,9 +5,10 @@ import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /**
- * The scale, reach and step height a modern server told its client about itself, with the values they have without
- * modifiers: a respawn that keeps no attributes ({@link ConnectionEvents#RESPAWN_KEEPS_ATTRIBUTES}, a death) gives the
- * client a new player with those, and the server repeats only what differs on its own new player. Network thread.
+ * The scale, both reaches and the step height a modern server told its client about itself, with the values they have
+ * without modifiers: a respawn that keeps no attributes ({@link ConnectionEvents#RESPAWN_KEEPS_ATTRIBUTES}, a death)
+ * gives the client a new player with those, and the server repeats only what differs on its own new player. Network
+ * thread.
  */
 final class OwnAttributes {
 
@@ -17,6 +18,7 @@ final class OwnAttributes {
     static {
         DEFAULTS[ConnectionEvents.ATTRIBUTE_ENTITY_RANGE] = ModernSelf.DEFAULT_ENTITY_RANGE;
         DEFAULTS[ConnectionEvents.ATTRIBUTE_SCALE] = 1.0D;
+        DEFAULTS[ConnectionEvents.ATTRIBUTE_BLOCK_RANGE] = ModernSelf.DEFAULT_BLOCK_RANGE;
         DEFAULTS[ConnectionEvents.ATTRIBUTE_STEP_HEIGHT] = ModernSelf.DEFAULT_STEP_HEIGHT;
     }
 

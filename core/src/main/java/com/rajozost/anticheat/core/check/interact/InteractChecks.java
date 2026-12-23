@@ -891,7 +891,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type.family().equals("Interact");
+        return type.family().equals("Interact") && type != CheckType.INTERACT_F;
     }
 
     private SubCheck sub(CheckType type) {
