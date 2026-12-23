@@ -3,7 +3,7 @@
 # Complete configuration reference: docs/CONFIG.md in the repository.
 #
 # Checks: every check already runs with its built-in defaults (the strictest the trace corpus allows), so this
-# file only holds what you change. There are 24 checks (/ac checks lists them), each made of rules (/ac checks Reach);
+# file only holds what you change. There are 22 checks (/ac checks lists them), each made of rules (/ac checks Reach);
 # an alert such as "Reach (A)" names the rule in brackets. Set a value for a whole check, or for one rule, e.g.
 #   checks:
 #     Reach:
@@ -208,8 +208,8 @@ mitigation:
 
 # Velocity probe (off by default): now and then (every interval-seconds, randomised +-50 %) a player standing on the
 # ground in open air, out of combat for 5 s, gets a small upward velocity (vertical, blocks/tick, 0.1-0.42; 0.15 is a
-# hop of about 0.2 blocks). VelocityA judges it like any knockback: an anti-knockback that drops or scales every own
-# velocity packet fails it outside fights. Needs VelocityA enabled. Native 1.8 clients only; never players with
+# hop of about 0.2 blocks). PredictionA judges it like any knockback: an anti-knockback that drops or scales every own
+# velocity packet fails it outside fights. Needs PredictionA enabled. Native 1.8 clients only; never players with
 # cryon.bypass. Also in /ac menu > Indstillinger.
 velocity-probe:
   enabled: false

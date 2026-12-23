@@ -201,11 +201,9 @@ public final class CheckMenu implements Listener {
                     new Tile(Check.CRITICALS, Material.NETHER_STAR, 0),
                     new Tile(Check.AUTOCLICKER, Material.GOLD_SWORD, 0),
                     new Tile(Check.VELOCITY, Material.SLIME_BALL, 0),
-                    new Tile(Check.KEEPSPRINT, Material.SUGAR, 0),
                     new Tile(Check.HITTIMING, Material.WATCH, 0)),
             new Category("Movement", Material.LEATHER_BOOTS, 0, "Movement against vanilla physics.", 21,
                     new Tile(Check.MOVEMENT, Material.FEATHER, 0),
-                    new Tile(Check.NOSLOW, Material.COOKED_BEEF, 0),
                     new Tile(Check.PHASE, Material.OBSIDIAN, 0),
                     new Tile(Check.INVENTORY_WALK, Material.CHEST, 0)),
             new Category("Lag", Material.REDSTONE_TORCH_ON, 0, "Packet timing: timer, held-back packets and"
@@ -789,7 +787,7 @@ public final class CheckMenu implements Listener {
         boolean probe = checks.velocityProbe();
         out.put(SETTINGS_VELOCITY_PROBE, glow(button(Material.SLIME_BALL, 0, "Velocity probe",
                 "Every ~" + checks.velocityProbeIntervalSeconds() + " seconds a player out of combat gets a small"
-                        + " push upwards (about 0.2 block). VelocityA judges it as knockback, so AntiKB is caught without combat."
+                        + " push upwards (about 0.2 block). PredictionA judges it as knockback, so AntiKB is caught without combat."
                         + " Players may feel a small hop.",
                 "Click to turn " + (probe ? "off" : "on"), stat("Status", onOff(probe))), probe));
         boolean replay = checks.replayEnabled();
@@ -1580,8 +1578,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.WALL_E, "Attack aimed through another player: the look ray reaches that player first, so a vanilla hit lands on them.");
         CHECK_TEXT.put(CheckType.TIMER_A, "The client ticks faster than 20 per second.");
         CHECK_TEXT.put(CheckType.TIMER_B, "The client ticks slower than 20 per second.");
-        CHECK_TEXT.put(CheckType.TIMER_C, "The client's ticks keep arriving earlier than schedule over many seconds,"
-                + " without the ping dropping (slow timer at 1-5%).");
         CHECK_TEXT.put(CheckType.BACKTRACK_A, "Incoming packets held back during combat.");
         CHECK_TEXT.put(CheckType.BACKTRACK_B, "Incoming packets held back a large part of the time, also out of combat.");
         CHECK_TEXT.put(CheckType.BACKTRACK_C, "Incoming packets held back briefly from one hit to the next.");
@@ -1604,19 +1600,10 @@ public final class CheckMenu implements Listener {
                 + " whatever the length and direction (repeated blink).");
         CHECK_TEXT.put(CheckType.BLINK_G, "The server's packets held back after the client's machine received them,"
                 + " while the player keeps ticking (Blink In). Linux and direct connection only (not behind a proxy).");
-        CHECK_TEXT.put(CheckType.VELOCITY_A, "Took less vertical knockback than sent.");
-        CHECK_TEXT.put(CheckType.VELOCITY_B, "Took less horizontal knockback than sent.");
-        CHECK_TEXT.put(CheckType.VELOCITY_C, "Knockback stopped too early in the air.");
         CHECK_TEXT.put(CheckType.VELOCITY_E, "Jumps exactly in the knockback tick again and again, but never too early "
                 + "(jump reset module, e.g. Drip Legit).");
-        CHECK_TEXT.put(CheckType.VELOCITY_F, "Takes slightly less knockback again and again and hides it in a key press "
-                + "no key gives (closet velocity, also in jump reset).");
         CHECK_TEXT.put(CheckType.VELOCITY_G, "Hits exactly in the tick the knockback lands, far more often than the player's "
                 + "own click rate allows (the hit cuts 40 % of the knockback: attack-reduce velocity).");
-        CHECK_TEXT.put(CheckType.VELOCITY_H, "Shaves a little off the knockback in the air ticks after it, again and "
-                + "again, in a way no key press explains (smooth/AAC-push anti-knockback).");
-        CHECK_TEXT.put(CheckType.VELOCITY_J, "Cuts the knockback a tick later, where VelocityC does not look: lands "
-                + "sooner than its gravity allows, or slows down in the first air tick after a hit on the ground.");
         CHECK_TEXT.put(CheckType.VELOCITY_I, "Jumps in the very tick the knockback lands far more often than a tick "
                 + "before it (jump reset module, also one that hops at random to hide it).");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_A, "Clicks faster than the allowed rate.");
@@ -1632,10 +1619,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_B, "Turned the camera with an inventory open (the mouse does not steer the camera in a GUI).");
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_C, "Walked or jumped with an inventory open: the movement needs keys, which a GUI releases (InvMove).");
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_D, "Clicked or closed a window while still sprinting: a GUI releases the keys in its first tick (InvMove).");
-        CHECK_TEXT.put(CheckType.KEEPSPRINT_A, "Kept its speed after a sprint hit.");
-        CHECK_TEXT.put(CheckType.KEEPSPRINT_B, "Lost more speed than vanilla after a sprint hit.");
-        CHECK_TEXT.put(CheckType.NOSLOW_A, "Not slowed down while using an item.");
-        CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_A, "Held back its own knockback.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_B, "Held back its knockback slightly, every time.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_C, "Holds back its knockback now and then, far more often than its "
                 + "connection lags (rare long holds).");
@@ -1672,7 +1655,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.SCAFFOLD_D, "Turned towards the block only for the click and straight back (silent rotations).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_E, "Hit the same point on every new block, even though the aim had to move (computed aim).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_F, "Clicked air, water, lava or fire, which the crosshair can never stop on (AirPlace, LiquidPlace).");
-        CHECK_TEXT.put(CheckType.SCAFFOLD_G, "Turned by exactly the same angle for block click after block click (computed rotations).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_H, "Clicked a point that is not on the block face it named (the block goes where the crosshair could not put it).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_I, "Turned away to place a block and came back to exactly the same look as before (silent rotations).");
         CHECK_TEXT.put(CheckType.CLIENT_A, "The brand (MC|Brand) contains a banned client name.");
@@ -1690,7 +1672,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.PACKETORDER_B, "Dug (START/FINISH) without an arm swing in the same tick (vanilla always swings). Packet Nuker, FastBreak, GhostHand.");
         CHECK_TEXT.put(CheckType.AUTOTOOL_A, "Switched to the tool in the tick digging started, twice or more in a row.");
         CHECK_TEXT.put(CheckType.AUTOTOOL_B, "Switched to another slot in the tick of the hit in 14 of the last 16 hits on players.");
-        CHECK_TEXT.put(CheckType.FASTLADDER_A, "Climbed a ladder or vine faster than 0.1176 blocks per tick.");
         CHECK_TEXT.put(CheckType.NUKER_A, "Dug two or more different blocks in one tick (vanilla: one).");
         CHECK_TEXT.put(CheckType.NUKER_B, "Started or finished digging air, water, lava or fire, which the crosshair can never stop on.");
         CHECK_TEXT.put(CheckType.NUKER_C, "Finished or aborted a block other than the one it started (vanilla: always the started block).");

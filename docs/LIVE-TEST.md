@@ -76,14 +76,14 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | LegitChest | `ChestUser`: opens a full chest, shift-clicks stacks out | 0 flags, 2+ stacks |
 | LegitTabbedOut20, LegitTabbedOut10 | no input, frames capped to a steady 20 / 10 fps (unfocused FPS limit, `Bot.steadyFrames`): locked to the server's ticks | 0 flags (PingSpoofG flagged this live before 2026-12-19, FakeLagB at 10 fps in run 801) |
 | CheatReach | reach 3.4-3.75 | ReachA/B or Hitbox |
-| CheatKeepSprint | no sprint stop or ×0.6 on hits | KeepSprintA/B |
-| CheatVelocity | ignores own S12 (hit by VeloHitter) | VelocityA-D/F |
+| CheatKeepSprint | no sprint stop or ×0.6 on hits | PredictionA |
+| CheatVelocity | ignores own S12 (hit by VeloHitter) | PredictionA |
 | CheatAura | swings at two players at once | KillAuraA/B, HitboxA |
 | CheatGhostEater | eats golden apples, flicks the slot out and back, hits meanwhile | KillAuraE, and no meal with a landed hit finished (`item-use-fix`) |
 | LegitEater | a Fighter that eats a golden apple between two exchanges | 0 flags, 4+ apples eaten |
 | CheatWallAura | hits a dummy in a stone cell through the wall (2 s old at the start), and clicks the wall and starts and cancels digs at it in between (`Bot.dig`) | WallA |
 | CheatTimer | timer 1.05 | TimerA-C |
-| CheatNoSlow | blocks with a sword while sprinting at full speed | NoSlowA/B, PredictionA |
+| CheatNoSlow | blocks with a sword while sprinting at full speed | PredictionA |
 | CheatBlink | holds every packet 2.5 s out of 6 | Blink/FakeLag |
 | CheatStrafe | every move 20 degrees beside the view, a direction no keys give | PredictionA |
 | CheatStep | up and down full blocks in one tick, without a jump | PredictionA |
@@ -160,7 +160,7 @@ own corrections from its console ("<name> moved wrongly!", "moved too quickly!")
 Fails when:
 - a legit bot is set back (before the start or while playing), gets an `S08` while playing that is neither one of our
   setbacks nor a logged server correction, or is flagged by a check that sets back with the default config
-  (`LiveLagTest.SETBACK_CHECKS`: TimerA, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB, D-F;
+  (`LiveLagTest.SETBACK_CHECKS`: TimerA, PhaseA/B, PredictionA, InventoryWalkA, BlinkB, D-F;
   not GroundSpoofA, which does not mitigate by default);
 - a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
   held it more than 0.05 higher than its twin; Phase ends past the wall, or stood behind it in any tick; the fighter pair's anti-knockback bot is held
@@ -311,7 +311,7 @@ Found by these bots (2026-12-22), all fixed with a regression test:
 | A sprint hit in a tick that moved too little to send a packet was not tried before the next one | PredictionA confirmed an S-tap |
 | 1.14-1.18.1: a sideways move near zero counted as a wall (`Entity.move` compares with `Mth.equal`) | the bots' own physics stopped the sprint: PredictionA (NoStop) |
 | CriticalsD took the ground's held share, read from at most 40 ticks, for the line's exact rate (#428) | CriticalsD confirmed on unsteady lines |
-| KnockbackDelayA and B took 3 of 10 held knockbacks for a cheat where jitter holds 5 % of all answers (#441) | KnockbackDelayA confirmed on an unsteady line |
+| KnockbackDelayA (removed since) and B took 3 of 10 held knockbacks for a cheat where jitter holds 5 % of all answers (#441) | KnockbackDelayA confirmed on an unsteady line |
 | TimerA forgot how long a 1.9+ client's frame was once it answered more than about two transactions a tick | TimerA confirmed after a freeze of 0.3 s in a fight |
 | Adaptive strictness tightened TimerA to 15 ms, under a slow client's frame (`TimerChecks.frameFloor`, #428) | TimerA confirmed for low-fps players another check had flagged |
 
@@ -337,7 +337,7 @@ standalone's once); no thread may be left behind by the reloads (by name; Bukkit
 come and go on their own). LiveHelper's `livepipe`
 prints each player's netty handler names. Report: `live-packetevents-report.md`.
 
-The first server also starts with a `config.yml` from before the 24 checks (`MenuTour`): its values must have moved with
+The first server also starts with a `config.yml` from before the merged checks (`MenuTour`): its values must have moved with
 `config-before-merge.yml` beside it, and an operator opens every check in `/ac menu` and turns one off and on.
 
 The plugin loads after a standalone PacketEvents (`softdepend`), so the order on every connection is fixed:

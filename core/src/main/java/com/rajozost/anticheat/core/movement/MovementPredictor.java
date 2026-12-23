@@ -899,7 +899,7 @@ public final class MovementPredictor {
         }
         heightAlone(world, t, inside | state.inside());
         height.next(world, t, state.onGround,
-                known && (state.inWeb || state.onLadder || state.bounced || state.inWater || state.inLava));
+                known && (state.inWeb || state.bounced || state.inWater || state.inLava), known && state.onLadder);
     }
 
     /**

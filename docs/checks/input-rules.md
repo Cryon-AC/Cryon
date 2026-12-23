@@ -32,9 +32,8 @@ reaches. JumpA, SprintA and InventoryWalkC live on for 1.21.2+ clients whose key
 Only a strict tick (the state is known, tolerance 1E-5) that landed. Blocks the engine does not know, a teleport on its
 way, a position left out or a respawn make a tick unstrict, so none of them needs an exemption of its own.
 
-- **NoSlow**: the item is surely in use (`SureUse`, `noslow.md`): a `C08` of a judged kind that no packet of either side
-  may have ended, no slot switch, no window. Also at walls, on ice, in water and under knockback, where NoSlowA's
-  friction sum has no answer.
+- **NoSlow**: the item is surely in use (`SureUse`): a `C08` of a judged kind that no packet of either side
+  may have ended, no slot switch, no window. Also at walls, on ice, in water and under knockback.
 - **InventoryWalk**: a window was on the screen for the whole tick: open at the end of the last tick and of this one and
   proven by `C16` or a click since it opened, or proven in this tick and still open at its end (`runTick` opens and clicks
   screens before the move). 1.21.2+ clients report their keys instead.
@@ -83,8 +82,7 @@ The rules follow the release (`docs/CLIENT-1.9.md`); 1.9+ only flags.
 - **Legit**: 0 broken rules on the corpus (`PredictionTraceTest`, 1,973 judged ticks on legit traces, 2,858 on the
   others, where 110 broke one: KeepSprint 23, NoJumpDelay 87), in the packet fuzzer's vanilla clients, and for Mojang's own movement code: `VanillaClientTest` with
   seeds 0-11 and 20000-20399 of every scenario and mix of server events, and `oracle17Test` for 1.7.10.
-- **Red team** (PredictionA without the checks above): NoSlow and Sprint while eating fail in the first tick, as before. KeepSprint on
-  recorded traces: `keepsprint.md`.
+- **Red team** (PredictionA without the checks above): NoSlow and Sprint while eating fail in the first tick, as before.
 - `nojumpdelay-ceiling-01` (Vape): 87 failures, 84 of them flags, the first after 3.4 s.
 
 ## Open

@@ -9,7 +9,7 @@ or raw trace contents into issues, PRs or example configuration. Keep upload cre
 ## Checks
 
 `checks: {}` is the shipped default. A key left out uses the built-in value in `CheckConfig` and `CheckFileValues`;
-`/ac checks <check>` and `/ac menu` show the values in use. The [24 checks](CHECKS.md) are made of rules, and a value is
+`/ac checks <check>` and `/ac menu` show the values in use. The [22 checks](CHECKS.md) are made of rules, and a value is
 set for a whole check or for one rule:
 
 ```yaml
@@ -40,7 +40,7 @@ How the two levels combine:
 - `ban-vl`, `ban-weight`, `setback-vl`: the rule's own value, else the check's, else the rule's default. A rule that never
   bans by default (0) ignores the check's `ban-vl` and `ban-weight`; only a value of its own makes it ban.
 
-A config.yml from before the 24 checks (`checks.ReachA`) is rewritten at the first start: every rule keeps exactly the
+A config.yml from before the merged checks (`checks.ReachA`) is rewritten at the first start: every rule keeps exactly the
 values it had, a check whose rules were all off gets one `enabled: false`, and the file as it was is kept as
 `config-before-merge.yml`. An old name added later is moved at the next start or `/ac reload`.
 

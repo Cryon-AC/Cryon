@@ -5,8 +5,6 @@ import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.perf.Perf;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
-import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
-import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
@@ -15,7 +13,6 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.perf.ParallelDrain;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.ClickEffects;
 import com.rajozost.anticheat.core.movement.BlockShapes;
@@ -78,8 +75,8 @@ import com.rajozost.anticheat.core.util.Stamps;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 
 /**
- * The main-thread half of WallA and InteractA (and the server facts WallB needs, see {@link PlayerObstacles}; and of VelocityA/B, see {@link #drainVelocity}): every tick it judges the attacks each session's {@link WallChecks} captured, with
- * a {@link BukkitBlockView} of the player's world, after queueing a mark on the player's network thread that tells
+ * The main-thread half of WallA and InteractA (and the server facts WallB needs, see {@link
+ * PlayerObstacles}): every tick it judges the attacks each session's {@link WallChecks} captured, with a {@link BukkitBlockView} of the player's world, after queueing a mark on the player's network thread that tells
  * when the block packets written so far have been recorded. It also feeds that view what packets cannot tell yet:
  * block changes the server made in the last {@link BlockSync#WINDOW_NANOS} (their packets may not be written yet), and
  * the time of each player's last teleport, respawn, join or world change (chunks around the new position may still be
@@ -306,14 +303,15 @@ final class WallService implements Listener {
     private void drainSession(Lane lane, Session session, Player online) {
         long now = tickNow;
         ConcurrentHashMap<Class<?>, LongAdder[]> perf = tickPerf;
-        VelocityChecks velocity = session.check(VelocityChecks.class);
-        KeepSprintChecks keepSprint = session.check(KeepSprintChecks.class);
-        NoSlowChecks noSlow = session.check(NoSlowChecks.class);
         SprintChecks sprint = session.check(SprintChecks.class);
-        if ((velocity != null && velocity.hasQueued()) || (keepSprint != null && keepSprint.hasQueued())
-                || (noSlow != null && noSlow.hasQueued())
-                || (sprint != null && sprint.hasQueued())) {
-            drainMotion(lane.motionView, session, online, velocity, keepSprint, noSlow, sprint, now, perf);
+        if (sprint != null && online != null && sprint.hasQueued()) {
+            // SprintA's 1.21.2+ branch (keys): water in the moved box may explain a sprint without forward.
+            long p0 = perf == null ? 0L : System.nanoTime();
+            lane.motionView.use(online, session.blockSync(), now, session.flightNanos());
+            sprint.drain(lane.motionView);
+            if (perf != null) {
+                Perf.detail(perf, SprintChecks.class, System.nanoTime() - p0);
+            }
         }
         CombatChecks modernCombat = session.modernCombat();
         if (modernCombat != null && online != null && modernCombat.hasQueued()) {
@@ -423,46 +421,6 @@ final class WallService implements Listener {
         if (perf != null) {
             Perf.detail(perf, WallChecks.class, System.nanoTime() - p0);
         }
-    }
-
-    /** {@code player}: the session's online player this tick, or null. */
-    private void drainMotion(BukkitMotionView motionView, Session session, Player player, VelocityChecks velocity,
-                             KeepSprintChecks keepSprint,
-                             NoSlowChecks noSlow, SprintChecks sprint, long now,
-                             ConcurrentHashMap<Class<?>, LongAdder[]> perf) {
-        if (player == null) {
-            return;
-        }
-        long t = perf == null ? 0L : System.nanoTime();
-        motionView.use(player, session.blockSync(), now, session.flightNanos());
-        t = spent(perf, BukkitMotionView.class, t);
-        if (velocity != null) {
-            velocity.drain(motionView);
-            t = spent(perf, VelocityChecks.class, t);
-        }
-        if (keepSprint != null) {
-            keepSprint.drain(motionView);
-            t = spent(perf, KeepSprintChecks.class, t);
-        }
-        if (noSlow != null) {
-            noSlow.drain(motionView);
-            t = spent(perf, NoSlowChecks.class, t);
-        }
-        if (sprint != null) {
-            // SprintA's 1.21.2+ branch (keys): water in the moved box may explain a sprint without forward.
-            sprint.drain(motionView);
-            spent(perf, SprintChecks.class, t);
-        }
-    }
-
-    /** {@code /ac perf detail}: the time since {@code from} was {@code type}'s; the time now. Nothing while it is off. */
-    private static long spent(ConcurrentHashMap<Class<?>, LongAdder[]> perf, Class<?> type, long from) {
-        if (perf == null) {
-            return 0L;
-        }
-        long now = System.nanoTime();
-        Perf.detail(perf, type, now - from);
-        return now;
     }
 
     /** ScaffoldF's, ScaffoldH's and NukerB's view of one session's clicks and digs, main thread; reused for every session. */

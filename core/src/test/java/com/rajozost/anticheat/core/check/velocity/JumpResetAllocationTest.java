@@ -10,25 +10,13 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Heap the velocity checks allocate per knockback on the network thread and in the drain: a player knocked back
- * every 12 ticks in open air (first tick, ten air ticks after it followed by VelocityC/H/J, landing), measured as the
- * difference between a context with and without {@link VelocityChecks}.
+ * Heap the jump-reset checks allocate per knockback on the network thread: a player knocked back
+ * every 12 ticks in open air (first tick, ten air ticks after it, landing), measured as the
+ * difference between a context with and without {@link JumpResetChecks}.
  */
-class VelocityAllocationTest {
+class JumpResetAllocationTest {
 
     private static final long MS = 1_000_000L;
-    private static final MotionView OPEN_AIR = new MotionView() {
-        @Override
-        public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-            return true;
-        }
-
-        @Override
-        public boolean plainFloor(double x, double y, double z, long acked) {
-            return true;
-        }
-    };
-
     private static final CheckConfig CONFIG = CheckConfig.defaults();
 
     @Test
@@ -47,24 +35,21 @@ class VelocityAllocationTest {
             without = Math.min(without, run(false, knockbacks));
         }
         double perKnockback = (double) (with - without) / knockbacks;
-        System.out.printf("VelocityChecks: %.1f B per knockback (%d B with, %d B without)%n", perKnockback, with,
+        System.out.printf("JumpResetChecks: %.1f B per knockback (%d B with, %d B without)%n", perKnockback, with,
                 without);
-        assertTrue(perKnockback < 16.0D, "VelocityChecks allocates " + perKnockback + " B per knockback");
+        assertTrue(perKnockback < 16.0D, "JumpResetChecks allocates " + perKnockback + " B per knockback");
     }
 
     /** Bytes the current thread allocated for {@code knockbacks} knockbacks. */
     private static long run(boolean withChecks, int knockbacks) {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
-        VelocityChecks checks = new VelocityChecks(() -> CONFIG, v -> { });
+        JumpResetChecks checks = new JumpResetChecks(() -> CONFIG, v -> { });
         if (withChecks) {
             ctx.addTickListener(checks);
-            ctx.addAttackListener(checks);
             ctx.addMotionListener(checks);
-            ctx.addItemUseListener(checks);
         } else {
             // The listener lists dispatched every tick, so that only the checks' own allocation is measured.
             ctx.addTickListener((p, n) -> { });
-            ctx.addAttackListener((p, a) -> { });
         }
         com.sun.management.ThreadMXBean mx = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
         long tid = Thread.currentThread().getId();
@@ -117,9 +102,6 @@ class VelocityAllocationTest {
                     my0 = 0.0D;
                 }
                 ctx.clientFlying(t + 20 * MS, true, x, y, z, true, 0.0F, 0.0F, ground);
-                if (withChecks) {
-                    checks.drain(OPEN_AIR);
-                }
                 t += 50 * MS;
                 ctx.serverTransaction(t, 0, tx, false);
                 ctx.clientTransaction(t + 20 * MS, 0, tx, true);

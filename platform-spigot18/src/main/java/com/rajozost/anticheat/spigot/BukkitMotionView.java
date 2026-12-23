@@ -3,22 +3,17 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.movement.BlockShapes;
-import com.rajozost.anticheat.core.util.BoxSet;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwimPose;
-import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
-import org.bukkit.entity.Boat;
-import org.bukkit.entity.Entity;
-import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Player;
 
 import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * The movement checks' view of one player's surroundings (Velocity, KeepSprint, NoSlow), main thread only. A box is
+ * The movement checks' view of one player's surroundings (SprintA, swimming poses), main thread only. A box is
  * clear only if every block in it is a type with no 1.8.9 collision box that does not change movement, the client had
  * settled on it ({@link BlockSync}), no block event touched it recently, and the player cannot fly and has not been
  * allowed to for {@link #FLIGHT_GRACE_NANOS}.
@@ -51,12 +46,6 @@ final class BukkitMotionView implements MotionView, SwimPose.Cells {
     /** Collision boxes that start at the bottom of their cell: a player whose feet are in it stands on them. */
     private static final Set<Material> COVERS = EnumSet.of(Material.CARPET, Material.SNOW);
 
-    /** An entity this close to the box (0.2 reach plus up to a wide mob's half width) may push the player. */
-    private static final double ENTITY_REACH = 0.2D + 1.0D;
-
-    /** Blocks whose slipperiness is not the default 0.6 (Block.slipperiness): ice and packed ice 0.98, slime 0.8. */
-    private static final Set<Material> SLIPPERY = EnumSet.of(Material.ICE, Material.PACKED_ICE, Material.SLIME_BLOCK);
-
     /** Larger boxes are never judged (a velocity this large is not knockback). */
     private static final int MAX_BLOCKS = 512;
     /**
@@ -77,7 +66,6 @@ final class BukkitMotionView implements MotionView, SwimPose.Cells {
     }
 
     void use(Player player, BlockSync sync, long now, long flightNanos) {
-        pushKnown = false;
         this.player = player;
         this.world = player.getWorld();
         this.sync = sync;
@@ -118,133 +106,6 @@ final class BukkitMotionView implements MotionView, SwimPose.Cells {
                     if (!PASSABLE.contains(type(x, y, z)) || !settled(x, y, z, ackedSequence)) {
                         return false;
                     }
-                }
-            }
-        }
-        return true;
-    }
-
-    @Override
-    public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
-        double hx = (maxX - minX) / 2.0D + ENTITY_REACH;
-        double hy = (maxY - minY) / 2.0D + ENTITY_REACH;
-        double hz = (maxZ - minZ) / 2.0D + ENTITY_REACH;
-        if (hx > 16.0D || hy > 16.0D || hz > 16.0D) {
-            return false;
-        }
-        Location centre = new Location(world, (minX + maxX) / 2.0D, (minY + maxY) / 2.0D, (minZ + maxZ) / 2.0D);
-        for (Entity e : EntityScans.near(world, centre, hx, hy, hz)) {
-            // Only boats and minecarts have collision boxes the 1.8.9 client collides with (getCollisionBox); players
-            // and mobs never push the client's own player (collideWithNearbyEntities runs only on the server).
-            if (e instanceof Boat || e instanceof Minecart) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** Players and mobs near the player, read once per {@link #use} ({@link #unpushed}). */
-    private final BoxSet pushers = new BoxSet();
-    private boolean pushKnown;
-    private final Location here = new Location(null, 0, 0, 0);
-
-    /** As PredictionA's world ({@link BukkitPredictionWorld#scanPushers}): only asked for 1.9+ clients. */
-    @Override
-    public boolean unpushed(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
-        if (!pushKnown) {
-            pushKnown = true;
-            BukkitPredictionWorld.scanPushers(player, here, pushers);
-        }
-        return !pushers.overlaps(minX, minY, minZ, maxX, maxY, maxZ);
-    }
-
-    @Override
-    public boolean plainFloor(double x, double y, double z, long ackedSequence) {
-        int bx = floor(x);
-        int by = floor(y) - 1;
-        int bz = floor(z);
-        if (by < 0 || by > 255 || !loaded(bx, bz)) {
-            return false;
-        }
-        return !SLIPPERY.contains(type(bx, by, bz)) && settled(bx, by, bz, ackedSequence);
-    }
-
-    /**
-     * Every column under the box's corners (plus the move threshold) at {@code floor(y) - 1} and at the 1.15+
-     * {@code floor(y - 0.5000001)} is neither slippery nor a bed (1.12+ bounces), and settled.
-     */
-    @Override
-    public boolean plainFloorUnder(double x, double y, double z, long ackedSequence) {
-        int y0 = floor(y - 0.5000001D);
-        int y1 = floor(y) - 1;
-        if (Math.min(y0, y1) < 0 || Math.max(y0, y1) > 255) {
-            return false;
-        }
-        double h = 0.3D + 0.03D;
-        int x0 = floor(x - h);
-        int x1 = floor(x + h);
-        int z0 = floor(z - h);
-        int z1 = floor(z + h);
-        for (int bx = x0; bx <= x1; bx++) {
-            for (int bz = z0; bz <= z1; bz++) {
-                if (!loaded(bx, bz)) {
-                    return false;
-                }
-                for (int by = Math.min(y0, y1); by <= Math.max(y0, y1); by++) {
-                    Material type = type(bx, by, bz);
-                    if (SLIPPERY.contains(type) || type == Material.BED_BLOCK || !settled(bx, by, bz, ackedSequence)) {
-                        return false;
-                    }
-                }
-            }
-        }
-        return true;
-    }
-
-    /** The block at {@code floor(y - 0.5000001)} in every column under the box (as {@link #plainFloorUnder}). */
-    @Override
-    public boolean soulSandUnder(double x, double y, double z, long ackedSequence) {
-        int by = floor(y - 0.5000001D);
-        if (by < 0 || by > 255) {
-            return false;
-        }
-        double h = 0.3D + 0.03D;
-        int x1 = floor(x + h);
-        int z1 = floor(z + h);
-        for (int bx = floor(x - h); bx <= x1; bx++) {
-            for (int bz = floor(z - h); bz <= z1; bz++) {
-                if (!loaded(bx, bz) || type(bx, by, bz) == Material.SOUL_SAND
-                        || !settled(bx, by, bz, ackedSequence)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    /**
-     * The layer under the feet ({@code floor(feetY - 0.001)}: the block a player standing at {@code feetY} stands in or
-     * on) holds a full cube ({@link BukkitBlockView#fullCube}) in every column of the area, settled on the client.
-     */
-    @Override
-    @SuppressWarnings("deprecation") // Bukkit 1.8 still names blocks by id
-    public boolean solidFloor(double minX, double minZ, double maxX, double maxZ, double feetY, long ackedSequence) {
-        if (mayFly()) {
-            return false;
-        }
-        int x0 = floor(minX);
-        int z0 = floor(minZ);
-        int x1 = floor(maxX);
-        int z1 = floor(maxZ);
-        int y = floor(feetY - 0.001D);
-        if (y < 0 || y > 255 || (long) (x1 - x0 + 1) * (z1 - z0 + 1) > MAX_BLOCKS) {
-            return false;
-        }
-        for (int x = x0; x <= x1; x++) {
-            for (int z = z0; z <= z1; z++) {
-                if (!loaded(x, z) || !BukkitBlockView.fullCube(world.getBlockTypeIdAt(x, y, z))
-                        || !settled(x, y, z, ackedSequence)) {
-                    return false;
                 }
             }
         }

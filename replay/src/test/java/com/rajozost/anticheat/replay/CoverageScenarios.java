@@ -206,7 +206,7 @@ final class CoverageScenarios {
     /** {@link MovementSimulation}: 6,000 ticks over a world the trace holds every cell of. */
     private static Scenario walk(String name, String label, String expected, String notes, long seed,
                                  MovementSimulation.Cheat cheat) {
-        return new Scenario(name, label, expected, "-", notes, new String[]{"NoSlow", "Timer"},
+        return new Scenario(name, label, expected, "-", notes, new String[]{"Prediction", "Timer"},
                 sink -> new MovementSimulation(seed, 6_000, cheat, sink).run());
     }
 

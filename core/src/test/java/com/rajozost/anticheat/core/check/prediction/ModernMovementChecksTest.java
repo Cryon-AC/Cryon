@@ -4,16 +4,13 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
-import com.rajozost.anticheat.core.check.velocity.MotionView;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.InputRule;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.sim.ModernClientSimulation;
-import com.rajozost.anticheat.core.sim.ModernMovementRig;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation.Cheat;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -52,7 +49,6 @@ class ModernMovementChecksTest {
         final List<String> details = new ArrayList<>();
         ModernMovementSimulation sim;
         PredictionChecks prediction;
-        NoSlowChecks noSlow;
 
         int flags(CheckType type) {
             return flags.getOrDefault(type, 0);
@@ -75,14 +71,12 @@ class ModernMovementChecksTest {
             }
         };
         PredictionChecks prediction = new PredictionChecks(() -> cfg, sink, VIA);
-        NoSlowChecks noSlow = new NoSlowChecks(() -> cfg, sink, VIA);
         PhaseChecks phase = new PhaseChecks(() -> cfg, sink);
         prediction.setVia(via);
         prediction.setMoveOwner(phase);
-        VelocityChecks velocity = new VelocityChecks(() -> cfg, sink);
+        JumpResetChecks velocity = new JumpResetChecks(() -> cfg, sink);
         PlayerContext ctx = new PlayerContext(new UUID(protocol, seed), "sim");
         ctx.addListeners(velocity);
-        ctx.addListeners(noSlow);
         ctx.addTickListener(phase);
         ctx.addTickListener(prediction);
         ctx.addMotionListener(prediction);
@@ -99,22 +93,17 @@ class ModernMovementChecksTest {
             int id = sim.arena.state(x, y, z) >>> 4;
             return id != 60 && BlockShapes.fullCube(id);
         };
-        MotionView motion = ModernMovementRig.motionView(sim.arena);
         ctx.addTickListener((p, nanos) -> {
-            velocity.drain(motion);
-            noSlow.drain(motion);
             phase.drain(view, sim.arena, false);
             prediction.drain(sim.arena);
         });
         sim.run();
         out.sim = sim;
         out.prediction = prediction;
-        out.noSlow = noSlow;
         if (sim.itemUse) {
-            System.out.println(String.format("MODERN use %s %d seed %d uses %d using %d stops %d starts %d | sure %d raced "
-                            + "%d switched %d NoSlowA judged %d max %.4f PredictionA judged %d %s %s", cheat, protocol,
-                    seed, sim.uses, sim.usingTicks, sim.flagStops, sim.flagStarts, noSlow.usingTicks(),
-                    noSlow.racedUses(), noSlow.switchedTicks(), noSlow.judged(), noSlow.maxExcess(),
+            System.out.println(String.format("MODERN use %s %d seed %d uses %d using %d stops %d starts %d | "
+                            + "PredictionA judged %d %s %s", cheat, protocol,
+                    seed, sim.uses, sim.usingTicks, sim.flagStops, sim.flagStarts,
                     prediction.judged(InputRule.ITEM), out.flags, out.details));
         }
         System.out.println(String.format("MODERN %-13s %3d%s seed %d ticks %d packets %d idle %d sprint %d crouched "

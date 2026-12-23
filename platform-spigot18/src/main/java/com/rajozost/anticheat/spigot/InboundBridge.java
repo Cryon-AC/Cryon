@@ -126,7 +126,7 @@ final class InboundBridge implements PacketListener {
         }
         Session session = sessions.create(event.getUser());
         // The server writes JOIN_GAME before this event fires, so the session never sees it and would not know the
-        // player's own entity id (VelocityA/B judge only the player's own S12) or game mode (a creative player would be
+        // player's own entity id (PredictionA judges only the player's own S12) or game mode (a creative player would be
         // judged as survival: ScaffoldC/InteractC at 4.5 instead of 5.0). Take both from Bukkit instead. The client
         // applied the join's game mode before any transaction the session sends.
         Object player = event.getPlayer();
@@ -528,7 +528,7 @@ final class InboundBridge implements PacketListener {
             sink.clientRawFields(now, ConnectionEvents.RAW_PLACE, face, rawPos.getX(), rawPos.getY(), rawPos.getZ(),
                     cursorBytes);
             if (face == ConnectionEvents.PLACE_FACE_USE_ITEM) {
-                // Before the server handles it: the held item (AutoPotC) and what it does when used (NoSlowA).
+                // Before the server handles it: the held item (AutoPotC) and what it does when used (SureUse).
                 int used = engine.heldItem(event.getPlayer(), session.heldSlot());
                 sink.traceUsedItem(now, used < 0 ? -1 : used >>> 16, used < 0 ? 0 : used & 0xFFFF);
                 sink.traceItemUse(now, engine.itemUse(event.getPlayer(), session.heldSlot()));

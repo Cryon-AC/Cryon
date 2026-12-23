@@ -14,7 +14,7 @@ moves its shares away from the rest of the server over time.
 - **Aim at hit:** the angle between the hit's yaw and the direction to the target's centre (measured at 1.5-6 blocks),
   in the buckets <1°, 1-3°, 3-10° and 10°+. The headline number is the **share under 1°**.
 - **Clicks in combat:** left clicks per second in the 40 ticks after a hit.
-- **Knockback taken:** for every settled horizontal knockback (VelocityChecks), how large a part of it the client moved
+- **Knockback taken:** for every settled horizontal knockback (`JumpResetChecks`), how large a part of it the client moved
   along it in the best-fitting tick (0-150 %). The average over all knockbacks.
 
 When the session ends, the numbers are added to the player's totals in `plugins/Cryon/profiles.dat` (one file,

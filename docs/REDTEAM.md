@@ -65,10 +65,9 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
   (`-Dredteam.budget`). Deterministic: same code, same holes.
 - **Measured advantage** (FakeLag): the hits flush a FakeLag's buffer, so the setting overstates the hold. The
   advantage is the longest hold every seed actually reached (`NetworkSimulation.holds()`).
-- **Floor** (aim, velocity): `KillAuraSimulation`'s hand is a model, and its vanilla profile already raises AimH
+- **Floor** (aim): `KillAuraSimulation`'s hand is a model, and its vanilla profile already raises AimH
   a few times; a setting passes when no check raises more than 2 above the vanilla profile on the same seeds
-  (summed). The vanilla `MovementSimulation` walk raises VelocityC once in 5 seeds (on main after #328),
-  so velocity uses the same floor with 0 slack.
+  (summed).
   PredictionA has no floor: any PredictionA flag on a vanilla setting is a false flag and fails the run. The `*-omit`
   attacks therefore leave positions out only with the cheat on (before 2026-12-22 the omission was in the vanilla
   setting too, and PredictionA's catches disappeared in the floor), and `position-omit` tries the omission alone.

@@ -6,11 +6,9 @@ import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
-import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import net.minecraft.server.AttributeModifier;
@@ -143,41 +141,6 @@ class VanillaClientTest {
         }
     }
 
-    /** NoSlowA's view of the scenario's blocks: only air above a stone floor is clear. */
-    private static final class Clear implements MotionView {
-        private static final int STONE = 1 << 4;
-        private final World world;
-
-        Clear(World world) {
-            this.world = world;
-        }
-
-        @Override
-        public boolean clear(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, long acked) {
-            for (int x = floor(minX); x <= floor(maxX); x++) {
-                for (int z = floor(minZ); z <= floor(maxZ); z++) {
-                    for (int y = floor(minY) - 1; y <= floor(maxY); y++) {
-                        int state = world.state(x, y, z);
-                        if (state != 0 && (state != STONE || y >= floor(minY))) {
-                            return false;
-                        }
-                    }
-                }
-            }
-            return !world.hasBorder;
-        }
-
-        @Override
-        public boolean plainFloor(double x, double y, double z, long acked) {
-            int state = world.state(floor(x), floor(y) - 1, floor(z));
-            return state == 0 || state == STONE;
-        }
-
-        private static int floor(double d) {
-            return (int) Math.floor(d);
-        }
-    }
-
     static final class Result {
         final String name;
         long ticks;
@@ -221,7 +184,7 @@ class VanillaClientTest {
     }
 
     /**
-     * PredictionA (and its relatives), Phase, NoSlow and the Timer checks on one connection, joined as the server joins a player: the
+     * PredictionA (and its relatives), Phase and the Timer checks on one connection, joined as the server joins a player: the
      * join's packets, attributes and teleport, one transaction, answered with the teleport's C06 half a tick later.
      */
     static final class Judge {
@@ -248,17 +211,10 @@ class VanillaClientTest {
             ctx.addAttackListener(prediction);
             ctx.addFlagListener(prediction);
             ctx.addHealthListener(prediction);
-            NoSlowChecks noSlow = new NoSlowChecks(() -> cfg, sink);
-            ctx.addTickListener(noSlow);
-            ctx.addMotionListener(noSlow);
-            ctx.addItemUseListener(noSlow);
-            ctx.addFlagListener(noSlow);
             PhaseChecks phase = new PhaseChecks(() -> cfg, sink);
             ctx.addTickListener(phase);
-            Clear clear = new Clear(world);
             ctx.addTickListener((p, n) -> {
                 prediction.drain(world);
-                noSlow.drain(clear);
                 phase.drain((x, y, z, acked) -> BlockShapes.fullCube(world.state(x, y, z) >>> 4), world, false);
             });
 
@@ -508,7 +464,7 @@ class VanillaClientTest {
                         })));
     }
 
-    /** The harness can fail: the client of {@link #ITEMS} without the slowdown is flagged by NoSlowA and PredictionA. */
+    /** The harness can fail: the client of {@link #ITEMS} without the slowdown is flagged by PredictionA. */
     @TestFactory
     Stream<DynamicTest> noSlowIsFlagged() {
         return Stream.of("stone", "ice", "terrain")

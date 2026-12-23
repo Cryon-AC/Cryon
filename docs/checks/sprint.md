@@ -17,7 +17,7 @@ tick before its movement packet (`sendIsSprintingIfNeeded`), after the keys (`Lo
 
 - A tick that ends sprinting (the last `C0B`) without the forward impulse in its keys fails, unless water may explain
   it: the box it moved through (prev and new position, 0.35 to each side, 1.85 high) must be clear and settled on the
-  server (`MotionView.clear`, judged on the main thread by `WallService`, as NoSlowA). Swimming keeps the sprint
+  server (`MotionView.clear`, judged on the main thread by `WallService`). Swimming keeps the sprint
   without the key.
 - With food certainly 6 or less (an `S06` the client answered a transaction after; it never changes its food itself)
   and no possible flight, any sprinting tick fails, in water too.
