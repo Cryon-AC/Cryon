@@ -528,10 +528,6 @@ public final class WTapChecks extends CheckFamily implements PlayerContext.FlagL
         return noStop.failures();
     }
 
-    public int noStopViolations() {
-        return noStop.violations();
-    }
-
     /** Sprint resets after a sprinting hit. */
     public long judged() {
         return judged;
@@ -550,10 +546,5 @@ public final class WTapChecks extends CheckFamily implements PlayerContext.FlagL
     /** Sprint resets after a sprinting hit that an item use (blockhit) caused; not judged. */
     public long itemResets() {
         return itemResets;
-    }
-
-    /** Fast resets among the last {@link #WINDOW}. */
-    public int fastInWindow() {
-        return fastInWindow;
     }
 }

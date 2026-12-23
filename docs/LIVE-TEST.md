@@ -78,7 +78,7 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | CheatReach | reach 3.4-3.75 | ReachA/B or Hitbox |
 | CheatKeepSprint | no sprint stop or ×0.6 on hits | PredictionA |
 | CheatVelocity | ignores own S12 (hit by VeloHitter) | PredictionA |
-| CheatAura | swings at two players at once | KillAuraA/B, HitboxA |
+| CheatAura | swings at two players at once | KillAuraA, HitboxA |
 | CheatGhostEater | eats golden apples, flicks the slot out and back, hits meanwhile | KillAuraE, and no meal with a landed hit finished (`item-use-fix`) |
 | LegitEater | a Fighter that eats a golden apple between two exchanges | 0 flags, 4+ apples eaten |
 | CheatWallAura | hits a dummy in a stone cell through the wall (2 s old at the start), and clicks the wall and starts and cancels digs at it in between (`Bot.dig`) | WallA |
@@ -249,7 +249,7 @@ release (`Protocols`, `docs/CLIENT-1.9.md`):
   entity's sprint flag and movement speed attribute (1.21.4: registry id with the player's base 0.1, modifier
   `minecraft:sprinting`) from the server.
 
-Judged counts (`BlockCheckCounts`): before the bots leave, the test reads `/ac info <bot> verbose` of every moving
+Judged counts (`BlockCheckCounts`): before the bots leave, the test reads `/ac info <bot> verbose` ("judged against blocks") of every moving
 legit bot and fails if PredictionA or PhaseA judged less than one tick per second for a version, or
 InteractA nothing for a version whose bots build. A check that does not know the client's blocks judges nothing and
 flags nothing, so only the counts show it. With `Session.followsBlocks()` false for 1.9+, PredictionA judges
@@ -380,7 +380,7 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
 | REACH | hits from up to 4.2 blocks | ReachA |
 | HITBOX | hits on boxes grown by 0.3 | HitboxA |
 | NO_SWING | attacks without a swing | KillAuraA |
-| MULTI | hits everyone near in one tick | KillAuraB |
+| MULTI | hits everyone near in one tick | HitboxA, KillAuraM |
 | SNAP | looks at its target only for the tick of a hit | KillAuraG |
 | CLICKER | a click in every tick | AutoClickerD |
 | PLACER | clicks the middle of a block without looking at it | InteractF |

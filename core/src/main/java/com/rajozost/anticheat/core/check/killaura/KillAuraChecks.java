@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.RuleSource;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
@@ -19,20 +20,24 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * KillAuraA (packet order), KillAuraB (two targets in one tick), KillAuraD (combat rotations not made by a mouse, see
- * {@link RotationCheck}), KillAuraE (attacks while blocking), KillAuraF (snaps onto a player, see {@link SnapCheck})
+ * KillAuraA (packet order), KillAuraD (combat rotations not made by a mouse, see {@link RotationCheck}), KillAuraE
+ * (attacks while blocking), KillAuraF (snaps onto a player, see {@link SnapCheck})
  * and KillAuraG (silent aim, see {@link SilentAimCheck}), KillAuraM (several targets within half a second, see
  * {@link MultiTargetCheck}) for one player. Runs on the player's network thread as both an {@link AttackListener},
  * which collects the attacks of a tick, and a {@link PlayerContext.TickListener}, which judges them once the tick has
  * ended.
  */
-public final class KillAuraChecks implements AttackListener, PlayerContext.TickListener,
+public final class KillAuraChecks implements RuleSource, AttackListener, PlayerContext.TickListener,
         PlayerContext.FlagListener, PlayerContext.ItemUseListener, PlayerContext.PlaceListener,
         PlayerContext.InteractListener, PlayerContext.DigListener {
 
+    private static final CheckType[] TYPES = {CheckType.KILLAURA_A, CheckType.KILLAURA_D, CheckType.KILLAURA_E,
+            CheckType.KILLAURA_F, CheckType.KILLAURA_G, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_H,
+            CheckType.AIM_M, CheckType.AIM_P};
     private static final int MAX_TICK_ATTACKS = 16;
     private static final int NO_SWING = 1;
     private static final int AFTER_ACTION = 2;
@@ -64,7 +69,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
     private final SubCheck order = new SubCheck(CheckType.KILLAURA_A);
-    private final SubCheck multi = new SubCheck(CheckType.KILLAURA_B);
     private final SubCheck blocking = new SubCheck(CheckType.KILLAURA_E);
     private final SubCheck interact = new SubCheck(CheckType.KILLAURA_J);
     private final RotationCheck rotation = new RotationCheck();
@@ -77,7 +81,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final SilentAimCheck silent = new SilentAimCheck();
     private final CorrectionCheck correction = new CorrectionCheck();
     private final ReflexCheck reflex = new ReflexCheck();
-    private final SwitchAimCheck switchAim = new SwitchAimCheck();
     private final TurnStartCheck turnStart = new TurnStartCheck();
     private final CameraWatch camera;
 
@@ -100,10 +103,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final int[] targets = new int[MAX_TICK_ATTACKS];
     private final boolean[] opensUp = new boolean[MAX_TICK_ATTACKS];
     private final int[] orderFlags = new int[MAX_TICK_ATTACKS];
-    /** The client knows the target (KillAuraB): any status but an unknown id or one it has not spawned. */
-    private final boolean[] known = new boolean[MAX_TICK_ATTACKS];
-    private final long[] ackedAtArrival = new long[MAX_TICK_ATTACKS];
-    private final long[] answersAtArrival = new long[MAX_TICK_ATTACKS];
 
     /** {@link PlayerContext#attacksWithoutSwing} at the last tick: the 1.9+ ones since are KillAuraA's. */
     private long noSwingSeen;
@@ -113,7 +112,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private boolean spectatorAtLastTick;
 
     private long judgedAttacks;
-    private long judgedTicks;
 
     // KillAuraE, in arrival order within the current tick.
     private long tickIndex;
@@ -220,11 +218,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         if (opensUp[i] && firstCrystal < 0) {
             firstCrystal = a.targetId;
         }
-        // KillAuraB holds whatever the geometry (degraded, held, a vehicle, a mob): one mouse-over per tick.
-        known[i] = a.status != AttackResult.Status.UNKNOWN_TARGET && a.status != AttackResult.Status.NOT_ON_CLIENT
-                || mob != null && mob.spawnedOnClient(player.latency().ackedSequence());
-        ackedAtArrival[i] = a.ackedSequenceAtArrival;
-        answersAtArrival[i] = a.teleportAnswersAtArrival;
         int flags = 0;
         if (!a.swung) {
             flags |= NO_SWING;
@@ -500,7 +493,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         }
         if (count > 0 && !unknown) {
             judgeOrder(player, cfg.get(CheckType.KILLAURA_A), forced);
-            judgeTargets(player, cfg.get(CheckType.KILLAURA_B), forced);
         }
         openDig(player, unknown);
         judgeUses(player, cfg, unknown, spectator, true);
@@ -561,7 +553,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     }
 
     /**
-     * The aim checks (KillAuraD, F, G, M, N and Aim) for one tick. {@code gap}: the most ticks beyond one since the
+     * The aim checks (KillAuraD, F, G, M and Aim) for one tick. {@code gap}: the most ticks beyond one since the
      * previous call ({@link PlayerContext#tickGap}, 0 for a client that ends every tick with a flying packet). A tick
      * without a flying packet did not turn, so each call's turn is one tick's; the checks count ticks with it, judge
      * what lies within a number of ticks only where it surely does, and join turns into runs of consecutive ticks only
@@ -580,16 +572,13 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         correction.onTick(player, cfg.get(CheckType.AIM_M), firstPlayer, unknown || spectator, forced, gap, sink);
         reflex.onTick(player, cfg.get(CheckType.AIM_P), firstPlayer, unknown || spectator, forced, gap,
                 rotation.step(), sink);
-        switchAim.onTick(player, cfg.get(CheckType.KILLAURA_N), firstPlayer, unknown, forced, gap, rotation.step(),
-                sink);
         turnStart.onTick(player, cfg.get(CheckType.AIM_H), firstPlayer, unknown || spectator, forced, gap, nanos, sink);
     }
 
     /**
      * A 1.9+ client (ViaVersion), as a version branch: KillAuraA with the 1.9+ order (each attack directly followed by
      * its swing, {@link PlayerContext#attacksWithoutSwing}; the rest of 1.8.9's order on a span proven to be one tick),
-     * KillAuraB on such a span ({@link PlayerContext#skippedBeforeTick}: several ticks without a flying packet may each
-     * pick another player), KillAuraI with the release's pick on such spans, and the aim checks with the span's tick gap
+     * KillAuraI with the release's pick on such spans, and the aim checks with the span's tick gap
      * ({@link #aimTick}). KillAuraA's open dig, KillAuraE and KillAuraJ as for 1.8.9, with the use a 1.9+ client surely
      * goes on with ({@link SureUse}); what a release or use forbids in its own tick needs a span of one tick.
      */
@@ -600,9 +589,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         // client processed the S2D: that tick's attacks are not judged.
         if (!unknown && !player.swingMayBeDroppedInTick()) {
             judgeModernOrder(player, cfg.get(CheckType.KILLAURA_A), noSwing, oneTick, forced);
-        }
-        if (count > 0 && !unknown && oneTick) {
-            judgeTargets(player, cfg.get(CheckType.KILLAURA_B), forced);
         }
         if (crystals == null) {
             crystals = new CrystalRhythmCheck();
@@ -762,25 +748,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         }
     }
 
-    private void judgeTargets(PlayerContext player, CheckSettings s, boolean forced) {
-        if (!s.enabled || forced) {
-            return;
-        }
-        judgedTicks++;
-        for (int i = 0; i < count; i++) {
-            for (int j = i + 1; j < count; j++) {
-                // A crystal that was hit first may be gone for the second click (HitCrystals).
-                if (targets[i] != targets[j] && known[i] && known[j] && !opensUp[i]
-                        && ackedAtArrival[i] == ackedAtArrival[j] && answersAtArrival[i] == answersAtArrival[j]) {
-                    failTick(multi, player, s, FULL, String.format(
-                            "attacked #%d and #%d in one tick (%d attacks)", targets[i], targets[j], count));
-                    return;
-                }
-            }
-        }
-        multi.pass(s);
-    }
-
     /** KillAuraI: the current run of end crystals hit the same number of ticks after they appeared. */
     int crystalStreak() {
         return crystals == null ? 0 : crystals.streak();
@@ -795,8 +762,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         switch (type) {
             case KILLAURA_A:
                 return order;
-            case KILLAURA_B:
-                return multi;
             case KILLAURA_D:
                 return rotation.check();
             case KILLAURA_E:
@@ -811,8 +776,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return trigger.check();
             case KILLAURA_M:
                 return multiTick.check();
-            case KILLAURA_N:
-                return switchAim.check();
             case AIM_M:
                 return correction.check();
             case AIM_P:
@@ -824,12 +787,12 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         }
     }
 
-    /** True for the checks this class judges (KillAuraA, B, D, E, F, G, I, J, M, N and Aim). */
-    public static boolean judges(CheckType type) {
-        return type == CheckType.KILLAURA_A || type == CheckType.KILLAURA_B || type == CheckType.KILLAURA_D
-                || type == CheckType.KILLAURA_E || type == CheckType.KILLAURA_F || type == CheckType.KILLAURA_G
-                || type == CheckType.KILLAURA_I || type == CheckType.KILLAURA_J || type == CheckType.KILLAURA_M
-                || type == CheckType.KILLAURA_N || type.family().equals("Aim");
+    @Override
+    public void rules(Consumer<SubCheck> each) {
+        for (CheckType type : TYPES) {
+            each.accept(sub(type));
+        }
+        each.accept(turnStart.check());
     }
 
     /** AimH has two rules with a buffer each: the fuller one. */
@@ -844,24 +807,17 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     }
 
     /**
-     * Failed events (attacks for A, ticks for B, runs of combat rotations for D), whether or not they were confirmed.
+     * Failed events (runs of combat rotations for D), whether or not they were confirmed.
      */
     public long failures(CheckType type) {
         return sub(type).failures() + (type == CheckType.AIM_H ? turnStart.check().failures() : 0L);
     }
 
-    /** Combat rotations that were not whole mouse steps, in the runs KillAuraD failed. */
-    public long failedRotations() {
-        return rotation.failedRotations();
-    }
-
-    /** Events judged: attacks for A, ticks with attacks for B, combat rotations for D, turns of 15+ degrees for F. */
+    /** Events judged: attacks for A, combat rotations for D, turns of 15+ degrees for F. */
     public long judged(CheckType type) {
         switch (type) {
             case KILLAURA_A:
                 return judgedAttacks;
-            case KILLAURA_B:
-                return judgedTicks;
             case KILLAURA_D:
                 return rotation.judgedRotations();
             case KILLAURA_E:
@@ -876,8 +832,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return trigger.judged();
             case KILLAURA_M:
                 return multiTick.judged();
-            case KILLAURA_N:
-                return switchAim.judged();
             case AIM_M:
                 return correction.judged();
             case AIM_P:

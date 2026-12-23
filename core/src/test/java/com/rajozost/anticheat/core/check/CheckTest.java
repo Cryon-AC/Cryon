@@ -41,7 +41,7 @@ class CheckTest {
     void aRuleFromAnotherFamilyKeepsItsName() {
         assertEquals("Reach (A)", Check.label(CheckType.REACH_A));
         assertEquals("Reach (MisplaceA)", Check.label(CheckType.MISPLACE_A));
-        assertEquals("Aim (KillAuraD)", Check.label(CheckType.KILLAURA_D));
+        assertEquals("Backtrack (BlinkG)", Check.label(CheckType.BLINK_G));
         assertSame(Check.KILLAURA, Check.of(CheckType.KILLAURA_A));
         assertSame(Check.HITTIMING, Check.of(CheckType.WTAP_B));
         assertSame(Check.HITTIMING, Check.of(CheckType.WTAP_A));

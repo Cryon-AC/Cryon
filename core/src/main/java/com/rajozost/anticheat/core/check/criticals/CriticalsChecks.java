@@ -751,17 +751,7 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         return lastAirMedian;
     }
 
-    /** Largest CriticalsC excess judged (share slower than real time and the ground), NaN before the first. */
-    public double maxExcess() {
-        return maxExcess;
-    }
-
     public double groundMedian() {
         return lastGroundMedian;
-    }
-
-    /** Largest CriticalsD ratio of held ticks in the air to held ticks on the ground, NaN before the first. */
-    public double maxHeldRatio() {
-        return maxHeldRatio;
     }
 }

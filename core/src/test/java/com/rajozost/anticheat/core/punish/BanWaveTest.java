@@ -45,7 +45,7 @@ class BanWaveTest {
         BanWave w = new BanWave();
         UUID a = UUID.randomUUID();
         w.add(entry(a, "A", T0));
-        w.add(new BanWave.Entry(a, "A", "KillAuraD", 104, "score 104", "d", "l", 1, T0 + 50 * MIN, "AntiCheat"));
+        w.add(new BanWave.Entry(a, "A", "AimP", 104, "score 104", "d", "l", 1, T0 + 50 * MIN, "AntiCheat"));
         assertEquals(1, w.size());
         BanWave.Entry e = w.entries().get(0);
         assertEquals(T0, e.queuedAt);

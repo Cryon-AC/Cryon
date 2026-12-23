@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.check.prediction;
 
+import com.rajozost.anticheat.core.check.RuleSource;
+import java.util.function.Consumer;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.UsableItems;
@@ -51,7 +53,7 @@ import java.util.function.Supplier;
  * predictor tries the velocity in every tick it may have arrived in, and must apply it in the first tick it certainly
  * had; a velocity the prediction used is dropped.
  */
-public final class PredictionChecks implements PlayerContext.TickListener, PlayerContext.MotionListener,
+public final class PredictionChecks implements RuleSource, PlayerContext.TickListener, PlayerContext.MotionListener,
         PlayerContext.ItemUseListener, PlayerContext.HealthListener, PlayerContext.FlagListener, AttackListener {
 
     static final int MAX_QUEUED = 256;
@@ -2859,5 +2861,15 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** The sine table the client's ticks show: a {@code PlayerPhysics.TRIG_*} value. */
     public int trig() {
         return predictor.trig();
+    }
+
+    @Override
+    public void rules(Consumer<SubCheck> each) {
+        each.accept(predictionA);
+        each.accept(knockbacks);
+        each.accept(killAuraH);
+        each.accept(groundA);
+        each.accept(groundB);
+        hop.rules(each);
     }
 }

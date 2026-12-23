@@ -12,7 +12,7 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 /**
  * KillAuraM (multi aura over several ticks): {@code 3 + margin} different players attacked within {@link #WINDOW}
  * ticks, every attack with its own arm swing and on a player the client knew, by a player who turns between its hits
- * for longer than a hand keeps it up. KillAuraB catches two targets in one tick.
+ * for longer than a hand keeps it up.
  */
 final class MultiTargetCheck {
 

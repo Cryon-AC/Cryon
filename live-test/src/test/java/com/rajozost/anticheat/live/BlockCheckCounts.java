@@ -17,14 +17,13 @@ import java.util.regex.Pattern;
  */
 final class BlockCheckCounts {
     private static final Pattern HEADER = Pattern.compile("(\\w+) \\(client ");
-    /** The last of the lines read here. */
-    private static final Pattern LAST = Pattern.compile(" Prediction \\d+ ticks judged");
+    private static final Pattern LINE = Pattern.compile(" judged against blocks: ");
     private static final Map<String, Pattern> COUNTS = new LinkedHashMap<>();
 
     static {
-        COUNTS.put("PredictionA", Pattern.compile(" Prediction (\\d+) ticks judged"));
-        COUNTS.put("PhaseA", Pattern.compile(" Phase (\\d+) moves checked"));
-        COUNTS.put("InteractA", Pattern.compile(" Interact: (\\d+) against blocks"));
+        for (String rule : new String[]{"PredictionA", "PhaseA", "InteractA"}) {
+            COUNTS.put(rule, Pattern.compile(" judged against blocks: .*" + rule + " (\\d+)"));
+        }
     }
 
     private BlockCheckCounts() {
@@ -38,7 +37,7 @@ final class BlockCheckCounts {
             if (counted(x) && x.bot.disconnectReason == null) {
                 int asked = server.lines();
                 server.command("ac info " + x.name + " verbose");
-                server.waitFor(LAST, 20, asked);
+                server.waitFor(LINE, 20, asked);
             }
         }
         return server.output(from);

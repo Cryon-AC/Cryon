@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.RuleSource;
 import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
@@ -83,7 +84,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -107,6 +109,35 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CorpusTest {
 
     /** Adaptive strictness as shipped; {@code -Dadaptive.off=true} replays without it (research). */
+    /**
+     * Rules no corpus trace fails, whatever its label: exact client rules, and cheats nobody recorded (Nuker, Scaffold,
+     * AutoBlock, crashers, ...). CriticalsC and D are not among them: lag cheats fail them too.
+     */
+    private static final Set<CheckType> NEVER = EnumSet.of(CheckType.CRITICALS_A, CheckType.CRITICALS_B,
+            CheckType.PINGSPOOF_A, CheckType.PINGSPOOF_B, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F,
+            CheckType.PINGSPOOF_G, CheckType.PINGSPOOF_H, CheckType.FASTPLACE_A, CheckType.FASTPLACE_B,
+            CheckType.FASTPLACE_C, CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C,
+            CheckType.INTERACT_D, CheckType.INTERACT_E, CheckType.BADPACKETS_A, CheckType.BADPACKETS_C,
+            CheckType.BADPACKETS_D, CheckType.BADPACKETS_E, CheckType.BADPACKETS_F, CheckType.BADPACKETS_G,
+            CheckType.BADPACKETS_H, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_L,
+            CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P,
+            CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T,
+            CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X,
+            CheckType.BADPACKETS_Y, CheckType.HORSEJUMP_A, CheckType.KILLAURA_E, CheckType.KILLAURA_G,
+            CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_M, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B,
+            CheckType.NUKER_A, CheckType.NUKER_C, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B,
+            CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
+            CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B, CheckType.AUTOPOT_A, CheckType.AUTOPOT_B,
+            CheckType.AUTOPOT_C, CheckType.FASTBOW_B, CheckType.REFILL_A, CheckType.TOWER_A, CheckType.TICKBASE_A,
+            CheckType.TICKBASE_B, CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.CRASHER_C, CheckType.CRASHER_D,
+            CheckType.CRASHER_E, CheckType.CRASHER_F);
+    /** A recorded cheat client did these by the way: one refills 50 ms after opening. */
+    private static final Set<CheckType> NEVER_WITHOUT_CHEAT = EnumSet.of(CheckType.ANTIFIREBALL_A,
+            CheckType.ANTIFIREBALL_B, CheckType.BADPACKETS_K, CheckType.REFILL_B);
+    /** Pending traces hold cheats too (an AimAssist, which KillAuraI fails). */
+    private static final Set<CheckType> NEVER_LEGIT = EnumSet.of(CheckType.BACKTRACK_F, CheckType.BACKTRACK_G,
+            CheckType.FAKELAG_D, CheckType.KILLAURA_I);
+
     static final StrictnessSettings STRICTNESS = Boolean.getBoolean("adaptive.off") ? StrictnessSettings.OFF
             : StrictnessSettings.DEFAULTS;
 
@@ -286,7 +317,7 @@ class CorpusTest {
                 return true;
             default:
                 return WTapChecks.judges(t) || JumpResetChecks.judges(t) || VelocityHitChecks.judges(t)
-                        || KillAuraChecks.judges(t) || PredictionChecks.judges(t);
+                        || t.family().equals("KillAura") || t.family().equals("Aim") || PredictionChecks.judges(t);
         }
     }
 
@@ -442,18 +473,8 @@ class CorpusTest {
                 ctx.addListeners(new AutoTotemChecks(cfg, rate));
                 ctx.addListeners(new ClickPointChecks(cfg, rate));
             }
-            ctx.addAttackListener(killAura);
-            ctx.addTickListener(killAura);
-            ctx.addFlagListener(killAura);
-            ctx.addItemUseListener(killAura);
-            ctx.addPlaceListener(killAura);
-            ctx.addInteractListener(killAura);
-            ctx.addDigListener(killAura);
-            ctx.addAttackListener(lag);
-            ctx.addTickListener(lag);
-            ctx.addTransactionListener(lag);
-            ctx.addKeepAliveListener(lag);
-            ctx.addMotionListener(lag);
+            ctx.addListeners(killAura);
+            ctx.addListeners(lag);
             // Traces with blocks (from 2026-11-17): the views also refuse boxes holding a recorded block that changes the
             // motion (water, a web, a wall), as the plugin's do; cells the trace did not record count as air.
             TraceWorld blocks = new TraceWorld();
@@ -464,8 +485,7 @@ class CorpusTest {
             int[] gateTargets = new int[64];
             int[] gateCount = new int[1];
             long[] wallMark = new long[1];
-            ctx.addAttackListener(walls);
-            ctx.addTickListener(walls);
+            ctx.addListeners(walls);
             ctx.addAttackListener((p, a) -> {
                 if (a.status == AttackResult.Status.OK && gateCount[0] < gateTargets.length) {
                     gateTargets[gateCount[0]++] = a.targetId;
@@ -509,26 +529,15 @@ class CorpusTest {
                 }
                 clicks.n = 0;
             });
-            ctx.addTickListener(velocity);
-            ctx.addMotionListener(velocity);
-            ctx.addTickListener(clicker);
-            ctx.addTickListener(criticals);
-            ctx.addAttackListener(criticals);
-            ctx.addTransactionListener(criticals);
-            ctx.addMotionListener(knockbackDelay);
-            ctx.addTransactionListener(knockbackDelay);
-            ctx.addTickListener(knockbackDelay);
-            ctx.addAttackListener(knockbackDisplace);
-            ctx.addTickListener(knockbackDisplace);
-            ctx.addDigListener(fastBreak);
-            ctx.addTickListener(fastBreak);
+            ctx.addListeners(velocity);
+            ctx.addListeners(clicker);
+            ctx.addListeners(criticals);
+            ctx.addListeners(knockbackDelay);
+            ctx.addListeners(knockbackDisplace);
+            ctx.addListeners(fastBreak);
             ctx.addListeners(autoTool);
-            ctx.addMotionListener(fastBreak);
-            ctx.addPlaceListener(fastPlace);
-            ctx.addTickListener(fastPlace);
-            ctx.addItemUseListener(fastPlace);
-            ctx.addPlaceListener(scaffold);
-            ctx.addTickListener(scaffold);
+            ctx.addListeners(fastPlace);
+            ctx.addListeners(scaffold);
             if (via) {
                 // The main thread's drain (WallService); a trace without blocks was recorded on open, dry ground.
                 MotionView room = new MotionView() {
@@ -550,65 +559,30 @@ class CorpusTest {
                     entityWalls.drain(room::lowestPose);
                 });
             }
-            ctx.addPlaceListener(interact);
-            ctx.addDigListener(interact);
-            ctx.addPacketFieldListener(interact);
-            ctx.addTickListener(interact);
-            ctx.addAttackListener(entityWalls);
-            ctx.addTickListener(entityWalls);
+            ctx.addListeners(interact);
+            ctx.addListeners(entityWalls);
             ctx.addListeners(pingSpoof);
             ctx.addListeners(knockbackOrder);
             ctx.addListeners(badPackets);
-            ctx.addVehicleListener(horseJump);
-            ctx.addTickListener(horseJump);
-            ctx.addTickListener(fireball);
-            ctx.addFishListener(autoFish);
-            ctx.addTransactionListener(autoFish);
-            ctx.addTickListener(autoFish);
-            ctx.addItemUseListener(autoFish);
-            ctx.addFlagListener(autoFish);
-            ctx.addDigListener(nuker);
-            ctx.addTickListener(nuker);
-            ctx.addPacketFieldListener(nuker);
-            ctx.addDigListener(packetOrder);
-            ctx.addPlaceListener(packetOrder);
-            ctx.addInteractListener(packetOrder);
-            ctx.addFlagListener(packetOrder);
-            ctx.addTickListener(packetOrder);
-            ctx.addWindowListener(packetOrder);
+            ctx.addListeners(horseJump);
+            ctx.addListeners(fireball);
+            ctx.addListeners(autoFish);
+            ctx.addListeners(nuker);
+            ctx.addListeners(packetOrder);
             ctx.addListeners(autoBlock);
-            ctx.addWindowListener(stealer);
-            ctx.addTransactionListener(stealer);
-            ctx.addTickListener(stealer);
-            ctx.addPlaceListener(stealer);
+            ctx.addListeners(stealer);
             ctx.addListeners(autoPot);
-            ctx.addWindowListener(refill);
-            ctx.addTickListener(refill);
-            ctx.addItemUseListener(fastBow);
-            ctx.addTickListener(fastBow);
-            ctx.addFlagListener(fastBow);
-            ctx.addPlaceListener(tower);
-            ctx.addTickListener(tower);
-            ctx.addMotionListener(tower);
-            ctx.addTransactionListener(tickBase);
-            ctx.addTickListener(tickBase);
-            ctx.addAttackListener(tickBase);
+            ctx.addListeners(refill);
+            ctx.addListeners(fastBow);
+            ctx.addListeners(tower);
+            ctx.addListeners(tickBase);
             ctx.addListeners(backtrackWait);
             ctx.addListeners(backtrackStep);
             ctx.addListeners(flush);
             ctx.addListeners(wtap);
-            ctx.addFlagListener(hitSelect);
-            ctx.addTickListener(hitSelect);
-            ctx.addMotionListener(hitSelect);
-            ctx.addItemUseListener(hitSelect);
-            ctx.addAttackListener(velocityHit);
-            ctx.addTickListener(velocityHit);
-            ctx.addMotionListener(velocityHit);
-            ctx.addItemUseListener(blockHit);
-            ctx.addFlagListener(blockHit);
-            ctx.addMotionListener(blockHit);
-            ctx.addTransactionListener(blockHit);
-            ctx.addTickListener(blockHit);
+            ctx.addListeners(hitSelect);
+            ctx.addListeners(velocityHit);
+            ctx.addListeners(blockHit);
             ctx.addListeners(keyedJump);
             ctx.addListeners(keyedWalk);
             ctx.addListeners(modernRefill);
@@ -679,174 +653,28 @@ class CorpusTest {
         }
         StringBuilder summary = new StringBuilder(prefix + String.format("%-28s %-5s %4d attacks (%d not evaluated):",
                 file, label, checks.evaluatedAttacks(), notOk[0]));
+        // Every rule's failures and flags.
+        long[] failed = new long[CheckType.values().length];
+        int[] raised = new int[failed.length];
+        for (RuleSource check : new RuleSource[]{
+                checks, timer, killAura, lag, velocity, clicker, criticals, knockbackDelay,
+                knockbackDisplace, fastBreak, autoTool, fastPlace, scaffold, interact, pingSpoof,
+                knockbackOrder, badPackets, horseJump, fireball, autoFish, nuker, packetOrder,
+                autoBlock, stealer, autoPot, refill, fastBow, tower, tickBase, backtrackWait,
+                backtrackStep, flush, crasher, wtap, hitSelect, velocityHit, keyedJump, keyedWalk,
+                modernRefill, keyedSprint, inventory, blockHit, entityWalls, walls}) {
+            check.rules(rule -> {
+                failed[rule.type.ordinal()] += rule.failures();
+                raised[rule.type.ordinal()] += rule.violations();
+            });
+        }
         for (CheckType t : CheckType.values()) {
-            if (JumpResetChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d", t.id(), velocity.failures(t), velocity.violations(t)));
-            } else if (t.family().equals("Timer")) {
-                summary.append(String.format(" %s %d/%d", t.id(), timer.failedTicks(t), timer.violations(t)));
-            } else if (KillAuraChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d", t.id(), killAura.failures(t), killAura.violations(t)));
-            } else if (LagChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d", t.id(), lag.failures(t), lag.violations(t)));
-            } else if (t == CheckType.AUTOCLICKER_B) {
-                summary.append(String.format(" %s %d/%d (lowest ratio %.2f)", t.id(), clicker.failures(t),
-                        clicker.violations(t), clicker.minRhythmRatio()));
-            } else if (t == CheckType.AUTOCLICKER_C) {
-                summary.append(String.format(" %s %d/%d (max %d in 0.5 s)", t.id(), clicker.failures(t),
-                        clicker.violations(t), clicker.maxBurstClicks()));
-            } else if (t == CheckType.AUTOCLICKER_D) {
-                summary.append(String.format(" %s %d/%d (max %d of 100 one-tick)", t.id(), clicker.failures(t),
-                        clicker.violations(t), clicker.maxOneTickIntervals()));
-            } else if (t == CheckType.AUTOCLICKER_E) {
-                summary.append(String.format(" %s %d/%d (max %d tight in a row)", t.id(), clicker.failures(t),
-                        clicker.violations(t), clicker.maxTightRun()));
-            } else if (AutoClickerChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (max %.1f cps)", t.id(), clicker.failures(t),
-                        clicker.violations(t), clicker.maxWindowCps()));
-            } else if (CriticalsChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d", t.id(), criticals.failures(t), criticals.violations(t)));
-            } else if (KnockbackDelayChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d knockbacks, %d held, longest %.0fms)",
-                        t.id(), knockbackDelay.failures(t), knockbackDelay.violations(t), knockbackDelay.judged(),
-                        knockbackDelay.slowed(), knockbackDelay.maxOnsetMs()));
-            } else if (KnockbackDisplaceChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d hits, max flick %.1f, missed %.1f, added angles %d, step %.5f)",
-                        t.id(), knockbackDisplace.failures(t), knockbackDisplace.violations(t),
-                        knockbackDisplace.judged(), knockbackDisplace.maxFlick(), knockbackDisplace.maxMissedFlick(),
-                        knockbackDisplace.addedAngles(), knockbackDisplace.mouseStep()));
-            } else if (FastBreakChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d breaks, max x%.2f)", t.id(), fastBreak.failures(),
-                        fastBreak.violations(), fastBreak.judged(), fastBreak.maxSpeed()));
-            } else if (AutoToolChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d switched digs, longest same-tick streak %d, %d of 16 hits switched)",
-                        t.id(), autoTool.failures(t), autoTool.violations(t), autoTool.judged(),
-                        autoTool.longestStreak(), autoTool.mostSwaps()));
-            } else if (FastPlaceChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d clicks, longest runs %d/%d/%d, %d same-tick)", t.id(),
-                        fastPlace.failures(t), fastPlace.violations(t), fastPlace.judged(), fastPlace.longestRun(1),
-                        fastPlace.longestRun(2), fastPlace.longestRun(3), fastPlace.sameTickClicks()));
-            } else if (ScaffoldChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d clicks)", t.id(), scaffold.failures(t),
-                        scaffold.violations(t), scaffold.judged()));
-            } else if (InteractChecks.judges(t)) {
-                if (t != CheckType.INTERACT_A) {
-                    summary.append(String.format(" %s %d/%d (%d digs, %d with a player near)", t.id(),
-                            interact.failures(t), interact.violations(t), interact.digsJudged(),
-                            interact.playerJudged()));
-                } else {
-                    summary.append(String.format(" %s %d/%d (%d judged with blocks)", t.id(), interact.failures(t),
-                            interact.violations(t), interact.wallJudged()));
-                }
-            } else if (t == CheckType.PINGSPOOF_G) {
-                summary.append(String.format(Locale.ROOT, " %s %d/%d (%d windows, largest gap %.1f ms)", t.id(),
-                        pingSpoof.failures(t), pingSpoof.violations(t), pingSpoof.gapJudged(),
-                        pingSpoof.gapJudged() == 0 ? 0.0D : pingSpoof.maxGapNanos() / 1e6));
-            } else if (KnockbackOrderChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d knockbacks read, %d ahead of the answer)", t.id(),
-                        knockbackOrder.failures(), knockbackOrder.violations(), knockbackOrder.judged(),
-                        knockbackOrder.ahead()));
-            } else if (PingSpoofChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d keep-alives)", t.id(), pingSpoof.failures(t),
-                        pingSpoof.violations(t), pingSpoof.judged()));
-            } else if (BadPacketsChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d answers, max unanswered %.0fms)", t.id(),
-                        badPackets.failures(t), badPackets.violations(t), badPackets.judged(),
-                        badPackets.maxExcessNanos() / 1e6));
-            } else if (AntiFireballChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d fireball hits)", t.id(), fireball.failures(t),
-                        fireball.violations(t), fireball.judged()));
-            } else if (HorseJumpChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d horse jumps)", t.id(), horseJump.failures(),
-                        horseJump.violations(), horseJump.judged()));
-            } else if (BlockHitChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d episodes)", t.id(), blockHit.failures(),
-                        blockHit.violations(), blockHit.episodes()));
-            } else if (HitSelectChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d landed hits, best %d, %d first hits)", t.id(),
-                        hitSelect.failures(t), hitSelect.violations(t), hitSelect.samples(), hitSelect.bestOnTime(),
-                        hitSelect.engagements()));
-            } else if (VelocityHitChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d knockbacks in fights, %d hit in the tick, lowest 10^%.1f)",
-                        t.id(), velocityHit.failures(), velocityHit.violations(), velocityHit.samples(),
-                        velocityHit.knockbackHits(), velocityHit.lowestLog()));
-            } else if (t == CheckType.WTAP_D || t == CheckType.WTAP_E) {
-                summary.append(String.format(" %s %d/%d (%d resets after hits on players, best %d %s)", t.id(),
-                        wtap.failures(t), wtap.violations(t), wtap.lockJudged(),
-                        t == CheckType.WTAP_D ? wtap.bestLocked() : wtap.bestDelayRun(),
-                        t == CheckType.WTAP_D ? "locked of 20" : "in a row at one delay"));
-            } else if (WTapChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d resets)", t.id(), wtap.failures(t), wtap.violations(t),
-                        wtap.judged()));
-            } else if (t == CheckType.AUTOFISH_B) {
-                // No trace holds a bait.
-            } else if (AutoFishChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d reel-ins)", t.id(), autoFish.failures(),
-                        autoFish.violations(), autoFish.judged()));
-            } else if (NukerChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d dig ticks, %d aborts/finishes)", t.id(),
-                        nuker.failures(t), nuker.violations(t), nuker.judgedTicks(), nuker.wrongJudged()));
-            } else if (PacketOrderChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d ticks)", t.id(), packetOrder.failures(t),
-                        packetOrder.violations(t), t == CheckType.PACKETORDER_A ? packetOrder.judgedTargetTicks()
-                                : t == CheckType.PACKETORDER_D ? packetOrder.judgedOrderTicks()
-                                : t == CheckType.PACKETORDER_E ? packetOrder.judgedClickTicks()
-                                : packetOrder.judgedDigTicks()));
-            } else if (AutoBlockChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d)", t.id(), autoBlock.failures(t),
-                        autoBlock.violations(t), t == CheckType.AUTOBLOCK_A ? autoBlock.judgedClicks()
-                                : autoBlock.judgedTicks()));
-            } else if (ChestStealerChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d windows, %d click ticks)", t.id(), stealer.failures(t),
-                        stealer.violations(t), stealer.windowsJudged(), stealer.burstTicksJudged()));
-            } else if (AutoPotChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d ticks, %d uses)", t.id(), autoPot.failures(t),
-                        autoPot.violations(t), autoPot.ticksJudged(), autoPot.usesJudged()));
-            } else if (RefillChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d clicks, %d opens)", t.id(), refill.failures(t),
-                        refill.violations(t), refill.clicksJudged(), refill.opensJudged()));
-            } else if (FastBowChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d judged releases)", t.id(), fastBow.failures(t),
-                        fastBow.violations(t), fastBow.releasesJudged()));
-            } else if (CrasherChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d packets, %d clicks)", t.id(), crasher.failures(t),
-                        crasher.violations(t), crasher.packets(), crasher.clicksJudged()));
-            } else if (BacktrackWaitChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d pairs, max t %.1f; %d of %d answers after moves late, evidence"
-                        + " %d)", t.id(), backtrackWait.failures(), backtrackWait.violations(), backtrackWait.pairs(),
-                        backtrackWait.maxZ(), backtrackWait.splitLate(), backtrackWait.splitJudged(),
-                        backtrackWait.splitEvidence()));
-            } else if (BacktrackStepChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d of %d fights stepped)", t.id(), backtrackStep.failures(),
-                        backtrackStep.violations(), backtrackStep.steppedFights(), backtrackStep.judgedFights()));
-            } else if (FlushChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d of %d stalls ended by an attack, %d by reach, %d late)", t.id(),
-                        flush.failures(), flush.violations(), flush.hits(), flush.judged(), flush.reachStalls(),
-                        flush.lateAttacks()));
-            } else if (InventoryChecks.judges(t)) {
-                boolean turn = t == CheckType.INVENTORY_WALK_B;
-                summary.append(String.format(" %s %d/%d (%d turn ticks)", t.id(),
-                        turn ? inventory.failuresB() : inventory.failures(),
-                        turn ? inventory.violationsB() : inventory.violations(), inventory.turnTicksJudged()));
-            } else if (TickBaseChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d pauses)", t.id(), tickBase.failures(t), tickBase.violations(t),
-                        tickBase.episodes()));
-            } else if (TowerChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d placements)", t.id(), tower.failures(), tower.violations(),
-                        tower.placementsJudged()));
-            } else if (t == CheckType.WALL_B) {
-                summary.append(String.format(" %s %d/%d (%d judged, %d eye in a player)", t.id(),
-                        entityWalls.failures(), entityWalls.violations(), entityWalls.judged(), entityWalls.eyeInside()));
-            } else if (t == CheckType.WALL_E) {
-                summary.append(String.format(" %s %d/%d (%d judged)", t.id(), entityWalls.aimedFailures(),
-                        entityWalls.aimedViolations(), entityWalls.aimedJudged()));
-            } else if (t != CheckType.WALL_A && t != CheckType.WALL_D) { // in the walls summary below
-                summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
+            if (failed[t.ordinal()] > 0) {
+                summary.append(String.format(" %s %d/%d", t.id(), failed[t.ordinal()], raised[t.ordinal()]));
             }
         }
-        summary.append(String.format("; walls (blocks recorded): %d judged, %d failed WallA; %d aimed, %d failed "
-                        + "WallC; %d through shapes judged, %d failed WallD; wall gate %d hits, refused wall %d, aim %d",
-                walls.judged(), walls.failures(), walls.beamJudged(), walls.beamFailures(), walls.shapeJudged(),
-                walls.shapeFailures(), wallGate[0], wallGate[1], wallGate[2]));
+        summary.append(String.format("; blocks recorded: %d judged WallA, %d WallD; wall gate %d hits, refused wall %d, aim %d",
+                walls.judged(), walls.shapeJudged(), wallGate[0], wallGate[1], wallGate[2]));
         summary.append("; cancelled at arrival ").append(cancelled[0]).append(", lagged hits ").append(laggedHits[0])
                 .append(", stalled hits ").append(stalledHits[0]);
         summary.append(", validated hits refused reach ").append(validator.refusedReach()).append(" hitbox ")
@@ -864,117 +692,18 @@ class CorpusTest {
         System.out.println(summary);
 
         assertEquals(0, notOk[0], "every attack in the corpus should be evaluable");
-        // No trace in the corpus used criticals. CriticalsA/B are exact, so they may not fail any trace; CriticalsC is
-        // strict (4 %) and may fail lag cheats that also stretch falls (Drip LagRange, Vape FakeLag Dynamic), and
-        // CriticalsD lag cheats that hold packets more often in the air than on the ground (Vape FakeLag).
-        assertEquals(0, criticals.failures(CheckType.CRITICALS_A), "CriticalsA failed a trace without criticals");
-        assertEquals(0, criticals.failures(CheckType.CRITICALS_B), "CriticalsB failed a trace without criticals");
-        // No trace used ping spoof, and the keep-alive order is exact (TCP order, no timing).
-        assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_A), "PingSpoofA failed a trace without ping spoof");
-        assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_B), "PingSpoofB failed a trace without ping spoof");
-        assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_E), "PingSpoofE failed a trace");
-        assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_F), "PingSpoofF failed a trace");
-        assertEquals(0, knockbackOrder.failures(), "PingSpoofH failed a trace");
-        // Fastest transaction vs fastest keep-alive: at most 8.7 ms apart on every trace, cheats included.
-        assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_G), "PingSpoofG failed a trace");
-        // No trace used FastPlace or Scaffold; FastPlaceB is exact (one pick per tick).
-        assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_A), "FastPlaceA failed a trace without FastPlace");
-        assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_B), "FastPlaceB failed a trace without Scaffold");
-        assertEquals(0, fastPlace.failures(CheckType.FASTPLACE_C), "FastPlaceC failed a trace without FastPlace");
-        // No trace dug or clicked blocks it could not pick (no Nuker, ghost hand or freecam).
-        for (CheckType t : new CheckType[]{CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C,
-                CheckType.INTERACT_D, CheckType.INTERACT_E}) {
-            assertEquals(0, interact.failures(t), t.id() + " failed a trace without Nuker or ghost hand");
-        }
-        // No trace dropped or made up transaction answers, and the order is exact.
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_A), "BadPacketsA failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_J), "BadPacketsJ failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_L), "BadPacketsL failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_M), "BadPacketsM failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_N), "BadPacketsN failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_O), "BadPacketsO failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_P), "BadPacketsP failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_Q), "BadPacketsQ failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_R), "BadPacketsR failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_S), "BadPacketsS failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_T), "BadPacketsT failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_U), "BadPacketsU failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_X), "BadPacketsX failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_Y), "BadPacketsY failed a trace");
-        if (!label.equals("cheat")) {
-            assertEquals(0, fireball.failures(CheckType.ANTIFIREBALL_A), "AntiFireballA failed a trace without a cheat");
-            assertEquals(0, fireball.failures(CheckType.ANTIFIREBALL_B), "AntiFireballB failed a trace without a cheat");
-        }
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_V), "BadPacketsV failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_W), "BadPacketsW failed a trace");
-        if (!label.equals("cheat")) {
-            assertEquals(0, badPackets.failures(CheckType.BADPACKETS_K), "BadPacketsK failed a trace without a cheat");
-        }
-        assertEquals(0, horseJump.failures(), "HorseJumpA failed a trace");
-        // Exact client rules no corpus trace breaks (no AutoBlock, Freecam or packet-repeating cheat recorded).
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_C), "BadPacketsC failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_D), "BadPacketsD failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_E), "BadPacketsE failed a trace");
-        assertEquals(0, killAura.failures(CheckType.KILLAURA_E), "KillAuraE failed a trace");
-        assertEquals(0, killAura.failures(CheckType.KILLAURA_J), "KillAuraJ failed a trace");
-        // No trace attacked 3 different players within 10 ticks (closest: 3 targets in 37 ticks).
-        assertEquals(0, killAura.failures(CheckType.KILLAURA_M), "KillAuraM failed a trace");
-        // No trace has a smoothed switch aura; legit switches (and every other) pass.
-        assertEquals(0, killAura.failures(CheckType.KILLAURA_N), "KillAuraN failed a trace");
-        // No trace closes the angle to the target without a hand's momentum (largest score -0.20; limit 0.15).
-        assertEquals(0, killAura.failures(CheckType.AIM_M), "AimM failed a trace");
-        // No trace has a yaw-only aim assist (most tracking ticks in one frozen-pitch run 6; limit 12).
         assertTrue(killAura.longestFrozenPitchRun() <= 6, "frozen pitch run of " + killAura.longestFrozenPitchRun());
-        if (!expected.contains("KillAuraF")) {
-            // Human aim (every trace without a rotating aura) never snaps onto a player's centre in one tick.
-            assertEquals(0, killAura.failures(CheckType.KILLAURA_F), "KillAuraF failed a trace without a snapping aura");
+        for (CheckType t : CheckType.values()) {
+            boolean never = NEVER.contains(t) || !label.equals("cheat") && NEVER_WITHOUT_CHEAT.contains(t)
+                    || label.equals("legit") && NEVER_LEGIT.contains(t)
+                    || t == CheckType.KILLAURA_F && !expected.contains("KillAuraF");
+            if (never) {
+                assertEquals(0, failed[t.ordinal()], t.id() + " failed a trace");
+            }
         }
-        assertEquals(0, autoFish.failures(), "AutoFishA failed a trace");
-        assertEquals(0, autoFish.baitFailures(), "AutoFishB failed a trace");
-        assertEquals(0, nuker.failures(), "NukerA failed a trace");
-        assertEquals(0, nuker.failures(CheckType.NUKER_C), "NukerC failed a trace");
-        assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_A), "PacketOrderA failed a trace");
-        assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_B), "PacketOrderB failed a trace");
-        assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_D), "PacketOrderD failed a trace");
-        assertEquals(0, packetOrder.failures(CheckType.PACKETORDER_E), "PacketOrderE failed a trace");
-        assertEquals(0, autoBlock.failures(CheckType.AUTOBLOCK_A), "AutoBlockA failed a trace");
-        assertEquals(0, autoBlock.failures(CheckType.AUTOBLOCK_B), "AutoBlockB failed a trace");
-        assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_A), "ChestStealerA failed a trace");
-        assertEquals(0, stealer.failures(CheckType.CHESTSTEALER_B), "ChestStealerB failed a trace");
-        assertEquals(0, autoPot.failures(CheckType.AUTOPOT_A), "AutoPotA failed a trace");
-        assertEquals(0, autoPot.failures(CheckType.AUTOPOT_B), "AutoPotB failed a trace");
-        assertEquals(0, autoPot.failures(CheckType.AUTOPOT_C), "AutoPotC failed a trace");
-        assertEquals(0, fastBow.failures(CheckType.FASTBOW_B), "FastBowB failed a trace");
-        assertEquals(0, refill.failures(CheckType.REFILL_A), "RefillA failed a trace");
-        if (!label.equals("cheat")) {
-            // The live india cheater shift-clicks consecutive slots 50 ms after opening (refill-like), unconfirmed.
-            assertEquals(0, refill.failures(CheckType.REFILL_B), "RefillB failed a trace without a cheat client");
-        }
-        assertEquals(0, tower.failures(), "TowerA failed a trace");
-        assertEquals(0, tickBase.failures(CheckType.TICKBASE_A), "TickBaseA failed a trace");
-        assertEquals(0, tickBase.failures(CheckType.TICKBASE_B), "TickBaseB failed a trace");
-        if (label.equals("legit")) {
-            assertEquals(0, backtrackWait.failures(), "BacktrackF failed a legit trace");
-            assertEquals(0, backtrackStep.failures(), "BacktrackG failed a legit trace");
-            assertEquals(0, flush.failures(), "FakeLagD failed a legit trace");
-        }
-        // No trace released an item it was not using, aimed silently, or crashed (exact or far beyond any client).
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_I), "BadPacketsI failed a trace");
-        assertEquals(0, killAura.failures(CheckType.KILLAURA_G), "KillAuraG failed a trace");
-        if (label.equals("legit")) {
-            // Pending traces hold cheats too (Vape AimAssist, which KillAuraI fails).
-            assertEquals(0, killAura.failures(CheckType.KILLAURA_I), "KillAuraI failed a legit trace");
-        }
-        for (CheckType t : new CheckType[]{CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.CRASHER_C,
-                CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.CRASHER_F}) {
-            assertEquals(0, crasher.failures(t), t.id() + " failed a trace");
-        }
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_F), "BadPacketsF failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_G), "BadPacketsG failed a trace");
-        assertEquals(0, badPackets.failures(CheckType.BADPACKETS_H), "BadPacketsH failed a trace");
         if (!expected.contains("Timer")) {
-            assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
-            assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
+            assertEquals(0, failed[CheckType.TIMER_A.ordinal()], "TimerA failed a tick without timer");
+            assertEquals(0, failed[CheckType.TIMER_B.ordinal()], "TimerB failed a tick without timer");
         }
         assertTrue(cancelled[0] <= checks.failedAttacks(CheckType.REACH_B),
                 "an attack cancelled at arrival must also fail ReachB");
@@ -1010,58 +739,18 @@ class CorpusTest {
                     "server-side hit validation would have refused a legit attack");
             assertEquals(0, laggedHits[0], "a legit attack would have been cancelled as a lagged hit");
             assertEquals(0, stalledHits[0], "a legit attack would have been cancelled while its answers stalled");
-            assertEquals(0, walls.failures() + walls.beamFailures(), "WallA/WallC failed a legit attack");
-            assertEquals(0, walls.shapeFailures(), "WallD failed a legit attack");
             assertEquals(0, wallGate[1] + wallGate[2], "the wall gate would have refused a legit hit");
             for (CheckType t : CheckType.values()) {
-                if (t.family().equals("Timer") || t == CheckType.WALL_A || t == CheckType.WALL_C
-                        || t == CheckType.WALL_D || cheatFamily(expected, t)) {
+                if (t.family().equals("Timer") || cheatFamily(expected, t)) {
                     continue;
                 }
                 if (mayFail(expected, t)) {
-                    assertEquals(0, killAura.violations(t), t.id() + " confirmed a legit player");
+                    assertEquals(0, raised[t.ordinal()], t.id() + " confirmed a legit player");
                     continue;
                 }
-                long failed = CriticalsChecks.judges(t) ? criticals.failures(t)
-                        : JumpResetChecks.judges(t) ? velocity.failures(t)
-                        : KillAuraChecks.judges(t) ? killAura.failures(t)
-                        : LagChecks.judges(t) ? lag.failures(t)
-                        : KnockbackDelayChecks.judges(t) ? knockbackDelay.failures(t)
-                        : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures(t)
-                        : FastBreakChecks.judges(t) ? fastBreak.failures()
-                        : AutoToolChecks.judges(t) ? autoTool.failures(t)
-                        : FastPlaceChecks.judges(t) ? fastPlace.failures(t)
-                        : ScaffoldChecks.judges(t) ? scaffold.failures(t)
-                        : InteractChecks.judges(t) ? interact.failures(t)
-                        : KnockbackOrderChecks.judges(t) ? knockbackOrder.failures()
-                        : PingSpoofChecks.judges(t) ? pingSpoof.failures(t)
-                        : BadPacketsChecks.judges(t) ? badPackets.failures(t)
-                        : AntiFireballChecks.judges(t) ? fireball.failures(t)
-                        : HorseJumpChecks.judges(t) ? horseJump.failures()
-                        : t == CheckType.AUTOFISH_B ? autoFish.baitFailures()
-                        : AutoFishChecks.judges(t) ? autoFish.failures()
-                        : NukerChecks.judges(t) ? nuker.failures(t)
-                        : PacketOrderChecks.judges(t) ? packetOrder.failures(t)
-                        : AutoBlockChecks.judges(t) ? autoBlock.failures(t)
-                        : ChestStealerChecks.judges(t) ? stealer.failures(t)
-                        : AutoPotChecks.judges(t) ? autoPot.failures(t)
-                        : RefillChecks.judges(t) ? refill.failures(t)
-                        : FastBowChecks.judges(t) ? fastBow.failures(t)
-                        : TowerChecks.judges(t) ? tower.failures()
-                        : BacktrackWaitChecks.judges(t) ? backtrackWait.failures()
-                        : BacktrackStepChecks.judges(t) ? backtrackStep.failures()
-                        : FlushChecks.judges(t) ? flush.failures()
-                        : TickBaseChecks.judges(t) ? tickBase.failures(t)
-                        : CrasherChecks.judges(t) ? crasher.failures(t)
-                        : WTapChecks.judges(t) ? wtap.failures(t)
-                        : HitSelectChecks.judges(t) ? hitSelect.failures(t)
-                        : VelocityHitChecks.judges(t) ? velocityHit.failures()
-                        : BlockHitChecks.judges(t) ? blockHit.failures()
-                        : t == CheckType.WALL_B ? entityWalls.failures()
-                        : AutoClickerChecks.judges(t) ? clicker.failures(t)
-                        // A hit on a view one lost segment held back is a failure too, but adds up to no report.
-                        : t == CheckType.BACKTRACK_E ? combatReports[t.ordinal()] : checks.failedAttacks(t);
-                assertEquals(0, failed, t.id() + " failed legit play");
+                // A hit on a view one lost segment held back is a failure too, but adds up to no report.
+                assertEquals(0, t == CheckType.BACKTRACK_E ? combatReports[t.ordinal()] : failed[t.ordinal()],
+                        t.id() + " failed legit play");
             }
         } else if (label.equals("cheat")) {
             for (String id : expected.split(",")) {
@@ -1085,48 +774,8 @@ class CorpusTest {
                 if (PredictionChecks.judges(t)) {
                     continue; // needs the trace's blocks: asserted in PredictionTraceTest
                 }
-                int raised = JumpResetChecks.judges(t) ? velocity.violations(t)
-                        : t.family().equals("Timer") ? timer.violations(t)
-                        : KillAuraChecks.judges(t) ? killAura.violations(t)
-                        : LagChecks.judges(t) ? Math.max(lag.violations(t), warm.violations(t))
-                        : KnockbackDelayChecks.judges(t) ? knockbackDelay.violations(t)
-                        : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations(t)
-                        : FastBreakChecks.judges(t) ? fastBreak.violations()
-                        : AutoToolChecks.judges(t) ? autoTool.violations(t)
-                        : FastPlaceChecks.judges(t) ? fastPlace.violations(t)
-                        : ScaffoldChecks.judges(t) ? scaffold.violations(t)
-                        : InteractChecks.judges(t) ? interact.violations(t)
-                        : KnockbackOrderChecks.judges(t) ? knockbackOrder.violations()
-                        : PingSpoofChecks.judges(t) ? pingSpoof.violations(t)
-                        : BadPacketsChecks.judges(t) ? badPackets.violations(t)
-                        : AntiFireballChecks.judges(t) ? fireball.violations(t)
-                        : HorseJumpChecks.judges(t) ? horseJump.violations()
-                        : t == CheckType.AUTOFISH_B ? autoFish.baitViolations()
-                        : AutoFishChecks.judges(t) ? autoFish.violations()
-                        : NukerChecks.judges(t) ? nuker.violations(t)
-                        : PacketOrderChecks.judges(t) ? packetOrder.violations(t)
-                        : AutoBlockChecks.judges(t) ? autoBlock.violations(t)
-                        : ChestStealerChecks.judges(t) ? stealer.violations(t)
-                        : AutoPotChecks.judges(t) ? autoPot.violations(t)
-                        : RefillChecks.judges(t) ? refill.violations(t)
-                        : FastBowChecks.judges(t) ? fastBow.violations(t)
-                        : TowerChecks.judges(t) ? tower.violations()
-                        : BacktrackWaitChecks.judges(t) ? backtrackWait.violations()
-                        : BacktrackStepChecks.judges(t) ? backtrackStep.violations()
-                        : FlushChecks.judges(t) ? flush.violations()
-                        : TickBaseChecks.judges(t) ? tickBase.violations(t)
-                        : CrasherChecks.judges(t) ? crasher.violations(t)
-                        : WTapChecks.judges(t) ? wtap.violations()
-                        : HitSelectChecks.judges(t) ? hitSelect.violations(t)
-                        : VelocityHitChecks.judges(t) ? velocityHit.violations()
-                        : BlockHitChecks.judges(t) ? blockHit.violations()
-                        : t == CheckType.WALL_B ? entityWalls.violations()
-                        : t == CheckType.WALL_E ? entityWalls.aimedViolations()
-                        : t == CheckType.WALL_A ? walls.violations()
-                        : t == CheckType.WALL_C ? walls.beamViolations()
-                        : t == CheckType.WALL_D ? walls.shapeViolations()
-                        : AutoClickerChecks.judges(t) ? clicker.violations(t) : checks.violations(t);
-                assertTrue(raised > 0, t.id() + " raised no violation");
+                int flags = raised[t.ordinal()] + (LagChecks.judges(t) ? warm.violations(t) : 0);
+                assertTrue(flags > 0, t.id() + " raised no violation");
             }
         }
     }

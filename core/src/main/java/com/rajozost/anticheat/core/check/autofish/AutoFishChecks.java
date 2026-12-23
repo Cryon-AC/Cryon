@@ -306,11 +306,6 @@ public final class AutoFishChecks extends CheckFamily implements PlayerContext.F
         return type == CheckType.AUTOFISH_A || type == CheckType.AUTOFISH_B;
     }
 
-    /** AutoFishB: baits written to this client. */
-    public long baits() {
-        return baits;
-    }
-
     /** AutoFishB: baits judged (taken or left alone; not voided). */
     public long baitsJudged() {
         return baitsJudged;
@@ -322,10 +317,6 @@ public final class AutoFishChecks extends CheckFamily implements PlayerContext.F
 
     public int baitViolations() {
         return baitCheck.violations();
-    }
-
-    public double baitBuffer() {
-        return baitCheck.buffer();
     }
 
     /** Reel-ins after a heard bite that were judged. */

@@ -70,8 +70,7 @@ splash packet and shows a bite itself also bites, and the player clicks on it: t
 0 of the baits taken by hand; `sim-autofish-baits`: every bait taken). No real trace contains a bait yet; a replay
 judges a recorded bait (`FISH_BAIT` record) as the plugin did. On by default (the owner, 2026-12-20), alerts and ban-vl 0.
 
-**Live test.** Fish with and without AutoFish. `/ac info <player>` shows
-`AutoFishB N baits sent, N judged, N taken`.
+**Live test.** Fish with and without AutoFish. `/ac info <player> verbose` shows the failures.
 
 **Staff test.** `/ac probe <player> autofish` sends one bait at once (when the hook lies still in water) or 2-5 s after
 the player's next cast (waits 120 s), also when AutoFishB is off. The result comes in chat: TAKEN (with the reaction in

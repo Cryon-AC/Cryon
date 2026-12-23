@@ -71,7 +71,7 @@ public final class CheckProfile {
             TIER[i] = Tier.TEST;
         }
         tier(Tier.PROOF, CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A, CheckType.HITBOX_B,
-                CheckType.KILLAURA_A, CheckType.KILLAURA_B, CheckType.TIMER_A, CheckType.PINGSPOOF_A,
+                CheckType.KILLAURA_A, CheckType.TIMER_A, CheckType.PINGSPOOF_A,
                 CheckType.PINGSPOOF_B, CheckType.BADPACKETS_A);
         tier(Tier.VALIDATED, CheckType.KILLAURA_D, CheckType.TIMER_B, CheckType.BACKTRACK_A, CheckType.BACKTRACK_B,
                 CheckType.BACKTRACK_C, CheckType.FAKELAG_A, CheckType.FAKELAG_C,

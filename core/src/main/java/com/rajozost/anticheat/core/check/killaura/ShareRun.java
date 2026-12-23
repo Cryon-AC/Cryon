@@ -2,7 +2,7 @@ package com.rajozost.anticheat.core.check.killaura;
 
 /**
  * A run of yaw turns that are each one share {@code k} of the angle left to a target ({@code turn = k * error}), the
- * model of smoothed aim used by AimH and KillAuraN. One least-squares k must explain every turn of the run within one
+ * model of smoothed aim used by AimH. One least-squares k must explain every turn of the run within one
  * mouse step plus {@value AimHeuristics#PROP_SLACK} degree, with k between {@value AimHeuristics#PROP_MIN_SHARE} and
  * {@value AimHeuristics#PROP_MAX_SHARE}. Up to {@value AimHeuristics#PROP_MAX_IDLE} ticks in a row without a yaw turn
  * are skipped; a turn away from the target, a longer pause or an angle below {@value AimHeuristics#PROP_MIN_ERROR}
@@ -78,14 +78,6 @@ final class ShareRun {
         num = n;
         den = d;
         return true;
-    }
-
-    /**
-     * Whether the turns grew smaller as the angle closed, by more than twice what one may be off by. With a coarse mouse
-     * step an even sweep fits a share as well, and so does following a player who runs ahead of the crosshair.
-     */
-    boolean slowsDown(double step) {
-        return Math.abs(turns[0]) - Math.abs(turns[count - 1]) > 2.0D * (step + AimHeuristics.PROP_SLACK);
     }
 
     /** The run's least-squares share. */

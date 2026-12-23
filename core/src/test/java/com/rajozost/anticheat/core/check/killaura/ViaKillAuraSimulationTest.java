@@ -22,8 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * KillAura and AutoClicker for 1.9+ clients (ViaVersion) against {@link KillAuraSimulation} as a 1.12.2 and a 1.21.1
  * client (attack before its swing, no flying packet for an idle tick): every legitimate profile of
- * {@link KillAuraChecksTest} fails nothing; an aura without swings fails KillAuraA, one that hits two players a tick
- * fails KillAuraB.
+ * {@link KillAuraChecksTest} fails nothing; an aura without swings fails KillAuraA.
  */
 class ViaKillAuraSimulationTest {
 
@@ -69,8 +68,8 @@ class ViaKillAuraSimulationTest {
      * reacts to the crosshair, and fails it as often as a 1.8 client (20 seeds: 3 of 460 runs for 1.8, 1.12.2 and
      * 1.21.1 each); {@link ViaTriggerTest} judges it.
      */
-    private static final CheckType[] JUDGED = {CheckType.KILLAURA_A, CheckType.KILLAURA_B, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_C, CheckType.AUTOCLICKER_D,
-            CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H,
+    private static final CheckType[] JUDGED = {CheckType.KILLAURA_A, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B,
+            CheckType.AUTOCLICKER_C, CheckType.AUTOCLICKER_D, CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H,
             CheckType.AUTOCLICKER_I, CheckType.AUTOCLICKER_J};
 
     @Test
@@ -86,10 +85,10 @@ class ViaKillAuraSimulationTest {
                         }
                     }
                     if (seed == 1) {
-                        System.out.printf("%d %-32s attacks %5d, A judged %5d, B judged %5d, I windows %3d,"
+                        System.out.printf("%d %-32s attacks %5d, A judged %5d, I windows %3d,"
                                         + " skipped ticks %5d of %6d, unsure spans %5d, unknown intervals %4d of %5d clicks,"
                                 + " no swing %d%n", protocol, profile.name, r.stats.attacks,
-                                r.aura.judged(CheckType.KILLAURA_A), r.aura.judged(CheckType.KILLAURA_B),
+                                r.aura.judged(CheckType.KILLAURA_A),
                                 r.aura.judged(CheckType.KILLAURA_I), r.stats.skippedTicks, r.stats.ticks,
                                 r.clicker.unsureSpans(), r.clicker.unknownIntervals(), r.clicker.clicks(),
                                 r.ctx.attacksWithoutSwing());
@@ -171,17 +170,6 @@ class ViaKillAuraSimulationTest {
         }
     }
 
-    @Test
-    void auraOnTwoPlayersATickFailsB() {
-        for (int protocol : PROTOCOLS) {
-            Profile p = new Profile().named("multi");
-            p.aura = Aura.MULTI;
-            p.durationMs = 30_000;
-            Run r = run(p, protocol, 1);
-            assertTrue(r.aura.violations(CheckType.KILLAURA_B) > 0, protocol + ": " + r.failed);
-            assertEquals(0, r.failed(CheckType.KILLAURA_A), protocol + ": swings after each attack");
-        }
-    }
     /** Clickers in place of the hand, with their delay bounds in ms, and the seeds of 3 a 1.9+ client must fail. */
     private static final double[][] CLICKERS = {{50, 50}, {70, 130}, {63, 70}, {98, 102}};
     private static final String[] CLICKER_NAMES = {"every tick", "bounded 8-14 cps", "tight 15 cps", "fixed 10 cps"};

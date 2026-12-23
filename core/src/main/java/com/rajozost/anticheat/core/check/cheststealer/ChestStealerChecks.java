@@ -427,10 +427,6 @@ public final class ChestStealerChecks extends CheckFamily
         return windowsJudged;
     }
 
-    public long burstTicksJudged() {
-        return burstTicksJudged;
-    }
-
     /**
      * ChestStealerC: most counted clicks in any {@value #RATE_TICKS} ticks, up to the first failure of each window.
      * For {@code /ac margins}, from sessions that never failed C: the legit maximum, against {@value #RATE_LIMIT}.

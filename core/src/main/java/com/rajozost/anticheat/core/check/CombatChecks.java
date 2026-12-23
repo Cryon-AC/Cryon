@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check;
 
+import java.util.function.Consumer;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
@@ -42,7 +43,7 @@ import java.util.function.Supplier;
  * and with every eye and look such a tick allows otherwise. The interpretations are the release's: the yaw source
  * and the trig implementation up to 1.10, the trig implementation alone from 1.11 (it picks with the current yaw).
  */
-public final class CombatChecks implements AttackListener, PlayerContext.InteractListener, PlayerContext.TickListener {
+public final class CombatChecks implements RuleSource, AttackListener, PlayerContext.InteractListener, PlayerContext.TickListener {
 
     /** Magnitude at which a failed attack gets the full weight of 2. */
     private static final double FULL_WEIGHT_AT = 0.25D;
@@ -770,5 +771,12 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
 
     public long evaluatedAttacks() {
         return evaluatedAttacks;
+    }
+
+    @Override
+    public void rules(Consumer<SubCheck> each) {
+        for (SubCheck check : checks) {
+            each.accept(check);
+        }
     }
 }

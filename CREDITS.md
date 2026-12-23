@@ -68,11 +68,10 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 | KillAuraA for 1.9+ clients (`PlayerContext.swingFollows`, `Protocols.swingsAfterAttack`) | `checks/impl/packetorder/PacketOrderB.java` | Facts only, no code copied: a 1.9+ client swings after its attack, and from 1.21.11 a spectator attacks without one. Ours judges the order behind ViaVersion on a 1.8 server (the swing must follow directly; transaction answers and ViaVersion's idle packet may come between) and was checked against the decompiled clients. |
 | BadPacketsG, BadPacketsH | Sprint/NoSlow and Inventory checks | Sprint while blocking; world actions with a window open. Rules derived from the 1.8.9 client. |
 | BadPacketsK (post) | `checks/impl/misc/Post.java` | Idea and packet list: an action packet between the tick's flying packet and the next transaction answer is "post". Ported to our packet model (`PlayerContext.postActionThisTick`); 1.9+/ViaVersion branches dropped, attacks left to KillAuraA, teleport/respawn and camera exemptions added. |
-| PacketOrderA, PacketOrderB | `multiactions/MultiActionsF.java`, `breaking/NoSwingBreak.java` | A judges every pair of different crosshair targets in one tick across attack, entity right click, dig START/FINISH and block click by position (Grim: entity next to block only); same-kind pairs are left to KillAuraB/NukerA/FastPlaceB. B accepts the swing before or after the dig (a held button swings after `onPlayerDamageBlock`) and judges FINISH too. |
+| PacketOrderA, PacketOrderB | `multiactions/MultiActionsF.java`, `breaking/NoSwingBreak.java` | A judges every pair of different crosshair targets in one tick across attack, entity right click, dig START/FINISH and block click by position (Grim: entity next to block only); same-kind pairs are left to HitboxA/NukerA/FastPlaceB. B accepts the swing before or after the dig (a held button swings after `onPlayerDamageBlock`) and judges FINISH too. |
 | AutoBlockA, AutoBlockB | `checks/impl/packetorder/PacketOrderI.java` | Idea only, no code copied. Own rules from the 1.8.9 client: B judges release and `C08` in one tick in both orders; A (not in Grim) tracks the sword block across ticks and fails any `C08` while it surely still goes on, with the client-side ends (slot change, window click, server stack replacement, creative) that end a use without a packet. |
 | BadPacketsV | `AimModulo360` | A yaw that jumps by whole turns. Ours also requires the jump to land within 30° of n·360 from a calm tick. |
 | KillAuraE | Packet-order checks | An attack while using an item. |
-| KillAuraB | `MultiInteract` | Several entities in one tick. |
 | KillAuraD | Aim processor (sensitivity from the GCD of rotation changes) | Replaced with a fit of the vanilla sensitivity step formula over calm pitch changes only. |
 | KillAuraJ | BadPackets checks on `INTERACT_AT` | Hit vector inside the hitbox. Ours is stricter: the point must lie on the surface of the expanded box, `INTERACT_AT` and `INTERACT` must come as a pair, and no right click while an item is in use. |
 | AimA-E, KillAuraF (snap) | Aim processor | Rotation heuristics on combat rotations and how exactly a large turn ends on the target. Own statistics and limits from our trace corpus. |
@@ -97,7 +96,7 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 
 | Our check | Hawk check | What we took |
 |---|---|---|
-| KillAuraB, KillAuraA, WallA-C | `FightMulti`, `FightSynchronized`, occlusion checks | Several entities in one tick; attacks timed with movement packets; hits on hidden targets. |
+| KillAuraM, KillAuraA, WallA-C | `FightMulti`, `FightSynchronized`, occlusion checks | Several entities in a short time; attacks timed with movement packets; hits on hidden targets. |
 
 ### Karhu ([Karhu-Anticheat/KarhuAC](https://github.com/Karhu-Anticheat/KarhuAC), MIT), Nemesis ([sim0n/Nemesis](https://github.com/sim0n/Nemesis), GPL-3.0), Medusa ([infinitesm/Medusa](https://github.com/infinitesm/Medusa), GPL-3.0)
 

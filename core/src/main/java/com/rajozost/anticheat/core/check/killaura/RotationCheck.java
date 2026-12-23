@@ -87,7 +87,6 @@ final class RotationCheck {
 
     private int mouseRotations;
     private long judgedRotations;
-    private long failedRotations;
     private int stepChanges;
 
     // Combat rotations that were not whole steps, waiting for CONFIRM_ROTATIONS mouse rotations in a row.
@@ -310,7 +309,6 @@ final class RotationCheck {
         if (off == 0) {
             return;
         }
-        failedRotations += off;
         double mean = sum / off;
         check.fail(player, s, sink, mean, String.format(
                 "%d combat rotations not whole mouse steps, %.2f of a step off on average (largest: pitch %s, yaw %s;"
@@ -407,11 +405,6 @@ final class RotationCheck {
     /** Combat rotations judged: whole-step ones while armed, and the not-whole-step ones of judged runs. */
     long judgedRotations() {
         return judgedRotations;
-    }
-
-    /** Combat rotations in failed runs (each failed run is one failure of the check). */
-    long failedRotations() {
-        return failedRotations;
     }
 
     double step() {

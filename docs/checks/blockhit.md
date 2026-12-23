@@ -68,8 +68,6 @@ in one burst with a late tick says that the way here was slow, not the frame; th
 Not judged: 1.9-1.21.1 clients, which skip idle ticks and so have no arrival time for each of them, and blocks with the
 off hand.
 
-`/ac info` shows both rules: the held blocks through hits, and how far the larger sum is towards its limit.
-
 **Measured (simulated).** `NetworkSimulation` with a hand that block-hits by mouse events (button down and up in ms,
 read by the first tick of a frame as in `runTick`), five-minute fights, 14 lines (10-250 ms; jitter up to 40 ms; up to 6
 % loss; Wi-Fi stalls, power save, stalls of up to 2.5 s; a server at 14 TPS), 10 frame rates (15-1000 fps, up to 8

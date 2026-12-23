@@ -283,11 +283,6 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         silenceProtocol = player.protocol();
     }
 
-    /** BadPacketsY: the longest failed stretch of answers without a flying packet. */
-    public long longestSilenceMs() {
-        return longestSilence / MS;
-    }
-
     @Override
     public void onTransactionAnomaly(PlayerContext player, int skipped, short actionId, long nanos) {
         CheckSettings s = settings(CheckType.BADPACKETS_A);
@@ -731,30 +726,15 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         return judgedTicks;
     }
 
-    /** {@code C09} held item changes judged by C and D. */
-    public long judgedSlots() {
-        return judgedSlots;
-    }
-
     /** G: client ticks judged while blocking with a sword and the sprint state known. */
     public long judgedBlockTicks() {
         return judgedBlockTicks;
-    }
-
-    /** H: world actions that arrived while a window was certainly open. */
-    public long judgedWindowActions() {
-        return judgedWindowActions;
     }
 
     /** I: item releases judged (a release or use seen before them). */
     /** BadPacketsV: yaw turns judged (tick-ending flying packets after a known turn). */
     public long judgedTurns() {
         return judgedTurns;
-    }
-
-    /** BadPacketsK: ticks with an action sent after the flying packet. */
-    public long postTicks() {
-        return postTicks;
     }
 
     public long judgedReleases() {

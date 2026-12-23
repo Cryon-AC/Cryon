@@ -1,9 +1,10 @@
 package com.rajozost.anticheat.core.check;
 
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** What every family of checks has: its settings, where its violations go, and one {@link SubCheck} per rule. */
-public abstract class CheckFamily {
+public abstract class CheckFamily implements RuleSource {
 
     protected final Supplier<CheckConfig> config;
     protected final ViolationSink sink;
@@ -52,5 +53,12 @@ public abstract class CheckFamily {
 
     public final double buffer() {
         return checks[0].buffer();
+    }
+
+    @Override
+    public final void rules(Consumer<SubCheck> each) {
+        for (SubCheck check : checks) {
+            each.accept(check);
+        }
     }
 }
