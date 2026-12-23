@@ -37,8 +37,8 @@ import java.util.function.Supplier;
  *       sat on the server's packets, which shows the target at an old position.</li>
  *   <li><b>FakeLagA</b> (outbound hold, FakeLag, LagRange, Blink): a gap of {@value #STALL_GAP_MS} ms to
  *       {@value #MAX_STALL_GAP_MS} ms between flying packets that ends in a burst whose transaction answers are
- *       more than {@value #OUTBOUND_EXCESS_MS} ms above the floor. Longer gaps are freezes, left to the timer
- *       checks.</li>
+ *       more than {@value #OUTBOUND_EXCESS_MS} ms above the floor and come between the ticks, not all in one frame
+ *       ({@link #HELD_ROWS}). Longer gaps are freezes, left to the timer checks.</li>
  * </ul>
  * A hold counts as a combat hold when the player attacked within 1 s before it began or while it lasted. Both checks
  * abstain while the floor is above {@value #MAX_FLOOR_MS} ms: a slow connection (or Clumsy) jitters by hundreds of
@@ -127,6 +127,17 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private static final long CATCH_UP_NANOS = 5_000_000_000L;
     private static final long LONGEST_FRAME_NANOS = 100_000_000L;
     private static final long SHORT_FRAMES_NANOS = 1_000_000_000L;
+    /**
+     * FakeLagA and frames (#456). A client answers whatever waits at the start of a frame, before the frame's ticks. One
+     * that froze (a frame hitch) therefore gives every answer the freeze delayed in one row, with no flying packet in
+     * between, and an outage both ways brings the held ticks before the late answers. Packets held on the way out come
+     * in the order they were written, tick by tick. So a stall is a hold only if its late answers come in at least this
+     * many rows with a flying packet between them. Late: due (sent + floor) before the stall ended by more than
+     * {@value #LINE_MIN_MS} ms and twice what this player's answers usually take above the floor.
+     */
+    static final int HELD_ROWS = 2;
+    /** How long after a stall its late answers are read, at most: a flush may reach the server in several parts. */
+    static final long LATE_READ_NANOS = 250_000_000L;
     /** Standard deviations the combat holds must lie above the calm rate's expectation (see aboveBaseline). */
     static final double SIGNIFICANCE = 3.0D;
     /** BlinkE needs this many answers to transactions sent during the stall, ... */
@@ -436,6 +447,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * neither moved nor turned, which ends with one packet; only a burst of two or more held ticks shows a hold.
      */
     private boolean stallSkips;
+    /** The stall's rows of late answers with a flying packet between them (see {@link #HELD_ROWS}). */
+    private int stallRows;
+    /** An answer came late since the last flying packet. */
+    private boolean lateSinceFlying;
 
     private final long[][] episodes = new long[2][EPISODE_CAPACITY];
     private final int[] episodeCount = new int[2];
@@ -618,11 +633,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         recentRtts[recentCount % RECENT_CAPACITY] = rttNanos;
         recentCount++;
         if (stall) {
-            if (nanos - stallEnd <= BURST_NANOS) {
-                stallMaxRtt = Math.max(stallMaxRtt, rttNanos);
-            } else {
-                finishStall(player);
-            }
+            stallAnswer(player, nanos, rttNanos);
+        }
+        if (!stall) {
+            lateSinceFlying |= floor >= 0 && late(rttNanos - floor);
         }
         if (floor < 0 || floor > MAX_FLOOR_MS * MS) {
             inbound = false;
@@ -845,10 +859,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             // ViaVersion's idle packet for a 1.9+ client: written on the translator's clock, not a tick of the client.
             return;
         }
-        if (stall && nanos - stallEnd > BURST_NANOS) {
+        if (stall && (nanos - stallEnd > LATE_READ_NANOS || nanos - lastFlying >= STALL_GAP_MS * MS)) {
             finishStall(player);
         } else if (stall) {
-            stallTicks++;
+            stallTicks += nanos - stallEnd <= BURST_NANOS ? 1 : 0;
+            stallRows += lateSinceFlying ? 1 : 0;
         }
         if (blink) {
             if (nanos - lastFlying <= BURST_NANOS) {
@@ -899,6 +914,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 stallFloor = floor;
                 // Answers that arrived in the same burst just before this flying packet.
                 stallMaxRtt = recentRtt(nanos - MS);
+                stallRows = lateSinceFlying ? 1 : 0;
             }
         }
         frames.onTick(nanos);
@@ -909,6 +925,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         flyings[flyingCount % FLYING_CAPACITY] = nanos;
         flyingAfterAnswer[flyingCount % FLYING_CAPACITY] = answerSinceFlying;
         answerSinceFlying = false;
+        lateSinceFlying = false;
         flyingCount++;
         CheckConfig cfg = config.get();
         decay(cfg.get(CheckType.BACKTRACK_A), 0);
@@ -923,15 +940,35 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         decay(cfg.get(CheckType.BACKTRACK_B), 9);
     }
 
+    /** FakeLagA: an answer after a stall. The first that was not held up ends the reading: answers come in order. */
+    private void stallAnswer(PlayerContext player, long nanos, long rttNanos) {
+        boolean burst = nanos - stallEnd <= BURST_NANOS;
+        boolean late = late(stallEnd - (nanos - rttNanos) - stallFloor);
+        if (!burst && (!late || nanos - stallEnd > LATE_READ_NANOS)) {
+            finishStall(player);
+            return;
+        }
+        lateSinceFlying |= late;
+        if (burst) {
+            stallMaxRtt = Math.max(stallMaxRtt, rttNanos);
+        }
+    }
+
+    /** FakeLagA: true if an answer that waited this long beyond the floor was held up (see {@link #HELD_ROWS}). */
+    private boolean late(long excess) {
+        return excess > LINE_MIN_MS * MS + 2.0D * usualExcess;
+    }
+
     private void finishStall(PlayerContext player) {
         stall = false;
         if (stallSkips && stallTicks < 2) {
             return;
         }
+        stallRows += lateSinceFlying ? 1 : 0;
         CheckSettings s = config.get().get(CheckType.FAKELAG_A);
         long excess = stallMaxRtt - stallFloor;
         if (excess > OUTBOUND_EXCESS_MS * MS + Math.round(s.margin * MS)) {
-            hold(player, s, CheckType.FAKELAG_A, 1, stallStart, stallEnd, excess, true, String.format(
+            hold(player, s, CheckType.FAKELAG_A, 1, stallStart, stallEnd, excess, stallRows >= HELD_ROWS, String.format(
                     "%.0fms without ticks, then a burst with answers %.0fms above the %.0fms floor",
                     (stallEnd - stallStart) / 1e6, excess / 1e6, stallFloor / 1e6));
         }
@@ -1321,8 +1358,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     }
 
     /**
-     * A hold has ended. {@code proven}: false if the client's own frames explain it. Such a hold never fails, but it is
-     * what this player's line and game do, so it still counts for the calm rate and breaks a row of equal holds.
+     * A hold has ended. {@code proven}: false if the client's own frames explain it. Such a hold never fails. For
+     * BacktrackA it is still what this player's line and game do, so it counts for the calm rate and breaks a row of
+     * equal holds; for FakeLagA it is a freeze, which says nothing about the line.
      */
     private void hold(PlayerContext player, CheckSettings s, CheckType type, int i, long start, long nanos, long excess,
                       boolean proven, String detail) {
@@ -1331,7 +1369,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         // against calm time (a 15 FPS client, whose answers wait up to a frame, failed BacktrackA at every fight).
         long attackBefore = attackAtOrBefore(start);
         if (attackBefore == Long.MIN_VALUE || attackBefore < start - COMBAT_LEAD_NANOS) {
-            calmRateHolds[i]++;
+            calmRateHolds[i] += proven || i == 0 ? 1.0D : 0.0D;
             return;
         }
         boolean steady = false;

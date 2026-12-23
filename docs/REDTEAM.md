@@ -145,8 +145,8 @@ frame delays the answers as a held packet does.
 
 | Slow frames, only in fights (20 ms line, 60 fps between them) | Tolerated without a false flag | First false flag |
 |---|---|---|
-| A lower frame rate | down to **7.6 fps** (22 before #131, BacktrackA) | FakeLagA |
-| Six long frames a second | up to **155 ms** each | FakeLagA |
+| A lower frame rate | down to **5 fps**, the lowest searched (22 before #131, BacktrackA; 7.6 before #456, FakeLagA) | none |
+| Six long frames a second | up to **300 ms** each, the longest searched (155 before #456, FakeLagA) | none |
 | 12 fps, and every tick takes long | up to **29 ms** a tick (17 before, BacktrackA) | BacktrackA |
 
 `lossy-*` lose packets on the way to the player and send them again as TCP does (`Link.tcp`); behind a proxy that sends

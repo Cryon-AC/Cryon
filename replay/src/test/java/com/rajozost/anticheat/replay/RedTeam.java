@@ -1352,8 +1352,8 @@ final class RedTeam {
             }
         }
         // Review 2026-12-20 (BacktrackF/G): Smart Backtrack over 80 ms against one or two opponents, Backtrack in short
-        // fights. (A client that freezes 160 ms every second while fighting, to blind BacktrackG, is flagged by FakeLagA
-        // and TickBaseA without any Backtrack: no attack.)
+        // fights. (A client that freezes 160 ms every second while fighting does not blind BacktrackG: its test
+        // aFreezeEverySecondDoesNotHideTheBacktrack.)
         for (boolean twin : new boolean[]{false, true}) {
             list.add(network("smart-backtrack-" + (twin ? "twin-" : "") + "150ms", "Smart Backtrack (efter egne slag,"
                             + " chance, flush tættere)" + (twin ? ", slag skiftevis på to modstandere" : ""),
