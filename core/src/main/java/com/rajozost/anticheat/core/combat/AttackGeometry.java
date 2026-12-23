@@ -41,7 +41,7 @@ import com.rajozost.anticheat.geometry.Vec3;
  * attack's span was certainly one tick ({@link #setSpan}).
  *
  * <p>The swimming eye explains almost any hit up to 1.22 blocks above or below the box, and every sprinting client may
- * swim as far as its packets tell; from 1.14 every client may also crouch or lie for want of room, which they do not tell
+ * swim as far as its packets tell; a 1.9+ client may also have a lower pose for want of room, which they do not tell
  * either. So {@link #evaluate} takes those eyes apart from the others: a hit only they explain keeps what the others
  * measured ({@link AttackResult#swimEye}), for the check that asks the world whether there was water or a low ceiling.
  */

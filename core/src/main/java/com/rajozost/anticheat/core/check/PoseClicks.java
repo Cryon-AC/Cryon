@@ -6,9 +6,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 
 /**
- * Block clicks and digs of a 1.13+ client that only the eye of a lower pose than its packets say explains ({@link
- * SwimPose}): any sprinting client may swim, and a 1.14+ one crouches or lies by itself where a block leaves no room, as
- * far as its packets tell. The check asks the main thread what stood around the player and judges the click without that
+ * Block clicks and digs of a 1.9+ client that only the eye of a lower pose than its packets say explains ({@link
+ * SwimPose}): as far as those tell, any sprinting 1.13+ client may swim, and where a block leaves no room a 1.14+ one
+ * crouches or lies by itself and an older one stays as low as it was. The check asks the main thread what stood around the player and judges the click without that
  * eye if the pose was not possible, as Reach and Hitbox do for their hits.
  *
  * <p>One writer (the network thread: {@link #add}, {@link #take}) and one answering thread ({@link #answer}, the main

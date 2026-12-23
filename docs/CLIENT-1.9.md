@@ -53,8 +53,9 @@ Release by release against Grim, ViaVersion's settings, ViaFabricPlus and the op
 | Eye inside the clicked block | ≤1.12.2 / 1.13.2 / 1.14+ | exit face / no hit / hit at the eye, opposite face | 1.14 `VoxelShape.clip`: `start + 0.001 · ray`, `Direction.getNearest(-ray)`, `inside` set |
 | Fire under the crosshair | ≤1.15.2 / 1.16+ | not picked / picked (1/16 high floor) | 1.16 `BaseFireBlock` shape `box(0, 0, 0, 16, 1, 16)` |
 
-Facts that cannot happen on a 1.8.8 server and are not modelled: elytra (no item), riptide (no trident), crawling in
-a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
+Facts that cannot happen on a 1.8.8 server and are not modelled: elytra (no item), riptide (no trident), crawling into
+a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks; it lets one with 1.74 blocks of room pass, and
+one that a block was placed over).
 
 ## What ViaVersion does on a 1.8 server
 

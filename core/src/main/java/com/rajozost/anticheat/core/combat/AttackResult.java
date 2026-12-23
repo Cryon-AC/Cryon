@@ -115,7 +115,8 @@ public final class AttackResult {
      * highest eye height above it, the border around entity boxes and the look formula
      * ({@code LookVector.FORMULA_LEGACY} and on). {@code eyeLowUpright} is the lowest one without the swimming pose, and
      * {@code eyeLowest} the one of the lowest pose a client of the release can have without its packets telling (NaN up to
-     * 1.8.9): whether it could be in it depends on the blocks around it. For proofs about the same attack (WallA to WallE). Set with the rotations above.
+     * 1.8.9): whether it could be in it depends on the blocks around it. For proofs about the same attack (WallA to
+     * WallE). Set with the rotations above.
      */
     public double eyeX;
     public double eyeY;
