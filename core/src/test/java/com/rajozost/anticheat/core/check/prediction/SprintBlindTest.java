@@ -8,11 +8,12 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.movement.InputRule;
 
 import org.junit.jupiter.api.Test;
 
 /**
- * SprintB, Blindness: 1.8.9 never starts a sprint while the player has Blindness (a sprint already running goes on).
+ * PredictionA, Blindness: 1.8.9 never starts a sprint while the player has Blindness (a sprint already running goes on).
  * Judged only once the client processed the effect, never while a change is in flight, not after a respawn, and not
  * for a start right after a stop the server may still echo back in the player's own metadata.
  */
@@ -23,7 +24,7 @@ class SprintBlindTest {
     private final ClientHasteTest.World world = new ClientHasteTest.World();
     private int blind;
     private final PredictionChecks checks = new PredictionChecks(CheckConfig::defaults, v -> {
-        if (v.check == CheckType.SPRINT_B && v.detail.contains("Blindness")) {
+        if (v.check == CheckType.PREDICTION_A && v.detail.startsWith(InputRule.BLIND.cheat)) {
             blind++;
         }
     });

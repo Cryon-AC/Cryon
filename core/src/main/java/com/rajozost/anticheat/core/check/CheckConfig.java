@@ -193,8 +193,6 @@ public final class CheckConfig {
      * peak 0.0003 below it. See {@code docs/checks/noslow.md}.
      */
     public static final CheckSettings NOSLOW_A_SETTINGS = new CheckSettings(true, true, 6.0D, 0.25D, 0.0D);
-    /** NoSlowB: margin 0 beyond the prediction's tolerance (strict ticks: rounding only). */
-    public static final CheckSettings NOSLOW_B_SETTINGS = new CheckSettings(true, true, 6.0D, 0.25D, 0.0D);
 
     /**
      * KnockbackDelayA judges every knockback whose two neighbouring answers arrived: decay is per knockback that was
@@ -305,11 +303,6 @@ public final class CheckConfig {
     public static final CheckSettings WTAP_A_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
     /** WTapB: exact, every repeated sprint action fails (weight 1, threshold 2.5, decay per alternating action). */
     public static final CheckSettings WTAP_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
-    /**
-     * WTapC: exact, every stop with the forward key down and no 1.8.9 reason fails (weight 1, threshold 2.5: the third
-     * is confirmed; decay per judged legit stop). margin 0: the forward key is proven at the strict tolerance.
-     */
-    public static final CheckSettings WTAP_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
     /**
      * WTapD: margin = locked resets (stop in the hit tick, start no double tap or echo explains) among the last 20 from
      * which each further one fails (weight 1, threshold 2.5, decay 1 per other reset). Legit worst 7 of 20 on every
@@ -549,8 +542,6 @@ public final class CheckConfig {
             case JUMP_A:
                 return JUMP_SETTINGS;
             case SPRINT_A:
-            case SPRINT_B:
-            case SPRINT_C:
                 return SPRINT_SETTINGS;
             case KILLAURA_H:
                 return KILLAURA_H_SETTINGS;
@@ -607,8 +598,6 @@ public final class CheckConfig {
                 return KEEPSPRINT_B_SETTINGS;
             case NOSLOW_A:
                 return NOSLOW_A_SETTINGS;
-            case NOSLOW_B:
-                return NOSLOW_B_SETTINGS;
             case KNOCKBACK_DELAY_A:
                 return KNOCKBACK_DELAY_A_SETTINGS;
             case KNOCKBACK_DELAY_B:
@@ -645,8 +634,6 @@ public final class CheckConfig {
                 return WTAP_A_SETTINGS;
             case WTAP_B:
                 return WTAP_B_SETTINGS;
-            case WTAP_C:
-                return WTAP_C_SETTINGS;
             case WTAP_D:
                 return WTAP_D_SETTINGS;
             case WTAP_E:

@@ -22,7 +22,7 @@ package com.rajozost.anticheat.core.movement;
  * {@code C13} that starts the flight while no {@code S39} the client may have processed allowed it, or stops a flight
  * the client cannot be in, changes nothing here (BadPacketsO flags the packet itself).
  *
- * <p>{@code allowFlying} ({@code S39} flag 4) is tracked the same way: SprintA's hunger rule holds only without it
+ * <p>{@code allowFlying} ({@code S39} flag 4) is tracked the same way: {@link InputRule#HUNGER} holds only without it
  * ({@code (float) foodLevel > 6.0F || capabilities.allowFlying}).
  *
  * <p>Network thread. No allocation.

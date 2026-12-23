@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.movement.InputRule;
 
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +24,7 @@ class SprintHungerTest {
     /** Hunger failures only: the test player stands still, which OmniSprint's rule (no forward move) also fails. */
     private int hunger;
     private final PredictionChecks checks = new PredictionChecks(CheckConfig::defaults, v -> {
-        if (v.check == CheckType.SPRINT_A && v.detail.contains("food")) {
+        if (v.check == CheckType.PREDICTION_A && v.detail.startsWith(InputRule.HUNGER.cheat)) {
             hunger++;
         }
     });

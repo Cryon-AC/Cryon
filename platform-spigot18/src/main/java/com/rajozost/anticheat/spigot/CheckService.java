@@ -415,7 +415,7 @@ public final class CheckService implements ViolationSink {
      * exact (no trace of it yet); KillAuraJ is new and exact (no trace holds entity right clicks yet); KillAuraK
      * (the bait) is new and off by default (no bait has been tested live); KillAuraL (the guard clone) is new and off by
      * default (not tested live); VelocityE is new (one jump-reset trace, no
-     * legit jump-reset trace yet); VelocityF is new (simulated closet anti-knockback only, not live-tested); VelocityG is new (simulated attack-reduce only, no cheat trace yet); VelocityH is new (simulated air shaving, 0 legit on all traces, not live-tested); FastBowB is new and exact (no silent bow aimbot trace yet); WTapB is new and exact (no NoStop trace yet); HitSelectA/B are new (no HitSelect trace yet); PacketOrderA/B are new and exact (no cheat trace yet); AutoBlockA/B are new and exact (no cheat trace yet); BacktrackE is new (simulated Backtrack only, a bad downlink in fights fails it too; its hits are refused either way); NoSlowB and BacktrackD shipped ban-vl 0 in config.yml (no ban yet); MisplaceA and HitboxD are new and exact (simulated and live-test block-hits only, no trace holds a right click on a player yet); MisplaceB is new (0 legit on all traces); ReachD is new and exact (simulated box-moving reach only).
+     * legit jump-reset trace yet); VelocityF is new (simulated closet anti-knockback only, not live-tested); VelocityG is new (simulated attack-reduce only, no cheat trace yet); VelocityH is new (simulated air shaving, 0 legit on all traces, not live-tested); FastBowB is new and exact (no silent bow aimbot trace yet); WTapB is new and exact (no NoStop trace yet); HitSelectA/B are new (no HitSelect trace yet); PacketOrderA/B are new and exact (no cheat trace yet); AutoBlockA/B are new and exact (no cheat trace yet); BacktrackE is new (simulated Backtrack only, a bad downlink in fights fails it too; its hits are refused either way); BacktrackD shipped ban-vl 0 in config.yml (no ban yet); MisplaceA and HitboxD are new and exact (simulated and live-test block-hits only, no trace holds a right click on a player yet); MisplaceB is new (0 legit on all traces); ReachD is new and exact (simulated box-moving reach only).
      */
     /** Families whose alerts also show the player's usual ping from earlier sessions. */
     private static final Set<String> LAG_FAMILIES = new java.util.HashSet<>(java.util.Arrays.asList("Backtrack",
@@ -425,8 +425,8 @@ public final class CheckService implements ViolationSink {
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_G, CheckType.SCAFFOLD_H, CheckType.SCAFFOLD_I, CheckType.REACH_C, CheckType.BACKTRACK_E, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.KILLAURA_F, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
             CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C, CheckType.PHASE_D, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B, CheckType.BADPACKETS_F,
-            CheckType.WTAP_A, CheckType.WTAP_C, CheckType.BLOCKHIT_A, CheckType.AUTOTOOL_B, CheckType.HITSELECT_A, CheckType.HITSELECT_B, CheckType.WTAP_D, CheckType.WTAP_E, CheckType.PREDICTION_A,
-            CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B, CheckType.SPRINT_C, CheckType.KILLAURA_H, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.CRITICALS_E, CheckType.INVENTORY_WALK_B, CheckType.INVENTORY_WALK_C, CheckType.INVENTORY_WALK_D, CheckType.PINGSPOOF_C, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G, CheckType.PINGSPOOF_H, CheckType.KILLAURA_K, CheckType.KILLAURA_L, CheckType.VELOCITY_E,
+            CheckType.WTAP_A, CheckType.BLOCKHIT_A, CheckType.AUTOTOOL_B, CheckType.HITSELECT_A, CheckType.HITSELECT_B, CheckType.WTAP_D, CheckType.WTAP_E, CheckType.PREDICTION_A,
+            CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.KILLAURA_H, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.CRITICALS_E, CheckType.INVENTORY_WALK_B, CheckType.INVENTORY_WALK_C, CheckType.INVENTORY_WALK_D, CheckType.PINGSPOOF_C, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G, CheckType.PINGSPOOF_H, CheckType.KILLAURA_K, CheckType.KILLAURA_L, CheckType.VELOCITY_E,
             CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D, CheckType.INTERACT_E,
             CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D, CheckType.CLIENT_E, CheckType.CLIENT_F,
             CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
@@ -436,7 +436,7 @@ public final class CheckService implements ViolationSink {
             CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.VELOCITY_J, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E, CheckType.KILLAURA_G,
             CheckType.ANTIFIREBALL_A, CheckType.ANTIFIREBALL_B, CheckType.AIM_H, CheckType.AIM_M, CheckType.AIM_P, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.BADPACKETS_Y,
             CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.CRASHER_F, CheckType.VEHICLE_A, CheckType.VEHICLE_B, CheckType.VEHICLE_C, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
-            CheckType.NOSLOW_B, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
+            CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
             CheckType.WALL_E, CheckType.CRYSTALAURA_A, CheckType.ANCHORAURA_A,
             CheckType.AUTOTOTEM_A, CheckType.INTERACT_F);
@@ -449,14 +449,14 @@ public final class CheckService implements ViolationSink {
             CheckType.KILLAURA_H, CheckType.BACKTRACK_F, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
             CheckType.VELOCITY_E, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.VELOCITY_J, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E,
             CheckType.CRITICALS_E,
-            CheckType.NOSLOW_B, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.SPRINT_B, CheckType.SPRINT_C,
+            CheckType.JUMP_A, CheckType.SPRINT_A, 
             CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E,
             CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G, CheckType.PINGSPOOF_H,
             CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O,
             CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S,
             CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.BADPACKETS_Y,
             CheckType.WTAP_A,
-            CheckType.WTAP_B, CheckType.WTAP_C, CheckType.WTAP_D, CheckType.WTAP_E, CheckType.BLOCKHIT_A,
+            CheckType.WTAP_B, CheckType.WTAP_D, CheckType.WTAP_E, CheckType.BLOCKHIT_A,
             CheckType.HITSELECT_A, CheckType.HITSELECT_B,
             CheckType.AUTOFISH_B, CheckType.NUKER_A, CheckType.NUKER_B, CheckType.NUKER_C, CheckType.SCAFFOLD_G, CheckType.SCAFFOLD_H, CheckType.SCAFFOLD_I, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B,
             CheckType.PACKETORDER_C, CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B, CheckType.CHESTSTEALER_A,
@@ -1517,8 +1517,8 @@ public final class CheckService implements ViolationSink {
             // motion proves it sent (every tick with the 1.21.2+ tick end).
             session.register(new KnockbackDelayChecks(cfg, sink));
             // PredictionA with the release's movement code (PlayerPhysics version branches, the blocks it
-            // models: ModernBlocks; idle ticks the client skipped are tried), drained by WallService, and with them
-            // JumpA, GroundSpoofA/B, SprintA-C and FastLadderA by the release's rules. Only flags (no NoFall debt).
+            // models: ModernBlocks; idle ticks the client skipped are tried), drained by WallService, and with it
+            // its input rules (InputRule), GroundSpoofA/B and FastLadderA by the release's rules. Only flags (no NoFall debt).
             // The version is the login's here, so this server's ViaVersion translates: its block settings apply.
             // PhaseA-D with the release's lowest box, axis order, move threshold and shapes (no glitch guard), drained
             // first, so a move Phase fails is Phase's alert.
@@ -1531,14 +1531,14 @@ public final class CheckService implements ViolationSink {
             modernPrediction.setVia(viaBlocks);
             modernPrediction.setMoveOwner(modernPhase);
             session.register(modernPrediction);
-            // NoSlowA (and NoSlowB in PredictionChecks): an item use counts from the flag byte that proves it.
+            // NoSlowA (PredictionA judges the item use too): an item use counts from the flag byte that proves it.
             session.register(new NoSlowChecks(cfg, sink, via));
             // KeepSprint: a hit whose first attack of the tick was surely charged must slow the sprint as for 1.8
             // (AttackCharge: ViaVersion's attack speed, resets, item changes); judged on the main thread like 1.8.
             session.register(new KeepSprintChecks(cfg, sink));
             // CriticalsA, B, D: the release's move threshold, the ticks it may skip (CriticalsChecks).
             session.register(new CriticalsChecks(cfg, sink));
-            // WTapA, B, D, E by the release's sprint rules (WTapC is PredictionChecks'); BlockHitA: a hold is a silence of
+            // WTapA, B, D, E by the release's sprint rules (a stop without a reason is PredictionA's); BlockHitA: a hold is a silence of
             // every packet for a client that skips idle ticks; HitSelectA/B on exact ages.
             session.register(new WTapChecks(cfg, sink));
             session.register(new BlockHitChecks(cfg, sink));
@@ -2000,7 +2000,7 @@ public final class CheckService implements ViolationSink {
             return;
         }
         long now = System.nanoTime();
-        if (kind == Punishments.Kind.SETBACK || kind == Punishments.Kind.FALL_DAMAGE) {
+        if (kind == Punishments.Kind.SETBACK && v.setsBack || kind == Punishments.Kind.FALL_DAMAGE) {
             session.markMoveFail(now);
         }
         Punishments p = punishments;
@@ -2019,7 +2019,7 @@ public final class CheckService implements ViolationSink {
         // setback-first-fail every failure sets back, before the cheat gains a second tick, unless the owner gave it
         // a setback-vl of its own. Otherwise from the check's setback-vl-th confirmed violation this session (1 =
         // every one; this one is counted below). A Blink check below its setback-vl sets back neither way.
-        if (kind == Punishments.Kind.SETBACK && setback && !blink
+        if (kind == Punishments.Kind.SETBACK && setback && !blink && v.setsBack
                 && p.setsBack(v.check, v.confirmed, session.confirmed(v.check), setbackFirstFail)) {
             session.requestSetback(SetbackRules.judgesPlace(v.check));
         }

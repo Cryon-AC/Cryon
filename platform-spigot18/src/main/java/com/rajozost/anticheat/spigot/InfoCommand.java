@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.movement.InputRule;
 import com.rajozost.anticheat.core.punish.BanRules;
 import com.rajozost.anticheat.core.punish.BanTracker;
 import com.rajozost.anticheat.core.check.CombatChecks;
@@ -564,28 +565,20 @@ final class InfoCommand {
                     prediction.trig() == 0 ? "" : prediction.trig() == 1 ? ", Fast Math" : ", new Fast Math",
                     prediction.failures(), prediction.violations(), prediction.buffer(), prediction.maxOffset(),
                     prediction.setbackTargets(), prediction.projectedTargets()));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Jump %d jumps proven, %d within 3 ticks, %d waited, longest run %d; "
-                            + "JumpA %d failed / %d flags (buffer %.2f)", prediction.groundJumps(),
-                    prediction.shortJumps(), prediction.waitedJumps(), prediction.longestJumpStreak(),
-                    prediction.jumpFailures(), prediction.jumpViolations(), prediction.jumpBuffer()));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Jump %d jumps proven, %d within 3 ticks, %d waited, "
+                            + "longest run %d", prediction.groundJumps(), prediction.shortJumps(),
+                    prediction.waitedJumps(), prediction.longestJumpStreak()));
+            StringBuilder input = new StringBuilder(" PredictionA input rules, broken / ticks held to:");
+            for (InputRule rule : InputRule.values()) {
+                input.append(' ').append(rule.cheat).append(' ').append(prediction.broken(rule));
+                if (rule.byPlace()) {
+                    input.append('/').append(prediction.judged(rule));
+                }
+            }
+            sender.sendMessage(ChatColor.WHITE + input.toString());
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " FastLadderA %d climbing ticks judged, highest legit rise "
                             + "%.4f; %d failed / %d flags", prediction.ladderJudged(), prediction.ladderMaxPassed(),
                     prediction.ladderFailures(), prediction.ladderViolations()));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " SprintA %d failed / %d flags (buffer %.2f)",
-                    prediction.sprintFailures(), prediction.sprintViolations(), prediction.sprintBuffer()));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " SprintB %d failed / %d flags (buffer %.2f)",
-                    prediction.sprintBFailures(), prediction.sprintBViolations(), prediction.sprintBBuffer()));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " SprintC %d failed / %d flags (buffer %.2f)",
-                    prediction.sprintCFailures(), prediction.sprintCViolations(), prediction.sprintCBuffer()));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " WTapC %d sprint stops judged, %d without a reason / %d "
-                            + "flags (buffer %.2f) (NoStop sprint reset)", prediction.stopsJudged(),
-                    prediction.stopFailures(), prediction.stopViolations(), prediction.stopBuffer()));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " NoSlowB %d ticks in use judged, %d failed / %d flags "
-                            + "(buffer %.2f), most %.4f", prediction.noSlowJudged(), prediction.noSlowFailures(),
-                    prediction.noSlowViolations(), prediction.noSlowBuffer(), prediction.noSlowMax()));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " InventoryWalkC %d ticks with a window open judged, %d "
-                            + "failed / %d flags (buffer %.2f)", prediction.invWalkJudged(),
-                    prediction.invWalkFailures(), prediction.invWalkViolations(), prediction.invWalkBuffer()));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KillAuraH %d of %d key changes fit Movement fix (most"
                             + " %d of 16 in a row); %d failed / %d flags (buffer %.2f)", prediction.moveFix().fits(),
                     prediction.moveFix().changes(), prediction.moveFix().maxWindow(), prediction.moveFixFailures(),

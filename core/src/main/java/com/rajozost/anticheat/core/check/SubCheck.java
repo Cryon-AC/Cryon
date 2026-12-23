@@ -82,6 +82,12 @@ public final class SubCheck {
     /** A failure with the check's own weight, for a thread that must not read the player's context. */
     public void failWeighted(UUID player, String name, long pingNanos, CheckSettings s, ViolationSink sink,
                              double weight, double magnitude, String detail) {
+        failWeighted(player, name, pingNanos, s, sink, weight, magnitude, detail, true);
+    }
+
+    /** As above; {@code setsBack}: {@link Violation#setsBack}. */
+    public void failWeighted(UUID player, String name, long pingNanos, CheckSettings s, ViolationSink sink,
+                             double weight, double magnitude, String detail, boolean setsBack) {
         failures++;
         add(s, weight);
         boolean confirmed = buffer >= s.threshold;
@@ -89,7 +95,12 @@ public final class SubCheck {
             violations++;
         }
         sink.onViolation(new Violation(type, player, name, (int) failures, confirmed, buffer, magnitude, detail,
-                pingNanos));
+                pingNanos, setsBack));
+    }
+
+    /** Before a failure that also counts in a buffer of its own: this one holds at least what that one does. */
+    public void atLeast(SubCheck other) {
+        buffer = Math.max(buffer, other.buffer);
     }
 
     /**

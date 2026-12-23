@@ -184,7 +184,7 @@ final class TraceCommand {
                     // The keys held now: the client sends them again only when they change.
                     writer.clientInput(now, InputKeys.STATE | ctx.inputKeys());
                 }
-                // The S1C echoes of the own flags are reported from here on (WTapC).
+                // The S1C echoes of the own flags are reported from here on (PredictionA's sprint stops).
                 writer.serverSelfFlags(now, -1);
                 if (ctx.self().hasPosition() && ctx.self().hasLook()) {
                     writer.traceSelfState(now, ctx.self().x(), ctx.self().y(), ctx.self().z(), ctx.self().yaw(),

@@ -230,6 +230,7 @@ class VanillaMovementTest {
         ctx.addTickListener(prediction);
         ctx.addMotionListener(prediction);
         ctx.addItemUseListener(prediction);
+        ctx.addAttackListener(prediction);
         ctx.addFlagListener(prediction);
         ctx.addHealthListener(prediction);
         ctx.addTickListener(timer);
@@ -451,7 +452,7 @@ class VanillaMovementTest {
         return tests;
     }
 
-    /** NoSlowB catches a client that blocks without the slowdown, also where NoSlowA cannot judge (ice, water, walls). */
+    /** PredictionA catches a client that blocks without the slowdown, also where NoSlowA cannot judge (ice, water, walls). */
     @TestFactory
     List<DynamicTest> noSlowIsCaught() {
         List<DynamicTest> tests = new ArrayList<>();
@@ -477,10 +478,10 @@ class VanillaMovementTest {
                     double kb = name.startsWith("knockback") ? 0.05D : 0.0D;
                     Run r = run(w, 0.5, FLOOR, 0.5, seed, (int) seed, blocking(wander(0.0, 0.0,
                             name.equals("water") ? 4.5 : 3.0, name.equals("water") ? 0.5 : 0.15, 0.0, kb)), true);
-                    int flags = r.flags.getOrDefault(CheckType.NOSLOW_B, 0);
-                    System.out.printf("VanillaMovement NoSlow %s seed %d: NoSlowB %d, NoSlowA %d%n", name, seed,
+                    int flags = r.flags.getOrDefault(CheckType.PREDICTION_A, 0);
+                    System.out.printf("VanillaMovement NoSlow %s seed %d: PredictionA %d, NoSlowA %d%n", name, seed,
                             flags, r.flags.getOrDefault(CheckType.NOSLOW_A, 0));
-                    assertTrue(flags > 0, "NoSlowB missed NoSlow " + name + " seed " + seed + ": " + r.flags);
+                    assertTrue(flags > 0, "PredictionA missed NoSlow " + name + " seed " + seed + ": " + r.flags);
                 }
             }));
         }

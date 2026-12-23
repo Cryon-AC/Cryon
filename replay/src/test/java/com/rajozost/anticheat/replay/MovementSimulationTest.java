@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.movement.InputRule;
 import com.rajozost.anticheat.core.sim.MovementSimulation;
 import com.rajozost.anticheat.core.sim.MovementSimulation.Cheat;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -50,21 +52,21 @@ class MovementSimulationTest {
         expect(Cheat.FLY, CheckType.PREDICTION_A);
         expect(Cheat.STEP, CheckType.PREDICTION_A);
         expect(Cheat.NOFALL, CheckType.GROUNDSPOOF_A);
-        expect(Cheat.INVMOVE, CheckType.INVENTORY_WALK_C);
-        expect(Cheat.OMNI_SPRINT, CheckType.SPRINT_A);
+        expect(Cheat.INVMOVE, InputRule.WINDOW);
+        expect(Cheat.OMNI_SPRINT, InputRule.FORWARD);
         expect(Cheat.HIGHJUMP, CheckType.PREDICTION_A);
         expect(Cheat.SPIDER, CheckType.PREDICTION_A);
         expect(Cheat.JESUS, CheckType.PREDICTION_A);
         expect(Cheat.VELOCITY, CheckType.PREDICTION_A);
         expect(Cheat.TIMER, CheckType.TIMER_A);
-        expect(Cheat.NOSLOW, CheckType.NOSLOW_B);
+        expect(Cheat.NOSLOW, InputRule.ITEM);
         expect(Cheat.TIMER_SLOW, CheckType.TIMER_C);
         expect(Cheat.NOWEB, CheckType.PREDICTION_A);
         expect(Cheat.GLIDE, CheckType.PREDICTION_A);
         expect(Cheat.AIRJUMP, CheckType.PREDICTION_A);
         expect(Cheat.PHASE, CheckType.PREDICTION_A);
         expect(Cheat.FASTLADDER, CheckType.PREDICTION_A);
-        expect(Cheat.NO_STOP, CheckType.WTAP_C);
+        expect(Cheat.NO_STOP, InputRule.STOP);
     }
 
     /**
@@ -122,25 +124,25 @@ class MovementSimulationTest {
     /**
      * NoJumpDelay over head-hitters (2-block ceilings 2 wide with 6 open blocks between, the jump key held): the
      * vanilla key waits 10 ticks between jumps and is never flagged; a module that jumps at the first tick on the ground
-     * (delay 0-3) is JumpA on every seed, its run kept over the open-ground jump between stripes. A delay of 4 or more
+     * (delay 0-3) is caught on every seed, its run kept over the open-ground jump between stripes. A delay of 4 or more
      * waits on the ground like a hand re-pressing late (docs/checks/jump.md).
      */
     @Test
-    void noJumpDelayOverHeadHittersIsJumpA() {
+    void noJumpDelayOverHeadHittersIsCaught() {
         for (long seed = 21; seed <= 24; seed++) {
-            Map<CheckType, Integer> legit = run(seed, Cheat.NONE, false, sim -> {
+            Flags legit = run(seed, Cheat.NONE, false, sim -> {
                 headHitters(sim);
             });
-            assertTrue(!legit.containsKey(CheckType.JUMP_A),
+            assertTrue(legit.broken(InputRule.JUMP) == 0,
                     "held key under a ceiling, seed " + seed + ": " + legit);
             for (int delay = 0; delay <= 3; delay++) {
                 int d = delay;
-                Map<CheckType, Integer> cheat = run(seed, Cheat.NONE, false, sim -> {
+                Flags cheat = run(seed, Cheat.NONE, false, sim -> {
                     headHitters(sim);
                     sim.noJumpDelay = d;
                 });
-                assertTrue(cheat.getOrDefault(CheckType.JUMP_A, 0) > 0, "NoJumpDelay " + d + ", seed " + seed
-                        + " not JumpA: " + cheat);
+                assertTrue(cheat.broken(InputRule.JUMP) > 0, "NoJumpDelay " + d + ", seed " + seed
+                        + " not caught: " + cheat);
             }
         }
     }
@@ -148,7 +150,7 @@ class MovementSimulationTest {
     /**
      * Review of #218: a hand mashing space in short bursts (9 jumps at the first tick on the ground, under 2-block
      * ceilings) with the key up for a while between, over open ground and the simulation's teleports, must not add up
-     * to a run past 16: a pause longer than JumpA's run gap, a teleport or an unknown tick ends it. A burst of 30 in a
+     * to a run past 16: a pause longer than JumpRun's gap, a teleport or an unknown tick ends it. A burst of 30 in a
      * row is flagged (the run itself still counts).
      */
     @Test
@@ -156,28 +158,28 @@ class MovementSimulationTest {
         for (long seed = 21; seed <= 24; seed++) {
             for (int gap : new int[]{6, 20}) {
                 int g = gap;
-                Map<CheckType, Integer> legit = run(seed, Cheat.NONE, false, sim -> {
+                Flags legit = run(seed, Cheat.NONE, false, sim -> {
                     sim.ceiling = true;
                     sim.ceilingStripe = 2;
                     sim.ceilingGap = g;
                     sim.tapBurst = 9;
                     sim.tapPause = 40;
                 });
-                assertTrue(!legit.containsKey(CheckType.JUMP_A), "bursts of 9, gap " + g + ", seed " + seed + ": "
+                assertTrue(legit.broken(InputRule.JUMP) == 0, "bursts of 9, gap " + g + ", seed " + seed + ": "
                         + legit);
             }
-            Map<CheckType, Integer> legit = run(seed, Cheat.NONE, false, sim -> {
+            Flags legit = run(seed, Cheat.NONE, false, sim -> {
                 sim.ceiling = true;
                 sim.tapBurst = 9;
                 sim.tapPause = 40;
             });
-            assertTrue(!legit.containsKey(CheckType.JUMP_A), "bursts of 9 under a ceiling, seed " + seed + ": " + legit);
-            Map<CheckType, Integer> burst = run(seed, Cheat.NONE, false, sim -> {
+            assertTrue(legit.broken(InputRule.JUMP) == 0, "bursts of 9 under a ceiling, seed " + seed + ": " + legit);
+            Flags burst = run(seed, Cheat.NONE, false, sim -> {
                 sim.ceiling = true;
                 sim.tapBurst = 30;
                 sim.tapPause = 40;
             });
-            assertTrue(burst.getOrDefault(CheckType.JUMP_A, 0) > 0, "burst of 30, seed " + seed + ": " + burst);
+            assertTrue(burst.broken(InputRule.JUMP) > 0, "burst of 30, seed " + seed + ": " + burst);
         }
     }
 
@@ -190,29 +192,31 @@ class MovementSimulationTest {
 
     /**
      * Sprint while sneaking (red team 2026-12-20): the client keeps reporting the sprint while it sneaks and moves at
-     * sprint speed with the sneak's 0.3 input. PredictionA tried the reported sprint, and SprintA skips sneaking ticks, so
-     * every movement check passed it; SprintC proves no input at walk speed ends there.
+     * sprint speed with the sneak's 0.3 input. PredictionA tried the reported sprint, and the forward rule skips sneaking ticks, so
+     * every movement check passed it; InputRule.SNEAK proves no input at walk speed ends there.
      */
     @Test
-    void sprintWhileSneakingIsSprintC() {
-        int seen = 0;
+    void sprintWhileSneakingIsPredictionA() {
+        long seen = 0;
         for (long seed = 11; seed <= 13; seed++) {
-            Map<CheckType, Integer> flags = run(seed, Cheat.NONE, false, sim -> sim.sneakSprint = 1.0D);
-            seen += flags.getOrDefault(CheckType.SPRINT_C, 0);
-            assertTrue(!flags.containsKey(CheckType.PREDICTION_A), "seed " + seed + " " + flags);
+            Flags flags = run(seed, Cheat.NONE, false, sim -> sim.sneakSprint = 1.0D);
+            long broken = flags.broken(InputRule.SNEAK);
+            seen += broken;
+            assertEquals(broken, flags.getOrDefault(CheckType.PREDICTION_A, 0).longValue(),
+                    "seed " + seed + " " + flags);
         }
-        assertTrue(seen > 0, "sprint while sneaking not flagged by SprintC");
+        assertTrue(seen > 0, "sprint while sneaking not flagged");
     }
 
     /**
      * The same, with the sprint reported on and off every tick and the modifier kept (each change's S20 echo leaves
-     * the modifier open to either value for a moment): PredictionA and SprintC still see it.
+     * the modifier open to either value for a moment): PredictionA still sees it.
      */
     @Test
     void sprintToggledWhileSneakingIsCaught() {
         for (long seed = 11; seed <= 13; seed++) {
             Map<CheckType, Integer> flags = run(seed, Cheat.NONE, false, sim -> sim.sneakSprintToggle = true);
-            int seen = flags.getOrDefault(CheckType.SPRINT_C, 0) + flags.getOrDefault(CheckType.PREDICTION_A, 0);
+            int seen = flags.getOrDefault(CheckType.PREDICTION_A, 0);
             assertTrue(seen > 0, "seed " + seed + " toggled sprint while sneaking not flagged: " + flags);
         }
     }
@@ -290,19 +294,19 @@ class MovementSimulationTest {
 
     /** A screen that opens and closes again within two ticks (flick opens) lets go of the keys in its first tick too. */
     @Test
-    void walkingWithFlickedOpenInventoryIsInventoryWalkC() {
+    void walkingWithFlickedOpenInventoryIsPredictionA() {
         for (long seed = 1; seed <= 6; seed++) {
-            Map<CheckType, Integer> legit = run(seed, Cheat.NONE, false, sim -> {
+            Flags legit = run(seed, Cheat.NONE, false, sim -> {
                 sim.screenTicks = 1;
                 sim.screenGap = 3;
             });
-            assertTrue(!legit.containsKey(CheckType.INVENTORY_WALK_C), "legit seed " + seed + " flagged " + legit);
+            assertTrue(legit.broken(InputRule.WINDOW) == 0, "legit seed " + seed + " flagged " + legit);
             for (int gap : new int[] {1, 3, 10}) {
-                Map<CheckType, Integer> cheat = run(seed, Cheat.INVMOVE, false, sim -> {
+                Flags cheat = run(seed, Cheat.INVMOVE, false, sim -> {
                     sim.screenTicks = 1;
                     sim.screenGap = gap;
                 });
-                assertTrue(cheat.getOrDefault(CheckType.INVENTORY_WALK_C, 0) > 20, "gap " + gap + ": " + cheat);
+                assertTrue(cheat.broken(InputRule.WINDOW) > 20, "gap " + gap + ": " + cheat);
             }
         }
     }
@@ -357,8 +361,8 @@ class MovementSimulationTest {
         }
         expectHub(Cheat.NOFALL, CheckType.GROUNDSPOOF_A);
         expectHub(Cheat.VELOCITY, CheckType.PREDICTION_A);
-        expectHub(Cheat.OMNI_SPRINT, CheckType.SPRINT_A);
-        expectHub(Cheat.HUNGRY_SPRINT, CheckType.SPRINT_A);
+        expectHub(Cheat.OMNI_SPRINT, CheckType.PREDICTION_A);
+        expectHub(Cheat.HUNGRY_SPRINT, CheckType.PREDICTION_A);
         expectHub(Cheat.SPEED, CheckType.PREDICTION_A);
     }
 
@@ -385,18 +389,41 @@ class MovementSimulationTest {
         assertTrue(seen > 0, cheat + " not flagged by " + type);
     }
 
-    static Map<CheckType, Integer> run(long seed, Cheat cheat) {
+    /** PredictionA names the rule of the client's own input the cheat broke. */
+    private static void expect(Cheat cheat, InputRule rule) {
+        long seen = 0;
+        for (long seed = 11; seed <= 13; seed++) {
+            seen += run(seed, cheat).broken(rule);
+        }
+        assertTrue(seen > 0, cheat + " not flagged by PredictionA as " + rule.cheat);
+    }
+
+    /** Flags per check, and what PredictionA judged. */
+    static final class Flags extends EnumMap<CheckType, Integer> {
+        private static final long serialVersionUID = 1L;
+        private transient PredictionChecks prediction;
+
+        Flags() {
+            super(CheckType.class);
+        }
+
+        long broken(InputRule rule) {
+            return prediction.broken(rule);
+        }
+    }
+
+    static Flags run(long seed, Cheat cheat) {
         return run(seed, cheat, false);
     }
 
-    static Map<CheckType, Integer> run(long seed, Cheat cheat, boolean hub) {
+    static Flags run(long seed, Cheat cheat, boolean hub) {
         return run(seed, cheat, hub, sim -> { });
     }
 
-    static Map<CheckType, Integer> run(long seed, Cheat cheat, boolean hub,
+    static Flags run(long seed, Cheat cheat, boolean hub,
                                        java.util.function.Consumer<MovementSimulation> tweak) {
         CheckConfig cfg = CheckConfig.defaults();
-        Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
+        Flags flags = new Flags();
         List<String> details = new ArrayList<>();
         ViolationSink sink = v -> {
             flags.merge(v.check, 1, Integer::sum);
@@ -405,6 +432,7 @@ class MovementSimulationTest {
             }
         };
         PredictionChecks prediction = new PredictionChecks(() -> cfg, sink);
+        flags.prediction = prediction;
         // Odd seeds: the boots known, as on a server (no Depth Strider); even ones: not known, as in a trace.
         TraceWorld world = new TraceWorld();
         world.depthStrider = seed % 2 == 1 ? 0 : -1;
@@ -413,6 +441,7 @@ class MovementSimulationTest {
         ctx.addTickListener(prediction);
         ctx.addMotionListener(prediction);
         ctx.addItemUseListener(prediction);
+        ctx.addAttackListener(prediction);
         ctx.addFlagListener(prediction);
         ctx.addHealthListener(prediction);
         ctx.addTickListener((p, nanos) -> prediction.drain(world));
@@ -436,7 +465,7 @@ class MovementSimulationTest {
         sim.run();
         System.out.println(String.format((hub ? "HUB " + sim.doubleJumps + " jumps " + sim.flyingTicks + " flying "
                 + sim.allowedSprintTicks + " allowed sprint " : "") + "SIM %-12s seed %3d water %4d ladder %4d block %4d tp %2d judged %6d strict %6d failed %4d noslow %4d ladder judged %4d max %.6f flags %s %s", cheat, seed,
-                sim.waterTicks, sim.ladderTicks, sim.usingTicks, sim.teleports, prediction.judged(), prediction.strict(), prediction.failures(), prediction.noSlowJudged(), prediction.ladderJudged(), prediction.ladderMaxPassed(),
+                sim.waterTicks, sim.ladderTicks, sim.usingTicks, sim.teleports, prediction.judged(), prediction.strict(), prediction.failures(), prediction.judged(InputRule.ITEM), prediction.ladderJudged(), prediction.ladderMaxPassed(),
                 flags, details));
         return flags;
     }

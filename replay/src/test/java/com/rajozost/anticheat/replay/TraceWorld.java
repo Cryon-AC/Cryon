@@ -33,6 +33,10 @@ final class TraceWorld implements PredictionWorld {
     private static final int COVERED_AIR = -2;
     private static final int FLAGGED = -3;
     private boolean recorded;
+    /** {@link #flat}. */
+    private boolean flat;
+    /** The full block the client last stood on, as the y of its feet, for {@link #flat}. */
+    private int floorY = Integer.MIN_VALUE;
     /** The boots' Depth Strider level if known (a test's server-side world), else -1 as in a trace. */
     int depthStrider = -1;
     /** Own placements ({@link #placement}): cell to index in the arrays below. */
@@ -257,6 +261,9 @@ final class TraceWorld implements PredictionWorld {
 
     /** A position the client sent: the server scanned around it (traces with blocks), or the floor under it. */
     void position(double x, double y, double z, boolean onGround) {
+        if (onGround && y == floor(y)) {
+            floorY = (int) y;
+        }
         int bx = floor(x);
         int by = floor(y);
         int bz = floor(z);
@@ -335,7 +342,19 @@ final class TraceWorld implements PredictionWorld {
                 return BlockStates.either(s, placedPrior[i]); // a placement: the block or air; a dig: air or the block
             }
         }
+        if (flat && !recorded && s < 0 && floorY != Integer.MIN_VALUE) {
+            return y < floorY ? 1 << 4 : 0;
+        }
         return s >= 0 ? s : s == COVERED_AIR ? 0 : UNKNOWN;
+    }
+
+    /**
+     * For a trace without blocks: what the client did not stand on is air, and stone below the floor it last stood on.
+     * Right on the flat arenas most duels were recorded on, so that most of their ticks can be judged; wrong at walls
+     * and steps, so a miss here proves nothing on its own.
+     */
+    void flat() {
+        flat = true;
     }
 
     /** A cell inside the scanned area: air unless a block or a flag is already there. */

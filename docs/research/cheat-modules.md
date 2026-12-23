@@ -71,7 +71,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | NoWeb | LB LBn FDP MT WU | `web-speed` | PredictionA | ✅ |
 | NoSlow (items, soul sand, slime, sneak) | all | `noslow-motion`, `soulsand-speed`, `slime-speed`, `sneak-speed` | NoSlowA/B, PredictionA | ✅ |
 | IceSpeed, Slippy | LB MT | `ice-speed` | PredictionA | ✅ |
-| Sprint (Omni, AllDirections, Hungry) | all | `sneak-sprint` | SprintA-C | ⏳ OmniSprint: #41 |
+| Sprint (Omni, AllDirections, Hungry) | all | `sneak-sprint` | PredictionA, SprintA | ⏳ OmniSprint: #41 |
 | NoJumpDelay | LB LBn | `nojumpdelay`, `nojumpdelay-random` | JumpA | ✅ #224 |
 | Phase, NoClip, Clip, HClip, VClip | LB LBn FDP MT | `phase-*` | PhaseA-D | ✅ |
 | Blink | LB LBn FDP RV VS MT | `sim-blink-*`, `blink`, `blink-slinky` | BlinkA-G | ✅ |

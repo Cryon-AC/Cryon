@@ -102,9 +102,9 @@ class FloorSearchTest {
     private static String verdict(MovementPredictor p, MovementPredictor.Tick t) {
         return "judged " + p.judged() + " strict " + p.strict() + " fails " + (p.offset() > p.tolerance())
                 + " ground " + p.groundMismatch() + " velocity " + p.usedVelocity() + " " + p.velocityTies() + " "
-                + p.usedCandidate() + " kb " + p.knockbackFound() + " omni " + p.omniSprint() + " wall "
-                + p.wallSprint() + " free " + p.wallFree() + " sneak " + p.sneakSprintChecked() + p.sneakSprint()
-                + " noSlow " + p.noSlow() + " inv " + p.invWalk() + " stop " + p.stopChecked() + p.forwardStop()
+                + p.usedCandidate() + " kb " + p.knockbackFound() + " broke " + p.broken()
+                + " free " + p.wallFree() + " sneak " + p.heldTo(InputRule.SNEAK) + " item "
+                + p.heldTo(InputRule.ITEM) + " window " + p.heldTo(InputRule.WINDOW) + " stop " + p.heldTo(InputRule.STOP)
                 + " keys " + p.certainKeys() + " jump " + p.jumped() + p.groundJump() + " idle " + p.idleBound();
     }
 }

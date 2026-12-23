@@ -50,11 +50,11 @@ class VehicleGoneTest {
     void cheatsAreFlaggedAfterARide() throws IOException {
         predicted(Cheat.SPEED, CheckType.PREDICTION_A);
         predicted(Cheat.FLY, CheckType.PREDICTION_A);
-        predicted(Cheat.NOSLOW, CheckType.NOSLOW_B);
+        predicted(Cheat.NOSLOW, CheckType.PREDICTION_A);
         predicted(Cheat.VELOCITY, CheckType.PREDICTION_A);
         predicted(Cheat.NOFALL, CheckType.GROUNDSPOOF_A);
-        predicted(Cheat.INVMOVE, CheckType.INVENTORY_WALK_C);
-        predicted(Cheat.OMNI_SPRINT, CheckType.SPRINT_A);
+        predicted(Cheat.INVMOVE, CheckType.PREDICTION_A);
+        predicted(Cheat.OMNI_SPRINT, CheckType.PREDICTION_A);
         replayed(Cheat.NOSLOW, CheckType.NOSLOW_A);
         replayed(Cheat.VELOCITY, CheckType.VELOCITY_A);
     }

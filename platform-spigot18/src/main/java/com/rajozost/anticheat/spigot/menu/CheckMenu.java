@@ -1650,7 +1650,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.KEEPSPRINT_A, "Kept its speed after a sprint hit.");
         CHECK_TEXT.put(CheckType.KEEPSPRINT_B, "Lost more speed than vanilla after a sprint hit.");
         CHECK_TEXT.put(CheckType.NOSLOW_A, "Not slowed down while using an item.");
-        CHECK_TEXT.put(CheckType.NOSLOW_B, "No 1.8.9 movement with the item use's x0.2 explains the tick (prediction; also at walls, ice, water and knockback).");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_A, "Held back its own knockback.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_B, "Held back its knockback slightly, every time.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_C, "Holds back its knockback now and then, far more often than its "
@@ -1680,10 +1679,6 @@ public final class CheckMenu implements Listener {
                 + "(NoGround/Criticals: free critical hits).");
         CHECK_TEXT.put(CheckType.SPRINT_A, "Sprinted sideways/backwards (no forward input explains the movement)"
                 + " or with 6 or less food.");
-        CHECK_TEXT.put(CheckType.SPRINT_B, "Kept sprinting right after hitting a wall, or started "
-                + "a sprint with Blindness.");
-        CHECK_TEXT.put(CheckType.SPRINT_C, "Moved at sprint speed while sneaking (1.8.9 stops the sprint when "
-                + "sneaking).");
         CHECK_TEXT.put(CheckType.JUMP_A, "Jumped again within 3 ticks of the last jump (2-block ceiling) more than 16 "
                 + "times in a row without ever waiting on the ground; open-ground jumps do not end the run.");
         CHECK_TEXT.put(CheckType.SCAFFOLD_A, "Clicked a block face the eyes were behind.");
@@ -1762,7 +1757,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.WTAP_A, "Stopped sprinting in the tick of the hit and started again the next tick, 12 of the last 16 resets.");
         CHECK_TEXT.put(CheckType.WTAP_D, "Stopped sprinting in the very tick of its hit on a player and started again without a double tap or the server's echo, 18 of the last 20 resets.");
         CHECK_TEXT.put(CheckType.WTAP_E, "Stopped sprinting the same number of ticks (1+) after its hit on a player in 40 resets in a row.");
-        CHECK_TEXT.put(CheckType.WTAP_C, "NoStop sprint reset: stopped sprinting while still running forward, with no hit, wall, sneak, item, hunger or server echo to stop it. 1.8.9 never does.");
         CHECK_TEXT.put(CheckType.BADPACKETS_F, "Two sprint or two sneak packets in the same tick (NoStop).");
         CHECK_TEXT.put(CheckType.BADPACKETS_G, "Kept sprinting while blocking with the sword (NoSlow).");
         CHECK_TEXT.put(CheckType.KILLAURA_H, "The keys turn against every single rotation, so the walking follows a hidden "

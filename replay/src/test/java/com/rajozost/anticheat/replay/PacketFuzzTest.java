@@ -566,7 +566,7 @@ class PacketFuzzTest {
     /**
      * The checks {@link CorpusTest#run} leaves out, wired as {@code CheckService.attach} and {@code WallService} wire
      * them (WallService drains Phase before PredictionA, which leaves Phase's moves to it): PredictionA (with
-     * GroundSpoof, Jump, Sprint, NoSlowB, ...) and PhaseA-D in the fuzzer's recorded world, Inventory,
+     * its input rules, GroundSpoof, ...) and PhaseA-D in the fuzzer's recorded world, Inventory,
      * AuraBait, GuardClone (with a quiet WallB of its own) and Client. ClientChecks reads plugin messages and the
      * settings packet, which traces do not carry: fed here from the seed, at the join, as the 1.8.9 client sends them
      * ({@code C15} then {@code MC|Brand} "vanilla"); under chaos any channel, brand and settings, now and then again.

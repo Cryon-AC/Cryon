@@ -244,7 +244,7 @@ class LiveLagTest {
         noSlow.noSlow = true;
         Runner blocking = new Runner(0);
         blocking.block = true;
-        lane = course(r, "LagNoSlow6", "LagBlockTwin6", noSlow, blocking, worst, seed++, lane, "NoSlowA", "NoSlowB",
+        lane = course(r, "LagNoSlow6", "LagBlockTwin6", noSlow, blocking, worst, seed++, lane, "NoSlowA",
                 "PredictionA");
         Runner glide = new Runner(0);
         glide.jumpEvery = 15;

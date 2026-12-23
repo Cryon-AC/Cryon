@@ -138,7 +138,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Timer, constant | 0.08 % | speed 1.001 | TimerA |
 | Timer, slow (from join) | 1.16 % slower | speed 0.988 | TimerB |
 | Timer, slow behind short Blink holds | 1.17 % slower (holds over 800 ms, which TimerB forgives as freezes, are caught) | speed 0.988, hold 106 ms every 1.9 s | TimerB, BlinkB |
-| Velocity (horizontal, vertical or both) | 0.4 % knockback removed | | VelocityA/B/F |
+| Velocity (horizontal, vertical or both) | **closed** (0.4 % caught; 0.8 % before 2026-12-23) | | PredictionA, VelocityA/B/F |
 | Timer around knockback (slow after the hit, caught up after) | **9.7 ms** of knockback stretched (caught on 5 new seeds; 7.8 ms before the reference prior counted independent windows, #239; 93 ms before KnockbackDelayD, 2026-12-20) | speed 0.838 for 1 tick, catch-up 1.94 | KnockbackDelayD |
 | Sprint jump's 0.2 without a jump on knockbacks 0.42+ up (sprint hits, KB plugins) | **closed** (7.3 % of the horizontal knockback; PredictionA caught it, VelocityB did not) | | PredictionA, VelocityB/D/F |
 | Velocity on HCF knockback, burning, Punch II at itself | **closed** (0.4 % caught) | | PredictionA, VelocityB/D/F |
@@ -174,8 +174,8 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | VClip up through a ceiling | **closed** (3.003 caught) | | PhaseD |
 | Speed with every other position left out | **closed** (0.12 % faster caught; 2.1 % before 2026-12-22) | | PredictionA |
 | Sneaking at full speed (sneak reported 70 % of the time) | **closed** | | PredictionA |
-| Movement as motion (ai:claude-2, 2026-12-20): NoSlow with an item in use, AirSpeed, bhop boost, sneak speed, glide, HighJump, Spider, lift in water | **0** (the first step up already fails), judged by every movement family | | PredictionA, NoSlowB |
-| Sprint while sneaking (sprint reported and kept while the sneak scales the input) | **2 % of sneak ticks** (caught on 5 new seeds; every sneak tick, 100 %, before SprintC) | share 0.02 | SprintC, NoSlowA |
+| Movement as motion (team-3, 2026-12-20): NoSlow with an item in use, AirSpeed, bhop boost, sneak speed, glide, HighJump, Spider, lift in water | **0** (the first step up already fails), judged by every movement family | | PredictionA |
+| Sprint while sneaking (sprint reported and kept while the sneak scales the input) | **2 % of sneak ticks** (caught on 5 new seeds; every sneak tick, 100 %, before the rule) | share 0.02 | PredictionA, NoSlowA |
 | Burst after standing still | **0.009 blocks** (0.014 caught; "0.009 caught" until 2026-12-22 was one false PredictionA failure of the legit part) | | VelocityB |
 | Sprint reset, W up 4-6 ticks after a stop in the hit tick (2026-12-21) | **100 % of hits** (a double tap explains each start) | | - |
 | Blockhit after the hit (sword blocked 0-1 tick after it for 1-2 ticks) | **100 % of hits** (hands block the same way) | | - |
@@ -318,7 +318,7 @@ What it means:
   move (`PlayerPhysics.corrX/Y/Z`), as a cheat that sets the motion does, so the collisions and the friction after it
   stay the client's. These attacks count every movement family (`MOVEMENT_FULL_SCOPE`: Phase, NoSlow, Sprint, Jump, FastLadder, InventoryWalk besides MOVEMENT_SCOPE), over the vanilla walk's floor (the replay has
   plain floors, so NoSlowA sees the simulator's ice and slime as speed). Every one is closed except the sprint
-  kept while sneaking, which passed every check at any share until SprintC (`docs/checks/sprint.md`).
+  kept while sneaking, which passed every check at any share until PredictionA judged it (`docs/checks/input-rules.md`).
 - **Movement** (2026-12-20): the movement attacks run PredictionA too (`Attack.prediction`). A Phase through the first
   position after a stop against a wall passed at any length on main (a non-strict tick a block clipped was not
   judged); now the ground ceiling catches anything that goes through a whole block.

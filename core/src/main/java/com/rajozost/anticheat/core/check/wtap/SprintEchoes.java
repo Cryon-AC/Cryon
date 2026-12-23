@@ -3,7 +3,7 @@ package com.rajozost.anticheat.core.check.wtap;
 import com.rajozost.anticheat.core.PlayerContext;
 
 /**
- * WTapC: when the server's echo of the player's own flag byte ({@code S1C}, sprint bit off) may have been processed by
+ * PredictionA's sprint stops: when the server's echo of the player's own flag byte ({@code S1C}, sprint bit off) may have been processed by
  * the client. The echo overwrites the client's sprint flag without {@code setSprinting}; a client that does not hold
  * the sprint key then sends {@code STOP_SPRINTING} with the forward key still down, a stop 1.8.9 otherwise never makes.
  *

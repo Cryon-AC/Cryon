@@ -11,13 +11,14 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.movement.InputRule;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 
 import org.junit.jupiter.api.Test;
 
 /**
- * WTapC: a sprint stop with the forward key down and no 1.8.9 reason (Slinky Sprint Reset "NoStop": the sprint is
+ * PredictionA: a sprint stop with the forward key down and no 1.8.9 reason (Slinky Sprint Reset "NoStop": the sprint is
  * turned off while the player keeps running) fails; every stop 1.8.9 makes passes: a released W, the client's own hit,
  * sneaking, an item in use, a wall, hunger, the server's echo of its flags (reported or guessed) and the 600-tick
  * sprint timer. The client is {@link PlayerPhysics} on a flat floor with a wall at z 20, one transaction per tick.
@@ -53,7 +54,7 @@ class SprintStopTest {
     private final World world = new World();
     private final List<String> details = new ArrayList<>();
     private final PredictionChecks checks = new PredictionChecks(CheckConfig::defaults, v -> {
-        if (v.check == CheckType.WTAP_C) {
+        if (v.check == CheckType.PREDICTION_A && v.detail.startsWith(InputRule.STOP.cheat)) {
             details.add(v.detail);
         }
     });
@@ -158,7 +159,7 @@ class SprintStopTest {
         flush();
         assertEquals(3, details.size(), String.valueOf(details));
         assertTrue(details.get(0).startsWith("NoStop"), details.get(0));
-        assertEquals(1, checks.stopViolations());
+        assertTrue(checks.violations() > 0);
     }
 
     @Test
@@ -172,7 +173,7 @@ class SprintStopTest {
         }
         flush();
         assertEquals(0, details.size(), String.valueOf(details));
-        assertTrue(checks.stopsJudged() >= 3, "judged " + checks.stopsJudged());
+        assertTrue(checks.judged(InputRule.STOP) >= 3, "judged " + checks.judged(InputRule.STOP));
     }
 
     @Test

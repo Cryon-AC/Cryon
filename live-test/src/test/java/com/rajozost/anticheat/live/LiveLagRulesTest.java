@@ -28,7 +28,7 @@ class LiveLagRulesTest {
                 "NoSlowA", "InventoryWalkA", "BlinkB", "BlinkD", "BlinkE", "BlinkF"}) {
             assertTrue(LiveLagTest.SETBACK_CHECKS.matcher(c).matches(), c);
         }
-        for (String c : new String[] {"BlinkG", "GroundSpoofA", "NoSlowB",
+        for (String c : new String[] {"BlinkG", "GroundSpoofA",
                 "TimerB", "VelocityA", "PredictionAB"}) {
             assertFalse(LiveLagTest.SETBACK_CHECKS.matcher(c).matches(), c);
         }

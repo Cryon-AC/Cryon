@@ -75,7 +75,7 @@ class AttackSlowdownBoundTest {
     }
 
     /** A client that changes between {@code levels} of Depth Strider boots all the time and answers nothing. */
-    private static long worstSwim(int protocol, int... levels) {
+    private static double swim(int protocol, int... levels) {
         World world = new World();
         world.knockback = true;
         world.water = true;
@@ -100,14 +100,15 @@ class AttackSlowdownBoundTest {
             ctx.clientFlying(nanos, true, x, 0.4 + random.nextDouble() * 0.4, 0.5, true, 0.0F, 0.0F, false);
             nanos += 50_000_000L;
         }
-        return checks.maxSimulations();
+        return checks.simulationsPerTick();
     }
 
     @Test
     void changingDepthStriderBootsIsBounded() {
         for (int protocol : new int[] {47, 340, 498, 754, 767, 774}) {
-            long one = worstSwim(protocol, 3);
-            long all = worstSwim(protocol, 0, 1, 2, 3);
+            // On average: the starts around a slack have a budget of their own, and one tick a cap (WorstTickTest).
+            double one = swim(protocol, 3);
+            double all = swim(protocol, 0, 1, 2, 3);
             assertTrue(one > 0 && all <= 3 * one, protocol + ": one level " + one + ", every level " + all);
         }
     }

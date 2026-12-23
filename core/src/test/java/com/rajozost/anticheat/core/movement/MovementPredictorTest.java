@@ -169,11 +169,11 @@ class MovementPredictorTest {
         long knockbacks;
         /** Ticks the predictor traced to a share of the knockback. */
         long knockbackFound;
-        /** SprintA: sprinting ticks no forward input explains. */
+        /** OmniSprint: sprinting ticks no forward input explains. */
         long omniSprint;
         /** Strict ticks that sprinted without the forward key (what OmniSprint adds). */
         long sideSprint;
-        /** SprintB: sprinting ticks right after a wall the predictor proved. */
+        /** Sprint at a wall: sprinting ticks right after a wall the predictor proved. */
         long wallSprint;
         /** Sprinting ticks right after a move a wall clipped (what WALL_SPRINT adds). */
         long afterWall;
@@ -560,11 +560,11 @@ class MovementPredictorTest {
             predictor.tick(w, t);
             if (screenSure) {
                 out.screenTicks++;
-                if (predictor.invWalk()) {
+                if (predictor.broken() == InputRule.WINDOW) {
                     out.invWalk++;
                     if (cheat == Cheat.INV_LEGIT) {
                         System.out.println("legit inventory walk: seed " + seed + " tick " + i + " off "
-                                + predictor.invWalkOffset());
+                                + predictor.brokenBy());
                     }
                 }
             }
@@ -595,13 +595,13 @@ class MovementPredictorTest {
             out.moveFixStreak = moveFix.maxWindow();
             out.moveFixWindow = moveFix.maxWindow();
             out.moveFixRatio = moveFix.changes() == 0 ? 0 : (double) moveFix.fits() / moveFix.changes();
-            if (predictor.wallSprint()) {
+            if (predictor.broken() == InputRule.WALL) {
                 out.wallSprint++;
                 if (cheat == Cheat.NONE) {
                     System.out.println("legit wall sprint: seed " + seed + " tick " + i);
                 }
             }
-            if (predictor.omniSprint()) {
+            if (predictor.broken() == InputRule.FORWARD) {
                 out.omniSprint++;
                 if (cheat == Cheat.NONE) {
                     System.out.println("legit omni sprint: seed " + seed + " tick " + i);
@@ -680,8 +680,8 @@ class MovementPredictorTest {
             assertEquals(0, o.failed, "seed " + seed);
             assertEquals(0, o.knockbackFound, "knockback seed " + seed);
             assertEquals(0, o.claimedGround + o.claimedAir, "ground seed " + seed);
-            assertEquals(0, o.omniSprint, "SprintA seed " + seed);
-            assertEquals(0, o.wallSprint, "SprintB seed " + seed);
+            assertEquals(0, o.omniSprint, "omni sprint seed " + seed);
+            assertEquals(0, o.wallSprint, "wall sprint seed " + seed);
             assertEquals(0, o.moveFix, "KillAuraH seed " + seed);
             longestFix = Math.max(longestFix, o.moveFixStreak);
             judged += o.judged;
@@ -765,7 +765,7 @@ class MovementPredictorTest {
     }
 
     /**
-     * InventoryWalkC: with a screen open the legit client coasts (knockback, ice, water, falls) and is never taken
+     * InputRule.WINDOW: with a screen open the legit client coasts (knockback, ice, water, falls) and is never taken
      * for walking; InvMove that keeps its keys is.
      */
     @Test
@@ -782,13 +782,13 @@ class MovementPredictorTest {
             cheatScreen += cheat.screenTicks;
             cheatSeen += cheat.invWalk;
         }
-        System.out.println("InventoryWalkC: legit 0 of " + legitScreen + " screen ticks, InvMove " + cheatSeen + " of "
+        System.out.println("InventoryWalk: legit 0 of " + legitScreen + " screen ticks, InvMove " + cheatSeen + " of "
                 + cheatScreen);
         assertTrue(legitScreen > 5000, "legit screen ticks " + legitScreen);
         assertTrue(cheatSeen > cheatScreen / 3, "InvMove " + cheatSeen + " of " + cheatScreen);
     }
 
-    /** SprintA: OmniSprint's sideways and backwards sprint ticks fail; the legit client never does. */
+    /** InputRule.FORWARD: OmniSprint's sideways and backwards sprint ticks fail; the legit client never does. */
     @Test
     void omniSprintIsSeen() {
         long seen = 0;
@@ -800,9 +800,9 @@ class MovementPredictorTest {
             side += o.sideSprint;
             failed += o.failed;
         }
-        System.out.println("OmniSprint: SprintA " + seen + " of " + side + " strict sideways/backwards sprint ticks, "
+        System.out.println("OmniSprint: " + seen + " of " + side + " strict sideways/backwards sprint ticks, "
                 + "PredictionA " + failed);
-        assertTrue(seen > side / 2, "SprintA " + seen + " of " + side);
+        assertTrue(seen > side / 2, "OmniSprint " + seen + " of " + side);
     }
 
     /** PredictionA's alert names what the miss looks like: each movement cheat mostly gets its own name. */
@@ -836,7 +836,7 @@ class MovementPredictorTest {
         assertTrue(failed > 20, "KillAuraH " + failed);
     }
 
-    /** SprintB: a client that keeps sprinting into walls fails; the legit client (which stops) never does. */
+    /** InputRule.WALL: a client that keeps sprinting into walls fails; the legit client (which stops) never does. */
     @Test
     void wallSprintIsSeen() {
         long seen = 0;
@@ -846,8 +846,8 @@ class MovementPredictorTest {
             seen += o.wallSprint;
             after += o.afterWall;
         }
-        System.out.println("WallSprint: SprintB " + seen + " of " + after + " sprinting ticks after a wall hit");
-        assertTrue(seen > after / 4, "SprintB " + seen + " of " + after);
+        System.out.println("WallSprint: " + seen + " of " + after + " sprinting ticks after a wall hit");
+        assertTrue(seen > after / 4, "WallSprint " + seen + " of " + after);
     }
 
     /**
