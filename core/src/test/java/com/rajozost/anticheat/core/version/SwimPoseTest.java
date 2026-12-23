@@ -103,4 +103,37 @@ class SwimPoseTest {
         assertFalse(SwimPose.possible(0.5D, -60.0D, 0.5D, open));
         assertFalse(SwimPose.possible(0.5D, 400.0D, 0.5D, open));
     }
+
+    private int lowest(double x, double y, boolean maySwim, double slack) {
+        return SwimPose.lowest(x, y, 0.5D, maySwim, slack, this::at);
+    }
+
+    /** 1.14+: 1.5 blocks are enough for the crouching box, water counts only for a client that may sprint. */
+    @Test
+    void theLowestPoseWithRoom() {
+        assertEquals(SwimPose.OWN, lowest(0.5D, 64.0D, true, 0.03D));
+        with(0, 66, 0, SwimPose.SOLID);
+        assertEquals(SwimPose.OWN, lowest(0.5D, 64.0D, true, 0.03D), "2 high");
+        assertEquals(SwimPose.CROUCHED, lowest(0.5D, 64.25D, false, 0.0D), "1.75 high");
+        assertEquals(SwimPose.CROUCHED, lowest(0.5D, 64.5D, false, 0.0D), "1.5 high");
+        assertEquals(SwimPose.CROUCHED, lowest(0.5D, 64.5D, false, 0.03D), "its height is known on a floor");
+        assertEquals(SwimPose.LYING, lowest(0.5D, 64.5625D, false, 0.0D));
+        with(0, 66, 0, SwimPose.UNSURE);
+        assertEquals(SwimPose.CROUCHED, lowest(0.5D, 64.5D, false, 0.0D));
+        assertEquals(SwimPose.LYING, lowest(0.5D, 64.5D, true, 0.0D), "may be water");
+        with(0, 66, 0, SwimPose.WATER);
+        assertEquals(SwimPose.OWN, lowest(0.5D, 64.5D, false, 0.0D), "water is no ceiling");
+        assertEquals(SwimPose.LYING, lowest(0.5D, 64.5D, true, 0.0D));
+        with(0, 65, 0, SwimPose.SOLID);
+        assertEquals(SwimPose.LYING, lowest(0.5D, 64.0D, false, 0.0D), "1 high");
+    }
+
+    /** A move the client left out may have taken its box under the block. */
+    @Test
+    void theSlackWidensTheBox() {
+        with(1, 65, 0, SwimPose.SOLID);
+        assertEquals(SwimPose.OWN, lowest(0.69D, 64.0D, false, 0.0D));
+        assertEquals(SwimPose.LYING, lowest(0.69D, 64.0D, false, 0.03D));
+        assertEquals(SwimPose.OWN, lowest(0.66D, 64.0D, false, 0.03D));
+    }
 }

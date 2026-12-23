@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.velocity;
 
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwimPose;
 
 /** The blocks around a player that the Velocity checks need, provided by the platform. */
 public interface MotionView {
@@ -118,5 +119,14 @@ public interface MotionView {
      */
     default boolean upright(double x, double y, double z, long ackedSequence) {
         return false;
+    }
+
+    /**
+     * The lowest pose a 1.13+ client whose feet were at {@code x, y, z}, at most {@code slack} off, can have had when it
+     * clicked a block ({@code SwimPose.lowest}); {@code maySwim}: it may sprint, so water counts too. When in doubt the
+     * swimming one.
+     */
+    default int lowestPose(double x, double y, double z, boolean maySwim, double slack, long ackedSequence) {
+        return upright(x, y, z, ackedSequence) ? SwimPose.OWN : SwimPose.LYING;
     }
 }

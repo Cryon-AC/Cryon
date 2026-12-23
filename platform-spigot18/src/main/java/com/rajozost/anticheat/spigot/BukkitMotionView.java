@@ -256,7 +256,14 @@ final class BukkitMotionView implements MotionView, SwimPose.Cells {
         return !SwimPose.possible(x, y, z, this);
     }
 
-    /** The acknowledged sequence {@link #upright}'s blocks must be settled at. */
+    /** {@link SwimPose#lowest} on the blocks around the click's position. */
+    @Override
+    public int lowestPose(double x, double y, double z, boolean maySwim, double slack, long ackedSequence) {
+        poseAcked = ackedSequence;
+        return SwimPose.lowest(x, y, z, maySwim, slack, this);
+    }
+
+    /** The acknowledged sequence the blocks of {@link #upright} and {@link #lowestPose} must be settled at. */
     private long poseAcked;
 
     @Override

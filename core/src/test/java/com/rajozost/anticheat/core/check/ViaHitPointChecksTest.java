@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
@@ -109,11 +110,26 @@ class ViaHitPointChecksTest {
         return cfg;
     }
 
+    /** Flat open ground: nothing gives the attacker a lower pose than its packets say. */
+    private static final MotionView OPEN_GROUND = new MotionView() {
+        @Override
+        public boolean clear(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                             long ackedSequence) {
+            return true;
+        }
+
+        @Override
+        public boolean upright(double x, double y, double z, long ackedSequence) {
+            return true;
+        }
+    };
+
     private static Run run(VanillaCombatSimulation.Config cfg) {
         Run r = new Run();
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         CombatChecks checks = new CombatChecks(CheckConfig::defaults, r.raised::add);
         ctx.addListeners(checks);
+        ctx.addTickListener((player, nanos) -> checks.drain(OPEN_GROUND));
         new VanillaCombatSimulation(cfg).run(ctx);
         for (int i = 0; i < JUDGED.length; i++) {
             r.failures[i] = checks.failedAttacks(JUDGED[i]);

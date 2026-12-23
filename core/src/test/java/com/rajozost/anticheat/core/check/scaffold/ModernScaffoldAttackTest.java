@@ -3,8 +3,10 @@ package com.rajozost.anticheat.core.check.scaffold;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.PoseClicks;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.version.SwimPose;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,7 @@ class ModernScaffoldAttackTest {
     private static final double EYE = (double) 1.62F;
     private static final double SWIM_EYE = (double) 0.4F;
     private static final int START_SPRINTING = 3;
+    private static final int STOP_SPRINTING = 4;
     private static final int V1_12_2 = 340;
     private static final int V1_13_2 = 404;
 
@@ -239,6 +242,81 @@ class ModernScaffoldAttackTest {
         assertEquals(0, checks.failures(CheckType.SCAFFOLD_B));
         checks.drain(world(true));
         idle(Packets.ALL, 1);
-        assertEquals(SwimClicks.SIZE, checks.failures(CheckType.SCAFFOLD_B));
+        assertEquals(PoseClicks.SIZE, checks.failures(CheckType.SCAFFOLD_B));
+    }
+
+    /** The lowest pose the blocks around the player leave room for. */
+    private static MotionView room(int pose) {
+        return new MotionView() {
+            @Override
+            public boolean clear(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                                 long ackedSequence) {
+                return false;
+            }
+
+            @Override
+            public int lowestPose(double x, double y, double z, boolean maySwim, double slack, long ackedSequence) {
+                return pose;
+            }
+        };
+    }
+
+    /**
+     * Without shift and without a sprint: a 1.14+ client crouches (1.27) or lies (0.4) where it has no room, so its clicks
+     * from that eye are judged by the world. A 1.13 one that swam in stays down (0.4), an older one has neither eye.
+     */
+    @ParameterizedTest
+    @EnumSource(Packets.class)
+    void clicksUnderALowBlockAreJudgedByTheWorld(Packets how) {
+        for (int protocol : new int[]{V1_12_2, V1_13_2, 477, 774}) {
+            for (int pose = SwimPose.OWN; pose <= SwimPose.LYING; pose++) {
+                for (double eye : new double[]{SWIM_EYE, (double) 1.27F}) {
+                    ModernScaffoldAttackTest test = new ModernScaffoldAttackTest();
+                    test.join(protocol);
+                    float pitch = eye == SWIM_EYE ? 21.0F : 40.0F;
+                    test.ctx.clientEntityAction(test.nanos, STOP_SPRINTING);
+                    for (int i = 0; i < 20; i++) {
+                        float yaw = 90.0F + 3.7F * i;
+                        test.tick(Packets.ALL, yaw, pitch, () -> test.clickFloor(yaw, pitch, eye));
+                        test.checks.drain(room(pose));
+                        test.idle(how, 4);
+                    }
+                    // A 1.13 client that swam in stays down until it can stand.
+                    boolean own = protocol >= 477 ? pose >= (eye == SWIM_EYE ? SwimPose.LYING : SwimPose.CROUCHED)
+                            : protocol == V1_13_2 && eye == SWIM_EYE && pose != SwimPose.OWN;
+                    assertEquals(own ? 0 : 20, test.checks.failures(CheckType.SCAFFOLD_B),
+                            protocol + " " + pose + " " + eye + test.raised);
+                }
+            }
+        }
+    }
+
+    /** ScaffoldA: the bottom face of a block 1 up, below it only from the eye at 0.4. ScaffoldC: 4.49 from it, not 4.53. */
+    @Test
+    void facesAndReachFromTheLyingEye() {
+        for (int pose = SwimPose.OWN; pose <= SwimPose.LYING; pose++) {
+            ModernScaffoldAttackTest test = new ModernScaffoldAttackTest();
+            test.join(774);
+            for (int i = 0; i < 20; i++) {
+                test.tick(Packets.ALL, test.drift += 0.13F, 10.0F, () -> {
+                    test.ctx.clientBlockPlace(test.nanos, 0);
+                    test.ctx.placeTarget(test.nanos, 1, 65, 0, 8, 0, 8);
+                });
+                test.checks.drain(room(pose));
+                test.idle(Packets.ALL, 2);
+            }
+            assertEquals(pose == SwimPose.LYING ? 0 : 20, test.checks.failures(CheckType.SCAFFOLD_A), test.raised.toString());
+            test.px = 0.505D;
+            test.idle(Packets.ALL, 40);
+            for (int i = 0; i < 20; i++) {
+                test.tick(Packets.ALL, test.drift += 0.13F, 10.0F, () -> {
+                    test.ctx.clientBlockPlace(test.nanos, 4);
+                    test.ctx.placeTarget(test.nanos, 5, 64, 0, 0, 6, 8);
+                });
+                test.checks.drain(room(pose));
+                test.idle(Packets.ALL, 2);
+            }
+            assertEquals(pose == SwimPose.LYING ? 0 : 20, test.checks.failures(CheckType.SCAFFOLD_C), test.raised.toString());
+        }
     }
 }

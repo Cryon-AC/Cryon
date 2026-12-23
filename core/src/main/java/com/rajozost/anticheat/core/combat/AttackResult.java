@@ -114,8 +114,9 @@ public final class AttackResult {
      * the feet positions, how far the eye may be from it (0, or the release's movement threshold), the lowest and
      * highest eye height above it, the border around entity boxes and the look formula
      * ({@code LookVector.FORMULA_LEGACY} and on). {@code eyeLowUpright} is the lowest one without the swimming pose, and
-     * {@code poseByWorld} is true for a release that has that pose (1.13+): whether the client could be in it depends on
-     * the blocks around it. For proofs about the same attack (WallA to WallE). Set with the rotations above.
+     * {@code eyeLowest} the one of the lowest pose a client of the release can have without its packets telling (NaN up to
+     * 1.8.9): whether it could be in it depends on the blocks around it. For proofs about the same attack (WallA to
+     * WallE). Set with the rotations above.
      */
     public double eyeX;
     public double eyeY;
@@ -123,7 +124,7 @@ public final class AttackResult {
     public double eyeSlack;
     public double eyeLow;
     public double eyeLowUpright;
-    public boolean poseByWorld;
+    public double eyeLowest = Double.NaN;
     public double eyeHigh;
     public double pickBorder;
     public int lookFormula;
@@ -153,11 +154,14 @@ public final class AttackResult {
     public boolean attackerPositionApproximate;
 
     /**
-     * True if the swimming pose's eye (1.13+, {@link AttackGeometry#SWIM_EYE_HEIGHT}) explains the hit better than the
-     * client's other eye heights, which do not explain it as a legitimate one. The distances and expansions of this
-     * result count it; {@link #standUp} replaces them with those of the other eyes, for a client that was not in water.
+     * True if the eye of a lower pose than the packets say ({@link AttackGeometry#lowPossible}) explains the hit better than
+     * the client's other eye heights, which do not explain it as a legitimate one. The distances and expansions of this
+     * result count it; {@link #standUp} replaces them with those of the other eyes, for a client that was not in water and
+     * had room to stand.
      */
     public boolean swimEye;
+    /** The client may have been sprinting, so swimming: water around it counts, not only a block over it. */
+    public boolean maySwim;
     private double uprightRayDistance;
     private double uprightVanillaRayDistance;
     private double uprightPointDistance;
@@ -344,7 +348,8 @@ public final class AttackResult {
         eyeSlack = a.eyeSlack;
         eyeLow = a.eyeLow;
         eyeLowUpright = a.eyeLowUpright;
-        poseByWorld = a.poseByWorld;
+        maySwim = a.maySwim;
+        eyeLowest = a.eyeLowest;
         eyeHigh = a.eyeHigh;
         pickBorder = a.pickBorder;
         lookFormula = a.lookFormula;

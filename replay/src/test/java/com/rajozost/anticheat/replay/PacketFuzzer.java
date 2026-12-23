@@ -1700,8 +1700,8 @@ final class PacketFuzzer {
         steer();
         hop();
         boolean sneakBefore = p.sneaking;
-        // 1.14+: under a low block it crouches (1) or crawls (2) by itself, its eye with it.
-        int pose = modern && Protocols.modernCollision(protocol) ? p.body & 3 : 0;
+        // 1.14+: under a low block it crouches (1) or crawls (2) by itself, its eye with it; 1.9-1.13.2 stays crouched.
+        int pose = modern ? p.body & 3 : 0;
         // 1.7.10: posY is the eye, minY + 1.62 - ySize (1.54 while sneaking, rising back over a few ticks after).
         float eye = legacy ? 1.62F - p.ySize
                 : pose == 2 ? 0.4F
