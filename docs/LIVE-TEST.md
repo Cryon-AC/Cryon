@@ -78,7 +78,7 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | CheatGhostEater | eats golden apples, flicks the slot out and back, hits meanwhile | KillAuraE, and no meal with a landed hit finished (`item-use-fix`) |
 | LegitEater | a Fighter that eats a golden apple between two exchanges | 0 flags, 4+ apples eaten |
 | CheatWallAura | hits a dummy in a stone cell through the wall, and clicks the wall and starts and cancels digs at it in between (`Bot.dig`) | WallA |
-| CheatAllRoundAura | hits a dummy in front of it and, without turning, any other player its AntiBot takes for real (`Bot.realPlayer`: entity id, tab-list ping, armor, a move on the ground) | KillAuraK (switched on for this test) |
+| Cheat360Aura | hits a dummy in front of it and, without turning, any other player its AntiBot takes for real (`Bot.realPlayer`: entity id, tab-list ping, armor, a move on the ground) | KillAuraK (switched on for this test) |
 | CheatTimer | timer 1.05 | TimerA-C |
 | CheatNoSlow | blocks with a sword while sprinting at full speed | NoSlowA/B, PredictionA |
 | CheatBlink | holds every packet 2.5 s out of 6 | Blink/FakeLag |

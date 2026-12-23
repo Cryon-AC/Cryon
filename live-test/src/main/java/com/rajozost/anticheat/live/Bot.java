@@ -277,6 +277,9 @@ public class Bot {
     private final List<Object[]> held = new ArrayList<>();
 
     public Bot(String name, long seed, Script script) {
+        if (name.length() > 16) {
+            throw new IllegalArgumentException(name + ": the server closes the connection on a name over 16 characters");
+        }
         this.name = name;
         this.random = new Random(seed);
         this.script = script;

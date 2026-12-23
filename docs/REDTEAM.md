@@ -237,7 +237,7 @@ What it means:
 - **Aura through a wall, with an AntiBot, on several players** (2026-12-22, #244; not searched, a regression test each):
   an aura that also clicked or dug at the wall it hit through was never judged by the Wall checks; now at least 95 of 100
   hits are (`ClickedWallTest`, live test `CheatWallAura`). An aura with LiquidBounce legacy's AntiBot never hit
-  KillAuraK's bait, which now looks like the player being fought (live test `CheatAllRoundAura`). A switch aura that
+  KillAuraK's bait, which now looks like the player being fought (live test `Cheat360Aura`). A switch aura that
   takes the next of three players every tick or every second one is KillAuraM's, which no longer counts a hand in a crowd
   (`CrowdFightTest`, `MultiTargetTest`). One that smooths its turns (0.1-0.5 of the angle per tick, fixed or drawn anew,
   at 50-200 % sensitivity, the next player after 10 or 20 ticks) is confirmed in all of 192 fights of 5 minutes, by AimH

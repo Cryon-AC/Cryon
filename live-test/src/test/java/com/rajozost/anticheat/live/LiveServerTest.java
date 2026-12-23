@@ -201,7 +201,7 @@ class LiveServerTest {
         r.add(new Role("WallDummy", true, 603.5, GROUND, 200.5, 90.0F, new Dummy()));
         // KillAuraK's bait must pass the aura's AntiBot: it wears what the player in front wears. The wall behind that one
         // keeps it within reach.
-        r.add(new Role("CheatAllRoundAura", false, 700.5, GROUND, 200.5, -90.0F, Cheats.allRoundAura("BaitDummy"),
+        r.add(new Role("Cheat360Aura", false, 700.5, GROUND, 200.5, -90.0F, Cheats.allRoundAura("BaitDummy"),
                 "KillAuraK"));
         Role baitDummy = new Role("BaitDummy", true, 703.0, GROUND, 200.5, 90.0F, new Dummy());
         baitDummy.setup.add("fill 704 " + GROUND + " 198 704 " + (GROUND + 2) + " 202 stone");

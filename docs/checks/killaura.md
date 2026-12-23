@@ -595,7 +595,7 @@ as the player being fought would be:
 | health of at most 20 | 2-8, so an aura that goes for the weakest picks it too |
 | a skin | the opponent's |
 
-Without a fight (`/ac probe`) it wears iron and the tested player's own skin. The live test's `CheatAllRoundAura` hits
+Without a fight (`/ac probe`) it wears iron and the tested player's own skin. The live test's `Cheat360Aura` hits
 only what such an AntiBot lets through.
 
 **The rule** (`AuraBaitChecks`). Every client tick from the spawn until the attack (or until 2 s after the removal,

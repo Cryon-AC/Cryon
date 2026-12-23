@@ -337,7 +337,11 @@ public final class ModernBot extends Bot {
         int dx = Math.round(in.readShort() / 128.0F);
         int dy = Math.round(in.readShort() / 128.0F);
         int dz = Math.round(in.readShort() / 128.0F);
-        deliver(id18, new Buf().writeVarInt(eid).writeByte(dx).writeByte(dy).writeByte(dz));
+        Buf out = new Buf().writeVarInt(eid).writeByte(dx).writeByte(dy).writeByte(dz);
+        if (id18 == 0x17) {
+            out.writeByte(in.readByte()).writeByte(in.readByte());
+        }
+        deliver(id18, out.writeBoolean(in.readBoolean()));
     }
 
     private static int fixed(double v) {
