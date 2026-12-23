@@ -43,7 +43,10 @@ import java.util.function.Supplier;
  * reason each side needs {@value #MIN_CAUSES} causes that weigh about the same.
  *
  * <p>Fails at a combined t of {@value #Z_LIMIT} (+ {@code margin}) with a mean difference of at least
- * {@value #MIN_DIFF_MS} ms, from the {@value #WARMUP_PAIRS}th pair on; at most once per {@value #FAIL_SPACING} pairs.
+ * {@value #MIN_DIFF_MS} ms, from the {@value #WARMUP_PAIRS}th pair on. A failure empties the window, so the one that
+ * confirms it is proof of its own: while the buffer holds the first, a t of {@value #REPEAT_Z_LIMIT} from
+ * {@value #REPEAT_WARMUP_PAIRS} new pairs fails too. Over one sliding window the second failure was mostly the first
+ * one again: a legit fight on a line that loses packets ran up a t of 3.5 by chance and still had it 227 pairs later.
  *
  * <p>The difference must also show in the ticks. A client at 10-20 fps answers up to a frame late, and what it does in
  * a fight ties its frames to the target's steps, so its answers can differ by 20 ms without a hold (#336). But it
@@ -62,6 +65,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
 
     static final int WINDOW = 600;
     static final double Z_LIMIT = 3.5D;
+    static final double REPEAT_Z_LIMIT = 2.5D;
     static final double MIN_DIFF_MS = 12.0D;
     static final double MIN_SKIPPED_MS = 6.0D;
     static final int MIN_PAIRS = 30;
@@ -69,7 +73,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     static final double MIN_CAUSES = 7.0D;
     /** Pairs before the first verdict: the weighted window must be about full. */
     static final int WARMUP_PAIRS = 400;
-    static final int FAIL_SPACING = 200;
+    static final int REPEAT_WARMUP_PAIRS = 300;
     private static final int RING = 128;
     /** Attacked players whose move chain is kept. */
     static final int TARGETS = 4;
@@ -129,7 +133,8 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     private final double[][] openN = new double[2][2];
     private final double[][] openSum = new double[2][2];
     private long pairs;
-    private long lastFailPair = Long.MIN_VALUE / 2;
+    /** {@link #pairs} when the window was last emptied. */
+    private long windowStart;
     private double lastZ;
     private double maxZ;
 
@@ -337,18 +342,37 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         double z = tSum / Math.sqrt(strata);
         double diff = diffSum / strata;
         lastZ = z;
-        if (pairs >= WARMUP_PAIRS && z > maxZ) {
+        boolean repeat = windowStart > 0L && check.buffer() > 0.0D;
+        if (pairs - windowStart < (repeat ? REPEAT_WARMUP_PAIRS : WARMUP_PAIRS)) {
+            return;
+        }
+        if (z > maxZ) {
             maxZ = z;
         }
-        if (pairs >= WARMUP_PAIRS && z >= Z_LIMIT + s.margin && diff >= MIN_DIFF_MS
-                && skippedDiff / strata >= MIN_SKIPPED_MS && pairs - lastFailPair >= FAIL_SPACING && s.enabled) {
-            lastFailPair = pairs;
+        if (z >= (repeat ? REPEAT_Z_LIMIT : Z_LIMIT) + s.margin && diff >= MIN_DIFF_MS
+                && skippedDiff / strata >= MIN_SKIPPED_MS && s.enabled) {
+            emptyWindow();
             check.fail(player, s, sink, z, String.format(
                     "answers waited for the target's next move: %.0f ms later when it moved away next than when it"
                             + " came closer (t %.1f, %d pairs)", diff, z, pairs));
         } else {
             check.pass(s);
         }
+    }
+
+    private void emptyWindow() {
+        for (int a = 0; a < 2; a++) {
+            for (int b = 0; b < 2; b++) {
+                n[a][b] = 0.0D;
+                sum[a][b] = 0.0D;
+                skippedSum[a][b] = 0.0D;
+                causeSq[a][b] = 0.0D;
+                sizeSq[a][b] = 0.0D;
+                openN[a][b] = 0.0D;
+                openSum[a][b] = 0.0D;
+            }
+        }
+        windowStart = pairs;
     }
 
     /** How many causes of the same weight the pairs of a side are worth. */

@@ -1272,8 +1272,8 @@ between "next farther" and "next closer", separately for the direction of the mo
 carries on, so this keeps the current direction, which the 2026-12-08 attempt was confounded by, out of the
 comparison). Welch t per stratum, combined (Stouffer), over an exponentially weighted window of ~600 pairs. Fails
 from the 400th pair at t ≥ 3.5 (+ `margin`; 4.0 before 2026-12-23) with a mean difference of at least 12 ms, of which at least 6 ms must show
-in the client's ticks (2026-12-22, below; before: 20 ms and no ticks), at most once per 200 pairs;
-buffer threshold 2.5, so the second failure confirms. O(1) per packet, a ring of 128 transactions, no allocation.
+in the client's ticks (2026-12-22, below; before: 20 ms and no ticks). A failure empties the window; while the buffer
+holds it, the next one needs t ≥ 2.5 from 300 new pairs. Buffer threshold 2.5, so the second failure confirms. O(1) per packet, a ring of 128 transactions, no allocation.
 
 | Traces | Largest t / difference | BacktrackF |
 |---|---|---|
@@ -1346,6 +1346,19 @@ which is the next move of up to 17 transactions, and all of them took its direct
 | Vape Backtrack Latency 100 / 0-100 | 9 / 6 | 9 / 3 |
 | Simulator smart Backtrack 20 / always / 16 fps / 80 / 150 ms | 5 / 5 / 5 / 5 / 3 | 5 / 5 / 4 / 5 / 2 |
 | Red team, smart Backtrack 80 / 150 / twin 150 ms line | 33.4 / 54.9 / 31.0 ms | 33.5 / 54.9 / 32.1 ms |
+
+**Each failure its own pairs (2026-12-23).** The live test then confirmed a legit fight at 150 ms with 1 % loss: t 3.5
+after 438 pairs and 3.7 after 665. The second failure was the first one again, from a window that still held it. A
+failure now empties the window, and the one that confirms it needs t 2.5 from 300 pairs of its own.
+
+| Traces | One sliding window | Now |
+|---|---|---|
+| 207 legit fights of the live test's bots, 689,000 pairs (9.5 hours of hitting) | 3 fail | 3 fail, none confirmed |
+| Vape Backtrack Latency 100 / 0-100 | 9 / 3 failures | 5 / 2, both confirmed |
+| Simulator smart Backtrack 20 / always / 16 fps / 80 / 150 ms | 5 / 5 / 4 / 5 / 2 | 3 / 3 / 3 / 3 / 2, all confirmed |
+
+A t of 2.5 from an empty window comes up in one of 12 legit fights (17 of 207), so alone it proves nothing: it only counts
+right after a failure at 3.5, which one in 70 has.
 
 Every cheat is still confirmed. Tried and dropped: one pair per burst (fewer pairs, but three times the false failures on
 the simulated lines), one pair per move (loses the smart Backtrack), blocks of 250-2,000 ms (no better).

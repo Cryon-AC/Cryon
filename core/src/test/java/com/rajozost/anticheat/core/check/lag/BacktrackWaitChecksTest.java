@@ -171,9 +171,22 @@ class BacktrackWaitChecksTest {
         }
     }
 
+    /** The failure that confirms another is judged on pairs of its own, not on the first one's again. */
+    @Test
+    void everyFailureHasItsOwnPairs() {
+        long before = BacktrackWaitChecks.WARMUP_PAIRS - BacktrackWaitChecks.REPEAT_WARMUP_PAIRS;
+        List<Violation> v = run(80, 20, true, 80);
+        assertTrue(v.size() >= 2, "failures " + v.size());
+        for (Violation one : v) {
+            long pairs = Long.parseLong(one.detail.replaceAll(".*, (\\d+) pairs\\)", "$1"));
+            assertTrue(pairs - before >= BacktrackWaitChecks.REPEAT_WARMUP_PAIRS, before + " then " + pairs);
+            before = pairs;
+        }
+    }
+
     /**
      * Review 2026-12-20: hitting two opponents in turn restarted the move chain on every switch, so few pairs were
-     * made. Also shows that the second failure confirms (decay 0.002 per pair, a failure every 200 pairs adds 2).
+     * made. Also shows that the second failure confirms (decay 0.002 per pair, a failure every 300 pairs adds 2).
      */
     @Test
     void smartBacktrackOnTwoOpponentsFails() {
