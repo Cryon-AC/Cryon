@@ -100,8 +100,12 @@ Where Grim is ahead:
   - `hitbox-vape-0.07`: 7.6 s against 2.6 s. Grim calls it Reach; we call it Hitbox.
 
   Grim names no family on these hits: it alerts Reach for both cheats.
-- **Fast timer, raw flags**: Grim's balance flags any surplus beyond its 120 ms drift (red-team hole 0 vs our
-  0.078 %), but it alerts only at 100 violations, which is why it catches 8 of 20 timer traces against our 19.
+- **Fast timer, raw flags**: level since 2026-12-22 (red-team hole 0.078 % for both), but Grim alerts only at 100
+  violations, which is why it catches 13 of 29 timer traces against our 27. Before, the port started its balance at 0
+  on the trace's own clock. A server's `nanoTime` is far past 0, so Grim raises that balance to 120 ms behind the proven
+  clock at once; a simulated trace starts near 0, so the balance started 11 ms behind arrival time with none of the drift
+  given. The port therefore flagged the first extra tick of a session (once, never the following ones). Started as on a
+  server, Grim passes one tick of TickBase Future and catches from the third (hole 100 ms, ours 50).
 - **False alerts in Lag**: our one is `sim-legit-net-300ms-loss` (BacktrackE, documented as known in `SimScenarios`).
 - **Grim-only alerts**: none. The three of 2026-12-20 (Hitboxes on `keepsprint-vape-retain1.0` and on two Slinky WallA
   archive traces, plus Hitboxes on `wallb-killaura-through-player`) came from the port. These traces start
