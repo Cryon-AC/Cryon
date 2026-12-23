@@ -257,6 +257,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** Ticks written so far (the index the next one gets). */
     private long written;
     private long read;
+    /** What the client had answered in the tick read last. */
+    private long lastAcked;
     private final long[] vTick = new long[MAX_VELOCITIES];
     private final long[] vSeq = new long[MAX_VELOCITIES];
     /** The transaction a legit client most likely answered in the frame it got the velocity ({@link #SAME_FRAME_NANOS}). */
@@ -966,6 +968,16 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
     }
 
+    /**
+     * Main thread: what the client had answered in the tick before the first that {@link #drain} has still to read, as far
+     * back as it asks the world for a block. {@code Long.MAX_VALUE} before the first tick.
+     */
+    public long answeredBefore() {
+        synchronized (lock) {
+            return read > 0L ? lastAcked : written > 0L ? qAcked[0] : Long.MAX_VALUE;
+        }
+    }
+
     /** As {@link #drain(PredictionWorld, long)} at the newest queued tick. */
     public void drain(PredictionWorld serverWorld) {
         long newest;
@@ -1611,6 +1623,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         int flags = qFlags[i];
         MovementPredictor.Tick t = tick;
         long acked = qAcked[i];
+        lastAcked = acked;
         world.clientHaste(qHaste[i] - 1);
         world.at(acked, qNanos[i]);
         if ((flags & RELEASED) != 0 && world.riptide()) {

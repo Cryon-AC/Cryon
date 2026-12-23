@@ -221,7 +221,9 @@ final class BlockService implements Listener {
         boolean whole = feed.line != null && feed.line.isCrossed() && feed.lineWorld == player.getWorld();
         feed.whole = whole;
         lane.world.enter(player);
-        feed.client().settle(lane.world, session.context().latency().ackedSequence(), handled, whole);
+        PredictionChecks prediction = session.check(PredictionChecks.class);
+        feed.client().settle(lane.world, session.context().latency().ackedSequence(), handled, whole,
+                prediction == null ? Long.MAX_VALUE : prediction.answeredBefore());
         if (!whole) {
             return;
         }
@@ -230,7 +232,6 @@ final class BlockService implements Listener {
         if (phase != null && phase.hasQueued()) {
             phase.drain(lane.client, lane.client, false);
         }
-        PredictionChecks prediction = session.check(PredictionChecks.class);
         if (prediction != null && prediction.hasQueued()) {
             prediction.drain(lane.client, now);
         }

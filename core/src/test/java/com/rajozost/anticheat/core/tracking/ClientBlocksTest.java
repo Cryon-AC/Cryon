@@ -108,12 +108,12 @@ class ClientBlocksTest {
         state(0, false, 3);
         blocks.sent(1, 64, 1, STONE, 5);
         ClientBlocks.World world = world(0);
-        blocks.settle(world, 9, NOW, true);
-        blocks.settle(world, 9, NOW, true);
+        blocks.settle(world, 9, NOW, true, Long.MAX_VALUE);
+        blocks.settle(world, 9, NOW, true, Long.MAX_VALUE);
         assertEquals(STONE, state(0, false, 9));
         blocks.sent(1, 64, 1, 0, 12);
-        blocks.settle(world, 13, NOW, true);
-        blocks.settle(world, 13, NOW, true);
+        blocks.settle(world, 13, NOW, true, Long.MAX_VALUE);
+        blocks.settle(world, 13, NOW, true, Long.MAX_VALUE);
         assertEquals(0, state(0, false, 13));
     }
 
@@ -148,7 +148,7 @@ class ClientBlocksTest {
             if (onItsWay) {
                 blocks.sent(1, 64, 1, STONE, 4);
             }
-            blocks.settle(world(STONE), 3, NOW, true);
+            blocks.settle(world(STONE), 3, NOW, true, Long.MAX_VALUE);
             blocks.answered(9, 5);
             assertEquals(onItsWay ? UNKNOWN : STONE, state(STONE, false, 3), "the grass if there was room for it");
             assertEquals(onItsWay ? BlockStates.either(STONE, GRASS) : STONE, state(STONE, false, 5));
@@ -196,7 +196,7 @@ class ClientBlocksTest {
                             kind == ClientBlocks.AS_SERVER ? UNKNOWN : 0, ++number, 100 * tick + i, answered, tick);
                 }
                 c.ticked(answered);
-                c.settle(fences, answered, 100 * tick + 90, true);
+                c.settle(fences, answered, 100 * tick + 90, true, Long.MAX_VALUE);
                 c.answered(number, tick);
                 for (int i = 0; i < 20; i++) {
                     long before = c.steps;
@@ -229,5 +229,25 @@ class ClientBlocksTest {
         }
         assertTrue(known > 0.87 * all, known + " of " + all);
         assertTrue(exact > 0.86 * all, exact + " of " + all);
+    }
+
+    /** The same for a second reader some ticks behind the first, which costs neither of them much. */
+    @Test
+    void norForAReaderSomeTicksBehind() {
+        long known = 0;
+        long all = 0;
+        long slowKnown = 0;
+        long slow = 0;
+        for (int seed = 0; seed < 300; seed++) {
+            BlocksPlay p = new BlocksPlay(seed);
+            p.slowly = true;
+            p.run(1200);
+            known += p.known;
+            all += p.asked;
+            slowKnown += p.slowKnown;
+            slow += p.slowAsked;
+        }
+        assertTrue(known > 0.87 * all, known + " of " + all);
+        assertTrue(slowKnown > 0.86 * slow, slowKnown + " of " + slow);
     }
 }
