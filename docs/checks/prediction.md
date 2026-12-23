@@ -808,6 +808,30 @@ over five worlds (flat, water, fences, stairs, chests) and moves of up to 10 blo
 reads and 1.4 ms (in water with Depth Strider not known, a Knockback item and nine attacks); walking takes about 2,000
 reads. `PredictionWorkBoundTest`, `PlayerPhysicsTest.aMotionNoPlayerHasIsNotModelledAndReadsNoBlocksOnItsWay`.
 
+## On a modern server (2026-12-23, #307)
+
+Native 1.21-26.2 clients on a modern server are predicted as 1.21+ clients on 1.8.8 are, with only flags. What differs is
+where the facts come from:
+
+- **Blocks**: the server's own shapes, friction, speed and jump factors, and liquids (`BlockTable`), as the client sees them
+  (`ClientWorld`). Cells the client may have either way are tried both ways.
+- **Its own state**: the server sends a client its own flags, pose, speed and attributes, and the client takes them over.
+  Under lag they answer an older state: they stop a swim or start one right before a tick, in which the client's keys may
+  turn the sprint back without a word. Both are tried in the ticks that may have read such an answer
+  (`SprintEchoes`, `SwimEchoLagTest`: 0 failures over 0-300 ms with jitter).
+- **Teleports**: matched by id, with their own relative axes for the place and for the motion.
+- **Other entities**: from 1.9 on they push the player. `Bodies` knows every place a client may show one at, also on its slide
+  to a place far away, and a tick after such a push is followed without a verdict.
+
+Measured on Paper 1.21.11 with the client's own movement code (`LiveModernMoveTest`, `docs/LIVE-TEST.md`) at 50 and
+180 ms, in an arena full of shapes, water, knockback, effects and teleports: about an hour of legit play over six runs
+(98 clients of 35-60 s), 0 flags. With nine clients 73-88 % of the ticks they moved in were judged, among 24 of them
+42-92 %: a tick in which another player may have pushed is not. An 8 % speed, a hover, a higher jump, no knockback and
+climbing walls are each flagged in every run that had them.
+
+Cost there: 34 one-tick simulations and 0.09 ms per player and tick, in the drain lanes; the median tick on open ground
+takes 4.
+
 ## SafeWalk and Eagle
 
 **SafeWalk** (stops at block edges without sneaking) is caught by PredictionA: the server knows the sneak state from `C0B`, and

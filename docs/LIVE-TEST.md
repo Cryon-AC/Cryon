@@ -384,6 +384,22 @@ legit and may not be flagged at all; one walks through walls and one falls throu
 must be caught by Phase. What Cryon said of the changing half is compared with what the four saw, as above.
 `-Dlive.phase.seconds` (60) and `-Dlive.phase.seed` (1). Report: `live-modern-phase-report.md`.
 
+### Movement (`LiveModernMoveTest`)
+
+Players that move as a 1.21.11 client does (`ModernRunner`): its movement code on the blocks the client itself shows, with
+the keys, sprint, swim, item and pose rules of `LocalPlayer` (`PhysicsPlayer`), 50 or 180 ms from the server. They run,
+jump, swim and climb through an arena with a block of each of some 80 shapes, pools, flowing water, cobwebs, ladders and
+strips of soul sand, honey, slime, ice, mud and magma, hold a shield, push each other, dig and build, while the server
+knocks them back, gives effects and attributes, sends relative teleports and lets wind charges burst. What the server
+sends a client about itself (flags, pose, speed) overwrites the client's own, as in the real one. Four are legit and may not be flagged at all; five
+cheat (SPEED, HOVER, HIGH_JUMP, NO_KNOCKBACK, CLIMB) and each must be flagged at least three times. Every client must be
+judged in at least half of the ticks it moves in, so a check that judges nothing cannot pass.
+`-Dlive.move.seconds` (60), `-Dlive.move.seed` (1), `-Dlive.move.legit` (4) and `-Dlive.move.onlyLegit` (a long run for
+false flags). Each client's ticks are written to `modern-move-<name>.txt`. Report: `live-modern-move-report.md`.
+
+The clients of the other tests on this server go from place to place without a client's physics, so those tests switch
+the rules that need it off (`LiveModernServerTest.NO_PHYSICS`).
+
 ### Wall (`LiveModernWallTest`)
 
 Two fights between 1.21.11 clients with 50 and 180 ms ping in the same arena, among blocks that they and the server dig
