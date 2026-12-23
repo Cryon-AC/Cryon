@@ -216,7 +216,7 @@ final class ModernFluid {
             uncertain = true;
             return false;
         }
-        if (BlockEffects.tabled(s)) {
+        if (BlockEffects.tabled(w, s)) {
             return w.table().is(s, BlockTable.STURDY << d);
         }
         if (id == 0 || id == 79 || PlayerPhysics.water(id) || PlayerPhysics.lava(id)) {

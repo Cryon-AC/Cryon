@@ -38,6 +38,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPl
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRemoveEntityEffect;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerRespawn;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityStatus;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingState;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingStep;
@@ -163,6 +164,7 @@ final class ModernOutboundBridge implements PacketListener {
                 break;
             case RESPAWN:
                 session.riders().clear();
+                session.bodySizes.clear();
                 if (session.blocks() != null) {
                     session.blocks().newWorld();
                 }
@@ -297,12 +299,16 @@ final class ModernOutboundBridge implements PacketListener {
                 break;
             case SPAWN_ENTITY: {
                 WrapperPlayServerSpawnEntity spawn = new WrapperPlayServerSpawnEntity(event);
+                Vector3d at = spawn.getPosition();
                 int kind = spawn.getEntityType() == EntityTypes.PLAYER ? -1
                         : spawn.getEntityType() == EntityTypes.END_CRYSTAL ? ConnectionEvents.SPAWN_END_CRYSTAL : 0;
                 if (kind != 0) {
-                    Vector3d at = spawn.getPosition();
                     sink.serverEntitySpawn(now, spawn.getEntityId(), kind, at.getX(), at.getY(), at.getZ());
                     OutboundBridge.schedulePostTransaction(event, session);
+                } else {
+                    // Pushes and boats move the client about where they are: no answer needs to tell the tick.
+                    session.bodySizes.spawned(sink, now, spawn.getEntityId(), spawn.getEntityType(), at.getX(), at.getY(),
+                            at.getZ());
                 }
                 break;
             }
@@ -320,21 +326,22 @@ final class ModernOutboundBridge implements PacketListener {
                 }
                 break;
             case ENTITY_POSITION_SYNC:
-                if (follows(event, session)) {
+                if (moves(event, session)) {
                     WrapperPlayServerEntityPositionSync sync = new WrapperPlayServerEntityPositionSync(event);
                     Vector3d to = sync.getValues().getPosition();
                     sink.serverEntityPosition(now, sync.getId(), to.getX(), to.getY(), to.getZ(), true, sync.isOnGround());
-                    OutboundBridge.schedulePostTransaction(event, session);
+                    moved(event, session, sync.getId());
                 }
                 break;
             case ENTITY_TELEPORT:
-                if (follows(event, session)) {
+                if (moves(event, session)) {
                     teleport(event, session, now);
                 }
                 break;
             case DESTROY_ENTITIES: {
                 int[] ids = new WrapperPlayServerDestroyEntities(event).getEntityIds();
                 session.riders().removed(sink, now, ids);
+                session.bodySizes.removed(ids);
                 sink.serverDestroyEntities(now, ids);
                 OutboundBridge.schedulePostTransaction(event, session);
                 break;
@@ -349,13 +356,20 @@ final class ModernOutboundBridge implements PacketListener {
             case ENTITY_METADATA:
                 if (follows(event, session)) {
                     metadata(event, session, now);
+                } else if (session.bodySizes.changes(EspShield.peekEntityId(event))) {
+                    size(event, session, now);
                 }
                 break;
             case UPDATE_ATTRIBUTES:
-                if (follows(event, session)) {
+                if (moves(event, session)) {
                     attributes(event, session, now);
                 }
                 break;
+            case ENTITY_STATUS: {
+                WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
+                session.bodySizes.status(session.context(), sink, now, status.getEntityId(), status.getStatus());
+                break;
+            }
             default:
                 if (session.blocks() != null) {
                     session.blocks().sent(event, type, now);
@@ -405,6 +419,7 @@ final class ModernOutboundBridge implements PacketListener {
             case SET_PASSENGERS:
             case ENTITY_METADATA:
             case UPDATE_ATTRIBUTES:
+            case ENTITY_STATUS:
                 return entities;
             default:
                 return blocks && BlockFeed.reads(type);
@@ -416,6 +431,18 @@ final class ModernOutboundBridge implements PacketListener {
         // -1 once another listener has read the packet: then its wrapper decodes for free.
         int id = EspShield.peekEntityId(event);
         return id == -1 || id == session.context().selfEntityId() || session.context().entities().get(id) != null;
+    }
+
+    /** Whether the packet, which starts with an entity id, is about one of those or an entity that may push the client. */
+    private static boolean moves(PacketSendEvent event, Session session) {
+        return follows(event, session) || session.context().bodies().has(EspShield.peekEntityId(event));
+    }
+
+    /** A player's move is dated by the client's answer; the others' places only need to be roughly known. */
+    private static void moved(PacketSendEvent event, Session session, int id) {
+        if (session.context().entities().get(id) != null) {
+            OutboundBridge.schedulePostTransaction(event, session);
+        }
     }
 
     /** Whether the packet, which starts with an entity id, may be about the client itself. */
@@ -446,7 +473,7 @@ final class ModernOutboundBridge implements PacketListener {
             int start = ByteBufHelper.readerIndex(buf);
             try {
                 id = ByteBufHelper.readVarInt(buf);
-                if (session.context().entities().get(id) == null) {
+                if (!session.context().bodies().has(id)) {
                     return;
                 }
                 dx = ByteBufHelper.readShort(buf);
@@ -474,11 +501,11 @@ final class ModernOutboundBridge implements PacketListener {
             dz = steps(move.getDeltaZ());
             onGround = move.isOnGround();
         }
-        if (session.context().entities().get(id) == null) {
+        if (!session.context().bodies().has(id)) {
             return;
         }
         session.sink().serverEntityDelta(now, id, dx, dy, dz, onGround);
-        OutboundBridge.schedulePostTransaction(event, session);
+        moved(event, session, id);
     }
 
     private static int steps(double blocks) {
@@ -496,18 +523,24 @@ final class ModernOutboundBridge implements PacketListener {
         double y = to.getY();
         double z = to.getZ();
         boolean base = serverProtocol < Protocols.V1_21_2;
-        TrackedPlayer entity = session.context().entities().get(teleport.getEntityId());
-        if (entity == null) {
+        int id = teleport.getEntityId();
+        TrackedPlayer entity = session.context().entities().get(id);
+        double[] from = session.bodySizes.at;
+        if (entity != null) {
+            from[0] = entity.serverX();
+            from[1] = entity.serverY();
+            from[2] = entity.serverZ();
+        } else if (!session.context().bodies().place(id, from)) {
             return;
         }
         if (!base) {
             int relative = teleport.getRelativeFlags().getFullMask();
-            x += (relative & RELATIVE_X) != 0 ? entity.serverX() : 0.0D;
-            y += (relative & RELATIVE_Y) != 0 ? entity.serverY() : 0.0D;
-            z += (relative & RELATIVE_Z) != 0 ? entity.serverZ() : 0.0D;
+            x += (relative & RELATIVE_X) != 0 ? from[0] : 0.0D;
+            y += (relative & RELATIVE_Y) != 0 ? from[1] : 0.0D;
+            z += (relative & RELATIVE_Z) != 0 ? from[2] : 0.0D;
         }
-        session.sink().serverEntityPosition(now, teleport.getEntityId(), x, y, z, base, teleport.isOnGround());
-        OutboundBridge.schedulePostTransaction(event, session);
+        session.sink().serverEntityPosition(now, id, x, y, z, base, teleport.isOnGround());
+        moved(event, session, id);
     }
 
     private static void metadata(PacketSendEvent event, Session session, long now) {
@@ -526,6 +559,17 @@ final class ModernOutboundBridge implements PacketListener {
             } else if (data.getIndex() == HEALTH_INDEX && data.getValue() instanceof Float
                     && (Float) data.getValue() <= 0.0F && self) {
                 died(event, session, now);
+            }
+        }
+    }
+
+    /** A slime's, or a phantom's. */
+    private static void size(PacketSendEvent event, Session session, long now) {
+        WrapperPlayServerEntityMetadata metadata = new WrapperPlayServerEntityMetadata(event);
+        for (EntityData<?> data : metadata.getEntityMetadata()) {
+            if (data.getIndex() == BodySizes.SIZE_INDEX && data.getValue() instanceof Integer) {
+                session.bodySizes.resized(session.context(), session.sink(), now, metadata.getEntityId(),
+                        (Integer) data.getValue());
             }
         }
     }
@@ -552,7 +596,11 @@ final class ModernOutboundBridge implements PacketListener {
                     session.ownAttributes.set(attribute, p.calcValue(), p.getValue());
                 }
                 session.sink().serverEntityAttribute(now, attributes.getEntityId(), attribute, p.calcValue());
-                OutboundBridge.schedulePostTransaction(event, session);
+                if (self) {
+                    OutboundBridge.schedulePostTransaction(event, session);
+                } else {
+                    moved(event, session, attributes.getEntityId());
+                }
             }
         }
     }

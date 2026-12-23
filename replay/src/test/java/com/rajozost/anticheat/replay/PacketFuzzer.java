@@ -142,6 +142,11 @@ final class PacketFuzzer {
     /** What a modern server tells its client about its own movement ({@link #ownState}). */
     private final Random o;
     private double ownSpeed = ClientSpeed.DEFAULT_BASE;
+    /** {@link #mob}. */
+    private static final int MOB = 60;
+    private boolean mobHere;
+    private double mobX;
+    private double mobZ;
     private double[] ownSpeedMods = {};
     private final boolean legacy;
     private final boolean modern;
@@ -944,7 +949,7 @@ final class PacketFuzzer {
     private void ownState(long t) {
         boolean any = mode == Mode.CHAOS;
         count(K_SHAPE);
-        switch (o.nextInt(7)) {
+        switch (o.nextInt(9)) {
             case 0:
                 sink.serverSelfFlags(t, any ? o.nextInt(256) : (p.sneaking ? 2 : 0) | (p.sprinting ? 8 : 0));
                 break;
@@ -972,6 +977,10 @@ final class PacketFuzzer {
                     sink.serverOwnMotion(t, true, 0.0D, 1.0E-9D, 0.0D);
                 }
                 break;
+            case 6:
+            case 7:
+                mob(t);
+                break;
             default: {
                 int action = o.nextInt(4);
                 boolean centre = action > 1;
@@ -982,6 +991,33 @@ final class PacketFuzzer {
                         both ? o.nextInt(200) * 50L : 0L, action == 3 ? 29999984 : 0);
                 break;
             }
+        }
+    }
+
+    /** A zombie near the client, or a step of it. No packet of the client's own answers any. */
+    private void mob(long t) {
+        if (!mobHere) {
+            mobHere = true;
+            mobX = p.x + o.nextInt(9) - 4;
+            mobZ = p.z + o.nextInt(9) - 4;
+            sink.serverEntityBody(t, MOB, mobX, 64.0D, mobZ, 0.6D / 2.0D, 1.95D);
+            return;
+        }
+        switch (o.nextInt(8)) {
+            case 0:
+                mobHere = false;
+                sink.serverDestroyEntities(t, new int[]{MOB});
+                break;
+            case 1:
+                sink.serverEntityAttribute(t, MOB, ConnectionEvents.ATTRIBUTE_SCALE, 0.5D + o.nextInt(4) * 0.5D);
+                break;
+            case 2:
+                sink.serverEntityPosition(t, MOB, mobX = p.x + o.nextInt(9) - 4, 64.0D, mobZ = p.z + o.nextInt(9) - 4, true,
+                        true);
+                break;
+            default:
+                sink.serverEntityDelta(t, MOB, o.nextInt(2048) - 1024, 0, o.nextInt(2048) - 1024, true);
+                break;
         }
     }
 
@@ -1074,6 +1110,7 @@ final class PacketFuzzer {
         }
         down(t, D_NEW_WORLD, kept, 0, 0, 0, 0);
         targetSpawned = false;
+        mobHere = false;
         double x;
         double z;
         do {

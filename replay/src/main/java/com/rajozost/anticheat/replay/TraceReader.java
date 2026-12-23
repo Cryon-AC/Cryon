@@ -177,6 +177,10 @@ public final class TraceReader {
                 sink.serverEntitySpawn(nanos, in.readInt(), in.readInt(), in.readDouble(), in.readDouble(),
                         in.readDouble());
                 break;
+            case TraceFormat.SERVER_ENTITY_BODY:
+                sink.serverEntityBody(nanos, in.readInt(), in.readDouble(), in.readDouble(), in.readDouble(),
+                        in.readFloat(), in.readFloat());
+                break;
             case TraceFormat.SERVER_ENTITY_DELTA:
                 sink.serverEntityDelta(nanos, in.readInt(), in.readShort(), in.readShort(), in.readShort(),
                         in.readBoolean());

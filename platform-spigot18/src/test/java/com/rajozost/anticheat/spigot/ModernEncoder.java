@@ -416,8 +416,13 @@ final class ModernEncoder implements InvocationHandler {
             case "serverEntitySpawn":
                 wire.send(new WrapperPlayServerSpawnEntity((int) a[1], new UUID(3L, (int) a[1]),
                         (int) a[2] == -1 ? EntityTypes.PLAYER : (int) a[2] == ConnectionEvents.SPAWN_END_CRYSTAL
-                                ? EntityTypes.END_CRYSTAL : EntityTypes.ZOMBIE,
+                                ? EntityTypes.END_CRYSTAL : EntityTypes.ITEM,
                         new Location((double) a[3], (double) a[4], (double) a[5], 0.0F, 0.0F), 0.0F, 0,
+                        Vector3d.zero()), t);
+                break;
+            case "serverEntityBody":
+                wire.send(new WrapperPlayServerSpawnEntity((int) a[1], new UUID(3L, (int) a[1]), EntityTypes.ZOMBIE,
+                        new Location((double) a[2], (double) a[3], (double) a[4], 0.0F, 0.0F), 0.0F, 0,
                         Vector3d.zero()), t);
                 break;
             case "serverEntityDelta":

@@ -277,6 +277,12 @@ public final class TraceFormat {
     public static final byte SERVER_SELF_USE = 97;
 
     /**
+     * {@code int entityId, double x, y, z, float halfWidth, float height}: an entity that may push the client's player
+     * (from 2026-12-23). See {@code ConnectionEvents.serverEntityBody}.
+     */
+    public static final byte SERVER_ENTITY_BODY = 98;
+
+    /**
      * {@code int entityId, byte kind, float width, float height, float speed, double gravity}: the vehicle this client
      * moves itself (modern servers, from 2026-12-22). See {@code ConnectionEvents.serverVehicle}.
      */

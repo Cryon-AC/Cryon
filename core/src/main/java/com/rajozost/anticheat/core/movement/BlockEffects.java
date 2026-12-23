@@ -18,16 +18,17 @@ public final class BlockEffects {
     private BlockEffects() {
     }
 
-    static boolean tabled(int state) {
-        return state >= BlockTable.FIRST;
+    /** Whether {@code state} is one of the world's table; in 1.8's numbers one of two states is as large. */
+    static boolean tabled(BlockStates w, int state) {
+        return state >= BlockTable.FIRST && w.table() != null;
     }
 
     static boolean water(BlockStates w, int state) {
-        return tabled(state) ? isWater(w.table().fluid(state)) : PlayerPhysics.water(state >>> 4);
+        return tabled(w, state) ? isWater(w.table().fluid(state)) : PlayerPhysics.water(state >>> 4);
     }
 
     static boolean lava(BlockStates w, int state) {
-        return tabled(state) ? (w.table().fluid(state) & BlockTable.LAVA) != 0 : PlayerPhysics.lava(state >>> 4);
+        return tabled(w, state) ? (w.table().fluid(state) & BlockTable.LAVA) != 0 : PlayerPhysics.lava(state >>> 4);
     }
 
     private static boolean isWater(int fluid) {
@@ -35,7 +36,7 @@ public final class BlockEffects {
     }
 
     static boolean liquid(BlockStates w, int state) {
-        return tabled(state) ? w.table().fluid(state) != BlockTable.DRY
+        return tabled(w, state) ? w.table().fluid(state) != BlockTable.DRY
                 : PlayerPhysics.water(state >>> 4) || PlayerPhysics.lava(state >>> 4);
     }
 
@@ -52,7 +53,7 @@ public final class BlockEffects {
 
     /** The liquid's level in 1.8's data: 0 a source, 1-7 flowing, 8 and up falling. */
     static int level(BlockStates w, int state) {
-        if (!tabled(state)) {
+        if (!tabled(w, state)) {
             return state & 15;
         }
         int fluid = w.table().fluid(state);
@@ -61,11 +62,11 @@ public final class BlockEffects {
 
     /** Material that a flow does not run over and down ({@code blocksMotion}). */
     static boolean blocksMotion(BlockStates w, int state) {
-        return tabled(state) ? w.table().is(state, BlockTable.MOTION) : BlockShapes.blocksMovement(state >>> 4);
+        return tabled(w, state) ? w.table().is(state, BlockTable.MOTION) : BlockShapes.blocksMovement(state >>> 4);
     }
 
     static int stuck(BlockStates w, int state) {
-        if (!tabled(state)) {
+        if (!tabled(w, state)) {
             return state >>> 4 == 30 ? COBWEB : FREE;
         }
         int traits = w.table().traits(state);
@@ -86,7 +87,7 @@ public final class BlockEffects {
     }
 
     static int bounce(BlockStates w, int state) {
-        if (!tabled(state)) {
+        if (!tabled(w, state)) {
             return state >>> 4 == 165 ? SLIME : FREE;
         }
         int traits = w.table().traits(state);
@@ -94,7 +95,7 @@ public final class BlockEffects {
     }
 
     static float friction(BlockStates w, int state) {
-        return tabled(state) ? w.table().friction(state) : PlayerPhysics.slipperiness(state >>> 4);
+        return tabled(w, state) ? w.table().friction(state) : PlayerPhysics.slipperiness(state >>> 4);
     }
 
     /**
@@ -103,7 +104,7 @@ public final class BlockEffects {
      * {@link #climbsUnsure}.
      */
     public static boolean climbs(BlockStates w, int state, int x, int y, int z) {
-        if (!tabled(state)) {
+        if (!tabled(w, state)) {
             return PlayerPhysics.ladder(state >>> 4);
         }
         BlockTable table = w.table();
@@ -120,7 +121,7 @@ public final class BlockEffects {
 
     /** Whether {@link #climbs} depends on a block below that is not known. */
     public static boolean climbsUnsure(BlockStates w, int state, int x, int y, int z) {
-        if (!tabled(state) || !w.table().is(state, BlockTable.TRAPDOOR_OPEN)) {
+        if (!tabled(w, state) || !w.table().is(state, BlockTable.TRAPDOOR_OPEN)) {
             return false;
         }
         int below = w.state(x, y - 1, z);
@@ -136,12 +137,12 @@ public final class BlockEffects {
 
     /** Might be climbed with some block below: what a search near the player must not leave out. */
     static boolean mayClimb(BlockStates w, int state) {
-        return tabled(state) ? (w.table().traits(state) & (BlockTable.CLIMBABLE | BlockTable.TRAPDOOR_OPEN)) != 0
+        return tabled(w, state) ? (w.table().traits(state) & (BlockTable.CLIMBABLE | BlockTable.TRAPDOOR_OPEN)) != 0
                 : PlayerPhysics.ladder(state >>> 4);
     }
 
     /** A full cube to stand on. */
     static boolean fullCube(BlockStates w, int state) {
-        return tabled(state) ? w.table().fullCube(state) : BlockShapes.fullCube(state >>> 4, w.protocol());
+        return tabled(w, state) ? w.table().fullCube(state) : BlockShapes.fullCube(state >>> 4, w.protocol());
     }
 }

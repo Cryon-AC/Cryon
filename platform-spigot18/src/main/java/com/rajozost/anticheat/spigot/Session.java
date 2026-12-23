@@ -342,6 +342,8 @@ public final class Session {
 
     /** Modern servers: who rides what for this client. Network thread only. */
     private final Riders riders = new Riders();
+    /** Modern servers: how large those are that may push this client. Network thread only. */
+    final BodySizes bodySizes = new BodySizes();
     /** A modern server's: the client's own scale, reach and step height. Network thread. */
     final OwnAttributes ownAttributes = new OwnAttributes();
 

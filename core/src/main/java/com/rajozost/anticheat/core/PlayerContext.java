@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.latency.TickRate;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
+import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.self.GameModeTracker;
@@ -16,6 +17,7 @@ import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.self.StaleUse;
+import com.rajozost.anticheat.core.tracking.Bodies;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.MobHulls;
@@ -367,6 +369,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** The server's protocol ({@link #serverVersion}); 47 for 1.8.8. Set before any packet, read when checks attach. */
     private volatile int serverProtocol = Protocols.V1_8;
     private ModernSelf modernSelf;
+    /** On a modern server, who may push the client's player; else null. */
+    private Bodies bodies;
     /** A modern server's rotations without a teleport; null on a 1.8.8 server. */
     private ServerTurns turns;
     /** A modern server's tick rate as this client has it; null until the server sends one (1.8.8 never does). */
@@ -1180,6 +1184,9 @@ public final class PlayerContext implements ConnectionEvents {
                 decoys.tick(latency.ackedSequence(), viewerX, viewerZ);
             }
             riding.onTick(latency.ackedSequence());
+            if (bodies != null) {
+                bodies.tick(latency.ackedSequence());
+            }
             ackedAtEntityTick = latency.ackedSequence();
             if (skipsTicks()) {
                 fireballs.settleClock(skippedTicks.now(), skippedTicks.floor());
@@ -1840,13 +1847,27 @@ public final class PlayerContext implements ConnectionEvents {
             removed.remove(entityId);
         }
         entities.onSpawnAt(entityId, x, y, z, latency.sentSequence());
+        if (bodies != null) {
+            bodies.put(entityId, true, x, y, z, Aabb.PLAYER_HALF_WIDTH, PlayerPhysics.HEIGHT, latency.sentSequence());
+        }
         if (nanos == snapshotNanos) {
             snapshotView(entities.get(entityId));
         }
     }
 
     @Override
+    public void serverEntityBody(long nanos, int entityId, double x, double y, double z, double halfWidth,
+                                 double height) {
+        if (bodies != null) {
+            bodies.put(entityId, false, x, y, z, halfWidth, height, latency.sentSequence());
+        }
+    }
+
+    @Override
     public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        if (bodies != null) {
+            bodies.moved(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
+        }
         if (entities.onDelta(entityId, deltaX, deltaY, deltaZ, latency.sentSequence()) != null) {
             entityMoved(entityId, nanos);
         }
@@ -1856,6 +1877,9 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverEntityPosition(long nanos, int entityId, double x, double y, double z, boolean base,
                                      boolean onGround) {
         riding.placed(entityId, latency.sentSequence());
+        if (bodies != null) {
+            bodies.placed(entityId, x, y, z, base, latency.sentSequence());
+        }
         if (entities.onPosition(entityId, x, y, z, base, latency.sentSequence()) != null) {
             entityMoved(entityId, nanos);
         }
@@ -1887,6 +1911,9 @@ public final class PlayerContext implements ConnectionEvents {
         if (player != null) {
             player.onScale(value, latency.sentSequence());
         }
+        if (attribute == ATTRIBUTE_SCALE && bodies != null) {
+            bodies.scale(entityId, value);
+        }
     }
 
     /**
@@ -1910,12 +1937,18 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverVersion(long nanos, int protocol) {
         this.serverProtocol = protocol;
         modernSelf = protocol == Protocols.V1_8 ? null : new ModernSelf();
+        bodies = protocol == Protocols.V1_8 ? null : new Bodies();
         turns = protocol == Protocols.V1_8 ? null : new ServerTurns();
     }
 
     /** Reach, scale and pose the server gives this client; null on a 1.8.8 server. */
     public ModernSelf modernSelf() {
         return modernSelf;
+    }
+
+    /** On a modern server, the entities that may push this player or stand in its way; else null. Network thread. */
+    public Bodies bodies() {
+        return bodies;
     }
 
     @Override
@@ -2400,6 +2433,9 @@ public final class PlayerContext implements ConnectionEvents {
             mobHulls.onDestroy(id, seq);
             fireballs.onDestroy(id, seq);
             unspawned.destroyed(id);
+            if (bodies != null) {
+                bodies.destroyed(id, seq);
+            }
         }
     }
 
@@ -2643,6 +2679,9 @@ public final class PlayerContext implements ConnectionEvents {
         mobs.destroyAll(latency.sentSequence());
         decoys.destroyAll(latency.sentSequence());
         mobHulls.destroyAll(latency.sentSequence());
+        if (bodies != null) {
+            bodies.newWorld(latency.sentSequence());
+        }
         riding.clear();
         ridingResetSeq = latency.sentSequence();
         self.respawnWritten();
@@ -2737,6 +2776,9 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
         int from = riding.vehicle(entityId);
         riding.onAttach(entityId, vehicleId, latency.sentSequence(), pickAcked());
+        if (bodies != null) {
+            bodies.rides(entityId, vehicleId);
+        }
         if (vehicleId == -1 && from != -1) {
             // The client puts the rider on top of its vehicle when it dismounts (Entity.mountEntity(null)), off the path
             // of the rider's own updates (none came while it rode): the rider is judged on that box and its old place

@@ -221,7 +221,7 @@ final class BlockService implements Listener {
         if (!whole) {
             return;
         }
-        lane.client.of(feed.client(), session.protocol());
+        lane.client.of(feed.client(), session.protocol(), session.context().border(), lane.world);
         PhaseChecks phase = session.check(PhaseChecks.class);
         if (phase != null && phase.hasQueued()) {
             phase.drain(lane.client, lane.client, false);

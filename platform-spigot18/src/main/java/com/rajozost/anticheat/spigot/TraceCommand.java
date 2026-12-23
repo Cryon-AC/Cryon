@@ -228,6 +228,9 @@ final class TraceCommand {
                         writer.serverAttachEntity(now, m.entityId(), ctx.riding().vehicle(m.entityId()));
                     }
                 });
+                if (ctx.bodies() != null) {
+                    ctx.bodies().write(writer, now, ctx.entities());
+                }
                 if (ctx.cameraEntityId() != -1 && ctx.cameraEntityId() != ctx.selfEntityId()) {
                     writer.serverCamera(now, ctx.cameraEntityId());
                 }

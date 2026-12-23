@@ -136,6 +136,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int GLIDE = 1 << 24;
     /** A modern server: the client let go of an item in this tick, maybe a Riptide trident. */
     private static final int RELEASED = 1 << 25;
+    /** A modern server: an entity may have pushed the client's player in this tick, or stood in its way. */
+    private static final int PUSHED = 1 << 26;
     /** Ticks a Riptide throw is followed without a rule for it: {@code TridentItem.releaseUsing} spins for 20. */
     private static final int SPIN_TICKS = 22;
     /** WTapC is enabled: {@link #load} only asks the prediction for stops then (main thread). */
@@ -351,6 +353,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private double aloneX = Double.NaN;
     private double aloneY;
     private double aloneZ;
+    /** Network thread: where the last tick left the player (NaN none), for {@link #pushed}. */
+    private double metX = Double.NaN;
+    private double metY;
+    private double metZ;
     /** The first tick after a Riptide throw. */
     private long spinEnd;
     // JumpA (main thread)
@@ -707,12 +713,16 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             flags |= UNKNOWN;
         }
         if (modernSelf != null) {
-            if (special.high(SpecialState.GLIDING, acked) > 0
-                    || modernSelf.glideAsked(player.latency().sentSequence())) {
+            if (special.high(SpecialState.GLIDING, acked) > 0) {
+                flags |= UNKNOWN; // the server says so, whatever the player wears
+            } else if (modernSelf.glideAsked(player.latency().sentSequence())) {
                 flags |= GLIDE;
             }
             if (released) {
                 flags |= RELEASED;
+            }
+            if (pushed(player, self, teleported)) {
+                flags |= PUSHED;
             }
         }
         released = false;
@@ -911,6 +921,30 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         reportedX = self.baseX();
         reportedY = self.baseY();
         reportedZ = self.baseZ();
+    }
+
+    /**
+     * On a modern server: whether another entity may have met the player on its way through this tick: from where it stood,
+     * or a teleport put it, to where it says it is, and within a left-out position's distance of that.
+     */
+    private boolean pushed(PlayerContext player, SelfState self, boolean teleported) {
+        double x = self.x();
+        double y = self.y();
+        double z = self.z();
+        double fromX = teleported ? player.teleportAnswerX() : metX;
+        double fromY = teleported ? player.teleportAnswerY() : metY;
+        double fromZ = teleported ? player.teleportAnswerZ() : metZ;
+        metX = x;
+        metY = y;
+        metZ = z;
+        if (Double.isNaN(fromX)) {
+            return true;
+        }
+        double v = Protocols.movementThreshold(player.protocol());
+        double h = PlayerPhysics.HALF_WIDTH + v;
+        return !player.bodies().free(Math.min(fromX, x) - h, Math.min(fromY, y) - v, Math.min(fromZ, z) - h,
+                Math.max(fromX, x) + h, Math.max(fromY, y) + PlayerPhysics.HEIGHT + v, Math.max(fromZ, z) + h,
+                player.latency().sentSequence());
     }
 
     /**
@@ -1687,8 +1721,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             answeredAt = read;
         }
         t.setbackGround = !answer ? 0 : sbSentGround ? MovementPredictor.SETBACK_GROUND : MovementPredictor.SETBACK_AIR;
-        t.noJudge = (flags & (EFFECT_UNSURE | FLY_SPEED_UNSURE)) != 0;
-        if (!t.unknown && t.exact) {
+        t.noJudge = (flags & (EFFECT_UNSURE | FLY_SPEED_UNSURE | PUSHED)) != 0;
+        if (!t.unknown && t.exact && world.table() == null) {
             // A boat or minecart the move may have touched: the box swept from the last sent position to this one
             // (the platform grows each entity's box by how far the client's copy of it may be). Its box only matters
             // where the player's box meets it, and its push (EntityLivingBase.collideWithNearbyEntities) within 0.2
@@ -2523,6 +2557,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * take their velocities off the queue). Main thread, no allocation.
      */
     private void project(PredictionWorld world) {
+        if (world.table() != null) {
+            return; // a modern server sets nobody back yet, and its cells may be one of two states
+        }
         if (!sbProject) {
             // Another cheat fixed the target: it stays the failed tick's end (running it on would hand a movement
             // cheat the ticks of a round trip it may have stretched), unless a velocity reaches the client before the

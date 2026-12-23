@@ -157,6 +157,16 @@ public interface ConnectionEvents {
     }
 
     /**
+     * An entity of a modern server that may push the client's own player or stand in its way (from 2026-12-23): written
+     * with its spawn, and again when its size changes, with the place the server last gave it. Its later places come as
+     * {@link #serverEntityDelta} and {@link #serverEntityPosition}, its scale as {@link #ATTRIBUTE_SCALE}. Other players
+     * need none: their {@link #serverEntitySpawn} says as much.
+     */
+    default void serverEntityBody(long nanos, int entityId, double x, double y, double z, double halfWidth,
+                                  double height) {
+    }
+
+    /**
      * {@code ClientboundMoveEntityPacket} with a position, of a modern server (from 2026-12-22). Deltas are in 1/4096
      * block, added to the entity's last position rounded to 1/4096 on every axis that moves
      * ({@code VecDeltaCodec.decode}). One without a position is {@link #serverEntityRotation}.

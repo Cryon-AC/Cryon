@@ -1344,15 +1344,39 @@ public final class PlayerPhysics {
         return false;
     }
 
+    /** The way of a longer move is not searched: what lay on it is not known. */
+    private static final double FAR = 4.0D;
+
+    private boolean far(double x0, double y0, double z0) {
+        return !(Math.abs(x - x0) <= FAR && Math.abs(y - y0) <= FAR && Math.abs(z - z0) <= FAR);
+    }
+
     /** 1.21.5+: a move from {@code x0, y0, z0} to here may have been caught on its way ({@link #webOnTheWay}). */
     boolean webPassed(BlockStates w, double x0, double y0, double z0) {
-        return protocol >= Protocols.V1_21_5 && !flying
-                && webNear(w, Math.max(Math.abs(x - x0), Math.max(Math.abs(y - y0), Math.abs(z - z0))));
+        if (protocol < Protocols.V1_21_5 || flying) {
+            return false;
+        }
+        if (far(x0, y0, z0)) {
+            return true;
+        }
+        int bx = floor(Math.max(x0, x) + HALF_WIDTH);
+        int by = floor(Math.max(y0, y) + HEIGHT);
+        int bz = floor(Math.max(z0, z) + HALF_WIDTH);
+        for (int i = floor(Math.min(x0, x) - HALF_WIDTH); i <= bx; i++) {
+            for (int j = floor(Math.min(y0, y)); j <= by; j++) {
+                for (int k = floor(Math.min(z0, z) - HALF_WIDTH); k <= bz; k++) {
+                    if (BlockEffects.mayStick(w, w.state(i, j, k))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** A move from {@code x0, y0, z0} to here met a block whose effect counts the cells of the exact path. */
     boolean carriedFrom(BlockStates w, double x0, double y0, double z0) {
-        return w.table() != null && !flying && effectsNear(w, w.table(), x0, y0, z0);
+        return w.table() != null && !flying && (far(x0, y0, z0) || effectsNear(w, w.table(), x0, y0, z0));
     }
 
     /** {@code World.getCollidingBoundingBoxes} for the query box (blocks only). */
@@ -2980,7 +3004,7 @@ public final class PlayerPhysics {
             uncertain = true;
             return false;
         }
-        if (s >= BlockTable.FIRST) {
+        if (BlockEffects.tabled(w, s)) {
             int bx = floor(x);
             int by = floor(y);
             int bz = floor(z);
@@ -3009,7 +3033,7 @@ public final class PlayerPhysics {
      */
     boolean endsOnLadder(BlockStates w) {
         int s = w.state(floor(x), floor(y), floor(z));
-        return s >= BlockTable.FIRST ? BlockEffects.climbs(w, s, floor(x), floor(y), floor(z)) : ladder(s >> 4);
+        return BlockEffects.tabled(w, s) ? BlockEffects.climbs(w, s, floor(x), floor(y), floor(z)) : ladder(s >> 4);
     }
 
     /** {@code Material.water}: still and flowing water. */
