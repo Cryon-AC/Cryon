@@ -135,8 +135,6 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
     private final int[] attacked = new int[8];
     private int attackedCount;
     private int knownAttacks;
-    /** Early clicks not counted: a swing alone while the target was certainly under the crosshair. */
-    private long skippedSwings;
 
     private boolean sampleOpen;
     private int sampleTarget;
@@ -194,9 +192,6 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
             // clickMouse sends C02 on what the mouse-over holds: a swing alone while every legitimate look held the
             // target is no vanilla click (a fake one to look like a hand clicking into the span).
             boolean fake = clicked && knownAttacks == 0 && age < RESIST_TICKS && player.clickPickedProbe();
-            if (fake) {
-                skippedSwings++;
-            }
             if (!usable) {
                 sampleOpen = false;
             } else if (clicked && !fake) {
@@ -456,11 +451,6 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
     /** Samples of 1.9+ clients left out: skipped ticks made the age of the click a range. */
     public long inexactSamples() {
         return inexactSamples;
-    }
-
-    /** Swings alone in ticks 1-9 not counted as early: the target was certainly under the crosshair. */
-    public long skippedSwings() {
-        return skippedSwings;
     }
 
     /** Most on-time samples in a window of {@value #WINDOW} without an early click. */

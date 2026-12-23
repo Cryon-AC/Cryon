@@ -870,11 +870,6 @@ public final class WallChecks extends CheckFamily implements AttackListener, Pla
                 last.size > 1 ? " and " + (last.size - 1) + " more planes" : ""));
     }
 
-    /** Calls passed on to the platform's block view (after the per-attack cache). */
-    public long blockLookups() {
-        return cache.lookups();
-    }
-
     // ---- counters (main thread) -------------------------------------------------------------------------------------
 
     public double buffer() {

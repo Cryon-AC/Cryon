@@ -289,10 +289,6 @@ public final class GuardCloneChecks extends CheckFamily implements PlayerContext
         return active;
     }
 
-    public int cloneId() {
-        return cloneId;
-    }
-
     public int guardId() {
         return active ? guardId : -1;
     }

@@ -266,7 +266,6 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
     /** How late the fall's last tick came against the least late one before it, and the most it was (ms). */
     private double fallLate;
     private double fallRise;
-    private long frameFalls;
 
     public CriticalsChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, TYPES);
@@ -630,7 +629,6 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         if (ratio > 1.0D && frameExplains(fallRise)) {
             // Ticks on time that waited for the client's next frame look like this too.
             ratio = 1.0D;
-            frameFalls++;
         }
         air[airNext] = ratio;
         airNext = (airNext + 1) % PHASES;
@@ -764,11 +762,6 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
     /** Air phases with an attack measured by CriticalsC. */
     public long airPhases() {
         return airPhases;
-    }
-
-    /** Falls slower than real time that the client's frame time explains. */
-    public long frameFalls() {
-        return frameFalls;
     }
 
     /** Latest median slowness of air phases (1.0 = real time), NaN before {@link #PHASES} were measured. */
