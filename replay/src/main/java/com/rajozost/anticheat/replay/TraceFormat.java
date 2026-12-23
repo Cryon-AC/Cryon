@@ -273,14 +273,14 @@ public final class TraceFormat {
     /** {@code byte kept}: what the next respawn keeps (from 2026-12-22). See {@code ConnectionEvents.serverRespawnKeeps}. */
     public static final byte SERVER_RESPAWN_KEEPS = 96;
 
-    /** {@code byte flags}: the own item use of a modern server (from 2026-12-23), {@code ConnectionEvents.USE_FLAG}s. */
-    public static final byte SERVER_SELF_USE = 97;
-
     /**
      * {@code int entityId, double x, y, z, float halfWidth, float height}: an entity that may push the client's player
      * (from 2026-12-23). See {@code ConnectionEvents.serverEntityBody}.
      */
     public static final byte SERVER_ENTITY_BODY = 98;
+
+    /** {@code byte flags}: the own item use of a modern server (from 2026-12-23), {@code ConnectionEvents.USE_FLAG}s. */
+    public static final byte SERVER_SELF_USE = 99;
 
     /**
      * {@code int entityId, byte kind, float width, float height, float speed, double gravity}: the vehicle this client
