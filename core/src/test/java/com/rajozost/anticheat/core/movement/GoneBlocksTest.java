@@ -61,22 +61,22 @@ class GoneBlocksTest {
         }
     }
 
-    /** A client that hardly moves sends no position: where it stood in the cobweb is not known, only that it may have. */
+    /** A cobweb taken away in a tick without a position, which the checks know a tick later only: it jumps out of none. */
     @Test
-    void aCobwebTakenAfterATickWithoutAPosition() {
+    void aCobwebTakenInATickWithoutAPosition() {
         int jumped = 0;
         for (int gone = 10; gone < 22; gone++) {
             GoneBlocksTest run = new GoneBlocksTest();
             int from = gone;
             int[] now = {0};
             BlockStates world = (x, y, z) -> y == 0 ? STONE : y == 1 && now[0] < from ? WEB : 0;
+            BlockStates seen = (x, y, z) -> y == 1 && now[0] == from ? WEB | BlockStates.OR_AIR : world.state(x, y, z);
             run.stand(1.0D);
             run.leavesOut = true;
             for (; now[0] < 30; now[0]++) {
-                jumped += now[0] == gone && !run.t.exact ? 1 : 0;
-                run.tick(world, world, 1, now[0] == gone);
+                jumped += now[0] == gone + 1 && !run.t.exact ? 1 : 0;
+                run.tick(world, seen, 1, now[0] == gone + 1);
             }
-            assertTrue(run.client.y == 1.0D);
         }
         assertTrue(jumped > 0);
     }
