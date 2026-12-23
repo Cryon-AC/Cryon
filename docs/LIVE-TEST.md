@@ -151,7 +151,7 @@ Fails when:
   where the fighters stand), takes fewer than 10 knockbacks, or is held more than 0.05 higher than its twin;
 - the fixed pair's anti-knockback bot gets a setback for less than half of the pushes, moves less than 90 % of its
   twin's way per push with each of them, is lifted more per push than its twin on average, or is held more than one
-  push's arc (0.961) above its twin's highest point. How many pushes get a setback (62-84 % over 11 runs) and how many
+  push's arc (0.961) above the highest point of all the legit twins on the schedule. How many pushes get a setback (62-84 % over 11 runs) and how many
   land in the air (the twin's own highest point: 6.80-7.38) are the line's luck, so neither the way per push (69-95 % of
   the twin's in the same runs) nor the two highest points compare one to one; the way per setback (106-119 %) and the
   mean rise (0.22-0.31 against 0.41-0.46) do;
