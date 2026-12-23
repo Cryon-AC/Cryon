@@ -27,6 +27,8 @@ public final class SimulatedClient {
                 pair[0], new PacketFuzzTest.Client(pair[0], pair[1]).tickEnd, false, 0L, pair[1]);
         // On a third of them an operator uses /tick all along.
         client.tickCommands = !chaos && seed % 3 == 0;
+        // On half of them the player dies, respawns and changes worlds.
+        client.worldEvents = seed / 3 % 2 == 0;
         client.run(out);
     }
 

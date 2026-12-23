@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.punish;
 
+import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
 
 import java.util.HashMap;
@@ -78,7 +79,7 @@ public final class BanTracker {
             if (limit > 0 && n >= limit) {
                 bans++;
                 clear();
-                return new Verdict(type, n, type.id() + " " + n + (rules.countFlags ? " flags" : " VL"));
+                return new Verdict(type, n, Check.label(type) + " " + n + (rules.countFlags ? " flags" : " VL"));
             }
             return null;
         }
@@ -124,7 +125,7 @@ public final class BanTracker {
         }
     }
 
-    /** Score and the checks behind it, largest first (up to 4), e.g. {@code score 104: ReachA 60, KillAuraD 44}. */
+    /** Score and the checks behind it, largest first (up to 4), e.g. {@code score 104: Reach (A) 60, Aim (KillAuraD) 44}. */
     private String summary() {
         StringBuilder b = new StringBuilder("score ").append(Math.round(score)).append(':');
         boolean[] used = new boolean[CHECKS];
@@ -139,7 +140,7 @@ public final class BanTracker {
                 break;
             }
             used[best] = true;
-            b.append(k == 0 ? " " : ", ").append(TYPES[best].id()).append(' ').append(Math.round(points[best]));
+            b.append(k == 0 ? " " : ", ").append(Check.label(TYPES[best])).append(' ').append(Math.round(points[best]));
         }
         return b.toString();
     }

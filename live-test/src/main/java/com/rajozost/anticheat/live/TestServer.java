@@ -170,9 +170,10 @@ public final class TestServer implements Closeable {
         }
     }
 
-    /** Starts with {@code plugins/AntiCheat189/} (the plugin's folder before it was named Cryon). */
-    public TestServer oldDataFolder() {
+    /** Starts with {@code plugins/AntiCheat189/} (the plugin's folder before it was named Cryon) and its config.yml. */
+    public TestServer oldDataFolder(String config) {
         this.oldDataFolder = true;
+        this.oldConfig = config;
         return this;
     }
 
@@ -188,6 +189,7 @@ public final class TestServer implements Closeable {
         return this;
     }
 
+    private String oldConfig;
     private Path via;
 
     /** Also loads the LiveHelper plugin (a spawn plugin and slow join handlers, as on a real server). */
@@ -212,6 +214,7 @@ public final class TestServer implements Closeable {
         if (oldDataFolder) {
             Files.createDirectories(plugins.resolve("AntiCheat189"));
             Files.write(plugins.resolve("AntiCheat189").resolve(OLD_MARKER), "old".getBytes(StandardCharsets.UTF_8));
+            write("plugins/AntiCheat189/config.yml", oldConfig);
         }
         if (standalonePacketEvents) {
             Files.copy(packetEvents, plugins.resolve("packetevents-spigot-2.14.0.jar"));

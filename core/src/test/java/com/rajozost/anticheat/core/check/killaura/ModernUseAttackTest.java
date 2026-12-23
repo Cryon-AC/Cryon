@@ -1,11 +1,13 @@
 package com.rajozost.anticheat.core.check.killaura;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation.Cheat;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
 import org.junit.jupiter.api.Test;
@@ -180,5 +182,44 @@ class ModernUseAttackTest {
         assertFalse(InteractVector.madeUp(Protocols.V1_21_11, 0.1F, 1.6F, 0.1F, false), "a crouching player's top, grown");
         assertEquals(InteractVector.madeUp(0.3F, 1.2F, 0.1F, false),
                 InteractVector.madeUp(Protocols.V1_8, 0.3F, 1.2F, 0.1F, false), "1.8's box is 0.1 larger");
+    }
+
+    /** A modern server tells pose and scale: the point lies on the surface of exactly that box. */
+    @Test
+    void hitPointsFollowTheTargetsPoseAndScale() {
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+        ctx.clientVersion(0, Protocols.V1_21_5);
+        ctx.serverEntitySpawn(1, 2, -1, 3D, 64D, 0D);
+        TrackedPlayer target = ctx.entities().get(2);
+        assertFalse(madeUp(target, 0.3F, 1.2F, 0.1F), "the standing box before any pose");
+
+        ctx.serverEntityAttribute(2, 2, ConnectionEvents.ATTRIBUTE_SCALE, 2.0D / 3.0D);
+        assertFalse(madeUp(target, -0.2F, 0.75F, -0.19F), "either box until the client has the packet");
+        answer(ctx, 1);
+        assertFalse(madeUp(target, -0.2F, 0.75F, -0.19F), "its side");
+        assertFalse(madeUp(target, 0.1F, 1.2F, -0.19F), "its top");
+        assertTrue(madeUp(target, 0.1F, 0.6F, -0.1F), "its middle");
+        assertFalse(madeUp(target, 0.3F, 1.0F, 0.1F), "outside: HitboxD");
+
+        ctx.serverEntityAttribute(3, 2, ConnectionEvents.ATTRIBUTE_SCALE, 2.0D);
+        answer(ctx, 2);
+        assertFalse(madeUp(target, 0.6F, 3.4F, 0.1F), "a large player's side");
+        assertTrue(madeUp(target, 0.3F, 1.2F, 0.1F), "the unscaled side is inside");
+        ctx.serverEntityPose(4, 2, ConnectionEvents.POSE_DYING);
+        answer(ctx, 3);
+        assertFalse(madeUp(target, 0.1F, 0.15F, 0F), "a dying one's box has one size");
+        assertTrue(madeUp(target, 0F, 0.1F, 0F), "its middle");
+        assertTrue(madeUp(target, 120.5F, 64F, -33F), "a world position");
+        assertTrue(madeUp(target, Float.NaN, 1F, 0F), "no number");
+    }
+
+    private static boolean madeUp(TrackedPlayer target, float x, float y, float z) {
+        return InteractVector.madeUp(Protocols.V1_21_5, target, x, y, z, false);
+    }
+
+    private static void answer(PlayerContext ctx, int id) {
+        ctx.serverTransaction(10L * id, 0, (short) -id, false);
+        ctx.clientTransaction(10L * id + 1, 0, (short) -id, true);
+        ctx.clientFlying(10L * id + 2, true, 0, 64, 0, true, id, 0F, true);
     }
 }
