@@ -113,7 +113,6 @@ class ModernVelocityTest {
         assertTrue(failures.isEmpty(), String.join("\n", failures));
     }
 
-    /** A cheat of {@link ModernMovementSimulation} and the family that must flag it on every release. */
     /** A player who mostly stands still and is hit, beside blocks and under ceilings, on good lines and poor ones. */
     @Test
     void hitWhileStandingStillFailsNothing() {
@@ -154,6 +153,27 @@ class ModernVelocityTest {
         }
     }
 
+    /**
+     * What an idle tick the client does not send hides, one in hundreds of fights each: an explosion that stops a fall
+     * (1.9 1029, 1.9 1035), its keys (1.12.2 1022), a jump whose rise a step took (1.12.2 1042) and the ice it slid onto
+     * (1.13.2 1076). The third column is the share of knockbacks the player jumps in, in percent.
+     */
+    @Test
+    void whatAnIdleTickHidesFailsNothing() {
+        int[][] runs = {{Protocols.V1_9, 1029, 60}, {Protocols.V1_9, 1035, 60}, {340, 1022, 60}, {340, 1042, 30},
+                {404, 1076, 30}};
+        for (int[] r : runs) {
+            Outcome o = run(r[0], r[1], false, sim -> {
+                legit(sim, 3);
+                sim.jumpResetChance = r[2] / 100.0D;
+            });
+            o.flags.remove(CheckType.VELOCITY_E);
+            o.flags.remove(CheckType.VELOCITY_I);
+            assertTrue(o.flags.isEmpty(), r[0] + " seed " + r[1] + " " + o.flags + " " + o.details);
+        }
+    }
+
+    /** A cheat of {@link ModernMovementSimulation} and the family that must flag it on every release. */
     private static void expect(String family, Consumer<ModernMovementSimulation> cheat, String what) {
         List<String> missed = new ArrayList<>();
         for (int protocol : CHEAT_RELEASES) {

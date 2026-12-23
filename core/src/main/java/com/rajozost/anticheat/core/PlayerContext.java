@@ -1304,7 +1304,7 @@ public final class PlayerContext implements ConnectionEvents {
         if (!teleportAnswer) {
             // The flying packet proves the camera is back on the player; the span since the previous one may have
             // been spent looking through another entity if such a camera packet was not certainly processed then.
-            movedEveryTick = hasPos && (skipsTicks() || useTickThisTick) && movedTooFarForSkip(x, y, z);
+            movedEveryTick = hasPos && (skipsTicks() || useTickThisTick) && movedTooFarForSkip(x, y, z, onGround);
             boolean anchored = true;
             int skipped = 0;
             double skipAllowance = 0.0D;
@@ -2327,7 +2327,7 @@ public final class PlayerContext implements ConnectionEvents {
      * out of a block it changed ({@link PutBacks}), which moves one that stood still. Never on a modern server, where
      * more moves a player (riptide, wind charges, elytra, its attributes) than is followed yet.
      */
-    private boolean movedTooFarForSkip(double x, double y, double z) {
+    private boolean movedTooFarForSkip(double x, double y, double z, boolean onGround) {
         if (serverProtocol != Protocols.V1_8 || !self.hasPosition() || !selfCertainlyNotRiding() || selfPossiblyRiding()
                 || possiblyMayFly()
                 || serverMotionSeq >= ackedAtLastPosition) {
@@ -2344,7 +2344,7 @@ public final class PlayerContext implements ConnectionEvents {
         // sprints moves in every tick, or runs into something and stops sprinting (LocalPlayer.aiStep), unless
         // sneaking holds it back at an edge.
         boolean sneaks = self.sneaking() || self.sneakChangedWithin(2);
-        boolean mayJump = IdleSkips.mayHaveJumped(self.y(), y - self.y(), POSE_HEIGHTS,
+        boolean mayJump = IdleSkips.mayHaveJumped(self.y(), y - self.y(), onGround, POSE_HEIGHTS,
                 protocol >= Protocols.V1_14 && sneaks ? POSE_HEIGHTS.length : 1);
         // Entities close enough to push the player: boxes overlapping, the client's view lagging the server's.
         int pushers = entities.near(x, z, Aabb.PLAYER_HALF_WIDTH, PUSH_LAG) + mobs.near(x, z, Aabb.PLAYER_HALF_WIDTH,

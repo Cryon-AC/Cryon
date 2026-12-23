@@ -45,6 +45,8 @@ public final class IdleSkips {
      */
     private static final double[] BOTTOMS = {0.0D, 0.1875D, 0.25D, 0.3125D, 0.4375D, 0.5D, 0.8125D, 1.0D};
     private static final double LEVEL = 1.0E-7D;
+    /** {@code Entity.maxUpStep}, as a float. */
+    private static final double STEP = 0.6000001D;
 
     private IdleSkips() {
     }
@@ -62,11 +64,13 @@ public final class IdleSkips {
     }
 
     /**
-     * Whether a tick that moved the player by {@code dy} from {@code y} may have been a sprint jump: it went up, or it
-     * stayed level while the top of one of its boxes ({@code heights}, the first {@code count}) touched a block bottom.
+     * Whether a tick that moved the player by {@code dy} from {@code y} may have been a sprint jump: it went up, it
+     * stayed level while the top of one of its boxes ({@code heights}, the first {@code count}) touched a block bottom,
+     * or it ended on a floor no higher than it began without being {@code onGround}: the step up a block beside a jump
+     * takes all of its rise back ({@code Entity.move}), and the client keeps the boost.
      */
-    public static boolean mayHaveJumped(double y, double dy, double[] heights, int count) {
-        if (dy > LEVEL) {
+    public static boolean mayHaveJumped(double y, double dy, boolean onGround, double[] heights, int count) {
+        if (dy > LEVEL || !onGround && dy >= -STEP && floorAtFeet(y + dy)) {
             return true;
         }
         if (dy < -LEVEL) {
@@ -78,6 +82,12 @@ public final class IdleSkips {
             }
         }
         return false;
+    }
+
+    /** Whether a block's collision box can end exactly at height {@code feet}: all do at a sixteenth. */
+    static boolean floorAtFeet(double feet) {
+        double sixteenths = feet * 16.0D;
+        return Math.abs(sixteenths - Math.rint(sixteenths)) < 1.0E-5D;
     }
 
     /** Whether a block's collision box can begin exactly at height {@code top}. */

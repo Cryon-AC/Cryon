@@ -643,9 +643,11 @@ server has no attack cooldown, and the hit is measured the same.
   - **Moving proves no skip** (`IdleSkips`): a vanilla client skips a tick only while it moves less than the
     threshold from the last position it sent, so the tick after starts nearly at rest. If a packet's horizontal move
     from the last sent position is more than the threshold, the carried velocity (0.06), one tick of input (the
-    speed attribute × 0.98, × 1.3 while it may sprint), a sprint jump (0.2, only if it may have jumped), water flow
-    (0.02) and 0.0708 per entity close enough to push, no tick was skipped. Only while nothing but its own movement
-    moved it (not riding or flying, every velocity, explosion and teleport processed before the last sent position).
+    speed attribute × 0.98, × 1.3 while it may sprint), a sprint jump (0.2, only if it may have jumped: it rose, its
+    head touches a block, or it ended on a floor no higher without being on the ground, as the step up a block beside
+    the jump leaves it), water flow (0.02) and 0.0708 per entity close enough to push, no tick was skipped. Only while
+    nothing but its own movement moved it (not riding or flying, every velocity, explosion and teleport processed
+    before the last sent position).
     Not sound for a piston pushing an idle player right after a skipped tick.
   - **Beyond 16 attacks** before the next flying packet (`UNAIMED`): judged when they arrive, on the nearest point in
     any direction (ReachB only), after the entities took the ticks the client may have skipped.

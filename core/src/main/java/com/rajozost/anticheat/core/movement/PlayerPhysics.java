@@ -2683,6 +2683,27 @@ public final class PlayerPhysics {
         return f;
     }
 
+    /**
+     * How much more or less of its move along the ground a client that starts up to {@code off} beside this one may
+     * keep: the widest difference of the frictions there (the edge of ice).
+     */
+    float frictionBeside(BlockStates w, double off) {
+        int by = Protocols.newerThan18(protocol) ? Protocols.frictionY(protocol, y) : floor(y) - 1;
+        // 1.20+: any block under the box may be the one that holds it up.
+        double side = protocol >= Protocols.V1_20 ? HALF_WIDTH + off : off;
+        float least = 1.0F;
+        float most = 0.0F;
+        for (int i = floor(x - side); i <= floor(x + side); i++) {
+            for (int k = floor(z - side); k <= floor(z + side); k++) {
+                int s = w.state(i, by, k);
+                float f = s == BlockStates.UNKNOWN ? 0.6F : slipperiness(BlockStates.first(s) >>> 4);
+                least = Math.min(least, f);
+                most = Math.max(most, f);
+            }
+        }
+        return (most - least) * 0.91F;
+    }
+
     /** After a tick: keeps the supporting block with the blocks the client may have broken there and gone. */
     void splitSupport(BlockStates w, MovementPredictor.DigView dig) {
         boolean air = dig.air;

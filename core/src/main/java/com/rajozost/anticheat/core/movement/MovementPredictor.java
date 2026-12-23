@@ -1208,6 +1208,9 @@ public final class MovementPredictor {
                 // A block the client may have broken itself before them: with it there, and gone.
                 dig.air = air != (a == 1);
                 ghostUsed |= idleSearch(w, t, starts, keysBefore, flyFirst, groundSetback, mayFly);
+                if (t.velocity != 0 && !mayFly && this.bestScore > LANDED) {
+                    ghostUsed |= idlePush(w, t, starts, flyFirst, groundSetback);
+                }
             }
             dig.air = bestAir;
             ghostTried = !mayFly;
@@ -1382,6 +1385,18 @@ public final class MovementPredictor {
         if (t.exact) {
             spread = follow(w, t, spread, slack, motionSlackBefore, pinned, mayJump, mayFly, mayFly && mayWalk, mixedDigs,
                     anyStrider);
+            double beside = t.ghosts > 0 ? Math.max(startSlack, omit) : startSlack;
+            if (beside > 0.0D && bestStartGround && !strict && !pinned) {
+                // From a start known to within the slack (or idle ticks) at the edge of ice: which of the two it slid on
+                // is not known, nor how much of its move it keeps.
+                double keeps = start.frictionBeside(w, beside);
+                if (keeps > 0.0D) {
+                    double mx = t.x - start.x;
+                    double mz = t.z - start.z;
+                    motionSlack = Math.max(motionSlack, keeps * (Math.sqrt(mx * mx + mz * mz) + beside));
+                    settle = Math.min(settle, SETTLED - 1);
+                }
+            }
         } else {
             followLeftOut(w, t, bestScore, startSlack, pistonVariants != 0);
         }
@@ -1536,7 +1551,9 @@ public final class MovementPredictor {
         // and so it does in the tick that leaves it (the client goes by the eyes of the tick before).
         swimRules = Protocols.modernCollision(t.protocol)
                 && (best.inWater || (bestStartBody & (PlayerPhysics.SWIMS | PlayerPhysics.EYES_WET)) != 0);
-        if (judged && strict && t.exact && t.sprinting && !swimRules && !t.speedEither && !t.sneaking && FORWARD[bestKeys] != 1
+        // After idle ticks the start is one of many, tried until one landed: another may explain the tick with other keys.
+        boolean proven = judged && strict && t.exact && curStart != GHOST_START;
+        if (proven && t.sprinting && !swimRules && !t.speedEither && !t.sneaking && FORWARD[bestKeys] != 1
                 && bestScore <= tolerance) {
             // SprintA: EntityPlayerSP.onLivingUpdate stops the sprint before the move when moveForward < 0.8, so a
             // tick moved while sprinting had the forward key down. Only when no forward input explains it as well.
@@ -1546,7 +1563,7 @@ public final class MovementPredictor {
                 sprintOffset = forward;
             }
         }
-        if (judged && strict && t.exact && t.sprinting && t.sneaking && !swimRules && !t.speedEither && bestScore <= tolerance
+        if (proven && t.sprinting && t.sneaking && !swimRules && !t.speedEither && bestScore <= tolerance
                 && !mayFly && !mixedDigs) {
             // SprintC: MovementInputFromOptions scales a sneaking player's input by 0.3, so moveForward < 0.8 and
             // EntityPlayerSP.onLivingUpdate stops the sprint before the move (and never starts it). A tick reported
@@ -1560,7 +1577,7 @@ public final class MovementPredictor {
             }
         }
         noSlow = false;
-        if (judged && strict && t.exact && t.itemSure && !bestItem && bestScore <= tolerance && !mayFly) {
+        if (proven && t.itemSure && !bestItem && bestScore <= tolerance && !mayFly) {
             // NoSlowB: EntityPlayerSP.onLivingUpdate multiplies both inputs by 0.2 while the item is in use. Only when
             // no input with that slowdown explains the tick as well (every start, velocity and attack is tried).
             double used = itemOnly(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
@@ -1570,7 +1587,7 @@ public final class MovementPredictor {
             }
         }
         // 1.9+ ticks always try both item states; the caller asks only where the client surely uses none.
-        if (judged && strict && t.exact && t.stopJudged && freeBefore && (t.itemUse == 0 || Protocols.newerThan18(t.protocol) && !bestItem)
+        if (proven && t.stopJudged && freeBefore && (t.itemUse == 0 || Protocols.newerThan18(t.protocol) && !bestItem)
                 && !t.sneaking && !mayFly && !swimRules
                 && !(t.protocol == Protocols.V1_21_4 && PlayerPhysics.slowPose(bestStartBody))
                 && bestScore <= tolerance && !best.uncertain && !best.inWater && !best.inLava && !best.onLadder
@@ -1589,7 +1606,7 @@ public final class MovementPredictor {
             }
         }
         invWalk = false;
-        if (judged && strict && t.exact && t.windowSure && (bestKeys != 0 || bestJump) && bestScore <= tolerance
+        if (proven && t.windowSure && (bestKeys != 0 || bestJump) && bestScore <= tolerance
                 && !mayFly) {
             // InventoryWalkC: with a screen open the client reads no movement key and no jump. Only when no input
             // without them explains the tick as well (every start, velocity and attack is tried).
@@ -2114,13 +2131,45 @@ public final class MovementPredictor {
     }
 
     /**
+     * {@link #ghostSearch} with a velocity taken in the first idle tick: a push smaller than the movement threshold (an
+     * explosion far away), or one that stops a fall. The ticks after it go on without one. A knockback up is never idle.
+     */
+    private boolean idlePush(BlockStates w, Tick t, int starts, boolean flyFirst, boolean groundSetback) {
+        int pending = t.velocity;
+        boolean used = false;
+        for (int c = 0; c <= t.velAlts; c++) {
+            boolean adds = c == 0 ? t.velocityAdds : t.altAdds[c - 1];
+            for (int si = 0; si <= starts && this.bestScore > LANDED; si++) {
+                PlayerPhysics p = idleFirst;
+                p.copyFrom(si == 0 ? state : altStarts[si - 1]);
+                p.motionX = (adds ? p.motionX : 0.0D) + (c == 0 ? t.velX : t.altX[c - 1]);
+                p.motionY = (adds ? p.motionY : 0.0D) + (c == 0 ? t.velY : t.altY[c - 1]);
+                p.motionZ = (adds ? p.motionZ : 0.0D) + (c == 0 ? t.velZ : t.altZ[c - 1]);
+                if (p.motionY > omit || p.motionY < -omit && !p.onGround) {
+                    continue;
+                }
+                t.velocity = 0;
+                boolean here = idleRuns(p, w, t, flyFirst, preferTrig, groundSetback, Math.min(t.ghosts, MAX_GHOSTS), -1,
+                        lastSprinting);
+                t.velocity = pending;
+                if (here) {
+                    used = true;
+                    tieMask = 1 << (c + 1);
+                }
+            }
+        }
+        return used;
+    }
+
+    /**
      * Idle ticks before an exact tick ({@link Tick#ghosts}): from {@link #state}, runs of one input held for 1 to
      * {@code ghosts} ticks (the last tick's rotation, no jump: no packet means no rotation and the same on-ground; the
      * sneak, sprint and item of the last tick or this one), each tick staying within the movement threshold of the
      * last sent position with the last sent on-ground. From the end of every such run the tick's inputs are searched
      * as from {@link #state}; true if one of them is closer than everything before ({@link #ghostBest} its start). A
-     * run stops at a fixed point (longer runs end there too). A velocity always comes with the tick itself: a
-     * knockback moves the client farther than the threshold in the tick it takes it, which then sends a position. A hit
+     * run stops at a fixed point (longer runs end there too). A velocity comes with the tick itself here: a knockback moves
+     * the client farther than the threshold in the tick it takes it, which then sends a position ({@link #idlePush}: the
+     * ones that do not). A hit
      * may have come with the first idle tick: S-tapping a sprint hit moves about 0.02 (found by the live test's bots).
      * With {@code first} (keys, not -1) the runs start after each number of idle ticks with those keys.
      */

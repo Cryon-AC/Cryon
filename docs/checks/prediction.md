@@ -738,6 +738,11 @@ within a slack. No margin changed; the state after a left-out tick is now what t
   ground (0.059 on ice or in the air). Not in liquids, webs, flight or within that 0.03 of a ladder or slime, where the
   position does not show the motion; a sneak at an edge keeps 0.15 more. 1.9+: at least 0.08 more, because others push
   the player after its move.
+- **What an idle tick hides** (1.9-1.21.1, `whatAnIdleTickHidesFailsNothing`): the client also takes a velocity in a tick
+  it does not send, when an explosion stops its fall or the push is under the 0.03. It may stand past the edge of ice
+  when the next tick starts, so that tick's friction, and what it keeps of its move, is either block's. SprintA/C,
+  NoSlowB, WTapC and InventoryWalkC judge the keys only of a tick that started where the last one ended: after idle
+  ticks two sets of keys can end within a rounding of each other.
 - **The height alone** (`OpenHeight`): with no block within 0.1 of the box, the first tick off the ground is the full jump
   or one tick of gravity, and every later one follows from the one before, whatever the keys and wherever in the slack
   the client was, on 1.8.9 and every 1.9+ release (`StandingStartTest`).
