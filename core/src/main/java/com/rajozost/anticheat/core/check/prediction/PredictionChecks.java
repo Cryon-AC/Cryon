@@ -607,6 +607,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         }
         if (setback.held && !setback.taken) {
             run.project(world);
+            setback.checkWay(serverWorld);
         }
     }
 
@@ -758,7 +759,8 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
      * Main thread: the held target, not sent yet, comes from a tick the client sent while a teleport was on its way to
      * it. The server takes no move until the client stands at that teleport, so the target is a place the player never
      * reached there: on a line slower than {@value SetbackTarget#SETBACK_HOLD_TICKS} ticks, the far side of the wall
-     * that {@code moved wrongly} keeps it out of (#486). The setback goes to the safe position instead.
+     * that {@code moved wrongly} keeps it out of (#486). Or the server's player cannot get there ({@link
+     * SetbackTarget#checkWay}). The setback goes to the safe position instead.
      */
     public boolean setbackBeyond() {
         return setback.held && !setback.taken && setback.beyond;

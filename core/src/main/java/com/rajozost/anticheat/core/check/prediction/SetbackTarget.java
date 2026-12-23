@@ -3,6 +3,8 @@ package com.rajozost.anticheat.core.check.prediction;
 import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.InputRule;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
+import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.movement.ServerBlocks;
 
 /**
  * Holds where a failed move is set back to (the end and the motion of the closest legit input) until the client
@@ -30,6 +32,8 @@ final class SetbackTarget {
     /** Ticks written when the client last processed a teleport (guarded by {@link TickQueue#lock}). */
     long teleportedAt;
     private int age;
+    private final ServerBlocks serverBlocks = new ServerBlocks();
+    private final double[] serverAt = new double[3];
     long targets;
     /** The target taken for the setback in flight (its answer is judged, see {@link TickReader#load}). */
     private boolean sent;
@@ -143,6 +147,18 @@ final class SetbackTarget {
         if (checks.tick.reset || ++age > SETBACK_HOLD_TICKS) {
             held = false;
             run.wanted = false;
+        }
+    }
+
+    /**
+     * After a drain: a held target the server's player cannot get to ({@code world}: the server's blocks) is on the far
+     * side of a wall. The server refused the move through it, but had not written its teleport back when the client's
+     * next moves were received, so {@code beyond} did not tell: a server freeze, whose moves of seconds are drained at
+     * once. The first target is let go within them, and the way back through the wall sets one over there.
+     */
+    void checkWay(PredictionWorld world) {
+        if (held && !taken && !beyond && world.serverAt(serverAt)) {
+            beyond = serverBlocks.between(world, serverAt[0], serverAt[1], serverAt[2], target.x, target.y, target.z);
         }
     }
 
