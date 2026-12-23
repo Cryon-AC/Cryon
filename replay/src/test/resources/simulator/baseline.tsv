@@ -28,7 +28,7 @@ backtrack-drip-delay100.actrace	cheat	AutoClickerH=1 AutoClickerJ=2
 backtrack-drip-delay250.actrace	cheat	AimP=1 AutoClickerJ=7
 lagrange-drip-delay300-crashed.actrace	cheat	AutoClickerH=1 BacktrackE=9
 fakelag-vape-latency300.actrace	pending	AutoClickerH=1
-fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 AutoClickerH=3 AutoClickerI=2 CriticalsC=9 CriticalsD=7 FakeLagC=32 TimerC=4
+fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 AutoClickerH=3 AutoClickerI=2 CriticalsC=9 CriticalsD=7 FakeLagC=32
 fakelag-drip-static200.actrace	pending	AutoClickerH=1
 fakelag-drip-static200-legit-flush.actrace	cheat	AimP=1 CriticalsC=4
 timer-drip-5.0-steps-200ms.actrace	cheat	TimerA=4713 TimerB=200
@@ -256,7 +256,7 @@ sim-disabler-keepalive-drop	cheat	PingSpoofA=432
 sim-bypass-timer-pulse	cheat	TickBaseB=2 TimerA=408 TimerB=641
 sim-bypass-timer-pulse-balanced	cheat	TickBaseB=2 TimerA=741 TimerB=526
 sim-bypass-timer-pulse-mild	cheat	TimerA=73 TimerB=15
-sim-bypass-tickbase-charge	cheat	TimerA=24 TimerC=1
+sim-bypass-tickbase-charge	cheat	TimerA=24
 sim-bypass-tickbase-past	cheat	TickBaseA=51
 sim-bypass-tickbase-future	cheat	TimerA=163
 sim-bypass-tickbase-past-1	cheat	-
@@ -375,8 +375,8 @@ sim-fastuse-instant	cheat	BadPacketsE=26 TimerA=450
 sim-fastuse-ncp	cheat	BadPacketsE=12 TimerA=235
 sim-fastuse-timer	cheat	TimerA=64
 sim-legit-regen	legit	-
-sim-regen-100	cheat	BadPacketsE=149 TimerA=2995 TimerC=1
-sim-regen-10	cheat	BadPacketsE=131 TimerA=2575 TimerC=1
+sim-regen-100	cheat	BadPacketsE=149 TimerA=2995
+sim-regen-10	cheat	BadPacketsE=131 TimerA=2575
 sim-legit-bow	legit	-
 sim-fastbow	cheat	AutoBlockA=27 BadPacketsD=6700 BadPacketsE=335 BadPacketsI=27 TimerA=6695
 sim-bowaimbot-silent	cheat	FastBowB=21
@@ -422,13 +422,13 @@ sim-aura-no-swing	cheat	KillAuraA=500
 sim-aura-post	cheat	BadPacketsK=538 HitboxA=10 KillAuraA=566
 sim-aura-sprint-packets	cheat	BadPacketsF=568 HitboxA=20 KillAuraA=619
 sim-aura-multi	cheat	AutoClickerA=9 AutoClickerC=5 HitboxA=572 KillAuraB=525
-sim-aura-piercing	cheat	AimD=1 AimH=2 AimI=1 AutoClickerA=16 AutoClickerC=7 KillAuraB=520 WallB=242 WallE=320
-sim-aura-visible	cheat	AimH=4 AimI=22 AimM=4 KillAuraD=15 KillAuraF=1
-sim-aura-silent	cheat	AimH=5 AimI=17 AimM=3 KillAuraD=17 KillAuraF=3 KillAuraI=18
-sim-aura-gcd	cheat	AimI=23 AimM=3 KillAuraF=1
-sim-aura-switch-silent	cheat	AimH=115 AimI=21 BadPacketsV=7 KillAuraD=18 KillAuraF=12 KillAuraI=4 KnockbackDisplaceB=99 KnockbackDisplaceC=4
-sim-aura-switch-fast	cheat	AimH=473 AimI=24 AimM=1 KillAuraD=16 KillAuraG=494 KnockbackDisplaceC=7
-sim-aura-switch-gcd-60	cheat	AimH=173 AimI=24 AimM=1 KillAuraF=25 KnockbackDisplaceB=134
+sim-aura-piercing	cheat	AimH=2 AutoClickerA=16 AutoClickerC=7 KillAuraB=520 WallB=242 WallE=320
+sim-aura-visible	cheat	AimH=4 AimM=4 KillAuraD=15 KillAuraF=1
+sim-aura-silent	cheat	AimH=5 AimM=3 KillAuraD=17 KillAuraF=3 KillAuraI=18
+sim-aura-gcd	cheat	AimM=3 KillAuraF=1
+sim-aura-switch-silent	cheat	AimH=115 BadPacketsV=7 KillAuraD=18 KillAuraF=12 KillAuraI=4 KnockbackDisplaceB=99 KnockbackDisplaceC=4
+sim-aura-switch-fast	cheat	AimH=473 AimM=1 KillAuraD=16 KillAuraG=494 KnockbackDisplaceC=7
+sim-aura-switch-gcd-60	cheat	AimH=173 AimM=1 KillAuraF=25 KnockbackDisplaceB=134
 sim-potionsaver	cheat	BadPacketsY=96
 sim-freecam-cancel	cheat	BadPacketsY=148
 sim-legit-inventory-walk	legit	-
@@ -504,7 +504,7 @@ sim-autosoup-while-dead	cheat	AutoPotA=36 BadPacketsN=36 PacketOrderC=36 PacketO
 sim-fly-toggled	cheat	BadPacketsO=24
 sim-disabler-input	cheat	BadPacketsP=3599 HorseJumpA=67
 sim-spectator-teleport	cheat	BadPacketsW=25
-sim-crasher-far	cheat	CrasherD=120 TimerA=115 TimerC=1
+sim-crasher-far	cheat	CrasherD=120 TimerA=115
 sim-invmanager-compact	cheat	PacketOrderE=21
 sim-antifireball-small-no-rotate	cheat	AntiFireballB=65
 sim-legit-status-ping	legit	-
@@ -519,7 +519,7 @@ sim-knockback-timer-0.8	cheat	KnockbackDelayD=144
 sim-scaffold-expand-3	cheat	ScaffoldA=2010 ScaffoldD=9 ScaffoldE=21 ScaffoldI=169
 sim-scaffold-expand-6	cheat	FastPlaceA=218 ScaffoldA=2375 ScaffoldC=1622 ScaffoldD=6 ScaffoldE=393 ScaffoldI=132
 sim-scaffold-expand-6-keepy	cheat	FastPlaceA=8 ScaffoldA=2159 ScaffoldB=5 ScaffoldC=2137 ScaffoldE=1286 ScaffoldI=4
-sim-scaffold-airplace	cheat	ScaffoldD=1512 ScaffoldF=1716 ScaffoldG=774 ScaffoldI=420
+sim-scaffold-airplace	cheat	ScaffoldD=1512 ScaffoldF=1716 ScaffoldI=420
 sim-scaffold-airplace-expand	cheat	ScaffoldB=144 ScaffoldF=2084 ScaffoldI=136
 sim-fastplace-delay-3	cheat	FastPlaceC=1978
 sim-hitselect-first-hit	cheat	HitSelectB=9
