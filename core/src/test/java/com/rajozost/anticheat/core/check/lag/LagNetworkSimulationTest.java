@@ -426,7 +426,7 @@ class LagNetworkSimulationTest {
     }
 
     /**
-     * BlinkD and lost packets of a client that sends them again only after three later ones (Windows 10 and older): every
+     * BlinkD and lost packets of a client that sends them again only after three later ones: every
      * loss stalls it for about as long, 210-280 ms at these round trips, whatever it sends a tick.
      */
     @Test
