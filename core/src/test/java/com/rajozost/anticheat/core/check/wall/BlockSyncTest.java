@@ -994,6 +994,20 @@ class BlockSyncTest {
         assertEquals(BlockSync.COLUMN_UNKNOWN, sync.column(3, 5, 1000));
     }
 
+    /** #190: the join's world, followed from right after the join: chunks sent meanwhile stay, a followed world too. */
+    @Test
+    void theJoinsWorldIsFollowedFromTheSessionsStart() {
+        sync.chunkLoaded(0, 0, 0, 0);
+        assertTrue(sync.followJoin(0));
+        assertEquals(BlockSync.COLUMN_UNKNOWN, sync.column(100, 5, 0));
+        assertEquals(BlockSync.COLUMN_EMPTY, sync.column(100, 5, 1));
+        assertEquals(BlockSync.COLUMN_LOADED, sync.column(3, 5, 1));
+        sync.clear(10);
+        assertFalse(sync.followJoin(4));
+        assertEquals(BlockSync.COLUMN_UNKNOWN, sync.column(100, 5, 10));
+        assertEquals(BlockSync.COLUMN_EMPTY, sync.column(100, 5, 11));
+    }
+
     /** #174: a trace starts with the columns as followed here, each marked if the client had answered it. */
     @Test
     void theColumnsAreWrittenForATracesStart() {

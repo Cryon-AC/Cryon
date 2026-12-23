@@ -92,8 +92,26 @@ public final class SessionRegistry {
         removeListeners.add(listener);
     }
 
+    /** Users who were sent a chunk before their session began (network threads); normally none, see {@link #chunkUnseen}. */
+    private final Set<User> chunksUnseen = ConcurrentHashMap.newKeySet();
+
+    /**
+     * Network thread: chunk data went to a user without a session. The server sends a player's first chunks in the tick
+     * after the join, when the session exists; where one was sent earlier (another server software), the join's world is
+     * not followed ({@link InboundBridge#followJoin}).
+     */
+    void chunkUnseen(User user) {
+        chunksUnseen.add(user);
+    }
+
+    /** Network thread: whether {@link #chunkUnseen} was called for the user; forgets it. */
+    boolean takeChunkUnseen(User user) {
+        return !chunksUnseen.isEmpty() && chunksUnseen.remove(user);
+    }
+
     void remove(User user) {
         Session session = byUser.remove(user);
+        takeChunkUnseen(user);
         checks.forget(user.getUUID());
         if (session != null) {
             for (Consumer<Session> l : removeListeners) {

@@ -250,7 +250,7 @@ final class ModernWire {
     }
 
     /** PacketEvents without a server, for one release at a time. */
-    private static final class Api extends PacketEventsAPI<Object> {
+    static final class Api extends PacketEventsAPI<Object> {
         private static final Api INSTANCE = new Api();
         private final NettyManager netty = new NettyManagerImpl();
         private ServerVersion version;

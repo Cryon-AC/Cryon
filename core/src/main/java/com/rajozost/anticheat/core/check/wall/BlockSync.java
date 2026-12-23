@@ -1287,6 +1287,18 @@ public final class BlockSync {
     }
 
     /**
+     * As {@link #clear(long)} for the world of the join, when this began after the join was sent but before any chunk
+     * was: what was sent meanwhile stays. False, and nothing changes, if the world is already followed.
+     */
+    public synchronized boolean followJoin(long sequence) {
+        if (clearSequence != Long.MAX_VALUE) {
+            return false;
+        }
+        clearSequence = sequence;
+        return true;
+    }
+
+    /**
      * Main thread: compares the block states sent since the last call with {@code world} and keeps those it does not
      * hold as ghosts. Allocation-free once the buffers have grown to the busiest tick.
      */

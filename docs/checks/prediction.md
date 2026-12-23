@@ -506,8 +506,8 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
 - Chunks the client has not received yet (2026-12-20): `BlockSync` follows the client's columns by transaction
   (chunk data, the unload chunk packet, a new world at join and respawn); a column the client has certainly not got
   is air and the player in it sinks at 0.1 (1.16.4+: falls; 1.13-1.16.3 not judged; `MissingChunkTest`), one whose data or unload is in flight is unknown.
-  Before the first new world a session saw (a reload) and after 2,048 unloads in one ping, missing columns are
-  unknown.
+  A player who was online before the session (a reload), a chunk sent before it began, a version only the proxy tells
+  later, and 2,048 unloads in one ping: missing columns are unknown until the next new world.
   Issue #174 (2026-12-21, LiveLagTest at 300 ms: PredictionA "Fly, off 0.07644" three ticks after a teleport 3,300
   blocks away, the client sinking at 0.098 in a chunk not received yet) came from replay only. Live, a column whose
   data is in flight makes all its cells unknown (`BlockSync.clientState` -1 until the data is answered), so those
@@ -522,10 +522,9 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   replayed without and with the chunk records: legit bots 55 PredictionA flags (16 confirmed) on 21 traces against 2
   (0 confirmed, the #173 sprint echo, fixed separately), every cheat's confirmed flags the same or within the
   teleport window (LagGlide6 73 to 70), and the replay now matches the live counts (LagGlide6 71, LagVeloHitter6 2).
-  Open (strictness, not a false positive): the join's `S01` is written before the checks attach, so `BlockSync` does
-  not follow that new world (`clear()` without a sequence) and a column the server has not sent since stays unknown
-  for the whole session until the next respawn, never empty. The teleport in #174 landed in such a column (its chunk
-  went out 0.84 s after the teleport): those ticks are not judged, so a hover there is not caught either.
+  The join's own `S01` goes out before the session exists. The session therefore follows that world from its own start,
+  which is before the server's first chunk (#190, `BlockSync.followJoin`, `JoinWorldTest`). Until 2026-12-23 it did not,
+  and a column the server had not sent since the join stayed unknown until the next respawn.
 - Fixed 2026-11-18: a `C07` drop ended the item use at once, but the client keeps eating (slowed) until the server's
   `S2F` replaces the stack. The two eat-jump-drop traces failed 5 and 9 ticks (0.0039-0.028 blocks), now 0.
 - Fixed 2026-11-24 (live flag while sprinting, eating and dropping the food, off 0.02772, keys 0/0): after a drop the

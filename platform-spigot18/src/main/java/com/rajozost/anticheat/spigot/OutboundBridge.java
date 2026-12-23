@@ -107,12 +107,15 @@ final class OutboundBridge implements PacketListener {
             return;
         }
         Session session = sessions.get(event.getUser());
+        PacketTypeCommon type = event.getPacketType();
         if (session == null) {
+            if (type == PacketType.Play.Server.CHUNK_DATA || type == PacketType.Play.Server.MAP_CHUNK_BULK) {
+                sessions.chunkUnseen(event.getUser());
+            }
             return;
         }
         long now = System.nanoTime();
         ConnectionEvents sink = session.sink();
-        PacketTypeCommon type = event.getPacketType();
         if (session.context().selfEntityId() == -1 && type != PacketType.Play.Server.JOIN_GAME
                 && event.getPlayer() instanceof org.bukkit.entity.Player) {
             // JOIN_GAME went out before the session existed (see InboundBridge.onUserLogin); the first packet with a

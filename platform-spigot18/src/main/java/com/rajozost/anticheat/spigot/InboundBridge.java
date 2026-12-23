@@ -38,6 +38,7 @@ import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.ConnectionEvents;
@@ -151,7 +152,24 @@ final class InboundBridge implements PacketListener {
                 if (mode != -1 && !session.context().gameMode().known()) {
                     session.sink().serverGameMode(System.nanoTime(), mode);
                 }
+                followJoin(session, sessions.takeChunkUnseen(event.getUser()));
             });
+        }
+    }
+
+    /**
+     * Network thread, before anything the server writes after the join. The {@code S01} (or the {@code S07} of a world
+     * change in a join listener) went out before the session existed, so the bridge could not follow its new world. The
+     * client's chunks all come after it, except where the player was online before this session began or a chunk was
+     * already sent ({@code chunksUnseen}): from here on a column sent nothing is empty on the client.
+     */
+    static void followJoin(Session session, boolean chunksUnseen) {
+        if (chunksUnseen || session.startedLate() || !session.engine().fullPlatform() || !session.followsBlocks()) {
+            return;
+        }
+        LatencyTracker latency = session.context().latency();
+        if (session.blockSync().followJoin(latency.sentSequence())) {
+            session.blockSync().traceColumns(session.sink(), System.nanoTime(), latency.ackedSequence());
         }
     }
 
