@@ -196,8 +196,8 @@ What it means:
   the knockback tick), strafe and reverse (the knockback turned towards the look by up to 180 degrees) and a cut only
   where a model is least sure (water, ladder, web, next to a wall, under a ceiling) are caught at the first step with
   PredictionA (0.39 % for the places, as a plain cut); without it the Velocity checks alone catch them the same
-  (VelocityB, C and J, and VelocityA/B for the places; a smooth reduce up to 0.78 % per tick). Eight attacks keep it that way (`velocity-txhold`,
-  `velocity-smooth`, `velocity-turn`, `velocity-where` and each `-open`). The attack-reduce mode (a hit sent in the
+  (VelocityB, C and J, and VelocityA/B for the places; a smooth reduce up to 0.78 % per tick). Eight attacks keep it
+  that way (`velocity-txhold`, `velocity-smooth`, `velocity-turn`, `velocity-where` and each `-open`). The attack-reduce mode (a hit sent in the
   knockback tick: vanilla x0.6) passed VelocityG's 40 knockbacks on part of the knockbacks or over a fast hand; its
   windows of 120 and 300 knockbacks catch it in a longer fight (`docs/checks/velocity.md`, VelocityG).
 - **Every partial knockback setting** (2026-12-21, `docs/checks/velocity.md` VelocityJ): horizontal only at 1-99 %

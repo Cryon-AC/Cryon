@@ -43,7 +43,7 @@ via-velocity-horizontal-1.12.2	0.000000	% knockback fjernet	kept 1	5/5	0.391: Pr
 via-velocity-chance-1.12.2	0.000000	% knockback fjernet i snit	kept 1, chance 0	5/5	0.021: PredictionA 112
 via-velocity-explosion-1.12.2	0.000000	% af skubbet fjernet	kept 1	5/5	0.391: PredictionA 475
 via-velocity-delay-1.12.2	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 879 VelocityC 3 VelocityH 223
-via-velocity-kbdelay-1.12.2	0.000000	ms holdt i snit pr. knockback	holdMs 0, chance 0	5/5	17.2: KnockbackDelayA 281 KnockbackDelayB 402 KnockbackDelayE 57
+via-velocity-kbdelay-1.12.2	0.000000	ms holdt i snit pr. knockback	holdMs 0, chance 0	5/5	17.2: KnockbackDelayB 169 KnockbackDelayE 57
 via-velocity-txhold-1.12.2	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: PredictionA 941 VelocityB 49 VelocityF 69
 via-velocity-jumpreset-1.12.2	9.455587	% af knockbacks nulstillet	chance 0.289	5/5	10.7: VelocityI 1
 via-velocity-1.21.1	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1187 VelocityB 42 VelocityF 110
@@ -59,7 +59,7 @@ via-velocity-horizontal-1.21.11	0.000000	% knockback fjernet	kept 1	5/5	0.391: P
 via-velocity-chance-1.21.11	0.000000	% knockback fjernet i snit	kept 1, chance 0	5/5	0.845: PredictionA 47 VelocityB 19
 via-velocity-explosion-1.21.11	0.000000	% af skubbet fjernet	kept 1	5/5	0.391: PredictionA 445
 via-velocity-delay-1.21.11	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 1040 VelocityC 2 VelocityH 225
-via-velocity-kbdelay-1.21.11	0.000000	ms holdt i snit pr. knockback	holdMs 0, chance 0	5/5	5.4: KnockbackDelayA 16 KnockbackDelayB 2 KnockbackDelayC 21
+via-velocity-kbdelay-1.21.11	0.000000	ms holdt i snit pr. knockback	holdMs 0, chance 0	5/5	5.4: KnockbackDelayB 2 KnockbackDelayC 21
 via-velocity-txhold-1.21.11	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: PredictionA 1091 VelocityB 105 VelocityF 272
 via-velocity-jumpreset-1.21.11	16.944444	% af knockbacks nulstillet	chance 0.602	0/5	17.8: VelocityB 1
 via-aura-eating-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
@@ -83,13 +83,13 @@ via-aura-eating-1.21.11-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
 via-aura-blocking-1.21.11-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
 via-aura-digging-1.21.11-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraA 3
 via-aura-blocking-click-1.21.11-40ms	0.000000	slag/min	chance 0	5/5	0.2: KillAuraE 1
-timer	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerA 2 TimerC 1
-timer-150ms	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerC 1
-timer-slow	1.162109	% langsommere	speed 0.988	5/5	1.23: TimerB 2
-timer-slow-blink	1.165202	% langsommere	speed 0.988, holdMs 106, everyMs 1875	5/5	1.23: TimerB 2
-timer-pulse	0.000000	ms forspring pr. puls	fast 1, fastTicks 20, slow 1, slowTicks 20	5/5	3.485: TimerB 753
+timer	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerA 2
+timer-150ms	0.156250	% hurtigere	speed 1.002	5/5	0.234: TimerA 1
+timer-slow	1.093750	% langsommere	speed 0.989	5/5	1.162: TimerB 1
+timer-slow-blink	1.093750	% langsommere	speed 0.989, holdMs 0, everyMs 4000	5/5	1.165: TimerB 1
+timer-pulse	0.000000	ms forspring pr. puls	fast 1, fastTicks 20, slow 1, slowTicks 20	5/5	3.485: TimerB 754
 tickbase-past	50.003333	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TickBaseB 5
-tickbase-future	50	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TimerA 12
+tickbase-future	50.003333	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TimerA 12
 tickbase-part-20ms	50.003333	ms forskudt	ticks 1, lost 0, catchUp 6, cooldownMs 300	5/5	100: TickBaseA 15 TimerA 3
 tickbase-part-150ms	50.003333	ms forskudt	ticks 1, lost 0, catchUp 4.582, cooldownMs 300	5/5	100: TickBaseB 12
 backtrack-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
@@ -190,16 +190,16 @@ velocity-phantomjump	0.000000	% vandret knockback fjernet i snit	boost 0	5/5	0.0
 velocity-hcf	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1260 VelocityB 164 VelocityF 354
 velocity-delay	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 926 VelocityH 646
 velocity-delay-vertical	0.000000	% af løftet fjernet	kept 1	5/5	0.391: PredictionA 900 VelocityB 1 VelocityC 1 VelocityJ 663
-velocity-delay-ground-open	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: VelocityH 276
+velocity-delay-ground-open	1.171875	% af bevægelsen fjernet	kept 0.988	0/5	1.563: VelocityJ 3
 velocity-delay-vertical-open	0.000000	% af løftet fjernet	kept 1	5/5	0.391: VelocityB 1 VelocityC 1 VelocityJ 663
 velocity-txhold	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: BadPacketsD 6951 BlinkF 2 PacketOrderD 3 PredictionA 832 VelocityB 310 VelocityF 618
-velocity-txhold-open	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: BadPacketsD 6951 BlinkF 2 PacketOrderD 3 VelocityB 310 VelocityF 618
+velocity-txhold-open	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: BadPacketsD 6951 BlinkF 2 PacketOrderD 3 VelocityB 310
 velocity-smooth	0.000000	% af bevægelsen fjernet til sidst	kept 1, ticks 1	5/5	0.391: PredictionA 926 VelocityH 646
-velocity-smooth-open	0.000000	% af bevægelsen fjernet til sidst	kept 1, ticks 1	5/5	0.391: VelocityH 646
+velocity-smooth-open	0.779724	% af bevægelsen fjernet til sidst	kept 0.996, ticks 2	5/5	0.781: VelocityC 4 VelocityJ 1
 velocity-turn	0.000000	% af skubbet væk fra slaget fjernet	deg 0	5/5	0: PredictionA 685 VelocityB 2 VelocityC 1 VelocityH 496
-velocity-turn-open	0.000000	% af skubbet væk fra slaget fjernet	deg 0	5/5	0: VelocityB 2 VelocityC 1 VelocityH 496
+velocity-turn-open	0.000000	% af skubbet væk fra slaget fjernet	deg 0	5/5	0: VelocityB 2 VelocityC 1
 velocity-where	0.000000	% knockback fjernet (de steder)	kept 1	5/5	0.391: PredictionA 253
-velocity-where-open	0.390625	% knockback fjernet (de steder)	kept 0.996	5/5	0.781: VelocityA 129 VelocityB 72 VelocityF 108
+velocity-where-open	0.390625	% knockback fjernet (de steder)	kept 0.996	5/5	0.781: VelocityA 129 VelocityB 72
 phase-after-stop	0.000000	blokke frem	burst 0	5/5	0.662: PhaseA 2
 phase-hclip-thin	0.000000	blokke frem	clip 0	5/5	0.088: PhaseD 1
 phase-hclip-blink	0.000000	blokke frem	clip 0	5/5	0.146: PhaseD 1

@@ -404,7 +404,8 @@ Duel sweep without PredictionA (`MovementSimulation`, a hit every 14-25 ticks, 5
 95 / 98 %), flags over the vanilla setting (which raises none) at 98 % kept: one-tick horizontal cut on ground hits
 H 285 / J 3; one-tick vertical cut J 637; two ticks J 746; three ticks J 733; the same behind a jump reset J 670
 (plus VelocityI). Before VelocityJ both shapes passed in the same sweep. Red team: `velocity-delay`, `velocity-delay-vertical` (with PredictionA) and
-`velocity-delay-ground-open`, `velocity-delay-vertical-open` (without): 0 % removed at the first step (0.4 %).
+`velocity-delay-vertical-open` (without): 0 % removed at the first step (0.4 %); `velocity-delay-ground-open` (without)
+passes up to 1.2 % since VelocityH was removed.
 
 Traces: 0 flags on the corpus and the 282 simulator traces. The first version flagged once on a legit archive trace
 (`velocity-test1_Charli`: a knockback stepped the player onto a stair, 0.5 up with `motionY` zeroed, then the next
