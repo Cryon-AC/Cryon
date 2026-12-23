@@ -222,7 +222,7 @@ jobs:
           cat replay/build/jmh-budget.txt || true
           { echo '### JMH-budget'; echo '```'; cat replay/build/jmh-budget.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
 
-  # Automatic red team (docs/REDTEAM.md): the strongest undetected setting per cheat; fails when a hole grows.
+  # Automatic red team (docs/REDTEAM.md): searches each cheat's settings; fails when a check gets weaker.
   redteam:
     name: Red team (hulkort)
     runs-on: ubuntu-latest
@@ -244,9 +244,6 @@ jobs:
         if: steps.heavy.outputs.run == 'true'
       - if: steps.heavy.outputs.run == 'true'
         run: ./gradlew :replay:redTeam --no-daemon
-      - name: Red team-rapport
-        if: always() && steps.heavy.outputs.run == 'true'
-        run: cat replay/build/redteam/hulkort.md >> "$GITHUB_STEP_SUMMARY" || true
 
   # Cryon against GrimAC (docs/GRIM-BENCHMARK.md): the same traces and red-team attacks through our checks and a port
   # of Grim's; fails when a family falls behind Grim or our own numbers get worse than grim/baseline.tsv.
@@ -268,7 +265,7 @@ jobs:
         if: always()
         with:
           name: grim-benchmark-build${{ github.run_number }}
-          path: replay/build/grim-benchmark/
+          path: replay/build/grim-benchmark/report.md
 
   # Seed-based packet fuzzer (docs/FUZZ.md): vanilla 1.8.9 streams may flag nothing, chaos may throw nothing,
   # long chaos runs may not grow the per-player state. A failing seed reproduces with -Dfuzz.seed=<n>.

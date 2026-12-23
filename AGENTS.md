@@ -133,5 +133,5 @@ This repository is public.
   not checked against the face; needs ScaffoldH"), never a recipe.
 - Branches and PRs in this repository are public as soon as they are pushed. So the bypass test is pushed only
   together with its fix, in one PR, never as a test-only PR or branch first. Closed holes may be named (as in
-  `RedTeam.java`, `holes.tsv`, `docs/REDTEAM.md`).
+  `RedTeam.java`). Red team settings stay in `replay/build/redteam/` and the private repository.
 - Comments an agent posts on GitHub end with a one-line footer naming its team (`team-1`).

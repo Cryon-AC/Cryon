@@ -357,6 +357,10 @@ public final class CheckConfig {
      * at high sensitivity) weighs 2 in the same buffer.
      */
     public static final CheckSettings AIM_P_SETTINGS = new CheckSettings(true, true, 3.5D, 0.05D, 5.0D);
+    /**
+     * BlockHitA: a block held through a hit weighs up to 1 (the third within 25 s is confirmed), the sum over the releases
+     * that came with the next block 2.5.
+     */
     public static final CheckSettings BLOCKHIT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
 
     /** NukerA: exact, a failure weighs 2 so the second Nuker tick within a few judged ticks is confirmed. */

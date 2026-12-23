@@ -389,38 +389,18 @@ public final class CheckService implements ViolationSink {
 
     /**
      * Log only (violations.log and /ac lookup): no alert, no mitigation, no ban. A legit hitflick (snapping onto the
-     * target and clicking in one tick) sends the same yaw pattern as Knockback Displace. Step (no setback, no ban,
-     * alerts from config.yml): new and not live-tested, and pistons can lift a player. ChestStealerC: no legit trace
-     * of the fastest looting yet, and a fast clicker sweeping over a full chest can put every press on a new slot.
+     * target and clicking in one tick) sends the same yaw pattern as Knockback Displace. ChestStealerC: no legit
+     * trace of the fastest looting yet, and a fast clicker sweeping over a full chest can put every press on a new slot.
      */
     private static final Set<CheckType> LOG_ONLY = EnumSet.of(
             CheckType.KNOCKBACK_DISPLACE_B,
             CheckType.CHESTSTEALER_C);
 
-    /**
-     * No ban by default (alerts and violations.log only) until legit traces have measured them: FastPlaceA judges click
-     * timing, which a very steady human clicker could match; Scaffold has not been measured on any trace yet; BlinkD
-     * is new and judges short stalls, where lossy connections live (not live-tested yet); BlinkE, BlinkF and BlinkG are new (not
-     * live-tested yet; BlinkG has no trace at all, its proof is the kernel's TCP table); FakeLagC is new (not
-     * live-tested yet); KnockbackDisplaceC is new (not live-tested yet); KillAuraE and BadPacketsC/D/E are new and
-     * exact, but no cheat trace has them yet and they are not live-tested; Phase is new (traces carry no
-     * blocks, so only live play can measure it; setback stays on); AutoFishA has no fishing trace yet; AutoFishB (the bait) is new; BadPacketsF,
-     * WTapA (NoStop/WTap) is not live-tested; BlockHitA has no trace with the cheat yet; BadPacketsG/H are
-     * new and exact, but no cheat trace has them yet; Interact is new (no cheat traces, InteractA needs a live
-     * test); Client is the client's own word (a brand, mod list or
-     * channel can be spoofed), evidence and never proof; Nuker and ChestStealer are new (no cheat traces, not
-     * live-tested); InventoryWalkB is new and exact, not live-tested; PingSpoofC needs the proxy plugin and a live test;
-     * Tower is new (no tower traces); BadPacketsI and Crasher are new (no cheat traces, not live-tested); BadPacketsJ is new and exact (no NoRotate
-     * trace yet); KillAuraI is new (no triggerbot trace yet); KillAuraM is new (no switch aura trace yet); BadPacketsK is new and exact (no post-event cheat trace yet); HorseJumpA is new and
-     * exact (no trace of it yet); KillAuraJ is new and exact (no trace holds entity right clicks yet); KillAuraK
-     * (the bait) is new and off by default (no bait has been tested live); KillAuraL (the guard clone) is new and off by
-     * default (not tested live); VelocityE is new (one jump-reset trace, no
-     * legit jump-reset trace yet); VelocityF is new (simulated closet anti-knockback only, not live-tested); VelocityG is new (simulated attack-reduce only, no cheat trace yet); VelocityH is new (simulated air shaving, 0 legit on all traces, not live-tested); FastBowB is new and exact (no silent bow aimbot trace yet); WTapB is new and exact (no NoStop trace yet); HitSelectA/B are new (no HitSelect trace yet); PacketOrderA/B are new and exact (no cheat trace yet); AutoBlockA/B are new and exact (no cheat trace yet); BacktrackE is new (simulated Backtrack only, a bad downlink in fights fails it too; its hits are refused either way); BacktrackD shipped ban-vl 0 in config.yml (no ban yet); MisplaceA and HitboxD are new and exact (simulated and live-test block-hits only, no trace holds a right click on a player yet); MisplaceB is new (0 legit on all traces); ReachD is new and exact (simulated box-moving reach only).
-     */
     /** Families whose alerts also show the player's usual ping from earlier sessions. */
     private static final Set<String> LAG_FAMILIES = new java.util.HashSet<>(java.util.Arrays.asList("Backtrack",
             "FakeLag", "Blink", "PingSpoof", "KnockbackDelay"));
 
+    /** No ban by default (alerts and violations.log only): not measured enough on legit play yet, see docs/checks. */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
             CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_G, CheckType.SCAFFOLD_H, CheckType.SCAFFOLD_I, CheckType.REACH_C, CheckType.BACKTRACK_E, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.KILLAURA_F, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
@@ -532,11 +512,6 @@ public final class CheckService implements ViolationSink {
     private volatile boolean configBroken;
     /** True once a config.yml has been read without errors. */
     private boolean configLoaded;
-
-    /** True while config.yml does not parse (see {@link #load}). */
-    boolean configBroken() {
-        return configBroken;
-    }
 
     /**
      * Reads config.yml and applies it; false if the file does not parse. A broken file is copied to
@@ -1239,15 +1214,6 @@ public final class CheckService implements ViolationSink {
         save();
         banRules = banRules.withBanVl(type, value);
         plugin.getLogger().info(actor + " set " + Check.label(type) + " ban-vl " + value);
-    }
-
-    /** Advanced mode: points per confirmed violation of {@code type} (0 = never counts). */
-    public void setBanWeight(CheckType type, double value, String actor) {
-        value = Math.max(0.0D, value);
-        CheckFileValues.set(plugin.getConfig(), type, "ban-weight", value);
-        save();
-        banRules = banRules.withWeight(type, value);
-        plugin.getLogger().info(actor + " set " + Check.label(type) + " ban-weight " + value);
     }
 
     public void setBanMode(BanRules.Mode value, String actor) {

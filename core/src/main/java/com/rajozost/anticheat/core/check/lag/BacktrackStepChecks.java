@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.lag;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -51,7 +52,8 @@ import java.util.function.Supplier;
  * <p>O(1) per answer and tick, O({@value #BLOCK}) per block, O(n log n) in at most {@value #POOL} blocks per fight, no
  * allocation.
  */
-public final class BacktrackStepChecks implements PlayerContext.TransactionListener, PlayerContext.TickListener,
+public final class BacktrackStepChecks extends CheckFamily
+        implements PlayerContext.TransactionListener, PlayerContext.TickListener,
         AttackListener {
 
     static final int STEP_MS = 9;
@@ -113,9 +115,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     /** A fight is closed once its last answers can no longer be on their way. */
     private static final long FIGHT_CLOSE_NANOS = (FIGHT_GAP_MS + 2000L) * MS;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.BACKTRACK_G);
+    private final SubCheck check = sub(CheckType.BACKTRACK_G);
 
     private long lastAttack = Long.MIN_VALUE;
     private long lastTick = Long.MIN_VALUE;
@@ -251,8 +251,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     }
 
     public BacktrackStepChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.BACKTRACK_G);
         Arrays.fill(calmAt, Long.MIN_VALUE);
         Arrays.fill(calmRunAt, Long.MIN_VALUE);
         for (int i = 0; i < FIGHT_RING; i++) {
@@ -583,7 +582,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
         if (!fightKnown || size == 0) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.BACKTRACK_G);
+        CheckSettings s = settings(CheckType.BACKTRACK_G);
         System.arraycopy(f.lift, 0, scratch, 0, size);
         f.step = median(size);
         f.end = nanos;
@@ -668,18 +667,6 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     /** The last judged fight's lift over the calm level (nanos); {@link Long#MIN_VALUE} before any. */
     public long lastStepNanos() {
         return lastStep;
-    }
-
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
     }
 
     public static boolean judges(CheckType type) {

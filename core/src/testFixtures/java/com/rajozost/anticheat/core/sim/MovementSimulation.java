@@ -274,6 +274,9 @@ public final class MovementSimulation {
     public int pauseEvery;
     /** Burst cheat: blocks added along the look to the first position sent after one left out (0: none). */
     public double burst;
+    /** Burst cheat: the first position after that one (0), the second (1) and so on. */
+    public int burstAt;
+    private int sentSince;
     /** Burst cheat: only within a block of water. */
     public boolean burstNearWater;
     /** Burst cheat: only after a tick a wall stopped (pressed into it), and only through the wall (Phase). */
@@ -1407,7 +1410,7 @@ public final class MovementSimulation {
                     clips++;
                 }
             }
-            if (burst > 0.0D && omittedLast && (!burstNearWater || nearWater(p)) && (!burstWall || wallLast)) {
+            if (burst > 0.0D && sentSince == burstAt && (burstAt > 0 || omittedLast) && (!burstNearWater || nearWater(p)) && (!burstWall || wallLast)) {
                 double a = Math.toRadians(yaw);
                 double nx = p.x - Math.sin(a) * burst;
                 double nz = p.z + Math.cos(a) * burst;
@@ -1510,6 +1513,7 @@ public final class MovementSimulation {
                 }
             }
             omittedLast = !hasPos;
+            sentSince = hasPos ? sentSince + 1 : 0;
             wallLast = p.collidedHorizontally;
             if (p.inWater) {
                 waterTicks++;

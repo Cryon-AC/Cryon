@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.sprint;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -9,7 +10,6 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.self.SelfState;
-import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.Locale;
 import java.util.UUID;
@@ -30,7 +30,8 @@ import java.util.function.Supplier;
  * Riding, a possible flight, teleports, respawns and a sprint state never sent are not judged. Each failure weighs 1;
  * a sprinting tick with the forward key passes.
  */
-public final class SprintChecks implements PlayerContext.TickListener, PlayerContext.HealthListener {
+public final class SprintChecks extends CheckFamily
+        implements PlayerContext.TickListener, PlayerContext.HealthListener {
 
     /** {@code isSprintingPossible}: food above this. */
     static final int SPRINT_FOOD = 6;
@@ -42,8 +43,6 @@ public final class SprintChecks implements PlayerContext.TickListener, PlayerCon
     static final byte OMNI = 1;
     static final byte HUNGRY = 2;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
 
     // Network thread.
     private boolean prevKnown;
@@ -73,15 +72,14 @@ public final class SprintChecks implements PlayerContext.TickListener, PlayerCon
     private long pingNanos;
 
     // Main thread.
-    private final SubCheck sprintA = new SubCheck(CheckType.SPRINT_A);
+    private final SubCheck sprintA = sub(CheckType.SPRINT_A);
     private final double[] box = new double[6];
     private long judged;
     private long omniTicks;
     private long hungryTicks;
 
     public SprintChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.SPRINT_A);
     }
 
     // ---- network thread ----------------------------------------------------------------------------------------
@@ -138,7 +136,7 @@ public final class SprintChecks implements PlayerContext.TickListener, PlayerCon
         double x = self.x();
         double y = self.y();
         double z = self.z();
-        boolean judge = prevKnown && self.sprintKnown() && self.sprinting() && config.get().get(CheckType.SPRINT_A).enabled;
+        boolean judge = prevKnown && self.sprintKnown() && self.sprinting() && settings(CheckType.SPRINT_A).enabled;
         double px = prevX;
         double py = prevY;
         double pz = prevZ;
@@ -192,7 +190,7 @@ public final class SprintChecks implements PlayerContext.TickListener, PlayerCon
 
     /** Judges the queued ticks against the blocks around the player. Main thread (or the replay thread). */
     public void drain(MotionView view) {
-        CheckSettings s = config.get().get(CheckType.SPRINT_A);
+        CheckSettings s = settings(CheckType.SPRINT_A);
         long passes;
         synchronized (lock) {
             passes = queuedPasses;
@@ -265,17 +263,5 @@ public final class SprintChecks implements PlayerContext.TickListener, PlayerCon
     /** Of them, with food certainly 6 or less. */
     public long hungryTicks() {
         return hungryTicks;
-    }
-
-    public long failures() {
-        return sprintA.failures();
-    }
-
-    public int violations() {
-        return sprintA.violations();
-    }
-
-    public double buffer() {
-        return sprintA.buffer();
     }
 }

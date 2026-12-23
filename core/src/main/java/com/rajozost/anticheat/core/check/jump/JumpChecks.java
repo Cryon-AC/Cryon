@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.jump;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -29,7 +30,7 @@ import java.util.function.Supplier;
  * never too few), and a key released in it is seen ({@code inputKeysThroughout}). Teleports, respawns, riding and any
  * chance to fly start over.
  */
-public final class JumpChecks implements PlayerContext.TickListener, PlayerContext.MotionListener {
+public final class JumpChecks extends CheckFamily implements PlayerContext.TickListener, PlayerContext.MotionListener {
 
     /** {@code LivingEntity.noJumpDelay} after a jump. */
     static final int JUMP_DELAY = 10;
@@ -39,9 +40,7 @@ public final class JumpChecks implements PlayerContext.TickListener, PlayerConte
     static final int JUMP_BOOST = 8;
     private static final long NONE = Long.MIN_VALUE;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck jumpA = new SubCheck(CheckType.JUMP_A);
+    private final SubCheck jumpA = sub(CheckType.JUMP_A);
 
     /** Client ticks judged, the ticks a use rotation may have stood for included. */
     private long tick;
@@ -66,8 +65,7 @@ public final class JumpChecks implements PlayerContext.TickListener, PlayerConte
     private long earlyJumps;
 
     public JumpChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.JUMP_A);
     }
 
     @Override
@@ -76,7 +74,7 @@ public final class JumpChecks implements PlayerContext.TickListener, PlayerConte
             // A 1.8 client, or one whose keys are not read: nothing to judge (the stream reports them from its start).
             return;
         }
-        CheckSettings s = config.get().get(CheckType.JUMP_A);
+        CheckSettings s = settings(CheckType.JUMP_A);
         long stillUses = player.stillUseRotations();
         long extra = stillUses - uses;
         uses = stillUses;
@@ -178,17 +176,5 @@ public final class JumpChecks implements PlayerContext.TickListener, PlayerConte
     /** Jumps that came before the delay with the key held throughout. */
     public long earlyJumps() {
         return earlyJumps;
-    }
-
-    public long failures() {
-        return jumpA.failures();
-    }
-
-    public int violations() {
-        return jumpA.violations();
-    }
-
-    public double buffer() {
-        return jumpA.buffer();
     }
 }

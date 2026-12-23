@@ -207,8 +207,7 @@ few milliseconds around its delay never does.
 | Vape Extra 002 (alfa's clicker), 003, 004, 006, 007; Slinky butterfly 14 | 0-3 | 0 |
 | alfa's backtrack/fakelag Vape traces (same light clicker) | up to 8 | some fail |
 
-Not caught: Vape Extra/Extra+ and Slinky butterfly add 3+ tick gaps (or several clicks per tick) on purpose; at tick
-resolution they look like a hand. **Known false-positive risk:** a human clicking 12.5+/s for 7 s without one double
+**Known false-positive risk:** a human clicking 12.5+/s for 7 s without one double
 click or pause; the closest legit trace has 4 in a row. Raise `TIGHT_RUN` or `margin` (1) if one shows up.
 
 ## Signals that separate nothing (2026-12-09, 2026-12-17)
@@ -392,10 +391,9 @@ detections, not false flags. That freed H (margin 3). D (`legit-sneak-ceiling-02
 stay until its clicking is known; with it marked too, D could go to about 0.74 (`legit-alfa-standing-downlink-lag`, 73)
 and I to 7. Hand traces at 11-16 CPS are still the missing reference for all of them.
 
-
 ## Red team
 
-The clicker attacks and what each still reaches are in `RedTeam.java` and `docs/REDTEAM.md`. What they changed here:
+What the clicker attacks in `RedTeam.java` changed here:
 
 - **A clicker held only for combos (2026-12-20).** E, G and H started over after every 3 s without a click. G and H now
   keep window, blocks and run until a 30 s pause, like B, D and J. E keeps its window and run too, and a 3 s pause

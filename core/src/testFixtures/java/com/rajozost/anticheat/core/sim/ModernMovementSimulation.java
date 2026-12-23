@@ -221,6 +221,12 @@ public final class ModernMovementSimulation {
      * it to be sent again. The delay on the way up may then fall by a tick just as the one on the way down rises.
      */
     public boolean lossyLine;
+    /**
+     * A frame every so many nanos, 15 % more or less, on a line without jitter: a tick runs in the first frame after it
+     * is due, so a frame may run two of them, and they are sent together. 0: every tick runs when it is due.
+     */
+    public long frameNanos;
+    private long frameAt;
     private long stallStart = -1;
     private long stallEnd = -1;
     /** Server packets on their way to the client: {deliver nanos, kind, a, b, c}. */
@@ -357,7 +363,8 @@ public final class ModernMovementSimulation {
         half = (1 + r.nextInt(4)) * TICK / 2;
         nextServer = nanos + TICK;
         lastDelivery = nanos;
-        long clientT = nanos;
+        long due = nanos;
+        long clientT;
         long lastArrival = nanos;
         double sentX = Double.NaN;
         double sentY = 0;
@@ -398,7 +405,8 @@ public final class ModernMovementSimulation {
         short[] held = new short[256];
         int heldSize = 0;
         for (int i = 0; i < tickCount; i++) {
-            clientT += TICK;
+            due += TICK;
+            clientT = frameNanos == 0 ? due : frame(due);
             sinceKnockback++;
             boolean resetNow = false;
             // Minecraft.runTick: the packets that arrived are handled before the player's tick (a transaction is
@@ -501,7 +509,7 @@ public final class ModernMovementSimulation {
                     food = (int) p[2];
                 }
             }
-            long at = Math.max(lastArrival + 4, clientT + half + JITTER_STEP * r.nextInt(4) + stall());
+            long at = Math.max(lastArrival + 4, clientT + half + jitter(4) + stall());
             at = Math.max(Math.max(at, held(clientT)), clientT + lossy());
             serverUntil(at);
             for (int a = 0; a < answerCount; a++) {
@@ -1316,9 +1324,23 @@ public final class ModernMovementSimulation {
 
     /** When a packet written at {@code sent} reaches the client: after the ping and some jitter, in order. */
     private long arrival(long sent) {
-        long when = Math.max(lastDelivery, sent + Math.max(half + JITTER_STEP * r.nextInt(3) + stall(), lossy()));
+        long when = Math.max(lastDelivery, sent + Math.max(half + jitter(3) + stall(), lossy()));
         lastDelivery = when;
         return when;
+    }
+
+    private long jitter(int steps) {
+        long jitter = JITTER_STEP * r.nextInt(steps);
+        return frameNanos == 0 ? jitter : 0L;
+    }
+
+    /** The first frame at or after {@code due}. */
+    private long frame(long due) {
+        frameAt = Math.max(frameAt, due - TICK);
+        while (frameAt < due) {
+            frameAt += (long) (frameNanos * (0.85D + 0.3D * sr.nextDouble()));
+        }
+        return frameAt;
     }
 
     /** The delay of a packet on {@link #lossyLine}, or 0. */

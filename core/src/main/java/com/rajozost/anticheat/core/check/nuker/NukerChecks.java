@@ -261,16 +261,4 @@ public final class NukerChecks extends CheckFamily implements PlayerContext.DigL
     public long judgedTicks() {
         return judgedTicks;
     }
-
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
-    }
 }

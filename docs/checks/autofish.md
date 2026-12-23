@@ -24,7 +24,7 @@ stands still sends no flying packets, so ticks cannot be counted. The reaction t
 of the bite - fastest recent round trip`; up to 110 ms fails. Late packets only make it longer. A bite not answered
 within 2 s is dropped. Flags only.
 
-**Known gaps.** AutoFish with a random delay of 150 ms+ looks like a human and is not caught. A client that freezes
+**Known gaps.** A client that freezes
 right after the bite runs several ticks at once; the time requirement (≤ 110 ms) keeps it out.
 
 **False positives.** None known. No traces with fishing yet, so the check is only simulated (`AutoFishChecksTest`):

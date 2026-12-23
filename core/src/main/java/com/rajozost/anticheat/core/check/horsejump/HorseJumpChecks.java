@@ -209,16 +209,4 @@ public final class HorseJumpChecks extends CheckFamily implements PlayerContext.
     public long judged() {
         return judged;
     }
-
-    public long failures() {
-        return a.failures();
-    }
-
-    public int violations() {
-        return a.violations();
-    }
-
-    public double buffer() {
-        return a.buffer();
-    }
 }

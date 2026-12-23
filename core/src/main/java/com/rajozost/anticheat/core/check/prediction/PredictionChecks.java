@@ -311,9 +311,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private volatile long pingNanos;
     private final SubCheck predictionA = new SubCheck(CheckType.PREDICTION_A);
     /**
-     * PredictionA's misses that cut or refused a knockback, which come once per knockback and not every tick: only the
-     * knockbacks taken whole count as passes, so what the ticks between two of them take off does not hide a cheat that
-     * cuts some of them.
+     * PredictionA's misses in the tick that takes a knockback and those that cut or refuse one, which come once per
+     * knockback and not every tick: only the knockbacks taken whole count as passes, so what the ticks between two of
+     * them take off does not hide a cheat that changes some of them.
      */
     private final SubCheck knockbacks = new SubCheck(CheckType.PREDICTION_A);
     /** The check that names a move PredictionA also fails (Phase); null: none. Main thread. */
@@ -2003,7 +2003,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             predictionA.failQuietly(s, weight);
             return;
         }
-        if (predictor.knockbackFound()) {
+        if (predictor.knockbackFound() || predictor.usedVelocity()) {
             predictionA.atLeast(knockbacks);
             knockbacks.failQuietly(s, weight);
         }

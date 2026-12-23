@@ -421,11 +421,6 @@ public final class Protocols {
         return newerThan18(protocol);
     }
 
-    /** 1.15+: the server can have the client respawn at once, without the death screen. */
-    public static boolean respawnsAtOnce(int protocol) {
-        return protocol >= V1_15;
-    }
-
     /**
      * 1.12.2+ (1.12.2, 1.14.4, 1.20.5 and 1.21.11 read): the client's timer only divides elapsed time by the tick length
      * ({@code Timer.updateTimer}, later {@code advanceTime}), without 1.8's {@code timeSyncAdjustment}, so no freeze makes

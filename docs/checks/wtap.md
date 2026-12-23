@@ -160,8 +160,6 @@ two 30-minute stress hands above: 0 WTapD/WTapE failures, the first four also as
 ticks: WTapD 9 failures (caught in 20 of 20 seeds, best 18-20 of 20; WTapA 46 before 2026-12-21); the same in a trace
 without echo reports: WTapD best 13-16, and WTapA judges only the starts no guessed echo explains (a third fast): open.
 A module with a fixed 2-tick delay on every hit: WTapE 495 (20 of 20 seeds).
-Red team (`docs/REDTEAM.md`, echo reported): W up 2-3 ticks after a stop in the hit tick passed at any share before
-WTapD and passes at 62 % now; a fixed 3-tick delay passed at any share before WTapE and passes at 86 %.
 
 ## Measured (2026-11-17, all 136 project traces + corpus)
 
@@ -212,10 +210,6 @@ every echo is reported. No legit 1.9+ trace yet.
 
 ## Known gaps and false positives
 
-- WTap with a random delay (2-4 ticks) or pauses looks like a fast human W-tapper: WTapA does not catch it. WTapE
-  catches a fixed delay, WTapD a stop in the hit tick with a random start 1-3 ticks later. A random delay spread like a
-  hand's and a slow start after a stop in the hit tick (one a double tap explains) remain open: at packet level they
-  are a human W-tapper and a double-tap sprinter (red team rows `wtap-random-delay-0-2`, `wtap-up-4-6`).
 - WTapD without echo reports (traces before 2026-12-19): a module's starts follow the last start within the guessed
   echo window, which could start a double-tap sprinter again, so WTapD sees fewer locked resets (the simulated module
   with W up 1-3 ticks: best 13-16 of 20, under the margin). Live, the echo is reported exactly. At fast clicking the
@@ -223,17 +217,10 @@ every echo is reported. No legit 1.9+ trace yet.
 - WTapD, theoretical false positive: a player who does not hold the sprint key and starts the sprint with the sprint
   key (one press, not held) 1-3 ticks after 18 of 20 hits, or who lets go of W in the very tick of the click, on
   purpose and precisely (see above). The highest measured is 7 of 20.
-- WTapE needs the fixed delay on every hit (or nearly: a hit without a reset moves the next reset's delay): a module
-  that resets 86 % of its hits or fewer at a fixed delay is not caught.
-- WTapA after 2026-12-21 (#171): a module that resets 0-2 ticks after the hit with W up 1-2 has a sixth of its resets
-  fast, close to the stress hand's 13.5 %: not caught at any share (34 % of hits before, when long sessions of hands
-  failed too); a perfect one-tick reset passes on up to 31 % of the hits (10 % before), W up 1-3 at random up to 60 %
-  (WTapD). Remaining session risk for the most regular hand modelled: 0.7 % of 1,000-reset sessions (table above).
+- WTapA: remaining session risk for the most regular hand modelled: 0.7 % of 1,000-reset sessions (table above).
   Long legit traces of hands that W-tap every hit would settle it.
 - WTapA in traces without echo reports (before 2026-12-19): a module that never stops after the hit tick gets the
   guessed echo's benefit of the doubt on a third of its starts or more.
-- Blockhits are judged by neither (hands block in the hit tick or the next for 1-2 ticks just like the module:
-  `legit-drop4-alfa` 33 of 90 uses in the hit tick, 45 in the next). Red team row `wtap-blockhit`.
 - A legit player who lets go of W in the click tick and presses it the next tick after 12 of 16 hits would flag; the
   most measured is 12 % of a trace's resets (3 of 16 at most in a window).
 

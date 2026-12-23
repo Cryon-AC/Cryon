@@ -53,8 +53,6 @@ bridge judged as 1.8.9 fails ScaffoldB about 130 times a run.
   grass, sugar cane, a flower at head height) and leaves through any face.
 - ScaffoldB is skipped in a tick where the server set the rotation (S08 or respawn).
 - Nothing is judged while riding, in a possible spectator mode, or while the camera may be on another entity (S43).
-- A Scaffold that turns to a real rotation in time and places at most one block per tick on visible faces in reach
-  passes everything here (it looks like a very good bridger). Speed while bridging is PredictionA's job.
 
 ## Measured
 
@@ -98,9 +96,6 @@ close together confirm; one flick-clutch (look down, place, look up in one tick 
 a killaura snap) and in `legit-hitflick-delta002` (a human doing deliberate flicks: 10 in 739 ticks, no block clicks).
 So a human who flick-places three blocks in a row can fail it: a known risk until bridging/clutch traces exist.
 
-**Not caught.** A Scaffold that keeps its rotation while on (no return) or turns over 2+ ticks. Keep-rotation while
-moving forward and sprinting is SprintA (OmniSprint); without sprint the server cannot tell it from walking backwards.
-
 **Fixed 2026-12-21 (ScaffoldB, legit tunnel-mining trace).** With the head inside the clicked block (suffocating in a
 tunnel wall) the pick starts inside the block and leaves through the clicked face; with the position up to 0.03 old
 the exit point moves along the face, and two clicks failed ScaffoldB by 0.01-0.03. ScaffoldB now skips a click while
@@ -141,11 +136,6 @@ needs the same hit point within 0.002 block on both face axes: the point where t
 `standingStillRowAimedAtFaceCentresPassesE` (0.2 deg, 40 runs: 0 failures; 200 runs at 0.1 deg: 8 failures, none
 confirmed; at 0.05 deg, below one mouse step at the default sensitivity, the first confirmation appears). The look
 cast for the 3/16 shift now uses the matched trig variant too.
-
-**Not caught.** Aim to the nearest edge point while moving along the edge (the point changes along the edge),
-computed aim with random offsets, and aim rounded to the mouse grid (GCD fix), whose rounding moves the point by more
-than 0.002 at most distances (one step of 0.15 deg, the default sensitivity, is 0.008 block at 3 blocks). Needs
-Scaffold traces to measure (B17).
 
 ## ScaffoldF: clicked air or a liquid (2026-12-11)
 
@@ -295,9 +285,6 @@ a scan of up to 30 float pairs; the excursion's size is measured only on an exac
 failure is reported. `ScaffoldChecks` per client tick (`-Dbridge.bench=true`, best of 200 replays, JDK 21): legit
 telly bridge 110-160 ns with ScaffoldI, 50-80 ns without; a module's trace (a failure and its report every few ticks)
 300-360 ns, 16-150 ns without.
-
-**Not caught.** A return that does not land on the camera's exact look. Keep rotation (ScaffoldD, ScaffoldE,
-PredictionA and SprintA judge the rest of it). 1.9+ clients through Via are not judged (`Session.fullChecks()`).
 
 ## Bridging simulator (2026-12-21, #126)
 

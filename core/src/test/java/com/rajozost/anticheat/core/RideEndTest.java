@@ -2,7 +2,6 @@ package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.HitValidator;
-import com.rajozost.anticheat.core.combat.AttackResult;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
