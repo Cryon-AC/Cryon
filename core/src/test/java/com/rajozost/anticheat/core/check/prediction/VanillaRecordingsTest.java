@@ -66,7 +66,7 @@ class VanillaRecordingsTest {
                 judged += run.judged();
             }
         }
-        assertTrue(runs == 6 && judged >= 2000, "runs " + runs + " judged " + judged);
+        assertTrue(runs == ("1.21.5".equals(release) ? 7 : 6) && judged >= 2000, "runs " + runs + " judged " + judged);
     }
 
     @ParameterizedTest
