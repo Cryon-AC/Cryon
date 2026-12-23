@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.LookReturns;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
@@ -527,7 +528,7 @@ class ScaffoldChecksTest {
             yaw = backYaw;
             pitch = backPitch;
         }
-        for (int k = 0; k < ScaffoldChecks.RETURN_WINDOW; k++) {
+        for (int k = 0; k < LookReturns.WINDOW; k++) {
             flying(yaw, pitch);
         }
         assertEquals(0, checks.failures(CheckType.SCAFFOLD_I));
@@ -593,7 +594,7 @@ class ScaffoldChecksTest {
             // Back after more than the window.
             flying(180.0F, 80.0F);
             clickFloor(180.0F, 80.0F);
-            for (int k = 0; k < ScaffoldChecks.RETURN_WINDOW; k++) {
+            for (int k = 0; k < LookReturns.WINDOW; k++) {
                 flying(180.0F + 0.15F * (k % 2), 80.0F);
             }
             flying(0.0F, 10.0F);

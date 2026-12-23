@@ -3,10 +3,10 @@ package com.rajozost.anticheat.core.check.interact;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
-import com.rajozost.anticheat.core.check.CheckFamily;
+import com.rajozost.anticheat.core.check.ClickFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.MouseStep;
+import com.rajozost.anticheat.core.check.LookReturns;
 import com.rajozost.anticheat.core.check.PoseClicks;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
@@ -20,13 +20,11 @@ import com.rajozost.anticheat.core.check.wall.PlayerCovers;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
-import com.rajozost.anticheat.core.version.BlockPick;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwimPose;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
-import com.rajozost.anticheat.geometry.Vec3;
 
 import java.util.ArrayDeque;
 import java.util.Iterator;
@@ -40,16 +38,11 @@ import java.util.function.Supplier;
  * of the previous tick along the look, up to the block reach, that stops at the first block or entity it enters. Model,
  * measurements and limits: {@code docs/checks/interact.md}.
  */
-public final class InteractChecks extends CheckFamily
+public final class InteractChecks extends ClickFamily
         implements PlayerContext.PlaceListener, PlayerContext.DigListener,
         PlayerContext.TickListener, PlayerContext.PacketFieldListener {
 
-    static final int MAX_PENDING = 8;
     static final int MAX_QUEUED = 64;
-    public static final double SURVIVAL_REACH = 4.5D;
-    public static final double CREATIVE_REACH = 5.0D;
-    /** Float rounding of the eye and the block (every trig variant is tried exactly, as Scaffold). */
-    static final double NUMERIC_SLACK = 0.01D;
     /** Interactions this close to a server teleport, respawn or world change are not judged by InteractA. */
     public static final long GRACE_NANOS = WallChecks.GRACE_NANOS;
     public static final long SETTLE_NANOS = WallChecks.SETTLE_NANOS;
@@ -57,7 +50,6 @@ public final class InteractChecks extends CheckFamily
     private static final double CUBE = 1.0D / 16.0D;
     /** The cursor byte is {@code (int) ((float) f * 16)}: float rounding may put the true point just outside. */
     private static final double CURSOR_SLACK = 1.0e-4D;
-    private static final double MAX_EXPANSION = 3.0D;
     /** As {@code WallChecks.eyeBox}: float rounding of the eye. */
     private static final double EYE_SLACK = 1.0e-3D;
 
@@ -133,17 +125,9 @@ public final class InteractChecks extends CheckFamily
     private final SubCheck faceCheck = sub(CheckType.INTERACT_E);
     // InteractD, silent rotations: the looks of the last RING ticks, whether a dig came in each, and whether the look
     // was the client's own.
-    private static final int RING = 32;
-    /** Ticks back in which a return to the exact look is looked for (as ScaffoldI). */
-    static final int RETURN_WINDOW = 30;
-    private final float[] ringYaw = new float[RING];
-    private final float[] ringPitch = new float[RING];
-    private final boolean[] ringDig = new boolean[RING];
-    private final boolean[] ringBlind = new boolean[RING];
-    /** InteractD: the player's mouse step. */
-    private final MouseStep mouse = new MouseStep();
+    /** InteractD: the looks of the last ticks and the digs in them. */
+    private final LookReturns returns = new LookReturns();
     private long tick;
-    private long lastDigTick = Long.MIN_VALUE / 2;
     private boolean dugThisTick;
     private long returnsFailed;
     private final PlayerCovers covers = new PlayerCovers();
@@ -157,37 +141,11 @@ public final class InteractChecks extends CheckFamily
     private int pendingFace = -1;
     private int pendingDig = -1;
     private long pendingNanos;
-    private int pending;
     private final int[] kinds = new int[MAX_PENDING];
-    private final int[] blockX = new int[MAX_PENDING];
-    private final int[] blockY = new int[MAX_PENDING];
-    private final int[] blockZ = new int[MAX_PENDING];
     private final double[][] eyes = new double[MAX_PENDING][];
     private final double[][] targets = new double[MAX_PENDING][];
-    private final double[] eyeX = new double[MAX_PENDING];
-    private final double[] eyeBaseY = new double[MAX_PENDING];
-    private final double[] eyeZ = new double[MAX_PENDING];
-    /** The eye heights of interaction i's pick from {@code i * BlockPick.MAX_EYES}, {@link #eyeCount} of them. */
-    private final double[] eyeHeights = new double[MAX_PENDING * BlockPick.MAX_EYES];
-    private final int[] eyeCount = new int[MAX_PENDING];
-    /** The eyes looked from: those of {@link #ownEyes}, or the one of {@link #lowerEye}. */
-    private double[] heights = eyeHeights;
-    private int eyeFrom;
-    private int eyeTo;
-    private final double[] oneEye = new double[1];
-    /** It may have been sprinting, so swimming; {@link #lowers}: the world tells which lower poses it can have had. */
-    private final boolean[] maySwim = new boolean[MAX_PENDING];
-    private final boolean[] lowers = new boolean[MAX_PENDING];
     /** InteractB: the lower pose from whose eye nothing covers the target ({@link SwimPose#OWN}: none). */
     private final int[] coverPose = new int[MAX_PENDING];
-    /** Judgements only a lower pose's eye passes; null until the first. */
-    private volatile PoseClicks poseClicks;
-    private final double[] slack = new double[MAX_PENDING];
-    private final float[] prevYaw = new float[MAX_PENDING];
-    private final float[] prevPitch = new float[MAX_PENDING];
-    private final float[] tickYaw = new float[MAX_PENDING];
-    private final float[] tickPitch = new float[MAX_PENDING];
-    private final double[] reach = new double[MAX_PENDING];
     private final int[] coverOutcome = new int[MAX_PENDING];
     private final boolean[] coverCrystal = new boolean[MAX_PENDING];
     private final long[] acked = new long[MAX_PENDING];
@@ -196,12 +154,6 @@ public final class InteractChecks extends CheckFamily
     private final Aabb reachCell = new Aabb();
     private final Aabb scratch = new Aabb();
     private final Aabb work = new Aabb();
-    private final Vec3 look = new Vec3();
-    private final BlockPick pick = new BlockPick();
-    /** The candidate rotations of the dig being judged ({@link BlockPick#rotations}), {@link #rotations} of them. */
-    private final float[] yaws = new float[BlockPick.MAX_ROTATIONS];
-    private final float[] pitches = new float[BlockPick.MAX_ROTATIONS];
-    private int rotations;
     /** Network thread: the rays of one dig before they are copied into its query. */
     private double[] rayScratch = new double[0];
     /** Main thread: a wall cell, shrunk. */
@@ -302,36 +254,17 @@ public final class InteractChecks extends CheckFamily
                 || player.gameMode().possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
             return;
         }
-        int i = pending++;
+        int i = keep(player, x, y, z, player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, legacy));
         kinds[i] = kind;
-        blockX[i] = x;
-        blockY[i] = y;
-        blockZ[i] = z;
         targets[i] = target;
-        pick.follow(player);
-        int o = i * BlockPick.MAX_EYES;
-        // A 1.8 server's world tells whether the client can have swum or had no room for its pose (PoseClicks).
-        lowers[i] = pick.modern() && player.modernSelf() == null;
-        maySwim[i] = pick.maySwim(player);
-        eyeCount[i] = lowers[i] ? pick.uprightEyes(player, eyeHeights, o) : pick.eyes(player, eyeHeights, o);
-        eyeX[i] = self.baseX();
-        eyeBaseY[i] = self.baseY();
-        eyeZ[i] = self.baseZ();
-        double positionSlack = pick.positionSlack(self);
         if (pick.modern()) {
             // Every eye of the release's pick (lowest first), within its move threshold.
-            double box = positionSlack + EYE_SLACK;
-            eyes[i] = new double[]{self.baseX() - box, self.baseY() + eyeHeights[o] - box, self.baseZ() - box,
-                    self.baseX() + box, self.baseY() + eyeHeights[o + eyeCount[i] - 1] + box, self.baseZ() + box};
+            double box = unreported(i) + EYE_SLACK;
+            eyes[i] = new double[]{self.baseX() - box, self.baseY() + lowestEye(i) - box, self.baseZ() - box,
+                    self.baseX() + box, self.baseY() + highestEye(i) + box, self.baseZ() + box};
         } else {
             eyes[i] = WallChecks.eyeBox(self);
         }
-        slack[i] = positionSlack + NUMERIC_SLACK;
-        prevYaw[i] = self.yaw();
-        prevPitch[i] = self.pitch();
-        tickYaw[i] = self.tickYaw();
-        tickPitch[i] = self.tickPitch();
-        reach[i] = player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, legacy) ? CREATIVE_REACH : SURVIVAL_REACH;
         acked[i] = player.latency().ackedSequence();
         arrival[i] = pendingNanos;
         if (settings(CheckType.INTERACT_B).enabled) {
@@ -427,8 +360,8 @@ public final class InteractChecks extends CheckFamily
             double pad = slack[i] + s.margin;
             double minX = eyeX[i] - pad;
             double maxX = eyeX[i] + pad;
-            double minY = eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES] - pad;
-            double maxY = eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES + eyeCount[i] - 1] + pad;
+            double minY = eyeBaseY[i] + lowestEye(i) - pad;
+            double maxY = eyeBaseY[i] + highestEye(i) + pad;
             double minZ = eyeZ[i] - pad;
             double maxZ = eyeZ[i] + pad;
             int x = blockX[i];
@@ -480,97 +413,24 @@ public final class InteractChecks extends CheckFamily
 
     // ---- InteractD: the exact look back after the dig (silent rotations) -----------------------------------------------------------------
 
-    /**
-     * At the first tick of a new look, looks back up to {@link #RETURN_WINDOW} ticks for the nearest tick with the same
-     * yaw and pitch, bit for bit. If the look turned at least {@link ScaffoldChecks#RETURN_YAW_MIN} degrees in yaw and
-     * {@link ScaffoldChecks#RETURN_PITCH_MIN} in pitch away from it in between and a START or FINISH came in between
-     * (up to the return's own tick), the client went back to exactly the look it left: silent rotations that face the
-     * block only for the dig and hand the camera's own look back (ScaffoldI's rule, for digs). A return a hand with this
-     * mouse step makes now and then counts only with another one ({@link MouseStep#returnWeight}).
-     * O({@link #RETURN_WINDOW}) on a tick that changed the look while a dig lies in the window, no allocation.
-     */
+    /** InteractD: a dig between a look and the exact way back to it ({@link LookReturns}). */
     private void judgeReturn(PlayerContext player, boolean dug) {
         long now = ++tick;
-        int slot = (int) (now & (RING - 1));
-        ringYaw[slot] = player.self().yaw();
-        ringPitch[slot] = player.self().pitch();
         boolean blind = player.rotationForcedThisTick() || player.camera().cameraAwayThisTick()
-                || player.selfPossiblyRiding()
-                || !player.self().hasLook();
-        ringBlind[slot] = blind;
-        ringDig[slot] = dug && !blind;
-        int prev = (int) ((now - 1) & (RING - 1));
-        if (!blind) {
-            mouse.sample(now, ringYaw[prev], ringPitch[prev], now >= 2 && !ringBlind[prev], ringYaw[slot],
-                    ringPitch[slot]);
-        }
-        if (ringDig[slot]) {
-            lastDigTick = now;
-        }
-        long expired = now - RETURN_WINDOW;
-        if (expired >= 1) {
-            // The look before a dig there would now lie beyond the window: no return covers it any more (the dig's
-            // own look already passed or failed the ray test).
-            ringDig[(int) (expired & (RING - 1))] = false;
-        }
-        if (now < 2 || blind || now - lastDigTick >= RETURN_WINDOW) {
-            return;
-        }
-        float yaw = ringYaw[slot];
-        float pitch = ringPitch[slot];
-        if (ringYaw[prev] == yaw && ringPitch[prev] == pitch) {
-            return;
-        }
-        boolean digged = ringDig[slot];
-        long home = -1L;
-        long first = Math.max(1L, now - RETURN_WINDOW);
-        for (long j = now - 1; j >= first; j--) {
-            int q = (int) (j & (RING - 1));
-            if (ringBlind[q]) {
-                return;
-            }
-            if (ringYaw[q] == yaw && ringPitch[q] == pitch) {
-                home = j;
-                break;
-            }
-            digged |= ringDig[q];
-        }
-        if (home < 0L || !digged) {
-            return;
-        }
-        double devYaw = 0.0D;
-        double devPitch = 0.0D;
-        for (long j = home + 1; j < now; j++) {
-            int q = (int) (j & (RING - 1));
-            double dy = (double) ringYaw[q] - yaw;
-            if (dy >= 180.0D || dy < -180.0D) {
-                dy -= 360.0D * Math.floor((dy + 180.0D) / 360.0D);
-            }
-            devYaw = Math.max(devYaw, Math.abs(dy));
-            devPitch = Math.max(devPitch, Math.abs(ringPitch[q] - pitch));
-        }
+                || player.selfPossiblyRiding() || !player.self().hasLook();
+        returns.add(now, player.self().yaw(), player.self().pitch(), blind);
+        // A dig no return covered is no evidence: its own look already passed or failed the ray test.
+        returns.click(now, dug && !blind);
         CheckSettings s = settings(CheckType.INTERACT_D);
-        if (devYaw < ScaffoldChecks.RETURN_YAW_MIN + s.margin || devPitch < ScaffoldChecks.RETURN_PITCH_MIN + s.margin) {
+        int covered = returns.covered(now, s.margin);
+        if (covered == 0 || !s.enabled) {
             return;
         }
-        int covered = 0;
-        for (long k = home + 1; k <= now; k++) {
-            int c = (int) (k & (RING - 1));
-            covered += ringDig[c] ? 1 : 0;
-            ringDig[c] = false;
+        double weight = returns.weight(now);
+        if (weight > 0.0D) {
+            returnsFailed += covered;
+            lookCheck.failWeighted(player, s, sink, weight, 0.0D, returns.describe(now, "dig(s)"));
         }
-        if (!s.enabled) {
-            return;
-        }
-        double chance = mouse.returnChance(devYaw, devPitch);
-        double weight = mouse.returnWeight(now, chance);
-        if (weight == 0.0D) {
-            return; // a coarse mouse comes back like this now and then: evidence only with another one
-        }
-        returnsFailed += covered;
-        lookCheck.failWeighted(player, s, sink, weight, 0.0D, String.format("turned %.1f/%.1f deg (yaw/pitch) away for "
-                + "%d dig(s) and came back to the exact look of %d ticks before (yaw %.4f, pitch %.4f, mouse step at most "
-                + "%.3f, chance %.5f)", devYaw, devPitch, covered, now - home, yaw, pitch, mouse.bound(), chance));
     }
 
     /** InteractB. */
@@ -665,14 +525,14 @@ public final class InteractChecks extends CheckFamily
         }
         scratch.copyFrom(cell).expand(slack[i] + s.margin);
         ownEyes(i);
-        if (rays(i, false) == 0.0D) {
+        if (rays(i, scratch, false) == 0.0D) {
             lookCheck.pass(s);
             return;
         }
-        double miss = rays(i, true);
+        double miss = rays(i, scratch, true);
         int pose = SwimPose.OWN;
         for (int p = SwimPose.CROUCHED; p <= SwimPose.LYING && pose == SwimPose.OWN; p++) {
-            if (lowerEye(i, p) && rays(i, false) == 0.0D) {
+            if (lowerEye(i, p) && rays(i, scratch, false) == 0.0D) {
                 pose = p;
             }
         }
@@ -681,56 +541,7 @@ public final class InteractChecks extends CheckFamily
                 blockX[i], blockY[i], blockZ[i], miss, curYaw, curPitch));
     }
 
-    /**
-     * Over every eye height and candidate rotation: 0 if a ray enters {@link #scratch}; otherwise, with
-     * {@code measure}, the smallest further expansion that lets one in (else {@link #MAX_EXPANSION}).
-     */
-    private double rays(int i, boolean measure) {
-        double best = MAX_EXPANSION;
-        Aabb grown = scratch;
-        int formula = pick.lookFormula();
-        for (int e = eyeFrom; e < eyeTo; e++) {
-            double ey = eyeBaseY[i] + heights[e];
-            for (int r = 0; r < rotations; r++) {
-                // Vanilla table, OptiFine Fast Math (up to 3.2E-3 rad off) and accurate sine, each exact.
-                for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
-                    LookVector.variant(formula, trig, yaws[r], pitches[r], look);
-                    if (!measure) {
-                        if (Intersections.rayEntryDistance(eyeX[i], ey, eyeZ[i], look.x, look.y, look.z, grown)
-                                != Intersections.MISS) {
-                            return 0.0D;
-                        }
-                    } else {
-                        best = Math.min(best, Intersections.requiredExpansion(eyeX[i], ey, eyeZ[i], look.x,
-                                look.y, look.z, grown, MAX_EXPANSION, 1.0e-3D, work));
-                    }
-                }
-            }
-        }
-        return best;
-    }
-
     // ---- 1.9+: what only the eye of a lower pose explains ------------------------------------------------------------
-
-    /** Looks from the eyes of the poses the client's packets say. */
-    private void ownEyes(int i) {
-        heights = eyeHeights;
-        eyeFrom = i * BlockPick.MAX_EYES;
-        eyeTo = eyeFrom + eyeCount[i];
-    }
-
-    /** Looks from the eye of {@code pose} instead. False if the client has no such pose below those. */
-    private boolean lowerEye(int i, int pose) {
-        double height = lowers[i] ? pick.lowerEye(pose) : Double.NaN;
-        if (!(height < eyeHeights[i * BlockPick.MAX_EYES])) {
-            return false;
-        }
-        oneEye[0] = height;
-        heights = oneEye;
-        eyeFrom = 0;
-        eyeTo = 1;
-        return true;
-    }
 
     /** InteractB: the first lower pose from whose eye interaction {@code i}'s target is not covered. At the arrival. */
     private int uncovered(PlayerContext player, int i) {
@@ -757,14 +568,11 @@ public final class InteractChecks extends CheckFamily
             check.fail(player, s, sink, magnitude, detail);
             return;
         }
-        PoseClicks clicks = poseClicks;
-        if (clicks == null) {
-            poseClicks = clicks = new PoseClicks();
-        }
-        int slot = clicks.add(eyeX[i], eyeBaseY[i], eyeZ[i], unreported(i), pick.poseNeeded(pose), maySwim[i], acked[i]);
+        int slot = askPose(i, pose, acked[i]);
         if (slot < 0) {
             return; // too many wait: neither a pass nor a failure
         }
+        PoseClicks clicks = poseClicks;
         clicks.check[slot] = check.type.ordinal();
         clicks.miss[slot] = magnitude;
         clicks.detail[slot] = detail;
