@@ -16,7 +16,7 @@ import java.util.function.Supplier;
 
 /**
  * CrystalAuraA: end crystals placed, broken or aimed at by a module (1.9+ clients), whatever its delays are. One
- * {@link Evidence} of four kinds:
+ * {@link Evidence} of five kinds:
  *
  * <ul>
  *   <li><b>Hits</b> follow the crystal ({@link SightTest}). An episode starts with the player's click that places a
@@ -25,6 +25,8 @@ import java.util.function.Supplier;
  *   <li><b>Places</b> follow the explosion ({@link SightTest}). It starts with the hit that breaks a crystal; the sight
  *       is the tick the crystal is gone in; the next click is the player's next right click, on whatever it hits.</li>
  *   <li><b>Both</b> together: an aura does both, and is known in half the time.</li>
+ *   <li><b>Pace</b>: the next crystal is hit exactly as many ticks after the last one, whenever there is one to hit
+ *       ({@link HitPace}): a module that waits out its own delay between two hits.</li>
  *   <li><b>Aim</b> goes through the exact middle of the crystals ({@link ExactAim}).</li>
  * </ul>
  *
@@ -41,12 +43,14 @@ public final class CrystalAuraChecks implements PlayerContext.TickListener, Play
     private static final int PLACES = 1;
     private static final int BOTH = 2;
     private static final int AIM = 3;
+    private static final int PACE = 4;
 
     private final SubCheck check = new SubCheck(CheckType.CRYSTALAURA_A);
-    private final Evidence evidence = new Evidence(4);
+    private final Evidence evidence = new Evidence(5);
     private final TickGrid grid = new TickGrid(this);
     private final SightTest hits = new SightTest();
     private final SightTest places = new SightTest();
+    private final HitPace pace = new HitPace();
     private final ExactAim aim = new ExactAim();
     private final TickClicks.Look look = new TickClicks.Look();
     private final TickClicks left = new TickClicks(look);
@@ -131,6 +135,7 @@ public final class CrystalAuraChecks implements PlayerContext.TickListener, Play
         // A click on its block before the hit placed nothing: the crystal stood there.
         aim.hit(player, crystal);
         hits.forget(block);
+        pace.hit(grid, block);
         places.cause(grid, block);
     }
 
@@ -153,12 +158,16 @@ public final class CrystalAuraChecks implements PlayerContext.TickListener, Play
 
     @Override
     public void onCrystalSpawn(PlayerContext player, int entityId, int fixedX, int fixedY, int fixedZ) {
-        hits.sent(key(fixedX >> 5, (fixedY >> 5) - 1, fixedZ >> 5), player.latency().sentSequence());
+        long block = key(fixedX >> 5, (fixedY >> 5) - 1, fixedZ >> 5);
+        hits.sent(block, player.latency().sentSequence());
+        pace.appeared(block, player.latency().sentSequence());
     }
 
     @Override
     public void onCrystalDestroy(PlayerContext player, int entityId) {
-        places.sent(key(player.mobs().get(entityId)), player.latency().sentSequence());
+        long block = key(player.mobs().get(entityId));
+        places.sent(block, player.latency().sentSequence());
+        pace.gone(block);
     }
 
     // ---- judged at the end of the client tick ----------------------------------------------------------------------
@@ -184,14 +193,15 @@ public final class CrystalAuraChecks implements PlayerContext.TickListener, Play
         double hit = hits.tick(grid, left);
         double placed = places.tick(grid, right);
         double aimed = aim.tick(player);
+        double paced = pace.tick(grid, look);
         left.clear();
         right.clear();
-        if (hit != 0D || placed != 0D || aimed != 0D) {
-            judge(player, hit, placed, aimed);
+        if (hit != 0D || placed != 0D || aimed != 0D || paced != 0D) {
+            judge(player, hit, placed, aimed, paced);
         }
     }
 
-    private void judge(PlayerContext player, double hit, double placed, double aimed) {
+    private void judge(PlayerContext player, double hit, double placed, double aimed, double paced) {
         boolean both = evidence.add(BOTH, hit + placed);
         if (!evidence.add(HITS, hit) && !both) {
             hits.restart();
@@ -201,6 +211,9 @@ public final class CrystalAuraChecks implements PlayerContext.TickListener, Play
         }
         if (!evidence.add(AIM, aimed)) {
             aim.restart();
+        }
+        if (paced != 0D && !evidence.add(PACE, paced)) {
+            pace.restart();
         }
         int result = evidence.settle();
         CheckSettings s = config.get().get(CheckType.CRYSTALAURA_A);
@@ -225,6 +238,9 @@ public final class CrystalAuraChecks implements PlayerContext.TickListener, Play
                 return String.format("hit and placed end crystals the sooner, the sooner it saw the last one come or go,"
                         + " before a hand can answer to it: in %d of %d cases", followed,
                         followed + hits.runAgainst() + places.runAgainst());
+            case PACE:
+                return String.format("hit %d of %d end crystals exactly %d ticks after the last one, whenever one was there",
+                        pace.met(), pace.judged(), pace.pace());
             default:
                 return String.format("aimed at the exact middle of %d of %d end crystals", aim.met(), aim.judged());
         }
@@ -266,6 +282,11 @@ public final class CrystalAuraChecks implements PlayerContext.TickListener, Play
     /** Hits ({@code true}) or places after a sight that fell in a certain tick. */
     public long judged(boolean hit) {
         return (hit ? hits : places).judged();
+    }
+
+    /** Ticks in which the next hit was due by the pace of the last ones, since it last spoke for a hand. */
+    public int paced() {
+        return pace.judged();
     }
 
     /** Clicks after a sooner or later sight than before that followed it. */

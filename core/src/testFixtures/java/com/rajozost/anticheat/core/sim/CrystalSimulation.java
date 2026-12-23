@@ -38,7 +38,12 @@ public final class CrystalSimulation {
         /** The use button held down, the left one clicked fast. */
         HOLD,
         /** Places, waits until it sees the crystal, hits it. */
-        REACT
+        REACT,
+        /**
+         * The use button held down, the left one clicked to a beat ({@link Config#cps}) that never drifts, off by
+         * {@link Config#spread}: a drummer's.
+         */
+        BEAT
     }
 
     /** What a module does instead of the hand. */
@@ -199,6 +204,7 @@ public final class CrystalSimulation {
     private int leftClicks;
     private int rightClicks;
     private double nextLeft = 500D;
+    private double beat = 500D;
     private double nextRight = 400D;
     private double leftUp;
     private double rightUp;
@@ -941,7 +947,7 @@ public final class CrystalSimulation {
             }
         }
         while (nextRight <= now) {
-            boolean held = cfg.hand == Hand.HOLD;
+            boolean held = cfg.hand == Hand.HOLD || cfg.hand == Hand.BEAT;
             rightUp = nextRight + (held ? 400D + r.nextInt(3000) : 40D + r.nextDouble() * 60D);
             if (alternates()) {
                 if (cfg.hand != Hand.REACT) {
@@ -961,8 +967,9 @@ public final class CrystalSimulation {
         }
         while (nextLeft <= now) {
             leftUp = nextLeft + 40D + r.nextDouble() * 50D;
-            nextLeft = alternates() ? Double.POSITIVE_INFINITY
-                    : nextLeft + interval();
+            beat += 1000D / cfg.cps;
+            nextLeft = alternates() ? Double.POSITIVE_INFINITY : cfg.hand == Hand.BEAT
+                    ? Math.max(nextLeft + 45D, beat + cfg.spread * r.nextGaussian()) : nextLeft + interval();
             if (leftHand) {
                 leftClicks++;
             } else {

@@ -16,6 +16,9 @@ final class TickClicks {
     /** Growth of the crystal's box: the pick is at most one tick of movement and a sneak away from the look sent. */
     private static final double MARGIN = 0.4D;
     private static final double REACH = 6D;
+    /** ... and for a look that is on the crystal for certain: well inside its box, within an attack's reach. */
+    private static final double INSIDE = 0.1D;
+    private static final double NEAR = 2.8D;
 
     private final long[] keys = new long[KEYS];
     private int count;
@@ -62,14 +65,25 @@ final class TickClicks {
             double cx = (key >> 38) + 0.5D - beforeX;
             double cy = (key << 52 >> 52) + 2D - beforeY;
             double cz = (key << 26 >> 38) + 0.5D - beforeZ;
-            return (meets(cx, cy, cz, now) ? 1 : 0) | (meets(cx, cy, cz, before) ? 2 : 0);
+            return (meets(cx, cy, cz, now, 1D + MARGIN, REACH) ? 1 : 0)
+                    | (meets(cx, cy, cz, before, 1D + MARGIN, REACH) ? 2 : 0);
         }
 
-        /** The ray from the origin meets the grown box around the centre given. */
-        private static boolean meets(double cx, double cy, double cz, Vec3 d) {
-            double r = 1D + MARGIN;
+        /** Both looks were on it, wherever in the tick the client picked. */
+        boolean surely(long key) {
+            if (beforeX != beforeX) {
+                return false;
+            }
+            double cx = (key >> 38) + 0.5D - beforeX;
+            double cy = (key << 52 >> 52) + 2D - beforeY;
+            double cz = (key << 26 >> 38) + 0.5D - beforeZ;
+            return meets(cx, cy, cz, now, 1D - INSIDE, NEAR) && meets(cx, cy, cz, before, 1D - INSIDE, NEAR);
+        }
+
+        /** The ray from the origin meets the box of half width {@code r} around the centre given, within {@code reach}. */
+        private static boolean meets(double cx, double cy, double cz, Vec3 d, double r, double reach) {
             double from = 0D;
-            double to = REACH;
+            double to = reach;
             for (int axis = 0; axis < 3; axis++) {
                 double c = axis == 0 ? cx : axis == 1 ? cy : cz;
                 double v = axis == 0 ? d.x : axis == 1 ? d.y : d.z;

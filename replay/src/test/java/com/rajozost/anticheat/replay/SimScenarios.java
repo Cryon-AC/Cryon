@@ -1131,6 +1131,19 @@ final class SimScenarios {
                     c.jitter = 4D;
                     c.rotate = false;
                 }));
+        s.add(crystal("sim19-crystal-triggerbot-paced", "cheat", "CrystalAuraA", "1.21.11, the hand places and aims, the"
+                + " module hits at most every 10 ticks", 436, Protocols.V1_21_11, Hand.RHYTHM, Aura.BREAK, c -> {
+                    c.jitter = 2D;
+                    c.rotate = false;
+                    c.hitEvery = 10;
+                    c.ticks = 12_000;
+                }));
+        s.add(crystal("sim19-legit-crystal-beat", "legit", "-", "1.21.11, the use button held, the left one clicked to a"
+                + " beat of 500 ms, off by 12 ms", 437, Protocols.V1_21_11, Hand.BEAT, Aura.NONE, c -> {
+                    c.cps = 2D;
+                    c.spread = 12D;
+                    c.ticks = 12_000;
+                }));
         s.add(crystal("sim19-crystalaura-slow", "cheat", "CrystalAuraA", "1.21.11, 4-12 ticks before each hit and each place,"
                 + " turns by whole mouse steps", 422, Protocols.V1_21_11, Hand.RHYTHM, Aura.FULL, c -> {
                     c.hitDelayMin = c.placeDelayMin = 4;
