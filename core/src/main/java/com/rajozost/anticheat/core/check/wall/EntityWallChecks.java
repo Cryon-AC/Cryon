@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.wall;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -51,7 +52,7 @@ import java.util.function.Supplier;
  *       another entity (as WallA).</li>
  * </ul>
  */
-public final class EntityWallChecks implements AttackListener, PlayerContext.TickListener {
+public final class EntityWallChecks extends CheckFamily implements AttackListener, PlayerContext.TickListener {
 
     /** Outcomes of {@link PlayerCovers#hiddenBehind}; a cover's entity id (0 or more) means the attack fails. */
     private static final int PASS = PlayerCovers.PASS;
@@ -107,12 +108,10 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
         boolean otherEntityNearEye();
     }
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
     private final CameraWatch camera;
     private final Occluders occluders;
-    private final SubCheck check = new SubCheck(CheckType.WALL_B);
-    private final SubCheck aimedCheck = new SubCheck(CheckType.WALL_E);
+    private final SubCheck check = sub(CheckType.WALL_B);
+    private final SubCheck aimedCheck = sub(CheckType.WALL_E);
     /** WallE's look directions of one attack and its eye box. */
     private final AttackLooks looks = new AttackLooks();
     private final Aabb box = new Aabb();
@@ -136,8 +135,7 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
 
     public EntityWallChecks(Supplier<CheckConfig> config, ViolationSink sink, CameraWatch camera,
                             Occluders occluders) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.WALL_B, CheckType.WALL_E);
         this.camera = camera;
         this.occluders = occluders;
     }
@@ -146,9 +144,9 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
     @Override
     public void onAttack(PlayerContext player, AttackResult a) {
         lastAttackNanos = a.arrivalNanos;
-        CheckSettings s = config.get().get(CheckType.WALL_B);
+        CheckSettings s = settings(CheckType.WALL_B);
         if (a.status != AttackResult.Status.OK || a.spectatorPossible || spectatorAtLastTick
-                || camera.awaySince(ackedAtLastTick) || !(s.enabled || config.get().get(CheckType.WALL_E).enabled)) {
+                || camera.awaySince(ackedAtLastTick) || !(s.enabled || settings(CheckType.WALL_E).enabled)) {
             return;
         }
         TrackedPlayer target = player.entities().get(a.targetId);
@@ -209,7 +207,7 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
             return;
         }
         SelfState self = player.self();
-        CheckSettings s = config.get().get(CheckType.WALL_B);
+        CheckSettings s = settings(CheckType.WALL_B);
         for (Iterator<Pending> it = pending.iterator(); it.hasNext(); ) {
             Pending p = it.next();
             if (self.positionExact()) {
@@ -253,7 +251,7 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
      * collected for {@link #eye}.
      */
     private void aimed(PlayerContext player, AttackResult a, double[][] targets) {
-        CheckSettings s = config.get().get(CheckType.WALL_E);
+        CheckSettings s = settings(CheckType.WALL_E);
         if (!s.enabled) {
             return;
         }

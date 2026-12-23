@@ -280,6 +280,12 @@ public final class TraceFormat {
     public static final byte CLIENT_BLOCK_SEQUENCE = 95;
 
     /**
+     * {@code int id, byte ticks, boolean more}: the entity's next move is a step (26.3+ servers, from 2026-12-22). See
+     * {@code ConnectionEvents.serverEntityStep}.
+     */
+    public static final byte SERVER_ENTITY_STEP = 97;
+
+    /**
      * {@code int entityId, byte kind, float width, float height, float speed, double gravity}: the vehicle this client
      * moves itself (modern servers, from 2026-12-22). See {@code ConnectionEvents.serverVehicle}.
      */

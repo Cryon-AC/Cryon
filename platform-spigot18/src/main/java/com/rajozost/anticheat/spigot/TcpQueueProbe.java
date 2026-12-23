@@ -9,7 +9,6 @@ import com.rajozost.anticheat.proxyprobe.PeerGuard;
 import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
 import com.rajozost.anticheat.core.perf.Perf;
 import org.bukkit.Bukkit;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -22,12 +21,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -78,14 +75,8 @@ final class TcpQueueProbe {
     private volatile boolean broken;
     private volatile boolean rttBroken;
     private long rtoMinNanos = KernelRto.DEFAULT_RTO_MIN_NANOS;
-    private final File guardFile;
+    private final GuardFile guardFile;
     private PeerGuard guard;
-    /** Guards {@link #guardWritten}; held for the whole write of the guard file. */
-    private final Object guardWrite = new Object();
-    /** Main thread: number of the newest snapshot of the guard handed to {@link #writeGuard}. */
-    private long guardQueued;
-    /** Under {@link #guardWrite}: number of the snapshot on disk. */
-    private long guardWritten;
     /** Server-wide: why nobody is judged by kernel data, or null when sockets are classified per player. */
     private volatile String serverMode;
     /** Players online at the last classification whose socket is a TCP proxy's (IP forwarding). */
@@ -96,14 +87,8 @@ final class TcpQueueProbe {
         this.plugin = plugin;
         this.sessions = sessions;
         this.checks = checks;
-        boolean b;
-        try {
-            b = YamlConfiguration.loadConfiguration(new File("spigot.yml")).getBoolean("settings.bungeecord", false);
-        } catch (RuntimeException e) {
-            b = false;
-        }
-        this.bungee = b;
-        this.guardFile = new File(plugin.getDataFolder(), "shared-addresses.txt");
+        this.bungee = GuardFile.behindBungee();
+        this.guardFile = new GuardFile(plugin, "shared-addresses.txt");
     }
 
     void start() {
@@ -130,15 +115,7 @@ final class TcpQueueProbe {
             }
             return;
         }
-        List<String> saved = null;
-        try {
-            if (guardFile.isFile()) {
-                saved = Files.readAllLines(guardFile.toPath(), StandardCharsets.US_ASCII);
-            }
-        } catch (IOException | RuntimeException e) {
-            plugin.getLogger().warning("Cannot read " + guardFile + " (" + e + "), starting without it");
-        }
-        guard = new PeerGuard(saved);
+        guard = guardFile.load();
         if (plugin.getConfig().getBoolean("local-network-test", false)) {
             guard.setTestLocal(true);
             plugin.getLogger().warning("BlinkG/PingSpoofC/PingSpoofD: local-network-test is on: private addresses and"
@@ -175,7 +152,9 @@ final class TcpQueueProbe {
         if (rttSampler != null) {
             rttSampler.cancel();
         }
-        saveGuard();
+        if (guard != null) {
+            guardFile.saveNow(guard);
+        }
     }
 
     /** {@code /ac net}: whether this player's kernel TCP data is read, and why not. */
@@ -204,43 +183,6 @@ final class TcpQueueProbe {
         return g == null ? -1 : g.sharedCount();
     }
 
-    /** Main thread, on stop: writes what changed since the last snapshot or was queued and not yet written. */
-    private void saveGuard() {
-        PeerGuard g = guard;
-        if (g == null) {
-            return;
-        }
-        boolean dirty = g.takeDirty();
-        synchronized (guardWrite) {
-            if (!dirty && guardWritten >= guardQueued) {
-                return;
-            }
-        }
-        writeGuard(g.save(), ++guardQueued);
-    }
-
-    /**
-     * Any thread: writes one snapshot through a temp file and an atomic rename, one write at a time. A snapshot older
-     * than the one on disk is dropped, so a slow write never replaces newer data, and a crash leaves the old file.
-     */
-    private void writeGuard(List<String> lines, long snapshot) {
-        synchronized (guardWrite) {
-            if (snapshot <= guardWritten) {
-                return;
-            }
-            File tmp = new File(guardFile.getParentFile(), guardFile.getName() + ".tmp");
-            try {
-                Files.createDirectories(guardFile.getParentFile().toPath());
-                Files.write(tmp.toPath(), lines, StandardCharsets.US_ASCII);
-                Files.move(tmp.toPath(), guardFile.toPath(), StandardCopyOption.REPLACE_EXISTING,
-                        StandardCopyOption.ATOMIC_MOVE);
-                guardWritten = snapshot;
-            } catch (IOException | RuntimeException e) {
-                plugin.getLogger().warning("Cannot write " + guardFile + " (" + e + ")");
-            }
-        }
-    }
-
     /**
      * Async, once a second: PingSpoofC's kernel round trip of every directly connected player, an upper bound from
      * the RTO column. One read of the table while some player qualifies.
@@ -249,20 +191,17 @@ final class TcpQueueProbe {
         if (rttBroken || !checks.config().get(CheckType.PINGSPOOF_C).enabled) {
             return;
         }
-        Map<String, Session> wanted = null;
+        Map<String, Session> wanted = new HashMap<>();
         for (Session session : sessions.all()) {
             String[] keys = session.tcpKeys();
             if (keys == null || session.check(PingSpoofChecks.class) == null) {
                 continue;
             }
-            if (wanted == null) {
-                wanted = new HashMap<>();
-            }
             for (String key : keys) {
                 wanted.put(key, session);
             }
         }
-        if (wanted == null) {
+        if (wanted.isEmpty()) {
             return;
         }
         long sampled = System.nanoTime();
@@ -351,11 +290,7 @@ final class TcpQueueProbe {
             forwardWarned = true;
             plugin.getLogger().warning(FORWARD_WARNING);
         }
-        if (guard.takeDirty()) {
-            List<String> lines = guard.save();
-            long snapshot = ++guardQueued;
-            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> writeGuard(lines, snapshot));
-        }
+        guardFile.save(guard);
     }
 
     private static InetSocketAddress socketAddress(Session session) {
@@ -398,21 +333,18 @@ final class TcpQueueProbe {
         }
         long now = System.nanoTime();
         long min = (hold ? PingSpoofChecks.D_PENDING_MS : PENDING_MS) * 1_000_000L;
-        Map<String, Session> wanted = null;
+        Map<String, Session> wanted = new HashMap<>();
         for (Session session : sessions.all()) {
             String[] keys = session.tcpKeys();
             if (keys == null || (session.check(LagChecks.class) == null && session.check(PingSpoofChecks.class) == null)
                     || session.context().latency().oldestPendingAgeNanos(now) < min) {
                 continue;
             }
-            if (wanted == null) {
-                wanted = new HashMap<>();
-            }
             for (String key : keys) {
                 wanted.put(key, session);
             }
         }
-        if (wanted == null) {
+        if (wanted.isEmpty()) {
             return;
         }
         long sampled = System.nanoTime();

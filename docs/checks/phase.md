@@ -50,8 +50,10 @@ block fails again (also standing still), until a teleport (the setback) gives a 
 into it. Up to 1.12.2 the client's own collision only stops a box that is not inside yet, so a legitimate one can be a
 rounding error inside and walk in, in two cases, which are allowed exactly:
 
-- **A teleport** builds the box from the position. The server's own coordinates decide (a setback a few ulps in, or
-  `x.3`, 1.2E-8 in: 0.3F is a little more than 0.3).
+- **A teleport** builds the box from the position, so a setback to where the client stood at a wall may be a few ulps in
+  (1E-12 at most near the axis, 4 ulps farther out). A longer hair is judged, because a setback goes to a place the
+  client claimed. Known rare false failure: a plugin that teleports a player to exactly `x.3` against a wall puts it
+  1.2E-8 in (0.3F is a little more than 0.3).
 - **A move stopped by a block** ends at `min + (face - min)`. That is exact at whole coordinates and at every face 1 or
   more from the axis; at the others (a chest at -0.0625) it was a last bit inside in 0.005 % of 16 million simulated
   stops. PhaseC allows it there, within 1E-12; PhaseB and D still judge the way through.

@@ -1,11 +1,17 @@
 package com.rajozost.anticheat.spigot;
 
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.util.LongIntMap;
+import com.rajozost.anticheat.replay.ReplayRecorder;
 import org.bukkit.Chunk;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 
+import java.util.Arrays;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 /**
  * The blocks around one traced player. Each server tick it reads the cells around the player and returns the ones that
@@ -210,6 +216,51 @@ final class TraceBlocks {
             chunks[i] = null;
         }
         return count;
+    }
+
+    /** A recorder's blocks: a new segment's keyframe holds none, so the surroundings are written again. */
+    static TraceBlocks of(Map<UUID, TraceBlocks> blocks, UUID player, ReplayRecorder recorder) {
+        TraceBlocks b = blocks.get(player);
+        boolean reset = recorder.takeBlocksReset();
+        if (b == null) {
+            b = new TraceBlocks();
+            blocks.put(player, b);
+        } else if (reset) {
+            b.reset();
+        }
+        return b;
+    }
+
+    /**
+     * Scans the prepared box and writes what is new to a trace, on the player's network thread if the trace is still
+     * {@code open} there. Main thread or a drain lane, as {@link #scan()}.
+     */
+    void write(Session session, BooleanSupplier open, ConnectionEvents trace) {
+        int n = scan();
+        boolean box = takeNewBox();
+        if (n == 0 && !box) {
+            return;
+        }
+        boolean scanReset = reportedReset;
+        int bx0 = reportedX0;
+        int by0 = reportedY0;
+        int bz0 = reportedZ0;
+        int bx1 = reportedX1;
+        int by1 = reportedY1;
+        int bz1 = reportedZ1;
+        int[] cells = Arrays.copyOf(out, n * 4);
+        ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
+            if (!open.getAsBoolean()) {
+                return;
+            }
+            long now = System.nanoTime();
+            if (box) {
+                trace.traceScan(now, scanReset, bx0, by0, bz0, bx1, by1, bz1);
+            }
+            for (int i = 0; i < cells.length; i += 4) {
+                trace.traceBlock(now, cells[i], cells[i + 1], cells[i + 2], cells[i + 3]);
+            }
+        });
     }
 
     private void forget() {

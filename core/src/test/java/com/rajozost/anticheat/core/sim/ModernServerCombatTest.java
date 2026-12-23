@@ -25,8 +25,8 @@ class ModernServerCombatTest {
     private static final double[][] NETWORK_PROFILES = {
             {0, 0}, {20, 5}, {60, 20}, {150, 40}, {300, 120}, {80, 200},
     };
-    /** 1.20.5, 1.21, 1.21.2, 1.21.4, 1.21.5, 1.21.7, 1.21.9, 1.21.11, 26.1, 26.2. */
-    private static final int[] RELEASES = {766, 767, 768, 769, 770, 772, 773, 774, 775, 776};
+    /** 1.20.5, 1.21, 1.21.2, 1.21.4, 1.21.5, 1.21.7, 1.21.9, 1.21.11, 26.1, 26.2, 26.3, 26.4. */
+    private static final int[] RELEASES = {766, 767, 768, 769, 770, 772, 773, 774, 775, 776, 777, 778};
 
     private static VanillaCombatSimulation.Config config(int protocol, double[] net, long seed) {
         VanillaCombatSimulation.Config cfg = new VanillaCombatSimulation.Config();
@@ -140,10 +140,10 @@ class ModernServerCombatTest {
     @Test
     void aClientOfAnotherReleaseIsJudgedByItsOwnRules() {
         int[] judged = {0};
-        for (int server : new int[]{766, 767, 768, 774, 776}) {
+        for (int server : new int[]{766, 767, 768, 774, 776, 777}) {
             for (int protocol : new int[]{766, 767, 768, 770, 774, 776, 777, 778}) {
-                if (protocol == server) {
-                    continue;
+                if (protocol == server || Protocols.statesSteps(server) && protocol < server) {
+                    continue; // (an older client gets a 26.3+ server's steps through ViaBackwards)
                 }
                 for (double[] net : new double[][]{{20, 5}, {150, 40}, {80, 200}}) {
                     VanillaCombatSimulation.Config cfg = config(protocol, net, server);
@@ -169,7 +169,7 @@ class ModernServerCombatTest {
     /** Hits from 3.15 to 3.3 are measured beyond the limit as often as on a 1.8 server (86 to 88 %, there 74 to 92 %). */
     @Test
     void aLongerReachShows() {
-        for (int[] server : new int[][]{{767, 767}, {774, 774}}) {
+        for (int[] server : new int[][]{{767, 767}, {774, 774}, {777, 777}, {778, 777}}) {
             int protocol = server[0];
             int[] hits = {0, 0};
             for (double[] net : new double[][]{{20, 5}, {60, 20}, {150, 40}}) {

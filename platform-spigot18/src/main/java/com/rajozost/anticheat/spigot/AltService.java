@@ -117,10 +117,6 @@ public final class AltService {
         return enabled;
     }
 
-    public int alertScore() {
-        return alertScore;
-    }
-
     /** Main thread, once the sessions exist. */
     void start(SessionRegistry sessions) {
         this.sessions = sessions;

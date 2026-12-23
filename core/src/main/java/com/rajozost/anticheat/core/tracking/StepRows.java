@@ -26,27 +26,14 @@ import java.util.Arrays;
  * resumed, more ticks without a flying packet than are followed), the first step is a ball: until its work is done the
  * entity is somewhere in it, then exactly at its end, from which the known steps go on.
  */
-final class StepRows {
+final class StepRows extends QueueRows {
 
-    /** Steps a row holds; two more than a burst of a second's updates leaves unwalked. */
-    static final int MAX_STEPS = 12;
-    /** Ticks ViaVersion gives a move or a position sync ({@code EntityPacketRewriter26_3}). */
-    private static final float MOVE_TICKS = 3.0F;
-
-    // Where the first step started; SR >= 0: the first step is fog, the ball around S.
-    private static final int SX = 0;
-    private static final int SY = 1;
-    private static final int SZ = 2;
-    private static final int SR = 3;
     /** A ball around everything walked before the oldest of the {@link #PAST} steps; radius below 0: nothing was. */
     private static final int OLD = 4;
     /** currentStepTicks, remainingTicks and interpolationSpeed: float values. */
     private static final int C = 8;
     private static final int WORK = 9;
     private static final int SPEED = 10;
-    private static final int SLACK = 11;
-    private static final int COUNT = 12;
-    private static final int FLAGS = 13;
     /** How many steps walked before S are kept, for the slack that reaches back there. */
     private static final int WALKED = 14;
     /** With slack: no timing of the row has more work left or a higher speed than this (nor a speed below 1). */
@@ -55,33 +42,9 @@ final class StepRows {
     /** Those steps, the last one first: where each started and its ticks. */
     private static final int PAST = 17;
     private static final int PAST_STEP = 4;
-    private static final int MAX_WALKED = 4;
-    private static final int STEPS = PAST + MAX_WALKED * PAST_STEP;
-    /** Per step: its end, its ticks and by how many ticks more or less it may be there ({@link #appendLoose}). */
-    private static final int STEP = 5;
-    static final int ROW = STEPS + MAX_STEPS * STEP;
-
-    /** Never interpolated: the handler's own position is still the origin, so no first update restates it. */
-    private static final int FRESH = 1;
-    /** Put somewhere off its path: the next step starts there, not at the last target. */
-    private static final int OFF_PATH = 2;
-    /** The client may have run any number of ticks since the last simulated one. */
-    private static final int UNSEEN = 4;
-
-    /** Rows with one queue merge while the slack stays within this (about 1 mm for a sprinting target). */
-    private static final double MERGE_SLACK = 1.0D / 256.0D;
-    /** Rows a tick leaves: more are merged, the nearest in timing first ({@link #thin}). */
-    private static final int ENOUGH = 16;
+    private static final int MAX_WALKED = (STEPS - PAST) / PAST_STEP;
     /** How far c and work, rounded apart from each other every tick, may drift from their fixed sum. */
     private static final double DRIFT = 2.0e-5D;
-    /** Updates that may or may not have added a step, followed both ways while there are few rows. */
-    private static final int DEPTH = 4;
-    private static final int FEW = 8;
-    private static final int WORK_ROWS = DEPTH + 2;
-
-    private double[] rows;
-    /** The type's update interval ({@code interpolationSteps}): 2 for a player, 3 for a mob. */
-    private final int n;
     private final double normCross;
     private final double normSpeed;
     /** How much work a slack of 1 stands for at most, in the norm. */
@@ -92,8 +55,7 @@ final class StepRows {
     private final double speedPerSlack;
 
     StepRows(int capacity, boolean mob) {
-        rows = new double[capacity * ROW];
-        n = mob ? 3 : 2;
+        super(capacity, mob);
         // Quadratic forms w^2 + 2 * cross * w * v + speed * v^2 that both linear pieces of advance (work above and
         // below n) never increase; StepRowsTest checks it.
         normCross = mob ? -2.0D : -1.0D;
@@ -112,20 +74,9 @@ final class StepRows {
         return Math.sqrt(work * work + 2.0D * normCross * work * speed + normSpeed * speed * speed);
     }
 
-    /** Scratch shared by a viewer's entities, held by its {@link TrackedPlayer.Generation}. */
-    static final class Scratch {
-        final double[] next = new double[TrackedPlayer.MAX_BRANCHES * ROW];
-        final double[] work = new double[WORK_ROWS * ROW];
-        final double[] spare = new double[ROW];
-        /** Per work row: what it shows, x, y, z, radius. */
-        final double[] shown = new double[WORK_ROWS * 4];
-        /** Ball being grown: x, y, z, radius. */
-        final double[] ball = new double[4];
-    }
-
     // ---- rows from other state
 
-    /** Row {@code b} is an entity at rest at its position since its spawn. */
+    @Override
     void rest(int b, double x, double y, double z) {
         int o = b * ROW;
         Arrays.fill(rows, o, o + STEPS, 0.0D);
@@ -139,151 +90,80 @@ final class StepRows {
         rows[o + FLAGS] = FRESH;
     }
 
-    /**
-     * Row {@code b} is an entity somewhere in a ball, with at most {@code work} ticks of steps left that all end in it,
-     * the last at ({@code tx}, {@code ty}, {@code tz}).
-     */
+    @Override
     void fog(int b, double x, double y, double z, double r, double tx, double ty, double tz, double work) {
         int o = b * ROW;
-        inBall(o, x, y, z, r, work);
+        inBall(rows, o, x, y, z, r, work);
         rows[o + COUNT] = 1.0D;
         rows[o + C] = 1.0D;
         step(rows, o, 0, tx, ty, tz, rows[o + WORK]);
     }
 
-    /**
-     * As {@link #fog}, but it stays where it was put when no step is left, and the next one starts there.
-     */
+    @Override
     void offPath(int b, double x, double y, double z, double r, double work) {
-        int o = b * ROW;
-        inBall(o, x, y, z, r, work);
-        rows[o + SLACK] = Math.max(norm(work, Math.max(1.0D, work / n) - 1.0D), work) + rounding(work);
-        rows[o + WORK] = 0.0D;
-        rows[o + SPEED] = 1.0D;
-        rows[o + C] = 1.0D;
-        rows[o + FLAGS] = OFF_PATH;
+        stayInBall(rows, b * ROW, x, y, z, r, work);
     }
 
-    private void inBall(int o, double x, double y, double z, double r, double work) {
-        Arrays.fill(rows, o, o + STEPS, 0.0D);
+    @Override
+    void turn(Scratch s, int depth) {
+        double[] w = s.work;
+        int o = depth * ROW;
+        int flags = (int) w[o + FLAGS];
+        if ((flags & OFF_PATH) == 0) {
+            append(s, depth, targetX(w, o), targetY(w, o), targetZ(w, o), n);
+            return;
+        }
+        // Wherever in the ball it is.
+        stayInBall(w, o, w[o + SX], w[o + SY], w[o + SZ], w[o + SR], (w[o + SLACK] == 0.0D ? 0.0D : w[o + TOP_WORK]) + n);
+        w[o + FLAGS] = flags;
+    }
+
+    private void stayInBall(double[] w, int o, double x, double y, double z, double r, double work) {
+        inBall(w, o, x, y, z, r, work);
+        w[o + SLACK] = Math.max(norm(work, Math.max(1.0D, work / n) - 1.0D), work) + rounding(work);
+        w[o + WORK] = 0.0D;
+        w[o + SPEED] = 1.0D;
+        w[o + C] = 1.0D;
+        w[o + FLAGS] = OFF_PATH;
+    }
+
+    private void inBall(double[] w, int o, double x, double y, double z, double r, double work) {
+        Arrays.fill(w, o, o + STEPS, 0.0D);
         double top = Math.max(1.0D, work / n);
         double dw = 0.5D * work;
         double ds = 0.5D * (top - 1.0D);
-        rows[o + SX] = x;
-        rows[o + SY] = y;
-        rows[o + SZ] = z;
-        rows[o + SR] = r;
-        rows[o + OLD + 3] = -1.0D;
-        rows[o + WORK] = (float) dw;
-        rows[o + SPEED] = (float) (1.0D + ds);
-        rows[o + SLACK] = Math.max(norm(dw, ds), norm(dw, -ds)) + rounding(work);
-        rows[o + TOP_WORK] = work;
-        rows[o + TOP_SPEED] = top;
+        w[o + SX] = x;
+        w[o + SY] = y;
+        w[o + SZ] = z;
+        w[o + SR] = r;
+        w[o + OLD + 3] = -1.0D;
+        w[o + WORK] = (float) dw;
+        w[o + SPEED] = (float) (1.0D + ds);
+        w[o + SLACK] = Math.max(norm(dw, ds), norm(dw, -ds)) + rounding(work);
+        w[o + TOP_WORK] = work;
+        w[o + TOP_SPEED] = top;
     }
 
-    /** The most work any timing of row {@code b} has left. */
+    @Override
+    double workAfter(double work, float ticks) {
+        return work + Math.max(3.0F, ticks);
+    }
+
+    @Override
     double mostWork(int b) {
         int o = b * ROW;
         return rows[o + SLACK] == 0.0D ? rows[o + WORK] : rows[o + TOP_WORK];
     }
 
-    /** The client may have run any number of ticks since the last simulated one ({@link #UNSEEN}). */
-    void unseenTicks(int b) {
-        rows[b * ROW + FLAGS] = (int) rows[b * ROW + FLAGS] | UNSEEN;
-    }
-
-    int stepCount(int b) {
-        return (int) rows[b * ROW + COUNT];
-    }
-
-    /** Coordinate {@code axis} (0 to 2) of where step {@code i} of row {@code b} ends. */
-    double stepEnd(int b, int i, int axis) {
-        return rows[b * ROW + STEPS + i * STEP + axis];
-    }
-
-    double slack(int b) {
-        return rows[b * ROW + SLACK];
-    }
-
-    void ensure(int branches) {
-        if (rows.length < branches * ROW) {
-            rows = Arrays.copyOf(rows, branches * ROW);
-        }
-    }
-
-    /** The generation built by {@link #tick} becomes the current one. */
-    void adopt(Scratch s, int count) {
-        for (int b = 0; b < count; b++) {
-            copy(s.next, b * ROW, rows, b * ROW);
-        }
+    @Override
+    boolean idle(double[] w, int o) {
+        return w[o + COUNT] == 0.0D && w[o + SLACK] == 0.0D;
     }
 
     // ---- a client tick
 
-    /**
-     * The successors of branch {@code b}, with updates applied up to {@code count}, into {@code next}.
-     */
-    void advance(TrackedPlayer p, TrackedPlayer.Generation next, boolean coarse, int b, long applied, long count,
-                 double clock, boolean optional) {
-        Scratch s = next.steps();
-        copy(rows, b * ROW, s.work, 0);
-        p.shown(b, s.shown, 0);
-        emit(p, next, s, coarse, 0, applied, count, clock, optional);
-    }
-
-    /** Branch {@code b} as it is, into {@code next}: the client may not have ended a tick. */
-    void keep(TrackedPlayer p, TrackedPlayer.Generation next, boolean coarse, int b, long applied, double clock) {
-        Scratch s = next.steps();
-        copy(rows, b * ROW, s.work, 0);
-        p.shown(b, s.shown, 0);
-        insert(p, next, s, coarse, 0, applied, clock);
-    }
-
-    /**
-     * {@code interpolateTo} for each update: a step of 3 ticks towards a move's or position sync's end, one of n ticks
-     * where the end is the last step's or the update only turns the entity. A running interpolation ignores an update
-     * that also has the last step's rotation, which is not known here: both successors.
-     */
-    private void emit(TrackedPlayer p, TrackedPlayer.Generation next, Scratch s, boolean coarse, int depth, long from,
-                      long count, double clock, boolean optional) {
-        double[] w = s.work;
-        int o = depth * ROW;
-        for (long u = from; u < count; u++) {
-            double tx = targetX(w, o);
-            double ty = targetY(w, o);
-            double tz = targetZ(w, o);
-            if (p.turnsOnly(u)) {
-                append(s, depth, tx, ty, tz, n);
-                continue;
-            }
-            double x = p.updateX(u);
-            double y = p.updateY(u);
-            double z = p.updateZ(u);
-            if (p.placedAgain(u)) {
-                fromAnywhere(s, depth, x, y, z);
-                continue;
-            }
-            if (x != tx || y != ty || z != tz || ((int) w[o + FLAGS] & FRESH) != 0) {
-                append(s, depth, x, y, z, MOVE_TICKS);
-                continue;
-            }
-            if (w[o + COUNT] == 0.0D && w[o + SLACK] == 0.0D) {
-                // No interpolation runs: the step is added whatever the rotation.
-                append(s, depth, x, y, z, n);
-            } else if (depth + 1 < DEPTH && next.count < FEW) {
-                copy(w, o, w, o + ROW);
-                System.arraycopy(s.shown, depth * 4, s.shown, depth * 4 + 4, 4);
-                emit(p, next, s, coarse, depth + 1, u + 1, count, clock, optional);
-                append(s, depth, x, y, z, n);
-            } else {
-                appendLoose(s, depth, x, y, z);
-            }
-        }
-        step(p, next, s, coarse, depth, count, clock, optional);
-    }
-
-    /** One {@code interpolate()} of work row {@code depth}, whose successors go into {@code next}. */
-    private void step(TrackedPlayer p, TrackedPlayer.Generation next, Scratch s, boolean coarse, int depth, long count,
+    @Override
+    void step(TrackedPlayer p, TrackedPlayer.Generation next, Scratch s, boolean coarse, int depth, long count,
                       double clock, boolean optional) {
         double[] w = s.work;
         int o = depth * ROW;
@@ -558,7 +438,8 @@ final class StepRows {
 
     // ---- steps
 
-    private void append(Scratch s, int depth, double x, double y, double z, float ticks) {
+    @Override
+    void append(Scratch s, int depth, double x, double y, double z, float ticks) {
         double[] w = s.work;
         int o = depth * ROW;
         int count = (int) w[o + COUNT];
@@ -591,25 +472,22 @@ final class StepRows {
                 w[o + TOP_WORK] = w[o + WORK];
                 w[o + TOP_SPEED] = w[o + SPEED];
             }
-            w[o + SLACK] += MOVE_TICKS - n;
+            w[o + TOP_WORK] += Math.max(0.0D, n - ticks);
+            w[o + SLACK] += Math.abs(ticks - n);
         }
     }
 
-    /**
-     * The first position after a vehicle no model follows ({@link TrackedPlayer#onPutOff}): the step starts wherever
-     * the entity was put down in view, or it is still on its way through the steps before the ride. All of it is fog
-     * until the new end is reached.
-     */
-    private void fromAnywhere(Scratch s, int depth, double x, double y, double z) {
+    @Override
+    void fromAnywhere(Scratch s, int depth, double x, double y, double z, float ticks) {
         double[] w = s.work;
         int o = depth * ROW;
         boolean walking = w[o + COUNT] > 0.0D || w[o + SLACK] > 0.0D;
         ball(s.ball, x, y, z, TrackedPlayer.PUT_OFF_RADIUS);
         startInFog(w, o, s.ball);
         w[o + FLAGS] = (int) w[o + FLAGS] | OFF_PATH;
-        append(s, depth, x, y, z, MOVE_TICKS);
+        append(s, depth, x, y, z, ticks);
         if (walking) {
-            // A running interpolation ignores the update if it restates its end: then there are 3 ticks less to walk.
+            // A running interpolation ignores the update if it restates its end: then its ticks are not to be walked.
             w[o + SLACK] += n;
         }
     }
@@ -618,7 +496,29 @@ final class StepRows {
      * A step of n ticks at the last end that may not be there: one of n/2 ticks, give or take as much. On the way to
      * that end the row's timings then are up to n/2 further apart than their work says ({@link #reach}).
      */
-    private void appendLoose(Scratch s, int depth, double x, double y, double z) {
+    @Override
+    void appendRestated(Scratch s, int depth, double x, double y, double z, float ticks) {
+        append(s, depth, x, y, z, n);
+    }
+
+    @Override
+    boolean strays(double[] w, int o) {
+        return false;
+    }
+
+    @Override
+    void appendRound(TrackedPlayer p, Scratch s, int depth, long u, long last) {
+        throw new IllegalStateException();
+    }
+
+    @Override
+    double target(double[] w, int o, int axis) {
+        int count = (int) w[o + COUNT];
+        return w[(count == 0 ? o + SX : o + STEPS + (count - 1) * STEP) + axis];
+    }
+
+    @Override
+    void appendLoose(Scratch s, int depth, double x, double y, double z, float ticks) {
         double[] w = s.work;
         int o = depth * ROW;
         append(s, depth, x, y, z, 0.5F * n);
@@ -629,15 +529,6 @@ final class StepRows {
         w[o + TOP_WORK] += 0.5D * n;
         w[o + STEPS + ((int) w[o + COUNT] - 1) * STEP + 4] = 0.5D * n;
         w[o + SLACK] += 0.5D * n + rounding(w[o + WORK]);
-    }
-
-    private static void step(double[] w, int o, int i, double x, double y, double z, double ticks) {
-        int so = o + STEPS + i * STEP;
-        w[so] = x;
-        w[so + 1] = y;
-        w[so + 2] = z;
-        w[so + 3] = ticks;
-        w[so + 4] = 0.0D;
     }
 
     /** The first step is fog in {@code ball}, which also holds what was before it. */
@@ -671,124 +562,7 @@ final class StepRows {
         w[o + COUNT] = 1.0D;
     }
 
-    private static double targetX(double[] w, int o) {
-        int count = (int) w[o + COUNT];
-        return count == 0 ? w[o + SX] : w[o + STEPS + (count - 1) * STEP];
-    }
-
-    private static double targetY(double[] w, int o) {
-        int count = (int) w[o + COUNT];
-        return count == 0 ? w[o + SY] : w[o + STEPS + (count - 1) * STEP + 1];
-    }
-
-    private static double targetZ(double[] w, int o) {
-        int count = (int) w[o + COUNT];
-        return count == 0 ? w[o + SZ] : w[o + STEPS + (count - 1) * STEP + 2];
-    }
-
     // ---- merging
-
-    /**
-     * Adds work row {@code depth} to {@code next}, or merges it into one on the same path ({@link #onePath}): while the
-     * slack stays within {@link #MERGE_SLACK}, always with {@code coarse}.
-     */
-    private void insert(TrackedPlayer p, TrackedPlayer.Generation next, Scratch s, boolean coarse, int depth,
-                        long count, double clock) {
-        double[] w = s.work;
-        int o = depth * ROW;
-        int best = -1;
-        double bestSlack = Double.POSITIVE_INFINITY;
-        for (int i = 0; i < next.count; i++) {
-            if (next.applied(i) != count) {
-                continue;
-            }
-            int io = i * ROW;
-            double most = coarse && next.clock(i) == clock ? bestSlack
-                    : Math.min(bestSlack, Math.max(MERGE_SLACK, Math.max(s.next[io + SLACK], w[o + SLACK])));
-            if (within(s.next, io, w, o, most)) {
-                double slack = joined(s.next, io, w, o);
-                if (slack <= most && slack < bestSlack && onePath(s.next, io, w, o)) {
-                    bestSlack = slack;
-                    best = i;
-                }
-            }
-        }
-        if (best >= 0) {
-            join(s, best * ROW, w, o);
-            next.include(best, s.shown, depth * 4, clock);
-            return;
-        }
-        if (next.count == TrackedPlayer.MAX_BRANCHES) {
-            thin(next);
-        }
-        if (next.count == TrackedPlayer.MAX_BRANCHES) {
-            // Little on one path: rows that have applied the same updates become one with fog where they differ.
-            thinInFog(next);
-        }
-        if (next.count == TrackedPlayer.MAX_BRANCHES) {
-            p.lose();
-            return;
-        }
-        int into = next.count++;
-        copy(w, o, s.next, into * ROW);
-        next.set(into, count, s.shown, depth * 4, targetX(w, o), targetY(w, o), targetZ(w, o), clock);
-    }
-
-    /**
-     * Merges rows on one path, the nearest in timing first, until {@link #ENOUGH} are left or none can be. The slack
-     * that adds shrinks with every tick that more work is left than the type's update interval.
-     */
-    void thin(TrackedPlayer.Generation next) {
-        Scratch s = next.steps();
-        double[] rows = s.next;
-        double most = 4.0D * MERGE_SLACK;
-        while (next.count > ENOUGH) {
-            double nearest = Double.POSITIVE_INFINITY;
-            for (int i = 0; i < next.count; i++) {
-                for (int j = next.count - 1; j > i; j--) {
-                    if (next.applied(i) != next.applied(j) || !within(rows, i * ROW, rows, j * ROW, nearest)) {
-                        continue;
-                    }
-                    double slack = joined(rows, i * ROW, rows, j * ROW);
-                    if (slack >= nearest || !onePath(rows, i * ROW, rows, j * ROW)) {
-                        continue;
-                    }
-                    if (slack <= most) {
-                        join(s, i * ROW, rows, j * ROW);
-                        drop(next, i, j);
-                    } else {
-                        nearest = slack;
-                    }
-                }
-            }
-            if (nearest == Double.POSITIVE_INFINITY) {
-                return;
-            }
-            most = Math.max(4.0D * most, nearest);
-        }
-    }
-
-    private void thinInFog(TrackedPlayer.Generation next) {
-        double[] rows = next.steps().next;
-        for (int i = 0; i < next.count; i++) {
-            for (int j = next.count - 1; j > i; j--) {
-                if (next.applied(i) == next.applied(j) && joinInFog(next.steps(), i * ROW, rows, j * ROW)) {
-                    drop(next, i, j);
-                }
-            }
-        }
-    }
-
-    /** Row {@code j} is in row {@code i} now; the last one takes its place. */
-    private static void drop(TrackedPlayer.Generation next, int i, int j) {
-        next.include(i, j);
-        int last = --next.count;
-        if (j != last) {
-            double[] rows = next.steps().next;
-            copy(rows, last * ROW, rows, j * ROW);
-            next.move(last, j);
-        }
-    }
 
     /**
      * Whether two rows' timings lie on one path: the same steps, or one has only walked the other's first ones already.
@@ -869,6 +643,17 @@ final class StepRows {
         return far >= 0.0D && work * work + 2.0D * normCross * work * speed + normSpeed * speed * speed <= far * far;
     }
 
+    @Override
+    double joined(double[] a, int ao, double[] b, int bo, double most) {
+        if (within(a, ao, b, bo, most)) {
+            double slack = joined(a, ao, b, bo);
+            if (slack <= most && onePath(a, ao, b, bo)) {
+                return slack;
+            }
+        }
+        return Double.POSITIVE_INFINITY;
+    }
+
     /** The slack of the smallest timing ball that holds both rows' ones. */
     private double joined(double[] a, int ao, double[] b, int bo) {
         double d = norm(a[ao + WORK] - b[bo + WORK], a[ao + SPEED] - b[bo + SPEED]);
@@ -877,8 +662,8 @@ final class StepRows {
         return d + other <= own ? own : d + own <= other ? other : 0.5D * (d + own + other) + rounding(b[bo + WORK]);
     }
 
-    /** Row {@code ao} of the next generation takes in {@code b}'s row {@code bo}, which is on one path with it. */
-    private void join(Scratch s, int ao, double[] b, int bo) {
+    @Override
+    void join(Scratch s, int ao, double[] b, int bo) {
         double[] a = s.next;
         double work = b[bo + WORK];
         double speed = b[bo + SPEED];
@@ -950,11 +735,8 @@ final class StepRows {
         a[ao + SLACK] = joined;
     }
 
-    /**
-     * Row {@code ao} of the next generation takes in {@code b}'s row {@code bo} with another queue: the steps both end
-     * with stay, the way either has before them becomes fog. False if they have no end in common.
-     */
-    private boolean joinInFog(Scratch s, int ao, double[] b, int bo) {
+    @Override
+    boolean joinInFog(Scratch s, int ao, double[] b, int bo) {
         double[] a = s.next;
         if (targetX(a, ao) != targetX(b, bo) || targetY(a, ao) != targetY(b, bo)
                 || targetZ(a, ao) != targetZ(b, bo)) {
@@ -998,25 +780,8 @@ final class StepRows {
         return true;
     }
 
-    private static boolean sameStep(double[] a, int ao, int i, double[] b, int bo, int j) {
-        int x = ao + STEPS + i * STEP;
-        int y = bo + STEPS + j * STEP;
-        return a[x] == b[y] && a[x + 1] == b[y + 1] && a[x + 2] == b[y + 2] && a[x + 3] == b[y + 3]
-                && a[x + 4] == b[y + 4];
-    }
-
     private static boolean sameStart(double[] a, int ao, int i, double[] b, int bo, int j) {
         return (i > 0 || a[ao + SR] < 0.0D) && (j > 0 || b[bo + SR] < 0.0D) && !startsApart(a, ao, i, b, bo, j);
-    }
-
-    private static boolean startsApart(double[] a, int ao, int i, double[] b, int bo, int j) {
-        return start(a, ao, i, 0) != start(b, bo, j, 0) || start(a, ao, i, 1) != start(b, bo, j, 1)
-                || start(a, ao, i, 2) != start(b, bo, j, 2);
-    }
-
-    /** Coordinate {@code axis} of where step {@code i} starts: the end of the one before it. */
-    private static double start(double[] w, int o, int i, int axis) {
-        return i == 0 ? w[o + SX + axis] : w[o + STEPS + (i - 1) * STEP + axis];
     }
 
     /** Grows {@code ball} over the row's way from as far back as its slack reaches to the end of step {@code steps}. */
@@ -1029,37 +794,5 @@ final class StepRows {
         if (w[o + SR] < 0.0D && behind(w, o) > 0.0D) {
             pastInto(ball, w, o, 0);
         }
-    }
-
-    private static void ball(double[] ball, double x, double y, double z, double r) {
-        ball[0] = x;
-        ball[1] = y;
-        ball[2] = z;
-        ball[3] = r;
-    }
-
-    /** Grows {@code ball} to the smallest one that also holds the ball of radius {@code r} around the point. */
-    private static void grow(double[] ball, double x, double y, double z, double r) {
-        double d = Math.sqrt(squared(x - ball[0], y - ball[1], z - ball[2]));
-        double own = ball[3];
-        if (d + r <= own) {
-            return;
-        }
-        if (d + own <= r) {
-            ball(ball, x, y, z, r);
-            return;
-        }
-        double radius = 0.5D * (d + own + r);
-        double f = (radius - own) / d;
-        ball(ball, ball[0] + (x - ball[0]) * f, ball[1] + (y - ball[1]) * f, ball[2] + (z - ball[2]) * f,
-                radius + TrackedPlayer.ENCLOSE_SLACK);
-    }
-
-    private static double squared(double x, double y, double z) {
-        return x * x + y * y + z * z;
-    }
-
-    private static void copy(double[] from, int fo, double[] to, int o) {
-        System.arraycopy(from, fo, to, o, STEPS + (int) from[fo + COUNT] * STEP);
     }
 }

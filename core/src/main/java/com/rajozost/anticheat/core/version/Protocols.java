@@ -595,6 +595,14 @@ public final class Protocols {
         return protocol < V1_13;
     }
 
+    /**
+     * Up to 26.2 a use, placement or interaction that succeeds swings right after it; from 26.3 it swings on the
+     * client's own screen only ({@code Minecraft.startUseItem}: {@code swing(hand, animation, false)}).
+     */
+    public static boolean useSwings(int protocol) {
+        return protocol < V26_3;
+    }
+
     /** 1.21.11+: a spectator's attack comes without a swing. */
     public static boolean spectatorAttacksWithoutSwing(int protocol) {
         return protocol >= V1_21_11;
@@ -832,7 +840,8 @@ public final class Protocols {
      * EntityPacketRewriter26_3}/{@code 26_4}: the server is older than 26.3), so a move restarts from the shown position
      * as before, with float fractions ({@code advanceByWeight / weight}: {@code 1F / 3F}, then a half) and a last step
      * that lands exactly on the target. Only a rotation-only packet differs ({@link #ROTATION_STEPPED}). 26.3 queues the
-     * steps instead ({@link #queuedInterpolation}).
+     * steps instead ({@link #queuedInterpolation}), and 26.4 does on a server that states them ({@link #statesSteps},
+     * {@code tracking/WeightRows}).
      */
     public static boolean steppedInterpolation(int protocol) {
         return protocol >= V26_4;
@@ -840,10 +849,24 @@ public final class Protocols {
 
     /**
      * 26.3: {@code SteppedInterpolationHandler} without {@code startImmediately}: every update adds a step behind those
-     * not walked yet, and the entity walks them faster the more are left ({@code tracking/StepRows}).
+     * not walked yet, and the entity walks them faster the more are left ({@code tracking/StepRows}). ViaVersion gives
+     * an older server's moves 3 ticks each; a server's own say how many ({@link #statesSteps}).
      */
     public static boolean queuedInterpolation(int protocol) {
         return protocol >= V26_3 && protocol < V26_4;
+    }
+
+    /**
+     * 26.3+ servers get a teleport's answer as one packet: {@code ACCEPT_TELEPORTATION} with the position and rotation
+     * the client has now, and no {@code MOVE_PLAYER_POS_ROT} after it ({@code ClientPacketListener.handleMovePlayer}).
+     */
+    public static boolean confirmsWithPosition(int serverProtocol) {
+        return serverProtocol >= V26_3;
+    }
+
+    /** 26.3+ servers give every move and position sync of an entity as steps with their ticks ({@code VecDelta}). */
+    public static boolean statesSteps(int serverProtocol) {
+        return serverProtocol >= V26_3;
     }
 
     /**

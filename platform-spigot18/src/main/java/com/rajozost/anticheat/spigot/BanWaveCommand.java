@@ -13,12 +13,10 @@ import java.util.Locale;
 final class BanWaveCommand {
 
     private final Plugin plugin;
-    private final SessionRegistry sessions;
     private final CheckService checks;
 
-    BanWaveCommand(Plugin plugin, SessionRegistry sessions, CheckService checks) {
+    BanWaveCommand(Plugin plugin, CheckService checks) {
         this.plugin = plugin;
-        this.sessions = sessions;
         this.checks = checks;
     }
 

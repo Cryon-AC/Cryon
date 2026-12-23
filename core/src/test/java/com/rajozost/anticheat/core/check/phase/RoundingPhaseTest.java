@@ -86,7 +86,7 @@ class RoundingPhaseTest {
         assertEquals(own, flags.isEmpty(), protocol + " from " + z + ", teleported " + teleported + ": " + flags);
     }
 
-    /** The server's coordinates decide: 0.3 is 1.2E-8 inside a wall at 0, and a setback may be a few ulps in. */
+    /** A setback may be a few ulps in. Farther in the client chose the place itself, also at x.3 (1.2E-8 in). */
     @Test
     void teleportedAHairIntoAWall() {
         for (int protocol : RELEASES) {
@@ -94,13 +94,13 @@ class RoundingPhaseTest {
                 double face = block == STONE ? 0.0D : -0.0625D;
                 for (int far = 0; far <= 40; far += 20) {
                     World world = new World(far - 1, block);
-                    double decimal = far + face + 0.3D;
-                    check(protocol < 393, protocol, world, decimal, true);
-                    check(false, protocol, world, decimal, false);
-                    check(false, protocol, world, far + face + W + 1.0E-9D, true);
+                    double stands = far + face + W;
+                    check(protocol < 393, protocol, world, stands - 6.0D * Math.ulp(0.3D) - 2.0D * Math.ulp((double) far), true);
+                    check(false, protocol, world, stands + 1.0E-9D, true);
+                    check(false, protocol, world, stands - 1.0E-9D, true);
+                    check(false, protocol, world, far + face + 0.3D, true);
+                    check(false, protocol, world, far + face + 0.3D, false);
                 }
-                World world = new World(-1, block);
-                check(protocol < 393, protocol, world, face + W - 6.0D * Math.ulp(0.3D), true);
             }
         }
     }

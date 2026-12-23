@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.antifireball;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -26,19 +27,16 @@ import java.util.function.Supplier;
  * </ul>
  * Both are exact: a failure weighs 2 and the second is confirmed. O(1) per tick, no allocation unless one fails.
  */
-public final class AntiFireballChecks implements PlayerContext.TickListener {
+public final class AntiFireballChecks extends CheckFamily implements PlayerContext.TickListener {
 
     private static final double WEIGHT = 2.0D;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck unreachable = new SubCheck(CheckType.ANTIFIREBALL_A);
-    private final SubCheck unpickable = new SubCheck(CheckType.ANTIFIREBALL_B);
+    private final SubCheck unreachable = sub(CheckType.ANTIFIREBALL_A);
+    private final SubCheck unpickable = sub(CheckType.ANTIFIREBALL_B);
     private long judged;
 
     public AntiFireballChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.ANTIFIREBALL_A, CheckType.ANTIFIREBALL_B);
     }
 
     @Override
@@ -46,7 +44,7 @@ public final class AntiFireballChecks implements PlayerContext.TickListener {
         int hits = player.fireballHitsThisTick();
         if (hits > 0) {
             judged += hits;
-            CheckSettings s = config.get().get(CheckType.ANTIFIREBALL_A);
+            CheckSettings s = settings(CheckType.ANTIFIREBALL_A);
             if (s.enabled) {
                 double missing = player.fireballReachExpansion();
                 if (missing > s.margin) {
@@ -58,7 +56,7 @@ public final class AntiFireballChecks implements PlayerContext.TickListener {
         }
         int type = player.unpickableHitThisTick();
         if (type >= 0) {
-            CheckSettings s = config.get().get(CheckType.ANTIFIREBALL_B);
+            CheckSettings s = settings(CheckType.ANTIFIREBALL_B);
             if (s.enabled) {
                 unpickable.failWeighted(player, s, sink, WEIGHT, 1.0D, type == Fireballs.SMALL
                         ? "hit a small fireball, which no crosshair can pick"
@@ -79,24 +77,8 @@ public final class AntiFireballChecks implements PlayerContext.TickListener {
         return type == CheckType.ANTIFIREBALL_A || type == CheckType.ANTIFIREBALL_B;
     }
 
-    private SubCheck sub(CheckType type) {
-        return type == CheckType.ANTIFIREBALL_A ? unreachable : unpickable;
-    }
-
     /** Hits on large fireballs AntiFireballA judged. */
     public long judged() {
         return judged;
-    }
-
-    public long failures(CheckType type) {
-        return sub(type).failures();
-    }
-
-    public int violations(CheckType type) {
-        return sub(type).violations();
-    }
-
-    public double buffer(CheckType type) {
-        return sub(type).buffer();
     }
 }
