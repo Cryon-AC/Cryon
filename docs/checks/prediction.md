@@ -748,7 +748,7 @@ Legit knockbacks that still failed, from simulated players (seeds in
 in the air held back at an edge the closest start had passed (PredictionA, 1.16.2+), a start beside a vine, and
 VelocityA/B under a ceiling's edge (`docs/checks/velocity.md`).
 
-### Round 5: rare false flags of the oracle's seeds 142-309 (2026-12-23)
+### Round 5: rare false flags of the oracle's seeds 142-339 (2026-12-23)
 
 The client handles a prefix of the waiting knockbacks and explosions in a tick, and each prefix is a result to try. With
 more different results than one tick tries, the tick was followed but not judged, and the closest wrong one still counted
@@ -756,7 +756,7 @@ as taken: the knockback the client took a tick later then failed (physics oracle
 142; `VelocityWindowTest.legitPassesACrowd`). Now such a tick settles nothing (none is dropped and none is owed), and 8
 results are tried instead of 4, so only 9 or more at once go unjudged. A client that ignores 7 at once fails each time.
 
-More from the oracle seeds 160-309, on main too:
+More from the oracle seeds 160-339, on main too:
 
 - An item use goes on when the server's `S09` and the player's key back fall in one tick; also when the player's own
   switch was on its way as the server wrote the `S09` (`stone` with every server event, seed 161).
@@ -769,6 +769,8 @@ More from the oracle seeds 160-309, on main too:
 - The player's own switch to the slot the server just chose is no echo of the `S09` before the client can have handled it
   (`slime`, seed 275), and two `S09`s in one tick that cancel each other out send no `C09`: the use goes on
   (`speed-jump-boost`, seed 301).
+- A reported move of more than 0.03 in all, under 0.03 per axis, is a tick, not the answer to a relative teleport (`web`,
+  seed 311).
 
 A proxy that names the version up to 2 s after the join: until then its idle packets count as ticks of a 1.8 client, also
 those of a 1.21.4+ one that still loads the world and takes a knockback only with its first tick. The engine forgets what

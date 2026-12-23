@@ -280,14 +280,18 @@ final class TeleportQueue {
         if (!self.hasPosition()) {
             return ((rel & 1) != 0 || x == xs[0]) && ((rel & 2) != 0 || y == ys[0]) && ((rel & 4) != 0 || z == zs[0]);
         }
-        double slack = self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS + 1.0E-9D;
-        return axisAt(x, xs[0], (rel & 1) != 0, self.baseX(), slack)
-                && axisAt(y, ys[0], (rel & 2) != 0, self.baseY(), slack)
-                && axisAt(z, zs[0], (rel & 4) != 0, self.baseZ(), slack);
-    }
-
-    private static boolean axisAt(double v, double sent, boolean relative, double own, double slack) {
-        return relative ? v == sent + own || Math.abs(v - (sent + own)) <= slack : v == sent;
+        double dx = (rel & 1) != 0 ? x - (xs[0] + self.baseX()) : x - xs[0];
+        double dy = (rel & 2) != 0 ? y - (ys[0] + self.baseY()) : y - ys[0];
+        double dz = (rel & 4) != 0 ? z - (zs[0] + self.baseZ()) : z - zs[0];
+        if (self.positionExact()) {
+            return dx == 0.0D && dy == 0.0D && dz == 0.0D;
+        }
+        if ((rel & 1) == 0 && dx != 0.0D || (rel & 2) == 0 && dy != 0.0D || (rel & 4) == 0 && dz != 0.0D) {
+            return false;
+        }
+        // Further away in all three axes together, the client has reported that move: this is its tick, not an answer.
+        double radius = SelfState.OMITTED_POSITION_RADIUS + 1.0E-9D;
+        return dx * dx + dy * dy + dz * dz <= radius * radius;
     }
 
     /** {@code handlePlayerPosLook}: an absolute axis clears the motion, whatever the velocities before it set. */

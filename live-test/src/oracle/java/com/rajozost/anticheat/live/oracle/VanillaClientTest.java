@@ -563,7 +563,7 @@ class VanillaClientTest {
         "web | knockback+hits+jitter | 28",
         "web | knockback+explosion+effects+hunger+jitter | 117 120",
         "web | setback+knockback+explosion+hits+effects+hunger+jitter | 69 85 86",
-        "web | setback+knockback+explosion+jitter+relative | 69 70 74 217",
+        "web | setback+knockback+explosion+jitter+relative | 69 70 74 217 311",
         "water | setback+knockback+explosion+hits+effects+hunger+jitter | 29",
         "ladders | hunger | 32",
         "steps | effects | 71",
