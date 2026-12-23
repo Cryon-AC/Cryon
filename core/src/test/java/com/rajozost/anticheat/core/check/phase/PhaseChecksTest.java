@@ -823,7 +823,7 @@ class PhaseChecksTest {
         }
     }
 
-    /** The setback that answers a phase starts a hair inside the same wall: the phase before it still counts. */
+    /** The setback that answers a phase starts a rounding error inside the same wall: the phase before it still counts. */
     @Test
     void aSetbackIntoTheWallDoesNotForgiveThePhaseBeforeIt() {
         World world = new World();
@@ -831,13 +831,14 @@ class PhaseChecksTest {
             world.set(0, y, 5);
         }
         Drained d = new Drained(world);
-        d.send(0.5D, 64.0D, 4.7D);
+        double z = 5.0D - (double) 0.3F + 4.0E-15D;
+        d.send(0.5D, 64.0D, z);
         d.drain();
         d.send(0.5D, 64.0D, 4.9D);
         d.drain();
         assertTrue(d.checks.waiting());
-        d.ctx.serverPlayerPosLook(d.now, 0.5D, 64.0D, 4.7D, 0.0F, 0.0F, 0);
-        d.send(0.5D, 64.0D, 4.7D);
+        d.ctx.serverPlayerPosLook(d.now, 0.5D, 64.0D, z, 0.0F, 0.0F, 0);
+        d.send(0.5D, 64.0D, z);
         d.send(0.5D, 64.0D, 4.8D);
         for (int i = 0; i < 3; i++) {
             d.drain();
