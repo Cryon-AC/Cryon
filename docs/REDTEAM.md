@@ -110,9 +110,9 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | PingSpoof PingOnly (keep-alives) | **44 ms** | | PingSpoofA |
 | Smart Backtrack, 20 ms line | **31 ms** per hit | | BacktrackA |
 | Backtrack (all incoming held in fights), 80 ms / 20 ms | **8 ms / 8 ms** (4 at 80 ms before 2026-12-22, when quick clicking on a jittery line failed too; 28 before G judged floors over 80 ms) | | BacktrackG |
-| Backtrack that lets everything through right before the hit, 20 / 80 ms line (2026-12-22, #336) | **36 / 36 ms** (not caught by BacktrackE at any length before) | | BacktrackA / BacktrackG |
+| Backtrack that lets everything through right before the hit, 20 / 80 ms line (2026-12-22, #336) | **12 / 28 ms** (36 / 36 before 2026-12-23) | | BacktrackG |
 | Backtrack that holds only what comes after the target's moves, 20 / 80 ms line (2026-12-22, #336) | **28 / 32 ms** | | BacktrackF |
-| Backtrack in pulses, 20 / 80 ms line (2026-12-22, #336) | **24 / 12 ms** | | BacktrackG |
+| Backtrack in pulses, 20 / 80 ms line (2026-12-22, #336) | **8 / 12 ms** (24 / 12 before 2026-12-23) | | BacktrackG |
 | Ack-only hold of the answers after the moves alone, reach meanwhile, 40 ms (2026-12-22, #336) | **0.09 blocks** on the longest hit | | BacktrackF |
 | Backtrack in short fights (2 s every 10 s), 20 ms | **8 ms** | | BacktrackG |
 | Backtrack, fighting the whole session (no calm second), 100 / 80 / 20 ms | **489 / 306 / 294 ms** (≥ 500 at 80-100 ms before 2026-12-20) | | BacktrackE |
@@ -122,7 +122,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Smart NoFall: the ground claimed once per fall over 3 blocks, with a pause between claims, position sent or look-only | **closed** (the first spoofed fall is caught; before #224 GroundSpoofA confirmed only a second failure within about a minute) | | GroundSpoofA, PredictionA |
 | Movement branches (2026-12-20): faster in water, up a ladder, in a cobweb, on soul sand, ice or slime | **0 %** (0.2 % faster fails, also with every other position left out: 4-32 % before 2026-12-22, `docs/checks/prediction.md`) | | PredictionA |
 | Backtrack on a mob (zombie), fighting the whole session, 80 / 20 ms | **306 / 294 ms** (≥ 500 before 2026-12-20) | | BacktrackE |
-| Backtrack with filler attacks on a never-spawned id, 80 / 20 ms | **12 / 8 ms** (294 at 80 ms before 2026-12-20) | | BacktrackG |
+| Backtrack with filler attacks on a never-spawned id, 80 / 20 ms | **8 / 8 ms** (294 at 80 ms before 2026-12-20) | | BacktrackG |
 | Backtrack, 100 ms line | **12 ms** (4 before 2026-12-22, 60 before G judged floors over 80 ms) | | BacktrackG |
 | Ack-only hold (answers held, view fresh), reach where a lagging client would still hit, 40 ms | **0.69 blocks** on the longest hit (9 % of hits over 3.0, hold 173 ms) | reach 3.96 | BacktrackE |
 | Spawn answer held, reach meanwhile, 40 ms | **closed** (0.019 caught; unjudged before 2026-12-20) | | HitboxB |

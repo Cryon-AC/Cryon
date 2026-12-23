@@ -168,6 +168,20 @@ class ModernAuraTest {
         assertEquals(0L, clicker.clicks());
     }
 
+    /** From 26.3 a use swings on the client's own screen only: a swing after it is a click. */
+    @Test
+    void aSwingAfterAUseIsAClickFrom263() {
+        start(Protocols.V26_3);
+        for (int i = 0; i < 40; i++) {
+            if (i % 4 == 0) {
+                ctx.clientBlockPlace(now + 1, i % 8 == 0 ? 255 : 1);
+                ctx.clientSwing(now + 2);
+            }
+            tick();
+        }
+        assertEquals(10L, clicker.clicks());
+    }
+
     @Test
     void twoTargetsInOneTickFailB() {
         start(340);

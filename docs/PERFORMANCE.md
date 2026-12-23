@@ -632,6 +632,17 @@ A 26.3 viewer's branch is a queue of steps (`StepRows`, 93 doubles: 3 KB for an 
 update always unproven: beyond `COARSE_DISTANCE` 0.7-0.8 µs per entity tick (1.21.11: 0.2), nearer 3.0-8.1 µs with 6-13
 branches (1.21.11: 0.6-0.8); no allocation. In the simulator a near entity has 1-3 branches up to 20 ms of jitter.
 
+From 2026-12-23 a row holds 12 steps of 5 doubles (93 doubles: 744 bytes; `QueueRows`), and 26.4 viewers of a server that
+states its steps have one too (`WeightRows`). Isolated, 200 near entities that move every second tick, ns per entity tick,
+no allocation once the rows have grown:
+
+| Viewer on server | Every tick known | 1 tick in 20 unproven | Last update always unproven (branches) |
+|---|---|---|---|
+| 1.21.11 on 1.21.11 | 58 | 69 | 763 (16) |
+| 26.3 on 1.8 | 192 | 318 | 3,015 (6.4) |
+| 26.3 on 26.3 | 134 | 186 | 1,654 (6.5) |
+| 26.4 on 26.3 | 186 | 343 | 7,179 (16) |
+
 ## Modern server, 60 clients in combat (Paper 1.21.11, 2026-12-22)
 `LivePerfTest.modernPerf` (`-Dlive.scenario=modernperf -Dlive.perf.bots=60`): pairs of 1.21.11 clients that hit each
 other, plain Paper against Paper with the modern engine. One run, CPU ms per second over all threads: 1,371 without,

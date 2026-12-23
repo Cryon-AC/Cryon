@@ -249,6 +249,15 @@ public final class NetworkSimulation {
         public long[][] fights = {{20_000, 45_000}, {65_000, 90_000}, {105_000, 115_000}};
         /** Chance per tick of an attack while fighting. */
         public double attackChance = 0.35;
+        /**
+         * Above 0: {@link #clicker} is a 1.9+ player who waits for the attack cooldown instead: the first tick in reach
+         * at least this many ticks (a sword 13, an axe 20-25) and 0 to {@link #cooldownLateTicks} more after its last
+         * attack.
+         */
+        public int cooldownTicks;
+        public int cooldownLateTicks = 3;
+        /** SMART_BACKTRACK, SELECTIVE_BACKTRACK: holds for this long after the last own attack. */
+        public long cheatAfterAttackMs = 1_000;
         /** Knockback taken while fighting, per second. */
         public double knockbackPerSecond = 2;
         /**
@@ -401,6 +410,11 @@ public final class NetworkSimulation {
         public double idleShare = 0.5D;
         /** 1.9+: the same while fighting; negative: {@link #idleShare}. */
         public double fightIdleShare = -1.0D;
+        /**
+         * movingTarget: the player also has idle spans in a fight ({@link #fightIdleShare}), with its mouse still: it
+         * keeps the look of the tick before, and only clicks while the shown box still holds its crosshair.
+         */
+        public boolean restsAim;
     }
 
     private static final int SELF = 1;
@@ -791,7 +805,7 @@ public final class NetworkSimulation {
                 lastInRange = t;
             }
         }
-        return fighting(t) && chancePassed && t - lastAttack < 1_000 && t - lastInRange <= 500;
+        return fighting(t) && chancePassed && t - lastAttack < cfg.cheatAfterAttackMs && t - lastInRange <= 500;
     }
 
     private void deliver(long[] p, long t) {
@@ -833,7 +847,7 @@ public final class NetworkSimulation {
                 deliver(p, t);
                 return;
             }
-            if (fighting(t) && t - lastAttack < 1_000 && boxDistance(p[2] / 32.0D) > boxDistance(clientTargetX)) {
+            if (fighting(t) && t - lastAttack < cfg.cheatAfterAttackMs && boxDistance(p[2] / 32.0D) > boxDistance(clientTargetX)) {
                 p[0] = t;
                 inGate.add(p);
                 return;
@@ -1174,7 +1188,12 @@ public final class NetworkSimulation {
             double dx = shownX;
             double dz = cfg.targetDistance;
             double rise = clientY - 64.0D;
-            if (rise <= 0.0D) {
+            if (cfg.restsAim && idle && cfg.stepping && fighting(t)) {
+                // The crosshair stays where it was: it crosses the box's front face at this x.
+                double at = -Math.tan(Math.toRadians(yaw)) * (dz - 0.3D);
+                inReach = rise <= 0.0D && Math.abs(at - dx) < 0.29D
+                        && Math.sqrt(at * at + (dz - 0.3D) * (dz - 0.3D)) / Math.cos(Math.toRadians(pitch)) < cfg.attackReach;
+            } else if (rise <= 0.0D) {
                 double dy = 0.9D - 1.62D;
                 yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
                 pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
@@ -1196,7 +1215,15 @@ public final class NetworkSimulation {
         inReachNow = inReach;
         int attacks = 0;
         int misses = 0;
-        if (cfg.clicker == Clicker.LOGNORMAL) {
+        if (cfg.cooldownTicks > 0) {
+            if (cooldownLeft > 0) {
+                cooldownLeft--;
+            }
+            if (cooldownLeft == 0 && inReach && fighting(t) && !inside(cfg.slowFrames, t)) {
+                attacks = 1;
+                cooldownLeft = cfg.cooldownTicks + cheatRandom.nextInt(cfg.cooldownLateTicks + 1);
+            }
+        } else if (cfg.clicker == Clicker.LOGNORMAL) {
             attacks = presses(t, inReach && fighting(t) && !inside(cfg.slowFrames, t));
         } else if (cfg.clicker != Clicker.CHANCE) {
             // A held clicker clicks for the whole fight: an attack in reach, a missed swing out of it.
@@ -1299,7 +1326,7 @@ public final class NetworkSimulation {
         if (cfg.protocol == Protocols.V1_8 && !cfg.stepping) {
             return POS | LOOK | (ground ? GROUND : 0);
         }
-        boolean aiming = cfg.movingTarget && fighting(t);
+        boolean aiming = cfg.movingTarget && fighting(t) && !cfg.restsAim;
         if (!aiming && t >= idleUntil) {
             idle = viaRandom.nextDouble() < (fighting(t) && cfg.fightIdleShare >= 0 ? cfg.fightIdleShare : cfg.idleShare);
             idleUntil = t + 1000 + viaRandom.nextInt(3001);
@@ -1339,6 +1366,9 @@ public final class NetworkSimulation {
 
     /** {@link Config#blockShare}: the sword is up since the last tick. */
     private boolean blocking;
+    /** {@link Config#cooldownTicks}: ticks until the next attack may come. */
+    private int cooldownLeft;
+
     // LOGNORMAL clicker.
     private double nextPress = -1;
     private double comboCps;
