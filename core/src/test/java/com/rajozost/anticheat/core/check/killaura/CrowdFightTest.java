@@ -46,8 +46,8 @@ class CrowdFightTest {
     }
 
     /**
-     * Until 2026-12-22 three players within half a second were enough for KillAuraM: it confirmed the hands in 71 of
-     * these 72 fights.
+     * Fights with pauses, and fights of half a minute and more without one. Until 2026-12-22 three players within half a
+     * second were enough for KillAuraM: it confirmed the hands in 71 of the 72 fights with pauses.
      */
     @Test
     void handsPassKillAuraM() {
@@ -55,11 +55,12 @@ class CrowdFightTest {
         for (int opponents : new int[]{3, 4, 6}) {
             for (double arc : new double[]{0.0D, 60.0D, 120.0D, 180.0D}) {
                 for (int switches : new int[]{0, 1, 2}) {
-                    for (long seed = 1; seed <= 2; seed++) {
+                    for (long seed = 1; seed <= 3; seed++) {
                         AuraSimulation.Profile p = crowd(opponents, arc, 3.0D);
                         p.handSwitches = switches;
                         p.fps = seed == 1 ? 140.0D : 60.0D;
                         p.cps = seed == 1 ? 9.0D : 13.0D;
+                        p.fightMs = seed == 3 ? 30_000.0D : p.fightMs;
                         fight(p, seed);
                         String fight = opponents + " opponents within " + arc + " degrees, switches " + switches;
                         assertTrue(checks.judged(CheckType.KILLAURA_M) > 50, fight);
@@ -69,24 +70,23 @@ class CrowdFightTest {
                 }
             }
         }
-        System.out.printf("KillAuraM, hands in a crowd: at most %.1f ticks faster than allowed for%n", most);
-        assertTrue(most < 0.9D * MultiTargetCheck.OWED_LIMIT, "owed " + most + " ticks");
+        System.out.printf("KillAuraM, hands in a crowd: at most %.1f of %.0f ticks owed%n", most,
+                MultiTargetCheck.OWED_LIMIT);
+        assertTrue(most < 0.5D * MultiTargetCheck.OWED_LIMIT, "owed " + most + " ticks");
     }
 
-    /**
-     * An aura that takes the next of three players every tick or every second one. At 4 ticks a player it turns no
-     * faster than a very fast hand might: that is not for this check (KillAuraF and AimH see how it turns).
-     */
+    /** An aura that takes the next of three players every {@code ticks} ticks, up to a hit every 200 ms. */
     @Test
     void switchAurasFailKillAuraM() {
-        double[][] auras = {{1, 0}, {2, 0}, {1, 180}, {2, 180}};
-        for (double[] aura : auras) {
-            AuraSimulation.Profile p = crowd(3, aura[1], 1.0D);
-            p.aura = true;
-            p.switchTicks = (int) aura[0];
-            fight(p, 1L);
-            assertTrue(checks.violations(CheckType.KILLAURA_M) >= 2,
-                    "next player every " + aura[0] + " ticks within " + aura[1] + " degrees");
+        for (int ticks = 1; ticks <= 4; ticks++) {
+            for (double arc : new double[]{0.0D, 180.0D}) {
+                AuraSimulation.Profile p = crowd(3, arc, 2.0D);
+                p.aura = true;
+                p.switchTicks = ticks;
+                fight(p, 1L);
+                assertTrue(checks.violations(CheckType.KILLAURA_M) >= 2,
+                        "next player every " + ticks + " ticks within " + arc + " degrees");
+            }
         }
     }
 

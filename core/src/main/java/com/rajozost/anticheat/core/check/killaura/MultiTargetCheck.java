@@ -11,22 +11,24 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 /**
  * KillAuraM (multi aura over several ticks): {@code 3 + margin} different players attacked within {@link #WINDOW}
- * ticks, every attack with its own arm swing and on a player the client knew, faster than a hand turns between them.
- * KillAuraB catches two targets in one tick; a switch aura with a short switch delay spreads them over a few ticks
- * instead.
+ * ticks, every attack with its own arm swing and on a player the client knew, by a player who keeps turning between its
+ * hits as no hand keeps it up. KillAuraB catches two targets in one tick; a switch aura with a short switch delay
+ * spreads them over a few ticks instead.
  *
  * <p>A hand in a crowd hits three players within half a second too: they stand side by side, or walk into its
- * crosshair. What it cannot do is swing back and forth between them without time. Every hit says where the crosshair
+ * crosshair. What it cannot do is swing back and forth between them hit after hit. Every hit says where the crosshair
  * was: on that player's box, so within an interval of yaws seen from the eye. The shortest way through the intervals in
  * the order of the hits only moves when it must, so its swings (stretches one way, of {@value #SWING_MIN}+ degrees) and
  * its length are the least any hand did. A hand needs {@value #SWING_TICKS} ticks for each swing, to stop and turn back,
- * and one more per {@value #DEGREES_PER_TICK} degrees. {@link #owed} adds up the ticks the hits left it short of, and
- * time without a swing pays them back; at {@value #OWED_LIMIT} ticks no hand made them.
+ * and one more per {@value #DEGREES_PER_TICK} degrees; the rest of its time goes into seeing, aiming and clicking.
+ * {@link #owed} adds up the ticks its hits needed beyond {@link #TURNING_SHARE} of the time, and time with less turning
+ * pays them back; at {@value #OWED_LIMIT} ticks no hand made them.
  *
- * <p>Measured 2026-12-22 (docs/checks/killaura.md): simulated hands amid 2-6 players, also ones that switch after every
- * hit, are short of 4.3 ticks at most; until then three players within the window were enough, and those hands failed.
- * Ticks with a camera on another entity, spectator mode or a forced rotation clear the window. O(window) per attack, no
- * allocation.
+ * <p>Measured 2026-12-23 (docs/checks/killaura.md): simulated hands amid 1-6 players, also ones that switch after every
+ * hit, turn for a third of a fight at most and are owed 10 ticks at most. An aura that takes the next player every 4
+ * ticks turns for 60 % of the time or more, and reaches the limit within seconds. Until 2026-12-22 three players within
+ * the window were enough, and two of three of those hands failed. Ticks with a camera on another entity, spectator mode
+ * or a forced rotation clear the window. O(window) per attack, no allocation.
  */
 final class MultiTargetCheck {
 
@@ -42,7 +44,10 @@ final class MultiTargetCheck {
      */
     static final double SWING_TICKS = 3.0D;
     static final double DEGREES_PER_TICK = 40.0D;
-    static final double OWED_LIMIT = 8.0D;
+    /** The share of its time that a hand turns between its hits at most, over seconds. */
+    static final double TURNING_SHARE = 0.5D;
+    /** Reached by three seconds of turning without a pause. */
+    static final double OWED_LIMIT = 30.0D;
     /** Attacks kept; a window holds at most this many (more are clicks on the same few targets). */
     private static final int KEEP = 32;
     private static final double SQRT_2 = Math.sqrt(2.0D);
@@ -74,6 +79,9 @@ final class MultiTargetCheck {
     private long hitTick;
     private double owed;
     private double mostOwed;
+    /** Since when hits were owed, and the ticks a hand needs for the way to all hits since then. */
+    private long owedSince;
+    private double turned;
 
     /** An attack of the current tick, judged when {@link #onTick} closes the tick. */
     void onAttack(PlayerContext player, AttackResult a) {
@@ -164,13 +172,24 @@ final class MultiTargetCheck {
             swingSign = 0.0D;
             owed = 0.0D;
         } else if (attacked) {
-            owed = Math.max(0.0D, owed + needed - (tick - hitTick));
-            mostOwed = Math.max(mostOwed, owed);
+            owe(needed - TURNING_SHARE * (tick - hitTick));
             hitTick = tick;
             judge(player, cfg.get(CheckType.KILLAURA_M), sink);
         }
         needed = 0.0D;
         tick++;
+    }
+
+    private void owe(double ticks) {
+        if (owed <= 0.0D) {
+            owedSince = hitTick;
+            turned = 0.0D;
+        }
+        turned += needed;
+        owed = Math.max(0.0D, owed + ticks);
+        mostOwed = Math.max(mostOwed, owed);
+        // Full: an aura that goes on fails in every window, one that stops is square within three seconds.
+        owed = Math.min(OWED_LIMIT, owed);
     }
 
     private void judge(PlayerContext player, CheckSettings s, ViolationSink sink) {
@@ -203,10 +222,10 @@ final class MultiTargetCheck {
             check.pass(s);
         } else if (tick - failedAt > WINDOW) {
             failedAt = tick;
-            check.fail(player, s, sink, 1.0D, String.format(
-                    "attacked %d different players within %d ticks, %.1f ticks faster than a hand turns between them",
-                    n, tick - oldest, owed));
-            owed = 0.0D;
+            double ticks = tick - owedSince;
+            check.fail(player, s, sink, 1.0D, String.format("attacked %d different players within %d ticks; turning to"
+                    + " its hits takes a hand %.0f %% of the last %.1f s", n, tick - oldest, 100.0D * turned / ticks,
+                    ticks / 20.0D));
         }
     }
 
@@ -219,7 +238,7 @@ final class MultiTargetCheck {
         return judged;
     }
 
-    /** The most ticks the hits were faster than a hand (research). */
+    /** The most ticks owed (research). */
     double mostOwed() {
         return mostOwed;
     }

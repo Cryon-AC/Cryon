@@ -963,7 +963,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         }
     }
 
-    /** KillAuraM: the most ticks the hits on different players were faster than a hand turns (research). */
+    /** KillAuraM: the most ticks that turning to the hits took a hand beyond the share it keeps up (research). */
     public double mostOwed() {
         return multiTick.mostOwed();
     }

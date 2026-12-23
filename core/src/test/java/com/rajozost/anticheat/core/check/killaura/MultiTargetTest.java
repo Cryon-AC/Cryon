@@ -23,6 +23,10 @@ class MultiTargetTest {
     /** On both sides of {@link #SOUTH}, 0.7 blocks away: 8 degrees lie between the two. */
     private static final int SOUTH_EAST = 10;
     private static final int SOUTH_WEST = 11;
+    /** Three in a row 1.5 blocks away, a block from one to the next. */
+    private static final int MIDDLE = 12;
+    private static final int LEFT = 13;
+    private static final int RIGHT = 14;
 
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> raised = new ArrayList<>();
@@ -41,6 +45,9 @@ class MultiTargetTest {
         ctx.serverSpawnPlayer(2, SOUTH, 16, 64 * 32, 80);
         ctx.serverSpawnPlayer(2, SOUTH_EAST, 38, 64 * 32, 80);
         ctx.serverSpawnPlayer(2, SOUTH_WEST, -6, 64 * 32, 80);
+        ctx.serverSpawnPlayer(2, MIDDLE, 64, 64 * 32, 16);
+        ctx.serverSpawnPlayer(2, LEFT, 64, 64 * 32, -16);
+        ctx.serverSpawnPlayer(2, RIGHT, 64, 64 * 32, 48);
         ctx.serverTransaction(2, 0, (short) -1, false);
         ctx.clientTransaction(3, 0, (short) -1, true);
         tick();
@@ -57,9 +64,9 @@ class MultiTargetTest {
         tick();
     }
 
-    /** 20 rounds over the targets, a hit every {@code gap} ticks. */
-    private void fight(int[] targets, int gap) {
-        for (int round = 0; round < 20; round++) {
+    /** A hit every {@code gap} ticks. */
+    private void fight(int[] targets, int gap, int rounds) {
+        for (int round = 0; round < rounds; round++) {
             for (int target : targets) {
                 hit(target);
                 for (int i = 1; i < gap; i++) {
@@ -71,21 +78,47 @@ class MultiTargetTest {
 
     @Test
     void switchAuraOverThreeTargetsFails() {
-        fight(new int[]{EAST, WEST, SOUTH}, 3);
+        fight(new int[]{EAST, WEST, SOUTH}, 3, 20);
         assertTrue(checks.failures(CheckType.KILLAURA_M) >= 3, raised.toString());
         assertTrue(checks.violations(CheckType.KILLAURA_M) >= 2, raised.toString());
+    }
+
+    /**
+     * A hit every 200 ms on the next of three players in a row. A hand could do each of these turns, but not all of them
+     * one after the other: confirmed within 15 seconds, and in every window from then on.
+     */
+    @Test
+    void switchAuraOverThreeInARowFails() {
+        int[] row = {MIDDLE, RIGHT, LEFT};
+        fight(row, 4, 25);
+        assertTrue(checks.violations(CheckType.KILLAURA_M) >= 1, raised.toString());
+        int before = raised.size();
+        fight(row, 4, 100);
+        assertTrue(raised.size() - before >= 90, raised.size() - before + " more in 100 rounds");
+    }
+
+    /** The same turns for five seconds at a time, with three seconds between them. */
+    @Test
+    void shortBurstsOverThreeInARowPass() {
+        for (int fight = 0; fight < 10; fight++) {
+            fight(new int[]{MIDDLE, RIGHT, LEFT}, 4, 8);
+            for (int i = 0; i < 60; i++) {
+                tick();
+            }
+        }
+        assertEquals(0, checks.failures(CheckType.KILLAURA_M), raised.toString());
     }
 
     @Test
     void slowSwitchPasses() {
         // Three targets, but 6 ticks between the hits: the third comes 12 ticks after the first.
-        fight(new int[]{EAST, WEST, SOUTH}, 6);
+        fight(new int[]{EAST, WEST, SOUTH}, 6, 20);
         assertEquals(0, checks.failures(CheckType.KILLAURA_M), raised.toString());
     }
 
     @Test
     void twoTargetsPass() {
-        fight(new int[]{EAST, WEST, EAST, WEST}, 2);
+        fight(new int[]{EAST, WEST, EAST, WEST}, 2, 20);
         assertEquals(0, checks.failures(CheckType.KILLAURA_M), raised.toString());
         assertTrue(checks.judged(CheckType.KILLAURA_M) > 0);
     }
@@ -93,23 +126,24 @@ class MultiTargetTest {
     /** Three players side by side: the crosshair hardly moves from one to the next, however fast the clicks. */
     @Test
     void threePlayersSideBySidePass() {
-        fight(new int[]{SOUTH_WEST, SOUTH, SOUTH_EAST, SOUTH}, 1);
+        fight(new int[]{SOUTH_WEST, SOUTH, SOUTH_EAST, SOUTH}, 1, 20);
         assertEquals(0, checks.failures(CheckType.KILLAURA_M), raised.toString());
         assertTrue(checks.judged(CheckType.KILLAURA_M) > 0);
     }
 
-    /** One flick over three players takes a hand no longer than its way: only turning back takes a stop. */
+    /** A flick over three players now and then: its way back is not free, but no hand has to keep it up. */
     @Test
-    void oneSweepOverThreePlayersPasses() {
+    void sweepsOverThreePlayersPass() {
         for (int round = 0; round < 10; round++) {
             hit(WEST);
             hit(SOUTH);
             tick();
             hit(EAST);
-            for (int i = 0; i < 12; i++) {
+            for (int i = 0; i < 40; i++) {
                 tick();
             }
         }
         assertEquals(0, checks.failures(CheckType.KILLAURA_M), raised.toString());
+        assertTrue(checks.mostOwed() < 0.5D * MultiTargetCheck.OWED_LIMIT, "owed " + checks.mostOwed() + " ticks");
     }
 }

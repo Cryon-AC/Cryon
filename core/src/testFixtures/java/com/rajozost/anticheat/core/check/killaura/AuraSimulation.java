@@ -48,6 +48,8 @@ public final class AuraSimulation {
         public double jitterMs = 6.0D;
         public float sensitivity = 0.5F;
         public double cps = 9.0D;
+        /** A fight between two pauses lasts one to three times this long. */
+        public double fightMs = 4000.0D;
         public int opponents = 1;
         /** Blocks per tick an opponent strafes at most. */
         public double opponentSpeed = 0.22D;
@@ -237,7 +239,8 @@ public final class AuraSimulation {
             }
             if (now >= phaseEnd) {
                 fighting = !fighting;
-                phaseEnd = now + (fighting ? 4000.0D + rnd.nextDouble() * 8000.0D : 1000.0D + rnd.nextDouble() * 1500.0D);
+                phaseEnd = now + (fighting ? p.fightMs + rnd.nextDouble() * 2.0D * p.fightMs
+                        : 1000.0D + rnd.nextDouble() * 1500.0D);
                 nextClick = fighting ? now + 150.0D : Double.MAX_VALUE;
                 target = -1;
             }
