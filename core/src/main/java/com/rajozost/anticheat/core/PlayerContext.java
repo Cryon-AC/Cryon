@@ -149,8 +149,12 @@ public final class PlayerContext implements ConnectionEvents {
     private static final byte INPUT_NEW = 2;
     /** Ticks since the client made its player entity (join, respawn) that showed no movement of it; -1 after the first. */
     private int loadingTicks = -1;
-    /** {@link #clientVersion} was reported. A proxy may name it after the join, while the client loads its world. */
+    /** For at most how many ticks after the join a proxy may still name the version (its 2 s in {@code ClientVersions}). */
+    static final int LATE_VERSION_TICKS = 40;
+    /** {@link #clientVersion} was reported; never for a 1.8.9 client. */
     private boolean versionNamed;
+    /** Since the join no version was named: the client may be one that loads its world ({@link #LATE_VERSION_TICKS}). */
+    private boolean versionOpen;
 
     /**
      * Downlink jitter a fresh view allows on top of the floor at least: only updates written longer ago than floor +
@@ -1341,8 +1345,9 @@ public final class PlayerContext implements ConnectionEvents {
             }
             cameraAwayThisTick = cameraMayBeAway();
             if (loadingTicks >= 0 && (hasPos || hasLook
-                    || ++loadingTicks >= Protocols.worldLoadTicks(versionNamed ? protocol : Protocols.V26_4))) {
+                    || ++loadingTicks >= (versionOpen ? LATE_VERSION_TICKS : Protocols.worldLoadTicks(protocol)))) {
                 loadingTicks = -1;
+                versionOpen = false;
             }
             tickHadLook = hasLook;
             tickMaybeUse = hasPos && hasLook
@@ -2201,6 +2206,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
         versionNamed = true;
+        versionOpen = false;
         if (!Protocols.putsBack(protocol)) {
             putBacks = null;
         } else if (putBacks == null) {
@@ -2470,11 +2476,11 @@ public final class PlayerContext implements ConnectionEvents {
      * The client may still load the world after a join or respawn and not tick its player ({@link
      * Protocols#worldLoadTicks}), while every tick end still becomes a flying packet: these prove nothing about the
      * player, which neither falls nor takes knockback. Over with the first movement of its own (a new player always
-     * sends its position). Always false for a client whose tick ends are not reported, once its version is named: until
-     * then a client that has not moved yet may be one.
+     * sends its position). Always false for a client whose tick ends are not reported, but for the first ticks after the
+     * join, in which a proxy may still name its version.
      */
     public boolean loadingWorld() {
-        return !versionNamed ? loadingTicks >= 0 : tickEnd && (loadingTicks >= 0 || respawnPending) && Protocols.worldLoadTicks(protocol) > 0;
+        return versionOpen ? loadingTicks >= 0 : tickEnd && (loadingTicks >= 0 || respawnPending) && Protocols.worldLoadTicks(protocol) > 0;
     }
 
     /**
@@ -2886,6 +2892,7 @@ public final class PlayerContext implements ConnectionEvents {
         respawnsPending = 0;
         newEntities++;
         loadingTicks = 0;
+        versionOpen = false;
         teleports.respawnProcessed();
         if (modernSelf != null) {
             modernSelf.newPlayer();
@@ -3008,6 +3015,7 @@ public final class PlayerContext implements ConnectionEvents {
         charge.newPlayer(latency.sentSequence());
         fireballs.clear();
         loadingTicks = 0;
+        versionOpen = !versionNamed;
         life.join(latency.sentSequence());
         border.join(latency.sentSequence());
         terrainClosedAt = teleports.answers() + teleports.pending() + 1L;

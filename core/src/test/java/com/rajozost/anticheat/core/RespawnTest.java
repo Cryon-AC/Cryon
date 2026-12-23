@@ -150,32 +150,56 @@ class RespawnTest {
     /** A proxy names the version a while after the join: a client that loads its world until then still loads it. */
     @Test
     void aVersionNamedLateFindsTheClientStillLoading() {
-        PlayerContext late = new PlayerContext(UUID.randomUUID(), "t");
-        late.serverJoinGame(0, 1);
-        for (int i = 0; i < 100; i++) {
-            late.clientFlying(1 + i, false, 0, 0, 0, false, 0F, 0F, false);
-        }
+        PlayerContext late = silentFor(PlayerContext.LATE_VERSION_TICKS - 1);
         assertTrue(late.loadingWorld(), "not known yet whether it loads");
         late.clientVersion(200, Protocols.V1_21_9);
         late.clientTickEnd(200);
         assertTrue(late.loadingWorld(), "for at most 620 ticks");
-        late.clientFlying(201, false, 0, 0, 0, false, 0F, 0F, false);
+        status(late, 201);
         assertTrue(late.loadingWorld());
         late.clientFlying(202, true, 0.5, 64, 0.5, false, 0F, 0F, false);
         assertFalse(late.loadingWorld(), "the new player's first tick sends its position");
     }
 
-    /** The 60 ticks of 1.21.4-1.21.8 may be over when the version comes. */
+    /** No version is ever named for a 1.8.9 client: one that stays silent is judged once no proxy could name it. */
     @Test
-    void aVersionNamedLateMayFindTheWaitOver() {
-        PlayerContext late = new PlayerContext(UUID.randomUUID(), "t");
-        late.serverJoinGame(0, 1);
-        for (int i = 0; i < 100; i++) {
-            late.clientFlying(1 + i, false, 0, 0, 0, false, 0F, 0F, false);
+    void aSilentClientWithoutAVersionIsNotLoadingForLong() {
+        assertTrue(silentFor(PlayerContext.LATE_VERSION_TICKS - 1).loadingWorld());
+        PlayerContext silent = silentFor(PlayerContext.LATE_VERSION_TICKS);
+        assertFalse(silent.loadingWorld());
+        status(silent, 300);
+        assertFalse(silent.loadingWorld());
+    }
+
+    /** By the respawn the version is known: no new wait for a 1.8.9 client, and none for one that never moved. */
+    @Test
+    void aRespawnWithoutAVersionIsNoWait() {
+        tick();
+        assertFalse(ctx.loadingWorld(), "it moved");
+        respawn();
+        status(ctx, t++);
+        assertFalse(ctx.loadingWorld());
+        PlayerContext silent = silentFor(3);
+        silent.serverTransaction(100, 0, (short) -1, false);
+        silent.serverRespawn(101);
+        silent.serverTransaction(102, 0, (short) -2, false);
+        silent.clientTransaction(103, 0, (short) -1, true);
+        silent.clientTransaction(104, 0, (short) -2, true);
+        status(silent, 105);
+        assertFalse(silent.loadingWorld());
+    }
+
+    /** Joined, and then this many status-only packets. */
+    private static PlayerContext silentFor(int ticks) {
+        PlayerContext silent = new PlayerContext(UUID.randomUUID(), "t");
+        silent.serverJoinGame(0, 1);
+        for (int i = 0; i < ticks; i++) {
+            status(silent, 1 + i);
         }
-        late.clientVersion(200, Protocols.V1_21_4);
-        late.clientTickEnd(200);
-        late.clientFlying(201, false, 0, 0, 0, false, 0F, 0F, false);
-        assertFalse(late.loadingWorld());
+        return silent;
+    }
+
+    private static void status(PlayerContext player, long nanos) {
+        player.clientFlying(nanos, false, 0, 0, 0, false, 0F, 0F, false);
     }
 }

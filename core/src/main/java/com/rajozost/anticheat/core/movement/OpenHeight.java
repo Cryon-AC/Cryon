@@ -23,10 +23,10 @@ final class OpenHeight {
     static final int CALM_TICKS = 5;
     private static final double HAIR = 1.0E-7D;
     /** One tick's box touches at most this many columns and cells (a longer move is not judged here). */
+    private static final int MAX_COLUMNS = 16;
     private static final int LILY_PAD = 111;
     /** The height of a lily pad up to 1.8. */
     private static final double PAD = 0.015625D;
-    private static final int MAX_COLUMNS = 16;
     private static final int MAX_HEIGHT = 8;
     /** Blocks that change a player's vertical motion: liquids, cobweb, ladder, vine, slime, bed, pistons. */
     private static final boolean[] MOVES = new boolean[256];
