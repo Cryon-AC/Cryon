@@ -6,21 +6,43 @@ are the **shipped file defaults**, not a promise that a manually removed key has
 Numerical limits are code-enforced unless described as recommended. Do not copy real credentials, addresses, names
 or raw trace contents into issues, PRs or example configuration. Keep upload credentials and webhook URLs private.
 
-## Per-check overrides
+## Checks
 
-`checks: {}` is the shipped default. A key omitted from `checks.<id>` uses that check’s built-in value in
-`CheckConfig` and `CheckFileValues`; `/ac checks` and `/ac menu` show actual values. IDs and measured behavior
-are documented in [checks](checks/) and [STATUS.md](../STATUS.md). Overrides:
+`checks: {}` is the shipped default. A key left out uses the built-in value in `CheckConfig` and `CheckFileValues`;
+`/ac checks <check>` and `/ac menu` show the values in use. The [24 checks](CHECKS.md) are made of rules, and a value is
+set for a whole check or for one rule:
 
-| Key | Meaning / valid values |
-| --- | --- |
-| `enabled`, `alerts` | Boolean; whether to judge and whether to show staff alerts (logs remain). |
-| `threshold` | Buffer needed to confirm, >2. |
-| `decay` | Amount removed per passed event, ≥0. |
-| `margin` | Check-specific extra allowance ≥0; units depend on the check. |
-| `mitigate` | Boolean; permit that check’s configured mitigation, subject to global policy. |
-| `setback-vl` | Integer ≥1 (default 1), for checks that set back: from this confirmed violation this session on. For PredictionA a value above 1 replaces `mitigation.setback-first-fail`; for Blink (with `mitigation.blink-setback`) 1 keeps the setback on every failure. |
-| `ban-vl`, `ban-weight` | Nonnegative count/points; 0 means never or no contribution. Only affects enabled auto-ban. |
+```yaml
+checks:
+  Reach:
+    alerts: false        # every Reach rule
+    rules:
+      A:
+        margin: 0.05     # only rule A (ReachA)
+      MisplaceA:
+        enabled: false   # a rule from another family keeps its whole name
+```
+
+| Key | Set for | Meaning / valid values |
+| --- | --- | --- |
+| `enabled`, `alerts` | check or rule | Boolean; whether to judge and whether to show staff alerts (logs remain). |
+| `mitigate` | check or rule | Boolean; permit the configured mitigation, subject to global policy. |
+| `setback-vl` | check or rule | Integer ≥1 (default 1), for rules that set back: from this confirmed violation this session on. For PredictionA a value above 1 replaces `mitigation.setback-first-fail`; for Blink (with `mitigation.blink-setback`) 1 keeps the setback on every failure. |
+| `ban-vl`, `ban-weight` | check or rule | Nonnegative count/points; 0 means never or no contribution. Counted per rule. Only affects enabled auto-ban. |
+| `threshold` | rule | Buffer needed to confirm, >2. |
+| `decay` | rule | Amount removed per passed event, ≥0. |
+| `margin` | rule | Extra allowance ≥0; units depend on the rule. |
+
+How the two levels combine:
+
+- `enabled`, `alerts`, `mitigate`: `false` for the check is off for all its rules. Otherwise each rule's own value or
+  default counts, so `true` for a check never turns on a rule that is off by default.
+- `ban-vl`, `ban-weight`, `setback-vl`: the rule's own value, else the check's, else the rule's default. A rule that never
+  bans by default (0) ignores the check's `ban-vl` and `ban-weight`; only a value of its own makes it ban.
+
+A config.yml from before the 24 checks (`checks.ReachA`) is rewritten at the first start: every rule keeps exactly the
+values it had, a check whose rules were all off gets one `enabled: false`, and the file as it was is kept as
+`config-before-merge.yml`. An old name added later is moved at the next start or `/ac reload`.
 
 Do not manually change migration markers. New checks are alert-only until approved. Changes to released defaults
 must follow the project migration policy.

@@ -59,11 +59,9 @@ No allocation unless the check reports.
 | 3, 5 or 10 ticks | 572/576 | 95-102 |
 
 - Simulator patterns `sim19-*totem*` (`docs/SIMULATOR.md`), unit tests `AutoTotemChecksTest`.
-- **Real traces:** none yet, a modern server is needed. **Wanted:** legit crystal PvP on one, from the fastest player
-  there is, with many totems popped, and one with an AutoTotem.
+- Requires more testing.
 
 ## Known false positives
 
-None from hands that react. A hand that foresees every pop to 40 ms looks the same; whether anyone plays like that is what
-the traces have to show. Not tested on real players yet: until then the rule stays out of anything that punishes, also when
-it moves into another family.
+None from hands that react. A hand that foresees every pop to 40 ms looks the same, so the rule stays out of anything that
+punishes until traces show whether anyone plays like that.

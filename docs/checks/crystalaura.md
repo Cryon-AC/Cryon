@@ -79,9 +79,8 @@ from the sight.
 | the hand aims and places, the module hits, no delay | 47/48 | 160 s |
 
 - Simulator patterns `sim19-*crystal*` (`docs/SIMULATOR.md`), unit tests `CrystalAuraChecksTest`.
-- **Real traces:** none yet, a modern server is needed. **Wanted:** legit crystal PvP on one, at normal and high ping,
-  and one with a crystal aura.
+- Requires more testing.
 
 ## Known false positives
 
-None in the simulator. Not tested on real players yet: a hand is assumed not to answer a crystal within 2 ticks.
+None in the simulator. A hand is assumed not to answer a crystal within 2 ticks.

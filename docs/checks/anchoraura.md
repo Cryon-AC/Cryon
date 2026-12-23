@@ -52,9 +52,8 @@ No allocation unless the check reports; at most 4 anchors are followed at a time
 | 4 ticks | 188/192 | 74 s |
 
 - Simulator patterns `sim19-*anchor*` (`docs/SIMULATOR.md`), unit tests `AnchorAuraChecksTest`.
-- **Real traces:** none yet, a modern server is needed. **Wanted:** legit anchor PvP on one, from the fastest player
-  there is, and one with an anchor aura or macro.
+- Requires more testing.
 
 ## Known false positives
 
-None in the simulator up to 18 rolled clicks per second. Not tested on real players yet.
+None in the simulator up to 18 rolled clicks per second.

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.spigot.menu.CheckMenu;
 import java.io.InputStream;
@@ -80,29 +81,23 @@ class RegistrationConsistencyTest {
     }
 
     @Test
-    void everyFamilyHasMenuTileAndText() throws Exception {
-        Set<String> tiles = new TreeSet<>();
+    void everyCheckHasOneMenuTileAndEveryRuleAText() throws Exception {
+        List<Object> tiles = new ArrayList<>();
         for (Object category : this.<List<?>>staticField(CheckMenu.class, "CATEGORIES")) {
             for (Object tile : ((Map<?, ?>) field(category, "tiles")).values()) {
-                tiles.add((String) field(tile, "family"));
+                tiles.add(field(tile, "check"));
             }
         }
-        Map<String, String> familyText = staticField(CheckMenu.class, "FAMILY_TEXT");
-        Map<CheckType, String> checkText = staticField(CheckMenu.class, "CHECK_TEXT");
+        Map<CheckType, String> ruleText = staticField(CheckMenu.class, "CHECK_TEXT");
         List<String> problems = new ArrayList<>();
-        Set<String> families = new TreeSet<>();
-        for (CheckType t : CheckType.values()) {
-            families.add(t.family());
-            if (!checkText.containsKey(t)) {
-                problems.add(t.id() + ": no CHECK_TEXT");
+        for (Check check : Check.values()) {
+            if (java.util.Collections.frequency(tiles, check) != 1) {
+                problems.add(check.label() + ": not exactly one Tile in CATEGORIES");
             }
         }
-        for (String f : families) {
-            if (!tiles.contains(f)) {
-                problems.add(f + ": no Tile in CATEGORIES");
-            }
-            if (!familyText.containsKey(f)) {
-                problems.add(f + ": no FAMILY_TEXT");
+        for (CheckType t : CheckType.values()) {
+            if (!ruleText.containsKey(t)) {
+                problems.add(t.id() + ": no CHECK_TEXT");
             }
         }
         none("menu", problems);
@@ -143,6 +138,25 @@ class RegistrationConsistencyTest {
             if (!rows.contains(t.id())) problems.add(t.id());
         }
         none("STATUS.md missing check rows", problems);
+    }
+
+    @Test
+    void everyRuleStandsUnderItsCheckInTheDocs() throws Exception {
+        List<String> problems = new ArrayList<>();
+        Map<String, String> rows = new java.util.HashMap<>();
+        for (String line : Files.readAllLines(root().resolve("docs/CHECKS.md"), StandardCharsets.UTF_8)) {
+            String[] cells = line.split("\\|");
+            if (cells.length == 4) {
+                rows.put(cells[1].trim(), cells[3]);
+            }
+        }
+        for (CheckType t : CheckType.values()) {
+            String row = rows.get(Check.of(t).label());
+            if (row == null || !Pattern.compile("\\b" + t.id() + "\\b").matcher(row).find()) {
+                problems.add(t.id() + ": not in the row of " + Check.of(t).label());
+            }
+        }
+        none("docs/CHECKS.md", problems);
     }
 
     private static String docFamily(String family) {

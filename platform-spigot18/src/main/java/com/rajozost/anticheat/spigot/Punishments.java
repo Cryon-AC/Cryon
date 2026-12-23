@@ -28,7 +28,7 @@ public final class Punishments {
 
     private static final int CHECKS = CheckType.values().length;
 
-    /** The default {@code checks.<id>.setback-vl}: the first confirmed violation sets back. */
+    /** The default {@code checks.<check>.setback-vl}: the first confirmed violation sets back. */
     public static final int DEFAULT_SETBACK_VL = 1;
 
     private final boolean[] mitigate;
@@ -169,7 +169,7 @@ public final class Punishments {
     }
 
     /**
-     * {@code checks.<id>.setback-vl}: the confirmed violation of a {@link Kind#SETBACK} check (counted this session)
+     * {@code checks.<check>.setback-vl}: the confirmed violation of a {@link Kind#SETBACK} check (counted this session)
      * from which each one sets back; 1 = every one. PredictionA with {@code mitigation.setback-first-fail} sets back
      * on every failure while its own value is 1; a higher one replaces first-fail for it.
      */

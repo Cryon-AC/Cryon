@@ -47,11 +47,12 @@ lowers the frame's last tick to the clock the frame proved (see "Sharpened 2026-
 costs exactly the time it gives back.
 
 **TimerB.** A balance gains the progress of `clock` between two ticks and loses 50 ms per tick plus a 0.5 ms leak (a
-client up to 1% slow is tolerated: clock drift). Progress counts at most 150 ms per tick, so a gap with no ticks at
-all (death screen, world loading, a frozen window) adds at most two ticks' worth. A tick that follows time with the
+client up to 1% slow is tolerated: clock drift). The time between two ticks counts at most 150 ms, so a gap with no
+ticks at all (death screen, world loading, a frozen window) adds at most two ticks' worth; answers that waited on the
+line count in full when they come (see "Queues on the line"). A tick that follows time with the
 camera on another entity (`S43`, spectator mode) gains at most one tick's worth: the client ran its ticks there
 without sending them (M1), so only that tick is proven (2026-12-21). The balance starts at, and never goes below,
-−250 ms. The check judges the lowest balance over the last 150 ms of arrival time: when the clock jumps
+−150 ms, deeper by what may be waiting on the line. The check judges the lowest balance over the last 150 ms of arrival time: when the clock jumps
 and the ticks the client ran meanwhile arrive in the same moment, the spike is gone before it counts, while a slow
 client stays up.
 
@@ -432,6 +433,54 @@ Margins re-measured (#66): TimerA's 50 ms is the floor of a 10 fps client on a L
 failed 0.04 ms beyond it before the 1 ms timing tolerance); TimerC's 20 ms is close to the largest legit lead with a
 frame-rate change (tabbing out: 16 ms); TimerB's calm 30 ms is what is left of the full margin outside freezes (the
 external review measured the full one as needed for 30 s after a freeze). None can be tightened on today's evidence.
+
+**Queues on the line (2026-12-22, TimerB, #434).** A legit bot at 300 ms was confirmed for TimerB in the live test, on
+some runs only. While answers wait behind a downlink queue, `clock` stands still and the balance falls. It was held at
+its floor of −250 ms there, and each tick was credited up to 150 ms of progress. When the queue emptied over several
+ticks (steps of 200, 200, 100, 100, 100 ms in a live trace), the balance climbed from the floor and passed the 30 ms
+margin, although the client had not lost a tick. Now:
+
+- `lowestLag` is the least a tick ever came behind `clock` on the connection, and `waiting` how much more the last one
+  did: the most that can be waiting. The floor is −150 ms − `waiting`, so what waits takes from the balance and gives back
+  the same amount, however long the queue takes to empty.
+- The 150 ms limit is on the time between two ticks, not on the clock's progress. A client frozen behind a queue
+  therefore no longer has its lost ticks counted when the answers come.
+- Ticks held up on the uplink come in one read with their answers between them. They get the rest of their gap back;
+  before, every retransmission took it from the balance, and a slow timer on a lossy line stayed hidden.
+- Behind a queue of more than 150 ms the freeze allowance pays for the loss at once, not when the queue empties.
+- A tick held up on the uplink lies closer to the next one here than it did on the client. When the client freezes
+  right after it, `late` (the part of `waiting` that came with that tick) belongs to the freeze: the 150 ms limit and
+  the 800 ms of a long freeze are taken on both together. Without this the freeze was credited twice (packet fuzzer,
+  seed 142: a hitch of 429 ms behind a stall of 743 ms failed once). Simulated, a stall of up to 0.5 s and a freeze of
+  up to 0.7 s every second: 54 of 60 legit sessions of 5 minutes failed, now 0; with freezes of up to 1.5 s,
+  half-second downlink stalls and 0.5 % loss on top 6 of 60, now 1, as many as before #434. A 10 % slow timer on these
+  lines is confirmed sooner than before #434 (29 instead of 37 s, 42 instead of 63 s). `late` is at most the time
+  since the tick before it, so answers held for longer than that still come back in full.
+
+A fixed floor of −100 ms was measured too: clients at 5 to 7 fps fail, since one of their frames moves the balance by
+150 ms.
+
+Simulated legit clients, 24 profiles (5 to 144 fps, freezes, 1-5 % loss, server lag, tabbing out, death screens) with no
+queue and with four kinds of queues (0.1-4 s, emptying at 1.2 to 4 times real time), 16 sessions of 5 minutes each:
+before, 91 of the 120 combinations failed; now 2, both a made-up client that sends nothing for 0.3-3 s every 20 s and
+runs no ticks to catch up (it failed before as well). Slow timer, first alert / confirmed in seconds, mean of 10:
+
+| Line | −3% before | −3% now | −5% before | −5% now | −10% before | −10% now |
+|---|---|---|---|---|---|---|
+| 20 ms, 144 fps | 12.0 / 17.0 | 10.3 / 12.3 | 6.2 / 9.2 | 5.2 / 6.4 | 3.2 / 3.7 | 2.2 / 3.6 |
+| 300 ± 40 ms, 60 fps | 12.5 / 16.9 | 10.6 / 14.9 | 6.4 / 9.5 | 5.5 / 7.9 | 3.4 / 4.0 | 2.9 / 3.4 |
+| 600 ± 50 ms, 60 fps | 12.7 / 17.8 | 10.9 / 15.2 | 6.8 / 9.7 | 5.7 / 8.3 | 3.6 / 4.2 | 3.0 / 3.7 |
+| 150 ± 60 ms, 1 % loss | 3 of 10 caught | 19.9 / 30.9 | 15.8 / 19.7 | 8.5 / 10.8 | 3.5 / 5.1 | 3.6 / 4.3 |
+
+On the profiles of `slowTimerIsDetected` (worst of 5 seeds) the first alert comes at the same time or sooner, at most
+0.6 s later on long freezes; at 8 fps with freezes one of five sessions at −10% is confirmed after 77 s instead of 18.
+Corpus and simulator baseline are unchanged.
+
+A slow timer whose answers also come late all the time first has to lose that delay once more: held 1 s, −3% is confirmed
+within 75 s and −10% within 29 s; held every other second, within 25 and 18 s. Taking a wait of 10 s for the line itself
+was measured and left out: when a download turns into an upload the lag stays while the ticks come late instead of the
+answers, and a legit client was confirmed in every session with queues of 400 ms or more
+(`aDownloadThatTurnsIntoAnUploadIsNotASlowTimer`).
 
 ## Mitigation: dropping extra ticks (`mitigation.timer-drop`, default on)
 

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -143,7 +144,7 @@ final class InfoCommand {
         for (CheckType type : CheckType.values()) {
             int n = session.confirmed(type);
             if (n > 0) {
-                vl.append(vl.length() == 0 ? "" : ", ").append(type.id()).append(' ').append(n).append('/')
+                vl.append(vl.length() == 0 ? "" : ", ").append(Check.label(type)).append(' ').append(n).append('/')
                         .append(checks.banRules().banVl(type));
             }
         }
@@ -163,7 +164,7 @@ final class InfoCommand {
             for (CheckType type : CheckType.values()) {
                 int n = tracker.count(type);
                 if (n > 0) {
-                    ban.append(' ').append(type.id()).append(' ').append(n).append('/').append(rules.banVl(type));
+                    ban.append(' ').append(Check.label(type)).append(' ').append(n).append('/').append(rules.banVl(type));
                 }
             }
         }
