@@ -110,7 +110,7 @@ public final class MovementPredictor {
     public static final int SETBACK_GROUND = 2;
 
     /** Most older velocity alternatives one tick tries besides the newest ({@link Tick#velAlts}). */
-    public static final int MAX_VELOCITY_ALTS = 3;
+    public static final int MAX_VELOCITY_ALTS = 7;
 
     /** What the server knows about one client tick; filled by the caller and reused. */
     public static final class Tick {
@@ -320,6 +320,8 @@ public final class MovementPredictor {
      * so the next tick is tried from each of them too.
      */
     private int otherStart;
+    /** {@link #otherStart} as the tick began. */
+    private int startOthers;
     /** The vertical motion {@link #liftedY}: in a liquid or on a ladder a move against the wall is lifted after it. */
     private static final int OTHER_LIFT = 4;
     private double liftedY;
@@ -550,6 +552,10 @@ public final class MovementPredictor {
         sentX = t.resetSentX;
         sentY = t.resetSentY;
         sentZ = t.resetSentZ;
+        if (known && t.resetKeeps != 0 && posSlack > 0.0D) {
+            // Kept from a position the client left out, which may have been in a cobweb that near or out of it.
+            webUnsure |= state.webNear(w, posSlack + LANDED);
+        }
         posSlack = 0.0D;
         if (!known) {
             altStartCount = 0;
@@ -826,6 +832,7 @@ public final class MovementPredictor {
 
         int keysBefore = lastKeys;
         int others = otherStart;
+        startOthers = others;
         double otherY = liftedY;
         otherStart = 0;
         // Piston moves the client may be playing: each variant is searched as a world of its own (from each start).
@@ -1575,13 +1582,14 @@ public final class MovementPredictor {
                     motionSlack = Math.min(MAX_SLACK, motionSlack + motionSlackBefore);
                 }
             }
-            if ((offset > LANDED || shifted) && !strict && !pinned) {
+            if ((offset > LANDED || shifted || startOthers != 0) && !strict && !pinned) {
                 // Followed by a correction to a place against a wall: the client may have run into it there (its
                 // motion that way is then 0), which the closest input, from a wrong motion, did not reach. In a
-                // liquid or on a ladder the wall also lifts it after the move, or did not.
+                // liquid or on a ladder the wall also lifts it after the move, or did not. Two starts can also both
+                // land on the position, one lifted and one not.
                 otherStart = trial.wallsAhead(w);
-                if ((start.inWater || start.inLava || trial.onLadder || trial.endsOnLadder(w))
-                        && trial.touchesWall(w)) {
+                if ((start.inWater || start.inLava || trial.movedInLiquid() || trial.onLadder || trial.endsOnLadder(w))
+                        && trial.touchedWall(w, start)) {
                     otherStart |= OTHER_LIFT;
                     liftedY = trial.otherMotionY;
                 }
@@ -1598,6 +1606,12 @@ public final class MovementPredictor {
                 // followed may be the wrong one (as when the correction lands, see above).
                 motionSlack = MAX_SLACK;
             }
+            if (!strict && !pinned && (best.movedInLiquid() || best.onLadder || best.endsOnLadder(w))
+                    && best.touchedWall(w, start)) {
+                // The closest input was lifted at a wall, or was not: the client may have done the other.
+                otherStart = OTHER_LIFT;
+                liftedY = best.otherMotionY;
+            }
             missed = true;
         }
         if (plainLanded && !best.uncertain && best.onGround != t.onGround && uncertainScore <= LANDED + slack) {
@@ -1609,7 +1623,7 @@ public final class MovementPredictor {
                 // Another input may have been stopped here by a block not known: without its motion that way, and
                 // lifted by it in a liquid or on a ladder.
                 otherStart = sides;
-                if (start.inWater || start.inLava || best.onLadder || best.endsOnLadder(w)) {
+                if (start.inWater || start.inLava || best.movedInLiquid() || best.onLadder || best.endsOnLadder(w)) {
                     otherStart |= OTHER_LIFT;
                     liftedY = best.otherMotionY;
                 }

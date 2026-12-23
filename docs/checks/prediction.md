@@ -748,6 +748,32 @@ Legit knockbacks that still failed, from simulated players (seeds in
 in the air held back at an edge the closest start had passed (PredictionA, 1.16.2+), a start beside a vine, and
 VelocityA/B under a ceiling's edge (`docs/checks/velocity.md`).
 
+### Round 5: rare false flags of the oracle's seeds 142-309 (2026-12-23)
+
+The client handles a prefix of the waiting knockbacks and explosions in a tick, and each prefix is a result to try. With
+more different results than one tick tries, the tick was followed but not judged, and the closest wrong one still counted
+as taken: the knockback the client took a tick later then failed (physics oracle, `ice` with every server event, seed
+142; `VelocityWindowTest.legitPassesACrowd`). Now such a tick settles nothing (none is dropped and none is owed), and 8
+results are tried instead of 4, so only 9 or more at once go unjudged. A client that ignores 7 at once fails each time.
+
+More from the oracle seeds 160-309, on main too:
+
+- An item use goes on when the server's `S09` and the player's key back fall in one tick; also when the player's own
+  switch was on its way as the server wrote the `S09` (`stone` with every server event, seed 161).
+- A wall lifts a player in a liquid (0.3 up after the move). From a start not exactly known, lifted or not are two states;
+  the wall can also be met between the two sideways axes, after which the second one leaves it behind (`water`, seed 178).
+- Two starts can land on the same position in a liquid, one lifted and one not: both are kept (`mixed`, seed 193).
+- A relative teleport (`/tp ~ ~1 ~`) keeps the cobweb of the last move; if that position was left out, the player may have
+  been in a cobweb within the 0.03 or not (`web` with teleports and explosions, seed 217).
+- A tick that no start explained may have been lifted by a wall or not: both are kept (`shapes-sneak`, seed 244).
+- The player's own switch to the slot the server just chose is no echo of the `S09` before the client can have handled it
+  (`slime`, seed 275), and two `S09`s in one tick that cancel each other out send no `C09`: the use goes on
+  (`speed-jump-boost`, seed 301).
+
+A proxy that names the version up to 2 s after the join: until then its idle packets count as ticks of a 1.8 client, also
+those of a 1.21.4+ one that still loads the world and takes a knockback only with its first tick. The engine forgets what
+it learnt before the name (`PacketFuzzTest.proxied`, seeds 7000135 and 7000199).
+
 ## Physics oracle (2026-12-20)
 
 `./gradlew :live-test:oracleTest` (`docs/PHYSICS-ORACLE.md`, CI: live-test job) runs Mojang's vanilla 1.8.8 movement

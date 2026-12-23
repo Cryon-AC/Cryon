@@ -1761,6 +1761,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         velocityEligible = eligible;
         velocityForced = forced;
         velocityChoices = 1;
+        velocityUntried = false;
         noneThrough = forced;
         if (eligible < 0) {
             return;
@@ -1843,6 +1844,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (overflow) {
             // More distinct prefixes than are tried: followed, not judged.
             t.noJudge = true;
+            velocityUntried = true;
         }
     }
 
@@ -1874,6 +1876,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private int velOptional;
     /** The tick's velocity choices: 1 (none) + the candidates offered ({@code Tick.vel*}, {@code Tick.alt*}). */
     private int velocityChoices = 1;
+    /** More distinct prefixes than the tick could try ({@link MovementPredictor#MAX_VELOCITY_ALTS}). */
+    private boolean velocityUntried;
     /** Choosing none drops the pending velocities through this index (owed ones taken earlier, pushes of nothing). */
     private int noneThrough = -1;
     /** Per candidate (1 the newest, from 2 the alternatives): the first and last prefix that leaves its motion. */
@@ -2021,6 +2025,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             // A miss that ignored every velocity: the owed ones are gone.
             through = velocityForced;
             optional = velocityForced;
+        } else if (velocityUntried && p.offset() > MovementPredictor.EPSILON) {
+            // The client took one of the prefixes that were not tried: which is not known, so none is owed or dropped.
+            through = -1;
+            optional = velocityEligible;
         } else {
             int mask = p.velocityTies();
             if (mask == 0) {
