@@ -51,6 +51,11 @@ final class BlockFeed implements BlockRay.Cells {
     /** Main thread: the session's event loop, and the player's world at its line; null if packets were held back. */
     BlockService.Line line;
     World lineWorld;
+    /**
+     * All that was sent by then is known to {@link #client}: its ticks are judged in this server tick. Read by the live
+     * test ({@code LiveBlocks}, by reflection).
+     */
+    boolean whole;
     private long usedAt;
     private boolean second;
     private float aimedYaw;
