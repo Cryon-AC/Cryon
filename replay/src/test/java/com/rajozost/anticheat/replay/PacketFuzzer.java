@@ -1686,9 +1686,9 @@ final class PacketFuzzer {
             target.tick();
             return;
         }
-        chooseIntent(at);
-        // PlayerControllerMP.updateController: the slot chosen last tick goes out now.
+        // PlayerControllerMP.updateController, before the tick's keys: the slot chosen last tick goes out now.
         sync(at);
+        chooseIntent(at);
         steer();
         hop();
         boolean sneakBefore = p.sneaking;
@@ -1706,6 +1706,7 @@ final class PacketFuzzer {
             // onStoppedUsingItem: the sword let go (C07 status 5 at the origin, face down).
             using = false;
             releasedUse = true;
+            sync(at);
             dig(at, ConnectionEvents.DIG_RELEASE_USE_ITEM, 0, 0, 0, 0, false);
         }
         if (!screen && !using && !releasedUse) {
@@ -2211,7 +2212,7 @@ final class PacketFuzzer {
         if (digging) {
             dig(at, ConnectionEvents.DIG_ABORT, digX, digY, digZ, hit.face, false);
         }
-        sync(at);
+        // (clickBlock does not sync the slot: only the held button's onPlayerDamageBlock does.)
         digging = true;
         digX = hit.x;
         digY = hit.y;

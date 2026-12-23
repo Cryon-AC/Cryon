@@ -52,6 +52,14 @@ public final class AnchorSimulation {
         /** The hand clicks at this rate and the slot follows by itself in the tick after each use; 0: no such macro. */
         public double macroCps;
         public double macroSpread = 12D;
+        /** Hotbar slots of the anchor, the glowstone and the item that sets it off. */
+        public int[] layout = {0, 1, 2};
+        /** The module takes the next item in the tick after its click and waits its delay with it in hand. */
+        public boolean ready;
+        /** The hand turns the wheel instead of pressing keys: this long after each click, ms; 0: keys. */
+        public double wheel;
+        /** ... and this long from one slot to the next. */
+        public double notch = 12D;
     }
 
     private static final double TICK = 50D;
@@ -76,11 +84,16 @@ public final class AnchorSimulation {
     private float sentYaw = yaw;
     /** Ticks since the last packet with a position. */
     private int sinceMoved;
+    /** The item in hand, an index of {@link #ITEMS}; {@link #between}: the wheel stands on another slot, else -1. */
     private int slot;
+    private int between = -1;
     private int sentSlot = -1;
     /** The slot key pressed since the last tick, or -1; the use clicks since then. */
     private int key = -1;
     private int clicks;
+    /** Slots left for the wheel to turn, and when the next one is due. */
+    private int notches;
+    private double notchAt;
     /** The anchor: 0 none, 1 placed, 2 charged, 3 set off and waiting for the server. */
     private int anchor;
     private int step;
@@ -169,6 +182,18 @@ public final class AnchorSimulation {
             }
         } else if (cfg.delayMin < 0 && cfg.delays == null) {
             hand();
+            for (; notches != 0 && notchAt <= now; notchAt += cfg.notch) {
+                int at = between >= 0 ? between : cfg.layout[slot];
+                between = Math.floorMod(at + Integer.signum(notches), 9);
+                notches -= Integer.signum(notches);
+                for (int i = 0; i < cfg.layout.length; i++) {
+                    if (cfg.layout[i] == between && notches == 0) {
+                        slot = i;
+                        between = -1;
+                        break;
+                    }
+                }
+            }
         }
         for (int ticks = 0; tickDue <= now && ticks < 10; ticks++) {
             tickDue += TICK;
@@ -193,10 +218,15 @@ public final class AnchorSimulation {
                 handAt = now + (cfg.pause > 0D ? cfg.pause * (1D + r.nextDouble()) : 60D + r.nextInt(200));
                 continue;
             }
-            if (step % 2 == 0) {
-                key = step / 2;
-            } else {
+            if (step % 2 == 1) {
                 clicks++;
+                if (cfg.wheel > 0D) {
+                    turn((step / 2 + 1) % 3, handAt + Math.max(1D, cfg.wheel + cfg.spread * r.nextGaussian()));
+                }
+            } else if (cfg.wheel <= 0D) {
+                key = step / 2;
+            } else if (notches == 0) {
+                turn(step / 2, handAt);
             }
             step++;
             double wait = cfg.lead < 0D ? cfg.gap : step % 2 == 0 ? cfg.gap - cfg.lead : cfg.lead;
@@ -205,11 +235,20 @@ public final class AnchorSimulation {
         }
     }
 
+    /** The wheel turns to an item, one slot at a time. */
+    private void turn(int item, double when) {
+        int by = Math.floorMod(cfg.layout[item] - (between >= 0 ? between : cfg.layout[slot]), 9);
+        notches = by > 4 ? by - 9 : by;
+        notchAt = when;
+    }
+
     private void tick() {
         tick++;
+        if (anchor < 3 && (cfg.macroCps > 0D || cfg.ready)) {
+            slot = anchor; // from the start of a client tick, before the client looks at the slot
+        }
         syncSlot();
         if (cfg.macroCps > 0D) {
-            slot = anchor < 3 ? anchor : 0;
             for (; clicks > 0; clicks--) {
                 use();
             }
@@ -225,7 +264,7 @@ public final class AnchorSimulation {
             while (anchor < 3 && tick >= moduleAt) {
                 if (cfg.safe && anchor == 2 && !shielded) {
                     shielded = true;
-                    slot = 3;
+                    between = 8;
                     syncSlot();
                     up(() -> {
                         sink.traceUsedItem(nanos(), 1, 0);
@@ -239,10 +278,11 @@ public final class AnchorSimulation {
                 shielded = false;
                 int clicked = anchor;
                 slot = anchor;
+                between = -1;
                 use();
                 moduleAt = tick + delay(clicked);
                 if (cfg.swapBack >= 0) {
-                    slot = cfg.swapBack;
+                    between = cfg.swapBack;
                     syncSlot();
                 }
             }
@@ -272,18 +312,19 @@ public final class AnchorSimulation {
     }
 
     private void syncSlot() {
-        if (slot != sentSlot) {
-            int s = sentSlot = slot;
+        int s = between >= 0 ? between : cfg.layout[slot];
+        if (s != sentSlot) {
+            sentSlot = s;
             up(() -> sink.clientHeldItemChange(nanos(), s));
         }
     }
 
     /** {@code startUseItem} with the crosshair on the floor block (3, 63, 0), or on the anchor above it. */
     private void use() {
-        int item = ITEMS[slot];
+        int item = between >= 0 ? 276 : ITEMS[slot];
         boolean onAnchor = anchor != 0;
-        if (anchor == 0 && slot != 0 || anchor == 3) {
-            return; // glowstone is a block too, but this hand waits for its anchor
+        if (anchor == 0 && (slot == 2 || between >= 0) || anchor == 3) {
+            return; // not a block
         }
         syncSlot();
         int y = onAnchor ? 64 : 63;
@@ -295,8 +336,8 @@ public final class AnchorSimulation {
             sink.clientSwing(nanos());
         });
         if (anchor == 0) {
-            anchor = 1;
-        } else if (slot == 1) {
+            anchor = slot == 0 ? 1 : 0; // glowstone in the anchor's place, broken again at once
+        } else if (slot == 1 && between < 0) {
             anchor = 2;
         } else if (anchor == 2) {
             anchor = 3;

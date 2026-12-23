@@ -133,6 +133,21 @@ class PacketOrderVersionTest {
         assertEquals(1, checks.failures(CheckType.PACKETORDER_C));
     }
 
+    /** Up to 1.12.2 the wheel turns inside the tick; from 1.13 between two ticks, so the next one may start with it. */
+    @Test
+    void slotChangeInTheTickAfterAClickFailsUpTo1122C() {
+        for (int[] c : new int[][]{{340, 1}, {393, 0}, {774, 0}}) {
+            PacketOrderVersionTest one = new PacketOrderVersionTest();
+            one.start(c[0]);
+            one.oneSecond();
+            one.attack(2);
+            one.tick(1);
+            one.ctx.clientHeldItemChange(one.t, 3);
+            one.tick(1);
+            assertEquals(c[1], one.checks.failures(CheckType.PACKETORDER_C), c[0] + "");
+        }
+    }
+
     @Test
     void digInAServerWindowViaVersionMayHaveDroppedTheSwingOfIsNotJudgedB() {
         start(735); // 1.16: cancel-swing-in-inventory
