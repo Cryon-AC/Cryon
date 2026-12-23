@@ -890,8 +890,14 @@ counted as air before the dig (the plugin's `BlockSync` does not know it then, a
 - **What the last move met may be gone.** A cobweb slows and a ladder lifts the move after the one that touched it, and a
   sneak held at an edge keeps the motion behind it, also when the client digs the block in between. The height rules and the
   bound on a left-out move looked only at the blocks of the tick itself. And a lily pad (1/64 high) is a floor off the grid
-  of 1/16 that tells where a block not known may have stopped a player. `GoneBlocksTest`; `BlockChangesTest`, 48 new
-  seeds of every scenario: 0 failures, 3 before.
+  of 1/16 that tells where a block not known may have stopped a player. A sneak held beside a block not known is no proof
+  either. `GoneBlocksTest`; `BlockChangesTest`, 77 new seeds of every scenario: 0 failures, 6 before, now fixed runs.
+- **A miss that proves nothing leaves the motion unknown.** Beside a block not known, or with the server's answer on its
+  way, a move that nothing explains is not judged. The motion was then kept from the closest guess as if it were right.
+  Now it is unknown until the moves show it again.
+- **1.9+ at 18-22 fps** a frame can run two ticks at once, and the first one, an idle one, has no packet, although the
+  packets come as evenly as ever. The number of ticks tried now follows the frames (`docs/CLIENT-1.9.md`, "When a span
+  is proven one tick"): 0 of 750 simulated legit runs fail, 14 before.
 - **1.9+: a key tapped in the first of two idle ticks** (fuzzer, filled 6040152: walked back, tapped forward, let go).
   Two idle ticks were tried with one input for both, or with none or the last keys in the first. A miss near enough now
   tries every key there (`IdleKeysTest.aTapInTheFirstIdleTickIsFollowed`).
