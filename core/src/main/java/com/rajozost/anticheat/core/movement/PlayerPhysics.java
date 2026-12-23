@@ -299,6 +299,7 @@ public final class PlayerPhysics {
         jumpKey = jump;
         boolean modern = Protocols.newerThan18(protocol);
         uncertain = (body & BODY_UNSURE) != 0;
+        cut = false;
         bounced = false;
         bumped = false;
         edged = false;
@@ -332,28 +333,19 @@ public final class PlayerPhysics {
                 flowPush(first.waterX, first.waterY, first.waterZ);
                 flowPush(first.lavaX, first.lavaY, first.lavaZ);
             }
+        } else if (recalled) {
+            again();
         } else {
-            inWater = handleWater(w, !flewBefore);
+            lookAround(w, modern, !flewBefore);
         }
         ySizeAtPosY = ySize;
         if (legacy && sneaking && ySize < 0.2F) {
             // 1.7.10 EntityPlayerSP.onLivingUpdate.
             ySize = 0.2F;
         }
-        if (first != null) {
-            if (inWater && sneaking && !flying) {
-                // LocalPlayer.aiStep, 1.13+: the shift key sinks (goDownInWater).
-                motionY -= 0.03999999910593033D;
-            }
-        } else if (modern) {
-            // 1.9+ push out with their own rules (1.14: moveTowardsClosestSpace): not played, a push is uncertain.
-            pushOutModern(w);
-        } else {
-            // EntityPlayerSP.onLivingUpdate pushes the player out of normal cubes at four points.
-            pushOut(w, x - PUSH_OFFSET, z + PUSH_OFFSET);
-            pushOut(w, x - PUSH_OFFSET, z - PUSH_OFFSET);
-            pushOut(w, x + PUSH_OFFSET, z - PUSH_OFFSET);
-            pushOut(w, x + PUSH_OFFSET, z + PUSH_OFFSET);
+        if (first != null && inWater && sneaking && !flying) {
+            // LocalPlayer.aiStep, 1.13+: the shift key sinks (goDownInWater).
+            motionY -= 0.03999999910593033D;
         }
         if (flying && modern) {
             // 1.9+ flight is not modelled (abilities, the pose, the 1.14+ input).
@@ -451,6 +443,121 @@ public final class PlayerPhysics {
             // Entity.applyEffectsFromBlocks, from 1.21.2 behind the whole travel, with the motion it leaves.
             stepOnSlime(w);
         }
+    }
+
+    /** Water (and its push along the flow), lava and the push out of blocks where the tick starts. */
+    private void lookAround(BlockStates w, boolean modern, boolean pushed) {
+        inWater = handleWater(w, pushed);
+        outX = Double.NaN;
+        outZ = Double.NaN;
+        if (recalls) {
+            aroundFlows = flows;
+            aroundFlowX = flowedX;
+            aroundFlowY = flowedY;
+            aroundFlowZ = flowedZ;
+        }
+        if (modern) {
+            // 1.9+ push out with their own rules (1.14: moveTowardsClosestSpace): not played, a push is uncertain.
+            pushOutModern(w);
+        } else {
+            // EntityPlayerSP.onLivingUpdate pushes the player out of normal cubes at four points.
+            pushOut(w, x - PUSH_OFFSET, z + PUSH_OFFSET);
+            pushOut(w, x - PUSH_OFFSET, z - PUSH_OFFSET);
+            pushOut(w, x + PUSH_OFFSET, z - PUSH_OFFSET);
+            pushOut(w, x + PUSH_OFFSET, z + PUSH_OFFSET);
+        }
+        if (recalls) {
+            aroundWater = inWater;
+            aroundLava = inLava;
+            aroundUnsure = uncertain;
+            recalled = true;
+        }
+    }
+
+    /** {@link #lookAround} of another input from the same start. */
+    private void again() {
+        inWater = aroundWater;
+        inLava = aroundLava;
+        uncertain = aroundUnsure;
+        if (aroundFlows) {
+            motionX += aroundFlowX;
+            motionY += aroundFlowY;
+            motionZ += aroundFlowZ;
+        }
+        if (!Double.isNaN(outX)) {
+            motionX = outX;
+        }
+        if (!Double.isNaN(outZ)) {
+            motionZ = outZ;
+        }
+    }
+
+    /**
+     * The next ticks all start in the same place among the same blocks (only their motion, keys and flags differ): what
+     * the blocks there do before the move is looked up once. Until {@link #forget}.
+     */
+    void recall() {
+        forget();
+        recalls = true;
+    }
+
+    void forget() {
+        recalls = false;
+        recalled = false;
+        aroundSlip = Float.NaN;
+        aroundLadder = -1;
+    }
+
+    private boolean recalls;
+    private boolean recalled;
+    private boolean aroundWater;
+    private boolean aroundLava;
+    private boolean aroundUnsure;
+    private boolean aroundFlows;
+    private double aroundFlowX;
+    private double aroundFlowY;
+    private double aroundFlowZ;
+    /** The motion {@link #pushOut} set, NaN: none. */
+    private double outX;
+    private double outZ;
+    /** NaN and -1: not looked up yet. */
+    private float aroundSlip = Float.NaN;
+    private boolean aroundSlipUnsure;
+    private int aroundLadder = -1;
+    private boolean aroundLadderUnsure;
+
+    /** {@link #slipperiness(BlockStates)} where the tick starts. */
+    private float startSlip(BlockStates w) {
+        if (aroundSlip == aroundSlip) {
+            uncertain |= aroundSlipUnsure;
+            return aroundSlip;
+        }
+        boolean before = uncertain;
+        uncertain = false;
+        float slip = slipperiness(w);
+        if (recalls) {
+            aroundSlip = slip;
+            aroundSlipUnsure = uncertain;
+        }
+        uncertain |= before;
+        return slip;
+    }
+
+    /** {@link #onLadder(BlockStates)} where the tick starts. */
+    private boolean startLadder(BlockStates w) {
+        if (aroundLadder >= 0) {
+            uncertain |= aroundLadderUnsure;
+            return aroundLadder == 1;
+        }
+        boolean before = uncertain;
+        uncertain = false;
+        boolean ladder = onLadder(w);
+        if (recalls) {
+            aroundLadder = ladder ? 1 : 0;
+            aroundLadderUnsure = uncertain;
+        }
+        uncertain |= before;
+        return ladder;
     }
 
     /**
@@ -580,7 +687,7 @@ public final class PlayerPhysics {
         float f4 = 0.91F;
         float slip = 0.6F;
         if (onGround) {
-            slip = slipperiness(w);
+            slip = startSlip(w);
             f4 = slip * 0.91F;
         }
         float f = Protocols.newerThan18(protocol) ? Protocols.groundAcceleration(protocol, slip)
@@ -592,11 +699,8 @@ public final class PlayerPhysics {
             f5 = jumpMovementFactor();
         }
         moveFlying(strafe, forward, f5);
-        f4 = 0.91F;
-        if (onGround) {
-            f4 = slipperiness(w) * 0.91F;
-        }
-        onLadder = onLadder(w);
+        // moveEntityWithHeading reads the same block's friction again here.
+        onLadder = startLadder(w);
         boolean ladderHeld = false;
         if (onLadder) {
             float f6 = 0.15F;
@@ -716,13 +820,13 @@ public final class PlayerPhysics {
         }
         float f = 0.1F;
         if (side == 0) {
-            motionX = (double) (-f);
+            motionX = outX = (double) (-f);
         } else if (side == 1) {
-            motionX = (double) f;
+            motionX = outX = (double) f;
         } else if (side == 4) {
-            motionZ = (double) (-f);
+            motionZ = outZ = (double) (-f);
         } else if (side == 5) {
-            motionZ = (double) f;
+            motionZ = outZ = (double) f;
         }
     }
 
@@ -916,6 +1020,40 @@ public final class PlayerPhysics {
         return true;
     }
 
+    /**
+     * Where the caller looks for the tick's end, and how far from it an end still tells it something (any: the
+     * default). A tick that cannot end that near is {@link #cut} before its move, which reads most of its blocks:
+     * blocks only shorten a move, so it ends between the start and where its motion leads, or a step higher.
+     */
+    double aimX;
+    double aimY;
+    double aimZ;
+    double aimReach = Double.MAX_VALUE;
+    /** The tick ended before its move ({@link #aimReach}): only {@link #freeH} is known of it. */
+    boolean cut;
+
+    private boolean outOfReach(double dx, double dy, double dz) {
+        if (aimReach == Double.MAX_VALUE || uncertain) {
+            return false;
+        }
+        double ox = outside(aimX - x, dx, 0.0D);
+        double oy = outside(aimY - y, dy, STEP_HEIGHT);
+        double oz = outside(aimZ - z, dz, 0.0D);
+        if (ox * ox + oy * oy + oz * oz <= aimReach * aimReach) {
+            return false;
+        }
+        cut = true;
+        collidedHorizontally = false;
+        return true;
+    }
+
+    /** How far {@code way} is outside of every part of the move {@code d}, and of {@code more} past its upper end. */
+    private static double outside(double way, double d, double more) {
+        double low = Math.min(d, 0.0D);
+        double high = Math.max(d, 0.0D) + more;
+        return way < low ? low - way : way > high ? way - high : 0.0D;
+    }
+
     /** The move {@link #step} took. */
     private double movedX;
     private double movedY;
@@ -937,7 +1075,7 @@ public final class PlayerPhysics {
             motionY = 0.0D;
             motionZ = 0.0D;
         }
-        if (tooFar(dx, dy, dz)) {
+        if (tooFar(dx, dy, dz) || outOfReach(dx, dy, dz)) {
             return;
         }
         double ox = dx;
@@ -1777,7 +1915,7 @@ public final class PlayerPhysics {
             motionY = 0.0D;
             motionZ = 0.0D;
         }
-        if (tooFar(dx, dy, dz)) {
+        if (tooFar(dx, dy, dz) || outOfReach(dx, dy, dz)) {
             return;
         }
         double x0 = x;
@@ -2954,6 +3092,7 @@ public final class PlayerPhysics {
             }
         }
         double len = (double) (float) Math.sqrt(fx * fx + fy * fy + fz * fz);
+        flows = false;
         if (len > 0.0D && pushed) {
             if (len < 1.0E-4D) {
                 fx = fy = fz = 0.0D;
@@ -2962,9 +3101,13 @@ public final class PlayerPhysics {
                 fy /= len;
                 fz /= len;
             }
-            motionX += fx * 0.014D;
-            motionY += fy * 0.014D;
-            motionZ += fz * 0.014D;
+            flows = true;
+            flowedX = fx * 0.014D;
+            flowedY = fy * 0.014D;
+            flowedZ = fz * 0.014D;
+            motionX += flowedX;
+            motionY += flowedY;
+            motionZ += flowedZ;
         }
         return found;
     }
@@ -2977,6 +3120,11 @@ public final class PlayerPhysics {
         return (float) (level + 1) / 9.0F;
     }
 
+    /** What {@link #waterPush} last added to the motion. */
+    private boolean flows;
+    private double flowedX;
+    private double flowedY;
+    private double flowedZ;
     private double flowX;
     private double flowY;
     private double flowZ;
