@@ -745,11 +745,17 @@ within a slack. No margin changed; the state after a left-out tick is now what t
   that tick's friction, and what it keeps of its move, is either block's, or past the end of a wall the tick from the sent
   position runs into. SprintA/C, NoSlowB, WTapC and InventoryWalkC judge the keys only of a tick that started where the
   last one ended: after idle ticks two sets of keys can end within a rounding of each other.
+- **An idle tick before a teleport or a landing** (1.9-1.21.1): the teleport takes its move back but not its sprint and
+  pose, so the next tick starts with this tick's as well as with the last sent ones; and two ticks may land where one does
+  not, so a tick without a position that ends on the ground too early is no failure when one may have run before it.
+- **A tick from a loose start that a skipped one may precede** is followed with its motion open: a longer move without idle
+  ticks and a shorter one after some end alike. A wall counts also when the box only passed it on the way.
 - **A ceiling's edge within the slack**: the head met it, which ends the rise, or passed beside it, and a knockback of
   0.36 ends 0.01 from the ceiling of a 1.65 high client either way. The next tick may go on from both.
 - **The height alone** (`OpenHeight`): with no block within 0.1 of the box, the first tick off the ground is the full jump
   or one tick of gravity, and every later one follows from the one before, whatever the keys and wherever in the slack
-  the client was, on 1.8.9 and every 1.9+ release (`StandingStartTest`).
+  the client was, on 1.8.9 and every 1.9+ release (`StandingStartTest`). Up to 1.13.2 a fall may step onto a carpet and
+  end above it; the tick after it sinks to the carpet without a position, and the height is not known until the next one.
 - **A teleport on its way changes nothing for the client**: its ticks are judged like any other until it answers.
 - **Where the two sides of the slack are not alike** (a wall, a step, a floor edge under a sneak, ice, a ladder, a cobweb,
   a block whose corner pushes the player out) the tick is played from ten starts around the slack, with and without the
