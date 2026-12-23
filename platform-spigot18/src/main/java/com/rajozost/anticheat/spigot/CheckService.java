@@ -1700,7 +1700,8 @@ public final class CheckService implements ViolationSink {
 
     /** What {@link #attachModern} registers, for the server log. */
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, KillAuraA, B, D, F, G, I, M and N, Aim,"
-            + " AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, WallA, C and D and BadPacketsA, B and M";
+            + " AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, WallA, C and D, BadPacketsA, B and M and, from 1.21 on,"
+            + " PredictionA, JumpA, GroundSpoofA and B, SprintA-C, WTapC, FastLadderA, CriticalsE and NoSlowB";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -1729,7 +1730,16 @@ public final class CheckService implements ViolationSink {
         }
         if (session.blocks() != null && !session.startedLate()) {
             // Judged by BlockService against the blocks the client sees. Wall only where the others are followed.
-            session.register(new PhaseChecks(cfg, sink));
+            PhaseChecks phase = new PhaseChecks(cfg, sink);
+            session.register(phase);
+            if (combat && session.engine().protocol() >= Protocols.V1_21) {
+                // Every move of the client's release from what the server told it: blocks, motion, effects, attributes and
+                // who stands in its way. A server before 1.21 leaves the boots' enchantments to the client's own reading.
+                // Phase judges first, so a move it fails is its alert.
+                PredictionChecks prediction = new PredictionChecks(cfg, sink);
+                prediction.setMoveOwner(phase);
+                session.register(prediction);
+            }
             if (combat) {
                 session.register(new WallChecks(cfg, sink, session.camera()));
             }

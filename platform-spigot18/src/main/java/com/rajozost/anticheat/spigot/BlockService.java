@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.perf.ParallelDrain;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -85,6 +86,8 @@ final class BlockService implements Listener {
     private final ParallelDrain.Job job = this::drain;
     private ParallelDrain pool;
     private Lane[] lanes;
+    /** When this tick's drain began. */
+    private long now;
     /** The server has handled what arrived before this. */
     private long handled;
     // This tick's sessions, for the lanes.
@@ -192,6 +195,7 @@ final class BlockService implements Listener {
             tickSessions[n] = session;
             tickPlayers[n++] = player;
         }
+        now = System.nanoTime();
         for (Lane lane : lanes) {
             lane.world.begin();
         }
@@ -225,6 +229,10 @@ final class BlockService implements Listener {
         PhaseChecks phase = session.check(PhaseChecks.class);
         if (phase != null && phase.hasQueued()) {
             phase.drain(lane.client, lane.client, false);
+        }
+        PredictionChecks prediction = session.check(PredictionChecks.class);
+        if (prediction != null && prediction.hasQueued()) {
+            prediction.drain(lane.client, now);
         }
         WallChecks wall = session.check(WallChecks.class);
         if (wall != null && wall.hasQueued()) {

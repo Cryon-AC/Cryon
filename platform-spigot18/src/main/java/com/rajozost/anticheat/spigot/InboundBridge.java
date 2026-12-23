@@ -143,12 +143,20 @@ final class InboundBridge implements PacketListener {
             org.bukkit.entity.Player p = (org.bukkit.entity.Player) player;
             int id = p.getEntityId();
             int mode = gameModeId(p.getGameMode());
+            // A modern server's join told the client its abilities too: one that left flying comes back flying.
+            boolean told = !session.engine().fullPlatform();
+            int abilities = (p.isFlying() ? 2 : 0) | (p.getAllowFlight() ? 4 : 0);
+            float flySpeed = p.getFlySpeed() / 2.0F;
+            float walkSpeed = p.getWalkSpeed() / 2.0F;
             ChannelHelper.runInEventLoop(event.getUser().getChannel(), () -> {
                 if (session.context().selfEntityId() == -1) {
                     session.sink().serverJoinGame(System.nanoTime(), id);
                 }
                 if (mode != -1 && !session.context().gameMode().known()) {
                     session.sink().serverGameMode(System.nanoTime(), mode);
+                }
+                if (told) {
+                    session.sink().serverAbilities(System.nanoTime(), abilities, flySpeed, walkSpeed);
                 }
             });
         }
