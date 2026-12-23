@@ -2,10 +2,10 @@ package com.rajozost.anticheat.core.check.scaffold;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.MouseStep;
-import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
@@ -69,7 +69,8 @@ import java.util.function.Supplier;
  * 4 trig variants; a second, measuring pass only on a ScaffoldB failure), no allocation until a report; at most
  * {@value #MAX_PENDING} clicks per tick are kept.
  */
-public final class ScaffoldChecks implements PlayerContext.PlaceListener, PlayerContext.TickListener {
+public final class ScaffoldChecks extends CheckFamily implements PlayerContext.PlaceListener,
+        PlayerContext.TickListener {
 
     static final int MAX_PENDING = 8;
     public static final double SURVIVAL_REACH = 4.5D;
@@ -131,9 +132,6 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     static final int ANCHOR_GAP = 20;
     /** ScaffoldE: judged repeats in a row before a repeat is evidence (the third click on the same cell). */
     static final int ANCHOR_RUN = 2;
-
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
 
     private final Aabb cube = new Aabb();
     private final Aabb grown = new Aabb();
@@ -216,7 +214,6 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private float anchorYaw;
     private float anchorPitch;
 
-    private final SubCheck[] checks = SubCheck.of(TYPES);
     /** ScaffoldH: 1.14+ clicks whose pick may have started inside the clicked block (written here, read on main). */
     private static final int INSIDE_KEPT = 4;
     private final AtomicLongArray insideClicks = new AtomicLongArray(INSIDE_KEPT);
@@ -238,8 +235,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private volatile long facesJudged;
 
     public ScaffoldChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, TYPES);
         for (int k = 0; k < INSIDE_KEPT; k++) {
             insideClicks.set(k, Long.MIN_VALUE);
         }
@@ -394,7 +390,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     // ---- ScaffoldD: turned to the block for the click only -------------------------------------------------------
 
     private void judgeSnaps(PlayerContext player, long now) {
-        CheckSettings s = config.get().get(CheckType.SCAFFOLD_D);
+        CheckSettings s = settings(CheckType.SCAFFOLD_D);
         int kept = 0;
         for (int k = 0; k < snapCount; k++) {
             long t = snapTicks[k];
@@ -497,7 +493,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             // The look before this click would now lie beyond the window: no return covers it any more.
             ringClick[(int) (expired & (RING - 1))] = false;
             returnsJudged++;
-            pass(I, config.get().get(CheckType.SCAFFOLD_I));
+            pass(I, settings(CheckType.SCAFFOLD_I));
         }
         if (now < 2 || ringBlind[slot] || now - lastClickTick >= RETURN_WINDOW) {
             return;
@@ -539,7 +535,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             devYaw = Math.max(devYaw, Math.abs(dy));
             devPitch = Math.max(devPitch, Math.abs(ringPitch[q] - pitch));
         }
-        CheckSettings s = config.get().get(CheckType.SCAFFOLD_I);
+        CheckSettings s = settings(CheckType.SCAFFOLD_I);
         if (devYaw < RETURN_YAW_MIN + s.margin || devPitch < RETURN_PITCH_MIN + s.margin) {
             return;
         }
@@ -580,7 +576,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             turnValid = false;
             return;
         }
-        CheckSettings s = config.get().get(CheckType.SCAFFOLD_G);
+        CheckSettings s = settings(CheckType.SCAFFOLD_G);
         float dy = ringYaw[cur] - ringYaw[prev];
         float dp = ringPitch[cur] - ringPitch[prev];
         boolean big = Math.max(Math.abs(dy), Math.abs(dp)) >= TURN_MIN + s.margin;
@@ -946,7 +942,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         SwimClicks clicks = swimClicks;
         for (int k = clicks.take(); k >= 0; k = clicks.take()) {
             int check = clicks.check[k];
-            CheckSettings s = config.get().get(TYPES[check]);
+            CheckSettings s = settings(TYPES[check]);
             double miss = clicks.miss[k];
             if (!clicks.upright(k) || !s.enabled) {
                 pass(check, s);
@@ -1084,7 +1080,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
      * {@code face << 24 | cx << 16 | cy << 8 | cz}, -1 if not known) for ScaffoldH.
      */
     public void clickedBlock(PlayerContext player, int x, int y, int z, int state, int info) {
-        CheckSettings s = config.get().get(CheckType.SCAFFOLD_F);
+        CheckSettings s = settings(CheckType.SCAFFOLD_F);
         if (player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;
         }
@@ -1176,7 +1172,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         if (face > 5) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.SCAFFOLD_H);
+        CheckSettings s = settings(CheckType.SCAFFOLD_H);
         facesJudged++;
         if (!s.enabled) {
             return;
@@ -1215,15 +1211,6 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
 
     // ---- results ---------------------------------------------------------------------------------------------------
 
-    private static int index(CheckType type) {
-        for (int i = 0; i < TYPES.length; i++) {
-            if (TYPES[i] == type) {
-                return i;
-            }
-        }
-        throw new IllegalArgumentException(type.id() + " is not a Scaffold check");
-    }
-
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
         return type == CheckType.SCAFFOLD_A || type == CheckType.SCAFFOLD_B || type == CheckType.SCAFFOLD_C
@@ -1249,17 +1236,5 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     /** ScaffoldE: clicks whose aim had to move from the previous click's look to hit their cell. */
     public long anchorsJudged() {
         return anchorsJudged;
-    }
-
-    public double buffer(CheckType type) {
-        return checks[index(type)].buffer();
-    }
-
-    public int violations(CheckType type) {
-        return checks[index(type)].violations();
-    }
-
-    public long failures(CheckType type) {
-        return checks[index(type)].failures();
     }
 }

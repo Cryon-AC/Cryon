@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.lag;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -47,8 +48,8 @@ import java.util.function.Supplier;
  *
  * <p>O(1) per answer and tick, O(64 log 64) per fight, no allocation.
  */
-public final class BacktrackStepChecks implements PlayerContext.TransactionListener, PlayerContext.TickListener,
-        AttackListener {
+public final class BacktrackStepChecks extends CheckFamily implements PlayerContext.TransactionListener,
+        PlayerContext.TickListener, AttackListener {
 
     static final int STEP_MS = 10;
     static final int FIGHTS = 3;
@@ -79,9 +80,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     /** A fight is closed once its last fighting second can no longer be open. */
     private static final long FIGHT_CLOSE_NANOS = (FIGHT_GAP_MS + 2000L) * MS;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.BACKTRACK_G);
+    private final SubCheck check = sub(CheckType.BACKTRACK_G);
 
     private long lastAttack = Long.MIN_VALUE;
     private long lastTick = Long.MIN_VALUE;
@@ -147,8 +146,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     private int attackStored;
 
     public BacktrackStepChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.BACKTRACK_G);
         Arrays.fill(calmSecond, Long.MIN_VALUE);
         Arrays.fill(judgedAt, Long.MIN_VALUE);
         Arrays.fill(bigAt, Long.MIN_VALUE);
@@ -330,7 +328,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
         if (fightCalm < 0) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.BACKTRACK_G);
+        CheckSettings s = settings(CheckType.BACKTRACK_G);
         long limit = STEP_MS * MS + Math.round(s.margin * MS);
         limit = Math.max(limit, Math.round(highFloorBand * fightBand));
         long bigLimit = Math.max(limit, BIG_STEP_MS * MS + Math.round(s.margin * MS));

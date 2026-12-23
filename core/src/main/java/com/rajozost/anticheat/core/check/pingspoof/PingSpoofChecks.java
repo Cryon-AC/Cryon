@@ -2,9 +2,9 @@ package com.rajozost.anticheat.core.check.pingspoof;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -74,14 +74,11 @@ import java.util.function.Supplier;
  * world or player yet, so lag modules that act only in a world pass it. It is one round trip on the game connection's
  * own path (Direct Connect, launchers, TCPShield) that only queues and slow start can make larger.
  */
-public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, PlayerContext.TransactionListener,
-        PlayerContext.TickListener {
+public final class PingSpoofChecks extends CheckFamily implements PlayerContext.KeepAliveListener,
+        PlayerContext.TransactionListener, PlayerContext.TickListener {
 
     /** Transactions answered ahead of the keep-alive at which a failure gets the full weight of 2. */
     private static final double FULL_WEIGHT_AT = 20.0D;
-
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
 
     /** PingSpoofC: samples in a row over the margin before the first failure (one sample a second). */
     static final int C_RUN = 20;
@@ -134,7 +131,6 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     private static final int D_PROOFS = 16;
     private static final long SECOND = 1_000_000_000L;
 
-    private final SubCheck[] checks = SubCheck.of(TYPES);
     // PingSpoofG: per second (ring of G_SECONDS), the fastest transaction and keep-alive answer and the counts.
     private final long[] gSecond = new long[G_SECONDS];
     private final long[] gTxMin = new long[G_SECONDS];
@@ -193,8 +189,7 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     private long frozenSkipped;
 
     public PingSpoofChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, TYPES);
         java.util.Arrays.fill(gSecond, Long.MIN_VALUE);
     }
 
@@ -268,7 +263,7 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         gMaxGapNanos = Math.max(gMaxGapNanos, gap);
         gLastOvertakes = overtakes;
         gLastSkips = skips;
-        CheckSettings s = config.get().get(CheckType.PINGSPOOF_G);
+        CheckSettings s = settings(CheckType.PINGSPOOF_G);
         if (!s.enabled) {
             return;
         }
@@ -313,7 +308,7 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
             return;
         }
         judged++;
-        CheckSettings s = config.get().get(CheckType.PINGSPOOF_A);
+        CheckSettings s = settings(CheckType.PINGSPOOF_A);
         if (ahead <= 0 || !s.enabled) {
             pass(0, s);
             return;
@@ -336,7 +331,7 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     }
 
     private void ignored(PlayerContext player, long later) {
-        CheckSettings s = config.get().get(CheckType.PINGSPOOF_A);
+        CheckSettings s = settings(CheckType.PINGSPOOF_A);
         if (s.enabled && !player.latency().hasOverflowed()) {
             fail(player, 0, s, FULL_WEIGHT_AT, "keep-alive not answered, " + later + " later transactions were");
         }
@@ -348,7 +343,7 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
             // GuiDownloadTerrain.updateScreen sends C00(0) every 20 ticks until the S08 after JoinGame/Respawn.
             return;
         }
-        CheckSettings s = config.get().get(CheckType.PINGSPOOF_B);
+        CheckSettings s = settings(CheckType.PINGSPOOF_B);
         if (!s.enabled) {
             return;
         }
@@ -370,7 +365,7 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         long excess = game - clientRttNanos - Math.max(0L, backendRttNanos);
         lastExcessNanos = excess;
         maxExcessNanos = Math.max(maxExcessNanos, excess);
-        CheckSettings s = config.get().get(CheckType.PINGSPOOF_C);
+        CheckSettings s = settings(CheckType.PINGSPOOF_C);
         if (!s.enabled) {
             return;
         }
@@ -490,7 +485,7 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         holdJudged++;
         maxHoldNanos = Math.max(maxHoldNanos, hold);
         bucketJudged++;
-        CheckSettings s = config.get().get(CheckType.PINGSPOOF_D);
+        CheckSettings s = settings(CheckType.PINGSPOOF_D);
         if (hold > (long) (s.margin * 1e6)) {
             bucketHeld++;
             bucketMaxHold = Math.max(bucketMaxHold, hold);
@@ -520,7 +515,7 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         long excess = eFastest[r] - reference;
         eLastExcessNanos[r] = excess;
         int i = 4 + r;
-        CheckSettings s = config.get().get(TYPES[i]);
+        CheckSettings s = settings(TYPES[i]);
         if (!s.enabled) {
             return;
         }
@@ -545,7 +540,7 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
         if (judgedNow < 2) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.PINGSPOOF_D);
+        CheckSettings s = settings(CheckType.PINGSPOOF_D);
         boolean heldSecond = held * 2 >= judgedNow;
         heldHistory = ((heldHistory << 1) | (heldSecond ? 1 : 0)) & ((1 << D_WINDOW) - 1);
         historySize = Math.min(D_WINDOW, historySize + 1);
@@ -578,31 +573,6 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------
-
-    private static int index(CheckType type) {
-        if (type == CheckType.PINGSPOOF_A) {
-            return 0;
-        }
-        if (type == CheckType.PINGSPOOF_B) {
-            return 1;
-        }
-        if (type == CheckType.PINGSPOOF_C) {
-            return 2;
-        }
-        if (type == CheckType.PINGSPOOF_D) {
-            return 3;
-        }
-        if (type == CheckType.PINGSPOOF_E) {
-            return 4;
-        }
-        if (type == CheckType.PINGSPOOF_F) {
-            return 5;
-        }
-        if (type == CheckType.PINGSPOOF_G) {
-            return 6;
-        }
-        throw new IllegalArgumentException(type.id() + " is not a PingSpoof check");
-    }
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
@@ -687,17 +657,5 @@ public final class PingSpoofChecks implements PlayerContext.KeepAliveListener, P
     /** Keep-alive answers judged by PingSpoofA. */
     public long judged() {
         return judged;
-    }
-
-    public double buffer(CheckType type) {
-        return checks[index(type)].buffer();
-    }
-
-    public int violations(CheckType type) {
-        return checks[index(type)].violations();
-    }
-
-    public long failures(CheckType type) {
-        return checks[index(type)].failures();
     }
 }

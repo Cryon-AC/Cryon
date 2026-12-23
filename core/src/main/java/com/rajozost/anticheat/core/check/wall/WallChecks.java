@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.wall;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -69,7 +70,7 @@ import java.util.function.Supplier;
  * <p>Hit gate ({@link #refuseHit}): with server-side hit validation the platform asks, as the server applies a hit,
  * whether WallA's or WallC's proof holds for it right now, and refuses the hit (no damage, no knockback) if so.
  */
-public final class WallChecks implements AttackListener, PlayerContext.TickListener {
+public final class WallChecks extends CheckFamily implements AttackListener, PlayerContext.TickListener {
 
     /**
      * Attacks this close to a respawn, join or world change are not judged; captured attacks older than this are
@@ -194,12 +195,10 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     /** {@link #refuseHit}: every ray along the client's look that reaches the target hits a wall first (WallC). */
     public static final int GATE_AIM = 2;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
     private final CameraWatch camera;
-    private final SubCheck check = new SubCheck(CheckType.WALL_A);
-    private final SubCheck beamCheck = new SubCheck(CheckType.WALL_C);
-    private final SubCheck shapeCheck = new SubCheck(CheckType.WALL_D);
+    private final SubCheck check = sub(CheckType.WALL_A);
+    private final SubCheck beamCheck = sub(CheckType.WALL_C);
+    private final SubCheck shapeCheck = sub(CheckType.WALL_D);
     private final ConcurrentLinkedQueue<Query> queue = new ConcurrentLinkedQueue<>();
     private final AtomicInteger queued = new AtomicInteger();
     private final ArrayDeque<Pending> proven = new ArrayDeque<>();
@@ -267,8 +266,7 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     }
 
     public WallChecks(Supplier<CheckConfig> config, ViolationSink sink, CameraWatch camera) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.WALL_A, CheckType.WALL_C, CheckType.WALL_D);
         this.camera = camera;
     }
 
@@ -296,8 +294,8 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
     private Query capture(PlayerContext player, AttackResult a) {
         if (a.status != AttackResult.Status.OK || a.spectatorPossible || spectatorAtLastTick
                 || camera.awaySince(ackedAtLastTick)
-                || !(config.get().get(CheckType.WALL_A).enabled || config.get().get(CheckType.WALL_C).enabled
-                || config.get().get(CheckType.WALL_D).enabled)) {
+                || !(settings(CheckType.WALL_A).enabled || settings(CheckType.WALL_C).enabled
+                || settings(CheckType.WALL_D).enabled)) {
             return null;
         }
         TrackedPlayer target = player.entities().get(a.targetId);
@@ -467,9 +465,9 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
      * world change ({@link #NEVER} if none); attacks within {@link #GRACE_NANOS} of it, before or after, are dropped.
      */
     public void drain(BlockView blocks, long now, long newWorldNanos, long mark, long markDone) {
-        CheckSettings s = config.get().get(CheckType.WALL_A);
-        CheckSettings sc = config.get().get(CheckType.WALL_C);
-        CheckSettings sd = config.get().get(CheckType.WALL_D);
+        CheckSettings s = settings(CheckType.WALL_A);
+        CheckSettings sc = settings(CheckType.WALL_C);
+        CheckSettings sd = settings(CheckType.WALL_D);
         for (Iterator<Pending> it = proven.iterator(); it.hasNext(); ) {
             Pending p = it.next();
             CheckSettings ps = p.type == CheckType.WALL_A ? s : p.type == CheckType.WALL_C ? sc : sd;
@@ -553,8 +551,8 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         if (n == 0) {
             return GATE_ALLOW;
         }
-        CheckSettings s = config.get().get(CheckType.WALL_A);
-        CheckSettings sc = config.get().get(CheckType.WALL_C);
+        CheckSettings s = settings(CheckType.WALL_A);
+        CheckSettings sc = settings(CheckType.WALL_C);
         int verdict = GATE_WALL;
         try {
             for (int i = 0; i < n; i++) {

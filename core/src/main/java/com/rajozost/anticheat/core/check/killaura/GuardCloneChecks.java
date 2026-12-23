@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -54,7 +55,7 @@ import java.util.function.Supplier;
  *
  * <p>Network thread only. O(1) per tick while a clone is shown, nothing otherwise; allocates only when it judges a hit.
  */
-public final class GuardCloneChecks implements PlayerContext.TickListener {
+public final class GuardCloneChecks extends CheckFamily implements PlayerContext.TickListener {
 
     /** Writes the clone's moves to this client (silently). Called on the network thread. */
     public interface Writer {
@@ -92,11 +93,9 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
     static final double MIN_DISTANCE = 0.6D;
     private static final double HALF_HEIGHT = 0.9D;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
     private final EntityWallChecks wallB;
     private final EntityWallChecks.Occluders occluders;
-    private final SubCheck check = new SubCheck(CheckType.KILLAURA_L);
+    private final SubCheck check = sub(CheckType.KILLAURA_L);
     private final PlayerCovers covers = new PlayerCovers();
     private final Aabb box = new Aabb();
     private long beyondReachHits;
@@ -150,8 +149,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
 
     public GuardCloneChecks(Supplier<CheckConfig> config, ViolationSink sink, EntityWallChecks wallB,
                             EntityWallChecks.Occluders occluders) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.KILLAURA_L);
         this.wallB = wallB;
         this.occluders = occluders;
     }
@@ -282,7 +280,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
             wallWithoutHit++;
         }
         if (active && hitsThisClone == 0 && !test) {
-            CheckSettings s = config.get().get(CheckType.KILLAURA_L);
+            CheckSettings s = settings(CheckType.KILLAURA_L);
             check.pass(s);
         }
     }
@@ -420,7 +418,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
      * False whenever that is not sure: no position, a teleport, riding, spectator mode, or ReachB disabled.
      */
     private boolean beyondReach(PlayerContext player) {
-        CheckSettings reach = config.get().get(CheckType.REACH_B);
+        CheckSettings reach = settings(CheckType.REACH_B);
         SelfState self = player.self();
         boolean legacy = player.legacyClient();
         if (!reach.enabled || !self.hasPosition() || player.pendingTeleports() > 0 || player.selfPossiblyRiding()
@@ -433,7 +431,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
     private boolean judgeCloneHit(PlayerContext player, long nanos) {
         hits++;
         hitsThisClone++;
-        CheckSettings s = config.get().get(CheckType.KILLAURA_L);
+        CheckSettings s = settings(CheckType.KILLAURA_L);
         if (model == null) {
             return true;
         }
@@ -529,7 +527,7 @@ public final class GuardCloneChecks implements PlayerContext.TickListener {
             WallChecks.eyeBox(a, aimEyeReported && player.oneTick() ? 0.0D : a.eyeSlack, aimEye);
             outcome = looks.coveredAlong(covers, aimEye, targets, a.lookLimit() + AttackGeometry.NUMERIC_SLACK);
         }
-        CheckSettings s = config.get().get(CheckType.KILLAURA_L);
+        CheckSettings s = settings(CheckType.KILLAURA_L);
         if (test) {
             s = s.withEnabled(false);
         }

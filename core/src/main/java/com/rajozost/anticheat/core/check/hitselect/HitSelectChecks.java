@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.hitselect;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -55,8 +56,9 @@ import java.util.function.Supplier;
  * least, and asks for {@value #FIRST_SILENT_MODERN} silent ticks: 10 without a click are the rhythm of every 1.9 sword,
  * and a hit just before the next click is due would look like a reaction to it.
  */
-public final class HitSelectChecks implements PlayerContext.TickListener, PlayerContext.FlagListener,
-        PlayerContext.MotionListener, PlayerContext.ItemUseListener, Consumer<TrackedPlayer> {
+public final class HitSelectChecks extends CheckFamily implements PlayerContext.TickListener,
+        PlayerContext.FlagListener, PlayerContext.MotionListener, PlayerContext.ItemUseListener,
+        Consumer<TrackedPlayer> {
 
     /** Ticks of hurt resistance after a landed hit in which another hit does nothing. */
     static final int RESIST_TICKS = 10;
@@ -90,10 +92,8 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     /** Targets remembered for their last landed hit. */
     private static final int TARGETS = 8;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.HITSELECT_A);
-    private final SubCheck first = new SubCheck(CheckType.HITSELECT_B);
+    private final SubCheck check = sub(CheckType.HITSELECT_A);
+    private final SubCheck first = sub(CheckType.HITSELECT_B);
 
     // HitSelectB state.
     private boolean usingItem;
@@ -158,8 +158,7 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     private int bestOnTime;
 
     public HitSelectChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.HITSELECT_A, CheckType.HITSELECT_B);
         java.util.Arrays.fill(targetIds, Integer.MIN_VALUE);
     }
 
@@ -329,7 +328,7 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
             fastInWindow++;
         }
         engagements++;
-        CheckSettings s = config.get().get(CheckType.HITSELECT_B);
+        CheckSettings s = settings(CheckType.HITSELECT_B);
         if (!s.enabled) {
             return;
         }
@@ -421,7 +420,7 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
         if (earlyInWindow == 0) {
             bestOnTime = Math.max(bestOnTime, onTimeInWindow);
         }
-        CheckSettings s = config.get().get(CheckType.HITSELECT_A);
+        CheckSettings s = settings(CheckType.HITSELECT_A);
         if (!s.enabled) {
             return;
         }
@@ -447,14 +446,6 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     /** HitSelectB: engagements judged (silent next to a player, hit, then a click). */
     public long engagements() {
         return engagements;
-    }
-
-    public long failures(CheckType type) {
-        return type == CheckType.HITSELECT_B ? first.failures() : check.failures();
-    }
-
-    public int violations(CheckType type) {
-        return type == CheckType.HITSELECT_B ? first.violations() : check.violations();
     }
 
     /** Landed hits judged (a click after them with the target in reach). */

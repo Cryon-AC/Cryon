@@ -2,9 +2,9 @@ package com.rajozost.anticheat.core.check.autoclicker;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
 
@@ -88,7 +88,7 @@ import java.util.function.Supplier;
  * flying packets in it and the ticks the time allows ({@link #unknownInterval}), and each check takes it only where
  * that cannot make a hand look like a clicker (docs/CLIENT-1.9.md).
  */
-public final class AutoClickerChecks implements PlayerContext.TickListener {
+public final class AutoClickerChecks extends CheckFamily implements PlayerContext.TickListener {
 
     static final int WINDOW_TICKS = 100;
     static final int STEP_TICKS = 20;
@@ -179,9 +179,6 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     static final int SHELF_LONG_RUN = 25;
     /** AutoClickerJ: ticks above the shelf with not one interval (the cliff). */
     static final int CLIFF_TICKS = 3;
-
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
 
     private final int[] window = new int[WINDOW_TICKS];
     private int windowClicks;
@@ -342,14 +339,10 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     private int maxBurstClicks;
     private long nextBurstFail;
 
-
-    private final SubCheck[] checks = SubCheck.of(CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B,
-            CheckType.AUTOCLICKER_C, CheckType.AUTOCLICKER_D, CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_G,
-            CheckType.AUTOCLICKER_H, CheckType.AUTOCLICKER_I, CheckType.AUTOCLICKER_J);
-
     public AutoClickerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_C,
+                CheckType.AUTOCLICKER_D, CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H,
+                CheckType.AUTOCLICKER_I, CheckType.AUTOCLICKER_J);
     }
 
     @Override
@@ -544,7 +537,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         double cps = ticks >= WINDOW_TICKS ? windowClicks * 20.0D / WINDOW_TICKS : 0.0D;
         double shortCps = shortClicks * 20.0D / SHORT_TICKS;
         maxWindowCps = Math.max(maxWindowCps, cps);
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_A);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_A);
         if (!s.enabled) {
             return;
         }
@@ -567,7 +560,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         burstClicks += n - burst[slot];
         burst[slot] = n;
         maxBurstClicks = Math.max(maxBurstClicks, burstClicks);
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_C);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_C);
         if (!s.enabled) {
             return;
         }
@@ -609,7 +602,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         double share = (double) slowCount / fastCount;
         double ratio = (double) slowAfterSlowCount / afterSlowCount / share;
         minRhythmRatio = Double.isNaN(minRhythmRatio) ? ratio : Math.min(minRhythmRatio, ratio);
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_B);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_B);
         if (!s.enabled) {
             return;
         }
@@ -687,7 +680,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         int budget = oneTickUnknownCount > 0 ? windowBudget(evenFloor[(int) (evenIntervals % EVEN_INTERVALS)]) : 0;
         int ones = oneTickCount - Math.min(budget, oneTickUnknownCount);
         maxOneTick = Math.max(maxOneTick, ones);
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_D);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_D);
         if (!s.enabled) {
             return;
         }
@@ -727,7 +720,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         int low = tightSum / EVEN_INTERVALS;
         int outliers = EVEN_INTERVALS - tightHistogram[low] - tightHistogram[low + 1];
         boolean sinceBreak = tightIntervals - tightAtBreak >= EVEN_INTERVALS;
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_E);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_E);
         if (fast && outliers <= s.margin) {
             tightRun++;
             cleanTightRun = sinceBreak ? cleanTightRun + 1 : 0;
@@ -774,7 +767,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
                 && (tightSum + budget) * STEADY_MIN_CPS <= 20.0D * EVEN_INTERVALS;
         boolean outOfBand = (tightSum + budget) * STEADY_MAX_CPS < 20.0D * EVEN_INTERVALS
                 || tightSum * STEADY_MIN_CPS > 20.0D * EVEN_INTERVALS;
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_G);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_G);
         double mean = (double) tightSum / EVEN_INTERVALS;
         double most = (double) (tightSum + budget) / EVEN_INTERVALS;
         double excess = Double.NaN;
@@ -884,7 +877,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         lastBoundMin = boundMin;
         lastBoundMax = boundMax;
         clearBlock();
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_H);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_H);
         if (!s.enabled) {
             return;
         }
@@ -933,7 +926,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         if (shelf > 0) {
             lastShelfTick = shelf;
         }
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_J);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_J);
         if (!s.enabled) {
             return;
         }
@@ -984,7 +977,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
 
     /** AutoClickerI: the current run of single clicks in consecutive ticks grew to {@link #run} intervals. O(1). */
     private void heldRun(PlayerContext player) {
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_I);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_I);
         int counted = (int) s.margin + 1;
         if (!s.enabled || run < counted || (run - counted) % RUN_REPEAT_TICKS != 0) {
             return;
@@ -1008,12 +1001,11 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
 
     private void fail(PlayerContext player, CheckType type, CheckSettings s, double weight, double excess,
             String detail) {
-        checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].failWeighted(player, s, sink, weight, excess,
-                detail);
+        sub(type).failWeighted(player, s, sink, weight, excess, detail);
     }
 
     private void pass(CheckType type, CheckSettings s) {
-        checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].pass(s);
+        sub(type).pass(s);
     }
 
     /** True for the checks this class judges. */
@@ -1022,27 +1014,6 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
                 || type == CheckType.AUTOCLICKER_D || type == CheckType.AUTOCLICKER_E
                 || type == CheckType.AUTOCLICKER_G || type == CheckType.AUTOCLICKER_H
                 || type == CheckType.AUTOCLICKER_I || type == CheckType.AUTOCLICKER_J;
-    }
-
-    private static void require(CheckType type) {
-        if (!judges(type)) {
-            throw new IllegalArgumentException(type.id() + " is not an autoclicker check");
-        }
-    }
-
-    public double buffer(CheckType type) {
-        require(type);
-        return checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].buffer();
-    }
-
-    public int violations(CheckType type) {
-        require(type);
-        return checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].violations();
-    }
-
-    public long failures(CheckType type) {
-        require(type);
-        return checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].failures();
     }
 
     /** 1.9+ spans that may have held ticks without a flying packet ({@link PlayerContext#skippedBeforeTick}). */
