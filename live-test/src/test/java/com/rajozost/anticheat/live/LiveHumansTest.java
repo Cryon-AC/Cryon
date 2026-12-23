@@ -58,9 +58,6 @@ class LiveHumansTest {
         new Link("300ms", new LagProxy.Profile("300 ms", 150, 40, 3.0D).fastRetransmit()),
     };
 
-    /** How often bots that are not ready at their start are placed again before the run fails. */
-    private static final int PLACE_AGAIN = 2;
-
     /** Frame rates people play at; each bot draws one. */
     private static final int[] FPS = {40, 60, 75, 120, 144};
 
@@ -524,70 +521,7 @@ class LiveHumansTest {
                 Thread.sleep(120);
             }
             waitUntil(() -> humans.stream().allMatch(x -> x.bot.spawned || !x.bot.connected()), 60);
-            for (Human x : humans) {
-                server.command(String.format(Locale.ROOT, "tp %s %.2f %.2f %.2f %.1f 0", x.name,
-                        Double.isNaN(x.setupX) ? x.x : x.setupX, x.y, x.z, x.yaw));
-                server.command("effect " + x.name + " 11 100000 255 true");
-            }
-            // Courses are built once a bot stands next to them (the chunks are loaded), then the items.
-            Thread.sleep(4000);
-            for (Human x : humans) {
-                for (String cmd : x.setup) {
-                    server.command(cmd);
-                }
-            }
-            Thread.sleep(3000);
-            for (Human x : humans) {
-                server.command(String.format(Locale.ROOT, "tp %s %.2f %.2f %.2f %.1f 0", x.name, x.x, x.y, x.z,
-                        x.yaw));
-            }
-            Thread.sleep(3000);
-            // A bot without its chunk, its course or its opponent does nothing: say why, and place it again. The slow
-            // ones get time first, a busy server sends their chunks late.
-            for (int round = 0; ; round++) {
-                long until = System.nanoTime() + 10_000_000_000L;
-                while (humans.stream().anyMatch(x -> astray(x, humans) != null) && System.nanoTime() < until) {
-                    Thread.sleep(250);
-                }
-                List<Human> astray = new ArrayList<>();
-                for (Human x : humans) {
-                    String why = astray(x, humans);
-                    if (why != null) {
-                        astray.add(x);
-                        starts.append("- ").append(x.name).append(": ").append(why).append('\n');
-                        if (round == PLACE_AGAIN) {
-                            problems.add(x.name + " is not ready at its start: " + why);
-                        }
-                    }
-                }
-                if (astray.isEmpty() || round == PLACE_AGAIN) {
-                    break;
-                }
-                for (Human x : astray) {
-                    server.command(String.format(Locale.ROOT, "tp %s %.2f %.2f %.2f", x.name, x.x + 100.0D, x.y + 1.0D,
-                            x.z));
-                }
-                Thread.sleep(1500);
-                for (Human x : astray) {
-                    server.command(String.format(Locale.ROOT, "tp %s %.2f %.2f %.2f %.1f 0", x.name,
-                            Double.isNaN(x.setupX) ? x.x : x.setupX, x.y, x.z, x.yaw));
-                }
-                Thread.sleep(3000);
-                for (Human x : astray) {
-                    for (String cmd : x.setup) {
-                        // The course again (it is not there if its chunks were not), never the items.
-                        if (!cmd.startsWith("give ")) {
-                            server.command(cmd);
-                        }
-                    }
-                }
-                Thread.sleep(1000);
-                for (Human x : astray) {
-                    server.command(String.format(Locale.ROOT, "tp %s %.2f %.2f %.2f %.1f 0", x.name, x.x, x.y, x.z,
-                            x.yaw));
-                }
-                Thread.sleep(1000);
-            }
+            problems.addAll(new Starts(server, humans, starts).place());
             for (Human x : humans) {
                 x.bot.go = true;
             }
@@ -648,6 +582,7 @@ class LiveHumansTest {
             StringBuilder manifest = new StringBuilder(
                     "file\tbehaviour\tclient\tlink\trtt_ms\tjitter_ms\tloss_pct\tseed\tfps\tsensitivity\tseconds"
                             + "\tactivity\tfailures\tconfirmed\n");
+            StringBuilder windows = new StringBuilder();
             report.append("## ").append(title).append(humans.size())
                     .append(" bots, ").append(seconds).append(" s)\n\n");
             report.append("| Bot | Klient | Adfærd | Link | FPS | Aktivitet | Fejl (ubekræftet) | Bekræftet | Resultat |\n")
@@ -697,6 +632,10 @@ class LiveHumansTest {
                     file = "-"; // control cheats are not part of the legit corpus
                 } else if (trace != null) {
                     Files.copy(trace, corpus.resolve(file), StandardCopyOption.REPLACE_EXISTING);
+                    if (confirmed > 0) {
+                        windows.append("\n").append(x.name).append(":\n")
+                                .append(String.join("\n", FlagWindow.of(trace))).append('\n');
+                    }
                 } else {
                     problems.add(x.name + ": no trace written");
                     file = "-";
@@ -727,6 +666,9 @@ class LiveHumansTest {
                 for (String p : problems) {
                     report.append("- ").append(p.replace("|", "\\|")).append('\n');
                 }
+            }
+            if (windows.length() > 0) {
+                report.append("\n### Omkring flagene\n\n```").append(windows).append("```\n");
             }
             report.append("\nTraces: artifact `live-test-build<run>`, `").append(outName).append("/corpus/` (manifest.tsv). Alle bots er")
                     .append(" syntetiske (scriptede klienter), ingen rigtige spillere.\n");
@@ -759,40 +701,6 @@ class LiveHumansTest {
         if (!problems.isEmpty()) {
             fail(problems.size() + " problem(s):\n" + String.join("\n", problems));
         }
-    }
-
-    /**
-     * Why a bot is not ready to start: it stands elsewhere, has no chunk or no course under it, or does not see its
-     * opponent where that one stands.
-     */
-    private static String astray(Human x, List<Human> humans) {
-        if (Math.abs(x.bot.p.x - x.x) > 1.0D || Math.abs(x.bot.p.z - x.z) > 1.0D) {
-            return String.format(Locale.ROOT, "stands at %.2f %.2f %.2f, not at %.2f %.2f %.2f", x.bot.p.x, x.bot.p.y,
-                    x.bot.p.z, x.x, x.y, x.z);
-        }
-        if (!x.bot.onChunk) {
-            return "has no chunk under it";
-        }
-        if (x.y - x.bot.p.y > 1.5D && !x.bot.p.inWater) {
-            return String.format(Locale.ROOT, "fell to %.2f from its start at %.2f", x.bot.p.y, x.y);
-        }
-        if (!(x.script instanceof Fighter)) {
-            return null;
-        }
-        String name = ((Fighter) x.script).targetName();
-        for (Human other : humans) {
-            if (other.name.equals(name)) {
-                RemotePlayer seen = x.bot.player(name);
-                if (seen == null) {
-                    return "does not see " + name;
-                }
-                if (Math.abs(seen.x - other.x) > 1.0D || Math.abs(seen.z - other.z) > 1.0D) {
-                    return String.format(Locale.ROOT, "sees %s at %.2f %.2f %.2f, not at %.2f %.2f %.2f", name, seen.x,
-                            seen.y, seen.z, other.x, other.y, other.z);
-                }
-            }
-        }
-        return null;
     }
 
     /** The bot's trace: {@code <nr>_<player>-<time>.actrace}, the newest if there are several. */
