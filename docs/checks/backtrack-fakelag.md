@@ -9,7 +9,7 @@ attack. Only native 1.8.x clients are checked.
 | Check | Cheats it targets | Fails when |
 |---|---|---|
 | BacktrackA | Backtrack (client sits on the server's packets, so it sees and hits the target at an old position) | the 3rd *inbound* combat hold within 20 s, at 4x the player's calm hold rate |
-| BacktrackF | Smart Backtrack; Backtrack or an ack-only hold that delays only what comes after the other players' moves | the answers wait for the target's next move: later when it goes away than when it comes closer (t 4.0, 12 ms+); or the answer to the transaction written right after a tick's moves comes 28 ms+ later than the one written right before them, on more than two thirds of the ticks of a fight |
+| BacktrackF | Smart Backtrack; Backtrack or an ack-only hold that delays only what comes after the other players' moves | the answers wait for the target's next move: later when it goes away than when it comes closer (t 3.5, 12 ms+); or the answer to the transaction written right after a tick's moves comes 28 ms+ later than the one written right before them, on more than two thirds of the ticks of a fight |
 | BacktrackG | Backtrack with a constant delay that is only on while fighting, from 10 ms up | a fight's fast answers stand 9 ms+ above the calm level before it, block of 24 answers against block of 24, in 3 fights (and half of all judged fights) within 5 min, and by more than the line's own spread and slower frames explain; or 60 ms+ in 2 fights within 5 min (BacktrackD's rule, retired into G 2026-12-20) |
 | FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, at 3x the player's calm hold rate |
 | FakeLagD | FakeLag/Blink that flushes on an own attack (LiquidBounce, Vape, Drip LagRange, HitFlick + Blink); LagRange, holding packets or putting the client to sleep; an aura in a client that froze | stall after stall ends in a burst whose only attack is in its last tick, far more often than the player's own clicking explains (Poisson tail ≤ 1e-5 over the last 16 stalls); or the target comes into reach during the stalls, far more often than during as many ticks of the fight at any other time (chance ≤ 1e-4 over the last 64); or an attack is proven to be behind the first tick of its frame |
@@ -1271,7 +1271,7 @@ ping, jitter or loss, produces that; only a client that decides when to process 
 between "next farther" and "next closer", separately for the direction of the move before (the target's motion
 carries on, so this keeps the current direction, which the 2026-12-08 attempt was confounded by, out of the
 comparison). Welch t per stratum, combined (Stouffer), over an exponentially weighted window of ~600 pairs. Fails
-from the 400th pair at t ≥ 4.0 (+ `margin`) with a mean difference of at least 12 ms, of which at least 6 ms must show
+from the 400th pair at t ≥ 3.5 (+ `margin`; 4.0 before 2026-12-23) with a mean difference of at least 12 ms, of which at least 6 ms must show
 in the client's ticks (2026-12-22, below; before: 20 ms and no ticks), at most once per 200 pairs;
 buffer threshold 2.5, so the second failure confirms. O(1) per packet, a ring of 128 transactions, no allocation.
 
@@ -1328,6 +1328,27 @@ before it came sat on the packet. For each answer F now also keeps how long afte
 and the mean of that must differ between the two sides by 6 ms (`MIN_SKIPPED_MS`). Over 3,000 fuzzer seeds, the corpus
 and the archive with the limits lowered to 3 ms and t 3.5, the legit cases reach -3.5 to 3.7 ms, and every failure on a
 cheat has 10.3 ms or more, so none is lost. With that proof the 20 ms are not needed any more: 12 ms.
+
+**One cause counts once (2026-12-23, #469).** The live test's PvP bots failed on lines of 100-300 ms that lose packets,
+about once a run and confirmed in every fifth, with a difference of 30-200 ms. Answers of one burst counted as one cause,
+but the other side of a pair did not: a target whose own line loses a packet stands still and then makes one long move,
+which is the next move of up to 17 transactions, and all of them took its direction. A few such moves decided the t. Now
+
+- a cause is everything that shares its first pair's burst **or** its first pair's move (`closeCause`),
+- each side needs 7 causes of about the same weight (`MIN_CAUSES`, Kish's effective sample size),
+- the limit is t 3.5 instead of 4.0, as the t is no longer inflated.
+
+| Traces | Before | Now |
+|---|---|---|
+| 4,500 simulated minutes at 60, 150 and 300 ms, both lines losing 0.5-5 % | 50 failures, 8 confirmed | 7, none confirmed |
+| 278 legit sessions: the live test's bots (clean to 300 ms with 3 % loss), corpus, archive, simulator | 2, 1 confirmed | 2, none confirmed |
+| Of these, real players | 0 | 0 |
+| Vape Backtrack Latency 100 / 0-100 | 9 / 6 | 9 / 3 |
+| Simulator smart Backtrack 20 / always / 16 fps / 80 / 150 ms | 5 / 5 / 5 / 5 / 3 | 5 / 5 / 4 / 5 / 2 |
+| Red team, smart Backtrack 80 / 150 / twin 150 ms line | 33.4 / 54.9 / 31.0 ms | 33.5 / 54.9 / 32.1 ms |
+
+Every cheat is still confirmed. Tried and dropped: one pair per burst (fewer pairs, but three times the false failures on
+the simulated lines), one pair per move (loses the smart Backtrack), blocks of 250-2,000 ms (no better).
 
 ### BacktrackF's second rule: only what comes after the moves is held (2026-12-22, #336)
 

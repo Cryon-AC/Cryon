@@ -34,12 +34,16 @@ import java.util.function.Supplier;
  * Its answer's delay over the floor (capped at 500 ms) is compared between "next move farther" and "next move closer",
  * separately for the direction of the move before (the target's motion carries on, so the strata keep the current
  * direction out of the comparison). Welch t per stratum, combined (Stouffer), over an exponentially weighted window
- * of about {@value #WINDOW} pairs. Answers that arrive together ({@value #CLUSTER_MS} ms apart or less: a TCP stall
- * releasing its backlog, or a client frame answering several at once) share one delay cause, so the variance counts
- * each such cluster once (cluster-robust): under 2 % TCP stalls a stall's late answers otherwise read as a dozen
- * independent ones and the t ran up by chance in long fights (#176). Fails at a combined t of {@value #Z_LIMIT}
- * (+ {@code margin}) with a mean difference of at least {@value #MIN_DIFF_MS} ms, from the {@value #WARMUP_PAIRS}th
- * pair on; at most once per {@value #FAIL_SPACING} pairs.
+ * of about {@value #WINDOW} pairs.
+ *
+ * <p>Pairs with one cause count as one in the variance: answers that arrive together ({@value #BURST_MS} ms apart or less:
+ * a lost packet releasing its backlog, or a client frame answering several at once), and answers whose next move is the
+ * same one. A target on a line that loses packets stands still and then makes one long move, the next one of up to 17
+ * transactions; taken for independent, a few such moves ran the t up by chance in long fights (#176, #469). For the same
+ * reason each side needs {@value #MIN_CAUSES} causes that weigh about the same.
+ *
+ * <p>Fails at a combined t of {@value #Z_LIMIT} (+ {@code margin}) with a mean difference of at least
+ * {@value #MIN_DIFF_MS} ms, from the {@value #WARMUP_PAIRS}th pair on; at most once per {@value #FAIL_SPACING} pairs.
  *
  * <p>The difference must also show in the ticks. A client at 10-20 fps answers up to a frame late, and what it does in
  * a fight ties its frames to the target's steps, so its answers can differ by 20 ms without a hold (#336). But it
@@ -57,10 +61,12 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         PlayerContext.TickListener, AttackListener {
 
     static final int WINDOW = 600;
-    static final double Z_LIMIT = 4.0D;
+    static final double Z_LIMIT = 3.5D;
     static final double MIN_DIFF_MS = 12.0D;
     static final double MIN_SKIPPED_MS = 6.0D;
     static final int MIN_PAIRS = 30;
+    /** Causes per side of a stratum, where each weighs the same (Kish's effective sample size). */
+    static final double MIN_CAUSES = 7.0D;
     /** Pairs before the first verdict: the weighted window must be about full. */
     static final int WARMUP_PAIRS = 400;
     static final int FAIL_SPACING = 200;
@@ -74,9 +80,9 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     private static final long CAP_NANOS = 500L * MS;
     private static final double LAMBDA = 1.0D - 1.0D / WINDOW;
     private static final byte NONE = -1;
-    /** Answers this close together are one cluster (one delay cause) for the variance. */
-    static final long CLUSTER_MS = 5L;
-    private static final long CLUSTER_NANOS = CLUSTER_MS * MS;
+    /** Answers this close together are one burst. */
+    static final long BURST_MS = 5L;
+    private static final long BURST_NANOS = BURST_MS * MS;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -91,8 +97,10 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     private final double[] slotSkipped = new double[RING];
     private final byte[] slotPrev = new byte[RING];
     private final byte[] slotNext = new byte[RING];
-    /** The answer cluster of the slot's answer ({@link #cluster} when it arrived). */
-    private final long[] slotCluster = new long[RING];
+    /** The {@link #burst} the slot's answer arrived in. */
+    private final long[] slotBurst = new long[RING];
+    /** The slot's next move, by the last sequence before it. */
+    private final long[] slotMove = new long[RING];
 
     private int target = -1;
     private long lastAttack = Long.MIN_VALUE;
@@ -106,16 +114,18 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     private final double[] chainZ = new double[TARGETS];
 
     // Weighted sums per stratum [previous direction][next direction], direction 0 = farther, 1 = closer: count, sum,
-    // and the cluster-robust sum of squares (per closed cluster the squared sum of its deviations from the mean).
+    // slotSkipped, and per closed cause the square of its deviations' sum and of its count.
     private final double[][] n = new double[2][2];
     private final double[][] sum = new double[2][2];
-    private final double[][] clusterSq = new double[2][2];
-    /** Weighted sum of {@link #slotSkipped}. */
     private final double[][] skippedSum = new double[2][2];
+    private final double[][] causeSq = new double[2][2];
+    private final double[][] sizeSq = new double[2][2];
     private long lastTick = Long.MIN_VALUE / 2;
-    // The open cluster: answers since the last gap over CLUSTER_NANOS; its pairs' count and sum per stratum.
-    private long cluster;
+    private long burst;
     private long lastAnswerNanos = Long.MIN_VALUE / 2;
+    // The open cause: its first pair's burst and move, and its pairs' count and sum per stratum.
+    private long openBurst = -1L;
+    private long openMove = -1L;
     private final double[][] openN = new double[2][2];
     private final double[][] openSum = new double[2][2];
     private long pairs;
@@ -128,7 +138,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         this.sink = sink;
         this.split = new SplitHold(config, sink, check);
         java.util.Arrays.fill(slotSeq, -1L);
-        java.util.Arrays.fill(slotCluster, -1L);
+        java.util.Arrays.fill(slotBurst, -1L);
         java.util.Arrays.fill(chainId, -1);
     }
 
@@ -217,13 +227,16 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         for (long seq = Math.max(from + 1, seqBefore - RING + 1); seq <= seqBefore; seq++) {
             int i = (int) (seq & (RING - 1));
             if (slotSeq[i] == seq && slotNext[i] == NONE && slotExcess[i] >= 0.0D) {
-                add(player, prev, dir, slotExcess[i], slotSkipped[i], slotCluster[i] == cluster);
-                slotNext[i] = dir; // counted
+                slotPrev[i] = prev;
+                slotNext[i] = dir;
+                slotMove[i] = seqBefore;
+                add(player, i);
             } else if (slotSeq[i] != seq) {
                 slotSeq[i] = seq;
                 slotExcess[i] = -1.0D;
                 slotPrev[i] = prev;
                 slotNext[i] = dir;
+                slotMove[i] = seqBefore;
             }
         }
     }
@@ -237,33 +250,33 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         }
         double excess = Math.max(0L, Math.min(CAP_NANOS, rttNanos - floor)) / (double) MS;
         double skipped = Math.max(0L, Math.min(CAP_NANOS, lastTick - (nanos - rttNanos + floor))) / (double) MS;
-        if (nanos - lastAnswerNanos > CLUSTER_NANOS) {
-            closeCluster();
+        if (nanos - lastAnswerNanos > BURST_NANOS) {
+            burst++;
         }
         lastAnswerNanos = nanos;
         int i = (int) (sequence & (RING - 1));
         if (slotSeq[i] == sequence && slotExcess[i] < 0.0D && slotNext[i] != NONE) {
             slotExcess[i] = excess;
-            slotCluster[i] = cluster;
+            slotBurst[i] = burst;
             slotSkipped[i] = skipped;
-            add(player, slotPrev[i], slotNext[i], excess, skipped, true);
+            add(player, i);
         } else if (slotSeq[i] != sequence) {
             slotSeq[i] = sequence;
             slotExcess[i] = excess;
             slotSkipped[i] = skipped;
-            slotCluster[i] = cluster;
+            slotBurst[i] = burst;
             slotNext[i] = NONE;
         }
     }
 
-    /** Ends the open answer cluster: its squared deviation sum per stratum goes into the variance. */
-    private void closeCluster() {
-        cluster++;
+    /** Ends the open cause: the squared sum of its deviations goes into the variance. */
+    private void closeCause() {
         for (int a = 0; a < 2; a++) {
             for (int b = 0; b < 2; b++) {
                 if (openN[a][b] > 0.0D) {
                     double d = openSum[a][b] - openN[a][b] * (sum[a][b] / n[a][b]);
-                    clusterSq[a][b] += d * d;
+                    causeSq[a][b] += d * d;
+                    sizeSq[a][b] += openN[a][b] * openN[a][b];
                     openN[a][b] = 0.0D;
                     openSum[a][b] = 0.0D;
                 }
@@ -271,29 +284,30 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         }
     }
 
-    /**
-     * Adds a pair; {@code open}: its answer belongs to the open cluster (else it counts as a cluster of its own: the
-     * cluster it arrived in is closed).
-     */
-    private void add(PlayerContext player, int prev, int next, double x, double skipped, boolean open) {
+    /** Counts the pair in slot {@code i}: its answer and its next move are both known. */
+    private void add(PlayerContext player, int i) {
+        if (slotBurst[i] != openBurst && slotMove[i] != openMove) {
+            closeCause();
+            openBurst = slotBurst[i];
+            openMove = slotMove[i];
+        }
         for (int a = 0; a < 2; a++) {
             for (int b = 0; b < 2; b++) {
                 n[a][b] *= LAMBDA;
                 sum[a][b] *= LAMBDA;
                 skippedSum[a][b] *= LAMBDA;
-                clusterSq[a][b] *= LAMBDA;
+                causeSq[a][b] *= LAMBDA;
+                sizeSq[a][b] *= LAMBDA;
             }
         }
+        int prev = slotPrev[i];
+        int next = slotNext[i];
+        double x = slotExcess[i];
         n[prev][next] += 1.0D;
         sum[prev][next] += x;
-        skippedSum[prev][next] += skipped;
-        if (open) {
-            openN[prev][next] += 1.0D;
-            openSum[prev][next] += x;
-        } else {
-            double d = x - sum[prev][next] / n[prev][next];
-            clusterSq[prev][next] += d * d;
-        }
+        skippedSum[prev][next] += slotSkipped[i];
+        openN[prev][next] += 1.0D;
+        openSum[prev][next] += x;
         pairs++;
         CheckSettings s = config.get().get(CheckType.BACKTRACK_F);
         double tSum = 0.0D;
@@ -303,16 +317,15 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         for (int a = 0; a < 2; a++) {
             double n0 = n[a][0];
             double n1 = n[a][1];
-            if (n0 < MIN_PAIRS || n1 < MIN_PAIRS) {
+            if (n0 < MIN_PAIRS || n1 < MIN_PAIRS || causes(a, 0) < MIN_CAUSES || causes(a, 1) < MIN_CAUSES) {
                 continue;
             }
             double m0 = sum[a][0] / n0;
             double m1 = sum[a][1] / n1;
-            // Variance of each mean from its clusters, the open one included as it stands.
+            // Variance of each mean from its causes, the open one included as it stands.
             double o0 = openSum[a][0] - openN[a][0] * m0;
             double o1 = openSum[a][1] - openN[a][1] * m1;
-            double se = Math.sqrt((clusterSq[a][0] + o0 * o0) / (n0 * n0) + (clusterSq[a][1] + o1 * o1) / (n1 * n1)
-                    + 1.0D);
+            double se = Math.sqrt((causeSq[a][0] + o0 * o0) / (n0 * n0) + (causeSq[a][1] + o1 * o1) / (n1 * n1) + 1.0D);
             tSum += (m0 - m1) / se;
             diffSum += m0 - m1;
             skippedDiff += skippedSum[a][0] / n0 - skippedSum[a][1] / n1;
@@ -336,6 +349,12 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         } else {
             check.pass(s);
         }
+    }
+
+    /** How many causes of the same weight the pairs of a side are worth. */
+    private double causes(int prev, int next) {
+        double count = n[prev][next];
+        return count * count / (sizeSq[prev][next] + openN[prev][next] * openN[prev][next]);
     }
 
     @Override
