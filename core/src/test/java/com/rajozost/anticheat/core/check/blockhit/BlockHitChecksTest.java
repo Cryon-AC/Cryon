@@ -69,10 +69,14 @@ class BlockHitChecksTest {
 
     /** Blocks, holds its packets for 6 ticks while being hit, then releases and attacks in the burst. */
     private void heldBlockHit(boolean releaseAndAttack) {
+        heldBlock(releaseAndAttack, true);
+    }
+
+    private void heldBlock(boolean releaseAndAttack, boolean isHit) {
         block();
         tick(true);
         for (int i = 0; i < 6; i++) {
-            if (i == 2) {
+            if (i == 2 && isHit) {
                 hit();
             }
             tick(false);
@@ -102,6 +106,39 @@ class BlockHitChecksTest {
         heldBlockHit(true);
         assertEquals(3, checks.failures(), raised.toString());
         assertTrue(raised.get(2).confirmed);
+    }
+
+    /** A line that stalls all the time stalls through a hit in a block too: as many silences that were none, no flag. */
+    @Test
+    void heldBlocksAmongAsManyOtherSilencesProveNothing() {
+        for (int i = 0; i < 12; i++) {
+            heldBlockHit(false);
+            heldBlockHit(true);
+        }
+        assertEquals(12, checks.episodes());
+        assertEquals(0, checks.failures(), raised.toString());
+    }
+
+    @Test
+    void oneLagSpikeDoesNotExcuseTheHeldBlocksAfterIt() {
+        heldBlockHit(false);
+        for (int i = 0; i < 6; i++) {
+            heldBlockHit(true);
+        }
+        assertTrue(raised.stream().anyMatch(v -> v.confirmed), raised.toString());
+    }
+
+    /** The opponent hits when it likes: a held block without a hit is no episode, and excuses none. */
+    @Test
+    void heldBlocksThatNobodyHitsDoNotExcuseTheOthers() {
+        for (int i = 0; i < 4; i++) {
+            heldBlock(true, false);
+            heldBlock(true, false);
+            heldBlock(true, true);
+        }
+        assertEquals(4, checks.episodes());
+        assertEquals(4, checks.failures(), raised.toString());
+        assertTrue(raised.get(3).confirmed);
     }
 
     @Test
