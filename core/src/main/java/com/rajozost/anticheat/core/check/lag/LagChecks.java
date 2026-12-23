@@ -87,6 +87,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * on a line holds for about the same time, a round trip and up to a tick, and then lets everything go at once. A row
      * of that length ({@value #RESEND_SLACK_MS} ms over it at most) says nothing by being equal, unless half of its holds
      * let go bit by bit, and is judged like uneven holds.
+     *
+     * <p>Or unless the line's jitter alone makes holds: the longest of many round trips all lie near the top of its
+     * spread. That is a line where the usual answer comes nearer to a hold than to the floor ({@link #jitterHolds}).
      */
     static final int STEADY_HOLDS = 6;
     static final int STEADY_MIN_ANSWERS = 3;
@@ -97,6 +100,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final long AT_ONCE_MS = 25L;
     /** Weight of a new answer in {@link #usualExcess}. */
     private static final double USUAL_WEIGHT = 1.0D / 64.0D;
+    /** Answers {@link #meanExcess} averages over: 9 s of three per tick, so that it does not follow single spikes. */
+    private static final int MEAN_ANSWERS = 512;
     /**
      * BacktrackA and frames (#131). A client answers at the start of a frame, before the frame's ticks, so an answer can
      * wait for a whole frame: up to a tick or more at 20 fps or less, on top of the line's jitter. That wait is no hold.
@@ -394,6 +399,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private int steadyCount;
     /** How far above the floor this player's answers usually come (frames, jitter), without the held ones. */
     private double usualExcess;
+    /** The same over the last {@link #MEAN_ANSWERS} answers. */
+    private double meanExcess;
+    private int meanCount;
 
     // Outbound stall waiting for the answers of its burst.
     private boolean stall;
@@ -618,6 +626,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             return;
         }
         usualExcess += (excess - usualExcess) * USUAL_WEIGHT;
+        meanCount = Math.min(MEAN_ANSWERS, meanCount + 1);
+        meanExcess += (excess - meanExcess) / meanCount;
         if (inbound) {
             inbound = false;
             // A client that stalls itself (a frame hitch) delays its answers by as much as it delays its next flying
@@ -1250,7 +1260,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             steadySpan[steadyNext] = inboundSpan;
             steadyNext = (steadyNext + 1) % STEADY_HOLDS;
             steadyCount = Math.min(STEADY_HOLDS, steadyCount + 1);
-            steady = steady() && !lostPackets(floor(nanos));
+            steady = steady() && !jitterHolds() && !lostPackets(floor(nanos));
         }
         combatHolds[i]++;
         if (!proven) {
@@ -1283,8 +1293,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      */
     private boolean aboveBaseline(int i, boolean steady) {
         // Steady holds need no calm time of their own: a bad connection never holds 6 times in a row for the same
-        // length (but for lost packets, lostPackets), and the prior alone stands in for the calm rate (a player who
-        // fights from the first second).
+        // length (but for what lostPackets and jitterHolds excuse), and the prior alone stands in for the calm rate (a
+        // player who fights from the first second).
         if (!steady && calmSeconds < MIN_CALM_SECONDS || combatSeconds <= 0.0D) {
             return false;
         }
@@ -1314,6 +1324,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             max = Math.max(max, steadyExcess[k]);
         }
         return max - min <= STEADY_SPREAD_MS * MS;
+    }
+
+    /** True if this line's jitter alone holds answers for as long as a cheat (see {@link #STEADY_HOLDS}). */
+    private boolean jitterHolds() {
+        return 2.0D * meanExcess > INBOUND_EXCESS_MS * MS;
     }
 
     /** True if one lost packet per hold explains a row of steady holds (see {@link #STEADY_HOLDS}). */

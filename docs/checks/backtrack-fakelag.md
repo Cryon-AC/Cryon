@@ -54,8 +54,8 @@ without the baseline.
 the loss costs. When the last 6 combat holds each lasted 3+ answers and their excess differs by at most 15 ms, the
 ratio is 1.5 instead of 4. Drip Backtrack also holds while the target is in range without an attack (calm holds), which
 kept its ratio at 2-3 (alfa, 22 Oct: holds of 76-90 ms on a 15 ms floor). Legit bad-connection traces never show 6
-steady holds in a row (their excess ranges 50-500 ms), but a line that only loses packets can, see "BacktrackA, heavy
-ticks and lost packets".
+steady holds in a row (their excess ranges 50-500 ms), but a line that only loses packets or whose ping jumps far can,
+see "BacktrackA, heavy ticks, lost packets and jitter".
 
 Steady holds also skip the 5 s of calm time (2026-10-29): the prior (one hold per 10 s) stands in for the calm rate, so
 a player who fights from the first second with a fixed delay is judged at the 6th steady hold. Drip Backtrack 100
@@ -152,7 +152,7 @@ Tests: `AnswerFramesTest`, `LagNetworkSimulationTest.backtrackATellsSlowFramesFr
 simulator `sim-legit-net-fights-12fps`, `-stutter` and `sim-bypass-smart-backtrack-16fps`, red team
 `slowframes-fights` and `slowframes-stutter`.
 
-## BacktrackA, heavy ticks and lost packets (2026-12-22)
+## BacktrackA, heavy ticks, lost packets and jitter (2026-12-22)
 
 **Heavy ticks.** The rule above dated a frame by its flying packet, but that packet leaves only when its tick has done
 the work before it. On a PC that needs 20 ms per tick the second tick of a frame looked like a frame that ran without
@@ -171,6 +171,12 @@ within 25 ms, as everything behind a resent packet does). Such holds need 4x the
 10 s of calm time again, as uneven ones. 4,447 rows of steady holds from legit lossy lines: the longest is 2.5 ms over
 the bound without the 3 ms.
 
+**Jitter alone.** When a line's ping jumps far enough, that alone brings answers more than 50 ms above the floor. The
+longest of many round trips all lie near the top of the jitter, so six such holds in a row are often within 15 ms of each
+other, and most of them do not let go at once. The player's other answers show such a line: jitter that begins at the
+floor only reaches 50 ms above it when its middle lies more than 25 ms above it. So a row of 6 holds is not steady either
+while the mean excess of the last 512 answers that were not held (9 s at three per tick) is above 25 ms.
+
 | Legit simulation | Runs that failed, before | Now |
 |---|---|---|
 | Fights at 10-16 fps with ticks of 20 ms, jitter 8 and 12 | 39 of 72 | 0 |
@@ -178,6 +184,8 @@ the bound without the 3 ms.
 | 0.5 / 1 / 2 % loss behind a proxy that sends each tick as one packet, 10-60 ms round trip | 6 / 10 / 12 of 24 | 0 |
 | The same with every packet on its own | 0 / 0 / 1 of 24 | 0 |
 | 0.5-4 % loss, 12-144 fps, 10-75 ms round trip, up to seven fights in 300 s | not measured | 0 of 408 |
+| Ping that jumps by up to 70-140 ms, one way or both, no loss, two minutes of fighting at 30-240 fps | 140 of 180 | 0 |
+| The live test's four lines (0.5-3 % loss, a lost packet comes again only after three later ones), the same fight | 11 of 216 | 0 |
 
 Ticks of 25 ms are tolerated too as long as the flying packet leaves in the first third of the tick (the player is the
 first entity the client updates). At 30 ms a tick BacktrackA fails again. Not modelled: a sender that only resends after
@@ -197,10 +205,11 @@ and no hole of the red team's lag attacks moves. Real traces, failures / confirm
 The first one starts in its fight and holds for just as long as a lost packet would on its line, so it needs the calm
 time that every player on a server has had before a fight (`LagWarmup`, which `CorpusTest` replays every trace with).
 
-Tests: `LagNetworkSimulationTest.backtrackATellsLostPacketsFromHeldPackets` (13 of 48 runs fail with the old rule) and
-the heavy ticks in `.backtrackATellsSlowFramesFromHeldPackets` (9 of 18), `LagChecksTest.holdsOfOneRoundTripAreNotSteady`
-and `.holdsOfOneRoundTripAreJudgedByTheirRate`, simulator `sim-legit-net-fights-heavy-ticks`, `sim-legit-net-tcp-loss`
-and `-proxy`, red team `slowframes-heavy-ticks`, `lossy-line` and `lossy-line-proxy`.
+Tests: `LagNetworkSimulationTest.backtrackATellsLostPacketsFromHeldPackets` (13 of 48 runs fail with the old rule),
+`.backtrackATellsJitterFromHeldPackets` (17 of 18 without the jitter rule) and the heavy ticks in
+`.backtrackATellsSlowFramesFromHeldPackets` (9 of 18), `LagChecksTest.holdsOfOneRoundTripAreNotSteady` and
+`.holdsOfOneRoundTripAreJudgedByTheirRate`, simulator `sim-legit-net-fights-heavy-ticks`, `sim-legit-net-tcp-loss` and
+`-proxy`, red team `slowframes-heavy-ticks`, `lossy-line` and `lossy-line-proxy`.
 
 ## BacktrackB
 

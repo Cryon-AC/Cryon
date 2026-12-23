@@ -426,6 +426,39 @@ class LagNetworkSimulationTest {
     }
 
     /**
+     * BacktrackA and a line whose ping only jumps, without a lost packet: when that alone holds answers for as long as a
+     * cheat, the longest ones all lie near the top of the jitter and six in a row are often equally long. The first line
+     * is the live test's "jitter" link (80 ms, +-35 ms each way), the others jump in one direction only.
+     */
+    @Test
+    void backtrackATellsJitterFromHeldPackets() {
+        List<String> problems = new ArrayList<>();
+        for (int[] line : new int[][]{{5, 70, 70}, {20, 140, 3}, {20, 3, 140}}) {
+            for (int fps : new int[]{60, 240}) {
+                for (int seed = 1; seed <= 3; seed++) {
+                    Config c = new Config();
+                    c.seed = seed;
+                    c.fps = fps;
+                    c.fightFps = fps;
+                    c.transactions = 3;
+                    c.movingTarget = true;
+                    c.down.baseMs = c.up.baseMs = line[0];
+                    c.down.jitterMs = line[1];
+                    c.up.jitterMs = line[2];
+                    c.durationMs = 130_000;
+                    c.fights = new long[][]{{10_000, 130_000}};
+                    Integer failures = run(c).get(CheckType.BACKTRACK_A);
+                    if (failures != null) {
+                        problems.add("jitter " + line[1] + " / " + line[2] + " ms, " + fps + " fps, seed " + seed + ": "
+                                + failures + " failures");
+                    }
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), problems.size() + " legit runs failed BacktrackA: " + problems);
+    }
+
+    /**
      * The other side of it: a Backtrack on a client that shows short frames is still caught when its holds are shorter
      * than a tick and end in the frame of one (nothing but the frames tells such a hold from a slow frame), and one that
      * outlasts the frame is caught at a low frame rate too.
