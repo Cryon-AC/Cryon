@@ -2122,15 +2122,14 @@ public final class PlayerContext implements ConnectionEvents {
      * True if this tick's position is farther from the last sent one than a tick after a skipped tick can move
      * ({@link IdleSkips}): the client sent a flying packet for every tick since. Only while nothing but its own
      * movement moved it: certainly not riding or allowed to fly, and every server move of the player (velocity,
-     * explosion, teleport, death, respawn) processed before the last position it sent, and not where it may be put back
+     * explosion, teleport, death, respawn) processed before the last position it sent, and not to where it may be put back
      * out of a block it changed ({@link PutBacks}), which moves one that stood still. Never on a modern server, where
      * more moves a player (riptide, wind charges, elytra, its attributes) than is followed yet.
      */
     private boolean movedTooFarForSkip(double x, double y, double z) {
         if (serverProtocol != Protocols.V1_8 || !self.hasPosition() || !selfCertainlyNotRiding() || selfPossiblyRiding()
                 || possiblyMayFly()
-                || serverMotionSeq >= ackedAtLastPosition
-                || putBacks != null && putBacks.mayLeave(self.x(), self.y(), self.z())) {
+                || serverMotionSeq >= ackedAtLastPosition) {
             return false;
         }
         double dx = x - self.x();
@@ -2153,7 +2152,10 @@ public final class PlayerContext implements ConnectionEvents {
         boolean maySprint = !self.sprintKnown() || self.sprinting();
         double most = IdleSkips.maxMoveAfterSkip(Protocols.movementThresholdSquared(protocol),
                 Math.max(moveAttribute, moveAttributeBefore), maySprint, mayJump, pushers);
-        return moved > most * most;
+        // From where it may be put back it may jump at once, whatever its height says.
+        return moved > most * most && (putBacks == null || !putBacks.mayLeave(self.x(), self.y(), self.z(), x, z,
+                mayJump ? most : IdleSkips.maxMoveAfterSkip(Protocols.movementThresholdSquared(protocol),
+                        Math.max(moveAttribute, moveAttributeBefore), maySprint, true, pushers)));
     }
 
     private static final double[] POSE_HEIGHTS = {(double) 1.8F, (double) 1.5F, (double) 0.6F};

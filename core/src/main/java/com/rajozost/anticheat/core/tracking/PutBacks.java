@@ -167,10 +167,16 @@ public final class PutBacks {
         }
     }
 
-    /** From {@code px, py, pz}, the last position it sent, the client may be put back. */
-    public boolean mayLeave(double px, double py, double pz) {
+    /**
+     * Whether the client may be at {@code toX, toZ} because it was put back from {@code px, py, pz}, the last position it
+     * sent, and moved up to {@code most} from there.
+     */
+    public boolean mayLeave(double px, double py, double pz, double toX, double toZ, double most) {
         for (int i = 0; i < size; i++) {
-            if (inside(i, px, py, pz, LEFT_OUT) && (atX[i] != px || atY[i] != py || atZ[i] != pz)) {
+            double dx = toX - atX[i];
+            double dz = toZ - atZ[i];
+            if (dx * dx + dz * dz <= most * most && inside(i, px, py, pz, LEFT_OUT)
+                    && (atX[i] != px || atY[i] != py || atZ[i] != pz)) {
                 return true;
             }
         }
