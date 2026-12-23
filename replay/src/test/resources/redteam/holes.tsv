@@ -105,16 +105,16 @@ fakelag-80ms	253.000000	ms længste faktiske hold	maxMs 681, minShare 0.785, rec
 backtrack-filler-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
 backtrack-mob-20ms	294.000000	ms	holdMs 294	4/5	298: BacktrackE 4
 backtrack-continuous-20ms	294.000000	ms	holdMs 294	5/5	298: BacktrackE 4
-backtrack-filler-80ms	12.000000	ms	holdMs 12	4/5	16: BacktrackG 1
+backtrack-filler-80ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
 backtrack-mob-80ms	306.000000	ms	holdMs 306	5/5	310: BacktrackE 4
 backtrack-continuous-80ms	306.000000	ms	holdMs 306	5/5	310: BacktrackE 4
 backtrack-100ms	12.000000	ms	holdMs 12	3/5	16: BacktrackG 1
 backtrack-continuous-100ms	489.000000	ms	holdMs 489	5/5	493: BacktrackE 2
-flush-backtrack-20ms	36.000000	ms	holdMs 36	5/5	40: BacktrackA 38
-flush-backtrack-80ms	36.000000	ms	holdMs 36	4/5	40: BacktrackG 1
+flush-backtrack-20ms	12.000000	ms	holdMs 12	3/5	16: BacktrackG 1
+flush-backtrack-80ms	28.000000	ms	holdMs 28	5/5	32: BacktrackG 1
 split-backtrack-20ms	28.000000	ms	holdMs 28	5/5	32: BacktrackF 2
 split-backtrack-80ms	32.000000	ms	holdMs 32	5/5	36: BacktrackF 1
-pulse-backtrack-20ms	24.000000	ms	holdMs 24	5/5	28: BacktrackG 1
+pulse-backtrack-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
 pulse-backtrack-80ms	12.000000	ms	holdMs 12	5/5	16: BacktrackG 1
 smart-backtrack-150ms	54.910973	ms i snit pr. slag	maxMs 438, minShare 1, chance 0.125	4/5	55.1: BacktrackE 1
 smart-backtrack-twin-150ms	31.000000	ms i snit pr. slag	maxMs 31, minShare 1, chance 1	5/5	31.8: BacktrackF 2

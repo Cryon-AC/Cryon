@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.velocity;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -37,8 +38,8 @@ import java.util.function.Supplier;
  * the newest answer that the tick's packet arrived with belongs to an earlier frame; unless the motion proves no tick
  * was skipped ({@link TickGaps#adjacent}), such a tick is not usable (it may hold a skipped tick's hit).
  */
-public final class VelocityHitChecks implements PlayerContext.TickListener, PlayerContext.MotionListener,
-        AttackListener {
+public final class VelocityHitChecks extends CheckFamily implements PlayerContext.TickListener,
+        PlayerContext.MotionListener, AttackListener {
 
     /** Knockbacks judged together, and how many must be recorded before any is judged. */
     static final int WINDOW = 40;
@@ -66,9 +67,7 @@ public final class VelocityHitChecks implements PlayerContext.TickListener, Play
     /** Velocities in flight kept. */
     private static final int MAX_PENDING = 16;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.VELOCITY_G);
+    private final SubCheck check = sub(CheckType.VELOCITY_G);
 
     private int hitsThisTick;
     /** Hits this tick made before the newest answer (1.9+ that skip idle ticks: maybe a skipped tick's). */
@@ -102,8 +101,7 @@ public final class VelocityHitChecks implements PlayerContext.TickListener, Play
     private double lowestLog = 0.0D;
 
     public VelocityHitChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.VELOCITY_G);
     }
 
     @Override
@@ -272,7 +270,7 @@ public final class VelocityHitChecks implements PlayerContext.TickListener, Play
             }
         }
         lowestLog = Math.min(lowestLog, log);
-        CheckSettings s = config.get().get(CheckType.VELOCITY_G);
+        CheckSettings s = settings(CheckType.VELOCITY_G);
         if (!s.enabled) {
             return;
         }

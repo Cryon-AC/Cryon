@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.wtap;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -90,7 +91,7 @@ import java.util.function.Supplier;
  *   still a slow one. ViaVersion's idle packets are no ticks.</li>
  * </ul>
  */
-public final class WTapChecks implements PlayerContext.FlagListener, PlayerContext.TickListener,
+public final class WTapChecks extends CheckFamily implements PlayerContext.FlagListener, PlayerContext.TickListener,
         PlayerContext.MotionListener, PlayerContext.ItemUseListener {
 
     /** Resets looked at. */
@@ -109,12 +110,10 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     static final int ECHO_GUESS = 3;
     private static final int ECHOES = 8;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.WTAP_A);
-    private final SubCheck noStop = new SubCheck(CheckType.WTAP_B);
-    private final SubCheck locked = new SubCheck(CheckType.WTAP_D);
-    private final SubCheck fixedDelay = new SubCheck(CheckType.WTAP_E);
+    private final SubCheck check = sub(CheckType.WTAP_A);
+    private final SubCheck noStop = sub(CheckType.WTAP_B);
+    private final SubCheck locked = sub(CheckType.WTAP_D);
+    private final SubCheck fixedDelay = sub(CheckType.WTAP_E);
     /** WTapB: the last sprint action of this player entity, as a {@link PlayerContext.FlagCause}, or null. */
     private PlayerContext.FlagCause lastSprintAction;
     private long judgedActions;
@@ -196,8 +195,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     private int bestDelayRun;
 
     public WTapChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.WTAP_A, CheckType.WTAP_B, CheckType.WTAP_D, CheckType.WTAP_E);
     }
 
     @Override
@@ -448,7 +446,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
         if (last == null) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.WTAP_B);
+        CheckSettings s = settings(CheckType.WTAP_B);
         if (!s.enabled) {
             return;
         }
@@ -463,7 +461,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
 
     /** {@code exact}: every tick from the hit to the start is proven, and the hit was no crouched one (1.9+). */
     private void judge(PlayerContext player, long delay, long gap, boolean echo, boolean exact) {
-        CheckSettings s = config.get().get(CheckType.WTAP_A);
+        CheckSettings s = settings(CheckType.WTAP_A);
         if (!s.enabled) {
             return;
         }
@@ -525,7 +523,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
         lastDelay = delay;
         bestDelayRun = Math.max(bestDelayRun, delayRun);
 
-        CheckSettings d = config.get().get(CheckType.WTAP_D);
+        CheckSettings d = settings(CheckType.WTAP_D);
         if (d.enabled) {
             if (isLocked && lockedInWindow >= d.margin) {
                 locked.fail(player, d, sink, 0.0D, String.format("stopped sprinting in the tick of the hit and started "
@@ -534,7 +532,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
                 locked.pass(d);
             }
         }
-        CheckSettings e = config.get().get(CheckType.WTAP_E);
+        CheckSettings e = settings(CheckType.WTAP_E);
         if (e.enabled) {
             if (fixed && delayRun >= e.margin) {
                 fixedDelay.fail(player, e, sink, 0.0D, String.format("stopped sprinting %d tick%s after the hit in %d "
@@ -563,32 +561,6 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     public static boolean judges(CheckType type) {
         return type == CheckType.WTAP_A || type == CheckType.WTAP_B || type == CheckType.WTAP_D
                 || type == CheckType.WTAP_E;
-    }
-
-    public long failures(CheckType type) {
-        switch (type) {
-            case WTAP_B:
-                return noStop.failures();
-            case WTAP_D:
-                return locked.failures();
-            case WTAP_E:
-                return fixedDelay.failures();
-            default:
-                return check.failures();
-        }
-    }
-
-    public int violations(CheckType type) {
-        switch (type) {
-            case WTAP_B:
-                return noStop.violations();
-            case WTAP_D:
-                return locked.violations();
-            case WTAP_E:
-                return fixedDelay.violations();
-            default:
-                return check.violations();
-        }
     }
 
     /** WTapD/E: resets after a sprinting hit on a player, without an item use. */

@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.blockhit;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -33,8 +34,9 @@ import java.util.function.Supplier;
  * flying packet while it stands and blocks, so its hold is a silence of everything it sends: it answers the server's
  * transaction every tick whether it moves or not. The translator's idle packets are none of its own and do not end one.
  */
-public final class BlockHitChecks implements PlayerContext.ItemUseListener, PlayerContext.FlagListener,
-        PlayerContext.MotionListener, PlayerContext.TransactionListener, PlayerContext.TickListener {
+public final class BlockHitChecks extends CheckFamily implements PlayerContext.ItemUseListener,
+        PlayerContext.FlagListener, PlayerContext.MotionListener, PlayerContext.TransactionListener,
+        PlayerContext.TickListener {
 
     static final int MIN_GAP_MS = 150;
     static final int MAX_GAP_MS = 2000;
@@ -47,9 +49,7 @@ public final class BlockHitChecks implements PlayerContext.ItemUseListener, Play
     /** Smallest velocity (blocks/tick, vertical or horizontal) that counts as a hit's knockback. */
     static final double MIN_KNOCKBACK = 0.1D;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.BLOCKHIT_A);
+    private final SubCheck check = sub(CheckType.BLOCKHIT_A);
 
     private boolean blocking;
     private boolean blockingAtLastTick;
@@ -81,8 +81,7 @@ public final class BlockHitChecks implements PlayerContext.ItemUseListener, Play
     private long episodes;
 
     public BlockHitChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.BLOCKHIT_A);
     }
 
     @Override
@@ -161,7 +160,7 @@ public final class BlockHitChecks implements PlayerContext.ItemUseListener, Play
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        CheckSettings s = config.get().get(CheckType.BLOCKHIT_A);
+        CheckSettings s = settings(CheckType.BLOCKHIT_A);
         check.pass(s);
         boolean skips = player.skipsTicks();
         if (skips) {

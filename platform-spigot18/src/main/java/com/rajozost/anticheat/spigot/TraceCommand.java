@@ -287,32 +287,9 @@ final class TraceCommand {
                 traceBlocks.put(id, blocks);
             }
             org.bukkit.Location at = player.getLocation();
-            int n = blocks.scan(player.getWorld(), at.getX(), at.getY(), at.getZ());
-            boolean box = blocks.takeNewBox();
-            boolean scanReset = blocks.boxReset();
-            int bx0 = blocks.boxX0();
-            int by0 = blocks.boxY0();
-            int bz0 = blocks.boxZ0();
-            int bx1 = blocks.boxX1();
-            int by1 = blocks.boxY1();
-            int bz1 = blocks.boxZ1();
-            if (n == 0 && !box) {
-                continue;
-            }
-            int[] cells = java.util.Arrays.copyOf(blocks.result(), n * 4);
+            blocks.prepare(player.getWorld(), at.getX(), at.getY(), at.getZ());
             TraceWriter writer = e.getValue();
-            ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
-                if (traces.get(id) != writer) {
-                    return;
-                }
-                long now = System.nanoTime();
-                if (box) {
-                    writer.traceScan(now, scanReset, bx0, by0, bz0, bx1, by1, bz1);
-                }
-                for (int i = 0; i < cells.length; i += 4) {
-                    writer.traceBlock(now, cells[i], cells[i + 1], cells[i + 2], cells[i + 3]);
-                }
-            });
+            blocks.write(session, () -> traces.get(id) == writer, writer);
         }
     }
 

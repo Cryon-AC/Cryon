@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.nuker;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -59,7 +60,7 @@ import java.util.function.Supplier;
  * fails at the block no tick is left for, before any flying packet. NukerB takes fire as pickable from 1.16. O(1) per
  * packet, no allocation unless it reports.
  */
-public final class NukerChecks implements PlayerContext.DigListener, PlayerContext.TickListener,
+public final class NukerChecks extends CheckFamily implements PlayerContext.DigListener, PlayerContext.TickListener,
         PlayerContext.PacketFieldListener {
 
     /** NukerC: block positions kept that the client's {@code currentBlock} may be. */
@@ -67,12 +68,10 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
     /** NukerB and NukerC: a failure weighs this much (exact: the second within the decay is confirmed). */
     static final double EXACT_WEIGHT = 2.0D;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.NUKER_A);
+    private final SubCheck check = sub(CheckType.NUKER_A);
     /** NukerB: main thread only. */
-    private final SubCheck air = new SubCheck(CheckType.NUKER_B);
-    private final SubCheck wrong = new SubCheck(CheckType.NUKER_C);
+    private final SubCheck air = sub(CheckType.NUKER_B);
+    private final SubCheck wrong = sub(CheckType.NUKER_C);
 
     // NukerC: positions the client's currentBlock may be (packed), valid once an ABORT/FINISH revealed it.
     private final long[] candidates = new long[CANDIDATES];
@@ -96,8 +95,7 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
     private long judgedTicks;
 
     public NukerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.NUKER_A, CheckType.NUKER_B, CheckType.NUKER_C);
     }
 
     @Override
@@ -166,11 +164,11 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
 
     /** The fewest blocks in one tick that fail NukerA. */
     private int least() {
-        return 2 + (int) config.get().get(CheckType.NUKER_A).margin;
+        return 2 + (int) settings(CheckType.NUKER_A).margin;
     }
 
     private void judge(PlayerContext player) {
-        CheckSettings s = config.get().get(CheckType.NUKER_A);
+        CheckSettings s = settings(CheckType.NUKER_A);
         if (!s.enabled) {
             return;
         }
@@ -217,7 +215,7 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
         if (!judge) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.NUKER_C);
+        CheckSettings s = settings(CheckType.NUKER_C);
         if (!s.enabled) {
             return;
         }
@@ -263,7 +261,7 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
      * thread.
      */
     public void dugBlock(PlayerContext player, int x, int y, int z, int state, boolean finish) {
-        CheckSettings s = config.get().get(CheckType.NUKER_B);
+        CheckSettings s = settings(CheckType.NUKER_B);
         if (!s.enabled || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;
         }
@@ -284,19 +282,6 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
         return type == CheckType.NUKER_A || type == CheckType.NUKER_B || type == CheckType.NUKER_C;
     }
 
-    private SubCheck sub(CheckType type) {
-        switch (type) {
-            case NUKER_A:
-                return check;
-            case NUKER_B:
-                return air;
-            case NUKER_C:
-                return wrong;
-            default:
-                throw new IllegalArgumentException(type.id() + " is not a Nuker check");
-        }
-    }
-
     /** NukerB: digs whose block was certain on the client. */
     public long airJudged() {
         return airJudged;
@@ -305,18 +290,6 @@ public final class NukerChecks implements PlayerContext.DigListener, PlayerConte
     /** NukerC: ABORT/FINISH packets judged against a known current block. */
     public long wrongJudged() {
         return wrongJudged;
-    }
-
-    public long failures(CheckType type) {
-        return sub(type).failures();
-    }
-
-    public int violations(CheckType type) {
-        return sub(type).violations();
-    }
-
-    public double buffer(CheckType type) {
-        return sub(type).buffer();
     }
 
     /** Ticks with a dig that were judged. */
