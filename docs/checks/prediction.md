@@ -860,11 +860,8 @@ counted as air before the dig (the plugin's `BlockSync` does not know it then, a
   buffer down again: a cheat that cuts every eighth failed 13 to 37 times without a flag. Now only knockbacks taken whole
   take it down, each as much as 5 ticks. PredictionA alone (every Velocity check off) closes `velocity-horizontal`, `-both`,
   `-vertical` (0.4 % cut caught, before 0.8 % by VelocityA, B and F) and `-chance`.
-  Every miss in the tick that takes a knockback counts there, not only a share of it: a sprint jump's push without the
-  jump (`velocity-phantomjump`, 0.025 to 0.2 blocks, 20 runs) was seen at the first knockback, 1.4-2.2 s in, but confirmed
-  after 2-179 s; now after 2-18 s (VelocityB: 2-153 s). Over the other knockback rows PredictionA confirms at most 5 s
-  after the first Velocity check, except the jump reset, which is no movement a client cannot make (VelocityI)
-  (`smallMissesInKnockbackTicksAddUp`).
+  Every miss in the tick that takes a knockback counts there, not only a share of it
+  (`smallMissesInKnockbackTicksAddUp`). The jump reset is no movement a client cannot make: VelocityI judges it.
 
 - **Two sine tables at a wall** (fuzzer `versions` 3064109): an input with an item in use stopped short of the wall by less
   than 1.0E-5 with one table, which keeps its motion (1.18.2+), and was stopped with the other. The best input was then

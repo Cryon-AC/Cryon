@@ -129,6 +129,24 @@ class CheckFileValuesTest {
         }
     }
 
+    /** The settings of removed features go, a webhook address with them; their neighbours stay. */
+    @Test
+    void removedSettingsLeaveAnOldConfig() throws Exception {
+        YamlConfiguration file = read("/migration/config-long-2026-12-16.yml");
+        CheckFileValues.migrate(file, retired(), l -> { });
+        file.set("discord.webhook-url", "x");
+        file.set("alts.discord", true);
+        file.set("alts.enabled", false);
+        List<String> log = new ArrayList<>();
+        assertTrue(CheckFileValues.migrate(file, retired(), log::add));
+        for (String path : CheckFileValues.REMOVED_SETTINGS) {
+            assertFalse(file.isSet(path), path);
+        }
+        assertFalse(file.getBoolean("alts.enabled", true));
+        assertEquals(2, log.size(), log.toString());
+        assertFalse(CheckFileValues.migrate(file, retired(), log::add));
+    }
+
     /** The shipped config.yml has every migration applied, so a fresh install never rewrites (and strips) it. */
     @Test
     void shippedConfigNeedsNoMigration() throws Exception {
