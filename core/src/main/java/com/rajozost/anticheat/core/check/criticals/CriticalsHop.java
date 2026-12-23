@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 
 import java.util.UUID;
@@ -46,7 +47,7 @@ public final class CriticalsHop {
         miss = false;
     }
 
-    public void tick(MovementPredictor p, MovementPredictor.Tick t, CheckSettings s, ViolationSink sink, UUID uuid,
+    public void tick(MovementPredictor p, ClientTick t, CheckSettings s, ViolationSink sink, UUID uuid,
                      String name, long pingNanos) {
         if (t.unknown || t.pending || t.reset) {
             reset();

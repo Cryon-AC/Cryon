@@ -27,7 +27,7 @@ class WallTieTest {
 
     private PlayerPhysics client;
     private MovementPredictor predictor;
-    private final MovementPredictor.Tick t = new MovementPredictor.Tick();
+    private final ClientTick t = new ClientTick();
     private float yaw;
 
     /**

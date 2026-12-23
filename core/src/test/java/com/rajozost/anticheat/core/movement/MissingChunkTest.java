@@ -130,7 +130,7 @@ class MissingChunkTest {
         p.z = 0.5;
         BlockStates client = gravity ? (x, y, z) -> 0 : WORLD;
         MovementPredictor predictor = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         int judged = 0;
         int failed = 0;
         for (int i = 0; i < 40; i++) {
@@ -182,7 +182,7 @@ class MissingChunkTest {
         p.flying = true;
         p.flySpeed = 0.05F;
         MovementPredictor predictor = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         t.exact = true;
         t.flySpeed = 0.05F;
         t.fly = ClientFlight.WALKING | ClientFlight.FLYING;

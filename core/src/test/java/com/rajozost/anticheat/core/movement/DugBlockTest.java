@@ -46,7 +46,7 @@ class DugBlockTest {
         client.z = WZ + 0.5;
         client.onGround = true;
         MovementPredictor predictor = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         Result out = new Result();
         for (int i = 0; i < 120; i++) {
             boolean broken = i >= digTick && i < restoreTick;

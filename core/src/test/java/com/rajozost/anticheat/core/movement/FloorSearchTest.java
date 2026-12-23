@@ -27,7 +27,7 @@ class FloorSearchTest {
                     for (long seed = 1; seed <= SEEDS; seed++) {
                         MovementPredictor fast = new MovementPredictor();
                         MovementPredictor full = new MovementPredictor();
-                        full.everyInput = true;
+                        full.search.everyInput = true;
                         long s = seed;
                         ModernClientSimulation.run(protocol, seed, TICKS, cheat, false, features, 3, (n, t, world, player) -> {
                             fast.tick(world, t);
@@ -72,7 +72,7 @@ class FloorSearchTest {
             client.moveSpeed = 0.13F;
             client.fallDistance = 0.0F;
             MovementPredictor p = new MovementPredictor();
-            MovementPredictor.Tick t = new MovementPredictor.Tick();
+            ClientTick t = new ClientTick();
             t.protocol = protocol;
             t.exact = true;
             t.sprinting = true;
@@ -99,7 +99,7 @@ class FloorSearchTest {
     }
 
     /** Everything a check reads as a verdict of the tick. */
-    private static String verdict(MovementPredictor p, MovementPredictor.Tick t) {
+    private static String verdict(MovementPredictor p, ClientTick t) {
         return "judged " + p.judged() + " strict " + p.strict() + " fails " + (p.offset() > p.tolerance())
                 + " ground " + p.groundMismatch() + " velocity " + p.usedVelocity() + " " + p.velocityTies() + " "
                 + p.usedCandidate() + " kb " + p.knockbackFound() + " broke " + p.broken()

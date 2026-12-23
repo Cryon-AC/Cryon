@@ -176,6 +176,16 @@ public final class ModernBot extends Bot {
         return -1;
     }
 
+    /** The text of a disconnect packet: a chat component, as JSON or (1.20.3+) as NBT, of which the letters are kept. */
+    private static String readable(Buf b) {
+        StringBuilder text = new StringBuilder();
+        while (b.readable() > 0 && text.length() < 300) {
+            int c = b.readUnsignedByte();
+            text.append(c >= 32 && c < 127 ? (char) c : ' ');
+        }
+        return text.toString().trim();
+    }
+
     // ---- inbound: the release's packets into the 1.8 layout ------------------------------------------------------
 
     @Override
@@ -185,7 +195,7 @@ public final class ModernBot extends Bot {
                 sendRaw(out[S_KEEP_ALIVE], new Buf().writeLong(b.readLong()));
                 break;
             case DISCONNECT:
-                disconnectReason = "kicked (" + release() + ")";
+                disconnectReason = "kicked (" + release() + "): " + readable(b);
                 break;
             case LOGIN:
                 login(b);

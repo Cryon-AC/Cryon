@@ -1009,7 +1009,7 @@ public final class PlayerPhysics {
 
     /**
      * Longest move simulated per axis, in blocks: every block it crosses is read, for every input. Only a velocity, fly
-     * speed or attribute the server sent asks for more ({@code MovementPredictor.MAX_FOLLOW} ends the client's).
+     * speed or attribute the server sent asks for more ({@code TickFollower.MAX_FOLLOW} ends the client's).
      */
     static final double MAX_MOVE = 40.0D;
 
@@ -2879,7 +2879,7 @@ public final class PlayerPhysics {
     }
 
     /** After a tick: keeps the supporting block with the blocks the client may have broken there and gone. */
-    void splitSupport(BlockStates w, MovementPredictor.DigView dig) {
+    void splitSupport(BlockStates w, DigView dig) {
         boolean air = dig.air;
         boolean unsure = uncertain;
         uncertain = false;

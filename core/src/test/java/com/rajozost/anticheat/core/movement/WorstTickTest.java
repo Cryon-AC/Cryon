@@ -46,13 +46,13 @@ class WorstTickTest {
         int[] ids = {0, 0, 44, 1, 79, 0, 53, 85, 0, 30};
         for (int protocol : PROTOCOLS) {
             BlockStates rough = world(protocol, ids, 1, true);
-            for (int pending : new int[]{0, 1, 1 + MovementPredictor.MAX_VELOCITY_ALTS}) {
+            for (int pending : new int[]{0, 1, 1 + ClientTick.MAX_VELOCITY_ALTS}) {
                 int worst = 0;
                 for (int seed = 0; seed < 4; seed++) {
                     worst = Math.max(worst, worst(rough, protocol, pending, seed));
                 }
                 // The input that reaches the cap is played to its end, and the chosen one is followed after it.
-                assertTrue(worst <= 1.05D * MovementPredictor.MAX_READS,
+                assertTrue(worst <= 1.05D * InputSearch.MAX_READS,
                         worst + " block reads in one tick, protocol " + protocol + ", " + pending + " knockbacks");
             }
         }
@@ -63,12 +63,12 @@ class WorstTickTest {
     void theWorstTickInAPoolStaysUnderTheCap() {
         for (int protocol : LIQUID_PROTOCOLS) {
             BlockStates pool = world(protocol, LIQUIDS, 1, false);
-            for (int pending : new int[]{0, 1, 1 + MovementPredictor.MAX_VELOCITY_ALTS}) {
+            for (int pending : new int[]{0, 1, 1 + ClientTick.MAX_VELOCITY_ALTS}) {
                 int worst = 0;
                 for (int seed = 0; seed < 4; seed++) {
                     worst = Math.max(worst, worst(pool, protocol, pending, seed));
                 }
-                assertTrue(worst <= 1.05D * MovementPredictor.MAX_READS,
+                assertTrue(worst <= 1.05D * InputSearch.MAX_READS,
                         worst + " block reads in one tick, protocol " + protocol + ", " + pending + " knockbacks");
             }
         }
@@ -77,7 +77,7 @@ class WorstTickTest {
     private int worst(BlockStates world, int protocol, int pending, int seed) {
         Random r = new Random(seed);
         MovementPredictor predictor = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         t.protocol = protocol;
         double x = 11.5 + 0.2 * r.nextGaussian();
         double z = 12.5 + 0.2 * r.nextGaussian();
@@ -112,7 +112,7 @@ class WorstTickTest {
             BlockStates world = world(protocol, new int[]{44, 0, 0, 0, 0, 0, 0, 53, 0, 0, 0}, 1, true);
             for (int pending = 0; pending <= 2; pending++) {
                 int free = speedMisses(world, protocol, pending, Integer.MAX_VALUE);
-                int caught = speedMisses(world, protocol, pending, MovementPredictor.MAX_READS);
+                int caught = speedMisses(world, protocol, pending, InputSearch.MAX_READS);
                 assertTrue(caught >= 0.9D * free && caught >= 30, caught + " misses with the cap, " + free
                         + " without, protocol " + protocol + ", " + pending + " knockbacks");
             }
@@ -122,9 +122,9 @@ class WorstTickTest {
     private static int speedMisses(BlockStates world, int protocol, int pending, int cap) {
         Random r = new Random(7);
         MovementPredictor predictor = new MovementPredictor();
-        predictor.readCap = cap;
-        predictor.runCap = cap == Integer.MAX_VALUE ? cap : MovementPredictor.MAX_RUNS;
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        predictor.search.readCap = cap;
+        predictor.search.runCap = cap == Integer.MAX_VALUE ? cap : InputSearch.MAX_RUNS;
+        ClientTick t = new ClientTick();
         t.protocol = protocol;
         t.exact = true;
         t.onGround = true;
@@ -142,7 +142,7 @@ class WorstTickTest {
         return misses;
     }
 
-    private static void knockbacks(MovementPredictor.Tick t, Random r, int pending) {
+    private static void knockbacks(ClientTick t, Random r, int pending) {
         t.velocity = pending == 0 ? 0 : 1;
         t.velAlts = Math.max(0, pending - 1);
         t.velX = 0.3 * r.nextGaussian();
@@ -186,11 +186,11 @@ class WorstTickTest {
                 BlockStates world = worlds.of(protocol, seed, r);
                 MovementPredictor cuts = new MovementPredictor();
                 MovementPredictor plays = new MovementPredictor();
-                plays.cutsMoves = false;
-                cuts.readCap = Integer.MAX_VALUE;
-                cuts.runCap = Integer.MAX_VALUE;
-                plays.readCap = Integer.MAX_VALUE;
-                plays.runCap = Integer.MAX_VALUE;
+                plays.search.cutsMoves = false;
+                cuts.search.readCap = Integer.MAX_VALUE;
+                cuts.search.runCap = Integer.MAX_VALUE;
+                plays.search.readCap = Integer.MAX_VALUE;
+                plays.search.runCap = Integer.MAX_VALUE;
                 Client c = new Client(protocol, r);
                 for (int i = 0; i < 250; i++) {
                     c.next(world);
@@ -242,7 +242,7 @@ class WorstTickTest {
 
     /** A client of its own physics, what the server knows of each tick of it in {@link #t}. */
     private static final class Client {
-        final MovementPredictor.Tick t = new MovementPredictor.Tick();
+        final ClientTick t = new ClientTick();
         private final PlayerPhysics p = new PlayerPhysics();
         private final Random r;
         private double sentX = Double.NaN;
@@ -287,7 +287,7 @@ class WorstTickTest {
             t.nextStop = r.nextInt(4) == 0;
             t.ghosts = t.protocol > Protocols.V1_8 && r.nextInt(6) == 0 ? 1 + r.nextInt(3) : 0;
             if (pending == 0 && r.nextInt(20) == 0) {
-                pending = 1 + r.nextInt(r.nextInt(3) == 0 ? 1 + MovementPredictor.MAX_VELOCITY_ALTS : 2);
+                pending = 1 + r.nextInt(r.nextInt(3) == 0 ? 1 + ClientTick.MAX_VELOCITY_ALTS : 2);
             }
             knockbacks(t, r, pending);
             boolean taken = pending > 0 && r.nextInt(3) == 0;

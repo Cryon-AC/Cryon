@@ -92,7 +92,7 @@ final class OpenHeight {
      * {@code limit}) or the rule does not hold here: a block, liquid, ladder, cobweb, slime, bed or piston near the
      * box, a velocity on its way, ticks the client may have left out, or a start whose height was not sent.
      */
-    double miss(BlockStates w, MovementPredictor.Tick t, double limit) {
+    double miss(BlockStates w, ClientTick t, double limit) {
         from = y;
         double off = off(w, t, y, limit);
         if (t.back && known && !(Math.abs(off) <= limit)) {
@@ -117,7 +117,7 @@ final class OpenHeight {
     }
 
     /** {@link #miss} for a move from height {@code start}, whatever is around the player; NaN if not known. */
-    private double off(BlockStates w, MovementPredictor.Tick t, double start, double limit) {
+    private double off(BlockStates w, ClientTick t, double start, double limit) {
         double dy = t.y - start;
         double jump = jump(t.jumpBoost);
         if (ground) {
@@ -146,7 +146,7 @@ final class OpenHeight {
     }
 
     /** 1.8: a lily pad under the box or beside it, the only block whose top is within the threshold of another's. */
-    private boolean besidePad(BlockStates w, MovementPredictor.Tick t) {
+    private boolean besidePad(BlockStates w, ClientTick t) {
         if (Protocols.newerThan18(t.protocol)) {
             return false;
         }
@@ -170,7 +170,7 @@ final class OpenHeight {
      * On a ladder or vine the wall may have lifted it as well, whichever keys it held: by {@link #CLIMB}.
      * {@code inside}: {@link PlayerPhysics#inside()} before the tick or after it.
      */
-    double climbed(BlockStates w, MovementPredictor.Tick t, double limit, int inside) {
+    double climbed(BlockStates w, ClientTick t, double limit, int inside) {
         if (!t.exact || !known || !fell || stood || marked || wait > 0 || t.ghosts > 0 || Double.isNaN(moved)
                 || Double.isNaN(movedBefore) || Protocols.legacy(t.protocol)) {
             return 0.0D;
@@ -193,7 +193,7 @@ final class OpenHeight {
      * After every tick {@link #miss} was asked about. {@code landed}: its move, as predicted, ended on a floor;
      * {@code marked}: it met something that changes the height of the next one; {@code lifted}: a ladder or vine.
      */
-    void next(BlockStates w, MovementPredictor.Tick t, boolean landed, boolean marked, boolean lifted) {
+    void next(BlockStates w, ClientTick t, boolean landed, boolean marked, boolean lifted) {
         wait = Math.max(0, wait - 1);
         if (t.exact) {
             // Ticks left out on the way (the top of a jump): the move is more than one tick's.
@@ -264,7 +264,7 @@ final class OpenHeight {
      * Whether a floor may have been under the client before or after this tick, or something else near the box may
      * have lifted it: a liquid, slime, a piston, a block it may see otherwise. A ladder or vine: {@link #ladderNear}.
      */
-    private boolean supported(BlockStates w, MovementPredictor.Tick t, double motion, int inside) {
+    private boolean supported(BlockStates w, ClientTick t, double motion, int inside) {
         ladderNear = false;
         // A tick moves down first, then sideways: it may end on the ground beside the block it stood on.
         double minX = Math.min(Math.min(x, beforeX), t.x) - PlayerPhysics.HALF_WIDTH;
@@ -323,7 +323,7 @@ final class OpenHeight {
      * {@code highest}; nothing below that bounces or moves the player. In the air also on the way to the last one,
      * and just below it: a ceiling, or a slab the jump stepped onto, ended the rise this tick is computed from.
      */
-    private boolean open(MovementPredictor.Tick t, BlockStates w, double highest) {
+    private boolean open(ClientTick t, BlockStates w, double highest) {
         double minX = Math.min(Math.min(x, beforeX), t.x) - PlayerPhysics.HALF_WIDTH - NEAR;
         double maxX = Math.max(Math.max(x, beforeX), t.x) + PlayerPhysics.HALF_WIDTH + NEAR;
         double minZ = Math.min(Math.min(z, beforeZ), t.z) - PlayerPhysics.HALF_WIDTH - NEAR;

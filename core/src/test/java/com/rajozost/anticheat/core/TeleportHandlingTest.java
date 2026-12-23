@@ -1,7 +1,7 @@
 package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.combat.AttackResult;
-import com.rajozost.anticheat.core.movement.MovementPredictor;
+import com.rajozost.anticheat.core.movement.ClientTick;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -568,7 +568,7 @@ class TeleportHandlingTest {
         assertEquals(2, ctx.teleportAnswers());
         ctx.clientFlying(2, true, 3, 65, 3, true, 5F, 8F, false);
         assertEquals(Arrays.asList(true), maybe);
-        assertEquals(Arrays.asList(MovementPredictor.ANSWER_OR_NEXT_TICK), doubt);
+        assertEquals(Arrays.asList(ClientTick.ANSWER_OR_NEXT_TICK), doubt);
         ctx.clientTransaction(2, 0, (short) -3, true);
         // The transaction after it is answered: no answer comes any more.
         ctx.clientFlying(3, true, 3, 65, 3, true, 5F, 8F, false);

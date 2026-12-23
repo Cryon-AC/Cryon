@@ -26,7 +26,7 @@ class SineTableTest {
         client.yaw = random.nextFloat() * 360.0F;
         client.moveSpeed = 0.1F;
         MovementPredictor predictor = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         t.exact = true;
         t.walkSpeed = 0.1F;
         t.sprintSpeed = (float) (0.1D * 1.3D);

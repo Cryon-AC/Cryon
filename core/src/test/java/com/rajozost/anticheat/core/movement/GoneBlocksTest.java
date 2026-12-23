@@ -15,7 +15,7 @@ class GoneBlocksTest {
 
     private final PlayerPhysics client = new PlayerPhysics();
     private final MovementPredictor predictor = new MovementPredictor();
-    private final MovementPredictor.Tick t = new MovementPredictor.Tick();
+    private final ClientTick t = new ClientTick();
     /** A tick that moves less than 0.03 is sent without its position. */
     private boolean leavesOut;
 

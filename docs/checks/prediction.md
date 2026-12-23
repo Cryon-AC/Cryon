@@ -142,7 +142,7 @@ the packet arrives until the server's answer has been processed, whatever checks
 - Digging (`C07` start, cancel, finish): the client sets the block to air at the instant break or at the finish. A
   cobweb broken while standing in it is air on the client at once; if WorldGuard cancels, the server sends the web
   back and the client is caught again when it processes that. **From 2026-11-19 (second PR) these ticks are judged
-  with both states** (`BlockSync.clientState`, `MovementPredictor.DigView`): as long as nothing but the player's own
+  with both states** (`BlockSync.clientState`, `DigView`): as long as nothing but the player's own
   digs and the server's answers to them (the same block back, or air) changed the block since it was last settled,
   the client holds
   - before its first dig (by the flying packet's arrival time): the world's state, if nothing was sent since;
@@ -1265,7 +1265,7 @@ gives every chest (and every trapped chest, every anvil) the bounds of the last 
 crosshair every frame, arrows, the selection box) or rendered: alone, or joined to the north, south, west or east for
 chests; the full cube a fresh client starts with, the x or the z axis for anvils. The model used each block's own
 shape, so a player who had looked at a double chest and then walked into a single chest stopped 0.0625 earlier than
-predicted ("Slow"). Now (`BlockStates.sharedBounds`, `MovementPredictor.DigView`) the predictor keeps the bounds the
+predicted ("Slow"). Now (`BlockStates.sharedBounds`, `DigView`) the predictor keeps the bounds the
 last exact tick used for each of the three kinds, and when an input touched one and nothing landed exactly it tries
 every other variant, one kind at a time (two kinds that both differ: a miss is not judged). A variant applies to all
 blocks of the kind at once, as on the client. Cost: only on a miss beside such a block. Strictness: the client can

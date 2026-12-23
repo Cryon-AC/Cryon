@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.prediction;
 
 import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 
@@ -80,7 +81,7 @@ class ClimbAndVoidTest {
         c.onGround = true;
         float yaw = pit ? -90.0F : 90.0F;
         MovementPredictor p = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         Result out = new Result();
         boolean bounced = false;
         for (int i = 0; i < ticks; i++) {

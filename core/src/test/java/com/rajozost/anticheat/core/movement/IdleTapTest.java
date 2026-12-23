@@ -26,7 +26,7 @@ class IdleTapTest {
 
     private final PlayerPhysics client = new PlayerPhysics();
     private final MovementPredictor predictor = new MovementPredictor();
-    private final MovementPredictor.Tick t = new MovementPredictor.Tick();
+    private final ClientTick t = new ClientTick();
 
     private void move(int forward, int strafe, boolean sprint, boolean sneak) {
         client.airSprinting = client.sprinting;

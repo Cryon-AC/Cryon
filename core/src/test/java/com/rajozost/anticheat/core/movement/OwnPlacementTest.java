@@ -51,7 +51,7 @@ class OwnPlacementTest {
         p.yaw = 0.0F;
         p.moveSpeed = 0.1F;
         MovementPredictor predictor = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         Result out = new Result();
         int top = 0;
         for (int i = 0; i < 400; i++) {

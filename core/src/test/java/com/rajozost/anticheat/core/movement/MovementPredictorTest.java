@@ -198,7 +198,7 @@ class MovementPredictorTest {
         client.z = 12.0;
         client.onGround = true;
         MovementPredictor predictor = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         double sentX = Double.NaN;
         double sentY = 0;
         double sentZ = 0;
@@ -885,7 +885,7 @@ class MovementPredictorTest {
             client.sneaking = true;
             client.moveSpeed = safeWalk ? 0.1F / 0.3F : 0.1F;
             MovementPredictor predictor = new MovementPredictor();
-            MovementPredictor.Tick t = new MovementPredictor.Tick();
+            ClientTick t = new ClientTick();
             float yaw = r.nextFloat() * 360F;
             boolean reachedEdge = false;
             for (int i = 0; i < 80; i++) {
@@ -947,7 +947,7 @@ class MovementPredictorTest {
             PlayerPhysics client = PlayerPhysicsTest.standing(0.5, 64, 0.5);
             client.sneaking = true;
             MovementPredictor predictor = new MovementPredictor();
-            MovementPredictor.Tick t = new MovementPredictor.Tick();
+            ClientTick t = new ClientTick();
             float yaw = walk < 100 ? r.nextInt(8) * 45.0F : r.nextFloat() * 360.0F;
             // Walk to the edge, stand until the motion is gone, hop straight up and land (the prediction settles in the
             // air), then press towards the edge (held back; a jump on even walks) and walk away from it.
@@ -1057,7 +1057,7 @@ class MovementPredictorTest {
                 client.trig = (int) (seed % 3);
                 client.moveSpeed = 0.1F;
                 MovementPredictor predictor = new MovementPredictor();
-                MovementPredictor.Tick t = new MovementPredictor.Tick();
+                ClientTick t = new ClientTick();
                 t.exact = true;
                 t.depthStrider = 0;
                 t.walkSpeed = 0.1F;
@@ -1119,7 +1119,7 @@ class MovementPredictorTest {
                     ? BlockStates.UNKNOWN : base.state(x, y, z);
             PlayerPhysics client = PlayerPhysicsTest.standing(1.5, 64, 0.5);
             MovementPredictor predictor = new MovementPredictor();
-            MovementPredictor.Tick t = new MovementPredictor.Tick();
+            ClientTick t = new ClientTick();
             int pushAt = 8 + run % 4;
             int forward = run % 2;
             for (int i = 0; i < 80; i++) {
@@ -1185,7 +1185,7 @@ class MovementPredictorTest {
                     : base.state(x, y, z);
             PlayerPhysics client = PlayerPhysicsTest.standing(0.5, 64, 0.5);
             MovementPredictor predictor = new MovementPredictor();
-            MovementPredictor.Tick t = new MovementPredictor.Tick();
+            ClientTick t = new ClientTick();
             boolean sprint = run % 8 >= 4;
             float yaw = -90F + (run / 8) * 7F;
             for (int i = 0; i < 40; i++) {
@@ -1256,7 +1256,7 @@ class MovementPredictorTest {
             Random r = new Random(run);
             PlayerPhysics client = PlayerPhysicsTest.standing(0.5, 64, 0.5);
             MovementPredictor predictor = new MovementPredictor();
-            MovementPredictor.Tick t = new MovementPredictor.Tick();
+            ClientTick t = new ClientTick();
             boolean sprint = run % 2 == 0;
             float yaw = -90F + (float) (r.nextGaussian() * 20.0);
             double sentX = Double.NaN;

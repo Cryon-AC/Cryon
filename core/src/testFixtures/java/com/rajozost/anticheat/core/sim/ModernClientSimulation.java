@@ -1,7 +1,7 @@
 package com.rajozost.anticheat.core.sim;
 
+import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
-import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -13,7 +13,7 @@ import java.util.Random;
  * blocks the version branches model, with random keys, jumps, sprint, sneak, item use, hits and knockback, and idle
  * spells without turning. It sends what {@code LocalPlayer.sendPosition} sends: a position only past the release's
  * threshold or every 20 ticks, nothing at all in an idle tick unless its translator ends every tick. Every packet is
- * handed to a {@link Sink} as PredictionChecks would fill {@link MovementPredictor.Tick} (the timing bound on skipped
+ * handed to a {@link Sink} as PredictionChecks would fill {@link ClientTick} (the timing bound on skipped
  * ticks is at least the ticks skipped, now and then one more). A {@link Cheat} changes what the client does.
  * Deterministic for a seed. Used by {@code ModernMovementTest} and the JMH {@code ModernMovementBench}.
  */
@@ -35,7 +35,7 @@ public final class ModernClientSimulation {
 
     /** Receives each packet; {@code t} is reused for the next one. */
     public interface Sink {
-        void packet(int tick, MovementPredictor.Tick t, ModernBlocks world, PlayerPhysics client);
+        void packet(int tick, ClientTick t, ModernBlocks world, PlayerPhysics client);
     }
 
     public static final class Counts {
@@ -328,7 +328,7 @@ public final class ModernClientSimulation {
         client.onGround = true;
         client.fallDistance = 0.0F;
         client.trig = (int) Math.floorMod(seed, 3L);
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         t.protocol = protocol;
         double threshold = Protocols.movementThreshold(protocol);
         boolean skips = Protocols.skipsTicks(protocol, tickEnd);
@@ -626,8 +626,8 @@ public final class ModernClientSimulation {
     }
 
     /** A copy of every field {@link #run} sets. */
-    public static MovementPredictor.Tick copy(MovementPredictor.Tick t) {
-        MovementPredictor.Tick c = new MovementPredictor.Tick();
+    public static ClientTick copy(ClientTick t) {
+        ClientTick c = new ClientTick();
         c.protocol = t.protocol;
         c.unknown = t.unknown;
         c.reset = t.reset;
