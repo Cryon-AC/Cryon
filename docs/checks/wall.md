@@ -20,6 +20,8 @@ passes removes 0.05, and 2.5 is confirmed, so the second failure within 30 judge
 
 Code: `core/.../check/wall/` (`WallChecks`, `WallGeometry`, `BlockSync`, `BlockView`) and, on the server,
 `platform-spigot18/.../WallService` and `BukkitBlockView`.
+`BlockSync` is the door to what one client was sent: `SentChunks`, `BlockRecords` (one `BlockRecord` per touched block),
+`UnsettledBlocks` (what the client holds there meanwhile), `SentPistons`, `GhostBlocks`, `ClickTargets`, `DoorClicks`.
 
 ## Geometry
 
