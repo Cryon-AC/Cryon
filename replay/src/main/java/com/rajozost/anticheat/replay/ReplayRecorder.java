@@ -620,6 +620,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityStep(long nanos, int entityId, int ticks, boolean more) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityStep(nanos, entityId, ticks, more);
+        end(nanos);
+    }
+
+    @Override
     public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         if (!begin(nanos)) {
             return;

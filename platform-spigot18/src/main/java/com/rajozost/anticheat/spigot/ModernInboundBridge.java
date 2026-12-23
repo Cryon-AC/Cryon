@@ -151,6 +151,9 @@ final class ModernInboundBridge implements PacketListener {
             } else {
                 sink.clientOffhand(now, ConnectionEvents.OFFHAND_SWING, -1, ConnectionEvents.USE_NONE, 0, 0, 0, 0);
             }
+        } else if (type == PacketType.Play.Client.PUNCH) {
+            // 26.3+: the main hand's swing after an attack, a miss and in a tick that digs. Using something tells none.
+            sink.clientSwing(now);
         } else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
             useOn(session, new WrapperPlayClientPlayerBlockPlacement(event), event.getPlayer(), now);
         } else if (type == PacketType.Play.Client.USE_ITEM) {
@@ -187,8 +190,13 @@ final class ModernInboundBridge implements PacketListener {
                 event.setCancelled(true);
             }
         } else if (type == PacketType.Play.Client.TELEPORT_CONFIRM) {
+            WrapperPlayClientTeleportConfirm confirm = new WrapperPlayClientTeleportConfirm(event);
             session.teleportConfirmed();
-            sink.clientTeleportConfirm(now, new WrapperPlayClientTeleportConfirm(event).getTeleportId());
+            if (Protocols.confirmsWithPosition(session.engine().protocol())) {
+                answered(session, confirm, event, now);
+            } else {
+                sink.clientTeleportConfirm(now, confirm.getTeleportId());
+            }
         } else if (type == PacketType.Play.Client.CONFIGURATION_ACK) {
             // The client left the play phase, after its answers to everything before: the server takes it out of the
             // world, and joins it again (a new session) once it is configured.
@@ -196,6 +204,21 @@ final class ModernInboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
             sink.clientKeepAlive(now, new WrapperPlayClientKeepAlive(event).getId());
         }
+    }
+
+    /** A teleport's answer in one packet ({@link Protocols#confirmsWithPosition}): the two of before. */
+    private static void answered(Session session, WrapperPlayClientTeleportConfirm confirm, PacketReceiveEvent event,
+                                 long now) {
+        joined(session, event, now);
+        if (CrasherChecks.invalidNumbers(true, confirm.getX(), confirm.getY(), confirm.getZ(), true, confirm.getYaw(),
+                confirm.getPitch())) {
+            return; // the server kicks for it
+        }
+        ConnectionEvents sink = session.sink();
+        sink.clientTeleportConfirm(now, confirm.getTeleportId());
+        session.takeConfirmed();
+        sink.clientFlying(now, true, confirm.getX(), confirm.getY(), confirm.getZ(), true, confirm.getYaw(),
+                confirm.getPitch(), false);
     }
 
     /** Before the client's first tick is judged: who it is, as in InboundBridge (the login's own task can run later). */
@@ -253,6 +276,9 @@ final class ModernInboundBridge implements PacketListener {
         if (action == DiggingAction.SWAP_ITEM_WITH_OFFHAND) {
             sink.clientOffhand(now, ConnectionEvents.OFFHAND_SWAP, -1, ConnectionEvents.USE_NONE, 0, 0, 0, 0);
             return;
+        }
+        if (action == DiggingAction.CHANGE_DESTROY_DIRECTION) {
+            return; // 26.3+: the same block through another face, which has no packet before
         }
         int id = action.getId(ServerVersion.V_1_8_8);
         if (id < ConnectionEvents.DIG_START || id > ConnectionEvents.DIG_RELEASE_USE_ITEM) {

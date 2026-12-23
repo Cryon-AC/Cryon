@@ -255,6 +255,18 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverEntityStep(long nanos, int entityId, int ticks, boolean more) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_STEP, nanos);
+            out.writeInt(entityId);
+            out.writeByte(ticks);
+            out.writeBoolean(more);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         try {
             head(TraceFormat.SERVER_ENTITY_DELTA, nanos);

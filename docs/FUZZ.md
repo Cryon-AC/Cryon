@@ -100,7 +100,7 @@ one per step in the facts of `docs/CLIENT-1.9.md`. Every 15th seed is a 26.3 or 
 ## Modern servers
 
 `PacketFuzzer(..., server)` with the server's protocol plays a 1.20.5+ client on that server (`PacketFuzzTest.MODERN`:
-client and server from 1.20.5 to 26.4) as `ModernInboundBridge` and `ModernOutboundBridge` hand it to the core. Added to
+client and server from 1.20.5 to 26.4, 26.3 and 26.4 clients on a server that states steps among them) as `ModernInboundBridge` and `ModernOutboundBridge` hand it to the core. Added to
 the version's client: teleports with ids, confirmation and answer in one flush; `/rotate` and look-at; poses, `scale` and
 `entity_interaction_range` of both players; shields and swords in either hand; drops; blocks that break at once; double
 clicks; entity positions in 1/4096. `modernServer` (0 flags but `KNOWN_MODERN`), `modernServerChaos` (every field any
@@ -139,7 +139,7 @@ On a modern server the bridges themselves decide much of what the core gets, so 
 also written as packets: `ModernEncoder` turns each event into the bytes a vanilla client or server of that release sends
 (the client's by hand from its codecs, the server's by PacketEvents), `ModernWire` hands them to `ModernInboundBridge` and
 `ModernOutboundBridge`, and the core's events are compared with the sent ones, times included. Runs in
-`:platform-spigot18:test` (5 seeds for each of the 16 client and server pairs, six of them a newer client on an older modern server); `-Dbridge.fuzz.seeds=60` for a sweep.
+`:platform-spigot18:test` (5 seeds for each of the 18 client and server pairs, nine of them a newer client on an older modern server); `-Dbridge.fuzz.seeds=60` for a sweep.
 
 - **Legit**: every event arrives as it was sent, and no check flags (but BacktrackE, capped by `modernServer`). On half of
   the connections the player dies, respawns and changes worlds.

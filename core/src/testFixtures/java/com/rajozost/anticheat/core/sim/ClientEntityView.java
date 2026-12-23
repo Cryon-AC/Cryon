@@ -53,8 +53,18 @@ public final class ClientEntityView {
     private float remainingTicks;
     private float interpolationSpeed = 1.0F;
 
+    /** A 26.3+ server's paths as the client gets them: nothing starts at once, a move without steps is one interval. */
+    private final boolean paths;
+    /** The steps of the packet being read: end and ticks. */
+    private final ArrayDeque<double[]> path = new ArrayDeque<>();
+
     public ClientEntityView(int protocol, boolean mob, long rotationSeed) {
+        this(protocol, 47, mob, rotationSeed);
+    }
+
+    public ClientEntityView(int protocol, int serverProtocol, boolean mob, long rotationSeed) {
         this.protocol = protocol;
+        this.paths = serverProtocol >= 777;
         this.updateInterval = mob ? 3 : 2;
         this.rotations = new Random(rotationSeed);
     }
@@ -74,6 +84,55 @@ public final class ClientEntityView {
 
     /** {@code ClientboundMoveEntityPacket} with a position: {@code VecDeltaCodec.decode}, then its new base. */
     public void delta(long dx, long dy, long dz) {
+        decode(dx, dy, dz);
+        interpolateTo(serverX, serverY, serverZ);
+    }
+
+    /** A step of a 26.3+ server's move ({@code VecDelta.Stepped}); {@code more}: the packet has another. */
+    public void deltaStep(int ticks, boolean more, long dx, long dy, long dz) {
+        decode(dx, dy, dz);
+        pathStep(ticks, more);
+    }
+
+    /** A step of a 26.3+ server's position sync ({@code PositionPath.Stepped}). */
+    public void syncStep(int ticks, boolean more, double sx, double sy, double sz) {
+        serverX = sx;
+        serverY = sy;
+        serverZ = sz;
+        pathStep(ticks, more);
+    }
+
+    private void pathStep(int ticks, boolean more) {
+        path.addLast(new double[]{serverX, serverY, serverZ, ticks});
+        if (!more) {
+            follow(rotations.nextBoolean());
+            path.clear();
+        }
+    }
+
+    /** {@code interpolateTo} and {@code startInterpolating} with the steps of {@link #path}. */
+    private void follow(boolean sameRotation) {
+        double[] end = path.peekLast();
+        boolean same = end[0] == handlerX && end[1] == handlerY && end[2] == handlerZ;
+        boolean active = protocol == 777 ? !queue.isEmpty() : inc > 0;
+        if (active && same && sameRotation) {
+            return;
+        }
+        if (same) {
+            path.clear();
+            path.addLast(end);
+            end[3] = updateInterval;
+        }
+        for (double[] step : path) {
+            if (protocol == 777) {
+                enqueue(step[0], step[1], step[2], (int) step[3]);
+            } else {
+                add(step[0], step[1], step[2], (float) step[3]);
+            }
+        }
+    }
+
+    private void decode(long dx, long dy, long dz) {
         if (dx != 0L) {
             serverX = (double) (Math.round(serverX * 4096.0) + dx) / 4096.0;
         }
@@ -83,7 +142,6 @@ public final class ClientEntityView {
         if (dz != 0L) {
             serverZ = (double) (Math.round(serverZ * 4096.0) + dz) / 4096.0;
         }
-        interpolateTo(serverX, serverY, serverZ);
     }
 
     /** {@code ClientboundEntityPositionSyncPacket} (up to 1.21.1 {@code ClientboundTeleportEntityPacket}). */
@@ -189,6 +247,12 @@ public final class ClientEntityView {
     }
 
     private void interpolateTo(double toX, double toY, double toZ) {
+        if (paths && protocol >= 777) {
+            path.addLast(new double[]{toX, toY, toZ, updateInterval});
+            follow(rotations.nextBoolean());
+            path.clear();
+            return;
+        }
         if (protocol == 777) {
             // Half of the restating updates have a new rotation.
             queue(toX, toY, toZ, rotations.nextBoolean(), 3);
@@ -244,12 +308,15 @@ public final class ClientEntityView {
         if (stepped) {
             cancelSteps(); // startImmediately
         }
-        float weight = toX == tx && toY == ty && toZ == tz ? updateInterval : stepped ? 3.0F : updateInterval;
+        add(toX, toY, toZ, toX == tx && toY == ty && toZ == tz ? updateInterval : stepped ? 3.0F : updateInterval);
+    }
+
+    private void add(double toX, double toY, double toZ, float weight) {
         steps.addLast(new double[]{toX, toY, toZ, weight});
         stepsTotalWeight += weight;
-        tx = toX;
-        ty = toY;
-        tz = toZ;
+        tx = handlerX = toX;
+        ty = handlerY = toY;
+        tz = handlerZ = toZ;
         stepsRemainingTicks = 3.0F;
         inc = 1;
     }
@@ -297,13 +364,16 @@ public final class ClientEntityView {
         if (!queue.isEmpty() && same && sameRotation) {
             return;
         }
+        enqueue(toX, toY, toZ, same ? updateInterval : tickOffset);
+    }
+
+    private void enqueue(double toX, double toY, double toZ, int offset) {
         if (queue.isEmpty()) {
             lastStepX = x;
             lastStepY = y;
             lastStepZ = z;
             currentStepTicks = 1.0F;
         }
-        int offset = same ? updateInterval : tickOffset;
         queue.addLast(new double[]{toX, toY, toZ, offset});
         remainingTicks += (float) offset;
         handlerX = toX;

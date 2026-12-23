@@ -153,6 +153,7 @@ const REC = {
   SERVER_TELEPORT: 80, CLIENT_TELEPORT_CONFIRM: 81, SERVER_TICK_RATE: 82, SERVER_TICK_STEPS: 83, SERVER_SPAWN_OBJECT: 84,
   SERVER_ENTITY_SPAWN: 85, SERVER_ENTITY_DELTA: 86, SERVER_ENTITY_POSITION: 87, SERVER_ENTITY_POSE: 88,
   SERVER_ENTITY_ATTRIBUTE: 89, CLIENT_OFFHAND: 90, SERVER_ROTATION: 91, SERVER_RESPAWN_KEEPS: 96,
+  SERVER_ENTITY_STEP: 97,
   SERVER_VEHICLE: 100, CLIENT_VEHICLE_MOVE: 101, SERVER_VEHICLE_MOVE: 102, SERVER_VEHICLE_MOTION: 103
 };
 const MAGIC = 0x41435452;
@@ -364,6 +365,7 @@ function parseTrace(buf, fileName) {
           if (type === -1) sample(entity(id, false, 0, t), t, ex * 32, ey * 32, ez * 32, false);
           break;
         }
+        case REC.SERVER_ENTITY_STEP: r.i32(); r.u8(); r.bool(); break;
         case REC.SERVER_ENTITY_DELTA: {
           const id = r.i32(), dx = r.i16(), dy = r.i16(), dz = r.i16(); r.bool();
           const e = m.entities.get(id);

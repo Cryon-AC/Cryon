@@ -921,7 +921,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientInteractEntity(long nanos, int entityId, boolean at, float x, float y, float z) {
         clientPackets++;
         orderAction(ORDER_INTERACT);
-        if (protocol >= Protocols.V1_15) {
+        if (protocol >= Protocols.V1_15 && Protocols.useSwings(protocol)) {
             useSwingPacket = clientPackets;
         }
         if (deadActionThisTick < 0 && certainlyDead()) {
@@ -1667,7 +1667,7 @@ public final class PlayerContext implements ConnectionEvents {
         swingArmed = false; // rightClickMouse runs after the tick's clickMouse calls: never between C0A and C02
         worldAction(WORLD_USE);
         if (face != USE_ITEM_FACE) {
-            placeSwingPending = true;
+            placeSwingPending = Protocols.useSwings(protocol);
             usedItem = nextUsedItem;
             nextUsedItem = -1;
             for (PlaceListener listener : listeners.place) {
@@ -1678,7 +1678,7 @@ public final class PlayerContext implements ConnectionEvents {
                 }
             }
         } else {
-            if (Protocols.newerThan18(protocol)) {
+            if (Protocols.newerThan18(protocol) && Protocols.useSwings(protocol)) {
                 useSwingPacket = clientPackets;
             }
             int kind = nextUseKind;
@@ -1899,6 +1899,14 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityStep(long nanos, int entityId, int ticks, boolean more) {
+        TrackedPlayer player = entities.get(entityId);
+        if (player != null) {
+            player.onStep(ticks, more);
+        }
+    }
+
+    @Override
     public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         if (entities.onDelta(entityId, deltaX, deltaY, deltaZ, latency.sentSequence()) != null) {
             entityMoved(entityId, nanos);
@@ -2004,11 +2012,11 @@ public final class PlayerContext implements ConnectionEvents {
         boolean flagPoses = serverProtocol == Protocols.V1_8;
         entities.setSneakBoxes(flagPoses && Protocols.othersCrouch(protocol),
                 flagPoses && Protocols.othersShrink(protocol));
-        entities.setVersion(protocol);
-        mobs.setVersion(protocol);
+        entities.setVersion(protocol, serverProtocol);
+        mobs.setVersion(protocol, serverProtocol);
         fireballs.setVersion(protocol);
         decoys.setSneakBoxes(Protocols.othersCrouch(protocol), Protocols.othersShrink(protocol));
-        decoys.setVersion(protocol);
+        decoys.setVersion(protocol, serverProtocol);
     }
 
     @Override

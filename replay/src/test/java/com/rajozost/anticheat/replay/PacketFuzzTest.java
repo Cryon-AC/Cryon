@@ -242,7 +242,8 @@ class PacketFuzzTest {
             new Client(Protocols.V26_3, Protocols.V1_21_11), new Client(Protocols.V26_4, Protocols.V1_21_11),
             new Client(Protocols.V1_21, Protocols.V1_20_5), new Client(Protocols.V1_21_11, Protocols.V1_20_5),
             new Client(Protocols.V26_4, Protocols.V1_21), new Client(Protocols.V1_21_6, Protocols.V1_21_5),
-            new Client(Protocols.V26_1, Protocols.V1_21_11), new Client(Protocols.V26_4, Protocols.V26_1)};
+            new Client(Protocols.V26_1, Protocols.V1_21_11), new Client(Protocols.V26_4, Protocols.V26_1),
+            new Client(Protocols.V26_3, Protocols.V26_3), new Client(Protocols.V26_4, Protocols.V26_3)};
 
     static Client modern(long seed) {
         return MODERN[(int) Math.floorMod(seed, (long) MODERN.length)];
@@ -1018,10 +1019,23 @@ class PacketFuzzTest {
      */
     @Test
     void trackedViewHoldsWhatTheClientShows() {
+        trackedView(1, seed -> V1_8);
+    }
+
+    /** As {@link #trackedViewHoldsWhatTheClientShows}, for every client of a modern server that ends its ticks. */
+    @Test
+    void trackedViewHoldsWhatAModernClientShows() {
+        Client[] clients = Arrays.stream(MODERN).filter(c -> c.tickEnd).toArray(Client[]::new);
+        trackedView(8_500_001, seed -> clients[(int) Math.floorMod(seed, (long) clients.length)]);
+    }
+
+    private static void trackedView(long base, java.util.function.LongFunction<Client> pick) {
         List<String> problems = new ArrayList<>();
         long[] judged = new long[1];
-        for (long seed : seeds(1)) {
-            PacketFuzzer f = new PacketFuzzer(seed, PacketFuzzer.Mode.VANILLA, ticks(2400));
+        for (long seed : seeds(base)) {
+            Client c = pick.apply(seed);
+            PacketFuzzer f = new PacketFuzzer(seed, PacketFuzzer.Mode.VANILLA, ticks(2400), c.protocol, c.tickEnd, false,
+                    0L, c.server);
             f.shown = new ArrayList<>();
             PlayerContext ctx = new PlayerContext(new UUID(0L, seed), "fuzz");
             List<double[]> views = new ArrayList<>();
@@ -1053,8 +1067,8 @@ class PacketFuzzTest {
                     off = Math.min(off, Math.sqrt(dx * dx + dy * dy + dz * dz) - view[b + 3]);
                 }
                 if (off > 1.0E-9D) {
-                    problems.add(String.format(Locale.ROOT, "vanilla-%d tick %d: shown at %.5f %.5f %.5f, %.6f outside"
-                            + " every branch (%d)", seed, i, at[0], at[1], at[2], off, view.length / 4));
+                    problems.add(String.format(Locale.ROOT, "vanilla-%d-%s tick %d: shown at %.5f %.5f %.5f, %.3e outside"
+                            + " every branch (%d)", seed, c, i, at[0], at[1], at[2], off, view.length / 4));
                     break;
                 }
             }

@@ -168,9 +168,17 @@ public final class TrackedPlayer implements PickTarget {
     private double[] targetY = new double[INITIAL_QUEUE];
     private double[] targetZ = new double[INITIAL_QUEUE];
     private long[] seqBefore = new long[INITIAL_QUEUE];
+    /** The ticks a 26.3+ server gave each update ({@link #onStep}), or'd with {@link #MORE}; null before any did. */
+    private byte[] ticks;
     private int queueMask = INITIAL_QUEUE - 1;
     private long queueHead; // lowest retained absolute index
     private long queueTail; // next absolute index
+
+    /** {@link #onStep}: what the next update of this entity says of itself. */
+    private byte nextTicks;
+    /** In {@link #ticks}: the update after it is of the same packet, so the client handles both at once. */
+    private static final int MORE = 0x80;
+    private static final int TICKS = 0x7F;
 
     /**
      * Branches: candidate client-side states at the end of the last simulated tick, {@link #STRIDE} doubles each in
@@ -212,8 +220,8 @@ public final class TrackedPlayer implements PickTarget {
      */
     private static final int RESYNC_TICKS = 3;
     private double maxRadius;
-    /** The branches' queues of steps for a 26.3 viewer ({@link UpdateRules#queued}); null for every other. */
-    private StepRows steps;
+    /** The branches' queues of steps for a 26.3+ viewer ({@link UpdateRules#queued}); null for every other. */
+    private QueueRows steps;
     /** While the hull is kept for such a viewer: at most this many ticks of steps are left on the client. */
     private double hullWork;
     private final long spawnSeq;
@@ -419,8 +427,13 @@ public final class TrackedPlayer implements PickTarget {
      * lift and near rule, rotation-only packets, interpolation rounding, far snaps, restated targets).
      */
     public void setVersion(int protocol) {
-        rules = UpdateRules.of(protocol);
-        if (rules.queued != (steps != null)) {
+        setVersion(protocol, Protocols.V1_8);
+    }
+
+    /** As {@link #setVersion(int)} on a server of release {@code serverProtocol}. */
+    void setVersion(int protocol, int serverProtocol) {
+        rules = UpdateRules.of(protocol, serverProtocol);
+        if (rules.queued != (steps != null) || steps != null && rules.weighted != steps instanceof WeightRows) {
             queueSteps(rules.queued);
         }
         if (mobType >= 0) {
@@ -431,15 +444,19 @@ public final class TrackedPlayer implements PickTarget {
         }
     }
 
-    /** Turns the queues of steps on or off for the branches there are ({@link StepRows}). */
+    /** Turns the queues of steps on or off for the branches there are ({@link QueueRows}). */
     private void queueSteps(boolean on) {
         if (!on) {
             steps = null;
             return;
         }
-        steps = new StepRows(key.length, mobType >= 0);
+        QueueRows before = steps;
+        steps = rules.weighted ? new WeightRows(key.length, mobType >= 0) : new StepRows(key.length, mobType >= 0);
         for (int b = 0; b < branchCount; b++) {
             int o = b * STRIDE;
+            for (int i = before == null ? -1 : before.stepCount(b) - 1; i >= 0; i--) {
+                hold(state, o, before.stepEnd(b, i, 0), before.stepEnd(b, i, 1), before.stepEnd(b, i, 2), 0.0D);
+            }
             if ((key[b] & INC_MASK) == 0L && state[o + R] == 0.0D) {
                 steps.rest(b, state[o + X], state[o + Y], state[o + Z]);
                 continue;
@@ -453,10 +470,13 @@ public final class TrackedPlayer implements PickTarget {
         }
     }
 
-    /** Ticks of steps a queue that was not followed may have left: more than any burst that is not degraded. */
-    private static final double UNKNOWN_WORK = 3.0D * StepRows.MAX_STEPS;
+    /** Ticks ViaVersion gives a move or a position sync of an older server ({@code EntityPacketRewriter26_3}). */
+    private static final float VIA_TICKS = 3.0F;
 
-    /** Whether the viewer walks a queue of steps (26.3), whose fresh view is not followed ({@link #startFresh}). */
+    /** Ticks of steps a queue that was not followed may have left: more than any burst that is not degraded. */
+    private static final double UNKNOWN_WORK = 3.0D * QueueRows.MAX_STEPS;
+
+    /** Whether the viewer walks a queue of steps (26.3+), whose fresh view is not followed ({@link #startFresh}). */
     public boolean queued() {
         return steps != null;
     }
@@ -484,6 +504,24 @@ public final class TrackedPlayer implements PickTarget {
         return ackedSeq > spawnSeq && (destroySeq < 0L || ackedSeq < destroySeq);
     }
 
+    /**
+     * The next move or position of this entity is a step of {@code ticks} ticks of a 26.3+ server, and with {@code more}
+     * the one after it is of the same packet. A viewer that queues steps ({@link UpdateRules#queued}) walks each; every
+     * other goes to the last one, as ViaBackwards tells it.
+     */
+    public void onStep(int ticks, boolean more) {
+        nextTicks = (byte) (Math.max(1, Math.min(TICKS, ticks)) | (more ? MORE : 0));
+    }
+
+    /** Whether the update at hand is a step the client goes past: it walks no queue, and more of the packet follows. */
+    private boolean goesPast() {
+        if (steps != null || (nextTicks & MORE) == 0) {
+            return false;
+        }
+        nextTicks = 0;
+        return true;
+    }
+
     /** A 1.8 server's relative move, in 1/32 blocks. */
     public void onRelativeMove(int dx, int dy, int dz, long seq) {
         serverX += dx / 32.0D;
@@ -501,6 +539,9 @@ public final class TrackedPlayer implements PickTarget {
         serverX = decode(serverX, dx);
         serverY = decode(serverY, dy);
         serverZ = decode(serverZ, dz);
+        if (goesPast()) {
+            return;
+        }
         enqueue(KIND_MOVE, seq);
         mirror(KIND_MOVE, seq);
     }
@@ -547,6 +588,9 @@ public final class TrackedPlayer implements PickTarget {
      * server's teleport of a vehicle, for its riders ({@code handleTeleportEntity} leaves the position codec alone).
      */
     void onTarget(double x, double y, double z, long seq) {
+        if (goesPast()) {
+            return;
+        }
         boolean placed = putOff;
         putOff = false;
         byte kind = placed ? KIND_PLACED : KIND_TELEPORT;
@@ -647,6 +691,11 @@ public final class TrackedPlayer implements PickTarget {
     }
 
     private void enqueue(byte kind, double x, double y, double z, long seq) {
+        byte step = steps == null ? 0 : nextTicks;
+        nextTicks = 0;
+        if (step != 0 && ticks == null) {
+            ticks = new byte[kinds.length];
+        }
         if (queueTail - queueHead == kinds.length && kinds.length < QUEUE_CAPACITY) {
             growQueue();
         }
@@ -666,9 +715,14 @@ public final class TrackedPlayer implements PickTarget {
         targetY[slot] = y;
         targetZ[slot] = z;
         seqBefore[slot] = seq;
+        if (ticks != null) {
+            ticks[slot] = step;
+        }
         queueTail++;
         if (hullActive) {
-            hullWork += 3.0D;
+            if (steps != null) {
+                hullWork = steps.workAfter(hullWork, updateTicks(queueTail - 1L));
+            }
             include(x, clientTargetY(slot), z, slotRadius(slot));
         }
     }
@@ -883,6 +937,9 @@ public final class TrackedPlayer implements PickTarget {
             long hi = Math.max(applied, may);
             for (long count = lo; count <= hi; count++) {
                 if (steps != null) {
+                    if (withinPacket(count)) {
+                        continue;
+                    }
                     steps.advance(this, next, coarse, b, applied, count, state[b * STRIDE + CLOCK] + cost, optional);
                 } else {
                     emit(next, coarse, b, count, cost);
@@ -967,8 +1024,8 @@ public final class TrackedPlayer implements PickTarget {
     }
 
     /**
-     * As the end of {@link #tick} for a 26.3 viewer: the client has processed every update and is somewhere in the hull,
-     * with steps left that end there too. One branch of fog ({@link StepRows#fog}) with radius {@code r}.
+     * As the end of {@link #tick} for a viewer with a queue of steps: the client has processed every update and is somewhere in the hull,
+     * with steps left that end there too. One branch of fog ({@link QueueRows#fog}) with radius {@code r}.
      */
     private void resumeSteps(double r) {
         double earliestClock = Double.POSITIVE_INFINITY;
@@ -1093,17 +1150,18 @@ public final class TrackedPlayer implements PickTarget {
             include(state[o + X], state[o + Y], state[o + Z], state[o + R]);
             include(state[o + TX], state[o + TY], state[o + TZ], 0.0D);
         }
-        hullWork = 3.0D * (queueTail - queueHead);
-        double left = 0.0D;
+        hullWork = 0.0D;
         for (int b = 0; steps != null && b < branchCount; b++) {
-            left = Math.max(left, steps.mostWork(b));
+            hullWork = Math.max(hullWork, steps.mostWork(b));
             for (int i = steps.stepCount(b) - 1; i >= 0; i--) {
                 include(steps.stepEnd(b, i, 0), steps.stepEnd(b, i, 1), steps.stepEnd(b, i, 2), 0.0D);
             }
         }
-        hullWork += left;
         for (long u = queueHead; u < queueTail; u++) {
             int slot = (int) u & queueMask;
+            if (steps != null) {
+                hullWork = steps.workAfter(hullWork, updateTicks(u));
+            }
             include(targetX[slot], clientTargetY(slot), targetZ[slot], slotRadius(slot));
         }
     }
@@ -1647,7 +1705,7 @@ public final class TrackedPlayer implements PickTarget {
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
-    // For StepRows.
+    // For QueueRows.
 
     /** Whether queued update {@code u} only turns the entity. */
     boolean turnsOnly(long u) {
@@ -1658,6 +1716,25 @@ public final class TrackedPlayer implements PickTarget {
     /** Update {@code u} is the first teleport after {@link #onPutOff}. */
     boolean placedAgain(long u) {
         return kinds[(int) u & queueMask] == KIND_PLACED;
+    }
+
+    /** The ticks update {@code u} is walked in, 0 for the type's update interval. */
+    float updateTicks(long u) {
+        int stated = ticks == null ? 0 : ticks[(int) u & queueMask] & TICKS;
+        return stated != 0 || rules.statedSteps ? stated : VIA_TICKS;
+    }
+
+    /** The last step of the packet that starts with update {@code u}: {@code u} itself if it is the only one. */
+    long lastOfPacket(long u) {
+        while (ticks != null && (ticks[(int) u & queueMask] & MORE) != 0 && u + 1L < queueTail) {
+            u++;
+        }
+        return u;
+    }
+
+    /** Whether updates {@code count - 1} and {@code count} are of one packet, so no client has applied only the first. */
+    private boolean withinPacket(long count) {
+        return ticks != null && count > queueHead && (ticks[(int) (count - 1L) & queueMask] & MORE) != 0;
     }
 
     double updateX(long u) {
@@ -1698,9 +1775,13 @@ public final class TrackedPlayer implements PickTarget {
         double[] y = new double[capacity];
         double[] z = new double[capacity];
         long[] q = new long[capacity];
+        byte[] t = ticks == null ? null : new byte[capacity];
         for (long u = queueHead; u < queueTail; u++) {
             int from = (int) u & queueMask;
             int to = (int) u & mask;
+            if (t != null) {
+                t[to] = ticks[from];
+            }
             k[to] = kinds[from];
             x[to] = targetX[from];
             y[to] = targetY[from];
@@ -1712,6 +1793,7 @@ public final class TrackedPlayer implements PickTarget {
         targetY = y;
         targetZ = z;
         seqBefore = q;
+        ticks = t;
         queueMask = mask;
     }
 
@@ -1746,12 +1828,12 @@ public final class TrackedPlayer implements PickTarget {
         final int[] link = new int[MAX_BRANCHES];
         int count;
         int groups;
-        /** For a 26.3 viewer's entities, made with the first. */
-        private StepRows.Scratch steps;
+        /** For a 26.3+ viewer's entities, made with the first. */
+        private QueueRows.Scratch steps;
 
-        StepRows.Scratch steps() {
+        QueueRows.Scratch steps() {
             if (steps == null) {
-                steps = new StepRows.Scratch();
+                steps = new QueueRows.Scratch();
             }
             return steps;
         }

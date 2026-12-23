@@ -471,7 +471,7 @@ final class PacketFuzzer {
         this.mode = mode;
         this.ticks = ticks;
         this.protocol = protocol;
-        this.target = new ClientEntityView(protocol, false, seed);
+        this.target = new ClientEntityView(protocol, server, false, seed);
         this.tickEnd = tickEnd;
         this.namedAfter = namedAfter;
         this.server = server;
@@ -1355,6 +1355,10 @@ final class PacketFuzzer {
         nx += mx;
         nz += mz;
         postTransaction = true;
+        if (Protocols.statesSteps(server)) {
+            path(t, mx, mz);
+            return;
+        }
         if (n.nextInt(60) == 0) {
             sink.serverEntityPosition(t, TARGET, nx / 4096.0D, ny / 4096.0D, nz / 4096.0D, true, true);
             down(t, D_TELEPORT_ENTITY, 0, nx / 4096.0D, ny / 4096.0D, nz / 4096.0D, 0);
@@ -1363,6 +1367,55 @@ final class PacketFuzzer {
         sink.serverEntityDelta(t, TARGET, (int) mx, 0, (int) mz, true);
         down(t, D_MOVE, 0, mx, 0, mz, 0);
     }
+
+    /**
+     * 26.3+ ({@code SteppedInterpolationTracker}, {@code ServerEntity.sendChanges}): the move just made in steps with
+     * their ticks, one of the update interval's two ticks, or of one after a sync; several after a bounce, one now and
+     * then back where the packet began; and moves without steps (a vehicle's, a plugin's).
+     */
+    private void path(long t, long mx, long mz) {
+        boolean sync = n.nextInt(60) == 0;
+        int count = n.nextInt(12) == 0 ? 0 : n.nextInt(10) == 0 ? 2 + n.nextInt(3) : 1;
+        double x = (nx - mx) / 4096.0D;
+        double z = (nz - mz) / 4096.0D;
+        boolean back = count > 1 && n.nextInt(4) == 0;
+        if (back) {
+            nx -= mx;
+            nz -= mz;
+        }
+        if (count == 0) {
+            if (sync) {
+                sink.serverEntityPosition(t, TARGET, nx / 4096.0D, ny / 4096.0D, nz / 4096.0D, true, true);
+                down(t, D_TELEPORT_ENTITY, 0, nx / 4096.0D, ny / 4096.0D, nz / 4096.0D, 0);
+            } else {
+                sink.serverEntityDelta(t, TARGET, (int) mx, 0, (int) mz, true);
+                down(t, D_MOVE, 0, mx, 0, mz, 0);
+            }
+            return;
+        }
+        long doneX = 0;
+        long doneZ = 0;
+        for (int i = 1; i <= count; i++) {
+            boolean more = i < count;
+            int ticks = count == 1 && n.nextInt(8) > 0 ? 2 : 1;
+            long toX = back ? more ? mx * i / count : 0L : mx * i / count;
+            long toZ = back ? more ? mz * i / count : 0L : mz * i / count;
+            sink.serverEntityStep(t, TARGET, ticks, more);
+            long step = ticks | (more ? STEP_MORE : 0);
+            if (sync) {
+                sink.serverEntityPosition(t, TARGET, x + toX / 4096.0D, ny / 4096.0D, z + toZ / 4096.0D, true, true);
+                down(t, D_TELEPORT_ENTITY, step, x + toX / 4096.0D, ny / 4096.0D, z + toZ / 4096.0D, 0);
+            } else {
+                sink.serverEntityDelta(t, TARGET, (int) (toX - doneX), 0, (int) (toZ - doneZ), true);
+                down(t, D_MOVE, step, toX - doneX, 0, toZ - doneZ, 0);
+            }
+            doneX = toX;
+            doneZ = toZ;
+        }
+    }
+
+    /** In {@link #D_MOVE} and {@link #D_TELEPORT_ENTITY}: another step of the packet follows; below it the ticks. */
+    private static final int STEP_MORE = 1 << 8;
 
     // =====================================================================================================
     // The client
@@ -1414,14 +1467,18 @@ final class PacketFuzzer {
                     // handleKeepAlive runs on the network thread: answered above, on arrival (T10).
                     break;
                 case D_MOVE:
-                    if (onModern) {
+                    if (a != 0) {
+                        target.deltaStep((int) a & 0xFF, (a & STEP_MORE) != 0, (long) b, (long) c, (long) d);
+                    } else if (onModern) {
                         target.delta((long) b, (long) c, (long) d);
                     } else {
                         target.move((int) b, (int) c, (int) d);
                     }
                     break;
                 case D_TELEPORT_ENTITY:
-                    if (onModern) {
+                    if (a != 0) {
+                        target.syncStep((int) a & 0xFF, (a & STEP_MORE) != 0, b, c, d);
+                    } else if (onModern) {
                         target.sync(b, c, d);
                     } else {
                         target.teleport((int) b, (int) c, (int) d);
@@ -1560,6 +1617,12 @@ final class PacketFuzzer {
     private int loading;
     private int waited;
 
+    private void show() {
+        if (shown != null) {
+            shown.add(cTarget ? new double[]{target.x, target.y, target.z} : null);
+        }
+    }
+
     private void clientTick(long ct, int index) {
         long at = ct;
         if (lateAnswer != null && --lateIn <= 0) {
@@ -1576,6 +1639,7 @@ final class PacketFuzzer {
                 loading = 0;
             }
             target.tick();
+            show();
             if (tickEnd && !teleportAnswered) {
                 send(at, Pk.flying(false, 0, 0, 0, false, 0, 0, false));
             }
@@ -1682,9 +1746,7 @@ final class PacketFuzzer {
         // LivingEntity.tick: refreshDirtyAttributes, the new scale from here on.
         cTargetScale = cTargetNextScale;
         selfScale = selfNextScale;
-        if (shown != null) {
-            shown.add(cTarget ? new double[]{target.x, target.y, target.z} : null);
-        }
+        show();
         headYaw = yaw;
     }
 
@@ -3399,12 +3461,27 @@ final class PacketFuzzer {
         }
     }
 
+    /** A teleport's answer that is on its way in one packet with the position ({@link Protocols#confirmsWithPosition}). */
+    private boolean confirms;
+    private int confirmed;
+
     /** The packets the modern bridge writes otherwise than the 1.8 one ({@code ModernInboundBridge}). */
     private boolean writeModern(Pk k, long t) {
         switch (k.type) {
             case Pk.CONFIRM:
+                if (Protocols.confirmsWithPosition(server)) {
+                    confirms = true;
+                    confirmed = k.b;
+                    return true;
+                }
                 sink.clientTeleportConfirm(t, k.b);
                 return true;
+            case Pk.FLY:
+                if (confirms) {
+                    confirms = false;
+                    sink.clientTeleportConfirm(t, confirmed);
+                }
+                return false;
             case Pk.OFFHAND:
                 sink.clientOffhand(t, k.b, k.itemId, k.c, k.d, 0, 0, 0);
                 count(K_OFFHAND);

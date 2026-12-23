@@ -15,6 +15,7 @@ public final class EntityTracker {
     private boolean shrinks;
     /** The viewer's release ({@link TrackedPlayer#setVersion}); 1.8 until known. */
     private int protocol = Protocols.V1_8;
+    private int serverProtocol = Protocols.V1_8;
     private final int[] removalScratch = new int[64];
     /** Where each entity's next generation of branches is built in turn. */
     private final TrackedPlayer.Generation generation;
@@ -46,17 +47,18 @@ public final class EntityTracker {
     private void track(TrackedPlayer p) {
         p.setPoses(poses);
         p.setShrinks(shrinks);
-        p.setVersion(protocol);
+        p.setVersion(protocol, serverProtocol);
         players.put(p.entityId(), p);
     }
 
-    /** The viewer's release: how its client applies every tracked entity's updates from now on. */
-    public void setVersion(int protocol) {
+    /** The viewer's release and the server's: how that client applies every tracked entity's updates from now on. */
+    public void setVersion(int protocol, int serverProtocol) {
         this.protocol = protocol;
+        this.serverProtocol = serverProtocol;
         for (int slot = 0; slot < players.capacity(); slot++) {
             TrackedPlayer p = players.valueAt(slot);
             if (p != null) {
-                p.setVersion(protocol);
+                p.setVersion(protocol, serverProtocol);
             }
         }
     }
@@ -80,7 +82,7 @@ public final class EntityTracker {
     /** A mob of a {@link MobSizes#tracked} type. */
     public void onSpawnMob(int entityId, int type, int fixedX, int fixedY, int fixedZ, long seqBefore) {
         TrackedPlayer mob = new TrackedPlayer(entityId, type, fixedX, fixedY, fixedZ, seqBefore);
-        mob.setVersion(protocol);
+        mob.setVersion(protocol, serverProtocol);
         players.put(entityId, mob);
     }
 
