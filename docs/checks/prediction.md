@@ -821,13 +821,12 @@ where the facts come from:
   (`SprintEchoes`, `SwimEchoLagTest`: 0 failures over 0-300 ms with jitter).
 - **Teleports**: matched by id, with their own relative axes for the place and for the motion.
 - **Other entities**: from 1.9 on they push the player. `Bodies` knows every place a client may show one at, also on its slide
-  to a place far away, and a tick after such a push is followed without a verdict.
+  to a place far away.
 
 Measured on Paper 1.21.11 with the client's own movement code (`LiveModernMoveTest`, `docs/LIVE-TEST.md`) at 50 and
 180 ms, in an arena full of shapes, water, knockback, effects and teleports: about an hour of legit play over six runs
-(98 clients of 35-60 s), 0 flags. With nine clients 73-88 % of the ticks they moved in were judged, among 24 of them
-42-92 %: a tick in which another player may have pushed is not. An 8 % speed, a hover, a higher jump, no knockback and
-climbing walls are each flagged in every run that had them.
+(98 clients of 35-60 s), 0 flags. An 8 % speed, a hover, a higher jump, no knockback and climbing walls are each flagged in
+every run that had them.
 
 Cost there: 34 one-tick simulations and 0.09 ms per player and tick, in the drain lanes; the median tick on open ground
 takes 4.
