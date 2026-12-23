@@ -68,6 +68,26 @@ class SnapTest {
         assertTrue(raised.get(0).detail.contains("onto #7"), raised.get(0).detail);
     }
 
+    /** Steps whose arrival is unknown: the candidates cover many degrees, and a turn ends on one of them easily. */
+    @Test
+    void snapOntoOneOfManyCandidatesWeighsLess() {
+        for (int i = 0; i < 8; i++) {
+            ctx.serverEntityRelativeMove(t++, TARGET, 0, 0, 8, true);
+            tick(0.0F);
+        }
+        int snaps = 0;
+        while (checks.violations(CheckType.KILLAURA_F) == 0 && snaps < 20) {
+            attack();
+            tick(ON_TARGET);
+            tick(ON_TARGET + 0.05F);
+            tick(0.0F);
+            tick(0.0F);
+            snaps++;
+        }
+        assertEquals(snaps, failures(), raised.toString());
+        assertTrue(snaps > 2 && snaps < 20, "confirmed after " + snaps);
+    }
+
     @Test
     void snapOntoOnePlayerWhileAttackingAnotherPasses() {
         // A second player 2 blocks west (yaw 90 faces it) takes the hits; the snap lands on the one in the east.
