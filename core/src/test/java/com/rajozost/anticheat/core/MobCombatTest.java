@@ -105,7 +105,6 @@ class MobCombatTest {
     private void attackCrystal(double blocks, float yaw, boolean moved) {
         ctx.clientVersion(0, 774);
         ctx.clientTickEnd(0);
-        ctx.setTrackMobs(false);
         ctx.serverSpawnObject(10, 7, ConnectionEvents.OBJECT_ENDER_CRYSTAL, (int) Math.round(blocks * 32), 64 * 32,
                 0, 0, 0, 0);
         if (moved) {
@@ -155,10 +154,14 @@ class MobCombatTest {
         assertEquals(0, ctx.mobs().size());
     }
 
+    /** 1.9+ clients see the same mobs with their own release's boxes, and pick them without the 0.1 border. */
     @Test
-    void viaClientsDoNotTrackMobs() {
-        ctx.setTrackMobs(false);
-        attack(54, 5.0, 0F);
-        assertEquals(-2, (int) verdicts.get(0));
+    void newerClientsAreJudgedOnTheirOwnBoxes() {
+        ctx.clientVersion(1, 340);
+        attack(54, 3.5, 0F);
+        assertTrue(mobFlags.get(0));
+        assertEquals(HitValidator.REACH, (int) verdicts.get(0));
+        // 3.5 less the half width 0.3 and the 0.03 a tick without a flying packet may have moved.
+        assertEquals(3.17, rays.get(0), 1e-5);
     }
 }

@@ -116,7 +116,9 @@ answers' jitter (`CalmJitter`, as in BacktrackE), 25-50 ms, and 50 ms while it i
 
 1. *A frame ran without answering.* Answers come before the ticks of their frame, so a flying packet that arrives after
    the answer was due (sent + floor) is from a frame that did not answer: a hold when it comes later than due by more
-   than `line`. This needs no guess about the frame rate and holds for every client.
+   than `line`. This needs no guess about the frame rate and holds for every client. A client that skips idle ticks
+   (1.9-1.21.1) shows an earlier frame by its last tick or by an answer over 50 ms before this one: closer answers may be
+   one frame's, split by the line (#376).
 2. *The client's frames are short.* A Smart Backtrack of 35-50 ms can end so close to a tick that rule 1 never sees it.
    A client with frames shorter than a tick also answers in frames without a tick, well before the next flying packet
    (`AnswerFrames`: at least 2 of the last 8 answered ticks, by more than half of `line`). For such a client a hold also
@@ -1581,6 +1583,6 @@ Every check here but BacktrackE (judged with the hits, `docs/checks/reach-hitbox
 version branch, only flags. A 1.9-1.21.1 client sends no flying packet in an idle tick and ViaVersion may fill them
 with its own idle packet: that packet is no tick for any of these checks or the silence probes, a FakeLagA stall
 needs a burst of at least two ticks, BacktrackA counts fight and calm time only over spans without a gap above
-110 ms, and for BacktrackG an answer shows as well as a tick that the client runs. Rules, facts and the simulated matrix (0 legit
-confirmations on 1.12.2-1.21.4, every cheat of the 1.8.9 matrix caught as often): `docs/CLIENT-1.9.md`, "Lag
-families".
+110 ms, and for BacktrackA-C and G an answer shows as well as a tick that the client runs. Rules, facts and the simulated
+matrix (0 legit confirmations on 1.12.2-1.21.4, every cheat of the 1.8.9 matrix caught as often): `docs/CLIENT-1.9.md`,
+"Lag families".

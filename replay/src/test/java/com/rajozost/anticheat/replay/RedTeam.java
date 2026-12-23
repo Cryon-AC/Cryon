@@ -876,6 +876,52 @@ final class RedTeam {
     }
 
     /**
+     * Backtrack as a 1.9+ client (#376): 1.12.2 (skips idle ticks) and 1.21.11 (every tick has a flying packet), hitting
+     * at the pace of a sword's cooldown and standing still with its mouse still for half of the fight.
+     */
+    private static void modernBacktrack(List<Attack> list) {
+        String[] names = {"1.12.2", "1.21.11"};
+        int[] protocols = {340, 774};
+        for (int i = 0; i < names.length; i++) {
+            int protocol = protocols[i];
+            BiConsumer<NetworkSimulation.Config, NetworkSimulation.Cheat> client = (c, cheat) -> {
+                c.protocol = protocol;
+                c.tickEnd = Protocols.sendsTickEnd(protocol);
+                c.stepping = true;
+                c.postTransaction = true;
+                c.restsAim = true;
+                c.idleShare = 0.3D;
+                c.fightIdleShare = 0.5D;
+                c.cooldownTicks = 13;
+                c.cheatAfterAttackMs = 2_000;
+                c.cheat = c.cheatMs == 0 ? NetworkSimulation.Cheat.NONE : cheat;
+            };
+            String on = "-" + names[i] + "-20ms";
+            String who = " på " + names[i];
+            Param[] hold = {new Param("holdMs", 0, 500, true)};
+            list.add(modern(lag(network("via-backtrack" + on, "Backtrack, alle indgående pakker holdt i kamp" + who, "ms",
+                    20, hold, new double[]{0}, new double[]{5}, x -> x[0], (c, x) -> {
+                        c.cheatMs = (long) x[0];
+                        client.accept(c, NetworkSimulation.Cheat.BACKTRACK);
+                    }))));
+            list.add(modern(lag(network("via-backtrack-mob" + on, "Backtrack mod en mob, kamp uden pause" + who, "ms", 20,
+                    hold, new double[]{0}, new double[]{5}, x -> x[0], (c, x) -> {
+                        c.cheatMs = (long) x[0];
+                        c.mobType = 54;
+                        c.fights = new long[][]{{5_000, c.durationMs}};
+                        client.accept(c, NetworkSimulation.Cheat.BACKTRACK);
+                    }))));
+            list.add(modern(lag(network("via-selective-backtrack" + on,
+                    "Selektiv Backtrack (kun målets bevægelser væk)" + who, "ms", 20, hold, new double[]{0},
+                    new double[]{5}, x -> x[0], (c, x) -> {
+                        c.cheatMs = (long) x[0];
+                        c.strafeHalfWidth = 3.0D;
+                        client.accept(c, NetworkSimulation.Cheat.SELECTIVE_BACKTRACK);
+                    }))));
+        }
+    }
+
+    /**
      * Auras whose attacks sit where no client puts them (KillAuraA, #243): after a sprint reset of the same tick, or
      * after the tick's movement packet, for a share of the hits. As 1.8.9, 1.12.2 (skips idle ticks, leaves out moves up
      * to 0.03) and 1.21.1 (skips idle ticks), whose spans KillAuraA has to prove one tick first.
@@ -1114,6 +1160,7 @@ final class RedTeam {
         modernReach(list);
         modernVelocity(list);
         modernBusy(list);
+        modernBacktrack(list);
         // Timer and TickBase.
         list.add(network("timer", "Timer, konstant hastighed", "% hurtigere", 20,
                 new Param[]{new Param("speed", 1.0, 1.2, false)}, new double[]{1.0}, new double[]{0.001},

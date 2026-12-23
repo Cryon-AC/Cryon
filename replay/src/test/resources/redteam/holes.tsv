@@ -83,6 +83,12 @@ via-aura-eating-1.21.11-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
 via-aura-blocking-1.21.11-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
 via-aura-digging-1.21.11-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraA 3
 via-aura-blocking-click-1.21.11-40ms	0.000000	slag/min	chance 0	5/5	0.2: KillAuraE 1
+via-backtrack-1.12.2-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
+via-backtrack-mob-1.12.2-20ms	294.000000	ms	holdMs 294	5/5	298: BacktrackE 2
+via-selective-backtrack-1.12.2-20ms	0.000000	ms	holdMs 0	5/5	4: HitboxB 2
+via-backtrack-1.21.11-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
+via-backtrack-mob-1.21.11-20ms	204.000000	ms	holdMs 204	5/5	208: BacktrackE 3
+via-selective-backtrack-1.21.11-20ms	0.000000	ms	holdMs 0	5/5	4: HitboxB 1 MisplaceB 1
 timer	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerA 2
 timer-150ms	0.156250	% hurtigere	speed 1.002	5/5	0.234: TimerA 1
 timer-slow	1.093750	% langsommere	speed 0.989	5/5	1.162: TimerB 1

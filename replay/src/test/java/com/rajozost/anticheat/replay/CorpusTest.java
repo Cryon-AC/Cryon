@@ -467,10 +467,6 @@ class CorpusTest {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             ctxHolder[0] = ctx;
-            if (via) {
-                // Other versions give mobs other boxes: their hits on mobs are not judged (CheckService.attach).
-                ctx.setTrackMobs(false);
-            }
             if (probe != null) {
                 probe.attach(ctx);
             }

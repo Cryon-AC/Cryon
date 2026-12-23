@@ -31,7 +31,6 @@ class SpawnObjectTest {
     private static PlayerContext context() {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
         ctx.clientVersion(0L, 774);
-        ctx.setTrackMobs(false);
         return ctx;
     }
 
