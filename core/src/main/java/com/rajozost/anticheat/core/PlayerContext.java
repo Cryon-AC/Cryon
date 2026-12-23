@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.latency.TickRate;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
+import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.ClientBorder;
@@ -4088,7 +4089,7 @@ public final class PlayerContext implements ConnectionEvents {
         return teleports.maybeAnswer();
     }
 
-    /** During {@link TickListener} callbacks after an answer: {@code MovementPredictor.Tick#resetDoubt}. */
+    /** During {@link TickListener} callbacks after an answer: {@code ClientTick#resetDoubt}. */
     public int teleportAnswerDoubt() {
         return teleports.answerDoubt();
     }

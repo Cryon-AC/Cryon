@@ -16,7 +16,7 @@ class ShownMotionTest {
     private final BlockStates world = (x, y, z) -> y == 0 ? floor : 0;
     private final PlayerPhysics client = new PlayerPhysics();
     private final MovementPredictor predictor = new MovementPredictor();
-    private final MovementPredictor.Tick t = new MovementPredictor.Tick();
+    private final ClientTick t = new ClientTick();
 
     @Test
     void theThirdPositionAfterAStopIsJudgedStrictly() {

@@ -37,7 +37,7 @@ class DugWhileJumpingTest {
         client.z = 0.5D;
         client.onGround = true;
         MovementPredictor predictor = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         int failed = 0;
         for (int i = 0; i < 30; i++) {
             floor = i < gone;

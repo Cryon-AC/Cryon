@@ -27,7 +27,7 @@ class IdleKeysTest {
 
     private final PlayerPhysics client = new PlayerPhysics();
     private final MovementPredictor predictor = new MovementPredictor();
-    private final MovementPredictor.Tick t = new MovementPredictor.Tick();
+    private final ClientTick t = new ClientTick();
     private double sentX;
     private double sentZ;
     private int hidden;
@@ -249,7 +249,7 @@ class IdleKeysTest {
     private void teleported() {
         t.reset = true;
         t.resetKeeps = 0;
-        t.resetDoubt = MovementPredictor.ANSWER_OR_TICK;
+        t.resetDoubt = ClientTick.ANSWER_OR_TICK;
         t.resetX = client.x;
         t.resetY = client.y;
         t.resetZ = client.z;

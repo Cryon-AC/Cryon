@@ -2,7 +2,7 @@ package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.PlayerContext.TeleportAnswerListener;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
-import com.rajozost.anticheat.core.movement.MovementPredictor;
+import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -630,11 +630,11 @@ final class TeleportQueue {
 
     /**
      * Whether the last answer may have been a tick that ended at the teleport's place, before the answer
-     * ({@link MovementPredictor.Tick#resetDoubt}).
+     * ({@link ClientTick#resetDoubt}).
      */
     int answerDoubt() {
-        return answersInTick == 0 ? MovementPredictor.ANSWER_SURE
-                : answeredTwice ? MovementPredictor.ANSWER_OR_NEXT_TICK : MovementPredictor.ANSWER_OR_TICK;
+        return answersInTick == 0 ? ClientTick.ANSWER_SURE
+                : answeredTwice ? ClientTick.ANSWER_OR_NEXT_TICK : ClientTick.ANSWER_OR_TICK;
     }
 
     long answerMotions() {

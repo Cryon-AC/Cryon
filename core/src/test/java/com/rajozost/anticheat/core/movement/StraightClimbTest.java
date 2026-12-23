@@ -38,7 +38,7 @@ class StraightClimbTest {
         BlockStates w = column(protocol);
         PlayerPhysics client = new PlayerPhysics();
         MovementPredictor predictor = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         client.x = 1.6D;
         client.y = 0.0D;
         client.z = z;

@@ -17,7 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * A predicted tick reads a limited number of blocks wherever the client says it is: the prediction follows it only
- * through moves a player can make ({@code MovementPredictor.MAX_FOLLOW}). A longer move is flagged, every time.
+ * through moves a player can make ({@code TickFollower.MAX_FOLLOW}). A longer move is flagged, every time.
  */
 class PredictionWorkBoundTest {
 

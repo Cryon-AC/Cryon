@@ -359,7 +359,7 @@ class ModernMovementTest {
         for (int protocol : new int[] {340, Protocols.V1_21}) {
             for (Cheat cheat : new Cheat[] {Cheat.NONE, Cheat.SPEED_TINY}) {
                 Outcome live = run(protocol, 3, 2500, cheat, false);
-                List<MovementPredictor.Tick> ticks = new ArrayList<>();
+                List<ClientTick> ticks = new ArrayList<>();
                 List<ModernBlocks> worlds = new ArrayList<>();
                 ModernClientSimulation.run(protocol, 3, 2500, cheat, false, (i, t, w, c) -> {
                     ticks.add(ModernClientSimulation.copy(t));

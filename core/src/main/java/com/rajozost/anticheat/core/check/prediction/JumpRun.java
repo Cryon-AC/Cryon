@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.prediction;
 
+import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.InputRule;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 
@@ -50,7 +51,7 @@ final class JumpRun {
     private long waited;
 
     /** One drained tick, after the prediction. True if its jump is one more than a hand presses in a row. */
-    boolean tick(MovementPredictor.Tick t, MovementPredictor p) {
+    boolean tick(ClientTick t, MovementPredictor p) {
         now += 1 + p.idleBound();
         boolean broken = false;
         if (t.unknown || t.pending || t.reset) {

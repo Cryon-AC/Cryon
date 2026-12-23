@@ -59,7 +59,7 @@ class FlightPredictionTest {
         client.onGround = true;
         client.flySpeed = 0.05F;
         MovementPredictor predictor = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         ClientFlight flight = new ClientFlight();
         // Server: transaction i written at the start of server tick i. Client tick i answered up to acked(i).
         int delay = 1 + r.nextInt(4);

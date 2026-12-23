@@ -50,7 +50,7 @@ class OmittedStartTest {
         client.z = 12.0;
         client.onGround = true;
         MovementPredictor predictor = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         double sentX = Double.NaN;
         double sentY = 0;
         double sentZ = 0;
@@ -229,7 +229,7 @@ class OmittedStartTest {
     private static int alongTheWall(BlockStates w, double z, int turn, int jump) {
         PlayerPhysics client = PlayerPhysicsTest.standing(3.31D, 1.0D, z);
         MovementPredictor predictor = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         t.protocol = w.protocol();
         // Speed II.
         t.walkSpeed = 0.14F;

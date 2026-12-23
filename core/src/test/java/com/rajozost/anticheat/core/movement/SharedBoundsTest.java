@@ -49,7 +49,7 @@ class SharedBoundsTest {
         client.onGround = true;
         float yaw = alongX ? -90.0F : 0.0F;
         MovementPredictor predictor = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         Result out = new Result();
         for (int i = 0; i < 80; i++) {
             client.yaw = yaw;

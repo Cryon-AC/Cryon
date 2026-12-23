@@ -1,0 +1,48 @@
+package com.rajozost.anticheat.core.movement;
+
+/** The input whose tick ends closest to the client, and what it started from. */
+final class Choice {
+
+    final PlayerPhysics end = new PlayerPhysics();
+    boolean usedVelocity;
+    /** An idle tick before the chosen one took the velocity {@link #usedCand} ({@link IdleTicks#idlePush}). */
+    boolean idleTook;
+    /**
+     * The velocity choices ({@code 1 << v}: v 0 none, 1 the newest, 2 and on {@link ClientTick#velAlts}) of the tried
+     * ticks that ended where the chosen one did, the chosen one's included ({@link MovementPredictor#velocityTies}).
+     */
+    int tieMask;
+    /**
+     * The velocity the chosen tick applied: 0 the newest ({@code ClientTick.vel*}), from 1 {@code ClientTick.alt*[k -
+     * 1]}.
+     */
+    int usedCand;
+    int startIndex;
+    int variant;
+    int keys;
+    boolean jump;
+    /**
+     * The chosen tick's jump key: {@link InputSearch#NO_JUMP}, {@link InputSearch#JUMP} or {@link InputSearch#HELD}.
+     */
+    int jumpKey;
+    boolean item;
+    /** {@link #end} was played with the item in use; {@link #item} is also set if the same tick with one ends alike. */
+    boolean playedItem;
+    int slowdowns;
+    boolean sprintSpeed;
+    int effects;
+    boolean startGround;
+    boolean startWeb;
+    int startBody;
+    boolean startSprint;
+    boolean startCrouched;
+    double startMotionX;
+    double startMotionY;
+    double startMotionZ;
+    boolean startPastX;
+    boolean startPastZ;
+    int strider;
+    boolean air;
+    /** {@link DigView#pack} of the chest and anvil bounds the best input used. */
+    int shared;
+}

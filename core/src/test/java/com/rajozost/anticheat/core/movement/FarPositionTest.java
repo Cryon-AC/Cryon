@@ -61,7 +61,7 @@ class FarPositionTest {
         client.z = 12.0;
         client.onGround = true;
         MovementPredictor predictor = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         t.protocol = protocol;
         double[] off = new double[3];
         boolean caught = false;
@@ -112,7 +112,7 @@ class FarPositionTest {
             for (int seed = 0; seed < 4; seed++) {
                 Random r = new Random(seed);
                 MovementPredictor predictor = new MovementPredictor();
-                MovementPredictor.Tick t = new MovementPredictor.Tick();
+                ClientTick t = new ClientTick();
                 t.protocol = protocol;
                 double x = 11.5 + 0.2 * r.nextGaussian();
                 double z = 12.5 + 0.2 * r.nextGaussian();

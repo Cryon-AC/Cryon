@@ -16,7 +16,7 @@ class KnockbackTieTest {
 
     private final PlayerPhysics client = new PlayerPhysics();
     private final MovementPredictor predictor = new MovementPredictor();
-    private final MovementPredictor.Tick t = new MovementPredictor.Tick();
+    private final ClientTick t = new ClientTick();
 
     private void tick(boolean jump) {
         client.moveSpeed = 0.1F;

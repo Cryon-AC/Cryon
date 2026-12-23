@@ -41,7 +41,7 @@ class SnowLayerWalkTest {
         p.onGround = true;
         p.moveSpeed = 0.1F;
         MovementPredictor predictor = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         t.walkSpeed = 0.1F;
         t.sprintSpeed = (float) (0.1D * 1.3D);
         int[] out = new int[2];

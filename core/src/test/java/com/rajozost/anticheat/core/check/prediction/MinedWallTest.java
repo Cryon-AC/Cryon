@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.prediction;
 
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import org.junit.jupiter.api.Test;
@@ -54,7 +55,7 @@ class MinedWallTest {
         c.z = 4.0 - PlayerPhysics.HALF_WIDTH;
         c.onGround = true;
         MovementPredictor p = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         float yaw = -10.0F; // into the wall (+z), sliding along it (+x)
         int judged = 0;
         int failed = 0;

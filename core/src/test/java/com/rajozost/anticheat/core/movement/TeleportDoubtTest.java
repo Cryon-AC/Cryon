@@ -17,7 +17,7 @@ class TeleportDoubtTest {
     private final PlayerPhysicsTest.World w = new PlayerPhysicsTest.World();
     private final PlayerPhysics client = PlayerPhysicsTest.standing(0.5D, 64.0D, 0.5D);
     private final MovementPredictor predictor = new MovementPredictor();
-    private final MovementPredictor.Tick t = new MovementPredictor.Tick();
+    private final ClientTick t = new ClientTick();
 
     TeleportDoubtTest() {
         for (int i = 0; i < 24; i++) {
@@ -76,7 +76,7 @@ class TeleportDoubtTest {
         answer(66.0D);
         move(false);
         assertEquals(66.0D, client.y);
-        answered(66.0D, MovementPredictor.ANSWER_OR_NEXT_TICK);
+        answered(66.0D, ClientTick.ANSWER_OR_NEXT_TICK);
         move(false);
         assertEquals(66.0D - GRAVITY, client.y, 1.0E-9D);
         send();
@@ -89,7 +89,7 @@ class TeleportDoubtTest {
     @Test
     void theSecondAnswerWasOne() {
         answer(66.0D);
-        answered(66.0D, MovementPredictor.ANSWER_OR_NEXT_TICK);
+        answered(66.0D, ClientTick.ANSWER_OR_NEXT_TICK);
         for (int i = 0; i < 4; i++) {
             move(false);
             send();
@@ -101,7 +101,7 @@ class TeleportDoubtTest {
     void aConfirmedAnswerIsNoTick() {
         answer(66.0D);
         move(false);
-        answered(66.0D, MovementPredictor.ANSWER_SURE);
+        answered(66.0D, ClientTick.ANSWER_SURE);
         move(false);
         send();
         assertEquals(GRAVITY, predictor.offset(), 1.0E-9D);
@@ -113,7 +113,7 @@ class TeleportDoubtTest {
         move(true);
         send();
         move(false);
-        answered(client.y, MovementPredictor.ANSWER_OR_TICK);
+        answered(client.y, ClientTick.ANSWER_OR_TICK);
         for (int i = 0; i < 4; i++) {
             move(false);
             send();
@@ -125,7 +125,7 @@ class TeleportDoubtTest {
     void theAnswerCameInTheTicksPlace() {
         // The first answer's tick was taken for the second answer, and the second answer for a tick.
         answer(66.0D);
-        answered(66.0D, MovementPredictor.ANSWER_OR_NEXT_TICK);
+        answered(66.0D, ClientTick.ANSWER_OR_NEXT_TICK);
         move(false);
         answer(66.0D);
         t.maybeAnswer = true;
@@ -141,7 +141,7 @@ class TeleportDoubtTest {
     @Test
     void anAnswerWhereNoTickEndsIsNotJudged() {
         answer(66.0D);
-        answered(66.0D, MovementPredictor.ANSWER_SURE);
+        answered(66.0D, ClientTick.ANSWER_SURE);
         move(false);
         send();
         move(false);
@@ -162,7 +162,7 @@ class TeleportDoubtTest {
     @Test
     void aClientThatStaysThereIsSeen() {
         answer(66.0D);
-        answered(66.0D, MovementPredictor.ANSWER_OR_NEXT_TICK);
+        answered(66.0D, ClientTick.ANSWER_OR_NEXT_TICK);
         send();
         assertExplained();
         send();
@@ -177,7 +177,7 @@ class TeleportDoubtTest {
         client.x += 3.0D;
         answer(64.028D);
         move(false);
-        answered(64.028D, MovementPredictor.ANSWER_OR_NEXT_TICK);
+        answered(64.028D, ClientTick.ANSWER_OR_NEXT_TICK);
         t.resetSentX = sent;
         move(false);
         assertEquals(64.0D, client.y, "lands, 0.028 lower: not sent");
@@ -198,7 +198,7 @@ class TeleportDoubtTest {
             leaveOut();
         }
         answer(65.0D);
-        answered(65.0D, MovementPredictor.ANSWER_OR_NEXT_TICK);
+        answered(65.0D, ClientTick.ANSWER_OR_NEXT_TICK);
         t.resetKeeps = 4; // z
         move(false);
         assertEquals(65.0D, client.y, "hangs there: not sent");
@@ -215,7 +215,7 @@ class TeleportDoubtTest {
     @Test
     void aPositionLeftOutNearTheLastSentOneIsNearThatOne() {
         answer(66.0D);
-        answered(66.0D, MovementPredictor.ANSWER_OR_TICK);
+        answered(66.0D, ClientTick.ANSWER_OR_TICK);
         t.resetSentY = 66.0D - 0.01D;
         move(false);
         leaveOut();

@@ -20,7 +20,9 @@ import com.rajozost.anticheat.core.check.noslow.SureUse;
 import com.rajozost.anticheat.core.movement.ClientFlight;
 import com.rajozost.anticheat.core.movement.ClientJumpBoost;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
+import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
+import com.rajozost.anticheat.core.movement.Margins;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.MoveFixTracker;
 import com.rajozost.anticheat.core.movement.InputRule;
@@ -93,13 +95,13 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     private static final int BLIND_START = 1 << 11;
     /** The client may fly in this tick and may hold either of two fly speeds (an S39 maybe processed). */
     private static final int FLY_SPEED_UNSURE = 1 << 12;
-    /** One other attribute or Jump Boost may hold in this tick: both are tried (MovementPredictor.Tick#effectAlt). */
+    /** One other attribute or Jump Boost may hold in this tick: both are tried (ClientTick#effectAlt). */
     private static final int EFFECT_ALT = 1 << 13;
-    /** {@link MovementPredictor.Tick#maybeAnswer}. */
+    /** {@link ClientTick#maybeAnswer}. */
     private static final int MAYBE_ANSWER = 1 << 21;
-    /** {@link MovementPredictor.Tick#resetDoubt}, two bits. */
+    /** {@link ClientTick#resetDoubt}, two bits. */
     private static final int RESET_DOUBT = 22;
-    /** {@link MovementPredictor.Tick#back}, and {@link MovementPredictor.Tick#backLikely}. */
+    /** {@link ClientTick#back}, and {@link ClientTick#backLikely}. */
     private static final int PUT_BACK = 1 << 24;
     private static final int PUT_BACK_LIKELY = 1 << 25;
     /** With {@link #PUT_BACK}: out of a block it only clicked; and it may have moved since the position it sent last. */
@@ -107,7 +109,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     private static final int PUT_BACK_LOOSE = 1 << 27;
     /** With EFFECT_ALT: the attribute and Jump Boost are each unsure, the 4 combinations are tried (Tick#effectMix). */
     private static final int EFFECT_MIX = 1 << 18;
-    /** {@link MovementPredictor.Tick#pending}. */
+    /** {@link ClientTick#pending}. */
     private static final int TELEPORT_PENDING = 1 << 19;
     /**
      * What was known of the client before this tick is void: a new player entity, a teleport without its answer, or a
@@ -215,7 +217,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     private final double[] qRSX = new double[MAX_QUEUED];
     private final double[] qRSY = new double[MAX_QUEUED];
     private final double[] qRSZ = new double[MAX_QUEUED];
-    /** {@link MovementPredictor.Tick#resetKeeps} of a tick after a teleport answer. */
+    /** {@link ClientTick#resetKeeps} of a tick after a teleport answer. */
     private final int[] qKeeps = new int[MAX_QUEUED];
     /**
      * Of a tick after a teleport answer: the serial ({@link #vSerial}) of the first velocity written after the teleport,
@@ -244,7 +246,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     private final int[] qFlyToggle = new int[MAX_QUEUED];
     /** The highest Haste level (amplifier + 1, 0 none) the client may hold in the tick. */
     private final int[] qHaste = new int[MAX_QUEUED];
-    /** {@link MovementPredictor.Tick#ghosts} of each queued tick. */
+    /** {@link ClientTick#ghosts} of each queued tick. */
     private final int[] qGhosts = new int[MAX_QUEUED];
     // Haste (network thread): the level the client certainly has, and one sent it may not have processed yet.
     private int hasteLevel;
@@ -294,7 +296,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     /** {@link #qGhosts}: the ticks that may have been skipped, and these flags. */
     private static final int GHOST_SNEAK_EITHER = 1 << 8;
     private static final int GHOST_SPRINT_EITHER = 1 << 9;
-    private final MovementPredictor.Tick tick = new MovementPredictor.Tick();
+    private final ClientTick tick = new ClientTick();
     private final long[] pSeq = new long[MAX_VELOCITIES];
     private final long[] pArrive = new long[MAX_VELOCITIES];
     private final double[] pX = new double[MAX_VELOCITIES];
@@ -695,10 +697,10 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
             if (player.tickStatusOnly()) {
                 // The translator's idle packet (ViaVersion on a proxy, or with nms-player-ticking off), not a tick of
                 // the client: it may have run an idle tick then, which the next tick tries (MovementPredictor ghosts).
-                fillers = Math.min(fillers + 1, MovementPredictor.MAX_GHOSTS);
+                fillers = Math.min(fillers + 1, ClientTick.MAX_GHOSTS);
                 return;
             }
-            ghosts = Math.min(fillers + player.maySkipBeforeTick(), MovementPredictor.MAX_GHOSTS);
+            ghosts = Math.min(fillers + player.maySkipBeforeTick(), ClientTick.MAX_GHOSTS);
             oneTick = fillers + player.skippedBeforeTick() == 0;
             fillers = 0;
             // The client sends its sneak and sprint changes in the ticks it skips too: two or more since the last
@@ -1073,7 +1075,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
      * forwardImpulse >= 0.8} after the 0.3).
      */
     private boolean sneakStops() {
-        MovementPredictor.Tick t = tick;
+        ClientTick t = tick;
         boolean sneakBefore = lastTickSneaking;
         boolean sprintBefore = lastTickSprinting;
         lastTickSneaking = !t.unknown && t.sneaking;
@@ -1109,7 +1111,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
      * client answered a transaction written after an S06 with 6 or less, and no S06 with more is in flight.
      */
     private InputRule brokenRule() {
-        MovementPredictor.Tick t = tick;
+        ClientTick t = tick;
         boolean jump = jumps.tick(t, predictor);
         if (t.unknown) {
             return null;
@@ -1137,7 +1139,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
      * allowed input ends from it. The rules the packets decide add 1.
      */
     private void failRule(CheckSettings s, InputRule rule) {
-        MovementPredictor.Tick t = tick;
+        ClientTick t = tick;
         double by = rule == predictor.broken() ? predictor.brokenBy() : 1.0D;
         if (rule.byPlace() && by - predictor.tolerance() <= s.margin) {
             return;
@@ -1208,7 +1210,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
      * every tick that ends there with the client's on-ground is farther than the tolerance (+ {@code margin}). 1.8.9
      * sets on-ground from the same move ({@code isCollidedVertically && motionY < 0}), so a legit client never differs.
      */
-    public static int groundSpoof(MovementPredictor p, MovementPredictor.Tick t, double margin) {
+    public static int groundSpoof(MovementPredictor p, ClientTick t, double margin) {
         if (!p.judged() || !p.strict() || !t.exact || !p.groundMismatch() || p.offset() > p.tolerance()
                 || p.groundOffset() <= p.tolerance() + margin) {
             return GROUND_OK;
@@ -1217,7 +1219,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     }
 
     private void groundTick(PredictionWorld world, CheckSettings a, CheckSettings b) {
-        MovementPredictor.Tick t = tick;
+        ClientTick t = tick;
         fallTick(world, t);
         if (!t.exact && t.onGround && predictor.judged() && predictor.offset() > predictor.tolerance()
                 && !predictor.predictedOnGround()) {
@@ -1266,7 +1268,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
 
     /** KillAuraH: Movement fix, keys turned against the sent yaw's every turn ({@link MoveFixTracker}). */
     private void moveFixTick(CheckSettings s) {
-        MovementPredictor.Tick t = tick;
+        ClientTick t = tick;
         if (t.reset) {
             moveFix.reset();
         }
@@ -1318,7 +1320,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     private void load(PredictionWorld world) {
         int i = (int) (read % MAX_QUEUED);
         int flags = qFlags[i];
-        MovementPredictor.Tick t = tick;
+        ClientTick t = tick;
         long acked = qAcked[i];
         world.clientHaste(qHaste[i] - 1);
         world.at(acked, qNanos[i]);
@@ -1434,7 +1436,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         if (answer) {
             answeredAt = read;
         }
-        t.setbackGround = !answer ? 0 : sbSentGround ? MovementPredictor.SETBACK_GROUND : MovementPredictor.SETBACK_AIR;
+        t.setbackGround = !answer ? 0 : sbSentGround ? ClientTick.SETBACK_GROUND : ClientTick.SETBACK_AIR;
         t.noJudge = (flags & (EFFECT_UNSURE | FLY_SPEED_UNSURE)) != 0;
         if (!t.unknown && t.exact) {
             // A boat or minecart the move may have touched: the box swept from the last sent position to this one
@@ -1559,10 +1561,10 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
      * or through any index from the newest certain one to the newest eligible one. Each prefix's motion is a
      * candidate; prefixes that leave the same motion are one (two identical knockbacks: either taken). A prefix also
      * counts without the ones at its head an earlier tick may have taken ({@link #velOptional}). The newest is
-     * {@code Tick.vel*}, older ones {@code Tick.alt*}; more than {@link MovementPredictor#MAX_VELOCITY_ALTS} + 1
+     * {@code Tick.vel*}, older ones {@code Tick.alt*}; more than {@link ClientTick#MAX_VELOCITY_ALTS} + 1
      * distinct ones are followed (the newest ones) but not judged.
      */
-    private void offerVelocities(MovementPredictor.Tick t, long acked, long later) {
+    private void offerVelocities(ClientTick t, long acked, long later) {
         t.velocity = 0;
         t.velAlts = 0;
         t.idleAlts = 0;
@@ -1633,7 +1635,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
                     choiceHi[same + 1] = Math.max(choiceHi[same + 1], b);
                     continue;
                 }
-                if (count > MovementPredictor.MAX_VELOCITY_ALTS) {
+                if (count > ClientTick.MAX_VELOCITY_ALTS) {
                     overflow = true;
                     continue;
                 }
@@ -1701,13 +1703,13 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     private int velOptional;
     /** The tick's velocity choices: 1 (none) + the candidates offered ({@code Tick.vel*}, {@code Tick.alt*}). */
     private int velocityChoices = 1;
-    /** More distinct prefixes than the tick could try ({@link MovementPredictor#MAX_VELOCITY_ALTS}). */
+    /** More distinct prefixes than the tick could try ({@link ClientTick#MAX_VELOCITY_ALTS}). */
     private boolean velocityUntried;
     /** Choosing none drops the pending velocities through this index (owed ones taken earlier, pushes of nothing). */
     private int noneThrough = -1;
     /** Per candidate (1 the newest, from 2 the alternatives): the first and last prefix that leaves its motion. */
-    private final int[] choiceLo = new int[MovementPredictor.MAX_VELOCITY_ALTS + 2];
-    private final int[] choiceHi = new int[MovementPredictor.MAX_VELOCITY_ALTS + 2];
+    private final int[] choiceLo = new int[ClientTick.MAX_VELOCITY_ALTS + 2];
+    private final int[] choiceHi = new int[ClientTick.MAX_VELOCITY_ALTS + 2];
     /** Scratch: the motion each prefix of the pending velocities leaves (from the one not left out). */
     private final boolean[] cAdds = new boolean[MAX_VELOCITIES];
     private final double[] cX = new double[MAX_VELOCITIES];
@@ -1768,7 +1770,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
      * fall with a GroundSpoofA failure, the difference is owed ({@link FallDebt}). Slime without sneaking cancels it as
      * in 1.8.9 {@code BlockSlime.onFallenUpon}; water, lava, cobweb and ladders clear the fall on both sides.
      */
-    private void fallTick(PredictionWorld world, MovementPredictor.Tick t) {
+    private void fallTick(PredictionWorld world, ClientTick t) {
         if (t.unknown || t.pending || t.reset || !predictor.followed() || mayFly) {
             // Flying: the client is let fly only while the server lets it (EntityPlayer.fall deals nothing while
             // capabilities.allowFlying), so a fall is only counted from where the flight ended.
@@ -1830,13 +1832,13 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
      * The prefixes this tick cannot end with, because a later one is certain: a client that skips idle ticks may have
      * taken them in one ({@code Tick.idleAlts}), and the rest in the tick itself.
      */
-    private void offerIdle(MovementPredictor.Tick t, int from) {
+    private void offerIdle(ClientTick t, int from) {
         boolean adds = true;
         double x = 0.0D;
         double y = 0.0D;
         double z = 0.0D;
         int n = t.velAlts;
-        for (int b = 0; b < from && n < MovementPredictor.MAX_VELOCITY_ALTS; b++) {
+        for (int b = 0; b < from && n < ClientTick.MAX_VELOCITY_ALTS; b++) {
             adds &= pAdds[b];
             x = (pAdds[b] ? x : 0.0D) + pX[b];
             y = (pAdds[b] ? y : 0.0D) + pY[b];
@@ -1876,7 +1878,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
             // A miss that ignored every velocity: the owed ones are gone.
             through = velocityForced;
             optional = velocityForced;
-        } else if (velocityUntried && p.offset() > MovementPredictor.EPSILON) {
+        } else if (velocityUntried && p.offset() > Margins.EPSILON) {
             // The client took one of the prefixes that were not tried: which is not known, so none is owed or dropped.
             through = -1;
             optional = velocityEligible;
@@ -1949,7 +1951,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         hold(false);
         maxOffset = Math.max(maxOffset, predictor.offset());
         double weight = 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT);
-        MovementPredictor.Tick t = tick;
+        ClientTick t = tick;
         String detail = String.format("%s, off %.5f (tolerance %.5f): sent %.4f %.4f %.4f, predicted %.4f %.4f %.4f "
                         + "(keys %d/%d%s%s%s)", t.exact ? predictor.missKind(t) : "Movement", predictor.offset(), predictor.tolerance(), t.x, t.y, t.z,
                 predictor.predictedX(), predictor.predictedY(), predictor.predictedZ(), predictor.forward(),

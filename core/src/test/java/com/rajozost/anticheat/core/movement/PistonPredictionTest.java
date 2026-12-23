@@ -241,7 +241,7 @@ class PistonPredictionTest {
 
         PlayerPhysics p = PlayerPhysicsTest.standing(0.5, 64, 0.5);
         MovementPredictor predictor = new MovementPredictor();
-        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        ClientTick t = new ClientTick();
         PlayerPhysics ghost = PlayerPhysicsTest.standing(100.5, 200, 100.5);
         Outcome out = new Outcome();
 
