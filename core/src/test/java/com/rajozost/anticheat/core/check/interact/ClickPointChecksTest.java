@@ -178,6 +178,37 @@ class ClickPointChecksTest {
         }
     }
 
+    /** Set back, the client walks to where it stood: it measures from the last position a tick sent, and sends none. */
+    @Test
+    void backWhereItStoodBeforeASetback() {
+        for (int version : VERSIONS) {
+            join(version);
+            for (int i = 1; i <= 500; i++) {
+                double back = x;
+                x += 0.02D + 0.08D * r.nextDouble();
+                tick();
+                now += 10_000_000L;
+                ctx.serverTeleport(now, i, back, y, z, 0D, 0D, 0D, yaw, pitch, 0);
+                ctx.serverTransaction(now, 0, (short) -i, false);
+                now += 20_000_000L;
+                ctx.clientTeleportConfirm(now, i);
+                ctx.clientFlying(now, true, back, y, z, true, yaw, pitch, false);
+                ctx.clientTransaction(now, 0, (short) -i, true);
+                now += 20_000_000L;
+                yaw += 1F;
+                ctx.clientFlying(now, false, 0D, 0D, 0D, true, yaw, pitch, true);
+                if (version >= Protocols.V1_21_2) {
+                    ctx.clientTickEnd(now);
+                }
+                turnAndPick();
+                click(false);
+                tick();
+            }
+            assertEquals(0, raised.size(), () -> version + ": " + raised.get(0).detail);
+            assertEquals(500, check.judged());
+        }
+    }
+
     @Test
     void aPointPastTheLookFails() {
         for (int version : VERSIONS) {

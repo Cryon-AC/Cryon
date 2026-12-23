@@ -49,9 +49,9 @@ final class TickClicks {
                 return;
             }
             LookVector.variant(Protocols.lookFormula(protocol), 0, self.yaw(), self.pitch(), now);
-            x = self.x();
-            y = self.y() + 1.62D;
-            z = self.z();
+            x = self.baseX();
+            y = self.baseY() + 1.62D;
+            z = self.baseZ();
         }
 
         /**

@@ -263,9 +263,9 @@ public final class ClickPointChecks extends CheckFamily implements PlayerContext
             return i;
         }
         pick.follow(player);
-        eyes[3 * i] = self.x();
-        eyes[3 * i + 1] = self.y();
-        eyes[3 * i + 2] = self.z();
+        eyes[3 * i] = self.baseX();
+        eyes[3 * i + 1] = self.baseY();
+        eyes[3 * i + 2] = self.baseZ();
         slacks[i] = pick.positionSlack(self) + ROUNDING;
         scales[i] = modern == null ? 1D : modern.scale().applied();
         double reach = creative ? InteractChecks.CREATIVE_REACH : InteractChecks.SURVIVAL_REACH;
