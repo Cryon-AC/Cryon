@@ -450,8 +450,8 @@ class GrimBenchmarkTest {
         if (id.startsWith("reach") || id.startsWith("misplace")) {
             return "Reach";
         }
-        if (id.contains("backtrack") || id.contains("fakelag") || id.startsWith("blink") || id.startsWith("lagswitch")
-                || id.contains("hold-")) {
+        if (id.contains("backtrack") || id.contains("fakelag") || id.startsWith("lagrange") || id.startsWith("blink")
+                || id.startsWith("lagswitch") || id.contains("hold-")) {
             return "Lag";
         }
         return null;

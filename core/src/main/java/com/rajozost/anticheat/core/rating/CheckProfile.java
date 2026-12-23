@@ -49,11 +49,10 @@ public final class CheckProfile {
         clear(50.0D, CheckType.BACKTRACK_G);
         clear(500.0D, CheckType.FAKELAG_D);
         clear(0.2D, CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C, CheckType.VELOCITY_F,
-                CheckType.VELOCITY_H, CheckType.VELOCITY_J, CheckType.FLY_A,
-                CheckType.FLY_B);
+                CheckType.VELOCITY_H, CheckType.VELOCITY_J);
         clear(5.0D, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_C);
         clear(0.1D, CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B);
-        clear(0.05D, CheckType.NOSLOW_A, CheckType.NOSLOW_B, CheckType.SPEED_A);
+        clear(0.05D, CheckType.NOSLOW_A, CheckType.NOSLOW_B);
         clear(45.0D, CheckType.KNOCKBACK_DISPLACE_B);
         clear(1.0D, CheckType.FASTBREAK_A, CheckType.SCAFFOLD_C);
         clear(0.5D, CheckType.SCAFFOLD_A, CheckType.SCAFFOLD_B);

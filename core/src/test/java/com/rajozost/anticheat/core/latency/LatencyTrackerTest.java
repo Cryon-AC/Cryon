@@ -19,6 +19,19 @@ class LatencyTrackerTest {
     }
 
     @Test
+    void answeredIsWhenTheLastAnsweredTransactionWasWritten() {
+        LatencyTracker t = new LatencyTracker();
+        t.onTransactionSent((short) -1, 1_000);
+        t.onTransactionSent((short) -2, 51_000);
+        assertEquals(70_000, t.answeredNanos(70_000), "none answered yet");
+        t.onTransactionAck((short) -1, 81_000);
+        assertEquals(1_000, t.answeredNanos(81_000));
+        assertEquals(1_000, t.answeredNanos(91_000));
+        t.onTransactionAck((short) -2, 101_000);
+        assertEquals(51_000, t.answeredNanos(101_000));
+    }
+
+    @Test
     void skippedTransactionIsAnAnomaly() {
         LatencyTracker t = new LatencyTracker();
         t.onTransactionSent((short) -1, 0);

@@ -711,9 +711,6 @@ class LiveHumansTest {
         if (check.equals("BacktrackG") && fps == 20) {
             return "a frame as long as a tick: the answers' phase drifts slowly, up to 50 ms from calm to fight (#402)";
         }
-        if (check.equals("BacktrackA") && link.equals("jitter")) {
-            return "TCP sends lost packets again after a round trip, holds of the same length (fixed by #433)";
-        }
         return null;
     }
 

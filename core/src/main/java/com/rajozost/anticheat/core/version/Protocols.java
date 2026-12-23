@@ -339,11 +339,6 @@ public final class Protocols {
         return protocol >= V1_18;
     }
 
-    /** 1.15+: soul sand slows by its speed factor, also a player up to half a block above it. */
-    public static boolean speedFactorBelow(int protocol) {
-        return protocol >= V1_15;
-    }
-
     /**
      * 1.14-1.18.1: a move stopped on both axes in a corner loses only its z motion ({@code Entity.move} puts back the
      * x motion it had read before zeroing it), so the x motion builds up against the wall.

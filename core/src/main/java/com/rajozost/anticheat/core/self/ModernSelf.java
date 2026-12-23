@@ -13,14 +13,19 @@ public final class ModernSelf {
     public static final double DEFAULT_ENTITY_RANGE = 3.0D;
     /** {@code Attributes.BLOCK_INTERACTION_RANGE} without modifiers. */
     public static final double DEFAULT_BLOCK_RANGE = 4.5D;
+    /** {@code Attributes.STEP_HEIGHT} of a player without modifiers. */
+    public static final double DEFAULT_STEP_HEIGHT = 0.6D;
     /** Own pings after a glide starts in which the server's pose for it arrives (one is sent each server tick). */
     private static final int GLIDE_ANSWER = 5;
 
     private final SyncedValue entityRange = new SyncedValue(DEFAULT_ENTITY_RANGE);
     private final SyncedValue blockRange = new SyncedValue(DEFAULT_BLOCK_RANGE);
     private final SyncedValue scale = new SyncedValue(1.0D);
+    private final SyncedValue stepHeight = new SyncedValue(DEFAULT_STEP_HEIGHT);
     /** 1 for a pose with the low eye (gliding, swimming, crawling, a riptide spin), else 0. */
     private final SyncedValue lowPose = new SyncedValue(0.0D);
+    /** 1 for the pose of a sleeper or a dead player, whose box is a fifth of a block on every side, else 0. */
+    private final SyncedValue tiny = new SyncedValue(0.0D);
     private int pose;
     /** Own pings sent when the client last started to glide. */
     private long glideSeq = Long.MIN_VALUE;
@@ -33,6 +38,8 @@ public final class ModernSelf {
             blockRange.set(value, seqBefore);
         } else if (attribute == ConnectionEvents.ATTRIBUTE_SCALE) {
             scale.set(value, seqBefore);
+        } else if (attribute == ConnectionEvents.ATTRIBUTE_STEP_HEIGHT) {
+            stepHeight.set(value, seqBefore);
         } else {
             return false;
         }
@@ -49,6 +56,14 @@ public final class ModernSelf {
         boolean low = pose == ConnectionEvents.POSE_FALL_FLYING || pose == ConnectionEvents.POSE_SWIMMING
                 || pose == ConnectionEvents.POSE_SPIN_ATTACK;
         lowPose.set(low ? 1.0D : 0.0D, seqBefore);
+        tiny.set(pose == ConnectionEvents.POSE_SLEEPING || pose == ConnectionEvents.POSE_DYING ? 1.0D : 0.0D, seqBefore);
+    }
+
+    /** The client gets a new player entity, which stands. */
+    public void onRespawn(long seqBefore) {
+        if (pose != ConnectionEvents.POSE_STANDING) {
+            onPose(ConnectionEvents.POSE_STANDING, seqBefore);
+        }
     }
 
     /** The client started to glide ({@link ConnectionEvents#ACTION_START_GLIDING}): it is in that pose from now on. */
@@ -60,6 +75,8 @@ public final class ModernSelf {
         entityRange.onAcked(ackedSeq);
         blockRange.onAcked(ackedSeq);
         lowPose.onAcked(ackedSeq);
+        tiny.onAcked(ackedSeq);
+        stepHeight.onAcked(ackedSeq);
     }
 
     /**
@@ -93,6 +110,11 @@ public final class ModernSelf {
         return lowPose.high() > 0.0D || glideSeq != Long.MIN_VALUE && sentSeq - glideSeq <= GLIDE_ANSWER;
     }
 
+    /** Whether it may lie in a bed or be dead, and passes where nobody else does. */
+    public boolean tinyPossible() {
+        return tiny.high() > 0.0D;
+    }
+
     /**
      * What its eye height is multiplied by, or NaN while that is not sure: a new scale on its way, or a low pose.
      */
@@ -104,11 +126,17 @@ public final class ModernSelf {
         return scale;
     }
 
+    /** How high it steps up a block's side ({@code LivingEntity.maxUpStep}). */
+    public SyncedValue stepHeight() {
+        return stepHeight;
+    }
+
     /** Writes the state at the start of a trace or replay segment. */
     public void write(ConnectionEvents out, long nanos, int selfId) {
         write(out, nanos, selfId, ConnectionEvents.ATTRIBUTE_ENTITY_RANGE, entityRange, DEFAULT_ENTITY_RANGE);
         write(out, nanos, selfId, ConnectionEvents.ATTRIBUTE_BLOCK_RANGE, blockRange, DEFAULT_BLOCK_RANGE);
         write(out, nanos, selfId, ConnectionEvents.ATTRIBUTE_SCALE, scale, 1.0D);
+        write(out, nanos, selfId, ConnectionEvents.ATTRIBUTE_STEP_HEIGHT, stepHeight, DEFAULT_STEP_HEIGHT);
         if (pose != ConnectionEvents.POSE_STANDING) {
             out.serverEntityPose(nanos, selfId, pose);
         }

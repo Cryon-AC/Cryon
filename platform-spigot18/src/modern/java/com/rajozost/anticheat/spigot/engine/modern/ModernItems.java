@@ -93,6 +93,19 @@ final class ModernItems {
         }
     }
 
+    /** The item's type, null for none or if it is not known. */
+    static Material type(Object bukkitPlayer, int slot) {
+        if (!(bukkitPlayer instanceof Player)) {
+            return null;
+        }
+        try {
+            ItemStack item = stack(((Player) bukkitPlayer).getInventory(), slot);
+            return item == null ? null : item.getType();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     /**
      * What using that item does. By its type alone: a plugin's item whose components change its use ({@code
      * consumable}, {@code blocks_attacks}) is judged by its type, until NoSlow comes to modern servers.

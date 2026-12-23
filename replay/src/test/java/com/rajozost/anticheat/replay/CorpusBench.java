@@ -15,7 +15,6 @@ import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
-import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
@@ -25,7 +24,6 @@ import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
-import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -61,22 +59,6 @@ class CorpusBench {
     private static final MotionView PLAIN_OPEN_AIR = new MotionView() {
         @Override
         public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-            return true;
-        }
-
-        @Override
-        public boolean plainFloor(double x, double y, double z, long acked) {
-            return true;
-        }
-    };
-    private static final MotionView CALM_NO_BLOCKS = new MotionView() {
-        @Override
-        public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-            return false;
-        }
-
-        @Override
-        public boolean calm(double a, double b, double c, double d, double e, double f, long acked) {
             return true;
         }
 
@@ -265,13 +247,11 @@ class CorpusBench {
         CriticalsChecks criticals = new CriticalsChecks(cfg, sink);
         KeepSprintChecks keepSprint = new KeepSprintChecks(cfg, sink);
         NoSlowChecks noSlow = new NoSlowChecks(cfg, sink);
-        SpeedChecks speed = new SpeedChecks(cfg, sink);
         KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(cfg, sink);
         KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(cfg, sink);
         FastBreakChecks fastBreak = new FastBreakChecks(cfg, sink);
         FastPlaceChecks fastPlace = new FastPlaceChecks(cfg, sink);
         ScaffoldChecks scaffold = new ScaffoldChecks(cfg, sink);
-        FlyChecks fly = new FlyChecks(cfg, sink);
         PingSpoofChecks pingSpoof = new PingSpoofChecks(cfg, sink);
         BadPacketsChecks badPackets = new BadPacketsChecks(cfg, sink);
         AutoFishChecks autoFish = new AutoFishChecks(cfg, sink);
@@ -317,9 +297,6 @@ class CorpusBench {
         ctx.addItemUseListener(noSlow);
         ctx.addFlagListener(noSlow);
         ctx.addTickListener((p, nanos) -> noSlow.drain(PLAIN_OPEN_AIR));
-        ctx.addTickListener(speed);
-        ctx.addMotionListener(speed);
-        ctx.addTickListener((p, nanos) -> speed.drain(CALM_NO_BLOCKS));
         ctx.addMotionListener(knockbackDelay);
         ctx.addTransactionListener(knockbackDelay);
         ctx.addTickListener(knockbackDelay);
@@ -334,9 +311,6 @@ class CorpusBench {
         ctx.addItemUseListener(fastPlace);
         ctx.addPlaceListener(scaffold);
         ctx.addTickListener(scaffold);
-        ctx.addTickListener(fly);
-        ctx.addMotionListener(fly);
-        ctx.addTickListener((p, nanos) -> fly.drain(PLAIN_OPEN_AIR));
         ctx.addKeepAliveListener(pingSpoof);
         ctx.addTransactionListener(badPackets);
         ctx.addTickListener(badPackets);

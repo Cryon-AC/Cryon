@@ -408,6 +408,15 @@ public final class LatencyTracker {
     }
 
     /**
+     * The server time the client had answered when a packet that arrives at {@code now} was sent: when the server wrote the
+     * last own transaction answered before it. A packet comes its own delay, the transaction's and up to a tick between
+     * them after that, so the time in between falls with the delay. {@code now} before the first answer.
+     */
+    public long answeredNanos(long now) {
+        return ackedSequence == 0 ? now : lastAckNanos - lastRttNanos;
+    }
+
+    /**
      * Median of the last {@value #RTT_WINDOW} transaction round trips, or -1 without samples. Every check asks for it
      * with each judgement, read from a window kept sorted as round trips arrive; no allocation. Synchronized only for
      * the rare reader on another thread (diagnostics), which may share the scratch array.

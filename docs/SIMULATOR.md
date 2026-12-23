@@ -85,16 +85,21 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 | `NetworkSimulation` (packet timing over the line, strafing target) | as above + AutoClicker | legit: clean, 2 % loss, Wi-Fi power-save bursts, freeze + low fps, 300 ms + 1 % loss; constant 200 ms delay (pending: that is ping); Backtrack 150, Backtrack on hit 300, FakeLag 300, Blink 0.6 (every 4 and 8 s) / 1 / 2 s, Timer 1.03 / 1.1 / 0.8, 20 CPS; legit 80 ms and 150 ms + bursts; bypass modes (below) |
 | `KillAuraSimulation` with `Profile.human` (a hand and clicks fitted to a legit corpus trace, `docs/HUMAN-MODEL.md`; opponents stand still) | Aim, KillAura, Reach, Hitbox, Misplace, AutoClicker | legit only: each of the 14 fitted hands with its trace's clicks (or another player's), 40/80/150 ms, 60-240 fps, 2-12 s fights; `NetworkSimulation.Clicker.HUMAN`: each of the 7 fitted clickers in 6-15 s fights (network scope) |
 | `KillAuraSimulation` with `SprintReset` / `hitSelectWait` (1.8.9 click, sprint and flying order, mouse-over; a 9-12 CPS hand; `reportSelfFlags`: the server's echo of the own flags, as live servers report it) | WTap, HitSelect | legit: hand W-tap (9 and 12 CPS), double-tap sprinter (exact toggle timer), blockhitting hand, two 30-minute stress hands (`resetRepeat`: a rhythm; `handDelays`: the most hit-locked and the most regular delay measured); sprint reset module (perfect, random hold with and without echo reports, fixed delay), HitSelect 10 ticks |
-| `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, ChestStealer, WTap, FastBow, AutoFish, AutoRespawn, HorseJump, AutoBlock, AntiFireball, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag | legit by hand: pots (40 and 150 ms), soup, refill, a chest (40 and 150 ms), eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms, with and without the AutoFishB baits), deaths (40 and 300 ms), a horse, standing, server teleports, fireballs hit back (40 and 150 ms; also as 1.12.2, 1.21.1, 1.21.4 and 1.21.11 clients, `Config.protocol`) and a blaze's; the player-automation modules below |
+| `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, ChestStealer, WTap, FastBow, AutoFish, HorseJump, AutoBlock, AntiFireball, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag | legit by hand: pots (40 and 150 ms), soup, refill, a chest (40 and 150 ms), eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms, with and without the AutoFishB baits), deaths (40 and 300 ms), a horse, standing, server teleports, fireballs hit back (40 and 150 ms; also as 1.12.2, 1.21.1, 1.21.4 and 1.21.11 clients, `Config.protocol`) and a blaze's; the player-automation modules below |
 | `CrystalSimulation` (a 1.9-1.21.11 player on a modern server who places and hits end crystals: the client in frames, its keys and clicks per tick, the server's tick, explosions that drop frames, ping swings, an own proxy) | CrystalAura, AnchorAura, AutoClicker, BadPackets, FastPlace, KillAura, PacketOrder | legit by hand: in turn, spamming, use held down, following a swinging ping, waiting for each crystal; a crystal aura (also with random and long delays and on 1.12) and a crystal triggerbot |
 | `AnchorSimulation` (a 1.16-1.21.11 player on a modern server who places, charges and sets off respawn anchors) | as above | legit by hand: key and click in turn, and slot keys rolled under a burst of clicks; anchor auras |
 | `TotemSimulation` (a 1.11-26.4 player on a modern server whose totems pop: the client in frames, the swap key in ticks or on a screen, key repeats) | AutoTotem, AnchorAura, CrystalAura, PacketOrder | legit by hand: slot key and swap key once it sees the pop, the mouse on a totem in the open inventory, the swap key held or pressed all the time, totems taken from the hotbar; AutoTotem and AutoDoubleHand modules |
+| `BridgeSimulation` (a 1.8.9 client that bridges and towers over the void; `docs/REDTEAM.md`) | Scaffold, Tower, FastPlace, PacketOrder, Prediction, Sprint, GroundSpoof, Timer, NoSlow, Jump | 5 minutes each. legit: ninja, speed and telly bridges, a tower; scaffolds with silent rotations, a motion tower; places ahead of the player (`expand`) or into air (`airPlace`), FastPlace (`clickDelay`). With `scans` the trace names the boxes the platform read, as a click on air needs |
+| `MiningSimulation` (a 1.8.9 client that digs the inside of a closed stone room: `PlayerControllerMP`'s START, FINISH and ABORT, the 5-tick pause, blocks that come back) | Nuker, Interact, FastBreak, AutoTool, BadPackets, PacketOrder | legit: by hand at 40 and 150 ms; Nuker that names a fixed face, packet mine with instant rebreak |
+| `MovementSimulation` (1.8.9 movement over a world the trace holds every cell of; `docs/checks/prediction.md`) | the walk: NoSlow, Timer; the duel: KnockbackDelay, Timer | legit: a walk and a duel (a hit every 14-25 ticks), 5 minutes each; two timers on the knockback |
 
 `NetworkSimulation.Config.timerSpeed` (added for the simulator) runs the client's ticks every `50 / timerSpeed` ms.
 
 Knobs added for the Reach/Backtrack review (2026-12-20, used by the red team and `BacktrackWindowSimulationTest`, no
 pattern of their own yet):
 
+- The clicks of a frame are all in its first tick (2026-12-22, `clickTicks`), as LWJGL reads the mouse once per frame:
+  the ticks a frame catches up after a hitch or at a low frame rate have none of their own.
 - `NetworkSimulation.Config.mobType`: the target is a mob of that `S0F` type instead of a player.
 - `NetworkSimulation.Config.fillerAttackMs`: a `C02` on an id the server never spawned whenever the client has sent no
   attack for that long (keeps every second "fighting").
@@ -138,11 +143,16 @@ their own generator, so the older scenarios replay unchanged. NetworkSimulation'
 | `smart-backtrack-80ms` | same on an 80 ms line | BacktrackF 5 (nothing before 2026-12-15) |
 | `smart-backtrack-150ms` | same on a 150 ms line, jitter 25 | BacktrackF 3 |
 | `random-fakelag` | FakeLag: 300-600 ms holds, flush + 250 ms pause on own hits, answers held too | FakeLagA 12/11 (0-7 on other seeds; nothing at 80 ms); from 2026-12-19 also FakeLagD 6, at any floor |
+| `lagrange-hold`, `-sleep`, `-sleep-150ms` (2026-12-22) | LagRange (`LAG_RANGE`): own packets held on an 80 ms line, or the whole client asleep (`lagRangeFreezes`), 140-300 ms while the target walks up, let go in the tick that shows it in reach, 300 s with seven fights | FakeLagD 19 / 17 / 14 (3 / 0 / 0 before) |
+| `lagrange-aura` (2026-12-22) | The same with an aura that hits in that tick (`lagRangeHits`), behind the first tick of its frame | FakeLagD 55 (0 before) |
+| `legit-net-strafing-stalls` (2026-12-22) | The same fights with 2 % loss both ways and a frame of 110-300 ms every ten seconds | 0 |
 | `pingspoof-500` | PingSpoof: keep-alives and transactions held 500 ms | HitboxA 310/309 (hits on positions the server thinks the client has not seen) |
 | `pingspoof-keepalive-500` | PingSpoof PingOnly | PingSpoofA 478/477 |
 | `transaction-delay-100`, `-60-tick` (2026-12-19) | Only `C0F` held 100 ms (timer) / 60 ms (released in the cheat's tick), keep-alives pass | PingSpoofG 22 each |
 | `legit-tabbed-out-20fps`, `-10fps-wifi` (2026-12-19) | Tabbed out with an unfocused FPS cap: frames on a fixed schedule (`steadyFrames`), locked to the server's ticks | 0 (PingSpoofG flagged this live before) |
 | `legit-net-fights-12fps`, `-stutter` (2026-12-22) | The frame rate falls to 12 fps, or six frames a second take 50-100 ms, only while fighting (`fightFps`, `longFramesPerSecond`) | 0 (BacktrackA flagged both before #131) |
+| `legit-net-fights-heavy-ticks` (2026-12-22) | The 12 fps fights on a PC that works 20 ms on every tick (`tickCostMs`): two ticks of a frame arrive 20 ms apart | 0 (BacktrackA flagged it before) |
+| `legit-net-tcp-loss`, `-proxy` (2026-12-22) | 2 % loss sent again as TCP does (`Link.tcp`), and 1 % behind a proxy that sends each tick as one packet (`Link.oneSegment`) | 0 (BacktrackA flagged the proxy line before) |
 | `legit-tabbed-out-4fps-lan` (2026-12-19) | The same at 4 fps on a LAN: most answers wait over 60 ms for their frame | 0 (FakeLagB flagged it before) |
 | `legit-net-knockback`, `-bad` (2026-12-20) | `knockbackMoves`: every `S12` (0.375 up) moves the client the next tick and it falls back to y 64, as 1.8.9 does; `-bad` on a 150 ms line, jitter 40, 3 % loss, Wi-Fi bursts, 15 fps; also as 1.7 | 0 |
 | `pingspoof-94-knockback`, `transaction-delay-30-knockback` (2026-12-20) | PingSpoof (both answers) held 94 ms / only `C0F` held 30 ms, with knockback moves | PingSpoofH 91 / 23 |
@@ -203,7 +213,6 @@ fishing with baits.
 | `bowaimbot-silent` | BowAimbot, silent: the tick before the release looks 30-60 degrees away | FastBowB 21 |
 | `autofish` | AutoFish: reels in the tick after the bite, casts again 500 ms later | AutoFishA 44 |
 | `autofish-baits` | the same with the plugin's silent baits (2-5 s after a cast, at most every 20-40 s) | AutoFishA 39, AutoFishB 15 |
-| `autorespawn` | AutoRespawn: respawns in the first tick after the death | AutoRespawnA 10 |
 | `perfect-horse-jump` | PerfectHorseJump: full jump power whatever the key | HorseJumpA 61 |
 | `norotate` | NoRotate: teleports answered with the own rotation | BadPacketsJ 16 |
 | `derp` | Derp, headless and spinning, toggled on 20 s of every 60 s | BadPacketsC 2000 |
@@ -267,6 +276,46 @@ a red team attack. 32 patterns cover them now:
 What one check adds: `./gradlew :replay:consolidation` writes which checks fire, confirm and come first for every trace
 and red team attack to `replay/build/consolidation/`. `-Dchecks.off=<ids>` runs it, or `:replay:redTeam`, without
 those checks.
+
+## Rules that fewer than three tests made fail (2026-12-22)
+
+Counted for #238 over the core and replay suites: the tests in which a rule failed (without the harnesses that run
+everything at once) plus the synthetic and recorded cheats it flags here. 37 rules had fewer than three. 33 have at
+least three now; the other four (AimB, FastBowA, StepA, StepB) are gone (`docs/checks/removed.md`).
+
+`CoverageScenarios`: 29 cheats and, for each kind of action, a player who does the same by hand (13 patterns, no flag).
+
+| Pattern | What it does | Caught by (violations) |
+|---|---|---|
+| `invmove-sprint`, `-150ms` | InventoryMove while sprinting, own inventory and a server's menu | InventoryWalkD 90 / 91, InventoryWalkA 66 / 67 |
+| `aura-lets-go-late` | KillAura that hits on for 2 s after its target left the client's world | BadPacketsU 117 |
+| `autosoup-while-dead` | AutoSoup that eats on the death screen | BadPacketsN 36, AutoPotA, PacketOrderC/D |
+| `fly-toggled` | Fly switched on and off without flight allowed | BadPacketsO 24 |
+| `disabler-input` | Disabler, input mode: a second `C0C` with the largest float | BadPacketsP 3599 |
+| `spectator-teleport` | SpectatorTeleport in survival | BadPacketsW 25 |
+| `crasher-far` | positions far outside the world | CrasherD 120 |
+| `invmanager-compact` | a gathering double click and a shift-click in one tick | PacketOrderE 21 |
+| `antifireball-small-no-rotate` | AntiFireball without rotations against a blaze | AntiFireballB 65 |
+| `constant-delay-200-status-ping` | own packets delayed from the start; the server list measured less | PingSpoofE 5 |
+| `constant-delay-100-join-ping`, `pingspoof-150-join-ping` | the same against the ping of the join | PingSpoofF 5 each |
+| `knockback-timer-0.73`, `-0.8` | a slower timer right after each hit, then caught up | KnockbackDelayD 180 / 144 |
+| `scaffold-expand-3`, `-6`, `-6-keepy` | places up to 3 or 6 blocks ahead | ScaffoldA 2010 / 2375 / 2159, ScaffoldC - / 1622 / 2137 |
+| `scaffold-airplace`, `-expand` | clicks the empty cell | ScaffoldF 1716 / 2084 |
+| `fastplace-delay-3` | the held button clicks every 3rd tick | FastPlaceC 1978 |
+| `hitselect-first-hit`, `-150ms` | no click until the opponent's hit | HitSelectB 9 / 8 |
+| `blink-block` | holds its packets while it blocks | BlockHitA 22, BlinkD/F |
+| `aura-three-targets-200ms` | switch aura over three players, a hit every 4 ticks | KillAuraM 299 |
+| `nuker-face-down`, `-up` | Nuker that names the bottom or the top of every block | InteractE 449 / 506 |
+| `packetmine-rebreak` | a FINISH at the hole every 10 ticks | NukerB 521, BadPacketsX 597 |
+
+What a pattern cannot carry is a unit test: `MovementRulesTest` (the families that follow PredictionA's engine:
+KillAuraH, CriticalsE, FastLadderA, PhaseD, each next to a legit control), and in the core's `ClientChecksTest`
+(ClientB/C/F/H), `CrasherChecksTest` (CrasherE), `PingSpoofChecksTest` (PingSpoofC/D) and `LagChecksTest` (BlinkG).
+
+Replays now hear what the plugin hears. `CorpusTest.run` wires the checks by hand and had left AutoBlock, AutoPot,
+AutoTool, BadPackets and InventoryWalk off listener lists they implement: the corpus, the red team and the Grim
+benchmark judged less than a server does. Fixed without a new flag on a legit trace; `ReplayWiringTest` fails when a
+check class misses a list again.
 
 ## Adding a pattern
 
