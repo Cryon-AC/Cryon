@@ -61,7 +61,11 @@ KeepSprint x1.00 at 30 ms jitter: 279 of 392 hits judged instead of 78, and hits
 judged like hits on one (400+ of 600); legit with the echo applied by the client, one and two targets, 4 networks, 320
 runs of 60 s: 0 failures.
 
-Traces from before the reports and 1.9+ clients keep the guess: from the client's answer to the
+Since 2026-12-23 1.9+ clients are judged by the reports too. The guess below also missed a real one there: the live
+test's busy server wrote the echo of a hit four transactions after it (1.12.2, 300 ms), and the next hit, unslowed,
+counted as KeepSprint (#467).
+
+Traces from before the reports keep the guess: from the client's answer to the
 transaction written before the flag packet until it answered 3 more before its previous tick ended. Narrowed by:
 - the client must have been sprinting after the flag packet (no `STOP_SPRINTING` by the end of that tick, or a
   `START_SPRINTING` before the echo); a W-tapper stops its sprint at the hit itself and is unaffected;
@@ -203,18 +207,28 @@ factors already allow. The rest is the 1.8 model with the release's motion cutof
 sneak rule (held back at edges in the air from 1.16.2). Only through this server's ViaVersion (the attack speed it
 gives is read at startup); flags only (`CheckService.viaFlagOnly`).
 
+**Ticks without a packet** (since 2026-12-23). Up to 1.18.1 a client leaves out a position less than 0.03 from the last
+one. A hit's 0.6 and the back key together can leave that little, so the next move the server sees is two ticks': seen
+in the live test (1.16.5, an S-tap with the hit: 0.018 unseen, then 0.108), where KeepSprintB read it as a motion lost
+at the hit. A tick is therefore not judged where the client may have run one more on the ground without a packet
+(`PlayerContext.tickGap`) and its move is no longer than one from that near standstill. A chasing hit moves farther.
+
 Measured (`ModernKeepSprintTest`: a 1.9+ client with the decompiled charge, ViaVersion's own `S20` processed as late as
-possible, hotbar switches between two swords, an axe and an empty hand, misses, two clicks in a tick, `C02` before
-`C0A`, the server's durability `S2F` after each hit; 1.9, 1.16.2, 1.21, 1.21.5 and 1.21.11):
+possible, hotbar switches between two swords, an axe and an empty hand, misses, two clicks in a tick, S-taps from the
+hit on, ticks without a packet, `C02` before `C0A`, the server's durability `S2F` after each hit and its sprint echo up
+to 5 transactions late; 1.9, 1.16.2, 1.21, 1.21.5 and 1.21.11):
 
 | Client | Speed | Judged | Failed | Confirmed |
 |---|---|---|---|---|
-| Legit, 4 networks (10+0 to 150+250 ms), 6 seeds, key held / W-tap, 60 s each | 20 or 15.9 | 2,496-2,497 per release (of 11,030 charged and 772 uncharged sprint hits) | 0 | 0 |
-| Legit, same runs | none (4) | 1,031 per release (of 2,604 charged and 12,816 uncharged) | 0 | 0 |
-| KeepSprint 100 % x1.00 | 20 | 46 | 46 | 45 |
-| KeepSprint 100 % x0.80 | 20 | 33 | 33 | 31 |
-| KeepSprint 50 % x1.00 | 20 | 36-42 | 18-21 | 17-20 |
-| KeepSprint 100 % x1.00, 120 s | none (4) | 46 | 46 | 45 |
+| Legit, 4 networks (10+0 to 150+250 ms), 6 seeds, key held / W-tap, 60 s each | 20 or 15.9 | 4,137-4,697 per release (of 9,500 charged and 623 uncharged sprint hits) | 0 | 0 |
+| Legit, same runs | none (4) | 1,522-1,717 per release (of 2,423 charged and 10,206 uncharged) | 0 | 0 |
+| KeepSprint 100 % x1.00 | 20 | 131-132 | 131-132 | 130-131 |
+| KeepSprint 100 % x0.80 | 20 | 100-102 | 92-94 | 90-92 |
+| KeepSprint 50 % x1.00 | 20 | 91-119 | 40-50 | 39-47 |
+| KeepSprint 100 % x1.00, 120 s | none (4) | 67-68 | 67-68 | 66-67 |
+
+Before, with the guess, 46 hits of the 100 % x1.00 client were judged. Without either rule of 2026-12-23 the legit runs
+fail.
 
 **Hits made to look uncharged** (`spoofedChargesAreConfirmed`, 100 % x1.00, speed 20, 60 s). In one client tick nothing
 but a drop swings before an attack, no item is used and no dig aborted before it, and a stack that changes in the
@@ -223,9 +237,9 @@ in front of a hit resets nothing, and the hit is judged as the client's own char
 
 | Added to every hit | Confirmed |
 |---|---|
-| an arm swing, an aborted dig, the packets 40 ms late, or an axe "used" every tick | 75 and more |
-| an arm swing and 40 ms late | 11-24 (1.9-1.21.1), 75 (1.21.5+) |
-| another hotbar slot (a new item does reset the charge) | 278 by AutoToolB (`autotool.md`) |
+| an arm swing, an aborted dig, the packets 40 ms late, or an axe "used" every tick | 124 and more |
+| an arm swing and 40 ms late | 38 (1.9, 1.16.2), 83 and more (1.21+) |
+| another hotbar slot (a new item does reset the charge) | 303 and more by AutoToolB (`autotool.md`) |
 
 KeepSprintB confirms x0.00 in each release; KeepSprintA confirms no stronger slowdown. With the charge ignored the same
 legit runs fail (the uncharged sprint hits do not slow), so the test needs the model.

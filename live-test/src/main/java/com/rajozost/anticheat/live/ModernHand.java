@@ -34,8 +34,7 @@ final class ModernHand {
         this.random = random;
         aim = new Aim(random);
         aim.maxTurn = 25.0F;
-        // As LiveHumansTest's fighters. With half of it, a hand on a player that runs in step with it turns by the same few
-        // counts 6 times in 20 (AimD) more than once in 2 % of 30 second fights, with this in 0.5 %.
+        // As LiveHumansTest's fighters.
         aim.tremor = 0.7D;
         nextClickMs = gap();
     }

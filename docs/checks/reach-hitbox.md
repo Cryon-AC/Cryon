@@ -553,7 +553,7 @@ clients are judged by the same model, fed by the server's own packets instead of
   item changes), as it had it when it attacked; while a change is on its way the larger value counts.
 - **Box and eye**: other players' pose comes from the server (standing 1.8, crouching 1.5, gliding, swimming, crawling
   and a riptide spin 0.6, sleeping and dying 0.2), their `scale` counts from their next tick; the own eye follows the
-  own scale and pose, and an elytra start at once.
+  own scale and pose, and an elytra start at once. While two own scales are possible, each pose is measured at both.
 - **The way in steps**: a 26.3+ server says in every move how the entity got there, in steps with their ticks, and
   26.3 and 26.4 clients walk that queue, each in its own way (`StepRows`, `WeightRows`). The model walks it with them.
 - **No item pick**: ViaVersion's 1.8 `attack_range` component (0.1 more box) does not exist here, so nothing is added.
@@ -586,7 +586,8 @@ with 1.12.2, 1.21.1 and 1.21.11 clients (`docs/REDTEAM.md`, `via-*`) and closed:
   searched) passed with the crosshair in the air above the target, on 1.21.11 one grown 0.47. Now such a hit waits, a
   tick at most, until the main thread has looked for water or a low block around the attacker (`SwimHits`, `SwimPose`,
   `BukkitMotionView.upright`). From 2026-12-23 a client under a low block is asked about in the same way: it crouches,
-  lies or stays low there without a packet ("No room" in `docs/CLIENT-1.9.md`).
+  lies or stays low there without a packet ("No room" in `docs/CLIENT-1.9.md`). With 1.5 blocks of room a 1.14+ client
+  crouches, so its hits get the crouching eye there and not the lying one, 0.87 lower.
 - **An eye never exact, and the previous rotation always allowed** (ReachA, HitboxA/B), for 1.9-1.21.1: up to 0.029
   blocks of reach or box on 1.12.2, and a rotation a tick old. Now only for spans that may hold a skipped tick
   (`AttackGeometry.setSpan`).

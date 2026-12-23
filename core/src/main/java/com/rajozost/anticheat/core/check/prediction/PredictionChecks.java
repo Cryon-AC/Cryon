@@ -2021,6 +2021,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final double MOTION_FLOOR = 0.005D;
     private boolean sbHeld;
     private boolean sbTaken;
+    /** {@link #setbackBeyond}. */
+    private boolean sbBeyond;
     /** The failed tick that fixed the held target ({@link #sbTick} moves with a target run on). */
     private long sbHeldAt;
     /** Ticks written when the client last processed a teleport (guarded by {@link #lock}). */
@@ -2171,6 +2173,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         MovementPredictor p = predictor;
         sbHeld = true;
         sbTaken = false;
+        sbBeyond = tick.pending;
         sbHeldAt = read - 1;
         sbAge = 0;
         if (allowed) {
@@ -2658,6 +2661,16 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** Main thread: a setback target is held (a failure since the last teleport answer). */
     public boolean holdsSetback() {
         return sbHeld;
+    }
+
+    /**
+     * Main thread: the held target, not sent yet, comes from a tick the client sent while a teleport was on its way to it.
+     * The server takes no move until the client stands at that teleport, so the target is a place the player never reached
+     * there: on a line slower than {@value #SETBACK_HOLD_TICKS} ticks, the far side of the wall that {@code moved
+     * wrongly} keeps it out of (#486). The setback goes to the safe position instead.
+     */
+    public boolean setbackBeyond() {
+        return sbHeld && !sbTaken && sbBeyond;
     }
 
     /** Network thread: the client processed a teleport (answered it, or moved on past the transaction after it). */

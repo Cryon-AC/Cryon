@@ -583,15 +583,6 @@ public final class Protocols {
     }
 
     /**
-     * Up to 1.12.2 the sensitivity is a float the options slider sets to {@code (float) k / 142.0F} (whole pixels of
-     * a 150-wide slider, {@code GuiOptionSlider}) and turns use 1.8.9's float arithmetic ({@link #MOUSE_FRAME_FLOAT_F1}).
-     * 1.13+ keep it as a double the slider sets from the scaled double cursor position, so it takes any value.
-     */
-    public static boolean sliderSensitivity(int protocol) {
-        return protocol < V1_13;
-    }
-
-    /**
      * Up to 26.2 a use, placement or interaction that succeeds swings right after it; from 26.3 it swings on the
      * client's own screen only ({@code Minecraft.startUseItem}: {@code swing(hand, animation, false)}).
      */

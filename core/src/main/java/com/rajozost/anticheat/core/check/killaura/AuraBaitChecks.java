@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
@@ -69,7 +70,7 @@ public final class AuraBaitChecks extends CheckFamily implements PlayerContext.T
     /** The angle on the last tick: the smallest and the largest over the eye heights the client may have. */
     private double lastAngle;
     private double lastLargest;
-    private final double[] eyeHeights = new double[3];
+    private final double[] eyeHeights = new double[AttackGeometry.MAX_EYES];
     private boolean unknownView;
     private boolean judgedThisBait;
 

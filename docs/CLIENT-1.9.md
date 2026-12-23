@@ -579,7 +579,7 @@ with ViaVersion on the proxy through `LateViaCombat` and `LateViaKillAura`):
   pair `INTERACT_AT`, `INTERACT` (26.1+ sends one packet, which ViaVersion splits: not judged). The hit point lies on the
   box without the 0.1 margin (1.21.11+ also with it), at the height of any pose; a ray from inside the box gives the
   eye, so a near attacker's point inside it proves nothing.
-- The aim checks of KillAuraChecks (KillAuraD, F, G, M, N, AimA-O): "Aim" below.
+- The aim checks of KillAuraChecks (KillAuraD, F, G, M, N, AimH, M, P): "Aim" below.
 
 KillAuraA's swing rule is Grim's `PacketOrderB` for 1.9+ (an attack whose next packet, answers aside, is not its
 swing), here behind ViaVersion on a 1.8 server. Grim has no autoclicker or triggerbot check to compare with.
@@ -751,7 +751,7 @@ option off gets the lenient side of this.
   that its hit point is surely the nearer one: the target's may lie up to a quarter of the way to its box's centre
   nearer than where the look entered the margin (`AttackGeometry.itemDepth`, `PlayerCovers.setPick`: 0.195 along a
   horizontal axis, 0.27 along the vertical one for any look, less along a known one).
-- **AimF, KillAuraG and AimO**: the crosshair half width is 0.4 again, as on 1.8 (`KillAuraChecks.crosshairHalfWidth`).
+- **KillAuraG and AimP**: the crosshair half width is 0.4 again, as on 1.8 (`KillAuraChecks.crosshairHalfWidth`).
 
 Blocks are picked the same way: a block within 3 blocks (plus the motion) of the eye is found along the previous
 tick's yaw with the live pitch. `version.BlockPick` tries that rotation too from 1.21.11 (InteractA-D, ScaffoldA-I,
@@ -783,7 +783,10 @@ What `AttackGeometry` measures a hit from, by what the packets prove (Reach, Hit
 - **No room (2026-12-23)**. A 1.14+ client under a block 1.5 to 1.8 above its feet crouches (eye 1.27) and under a lower
   one lies (0.4), without shift or sprint, and no packet says so. A 1.9-1.13.2 client that sneaked in keeps its eye at
   1.54 after the shift key, a 1.13 one that swam in at 0.4. Their hits wait in the same way (`lowestPose`), without the
-  water for a client that does not sprint. Before, they were judged from the standing eye and could fail Hitbox.
+  water for a client that does not sprint, and get the eyes of the poses the blocks allow: with 1.5 blocks of room a 1.14+
+  client has the crouching eye and not the lying one. Before, they were judged from the standing eye and could fail
+  Hitbox. The box is widened by the move the client may have left out (0.03); that alone does not put it under the
+  second block of a full wall it stands beside, only a block over open or partly filled space counts there.
 - A use's own flying packet (1.17+, the position and look repeated) is not counted as a tick: counting it hid a skipped
   one for a second.
 
@@ -854,20 +857,14 @@ Facts (decompiled clients, the "Mouse turn" to "Clicks" rows above):
 Checks (`KillAuraChecks.aimTick` with the tick gap, version branches, only flags; the Aim family is in
 `CheckService.viaFlagOnly`):
 
-- Windows "within N ticks" (combat, fight and attack windows of KillAuraD/F/G/M/N, AimF, H, M, P) count the most
-  ticks a span may hold, windows "more than N ticks" (AimN's calm) one tick per packet. Runs of consecutive ticks
-  (AimA-C, H, M, P, N's pairs, KillAuraN's share runs) start again after a span that may hold skipped
+- Windows "within N ticks" (combat, fight and attack windows of KillAuraD/F/G/M/N, AimH, M, P) count the most
+  ticks a span may hold. Runs of consecutive ticks
+  (AimH, M, P, KillAuraN's share runs) start again after a span that may hold skipped
   ticks; KillAuraF and G judge an attack after the snap or jump only where it surely came within their window.
   An attack before the translator's idle filler belongs to the client's next own packet.
-- AimF, KillAuraG and AimP's frozen pitch: the crosshair half width 0.3 (0.4 with the 1.21.11+ item pick). AimE: the sneaking eye of the release.
+- KillAuraG and AimP's frozen pitch: the crosshair half width 0.3 (0.4 with the 1.21.11+ item pick).
 - KillAuraF and G for 1.11+: a snap (or jump) attacked in its own tick whose next tick did not turn, or held exactly
   before the return, is one frame of a low frame rate and not judged. An aura that re-aims in the next tick is.
-- AimD for 1.13-1.20.4: 7 equal turns in 20 instead of 6 (`AimHeuristics.REPEAT_LIMIT_EVENTS`).
-- AimK (the float of a GCD fix) judges up to 1.12.2, where the sensitivity is a slider position whose exact step can be
-  looked up. From 1.13 it is any double, but turns made at once still share one step: AimL keeps the steps every turn of
-  the fight allows (`OneTurnFit`) and fails the run that never empties them. A mouse, rounded per cursor event or per
-  frame, empties them again and again. That covers whole counts and GCD fixes alike, so nothing AimK judges is lost.
-  Turns that events of one count each make as well tell nothing and are left out.
 
 Measured:
 
@@ -878,23 +875,19 @@ Measured:
 
   | Check | 1.8.9 | 1.12.2 | 1.16.5 | 1.20.1 | 1.21.1 | 1.21.4 (tick end) |
   |---|---|---|---|---|---|---|
-  | KillAuraD, M, N, AimK, L, M, N, P | 0 | 0 | 0 | 0 | 0 | 0 |
+  | KillAuraD, M, N, AimM, P | 0 | 0 | 0 | 0 | 0 | 0 |
   | KillAuraF / G | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 1 / 0 |
-  | AimA / B / C | 1 / 0 / 3 | 1 / 0 / 1 | 5 / 1 / 1 | 1 / 0 / 4 | 2 / 0 / 4 | 2 / 0 / 4 |
-  | AimD / E / F / G | 24 / 8 / 7 / 9 | 25 / 2 / 4 / 6 | 12 / 2 / 5 / 6 | 11 / 0 / 5 / 6 | 16 / 0 / 5 / 5 | 17 / 0 / 4 / 5 |
-  | AimH / I | 72 / 50 | 56 / 55 | 47 / 47 | 51 / 59 | 56 / 57 | 58 / 57 |
+  | AimH | 72 | 56 | 47 | 51 | 56 | 58 |
 
-  The simulated hand fails AimA-I on 1.8.9 too (its aim noise and steady speed are no real hand's; those checks are
+  The simulated hand fails AimH on 1.8.9 too (its aim noise and steady speed are no real hand's; the check is
   tuned on real traces), so the test holds every release to 1.8.9's count on the same profiles and seeds (within 4 runs
   or a third). Before the 1.11+ frame rule KillAuraF failed 20-24 times at 8-21 FPS on 1.20.1-1.21.4 (1.8.9: 1 in 10
-  seeds), before the cursor-event limit AimD failed 174-182 times on 1.16.5 and 1.20.1 against 74-89 per frame (10
-  seeds, failures).
+  seeds).
 - Auras on every release (2 seeds each): rotating visibly or silently confirmed by KillAuraD, a switch aura by
   KillAuraF/G, a smoothing assist over the frames by AimM, a yaw-only assist and one on a human hand by
   AimP.
-- `ViaAimRulesTest`: the one-frame rules (1.11 and 1.21.1 not judged, 1.8.9 and 1.9 judged, a re-aiming tick judged),
-  AimD's limit per release.
-- Real 1.21.9+ trace (`ViaTraceTest`): AimD 3, AimM 1 failures, as 1.8.9 AimD 3, AimM 2 (the gap rule drops one
+- `ViaAimRulesTest`: the one-frame rules (1.11 and 1.21.1 not judged, 1.8.9 and 1.9 judged, a re-aiming tick judged).
+- Real 1.21.9+ trace (`ViaTraceTest`): AimM 1 failure, as 1.8.9 AimM 2 (the gap rule drops one
   window); a reach cheat whose aim was measured before as AimM 0.30 (`docs/checks/aim.md`).
 - Seen on the way, 1.8.9 too: the simulated hand at 15 FPS fails AimM once in 30 seeds on 1.8.9 and 1.21.4 alike
   (scores 0.16 and 0.19). Not changed here.
@@ -1382,8 +1375,8 @@ Measured: `docs/checks/antifireball.md`.
 - A 1.21.2+ far teleport (beyond 64 blocks) snaps without cancelling a running interpolation, which then goes on
   shifted by the jump (`adjustInterpolationTargetFromDeltas`); the hull the model judges on does not hold that shift.
 - Aim on 1.13+: no real trace yet; the numbers come from the simulation with each release's decompiled mouse code.
-  AimL needs a longer fight there than on 1.8.9 (most turns tell less). With fractional cursor deltas (macOS, Wayland)
-  the mouse step is not learnt, and the checks that need it (KillAuraD, N, AimG, AimL, AimN, AimP's frozen pitch,
+  With fractional cursor deltas (macOS, Wayland)
+  the mouse step is not learnt, and the checks that need it (KillAuraD, N, AimP's frozen pitch,
   KnockbackDisplaceC) judge less.
 - BadPacketsF, K, L and PacketOrderA, C need spans proven one tick: a skipped tick shadows the next second of spans
   (`SkippedTicks`), so an idle 1.9-1.21.1 client is judged less than a 1.8.9 one.

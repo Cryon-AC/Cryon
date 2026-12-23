@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.PoseClicks;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
@@ -14,6 +15,7 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.SwimPose;
 import com.rajozost.anticheat.geometry.Aabb;
 
 import java.util.ArrayDeque;
@@ -71,15 +73,28 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
         final double y;
         final double z;
         final long tick;
+        /** A lower eye than the packets tell sees past the exact outcome's cover: what the blocks around it say counts. */
+        final boolean lowerSees;
+        /** The exact outcome's cover is an end crystal. */
+        final boolean crystal;
+        final double slack;
+        final boolean maySwim;
+        final long acked;
 
-        Pending(int targetId, int exactOutcome, int outcome, double x, double y, double z, long tick) {
-            this.targetId = targetId;
+        Pending(AttackResult a, int exactOutcome, int outcome, double x, double y, double z, long tick,
+                boolean lowerSees, boolean crystal) {
+            this.targetId = a.targetId;
             this.exactOutcome = exactOutcome;
             this.outcome = outcome;
             this.x = x;
             this.y = y;
             this.z = z;
             this.tick = tick;
+            this.lowerSees = lowerSees;
+            this.crystal = crystal;
+            this.slack = a.eyeSlack;
+            this.maySwim = a.maySwim;
+            this.acked = a.ackedSequenceAtArrival;
         }
     }
 
@@ -119,6 +134,13 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
     private final double[][][] targetsBySize = new double[TrackedPlayer.MAX_BRANCHES + 1][][];
     private final PlayerCovers covers = new PlayerCovers();
     private final ArrayDeque<Pending> pending = new ArrayDeque<>();
+    /** {@link #hidden}: a lower eye than the client's packets tell sees past the cover it found. */
+    private boolean lowerSees;
+    /**
+     * Failures that the eye of a lower pose explains, until the main thread has looked for the blocks that would force it:
+     * the target in {@link PoseClicks#blockX}, the cover in {@link PoseClicks#blockY}. Made with the first one.
+     */
+    private volatile PoseClicks lower;
     private long ackedAtLastTick;
     private boolean spectatorAtLastTick;
     private volatile long lastAttackNanos = Long.MIN_VALUE;
@@ -143,6 +165,7 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
     /** Called for the attacks of a tick before the tick listeners, so the "last tick" fields are the previous one's. */
     @Override
     public void onAttack(PlayerContext player, AttackResult a) {
+        judgeAnswered(player, a.arrivalNanos);
         lastAttackNanos = a.arrivalNanos;
         CheckSettings s = settings(CheckType.WALL_B);
         if (a.status != AttackResult.Status.OK || a.spectatorPossible || spectatorAtLastTick
@@ -157,6 +180,7 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
         double[][] targets = WallChecks.targetBoxes(target, box, a.targetBorder(), targetsBySize);
         covers.setPick(a);
         int outcome = hidden(player, a, a.eyeSlack, targets);
+        boolean ask = lowerSees;
         if (outcome == PASS) {
             aimed(player, a, targets);
         }
@@ -169,25 +193,89 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
             // the exact eye decides.
             int exact = hidden(player, a, 0.0D, targets);
             if (exact >= 0 && pending.size() < MAX_PENDING) {
-                pending.add(new Pending(a.targetId, exact, outcome, self.x(), self.y(), self.z(), self.tick()));
+                pending.add(new Pending(a, exact, outcome, self.x(), self.y(), self.z(), self.tick(), lowerSees,
+                        covers.crystal(exact)));
                 return;
             }
         }
-        apply(player, s, a.targetId, outcome, a.arrivalNanos);
+        if (ask) {
+            ask(0, a.targetId, outcome, covers.crystal(outcome), a.eyeX, a.eyeY, a.eyeZ, a.eyeSlack, a.maySwim,
+                    a.ackedSequenceAtArrival);
+        } else {
+            apply(player, s, a.targetId, outcome, covers.crystal(outcome), a.arrivalNanos);
+        }
     }
 
     /**
-     * The player or crystal that hides the target from every eye the client may have had, or why there is none. A 1.9+
-     * client under a low block may have picked from a lower eye than its packets tell: one that sees past the cover makes
-     * the attack neither a pass nor a failure.
+     * The player or crystal that hides the target from every eye the client's packets tell, or why there is none. A 1.9+
+     * client under a low block may have picked from a lower one: {@link #lowerSees} if that sees past the cover.
      */
     private int hidden(PlayerContext player, AttackResult a, double omission, double[][] targets) {
         int outcome = covers.hiddenBehind(player, a.targetId, WallChecks.eyeBox(a, omission, eye), targets, occluders,
                 true);
-        if (outcome < 0 || !lowerEye(a)) {
-            return outcome;
+        lowerSees = outcome >= 0 && lowerEye(a)
+                && covers.hiddenBehind(player, a.targetId, eye, targets, occluders, true) < 0;
+        return outcome;
+    }
+
+    /**
+     * Failure of {@code check} (0 WallB, 1 WallE) with {@code cover} in between, from feet at {@code x, y, z}: counts once
+     * the main thread has found room to stand there. One too many is neither a pass nor a failure.
+     */
+    private void ask(int check, int targetId, int cover, boolean crystal, double x, double y, double z, double slack,
+                     boolean maySwim, long acked) {
+        PoseClicks waiting = lower;
+        if (waiting == null) {
+            lower = waiting = new PoseClicks();
         }
-        return covers.hiddenBehind(player, a.targetId, eye, targets, occluders, true) < 0 ? SKIP : outcome;
+        int slot = waiting.add(x, y, z, slack, SwimPose.CROUCHED, maySwim, acked);
+        if (slot >= 0) {
+            waiting.check[slot] = check;
+            waiting.blockX[slot] = targetId;
+            waiting.blockY[slot] = cover;
+            waiting.blockZ[slot] = crystal ? 1 : 0;
+            waiting.ask(slot);
+        }
+    }
+
+    /** Whether failures wait for {@link #drain}. Any thread. */
+    public boolean hasQueued() {
+        PoseClicks waiting = lower;
+        return waiting != null && waiting.waiting();
+    }
+
+    /**
+     * Main thread: whether the attacker can have had the lower pose at the attacks its eye explains. They are judged on
+     * its next tick or attack, on its network thread.
+     */
+    public void drain(PoseClicks.World world) {
+        PoseClicks waiting = lower;
+        if (waiting != null && waiting.waiting()) {
+            waiting.answer(world);
+        }
+    }
+
+    /** Counts the failures {@link #drain} has answered, in order. */
+    private void judgeAnswered(PlayerContext player, long nanos) {
+        PoseClicks waiting = lower;
+        if (waiting == null) {
+            return;
+        }
+        for (int k = waiting.take(); k >= 0; k = waiting.take()) {
+            int targetId = waiting.blockX[k];
+            int cover = waiting.blockY[k];
+            boolean crystal = waiting.blockZ[k] == 1;
+            boolean aimed = waiting.check[k] == 1;
+            CheckSettings s = settings(aimed ? CheckType.WALL_E : CheckType.WALL_B);
+            if (waiting.possible(k) || !s.enabled) {
+                continue;
+            }
+            if (aimed) {
+                failAimed(player, s, targetId, cover, crystal, nanos);
+            } else {
+                apply(player, s, targetId, cover, crystal, nanos);
+            }
+        }
     }
 
     /** Lets {@link #eye} reach down to the lowest pose's; false if it did already. */
@@ -203,6 +291,7 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
     public void onClientTick(PlayerContext player, long nanos) {
         ackedAtLastTick = player.latency().ackedSequence();
         spectatorAtLastTick = player.gameMode().possibly(GameModeTracker.SPECTATOR);
+        judgeAnswered(player, nanos);
         if (pending.isEmpty()) {
             return;
         }
@@ -216,15 +305,19 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
                 if (still) {
                     stillHeld++;
                 }
-                apply(player, s, p.targetId, still ? p.exactOutcome : p.outcome, nanos);
+                if (still && p.lowerSees) {
+                    ask(0, p.targetId, p.exactOutcome, p.crystal, p.x, p.y, p.z, p.slack, p.maySwim, p.acked);
+                } else {
+                    apply(player, s, p.targetId, still ? p.exactOutcome : p.outcome, still && p.crystal, nanos);
+                }
             } else if (self.tick() - p.tick > MAX_HOLD_TICKS) {
                 it.remove();
-                apply(player, s, p.targetId, p.outcome, nanos);
+                apply(player, s, p.targetId, p.outcome, false, nanos);
             }
         }
     }
 
-    private void apply(PlayerContext player, CheckSettings s, int targetId, int outcome, long nanos) {
+    private void apply(PlayerContext player, CheckSettings s, int targetId, int outcome, boolean crystal, long nanos) {
         if (outcome == EYE_INSIDE) {
             eyeInside++;
             return;
@@ -240,8 +333,8 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
         lastFailureNanos = nanos;
         check.fail(player, s, sink, 1.0D, String.format(
                 "attack #%d through %s #%d: every line of sight enters that %s box first",
-                targetId, covers.crystal(outcome) ? "end crystal" : "player", outcome,
-                covers.crystal(outcome) ? "crystal's" : "player's"));
+                targetId, crystal ? "end crystal" : "player", outcome,
+                crystal ? "crystal's" : "player's"));
     }
 
     /**
@@ -260,21 +353,29 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
         if (outcome == PlayerCovers.NOT_AIMED) {
             return;
         }
+        boolean crystal = covers.crystal(outcome);
         if (outcome >= 0 && lowerEye(a)
                 && (covers.hiddenBehind(player, a.targetId, eye, targets, occluders, true) != PASS
                 || looks.coveredAlong(covers, eye, targets, a.lookLimit() + AttackGeometry.NUMERIC_SLACK) < 0)) {
+            ask(1, a.targetId, outcome, crystal, a.eyeX, a.eyeY, a.eyeZ, a.eyeSlack, a.maySwim, a.ackedSequenceAtArrival);
             return;
         }
-        aimedJudged++;
         if (outcome == PASS) {
+            aimedJudged++;
             aimedCheck.pass(s);
             return;
         }
-        lastFailureNanos = a.arrivalNanos;
+        failAimed(player, s, a.targetId, outcome, crystal, a.arrivalNanos);
+    }
+
+    private void failAimed(PlayerContext player, CheckSettings s, int targetId, int outcome, boolean crystal,
+                           long nanos) {
+        aimedJudged++;
+        lastFailureNanos = nanos;
         aimedCheck.fail(player, s, sink, 1.0D, String.format(
                 "attack #%d aimed through %s #%d: every look ray that reaches it enters that %s box first",
-                a.targetId, covers.crystal(outcome) ? "end crystal" : "player", outcome,
-                covers.crystal(outcome) ? "crystal's" : "player's"));
+                targetId, crystal ? "end crystal" : "player", outcome,
+                crystal ? "crystal's" : "player's"));
     }
 
     // ---- counters ---------------------------------------------------------------------------------------------------

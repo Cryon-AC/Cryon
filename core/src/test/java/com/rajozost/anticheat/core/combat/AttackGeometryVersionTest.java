@@ -1,9 +1,13 @@
 package com.rajozost.anticheat.core.combat;
 
 import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.core.latency.SyncedValue;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.SwimPose;
 import org.junit.jupiter.api.Test;
+
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -104,6 +108,76 @@ class AttackGeometryVersionTest {
                 new TrackedPlayer(2, 0, 64, 80, 0), AttackResult.SURVIVAL_REACH, flying);
         // Target from 2.0 up: the crouching eye (1.27) looks under it, the standing one (1.62) too, but closer.
         assertTrue(flying.minPointDistance < crouched.minPointDistance);
+    }
+
+    /**
+     * While a modern server changes the client's {@code scale}, it has one or the other: every pose measures as the closer
+     * of the two alone, and no eye of one pose counts as another's.
+     */
+    @Test
+    void twoScalesMeasureAsTheCloserOfEach() {
+        Random random = new Random(7);
+        double[] eyes = new double[AttackGeometry.MAX_EYES];
+        int lower = 0;
+        for (int i = 0; i < 20000; i++) {
+            int protocol = i % 2 == 0 ? V1_21_4 : V1_21_11;
+            double scale = 0.5D + random.nextInt(4) * 0.5D;
+            boolean sneaking = random.nextInt(3) == 0;
+            boolean sprint = !sneaking && random.nextBoolean();
+            boolean known = random.nextInt(4) != 0;
+            float pitch = random.nextFloat() * 180F - 90F;
+            float yaw = random.nextFloat() * 40F - 20F;
+            TrackedPlayer target = new TrackedPlayer(2, random.nextInt(33) - 16, random.nextInt(193) - 96,
+                    40 + random.nextInt(80), 0);
+            SyncedValue one = new SyncedValue(1.0D);
+            SyncedValue other = new SyncedValue(scale);
+            SyncedValue both = new SyncedValue(1.0D);
+            both.set(scale, 5L);
+            for (int lowest = SwimPose.OWN; lowest <= SwimPose.LYING; lowest++) {
+                AttackResult a = scaled(protocol, one, sneaking, sprint, known, yaw, pitch, target);
+                AttackResult b = scaled(protocol, other, sneaking, sprint, known, yaw, pitch, target);
+                AttackResult r = scaled(protocol, both, sneaking, sprint, known, yaw, pitch, target);
+                String what = protocol + ", scale " + scale + ", down to " + lowest;
+                assertEquals(Math.min(a.eyeLow, b.eyeLow), r.eyeLow, what);
+                assertEquals(Math.max(a.eyeHigh, b.eyeHigh), r.eyeHigh, what);
+                assertEquals(Math.min(a.eyeLowUpright, b.eyeLowUpright), r.eyeLowUpright, what);
+                assertEquals(Math.min(a.eyeLowest, b.eyeLowest), r.eyeLowest, what);
+                a.standUp(lowest);
+                b.standUp(lowest);
+                r.standUp(lowest);
+                double closer = Math.min(a.minRayDistance, b.minRayDistance);
+                if (closer > AttackResult.SURVIVAL_REACH || lowest == SwimPose.OWN) {
+                    // Within reach one of the two alone was not asked for its lower eyes.
+                    assertEquals(closer, r.minRayDistance, what);
+                } else {
+                    assertTrue(r.minRayDistance <= AttackResult.SURVIVAL_REACH, what);
+                    lower += lowest == SwimPose.CROUCHED ? 1 : 0;
+                }
+            }
+        }
+        assertTrue(lower > 100, "hits in reach " + lower);
+        AttackGeometry geometry = new AttackGeometry();
+        geometry.setVersion(V1_21_4, true);
+        geometry.setPose(true, true);
+        SyncedValue many = new SyncedValue(1.0D);
+        for (int i = 0; i < 40; i++) {
+            many.set(1.0D + i * 0.1D, i);
+        }
+        geometry.setScale(many);
+        assertTrue(geometry.eyeHeights(true, true, eyes) > 3);
+    }
+
+    private static AttackResult scaled(int protocol, SyncedValue scale, boolean sneaking, boolean sprint, boolean known,
+                                       float yaw, float pitch, TrackedPlayer target) {
+        AttackGeometry geometry = new AttackGeometry();
+        geometry.setVersion(protocol, true);
+        geometry.setPose(sprint, false);
+        geometry.setWorldKnown(known);
+        geometry.setScale(scale);
+        AttackResult r = new AttackResult();
+        geometry.evaluate(0.0D, 0.0D, 0.0D, true, sneaking, false, yaw, pitch, yaw, pitch, yaw, pitch, target,
+                AttackResult.SURVIVAL_REACH, r);
+        return r;
     }
 
     private static double standing(AttackGeometry geometry, TrackedPlayer target) {

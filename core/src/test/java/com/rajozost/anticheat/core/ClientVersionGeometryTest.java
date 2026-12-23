@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.SwimPose;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -272,7 +273,7 @@ class ClientVersionGeometryTest {
         AttackResult stood = attack();
         assertEquals(unknown, stood.minPointDistance, 1.0e-9D);
         assertFalse(stood.maySwim);
-        stood.standUp();
+        stood.standUp(SwimPose.OWN);
         double standing = stood.minPointDistance;
         assertTrue(unknown < standing - 0.5D, unknown + " / " + standing);
         ctx.clientEntityAction(now++, START_SPRINTING);
@@ -282,7 +283,7 @@ class ClientVersionGeometryTest {
         AttackResult hit = results.get(results.size() - 1);
         assertTrue(hit.swimEye);
         assertTrue(hit.maySwim);
-        hit.standUp();
+        hit.standUp(SwimPose.OWN);
         assertEquals(standing, hit.minPointDistance, 1.0e-9D, "out of water it stood");
     }
 
@@ -311,7 +312,7 @@ class ClientVersionGeometryTest {
         sync();
         tick();
         AttackResult over = attack();
-        over.standUp();
+        over.standUp(SwimPose.OWN);
         assertEquals(Double.POSITIVE_INFINITY, over.minRayDistance);
         ctx.serverEntityFlags(now++, TARGET, 0);
         assertEquals(1.7D, attack().minRayDistance, 1.0e-5D);

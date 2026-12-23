@@ -102,7 +102,7 @@ public final class GuardCloneChecks extends CheckFamily implements PlayerContext
     private final Vec3 look = new Vec3();
     /** The eye and pick facts of the hit being judged; {@link #aimFacts}: of the one its look will decide. */
     private AttackResult facts = new AttackResult();
-    private final double[] eyeHeights = new double[3];
+    private final double[] eyeHeights = new double[AttackGeometry.MAX_EYES];
     private final double[] place = new double[3];
     private final double[] angles = new double[ANGLE_TICKS];
     private final AttackLooks looks = new AttackLooks();

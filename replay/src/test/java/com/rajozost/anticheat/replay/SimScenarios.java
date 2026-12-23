@@ -151,26 +151,6 @@ final class SimScenarios {
                 "9 cps and a hit in every knockback tick (x0.6 of the knockback)", TimingScenarios.KNOCKBACK_HIT_SCOPE,
                 out -> TimingScenarios.hitsInTheKnockbackTick(out, 407, 9, 1)));
 
-        s.add(new Scenario("sim-legit-sensitivity", "legit", "-", "-", "50 % sensitivity in and out of fights",
-                TimingScenarios.MOUSE_SCOPE, out -> TimingScenarios.mouseSteps(out, 408, 0.5D, 0.5D)));
-        s.add(new Scenario("sim-aim-other-sensitivity", "cheat", "AimG", "-",
-                "turns rounded to 60 % sensitivity in fights, the player's is 50 %", TimingScenarios.MOUSE_SCOPE,
-                out -> TimingScenarios.mouseSteps(out, 409, 0.5D, 0.6D)));
-        s.add(new Scenario("sim-aim-linear-counts", "cheat", "AimN", "-",
-                "linear assist in whole mouse counts, spread over the frames", new String[]{"Aim", "KillAura"}, out -> {
-            KillAuraSimulation.Profile p = new KillAuraSimulation.Profile().aura(KillAuraSimulation.Aura.SMOOTH);
-            p.durationMs = 300_000;
-            p.fightMinMs = 30_000;
-            p.fightMaxMs = 60_000;
-            p.smoothShape = KillAuraSimulation.SmoothShape.LINEAR;
-            p.smoothMin = 0.12D;
-            p.smoothMax = 0.4D;
-            p.smoothNoiseDeg = 0.05D;
-            p.smoothMouseCounts = true;
-            p.smoothFrames = true;
-            new KillAuraSimulation(p, 3).run(out);
-        }));
-
         // The network: a player fighting a strafing target over a clean or bad line, with and without lag cheats.
         s.add(network("sim-legit-net-clean", "legit", "-", "20 ms, jitter 5", 11, c -> { }));
         s.add(network("sim-legit-net-loss", "legit", "-", "60 ms, jitter 20, 2 % loss both ways", 12, c -> {
@@ -1026,11 +1006,11 @@ final class SimScenarios {
                 p -> p.aura = KillAuraSimulation.Aura.MULTI));
         s.add(aura("sim-aura-piercing", "KillAuraB,WallB", "hits both players in one line", 365,
                 p -> p.aura = KillAuraSimulation.Aura.MULTI_ALIGNED));
-        s.add(aura("sim-aura-visible", "AimI,KillAuraD", "camera locked onto the target", 366,
+        s.add(aura("sim-aura-visible", "KillAuraD", "camera locked onto the target", 366,
                 p -> p.aura = KillAuraSimulation.Aura.ROTATE_VISIBLE));
-        s.add(aura("sim-aura-silent", "AimI,KillAuraD", "target rotation in the packets only", 367,
+        s.add(aura("sim-aura-silent", "KillAuraD", "target rotation in the packets only", 367,
                 p -> p.aura = KillAuraSimulation.Aura.ROTATE_SILENT));
-        s.add(aura("sim-aura-gcd", "AimI,AimM", "locked onto the target in whole mouse steps", 368,
+        s.add(aura("sim-aura-gcd", "AimM", "locked onto the target in whole mouse steps", 368,
                 p -> p.aura = KillAuraSimulation.Aura.ROTATE_GCD));
         s.add(aura("sim-aura-switch-silent", "KillAuraF,KnockbackDisplaceB", "silent switch aura, second player behind", 369,
                 p -> p.aura = KillAuraSimulation.Aura.SWITCH));
@@ -1601,14 +1581,10 @@ final class SimScenarios {
         switch (name) {
             case "sim-legit-human-drop4-alfa":
                 return "KillAuraI";
-            case "sim-legit-fight-pvp-a-01":
-                return "AimD";
             case "sim-legit-fight-drop4-alfa":
                 return "KillAuraF";
             case "sim-legit-fight-velocity-LEGITCPS034":
                 return "AimM,KillAuraF";
-            case "sim-legit-fight-highping-200ms-25min":
-                return "AimI";
             case "sim-legit-human-lag75-delta002-02":
             case "sim-legit-human-velocity-LEGITCPS034":
                 return "AimM";

@@ -26,8 +26,7 @@ class ViaAimSimulationTest {
     private static final int SEEDS = 5;
 
     static final CheckType[] AIM = {CheckType.KILLAURA_D, CheckType.KILLAURA_F, CheckType.KILLAURA_G,
-            CheckType.KILLAURA_M, CheckType.KILLAURA_N, CheckType.AIM_D, CheckType.AIM_G, CheckType.AIM_H,
-            CheckType.AIM_I, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_P};
+            CheckType.KILLAURA_M, CheckType.KILLAURA_N, CheckType.AIM_H, CheckType.AIM_M, CheckType.AIM_P};
 
     static Run run(Profile p, int protocol, long seed) {
         p.tickEnd = Protocols.sendsTickEnd(protocol);
@@ -71,7 +70,7 @@ class ViaAimSimulationTest {
      * seeds, give or take {@value #SLACK_RUNS} runs or a third (the runs diverge once a packet differs).
      */
     static final CheckType[] ZERO = {CheckType.KILLAURA_D, CheckType.KILLAURA_M, CheckType.KILLAURA_N,
-            CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_N, CheckType.AIM_P};
+            CheckType.AIM_P};
     private static final int SLACK_RUNS = 4;
 
     @Test
@@ -133,20 +132,15 @@ class ViaAimSimulationTest {
         return false;
     }
 
-    /**
-     * A rotation aura on each version: the same check confirms it as on 1.8, in each run or (AimL, whose runs are long
-     * against 2 minutes) in one of them.
-     */
+    /** A rotation aura on each version: the same check confirms it as on 1.8, in each run. */
     @Test
     void rotationAurasAreConfirmed() {
         List<String> missed = new ArrayList<>();
         StringBuilder out = new StringBuilder("1.9+ aim, auras, 2 seeds x 2 min: confirmed violations\n");
         for (int protocol : PROTOCOLS) {
-            for (Object[] c : auras(protocol)) {
+            for (Object[] c : auras()) {
                 Profile p = (Profile) c[0];
                 CheckType[] expected = (CheckType[]) c[1];
-                boolean each = expected[0] != CheckType.AIM_L;
-                int all = 0;
                 StringBuilder line = new StringBuilder(String.format("  %3d %-30s", protocol, p.name));
                 for (long seed = 1; seed <= 2; seed++) {
                     Run r = run(p, protocol, seed);
@@ -155,13 +149,9 @@ class ViaAimSimulationTest {
                         confirmed += r.confirmed.getOrDefault(t, 0);
                     }
                     line.append(String.format("  %s", r.confirmed));
-                    all += confirmed;
-                    if (each && confirmed == 0) {
+                    if (confirmed == 0) {
                         missed.add(protocol + " " + p.name + " seed " + seed + ": " + r.failed);
                     }
-                }
-                if (all == 0) {
-                    missed.add(protocol + " " + p.name + ": no run");
                 }
                 out.append(line).append('\n');
             }
@@ -170,7 +160,7 @@ class ViaAimSimulationTest {
         assertTrue(missed.isEmpty(), String.join("\n", missed));
     }
 
-    static List<Object[]> auras(int protocol) {
+    static List<Object[]> auras() {
         List<Object[]> list = new ArrayList<>();
         list.add(new Object[]{new Profile().named("rotate visible").aura(Aura.ROTATE_VISIBLE),
                 new CheckType[]{CheckType.KILLAURA_D}});
@@ -189,20 +179,6 @@ class ViaAimSimulationTest {
         list.add(new Object[]{CorrectionTest.assist(0.4, 0.4, 1.5), new CheckType[]{CheckType.AIM_M}});
         list.add(new Object[]{FrozenPitchCheckTest.yawOnly(0.4, 0.5, true, true), new CheckType[]{CheckType.AIM_P}});
         list.add(new Object[]{AimReflexTest.hand(0, 0.4, 1, 5), new CheckType[]{CheckType.AIM_P}});
-        if (!Protocols.sliderSensitivity(protocol)) {
-            // The exact sensitivity is unknown: AimL also judges the turns AimK does up to 1.12.2 (a GCD fix).
-            list.add(new Object[]{smooth("smoothing in mouse counts", true), new CheckType[]{CheckType.AIM_L}});
-            list.add(new Object[]{smooth("smoothing with a GCD fix", false), new CheckType[]{CheckType.AIM_L}});
-        }
         return list;
-    }
-
-    private static Profile smooth(String name, boolean counts) {
-        Profile p = new Profile().named(name).aura(Aura.SMOOTH);
-        p.smoothMin = 0.43D;
-        p.smoothMax = 1.0D;
-        p.smoothNoiseDeg = 1.7D;
-        p.smoothMouseCounts = counts;
-        return p;
     }
 }

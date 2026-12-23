@@ -12,8 +12,8 @@ tasks.named<Test>("test") {
     listOf(
         "simulator.update", "traces.pseudonymize", "traces.rename", "simulator.base", "timerheadroom", "scoreboard",
         "scoreboard.out", "warmup", "warmup.seconds", "prediction.traces", "prediction.debug", "rotdump",
-        "rotdump.out", "aimcorrection", "aimcorrection.out", "aimcorrection.sim", "rotfloat", "rotfloat.out",
-        "rotfloat.dump", "gcdfix", "gcdfix.out", "aimreaction", "aimreaction.out", "hsdump", "hsdump.out", "vgdump",
+        "rotdump.out", "aimcorrection", "aimcorrection.out", "aimcorrection.sim",
+        "aimreaction", "aimreaction.out", "hsdump", "hsdump.out", "vgdump",
         "vgdump.out", "adaptive.off", "margins.audit", "margins.audit.match", "margins.audit.threads",
         "margins.audit.out", "margins.audit.shard", "simulator.dump", "simulator.dump.match", "load.players",
         "load.visible", "load.ticks", "load.spread", "load.warmup", "load.drainThreads", "load.modern", "fuzz.world",
@@ -21,7 +21,7 @@ tasks.named<Test>("test") {
         "bridge.bench", "bridge.module", "bridge.seeds", "bridge.sweep", "bridge.seed", "bridge.technique",
         "phase.traces", "humanfit", "humanfit.iters", "humanfit.refine", "humanclicks", "humanclicks.ms", "humanaim",
         "humantracks", "humantracks.seeds", "humantracks.each", "humantracks.match", "humantracks.long",
-        "gcdfix.share", "gcdfix.margin", "simulator.humanSeeds"
+        "simulator.humanSeeds"
     ).forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
 }
 

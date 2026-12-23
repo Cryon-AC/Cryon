@@ -14,8 +14,8 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** AimI (aim error spread over 20 hits) and KillAuraN (smoothed turn onto a new target). */
-class SpreadSwitchTest {
+/** KillAuraN (smoothed turn onto a new target). */
+class SwitchAimTest {
 
     private static final int A = 7;
     private static final int B = 8;
@@ -34,7 +34,7 @@ class SpreadSwitchTest {
     private double x = 0.5D;
     private double z = 0.5D;
 
-    SpreadSwitchTest() {
+    SwitchAimTest() {
         ctx.addAttackListener(checks);
         ctx.addTickListener(checks);
         ctx.addFlagListener(checks);
@@ -75,49 +75,6 @@ class SpreadSwitchTest {
                     * (1 + random.nextInt(6)) * step);
             tick();
         }
-    }
-
-    /** The player strafes past target A (6 blocks along z, 2 blocks away), hitting every 5 ticks, 40 hits. */
-    private void strafeAndHit(Random random, double noise) {
-        z = -2.5D;
-        for (int i = 0; i < 200; i++) {
-            z += 0.03D;
-            yaw = (float) (towards(AX, AZ) + (random.nextDouble() * 2.0D - 1.0D) * noise);
-            if (i % 5 == 4) {
-                attackTick(A);
-            } else {
-                tick();
-            }
-        }
-    }
-
-    @Test
-    void auraOnTheCentreFailsAimI() {
-        strafeAndHit(new Random(1), 0.0D);
-        assertTrue(checks.failures(CheckType.AIM_I) >= 1, raised.toString());
-    }
-
-    @Test
-    void auraWithSmallJitterFailsAimI() {
-        // Uniform +-1.5 degrees has a spread of 0.87 degree: under the limit.
-        strafeAndHit(new Random(2), 1.5D);
-        assertTrue(checks.failures(CheckType.AIM_I) >= 1, raised.toString());
-    }
-
-    @Test
-    void handAimPassesAimI() {
-        // A hand hits anywhere within +-4 degrees of the centre (spread 2.3), legit traces at least 1.45.
-        strafeAndHit(new Random(3), 4.0D);
-        assertEquals(0, checks.failures(CheckType.AIM_I), raised.toString());
-        assertTrue(checks.judged(CheckType.AIM_I) >= 10);
-    }
-
-    @Test
-    void standingStillIsNotJudgedByAimI() {
-        for (int i = 0; i < 100; i++) {
-            attackTick(A);
-        }
-        assertEquals(0, checks.judged(CheckType.AIM_I));
     }
 
     /**

@@ -10,8 +10,8 @@ import java.util.concurrent.atomic.AtomicIntegerArray;
 /**
  * Hits of a 1.9+ client that only the eye of a lower pose explains ({@link AttackResult#swimEye}). Its packets do not
  * tell it: from 1.13 any sprinting client may swim, and one without room for its box crouches or lies by itself (1.14+) or
- * stays as low as it was. The blocks do, so such a hit waits here until the main thread has looked around the attacker ({@link MotionView#lowestPose}),
- * at most a tick, and is then judged without those eyes if there was no water and room to stand.
+ * stays as low as it was. The blocks do, so such a hit waits here until the main thread has looked around the attacker
+ * ({@link MotionView#lowestPose}), at most a tick, and is then judged without the eyes of the poses there was no cause for.
  *
  * <p>One writer (the network thread: {@link #add}, {@link #take}) and one answering thread ({@link #answer}, the main
  * thread's drains). A slot belongs to the network thread until it is {@link #ASKED}, then to the main thread until it is
@@ -23,8 +23,8 @@ final class SwimHits {
     static final int SIZE = 16;
     private static final int FREE = 0;
     private static final int ASKED = 1;
-    private static final int SWAM = 2;
-    private static final int UPRIGHT = 3;
+    /** Answered: this and the lowest pose there was room for ({@link SwimPose}). */
+    private static final int ANSWERED = 2;
 
     private final AttackResult[] hits = new AttackResult[SIZE];
     private final AtomicIntegerArray states = new AtomicIntegerArray(SIZE);
@@ -51,7 +51,7 @@ final class SwimHits {
     }
 
     /**
-     * Network thread: the oldest hit if it is answered, or null; judged on the client's other eyes if it did not swim
+     * Network thread: the oldest hit if it is answered, or null; judged on the eyes the client can have had there
      * ({@link AttackResult#standUp}). Valid until the next {@link #add}.
      */
     AttackResult take() {
@@ -66,9 +66,7 @@ final class SwimHits {
         states.set(first, FREE);
         first = (first + 1) % SIZE;
         count--;
-        if (state == UPRIGHT) {
-            hit.standUp();
-        }
+        hit.standUp(state - ANSWERED);
         return hit;
     }
 
@@ -84,13 +82,13 @@ final class SwimHits {
                 continue;
             }
             AttackResult hit = hits[i];
-            boolean upright = false;
+            int lowest = SwimPose.LYING;
             try {
-                upright = world.lowestPose(hit.eyeX, hit.eyeY, hit.eyeZ, hit.maySwim, hit.eyeSlack,
-                        hit.ackedSequenceAtArrival) == SwimPose.OWN;
+                lowest = world.lowestPose(hit.eyeX, hit.eyeY, hit.eyeZ, hit.maySwim, hit.eyeSlack,
+                        hit.ackedSequenceAtArrival);
             } finally {
                 asked.decrementAndGet();
-                states.set(i, upright ? UPRIGHT : SWAM);
+                states.set(i, ANSWERED + lowest);
             }
         }
     }

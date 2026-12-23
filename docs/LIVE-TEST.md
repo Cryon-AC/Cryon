@@ -112,7 +112,7 @@ the server log. Flags on legit bots that do not fail it (listed under "Flag på 
 statistical checks on human input (Aim, AutoClicker, ScaffoldE): a scripted bot is not a human, so those are
 measured on real traces in the corpus. ScaffoldE logs every click on the same 1/16 cell as the last one after the aim
 moved; with the Builder's random aim point that is about 1 in 64 clicks, so a run of 45-60 blocks has one about every
-second time (confirmation needs five in a row). The VeloHitter's fixed 0.6 deg turns give AimD on some runs.
+second time (confirmation needs five in a row).
 
 ### Found by the live test (2026-12-19)
 
@@ -127,19 +127,20 @@ second time (confirmation needs five in a row). The VeloHitter's fixed 0.6 deg t
 
 The same server, plugin and bots, but every bot plays through its own `net/LagProxy`: a TCP relay on 127.0.0.1 that
 holds each read for the one-way delay plus jitter, and 2 % of reads for a retransmission on top (200-400 ms, the Linux
-minimum RTO and up). Reads within 25 ms of each other share the jitter, as packets that leave together do. Drawn for
-each read (until 2026-12-23), a tick of many packets arrived later than one of few, so the line got slower in every
-fight and BacktrackG took legit bots for a lag switch (#478). TCP stays in order: a held read holds everything behind
-it, so a loss is a stall and then a burst, never a reorder or a drop. Profiles: 100 ms (50 +-10 each way), 200 ms
-(100 +-20), 300 ms (150 +-30), all 2 % loss.
+minimum RTO and up). The jitter is a matter of when a read left, not of what else did: one delay for every 50 ms, also
+for those in which nothing was sent. Drawn for the reads (until 2026-12-23), a tick of many packets arrived later than
+one of few, so the line got slower in every fight and BacktrackG took legit bots for a lag switch (#478). TCP stays in
+order: a held read holds everything behind it, so a loss is a stall and then a burst, never a reorder or a drop.
+Profiles: 100 ms (50 +-10 each way), 200 ms (100 +-20), 300 ms (150 +-30), all 2 % loss.
 Checked with an echo client at 300 ms, 400 messages: 0 out of order, RTT min 247, median 310, p95 576, max 729 ms.
 
-Bots (31), seeded per role:
+Bots (34), seeded per role:
 - Legit at each profile, each profile in its own row: a walker (sprint, jump, sneak, inventory), a fighter and its
   target (knockback both ways), a builder.
 - Courses along +x, each cheat next to a legit twin with the same profile, seed and script but no cheat (`script/Runner`):
   Speed (1.3 times the move) at all three profiles; Timer (1.05), NoSlow (blocking at full speed) and a glide (no fall
   after a jump) at 300 ms.
+- Three more Phase bots on a 3 s line, where an answer takes longer than PredictionA holds its target (#486).
 - At 300 ms: Phase through a 1-block wall (`Cheats.phase`), and anti-knockback (`Cheats.velocity`) against a legit
   dummy hit by the same kind of fighter. A second anti-knockback pair (`LagVeloFixed6`, twin `LagFixedTwin6`) is pushed
   by the helper plugin instead (`livekb`: the punch's velocity, 0.4 away and 0.36 up, at the same server ticks for
@@ -160,7 +161,7 @@ Fails when:
   (`LiveLagTest.SETBACK_CHECKS`: TimerA, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB, D-F;
   not GroundSpoofA, which does not mitigate by default);
 - a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
-  held it more than 0.05 higher than its twin; Phase ends past the wall; the fighter pair's anti-knockback bot is held
+  held it more than 0.05 higher than its twin; Phase ends past the wall, or stood behind it in any tick; the fighter pair's anti-knockback bot is held
   less than 70 % of its twin's horizontal way per knockback taken (`LiveLagTest.PUSH_PER_HIT`; the net way depends on
   where the fighters stand), takes fewer than 10 knockbacks, or is held more than 0.05 higher than its twin;
 - the fixed pair's anti-knockback bot gets a setback for less than half of the pushes, moves less than 90 % of its
@@ -355,7 +356,7 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
   them, absolutely, relatively and to face the other; every such rotation the client answered must be in its session.
   After 15 s `/attribute` gives one of them a reach of 4.5 and the other a scale of 1.6. At least 90 % of their hits must
   be judged, some from beyond 3 blocks, and none flagged (one unconfirmed failure of a check in
-  `CHANCE` in the test, such as AimD on equal turns by chance, is no flag).
+  `CHANCE` in the test, such as AutoClickerH on clicks that are even by chance, is no flag).
 - Ten clients cheat. Each must be flagged by its own check (first in `CHEATS`), and by no check that its cheat does not
   explain:
 
