@@ -1064,7 +1064,7 @@ on the proxy's loopback (a local tunnel acknowledges for them).
 
 **Measured:** traces carry no kernel samples, so BlinkG is 0 on every trace by construction; the unit tests
 (`serverPacketsHeldAfterTheClientAcknowledgedThemFailBlinkG`, `downlinkLagFreezesAndShortHoldsAreNotBlinkG`) model
-both sides. It needs a live test. Known false-positive risks: a proxy the detection above misses (e.g. TCPShield
+both sides. It requires more testing. Known false-positive risks: a proxy the detection above misses (e.g. TCPShield
 without IP forwarding and only one player online); behind a proxy, a transaction still in the proxy's own memory when
 it reads the table (not possible on its event loop; covered by the 20 ms wait and the second proof); a client whose network thread is stuck for half a second while
 the game runs (not seen).
