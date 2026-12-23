@@ -263,7 +263,8 @@ at 40 ms, the every-tick clicker (a cooldown aura on ViaVersion) also under 80 m
 idle-tick rules on its own prediction, only flags): 13 simulated releases with skipped ticks, ping, knockback, hunger and
 head hitters 0 legit failures, NoFall/NoGround/OmniSprint/wall sprint/sneak sprint/NoJumpDelay flagged on every one
 (`ModernMovementChecksTest`). From 2026-12-22 also PhaseA-D (the release's lowest box, 1.14+ axis order, move
-threshold, `ModernBlocks` shapes; flag only): 0 legit failures, walking into walls flagged on every release; and NoSlowA/B (flag only): 0 legit failures, NoSlow
+threshold, `ModernBlocks` shapes; flag only): 0 legit failures, walking into walls flagged on every release (and on a modern server,
+experimental, through the server's own shapes: `docs/checks/phase.md`); and NoSlowA/B (flag only): 0 legit failures, NoSlow
 flagged on every release.
 From 2026-12-22 (#243) the burst after an uplink stall of more than a second is no longer read as single ticks
 (`SkippedTicks.most`, the client's transaction answers): PredictionA, SpeedA and FlyA failed 1.9-1.21.1 clients there

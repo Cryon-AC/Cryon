@@ -5,29 +5,29 @@ import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /**
- * The scale and both reaches a modern server told its client about itself, with the values they have without modifiers: a
- * respawn that keeps no attributes ({@link ConnectionEvents#RESPAWN_KEEPS_ATTRIBUTES}, a death) gives the client a new
- * player with those, and the server repeats only what differs on its own new player. Network thread.
+ * The scale, both reaches and the step height a modern server told its client about itself, with the values they have
+ * without modifiers: a respawn that keeps no attributes ({@link ConnectionEvents#RESPAWN_KEEPS_ATTRIBUTES}, a death) gives the
+ * client a new player with those, and the server repeats only what differs on its own new player. Network thread.
  */
 final class OwnAttributes {
 
-    private double scale = 1.0D;
-    private double plainScale = 1.0D;
-    private double range = ModernSelf.DEFAULT_ENTITY_RANGE;
-    private double plainRange = ModernSelf.DEFAULT_ENTITY_RANGE;
-    private double blockRange = ModernSelf.DEFAULT_BLOCK_RANGE;
-    private double plainBlockRange = ModernSelf.DEFAULT_BLOCK_RANGE;
+    /** By {@code ConnectionEvents.ATTRIBUTE_}. */
+    private static final double[] DEFAULTS = new double[ConnectionEvents.ATTRIBUTE_STEP_HEIGHT + 1];
+
+    static {
+        DEFAULTS[ConnectionEvents.ATTRIBUTE_ENTITY_RANGE] = ModernSelf.DEFAULT_ENTITY_RANGE;
+        DEFAULTS[ConnectionEvents.ATTRIBUTE_SCALE] = 1.0D;
+        DEFAULTS[ConnectionEvents.ATTRIBUTE_BLOCK_RANGE] = ModernSelf.DEFAULT_BLOCK_RANGE;
+        DEFAULTS[ConnectionEvents.ATTRIBUTE_STEP_HEIGHT] = ModernSelf.DEFAULT_STEP_HEIGHT;
+    }
+
+    private final double[] values = DEFAULTS.clone();
+    private final double[] plain = DEFAULTS.clone();
 
     void set(int attribute, double value, double plain) {
-        if (attribute == ConnectionEvents.ATTRIBUTE_SCALE) {
-            scale = value;
-            plainScale = plain;
-        } else if (attribute == ConnectionEvents.ATTRIBUTE_ENTITY_RANGE) {
-            range = value;
-            plainRange = plain;
-        } else if (attribute == ConnectionEvents.ATTRIBUTE_BLOCK_RANGE) {
-            blockRange = value;
-            plainBlockRange = plain;
+        if (attribute >= 0 && attribute < values.length) {
+            values[attribute] = value;
+            this.plain[attribute] = plain;
         }
     }
 
@@ -37,23 +37,16 @@ final class OwnAttributes {
      * anything.
      */
     boolean newPlayer(ConnectionEvents sink, long now, int self, int protocol) {
-        if (protocol < Protocols.V1_21) {
-            plainScale = 1.0D;
-            plainRange = ModernSelf.DEFAULT_ENTITY_RANGE;
-            plainBlockRange = ModernSelf.DEFAULT_BLOCK_RANGE;
-        }
-        boolean changed = scale != plainScale || range != plainRange || blockRange != plainBlockRange;
-        if (scale != plainScale) {
-            scale = plainScale;
-            sink.serverEntityAttribute(now, self, ConnectionEvents.ATTRIBUTE_SCALE, scale);
-        }
-        if (range != plainRange) {
-            range = plainRange;
-            sink.serverEntityAttribute(now, self, ConnectionEvents.ATTRIBUTE_ENTITY_RANGE, range);
-        }
-        if (blockRange != plainBlockRange) {
-            blockRange = plainBlockRange;
-            sink.serverEntityAttribute(now, self, ConnectionEvents.ATTRIBUTE_BLOCK_RANGE, blockRange);
+        boolean changed = false;
+        for (int i = 0; i < values.length; i++) {
+            if (protocol < Protocols.V1_21) {
+                plain[i] = DEFAULTS[i];
+            }
+            if (values[i] != plain[i]) {
+                values[i] = plain[i];
+                sink.serverEntityAttribute(now, self, i, values[i]);
+                changed = true;
+            }
         }
         return changed;
     }

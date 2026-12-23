@@ -355,3 +355,22 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
   (`kill -STOP`, `-CONT`) shows what a freeze does to the checks.
 
 Report: `live-test/build/live/live-modern-report.md`.
+
+### What a client sees, block for block (`LiveModernBlocksTest`)
+
+Two 1.21.11 clients with lag, one in survival and one in creative, dig and build in the same 5x4x5 blocks where four
+chunks meet (`ModernBuilder` on `ModernWorld`: the client's own copy of the world with its predictions), while LiveHelper's
+`liveblocks` sets blocks with and without physics, shows blocks to one of them alone, sends chunks again and cancels 15 %
+of their clicks. LiveHelper writes down what `ClientBlocks` says of every cell for every tick of the clients; the test
+compares it with what they saw. A cell it calls certain and that was not so fails the test; unknown cells may be at most
+40 % in so dense a mess. `-Dlive.blocks.seconds` (60) and `-Dlive.blocks.seed` (1). Report:
+`live-modern-blocks-report.md`.
+
+### Phase (`LiveModernPhaseTest`)
+
+Four 1.21.11 clients with lag run through an arena (`ModernWalker`: the 1.21.11 client's collisions, steps and poses,
+`ModernMover`): one half holds a block of each of some 80 shapes and four doors, the other is dug and built in by the
+clients and by `liveblocks` as above. Their collision boxes are the server's own (`getCollisionShape`), not Cryon's. Two are
+legit and may not be flagged at all; one walks through walls and one falls through floors every five seconds, and both
+must be caught by Phase. What Cryon said of the changing half is compared with what the four saw, as above.
+`-Dlive.phase.seconds` (60) and `-Dlive.phase.seed` (1). Report: `live-modern-phase-report.md`.
