@@ -402,6 +402,11 @@ every player as cover, since traces carry no deaths, game modes or mobs.
 
 ## Settings
 
+**Lower poses (1.9+, from 2026-12-23).** A client without room to stand crouches or lies by itself, and no packet says
+so. WallB and WallE fail an attack only if the cover hides the target from the lowest eye of its release too; if only
+that eye sees past it, the attack is neither a pass nor a failure. Players on one level hide each other from every eye,
+so this matters only when the cover stands higher (`EntityWallChecksTest.aCoverOnlyALowerPoseSeesUnderIsNoProof`).
+
 | Setting | WallB |
 |---|---|
 | threshold | 2.5 |

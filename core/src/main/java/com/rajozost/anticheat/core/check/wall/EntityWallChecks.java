@@ -158,8 +158,7 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
         SelfState self = player.self();
         double[][] targets = WallChecks.targetBoxes(target, box, a.targetBorder(), targetsBySize);
         covers.setPick(a);
-        int outcome = covers.hiddenBehind(player, a.targetId, WallChecks.eyeBox(a, a.eyeSlack, eye), targets, occluders,
-                true);
+        int outcome = hidden(player, a, a.eyeSlack, targets);
         if (outcome == PASS) {
             aimed(player, a, targets);
         }
@@ -170,14 +169,36 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
             // The client left its position out (moved less than 0.03, the threshold of its release), or may have run
             // ticks it sent nothing for. If the next position it sends is exactly the last one, it stood still, and
             // the exact eye decides.
-            int exact = covers.hiddenBehind(player, a.targetId, WallChecks.eyeBox(a, 0.0D, eye), targets, occluders,
-                    true);
+            int exact = hidden(player, a, 0.0D, targets);
             if (exact >= 0 && pending.size() < MAX_PENDING) {
                 pending.add(new Pending(a.targetId, exact, outcome, self.x(), self.y(), self.z(), self.tick()));
                 return;
             }
         }
         apply(player, s, a.targetId, outcome, a.arrivalNanos);
+    }
+
+    /**
+     * The player or crystal that hides the target from every eye the client may have had, or why there is none. A 1.9+
+     * client under a low block may have picked from a lower eye than its packets tell: one that sees past the cover makes
+     * the attack neither a pass nor a failure.
+     */
+    private int hidden(PlayerContext player, AttackResult a, double omission, double[][] targets) {
+        int outcome = covers.hiddenBehind(player, a.targetId, WallChecks.eyeBox(a, omission, eye), targets, occluders,
+                true);
+        if (outcome < 0 || !lowerEye(a)) {
+            return outcome;
+        }
+        return covers.hiddenBehind(player, a.targetId, eye, targets, occluders, true) < 0 ? SKIP : outcome;
+    }
+
+    /** Lets {@link #eye} reach down to the lowest pose's; false if it did already. */
+    private boolean lowerEye(AttackResult a) {
+        if (!(a.eyeLowest < a.eyeLow)) {
+            return false;
+        }
+        eye[1] -= a.eyeLow - a.eyeLowest;
+        return true;
     }
 
     @Override
@@ -239,6 +260,11 @@ public final class EntityWallChecks implements AttackListener, PlayerContext.Tic
         looks.fill(a.lookFormula, a.prevYaw, a.prevPitch, a.curYaw, a.curPitch, a.tickYaw, a.tickPitch);
         int outcome = looks.coveredAlong(covers, eye, targets, a.lookLimit() + AttackGeometry.NUMERIC_SLACK);
         if (outcome == PlayerCovers.NOT_AIMED) {
+            return;
+        }
+        if (outcome >= 0 && lowerEye(a)
+                && (covers.hiddenBehind(player, a.targetId, eye, targets, occluders, true) != PASS
+                || looks.coveredAlong(covers, eye, targets, a.lookLimit() + AttackGeometry.NUMERIC_SLACK) < 0)) {
             return;
         }
         aimedJudged++;
