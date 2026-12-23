@@ -402,6 +402,32 @@ class TimerChecksTest {
     }
 
     /**
+     * Tabbed out on a LAN, on a loaded machine: packets handled up to 3 ms after the frame read its clock prove a later
+     * time than its ticks have. A 1 % timer behind it is still caught.
+     */
+    @Test
+    void aPauseBeforeThePacketsIsNotATimer() {
+        for (double fps : new double[]{20, 15, 10}) {
+            for (long seed = 1; seed <= 6; seed++) {
+                TimerSimulation.Profile p = new TimerSimulation.Profile().named(fps + " fps, paused");
+                p.fps = fps;
+                p.steadyFrames = true;
+                p.pingMs = 0.6;
+                p.jitterMs = 0.1;
+                p.joinFreezeMs = 1500 + seed * 8;
+                p.extraTransactionsPerSecond = 40;
+                p.clockPauseChance = 0.3;
+                p.clockPauseMs = 3;
+                p.sleepOvershootMs = 0.3;
+                Result r = simulate(p, seed, 1.0D, MINUTE, 10 * MINUTE);
+                assertEquals(0, r.failedA + r.failedC, p + " seed " + seed + ": A " + r.failedA + " C " + r.failedC);
+                r = simulate(p, seed, 1.01D, MINUTE, 3 * MINUTE);
+                assertTrue(r.firstConfirmA >= 0 && r.firstConfirmA < 30, p + " 1.01x: " + r.firstConfirmA + " s");
+            }
+        }
+    }
+
+    /**
      * Very low frame rates (1-7 fps, steady and uneven) on a LAN and at 150 ms: every frame runs several ticks at
      * once, and the first of them is late.
      */
