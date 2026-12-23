@@ -126,8 +126,8 @@ tasks.register<JavaExec>("jmh") {
     mainClass.set("com.rajozost.anticheat.replay.BenchMain")
     workingDir = projectDir
 }
-// CI budget (.github/workflows/build.yml, job JMH-budget): the hot paths may not get more than 10 % slower (relative to
-// the bare context) or allocate more than 10 % more. -Pbudget=update writes new values for the running JDK.
+// CI budget (.github/workflows/build.yml, job JMH-budget): the hot paths may not get more than 10 % slower or
+// allocate more than 10 % more. -Pbudget=update writes new values for the running JDK.
 tasks.register<JavaExec>("jmhBudget") {
     group = "verification"
     description = "Fails if a hot path's JMH time or allocation rose more than 10 % over jmh-budget.properties."
@@ -135,9 +135,8 @@ tasks.register<JavaExec>("jmhBudget") {
     mainClass.set("com.rajozost.anticheat.replay.BenchMain")
     workingDir = projectDir
     systemProperty("budget", (project.findProperty("budget") as String?) ?: "check")
-    // CI: the base commit's measurement (budget.file) and whether time is judged (budget.time=report: only shown).
+    // CI: the base commit's measurement on the same machine; time is judged only against such a file.
     (project.findProperty("budget.file") as String?)?.let { systemProperty("budget.file", it) }
-    (project.findProperty("budget.time") as String?)?.let { systemProperty("budget.time", it) }
     args("-wi", "3", "-w", "2", "-i", "5", "-r", "2", "-f", "2")
 }
 tasks.named("check") { dependsOn("jmhClasses") }

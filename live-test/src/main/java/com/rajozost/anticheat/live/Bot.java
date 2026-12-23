@@ -257,6 +257,8 @@ public class Bot {
     public boolean noSlow;
     /** No slowdown and no sprint stop on a sprint hit (KeepSprint). */
     public boolean keepSprint;
+    /** Sprint without telling the server: it hears no START_SPRINTING (NoStop, silent sprint). */
+    public boolean silentSprint;
     /**
      * Answer the server's transactions ({@code C0F}) only this long after the frame that read them, at the start of a
      * later frame; keep-alives and everything else as usual (a ping spoof that delays only transactions).
@@ -1061,10 +1063,11 @@ public class Bot {
         ticksSinceLastSwing++;
         beforeMovementPackets(keyForward, keyStrafe, keyJump, keySneak, keySprint);
         // onUpdateWalkingPlayer
-        if (sprinting != serverSprintState) {
+        boolean shownSprint = sprinting && !silentSprint;
+        if (shownSprint != serverSprintState) {
             send(C_ENTITY_ACTION, new Buf().writeVarInt(entityId)
-                    .writeVarInt(sprinting ? ACTION_START_SPRINTING : ACTION_STOP_SPRINTING).writeVarInt(0));
-            serverSprintState = sprinting;
+                    .writeVarInt(shownSprint ? ACTION_START_SPRINTING : ACTION_STOP_SPRINTING).writeVarInt(0));
+            serverSprintState = shownSprint;
         }
         if (keySneak != serverSneakState) {
             send(C_ENTITY_ACTION, new Buf().writeVarInt(entityId)

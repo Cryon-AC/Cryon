@@ -5,7 +5,6 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
-import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -22,8 +21,7 @@ class FastBowAimTest {
 
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> raised = new ArrayList<>();
-    private final FastBowChecks checks = new FastBowChecks(CheckConfig::defaults, raised::add,
-            new TimerChecks(CheckConfig::defaults, v -> { }));
+    private final FastBowChecks checks = new FastBowChecks(CheckConfig::defaults, raised::add);
     private long t = 10 * MS;
     private float yaw = 30F;
     private float pitch = 5F;
@@ -82,7 +80,6 @@ class FastBowAimTest {
         shoot(120F, -4F, 0.5F);
         assertEquals(2, checks.failures(CheckType.FASTBOW_B));
         assertEquals(1, confirmed(), raised.toString());
-        assertEquals(0, checks.failures(CheckType.FASTBOW_A));
     }
 
     @Test

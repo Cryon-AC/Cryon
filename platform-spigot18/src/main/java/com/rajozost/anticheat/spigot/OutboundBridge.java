@@ -259,7 +259,7 @@ final class OutboundBridge implements PacketListener {
             session.setHeldSlot(slot);
             sink.serverHeldItemChange(now, slot);
         } else if (type == PacketType.Play.Server.SET_SLOT) {
-            setSlot(event, sink, now, Protocols.newerThan18(session.context().protocol()));
+            setSlot(event, sink, now);
         } else if (type == PacketType.Play.Server.WINDOW_ITEMS) {
             windowItems(event, sink, now, Protocols.newerThan18(session.context().protocol()));
         } else if (type == PacketType.Play.Server.ENTITY_EFFECT) {
@@ -646,16 +646,16 @@ final class OutboundBridge implements PacketListener {
 
     /**
      * 1.8 S2F: byte window id, short slot, then the stack (short id, -1 for none; byte count, short damage, NBT). A
-     * replaced held stack ends item use; with {@code items} (a 1.9+ client) a hotbar stack's item comes first: its attack
-     * charge survives the same item ({@code AttackCharge}).
+     * replaced held stack ends item use. A hotbar stack's item comes first: a 1.9+ client's attack charge survives the
+     * same item ({@code AttackCharge}), and a use sent before the client has another one is not of it ({@code SureUse}).
      */
-    private static void setSlot(PacketSendEvent event, ConnectionEvents sink, long now, boolean items) {
+    private static void setSlot(PacketSendEvent event, ConnectionEvents sink, long now) {
         Object buf = event.getByteBuf();
         int start = ByteBufHelper.readerIndex(buf);
         try {
             int windowId = ByteBufHelper.readByte(buf);
             int slot = ByteBufHelper.readShort(buf);
-            if (items && windowId == 0 && slot >= ItemKeys.HOTBAR_FIRST_SLOT && slot <= ItemKeys.HOTBAR_LAST_SLOT) {
+            if (windowId == 0 && slot >= ItemKeys.HOTBAR_FIRST_SLOT && slot <= ItemKeys.HOTBAR_LAST_SLOT) {
                 int id = ByteBufHelper.readShort(buf);
                 int data = 0;
                 if (id >= 0) {

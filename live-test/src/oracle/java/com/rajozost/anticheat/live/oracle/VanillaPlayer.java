@@ -7,10 +7,12 @@ import net.minecraft.server.BlockPosition;
 import net.minecraft.server.EntityHuman;
 import net.minecraft.server.EntityLiving;
 import net.minecraft.server.GenericAttributes;
+import net.minecraft.server.MobEffectList;
 import net.minecraft.server.World;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -44,6 +46,8 @@ final class VanillaPlayer extends EntityHuman {
     boolean sneakKey;
     boolean usingItem;
     boolean sprintKey;
+    /** The client's food level ({@code S06}): 6 or less stops a sprint and starts none. */
+    int food = 20;
     /**
      * The client's own flight changes ({@code EntityPlayerSP.onLivingUpdate}): with {@code allowFlying} a double tap
      * of the jump key within 7 ticks toggles it, and landing ends it, each sending {@code C13}. Off in the physics
@@ -154,11 +158,13 @@ final class VanillaPlayer extends EntityHuman {
         pushOutOfBlocks(locX - push, feet, locZ - push);
         pushOutOfBlocks(locX + push, feet, locZ - push);
         pushOutOfBlocks(locX + push, feet, locZ + push);
-        // The sprint key (no double tap); the food is full, so only the forward input, an item and a wall decide.
-        if (!isSprinting() && moveForward >= 0.8F && !usingItem && sprintKey) {
+        // The sprint key (no double tap): the forward input, food, an item, blindness and a wall decide.
+        boolean fed = (float) food > 6.0F || abilities.canFly;
+        if (!isSprinting() && moveForward >= 0.8F && fed && !usingItem && !hasEffect(MobEffectList.BLINDNESS)
+                && sprintKey) {
             setSprinting(true);
         }
-        if (isSprinting() && (moveForward < 0.8F || positionChanged)) {
+        if (isSprinting() && (moveForward < 0.8F || positionChanged || !fed)) {
             setSprinting(false);
         }
         toggled = false;
@@ -230,6 +236,57 @@ final class VanillaPlayer extends EntityHuman {
         if (sprintModifier) {
             speed.b(SPRINT_MODIFIER);
         }
+    }
+
+    /**
+     * {@code NetHandlerPlayClient.handleEntityProperties} with any list: every modifier removed, then the packet's.
+     */
+    void serverMovementSpeed(List<AttributeModifier> modifiers) {
+        AttributeInstance speed = getAttributeInstance(GenericAttributes.MOVEMENT_SPEED);
+        for (AttributeModifier m : new ArrayList<>(speed.c())) {
+            speed.c(m);
+        }
+        for (AttributeModifier m : modifiers) {
+            speed.b(m);
+        }
+    }
+
+    /**
+     * {@code EntityPlayer.attackTargetEntityWithCurrentItem} on another player without a Knockback item: a sprinting
+     * client slows to 0.6 and stops its sprint ({@code setSprinting(false)}), before its tick.
+     */
+    void hit() {
+        if (isSprinting()) {
+            motX *= 0.6D;
+            motZ *= 0.6D;
+            setSprinting(false);
+        }
+    }
+
+    /**
+     * {@code handlePlayerPosLook} with relative coordinates ({@code /tp ~ ~1 ~}): added to the client's own position;
+     * a relative axis keeps its motion, an absolute one loses it. The look stays (relative 0).
+     */
+    void serverTeleportRelative(double x, double y, double z, boolean relX, boolean relY, boolean relZ) {
+        double nx = x;
+        double ny = y;
+        double nz = z;
+        if (relX) {
+            nx += locX;
+        } else {
+            motX = 0.0D;
+        }
+        if (relY) {
+            ny += locY;
+        } else {
+            motY = 0.0D;
+        }
+        if (relZ) {
+            nz += locZ;
+        } else {
+            motZ = 0.0D;
+        }
+        setLocation(nx, ny, nz, yaw, pitch);
     }
 
     /**

@@ -2,20 +2,26 @@ package com.rajozost.anticheat.live.oracle;
 
 import com.mojang.authlib.GameProfile;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.SharedMonsterAttributes;
+import net.minecraft.entity.ai.attributes.AttributeModifier;
+import net.minecraft.entity.ai.attributes.IAttributeInstance;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.potion.Potion;
 import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.util.IChatComponent;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
  * Vanilla 1.7.10's player ({@code EntityPlayer}) with the lines of the 1.7.10 {@code EntityPlayerSP} that touch
  * movement and are not in the server jar: the keys become the move inputs ({@code MovementInputFromOptions}: sneak
  * x0.3), an item in use x0.2, the sneak's {@code ySize} 0.2, {@code func_145771_j} (push out of normal cubes), the
- * sprint (double tap or the sprint key, stopped below 0.8 forward, by a wall or after 600 ticks; food is always full),
+ * sprint (double tap or the sprint key, stopped below 0.8 forward, by a wall, by hunger or after 600 ticks),
  * flying up and down by the keys, {@code isSneaking} from the key and {@code isClientWorld} true.
  *
  * <p>1.7's {@code posY} is the eye ({@code boundingBox.minY + yOffset - ySize}); the feet are {@link #feet()}.
@@ -39,6 +45,8 @@ final class VanillaPlayer17 extends EntityPlayer {
     boolean sneakKey;
     boolean usingItem;
     boolean sprintKey;
+    /** The food level the client holds ({@code S06}): 6 or less stops a sprint and lets none start. */
+    int food = 20;
     /**
      * The client's own flight changes: with {@code allowFlying} a double tap of the jump key within 7 ticks toggles it,
      * and landing ends it, each sending {@code C13}. Off in the physics oracle, which compares a flight held by force.
@@ -80,6 +88,43 @@ final class VanillaPlayer17 extends EntityPlayer {
         motionY = 0.0D;
         motionZ = 0.0D;
         setPositionAndRotation(x, eyeY, z, 0.0F, 0.0F);
+    }
+
+    /** The same from the look it has: the position of an {@code S08} whose rotation is the client's own. */
+    void teleportKeepingLook(double x, double eyeY, double z) {
+        float yaw = rotationYaw;
+        float pitch = rotationPitch;
+        teleport(x, eyeY, z);
+        rotationYaw = yaw;
+        rotationPitch = pitch;
+    }
+
+    /** {@code S1C} of the own player: the flag byte sets the sprint flag, not the sprint modifier. */
+    void serverFlags(boolean sprint) {
+        setFlag(3, sprint);
+    }
+
+    /** {@code NetHandlerPlayClient.handleEntityProperties} for the movement speed: the packet's modifiers only. */
+    void serverMovementSpeed(List<AttributeModifier> modifiers) {
+        IAttributeInstance speed = getEntityAttribute(SharedMonsterAttributes.movementSpeed);
+        for (Object m : new ArrayList<Object>(speed.func_111122_c())) {
+            speed.removeModifier((AttributeModifier) m);
+        }
+        for (AttributeModifier m : modifiers) {
+            speed.applyModifier(m);
+        }
+    }
+
+    /**
+     * {@code EntityPlayer.attackTargetEntityWithCurrentItem} on another player without a Knockback item: a sprinting
+     * client slows to 0.6 and stops its sprint, before its tick.
+     */
+    void hit() {
+        if (isSprinting()) {
+            motionX *= 0.6D;
+            motionZ *= 0.6D;
+            setSprinting(false);
+        }
     }
 
     double feet() {
@@ -147,18 +192,19 @@ final class VanillaPlayer17 extends EntityPlayer {
         pushOut(posX - (double) width * 0.35D, boundingBox.minY + 0.5D, posZ - (double) width * 0.35D);
         pushOut(posX + (double) width * 0.35D, boundingBox.minY + 0.5D, posZ - (double) width * 0.35D);
         pushOut(posX + (double) width * 0.35D, boundingBox.minY + 0.5D, posZ + (double) width * 0.35D);
-        boolean food = true;
-        if (onGround && !wasForward && inputForward >= f && !isSprinting() && food && !isUsingItem()) {
+        boolean fed = (float) food > 6.0F || capabilities.allowFlying;
+        boolean blind = isPotionActive(Potion.blindness);
+        if (onGround && !wasForward && inputForward >= f && !isSprinting() && fed && !isUsingItem() && !blind) {
             if (sprintToggleTimer > 0 || sprintKey) {
                 setSprinting(true);
             } else {
                 sprintToggleTimer = 7;
             }
         }
-        if (!isSprinting() && inputForward >= f && food && !isUsingItem() && sprintKey) {
+        if (!isSprinting() && inputForward >= f && fed && !isUsingItem() && !blind && sprintKey) {
             setSprinting(true);
         }
-        if (isSprinting() && (inputForward < f || isCollidedHorizontally || !food)) {
+        if (isSprinting() && (inputForward < f || isCollidedHorizontally || !fed)) {
             setSprinting(false);
         }
         toggled = false;

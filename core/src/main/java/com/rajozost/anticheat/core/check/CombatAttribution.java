@@ -78,7 +78,6 @@ final class CombatAttribution {
                 return REACH;
             case HITBOX_A:
             case HITBOX_B:
-            case HITBOX_C:
             case HITBOX_D:
                 return HITBOX;
             case MISPLACE_A:

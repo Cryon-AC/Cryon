@@ -285,11 +285,22 @@ final class RedTeam {
         }
         floorSearch = null;
         floorConfirm = null;
+        Integer falseFlags = null;
         if (a.floor) {
             floorSearch = evaluate(a, a.vanilla, a.seeds, true).flags;
             floorConfirm = evaluate(a, a.vanilla, confirm, true).flags;
+            if (a.prediction) {
+                // The floor is what an unmodified client raises, and PredictionA has none: a part of the cheat left on
+                // in the vanilla setting would hide the check that catches it, and anything else is a false flag.
+                floorSearch.remove("PredictionA");
+                falseFlags = floorConfirm.remove("PredictionA");
+            }
         }
         Hole hole = new Hole(a, evaluate(a, a.vanilla, a.seeds, false));
+        if (falseFlags != null) {
+            hole.vanilla.flags.merge("PredictionA", falseFlags, Integer::sum);
+            hole.vanilla.seedsPassed = 0;
+        }
         hole.floor = floorSearch;
         if (!hole.vanilla.passed()) {
             hole.seconds = (System.nanoTime() - start) / 1e9;
@@ -669,9 +680,9 @@ final class RedTeam {
     static final String[] MOVEMENT_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof"};
     /** {@link #MOVEMENT_SCOPE} and PhaseA/B, judged on the trace's blocks: the attacks that go through a wall. */
     static final String[] MOVEMENT_PHASE_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "Phase"};
-    /** Every movement family, for the motion cheats: a hole must pass FlyA, SpeedA/B, StepA/B, NoSlowA, SprintA/B too. */
+    /** Every movement family, for the motion cheats: a hole must pass FlyA, SpeedA, NoSlowA, SprintA/B too. */
     static final String[] MOVEMENT_FULL_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "Fly", "Speed",
-            "Step", "Phase", "NoSlow", "Sprint", "Jump", "FastLadder", "InventoryWalk"};
+            "Phase", "NoSlow", "Sprint", "Jump", "FastLadder", "InventoryWalk"};
     /**
      * {@link com.rajozost.anticheat.core.sim.BridgeSimulation}: the client's physics, pick, clicks, placements and sends
      * are 1.8.9's; the building checks, the click order and PredictionA with the checks on its prediction.
@@ -1345,7 +1356,7 @@ final class RedTeam {
                     c.blinkEveryMs = Math.max((long) x[1], (long) x[0] + 50);
                     c.blinkHoldsKeepAlives = true;
                 }));
-        // Lengths drawn per blink give BlinkC and BlinkD no equal ones, two shorter ones between the long ones hide those
+        // Lengths drawn per blink give BlinkD no equal ones, two shorter ones between the long ones hide those
         // among them (BlinkF), a line held both ways (Slinky Both, a lag switch) gives no answers on time, and one blink
         // per 20 s no second one soon after. Blinks to move, without a hit in them (BacktrackE judges those); the lag
         // switch fights on. Each at a low ping and at 150 ms, where a lost packet stalls a legit player longer (a delay
@@ -1495,6 +1506,36 @@ final class RedTeam {
                     c.humanClicks = new HumanClicks.Skill("model", 1000.0D / x[0], x[1], x[2], x[3], HESITATION_MS,
                             0.0D, 0.0D);
                 }));
+        // A bounded clicker, hidden in the packets around it (2026-12-22): short fights with long breaks, clicks on the
+        // ground, and a sword block between the hits.
+        list.add(network("clicker-fights", "Autoclicker i korte kampe (3-8 s) med 35 s pause", "CPS", 20,
+                new Param[]{new Param("cps", 6, 24, false), new Param("spread", 0.0, 0.8, false),
+                        new Param("fightMs", 3000, 8000, true)},
+                new double[]{6, 0.3, 3000}, new double[]{0.1, 0.02, 250}, x -> x[0], (c, x) -> {
+                    boundedClicker(c, x[0], x[1]);
+                    c.fights = new long[(int) Math.ceil(60_000 / x[2])][]; // 60 s of clicking, as the other clickers
+                    long at = 20_000;
+                    for (int f = 0; f < c.fights.length; f++, at += 35_000) {
+                        c.fights[f] = new long[]{at, at += (long) x[2]};
+                    }
+                    c.durationMs = at;
+                }));
+        list.add(network("clicker-ground", "Autoclicker, en del af klikkene rammer jorden", "CPS på målet", 20,
+                new Param[]{new Param("cps", 6, 24, false), new Param("spread", 0.0, 0.8, false),
+                        new Param("ground", 0.0, 0.5, false)},
+                new double[]{6, 0.3, 0.0}, new double[]{0.1, 0.02, 0.01}, x -> x[0] * (1.0 - x[2]), (c, x) -> {
+                    boundedClicker(c, x[0], x[1]);
+                    c.groundShare = x[2];
+                }));
+        list.add(network("clicker-blockhit", "Autoclicker med et tick sværdblok efter en del af klikkene", "CPS i snit",
+                20, new Param[]{new Param("cps", 6, 24, false), new Param("spread", 0.0, 0.8, false),
+                        new Param("block", 0.0, 0.5, false)},
+                // A tick of the block swallows cps / 20 clicks.
+                new double[]{6, 0.3, 0.0}, new double[]{0.1, 0.02, 0.01}, x -> x[0] * (1.0 - x[2] * x[0] / 20.0),
+                (c, x) -> {
+                    boundedClicker(c, x[0], x[1]);
+                    c.blockShare = x[2];
+                }));
         for (int mode = 0; mode < 3; mode++) {
             // Aim: smoothing in the KillAura simulation (1.8.9 mouse steps, render and tick order, fights in front):
             // rounded by a "GCD fix", whole counts in one frame per tick, or whole counts spread over the frames.
@@ -1627,7 +1668,7 @@ final class RedTeam {
         list.add(movement("velocity-both", "Velocity, vandret og lodret skåret lige meget", new double[]{1, 1}));
         list.add(movement("velocity-vertical", "Velocity, kun lodret knockback skåret", new double[]{0, 1}));
         // Velocity in a duel (a hit every 14-25 ticks), as an attacker who read the checks would build it; PredictionA
-        // and VelocityD judge too (they run on the server).
+        // judges too (it runs on the server).
         list.add(velocity("velocity-chance", "Velocity: vandret skåret på en del af slagene (Chance)",
                 "% knockback fjernet i snit", new Param[]{new Param("kept", 0.0, 1.0, false),
                         new Param("chance", 0.0, 1.0, false)}, new double[]{1.0, 0.0}, new double[]{0.005, 0.01},
@@ -1825,6 +1866,10 @@ final class RedTeam {
                     sim.groundSpeed = x[0];
                     sim.omitEvery = x[0] > 1.0 ? 2 : 0;
                 }));
+        // Only the omission: the client moved more than 0.03, which 1.8.9 always sends (EntityPlayerSP).
+        list.add(movementCheat("position-omit", "Positioner udeladt (look-only), ellers vanilla", "pr. 1.000 ticks",
+                new Param("omitted", 0.0, 100.0, false), 0.5, sim -> { },
+                (sim, x) -> sim.omitEvery = x[0] > 0.0 ? (int) Math.round(1000.0 / x[0]) : 0));
         list.add(movementCheat("sneak-speed", "Sneak i fuld fart (sneak meldt 70 % af tiden)", "% hurtigere",
                 new Param("speed", 1.0, 3.0, false), 0.002, sim -> sim.sneakShare = 0.7,
                 (sim, x) -> sim.sneakSpeed = x[0]));
@@ -1846,7 +1891,8 @@ final class RedTeam {
                     sim.vines = true;
                     sim.branch = MovementSimulation.BRANCH_LADDER;
                 }, (sim, x) -> sim.branchSpeed = x[0]));
-        // The same with every other position sent look-only: the start is only known to within the slack.
+        // The same with every other position sent look-only: the start is only known to within the slack. The vanilla
+        // setting sends them all (before 2026-12-22 its omissions were in the floor, and PredictionA's flags with them).
         list.add(branchCheat("water-speed-omit", "WaterSpeed med hver anden position udeladt",
                 MovementSimulation.BRANCH_WATER, 2.0, 2));
         list.add(branchCheat("ladder-speed-omit", "FastLadder med hver anden position udeladt",
@@ -2302,6 +2348,14 @@ final class RedTeam {
         return 1000.0D / (x[2] * 27.5D + (1.0D - x[2]) * 1000.0D / x[0] + x[3] * HESITATION_MS);
     }
 
+    /** A BOUNDED clicker of this mean rate, its delays {@code spread} of the mean either way. */
+    private static void boundedClicker(NetworkSimulation.Config c, double cps, double spread) {
+        c.clicker = NetworkSimulation.Clicker.BOUNDED;
+        double mean = 1000.0 / cps;
+        c.cpsMax = 1000.0 / (mean * (1.0 - spread));
+        c.cpsMin = 1000.0 / (mean * (1.0 + spread));
+    }
+
     private static Attack network(String id, String cheat, String unit, int pingMs, Param[] params, double[] vanilla,
                                   double[] resolution, ToDoubleFunction<double[]> advantage,
                                   BiConsumer<NetworkSimulation.Config, double[]> tweak) {
@@ -2434,7 +2488,7 @@ final class RedTeam {
         return branchCheat(id, cheat, branch, max, 0);
     }
 
-    /** {@code omitEvery}: every this many ticks a moved position is sent look-only (0: never). */
+    /** {@code omitEvery}: with the cheat on, every this many ticks a moved position is sent look-only (0: never). */
     private static Attack branchCheat(String id, String cheat, int branch, double max, int omitEvery) {
         return movementCheat(id, cheat, "% hurtigere", new Param("speed", 1.0, max, false), 0.002, sim -> {
             sim.branch = branch;
@@ -2447,7 +2501,7 @@ final class RedTeam {
 
     /**
      * A velocity attack on {@link MovementSimulation} in a duel (hit every 14-25 ticks, about 300 knockbacks in 5 min),
-     * with PredictionA and the checks on its prediction (VelocityD) judging too.
+     * with PredictionA judging too.
      */
     private static Attack velocity(String id, String cheat, String unit, Param[] params, double[] vanilla,
                                    double[] resolution, java.util.function.ToDoubleFunction<double[]> advantage,

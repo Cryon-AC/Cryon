@@ -1,6 +1,8 @@
 package com.rajozost.anticheat.core.sim;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -213,6 +215,15 @@ public final class AutomationSimulation {
         public long moduleDelayMs = -1;
         /** AntiFireball's range, blocks to the box the crosshair picks. */
         public double moduleRange = 4.5D;
+        /**
+         * The client's release, for the fireball activities (47: 1.8.9): its flight, what a packet does to it, ticks
+         * without a packet (1.9-1.21.1), the attack before its swing.
+         */
+        public int protocol = Protocols.V1_8;
+        /** Fireballs: the translator ends every tick of a 1.21.2+ client with a flying packet (not on a proxy). */
+        public boolean tickEnd = true;
+        /** Fireballs: the share of ticks with a small mouse movement while the player only looks around. */
+        public double mouseShare;
         public long offsetNanos;
         /**
          * Fishing: the plugin's AutoFishB bait as {@code FishBaitService} sends it (silent variant: a one-tick dip no
@@ -341,6 +352,14 @@ public final class AutomationSimulation {
         int age;
         /** Hit by this client (its own copy flies away). */
         boolean hit;
+        /** Where it started and the direction it flies in; how far a block in its way is (newer releases only). */
+        double fromX;
+        double fromY;
+        double fromZ;
+        double dirX;
+        double dirY;
+        double dirZ;
+        double wall = Double.POSITIVE_INFINITY;
         /** The hand's first tick on it, and the distance at which it clicks. */
         long noticedTick;
         double clickAt;
@@ -354,6 +373,31 @@ public final class AutomationSimulation {
             my = (my + ay) * (double) 0.95F;
             mz = (mz + az) * (double) 0.95F;
             age++;
+        }
+
+        void aim(double x, double y, double z, double wall) {
+            double length = Math.sqrt(x * x + y * y + z * z);
+            fromX = this.x;
+            fromY = this.y;
+            fromZ = this.z;
+            dirX = x / length;
+            dirY = y / length;
+            dirZ = z / length;
+            this.wall = wall;
+        }
+
+        /** How far it has flown towards its wall. */
+        double flown() {
+            return (x - fromX) * dirX + (y - fromY) * dirY + (z - fromZ) * dirZ;
+        }
+
+        /** 1.21+: {@code movement.add(movement.normalize().scale(0.1)).scale(0.95F)}. */
+        void faster(double shortest) {
+            double length = Math.sqrt(mx * mx + my * my + mz * mz);
+            boolean none = length < shortest;
+            mx = (mx + (none ? 0.0D : mx / length * 0.1D)) * (double) 0.95F;
+            my = (my + (none ? 0.0D : my / length * 0.1D)) * (double) 0.95F;
+            mz = (mz + (none ? 0.0D : mz / length * 0.1D)) * (double) 0.95F;
         }
 
         /** {@code EntityFireball.attackEntityFrom}: flies off along the look, on the server and on the client. */
@@ -478,6 +522,12 @@ public final class AutomationSimulation {
 
     public void run() {
         long n0 = cfg.offsetNanos;
+        if (newer()) {
+            sink.clientVersion(n0, cfg.protocol);
+            if (tickEnd()) {
+                sink.clientTickEnd(n0);
+            }
+        }
         sink.serverJoinGame(n0, SELF);
         sink.serverGameMode(n0, ConnectionEvents.GAME_MODE_SURVIVAL);
         // ServerConfigurationManager.initializeConnectionToPlayer: S39 with the survival abilities (no flight).
@@ -1101,7 +1151,7 @@ public final class AutomationSimulation {
         }
         headYaw = sendYaw;
         for (Ball b : clientBalls) {
-            b.tick();
+            fly(b);
         }
     }
 
@@ -1121,6 +1171,9 @@ public final class AutomationSimulation {
         if (hasLook) {
             sentYaw = sendYaw;
             sentPitch = sendPitch;
+        }
+        if (!hasPos && !hasLook && Protocols.skipsTicks(cfg.protocol, tickEnd())) {
+            return;
         }
         send(up, t, new Packet(UP_FLYING, 0, (hasPos ? 1 : 0) | (hasLook ? 2 : 0), 0, sendYaw, sendPitch)
                 .at(x));
@@ -1456,6 +1509,61 @@ public final class AutomationSimulation {
     /** {@code EntityFireball.getCollisionBorderSize}. */
     private static final double BALL_BORDER = 1.0D;
 
+    private boolean newer() {
+        return Protocols.newerThan18(cfg.protocol);
+    }
+
+    private boolean tickEnd() {
+        return cfg.tickEnd && Protocols.sendsTickEnd(cfg.protocol);
+    }
+
+    /**
+     * The client's tick of a fireball in its release: {@code EntityFireball.onUpdate}, 1.21-1.21.1 speeding up along the
+     * motion after the move, 1.21.2+ before it, stopped by the first block or player in its way
+     * ({@code AbstractHurtingProjectile.tick}).
+     */
+    private void fly(Ball b) {
+        int flight = Protocols.fireballFlight(cfg.protocol);
+        if (flight == Protocols.FIREBALL_ACCELERATED) {
+            b.tick();
+            return;
+        }
+        b.age++;
+        if (flight == Protocols.FIREBALL_MOVED_THEN_FASTER) {
+            b.x += b.mx;
+            b.y += b.my;
+            b.z += b.mz;
+            b.faster(1.0E-4D);
+            return;
+        }
+        b.faster((double) 1.0E-5F);
+        double part = 1.0D;
+        double step = b.mx * b.dirX + b.my * b.dirY + b.mz * b.dirZ;
+        if (!b.hit && b.flown() + step > b.wall) {
+            part = Math.max(0.0D, (b.wall - b.flown()) / step);
+        }
+        // ProjectileUtil.computeMargin: the player's box grows from the 3rd tick on, up to 0.3.
+        double margin = Math.max(0.0D, Math.min(0.3D, (b.age - 2) / 20.0D));
+        double speed = Math.sqrt(b.mx * b.mx + b.my * b.my + b.mz * b.mz);
+        Aabb body = pickBox.set(0.2D - margin, 64.0D - margin, 0.2D - margin, 0.8D + margin, 65.8D + margin,
+                0.8D + margin);
+        double entry = speed == 0.0D || Intersections.pointDistance(b.x, b.y, b.z, body) == 0.0D ? Intersections.MISS
+                : Intersections.rayEntryDistance(b.x, b.y, b.z, b.mx / speed, b.my / speed, b.mz / speed, body);
+        if (entry != Intersections.MISS && entry <= speed * part) {
+            part = entry / speed;
+        }
+        b.x += b.mx * part;
+        b.y += b.my * part;
+        b.z += b.mz * part;
+    }
+
+    /** Along the look the release's mouse-over aims with. */
+    private Vec3 pickLook() {
+        return newer() ? LookVector.variant(Protocols.lookFormula(cfg.protocol), 0,
+                Protocols.picksWithHeadYaw(cfg.protocol) ? headYaw : yaw, pitch, look)
+                : LookVector.vanilla(headYaw, pitch, look);
+    }
+
     private double ballSize() {
         return cfg.activity == Activity.FIREBALLS ? 1.0D : (double) 0.3125F;
     }
@@ -1472,7 +1580,7 @@ public final class AutomationSimulation {
             double dx = b.x - 0.5D;
             double dy = b.y - 65.0D;
             double dz = b.z - 0.5D;
-            if (dx * dx + dy * dy + dz * dz < 0.8D || b.age > 60 || b.y < 63.5D) {
+            if (dx * dx + dy * dy + dz * dz < 0.8D || b.age > 60 || b.y < 63.5D || b.flown() > b.wall) {
                 serverBalls.remove(i);
                 sink.serverDestroyEntities(nanos, new int[]{b.id});
                 ball(DOWN_BALL_DESTROY, b.id, t, 0, 0, 0);
@@ -1518,6 +1626,10 @@ public final class AutomationSimulation {
         b.ax = dx / length * 0.1D;
         b.ay = dy / length * 0.1D;
         b.az = dz / length * 0.1D;
+        if (newer() && hand.nextInt(4) == 0) {
+            // A block in its way, 1-3 blocks in front of the player: the server's fireball ends there.
+            b.aim(dx, dy, dz, length - 1.0D - hand.nextDouble() * 2.0D);
+        }
         b.fx = fixed(b.x);
         b.fy = fixed(b.y);
         b.fz = fixed(b.z);
@@ -1527,6 +1639,7 @@ public final class AutomationSimulation {
                 speed[1], speed[2]);
         Packet spawn = new Packet(DOWN_BALL_SPAWN, b.id, 0, 0, 0F, 0F);
         spawn.ball = new int[]{b.fx, b.fy, b.fz, speed[0], speed[1], speed[2]};
+        spawn.x = b.wall;
         send(down, t, spawn);
         if (hand.nextInt(3) == 0) {
             // A plugin's: thrown with a speed of its own (S12 in the same tick).
@@ -1561,6 +1674,7 @@ public final class AutomationSimulation {
             double dz = b.z - 0.5D;
             if (b.id == id && cfg.activity == Activity.FIREBALLS && dx * dx + dy * dy + dz * dz < 36.0D) {
                 b.deflect(LookVector.vanilla(serverYaw, serverPitch, look));
+                b.wall = Double.POSITIVE_INFINITY;
                 serverVelocity(b, b.mx, b.my, b.mz, t, nanos);
                 postTransaction(t, nanos);
                 return;
@@ -1587,6 +1701,10 @@ public final class AutomationSimulation {
             b.ax = ax / length * 0.1D;
             b.ay = ay / length * 0.1D;
             b.az = az / length * 0.1D;
+            if (Protocols.fireballFlight(cfg.protocol) != Protocols.FIREBALL_ACCELERATED) {
+                motion(b, v[3], v[4], v[5]);
+            }
+            b.aim(ax, ay, az, p.x);
             b.noticedTick = tick + ticks(250, 700);
             // Timed by eye: often a little too early (a miss blocks the next click for 10 ticks) or too late.
             b.clickAt = 2.2D + hand.nextDouble() * 1.6D;
@@ -1603,9 +1721,7 @@ public final class AutomationSimulation {
                 return;
             }
             if (p.kind == DOWN_BALL_VELOCITY) {
-                b.mx = v[0] / 8000.0D;
-                b.my = v[1] / 8000.0D;
-                b.mz = v[2] / 8000.0D;
+                motion(b, v[0], v[1], v[2]);
                 return;
             }
             boolean teleport = p.kind == DOWN_BALL_TELEPORT;
@@ -1615,18 +1731,43 @@ public final class AutomationSimulation {
             double nx = b.fx / 32.0D;
             double ny = b.fy / 32.0D;
             double nz = b.fz / 32.0D;
-            if (!teleport || Math.abs(b.x - nx) >= 0.03125D || Math.abs(b.y - ny) >= 0.015625D
+            if (!teleport || !Protocols.nearTeleportStays(cfg.protocol) || Math.abs(b.x - nx) >= 0.03125D || Math.abs(b.y - ny) >= 0.015625D
                     || Math.abs(b.z - nz) >= 0.03125D) {
                 b.x = nx;
                 b.y = ny;
                 b.z = nz;
             }
-            if (hand.nextInt(5) == 0) {
+            if (!newer() && hand.nextInt(5) == 0) {
                 // Beside a block: Entity.setPositionAndRotation2 lifts it onto the block (the server's flies on).
                 b.y += hand.nextDouble() * 2.0D;
             }
             return;
         }
+    }
+
+    /** A packet's speed as the client reads it: 1.21.9+ in 15 bits per axis. */
+    private void motion(Ball b, int x8, int y8, int z8) {
+        b.mx = x8 / 8000.0D;
+        b.my = y8 / 8000.0D;
+        b.mz = z8 / 8000.0D;
+        if (Protocols.lowPrecisionVelocity(cfg.protocol)) {
+            double scale = LowPrecisionVelocity.scale(b.mx, b.my, b.mz);
+            b.mx = LowPrecisionVelocity.component(b.mx, scale);
+            b.my = LowPrecisionVelocity.component(b.my, scale);
+            b.mz = LowPrecisionVelocity.component(b.mz, scale);
+        }
+    }
+
+    /** Swing and attack in the release's order (1.9+ attacks first). */
+    private void hit(long t, Ball target) {
+        if (!newer()) {
+            out(t, UP_SWING, 0, 0, 0);
+        }
+        out(t, UP_ATTACK, target.id, 0, 0);
+        if (newer()) {
+            out(t, UP_SWING, 0, 0, 0);
+        }
+        target.hit = true;
     }
 
     /** The box the crosshair picks: the fireball's, grown by its border, {@code ahead} ticks of motion further on. */
@@ -1674,16 +1815,20 @@ public final class AutomationSimulation {
         float share = 0.35F + hand.nextFloat() * 0.3F;
         // Clicks before the turn of this tick's frames counts for the yaw: the mouse-over uses the last tick's.
         pitch = Math.max(-90.0F, Math.min(90.0F, pitch + (toPitch - pitch) * share));
+        if (!Protocols.picksWithHeadYaw(cfg.protocol)) {
+            // 1.11+: the mouse-over aims with the current yaw too.
+            yaw += turn * share;
+            turn = 0.0F;
+        }
         if (nearest <= target.clickAt && leftClickCounter == 0 && tick >= nextClickTick) {
             nextClickTick = tick + ticks(90, 170);
-            out(t, UP_SWING, 0, 0, 0);
-            LookVector.vanilla(headYaw, pitch, look);
+            pickLook();
             if (cfg.activity == Activity.FIREBALLS && Intersections.rayEntryDistance(0.5D, EYE_Y, 0.5D, look.x, look.y,
                     look.z, pickBox(target, 0.0D)) <= 3.0D) {
-                out(t, UP_ATTACK, target.id, 0, 0);
-                target.hit = true;
+                hit(t, target);
                 target.deflect(look);
             } else {
+                out(t, UP_SWING, 0, 0, 0);
                 // Minecraft.clickMouse: a click on nothing blocks the next ones for 10 ticks.
                 leftClickCounter = 10;
             }
@@ -1709,9 +1854,7 @@ public final class AutomationSimulation {
                 LookVector.vanilla(lastYaw, lastPitch, look).x, look.y, look.z, box) <= cfg.moduleRange
                 : distance <= cfg.moduleRange;
         if (faced) {
-            out(t, UP_SWING, 0, 0, 0);
-            out(t, UP_ATTACK, target.id, 0, 0);
-            target.hit = true;
+            hit(t, target);
             target.deflect(LookVector.vanilla(headYaw, pitch, look));
         }
         if (rotates) {
@@ -1966,6 +2109,8 @@ public final class AutomationSimulation {
             yaw += (hand.nextFloat() - 0.5F) * 40.0F;
             pitch = 4.0F + hand.nextFloat() * 14.0F;
             nextActionTick = tick + ticks(1_000, 4_000);
+        } else if (cfg.mouseShare > 0.0D && hand.nextDouble() < cfg.mouseShare) {
+            yaw += (hand.nextFloat() - 0.5F) * 2.0F;
         }
     }
 

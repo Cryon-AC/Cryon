@@ -84,7 +84,9 @@ client's motion whatever the input was: each tick is judged from where the clien
 
 **Uncertainty.** The state is *settled* after three sent positions in a row the prediction landed on (position, then
 motion, then the on-ground the motion's friction came from). Settled ticks are judged at 1E-5. Before that a tick is
-judged loosely (tolerance 0.01 + the slack) and not at all if its move touched a block. The slack comes from:
+judged loosely (tolerance 0.01 + the slack) and not at all if its move touched a block, or if it misses at a ceiling's
+edge inside the slack (`PlayerPhysics.ceilingEdge`: the head may hit there or not, 0.2 against 0.42; until 2026-12-22 a
+legit jump failed there once in 159,377 judged ticks of `OmittedStartTest`, now 0 in 1.48 million). The slack comes from:
 
 | Source | Slack |
 |---|---|
@@ -280,8 +282,8 @@ SprintA 464/486; sprint while hungry: SprintA 365/326; Speed: PredictionA 838/10
 
 ## Not judged (followed, not compared)
 
-Creative, spectator, riding, dead, a pending teleport (the answer restarts the
-prediction at the teleport position with zero motion), a boat or minecart whose box may be where the move went (their collision boxes; from 2026-12-04 the box swept from the last sent position to this one, against each entity's box grown by 1 block plus 10 ticks of its speed for the client's interpolation; before, any within 4 blocks; from 2026-12-20 every boat and minecart within 8 blocks is kept exactly up to 1,024, the rest as one union box: before, 17 or more made every tick unjudged; also from 2026-12-20 only where the player's box meets one or is within its 0.2 push, and one at rest for 3 s grown by 5/32 instead of 1 block),
+Creative, spectator, riding, dead, a pending teleport (the server drops the client's moves until it answers; followed
+from 2026-12-22, so that the tick after the answer is judged, see "Round 2" below), a boat or minecart whose box may be where the move went (their collision boxes; from 2026-12-04 the box swept from the last sent position to this one, against each entity's box grown by 1 block plus 10 ticks of its speed for the client's interpolation; before, any within 4 blocks; from 2026-12-20 every boat and minecart within 8 blocks is kept exactly up to 1,024, the rest as one union box: before, 17 or more made every tick unjudged; also from 2026-12-20 only where the player's box meets one or is within its 0.2 push, and one at rest for 3 s grown by 5/32 instead of 1 block),
 more than 4 distinct velocity prefixes in one tick (before 2026-12-20 any two velocities at once, see "Skipped windows"), several attribute snapshots that may each be the last one handled (an attribute snapshot and a Jump Boost change both maybe handled: the 4 combinations are tried from 2026-12-20; one alone both ways from 2026-12-05, `Tick.effectAlt`), a block that is not loaded or not
 settled on the client (`BlockSync`, recent block events), unknown block ids and a piston's moving blocks while
 the client may be moving them (3 ticks after it handled the `S24`, see below).
@@ -402,8 +404,9 @@ Measured (simulated 1.8.9 client, setbacks off):
   0-5 ticks of delay, jitter 0 or 2: 0 failures, 595 of 595 ticks judged (before 586-590). `highJumpWhileBothChange
   Fails`: a client that jumps with 5 more levels of Jump Boost exactly in that window, 1-5 ticks of delay: every such
   jump fails (before 0 of 4).
-- `MovementPredictorTest.ticksAfterATieAreJudged` (40 seeds x 3,000 ticks): 44 ticks after a tie, all judged at 1E-5;
-  a lift of 0.006 in exactly those ticks fails in 39 (before: 27 judged loosely, 0 failed).
+- `MovementPredictorTest.ticksAfterATieAreJudged`: 227 ticks after a tie (keys against a wall at the water's surface),
+  all judged at 1E-5; a lift of 0.006 in exactly those ticks fails in every one. Until 2026-12-22 the test's 44 ties
+  were a client's sine table not learned yet, not two inputs.
 - `CorpusTest`, `SimulatorTest` (baseline unchanged), `PredictionTraceTest`, `MovementSimulationTest`, all core
   prediction and movement tests: no new failure.
 
@@ -589,6 +592,130 @@ blocks). And the search: sneaking where an edge is within reach, an exact landin
 holds back ends in the same place with another motion (a sneak hop from rest at an edge failed the next air tick by
 0.0014 on 1.8.9 and 1.12.2; `heldBackAtAnEdgeIsATie`).
 
+### Round 2: what the server does to the client's motion (2026-12-22)
+
+The oracle's vanilla client now also gets knockback, explosions, hits, effects, hunger, stalled connections and relative
+teleports, alone and together (`VanillaClientTest.serverEventsFlagNothing`, `docs/PHYSICS-ORACLE.md`). What differed
+from `NetHandlerPlayClient`, each with a unit test (`TeleportMotionTest`: all five kinds fail without the fixes):
+
+1. **A relative `S08`** (`/tp ~ ~1 ~`, plugin launch pads) was not followed: its `C06` counted as a tick (PredictionA
+   22-291 false failures a scenario, TimerA/C, WTapC). `TeleportQueue` now matches it per axis: an absolute axis exactly,
+   a relative one at the client's own position plus the offset (within 0.03 only if the client left its position out).
+   The motion of a relative axis goes on (`Tick.resetKeeps`), an absolute one is cleared.
+2. **A velocity written before a teleport and handled in the same frame** was still owed after it: a hit followed by a
+   pearl or a plugin teleport was a false failure. The answer now clears it per axis (`clearVelocities`), as the check's
+   own setbacks did already.
+3. **A velocity written after an unanswered teleport** could be taken by a tick before the answer. The client handles its
+   packets in order, so it cannot (`offerVelocities`).
+4. **Two Jump Boost changes within one round trip**: the level between them was forgotten (LowHop, off 0.2; a kit that
+   clears the effects and gives its own). `ClientJumpBoost` keeps each by transaction, as `ClientSpeed` does for `S20`.
+5. **On-ground and cobweb go on through a teleport** (`setPositionAndRotation` touches neither): the first tick after it
+   is slowed by the web the last move ended in, and jumps from the ground it had.
+6. **The box a teleport rebuilds** is also compared exactly against floors and ceilings (61.20000004768372 + 1.8F is
+   63.00000000000001: the head is an ulp inside the block, which the client then ignores), and for as long as the player
+   stands there, not for one tick (`PlayerPhysics.exactX/Y/Z`). 1.13+ clips within 1E-7 and is left alone.
+
+7. **An answer and a tick that look alike** (the fuzzer's teleport runs, off 0.0784): two `S08`s to one place, a tick
+   apart. The tick after the first answer ends there too, with no motion, and in 1.8.9's packet for it nothing says
+   which of the two it is; the real second answer then looks like a tick. Both are followed: the state after the answer
+   and the state after the tick are starts of the next one, which is judged exactly from each (`Tick.resetDoubt`,
+   `Tick.maybeAnswer`; `TeleportDoubtTest`). At most as many ticks as answers were matched may have been one, and none
+   once the transaction after the teleport is answered. A teleport with an id (modern servers) leaves no doubt.
+8. **1.9+: idle ticks after an answer** were not found: the position "last reported in a tick" was already the judged
+   tick's own, so no idle tick lay within 0.03 of it.
+9. **1.14+: the first idle tick of a run** took its crouching pose from its own sneak key instead of the tick before
+   (off 0.0037 when sneak was released in it; `IdleKeysTest`). **A new player entity** has its own sprint: its first
+   air speed was the old one's (off 0.0182 two ticks after a respawn with sprint pressed).
+
+With all of it known, **the tick after any teleport is judged** when the state before it was: strictly after a settled
+one, where it was free before (`theFirstTickAfterATeleportIsJudged`). Ticks before the answer are followed, not judged.
+After an answer that was not recognised (`lostTeleports`) and for a new player entity the prediction starts over.
+
+### Round 3: blocks changing on the client's time, and rare seeds (2026-12-22)
+
+New in the oracle: the vanilla client digs, places and clicks doors and cobwebs while a server 1-2 ticks away carries
+it out, refuses it or changes blocks itself (`BlockChangesTest`), the same server in front of the 1.7.10 client
+(`ServerEvents17Test`), and 128 seeds instead of 12. What differed, none of it a wider tolerance:
+
+Physics:
+
+1. **The liquid exit test** (`isOffsetPositionInLiquid`) reads the box the move left. A side held against a wall is
+   exactly on its face, and up to 1.8 the row of blocks from there on counts (`floor(max)`, inclusive; 1.9+ stops before
+   `ceil(max)`): water behind the wall keeps the client from being lifted. The box rebuilt from the position was an ulp
+   short of it (Liquid, 0.25 off).
+2. **Feet and head** are compared within 1E-11 instead of 1E-9 (the sent y is the box's bottom itself): a jump key in
+   water and its sink leave a player 8.9E-10 below the floor (`0.04F - 0.02`), who then runs into its edge.
+3. **Near coordinate 0** the client's clip (`box + (face - box)`) can round an ulp past the face, and the next tick goes
+   through that wall (`PlayerPhysics.slips`). Tried only after such a rounding.
+4. **A wall reached with the last ulp of a move** (a ladder's 0.15 there and back): stopped by it or just ending there is
+   decided by the client's own box. Both go on (`PlayerPhysics.grazes`).
+
+Blocks not known or with two states:
+
+5. **A block with two possible states where the tick ends** (a cobweb another player placed, ice a dig left): both leave
+   the same place with another motion or on-ground, so both go on (`otherBlock`, `webUnsure`).
+6. **An input that touched an unknown block** may have been stopped anywhere on its way, not where it ends as if the block
+   were air. It says nothing about a miss, but only where a block could have stopped the client at all: a side of its box,
+   its feet or its head on the grid of 1/16 every block's faces lie on (`PlayerPhysics.faces`). Anywhere else the tick is
+   judged, which it was not before. Stopped on the position itself, it may have lost its motion that way, been lifted by
+   the wall, or have the other on-ground (a jump under a ceiling): tried in the next tick.
+7. **A wooden door clicked on its upper half and refused** (spawn protection, a teleport not answered yet): the server
+   sends only the clicked half back, so the client keeps the lower one flipped until a block change for it
+   (`BlockSync.DOOR_HALF`).
+
+Starts and packets:
+
+8. **A start known only to within the slack** (a position left out, learning): a wall within reach may have taken the
+   motion, lifted the player out of a liquid or up a ladder, or not. Each is a start of its own (`otherStart`) instead of
+   a wider slack, so fast climbs and water speed behind left-out positions are caught (holes
+   `ladder-/speed-/water-/web-speed-omit` 5.5/2.1/4.1/31.6 % to 0, `docs/REDTEAM.md`). The same for a fall onto slime and
+   a ceiling whose edge lies inside the slack.
+9. **A corrected tick** (the difference to the client added to the motion) aims past a block that clipped the prediction
+   but not the client, axis by axis; an axis that landed keeps its block.
+10. **A knockback that ends where the tick without it does** (into a corner, during a jump) may have been taken in it
+    (`knockbackMayTie`, `KnockbackTieTest`), and an explosion after one an earlier tick may have taken adds its push alone.
+11. **Sprint and Blindness**: the server's metadata can start a sprint the client's own rules refuse while blind.
+12. **Idle ticks** (1.9-1.21.1) are tried with the other sine tables too, one that touched an unknown block leaves the
+    motion unknown, and the keys may change between them (`IdleKeysTest`). Both only for a tick that would fail, and
+    the runs try the likeliest table first: 151 simulations a packet for the worst client on 1.12.2, 235 before.
+13. **The sine table** is learned from ticks that land, not from the closest input of a tick judged within a slack
+    (`SineTableTest`, #379).
+
+0 PredictionA failures and 0 flags: `VanillaClientTest` seeds 0-127 (13 scenarios x 11 mixes of events, and every
+scenario without), `ServerEvents17Test` seeds 0-127 but one run, `BlockChangesTest` seeds 0-63. The runs that failed
+before and lie beyond the 12 seeds CI plays are kept in the tests' `RARE` tables.
+
+### Round 3c: items in use, and setbacks a client ignores (2026-12-22)
+
+The oracle's client now also eats, draws and blocks (`ITEMS` in `VanillaClientTest`, `ClientItems`: vanilla's
+`EntityPlayer`/`PlayerControllerMP` item rules), drops with Q, switches slots with the keys and the wheel, and the
+server changes its hand behind its back: `S2F` for the held slot, another slot and another window, `S30`, `S09` to
+another slot and to the one it has, `S06` around the full food level. Every case below flagged that client (PredictionA,
+NoSlowA or NoSlowB) and does not any more; none is a wider tolerance, only which hand the client can have had:
+
+| The client | Before |
+|---|---|
+| Dropped from the stack in use (Q): it uses it until the server's `S2F`, which the next transactions bracket | The use was over at the drop |
+| Got an `S09` to the slot it already has: nothing changes | The use was taken as ended |
+| Got an `S2F` for a slot it only then switches to: the new stack replaces the one it uses | Only the slot held when the `S2F` was written counted |
+| Got an `S2F` for another window, or with its held slot unknown: the stack in hand may be another | Taken as certainly replaced |
+| Uses an item while an `S09` or another item for its hand is on the way: it uses the old one | The use had the kind of the new item |
+| Switched itself just before an `S09` came: the `S09` hides that switch, no `C09` tells it | The use was still sure |
+| Was taken to a slot by an `S09` and went back with a key in the same tick: the use goes on, though it reports both | The use was over at the first `C09` |
+| Is still full (`S06` on its way), or already hungry when the server has it full | The food was judged as eaten, or not at all |
+| Left out its position in the tick after a teleport's answer: it stands near where it last reported itself | NoSlowA measured from the teleport's target |
+
+`PlayerContext.handMayDiffer/handItemMayDiffer/handChangeSeq/mayBeFull/reportedSlot` hold these rules for both checks
+(`HandOnItsWayTest`). 0 failures and 0 flags: 13 scenarios x 15 mixes of events x 30 seeds. The harness can fail: the same
+client without the slowdown is flagged by NoSlowA and NoSlowB on stone, ice and terrain (`noSlowIsFlagged`).
+
+`ignoredSetbacksFail`: a client that answers a setback and goes on from where it was fails PredictionA within 8 ticks
+when it goes on 0.2 blocks or more from the target (over 9 of 10 in every scenario, all but one or two; nearer it may have
+walked there; in a cobweb the moves are too short to tell).
+
+Known and left: the arrows a bow needs are the server's count (an arrow on its way changes the kind); a plugin that takes
+a meal back in the tick the client starts it, without an `S06`.
+
 ## Physics oracle (2026-12-20)
 
 `./gradlew :live-test:oracleTest` (`docs/PHYSICS-ORACLE.md`, CI: live-test job) runs Mojang's vanilla 1.8.8 movement
@@ -661,8 +788,8 @@ the step over the 0.5-high arm won over the blocked jump (the stepped variant en
 not on the ground, motionY 0). That ended within 0.03 of the position before the setback, so the client left it out,
 and the next tick was judged from the target. The tick after a teleport also collides with the box `setPosition` rebuilt from the
 target, an ulp inside a wall about two times in five, without the 1E-9 touch margin, so the move into that wall is the
-client's (`PlayerPhysics.exactBox`). The tick right after a teleport the check did not send itself (Paper's own setbacks
-included) is still not judged.
+client's (`PlayerPhysics.placed`). The tick right after a teleport the check did not send itself (Paper's own setbacks
+included) is judged from 2026-12-22 ("Round 2").
 
 ## Cost
 
@@ -904,7 +1031,7 @@ trace's blocks).
 
 | # | Claim | Verdict | Change |
 |---|---|---|---|
-| 1 | Left-out positions keep the predictor loose for free | Mostly wrong: a left-out tick that moved more than 0.03 is judged (`speed-omit`: 2 % before VelocityB/F, every omission pattern 300+ PredictionA failures). Right about one thing: a non-strict tick a block clipped was not judged at all, so the first position after a stop against a wall could go through it (`phase-after-stop`: ≥ 1.5 blocks unflagged on main) | Such ticks get a ground ceiling: blocks, steps and edges only shorten a move along the ground (`Entity.moveEntity`), so the client may not end farther from the start than the longest move any input wanted (`PlayerPhysics.freeH`, before cobweb, edge or blocks) plus the start's slack. Hole 0.66 blocks (a corner, caught on 5 new seeds) |
+| 1 | Left-out positions keep the predictor loose for free | Mostly wrong: a left-out tick that moved more than 0.03 is judged (`speed-omit`: 2 % before VelocityB/F, every omission pattern 300+ PredictionA failures). Right about one thing: a non-strict tick a block clipped was not judged at all, so the first position after a stop against a wall could go through it (`phase-after-stop`: ≥ 1.5 blocks unflagged on main) | Such ticks get a ground ceiling: blocks, steps and edges only shorten a move along the ground (`Entity.moveEntity`), so the client may not end farther from the start than the longest move any input wanted (`PlayerPhysics.freeH`, before cobweb, edge or blocks) plus the start's slack. Hole 0.66 blocks (a corner, caught on 5 new seeds). From 2026-12-22 (round 3) the omission is off in the red team's vanilla setting, so PredictionA's catches are no longer hidden in the floor: the `*-omit` holes are 0 |
 | 2 | A boat or minecart near the path skips every tick | Right: boxes grown by 1 block plus 0.5 + half the width around the swept box, so anything within about 1.8 blocks of a boat | The swept box grows only by the push reach (0.25 sideways, 0.05 up and down); a vehicle whose position has not changed for 3 s is grown by 5/32 (tracker step) instead of 1 block (`BukkitPredictionWorld.parked`, per lane, 64 slots) |
 | 3 | One `BlockSync` overflow makes every block unknown until a new world | Right | Only the 16-block sections of the events that did not fit (or of the ghost beyond `MAX_GHOSTS`) count as ghosts, until chunk data replaces them; everything only past 4,096 such sections |
 | 4 | Own placements under the player stay unknown for a round trip | Wrong: a confirmed placement over air is `OR_AIR` (both tried), not unknown; unknown only where the client could not have placed (replaceable blocks) or before the server's echo | None |
@@ -968,14 +1095,33 @@ other position sent look-only, `<branch>-speed-omit`:
 | Attack | Hole | Next step caught by |
 |---|---|---|
 | water, ladder, web, soul sand, ice, slime | **0 %** (0.12-0.2 % faster already fails) | PredictionA |
-| soul sand, every other position left out | **0 %** | PredictionA |
-| water, every other position left out | 4.1 % (0 of 5 new seeds clean; 3.1 % before #252, when VelocityF still judged knockbacks whose left-out start may have touched the water or a block just beside the sent box) | PredictionA, VelocityA/B/F |
-| ladder, every other position left out | 5.5 % (0 of 5 new seeds clean) | PredictionA, VelocityA |
-| cobweb, every other position left out | 31.6 % (0 of 5 new seeds clean) | VelocityA |
+| water, ladder, web, soul sand, every other position left out | **0 %** (0.2 % faster already fails) | PredictionA, VelocityA/B/C/F/J |
 
-The omitted variants are the left-out-position slack (`speed-omit`, 2.1 % on the ground), not the branches: a cobweb
-move is about 0.03 per tick, the size of the slack, so 31 % there is about 0.01 blocks per tick. None of the found
-settings holds on new seeds.
+Until 2026-12-22 the omitted variants were open: 4.1 % in water, 5.5 % on a ladder and 31.6 % in a cobweb (about 0.01
+blocks per tick), the slack of a left-out position. What a wall or a liquid may have done to the client behind such a
+position is now a start of its own instead of slack (round 3, item 8 above).
+
+## Rare false flags over 3,000 simulated players (2026-12-22, #348)
+
+`MovementSimulation`'s legit client for 5 minutes with seeds 17-1016 in three plays (usual, the double-jump hub, hit
+every 14-25 ticks): 78 of 3,000 runs failed PredictionA, 74 of them once. One failure is no confirmed flag, but with
+`mitigation.setback-first-fail` it is a setback. Now 0 of 3,000.
+
+| Cause | Now |
+|---|---|
+| A tick after the `S39` that ends a flight fits a flight and a fall. What they leave was compared before the correction that follows the client, of which a flight keeps 0.6 and a fall 0.98, so the slack was up to 0.13 too small | Compared after it; both that land exactly are kept as starts, so the next tick is judged exactly instead of loosely |
+| `isInWeb` and `onGround` outlive an `S08` (`setPositionAndRotation` touches neither): the first move after a teleport out of a cobweb is still x0.25 / x0.05, and a player who stood on the floor may jump | The first tick after a teleport tries both when they were not known exactly (round 2, item 5 above), also after a position sent while the teleport was on its way |
+| On slime the motion of a stopped fall goes on upwards, behind a position that does not show it: it counted as learned after three ticks | Such a tick does not count towards the three; the ones the floor does not stop do |
+| The lift against a ladder's wall (0.2) or out of a liquid (0.3) replaces the vertical motion, and a start not known exactly does not say whether the wall was touched | The lift and no lift are each a start (round 3, item 8 above), instead of a slack that covers both |
+| A start known only to within 0.03 (the client left a position out) next to a block's edge: a knockback or a jump meets the block from one side of the edge and passes it from the other | A miss there is tried from the four corners of the slack; if one explains the client's move the tick is not judged |
+
+`MovementSimulationTest.rareLegitStatesFailNothing` keeps 18 of those runs; 17 of them fail without these changes (#342
+fixed the other).
+
+1.14+ clients on ladders and vines under a low ceiling with the jump key held: 38 of 680 runs failed. Within 10 ticks of
+the last jump the key does not jump (`noJumpDelay`) but still climbs, which no input tried on the ground. It is a third
+jump input there now (`MovementPredictor.HELD`); 1 of 2,040 runs fails since
+(`ModernMovementChecksTest.heldJumpKeyOnALadderFailsNothing`).
 
 ## Movement audit edge cases (ai:claude-2, 2026-12-20, #41)
 

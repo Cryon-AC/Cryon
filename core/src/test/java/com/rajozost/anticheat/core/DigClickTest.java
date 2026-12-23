@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -164,6 +165,120 @@ class DigClickTest {
         dig(ConnectionEvents.DIG_START, SLIME);
         tick();
         assertTrue(ctx.digging());
+    }
+
+    /** The left clicks of a tick with these packets: S swing, s START, a ABORT, f FINISH, r release, d drop, h attack. */
+    private int leftClicks(String packets) {
+        for (char c : packets.toCharArray()) {
+            switch (c) {
+                case 'S':
+                    ctx.clientSwing(t++);
+                    break;
+                case 's':
+                    dig(ConnectionEvents.DIG_START, STONE);
+                    break;
+                case 'a':
+                    dig(ConnectionEvents.DIG_ABORT, STONE);
+                    break;
+                case 'f':
+                    dig(ConnectionEvents.DIG_FINISH, STONE);
+                    break;
+                case 'r':
+                    ctx.clientDigging(t++, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+                    break;
+                case 'd':
+                    ctx.clientDigging(t++, 4);
+                    break;
+                default:
+                    ctx.clientAttack(t++, 7);
+            }
+        }
+        lookTick(90F, -40F); // not at the block: ResumedDig has its own tests
+        return left;
+    }
+
+    private int left;
+
+    /** {@link #leftClicks} of one tick after the other. */
+    private List<Integer> leftClicksOf(String... ticks) {
+        List<Integer> all = new ArrayList<>();
+        for (String packets : ticks) {
+            all.add(leftClicks(packets));
+        }
+        return all;
+    }
+
+    private void startLeft(int protocol) {
+        ctx.clientVersion(0, protocol);
+        ctx.addTickListener((p, nanos) -> {
+            left = p.leftClicksThisTick();
+            clicks.add(p.clicksThisTick());
+        });
+        ctx.serverJoinGame(0, 1);
+        tick();
+    }
+
+    @Test
+    void leftClicksOnABlockCountAndTheHeldButtonDoesNot() {
+        startLeft(47);
+        // clickMouse: C0A, then clickBlock's START; sendClickBlockToController: C0A while the button is held on it.
+        assertEquals(java.util.Arrays.asList(1, 1, 0), leftClicksOf("Ssa", "Ss", "a"), "clicks let go at once");
+        assertEquals(java.util.Arrays.asList(1, 0, 0, 0, 0), leftClicksOf("SsS", "S", "S", "S", "a"), "click and hold");
+        assertEquals(java.util.Arrays.asList(1, 0, 1, 2, 0), leftClicksOf("SsS", "S", "SS", "SSS", "a"),
+                "clicks on the block being hit send no START");
+        assertEquals(java.util.Arrays.asList(1, 1, 0), leftClicksOf("SsS", "SasS", "a"), "a click on the next block");
+        assertEquals(java.util.Arrays.asList(2), leftClicksOf("SSsa"), "two clicks in a tick");
+    }
+
+    @Test
+    void theHeldButtonAfterABreakIsNoClick() {
+        startLeft(47);
+        // The FINISH's tick swings, then blockHitDelay swings 5 ticks without a dig packet, then the next block's START.
+        assertEquals(java.util.Arrays.asList(1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+                leftClicksOf("SsS", "S", "fS", "S", "S", "S", "S", "S", "sS", "S", "a"));
+        // Let go after the break: the delay stands until the button is held on a block again, so five swings may be its.
+        assertEquals(java.util.Arrays.asList(1, 0, 0, 0, 0, 0, 0, 0, 1, 1),
+                leftClicksOf("SsS", "fS", "", "S", "S", "S", "S", "S", "S", "S"));
+    }
+
+    @Test
+    void theHeldButtonInCreativeIsNoClick() {
+        startLeft(47);
+        ctx.serverGameMode(t++, GameModeTracker.CREATIVE);
+        ctx.serverTransaction(t++, 0, (short) -1, false);
+        ctx.clientTransaction(t++, 0, (short) -1, true);
+        tick();
+        assertEquals(java.util.Arrays.asList(1, 0, 0, 0, 0, 0, 0, 0), leftClicksOf("SsS", "S", "S", "S", "S", "S", "sS", "S"));
+    }
+
+    @Test
+    void clicksRightAfterADigOrAReleaseCount() {
+        startLeft(47);
+        clicks.clear();
+        assertEquals(java.util.Arrays.asList(1, 1, 1, 2), leftClicksOf("Ssa", "S", "S", "SS"));
+        assertEquals(java.util.Arrays.asList(1, 1, 1), leftClicksOf("rS", "S", "S"), "a release ends the item use only");
+        // clicksThisTick() leaves out the six ticks after any C07.
+        assertEquals(java.util.Arrays.asList(1, 0, 0, 0, 0, 0, 0), clicks);
+    }
+
+    @Test
+    void anAttackEndsTheDigThoughNoAbortCame() {
+        startLeft(47);
+        // An attack's tick has its mouse-over on the entity: no held swing, and vanilla sends the ABORT.
+        assertEquals(java.util.Arrays.asList(1, 1, 1, 1, 2), leftClicksOf("SsS", "Sh", "S", "S", "ShSh"));
+        assertEquals(java.util.Arrays.asList(1, 0, 1), leftClicksOf("SsS", "S", "Sha"));
+    }
+
+    @Test
+    void dropsSwingFrom115On() {
+        startLeft(Protocols.V1_16);
+        assertEquals(java.util.Arrays.asList(0, 1), leftClicksOf("dS", "S"));
+    }
+
+    @Test
+    void dropsDoNotSwingOn189() {
+        startLeft(47);
+        assertEquals(java.util.Arrays.asList(1, 1), leftClicksOf("dS", "S"), "the swing is a click of its own");
     }
 
     @Test
