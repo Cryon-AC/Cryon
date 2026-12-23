@@ -42,6 +42,29 @@ class SyncedValueTest {
         assertEquals(4.0, v.high(11));
     }
 
+    /** A new player entity starts from the initial value and gets the old one's with its first tick. */
+    @Test
+    void startsOver() {
+        SyncedValue v = new SyncedValue(1.0);
+        v.restart(1.0);
+        assertArrayEquals(new double[]{1.0}, values(v));
+        v.set(1.5, 10);
+        v.onAcked(11);
+        v.set(2.0, 12);
+        v.restart(1.0);
+        assertArrayEquals(new double[]{1.0, 1.5, 2.0}, values(v));
+        assertEquals(2.0, v.latest());
+        v.onAcked(12);
+        assertArrayEquals(new double[]{1.5, 2.0}, values(v));
+        // No room for one more: the range holds both.
+        for (int i = 1; i < SyncedValue.CAPACITY; i++) {
+            v.set(3.0, 12 + i);
+        }
+        v.restart(1.0);
+        assertEquals(1.0, values(v)[0]);
+        assertEquals(1.5, v.applied());
+    }
+
     /** More changes than it holds: the oldest ones widen the applied range until the client answers. */
     @Test
     void foldsWhatItCannotHold() {

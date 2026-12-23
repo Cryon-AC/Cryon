@@ -41,6 +41,29 @@ public final class SyncedValue {
         }
     }
 
+    /**
+     * The client starts over from {@code initial}, a new player entity's value, and has what it had before again from
+     * the next {@link #onAcked} on.
+     */
+    public void restart(double initial) {
+        if (appliedLow == initial && appliedHigh == initial) {
+            return;
+        }
+        if (appliedLow != appliedHigh || count == CAPACITY) {
+            appliedLow = Math.min(appliedLow, initial);
+            appliedHigh = Math.max(appliedHigh, initial);
+            return;
+        }
+        for (int i = count++; i > 0; i--) {
+            pending[i] = pending[i - 1];
+            seqs[i] = seqs[i - 1];
+        }
+        pending[0] = appliedHigh;
+        seqs[0] = -1L;
+        appliedLow = initial;
+        appliedHigh = initial;
+    }
+
     private void drop() {
         count--;
         for (int i = 0; i < count; i++) {

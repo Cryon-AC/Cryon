@@ -3,20 +3,29 @@
 # Complete configuration reference: docs/CONFIG.md in the repository.
 #
 # Checks: every check already runs with its built-in defaults (the strictest the trace corpus allows), so this
-# file only holds what you change. Add a check under `checks:` with just the keys you want to differ, e.g.
+# file only holds what you change. There are 24 checks (/ac checks lists them), each made of rules (/ac checks Reach);
+# an alert such as "Reach (A)" names the rule in brackets. Set a value for a whole check, or for one rule, e.g.
 #   checks:
-#     ReachA:
+#     Reach:
 #       alerts: false
-#     TimerA:
+#       rules:
+#         A:
+#           margin: 0.05
+#     Timer:
 #       ban-vl: 10
-# Keys per check (any you leave out keep the default; /ac checks and /ac menu show the current values):
-#   enabled, alerts     on/off; with alerts false a failure is only written to violations.log.
-#   threshold, decay    the per-player buffer: a failure adds 1-2, a pass removes `decay`; at `threshold` the
-#                       alert is confirmed (red "!"). Only confirmed violations count towards punishment.
-#   margin              extra allowance beyond the vanilla limit (blocks for Reach/Hitbox); 0 for most checks.
+# For a whole check or one rule:
+#   enabled, alerts     on/off; with alerts false a failure is only written to violations.log. Off for the check is off
+#                       for all its rules.
 #   mitigate            a confirmed violation cancels hits (combat) or sets the player back (movement).
 #   ban-vl, ban-weight  auto-ban: count before a ban (mode simple) or points per violation (mode advanced); 0 = never.
-# Check IDs and what each does: /ac checks. Measured results and known false positives: docs/checks/ on GitHub.
+#                       Set for a check, they count for its rules that ban by default; a rule's own value wins.
+#   setback-vl          confirmed violations before the player is set back.
+# For one rule only:
+#   threshold, decay    the per-player buffer: a failure adds 1-2, a pass removes `decay`; at `threshold` the
+#                       alert is confirmed (red "!"). Only confirmed violations count towards punishment.
+#   margin              extra allowance beyond the vanilla limit (blocks for Reach/Hitbox); 0 for most rules.
+# Values under the old names (checks.ReachA) still work and are moved at the next start or /ac reload.
+# Measured results and known false positives: docs/checks/ on GitHub.
 # Preset: `/ac preset ClaudeConfig` writes the strictest settings the corpus allows (docs/checks/claudeconfig.md).
 
 checks: {}
@@ -96,9 +105,9 @@ rating:
   alerts: true
 
 # Adaptive strictness (docs/checks/adaptive.md): a player's checks tighten in 4 steps as the player looks more
-# suspicious. Suspicion of a check family = the highest of: the cheat rating without that family's own flags (a check
-# is never made stricter by its own failures), the highest rating of earlier sessions (halved every
-# history-half-life-days, at most history-cap) and a confirmed ShiftA (shift-boost, halved every rating half-life).
+# suspicious. Suspicion of a check family = the highest of the cheat rating without that family's own flags (a check
+# is never made stricter by its own failures), and the highest rating of earlier sessions (halved every
+# history-half-life-days, at most history-cap).
 # Level = (suspicion - start) / (full - start). At full level the threshold goes `threshold` of the way down to 2.01
 # (two failures confirm, one never does), the decay loses `decay` of itself, and the margins of TimerA (to 15 ms),
 # AutoClickerA (19/s) and AutoClickerD (0.81), the legit maxima measured on the corpus, tighten. A player with
@@ -114,7 +123,6 @@ adaptive:
   decay: 0.5
   history-cap: 0.6
   history-half-life-days: 7
-  shift-boost: 0.6
 
 mitigation:
   # Server-side hit validation: each attack of a native 1.8.9 client is held until the flying packet that ends its
@@ -175,7 +183,7 @@ mitigation:
     window-seconds: 5
   # Before every setback, send the 3x3x3 blocks around the target's feet again, so a block the client had out of
   # sync (a ghost block) cannot cause the next failure. Blocks the client already holds stay known to PredictionA;
-  # blocks another plugin showed the player (ghosts) are never overwritten. Per check, checks.<id>.setback-vl
+  # blocks another plugin showed the player (ghosts) are never overwritten. Per check, checks.<check>.setback-vl
   # (default 1) sets back only from that confirmed violation of the check this session on (PredictionA with
   # setback-first-fail and setback-vl 1: every failure).
   setback-resync-blocks: true
@@ -187,8 +195,8 @@ mitigation:
   # faster eating, bow or regeneration. Lag bursts are never dropped (TimerA's catch-up allowance covers them; legit
   # traces never fail TimerA). Needs TimerA enabled. Native 1.8 clients only.
   timer-drop: true
-  # Blink: on every BlinkB-F failure (with `mitigate: true`), teleport the player back to where it
-  # stood when the held stall began, so a blink moves it nowhere. BlinkA (log only) never does. Not after a server
+  # Blink: on every BlinkB, D-F failure (with `mitigate: true`), teleport the player back to where it
+  # stood when the held stall began, so a blink moves it nowhere. Not after a server
   # teleport, respawn or world change since the blink began. Players with cryon.bypass are never set back.
   blink-setback: true
 
@@ -268,7 +276,7 @@ anti-esp:
   fake-name: ANTICHEAT
 
 guard-clone:
-  # KillAuraL's copy of a guard (checks.KillAuraL.enabled turns it on). Prison: prisoners gang up on guards and set
+  # KillAuraL's copy of a guard (checks.KillAura.rules.L.enabled turns it on). Prison: prisoners gang up on guards and set
   # their aura's friends to everyone but the guards. Guards are players with any of these permissions (LuckPerms,
   # PEX, ...). Registered as default false, so ops are not guards unless given one. Guards never get a copy.
   guard-permissions:
@@ -467,4 +475,5 @@ migrations:
   cancel-hits-on: true
   guard-clone-max-clones: true
   anti-esp-names-on: true
+  merged-checks: true
   retired-defaults: 64

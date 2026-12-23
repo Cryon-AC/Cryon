@@ -47,7 +47,7 @@ import java.util.function.Supplier;
  * {@code START_SPRINTING} only when {@code isSprinting() != serverSprintState} and then sets {@code serverSprintState},
  * so one player entity alternates START and STOP. A NoStop module keeps the sprint on and sends {@code START_SPRINTING}
  * again after hits, so the server (whose sprint the hit stopped) gives every hit the sprint knockback without a
- * {@code STOP_SPRINTING} that WTapA, BadPacketsF or SpeedC could see. A new entity (join, {@code S07}) starts with
+ * {@code STOP_SPRINTING} that WTapA or BadPacketsF could see. A new entity (join, {@code S07}) starts with
  * {@code serverSprintState} false, so the state is forgotten until the client answers a transaction written after it.
  * Exact.
  *

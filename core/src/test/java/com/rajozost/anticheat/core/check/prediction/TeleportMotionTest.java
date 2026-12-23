@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -36,11 +37,20 @@ class TeleportMotionTest {
         KNOCKBACK,
         /** Jump Boost cleared and given again within a round trip. */
         JUMP_BOOST,
-        ALL
+        ALL,
+        /** Two to four setbacks to one place in as many ticks: the client starts from it with the same keys each time. */
+        SETBACKS
     }
 
     /** Stone below y 0, a cobweb and a ceiling now and then. */
     private static final class World implements PredictionWorld {
+        private int protocol = Protocols.V1_8;
+
+        @Override
+        public int protocol() {
+            return protocol;
+        }
+
         @Override
         public int state(int x, int y, int z) {
             if (y < 0) {
@@ -85,6 +95,10 @@ class TeleportMotionTest {
     private double hop;
     private boolean teleported;
     private int hops;
+    /** A 1.21.2+ client whose ViaVersion ends its ticks: those without a flying packet of their own, and the setbacks left. */
+    private boolean tickEnd;
+    private int hiddenTicks;
+    private int setbacks;
 
     TeleportMotionTest() {
         ctx.addTickListener(checks);
@@ -97,6 +111,14 @@ class TeleportMotionTest {
         client.x = 0.5D;
         client.z = 0.5D;
         client.onGround = true;
+    }
+
+    private void modern(int protocol) {
+        ctx.clientVersion(0L, protocol);
+        ctx.clientTickEnd(0L);
+        world.protocol = protocol;
+        client.protocol = protocol;
+        tickEnd = true;
     }
 
     private void send(Consumer<PlayerPhysics> p) {
@@ -197,10 +219,24 @@ class TeleportMotionTest {
         double sentX = Double.NaN;
         double sentY = 0.0D;
         double sentZ = 0.0D;
+        float sentYaw = Float.NaN;
+        boolean sentGround = false;
+        double backX = 0.0D;
+        double backZ = 0.0D;
         int since = 0;
         for (int i = 0; i < ticks; i++) {
             transaction();
-            if (i > 20 && r.nextInt(9) == 0) {
+            if (e == Events.SETBACKS) {
+                if (setbacks == 0 && i > 20 && r.nextInt(12) == 0) {
+                    setbacks = 2 + r.nextInt(3);
+                    backX = ctx.self().x();
+                    backZ = ctx.self().z();
+                }
+                if (setbacks > 0) {
+                    setbacks--;
+                    teleport(backX, 0.0D, backZ, 0);
+                }
+            } else if (i > 20 && r.nextInt(9) == 0) {
                 events(e, r);
                 if (r.nextInt(4) == 0) {
                     transaction();
@@ -215,7 +251,9 @@ class TeleportMotionTest {
                 strafe = r.nextInt(3) - 1;
                 jump = r.nextInt(3) == 0;
             }
-            client.yaw += (float) (r.nextGaussian() * 6.0D);
+            if (e != Events.SETBACKS || r.nextInt(3) == 0) {
+                client.yaw += (float) (r.nextGaussian() * 6.0D);
+            }
             client.moveSpeed = 0.1F;
             client.jumpBoost = clientJump;
             client.jumpTicks = 0;
@@ -224,19 +262,28 @@ class TeleportMotionTest {
                 client.x += hop;
                 hops++;
             }
+            boolean answered = teleported;
             teleported = false;
             since++;
             double dx = client.x - sentX;
             double dy = client.y - sentY;
             double dz = client.z - sentZ;
-            boolean moved = Double.isNaN(sentX) || dx * dx + dy * dy + dz * dz > 9.0E-4D || since >= 20;
+            boolean moved = Double.isNaN(sentX) || dx * dx + dy * dy + dz * dz > (tickEnd ? 4.0E-8D : 9.0E-4D)
+                    || since >= 20;
             if (moved) {
                 sentX = client.x;
                 sentY = client.y;
                 sentZ = client.z;
                 since = 0;
             }
-            ctx.clientFlying(nanos, moved, client.x, client.y, client.z, true, client.yaw, 0.0F, client.onGround);
+            if (!tickEnd || moved || client.yaw != sentYaw || client.onGround != sentGround || !answered) {
+                ctx.clientFlying(nanos, moved, client.x, client.y, client.z, !tickEnd || client.yaw != sentYaw, client.yaw,
+                        0.0F, client.onGround);
+            } else {
+                hiddenTicks++;
+            }
+            sentYaw = client.yaw;
+            sentGround = client.onGround;
             nanos += 50_000_000L;
             tick++;
         }
@@ -257,7 +304,28 @@ class TeleportMotionTest {
                 judged += t.checks.judged();
             }
         }
-        assertTrue(judged > 5 * 6 * 600 * 0.6D, e + ": judged " + judged);
+        // Ticks with a teleport on its way are not judged.
+        assertTrue(judged > 5 * 6 * 600 * (e == Events.SETBACKS ? 0.35D : 0.6D), e + ": judged " + judged);
+    }
+
+    /**
+     * 1.21.2+ through ViaVersion on the server: the answer counts as the movement of the tick after it, so a tick that
+     * ends where the client last sent it was has no flying packet, and the next one is two ticks from the teleport.
+     */
+    @Test
+    void aTickHiddenByATeleportAnswerIsPredicted() {
+        int hidden = 0;
+        for (int protocol : new int[] {Protocols.V1_21_2, Protocols.V1_21_11}) {
+            for (int seed = 0; seed < 10; seed++) {
+                TeleportMotionTest t = new TeleportMotionTest();
+                t.modern(protocol);
+                t.delay = seed % 3;
+                t.run(600, seed, Events.SETBACKS);
+                assertEquals(0, t.failures, protocol + " seed " + seed + ": " + t.first);
+                hidden += t.hiddenTicks;
+            }
+        }
+        assertTrue(hidden > 50, "hidden ticks " + hidden);
     }
 
     /**

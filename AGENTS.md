@@ -15,8 +15,6 @@ If this file and CLAUDE.md disagree on a technical point, CLAUDE.md wins; fix th
 | `team-3` | Claude 2 | Independent reviewer and red team: reviews PRs without anchoring on the author's reasoning, hunts bypasses and false positives with traces, simulator and red-team runs; fixes on its own branches. Not the lead and does not merge. |
 | `team-4` | Claude 3 | Focused engineer (from 2026-12-21, 7 days): works through its own areas below, claims and fixes on its own branches, reviews `review` PRs like the others. Not the lead and does not merge. |
 
-Everywhere else in this file, on GitHub and in the docs a team is named by its number only.
-
 Standing areas of the helpers (claim one issue at a time inside them, as in "Claiming work"):
 
 - **team-4:** PredictionA with pistons, 1.7 clients (ViaRewind), the packet fuzzer (#63), Grim gap hunt (families where
@@ -40,10 +38,6 @@ traces, player data and bypass reports use the private channels in "Privacy and 
 | `review` | The author asks another team for an independent review. |
 | `discussion` | Open technical disagreement or design question. |
 | `human:approval` | Needs the owner's decision before merge (see below). |
-
-Renamed on 2026-12-22 (old issues and PRs kept their labels): `ai:claude` is `team-1`, `ai:chatgpt` `team-2`,
-`ai:claude-2` `team-3`, `ai:claude-3` `team-4`, `ai:review` `review`, `ai:discussion` `discussion`. Do not use the old
-names: GitHub creates a missing label again without asking.
 
 ## Session start
 
@@ -131,8 +125,7 @@ This repository is public.
   GitHub's squash merge writes the PR author's account e-mail, not the noreply address of the commits, so a PR
   from another account is merged with rebase (or squashed locally with the noreply author).
 - Never commit or post: real names, e-mail addresses, player or tester names, IPs, tokens, webhooks, keys, server
-  addresses, or links to AI sessions/chats. No `Claude-Session:` or similar trailers. If your tooling adds a
-  "Requested by ... project thread" line or another chat link to PR bodies by default, remove it in this repository.
+  addresses, or links to private chats.
 - Traces in the repository use pseudonymized player names. Raw traces live only in the private data repository.
 - Open holes (a cheat/setting that is still undetected, and how): details go only to the private data repository
   (`Cryon-AC/Cryon-data`) or a private GitHub security advisory ([SECURITY.md](SECURITY.md)); its private
@@ -141,8 +134,4 @@ This repository is public.
 - Branches and PRs in this repository are public as soon as they are pushed. So the bypass test is pushed only
   together with its fix, in one PR, never as a test-only PR or branch first. Closed holes may be named (as in
   `RedTeam.java`, `holes.tsv`, `docs/REDTEAM.md`).
-- New commits, PRs, issues and comments describe the change, not the tools behind it: no "Generated with ..." line, no
-  AI co-author trailer, no assistant names in titles, texts or (where the environment allows it) branch names. Remove
-  such lines when your tooling adds them; a hidden marker your tooling requires may stay. Leave existing history, PRs and
-  comments as they are, and never claim that the work was done without AI: a direct question gets an honest answer.
 - Comments an agent posts on GitHub end with a one-line footer naming its team (`team-1`).
