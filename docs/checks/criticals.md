@@ -57,7 +57,8 @@ answered transaction) plus one transaction step (50 ms):
 A slow timer stretches both; network effects rarely stretch both at once. Ground stretches in combat (at most the
 last 40 ticks before a jump) are measured the same way. Once 10 combat falls are measured, each further one is judged:
 it fails when `min(fall - 1, fall - ground) >= margin` (0.04), with the medians of the last 10 falls and ground
-stretches. Medians keep a lag spike or the vanilla slow-down after a freeze (it hits the ground too) from failing it.
+stretches, and twice the line's own noise ("The line's noise" below). Medians keep a lag spike or the vanilla slow-down
+after a freeze (it hits the ground too) from failing it.
 Weight 1-2, a passed fall removes `decay` (0.25).
 
 **Frame rate (2026-12-22).** A tick runs in the first frame after it is due, so a fall of 6 ticks at 22 fps takes 6 or 7
@@ -99,6 +100,40 @@ At most 1 of 40 sessions still has a single failure. The cost, share of 60 s fig
 | 60 fps and up, 35-50 ms | 25 and 1 % | 99 and 78 % | 100 % | 100 % |
 
 `sim-criticals-timer-0.8` keeps its 56 flags. On such a line 0.95x (16 ms a fall) is mostly within a frame of real time.
+
+**The line's noise (2026-12-23, #489).** A fall of 6 ticks is timed by its first and last packet, so 20-30 ms of jitter
+moves it by 7-10 %, and the median of ten passes 4 % by chance. The next fall is judged on nine of the same ten, so it
+usually confirmed. Jitter makes as many falls faster than real time as slower; a slow timer makes none faster, however
+few falls it slows. So the falls below real time measure the line alone: 16 % of the last 40 falls lie one deviation or
+more below it (with fewer than 16 falls the ways up of the last jumps are read too), and the excess must be at least
+twice that deviation, about five deviations of a median of ten. On a calm line that is under the margin, which is
+unchanged.
+
+Legit corpus fights with at least 12 falls, every client packet later by what a worse uplink adds (jitter of 20, 30 and
+60 ms, two Wi-Fi lines, mobile, 0.3-3 % loss), 90 draws a line. The same fights with the falls slowed and caught up on
+the ground, on the same lines:
+
+| Replays | Failed, before and after | Confirmed, before and after |
+|---|---|---|
+| legit, 11,726 | 158 and 16 | 58 and 4 |
+| 0.95x, 1,976 | 1,371 and 951 | 1,179 and 752 |
+| 0.9x, 1,976 | 1,940 and 1,599 | 1,911 and 1,554 |
+| 0.8x, 1,976 | 1,976 and 1,812 | 1,976 and 1,798 |
+
+What 0.8x loses is nearly all in one fight, which was on a very bad line already when it was recorded (Clumsy Lag 75
+with 3 % drops): a fall reads 0.6 to 1.5 there without any timer. Simulated as above, 60 and 144 fps, 600 legit fights
+and 80 of each speed a line, confirmed before and after:
+
+| Jitter | Legit | 0.95x | 0.9x | 0.8x |
+|---|---|---|---|---|
+| 15 ms or less | 0 | 80 | 80 | 80 |
+| 30 ms | 2 and 0 | 77 | 80 | 80 |
+| 60 ms | 7 and 1 | 47 and 27 | 80 | 80 |
+| 100 ms | 41 and 1 | 55 and 10 | 80 and 72 | 80 |
+
+With only 55 % of the falls slowed, 0.8x and slower are still confirmed in every fight, 0.9x in 36 of 40 at 60 ms.
+Drip FakeLag Static 200 with Flush loses its 4 CriticalsC flags: its holds make falls shorter as well as longer, which is
+no timer.
 
 ## CriticalsD: attacks let through while the movement is held
 
@@ -243,8 +278,7 @@ Real trace (`ViaTraceTest`, a 1.21.9+ reach client): 0 failures of A, B, D and E
 - **Strict default (2026-10-25):** margin 0.04. Largest judged excess on legit traces: 0.029 (legit-highping-200ms,
   25 min at ~200 ms), then 0.017 (Clumsy Lag 150). Other cheat traces without criticals: Vape KeepSprint 0.032 (no
   failure); the lag cheats Vape FakeLag Dynamic 300, Drip LagRange 302 and Drip FakeLag Static 200 with Flush also
-  stretch falls and fail CriticalsC a few times (8, 7 and 2 flags). Known false positive risk: a legit player with
-  bursty uplink lag while jumping; loosen `margin` only if legit traces show it.
+  stretch falls and fail CriticalsC a few times (8, 7 and 2 flags; 7, 3 and 0 since the line's noise counts).
 - **All traces:** 0 failures for CriticalsA and CriticalsB (exact rules, no margin).
 - **Packet criticals added to real legit traces** (`CriticalsTraceTest`, before every ground attack, at most every
   50 or 300 ms): every critical fails A and/or B (0.0625/0/1.1E-5/0: A+B, 0.0625/0: B, NCP 0.11: A, 1.0E-6/0: A+B).
