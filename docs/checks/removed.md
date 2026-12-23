@@ -14,11 +14,14 @@ config or a violation history that still names one is read without an error. How
 | AimG, AimN | a mouse step of its own in fights; even acceleration | nothing: see below |
 | AutoClickerF | tight click windows over all sessions | AutoClickerA-E, G-J |
 | BlinkA, BlinkC | long uplink stalls (log only); holds of one length over 1 s | BlinkB, D, E, F |
-| FakeLagB | own packets held and flushed every few ticks | FakeLagA, C, D; a constant short hold through its bunched clicks (AutoClickerD, I) and the late answers to knockbacks (KnockbackDelayE) |
+| FakeLagC | a keep-alive answered ahead of own packets held back | FakeLagA, D, BlinkB, D, E, F |
+| FakeLagB | own packets held and flushed every few ticks | FakeLagA, D; a constant short hold through its bunched clicks (AutoClickerD, I) and the late answers to knockbacks (KnockbackDelayE) |
 | LagScoreA | the lag checks added up | the lag checks themselves |
 | KnockbackDisplaceA | yaw flick in the hit's packet | KnockbackDisplaceB, C |
 | HitboxC | edge hits over time | HitboxA, B, MisplaceB (keeps its aim readings) |
 | VelocityD | the share of the knockback taken | PredictionA (the share is in its detail) |
+| VelocityF, VelocityH | a few percent of the knockback cut, in its tick or in the air after | PredictionA, VelocityB, C, J |
+| ScaffoldG | the same turn for every block click | ScaffoldD, E, I |
 | SpeedB, SpeedC, StepA, StepB | strafe direction, sprint speed without sprint, step height | PredictionA, WTapC |
 | FastEatA, FastBowA, RegenA | eating, drawing and healing on extra ticks | TimerA, BadPacketsE |
 | FlyA, FlyB, SpeedA | gravity in the air, ground claimed over air, speed above the keys' most | PredictionA (every move against the whole of vanilla's physics), GroundSpoofA, B (claimed ground) |
@@ -35,6 +38,10 @@ simulated attacks AimG and AimN were kept for on 2026-12-22 (an assist that roun
 assist in whole counts). No recorded cheat turns like either.
 In the red team five smoothing holes grew from 0.016 to 0.031-0.047 of the angle per tick and one from 0.117 to 0.136
 (`docs/REDTEAM.md`).
+
+ScaffoldG, FakeLagC, VelocityF and VelocityH went with them: 4,609 replays confirm the same with and without them, and
+of the red team's 124 attacks one grows, a knockback shaved in the air with the prediction switched off (0 to 0.78 % per
+tick).
 
 Five more were on the list and stay, because each is the only one that catches an attack. All but BacktrackB had no row in the
 simulator, so the measurement could not see them; they have one now.

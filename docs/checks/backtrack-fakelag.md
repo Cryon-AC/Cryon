@@ -1,4 +1,4 @@
-# BacktrackA, BacktrackB, BacktrackC, BacktrackE, BacktrackF, BacktrackG, FakeLagA, FakeLagC, FakeLagD, BlinkB, BlinkD, BlinkE, BlinkF, BlinkG
+# BacktrackA, BacktrackB, BacktrackC, BacktrackE, BacktrackF, BacktrackG, FakeLagA, FakeLagD, BlinkB, BlinkD, BlinkE, BlinkF, BlinkG
 
 Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
@@ -482,53 +482,6 @@ Packet fuzzer: 0 failures of BacktrackE on 4,800 legit connections (3,000 of 1.8
 `sim-blink-600-every-8s` and `sim-blink-both-150ms` lose E's 2-4 failures and stay caught by FakeLagA, BlinkD and
 BlinkF; `sim-legit-net-300ms-loss` 1 → 0. Hit validation refuses a hit on a held
 view whatever its weight here, except the ones right after catching up (above).
-
-## FakeLagC
-
-Added 2026-11-16. Vape FakeLag Dynamic 300 sends its ticks at ~12 per second for up to 15 s while its backlog grows
-(transactions answered up to 7.4 s late), with no gap over 230 ms. FakeLagA needs a stall of 150 ms+ ending in a burst,
-FakeLagB a floor the answers keep touching, BadPacketsB 10 s; it was only confirmed after 33 s (BacktrackA). What gives
-it (and Vape Blink) away: the server's keep-alives are answered within ~8 ms the whole time. Vape lets keep-alives
-through its queue so the player is not kicked.
-
-**Why that is impossible for a vanilla client.** The server writes keep-alives and transactions in one TCP stream, so
-the client reads a transaction written before a keep-alive first. It answers the keep-alive at once on its network
-thread, the transaction in its next frame, before that frame's ticks. Upstream, its packets arrive in the order it
-wrote them, whatever the network does. So between the keep-alive answer and the transaction answer, the only flying
-packets that can arrive are the rest of the frame that was running when the transaction came in: at most 9 (a 1.8.9
-frame catches up at most 10 ticks), written back to back. A lost uplink segment holds the keep-alive answer with
-everything else; a frozen game answers the transaction before its catch-up ticks; an inbound hold delays the
-keep-alive as much as the transaction.
-
-**Fails when** a keep-alive is answered while an own transaction the server wrote before it is unanswered, and before
-that answer at least 3 (+ `margin`) flying packets arrive, and either more than 10 or spread over 150 ms or more.
-Pure ordering, no floor or timing baseline, so it works at any ping. A failure adds `1 + min(1, ticks / 20)`
-(threshold 2.5), so the second confirms. State: four longs and an int; O(1) per packet, no allocation. Included in
-`cancel-lagged-hits`. New: alerts and hit cancelling like FakeLagA/B, no ban (`ban-vl: 0`) until it has run live.
-
-| Trace | FakeLagC | First confirmed | Before |
-|---|---|---|---|
-| Vape FakeLag Dynamic 300 | 32 / 31 | 3.6 s | BacktrackA 33 s, FakeLagA 100 s |
-| Vape Blink Outgoing | 5 / 4 | 12.8 s | BlinkB 12.8 s |
-| Vape Blink Bi-Directional | 9 / 8 | 11.6 s | BlinkB 11.6 s |
-| every other trace (155 distinct: corpus + project traces, legit incl. high ping 200-340 ms, Clumsy lag and drop, bad wifi; all other cheats) | 0 | | |
-
-Measured on all traces: in every legit trace at most 1 flying packet ever arrives between a keep-alive answer and the
-answer to a transaction written before it (the theory allows 9). Drip, Slinky and Vape Backtrack hold keep-alives
-with everything else, so FakeLagC does not see them.
-
-Offline the traces only have the server's keep-alives (every 2 s). Live, the plugin also writes its own keep-alive at
-least every 250 ms while FakeLagC is enabled (since 2026-11-16; answers are dropped before the server sees them, ~4
-small packets a second per player), plus BlinkB's probes every 100 ms during a silence. So a hold that lets
-keep-alives through is judged ~8 times as often as in the traces: Vape FakeLag Dynamic should confirm within a second
-or two of its first hold, and a Vape Backtrack/Blink hold of 150 ms+ is seen whenever it happens instead of only when a
-2 s keep-alive falls inside it.
-
-Not caught: a cheat that holds keep-alives too (Drip FakeLag, Slinky). A FakeLag with a constant delay that holds
-keep-alives too is plain latency (see below).
-
-Known false-positive risks: none measured. In theory a client mod that answers keep-alives at once but queues its game
-packets for several frames (no known 1.8.9 client does).
 
 ## FakeLagD: held until an own attack (2026-12-19)
 
@@ -1382,7 +1335,7 @@ gate back. Two changes bring G back above 80 ms without them:
 ## Outgoing coverage audit (#81)
 
 Positive examples from a 120-second `NetworkSimulation` sweep, six deterministic seeds per combination, base RTT
-as listed (each link half of the stated RTT, default jitter). Confirmed in all six seeds at each listed combination, except the separately noted FakeLagC wire regression.
+as listed (each link half of the stated RTT, default jitter). Confirmed in all six seeds at each listed combination.
 These are measured examples, not guarantees of detection on a real network or all possible settings. BlinkG is
 incoming and intentionally outside this audit.
 
@@ -1390,7 +1343,6 @@ incoming and intentionally outside this audit.
 |---|---|---|---|
 | FakeLagA | periodic in combat | 200, 300, 600 ms | 20 |
 | FakeLagB | periodic outgoing | 3000 ms | 20 |
-| FakeLagC | keep-alive answers pass; wire-order regression (3 tested floors) | 1600 ms | 16, 120, 300 |
 | FakeLagD | random combat holds, released on own hit | 300–600 ms | 20, 80, 150, 300 |
 | BlinkA | periodic all outgoing; internal confirmations (log only) | 1500 ms | 80 |
 | BlinkB | periodic with keep-alive passing | 600, 1500, 3000 ms | 20, 80, 150, 300 |

@@ -77,7 +77,7 @@ Everything follows `docs/reference/client-1.8.9.md`:
   on a stone floor with the placed blocks; flying packets by M2 (position only when moved > 0.03 or every 20 ticks,
   look only when changed).
 
-**Not modelled** (`PacketFuzzTest.notModelled`): the Aim and CombatScore families, KillAuraF/G and ScaffoldG judge how a
+**Not modelled** (`PacketFuzzTest.notModelled`): the Aim and CombatScore families, and KillAuraF/G judge how a
 hand moves a mouse; the fuzzer's mouse is a controller (vanilla-valid steps, no human), so their flags are not counted.
 
 ## Client versions
