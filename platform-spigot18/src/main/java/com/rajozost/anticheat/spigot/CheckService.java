@@ -1735,8 +1735,8 @@ public final class CheckService implements ViolationSink {
 
     /** What {@link #attachModern} registers, for the server log. */
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, KillAuraA, B, D, F, G, I, M and N, Aim,"
-            + " AutoClicker, PacketOrderA-C, TimerA-C, BadPacketsA, B and M, CrystalAuraA, AnchorAuraA, AutoTotemA"
-            + " and InteractF";
+            + " AutoClicker, PacketOrderA-C, TimerA-C, BadPacketsA, B and M, CrystalAuraA, AnchorAuraA, AutoTotemA,"
+            + " InteractF, RefillA/B and InventoryWalkC";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -1776,6 +1776,12 @@ public final class CheckService implements ViolationSink {
         // Clicks on blocks by their exact point, hand and prediction number; O(1) per click.
         if (session.protocol() >= Protocols.V1_11) {
             session.register(new ClickPointChecks(cfg, sink));
+        }
+        // The own inventory clicked without its screen (AutoTotem, AutoArmor, Refill), however long the module waits: by
+        // the keys only a 1.21.2+ client on a server of its age sends, and by its last world action.
+        if (Protocols.sendsTickEnd(Math.min(session.engine().protocol(), session.protocol()))) {
+            session.register(new ModernRefillChecks(cfg, sink));
+            session.register(new InventoryWalkChecks(cfg, sink));
         }
     }
 

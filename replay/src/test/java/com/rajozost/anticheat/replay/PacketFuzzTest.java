@@ -2,7 +2,6 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
@@ -12,20 +11,23 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
-import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
-import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
+import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
+import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
 import org.junit.jupiter.api.Test;
@@ -436,7 +438,7 @@ class PacketFuzzTest {
                 }
             };
             if (client.modernServer()) {
-                judgeModern(run, () -> cfg, record, clock, samples);
+                judgeModern(run, () -> cfg, record, client.tickEnd, clock, samples);
                 run.seconds = (System.nanoTime() - start) / 1e9;
                 return run;
             }
@@ -523,7 +525,7 @@ class PacketFuzzTest {
 
     /** The trace through the checks of a modern server, wired as {@code CheckService.attachModern} wires them. */
     private static void judgeModern(Run run, java.util.function.Supplier<CheckConfig> cfg, ViolationSink sink,
-                                    long[] clock, int[] samples) throws IOException {
+                                    boolean tickEnd, long[] clock, int[] samples) throws IOException {
         TraceReader reader = new TraceReader(new ByteArrayInputStream(run.trace));
         PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
         ctx.setTrackMobs(false);
@@ -540,6 +542,10 @@ class PacketFuzzTest {
         ctx.addListeners(new AnchorAuraChecks(cfg, sink));
         ctx.addListeners(new AutoTotemChecks(cfg, sink));
         ctx.addListeners(new ClickPointChecks(cfg, sink));
+        if (tickEnd) {
+            ctx.addListeners(new ModernRefillChecks(cfg, sink));
+            ctx.addListeners(new InventoryWalkChecks(cfg, sink));
+        }
         if (samples != null) {
             measure(ctx, run, samples);
         }
