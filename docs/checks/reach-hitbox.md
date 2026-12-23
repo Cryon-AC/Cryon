@@ -262,6 +262,10 @@ GPL, no code copied).
 
 ## Server-side hit validation (`mitigation.validate-hits`, default on, 2026-12-04)
 
+**Not active, requires more testing (#247):** `HitHoldBridge.HOLD` is off and no attack has been held on a server so far.
+The numbers below are replays of traces. What stops hits today: `cancel-impossible-hits` (nearest point beyond
+reach), `cancel-hits` (after a confirmed check) and the wall rule in the damage event.
+
 The server decides every hit itself. A 1.8.9 client sends a tick's attacks (`C02`) before the flying packet that
 carries the tick's rotation, so the ray of an attack is known only when that flying packet arrives. `HitHoldBridge`
 (PacketEvents `MONITOR`, after every other plugin) therefore holds each attack that reached the checks uncancelled,

@@ -126,7 +126,10 @@ adaptive:
   history-half-life-days: 7
 
 mitigation:
-  # Server-side hit validation: each attack of a native 1.8.9 client is held until the flying packet that ends its
+  # Server-side hit validation. Active now: only its wall rule (the paragraph on walls below). The rest, holding each
+  # attack and refusing those that miss (reach, hitbox, Backtrack), is not active in this version whatever is set
+  # here: it requires more testing. Until then cancel-impossible-hits and cancel-hits below stop such hits.
+  # How it works once active: each attack of a native 1.8.9 client is held until the flying packet that ends its
   # client tick (it carries the tick's rotation; normally under 1 ms later), then raytraced against every position the
   # client may have shown the target (transaction-tracked). Only hits whose look ray enters the hitbox within reach
   # reach the server; the rest are dropped, one failed hit is enough (no buffer). Rules and margins: ReachA, ReachB,

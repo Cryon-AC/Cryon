@@ -105,7 +105,7 @@ must follow the project migration policy.
 
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
-| `mitigation.validate-hits` | `true` | Validate eligible hits server-side; boolean. | `CheckService` |
+| `mitigation.validate-hits` | `true` | Refuse hits through walls; boolean. Refusing hits by reach and aim is not active yet, whatever is set. | `CheckService` |
 | `mitigation.cancel-impossible-hits` | `true` | Reject proven impossible hits; boolean. | `CheckService` |
 | `mitigation.cancel-lagged-hits` | `true` | Reject proven lagged hits; boolean. | `CheckService` |
 | `mitigation.sword-block-fix` | `true` | End stale sword blocks on relevant actions; boolean. | `CheckService` |
