@@ -950,8 +950,9 @@ failure, steady blinks, and a failure that confirms. What is confirmed, and when
 
 - Fuzzer, 1.8.9, 4,682 seeds (156 hours): one such pair, nothing reported.
 - Corpus, archive and simulator: every BlinkF count unchanged, 0 legit.
-- What it costs: a cheat that blinks for 0.7-1.1 s exactly twice, more than 30 s from its next one, leaves no line in
-  the log. It was never confirmed for that. Red team: `blink-mixed-20ms` 446 → 461 ms, `blink-both-150ms` 808 → 816 ms
+- A Blink failure sends a 1.8.9 player back to where the stall began, so a legit pair no longer does that either.
+- What it costs: the second blink of a series, if it is 0.7-1.1 s long, is not sent back, and a cheat that blinks so
+  exactly twice, more than 30 s from its next one, leaves no line in the log. It was never confirmed for that. Red team: `blink-mixed-20ms` 446 → 461 ms, `blink-both-150ms` 808 → 816 ms
   before the first flag, the other blink rows as before.
 
 **Server pauses (2026-11-28).** the owner failed BlinkF legit on mc-test (Oracle E2.1.Micro, 1 GB with swap): "807ms
@@ -1026,7 +1027,7 @@ on the proxy's loopback (a local tunnel acknowledges for them).
 
 **Measured:** traces carry no kernel samples, so BlinkG is 0 on every trace by construction; the unit tests
 (`serverPacketsHeldAfterTheClientAcknowledgedThemFailBlinkG`, `downlinkLagFreezesAndShortHoldsAreNotBlinkG`) model
-both sides. It needs a live test. Known false-positive risks: a proxy the detection above misses (e.g. TCPShield
+both sides. It requires more testing. Known false-positive risks: a proxy the detection above misses (e.g. TCPShield
 without IP forwarding and only one player online); behind a proxy, a transaction still in the proxy's own memory when
 it reads the table (not possible on its event loop; covered by the 20 ms wait and the second proof); a client whose network thread is stuck for half a second while
 the game runs (not seen).
