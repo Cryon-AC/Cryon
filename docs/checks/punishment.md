@@ -94,10 +94,12 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
 ## Setback
 
 - Safe position: every server tick when the player stands on the ground (the client's onGround), is not flying, not
-  riding, and no movement check has failed (confirmed or not) for 1 s. Movement checks are judged in the same tick
-  before the position is moved, so a failed movement never becomes safe. An onGround spoof fails GroundSpoofA or PredictionA and holds the
-  position. Also safe: where the server itself puts the player, on join, respawn and a teleport with a cause (plugin,
-  command naming a player, ender pearl, portal, spectate; `SetbackRules.placesSafely`). Not a teleport with cause
+  riding, and no movement check has failed (confirmed or not) for 1 s. PredictionA and GroundSpoofA judge a client
+  tick three ticks late, so the place first waits as a candidate (`SafePlace`) and becomes safe once they have judged
+  past its tick; a failure until then drops it. So ground claimed in the air never becomes safe (GroundSpoofA fails it
+  and counts here, though its own mitigation is the fall damage). Also safe, at once: where the
+  server itself puts the player, on join, respawn and a teleport with a cause (plugin, command
+  naming a player, ender pearl, portal, spectate; `SetbackRules.placesSafely`). Not a teleport with cause
   `UNKNOWN`: the server's own corrections ("moved wrongly" returns the player to where the server had accepted it,
   which a cheat may have reached), a redirected `PlayerMoveEvent`, the vanilla `/tp` with coordinates and our own
   setbacks. Until 2026-12-21 the 1 s test overflowed for a player who had never failed (`now - Long.MIN_VALUE`), so

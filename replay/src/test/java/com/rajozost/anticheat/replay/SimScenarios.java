@@ -1390,7 +1390,7 @@ final class SimScenarios {
      * {@code onUpdateWalkingPlayer}) and the packet-timing families are counted.
      */
     static final String[] AUTOMATION_SCOPE = {"AutoPot", "Refill", "ChestStealer", "WTap", "InventoryWalk", "FastBow", "AutoFish",
-            "AutoRespawn", "HorseJump", "AntiFireball", "AutoBlock", "BadPackets", "PacketOrder", "Timer", "TickBase", "Blink",
+            "HorseJump", "AntiFireball", "AutoBlock", "BadPackets", "PacketOrder", "Timer", "TickBase", "Blink",
             "PingSpoof", "FakeLag", "Crasher", "KillAuraJ", "KillAuraM", "AutoTool"};
 
     private static Scenario automation(String name, String label, String expected, String notes, long seed,

@@ -522,7 +522,8 @@ final class WallService implements Listener {
     /**
      * Sets the player back to its last safe position when a movement check confirmed cheating (and mitigation asked
      * for it, see {@link CheckService#punish}); otherwise moves the safe position on to where the player stands, if
-     * it is on the ground and no movement check failed in the last {@link #SAFE_AFTER_FAIL_NANOS}. Where the server
+     * it is on the ground, no movement check failed in the last {@link #SAFE_AFTER_FAIL_NANOS} and none does until the
+     * prediction, a few ticks behind, has judged that tick ({@link SafePlace}). Where the server
      * itself places the player (join, respawn, a teleport with a cause) is safe too ({@link #teleported}). One reused
      * Location per tick; a setback allocates one.
      */
@@ -618,13 +619,21 @@ final class WallService implements Listener {
             }
             return;
         }
-        if (Stamps.within(session.lastMoveFailNanos(), now, SAFE_AFTER_FAIL_NANOS) || !player.isOnGround()
-                || player.isFlying() || player.isInsideVehicle() || player.isDead()) {
+        SafePlace place = session.safePlace;
+        if (Stamps.within(session.lastMoveFailNanos(), now, SAFE_AFTER_FAIL_NANOS)) {
+            place.drop();
+            return;
+        }
+        PredictionChecks prediction = session.check(PredictionChecks.class);
+        place.judged(prediction.ticksJudged());
+        if (!player.isOnGround() || player.isFlying() || player.isInsideVehicle() || player.isDead()) {
             return;
         }
         session.fallAsks = 0;
-        player.getLocation(here);
-        session.setSafe(here.getWorld(), here.getX(), here.getY(), here.getZ());
+        if (!place.waiting()) {
+            player.getLocation(here);
+            place.stand(here.getWorld(), here.getX(), here.getY(), here.getZ(), prediction.ticksReceived());
+        }
     }
 
     /**

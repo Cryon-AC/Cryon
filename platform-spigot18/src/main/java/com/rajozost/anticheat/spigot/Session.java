@@ -246,12 +246,8 @@ public final class Session {
     int fallAsks;
     /** Network thread: teleports the context saw processed (answered or passed) at the last {@link #noteTeleportAnswers}. */
     private long seenTeleportAnswers;
-    // Last safe position: on the ground with no movement failure for 1 s, or where the server placed the player (join,
-    // respawn, a teleport with a cause). Main thread only; safeWorld null until the first one.
-    private World safeWorld;
-    private double safeX;
-    private double safeY;
-    private double safeZ;
+    /** Main thread: where a setback puts the player. */
+    final SafePlace safePlace = new SafePlace();
 
     /**
      * @param viaTickEnd     ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (5.13+,
@@ -759,21 +755,18 @@ public final class Session {
 
     /** Main thread. */
     void setSafe(World world, double x, double y, double z) {
-        safeWorld = world;
-        safeX = x;
-        safeY = y;
-        safeZ = z;
+        safePlace.put(world, x, y, z);
     }
 
     /** Main thread: the last safe position in {@code world}, written into {@code into}; false if there is none. */
     boolean safe(World world, Location into) {
-        if (safeWorld == null || safeWorld != world) {
+        if (!safePlace.in(world)) {
             return false;
         }
         into.setWorld(world);
-        into.setX(safeX);
-        into.setY(safeY);
-        into.setZ(safeZ);
+        into.setX(safePlace.x());
+        into.setY(safePlace.y());
+        into.setZ(safePlace.z());
         return true;
     }
 

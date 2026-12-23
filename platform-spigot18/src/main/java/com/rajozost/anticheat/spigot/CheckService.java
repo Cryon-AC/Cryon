@@ -1969,7 +1969,7 @@ public final class CheckService implements ViolationSink {
         }
         Punishments.Kind kind = Punishments.kind(v.check);
         long now = System.nanoTime();
-        if (kind == Punishments.Kind.SETBACK) {
+        if (kind == Punishments.Kind.SETBACK || kind == Punishments.Kind.FALL_DAMAGE) {
             session.markMoveFail(now);
         }
         Punishments p = punishments;
