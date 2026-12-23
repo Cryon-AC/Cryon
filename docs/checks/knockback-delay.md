@@ -47,8 +47,7 @@ knockbacks, so 10^-3 comes up by chance.
 Measured on 180 traces of legit bots on lines with jitter: 4.1 % of 4,661 knockback pairs held, 5.9 % of the other pairs,
 so the knockback itself does not cause it. On 1,028 traces of legit bots (26,610 knockbacks) A failed 16 times and B 7
 before, 0 and 0 now. Simulator and the red
-team's KnockbackDelay attacks: unchanged. Cost: on a line that holds 5 % of its answers a cheat must hold 6 of 10
-knockbacks to fail A or B, where 3 and 4 were enough.
+team's KnockbackDelay attacks: unchanged.
 
 ## KnockbackDelayB: short holds
 
