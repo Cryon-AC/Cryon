@@ -1184,6 +1184,13 @@ final class SimScenarios {
                     c.jitter = 4D;
                     c.rotate = false;
                 }));
+        s.add(crystal("sim19-crystal-triggerbot-paced", "cheat", "CrystalAuraA", "1.21.11, the hand places and aims, the"
+                + " module hits at most every 10 ticks", 436, Protocols.V1_21_11, Hand.RHYTHM, Aura.BREAK, c -> {
+                    c.jitter = 2D;
+                    c.rotate = false;
+                    c.hitEvery = 10;
+                    c.ticks = 12_000;
+                }));
         s.add(crystal("sim19-crystalaura-slow", "cheat", "CrystalAuraA", "1.21.11, 4-12 ticks before each hit and each place,"
                 + " turns by whole mouse steps", 422, Protocols.V1_21_11, Hand.RHYTHM, Aura.FULL, c -> {
                     c.hitDelayMin = c.placeDelayMin = 4;
@@ -1236,6 +1243,25 @@ final class SimScenarios {
         }));
         s.add(anchor("sim19-anchoraura-slow", "cheat", "AnchorAuraA", "3 ticks between the clicks, always", 413,
                 c -> c.delayMin = c.delayMax = 3));
+        s.add(anchor("sim19-legit-anchor-wheel", "legit", "-", "1.21.11, the wheel turned two slots 45 ms after each click", 432,
+                c -> {
+                    c.gap = 90D;
+                    c.spread = 10D;
+                    c.wheel = 45D;
+                    c.layout = new int[]{0, 2, 4};
+                }));
+        s.add(anchor("sim19-anchoraura-ready", "cheat", "AnchorAuraA", "takes the next item in the tick after each click and"
+                + " waits 3-9 ticks with it", 433, c -> {
+                    c.delayMin = 3;
+                    c.delayMax = 9;
+                    c.ready = true;
+                    c.layout = new int[]{0, 4, 7};
+                }));
+        s.add(anchor("sim19-anchor-macro", "cheat", "AnchorAuraA", "the hand clicks 9 times a second, a macro changes the"
+                + " slot", 434, c -> {
+                    c.macroCps = 9D;
+                    c.layout = new int[]{3, 0, 8};
+                }));
 
         // Totems of undying that pop, and an off hand filled again (TotemSimulation).
         s.add(totem("sim19-legit-totem", "legit", "-", "1.21.11, slot key and swap key once it sees the pop", 415,
@@ -1290,6 +1316,14 @@ final class SimScenarios {
             c.delayMax = 1;
             c.hotbar = true;
         }));
+        s.add(totem("sim19-autototem-inventory", "cheat", "RefillA", "clicks in the inventory without opening it, 5-30 ticks"
+                + " after the pop, while fighting", 435, c -> {
+                    c.delayMin = 5;
+                    c.delayMax = 30;
+                    c.clicks = true;
+                    c.closes = true;
+                    c.walks = true;
+                }));
 
         s.addAll(CoverageScenarios.all());
 
@@ -1681,7 +1715,8 @@ final class SimScenarios {
     }
 
     /** {@link TotemSimulation}: a player that stands still; only its swap key and off-hand clicks are modelled. */
-    static final String[] TOTEM_SCOPE = {"AutoTotem", "CrystalAura", "AnchorAura", "PacketOrder"};
+    static final String[] TOTEM_SCOPE = {"AutoTotem", "CrystalAura", "AnchorAura", "PacketOrder", "Refill",
+            "InventoryWalk"};
 
     private static Scenario totem(String name, String label, String expected, String notes, long seed,
                                   Consumer<TotemSimulation.Config> tweak) {

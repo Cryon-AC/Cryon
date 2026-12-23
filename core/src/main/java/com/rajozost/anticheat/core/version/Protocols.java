@@ -637,6 +637,15 @@ public final class Protocols {
     }
 
     /**
+     * Up to 1.12.2 the wheel turns the hotbar inside the tick, before its clicks, like the slot keys ({@code runTick}:
+     * {@code updateController} sends the slot, then {@code Mouse.next}, then the keys and clicks). From 1.13 it is
+     * {@code MouseHandler.onScroll}, between the ticks.
+     */
+    public static boolean wheelInTick(int protocol) {
+        return protocol < V1_13;
+    }
+
+    /**
      * Up to 1.11.2 the inventory key sends {@code C16 OPEN_INVENTORY_ACHIEVEMENT} right before it shows the own
      * inventory ({@code Minecraft.processKeyBinds}, as 1.8.9's {@code runTick}). 1.12 made the achievement an
      * advancement and dropped the action ({@code CPacketClientStatus.State}: respawn and stats only): the own inventory

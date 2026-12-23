@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.anchoraura;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Evidence;
@@ -18,7 +19,7 @@ import java.util.function.Supplier;
  * needs another item in the main hand: {@code handleKeybinds} reads the hotbar keys before the clicks, so two of them
  * never share a tick (PacketOrderC has the ones that do) and a hand presses a slot key before the second and the third.
  *
- * <p>AnchorAuraA is one {@link Evidence} of two kinds:
+ * <p>AnchorAuraA is one {@link Evidence} of three kinds:
  *
  * <ul>
  *   <li><b>Fast</b>: from the first click to the third in 2 ticks or less (under 150 ms), nearly every time. The fastest
@@ -28,13 +29,19 @@ import java.util.function.Supplier;
  *       whose clicks are off by 8 ms (one standard deviation) gets the same two spans again 0.78 of the time, at a rhythm
  *       of whole ticks; one off by 6 ms, as a drummer's, 0.84. {@value #MODULE} against {@value #HAND}: a module is
  *       known after about 100. An anchor in other ticks (counted wrong, for a module) takes 14 of them back.</li>
+ *   <li><b>Slots</b>: after placing or charging, the next item is in hand in the very next tick, without a click in it.
+ *       No slot key does that: {@code handleKeybinds} takes the keys before the clicks and the slot is sent by the next
+ *       click or at the start of the next tick, so a key after a click is seen 2 ticks after it, or together with the
+ *       next click. The wheel can (it turns between ticks), one slot at a time: a slot further away takes several
+ *       notches between two ticks, time after time ({@link #WHEEL}). A module or a macro that readies its next item does
+ *       it every time, whatever it waits before the click.</li>
  * </ul>
  *
  * <p>Only spans proven one tick each count, and only if they took no longer than their ticks do: a frame that stalls
  * puts the clicks of its whole length in one tick. Network thread only; no allocation unless a check reports.
  */
-public final class AnchorAuraChecks implements PlayerContext.TickListener, PlayerContext.PlaceListener,
-        PlayerContext.TransactionListener, TickGrid.Ticks {
+public final class AnchorAuraChecks extends CheckFamily implements PlayerContext.TickListener,
+        PlayerContext.PlaceListener, PlayerContext.TransactionListener, PlayerContext.FlagListener, TickGrid.Ticks {
 
     /** Anchors followed at a time. */
     private static final int ANCHORS = 4;
@@ -45,17 +52,27 @@ public final class AnchorAuraChecks implements PlayerContext.TickListener, Playe
     private static final double MODULE = 0.98D;
     private static final double SAME = Math.log(MODULE / HAND);
     private static final double OTHER = Math.log((1D - MODULE) / (1D - HAND));
+    /**
+     * Share of a wheel's slot changes that are over in the tick after a click, by slots between: more than any hand's.
+     * All notches (6 ms apart for the fastest) must fall in the 50 ms between two ticks, wherever in its tick the click
+     * was. One too early turns the slot under the click itself ({@link #misclicked}), one too late comes a tick later
+     * ({@link #turning}). A wheel that starts 47 ms after every click, off by 10 ms (one standard deviation), does it
+     * 0.80, 0.68 and 0.56 of the time for 2, 3 and 4 slots; both changes of an anchor share the click's phase, hence the
+     * room above that. A single notch proves nothing.
+     */
+    private static final double[] WHEEL = {0.97D, 0.97D, 0.88D, 0.78D, 0.7D};
+    /** ... and a module's. */
+    private static final double READY = 0.97D;
     private static final int SPEED = 0;
     private static final int RHYTHM = 1;
+    private static final int SLOTS = 2;
     /** An anchor set off later than this was left standing. */
     private static final int LONGEST = 40;
     private static final long TICK = 50_000_000L;
     private static final long LATE = 25_000_000L;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.ANCHORAURA_A);
-    private final Evidence evidence = new Evidence(2);
+    private final SubCheck check = checks[0];
+    private final Evidence evidence = new Evidence(3);
     private final TickGrid grid = new TickGrid(this);
 
     // Anchors: ticks of the three clicks (placed 0: free), the spot and the clicked block (tall grass is replaced).
@@ -65,6 +82,19 @@ public final class AnchorAuraChecks implements PlayerContext.TickListener, Playe
     private final long[] spot = new long[ANCHORS];
     private final long[] clicked = new long[ANCHORS];
     private int next;
+
+    /** The tick of the click that placed or charged the last anchor until its slot change is judged, else 0. */
+    private long usedAt;
+    private int usedSlot;
+    /** The tick that sent the slot change after it, or 0; how many slots away. */
+    private long switchedAt;
+    private int away;
+    /** The slot changed in the tick after the click; another change before the next click says that a wheel did it. */
+    private boolean turning;
+    /** The block the last anchor was placed against. */
+    private long lastClicked = -1L;
+    private int readied;
+    private int readiedOf;
 
     private int face = -1;
     private int item = -1;
@@ -78,8 +108,7 @@ public final class AnchorAuraChecks implements PlayerContext.TickListener, Playe
     private int toSetOff = -1;
 
     public AnchorAuraChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.ANCHORAURA_A);
     }
 
     @Override
@@ -87,6 +116,7 @@ public final class AnchorAuraChecks implements PlayerContext.TickListener, Playe
         grid.arrive(player, nanos);
         this.face = face;
         item = player.usedItemId();
+        clickAfterSlot(player);
     }
 
     @Override
@@ -101,12 +131,22 @@ public final class AnchorAuraChecks implements PlayerContext.TickListener, Playe
             }
             if (item == ConnectionEvents.ITEM_GLOWSTONE) {
                 charged[i] = charged[i] == 0L ? grid.open() : charged[i];
+                used(player);
                 return;
             }
             if (charged[i] != 0L) {
                 setOff[i] = grid.open();
+                usedSlot = player.heldSlot();
+                lastClicked = clicked[i];
                 return;
             }
+            if (item != ConnectionEvents.ITEM_RESPAWN_ANCHOR) {
+                misclicked(player);
+                return;
+            }
+        }
+        if (item == ConnectionEvents.ITEM_GLOWSTONE && block == lastClicked) {
+            misclicked(player);
         }
         if (item == ConnectionEvents.ITEM_RESPAWN_ANCHOR) {
             int i = next;
@@ -117,7 +157,52 @@ public final class AnchorAuraChecks implements PlayerContext.TickListener, Playe
             clicked[i] = block;
             spot[i] = key(x + (face == 5 ? 1 : face == 4 ? -1 : 0), y + (face == 1 ? 1 : face == 0 ? -1 : 0),
                     z + (face == 3 ? 1 : face == 2 ? -1 : 0));
+            used(player);
         }
+    }
+
+    /** A click with the item of the next step: its slot came too early, as a hand's now and then. */
+    private void misclicked(PlayerContext player) {
+        away = away(player);
+        slotChange(player, false);
+    }
+
+    /** Slots from the click's to the one in hand now, the short way round. */
+    private int away(PlayerContext player) {
+        int by = Math.abs(player.heldSlot() - usedSlot);
+        return Math.min(by, 9 - by);
+    }
+
+    private void used(PlayerContext player) {
+        usedAt = grid.open();
+        usedSlot = player.heldSlot();
+        switchedAt = 0L;
+    }
+
+    @Override
+    public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
+        if (cause == PlayerContext.FlagCause.HELD_ITEM) {
+            if (turning) {
+                turning = false;
+                away = Math.max(away, away(player));
+                slotChange(player, false);
+            } else if (usedAt != 0L && switchedAt == 0L) {
+                grid.arrive(player, player.flagNanos());
+                switchedAt = grid.open();
+                away = away(player);
+            }
+        } else if (cause == PlayerContext.FlagCause.ATTACK || cause == PlayerContext.FlagCause.USE_ITEM) {
+            clickAfterSlot(player);
+        }
+    }
+
+    /** A click: a slot change of its own tick may be its slot key's, but later than the tick after the anchor's click. */
+    private void clickAfterSlot(PlayerContext player) {
+        if (usedAt != 0L && switchedAt == grid.open() && switchedAt - usedAt > 1L && certain(usedAt, switchedAt - 1L)) {
+            slotChange(player, false);
+        }
+        usedAt = 0L;
+        turning = false;
     }
 
     @Override
@@ -132,6 +217,9 @@ public final class AnchorAuraChecks implements PlayerContext.TickListener, Playe
 
     @Override
     public void onTickClosed(PlayerContext player, boolean idle) {
+        if (switchedAt != 0L && usedAt != 0L) {
+            judgeSlot(player, idle);
+        }
         for (int i = 0; i < ANCHORS; i++) {
             if (placed[i] == 0L) {
                 continue;
@@ -145,29 +233,64 @@ public final class AnchorAuraChecks implements PlayerContext.TickListener, Playe
         }
     }
 
+    /** Every tick between them is proven one tick, and none took longer. */
+    private boolean certain(long from, long to) {
+        for (long t = from; t <= to; t++) {
+            if (!grid.single(t)) {
+                return false;
+            }
+        }
+        return grid.arrived(to) - grid.arrived(from) <= (to - from) * TICK + LATE;
+    }
+
+    /** The tick that sent the slot change after an anchor's click is over, and no click came with it. */
+    private void judgeSlot(PlayerContext player, boolean idle) {
+        long from = usedAt;
+        long to = switchedAt;
+        usedAt = 0L;
+        if (to == from || to - from > LONGEST || !certain(from, to) || !idle && player.swungInTick()) {
+            return; // the button held on a block takes the slot of that tick's keys
+        }
+        turning = to - from == 1L;
+        slotChange(player, turning);
+    }
+
+    private void slotChange(PlayerContext player, boolean ready) {
+        readiedOf++;
+        readied += ready ? 1 : 0;
+        double wheel = WHEEL[away];
+        if (!evidence.add(SLOTS, Math.log(ready ? READY / wheel : (1D - READY) / (1D - wheel)))) {
+            readied = 0;
+            readiedOf = 0;
+        }
+        settle(player);
+    }
+
     private void judge(PlayerContext player, int i) {
         long from = placed[i];
         long to = setOff[i];
-        for (long t = from; t <= to; t++) {
-            if (!grid.single(t)) {
-                return;
-            }
-        }
-        int ticks = (int) (to - from);
-        if (grid.arrived(to) - grid.arrived(from) > ticks * TICK + LATE) {
+        if (!certain(from, to)) {
             return;
         }
+        int ticks = (int) (to - from);
         judged++;
         judgeSpeed(ticks);
         judgeRhythm((int) (charged[i] - from), ticks);
+        settle(player);
+    }
+
+    private void settle(PlayerContext player) {
         int result = evidence.settle();
-        CheckSettings s = config.get().get(CheckType.ANCHORAURA_A);
+        CheckSettings s = settings(CheckType.ANCHORAURA_A);
         if (result < 0) {
             check.pass(s);
         } else if (result > 0 && s.enabled) {
-            check.fail(player, s, sink, 1.0D, evidence.strongest() == SPEED
+            int kind = evidence.strongest();
+            check.fail(player, s, sink, 1.0D, kind == SPEED
                     ? String.format("placed, charged and set off %d of %d respawn anchors within 2 ticks, with two slot"
                             + " changes each", fast, fastOf)
+                    : kind == SLOTS ? String.format("%d of %d times the next item was in hand in the tick after a respawn"
+                            + " anchor's click, which no slot key can do", readied, readiedOf)
                     : String.format("charged %d of %d respawn anchors exactly %d and set them off exactly %d ticks after"
                             + " placing them", same, same + other, toCharge, toSetOff));
         }
@@ -205,21 +328,14 @@ public final class AnchorAuraChecks implements PlayerContext.TickListener, Playe
         return type == CheckType.ANCHORAURA_A;
     }
 
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
-    }
-
-    public long failures() {
-        return check.failures();
-    }
-
     /** Anchors placed, charged and set off whose ticks are certain. */
     public long judged() {
         return judged;
+    }
+
+    /** Slot changes without a click of their tick that followed one on an anchor, since they last spoke for a hand. */
+    public int slotChanges() {
+        return readiedOf;
     }
 
     /** Reported from {@link Evidence#FIRST} on. */

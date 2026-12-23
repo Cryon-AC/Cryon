@@ -329,6 +329,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** The transactions written before the last packet that may have changed the stack in hand, and before the last S09. */
     private long handSeq = -1;
     private long serverSlotSeq = -1;
+    /** Sequence written before the last S01 or S07: the client's new player starts in slot 0. */
+    private long newPlayerSeq = -1;
     /** {@code FoodStats.needFood}: below it. */
     private static final int FULL_FOOD = 20;
     /** The last food level written (S06), -1 for none, and the transaction before the one that made a full client hungry. */
@@ -2231,12 +2233,13 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientInput(long nanos, int flags) {
         inputReported = true;
-        inputUnsure = false;
         if ((flags & InputKeys.STATE) == 0 && respawnPending && respawnInput != INPUT_NEW) {
             // A client sends its keys only when they change: the same ones again are a new player's first. With two
-            // respawns on the way they may be the first one's.
-            respawnInput = respawnsPending == 1 && (flags & InputKeys.ALL) == inputKeys ? INPUT_NEW : INPUT_EITHER;
+            // respawns on the way they may be the first one's, and so they may right after one that left them unsure.
+            respawnInput = respawnsPending == 1 && !inputUnsure && (flags & InputKeys.ALL) == inputKeys ? INPUT_NEW
+                    : INPUT_EITHER;
         }
+        inputUnsure = false;
         inputKeys = flags & InputKeys.ALL;
         if ((flags & InputKeys.STATE) == 0 && protocol >= Protocols.V1_21_6) {
             // ViaVersion makes a sneak action of the key only where it differs from what it holds, and it forgets that
@@ -2916,6 +2919,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverRespawn(long nanos) {
+        newPlayerSeq = latency.sentSequence();
         charge.newPlayer(latency.sentSequence());
         fireballs.clear();
         life.respawn(latency.sentSequence());
@@ -2995,6 +2999,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverJoinGame(long nanos, int entityId) {
+        newPlayerSeq = latency.sentSequence();
         charge.newPlayer(latency.sentSequence());
         fireballs.clear();
         loadingTicks = 0;
@@ -3587,6 +3592,14 @@ public final class PlayerContext implements ConnectionEvents {
     public boolean handItemMayDiffer() {
         long acked = latency.ackedSequence();
         return acked <= serverSlotSeq || acked <= (heldSlot < 0 ? handSeq : charge.otherItemSeq(heldSlot));
+    }
+
+    /**
+     * True if the client may have changed its slot for the server after it answered transaction {@code acked}: it had not
+     * proven by then that it processed the last {@code S09}, respawn or join.
+     */
+    public boolean serverMayHaveChangedSlotAfter(long acked) {
+        return acked <= serverSlotSeq || acked <= newPlayerSeq;
     }
 
     /**
