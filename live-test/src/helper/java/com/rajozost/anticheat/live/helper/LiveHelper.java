@@ -219,7 +219,9 @@ public final class LiveHelper extends JavaPlugin implements Listener {
 
     /**
      * Sends every player back to the configuration phase for two seconds (Paper 1.21.7+, by reflection: the helper
-     * compiles against the 1.8.8 API).
+     * compiles against the 1.8.8 API). Not while a keep-alive is on its way: from the switch on Paper ignores every play
+     * packet but the acknowledgement ({@code ServerGamePacketListenerImpl.shouldHandleMessage}), also a vanilla client's
+     * answer, still waits for it, and disconnects the player for the answer to the next one ("out-of-order").
      */
     private void reconfigure() {
         try {
@@ -245,6 +247,12 @@ public final class LiveHelper extends JavaPlugin implements Listener {
                     }
                 }, this);
             }
+            for (Player p : getServer().getOnlinePlayers()) {
+                if (keepAlivePending(p)) {
+                    getServer().getScheduler().runTaskLater(this, this::reconfigure, 1L);
+                    return;
+                }
+            }
             java.lang.reflect.Method reenter = Class.forName("io.papermc.paper.connection.PlayerGameConnection")
                     .getMethod("reenterConfiguration");
             for (Player p : getServer().getOnlinePlayers()) {
@@ -254,6 +262,18 @@ public final class LiveHelper extends JavaPlugin implements Listener {
         } catch (ReflectiveOperationException e) {
             getLogger().severe("LIVERECONFIGURE " + e);
         }
+    }
+
+    /** Whether the player owes the server the answer to a keep-alive (Paper's {@code KeepAlive.pendingKeepAlives}). */
+    private static boolean keepAlivePending(Player p) throws ReflectiveOperationException {
+        Object handle = p.getClass().getMethod("getHandle").invoke(p);
+        Object listener = handle.getClass().getField("connection").get(handle);
+        java.lang.reflect.Field field = Class.forName("net.minecraft.server.network.ServerCommonPacketListenerImpl")
+                .getDeclaredField("keepAlive");
+        field.setAccessible(true);
+        Object keepAlive = field.get(listener);
+        Object pending = keepAlive.getClass().getField("pendingKeepAlives").get(keepAlive);
+        return pending.getClass().getMethod("peek").invoke(pending) != null;
     }
 
     /**
