@@ -8,7 +8,7 @@ import com.rajozost.anticheat.core.version.Protocols;
  */
 final class UpdateRules {
 
-    private static final UpdateRules[] SHARED = new UpdateRules[1024];
+    private static final UpdateRules[] SHARED = new UpdateRules[4096];
 
     /** 1.8.9, and every client whose version is not known (yet). */
     static final UpdateRules V1_8 = of(Protocols.V1_8);
@@ -29,10 +29,14 @@ final class UpdateRules {
     final boolean teleportMayAddRotation;
     /** {@link Protocols#steppedInterpolation}. */
     final boolean stepped;
-    /** {@link Protocols#queuedInterpolation}. */
+    /** Whether updates queue up as steps: {@link Protocols#queuedInterpolation}, or {@link #weighted}. */
     final boolean queued;
+    /** 26.4+ on a server that states steps ({@link Protocols#statesSteps}): as {@link WeightRows} walks them. */
+    final boolean weighted;
+    /** {@link Protocols#statesSteps}, for a viewer that queues them: a move without ticks is a step of its interval. */
+    final boolean statedSteps;
 
-    private UpdateRules(int protocol) {
+    private UpdateRules(int protocol, int serverProtocol) {
         teleportLift = Protocols.teleportLift(protocol);
         nearTeleportStays = Protocols.nearTeleportStays(protocol);
         rotationOnly = Protocols.rotationOnly(protocol);
@@ -41,11 +45,22 @@ final class UpdateRules {
         keepsRestatedTarget = Protocols.keepsRestatedTarget(protocol);
         teleportMayAddRotation = Protocols.teleportMayAddRotation(protocol);
         stepped = Protocols.steppedInterpolation(protocol);
-        queued = Protocols.queuedInterpolation(protocol);
+        weighted = weighted(protocol, serverProtocol);
+        queued = Protocols.queuedInterpolation(protocol) || weighted;
+        statedSteps = queued && Protocols.statesSteps(serverProtocol);
     }
 
-    /** The rules of {@code protocol}; the same instance for every release with the same facts. */
+    private static boolean weighted(int protocol, int serverProtocol) {
+        return Protocols.steppedInterpolation(protocol) && Protocols.statesSteps(serverProtocol);
+    }
+
+    /** The rules of {@code protocol} on a 1.8.8 server. */
     static UpdateRules of(int protocol) {
+        return of(protocol, Protocols.V1_8);
+    }
+
+    /** The rules of {@code protocol} on such a server; the same instance for every release with the same facts. */
+    static UpdateRules of(int protocol, int serverProtocol) {
         int key = (Protocols.teleportLift(protocol) != 0.0D ? 1 : 0)
                 | (Protocols.nearTeleportStays(protocol) ? 2 : 0)
                 | Protocols.rotationOnly(protocol) << 2
@@ -54,11 +69,13 @@ final class UpdateRules {
                 | (Protocols.keepsRestatedTarget(protocol) ? 64 : 0)
                 | (Protocols.teleportMayAddRotation(protocol) ? 128 : 0)
                 | (Protocols.steppedInterpolation(protocol) ? 256 : 0)
-                | (Protocols.queuedInterpolation(protocol) ? 512 : 0);
+                | (Protocols.queuedInterpolation(protocol) ? 512 : 0)
+                | (Protocols.queuedInterpolation(protocol) && Protocols.statesSteps(serverProtocol) ? 1024 : 0)
+                | (weighted(protocol, serverProtocol) ? 2048 : 0);
         UpdateRules rules = SHARED[key];
         if (rules == null) {
             // A race only makes a second equal instance; both are immutable.
-            rules = new UpdateRules(protocol);
+            rules = new UpdateRules(protocol, serverProtocol);
             SHARED[key] = rules;
         }
         return rules;

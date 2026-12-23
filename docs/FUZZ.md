@@ -27,6 +27,8 @@ CI's run. Output: `replay/build/fuzz-report.md` (CI step summary), the traces of
 |---|---|---|
 | `vanilla` | 1, 2, ... | No violation from any check the model covers (see "Not modelled"), except the capped known false positives; no exception; every requested packet type was sent. |
 | `trackedViewHoldsWhatTheClientShows` | 1, 2, ... | At the end of every tick the position the client shows the other player at lies in one of the tracked view's branches (`TrackedPlayer`), within 1e-9: Reach, Hitbox, Misplace and Backtrack are exact only while it does. 1,300 seeds, 3.06 million ticks: 0 misses. |
+| `trackedViewHoldsWhatAModernClientShows` | 8500001, ... | The same for every client of a modern server that ends its ticks: 1,000 seeds of each viewer that walks a server's stated steps, 0 misses. |
+| `trackedViewHoldsWhatATeleportedClientShows` | 7600001, ... | The same for every version, teleported about 280 times in two minutes: 3,000 seeds, 0 misses. |
 | `chaos` | 1000001, ... | Protocol-valid noise and a broken stream: nothing throws, nothing hangs (`fuzz.budget` s per seed; the stack of a hang is reported). Flags are expected. |
 | `memory` | 2000001, 2000002 | Chaos for `fuzz.memory.ticks`: the state reachable from the `PlayerContext` (its parts, listeners, checks; counted in elements, `ReachableState`) at the end is at most 10 % + 2,000 above its value at 1/3 of the run (12,000 ticks). At 6,000 ticks the buffers are not full yet: a 1.7.10 client with world events (11000002) holds 73,288 units there, then 82,689, 81,443, 82,333 and 82,717 at 24,000, 48,000, 72,000 and 96,000. |
 | `versions` | 3000001, ... | As `vanilla`, one client version per seed (`PacketFuzzTest.VERSIONS`, in turn); only the checks the plugin registers for that version count (`KNOWN_VERSIONS` capped); ClientE's report of every 1.9+ client is by design. |
@@ -100,7 +102,7 @@ one per step in the facts of `docs/CLIENT-1.9.md`. Every 15th seed is a 26.3 or 
 ## Modern servers
 
 `PacketFuzzer(..., server)` with the server's protocol plays a 1.20.5+ client on that server (`PacketFuzzTest.MODERN`:
-client and server from 1.20.5 to 26.4) as `ModernInboundBridge` and `ModernOutboundBridge` hand it to the core. Added to
+client and server from 1.20.5 to 26.4, 26.3 and 26.4 clients on a server that states steps among them) as `ModernInboundBridge` and `ModernOutboundBridge` hand it to the core. Added to
 the version's client: teleports with ids, confirmation and answer in one flush; `/rotate` and look-at; poses, `scale` and
 `entity_interaction_range` of both players; shields and swords in either hand; drops; blocks that break at once; double
 clicks; entity positions in 1/4096. `modernServer` (0 flags but `KNOWN_MODERN`), `modernServerChaos` (every field any
@@ -139,7 +141,7 @@ On a modern server the bridges themselves decide much of what the core gets, so 
 also written as packets: `ModernEncoder` turns each event into the bytes a vanilla client or server of that release sends
 (the client's by hand from its codecs, the server's by PacketEvents), `ModernWire` hands them to `ModernInboundBridge` and
 `ModernOutboundBridge`, and the core's events are compared with the sent ones, times included. Runs in
-`:platform-spigot18:test` (5 seeds for each of the 16 client and server pairs, six of them a newer client on an older modern server); `-Dbridge.fuzz.seeds=60` for a sweep.
+`:platform-spigot18:test` (5 seeds for each of the 18 client and server pairs, nine of them a newer client on an older modern server); `-Dbridge.fuzz.seeds=60` for a sweep.
 
 - **Legit**: every event arrives as it was sent, and no check flags (but BacktrackE, capped by `modernServer`). On half of
   the connections the player dies, respawns and changes worlds.
