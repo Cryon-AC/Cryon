@@ -14,7 +14,6 @@ import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
-import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
@@ -25,7 +24,6 @@ import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
-import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
 import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
@@ -47,7 +45,6 @@ import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
-import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
@@ -286,12 +283,9 @@ class ServerLoadTest {
         TraceWorld world;
         TraceBlockView wallView;
         MotionView view;
-        MotionView calm;
         VelocityChecks velocity;
         KeepSprintChecks keepSprint;
         NoSlowChecks noSlow;
-        SpeedChecks speed;
-        FlyChecks fly;
         PhaseChecks phase;
         SprintChecks sprint;
         PredictionChecks prediction;
@@ -414,7 +408,6 @@ class ServerLoadTest {
                 p.world = null;
                 p.wallView = null;
                 p.view = null;
-                p.calm = null;
                 p.feed = null;
             }
             long with = CorpusBench.usedAfterGc();
@@ -536,12 +529,6 @@ class ServerLoadTest {
         if (p.noSlow != null) {
             p.noSlow.drain(p.view);
         }
-        if (p.speed != null) {
-            p.speed.drain(p.calm);
-        }
-        if (p.fly != null) {
-            p.fly.drain(p.view);
-        }
         if (p.sprint != null) {
             p.sprint.drain(p.view);
         }
@@ -622,8 +609,6 @@ class ServerLoadTest {
         ctx.addListeners(p.keepSprint);
         p.noSlow = new NoSlowChecks(CFG, sink);
         ctx.addListeners(p.noSlow);
-        p.speed = new SpeedChecks(CFG, sink);
-        ctx.addListeners(p.speed);
         ctx.addListeners(new KnockbackDelayChecks(CFG, sink));
         ctx.addListeners(new KnockbackDisplaceChecks(CFG, sink));
         ctx.addListeners(new AutoClickerChecks(CFG, sink));
@@ -632,8 +617,6 @@ class ServerLoadTest {
         ctx.addListeners(new ScaffoldChecks(CFG, sink));
         p.interact = new InteractChecks(CFG, sink, EntityWallChecks.Occluders.PACKETS_ONLY);
         ctx.addListeners(p.interact);
-        p.fly = new FlyChecks(CFG, sink);
-        ctx.addListeners(p.fly);
         p.phase = new PhaseChecks(CFG, sink);
         ctx.addListeners(p.phase);
         p.prediction = new PredictionChecks(CFG, sink);
@@ -653,7 +636,6 @@ class ServerLoadTest {
         ctx.addListeners(new TowerChecks(CFG, sink));
         ctx.addListeners(new HorseJumpChecks(CFG, sink));
         ctx.addListeners(new AntiFireballChecks(CFG, sink));
-        ctx.addListeners(new AutoRespawnChecks(CFG, sink));
         ctx.addListeners(new WTapChecks(CFG, sink));
         ctx.addListeners(new BlockHitChecks(CFG, sink));
         ctx.addListeners(new HitSelectChecks(CFG, sink));
@@ -680,10 +662,6 @@ class ServerLoadTest {
         p.prediction = new PredictionChecks(CFG, sink);
         p.prediction.setMoveOwner(p.phase);
         ctx.addListeners(p.prediction);
-        p.speed = new SpeedChecks(CFG, sink);
-        ctx.addListeners(p.speed);
-        p.fly = new FlyChecks(CFG, sink);
-        ctx.addListeners(p.fly);
         p.keepSprint = new KeepSprintChecks(CFG, sink);
         ctx.addListeners(p.keepSprint);
         ctx.addListeners(new CriticalsChecks(CFG, sink));
@@ -722,26 +700,9 @@ class ServerLoadTest {
         p.wallView = wallView;
         TraceHints hints = new TraceHints();
         p.view = CorpusTest.recorded(PLAIN_OPEN_AIR, world);
-        p.calm = CorpusTest.recorded(new MotionView() {
-            @Override
-            public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-                return false;
-            }
-
-            @Override
-            public boolean calm(double a, double b, double c, double d, double e, double f, long acked) {
-                return true;
-            }
-
-            @Override
-            public boolean plainFloor(double x, double y, double z, long acked) {
-                return true;
-            }
-        }, world);
         if (p.modern) {
             // As the plugin's BukkitMotionView, which knows when a player may fly: the fuzzer's clients do.
             p.view = hints.view(p.view, ctx, true);
-            p.calm = hints.view(p.calm, ctx, false);
         }
         p.mark = 0;
         // Packets: the context first, then CrasherChecks as InboundBridge feeds it, then the test's block world.

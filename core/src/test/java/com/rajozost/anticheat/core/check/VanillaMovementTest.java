@@ -2,12 +2,10 @@ package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
-import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -68,8 +66,6 @@ class VanillaMovementTest {
             143, 70, 72, 147, 148, 66, 27, 28, 157, 59, 141, 142, 83, 132, 131, 176, 177, 51);
     /** {@code BukkitMotionView.TALL}. */
     private static final boolean[] TALL = ids(85, 113, 188, 189, 190, 191, 192, 107, 183, 184, 185, 186, 187, 139);
-    /** {@code BukkitMotionView.PUSHING}. */
-    private static final boolean[] PUSHING = ids(8, 9, 10, 11, 34, 36, 88, 30);
     /** {@code BukkitMotionView.SLIPPERY}. */
     private static final boolean[] SLIPPERY = ids(79, 174, 165);
 
@@ -152,54 +148,8 @@ class VanillaMovementTest {
         }
 
         @Override
-        public boolean calm(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, long a) {
-            for (int x = floor(minX); x <= floor(maxX); x++) {
-                for (int z = floor(minZ); z <= floor(maxZ); z++) {
-                    for (int y = floor(minY); y <= floor(maxY); y++) {
-                        if (PUSHING[id(x, y, z)]) {
-                            return false;
-                        }
-                    }
-                }
-            }
-            return true;
-        }
-
-        @Override
-        public boolean stuck(double x, double y, double z, long a) {
-            int by = floor(y + 0.5D);
-            double inset = 0.6D * 0.35D;
-            for (int i = 0; i < 4; i++) {
-                int bx = floor(x + ((i & 1) == 0 ? -inset : inset));
-                int bz = floor(z + ((i & 2) == 0 ? -inset : inset));
-                for (int dy = 0; dy <= 1; dy++) {
-                    int id = id(bx, by + dy, bz);
-                    if (!BlockShapes.passable(id) && !(id >= 8 && id <= 11)) {
-                        return true;
-                    }
-                }
-            }
-            return false;
-        }
-
-        @Override
         public boolean plainFloor(double x, double y, double z, long a) {
             return !SLIPPERY[id(floor(x), floor(y) - 1, floor(z))];
-        }
-
-        @Override
-        public boolean unsupported(double minX, double minZ, double maxX, double maxZ, double minFeetY,
-                                   double maxFeetY, long a) {
-            for (int x = floor(minX); x <= floor(maxX); x++) {
-                for (int z = floor(minZ); z <= floor(maxZ); z++) {
-                    for (int y = floor(minFeetY) - 1; y <= floor(maxFeetY); y++) {
-                        if (!PASSABLE[id(x, y, z)]) {
-                            return false;
-                        }
-                    }
-                }
-            }
-            return true;
         }
 
         // BlockView (Phase): full cubes.
@@ -237,8 +187,6 @@ class VanillaMovementTest {
         final Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
         final List<String> details = new ArrayList<>();
         long ticks;
-        long speedJudged;
-        long flyJudged;
         long predictionJudged;
     }
 
@@ -260,18 +208,12 @@ class VanillaMovementTest {
             }
         };
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
-        SpeedChecks speed = new SpeedChecks(() -> cfg, sink);
-        FlyChecks fly = new FlyChecks(() -> cfg, sink);
         NoSlowChecks noSlow = new NoSlowChecks(() -> cfg, sink);
         KeepSprintChecks keepSprint = new KeepSprintChecks(() -> cfg, sink);
         VelocityChecks velocity = new VelocityChecks(() -> cfg, sink);
         PhaseChecks phase = new PhaseChecks(() -> cfg, sink);
         PredictionChecks prediction = new PredictionChecks(() -> cfg, sink);
         TimerChecks timer = new TimerChecks(() -> cfg, sink);
-        ctx.addTickListener(speed);
-        ctx.addMotionListener(speed);
-        ctx.addTickListener(fly);
-        ctx.addMotionListener(fly);
         ctx.addTickListener(noSlow);
         ctx.addMotionListener(noSlow);
         ctx.addItemUseListener(noSlow);
@@ -295,8 +237,6 @@ class VanillaMovementTest {
             velocity.drain(world);
             keepSprint.drain(world);
             noSlow.drain(world);
-            speed.drain(world);
-            fly.drain(world);
             phase.drain(world, false);
             prediction.drain(world);
         });
@@ -395,8 +335,6 @@ class VanillaMovementTest {
             ctx.clientFlying(client, moved, p.x, p.y, p.z, true, k.yaw, k.pitch, p.onGround);
             r.ticks++;
         }
-        r.speedJudged = speed.judged();
-        r.flyJudged = fly.judged();
         r.predictionJudged = prediction.judged();
         return r;
     }
@@ -443,8 +381,6 @@ class VanillaMovementTest {
     private static DynamicTest scenario(String name, Consumer<World> build, double x, double y, double z,
                                         java.util.function.LongFunction<Script> script) {
         return DynamicTest.dynamicTest(name, () -> {
-            long speedJudged = 0;
-            long flyJudged = 0;
             long predictionJudged = 0;
             for (long seed = 1; seed <= SEEDS; seed++) {
                 World w = new World();
@@ -455,12 +391,10 @@ class VanillaMovementTest {
                 if (!r.flags.isEmpty()) {
                     fail(name + " seed " + seed + " lag " + lag + ": " + r.flags + " " + r.details);
                 }
-                speedJudged += r.speedJudged;
-                flyJudged += r.flyJudged;
                 predictionJudged += r.predictionJudged;
             }
-            System.out.printf("VanillaMovement %s: %d ticks, judged Speed %d, Fly %d, Prediction %d%n", name,
-                    SEEDS * SECONDS * 20L, speedJudged, flyJudged, predictionJudged);
+            System.out.printf("VanillaMovement %s: %d ticks, judged Prediction %d%n", name,
+                    SEEDS * SECONDS * 20L, predictionJudged);
             assertTrue(predictionJudged > 0, "PredictionA judged nothing");
         });
     }

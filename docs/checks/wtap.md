@@ -7,7 +7,7 @@ server's sprint flag), so players release W and press it again. Seven checks cov
 | Check | Catches | Rule |
 |---|---|---|
 | BadPacketsF | NoStop that sends STOP+START at once | Two sprint (or two sneak) packets in the same tick. `onUpdateWalkingPlayer` compares `isSprinting()` with the last sent state once per tick and sends at most one. Exact. |
-| SpeedC | NoStop that sends STOP and keeps the sprint speed | A tick the client reported as "not sprinting" moved with more input than walking. See `speed.md`. |
+| SpeedC | NoStop that sends STOP and keeps the sprint speed | A tick the client reported as "not sprinting" moved with more input than walking. Removed: PredictionA and WTapC catch it. |
 | WTapB | NoStop that keeps sprint on and sends START again after hits | The same sprint packet twice in a row (START after START). Exact. |
 | WTapC | NoStop that really stops the sprint a few ticks after the hit but keeps W down (Slinky Sprint Reset "NoStop") | A `STOP_SPRINTING` in a tick that the movement prediction proves ran with the forward key down, with no hit, wall, sneak, item, hunger, sprint timer or server echo to stop it. Exact. |
 | WTapA | WTap modules that really stop for one tick | 12 of the last 16 resets after a sprint hit stopped in the hit tick and started again the tick after (a start the server's echo may explain is not judged unless a stop 1+ ticks after a hit proved the sprint key). |

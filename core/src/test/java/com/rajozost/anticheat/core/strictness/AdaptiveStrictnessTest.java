@@ -59,7 +59,7 @@ class AdaptiveStrictnessTest {
     @Test
     void fullStrictnessNeedsTwoFailuresNeverOne() {
         CheckSettings c = new CheckSettings(true, true, 6.0D, 0.2D, 0.0D);
-        CheckSettings t = StrictnessPolicy.tighten(CheckType.SPEED_A, c, 1.0D, StrictnessSettings.DEFAULTS);
+        CheckSettings t = StrictnessPolicy.tighten(CheckType.NOSLOW_A, c, 1.0D, StrictnessSettings.DEFAULTS);
         assertEquals(StrictnessPolicy.MIN_THRESHOLD, t.threshold, 1e-9);
         assertEquals(0.1D, t.decay, 1e-9);
         assertTrue(t.threshold > 2.0D, "one failure weighs at most 2");

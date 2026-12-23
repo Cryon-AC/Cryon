@@ -38,10 +38,9 @@ unknown cells, so not judged). Wanted: a legit trace climbing ladders and vines,
 
 ## Spider and AntiVoid (no new check)
 
-- **Spider** (climbing a plain wall) is FlyA's: FlyA judges gravity per tick in the air and exempts only liquids,
-  webs, ladders and vines, not walls (`FlyChecksTest` FLY_UP).
+- **Spider** (climbing a plain wall) is PredictionA's: no key climbs a wall without a ladder or vine.
 - **AntiVoid** (a bounce up when falling into the void) is a position no input explains: PredictionA catches it in
-  open air (`ClimbAndVoidTest`), FlyA too.
+  open air (`ClimbAndVoidTest`).
 
 1.9+ clients (2026-12-22, flag only): the climb is the same in every release (`LivingEntity.handleOnClimbable`: 0.15
 clamp, 0.2 up against a wall or jumping, then gravity and x0.98: 0.1176 a tick); after idle ticks the client may have

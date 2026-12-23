@@ -51,16 +51,6 @@ public interface MotionView {
     }
 
     /**
-     * True only if nothing in the box can have moved the client further than its own input and motion: no liquid
-     * (flow), no moving piston, and the player cannot fly or ride. Unlike {@link #clear}, blocks that only stop or slow
-     * a move (walls, ladders, cobweb, soul sand) are allowed. When in doubt, false.
-     */
-    default boolean calm(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
-                         long ackedSequence) {
-        return clear(minX, minY, minZ, maxX, maxY, maxZ, ackedSequence);
-    }
-
-    /**
      * True if no boat or minecart (the only entities with a collision box the 1.8.9 client collides with) is near a
      * player moving in this box. Players and mobs never push the client's own player: {@code
      * collideWithNearbyEntities} runs only on the server. When in doubt, false.
@@ -76,16 +66,6 @@ public interface MotionView {
      */
     default boolean unpushed(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         return true;
-    }
-
-    /**
-     * True if a player whose feet are at {@code x, y, z} may be inside a block on the client:
-     * {@code EntityPlayerSP.pushOutOfBlocks} then sets its motion to 0.1 away from it. It tests the four points
-     * {@code 0.21} from the centre at feet height + 0.5: a normal cube there or right above pushes. When in doubt,
-     * true.
-     */
-    default boolean stuck(double x, double y, double z, long ackedSequence) {
-        return false;
     }
 
     /**
@@ -105,17 +85,6 @@ public interface MotionView {
      * swimming eye too.
      */
     default boolean upright(double x, double y, double z, long ackedSequence) {
-        return false;
-    }
-
-    /**
-     * True only if nothing could hold feet anywhere in {@code minX..maxX, minZ..maxZ} at a height in
-     * {@code minFeetY..maxFeetY} (FlyB): every block whose collision box could have its top there is certainly
-     * passable on the client and settled, no boat or minecart is close, and the player may not fly. When in doubt,
-     * false: an unclear spot only costs a detection.
-     */
-    default boolean unsupported(double minX, double minZ, double maxX, double maxZ, double minFeetY, double maxFeetY,
-                                long ackedSequence) {
         return false;
     }
 }
