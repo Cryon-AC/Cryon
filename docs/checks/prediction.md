@@ -853,6 +853,8 @@ counted as air before the dig (the plugin's `BlockSync` does not know it then, a
   a floor (a jump, a step) or a liquid, ladder, cobweb, slime, piston or unsettled block was near enough. Two vanilla
   habits count as a floor: a tick moves down first and then sideways, so it may end on the ground beside its block; and a
   fall onto a floor while against a wall tries the step, which can end where the fall began, on the ground in mid-air.
+  The floor under the last position counts as it was then: it may be dug in the tick the client jumps
+  (`BlockChangesTest`, `DugWhileJumpingTest`).
   `ClimbAndVoidTest`: 0 of 40 ticks of Spider failed before, over 30 now; red team `spider-motion` 474 flags to 924.
 - **Cut knockbacks have a buffer of their own.** They come once per knockback, and the ticks between two of them took the
   buffer down again: a cheat that cuts every eighth failed 13 to 37 times without a flag. Now only knockbacks taken whole

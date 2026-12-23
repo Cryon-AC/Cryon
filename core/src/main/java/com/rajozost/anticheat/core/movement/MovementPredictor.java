@@ -894,7 +894,7 @@ public final class MovementPredictor {
             giveUp(t);
         }
         heightAlone(world, t, inside | state.inside());
-        height.next(world, t);
+        height.next(world, t, state.onGround);
     }
 
     /**
