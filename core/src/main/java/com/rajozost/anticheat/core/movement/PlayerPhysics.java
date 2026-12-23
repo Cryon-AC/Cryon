@@ -1928,6 +1928,11 @@ public final class PlayerPhysics {
             // The jump key against the sinking of a liquid leaves a rest (or none) whose sign decides the on-ground.
             uncertain = true;
         }
+        if (stepped && oy < 0.0D && Math.abs(oy - ry) < 1.0E-9D && protocol < Protocols.V1_21) {
+            // Stepped off the edge it was landing on and all the way down again: whether that sum is the fall it wanted
+            // to the last bit decides the on-ground, and a motion followed from positions is not known to that bit.
+            uncertain = true;
+        }
         if (!inWater && protocol != Protocols.V1_21_4
                 && !(dry && Math.abs(rx) <= 0.7D && Math.abs(rz) <= 0.7D && ry <= 0.2D && ry >= -1.0D)) {
             // LivingEntity.checkFallDamage: a player not in water is tested, and pushed, again where the move ended.

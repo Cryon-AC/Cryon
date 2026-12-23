@@ -140,7 +140,7 @@ class SkippedTicksSimulationTest {
                         out.byArrival += bound == 0 ? 1 : 0;
                         out.wrong += most == 0 ? 1 : 0;
                         out.tooFew += most < skipped ? 1 : 0;
-                        out.stillTooFew += (steady ? most : most + 1) < skipped ? 1 : 0;
+                        out.stillTooFew += ticks.mostUnsteady(most, at, answered) < skipped ? 1 : 0;
                     } else {
                         out.one++;
                         out.proven += most == 0 ? 1 : 0;

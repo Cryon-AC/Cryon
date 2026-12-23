@@ -135,13 +135,33 @@ public final class SkippedTicks {
     }
 
     /**
-     * Whether {@link #bound} holds whatever the delay did each way, for checks that fail a single tick: {@link #sure}, and
+     * Most ticks the client can have run without a packet before one that arrives at {@code nanos}, whatever the delay did
+     * each way, for checks that fail a single tick: {@code bound} on a {@link #steady} line. Elsewhere one more, or as many
+     * as the anchor that leaves the least room does: it was sent no later than the server time answered by it plus the
+     * least any packet came behind. The packets of a burst all come late, by several ticks.
+     */
+    public int mostUnsteady(int bound, long nanos, long answered) {
+        if (steady(nanos, answered)) {
+            return bound;
+        }
+        long least = Math.min(nanos - answered, Math.min(leastBehind, leastBehindBefore)) - SLACK_NANOS;
+        int anchors = (int) Math.min(recorded, WINDOW);
+        long most = anchors == 0 ? 0L : Integer.MAX_VALUE;
+        for (int back = 1; back <= anchors; back++) {
+            long answer = answers[(int) ((recorded - back) % WINDOW)];
+            most = Math.min(most, (nanos - least - answer) / TICK_NANOS - back);
+        }
+        return (int) Math.max(bound + 1L, most);
+    }
+
+    /**
+     * Whether {@link #bound} holds whatever the delay did each way: {@link #sure}, and
      * {@link #STEADY} anchors came about as close behind the server as any packet of the last 8-16 seconds. How far
      * behind a packet comes is what it took down and up again: where the way up got faster just as the way down got
      * slower, this packet is no further behind than the anchors, and only the least there was tells that all of them
      * came late.
      */
-    public boolean steady(long nanos, long answered) {
+    boolean steady(long nanos, long answered) {
         long behind = nanos - answered;
         long most = Math.min(behind, Math.min(leastBehind, leastBehindBefore)) + SLACK_NANOS;
         int missing = STEADY;

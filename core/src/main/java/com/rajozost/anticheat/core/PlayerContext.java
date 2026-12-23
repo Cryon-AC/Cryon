@@ -1318,7 +1318,7 @@ public final class PlayerContext implements ConnectionEvents {
                 long answered = latency.answeredNanos(nanos);
                 skipped = movedEveryTick ? 0 : mostTicksSince(nanos, 0L);
                 anchored = movedEveryTick || skippedTicks.anchored();
-                boolean steady = movedEveryTick || skippedTicks.steady(nanos, answered);
+                int most = movedEveryTick ? 0 : skippedTicks.mostUnsteady(skipped, nanos, answered);
                 skippedTicks.arrive(nanos, answered);
                 skipAllowance = skippedTicks.allowed();
                 coverSkippedTicks(skipped, skipAllowance);
@@ -1328,7 +1328,7 @@ public final class PlayerContext implements ConnectionEvents {
                 // else: a tick with two position-and-look packets, its own and one for a use that ViaVersion cancelled
                 // (tickMaybeUse); a tick alone sends a look only when it turned. Counting both would hide a skipped tick.
                 skippedBeforeTick = skipped;
-                maySkipBeforeTick = steady ? skipped : skipped + 1;
+                maySkipBeforeTick = most;
                 if (unprovenSpans > 0) {
                     unprovenSpans--;
                     skippedBeforeTick = UNBOUNDED_GAP;
@@ -3946,10 +3946,10 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /**
-     * {@link #skippedBeforeTick} for checks that fail a single tick: one more, unless the move itself proves that none was
-     * skipped ({@link #movedEveryTick}) or the line is steady enough for the bound to hold
-     * ({@link SkippedTicks#steady}). On a line that loses packets both ways the bound is a tick too low for one span with
-     * a skipped tick in 300; this one for 7 of 395,000 on 16 simulated networks ({@code SkippedTicksSimulationTest}).
+     * {@link #skippedBeforeTick} for checks that fail a single tick: at least one more, unless the move itself proves that
+     * none was skipped ({@link #movedEveryTick}) or the line is steady enough for the bound to hold
+     * ({@link SkippedTicks#mostUnsteady}). On a line that loses packets both ways the bound is a tick too low for one span with
+     * a skipped tick in 300; this one for 4 of 396,000 on 16 simulated networks ({@code SkippedTicksSimulationTest}).
      */
     public int maySkipBeforeTick() {
         return maySkipBeforeTick;
