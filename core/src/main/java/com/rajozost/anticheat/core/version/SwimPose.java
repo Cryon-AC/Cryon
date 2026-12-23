@@ -21,7 +21,7 @@ public final class SwimPose {
 
     /** What a cell holds on the client. */
     public interface Cells {
-        /** One of {@link #OPEN}, {@link #WATER}, {@link #SOLID} and {@link #UNSURE}. */
+        /** One of {@link #OPEN}, {@link #WATER}, {@link #SOLID}, {@link #UNSURE} and {@link #FULL}. */
         int at(int x, int y, int z);
     }
 
@@ -32,6 +32,8 @@ public final class SwimPose {
     public static final int SOLID = 2;
     /** The client may show another block than the server has. */
     public static final int UNSURE = 3;
+    /** Its collision box fills the whole cell: solid, and no part of a player's box is in there. */
+    public static final int FULL = 4;
 
     /** The lowest pose the client can have had: the one its packets say. */
     public static final int OWN = 0;
@@ -57,7 +59,8 @@ public final class SwimPose {
 
     /**
      * {@link #OWN}, {@link #CROUCHED} or {@link #LYING}. {@code x, y, z}: the feet, as the last position packet before the
-     * click has them, at most {@code slack} off; {@code maySwim}: the client may sprint, so water counts too.
+     * click has them, at most {@code slack} off; {@code maySwim}: the client may sprint, so water counts too. Where only
+     * the slack takes the box into a column that is full beside its feet, that is a wall and nothing above it a ceiling.
      */
     public static int lowest(double x, double y, double z, boolean maySwim, double slack, Cells cells) {
         double half = Aabb.PLAYER_HALF_WIDTH - TOUCH + slack;
@@ -70,20 +73,40 @@ public final class SwimPose {
         // Without the slack: it stands on a floor or under a ceiling, so its height is known.
         double crouched = y + CROUCHING_HEIGHT - TOUCH;
         int lowest = OWN;
-        for (int by = headMinY; by <= headMaxY; by++) {
-            for (int bx = bodyMinX; bx <= bodyMaxX; bx++) {
-                for (int bz = bodyMinZ; bz <= bodyMaxZ; bz++) {
+        for (int bx = bodyMinX; bx <= bodyMaxX; bx++) {
+            for (int bz = bodyMinZ; bz <= bodyMaxZ; bz++) {
+                if (slack > 0.0D && !(reaches(x, bx) && reaches(z, bz)) && wall(bx, bz, y, slack, cells)) {
+                    continue;
+                }
+                for (int by = headMinY; by <= headMaxY; by++) {
                     int cell = cells.at(bx, by, bz);
-                    if (cell == SOLID || cell == UNSURE) {
+                    if (cell == SOLID || cell == UNSURE || cell == FULL) {
                         if (by < crouched) {
                             return LYING;
                         }
                         lowest = CROUCHED;
+                        break;
                     }
                 }
             }
         }
         return maySwim && water(x, y, z, cells) ? LYING : lowest;
+    }
+
+    /** Whether the box around {@code at} reaches into cell {@code cell} on that axis without any slack. */
+    private static boolean reaches(double at, int cell) {
+        return at + Aabb.PLAYER_HALF_WIDTH - TOUCH > cell && at - Aabb.PLAYER_HALF_WIDTH + TOUCH < cell + 1;
+    }
+
+    /** Whether the lowest pose's box, up to {@code slack} higher or lower, is inside a full block of that column. */
+    private static boolean wall(int bx, int bz, double y, double slack, Cells cells) {
+        int top = Math.min(255, floor(y + SWIMMING_HEIGHT - TOUCH - slack));
+        for (int by = Math.max(0, floor(y + TOUCH + slack)); by <= top; by++) {
+            if (cells.at(bx, by, bz) == FULL) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether the client may have been in water a tick before. */

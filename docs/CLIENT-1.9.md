@@ -94,7 +94,7 @@ one that a block was placed over).
   taking knockback, until its section is compiled (up to 1.21.8 59 ticks at most, `clientLoadedTimeoutTimer`; from
   1.21.9 30 s, `LevelLoadTracker`), while `CLIENT_TICK_END` goes on and ViaVersion writes a status-only packet per
   tick with the new player's onGround (false). `PlayerContext.loadingWorld` lasts from the respawn to the first
-  position of its own, which a new player always sends. A camera on another entity (`isControlledCamera`) and a dead
+  position of its own, which a new player always sends (from the join, if a proxy names the version later). A camera on another entity (`isControlledCamera`) and a dead
   player send no movement either. 1.8.9 sends no flying packet in any of these ticks, and 1.21.2-1.21.3 always tick:
   their `LocalPlayer.tick` has no chunk check (up to 1.21.1 `hasChunkAt`, always true on the client: decompiled
   1.16.5 `ClientLevel.hasChunk`), so a teleport into a missing chunk of the
@@ -772,7 +772,10 @@ What `AttackGeometry` measures a hit from, by what the packets prove (Reach, Hit
 - **No room (2026-12-23)**. A 1.14+ client under a block 1.5 to 1.8 above its feet crouches (eye 1.27) and under a lower
   one lies (0.4), without shift or sprint, and no packet says so. A 1.9-1.13.2 client that sneaked in keeps its eye at
   1.54 after the shift key, a 1.13 one that swam in at 0.4. Their hits wait in the same way (`lowestPose`), without the
-  water for a client that does not sprint. Before, they were judged from the standing eye and could fail Hitbox.
+  water for a client that does not sprint, and get the eyes of the poses the blocks allow: with 1.5 blocks of room a 1.14+
+  client has the crouching eye and not the lying one. Before, they were judged from the standing eye and could fail
+  Hitbox. The box is widened by the move the client may have left out (0.03); that alone does not put it under the
+  second block of a full wall it stands beside, only a block over open or partly filled space counts there.
 - A use's own flying packet (1.17+, the position and look repeated) is not counted as a tick: counting it hid a skipped
   one for a second.
 

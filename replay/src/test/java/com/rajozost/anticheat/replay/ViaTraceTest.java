@@ -20,6 +20,7 @@ import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwimPose;
 import com.rajozost.anticheat.core.version.SwordBlocking;
 import org.junit.jupiter.api.Test;
 
@@ -449,7 +450,7 @@ class ViaTraceTest {
             answered[size] = tick <= answersUntil;
             // The swimming eye is only asked for when the others do not explain the hit, so without it.
             copy.copyFrom(attack);
-            copy.standUp();
+            copy.standUp(SwimPose.OWN);
             ray[size] = copy.minRayDistance;
             point[size] = copy.minPointDistance;
             expansion[size] = copy.requiredExpansion;

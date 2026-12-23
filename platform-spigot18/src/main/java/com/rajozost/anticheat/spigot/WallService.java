@@ -335,6 +335,16 @@ final class WallService implements Listener {
                 Perf.detail(perf, ScaffoldChecks.class, System.nanoTime() - p0);
             }
         }
+        EntityWallChecks entityWalls = session.check(EntityWallChecks.class);
+        if (entityWalls != null && online != null && entityWalls.hasQueued()) {
+            // And for its attacks that a lower eye sees past another player.
+            long p0 = perf == null ? 0L : System.nanoTime();
+            lane.motionView.use(online, session.blockSync(), now, session.flightNanos());
+            entityWalls.drain(lane.motionView::lowestPose);
+            if (perf != null) {
+                Perf.detail(perf, EntityWallChecks.class, System.nanoTime() - p0);
+            }
+        }
         PhaseChecks phase = session.check(PhaseChecks.class);
         if (phase != null && phase.hasQueued()) {
             long bed = session.bedNanos();

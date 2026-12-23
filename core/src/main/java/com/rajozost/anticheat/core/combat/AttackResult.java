@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.combat;
 
+import com.rajozost.anticheat.core.version.SwimPose;
+
 /**
  * Geometry of one resolved attack: the most favourable legitimate interpretation of where the attacker looked from,
  * where it looked, and where its client showed the target. Reused by {@link AttackGeometry}; listeners must copy what
@@ -156,19 +158,61 @@ public final class AttackResult {
     /**
      * True if the eye of a lower pose than the packets say ({@link AttackGeometry#lowPossible}) explains the hit better than
      * the client's other eye heights, which do not explain it as a legitimate one. The distances and expansions of this
-     * result count it; {@link #standUp} replaces them with those of the other eyes, for a client that was not in water and
-     * had room to stand.
+     * result count it; {@link #standUp} replaces them with those of the eyes the client can have had, once the blocks
+     * around it are known.
      */
     public boolean swimEye;
     /** The client may have been sprinting, so swimming: water around it counts, not only a block over it. */
     public boolean maySwim;
-    private double uprightRayDistance;
-    private double uprightVanillaRayDistance;
-    private double uprightPointDistance;
-    private double uprightExpansion;
-    private double uprightReachExpansion;
-    private double uprightFreshRayDistance;
-    private double uprightFreshPointDistance;
+    /** Without the lower poses' eyes, and with only the crouching one's of a client without room to stand. */
+    private final Distances upright = new Distances();
+    private final Distances crouched = new Distances();
+
+    /** What the geometry measured from some of the eyes. */
+    private static final class Distances {
+        private double ray;
+        private double vanillaRay;
+        private double point;
+        private double expansion;
+        private double reachExpansion;
+        private double freshRay;
+        private double freshPoint;
+
+        /** The eyes measured so far; no fresh view yet. */
+        private void keep(AttackResult r) {
+            ray = r.minRayDistance;
+            vanillaRay = r.vanillaRayDistance;
+            point = r.minPointDistance;
+            expansion = r.requiredExpansion;
+            reachExpansion = r.reachExpansion;
+            fresh(Double.NaN, Double.NaN);
+        }
+
+        private void fresh(double ray, double point) {
+            freshRay = ray;
+            freshPoint = point;
+        }
+
+        private void restore(AttackResult r) {
+            r.minRayDistance = ray;
+            r.vanillaRayDistance = vanillaRay;
+            r.minPointDistance = point;
+            r.requiredExpansion = expansion;
+            r.reachExpansion = reachExpansion;
+            r.freshRayDistance = freshRay;
+            r.freshPointDistance = freshPoint;
+        }
+
+        private void copyFrom(Distances d) {
+            ray = d.ray;
+            vanillaRay = d.vanillaRay;
+            point = d.point;
+            expansion = d.expansion;
+            reachExpansion = d.reachExpansion;
+            freshRay = d.freshRay;
+            freshPoint = d.freshPoint;
+        }
+    }
 
     // Packet-order facts recorded when the attack arrived (set by PlayerContext, not by the geometry).
 
@@ -244,75 +288,76 @@ public final class AttackResult {
                 && freshRayDistance > reachLimit;
     }
 
-    /** The eyes measured so far are the ones of a client that does not swim: kept for {@link #standUp}. */
+    /** The eyes measured so far are the ones the client's packets say: kept for {@link #standUp}. */
     void keepUpright() {
-        uprightRayDistance = minRayDistance;
-        uprightVanillaRayDistance = vanillaRayDistance;
-        uprightPointDistance = minPointDistance;
-        uprightExpansion = requiredExpansion;
-        uprightReachExpansion = reachExpansion;
-        uprightFreshRayDistance = Double.NaN;
-        uprightFreshPointDistance = Double.NaN;
+        upright.keep(this);
+        crouched.keep(this);
     }
 
-    /** After {@link #keepUpright} and the swimming eye's measurements: whether that eye explains more than the others. */
+    /** After {@link #keepUpright}: the crouching eye of a client without room to stand has been measured too. */
+    void keepCrouched() {
+        crouched.keep(this);
+    }
+
+    /** After {@link #keepUpright} and the lower eyes' measurements: whether they explain more than the others. */
     void markSwimEye() {
-        swimEye = minRayDistance < uprightRayDistance || minPointDistance < uprightPointDistance
-                || requiredExpansion < uprightExpansion || reachExpansion < uprightReachExpansion;
+        swimEye = minRayDistance < upright.ray || minPointDistance < upright.point
+                || requiredExpansion < upright.expansion || reachExpansion < upright.reachExpansion;
     }
 
     /**
-     * Sets the fresh view's distances: {@code uprightRay} and {@code uprightPoint} without the swimming eye, {@code ray}
-     * and {@code point} with it (the same values when it was not asked for).
+     * Sets the fresh view's distances: {@code uprightRay} and {@code uprightPoint} without the lower eyes, {@code
+     * crouchedRay} and {@code crouchedPoint} with the crouching one, {@code ray} and {@code point} with all of them (the
+     * same values where they were not asked for).
      */
-    public void setFresh(double uprightRay, double uprightPoint, double ray, double point) {
+    public void setFresh(double uprightRay, double uprightPoint, double crouchedRay, double crouchedPoint, double ray,
+                         double point) {
         if (!swimEye) {
             if (!(ray < uprightRay || point < uprightPoint)) {
                 freshRayDistance = ray;
                 freshPointDistance = point;
                 return;
             }
-            // Only the fresh view needs the swimming eye: the client's own view was explained without.
+            // Only the fresh view needs the lower eyes: the client's own view was explained without.
             keepUpright();
             swimEye = true;
         }
-        uprightFreshRayDistance = uprightRay;
-        uprightFreshPointDistance = uprightPoint;
+        upright.fresh(uprightRay, uprightPoint);
+        crouched.fresh(crouchedRay, crouchedPoint);
         freshRayDistance = ray;
         freshPointDistance = point;
     }
 
     /** Sets the fresh view's distances to those {@code within}, the attack evaluated on that view, has. */
     public void setFresh(AttackResult within) {
-        setFresh(within.swimEye ? within.uprightRayDistance : within.minRayDistance,
-                within.swimEye ? within.uprightPointDistance : within.minPointDistance,
-                within.minRayDistance, within.minPointDistance);
+        double ray = within.minRayDistance;
+        double point = within.minPointDistance;
+        if (within.swimEye) {
+            setFresh(within.upright.ray, within.upright.point, within.crouched.ray, within.crouched.point, ray, point);
+        } else {
+            setFresh(ray, point, ray, point, ray, point);
+        }
     }
 
     /** The fresh view shows what the client's own does. */
     public void freshAsShown() {
         freshRayDistance = minRayDistance;
         freshPointDistance = minPointDistance;
-        uprightFreshRayDistance = uprightRayDistance;
-        uprightFreshPointDistance = uprightPointDistance;
+        upright.fresh(upright.ray, upright.point);
+        crouched.fresh(crouched.ray, crouched.point);
     }
 
     /**
-     * The client was not swimming ({@link #swimEye}): only its other eye heights explain the hit. The yaw
-     * interpretations keep what they have: only 1.8.9 clients, which cannot swim, are judged on them.
+     * The blocks around the client say how low it can have been ({@code SwimPose.lowest}): only the eyes of that pose and
+     * the higher ones explain the hit ({@link #swimEye}). The yaw interpretations keep what they have: only 1.8.9 clients,
+     * which cannot swim, are judged on them.
      */
-    public void standUp() {
-        if (!swimEye) {
+    public void standUp(int lowest) {
+        if (!swimEye || lowest == SwimPose.LYING) {
             return;
         }
         swimEye = false;
-        minRayDistance = uprightRayDistance;
-        vanillaRayDistance = uprightVanillaRayDistance;
-        minPointDistance = uprightPointDistance;
-        requiredExpansion = uprightExpansion;
-        reachExpansion = uprightReachExpansion;
-        freshRayDistance = uprightFreshRayDistance;
-        freshPointDistance = uprightFreshPointDistance;
+        (lowest == SwimPose.CROUCHED ? crouched : upright).restore(this);
     }
 
     /** Takes every value of {@code a}: a listener that judges an attack later keeps a copy ({@link AttackListener}). */
@@ -355,13 +400,8 @@ public final class AttackResult {
         lookFormula = a.lookFormula;
         itemPick = a.itemPick;
         swimEye = a.swimEye;
-        uprightRayDistance = a.uprightRayDistance;
-        uprightVanillaRayDistance = a.uprightVanillaRayDistance;
-        uprightPointDistance = a.uprightPointDistance;
-        uprightExpansion = a.uprightExpansion;
-        uprightReachExpansion = a.uprightReachExpansion;
-        uprightFreshRayDistance = a.uprightFreshRayDistance;
-        uprightFreshPointDistance = a.uprightFreshPointDistance;
+        upright.copyFrom(a.upright);
+        crouched.copyFrom(a.crouched);
         swung = a.swung;
         afterEntityAction = a.afterEntityAction;
         charge = a.charge;

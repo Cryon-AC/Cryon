@@ -24,8 +24,10 @@ public final class PutBacks {
     private static final double HEIGHT = 1.8D;
     /** How far the client may be from the last position it sent (one left out is within its move threshold). */
     private static final double LEFT_OUT = 2.0E-4D;
-    /** The client changes no block further (squared) from its eyes, 0.4 to 1.62 up, than 5, and room for a left-out move. */
-    private static final double REACH = 5.1D * 5.1D;
+    /** The farthest a client changes a block from its eyes, 0.4 to 1.62 up, unless the server sets it. */
+    public static final double RANGE = 5.0D;
+    /** Room for a left-out move. */
+    private static final double RANGE_SLACK = 0.1D;
     private static final double LOWEST_EYE = 0.4D;
     private static final double EYE = 1.62D;
     /**
@@ -78,17 +80,19 @@ public final class PutBacks {
 
     /**
      * The client changed the block at {@code cx, cy, cz}, up to {@code height} high (and {@code reach} cells above and
-     * below it), itself: {@code dug} a block the server held there, or clicked at whatever it is.
+     * below it), itself: {@code dug} a block the server held there, or clicked at whatever it is. {@code range}: {@link #RANGE}, or what a
+     * modern server lets it reach ({@code block_interaction_range}).
      */
     public void changed(int cx, int cy, int cz, int reach, double height, boolean dug, SelfState self,
-            long sentSequence) {
+            double range, long sentSequence) {
         if (!self.hasPosition()) {
             return;
         }
         double dx = Math.max(Math.abs(cx + 0.5D - self.x()) - 0.5D, 0.0D);
         double dy = Math.max(Math.max(cy - self.y() - EYE, self.y() + LOWEST_EYE - cy - 1.0D), 0.0D);
         double dz = Math.max(Math.abs(cz + 0.5D - self.z()) - 0.5D, 0.0D);
-        if (!(dx * dx + dy * dy + dz * dz <= REACH)) {
+        double farthest = range + RANGE_SLACK;
+        if (!(dx * dx + dy * dy + dz * dz <= farthest * farthest)) {
             return;
         }
         for (int i = 0; i < size; i++) {

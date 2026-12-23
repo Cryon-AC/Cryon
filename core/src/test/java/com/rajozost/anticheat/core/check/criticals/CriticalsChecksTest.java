@@ -346,6 +346,33 @@ class CriticalsChecksTest {
         }
     }
 
+    /** Jitter times every fall wrong by up to a fifth: by chance the median of ten passes the margin (#489). */
+    @Test
+    void jitteryLinesPassC() {
+        for (int jitter : new int[]{30, 60, 100}) {
+            int failed = 0;
+            for (int seed = 1; seed <= 100; seed++) {
+                Result legit = simulate(1.0D, 0, seed, seed % 2 == 0 ? 60 : 144, jitter, true);
+                assertEquals(0, legit.checks.violations(CheckType.CRITICALS_C), "jitter " + jitter + ": " + legit);
+                failed += legit.checks.failures(CheckType.CRITICALS_C) > 0 ? 1 : 0;
+            }
+            assertTrue(failed <= 1, failed + " of 100 failed with jitter " + jitter);
+        }
+    }
+
+    /** What the line's noise hides is a slowdown of its own size, not one of every fall or of most of them. */
+    @Test
+    void slowTimersOnAJitteryLineFailC() {
+        for (int seed = 1; seed <= 20; seed++) {
+            for (double speed : new double[]{0.8D, 0.9D}) {
+                Result slow = simulate(speed, 250, seed, 144, 60, true);
+                assertTrue(slow.checks.violations(CheckType.CRITICALS_C) > 0, speed + ": " + slow);
+            }
+            Result most = simulate(0.8D, 250, seed, 144, 60, true, 0.6D);
+            assertTrue(most.checks.violations(CheckType.CRITICALS_C) > 0, "60 % of the falls: " + most);
+        }
+    }
+
     // ---- CriticalsD ----------------------------------------------------------------------------------------------
 
     @Test
@@ -535,7 +562,15 @@ class CriticalsChecksTest {
      * {@code fps}: frames a second, each 5 % shorter or longer (none at 100); {@code hops}: holds the jump key.
      */
     private static Result simulate(double airSpeed, long boostMs, long seed, double fps, int jitterMs, boolean hops) {
+        return simulate(airSpeed, boostMs, seed, fps, jitterMs, hops, 1.0D);
+    }
+
+    /** {@code share}: the share of the falls that are slowed. */
+    private static Result simulate(double airSpeed, long boostMs, long seed, double fps, int jitterMs, boolean hops,
+                                   double share) {
         Random random = new Random(seed);
+        Random picks = new Random(seed);
+        boolean slowed = true;
         List<long[]> events = new ArrayList<>(); // {arrival, kind, a, b}: kind 0 tx sent, 1 tx answer, 2 tick
         long oneWay = 20_000_000L;
         long frame = (long) (1e9D / fps);
@@ -572,7 +607,7 @@ class CriticalsChecksTest {
                 next++;
             }
             double speed = 1.0D;
-            if (!onGround && motion < 0) {
+            if (!onGround && motion < 0 && slowed) {
                 // Slinky slows the timer only on the way down.
                 speed = airSpeed;
                 debtMs += frame / 1e6 * (1.0D - airSpeed);
@@ -601,6 +636,7 @@ class CriticalsChecksTest {
                         y = 64;
                         motion = 0;
                         boostLeft = boostMs * 1_000_000L;
+                        slowed = picks.nextDouble() < share;
                     } else {
                         attack = motion < 0 && random.nextInt(3) == 0;
                     }
