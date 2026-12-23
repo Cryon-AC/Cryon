@@ -322,7 +322,7 @@ see CREDITS.md, checked against the decompiled clients where they were at hand):
 | Collision | y, x, z | 1.14+ y first, then z before x if `abs(x) < abs(z)`; `abs(d) < 1.0E-7` is 0 once a box is in the list; a move of `lengthSqr <= 1.0E-7` is not applied (1.21.2+ unless it lost less than that) |
 | Step | lift, across, down by the lift | 1.14-1.20.6: three tries (up and across, up from the box grown along the move then across), down by the requested y; 1.21+: each height of the boxes met (`collectCandidateStepUpHeights`), lowest first |
 | Clip | exact compare | 1.14+ `horizontalCollision` only if an axis lost `1.0E-5F` (`Mth.equal`; bytecode of 1.14.4 and 1.16.5); 1.18.2+ its motion stops only then too |
-| Friction block | `floor(y) - 1` | 1.15+ `floor(y - 0.5000001)`; 1.20+ the supporting block (a box over cells of different friction is not judged) |
+| Friction block | `floor(y) - 1` | 1.15+ `floor(y - 0.5000001)`; 1.20+ the supporting block: of those under the box, the one whose centre is nearest to the feet (of two as near, the later in y, z, x), found after each move that ends on the ground |
 | Sine table | vanilla, OptiFine | the same; 1.21.11+ vanilla is `Mth.sin(double)` (`DoubleIndexMath`) |
 | Ladder box | 2/16 deep | 3/16 deep (from #230) |
 | Climbing (ladder, vine) | x/z clamped to `0.15F`, y to `-0.15D`, sneak holds; lift 0.2 after a move against a wall | the same up to 1.13; 1.14+ y to `(double) -0.15F` and the lift also with the jump key (`(horizontalCollision \|\| jumping) && onClimbable()`), in the air too; the fall distance is cleared |

@@ -1988,14 +1988,14 @@ public final class PlayerPhysics {
         return it && (s & BlockStates.OR_AIR) != 0 ? -1 : it ? 1 : 0;
     }
 
-    /** {@link #is} of the blocks at height {@code by} the supporting block (1.20+) may be over. */
+    /** {@link #is} of the block at height {@code by} in the column of the supporting block (1.20+). */
     private int isSupport(BlockStates w, int by, int id) {
         supportCells(w);
         int first = is(w.state(supportX0, by, supportZ0), id);
         for (int i = supportX0; i <= supportX1; i++) {
             for (int k = supportZ0; k <= supportZ1; k++) {
                 if (is(w.state(i, by, k), id) != first) {
-                    return -1;
+                    return supportCell(w) ? is(w.state(heldX, by, heldZ), id) : -1;
                 }
             }
         }
