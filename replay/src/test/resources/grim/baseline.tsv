@@ -41,7 +41,7 @@ attack	smart-backtrack-tick-20ms	Lag	0.000000	500.000000	open	cheat
 attack	selective-backtrack-20ms	Lag	48.000000	52.000000	-	cheat
 attack	fakelag-20ms	Lag	253.000000	607.000000	-	cheat
 attack	backtrack-80ms	Lag	8.000000	500.000000	open	cheat
-attack	smart-backtrack-80ms	Lag	33.433109	500.000000	open	cheat
+attack	smart-backtrack-80ms	Lag	33.517480	500.000000	open	cheat
 attack	smart-backtrack-tick-80ms	Lag	54.883114	500.000000	open	cheat
 attack	selective-backtrack-80ms	Lag	48.000000	145.000000	-	cheat
 attack	fakelag-80ms	Lag	253.000000	649.000000	-	cheat
@@ -66,7 +66,7 @@ attack	split-backtrack-80ms	Lag	32.000000	500.000000	open	cheat
 attack	pulse-backtrack-20ms	Lag	8.000000	500.000000	open	cheat
 attack	pulse-backtrack-80ms	Lag	12.000000	500.000000	open	cheat
 attack	smart-backtrack-150ms	Lag	54.910973	500.000000	open	cheat
-attack	smart-backtrack-twin-150ms	Lag	31.000000	500.000000	open	cheat
+attack	smart-backtrack-twin-150ms	Lag	32.077458	500.000000	open	cheat
 attack	backtrack-shortfights-20ms	Lag	8.000000	500.000000	open	cheat
 attack	ackhold-reach-40ms	Lag	0.691459	0.691459	-	cheat
 attack	ackhold-split-reach-40ms	Lag	0.087089	0.724121	-	cheat
