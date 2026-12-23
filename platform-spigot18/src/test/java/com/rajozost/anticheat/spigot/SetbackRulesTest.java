@@ -91,14 +91,14 @@ class SetbackRulesTest {
     @Test
     void setbackVlDecidesTheUsualSetbackAndTheBlinkSetback() {
         Punishments p = Punishments.defaults();
-        assertTrue(p.setsBack(CheckType.SPEED_A, true, 0, true));
-        assertFalse(p.setsBack(CheckType.SPEED_A, false, 5, true));
+        assertTrue(p.setsBack(CheckType.NOSLOW_A, true, 0, true));
+        assertFalse(p.setsBack(CheckType.NOSLOW_A, false, 5, true));
         assertTrue(p.setsBack(CheckType.PREDICTION_A, false, 0, true));
         assertFalse(p.setsBack(CheckType.PREDICTION_A, false, 0, false));
         assertTrue(p.blinkSetsBack(CheckType.BLINK_D, false, 0));
-        Punishments q = p.withSetbackVl(CheckType.SPEED_A, 3).withSetbackVl(CheckType.PREDICTION_A, 3)
+        Punishments q = p.withSetbackVl(CheckType.NOSLOW_A, 3).withSetbackVl(CheckType.PREDICTION_A, 3)
                 .withSetbackVl(CheckType.BLINK_D, 3);
-        for (CheckType t : new CheckType[] {CheckType.SPEED_A, CheckType.PREDICTION_A}) {
+        for (CheckType t : new CheckType[] {CheckType.NOSLOW_A, CheckType.PREDICTION_A}) {
             assertFalse(q.setsBack(t, false, 0, true), t + " unconfirmed");
             assertFalse(q.setsBack(t, true, 0, true), t + " 1st");
             assertFalse(q.setsBack(t, true, 1, true), t + " 2nd");
@@ -108,9 +108,9 @@ class SetbackRulesTest {
         assertFalse(q.blinkSetsBack(CheckType.BLINK_D, false, 4));
         assertFalse(q.blinkSetsBack(CheckType.BLINK_D, true, 1));
         assertTrue(q.blinkSetsBack(CheckType.BLINK_D, true, 2));
-        Punishments off = p.withMitigate(CheckType.SPEED_A, false).withMitigate(CheckType.PREDICTION_A, false)
+        Punishments off = p.withMitigate(CheckType.NOSLOW_A, false).withMitigate(CheckType.PREDICTION_A, false)
                 .withMitigate(CheckType.BLINK_D, false);
-        assertFalse(off.setsBack(CheckType.SPEED_A, true, 9, true));
+        assertFalse(off.setsBack(CheckType.NOSLOW_A, true, 9, true));
         assertFalse(off.setsBack(CheckType.PREDICTION_A, true, 9, true));
         assertFalse(off.blinkSetsBack(CheckType.BLINK_D, true, 9));
     }
@@ -118,13 +118,13 @@ class SetbackRulesTest {
     @Test
     void setbackVlDefaultsToTheFirstConfirmedViolation() {
         Punishments p = Punishments.defaults();
-        assertEquals(1, p.setbackVl(CheckType.SPEED_A));
-        assertEquals(1, CheckFileValues.defaultValue(CheckType.SPEED_A, "setback-vl"));
-        Punishments q = p.withSetbackVl(CheckType.SPEED_A, 3).withMitigate(CheckType.SPEED_A, false);
-        assertEquals(3, q.setbackVl(CheckType.SPEED_A));
-        assertFalse(q.mitigate(CheckType.SPEED_A));
-        assertEquals(1, q.withSetbackVl(CheckType.FLY_A, -2).setbackVl(CheckType.FLY_A));
-        assertEquals(1, p.setbackVl(CheckType.SPEED_A));
+        assertEquals(1, p.setbackVl(CheckType.NOSLOW_A));
+        assertEquals(1, CheckFileValues.defaultValue(CheckType.NOSLOW_A, "setback-vl"));
+        Punishments q = p.withSetbackVl(CheckType.NOSLOW_A, 3).withMitigate(CheckType.NOSLOW_A, false);
+        assertEquals(3, q.setbackVl(CheckType.NOSLOW_A));
+        assertFalse(q.mitigate(CheckType.NOSLOW_A));
+        assertEquals(1, q.withSetbackVl(CheckType.PHASE_A, -2).setbackVl(CheckType.PHASE_A));
+        assertEquals(1, p.setbackVl(CheckType.NOSLOW_A));
     }
 
     /**

@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.speed;
+package com.rajozost.anticheat.core.movement;
 
 /**
  * The velocities ({@code S12}) and explosions ({@code S27}) the server sent that the client may not have applied yet,

@@ -146,19 +146,19 @@ archive/autoclicker-vape-blockhit-wtapa-0023_alfa-20261129-105422-FakeLagA_Speed
 archive/autoclicker-vape-blockhit-wtapa-0024_alfa-20261129-110002-WTapA.actrace	pending	-
 archive/autoclicker-vape-blockhit-wtapa-0025_alfa-20261129-110033-WTapA.actrace	pending	-
 archive/autorespawn-0007_alfa-20261129-102539-AutoRespawnA.actrace	pending	-
-archive/autorespawn-0008_alfa-20261129-102602-AutoRespawnA.actrace	pending	AutoRespawnA=1
+archive/autorespawn-0008_alfa-20261129-102602-AutoRespawnA.actrace	pending	-
 archive/blink-slinky-blink-slinky-in-alfa-20261118.actrace	cheat	-
 archive/mc-test-join-timer-0002_alfa-20261128-191612-TimerA.actrace	pending	-
 archive/mc-test-prediction-0009_alfa-20261129-102743-PredictionA.actrace	pending	-
-archive/mc-test-prediction-0010_alfa-20261129-102858-AutoRespawnA.actrace	pending	AutoRespawnA=1
+archive/mc-test-prediction-0010_alfa-20261129-102858-AutoRespawnA.actrace	pending	-
 archive/mc-test-prediction-0011_alfa-20261129-104100-SpeedB_PredictionA.actrace	pending	AutoClickerI=1
 archive/mc-test-prediction-0012_alfa-20261129-104115-SpeedB_PredictionA.actrace	pending	-
 archive/mc-test-prediction-0013_alfa-20261129-104231-SpeedB_PredictionA.actrace	pending	-
 archive/mc-test-prediction-0014_alfa-20261129-104310-SpeedB_PredictionA.actrace	pending	AutoClickerI=2
 archive/mc-test-prediction-0015_alfa-20261129-104326-SpeedB_PredictionA.actrace	pending	AutoClickerI=2
-archive/mc-test-prediction-0016_alfa-20261129-104601-AutoRespawnA.actrace	pending	AutoRespawnA=1
-archive/mc-test-prediction-0017_alfa-20261129-104620-AutoRespawnA.actrace	pending	AutoRespawnA=1
-archive/mc-test-prediction-0018_alfa-20261129-104647-AutoRespawnA.actrace	pending	AutoRespawnA=1
+archive/mc-test-prediction-0016_alfa-20261129-104601-AutoRespawnA.actrace	pending	-
+archive/mc-test-prediction-0017_alfa-20261129-104620-AutoRespawnA.actrace	pending	-
+archive/mc-test-prediction-0018_alfa-20261129-104647-AutoRespawnA.actrace	pending	-
 archive/mc-test-prediction-0019_alfa-20261129-105144-SpeedB.actrace	pending	-
 archive/mc-test-prediction-0020_alfa-20261129-105212-SpeedB_PredictionA.actrace	pending	AutoClickerI=2
 archive/mc-test-prediction-0021_alfa-20261129-105233-SpeedB_PredictionA.actrace	pending	AutoClickerD=6 AutoClickerI=3
@@ -173,7 +173,7 @@ archive/velocity-LEGITCPS034_Charli-20261022-162548.actrace	legit	-
 archive/velocity-Test6033_Charli-20261022-162233.actrace	cheat	VelocityB=68 VelocityF=64
 archive/velocity-test1_Charli-20261022-154108.actrace	pending	KeepSprintA=1
 archive/velocity-test2_Bravo1-20261022-154111.actrace	pending	-
-archive/velocity-test3022_Charli-20261022-155511.actrace	cheat	AutoClickerH=4 BadPacketsY=1 SpeedA=3 VelocityB=86 VelocityF=84
+archive/velocity-test3022_Charli-20261022-155511.actrace	cheat	AutoClickerH=4 BadPacketsY=1 VelocityB=86 VelocityF=84
 archive/velocity-test4026_Charli-20261022-160624.actrace	cheat	-
 archive/velocity-test8.1023_alfa-20261022-155517.actrace	cheat	VelocityB=102 VelocityF=102
 archive/velocity-velocity-driplite-legit-c100-zombie.actrace	cheat	-
@@ -448,7 +448,6 @@ sim19-antifireball-1.21.11	cheat	AntiFireballA=64
 sim19-antifireball-small-1.21.4	cheat	AntiFireballB=66
 sim-legit-deaths	legit	-
 sim-legit-deaths-300ms	legit	-
-sim-autorespawn	cheat	AutoRespawnA=10
 sim-legit-horse	legit	-
 sim-legit-idle	legit	-
 sim-legit-teleports	legit	-

@@ -232,12 +232,6 @@ public enum CheckType {
     INTERACT_C("Interact", "C", "dug a block out of reach"),
     /** A dig of a block no ray along the tick's look enters (Nuker, digging without turning, freecam). */
     INTERACT_D("Interact", "D", "dug a block it was not looking at"),
-    /** A tick's horizontal move needed a longer input than the 1.8.9 keys give, after the motion and friction. */
-    SPEED_A("Speed", "A", "moved faster than its keys allow"),
-    /** A move in the air (or a takeoff or landing) that 1.8.9 gravity and collisions do not explain, in open air. */
-    FLY_A("Fly", "A", "moved up or down against gravity"),
-    /** On the ground according to its flying packet, with nothing under the feet that could hold it. */
-    FLY_B("Fly", "B", "claimed ground with nothing to stand on"),
     /** A keep-alive answered after a transaction the server wrote later than it (keep-alive answers held back). */
     PINGSPOOF_A("PingSpoof", "A", "keep-alive answered after a later transaction"),
     /** A keep-alive answer whose id the server never sent (made up, or answered twice). */
@@ -418,8 +412,6 @@ public enum CheckType {
     ANTIFIREBALL_A("AntiFireball", "A", "hit a fireball out of reach or not under the crosshair"),
     /** Exact: hit on a small fireball or wither skull, which the mouse-over never picks (AntiFireball). */
     ANTIFIREBALL_B("AntiFireball", "B", "hit a small fireball or wither skull no crosshair can pick"),
-    /** Respawn before the death screen's buttons work (AutoRespawn). */
-    AUTORESPAWN_A("AutoRespawn", "A", "respawned before the death screen's buttons work"),
     /** More client packets than a client can send, beyond a burst allowance (packet flood). */
     CRASHER_A("Crasher", "A", "flooded the server with packets"),
     /** Window click with a mode, button or slot the 1.8.9 client never sends. */

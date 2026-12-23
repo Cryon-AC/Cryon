@@ -109,8 +109,6 @@ public final class AutomationSimulation {
         BOWAIMBOT_SILENT,
         /** AutoFish: reels in the tick after the bite is seen, casts again 500 ms later. */
         AUTOFISH,
-        /** AutoRespawn: respawns in the first tick after the death is seen. */
-        AUTORESPAWN,
         /** PerfectHorseJump: jump power set to full every tick, whatever the key held. */
         PERFECT_HORSE_JUMP,
         /** NoRotate (NoRotateSet): answers a teleport with its own rotation and keeps the camera. */
@@ -2227,8 +2225,7 @@ public final class AutomationSimulation {
             return;
         }
         long since = tick - deadSinceTick;
-        boolean respawn = cfg.module == Module.AUTORESPAWN ? since >= 0
-                : deadFlying >= 20 && since >= 20 + goal;
+        boolean respawn = deadFlying >= 20 && since >= 20 + goal;
         if (respawn) {
             out(t, UP_STATUS, ConnectionEvents.STATUS_PERFORM_RESPAWN, 0, 0);
             awaitingRespawn = true;

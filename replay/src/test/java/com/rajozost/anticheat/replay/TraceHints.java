@@ -103,11 +103,6 @@ final class TraceHints {
             }
 
             @Override
-            public boolean calm(double a, double b, double c, double d, double e, double f, long acked) {
-                return !mayFly(ctx) && base.calm(a, b, c, d, e, f, acked);
-            }
-
-            @Override
             public boolean plainFloor(double x, double y, double z, long acked) {
                 return base.plainFloor(x, y, z, acked);
             }
@@ -115,16 +110,6 @@ final class TraceHints {
             @Override
             public boolean alone(double a, double b, double c, double d, double e, double f) {
                 return base.alone(a, b, c, d, e, f);
-            }
-
-            @Override
-            public boolean stuck(double x, double y, double z, long acked) {
-                return base.stuck(x, y, z, acked);
-            }
-
-            @Override
-            public boolean unsupported(double a, double b, double c, double d, double e, double f, long acked) {
-                return !mayFly(ctx) && base.unsupported(a, b, c, d, e, f, acked);
             }
 
             @Override

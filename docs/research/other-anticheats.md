@@ -34,8 +34,8 @@ every feature: a steady human at 10-14 CPS also gives 2-3 distinct values, std-d
 human lag-1 autocorrelation -0.30, Slinky jitter -0.25 to -0.75. No rule with 0 legit failures; not built. The CPS
 cap (17, opt-in) is the practical answer for these clickers. Since then AutoClickerD-H judge what does separate (one-tick
 gap share, outlier count, fixed-delay variance, fixed bounds), and AutoClickerF judges near-tight windows over many
-sessions; Vape Extra/Extra+ and Slinky butterfly still pass per session (`docs/checks/autoclicker.md`, "Investigated,
-not caught").
+sessions; Vape Extra/Extra+ and Slinky butterfly still pass per session (`docs/checks/autoclicker.md`, "Signals
+that separate nothing").
 
 **Aim statistics (Vulcan/Karhu Aim).** On 2026-11-17 no KillAura trace turned the camera (Vape silent rotations), so no
 aim statistic could be measured against a cheat. AimA-J were built from 2026-11-22 on, with limits just above the

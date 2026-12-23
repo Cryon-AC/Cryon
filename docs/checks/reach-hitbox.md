@@ -78,7 +78,7 @@ to differ from exact trig by up to 3.2e-3 rad (the table truncates toward zero),
 than the old slack covered, so the old model could in principle fail a Fast Math player at an edge; the new one
 cannot.
 
-Measured (`ReachStatsTest`, all 145 project traces + corpus): legit max ray 2.9967 (before 2.9915), still 0 legit
+Measured (all 145 project traces + corpus): legit max ray 2.9967 (before 2.9915), still 0 legit
 failures on all 14 legit traces with attacks (low ping, 75-340 ms lag, packet loss, 25 min at 200 ms). Each trig
 variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failures: Vape Reach 3.25 lag75 ReachA
 27 -> 30, Vape KillAura lowangle 180ms HitboxA 245 -> 255, KillAura 360 HitboxA 513 -> 516, lowangle 16ms 118 -> 121.
@@ -343,7 +343,7 @@ those margins. The block lets a client that changes its interpretation mid-sessi
 two blocks. 1.9+ clients are judged from 2026-12-22 with their release's interpretations: the yaw source and the trig
 implementation up to 1.10, the trig implementation alone from 1.11 (it picks with the current yaw).
 
-Measured (2026-12-08, `HitboxEdgeStatsTest` over the corpus and all 175 traces in the project folder):
+Measured (2026-12-08, over the corpus and all 175 traces in the project folder):
 
 - Legit: 0 edge hits on every trace (34 legit corpus traces, incl. 200-340 ms ping, Clumsy lag 75/150, drop 3-4,
   bad Wi-Fi). On every legit trace one interpretation explains every hit within reach.
