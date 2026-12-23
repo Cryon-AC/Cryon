@@ -458,6 +458,7 @@ public final class MovementPredictor {
     private boolean bestStartWeb;
     private int bestStartBody;
     private boolean bestStartSprint;
+    private boolean bestStartCrouched;
     private double bestMotionX;
     private double bestMotionY;
     private double bestMotionZ;
@@ -1077,14 +1078,16 @@ public final class MovementPredictor {
             }
             dig.air = bestAir;
         }
+        if (!landed && t.reset && t.ghosts > 0) {
+            // The client may have run a tick without a packet before the teleport, which took back its move, but not its
+            // sprint and pose: they are this tick's and not the last sent one's.
+            landed = searchAfter(t.sprinting, t.sneaking, w, t, striderFrom, striderTo, otherGround, stateGround, mayJump,
+                    mayFly && mayWalk);
+        }
         if (!landed && fuzzy && resetUnsure) {
             // The first tick of a new player entity: the sprint its air speed comes from is not the last one's.
-            start.airSprinting = !start.airSprinting;
-            for (int f = 0; f < (mayFly && mayWalk ? 2 : 1); f++) {
-                start.flying = f == 0 ? flyFirst : !flyFirst;
-                landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
-            }
-            start.airSprinting = !start.airSprinting;
+            landed = searchAfter(!start.airSprinting, start.crouched, w, t, striderFrom, striderTo, otherGround, stateGround,
+                    mayJump, mayFly && mayWalk);
         }
         if (!landed && (webUnsure || fuzzy && (resetUnsure
                 || posSlack > 0.0D && start.webNear(w, posSlack + LANDED)))) {
@@ -1314,6 +1317,7 @@ public final class MovementPredictor {
         start.body = bestStartBody;
         start.start = null;
         start.airSprinting = bestStartSprint;
+        start.crouched = bestStartCrouched;
         start.motionX = bestMotionX;
         start.motionY = bestMotionY;
         start.motionZ = bestMotionZ;
@@ -1352,7 +1356,7 @@ public final class MovementPredictor {
         // The chosen variant's moves could not be modelled exactly (a moved block with its own shared bounds near the
         // player, more moving blocks than the capacity), or the moves could not be followed in this tick.
         boolean pistonUnknown = pistonsLost || pistonVariants > 0 && bestVariant >= 0 && pistons.uncertain(bestVariant);
-        judged = !unjudged && !best.uncertain && !pistonUnknown
+        judged = !unjudged && !best.uncertain && !pistonUnknown && !landedUnseen(t)
                 && (pinned || motionSlack < MAX_SLACK && (strict || !best.bumped));
         if (!judged && !strict && best.floorOnly && !unjudged && !best.uncertain && motionSlack < MAX_SLACK
                 && openFloor(w)) {
@@ -2576,6 +2580,38 @@ public final class MovementPredictor {
         tieEnds[tieEndCount++].copyFrom(p);
     }
 
+    /**
+     * A tick without a position ended on the ground where one does not get there (or the other way round), and the client
+     * may have run another one before it without a packet: two may.
+     */
+    private boolean landedUnseen(Tick t) {
+        return !t.exact && t.ghosts > 0 && best.onGround != t.onGround;
+    }
+
+    /** {@link #search} from {@link #start} after a tick with {@code sprint} and the shift key {@code crouched}, if it had others. */
+    private boolean searchAfter(boolean sprint, boolean crouched, BlockStates w, Tick t, int striderFrom, int striderTo,
+                                boolean otherGround, boolean stateGround, boolean mayJump, boolean eitherFlight) {
+        boolean sprintBefore = start.airSprinting;
+        boolean crouchedBefore = start.crouched;
+        if (sprintBefore == sprint && crouchedBefore == crouched) {
+            return false;
+        }
+        boolean flying = start.flying;
+        boolean landed = false;
+        start.airSprinting = sprint;
+        start.crouched = crouched;
+        start.start = null;
+        for (int f = 0; f < (eitherFlight ? 2 : 1); f++) {
+            start.flying = f == 0 ? flying : !flying;
+            landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+        }
+        start.flying = flying;
+        start.airSprinting = sprintBefore;
+        start.crouched = crouchedBefore;
+        start.start = null;
+        return landed;
+    }
+
     /** {@link #start} from {@code from} with this tick's look, keys, effects and flight; no correction. */
     private void prepareStart(PlayerPhysics from, Tick t, boolean flyFirst) {
         start.copyFrom(from);
@@ -2786,6 +2822,7 @@ public final class MovementPredictor {
                                         bestStartWeb = start.inWeb;
                                         bestStartBody = start.body;
                                         bestStartSprint = start.airSprinting;
+                                        bestStartCrouched = start.crouched;
                                         bestMotionX = start.motionX;
                                         bestMotionY = start.motionY;
                                         bestMotionZ = start.motionZ;
