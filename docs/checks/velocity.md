@@ -271,10 +271,8 @@ knockbacks), 0.35 and 0.385 in other cases; vanilla's 0.36 shows 146 times.
   knockback-delay check, no floor): a duel with sprint hits from the front, and an HCF fight (0.35 away / 0.435 up,
   half sprint hits, burning the whole time, a Punch II arrow at itself every 6 s): 0 flags.
 
-## What PredictionA is slower at
+## Without the seven rules
 
 Measured on the red team's attacks and the recorded cheats before the seven were removed (2026-12-23): no attack is lost.
-A sprint jump's 0.2 without a jump on knockbacks of 0.42 and more (`velocity-phantomjump`) is missed at the first
-knockback and confirmed after 2.4 to 18 s (VelocityB: 2 to 153 s); the other attacks are confirmed at most 5 s after the
-first Velocity check. A trace without blocks gives PredictionA nothing to judge, so the old anti-knockback traces are
+A trace without blocks gives PredictionA nothing to judge, so the old anti-knockback traces are
 `pending` in the corpus.

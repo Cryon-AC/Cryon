@@ -49,12 +49,10 @@ cut after a delay on the ground (0 to 1.17 %).
 
 VelocityA, B, C and J, KeepSprintA and B, NoSlowA and FastLadderA followed when PredictionA judged knockback, hits, items
 and climbs on every block by itself. On the red team's attacks and the traces that hold blocks nothing goes uncaught without
-them. A sprint jump's 0.2 without a jump (`velocity-phantomjump`) is missed at the first knockback and confirmed after
-2.4 to 18 s, the other attacks within 5 s of the first Velocity check. The 13 recordings only they caught hold no blocks, which PredictionA needs; the corpus lists them as `pending`.
+them. The 13 recordings only they caught hold no blocks, which PredictionA needs; the corpus lists them as `pending`.
 
-TimerC and KnockbackDelayA followed on the same measurement: no replay is lost. A 1 % timer at 200 ms ping is confirmed
-after 33 instead of 20 s, a Vape knockback delay of 25-75 ms after 4.2 instead of 3.1 s. FakeLagC was tried too and stays:
-no replay is lost without it, but Vape's dynamic FakeLag is confirmed after 33 instead of 3.6 s.
+TimerC and KnockbackDelayA followed on the same measurement: no replay is lost. FakeLagC was tried too and stays: no
+replay is lost without it, but Vape's dynamic FakeLag is confirmed much later.
 
 Five more were on the list and stay, because each is the only one that catches an attack. All but BacktrackB had no row in the
 simulator, so the measurement could not see them; they have one now.

@@ -46,8 +46,11 @@ final class CheckFileValues {
             "AutoRespawnA", "BlinkA", "BlinkC", "FakeLagB", "FastBowA", "FastEatA", "FastLadderA", "FlyA", "FlyB",
             "HitboxC", "KeepSprint", "KeepSprintA", "KeepSprintB", "KillAuraK", "KillAuraL", "KnockbackDelayA",
             "KnockbackDisplaceA", "LagScoreA", "NoSlow", "NoSlowA", "NoSlowB", "RegenA", "ScaffoldG", "ShiftA",
-            "SpeedA", "SpeedB", "SpeedC", "SprintB", "SprintC", "StepA", "StepB", "TimerC", "VelocityA", "VelocityB", "VelocityC", "VelocityD", "VelocityF", "VelocityH",
-            "VelocityJ", "WTapC"};
+            "SpeedA", "SpeedB", "SpeedC", "SprintB", "SprintC", "StepA", "StepB", "TimerC", "VelocityA", "VelocityB",
+            "VelocityC", "VelocityD", "VelocityF", "VelocityH", "VelocityJ", "WTapC"};
+
+    /** Settings of features that no longer exist (the guard clone, the proxy plugin, the Discord webhook). */
+    static final String[] REMOVED_SETTINGS = {"guard-clone", "blinkg-proxy", "discord", "alts.discord"};
 
     /** Set once a config.yml listing every check with its defaults (before 2026-12-16) has been cut down. */
     static final String SHORT_CONFIG_MIGRATION = "migrations.short-config";
@@ -338,6 +341,13 @@ final class CheckFileValues {
             if (file.isSet("checks." + id)) {
                 file.set("checks." + id, null);
                 log.accept("config.yml: checks." + id + " removed, that check no longer exists (STATUS.md)");
+                changed = true;
+            }
+        }
+        for (String path : REMOVED_SETTINGS) {
+            if (file.isSet(path)) {
+                file.set(path, null);
+                log.accept("config.yml: " + path + " removed, that feature no longer exists");
                 changed = true;
             }
         }
