@@ -201,4 +201,51 @@ class ClimbAndVoidTest {
         assertTrue(antiVoid.failed >= 1, "AntiVoid");
         assertTrue(spider.failed >= 30, "Spider failed " + spider.failed + " of 40 ticks");
     }
+
+    /** A climb straight up the plain wall that began in the air before the prediction knew where or how fast. */
+    private static Result climbFromUnknown(double speed, int unknownTicks, int teleportEvery) {
+        Course w = new Course();
+        MovementPredictor p = new MovementPredictor();
+        ClientTick t = new ClientTick();
+        Result out = new Result();
+        double y = 1.3;
+        for (int i = 0; i < 50; i++) {
+            y += speed;
+            t.unknown = i < unknownTicks;
+            t.reset = teleportEvery > 0 && i % teleportEvery == teleportEvery / 2;
+            t.exact = true;
+            t.x = 1.0 + PlayerPhysics.HALF_WIDTH;
+            t.y = y;
+            t.z = 12.5;
+            t.resetX = t.resetSentX = t.x;
+            t.resetY = t.resetSentY = y;
+            t.resetZ = t.resetSentZ = t.z;
+            t.yaw = 90.0F;
+            t.onGround = false;
+            p.tick(w, t);
+            if (p.judged()) {
+                out.judged++;
+                if (p.offset() > p.tolerance()) {
+                    out.failed++;
+                }
+            }
+        }
+        return out;
+    }
+
+    @Test
+    void aClimbFromAnUnknownStartFails() {
+        // Right after a join or a teleport, or out of blocks the client was still loading: no settled start, but each
+        // sent height tells how much of the next one gravity leaves.
+        for (double speed : new double[] {0.42, 0.2, 0.1, 0.03, 0.0}) {
+            Result join = climbFromUnknown(speed, 0, 0);
+            Result unloaded = climbFromUnknown(speed, 5, 0);
+            Result teleports = climbFromUnknown(speed, 0, 10);
+            String what = speed + " a tick: join " + join.failed + "/" + join.judged + ", unloaded " + unloaded.failed
+                    + "/" + unloaded.judged + ", teleports " + teleports.failed + "/" + teleports.judged;
+            assertTrue(join.failed >= 45, what);
+            assertTrue(unloaded.failed >= 40, what);
+            assertTrue(teleports.failed >= 40, what);
+        }
+    }
 }
