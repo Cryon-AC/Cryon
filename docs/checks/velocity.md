@@ -37,7 +37,11 @@ Velocities under 0.1 blocks/tick on an axis (up or down) are not judged on that 
 
 A velocity written after transaction s is applied once s is answered at the earliest, and certainly once a later
 transaction is answered (the plugin writes one right before and one right after every `S12` for the player). Every tick in that window is
-tried and the closest one counts. It is settled at the first tick at which it was certainly applied. If a later
+tried and the closest one counts. VelocityB and F keep the eight that may come closest; where more fit into the window
+(an answer lost and sent again), the space of those left out must be clear along the velocity's larger axis and none of
+them may explain it there (since 2026-12-23: the real tick, stopped by a wall on the small axis, was left out for one that
+only fitted that axis, 2 of 2,000 legit runs on a line that loses packets). It is settled at the first tick at which it was
+certainly applied. If a later
 velocity may have replaced it before any tick ran (combos), it is dropped unless it matched on every judged axis.
 A vertical miss needs open air around every tick of the window, not only around the closest one (all versions, since
 2026-12-22: `VelocityOmittedStartTest`, a knockback that leaves a cobweb and is followed by an omitted position).

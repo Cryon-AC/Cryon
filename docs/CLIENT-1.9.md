@@ -670,6 +670,15 @@ and 1.16.5, each 12 runs of 5 minutes per stall length; `ModernMovementSimulatio
 
 They judge 0-1.5 % fewer ticks for it.
 
+PredictionA, NoSlowA and Phase fail a single tick, so what is left above still reached them: on a line of 300 ms with
+80 ms of jitter that loses 3 % of the packets each way, one skipped tick in 300 arrives as if there were none, and at the
+top of a jump it decides the next tick (21 of 594 legit runs of 5 minutes, and once in the live test). They take the bound
+as it is only where the line is steady (`SkippedTicks.steady`: five of the last twenty packets came as close behind the
+server's time, within 20 ms, as any of the last 8-16 seconds), and one tick more elsewhere: too low for 7 of 396,000 spans
+instead of 254 (`SkippedTicksSimulationTest`), and none of 9,600 such runs fails. The simulated movement cheats on
+1.12.2-1.21.1 (`ModernMovementSimulation`) are caught in as many runs as before, with 0-10 % fewer flags (NoJumpDelay and
+sprinting into walls, whose ticks show the least, 43 and 30 % fewer).
+
 The entity model behind Reach and Hitbox takes the same bound for the ticks the client's view of an entity may have
 advanced unseen, and where no packet came in time no skip clock limits them (`SkippedTicks.allowance`). A legit fighter
 who stood still for some ticks in such a stall was otherwise judged against a view the client had left (12 fights of
