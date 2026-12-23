@@ -1263,7 +1263,8 @@ cheat switching on and off.
 - *Slower frames.* An answer waits for the client's next frame, and so does the client's tick, but a Backtrack does not
   touch the ticks. Evenly spread waits of up to F ms have a variance of F²/12, so what the spread of the ticks' arrival
   grew by from calm to the fight gives the frame, and half of it (at most 50 ms) is added to the limit. The answers' own
-  spread counts instead for a client too still to send ticks, and beside them where it more than doubled.
+  spread counts instead for a client too still to send ticks, and beside them only where both more than doubled: a
+  Backtrack that lets everything pass now and then spreads the answers, never the ticks.
 - *FakeLag* flushes its own packets every few ticks, which spreads ticks and answers alike. It shows by ticks that
   arrive together with an answer between them (a slow frame answers everything before its first tick) in 14 %+ of the
   fight's ticks and at most 4 % of the calm ones; such a fight gets no allowance for frames or lost segments.
@@ -1276,7 +1277,20 @@ O(1) per answer and tick, a sort of 24 per block and of at most 144 per fight, n
 
 | Simulator (300 s; 8 lines of 20-200 ms with jitter 3-30 ms, clean and 1 % loss) | per-second rule | blocks |
 |---|---|---|
-@@T1@@
+| Legit, steady frame rate, 640 sessions | 0 | 0 |
+| Backtrack 10 / 15 / 20 / 25 ms, 640 sessions each | 37 / 59 / 73 / 82 % | 59 / 97 / 100 / 100 % |
+
+| Simulator (300 s, `NetworkSimulation`) | per-second rule | blocks |
+|---|---|---|
+| Legit fights with few hits, 1.8.9, 1.12.2, 1.21.11, steady and dropping frame rates: sessions with a flag | 38 of 1,080 | 2 of 1,080 |
+| Legit fights at 10-30 fps, 173 fps while calm | 16 of 5,040 | 3 of 5,040 |
+| Legit fights at 10-20 fps on a jittery line (12-30 ms each way; measured by team-3 with ticks that take time) | 106 of 192 | 0 of 192 |
+| Smart Backtrack 30-300 ms, sessions caught by BacktrackG | 0 of 60 | 60 of 60 |
+| Backtrack that lets everything pass right before the hit, 30-300 ms | 0 of 60 | 60 of 60 |
+| Backtrack in pulses, 30-300 ms | 34 of 60 | 60 of 60 |
+| FakeLag 60-150 ms, 20-100 ms lines | 158 of 210 | 204 of 210 |
+| Hold of 300 ms from each hit, 1.12.2 (BacktrackA and B catch all 10) | 9 of 10 | 4 of 10 |
+| Corpus and the live test's traces, legit | 1 | 0 |
 
 Known false positives: a line that gets slower only while fighting (e.g. a router that shapes the player's own uploads
 during fights) in three fights within 5 min. A frame rate that falls from 144 to 40 in every fight on a 200 ms line with

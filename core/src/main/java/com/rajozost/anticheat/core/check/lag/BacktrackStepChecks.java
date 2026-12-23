@@ -17,34 +17,36 @@ import java.util.function.Supplier;
  * {@code docs/checks/backtrack-fakelag.md}.
  *
  * <p>A Backtrack that delays every incoming packet by a fixed amount while fighting adds that amount to every answer to
- * an own transaction. A network does not: jitter, loss and Wi-Fi stalls delay some answers, but between them the answers
- * still come back as fast as before the fight.
+ * an own transaction. A network does not: jitter, loss and Wi-Fi stalls delay some answers, but between them the
+ * answers still come back as fast as before the fight.
  *
  * <p>Answers are read in blocks of {@value #BLOCK}, so a fight's few answers a second are compared to equally many calm
  * ones (until 2026-12-22 the fastest of a second's, however many it had: on a line that loses packets a fight's fastest
- * of five stood above a calm second's fastest of forty). A block's level is the mean of its
- * {@value #LOW}th and {@value #HIGH}th fastest answer, which spreads less than the fastest alone. A fighting block holds
- * answers to transactions written within {@value #COMBAT_MS} ms after an own attack, a calm one answers written more than
- * {@value #CALM_AFTER_ATTACK_MS} ms after one. The calm level is the median of the last {@value #CALM_BLOCKS} calm blocks
- * (at least {@value #MIN_CALM_BLOCKS}, none older than {@value #CALM_MAX_AGE_SECONDS} s) when a fight starts; a fight ends
- * {@value #FIGHT_GAP_MS} ms after its last attack.
+ * of five stood above a calm second's fastest of forty). A block's level is the mean of its {@value #LOW}th and
+ * {@value #HIGH}th fastest answer, which spreads less than the fastest alone. A fighting block holds answers to
+ * transactions written within {@value #COMBAT_MS} ms after an own attack, a calm one answers written more than
+ * {@value #CALM_AFTER_ATTACK_MS} ms after one. The calm level is the median of the last {@value #CALM_BLOCKS} calm
+ * blocks (at least {@value #MIN_CALM_BLOCKS}, none older than {@value #CALM_MAX_AGE_SECONDS} s) when a fight starts; a
+ * fight ends {@value #FIGHT_GAP_MS} ms after its last attack.
  *
  * <p>Left out are the answers the line or the client itself held back: those that arrive in one burst though they were
- * written over {@value #QUEUED_MS} ms (a lost segment holds everything behind it), and those that arrive while the client
- * showed no sign of running for over {@value #SMOOTH_GAP_MS} ms, or were written before such a gap ended and arrive after
- * it began. The sign is a tick; for a client that skips idle ticks (1.9-1.21.1) an answer is one too.
+ * written over {@value #QUEUED_MS} ms (a lost segment holds everything behind it), and those that arrive while the
+ * client showed no sign of running for over {@value #SMOOTH_GAP_MS} ms, or were written before such a gap ended and
+ * arrive after it began. The sign is a tick; for a client that skips idle ticks (1.9-1.21.1) an answer is one too.
  *
- * <p>An answer also waits for the client's next frame, so a frame rate that drops in fights lifts them all. The client's
- * ticks wait for the same frames, but not for a Backtrack: their arrival spreads by the frame's length ({@link
- * #frameWait}), and half of the frame it shows is added to the limit. The answers' own spread is read too: as the ticks'
- * for a client too still to send them, otherwise only where it more than doubled. A client that flushes its own packets
- * every few ticks while fighting (FakeLag, {@link #flushed}) spreads them itself, so it gets neither that allowance nor
- * the one for a lost segment.
+ * <p>An answer also waits for the client's next frame, so a frame rate that drops in fights lifts them all. The
+ * client's ticks wait for the same frames, but not for a Backtrack: their arrival spreads by the frame's length
+ * ({@link #frameWait}), and half of the frame it shows is added to the limit. The answers' own spread is read too: as
+ * the ticks' for a client too still to send them, otherwise only where both more than doubled (a Backtrack that lets
+ * everything pass now and then spreads the answers, never the ticks). A client that flushes its own packets every few
+ * ticks while fighting (FakeLag, {@link #flushed}) spreads them itself, so it gets neither that allowance nor the one
+ * for a lost segment.
  *
- * <p>Fails when a fight stands {@value #STEP_MS} ms (+ {@code margin}) above its calm level, as the {@value #FIGHTS}rd or
- * later and at least half of the fights of the last {@value #WINDOW_SECONDS} s, and all their blocks together stand as
- * much and {@value #STEP_SIGMAS} standard error above theirs, and no less than {@value #SIGMAS} standard errors; or when it is the {@value #BIG_FIGHTS}nd fight of that window
- * {@value #BIG_STEP_MS} ms (+ {@code margin}) above it. Confirmed at once: several separate fights already.
+ * <p>Fails when a fight stands {@value #STEP_MS} ms (+ {@code margin}) above its calm level, as the {@value #FIGHTS}rd
+ * or later and at least half of the fights of the last {@value #WINDOW_SECONDS} s, and all their blocks together stand
+ * as much and {@value #STEP_SIGMAS} standard error above theirs, and no less than {@value #SIGMAS} standard errors; or
+ * when it is the {@value #BIG_FIGHTS}nd fight of that window {@value #BIG_STEP_MS} ms (+ {@code margin}) above it.
+ * Confirmed at once: several separate fights already.
  *
  * <p>O(1) per answer and tick, O({@value #BLOCK}) per block, O(n log n) in at most {@value #POOL} blocks per fight, no
  * allocation.
