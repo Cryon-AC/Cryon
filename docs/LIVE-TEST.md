@@ -270,6 +270,11 @@ Swimming stays on 1.12.2: 1.13+ water (swimming pose, the water-drag changes) is
 `-Dlive.humans.blocks=true` prints the blocks around each bot and every chunk and block update with
 `live.humans.debug`.
 
+One walker per release (`VDie...`) is killed every 15 s and clicks Respawn after 1.5-3 s (Spigot 1.8.8 sends two respawn
+packets per death): a new player entity with its first packets, and on 1.21.2+ the teleport ViaVersion adds after each
+respawn (position 0 0 0 relative, yaw -180), whose confirmation it drops while the position answer goes on to the server.
+First run (120 s, 7 deaths each): 0 flags.
+
 ### PvP under ping, jitter and low FPS (`-Dlive.scenario=pvp`, `viapvp`)
 
 The fights where false flags hurt most, all legit. `pvp` is 1.8.9 (45 bots), `viapvp` the same roster on 1.12.2, 1.16.5,
@@ -277,8 +282,13 @@ The fights where false flags hurt most, all legit. `pvp` is 1.8.9 (45 bots), `vi
 in `pvp/corpus/` and `viapvp/corpus/`.
 
 - **Lines**: clean, 60 ms, 80 ms with ±35 ms jitter each way and 2 % loss (`jitter`), 150 ms, 300 ms with 3 % loss.
-  `LagProxy.Profile.fastRetransmit()` sends a lost segment again as TCP does: after three later ones and a round trip,
-  or after the retransmission timeout. Without it every loss stalls the line 200-400 ms, which real connections rarely do.
+  `LagProxy.Profile.fastRetransmit()` sends a lost segment again as TCP does. The server's kernel (Linux) does it once
+  one later segment has arrived and a round trip and a quarter have passed, the client's (Windows) after three later
+  ones; either after the retransmission timeout at the latest. Without it every loss stalls the line 200-400 ms, which
+  real connections rarely do. Until 2026-12-23 the server waited for three too: a lost packet then held a 60 ms line for
+  170 ms every time, which BacktrackA took for a cheat's fixed delay (#467).
+  Measured on Linux 6.18, one packet per tick, every hold: 105 ms at 54 ms round trip (a tick and a round trip), 379 ms
+  at 300 ms (a round trip and a quarter).
 - **Frame rates**: one bot of each pair and the bridger run at 12-30 fps, the other at 60 or 144, with frame hitches of
   up to 350 ms (`Bot.hitchPerSecond`).
 - **Styles** (`Duelist`): `combo` (W-tap, S-tap or shift-tap after hits, strafing), `knockback` (Knockback II sword, jump
