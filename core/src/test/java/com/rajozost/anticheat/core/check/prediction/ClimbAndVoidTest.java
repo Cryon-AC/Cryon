@@ -13,8 +13,8 @@ import org.junit.jupiter.api.Test;
  * Spider, FastLadder and AntiVoid against PredictionA and FastLadderA ({@link LadderClimb}). A scripted 1.8.9 client
  * climbs a ladder, a vine and a plain wall, and falls into a pit. PredictionA explains every legit tick it judges and
  * sees AntiVoid (a bounce in open air); it never judges a climb (each tick against the wall is a bump it only judges
- * strictly, and climbing and non-climbing keys tie), which is why FastLadderA exists. Spider on a plain wall is FlyA's
- * (gravity in open air; a wall is no ladder), see {@code FlyChecksTest} FLY_UP.
+ * strictly, and climbing and non-climbing keys tie), which is why FastLadderA exists. It fails every tick of Spider
+ * on a plain wall, where no key climbs.
  */
 class ClimbAndVoidTest {
 
@@ -206,15 +206,17 @@ class ClimbAndVoidTest {
     void fastLadderAndAntiVoidFail() {
         Result fastLadder = run(1.6, 4.5, false, 80, Cheat.FAST_LADDER);
         Result fastVine = run(1.6, 8.5, false, 80, Cheat.FAST_LADDER);
-        Result spider = run(1.6, 12.5, false, 40, Cheat.SPIDER);
+        Result spider = run(5.0, 12.5, false, 80, Cheat.SPIDER);
         Result antiVoid = run(4.5, 6.5, true, 60, Cheat.ANTI_VOID);
         System.out.println("FastLadderA ladder " + fastLadder.ladderFailed + "/" + fastLadder.ladderJudged + ", vine "
                 + fastVine.ladderFailed + "/" + fastVine.ladderJudged + "; PredictionA AntiVoid " + antiVoid.failed
-                + "/" + antiVoid.judged + "; Spider judged by PredictionA " + spider.judged + " (FlyA's)");
+                + "/" + antiVoid.judged + "; PredictionA Spider " + spider.failed + "/"
+                + spider.judged);
         assertTrue(fastLadder.ladderFailed > 20, "FastLadder");
         assertTrue(fastVine.ladderFailed > 20, "FastLadder on a vine");
         assertEquals(0, fastLadder.failed, "PredictionA cannot judge a climb");
         assertEquals(0, spider.ladderFailed, "a plain wall is not FastLadderA's");
+        assertTrue(spider.failed > 50, "Spider " + spider.failed);
         assertTrue(antiVoid.failed >= 1, "AntiVoid");
     }
 }

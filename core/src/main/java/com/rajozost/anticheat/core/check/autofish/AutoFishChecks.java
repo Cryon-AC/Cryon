@@ -14,37 +14,15 @@ import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
 /**
- * AutoFishA: the rod is reeled in within a tick of the client hearing the bite. See {@code docs/checks/autofish.md}.
- *
- * <p>A 1.8 bite ({@code EntityFishHook.onUpdate}) plays {@code random.splash} at the hook and then stays catchable
- * for 10-30 server ticks; the platform reports that splash for the player's own hook
- * ({@link ConnectionEvents#serverFishBite}). The client plays the sound when it handles the packet in a frame and
- * answers the transaction written after it in the same frame. Its mouse is read in {@code runTick}, which sends the
- * {@code C08} use packet before the tick's flying packet. So the client ticks counted from that answer to the
- * {@code C08} are the reaction: 0 when it reeled in the next tick it ran, 1 the tick after. A human reacts to a sound
- * in 150 ms or more (auditory reaction time, plus the sound output's latency); within 1 tick (at most 100 ms) is a
- * bot reading the sound packet or the hook's motion.
- *
- * <p>A reel-in fails when it came at most {@value #FAST_TICKS} tick after the answer and the tick that carried it
- * arrived at most {@value #FAST_MS} ms after the answer (a client that stalled right after the bite runs several
- * ticks at once). Each failure adds 1, a slower reel-in removes {@code decay} (1 by default), so the third fast one
- * in a row is confirmed. A reel-in before the answer (the player clicked before hearing it), a slot change, another
- * held item in use and a bite left alone for {@value #BITE_WINDOW_TICKS} ticks are not judged. O(1) per event, no
- * allocation unless it reports.
- *
- * <p>AutoFishB, the bait: the platform writes, only to this client, a bite no human can perceive at the settled hook:
- * {@code random.splash} at volume 0 (the 1.8.9 {@code SoundManager} skips a sound whose volume is zero) and a hook
- * velocity of (0, -1/8000, 0) (the smallest the {@code S12} encodes; a resting hook moves less than that is visible).
- * An AutoFish that keys on the splash packet or on the hook's motion reels in. A reel-in at most
- * {@value #BAIT_WINDOW_TICKS} client ticks after the client answered the transaction written after the bait fails
- * (+1); a bait left alone that long passes ({@code decay}). A real bite before the reel-in, a slot change, another
- * item in use and a reel-in before the bait was heard void the bait. Baits are only sent while no real bite is
- * pending ({@link #baitAllowed()}).
- *
- * <p>1.9+ clients (the bite, the hook and the use packet are the same to them) send no flying packet in an idle tick, and
- * a fishing player mostly stands still, so ticks cannot be counted: they are judged by time as the use packet arrives.
- * The reaction took at most the time from writing the bite to that arrival less the fastest recent round trip (each way
- * took at least its share of it), and it fails up to {@value #FAST_MS} ms; the windows above are their ticks' length.
+ * AutoFish: the rod reeled in faster than a hand hears the bite. See {@code docs/checks/autofish.md}.
+ * <ul>
+ *   <li>A: at most {@value #FAST_TICKS} tick and {@value #FAST_MS} ms after the client answered the transaction behind
+ *       the bite; the third in a row is confirmed</li>
+ *   <li>B (bait): within {@value #BAIT_WINDOW_TICKS} ticks of a bite nobody can see or hear, sent to this client only
+ *       ({@link #baitAllowed()})</li>
+ * </ul>
+ * A slot change, another item in use or a reel-in before the answer voids the bite. 1.9+ clients send no flying packet
+ * while they stand still, so they are judged by time. O(1) per event; allocates only when it reports.
  */
 public final class AutoFishChecks extends CheckFamily implements PlayerContext.FishListener,
         PlayerContext.TransactionListener, PlayerContext.TickListener, PlayerContext.ItemUseListener,

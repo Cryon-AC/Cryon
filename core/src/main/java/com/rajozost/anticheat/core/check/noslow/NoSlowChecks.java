@@ -7,8 +7,8 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
-import com.rajozost.anticheat.core.check.speed.PendingMotions;
-import com.rajozost.anticheat.core.check.speed.SpeedFollower;
+import com.rajozost.anticheat.core.movement.PendingMotions;
+import com.rajozost.anticheat.core.movement.SpeedFollower;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.self.GameModeTracker;
@@ -599,7 +599,8 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
                     || (Protocols.newerThan18(j.protocol) && (j.groundFriction
                     && !view.plainFloorFor(j.protocol, j.floorX, j.floorY, j.floorZ, j.acked)
                     || !view.unpushed(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])
-                    || !view.noSpeedFactor(j.protocol, j.box[0], j.box[1], j.box[2], j.box[3], j.box[5], j.acked)))) {
+                    || j.protocol >= Protocols.V1_15
+                    && view.soulSandUnder(j.startX, j.startY, j.startZ, j.acked)))) {
                 // A block may explain it: neither pass nor fail.
                 continue;
             }

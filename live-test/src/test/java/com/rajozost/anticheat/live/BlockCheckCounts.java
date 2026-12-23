@@ -23,8 +23,6 @@ final class BlockCheckCounts {
 
     static {
         COUNTS.put("PredictionA", Pattern.compile(" Prediction (\\d+) ticks judged"));
-        COUNTS.put("SpeedA", Pattern.compile(" SpeedA (\\d+) ticks judged"));
-        COUNTS.put("FlyA", Pattern.compile(" FlyA (\\d+) air ticks passed"));
         COUNTS.put("PhaseA", Pattern.compile(" Phase (\\d+) moves checked"));
         COUNTS.put("InteractA", Pattern.compile(" Interact: (\\d+) against blocks"));
     }

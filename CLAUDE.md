@@ -4,9 +4,9 @@ Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 
 1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox/Misplace, Wall, Timer, Velocity, KillAura,
 AutoClicker, AutoBlock, KeepSprint, Criticals (A, B, D, E), Aim, PredictionA, lag-familierne (Backtrack,
 FakeLag, Blink, TickBase, PingSpoof, KnockbackDelay), KnockbackDisplace, GroundSpoof/Jump/Sprint/FastLadderA,
-Phase, Speed, Fly, NoSlow, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets, PacketOrder,
+Phase, NoSlow, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets, PacketOrder,
 inventar-familierne (InventoryWalk A/B, ChestStealer, Refill, AutoPot, FastBow), WTap, BlockHit,
-HitSelect, AutoFish, HorseJump, AutoRespawn og AntiFireball (som versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`;
+HitSelect, AutoFish, HorseJump og AntiFireball (som versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`;
 sværdblok: `C/version/SwordBlocking`; attack charge: `C/combat/AttackCharge`; blokvalg: `C/version/BlockPick`;
 blokformer: `C/check/wall/RayShapes`; PredictionA og PhaseC/D kun på blokke `C/movement/ModernBlocks` modellerer;
 `Session.fullChecks()`; Via på proxyen: `C/check/LateViaCombat`, `C/check/LateVersion`), med versionens egen
@@ -233,8 +233,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   source set `modern`, Java 17, `ModernEngine`, egne `ModernIn/OutboundBridge`, kun med `-Dcryon.modernServer=true`;
   checks i `CheckService.attachModern`, kun flag; `/tick rate`: `C/latency/TickRate`; egen rækkevidde, størrelse og
   positur: `C/self/ModernSelf`, andres: `serverEntityPose/Attribute` → `TrackedPlayer`, positioner i 1/4096 og doubles;
-  serverens rotationer uden teleport: `C/ServerTurns`; fuzzer: `PacketFuzzTest.modernServer`, broerne
-  `ModernBridgeFuzzTest`); serverens protokol når kernen som `serverVersion` (trace-record, fraværende = 1.8.8, `PlayerContext.serverProtocol()`, læses når
+  serverens rotationer uden teleport: `C/ServerTurns`; blokke: `C/movement/BlockTable` (serverens egne former, id fra 4096),
+  hvad klienten ser: `C/tracking/ClientBlocks` ← `P/BlockFeed`, læst i `P/BlockService.drain` gennem `C/tracking/ClientWorld`
+  (= `BlockView` + `PredictionWorld`); fuzzer: `PacketFuzzTest.modernServer`, broerne `ModernBridgeFuzzTest`); serverens protokol når kernen som `serverVersion` (trace-record, fraværende = 1.8.8, `PlayerContext.serverProtocol()`, læses når
   checks kobles på, aldrig pr. pakke); 1.8.8 bit-identisk og lige så hurtig.
 - Netværksopsætninger (direkte, egen proxy, klassisk TCPShield, Sentry Tunnel) og hvilke lag-checks de bevarer:
   `docs/NETWORK.md`.

@@ -117,6 +117,38 @@ class ClientChecksTest {
     }
 
     @Test
+    void everyForbiddenModIsNamedOnce() {
+        register("FML|HS");
+        settings();
+        brand("fml,forge");
+        byte[] mods = modList("mcp", "9.19", "FreeCam", "2.1", "OldAnimations", "1.0", "autoclicker", "3");
+        checks.onPluginMessage(ctx, "FML|HS", mods);
+        checks.onPluginMessage(ctx, "FML|HS", mods);
+        ticks(300);
+        assertEquals(2, count(CheckType.CLIENT_B), raised.toString());
+        assertTrue(raised.get(0).detail.startsWith("Forge mod FreeCam 2.1 (matches 'freecam')"), raised.get(0).detail);
+        assertEquals(1, count(CheckType.CLIENT_I), "each reaches the score alone: one alert");
+        assertEquals(3, raised.size(), raised.toString());
+    }
+
+    @Test
+    void theServersOwnModListDecides() {
+        ClientRules own = new ClientRules(null, java.util.Arrays.asList("minimap"), null, true);
+        checks = new ClientChecks(CheckConfig::defaults, () -> own, raised::add, true);
+        checks.onPluginMessage(ctx, "FML|HS", modList("XRayMod", "1.8.9", "VoxelMiniMap", "1.7"));
+        assertEquals(1, count(CheckType.CLIENT_B));
+        assertTrue(raised.get(0).detail.contains("VoxelMiniMap 1.7 (matches 'minimap')"), raised.get(0).detail);
+    }
+
+    @Test
+    void forbiddenChannelsAreFoundAnywhereInTheList() {
+        register("FML|HS\0FML|MP\0WECUI\0LiquidBounce\0WDL|CONTROL\0WDL|INIT");
+        register("WDL|INIT");
+        assertEquals(3, count(CheckType.CLIENT_C), raised.toString());
+        assertEquals(1, count(CheckType.CLIENT_I), "each reaches the score alone: one alert");
+    }
+
+    @Test
     void identicalBrandResendIsClean() {
         brand("lunarclient:72ec502/canary");
         brand("lunarclient:72ec502/canary");
@@ -271,6 +303,22 @@ class ClientChecksTest {
     }
 
     @Test
+    void theServersOwnPairsNameTheBorrowedBrand() {
+        ClientRules own = new ClientRules(null, null, null, true, java.util.Arrays.asList("badlion=badlion"), 3);
+        for (String channel : new String[]{"badlion:mods", "LMC"}) {
+            checks = new ClientChecks(CheckConfig::defaults, () -> own, raised::add, true);
+            settings();
+            register(channel);
+            brand("Badlion Client");
+            ticks(300);
+            register("badlion:mods"); // too late: judged once, 100 ticks after the brand
+            ticks(300);
+        }
+        assertEquals(1, count(CheckType.CLIENT_H), "another client's channel is not Badlion's: " + raised);
+        assertEquals(1, raised.size(), raised.toString());
+    }
+
+    @Test
     void borrowedBrandPlusTamperedSettingsReachTheScoreOnce() {
         checks.onSettings(ctx, "xx", 12, 0x7F);
         brand("lunarclient:abc");
@@ -417,6 +465,31 @@ class ClientChecksTest {
         join(5, "1.7.10");
         checks.onPluginMessage(ctx, "FML|HS", modList("Forge", "custom"));
         assertEquals(0, count(CheckType.CLIENT_F));
+    }
+
+    /** Behind a proxy with ViaRewind the server sees 1.8 at the join; the mod list is judged by the version named since. */
+    @Test
+    void forgeIsJudgedByTheVersionTheProxyNamed() {
+        join(47, "1.8.x");
+        checks.onVersion(ctx, 5, "1.7.10", "through ViaRewind on the proxy: every check judges it");
+        checks.onPluginMessage(ctx, "FML|HS", modList("mcp", "9.05", "Forge", "10.13.4.1614"));
+        assertEquals(0, count(CheckType.CLIENT_F), "the Forge of the version it named");
+        join(47, "1.8.x");
+        checks.onVersion(ctx, 5, "1.7.10", "through ViaRewind on the proxy: every check judges it");
+        checks.onPluginMessage(ctx, "FML|HS", modList("mcp", "9.19", "Forge", "11.15.1.1722"));
+        assertEquals(1, count(CheckType.CLIENT_F));
+        assertTrue(raised.get(0).detail.contains("for Minecraft 1.8, but the client joined as 1.7.10"),
+                raised.get(0).detail);
+    }
+
+    @Test
+    void aVersionSwitcherAloneReachesTheScore() {
+        join(47, "1.8.9");
+        byte[] mods = modList("mcp", "9.42", "Forge", "14.23.5.2859");
+        checks.onPluginMessage(ctx, "FML|HS", mods);
+        checks.onPluginMessage(ctx, "FML|HS", mods); // answered again after a server switch
+        assertEquals(1, count(CheckType.CLIENT_F));
+        assertEquals(1, count(CheckType.CLIENT_I), raised.toString());
     }
 
     @Test

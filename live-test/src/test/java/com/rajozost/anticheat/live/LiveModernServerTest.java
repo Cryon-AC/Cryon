@@ -53,7 +53,9 @@ class LiveModernServerTest {
         // clicks than a hand makes, and several in one tick: the shortest gap of every block is 0 (AutoClickerH).
         CHEATS.put(ModernClient.Cheat.MULTI, Arrays.asList("KillAuraB", "KillAuraI", "KillAuraM", "HitboxA", "HitboxB",
                 "ReachA", "ReachB", "AutoClickerA", "AutoClickerC", "AutoClickerH", "AutoClickerJ"));
-        CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "KillAuraF", "KillAuraI", "AimD", "AimP"));
+        // On its target in a single tick: its turns are fastest in the first one, a hand's build up (AimH).
+        CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "KillAuraF", "KillAuraI", "AimD", "AimH",
+                "AimP"));
         CHEATS.put(ModernClient.Cheat.CLICKER, Arrays.asList("AutoClickerD", "AutoClickerE", "AutoClickerI"));
         CHEATS.put(ModernClient.Cheat.PLACER, Arrays.asList("InteractF"));
     }
@@ -74,7 +76,7 @@ class LiveModernServerTest {
         return CHANCE.stream().anyMatch(failure::contains);
     }
 
-    private static final Pattern PLUGIN_ERROR = Pattern.compile("at com\\.rajozost\\.|\\[Cryon\\].*(Exception|Error)"
+    static final Pattern PLUGIN_ERROR = Pattern.compile("at com\\.rajozost\\.|\\[Cryon\\].*(Exception|Error)"
             + "|(ERROR|SEVERE)\\]: \\[Cryon\\]|Could not pass event .* to Cryon|packetevents.*(Exception|ERROR)");
 
     @Test

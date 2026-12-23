@@ -917,6 +917,20 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
     }
 
+    /** Any thread: client ticks received so far. */
+    public long ticksReceived() {
+        synchronized (lock) {
+            return written;
+        }
+    }
+
+    /** Any thread: of {@link #ticksReceived}, the ones {@link #drain} is done with. */
+    public long ticksJudged() {
+        synchronized (lock) {
+            return read;
+        }
+    }
+
     /** As {@link #drain(PredictionWorld, long)} at the newest queued tick. */
     public void drain(PredictionWorld serverWorld) {
         long newest;

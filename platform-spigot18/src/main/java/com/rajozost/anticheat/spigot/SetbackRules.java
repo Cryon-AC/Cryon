@@ -87,8 +87,8 @@ final class SetbackRules {
     /**
      * A check that judges the position asks this many times in one fall for the safe position that would lift the player
      * out of it ({@link #liftsOutOfFall}) before it gets it, with the fall still owed. Until then PredictionA's target,
-     * which goes on down from where the cheat began, has time: FlyA is confirmed in the second tick of a hover and
-     * PredictionA judges a few ticks late, so the safe position came first and gave the ledge back for free. Reached
+     * which goes on down from where the cheat began, has time: it judges a few ticks late, so
+     * another check's safe position would come first and give the ledge back for free. Reached
      * only where PredictionA does not judge (off, unknown blocks). The other checks never lift out of a fall.
      */
     static final int FALL_ASKS = 10;

@@ -4,7 +4,6 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
-import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
@@ -90,7 +89,6 @@ final class MarginService {
         board.define("reach.ray", "ReachA", "blocks", 3.0D);
         board.define("reach.point", "HitboxA", "blocks", 3.0D);
         board.define("prediction.offset", "PredictionA", "blocks", Double.NaN);
-        board.define("fly.miss", "FlyA", "blocks", c.get(CheckType.FLY_A).margin);
         board.define("knockback.hold", "KnockbackDelayA", "ms",
                 KnockbackDelayChecks.ONSET_MS + c.get(CheckType.KNOCKBACK_DELAY_A).margin);
         board.define("cps.5s", "AutoClickerA", "cps", c.get(CheckType.AUTOCLICKER_A).margin);
@@ -137,10 +135,6 @@ final class MarginService {
             if (prediction.moveFixFailures() == 0L) {
                 put("movefix.window", prediction.moveFix().maxWindow(), name, now, ended);
             }
-        }
-        FlyChecks fly = s.check(FlyChecks.class);
-        if (fly != null && fly.failures(CheckType.FLY_A) == 0L) {
-            put("fly.miss", fly.maxMiss(), name, now, ended);
         }
         KnockbackDelayChecks kb = s.check(KnockbackDelayChecks.class);
         if (kb != null && kb.failures() == 0L) {

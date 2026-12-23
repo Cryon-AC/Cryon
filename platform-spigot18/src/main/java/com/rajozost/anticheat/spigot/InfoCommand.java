@@ -14,7 +14,6 @@ import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
-import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
@@ -37,7 +36,6 @@ import com.rajozost.anticheat.core.check.vehicle.VehicleChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
-import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
 import com.rajozost.anticheat.core.check.lag.FlushChecks;
@@ -46,7 +44,6 @@ import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
-import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
@@ -218,8 +215,8 @@ final class InfoCommand {
                     || AutoClickerChecks.judges(type) || InventoryChecks.judges(type)
                     || KeepSprintChecks.judges(type) || NoSlowChecks.judges(type) || KnockbackDelayChecks.judges(type)
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
-                    || CriticalsChecks.judges(type) || SpeedChecks.judges(type)
-                    || FlyChecks.judges(type) || PingSpoofChecks.judges(type) || KnockbackOrderChecks.judges(type)
+                    || CriticalsChecks.judges(type)
+                    || PingSpoofChecks.judges(type) || KnockbackOrderChecks.judges(type)
                     || BadPacketsChecks.judges(type) || FastPlaceChecks.judges(type)
                     || ScaffoldChecks.judges(type) || PhaseChecks.judges(type) || AutoFishChecks.judges(type)
                     || WTapChecks.judges(type) || BlockHitChecks.judges(type) || HitSelectChecks.judges(type) || PredictionChecks.judges(type)
@@ -231,7 +228,6 @@ final class InfoCommand {
                     || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
                     || CrystalAuraChecks.judges(type) || AnchorAuraChecks.judges(type)
                     || AutoTotemChecks.judges(type) || ClickPointChecks.judges(type)
-                    || AutoRespawnChecks.judges(type)
                     || CrasherChecks.judges(type)) {
                 continue;
             }
@@ -378,14 +374,6 @@ final class InfoCommand {
                     noSlow.violations(), noSlow.buffer(), noSlow.maxExcess(), noSlow.unknownUses(), noSlow.racedUses(),
                     noSlow.switchedTicks(), noSlow.edgeTicks(),
                     noSlow.attacksWhileUsing(), noSlow.reusesWhileUsing(), noSlow.sprintsWhileUsing()));
-        }
-        SpeedChecks speed = session.check(SpeedChecks.class);
-        if (speed != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " SpeedA %d ticks judged (%d passed), %d failed / %d "
-                            + "flags (buffer %.2f), most +%.4f",
-                    speed.judged(), speed.passes(CheckType.SPEED_A),
-                    speed.failures(CheckType.SPEED_A), speed.violations(CheckType.SPEED_A),
-                    speed.buffer(CheckType.SPEED_A), speed.maxExcess(CheckType.SPEED_A)));
         }
         VelocityChecks velocity = session.check(VelocityChecks.class);
         if (velocity != null) {
@@ -549,14 +537,6 @@ final class InfoCommand {
                 }
             }
             sender.sendMessage(ChatColor.WHITE + uses.toString());
-        }
-        FlyChecks fly = session.check(FlyChecks.class);
-        if (fly != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " FlyA %d air ticks passed, largest miss in clear space "
-                            + "%.4f; %d failed / %d flags (buffer %.2f). FlyB %d failed / %d flags (buffer %.2f)",
-                    fly.passes(), fly.maxMiss(), fly.failures(CheckType.FLY_A), fly.violations(CheckType.FLY_A),
-                    fly.buffer(CheckType.FLY_A), fly.failures(CheckType.FLY_B), fly.violations(CheckType.FLY_B),
-                    fly.buffer(CheckType.FLY_B)));
         }
         PhaseChecks phase = session.check(PhaseChecks.class);
         if (phase != null) {
@@ -899,12 +879,6 @@ final class InfoCommand {
                     vehicle.failures(CheckType.VEHICLE_B), vehicle.violations(CheckType.VEHICLE_B),
                     vehicle.failures(CheckType.VEHICLE_C), vehicle.violations(CheckType.VEHICLE_C)));
         }
-        AutoRespawnChecks autoRespawn = session.check(AutoRespawnChecks.class);
-        if (autoRespawn != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " AutoRespawnA %d respawns judged (fewest %d ticks dead),"
-                    + " %d failed / %d flags", autoRespawn.judged(), autoRespawn.fewestTicks(), autoRespawn.failures(),
-                    autoRespawn.violations()));
-        }
         BacktrackWaitChecks backtrackWait = session.check(BacktrackWaitChecks.class);
         if (backtrackWait != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " BacktrackF %d pairs (t %.1f), %d of %d answers after"
@@ -923,7 +897,8 @@ final class InfoCommand {
         FlushChecks flush = session.check(FlushChecks.class);
         if (flush != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " FakeLagD %d of %d stalls ended by an own attack,"
-                    + " %d failed / %d flags", flush.hits(), flush.judged(), flush.failures(), flush.violations()));
+                    + " %d judged by reach, %d attacks late in a frame, %d failed / %d flags", flush.hits(), flush.judged(),
+                    flush.reachStalls(), flush.lateAttacks(), flush.failures(), flush.violations()));
         }
         TickBaseChecks tickBase = session.check(TickBaseChecks.class);
         if (tickBase != null) {

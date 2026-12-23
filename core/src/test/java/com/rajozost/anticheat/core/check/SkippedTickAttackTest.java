@@ -153,6 +153,82 @@ class SkippedTickAttackTest {
         }
     }
 
+    /**
+     * A tick whose packets the uplink holds back; {@link #release} lets them all arrive at once. Without a turn it sends
+     * no flying packet.
+     */
+    private void heldTick(List<Runnable> held, boolean turns, Runnable actions) {
+        ticks++;
+        time += 50 * MS;
+        short answer = transaction;
+        transaction = transaction == Short.MIN_VALUE ? -1 : (short) (transaction - 1);
+        ctx.serverTransaction(time - DELAY, 0, answer, false);
+        int yaw = ticks % 360;
+        held.add(() -> {
+            ctx.clientTransaction(nanos, 0, answer, true);
+            actions.run();
+            if (turns) {
+                ctx.clientFlying(nanos, true, 0.5D, y, 0.5D, true, yaw, 0, true);
+            }
+        });
+    }
+
+    private void release(List<Runnable> held) {
+        nanos = time + DELAY;
+        held.forEach(Runnable::run);
+        held.clear();
+    }
+
+    /**
+     * The uplink stalls for 3 s. The client turned in the first 1.25 s of it, so when the rest arrives none of the packets
+     * that bound its skipped ticks came in time; then it stood still, building or digging at vanilla's pace.
+     */
+    @Test
+    void vanillaInAStallPasses() {
+        join();
+        List<Runnable> held = new ArrayList<>();
+        for (int stall = 0; stall < 12; stall++) {
+            for (int i = 0; i < 25; i++) {
+                heldTick(held, true, () -> { });
+            }
+            int kind = stall % 3;
+            for (int i = 0; i < 35; i++) {
+                int x = next;
+                int dug = i % 11;
+                if (kind == 0 && i % 4 == 0) {
+                    next++;
+                    heldTick(held, false, () -> place(x, 63, 0));
+                } else if (kind == 1) {
+                    // Blocks that break at once, one a tick (NukerA).
+                    next++;
+                    heldTick(held, false, () -> {
+                        dig(ConnectionEvents.DIG_START, x);
+                        swing(1);
+                    });
+                } else if (kind == 2) {
+                    next += dug == 10 ? 1 : 0;
+                    heldTick(held, false, () -> {
+                        if (dug == 5) {
+                            dig(ConnectionEvents.DIG_START, x);
+                            swing(1);
+                        }
+                        if (dug == 10) {
+                            dig(ConnectionEvents.DIG_FINISH, x);
+                        }
+                        swing(1);
+                    });
+                } else {
+                    heldTick(held, false, () -> { });
+                }
+            }
+            release(held);
+            for (int i = 0; i < 40; i++) {
+                tick(Packets.ALL, () -> { });
+            }
+        }
+        assertEquals(0, raised.size(), raised.toString());
+    }
+
     @ParameterizedTest
     @EnumSource(Packets.class)
     void fastBreak(Packets how) {

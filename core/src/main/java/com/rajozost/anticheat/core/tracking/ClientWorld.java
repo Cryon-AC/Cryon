@@ -1,0 +1,113 @@
+package com.rajozost.anticheat.core.tracking;
+
+import com.rajozost.anticheat.core.check.wall.BlockView;
+import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.BlockTable;
+import com.rajozost.anticheat.core.movement.PredictionWorld;
+
+import java.util.Arrays;
+
+/**
+ * The blocks one client of a modern server sees in one of its ticks ({@link ClientBlocks}), for the checks that move its
+ * player against them. One for each drain lane, set to one player after the other ({@link #of}) and to one tick after
+ * the other ({@link #at}). It keeps what it found for the tick: a move's checks ask for the same few cells many times.
+ */
+public final class ClientWorld implements PredictionWorld, BlockView {
+
+    /** More cells than one move touches. A power of two. */
+    private static final int KEPT = 256;
+
+    private final BlockTable table;
+    private final ClientBlocks.World server;
+    private final long[] keys = new long[KEPT];
+    private final int[] states = new int[KEPT];
+    private ClientBlocks client;
+    private int protocol;
+    private long answered;
+    private long tick;
+
+    /** @param server the world the players are in, set up for each before {@link #of} */
+    public ClientWorld(BlockTable table, ClientBlocks.World server) {
+        this.table = table;
+        this.server = server;
+    }
+
+    public ClientWorld of(ClientBlocks client, int protocol) {
+        this.client = client;
+        this.protocol = protocol;
+        forget();
+        return this;
+    }
+
+    @Override
+    public void at(long ackedSequence) {
+        at(ackedSequence, Long.MAX_VALUE);
+    }
+
+    @Override
+    public void at(long ackedSequence, long tickNanos) {
+        if (ackedSequence != answered || tickNanos != tick) {
+            answered = ackedSequence;
+            tick = tickNanos;
+            forget();
+        }
+    }
+
+    private void forget() {
+        Arrays.fill(keys, Long.MIN_VALUE);
+    }
+
+    /** A state of the {@link #table}, 0 for air, or {@link #UNKNOWN}, also for a shape no state tells. */
+    @Override
+    public int state(int x, int y, int z) {
+        long key = (long) x << 38 | (long) (z & 0x3FFFFFF) << 12 | y & 0xFFF;
+        int slot = x * 31 + z + y * 17 & KEPT - 1;
+        if (keys[slot] == key) {
+            return states[slot];
+        }
+        int state = client.state(x, y, z, server.state(x, y, z), server.unsent(x, y, z), answered, tick);
+        if (state > 0 && (unsure(BlockStates.first(state)) || unsure(BlockStates.second(state)))) {
+            state = UNKNOWN;
+        }
+        keys[slot] = key;
+        states[slot] = state;
+        return state;
+    }
+
+    private boolean unsure(int state) {
+        return state != 0 && table.is(state, BlockTable.UNSURE);
+    }
+
+    @Override
+    public int serverState(int x, int y, int z) {
+        return server.state(x, y, z);
+    }
+
+    @Override
+    public int returns(double[] out) {
+        return client.returns(answered, tick, out);
+    }
+
+    @Override
+    public BlockTable table() {
+        return table;
+    }
+
+    @Override
+    public int protocol() {
+        return protocol;
+    }
+
+    /** True if the client certainly has a block there whose collision box is the whole cell. */
+    @Override
+    public boolean solid(int x, int y, int z, long ackedSequence) {
+        int state = state(x, y, z);
+        return state > 0 && !BlockStates.twoStates(state) && table.fullCube(state);
+    }
+
+    /** Not known: no tick that another entity may have pushed is judged by it. */
+    @Override
+    public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        return false;
+    }
+}
