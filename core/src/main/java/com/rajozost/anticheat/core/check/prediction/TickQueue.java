@@ -54,7 +54,7 @@ final class TickQueue {
      * of one that still loads the world and takes no knockback yet.
      */
     static final int FORGET = 1 << 20;
-    /** The client surely uses its item in this tick (see {@link PredictionChecks#surelyUsing}). */
+    /** The client surely uses its item in this tick (see {@link HeldUse#tick}). */
     static final int ITEM_SURE = 1 << 14;
     /** A proven window was on the client's screen for the whole tick (as InventoryWalkB decides it). */
     static final int WINDOW_SURE = 1 << 15;
@@ -66,7 +66,7 @@ final class TickQueue {
     /**
      * The client sent {@code STOP_SPRINTING} in this tick and nothing outside the move explains it: no hit (its own
      * {@code attackTargetEntityWithCurrentItem} stops the sprint), food certainly above 6, no echo of the server's
-     * flags maybe processed, the sprint younger than {@link PredictionChecks#SPRINT_TICKS}, a native 1.8 client, the
+     * flags maybe processed, the sprint younger than {@link SprintFacts#SPRINT_TICKS}, a native 1.8 client, the
      * player entity known.
      */
     static final int STOP_FREE = 1 << 17;

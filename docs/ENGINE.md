@@ -50,6 +50,9 @@ hands it to the main thread, where `drain` judges it:
 | Class | What it does |
 |---|---|
 | `TickQueue` | The ring between the two threads, and what the flags of a tick mean. |
+| `GivenState` | What the server gave the client to move with: food, effects, the speed attribute, flight. |
+| `SprintFacts` | Whether a hit slowed the client, and whether a sprint start or stop can be its own. |
+| `HeldUse` | Whether an item is in use, and whether a window is surely open. |
 | `VelocityQueue` | The server's velocities: in which ticks each may have arrived, and when it must have. |
 | `TickReader` | Fills the `ClientTick` from the ring and the server's world (boots, vehicles, a Knockback item). |
 | `RuleJudge`, `JumpRun` | Which `InputRule` a tick broke, and its failure. |

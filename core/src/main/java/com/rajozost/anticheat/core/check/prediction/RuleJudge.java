@@ -101,7 +101,7 @@ final class RuleJudge {
                         + "wall hit stops the sprint)", t.x, t.y, t.z, by);
                 break;
             case HUNGER:
-                detail = String.format("sprinting with food %d or less", PredictionChecks.SPRINT_FOOD);
+                detail = String.format("sprinting with food %d or less", GivenState.SPRINT_FOOD);
                 break;
             case BLIND:
                 detail = "started sprinting with Blindness";
