@@ -219,15 +219,16 @@ public final class CombatProfile implements AttackListener, PlayerContext.TickLi
         if (ticksSinceAttack <= COMBAT_TICKS) {
             // Clicks without digging or placing, and attack packets, while fighting: an aura's hit share is ~100%.
             // An attack without its swing (a held packet burst) still took a click.
-            combatClicks += Math.max(player.clicksThisTick(), player.attacksThisTick());
-            combatAttacks += player.attacksThisTick();
+            combatClicks += Math.max(player.clicks().clicksThisTick(), player.clicks().attacksThisTick());
+            combatAttacks += player.clicks().attacksThisTick();
             combatTicks++;
         }
         if (ticksSinceAttack < Integer.MAX_VALUE) {
             ticksSinceAttack++;
         }
         if (ticksSincePvp <= COMBAT_TICKS) {
-            outcome(player, Math.max(player.clicksThisTick(), player.attacksThisTick()), player.attacksThisTick());
+            outcome(player, Math.max(player.clicks().clicksThisTick(), player.clicks().attacksThisTick()),
+                    player.clicks().attacksThisTick());
         }
         if (ticksSincePvp < Integer.MAX_VALUE) {
             ticksSincePvp++;

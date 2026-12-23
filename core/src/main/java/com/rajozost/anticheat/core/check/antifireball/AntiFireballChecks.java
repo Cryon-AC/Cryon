@@ -27,12 +27,12 @@ public final class AntiFireballChecks extends CheckFamily implements PlayerConte
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        int hits = player.fireballHitsThisTick();
+        int hits = player.fireballHits().fireballHitsThisTick();
         if (hits > 0) {
             judged += hits;
             CheckSettings s = settings(CheckType.ANTIFIREBALL_A);
             if (s.enabled) {
-                double missing = player.fireballReachExpansion();
+                double missing = player.fireballHits().fireballReachExpansion();
                 if (missing > s.margin) {
                     unreachable.failWeighted(player, s, sink, WEIGHT, missing, unreachable(player));
                 } else {
@@ -40,7 +40,7 @@ public final class AntiFireballChecks extends CheckFamily implements PlayerConte
                 }
             }
         }
-        int type = player.unpickableHitThisTick();
+        int type = player.fireballHits().unpickableHitThisTick();
         if (type >= 0) {
             CheckSettings s = settings(CheckType.ANTIFIREBALL_B);
             if (s.enabled) {
@@ -52,11 +52,12 @@ public final class AntiFireballChecks extends CheckFamily implements PlayerConte
     }
 
     private static String unreachable(PlayerContext player) {
-        double ray = player.fireballRayDistance();
+        double ray = player.fireballHits().fireballRayDistance();
         return ray == Intersections.MISS
                 ? String.format("hit a fireball it was not looking at (its box would have to be %.2f larger)",
-                player.fireballReachExpansion())
-                : String.format("hit a fireball from %.2f blocks (limit %.1f)", ray, player.fireballReachLimit());
+                player.fireballHits().fireballReachExpansion())
+                : String.format("hit a fireball from %.2f blocks (limit %.1f)", ray,
+                player.fireballHits().fireballReachLimit());
     }
 
     public static boolean judges(CheckType type) {

@@ -163,7 +163,7 @@ same thread and at the same point of the frame). Two branches:
   (`PlayerContext.clientFlying`): it neither makes a freeze look smooth nor counts for D.
 - A client that skips idle ticks (1.9-1.21.1, `PlayerContext.skipsTicks`): a skipped tick moves D's schedule, so a D
   window (reference or knockback) is counted only if every tick in it after the first is one the client's motion
-  proves came right after the one before (`PlayerContext.movedEveryTick`, or free flight's exact next motion y,
+  proves came right after the one before (`TickSpans.movedEveryTick`, or free flight's exact next motion y,
   `TickGaps`), and it is measured from that first tick. Idle gaps make a hold look frozen (E, with
   its own rate on the other answer pairs), never smooth. 1.21.2+ with the tick end sends every tick: D as for 1.8.9.
 

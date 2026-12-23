@@ -171,7 +171,7 @@ class RefillChecksTest {
         assertEquals(1, raised.size());
         assertEquals("AutoArmor: shift-click on iron chestplate in slot 15 in the inventory without opening it",
                 raised.get(0).detail);
-        assertEquals(PlayerContext.NO_ITEM, ctx.clickedItem());
+        assertEquals(PlayerContext.NO_ITEM, ctx.window().clickedItem());
     }
 
     @Test

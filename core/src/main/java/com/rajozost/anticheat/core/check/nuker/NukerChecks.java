@@ -107,7 +107,7 @@ public final class NukerChecks extends CheckFamily implements PlayerContext.DigL
     public void onClientTick(PlayerContext player, long nanos) {
         boolean skipping = player.skipsTicks();
         pendingAction = -1;
-        if (player.cameraAwayThisTick()) {
+        if (player.camera().cameraAwayThisTick()) {
             // Several ticks may lie in the span: not judged.
             distinct = 0;
         }

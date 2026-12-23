@@ -219,7 +219,7 @@ Owners: "1.9+ thread" = the `team-1` thread of #261 (every family on 1.9+), "tea
 - **G7. 1.21.2+ key state.** ViaVersion drops `PLAYER_INPUT` on a 1.8 backend. Read before ViaVersion's decoder, it
   gives PredictionA, Sprint, NoSlow and InventoryWalk the exact keys of 1.21.2+ clients, more than Grim has on a 1.8
   server. Done 2026-12-22 as data (`ViaInputTap` in front of `via-decoder`, `clientInput`, trace record 73,
-  `PlayerContext.inputKeys()`, `docs/CLIENT-1.9.md`). The 1.21.2+ branches of JumpA, InventoryWalkC and SprintA use
+  `KeyInput.inputKeys()`, `docs/CLIENT-1.9.md`). The 1.21.2+ branches of JumpA, InventoryWalkC and SprintA use
   them (2026-12-22, `checks/jump.md`, `checks/inventory.md`, `checks/sprint.md`). Open: PredictionA (team-4), NoSlow
   and KeepSprint (need the 1.9+ movement engine).
 - **G8. Facts for the families still off**, per #261 part: AutoBlock/BlockHit/NoSlow (shield in the off hand up to

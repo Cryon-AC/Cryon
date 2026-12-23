@@ -39,7 +39,7 @@ final class TraceHints {
     }
 
     boolean mayFly(PlayerContext ctx) {
-        return serverAbilities ? ctx.possiblyMayFly() : clientFlight;
+        return serverAbilities ? ctx.abilities().possiblyMayFly() : clientFlight;
     }
 
     /** A position the client reported, in a trace without blocks. */

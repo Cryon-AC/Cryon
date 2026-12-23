@@ -4,7 +4,7 @@ package com.rajozost.anticheat.core;
  * The container window one {@link PlayerContext}'s client has open, whether that is proven on the client, and the
  * window facts of the current tick. Single writer: the connection's network thread.
  */
-final class WindowState {
+public final class WindowState {
 
     /** Window the client has open (0 = its own inventory), or -1. */
     private int openWindow = -1;
@@ -34,7 +34,7 @@ final class WindowState {
 
     /**
      * A {@code C0E} for {@code windowId}: proves that window open. {@code hand}: the click may have moved the stack in
-     * hand (see {@link PlayerContext#handClicksThisTick()}).
+     * hand (see {@link #handClicksThisTick()}).
      */
     void click(int windowId, long acked, boolean hand) {
         if (hand) {
@@ -98,11 +98,11 @@ final class WindowState {
     }
 
     /** The window is proven open on the client by a proof sent after it processed the last server close. */
-    boolean certainlyOpen() {
+    public boolean certainlyOpen() {
         return openWindow >= 0 && proven && proofAcked > serverCloseSeq;
     }
 
-    /** A world action ({@code PlayerContext.WORLD_*}) arrived. */
+    /** A world action ({@code PlayerEvents.WORLD_*}) arrived. */
     void worldAction(int kind) {
         if (certainlyOpen()) {
             worldActionsThisTick++;
@@ -117,7 +117,8 @@ final class WindowState {
         proofsThisTick = 0;
     }
 
-    int openWindow() {
+    /** Window the client claims to have open (0 = its own inventory), or -1 when none is. */
+    public int openWindow() {
         return openWindow;
     }
 
@@ -125,31 +126,68 @@ final class WindowState {
         return serverWindow;
     }
 
-    int handClicksThisTick() {
+    /**
+     * Window clicks this tick that may have moved a sword or bow in hand, which ends its use on the client without a
+     * packet (KillAuraE/J, AutoBlockA, BadPacketsG). Always 0 up to 1.8.9: the inventory key lets every key go
+     * ({@code setIngameNotInFocus}) and {@code runTick}, which reads the use key behind that screen too
+     * ({@code GuiInventory.allowUserInput}), releases the item in that same tick, so a click in window 0 comes after a
+     * {@code C07} release; until 2026-12-22 one click without effect (mode 3 in survival) hid a whole block. From 1.9:
+     * only clicks in the own inventory (window 0) on the hotbar slot in hand, or a number-key swap ({@code mode} 2)
+     * with that slot, can: a sword or bow is a stack of one, so no shift click, drag or double click elsewhere can
+     * merge into it or collect it, and any other window was opened with an {@code S30} that already ended the use on
+     * the client before it could click there. A middle click ({@code mode} 3) copies the stack in creative and does
+     * nothing else. A click on any other slot or in a window the server never opened (which it ignores) moved nothing;
+     * until 2026-12-20 (review) every click counted, so one ignored click per block made the use invisible to these
+     * checks.
+     */
+    public int handClicksThisTick() {
         return handClicksThisTick;
     }
 
-    int clickedItem() {
+    /**
+     * The 1.8 item id the {@code C0E} being dispatched carries (-1 for an empty slot), or
+     * {@link PlayerContext#NO_ITEM}; only valid inside {@link PlayerEvents.WindowListener#onWindowClick}.
+     */
+    public int clickedItem() {
         return clickedItem;
     }
 
-    int clickAction() {
+    /**
+     * The action number of the {@code C0E} being dispatched, or {@link PlayerContext#NO_ACTION}; only valid inside
+     * {@link PlayerEvents.WindowListener#onWindowClick}.
+     */
+    public int clickAction() {
         return clickAction;
     }
 
-    boolean clickDropped() {
+    /**
+     * A {@code C0E} before the one being dispatched was dropped after its action record (CrasherB), so the client's
+     * counter of some window moved without a dispatched click; only valid inside
+     * {@link PlayerEvents.WindowListener#onWindowClick}.
+     */
+    public boolean clickDropped() {
         return clickDropped;
     }
 
-    int worldActionsThisTick() {
+    /**
+     * World actions (attack, arm swing, dig start, block or item click) that arrived this tick while a window was
+     * certainly open on the client. {@code displayGuiScreen} releases every key binding and mouse input goes to the
+     * screen, so a 1.8.9 client sends none of them until it closed the window (C0D) or the server closed it.
+     */
+    public int worldActionsThisTick() {
         return worldActionsThisTick;
     }
 
-    int worldAction() {
+    /**
+     * The last of {@link #worldActionsThisTick()}: {@link PlayerEvents#WORLD_ATTACK} ...
+     * {@link PlayerEvents#WORLD_USE}.
+     */
+    public int worldAction() {
         return worldAction;
     }
 
-    int proofsThisTick() {
+    /** C16 and window clicks that arrived this tick. */
+    public int proofsThisTick() {
         return proofsThisTick;
     }
 }

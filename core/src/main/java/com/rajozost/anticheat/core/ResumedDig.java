@@ -76,7 +76,7 @@ final class ResumedDig {
         if (!possible || swings == 0 && attacks == 0) {
             return swings;
         }
-        int gap = player.tickGap();
+        int gap = player.spans().tickGap();
         if (attacks == 0 && swings > 1 + gap) {
             possible = false; // no client swings twice a tick at a block without a START
             return swings;
@@ -93,7 +93,7 @@ final class ResumedDig {
      */
     int held(PlayerContext player, int swings, int attacks, float yaw, float pitch) {
         // An attack's tick picked the entity: only the span's other ticks (1.9+) may have dug.
-        int ticks = attacks > 0 ? player.tickGap() : 1 + player.tickGap();
+        int ticks = attacks > 0 ? player.spans().tickGap() : 1 + player.spans().tickGap();
         if (!possible || swings == 0 || ticks == 0 || attacks == 0 && swings > ticks || !onBlock(player, yaw, pitch)) {
             return 0;
         }
@@ -117,7 +117,8 @@ final class ResumedDig {
         }
         pick.follow(player);
         int eyeCount = pick.eyes(player, eyes, 0);
-        int looks = pick.rotations(self.yaw(), self.pitch(), yaw, pitch, self.yaw(), self.pitch(), player.tickGap() > 0,
+        int looks = pick.rotations(self.yaw(), self.pitch(), yaw, pitch, self.yaw(), self.pitch(),
+                player.spans().tickGap() > 0,
                 yaws, pitches);
         for (int l = 0; l < looks; l++) {
             LookVector.variant(pick.lookFormula(), 0, yaws[l], pitches[l], look);

@@ -45,7 +45,7 @@ import java.util.function.Supplier;
  * {@value #HIT_WINDOW} hits fail each further one. Every bundled and archived trace: 21 of 53,232 hits came in a
  * switch's tick, at most 3 of 16; the rest of the margin is for a hand that plays with the wheel while it clicks (7
  * notches and 10 clicks a second reach 13). A 1.9+ client's switch is the hit's own where the span is one tick ({@link
- * PlayerContext#likelyGap}); otherwise the hit is not counted.
+ * TickSpans#likelyGap}); otherwise the hit is not counted.
  */
 public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListener, PlayerContext.DigListener,
         PlayerContext.PlaceListener, PlayerContext.TickListener {
@@ -119,10 +119,10 @@ public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListe
             usedInSlot = true;
             return;
         }
-        if (cause != PlayerContext.FlagCause.HELD_ITEM || player.slotRepeated()) {
+        if (cause != PlayerContext.FlagCause.HELD_ITEM || player.hand().slotRepeated()) {
             return;
         }
-        int s = player.slotPacket();
+        int s = player.hand().slotPacket();
         if (s < 0 || s > 8 || s == slot) {
             return;
         }
@@ -141,7 +141,7 @@ public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListe
         }
         boolean swap = hitAfterSwitch && !usedOtherSlot;
         usedOtherSlot = false;
-        if (swap && player.likelyGap() != 0) {
+        if (swap && player.spans().likelyGap() != 0) {
             return;
         }
         hits++;

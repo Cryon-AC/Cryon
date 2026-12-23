@@ -1,0 +1,123 @@
+package com.rajozost.anticheat.core;
+
+import com.rajozost.anticheat.core.PlayerEvents.TickListener;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
+
+/**
+ * The order of a client's packets within a tick: which action came first and whether a server packet was answered after
+ * it, and what it did that a dead client or one with a screen open cannot.
+ */
+public final class ActionOrder {
+
+    /** Kinds for {@link #postActionThisTick()}. */
+    public static final int ORDER_SWING = 0;
+    public static final int ORDER_DIG = 1;
+    public static final int ORDER_PLACE = 2;
+    public static final int ORDER_ENTITY_ACTION = 3;
+    public static final int ORDER_HELD_ITEM = 4;
+    public static final int ORDER_WINDOW_CLICK = 5;
+    public static final int ORDER_INTERACT = 6;
+
+    private final PlayerContext player;
+    private final LatencyTracker latency;
+    private final WindowState window;
+    /**
+     * Packet order (BadPacketsJ): the first in-tick action packet since the last tick-ending flying packet, with the
+     * acknowledged transaction and teleport answer count at its arrival; and, during tick listeners, the action
+     * that turned out to be sent after its tick's flying packet ({@link #postActionThisTick()}).
+     */
+    private int orderKind = -1;
+    /** Action packets ({@code ORDER_*}) since the previous tick-ending flying packet. */
+    private int actionsThisTick;
+    private long orderAcked;
+    private long orderAnswers;
+    private int postActionThisTick = -1;
+    /** First world action ({@code WORLD_*}) of this span sent while the client was certainly dead, or -1. */
+    private int deadActionThisTick = -1;
+    /** A sneak/sprint C0B arrived in the current client tick. */
+    private boolean entityActionThisTick;
+
+    ActionOrder(PlayerContext player, LatencyTracker latency, WindowState window) {
+        this.player = player;
+        this.latency = latency;
+        this.window = window;
+    }
+
+    /** An action packet ({@code ORDER_*}). */
+    void action(int kind) {
+        actionsThisTick++;
+        if (orderKind < 0) {
+            orderKind = kind;
+            orderAcked = latency.ackedSequence();
+            orderAnswers = player.packetAnswers();
+        }
+    }
+
+    /** A sneak or sprint {@code C0B}: sent from onUpdateWalkingPlayer, after every click of the tick (reference M3). */
+    void entityAction() {
+        entityActionThisTick = true;
+    }
+
+    boolean entityActionThisTick() {
+        return entityActionThisTick;
+    }
+
+    /** An action on the world ({@code WORLD_*}), which a dead client or one with a screen open cannot make. */
+    void worldAction(int kind) {
+        deadAction(kind);
+        window.worldAction(kind);
+    }
+
+    void deadAction(int kind) {
+        if (deadActionThisTick < 0 && player.certainlyDead()) {
+            deadActionThisTick = kind;
+        }
+    }
+
+    /** The tick ended, before its listeners. */
+    void endTick() {
+        // A transaction or teleport answer after an action of this span: the client handles server packets only
+        // at the start of a frame, before its ticks, so the action came after the previous tick's flying packet.
+        postActionThisTick = orderKind >= 0
+                && (latency.ackedSequence() != orderAcked || player.packetAnswers() != orderAnswers) ? orderKind : -1;
+        orderKind = -1;
+        actionsThisTick = 0;
+        entityActionThisTick = false;
+    }
+
+    /** After the tick listeners. */
+    void nextTick() {
+        postActionThisTick = -1;
+        deadActionThisTick = -1;
+    }
+
+    /**
+     * Valid during {@link PlayerEvents.TickListener} callbacks: the first action packet ({@code ORDER_*}: C0A, C07,
+     * C08, C0B, C09, C0E, C02 interact) of the span this tick closed that was followed by a transaction or teleport
+     * answer before the flying packet, i.e. sent after the previous tick's flying packet ("post"); -1 for none. The
+     * 1.8.9 client sends all of them from {@code runTick} key/screen handling or {@code onUpdateWalkingPlayer}, before
+     * the tick's flying packet, and answers server packets only at the start of a frame (client reference T3, T4, M1,
+     * M3).
+     */
+    public int postActionThisTick() {
+        return postActionThisTick;
+    }
+
+    /**
+     * Action packets ({@code ORDER_*}: C0A, C07, C08, C0B, C09, C0E, C02 interact; attacks not counted) since the
+     * previous tick-ending flying packet, the one being handled included.
+     */
+    public int actionsThisTick() {
+        return actionsThisTick;
+    }
+
+    /**
+     * Valid during {@link PlayerEvents.TickListener} callbacks: the first world action of this span
+     * ({@code WORLD_ATTACK}, {@code WORLD_SWING}, {@code WORLD_DIG} start, {@code WORLD_USE} block/item click, or
+     * {@code WORLD_INTERACT}) sent while {@link PlayerContext#certainlyDead()}, or -1. A dead 1.8.9 client has
+     * {@code GuiGameOver} open from the first tick after the death, and no screen passes clicks or keys to the world.
+     */
+    public int deadActionThisTick() {
+        return deadActionThisTick;
+    }
+}

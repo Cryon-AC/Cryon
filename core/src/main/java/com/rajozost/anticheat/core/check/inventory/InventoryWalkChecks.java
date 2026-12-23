@@ -49,10 +49,10 @@ public final class InventoryWalkChecks extends CheckFamily implements PlayerCont
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        if (!player.inputReported()) {
+        if (!player.keys().inputReported()) {
             return;
         }
-        if (!player.windowCertainlyOpen()) {
+        if (!player.window().certainlyOpen()) {
             jumpHeld = false;
             return;
         }
@@ -60,7 +60,7 @@ public final class InventoryWalkChecks extends CheckFamily implements PlayerCont
         if (!s.enabled) {
             return;
         }
-        int keys = player.inputKeys();
+        int keys = player.keys().inputKeys();
         int held = keys & screenReleases(player.protocol());
         boolean jump = (keys & InputKeys.JUMP) != 0;
         if (jump && jumpHeld) {
@@ -74,7 +74,7 @@ public final class InventoryWalkChecks extends CheckFamily implements PlayerCont
         }
         keyTicks++;
         walkC.failWeighted(player, s, sink, 1.0D, Integer.bitCount(held),
-                "keys " + InputKeys.names(held) + " down with window " + player.openWindow()
+                "keys " + InputKeys.names(held) + " down with window " + player.window().openWindow()
                         + " open (proven by a click); a screen lets go of every key");
     }
 

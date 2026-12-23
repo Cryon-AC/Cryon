@@ -42,8 +42,8 @@ class StaleUseTest {
         player.clientSwing(++now);
         player.clientHeldItemChange(++now, 0);
         player.clientAttack(++now, TARGET);
-        assertTrue(player.staleUse().take());
-        assertFalse(player.staleUse().take(), "one end per attack");
+        assertTrue(player.hand().staleUse().take());
+        assertFalse(player.hand().staleUse().take(), "one end per attack");
     }
 
     @Test
@@ -53,7 +53,7 @@ class StaleUseTest {
         player.serverSelfFlags(++now, USING);
         attack();
         eat();
-        assertTrue(player.staleUse().take());
+        assertTrue(player.hand().staleUse().take());
     }
 
     @Test
@@ -61,13 +61,13 @@ class StaleUseTest {
         attack();
         eat();
         player.serverSelfFlags(++now, USING);
-        assertFalse(player.staleUse().take(), "attacked, then ate");
+        assertFalse(player.hand().staleUse().take(), "attacked, then ate");
         player.serverSelfFlags(++now, 0); // eaten
         attack();
-        assertFalse(player.staleUse().take(), "ate, then attacked");
+        assertFalse(player.hand().staleUse().take(), "ate, then attacked");
         eat();
         player.serverSelfFlags(++now, USING);
-        assertFalse(player.staleUse().take(), "the attack was before this meal");
+        assertFalse(player.hand().staleUse().take(), "the attack was before this meal");
     }
 
     @Test
@@ -77,10 +77,10 @@ class StaleUseTest {
         player.serverSelfFlags(++now, USING);
         player.clientDigging(++now, ConnectionEvents.DIG_RELEASE_USE_ITEM);
         attack();
-        assertFalse(player.staleUse().take());
+        assertFalse(player.hand().staleUse().take());
         eat();
-        assertFalse(player.staleUse().take(), "a new meal in the same tick");
+        assertFalse(player.hand().staleUse().take(), "a new meal in the same tick");
         attack();
-        assertTrue(player.staleUse().take());
+        assertTrue(player.hand().staleUse().take());
     }
 }

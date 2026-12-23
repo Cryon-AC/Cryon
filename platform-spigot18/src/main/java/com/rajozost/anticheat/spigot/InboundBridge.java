@@ -616,11 +616,11 @@ final class InboundBridge implements PacketListener {
                 Object player = event.getPlayer();
                 if (player instanceof org.bukkit.entity.Player) {
                     state = engine.digTarget(sink, now, (org.bukkit.entity.Player) player,
-                            session.context().heldSlot(), dig.getBlockPosition());
+                            session.context().hand().heldSlot(), dig.getBlockPosition());
                     mayBreak = action == DiggingAction.FINISHED_DIGGING
                             || session.context().gameMode().possibly(GameModeTracker.CREATIVE)
                             || engine.mayBreakAtOnce((org.bukkit.entity.Player) player,
-                                    session.context().heldSlot(), state, hasteLevel(session),
+                                    session.context().hand().heldSlot(), state, hasteLevel(session),
                                     session.context().protocol());
                     if (state >= 0 && ScaffoldChecks.unpickable(state >>> 4)
                             && session.check(NukerChecks.class) != null) {

@@ -285,7 +285,7 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
         } else if (x != lastX || y != lastY || z != lastZ) {
             // A client that skips idle ticks may have run some since its last packet: each stayed within the move
             // threshold of the last position sent, as a left-out one does.
-            int flags = (prevExact && player.maySkipBeforeTick() == 0 ? CONSECUTIVE : AFTER_OMITTED)
+            int flags = (prevExact && player.spans().maySkipBeforeTick() == 0 ? CONSECUTIVE : AFTER_OMITTED)
                     | (step ? STEP : 0);
             if (back != null) {
                 push(x, y, z, acked, nanos, flags | BACK, back.x(), back.y(), back.z());

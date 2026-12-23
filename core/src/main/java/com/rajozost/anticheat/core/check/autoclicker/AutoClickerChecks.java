@@ -11,7 +11,7 @@ import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import java.util.function.Supplier;
 
 /**
- * AutoClicker, judged on clicks per client tick ({@link PlayerContext#leftClicksThisTick()}), so lag and packet bursts
+ * AutoClicker, judged on clicks per client tick ({@link Clicks#leftClicksThisTick()}), so lag and packet bursts
  * change nothing. How each rule was tuned is in {@code docs/checks/autoclicker.md}.
  */
 public final class AutoClickerChecks extends CheckFamily implements PlayerContext.TickListener {
@@ -50,7 +50,7 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
     static final int RHYTHM_LONG_RUN = 30;
     static final int EVEN_LONG_RUN = 10;
     /**
-     * Most skipped ticks a span of a 1.9+ client is taken to hold ({@link PlayerContext#skippedBeforeTick}): it sends
+     * Most skipped ticks a span of a 1.9+ client is taken to hold ({@link TickSpans#skippedBeforeTick}): it sends
      * its position at least every 20 ticks.
      */
     static final int MAX_UNSURE_TICKS = 20;
@@ -128,7 +128,7 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
     private long flyings;
     /** The flying packet that ended the last click's span. */
     private long lastClickFlying = -1;
-    /** Spans of a 1.9+ client that may hold skipped ticks ({@link PlayerContext#skippedBeforeTick}). */
+    /** Spans of a 1.9+ client that may hold skipped ticks ({@link TickSpans#skippedBeforeTick}). */
     private long unsureSpans;
     /**
      * Where the last interval of unknown length fell in the AutoClickerJ window (its interval count then): a window that
@@ -184,7 +184,7 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
     private int evenRun;
 
     /**
-     * This tick and the last click's have clicks {@link PlayerContext#clicksThisTick()} leaves out (on a block, right
+     * This tick and the last click's have clicks {@link Clicks#clicksThisTick()} leaves out (on a block, right
      * after a release or a dig).
      */
     private boolean clickMixed;
@@ -278,12 +278,12 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
             clockOrigin = nanos;
         }
         // An attack is always a click (clickMouse), also when its swing was excluded as a dig or place swing.
-        int attacks = player.attacksThisTick();
-        int n = Math.max(player.leftClicksThisTick(), attacks);
-        clickMixed = n > Math.max(player.clicksThisTick(), attacks);
+        int attacks = player.clicks().attacksThisTick();
+        int n = Math.max(player.clicks().leftClicksThisTick(), attacks);
+        clickMixed = n > Math.max(player.clicks().clicksThisTick(), attacks);
         // A 1.9+ client's span since its last flying packet may hold ticks without one: its clicks may lie in any of
         // them. The rates take them spread evenly over all those ticks (never faster than they were).
-        int hidden = Math.min(player.skippedBeforeTick(), MAX_UNSURE_TICKS);
+        int hidden = Math.min(player.spans().skippedBeforeTick(), MAX_UNSURE_TICKS);
         for (int k = 0; k < hidden; k++) {
             count(player, n / (hidden + 1) + (k < n % (hidden + 1) ? 1 : 0));
             ticks++;
@@ -942,7 +942,7 @@ public final class AutoClickerChecks extends CheckFamily implements PlayerContex
                 || type == CheckType.AUTOCLICKER_I || type == CheckType.AUTOCLICKER_J;
     }
 
-    /** 1.9+ spans that may have held ticks without a flying packet ({@link PlayerContext#skippedBeforeTick}). */
+    /** 1.9+ spans that may have held ticks without a flying packet ({@link TickSpans#skippedBeforeTick}). */
     public long unsureSpans() {
         return unsureSpans;
     }

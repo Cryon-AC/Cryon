@@ -250,7 +250,7 @@ public final class KnockbackDelayChecks implements RuleSource, PlayerContext.Mot
             gapAnswers = player.teleportAnswers();
             gapRespawns = player.respawns();
             gaps.onTick(true, player.protocol(), player.self(), 0, reset);
-            proven = player.movedEveryTick() || gaps.exactFall() || gaps.adjacent();
+            proven = player.spans().movedEveryTick() || gaps.exactFall() || gaps.adjacent();
         }
         lateProven[(int) (lateTick & (LATE_RING - 1))] = proven;
         if (player.possiblyDead(player.latency().ackedSequence())) {

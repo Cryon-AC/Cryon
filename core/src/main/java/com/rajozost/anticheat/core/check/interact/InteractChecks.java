@@ -340,7 +340,7 @@ public final class InteractChecks extends CheckFamily
             // one tick, end crystals (never moved) always.
             oneTarget[0] = target;
             covers.setBorder(Protocols.pickBorder(player.protocol()));
-            covers.setCrystalsOnly(player.tickGapAt(pendingNanos) != 0);
+            covers.setCrystalsOnly(player.spans().tickGapAt(pendingNanos) != 0);
             coverOutcome[i] = covers.hiddenBehind(player, -1, eyes[i], oneTarget, occluders, false);
             coverCrystal[i] = coverOutcome[i] >= 0 && covers.crystal(coverOutcome[i]);
             coverPose[i] = coverOutcome[i] >= 0 ? uncovered(player, i) : SwimPose.OWN;
@@ -366,7 +366,7 @@ public final class InteractChecks extends CheckFamily
         }
         judgeReturn(player, dug);
         judgeFaces(player, n, forced);
-        if (n == 0 || player.cameraAwayThisTick()) {
+        if (n == 0 || player.camera().cameraAwayThisTick()) {
             return;
         }
         CheckConfig c = config.get();
@@ -383,7 +383,7 @@ public final class InteractChecks extends CheckFamily
                 digsJudged++;
                 cell.set(blockX[i], blockY[i], blockZ[i], blockX[i] + 1, blockY[i] + 1, blockZ[i] + 1);
                 rotations = pick.rotations(prevYaw[i], prevPitch[i], curYaw, curPitch, tickYaw[i], tickPitch[i],
-                        player.tickGap() > 0, yaws, pitches);
+                        player.spans().tickGap() > 0, yaws, pitches);
                 judgeReach(player, i, sc, !forced);
                 if (!forced) {
                     judgeLook(player, i, sd, curYaw, curPitch);
@@ -416,7 +416,7 @@ public final class InteractChecks extends CheckFamily
      */
     private void judgeFaces(PlayerContext player, int n, boolean forced) {
         CheckSettings s = settings(CheckType.INTERACT_E);
-        if (n == 0 || !s.enabled || forced || player.cameraAwayThisTick()) {
+        if (n == 0 || !s.enabled || forced || player.camera().cameraAwayThisTick()) {
             return;
         }
         for (int i = 0; i < n; i++) {
@@ -494,7 +494,8 @@ public final class InteractChecks extends CheckFamily
         int slot = (int) (now & (RING - 1));
         ringYaw[slot] = player.self().yaw();
         ringPitch[slot] = player.self().pitch();
-        boolean blind = player.rotationForcedThisTick() || player.cameraAwayThisTick() || player.selfPossiblyRiding()
+        boolean blind = player.rotationForcedThisTick() || player.camera().cameraAwayThisTick()
+                || player.selfPossiblyRiding()
                 || !player.self().hasLook();
         ringBlind[slot] = blind;
         ringDig[slot] = dug && !blind;

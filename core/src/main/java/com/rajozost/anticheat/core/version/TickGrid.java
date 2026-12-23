@@ -90,7 +90,7 @@ public final class TickGrid {
     public void tick(PlayerContext player, long nanos) {
         long acked = player.latency().ackedSequence();
         if (!player.skipsTicks()) {
-            close(player, nanos, acked, acked, player.skippedBeforeTick() == 0, false);
+            close(player, nanos, acked, acked, player.spans().skippedBeforeTick() == 0, false);
             return;
         }
         if (last > 0L && nanos - arrived(last) < TOGETHER_NANOS) {

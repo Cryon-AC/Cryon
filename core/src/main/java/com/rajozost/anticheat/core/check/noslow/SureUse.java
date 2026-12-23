@@ -69,13 +69,13 @@ public final class SureUse {
 
     /** A {@code C08} item use. False if a server packet under way may end it as it starts. */
     public boolean start(PlayerContext player, int itemKind) {
-        if (judged(itemKind) && !Protocols.newerThan18(player.protocol()) && (player.handItemMayDiffer()
-                || UsableItems.needsHunger(player.usedItemId()) && player.mayBeFull())) {
+        if (judged(itemKind) && !Protocols.newerThan18(player.protocol()) && (player.hand().handItemMayDiffer()
+                || UsableItems.needsHunger(player.hand().usedItemId()) && player.hand().mayBeFull())) {
             // The kind is that of the server's item and hunger: the client still holds another item, or is full.
             itemKind = ConnectionEvents.USE_UNCLEAR;
         }
         // Also one written before the client switched to this slot, which no end of the use in hand then told.
-        long handEnd = player.handChangeSeq();
+        long handEnd = player.hand().handChangeSeq();
         boolean raced = judged(itemKind) && (player.latency().ackedSequence() <= serverEndSeq
                 || handEnd != Long.MAX_VALUE);
         sent = judged(itemKind) ? itemKind : ConnectionEvents.USE_NONE;

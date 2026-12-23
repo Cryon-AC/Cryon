@@ -100,7 +100,7 @@ class PacketOrderFactsTest {
         assertFalse(attacks.get(3).swung, "second of C0A, C02, C02");
         assertFalse(attacks.get(4).swung, "C0A in the previous tick");
         assertFalse(attacks.get(5).swung, "C0A, C0B, C02");
-        assertEquals(4, ctx.attacksWithoutSwing());
+        assertEquals(4, ctx.clicks().attacksWithoutSwing());
     }
 
     @Test
@@ -126,7 +126,7 @@ class PacketOrderFactsTest {
         assertFalse(attacks.get(1).swung, "C0A, C07, C02");
         assertFalse(attacks.get(2).swung, "C0A, C08, C02");
         assertFalse(attacks.get(3).swung, "C0A, hidden C02, C02: the swing was the hidden attack's");
-        assertEquals(3, ctx.attacksWithoutSwing());
+        assertEquals(3, ctx.clicks().attacksWithoutSwing());
     }
 
     @Test

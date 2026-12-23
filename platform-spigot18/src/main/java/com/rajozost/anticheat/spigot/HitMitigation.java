@@ -79,7 +79,8 @@ final class HitMitigation {
         }
         PlayerContext context = session.context();
         int limit = settings.cpsCapLimit();
-        if (clicker.clicksLastSecond(Math.max(context.clicksThisTick(), context.attacksThisTick())) <= limit) {
+        if (clicker.clicksLastSecond(Math.max(context.clicks().clicksThisTick(),
+                context.clicks().attacksThisTick())) <= limit) {
             return false;
         }
         session.penalties.countCpsCappedAttack();

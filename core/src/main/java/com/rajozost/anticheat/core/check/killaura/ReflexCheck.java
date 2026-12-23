@@ -108,8 +108,8 @@ final class ReflexCheck {
 
     /**
      * Called once per tick-ending flying with the first player attacked in the tick, or -1. {@code gap}: the most ticks
-     * beyond one since the last call ({@link PlayerContext#tickGap}); a call after a gap only starts a run. {@code step}: the mouse step
-     * learnt from calm pitch changes, or 0.
+     * beyond one since the last call ({@link TickSpans#tickGap}); a call after a gap only starts a run. {@code step}:
+     * the mouse step learnt from calm pitch changes, or 0.
      */
     void onTick(PlayerContext player, CheckSettings s, int attacked, boolean unknown, boolean forced, int gap,
                 double step, ViolationSink sink) {

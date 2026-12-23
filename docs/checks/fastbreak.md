@@ -73,7 +73,7 @@ skipping and tick-end vanilla digging pass, one tick early fails, a fast break a
 with a flying packet every tick fails, hoe on hay and pickaxe on pistons follow their release.
 
 A 1.16+ dig during which ViaVersion may have dropped swings (a window the server opened is open in its view, before the
-client has it: `PlayerContext.swingMayBeDropped`) is not judged: the missing swings would bound its ticks too low.
+client has it: `Clicks.swingMayBeDropped`) is not judged: the missing swings would bound its ticks too low.
 
 ## Buffer
 

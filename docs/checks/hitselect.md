@@ -89,8 +89,8 @@ The server is 1.8, so its hurt resistance and the module are the same. Only flag
 - **Reach.** Their pick ray hits the bare box, so "surely within 3 blocks" is measured to that (a sneaking target's is
   lower), from every eye of the release, not to the box grown by 0.1.
 - **Skipped ticks.** A 1.9-1.21.1 client (1.21.2+ before ViaVersion 5.13) sends nothing in an idle tick, so the age of a
-  click is a range (`PlayerContext.skippedSince`). HitSelectA counts a sample only if all of its range is early, on time
-  or late; a player who slid on through a span skipped no tick in it (`PlayerContext.likelyGap`). HitSelectB takes a
+  click is a range (`TickSpans.skippedSince`). HitSelectA counts a sample only if all of its range is early, on time
+  or late; a player who slid on through a span skipped no tick in it (`TickSpans.likelyGap`). HitSelectB takes a
   reaction as fast only at its most and as slow only at its least. A module that holds its packets back at each hit is
   caught at 0, 35, 60 and 90 ms on 1.9, 1.12.2, 1.16.2 and 1.21 (`modulesWithDelayedHitsFail`).
 

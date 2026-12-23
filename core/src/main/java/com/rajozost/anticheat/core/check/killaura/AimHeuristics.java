@@ -62,7 +62,7 @@ final class AimHeuristics {
     }
 
     /**
-     * {@code gap}: the most ticks beyond one since the last call ({@link PlayerContext#tickGap}). {@link #tick} counts
+     * {@code gap}: the most ticks beyond one since the last call ({@link TickSpans#tickGap}). {@link #tick} counts
      * the most ticks, so a turn is judged only while an attack surely lies within {@value #COMBAT_TICKS} ticks.
      * A span that may hold more than one tick starts every run of consecutive ticks over;
      * its turn is still one tick's (a tick without a flying packet did not turn).

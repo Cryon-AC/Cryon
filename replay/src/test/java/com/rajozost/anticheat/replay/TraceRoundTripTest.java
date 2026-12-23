@@ -645,7 +645,7 @@ class TraceRoundTripTest {
         assertEquals(-2.25, replayed.self().z());
         assertEquals(45F, replayed.self().yaw());
         assertEquals(-10F, replayed.self().pitch());
-        assertEquals(9, replayed.cameraEntityId());
+        assertEquals(9, replayed.camera().cameraEntityId());
     }
 
     @Test

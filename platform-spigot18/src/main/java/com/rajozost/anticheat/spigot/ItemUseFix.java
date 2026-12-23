@@ -44,7 +44,7 @@ final class ItemUseFix implements Listener {
             return;
         }
         Session session = checks.settings().itemUseFix() ? sessions.get(attacker.getUniqueId()) : null;
-        if (session != null && session.context().staleUse().take()) {
+        if (session != null && session.context().hand().staleUse().take()) {
             replaceHand(attacker);
         }
     }

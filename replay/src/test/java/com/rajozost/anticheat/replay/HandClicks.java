@@ -50,7 +50,7 @@ final class HandClicks {
                 PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
                 int[] tick = {0};
                 ctx.addTickListener((p, n) -> {
-                    for (int k = 0; k < p.clicksThisTick(); k++) {
+                    for (int k = 0; k < p.clicks().clicksThisTick(); k++) {
                         all.add(tick[0]);
                     }
                     tick[0]++;

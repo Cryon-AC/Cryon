@@ -64,7 +64,7 @@ public final class WTapChecks extends CheckFamily implements PlayerContext.FlagL
     /** {@link #lockJudged} at the last reset that stopped 1+ ticks after a sprinting hit on a player (sprint key held). */
     private long keyProof = Long.MIN_VALUE / 2;
     private long echoExcused;
-    /** Ticks beyond one the spans so far may have held ({@link PlayerContext#tickGap}), summed. */
+    /** Ticks beyond one the spans so far may have held ({@link TickSpans#tickGap}), summed. */
     private long gaps;
     /** {@link #gaps} at the last first hits, and whether those hits can be judged (see the class comment, 1.9+). */
     private long sprintHitGaps;
@@ -175,7 +175,7 @@ public final class WTapChecks extends CheckFamily implements PlayerContext.FlagL
                 boolean echo = startEchoes.mayArrive(player, prevTickAcked);
                 if (startPending) {
                     // Two starts in one tick (no vanilla tick): the first one's span is only known up to here.
-                    judgeStart(player, gaps + player.likelyGapAt(player.flagNanos()));
+                    judgeStart(player, gaps + player.spans().likelyGapAt(player.flagNanos()));
                 }
                 startPending = true;
                 startEcho = echo;
@@ -227,8 +227,8 @@ public final class WTapChecks extends CheckFamily implements PlayerContext.FlagL
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        int gap = player.tickGap();
-        gaps += player.likelyGap();
+        int gap = player.spans().tickGap();
+        gaps += player.spans().likelyGap();
         if (startPending) {
             // What the reset took is known with the flying packet: its move may prove that no tick was skipped.
             judgeStart(player, gaps);

@@ -82,7 +82,8 @@ class ModernServerAuraTest {
             Profile p = new Profile().named("no swing").aura(Aura.NO_SWING);
             p.durationMs = 30_000;
             Run r = run(p, protocol, 1);
-            assertEquals(r.stats.attacks, r.ctx.attacksWithoutSwing(), protocol + ": every attack without its swing");
+            assertEquals(r.stats.attacks, r.ctx.clicks().attacksWithoutSwing(),
+                    protocol + ": every attack without its swing");
             assertTrue(r.confirmed.getOrDefault(CheckType.KILLAURA_A, 0) > 0, protocol + ": " + r.failed);
         }
     }

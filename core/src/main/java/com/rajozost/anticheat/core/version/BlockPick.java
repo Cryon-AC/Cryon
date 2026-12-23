@@ -145,7 +145,7 @@ public final class BlockPick {
         SelfState self = player.self();
         int n = 0;
         boolean sneaking = self.sneaking();
-        if (self.eyeHeightUncertain() || sneaking && flyingShiftStands && player.possiblyMayFly()) {
+        if (self.eyeHeightUncertain() || sneaking && flyingShiftStands && player.abilities().possiblyMayFly()) {
             out[offset + n++] = sneakEye;
             out[offset + n++] = SelfState.EYE_HEIGHT;
         } else {

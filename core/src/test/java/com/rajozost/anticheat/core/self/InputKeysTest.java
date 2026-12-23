@@ -30,27 +30,27 @@ class InputKeysTest {
     @Test
     void contextHoldsTheLastKeysAndCountsOnlyPackets() {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
-        assertFalse(ctx.inputReported());
-        assertEquals(0, ctx.inputKeys());
+        assertFalse(ctx.keys().inputReported());
+        assertEquals(0, ctx.keys().inputKeys());
 
         ctx.clientInput(1L, InputKeys.STATE);
-        assertTrue(ctx.inputReported());
-        assertEquals(0, ctx.inputKeys());
-        assertEquals(0, ctx.inputPackets());
+        assertTrue(ctx.keys().inputReported());
+        assertEquals(0, ctx.keys().inputKeys());
+        assertEquals(0, ctx.keys().inputPackets());
 
         ctx.clientInput(2L, InputKeys.FORWARD | InputKeys.SPRINT);
-        assertEquals(InputKeys.FORWARD | InputKeys.SPRINT, ctx.inputKeys());
-        assertEquals(1, ctx.inputPackets());
+        assertEquals(InputKeys.FORWARD | InputKeys.SPRINT, ctx.keys().inputKeys());
+        assertEquals(1, ctx.keys().inputPackets());
 
         // A byte with the unused high bit: the keys keep their bits, the packet still counts.
         ctx.clientInput(3L, 0x80 | InputKeys.JUMP);
-        assertEquals(InputKeys.JUMP, ctx.inputKeys());
-        assertEquals(2, ctx.inputPackets());
+        assertEquals(InputKeys.JUMP, ctx.keys().inputKeys());
+        assertEquals(2, ctx.keys().inputPackets());
 
         // A trace's start: the keys held then, no packet.
         ctx.clientInput(4L, InputKeys.STATE | InputKeys.LEFT);
-        assertEquals(InputKeys.LEFT, ctx.inputKeys());
-        assertEquals(2, ctx.inputPackets());
+        assertEquals(InputKeys.LEFT, ctx.keys().inputKeys());
+        assertEquals(2, ctx.keys().inputPackets());
     }
 
     @Test

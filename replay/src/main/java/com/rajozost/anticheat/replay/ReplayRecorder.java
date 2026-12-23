@@ -344,8 +344,8 @@ public final class ReplayRecorder implements ConnectionEvents {
         if (ctx.viaSettingsReported()) {
             w.clientViaSettings(now, ctx.viaSettings());
         }
-        if (ctx.inputReported()) {
-            w.clientInput(now, InputKeys.STATE | ctx.inputKeys());
+        if (ctx.keys().inputReported()) {
+            w.clientInput(now, InputKeys.STATE | ctx.keys().inputKeys());
         }
         if (ctx.attackCharge().viaSpeed() > 0.0F) {
             w.serverViaAttackSpeed(now, ctx.attackCharge().viaSpeed());
@@ -357,8 +357,8 @@ public final class ReplayRecorder implements ConnectionEvents {
             w.traceSelfState(now, ctx.self().x(), ctx.self().y(), ctx.self().z(), ctx.self().yaw(),
                     ctx.self().pitch(), ctx.self().onGround());
         }
-        if (ctx.heldSlot() >= 0) {
-            w.serverHeldItemChange(now, ctx.heldSlot());
+        if (ctx.hand().heldSlot() >= 0) {
+            w.serverHeldItemChange(now, ctx.hand().heldSlot());
         }
         int self = ctx.selfEntityId();
         if (self != -1) {
@@ -411,8 +411,8 @@ public final class ReplayRecorder implements ConnectionEvents {
                 w.serverAttachEntity(now, m.entityId(), 0);
             }
         });
-        if (ctx.cameraEntityId() != -1 && ctx.cameraEntityId() != self) {
-            w.serverCamera(now, ctx.cameraEntityId());
+        if (ctx.camera().cameraEntityId() != -1 && ctx.camera().cameraEntityId() != self) {
+            w.serverCamera(now, ctx.camera().cameraEntityId());
         }
         w.serverGameMode(now, ctx.gameMode().applied());
         if (ctx.gameMode().latest() != ctx.gameMode().applied()) {
