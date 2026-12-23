@@ -152,15 +152,20 @@ from a screen.
 | CrystalAura: places through a crystal it did not hit | The crosshair is on the crystal, not on the block behind it | InteractB | Crystals in the End (2026-12-22) |
 | CrystalAura: hits from the packet handler, outside the tick | Clicks come only from a tick | BadPacketsK | Yes (#306) |
 | CrystalAura: hits every crystal at the same delay | None; a hand's timing spreads | KillAuraI | Needs a modern server (2026-12-22) |
+| CrystalAura: hits and places when it sees the crystal come or go, random delay or not | None; a hand cannot answer within 2 ticks | CrystalAuraA | Needs a modern server (#335) |
+| CrystalAura: aims at the exact middle of every crystal, whatever its delays | None; a hand's look spreads by degrees | CrystalAuraA | Needs a modern server (#335) |
+| CrystalAura, AnchorAura, Surround, AutoTrap, packet mining: block clicks with a made-up point, hand or number | The point is on the look's ray to a float's last digit, the off hand follows the main hand, predictions count up by one | InteractF | Needs a modern server (#335) |
 | CrystalAura: turns onto the crystal's centre in one tick | None; a hand's flick takes several ticks | KillAuraF | Crystals in the End (2026-12-22) |
 | AnchorAura, BedAura: place, charge and set off in one tick | One block picked per tick, no slot change between two clicks | FastPlaceB, PacketOrderC | Yes (#304, 2026-12-22); beds explode in the Nether and End |
 | AnchorAura, BedAura: one click per tick | Look, reach and line of sight to each block | ScaffoldB/C, InteractA, FastPlaceA | Yes (#303, #304) |
+| AnchorAura: place, charge and set off within 2 ticks, or always the same ticks apart | None; two hands need 3 ticks and are not that regular | AnchorAuraA | Needs a modern server (#335) |
 | Attribute swap, AutoWeapon: switch, hit, switch back in one tick | A slot change after a click of the same tick | PacketOrderC | Yes (#306, 2026-12-22) |
 | AutoTotem, AutoArmor, Refill, inventory cleaner | Window 0 clicked with no screen open | RefillA, InventoryWalkC (1.21.2+), RefillB (1.9+) | Yes (2026-12-22) |
+| AutoTotem, Offhand, AutoDoubleHand: a new totem in a hand within 2 ticks of a pop, or always as many ticks after it | None; a hand needs 3 ticks and is not that regular | AutoTotemA | Needs a modern server (#372) |
 | MaceKill, TPAura, ElytraTarget | Movement no input gives | PredictionA, ReachA | Mace and elytra need a modern server |
 
 On a modern server (#307) the engine feeds the same events: `serverSpawnObject` for crystals, the client's own keys and
-tick ends without ViaVersion. What needs new server facts there (totem pops, anchor charges, attribute-based reach)
+tick ends without ViaVersion. What needs new server facts there (anchor charges, attribute-based reach)
 belongs to that engine's combat phase.
 
 Cheat clients built this way reach this server as protocol 47 and meet the full 1.8.9 rules; the 1.9+ branches matter

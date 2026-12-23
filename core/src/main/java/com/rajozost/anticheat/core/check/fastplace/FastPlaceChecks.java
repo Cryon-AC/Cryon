@@ -3,9 +3,9 @@ package com.rajozost.anticheat.core.check.fastplace;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.tracking.SkipClock;
 
@@ -50,8 +50,8 @@ import java.util.function.Supplier;
  * count; it ends the run unless it may have FastPlaceC's length. Judged as the clicks arrive, so a client that sends no
  * flying packets is judged too. O(1) per packet, no allocation until a report.
  */
-public final class FastPlaceChecks implements PlayerContext.PlaceListener, PlayerContext.TickListener,
-        PlayerContext.ItemUseListener {
+public final class FastPlaceChecks extends CheckFamily implements PlayerContext.PlaceListener,
+        PlayerContext.TickListener, PlayerContext.ItemUseListener {
 
     /** One-tick intervals in a row from which FastPlaceA fails (plus the setting's margin, rounded). */
     public static final int STREAK = 8;
@@ -65,9 +65,6 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
     private static final int A = 0;
     private static final int B = 1;
     private static final int C = 2;
-
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
 
     /** Tick-ending flying packets seen; clicks before the next one belong to tick {@code ticks}. */
     private long ticks;
@@ -99,11 +96,8 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
     private int targetCursor;
     private long targets;
 
-    private final SubCheck[] checks = SubCheck.of(TYPES);
-
     public FastPlaceChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.FASTPLACE_A, CheckType.FASTPLACE_B, CheckType.FASTPLACE_C);
     }
 
     @Override
@@ -215,13 +209,13 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
             longestRuns[(int) gap] = run;
         }
         if (gap == 1) {
-            CheckSettings s = config.get().get(CheckType.FASTPLACE_A);
+            CheckSettings s = settings(CheckType.FASTPLACE_A);
             if (s.enabled && run >= STREAK + (int) Math.round(s.margin)) {
                 fail(player, A, s, run, String.format("%d clicks in a row one tick apart (held: 4 ticks)", run + 1));
             }
             return;
         }
-        CheckSettings s = config.get().get(CheckType.FASTPLACE_C);
+        CheckSettings s = settings(CheckType.FASTPLACE_C);
         int streak = (gap == 2 ? STREAK_2 : STREAK_3) + (int) Math.round(s.margin);
         if (s.enabled && run >= streak) {
             fail(player, C, s, run * FULL_WEIGHT_AT / streak, String.format(
@@ -232,7 +226,7 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
     private void endRun() {
         if (run > 0) {
             int i = interval == 1 ? A : C;
-            pass(i, config.get().get(i == A ? CheckType.FASTPLACE_A : CheckType.FASTPLACE_C));
+            pass(i, settings(i == A ? CheckType.FASTPLACE_A : CheckType.FASTPLACE_C));
         }
         run = 0;
         interval = 0;
@@ -273,7 +267,7 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
             targetCursor = cursor;
             return;
         }
-        CheckSettings s = config.get().get(CheckType.FASTPLACE_B);
+        CheckSettings s = settings(CheckType.FASTPLACE_B);
         if (same) {
             pass(B, s);
             return;
@@ -294,17 +288,6 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------
-
-    private static final CheckType[] TYPES = {CheckType.FASTPLACE_A, CheckType.FASTPLACE_B, CheckType.FASTPLACE_C};
-
-    private static int index(CheckType type) {
-        for (int i = 0; i < TYPES.length; i++) {
-            if (TYPES[i] == type) {
-                return i;
-            }
-        }
-        throw new IllegalArgumentException(type.id() + " is not a FastPlace check");
-    }
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
@@ -329,17 +312,5 @@ public final class FastPlaceChecks implements PlayerContext.PlaceListener, Playe
     /** Longest run of equal {@code ticks}-tick intervals seen (1-3). */
     public int longestRun(int ticks) {
         return longestRuns[ticks];
-    }
-
-    public double buffer(CheckType type) {
-        return checks[index(type)].buffer();
-    }
-
-    public int violations(CheckType type) {
-        return checks[index(type)].violations();
-    }
-
-    public long failures(CheckType type) {
-        return checks[index(type)].failures();
     }
 }

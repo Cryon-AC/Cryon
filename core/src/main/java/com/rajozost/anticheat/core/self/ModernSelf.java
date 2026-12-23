@@ -11,10 +11,13 @@ public final class ModernSelf {
 
     /** {@code Attributes.ENTITY_INTERACTION_RANGE} without modifiers. */
     public static final double DEFAULT_ENTITY_RANGE = 3.0D;
+    /** {@code Attributes.BLOCK_INTERACTION_RANGE} without modifiers. */
+    public static final double DEFAULT_BLOCK_RANGE = 4.5D;
     /** Own pings after a glide starts in which the server's pose for it arrives (one is sent each server tick). */
     private static final int GLIDE_ANSWER = 5;
 
     private final SyncedValue entityRange = new SyncedValue(DEFAULT_ENTITY_RANGE);
+    private final SyncedValue blockRange = new SyncedValue(DEFAULT_BLOCK_RANGE);
     private final SyncedValue scale = new SyncedValue(1.0D);
     /** 1 for a pose with the low eye (gliding, swimming, crawling, a riptide spin), else 0. */
     private final SyncedValue lowPose = new SyncedValue(0.0D);
@@ -26,6 +29,8 @@ public final class ModernSelf {
     public boolean onAttribute(int attribute, double value, long seqBefore) {
         if (attribute == ConnectionEvents.ATTRIBUTE_ENTITY_RANGE) {
             entityRange.set(value, seqBefore);
+        } else if (attribute == ConnectionEvents.ATTRIBUTE_BLOCK_RANGE) {
+            blockRange.set(value, seqBefore);
         } else if (attribute == ConnectionEvents.ATTRIBUTE_SCALE) {
             scale.set(value, seqBefore);
         } else {
@@ -53,6 +58,7 @@ public final class ModernSelf {
 
     public void onAcked(long ackedSeq) {
         entityRange.onAcked(ackedSeq);
+        blockRange.onAcked(ackedSeq);
         lowPose.onAcked(ackedSeq);
     }
 
@@ -77,6 +83,11 @@ public final class ModernSelf {
         return entityRange.high(processedSeq);
     }
 
+    /** The farthest it may click a block. */
+    public double blockRange() {
+        return blockRange.high();
+    }
+
     /** Whether its eye may be at the height of the low poses. */
     public boolean lowPosePossible(long sentSeq) {
         return lowPose.high() > 0.0D || glideSeq != Long.MIN_VALUE && sentSeq - glideSeq <= GLIDE_ANSWER;
@@ -96,6 +107,7 @@ public final class ModernSelf {
     /** Writes the state at the start of a trace or replay segment. */
     public void write(ConnectionEvents out, long nanos, int selfId) {
         write(out, nanos, selfId, ConnectionEvents.ATTRIBUTE_ENTITY_RANGE, entityRange, DEFAULT_ENTITY_RANGE);
+        write(out, nanos, selfId, ConnectionEvents.ATTRIBUTE_BLOCK_RANGE, blockRange, DEFAULT_BLOCK_RANGE);
         write(out, nanos, selfId, ConnectionEvents.ATTRIBUTE_SCALE, scale, 1.0D);
         if (pose != ConnectionEvents.POSE_STANDING) {
             out.serverEntityPose(nanos, selfId, pose);

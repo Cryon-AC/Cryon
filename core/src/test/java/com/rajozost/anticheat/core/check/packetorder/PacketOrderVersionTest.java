@@ -86,6 +86,39 @@ class PacketOrderVersionTest {
         assertEquals(1, checks.failures(CheckType.PACKETORDER_A));
     }
 
+    /** A mod that removes a crystal at the hit picks again: the tick's next click meets what is behind it. */
+    @Test
+    void aCrystalThatWasHitOpensUpWhatIsBehindItA() {
+        start(340);
+        ctx.serverEntitySpawn(t, 70, ConnectionEvents.SPAWN_END_CRYSTAL, 3.5D, 64D, 0.5D);
+        ctx.serverTransaction(t, 0, (short) -2, false);
+        ctx.clientTransaction(t, 0, (short) -2, true);
+        for (int i = 0; i < 4; i++) {
+            oneSecond();
+            attack(70);
+            place(3, 63, 0);
+            tick(1);
+            oneSecond();
+            attack(70);
+            ctx.clientInteractEntity(t, 9, false, 0F, 0F, 0F);
+            tick(1);
+        }
+        assertEquals(0, checks.failures(CheckType.PACKETORDER_A));
+        // What is behind the crystal is one thing.
+        oneSecond();
+        attack(70);
+        ctx.clientInteractEntity(t, 9, false, 0F, 0F, 0F);
+        place(3, 63, 0);
+        tick(1);
+        assertEquals(1, checks.failures(CheckType.PACKETORDER_A));
+        // A block clicked before the hit was not behind anything.
+        oneSecond();
+        place(3, 63, 0);
+        attack(70);
+        tick(1);
+        assertEquals(2, checks.failures(CheckType.PACKETORDER_A));
+    }
+
     @Test
     void slotChangeAtTheStartOfASkippedTickIsNotJudgedC() {
         start(340);

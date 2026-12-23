@@ -714,10 +714,6 @@ class LiveHumansTest {
         if (check.equals("BacktrackA") && link.equals("jitter")) {
             return "TCP sends lost packets again after a round trip, holds of the same length (fixed by #433)";
         }
-        boolean unsteady = link.equals("60ms") || link.equals("jitter") || link.equals("300ms");
-        if (unsteady && (check.equals("KnockbackDelayA") || check.equals("KnockbackDelayB"))) {
-            return "jitter alone holds 3 of 10 knockbacks now and then (#441)";
-        }
         return null;
     }
 

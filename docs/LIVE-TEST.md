@@ -272,10 +272,12 @@ Found by these bots (2026-12-22), all fixed with a regression test:
 | A sprint hit in a tick that moved too little to send a packet was not tried before the next one | PredictionA confirmed an S-tap |
 | 1.14-1.18.1: a sideways move near zero counted as a wall (`Entity.move` compares with `Mth.equal`) | the bots' own physics stopped the sprint: WTapC |
 | CriticalsD took the ground's held share, read from at most 40 ticks, for the line's exact rate (#428) | CriticalsD confirmed on unsteady lines |
+| KnockbackDelayA and B took 3 of 10 held knockbacks for a cheat where jitter holds 5 % of all answers (#441) | KnockbackDelayA confirmed on an unsteady line |
+| TimerA forgot how long a 1.9+ client's frame was once it answered more than about two transactions a tick | TimerA confirmed after a freeze of 0.3 s in a fight |
 | Adaptive strictness tightened TimerA to 15 ms, under a slow client's frame (`TimerChecks.frameFloor`, #428) | TimerA confirmed for low-fps players another check had flagged |
 
-`LiveHumansTest.known()` lists what may still confirm: BacktrackG at exactly 20 fps (#402),
-BacktrackA on the line that loses 2 % of the packets (fixed by #433), KnockbackDelayA and B on lines with jitter or loss (#441).
+`LiveHumansTest.known()` lists what may still confirm: BacktrackG at exactly 20 fps (#402) and BacktrackA on the line that
+loses 2 % of the packets (fixed by #433).
 
 ## Platform CPU (`LivePerfTest`, B4)
 
@@ -343,6 +345,7 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
 | MULTI | hits everyone near in one tick | KillAuraB |
 | SNAP | looks at its target only for the tick of a hit | KillAuraG |
 | CLICKER | a click in every tick | AutoClickerD |
+| PLACER | clicks the middle of a block without looking at it | InteractF |
 
 - `/cryon trace` records both clients. One of them first places obsidian, puts an end crystal on it with the off hand,
   swaps its hands, digs, draws a bow and clicks in its inventory (`ModernClient.startWork`): the trace must hold exactly

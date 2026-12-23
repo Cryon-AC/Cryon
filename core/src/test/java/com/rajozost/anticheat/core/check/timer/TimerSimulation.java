@@ -73,6 +73,14 @@ public final class TimerSimulation {
          * after that it restarts from the frame's end ({@code nextFrame = max(nextFrame + interval, now)}).
          */
         boolean steadyFrames;
+        /**
+         * Chance per frame, and most length, of a pause between the client reading its clock for the frame (which fixes
+         * the frame's ticks) and handling the packets that have arrived: a loaded machine gives the CPU to others there.
+         */
+        double clockPauseChance = 0;
+        double clockPauseMs = 0;
+        /** Steady frames: the sleep before a frame ends late by this much on average. */
+        double sleepOvershootMs = 0;
         /** Tabbed out (frames at {@code tabOutFps}) for a random length in the range, every this many ms (0: never). */
         double tabOutEveryMs = 0;
         double tabOutMinMs;
@@ -250,6 +258,10 @@ public final class TimerSimulation {
         int steps = 0;
         while (t < durationMs) {
             double targetMs = runs ? Math.max(50, tickMs) : 50;
+            double clock = t;
+            if (p.clockPauseChance > 0 && rnd.nextDouble() < p.clockPauseChance) {
+                t += rnd.nextDouble() * p.clockPauseMs;
+            }
             while (next < downlink.size() && downlink.get(next)[0] <= t) {
                 double[] in = downlink.get(next);
                 if (in[2] == SERVER_CAMERA) {
@@ -264,6 +276,8 @@ public final class TimerSimulation {
                 }
                 next++;
             }
+            double handled = t;
+            t = clock;
             double speed = t >= cheatFromMs && t < p.cheatUntilMs ? timerSpeed : 1.0D;
             if (t >= cheatFromMs && p.pulseFastMs > 0
                     && (t - cheatFromMs) % (p.pulseFastMs + p.pulseSlowMs) >= p.pulseFastMs) {
@@ -299,7 +313,7 @@ public final class TimerSimulation {
             if (t >= pauseUntil) {
                 for (int i = 0; i < n; i++) {
                     if (!silent) {
-                        uplink(t, CLIENT_FLYING, (short) 0);
+                        uplink(handled, CLIENT_FLYING, (short) 0);
                     }
                     ticks++;
                     // TickRateManager.tick
@@ -328,7 +342,7 @@ public final class TimerSimulation {
                 // the frame ran past it (the schedule restarts with a new phase).
                 double now = Math.max(t + work, nextFrame);
                 nextFrame = Math.max(nextFrame + 1000.0D / fps, now);
-                t = now;
+                t = now + (p.sleepOvershootMs > 0 ? -Math.log(1 - rnd.nextDouble()) * p.sleepOvershootMs : 0);
             } else {
                 t += frame;
             }

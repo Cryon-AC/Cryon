@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.punish.BanRules;
 import com.rajozost.anticheat.core.punish.BanTracker;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
@@ -16,6 +17,7 @@ import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
+import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
@@ -49,10 +51,12 @@ import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
+import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
@@ -222,6 +226,8 @@ final class InfoCommand {
                     || TowerChecks.judges(type) || TickBaseChecks.judges(type) || BacktrackWaitChecks.judges(type) || BacktrackStepChecks.judges(type) || FlushChecks.judges(type)
                     || AntiFireballChecks.judges(type) || VehicleChecks.judges(type)
                     || HorseJumpChecks.judges(type) || AutoToolChecks.judges(type)
+                    || CrystalAuraChecks.judges(type) || AnchorAuraChecks.judges(type)
+                    || AutoTotemChecks.judges(type) || ClickPointChecks.judges(type)
                     || CrasherChecks.judges(type)) {
                 continue;
             }
@@ -455,6 +461,27 @@ final class InfoCommand {
                             + "%d failed / %d flags (buffer %.2f)", fastBreak.judged(), fastBreak.maxSpeed(),
                     fastBreak.failures(), fastBreak.violations(), fastBreak.buffer()));
         }
+        CrystalAuraChecks crystals = session.check(CrystalAuraChecks.class);
+        if (crystals != null) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " CrystalAuraA %d hits and %d places after a sight"
+                            + " judged, %d followed it, %d did not; evidence %.1f of 13.8; %d failed / %d flags (buffer"
+                            + " %.2f)", crystals.judged(true), crystals.judged(false),
+                    crystals.followed(true) + crystals.followed(false),
+                    crystals.against(true) + crystals.against(false), crystals.evidence(), crystals.failures(),
+                    crystals.violations(), crystals.buffer()));
+        }
+        AnchorAuraChecks anchors = session.check(AnchorAuraChecks.class);
+        if (anchors != null) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " AnchorAuraA %d anchors judged, evidence %.1f of"
+                            + " 13.8; %d failed / %d flags (buffer %.2f)", anchors.judged(), anchors.evidence(),
+                    anchors.failures(), anchors.violations(), anchors.buffer()));
+        }
+        AutoTotemChecks totems = session.check(AutoTotemChecks.class);
+        if (totems != null) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " AutoTotemA %d refills after a pop judged,"
+                            + " evidence %.1f of 13.8; %d failed / %d flags (buffer %.2f)", totems.judged(),
+                    totems.evidence(), totems.failures(), totems.violations(), totems.buffer()));
+        }
         AutoToolChecks autoTool = session.check(AutoToolChecks.class);
         if (autoTool != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " AutoToolA %d switched digs judged, longest same-tick "
@@ -493,6 +520,11 @@ final class InfoCommand {
                 }
             }
             sender.sendMessage(ChatColor.WHITE + clicks.toString());
+        }
+        ClickPointChecks clicks = session.check(ClickPointChecks.class);
+        if (clicks != null) {
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " InteractF: %d clicks on blocks judged,"
+                    + " buffer %.2f", clicks.judged(), clicks.buffer()));
         }
         InteractChecks interact = session.check(InteractChecks.class);
         if (interact != null) {

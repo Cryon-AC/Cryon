@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.autoblock;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -45,9 +46,9 @@ import java.util.function.Supplier;
  * not tracked. A 1.9+ client predicts drops and window clicks itself, so either may end its use. Spans that may hold
  * skipped ticks are not one tick for B.
  */
-public final class AutoBlockChecks implements PlayerContext.FlagListener, PlayerContext.ItemUseListener,
-        PlayerContext.PlaceListener, PlayerContext.TickListener, PlayerContext.DigListener,
-        PlayerContext.WindowListener, PlayerContext.DeathListener {
+public final class AutoBlockChecks extends CheckFamily implements PlayerContext.FlagListener,
+        PlayerContext.ItemUseListener, PlayerContext.PlaceListener, PlayerContext.TickListener,
+        PlayerContext.DigListener, PlayerContext.WindowListener, PlayerContext.DeathListener {
 
     private static final int USE_THEN_RELEASE = 1;
     private static final int RELEASE_THEN_USE = 2;
@@ -60,12 +61,10 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
      */
     public static final int VIA_MARGIN = 3;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
     /** {@link SwordBlocking} feature bits of this server's ViaVersion (0: none or unknown). */
     private final int via;
-    private final SubCheck reblock = new SubCheck(CheckType.AUTOBLOCK_A);
-    private final SubCheck sameTick = new SubCheck(CheckType.AUTOBLOCK_B);
+    private final SubCheck reblock = sub(CheckType.AUTOBLOCK_A);
+    private final SubCheck sameTick = sub(CheckType.AUTOBLOCK_B);
 
     // The use the client surely still holds (sword block or bow draw), and the tick it started in.
     private int useKind = ConnectionEvents.USE_NONE;
@@ -109,8 +108,7 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
 
     /** {@code via}: the {@link SwordBlocking} feature bits of this server's ViaVersion (0 when none or unknown). */
     public AutoBlockChecks(Supplier<CheckConfig> config, ViolationSink sink, int via) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B);
         this.via = via;
     }
 
@@ -337,17 +335,5 @@ public final class AutoBlockChecks implements PlayerContext.FlagListener, Player
     /** Ticks with a release, judged by AutoBlockB. */
     public long judgedTicks() {
         return judgedTicks;
-    }
-
-    public long failures(CheckType type) {
-        return check(type).failures();
-    }
-
-    public int violations(CheckType type) {
-        return check(type).violations();
-    }
-
-    public double buffer(CheckType type) {
-        return check(type).buffer();
     }
 }
