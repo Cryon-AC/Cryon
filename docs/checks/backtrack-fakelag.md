@@ -1471,6 +1471,6 @@ Every check here but BacktrackE (judged with the hits, `docs/checks/reach-hitbox
 version branch, only flags. A 1.9-1.21.1 client sends no flying packet in an idle tick and ViaVersion may fill them
 with its own idle packet: that packet is no tick for any of these checks or the silence probes, a FakeLagA stall
 needs a burst of at least two ticks, BacktrackA counts fight and calm time only over spans without a gap above
-110 ms, and for BacktrackG an answer shows as well as a tick that the client runs. Rules, facts and the simulated matrix (0 legit
-confirmations on 1.12.2-1.21.4, every cheat of the 1.8.9 matrix caught as often): `docs/CLIENT-1.9.md`, "Lag
-families".
+110 ms, and for BacktrackA-C and G an answer shows as well as a tick that the client runs. Rules, facts and the simulated
+matrix (0 legit confirmations on 1.12.2-1.21.4, every cheat of the 1.8.9 matrix caught as often): `docs/CLIENT-1.9.md`,
+"Lag families".

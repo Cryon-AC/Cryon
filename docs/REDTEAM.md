@@ -124,6 +124,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Backtrack on a mob (zombie), fighting the whole session, 80 / 20 ms | **306 / 294 ms** (≥ 500 before 2026-12-20) | | BacktrackE |
 | Backtrack with filler attacks on a never-spawned id, 80 / 20 ms | **8 / 8 ms** (294 at 80 ms before 2026-12-20) | | BacktrackG |
 | Backtrack, 100 ms line | **12 ms** (4 before 2026-12-22, 60 before G judged floors over 80 ms) | | BacktrackG |
+| Backtrack as a 1.12.2 or 1.21.11 client at a sword's cooldown pace, still with the mouse still for half of the fight (2026-12-22, #376): constant / on a zombie without a pause / selective | **8 ms / 294 and 204 ms / closed** (a zombie: ≥ 500 before 1.9+ clients' hits on mobs counted) | | BacktrackG / BacktrackE / HitboxB |
 | Ack-only hold (answers held, view fresh), reach where a lagging client would still hit, 40 ms | **0.69 blocks** on the longest hit (9 % of hits over 3.0, hold 173 ms) | reach 3.96 | BacktrackE |
 | Spawn answer held, reach meanwhile, 40 ms | **closed** (0.019 caught; unjudged before 2026-12-20) | | HitboxB |
 | Teleport answer (`C06`) held, reach meanwhile, 40 ms | **closed** (0.051 caught; unjudged before 2026-12-20) | | BacktrackE, HitboxB, ReachA |

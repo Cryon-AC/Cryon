@@ -666,7 +666,6 @@ class ServerLoadTest {
                                      CrasherChecks crasher) {
         ctx.addListeners(new ClientChecks(CFG, () -> ClientRules.DEFAULTS, sink, 767, null));
         ctx.addListeners(crasher);
-        ctx.setTrackMobs(false);
         CombatChecks combat = new CombatChecks(CFG, sink);
         ctx.addTickListener(combat);
         TimerChecks timer = new TimerChecks(CFG, sink);
