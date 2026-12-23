@@ -154,6 +154,6 @@ to ban.
   0/64 chunks and bit 7 each give one ClientG; missing C15 only for 1.8 clients; Lunar with `lunar:apollo` 0, without
   it ClientH after exactly 100 ticks; score (G+H, three G reasons, banned brand) gives one ClientI, never two; a Via
   version alone gives 0 points; `score-threshold: 0` turns it off.
-- Traces do not store plugin messages, so the corpus cannot replay the check. **Needs a live test** with vanilla,
+- Traces do not store plugin messages, so the corpus cannot replay the check. **Requires more testing** with vanilla,
   OptiFine, Forge (with and without mods), Lunar and Badlion: especially that the Forge probe gives the mod list and
   does not disturb the client.
