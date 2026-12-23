@@ -39,6 +39,8 @@ A velocity written after transaction s is applied once s is answered at the earl
 transaction is answered (the plugin writes one right before and one right after every `S12` for the player). Every tick in that window is
 tried and the closest one counts. It is settled at the first tick at which it was certainly applied. If a later
 velocity may have replaced it before any tick ran (combos), it is dropped unless it matched on every judged axis.
+A vertical miss needs open air around every tick of the window, not only around the closest one (all versions, since
+2026-12-22: `VelocityOmittedStartTest`, a knockback that leaves a cobweb and is followed by an omitted position).
 
 ## VelocityC: the ticks after
 
@@ -161,7 +163,7 @@ ceilings), 10 seeds x 3000 ticks, 464 knockbacks per cheat:
 
 Legit: 40 seeds x 3000 ticks with knockback, 0 found (it only runs on ticks PredictionA fails, which a legit client
 never does). Real traces with blocks: 0 legit failures; traces carry few knockbacks the engine can judge (most are
-without blocks or without the player's own entity id). No anti-knockback trace exists yet. Needs a live test with an
+without blocks or without the player's own entity id). No anti-knockback trace exists yet. Requires more testing with an
 AntiKB at a wall and in water.
 
 Known false positive (fixed 2026-11-29): a client whose sine table PredictionA does not know misses every tick by a
@@ -179,7 +181,7 @@ adventure, gets `setVelocity(0, vertical, 0)` (0.15, a hop of about 0.2 blocks).
 transaction after it and VelocityA's whole model apply unchanged; nothing in the check knows it is a probe. An
 anti-knockback that drops or scales every own velocity packet fails VelocityA outside fights, where no wall, combo or
 hit back blurs it. A cheat that only cancels velocity while hurt (hurt time > 0) is not caught by it. Toggle in
-`/ac menu` > Indstillinger. Native 1.8 clients only, never players with `cryon.bypass`. Needs a live test with
+`/ac menu` > Indstillinger. Native 1.8 clients only, never players with `cryon.bypass`. Requires more testing with
 an AntiKB at vertical 0 and with legit players.
 
 ## VelocityE: jump reset modules (2026-11-23)
@@ -389,7 +391,7 @@ Legit in the simulator (4 networks x 30 seeds, jump resets, released keys, FFA b
 
 **Not caught**: a shave that happens to equal an air key input in that tick's key direction (the cheat would have to
 press the opposite key for the client: then it is that key and vanilla), shaving only while VelocityC already cannot
-judge (walls, water), and ticks with an omitted position. Needs a live test with an AntiKB "smooth"/AACPush mode.
+judge (walls, water), and ticks with an omitted position. Requires more testing with an AntiKB "smooth"/AACPush mode.
 
 From 2026-12-21 VelocityH also judges the first air tick after a knockback that found the player on the ground (see
 VelocityJ): the move before it started on the floor, so its motion carries the floor's friction (0.546) instead of
@@ -510,7 +512,7 @@ replay's `plainFloor` now also reads recorded ice, packed ice and slime, as `Buk
 gave 2 false flags on the vanilla duel before).
 
 **Not judged:** ticks VelocityC cannot judge either (walls, ceilings, water, boats, a position left out); there
-PredictionA and VelocityD judge. Needs a live test with a delayed AntiKB (Vape "Ticks",
+PredictionA and VelocityD judge. Requires more testing with a delayed AntiKB (Vape "Ticks",
 Drip "Delay") on both a vertical and a horizontal setting.
 
 ## Red team (2026-12-20)
@@ -692,6 +694,9 @@ flags (`CheckService.viaFlagOnly`). Facts and sources: `docs/CLIENT-1.9.md`.
 - The first tick after soul sand under the feet (1.15+, up to half a block below them) is not followed: its motion was
   slowed x0.4. After idle ticks VelocityJ's floor must be plain everywhere the drift may have moved the start to (a
   client 0.013 over the edge onto ice kept 0.89 instead of 0.55).
+- VelocityA (2026-12-22, a real 1.12.2 client in `docs/CLIENT-1.9.md`'s harness): knocked out of a cobweb the client rose
+  0.018 of 0.36 and stood still after; the tick after, its position left out, was the closer one by its slack and lay
+  outside the web. A miss needs the space of every tick the velocity may have arrived in to be clear.
 - VelocityD (from #212): runs inside PredictionA, which predicts 1.9+ with the release's movement code
   (`docs/CLIENT-1.9.md`, "PredictionA and VelocityD"), never with a velocity put
   into a skipped idle tick (a knockback always moves the client past the threshold). `ModernMovementTest`: 0 legit

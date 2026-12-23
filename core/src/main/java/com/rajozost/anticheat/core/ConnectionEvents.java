@@ -157,6 +157,16 @@ public interface ConnectionEvents {
     }
 
     /**
+     * An entity of a modern server that may push the client's own player or stand in its way (from 2026-12-23): written
+     * with its spawn, and again when its size changes, with the place the server last gave it. Its later places come as
+     * {@link #serverEntityDelta} and {@link #serverEntityPosition}, its scale as {@link #ATTRIBUTE_SCALE}. Other players
+     * need none: their {@link #serverEntitySpawn} says as much.
+     */
+    default void serverEntityBody(long nanos, int entityId, double x, double y, double z, double halfWidth,
+                                  double height) {
+    }
+
+    /**
      * {@code ClientboundMoveEntityPacket} with a position, of a modern server (from 2026-12-22). Deltas are in 1/4096
      * block, added to the entity's last position rounded to 1/4096 on every axis that moves
      * ({@code VecDeltaCodec.decode}). One without a position is {@link #serverEntityRotation}.
@@ -198,6 +208,18 @@ public interface ConnectionEvents {
     int ATTRIBUTE_BLOCK_RANGE = 2;
     /** {@link #serverEntityAttribute}: {@code step_height}, how high this client steps up without a jump. */
     int ATTRIBUTE_STEP_HEIGHT = 3;
+    /** {@link #serverEntityAttribute}: {@code sneaking_speed}, what a sneak leaves of the keys (1.21+: Swift Sneak). */
+    int ATTRIBUTE_SNEAKING_SPEED = 4;
+    /** {@link #serverEntityAttribute}: {@code water_movement_efficiency} (1.21+: Depth Strider). */
+    int ATTRIBUTE_WATER_EFFICIENCY = 5;
+    /** {@link #serverEntityAttribute}: {@code movement_efficiency} on slow blocks (1.21+: Soul Speed). */
+    int ATTRIBUTE_MOVEMENT_EFFICIENCY = 6;
+    /** {@link #serverEntityAttribute}: {@code gravity}. */
+    int ATTRIBUTE_GRAVITY = 7;
+    /** {@link #serverEntityAttribute}: {@code jump_strength}. */
+    int ATTRIBUTE_JUMP_STRENGTH = 8;
+    /** One more than the last {@code ATTRIBUTE_}. */
+    int ATTRIBUTES = 9;
 
     /**
      * The value of an entity's attribute after its modifiers, from {@code ClientboundUpdateAttributesPacket} of a modern
@@ -320,6 +342,14 @@ public interface ConnectionEvents {
      * player and, from 2026-12-22, for a fireball {@link #serverSpawnObject} announced.
      */
     void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ);
+
+    /**
+     * A modern server's motion for the own player, as exact as the client reads it (from 2026-12-23): {@code
+     * ClientboundSetEntityMotionPacket}, which replaces the client's motion, or with {@code adds} the knockback of a
+     * {@code ClientboundExplodePacket}, which the client adds to it. Blocks per tick.
+     */
+    default void serverOwnMotion(long nanos, boolean adds, double x, double y, double z) {
+    }
 
     /** {@code S27 Explosion}: only the player motion fields, which the client adds to its own motion. */
     void serverExplosion(long nanos, float motionX, float motionY, float motionZ);
@@ -694,8 +724,27 @@ public interface ConnectionEvents {
      * eating/blocking): the server's echo of its own flags, which overwrites the client's sprint flag without
      * {@code setSprinting} (from 2026-12-19). {@code flags} -1 is no packet: a marker that this stream reports them,
      * written at the start of every connection and every trace.
+     *
+     * <p>A modern server's byte ({@code Entity.DATA_SHARED_FLAGS_ID}) has {@link #FLAG_SWIMMING} in place of the item in
+     * use, which is in {@link #serverSelfUse}, and {@code 0x80} while the player glides.
      */
     default void serverSelfFlags(long nanos, int flags) {
+    }
+
+    /** {@link #serverSelfFlags} of a modern server: the player swims. */
+    int FLAG_SWIMMING = 0x10;
+    /** {@link #serverSelfUse}: an item is in use. */
+    int USE_FLAG_USING = 1;
+    /** {@link #serverSelfUse}: the item in use is the off hand's. */
+    int USE_FLAG_OFF_HAND = 2;
+    /** {@link #serverSelfUse}: the spin of a Riptide trident. */
+    int USE_FLAG_SPIN = 4;
+
+    /**
+     * A modern server's {@code LivingEntity.DATA_LIVING_ENTITY_FLAGS} for the own entity, the {@code USE_FLAG} bits
+     * (from 2026-12-23): the client starts or stops its use with them ({@code LocalPlayer.onSyncedDataUpdated}).
+     */
+    default void serverSelfUse(long nanos, int flags) {
     }
 
     /**

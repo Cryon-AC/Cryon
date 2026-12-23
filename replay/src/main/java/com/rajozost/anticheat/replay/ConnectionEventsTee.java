@@ -105,6 +105,13 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityBody(long nanos, int entityId, double x, double y, double z, double halfWidth,
+                                 double height) {
+        first.serverEntityBody(nanos, entityId, x, y, z, halfWidth, height);
+        second.serverEntityBody(nanos, entityId, x, y, z, halfWidth, height);
+    }
+
+    @Override
     public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         first.serverEntityDelta(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
         second.serverEntityDelta(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
@@ -312,6 +319,18 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     public void serverSelfFlags(long nanos, int flags) {
         first.serverSelfFlags(nanos, flags);
         second.serverSelfFlags(nanos, flags);
+    }
+
+    @Override
+    public void serverSelfUse(long nanos, int flags) {
+        first.serverSelfUse(nanos, flags);
+        second.serverSelfUse(nanos, flags);
+    }
+
+    @Override
+    public void serverOwnMotion(long nanos, boolean adds, double x, double y, double z) {
+        first.serverOwnMotion(nanos, adds, x, y, z);
+        second.serverOwnMotion(nanos, adds, x, y, z);
     }
 
     @Override

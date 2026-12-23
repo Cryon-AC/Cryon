@@ -313,10 +313,17 @@ public final class ModernBot extends Bot {
         double x = b.readDouble();
         double y = b.readDouble();
         double z = b.readDouble();
-        b.skip(24); // motion: the translator sends none, so an absolute axis ends at 0 as in 1.8
+        double mx = b.readDouble();
+        double my = b.readDouble();
+        double mz = b.readDouble();
         float yw = b.readFloat();
         float pt = b.readFloat();
         int flags = b.readInt();
+        // The translator sends no motion, relative on exactly the relative axes: an absolute one ends at 0 as in 1.8,
+        // which is what the 1.8 layout plays (PositionMoveRotation.calculateAbsolute).
+        if (mx != 0.0D || my != 0.0D || mz != 0.0D || (flags >> 5 & 7) != (flags & 7)) {
+            throw new IllegalStateException("teleport with motion " + mx + " " + my + " " + mz + ", flags " + flags);
+        }
         teleportIds.add(tid);
         deliver(0x08, new Buf().writeDouble(x).writeDouble(y).writeDouble(z).writeFloat(yw).writeFloat(pt)
                 .writeByte(flags & 0x1F));
@@ -433,6 +440,22 @@ public final class ModernBot extends Bot {
         deliver(0x1C, new Buf().writeVarInt(eid).writeByte(0).writeByte(flags).writeByte(0x7F));
     }
 
+    /** 1.21.4 tells the server once per join and respawn that its world is there. */
+    @Override
+    protected boolean playerTicks() {
+        boolean ticks = super.playerTicks();
+        if (v21 && ticks && !loadedSent) {
+            sendRaw(out[S_LOADED], new Buf());
+        }
+        loadedSent = ticks;
+        return ticks;
+    }
+
+    @Override
+    protected boolean drainsArrivals() {
+        return pos14;
+    }
+
     @Override
     protected void handle(int id, Buf b) {
         if (id == 0x101) {
@@ -494,11 +517,6 @@ public final class ModernBot extends Bot {
                 Buf o = new Buf().writeDouble(in.readDouble()).writeDouble(in.readDouble())
                         .writeDouble(in.readDouble()).writeFloat(in.readFloat()).writeFloat(in.readFloat());
                 sendRaw(out[S_POS_ROT], v21 ? o.writeByte(0) : o.writeBoolean(false));
-                if (v21 && !loadedSent) {
-                    // LevelLoadStatusManager: the level counts as loaded once the position is known.
-                    loadedSent = true;
-                    sendRaw(out[S_LOADED], new Buf());
-                }
                 return;
             }
             case C_DIGGING: {

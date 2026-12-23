@@ -109,7 +109,8 @@ rating:
 # is never made stricter by its own failures), and the highest rating of earlier sessions (halved every
 # history-half-life-days, at most history-cap).
 # Level = (suspicion - start) / (full - start). At full level the threshold goes `threshold` of the way down to 2.01
-# (two failures confirm, one never does), the decay loses `decay` of itself, and the margins of TimerA (to 15 ms),
+# (two failures confirm, one never does), the decay loses `decay` of itself, and the margins of TimerA (to 15 ms,
+# never under the client's own frame),
 # AutoClickerA (19/s) and AutoClickerD (0.81), the legit maxima measured on the corpus, tighten. A player with
 # clean-sessions+ stored sessions and no confirmed flag starts clean-bonus later. Below `start` (a rating under 25 %,
 # every legit corpus trace) a player has exactly the configured settings.
@@ -190,6 +191,8 @@ mitigation:
   # Setbacks keep the player's own look: the teleport turns the view by 0 instead of back to the server's last known
   # rotation (half a round trip old), so the camera never jerks on a setback. Not for 1.7 clients.
   setback-keep-rotation: true
+  # The movement checks set 1.9-1.21 clients (ViaVersion) back too. Off: they only flag them, whatever is set above.
+  setback-newer-clients: false
   # Timer mitigation: a movement packet that is one tick more than real time allows (a TimerA failure)
   # is dropped before the server handles it, so a timer client gets no extra server ticks: no extra movement steps,
   # faster eating, bow or regeneration. Lag bursts are never dropped (TimerA's catch-up allowance covers them; legit

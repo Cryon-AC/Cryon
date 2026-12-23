@@ -10,7 +10,7 @@ import com.rajozost.anticheat.core.version.Protocols;
  * Teleports ({@code S08}) of one {@link PlayerContext} the client has not confirmed yet, as the transaction sequence
  * written before each, and the matching of the client's {@code C06} answers to them. A 1.8.8 server's teleports have
  * no id, so an answer is told by its position and rotation; a modern server's have one ({@link #addWithId}), and the
- * position right after its confirmation ({@link #onConfirm}) is the answer, wherever it is.
+ * position right after its confirmation ({@link #onConfirm}) is the answer, if it is where the teleport put the client.
  */
 final class TeleportQueue {
 
@@ -18,6 +18,8 @@ final class TeleportQueue {
     private static final int CAPACITY = 64;
     private static final int ROTATIONS = 4;
     private static final int NO_ID = -1;
+    /** Of {@link #addWithId}: the motion the teleport leaves is none of the client's axes and not 0 either. */
+    static final int UNKNOWN_MOTION = -1;
     /** At most this many teleports before the session, so that invented confirmations cannot hide more ticks. */
     private static final int JOIN_TELEPORTS = 4;
     /** Unanswered teleports to one place that make a lost setback burst ({@link #burstLost}). */
@@ -49,6 +51,8 @@ final class TeleportQueue {
     // The own velocities (S12, S27) written before the entry's first S08 and before its last repeat.
     private final long[] motionsFirst = new long[CAPACITY];
     private final long[] motionsLast = new long[CAPACITY];
+    /** With an id: the axes whose motion the teleport leaves alone, or {@link #UNKNOWN_MOTION}. */
+    private final int[] keeps = new int[CAPACITY];
     /** The teleport's id, {@link #NO_ID} from a 1.8.8 server. */
     private final int[] ids = new int[CAPACITY];
     private int count;
@@ -104,6 +108,8 @@ final class TeleportQueue {
     private long answers;
     /** Axes every S08 answered since the last tick left the motion of (relative ones). */
     private int answerKeeps = PlayerContext.RELATIVE_POSITION;
+    /** A teleport answered since the last tick left a motion that is not known. */
+    private boolean answerMotionUnknown;
     /** Own velocities written before the S08 answered last, and before the last one absolute on each axis. */
     private long answerMotions;
     private long clearedX;
@@ -216,6 +222,10 @@ final class TeleportQueue {
     private boolean onConfirmedFlying(long nanos, boolean hasPos, double x, double y, double z,
                                       boolean hasLook, float yaw, float pitch, boolean onGround) {
         boolean answer = hasPos && hasLook && !onGround;
+        if (answer && !joinConfirmed && !ridingModern() && !headAt(x, y, z)) {
+            // Confirmed and then somewhere else: a move, which starts where the client was before the teleport.
+            answer = false;
+        }
         if (joinConfirmed) {
             joinConfirmed = false;
         } else {
@@ -224,7 +234,13 @@ final class TeleportQueue {
                     respawnAnswered = true;
                 }
                 answerRotation(nanos, true, yaw, pitch);
-                answerMotion(relative[0], motionsLast[0]);
+                if (keeps[0] == UNKNOWN_MOTION) {
+                    answerMotionUnknown = true;
+                    answerMotion(0, motionsLast[0]);
+                } else {
+                    answerMotion(keeps[0], motionsLast[0]);
+                    answerMotionUnknown &= keeps[0] != 0;
+                }
                 answersInTick = 0;
             } else {
                 unanswered++;
@@ -277,7 +293,8 @@ final class TeleportQueue {
         if (rel == 0) {
             return x == xs[0] && z == zs[0] && (y == ys[0] || owner.legacyClient() && y == legacyAnswerY(ys[0]));
         }
-        if (!self.hasPosition()) {
+        if (!self.hasPosition() || ids[0] != NO_ID && respawnEntry >= 0) {
+            // Relative to a new player entity's place, which it has not reported.
             return ((rel & 1) != 0 || x == xs[0]) && ((rel & 2) != 0 || y == ys[0]) && ((rel & 4) != 0 || z == zs[0]);
         }
         double slack = self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS + 1.0E-9D;
@@ -308,6 +325,7 @@ final class TeleportQueue {
     /** The tick that starts from the answers since the last one has begun: {@link #answerKeeps} starts over. */
     void endTick() {
         answerKeeps = PlayerContext.RELATIVE_POSITION;
+        answerMotionUnknown = false;
         answersInTick = 0;
     }
 
@@ -330,7 +348,7 @@ final class TeleportQueue {
                 // No answer in the teleport's rotation followed: that C06 was the answer, in the client's own.
                 answerRotation(deferredAnswerNanos, true, deferredAnswerYaw, deferredAnswerPitch);
                 unanswered += repeats[0];
-            } else if (!ridingModern() && relative[0] == 0) {
+            } else if (!ridingModern() && (relative[0] == 0 || ids[0] != NO_ID)) {
                 unanswered += 1 + repeats[0];
             }
             // A relative one is answered from the client's own position, which a rider does not send.
@@ -400,10 +418,11 @@ final class TeleportQueue {
     }
 
     /**
-     * A modern server's teleport, written after transaction {@code seq}. Its rotation is not judged yet: what the
-     * client answers with depends on its release.
+     * A modern server's teleport, written after transaction {@code seq}: {@code axes} mark coordinates added to the
+     * client's own, {@code motionAxes} the ones whose motion it keeps ({@link #UNKNOWN_MOTION}: none, and it is not 0).
+     * Its rotation is not judged yet: what the client answers with depends on its release.
      */
-    void addWithId(long seq, int id, long motions) {
+    void addWithId(long seq, int id, double x, double y, double z, int axes, int motionAxes, long motions) {
         if (count == CAPACITY) {
             removeFirst();
         }
@@ -411,7 +430,11 @@ final class TeleportQueue {
             firstId = id;
         }
         ids[count] = id;
-        relative[count] = 0;
+        xs[count] = x;
+        ys[count] = y;
+        zs[count] = z;
+        relative[count] = axes;
+        keeps[count] = motionAxes;
         motionsFirst[count] = motions;
         motionsLast[count] = motions;
         repeats[count] = 0;
@@ -453,6 +476,7 @@ final class TeleportQueue {
         System.arraycopy(ys, 1, ys, 0, count - 1);
         System.arraycopy(zs, 1, zs, 0, count - 1);
         System.arraycopy(ids, 1, ids, 0, count - 1);
+        System.arraycopy(keeps, 1, keeps, 0, count - 1);
         System.arraycopy(repeats, 1, repeats, 0, count - 1);
         System.arraycopy(relative, 1, relative, 0, count - 1);
         System.arraycopy(motionsFirst, 1, motionsFirst, 0, count - 1);
@@ -508,8 +532,9 @@ final class TeleportQueue {
     }
 
     /**
-     * A C06 at the last answered teleport's position, in its rotation, after the client moved away from it, before the
-     * transaction written after that teleport: the real answer to it, late. The C06 matched before was the client's
+     * A C06 at the last answered teleport's position, in its rotation, after the client moved away from it or in the
+     * rotation its last tick reported (a tick sends one only when it turned since), before the transaction written
+     * after that teleport: the real answer to it, late. The C06 matched before was the client's
      * first tick after the answer to an earlier teleport to the same place (the S08 zeroed the motion, so that tick
      * does not move, and the handler's C06 left lastReportedPos behind, so it is sent; replay #26 on mc-test). An axis
      * the S08 leaves alone (a setback) keeps what the client last reported, however it turned since that tick.
@@ -518,7 +543,8 @@ final class TeleportQueue {
         return atAnswered(x, y, z)
                 && yaw == ((answeredFlags & PlayerContext.RELATIVE_YAW) != 0 ? self.yaw() : answeredYaw)
                 && pitch == ((answeredFlags & PlayerContext.RELATIVE_PITCH) != 0 ? self.pitch() : answeredPitch)
-                && self.hasPosition() && (self.x() != x || self.y() != y || self.z() != z);
+                && self.hasPosition() && (self.x() != x || self.y() != y || self.z() != z
+                || self.reported(yaw, pitch));
     }
 
     /** At the last answered teleport's place, before the transaction written after that teleport. */
@@ -594,6 +620,10 @@ final class TeleportQueue {
 
     int answerKeeps() {
         return answerKeeps;
+    }
+
+    boolean answerMotionUnknown() {
+        return answerMotionUnknown;
     }
 
     /** Whether the last flying packet, a tick's, may have been the answer to the last teleport instead. */

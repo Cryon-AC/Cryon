@@ -808,6 +808,30 @@ over five worlds (flat, water, fences, stairs, chests) and moves of up to 10 blo
 reads and 1.4 ms (in water with Depth Strider not known, a Knockback item and nine attacks); walking takes about 2,000
 reads. `PredictionWorkBoundTest`, `PlayerPhysicsTest.aMotionNoPlayerHasIsNotModelledAndReadsNoBlocksOnItsWay`.
 
+## On a modern server (2026-12-23, #307)
+
+Native 1.21-26.2 clients on a modern server are predicted as 1.21+ clients on 1.8.8 are, with only flags. What differs is
+where the facts come from:
+
+- **Blocks**: the server's own shapes, friction, speed and jump factors, and liquids (`BlockTable`), as the client sees them
+  (`ClientWorld`). Cells the client may have either way are tried both ways.
+- **Its own state**: the server sends a client its own flags, pose, speed and attributes, and the client takes them over.
+  Under lag they answer an older state: they stop a swim or start one right before a tick, in which the client's keys may
+  turn the sprint back without a word. Both are tried in the ticks that may have read such an answer
+  (`SprintEchoes`, `SwimEchoLagTest`: 0 failures over 0-300 ms with jitter).
+- **Teleports**: matched by id, with their own relative axes for the place and for the motion.
+- **Other entities**: from 1.9 on they push the player. `Bodies` knows every place a client may show one at, also on its slide
+  to a place far away, and a tick after such a push is followed without a verdict.
+
+Measured on Paper 1.21.11 with the client's own movement code (`LiveModernMoveTest`, `docs/LIVE-TEST.md`) at 50 and
+180 ms, in an arena full of shapes, water, knockback, effects and teleports: about an hour of legit play over six runs
+(98 clients of 35-60 s), 0 flags. With nine clients 73-88 % of the ticks they moved in were judged, among 24 of them
+42-92 %: a tick in which another player may have pushed is not. An 8 % speed, a hover, a higher jump, no knockback and
+climbing walls are each flagged in every run that had them.
+
+Cost there: 34 one-tick simulations and 0.09 ms per player and tick, in the drain lanes; the median tick on open ground
+takes 4.
+
 ## SafeWalk and Eagle
 
 **SafeWalk** (stops at block edges without sneaking) is caught by PredictionA: the server knows the sneak state from `C0B`, and
@@ -831,7 +855,7 @@ Before: only a confirmed failure (buffer 3) set back, to the last position on th
 | Where to | Where the closest 1.8.9 input ends in the failed tick (the engine's `best`). A legit player with those keys would stand there, so the setback takes exactly what the cheat gained, and nothing more. The position is computed through the collisions, so it is never inside a block. From #172: when a knockback is under way (a server velocity refused, cut or taken in the last 10 ticks, or one reaching the client before the setback), the target is where a legit client without keys that took it stands when the client gets the setback; see "Setback along a knockback" below. |
 | Motion | The input's motion after the move is sent as `S12` right after `S08` (PacketEvents, not `setVelocity`), components below 0.005 as 0. A fall keeps falling; knockback the client refused must be taken. Velocities the prediction has not seen the client take (pending, or written after the last drained tick) are applied to it in order (`S12` sets, `S27` adds), and void after the answer: the `S08` zeroed them, the `S12` carries them (#78; before, a knockback written while a setback was in flight was lost). A target that was run on (#172) has applied those the client got before the `S08` in their own tick; the `S12` carries only the rest. |
 | Hold | The target is held from the first failure until the client answers the teleport (at most 40 ticks): the ticks the client managed to send before `S08` are computed from the cheated state and must not move the target. More failures meanwhile send no new teleport. |
-| The answer | The tick after the answer to its own setback is judged (before: never). The position and motion are known; the client's on-ground is its own (a teleport does not touch it): a target on the ground tries both (and a jump), a target in the air only air, so a setback never gives an air jump. From #78 it is judged strictly (tolerance 1E-5) from its first tick: the server set the whole state. Before, the answer started the learning phase (`SETTLED` ticks with 0.01 + slack), so a cheat within that kept its gain every setback, and the next target started from there (low gravity at 1 tick of delay: targets up to 1.40 above the floor, legit 1.25). |
+| The answer | The tick after the answer to its own setback is judged (before: never). The position and motion are known; the client's on-ground is its own (a teleport does not touch it): a target on the ground tries both (and a jump), a target in the air never a jump, so a setback never gives an air jump, but a client that last reported the ground may move and slow down as on it for that tick (#370: judged as in the air only, a client that landed before the setback arrived failed again and was set back again, for seconds after the cheat had stopped). Known: a 1.9+ client without keys that a setback puts so low that it lands in the next tick, exactly where it last reported, sends nothing for that landing; its next jump then fails and is set back once more (1 of 120 simulated runs, only after a real setback). From #78 it is judged strictly (tolerance 1E-5) from its first tick: the server set the whole state. Before, the answer started the learning phase (`SETTLED` ticks with 0.01 + slack), so a cheat within that kept its gain every setback, and the next target started from there (low gravity at 1 tick of delay: targets up to 1.40 above the floor, legit 1.25). |
 | Other checks | Speed, Fly, NoSlow, TimerA and others use PredictionA's target while it is held; otherwise the last safe position as before. |
 
 Simulator (`PredictionSetbackTest`, a server that sets back and a 1.8.9 client with 0-5 ticks of delay):
@@ -1002,6 +1026,9 @@ Found by it (1): with the boots not known (a trace, or right after a boots chang
 landed on the position in water was followed, and its friction (0.546 to 0.8) left another motion than the client's;
 after three settled ticks PredictionA failed a legit swimmer against a pool wall (12 ticks, up to 0.005). Now a water
 tick with the level not known keeps the motion unsettled (`STRIDER_SLACK` 0.2): judged loosely, never strictly.
+Since 2026-12-22 only where the start is not exact: from an exact start every level that lands is a start of the next
+tick (`MAX_LEVEL_STARTS`), and after a correction each level's own motion is one (`striderStarts`), so the level is an
+input like the keys and the tick is judged strictly.
 
 Found by it (2): walking on slime the client is on the ground every other tick (a landing bounces 0.0784 up, which
 gravity eats; the next tick starts with no vertical motion, moves 0 and is in the air). The position never shows which

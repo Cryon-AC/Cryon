@@ -1,0 +1,293 @@
+package com.rajozost.anticheat.live;
+
+import com.rajozost.anticheat.live.net.LagProxy;
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static org.junit.jupiter.api.Assertions.fail;
+
+/**
+ * The movement checks on a Paper 1.21.11 server ({@code -Dlive.scenario=modern}): players that move as a 1.21.11 client
+ * does ({@link ModernRunner}) over every kind of block, through water, lava and cobwebs, up ladders, raise a shield, run
+ * into each other and build, while the server teleports and pushes them and changes their effects and their speed. None
+ * of them may be flagged for anything; those that change their own move must be.
+ */
+class LiveModernMoveTest {
+
+    private static final long SECONDS = Long.getLong("live.move.seconds", 60L);
+    private static final int[] FROM = {-262, -60, -270};
+    private static final int WIDTH = 26;
+    /** Rows of single blocks, of pools and floors, and those the players build in. */
+    private static final int SHAPES = 13;
+    private static final int POOLS = 19;
+    private static final int BUILT = 6;
+    private static final int LENGTH = SHAPES + POOLS + BUILT;
+    private static final int WALL = 7;
+    private static final float DIG_SPEED = 4.0F;
+    /** Of the ticks it moves in. */
+    private static final double MIN_JUDGED = 0.5D;
+    private static final Pattern JUDGED = Pattern.compile("Session of (\\S+) closed: .*, (\\d+) of \\d+ moves judged");
+    private static final int MIN_CHEATED = 5;
+    private static final int MIN_FLAGS = 3;
+    /** The floor's strips, two blocks wide. */
+    private static final String[] FLOORS = {"soul_sand", "honey_block", "slime_block", "ice", "blue_ice", "mud", "magma_block"};
+
+    @Test
+    void runnersAndCheaters() throws Exception {
+        if (!"modern".equals(System.getProperty("live.scenario"))) {
+            return;
+        }
+        Path dir = Paths.get(System.getProperty("live.dir"));
+        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
+        Path java = Paths.get(System.getProperty("live.modernJava",
+                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
+        Path states = dir.resolve("modern-move-states.tsv").toAbsolutePath();
+        List<String> problems = new ArrayList<>();
+        StringBuilder report = new StringBuilder("## Bevægelse på en moderne server (Paper 1.21.11)\n\n");
+        long seed = Long.getLong("live.move.seed", 1L);
+        Map<String, ModernRunner> runners = new LinkedHashMap<>();
+        Map<String, Integer> judged = new HashMap<>();
+        int legit = Integer.getInteger("live.move.legit", 4);
+        for (int i = 0; i < legit; i++) {
+            String name = (i % 2 == 0 ? "LegitNear" : "LegitFar") + (i / 2 + 1);
+            runners.put(name, new ModernRunner(DIG_SPEED, seed + runners.size(), ModernRunner.Cheat.NONE));
+        }
+        for (ModernRunner.Cheat cheat : ModernRunner.Cheat.values()) {
+            if (cheat != ModernRunner.Cheat.NONE && !Boolean.getBoolean("live.move.onlyLegit")) {
+                runners.put(cheat.name(), new ModernRunner(DIG_SPEED, seed + runners.size(), cheat));
+            }
+        }
+        try (TestServer server = TestServer.modern(dir.resolve("server-modern-move"), cache, java,
+                Paths.get(System.getProperty("live.plugin")))
+                .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=-60")
+                .helper(Paths.get(System.getProperty("live.helper")))) {
+            server.start(null);
+            server.command("livestates " + states);
+            server.waitFor(Pattern.compile("LIVESTATES written"), 30);
+            ModernWorld.States names = new ModernWorld.States(states);
+            try (LagProxy near = new LagProxy(server.port, new LagProxy.Profile("near", 25, 10, 0.0D), seed);
+                 LagProxy far = new LagProxy(server.port, new LagProxy.Profile("far", 90, 30, 0.5D), seed + 1)) {
+                run(server, names, runners, new LagProxy[] {near, far}, seed, judged, problems);
+            }
+            for (Map.Entry<String, ModernRunner> e : runners.entrySet()) {
+                Files.write(dir.resolve("modern-move-" + e.getKey() + ".txt"), e.getValue().ticks(), StandardCharsets.UTF_8);
+            }
+            for (String l : server.output(0)) {
+                if (LiveModernServerTest.PLUGIN_ERROR.matcher(l).find() || l.contains("Could not set the block")
+                        || l.contains("Unknown block") || l.contains("LIVEBLOCKS java") || l.contains("<--[HERE]")) {
+                    problems.add("server log: " + l.trim());
+                }
+            }
+            flags(Violations.read(server.dataFolder().resolve("violations.log")), runners, judged, problems, report);
+        }
+        report.append(problems.isEmpty() ? "\nResultat: OK\n" : "\nResultat: FEJL\n");
+        for (String p : problems) {
+            report.append("- ").append(p).append('\n');
+        }
+        Files.write(dir.resolve("live-modern-move-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
+        System.out.println(report);
+        if (!problems.isEmpty()) {
+            fail(problems.size() + " problem(s):\n" + String.join("\n", problems));
+        }
+    }
+
+    private static void run(TestServer server, ModernWorld.States states, Map<String, ModernRunner> runners, LagProxy[] links,
+                            long seed, Map<String, Integer> judged, List<String> problems) throws Exception {
+        Random random = new Random(seed);
+        List<ModernClient> clients = new ArrayList<>();
+        for (Map.Entry<String, ModernRunner> e : runners.entrySet()) {
+            e.getValue().region(states, FROM[0], FROM[1], FROM[2] + LENGTH - BUILT, WIDTH, 3, BUILT);
+            server.command("cryon trace " + e.getKey()); // for whoever reads why the test failed
+            clients.add(new ModernClient("127.0.0.1", links[clients.size() % links.length].port, e.getKey(), e.getValue()));
+        }
+        Thread.sleep(5000L);
+        server.command("gamerule block_drops false");
+        server.command("gamerule spawn_mobs false");
+        server.command("tp @a " + (FROM[0] - 8) + " " + FROM[1] + " " + (FROM[2] - 8));
+        Thread.sleep(2000L);
+        arena(server);
+        LiveModernPhaseTest.ready(server, clients);
+        for (ModernClient c : clients) {
+            server.command("effect give " + c.name + " minecraft:fire_resistance infinite 0 true");
+            server.command("effect give " + c.name + " minecraft:water_breathing infinite 0 true");
+            LiveModernPhaseTest.items(server, c);
+            server.command("item replace entity " + c.name + " weapon.offhand with shield[unbreakable={}]");
+            inside(server, c, random);
+        }
+        Thread.sleep(2000L);
+        for (Map.Entry<String, ModernRunner> e : runners.entrySet()) {
+            e.getValue().moves(true);
+            e.getValue().on(true);
+        }
+        server.command("livekb start 23,31,47 1 0.35 0.4 0.25 " + String.join(" ", runners.keySet()));
+        long steps = SECONDS * 4;
+        for (long s = 0; s < steps; s++) {
+            ModernClient c = clients.get((int) (s % clients.size()));
+            change(server, c, random);
+            Thread.sleep(250L);
+        }
+        server.command("livekb stop");
+        for (ModernRunner r : runners.values()) {
+            r.on(false);
+            r.moves(false);
+        }
+        Thread.sleep(1500L);
+        for (ModernClient c : clients) {
+            if (c.closed() != null) {
+                problems.add(c.name + " lost its connection: " + c.closed());
+            }
+            c.disconnect();
+        }
+        Thread.sleep(1000L);
+        for (String l : server.output(0)) {
+            Matcher m = JUDGED.matcher(l);
+            if (m.find()) {
+                judged.put(m.group(1), Integer.parseInt(m.group(2)));
+            }
+        }
+    }
+
+    private static void inside(TestServer server, ModernClient c, Random random) throws Exception {
+        server.command("tp " + c.name + " " + (FROM[0] + 1 + random.nextInt(WIDTH - 2) + 0.5D) + " " + (FROM[1] + 4) + " "
+                + (FROM[2] + 1 + random.nextInt(LENGTH - 2) + 0.5D));
+    }
+
+    /** What a server does to one player. */
+    private static void change(TestServer server, ModernClient c, Random random) throws Exception {
+        String name = c.name;
+        int what = random.nextInt(12);
+        if (what < 3) {
+            inside(server, c, random);
+        } else if (what == 3) {
+            // Relative: it keeps its motion and its look.
+            server.command("execute as " + name + " at @s run tp @s ~ ~0.75 ~");
+        } else if (what == 4) {
+            server.command("effect give " + name + " minecraft:speed 5 " + random.nextInt(3) + " true");
+        } else if (what == 5) {
+            server.command("effect give " + name + " minecraft:jump_boost 5 " + random.nextInt(3) + " true");
+        } else if (what == 6) {
+            server.command("effect give " + name + " minecraft:slowness 5 " + random.nextInt(2) + " true");
+        } else if (what == 7) {
+            server.command("attribute " + name + " minecraft:movement_speed base set " + (random.nextBoolean() ? 0.1D : 0.13D));
+        } else if (what == 8) {
+            server.command("attribute " + name + " minecraft:sneaking_speed base set " + (random.nextBoolean() ? 0.3D : 0.6D));
+        } else if (what == 9) {
+            // Bursts at once and throws who is near.
+            server.command("execute at " + name + " run summon minecraft:wind_charge ~0.4 ~0.3 ~ {Motion:[0.0,-1.0,0.0]}");
+        } else {
+            LiveModernPhaseTest.items(server, c);
+        }
+    }
+
+    private static void arena(TestServer server) throws Exception {
+        int x0 = FROM[0];
+        int y0 = FROM[1];
+        int z0 = FROM[2];
+        int x1 = x0 + WIDTH;
+        int z1 = z0 + LENGTH;
+        for (int[] w : new int[][] {{x0 - 1, z0 - 1, x1, z0 - 1}, {x0 - 1, z1, x1, z1}, {x0 - 1, z0, x0 - 1, z1 - 1},
+                {x1, z0, x1, z1 - 1}}) {
+            fill(server, w[0], y0, w[1], w[2], y0 + WALL - 1, w[3], "stone");
+        }
+        int cell = 0;
+        for (String shape : LiveModernPhaseTest.SHAPES) {
+            int row = cell * 2 / WIDTH;
+            set(server, x0 + cell * 2 % WIDTH + row % 2, y0, z0 + 2 * row, shape);
+            cell++;
+        }
+        int z = z0 + SHAPES;
+        // A deep pool with columns of bubbles, up and down, and steps out of it.
+        fill(server, x0, y0 - 3, z, x0 + 6, y0 - 1, z + 6, "water");
+        set(server, x0 + 1, y0 - 4, z + 1, "soul_sand");
+        fill(server, x0 + 1, y0 - 3, z + 1, x0 + 1, y0 - 1, z + 1, "bubble_column[drag=false]");
+        set(server, x0 + 5, y0 - 4, z + 5, "magma_block");
+        fill(server, x0 + 5, y0 - 3, z + 5, x0 + 5, y0 - 1, z + 5, "bubble_column[drag=true]");
+        set(server, x0 + 3, y0 - 1, z, "oak_stairs[facing=north,waterlogged=true]");
+        set(server, x0 + 3, y0 - 1, z + 3, "oak_slab[type=bottom,waterlogged=true]");
+        // Water and lava that flow in a basin a block high.
+        fill(server, x0 + 8, y0, z, x0 + 14, y0, z + 6, "stone");
+        fill(server, x0 + 9, y0, z + 1, x0 + 13, y0, z + 5, "air");
+        fill(server, x0 + 17, y0, z, x0 + 22, y0, z + 5, "stone");
+        fill(server, x0 + 18, y0, z + 1, x0 + 21, y0, z + 4, "air");
+        flow(server, x0 + 9, y0, z + 1, "water");
+        flow(server, x0 + 18, y0, z + 1, "lava");
+        for (int i = 0; i < FLOORS.length; i++) {
+            fill(server, x0 + 3 * i + 1, y0 - 1, z + 8, x0 + 3 * i + 2, y0 - 1, z + 11, FLOORS[i]);
+        }
+        fill(server, x0 + 22, y0, z + 8, x0 + 23, y0 + 1, z + 9, "cobweb");
+        fill(server, x0 + 22, y0, z + 11, x0 + 23, y0, z + 12, "sweet_berry_bush[age=3]");
+        // A tower with a ladder, vines and an open trapdoor over the ladder.
+        fill(server, x0 + 3, y0, z + 14, x0 + 4, y0 + 4, z + 15, "stone");
+        fill(server, x0 + 3, y0, z + 13, x0 + 3, y0 + 3, z + 13, "ladder[facing=north]");
+        set(server, x0 + 3, y0 + 4, z + 13, "oak_trapdoor[facing=north,open=true]");
+        fill(server, x0 + 5, y0, z + 14, x0 + 5, y0 + 4, z + 15, "vine[west=true]");
+        // Stairs up to a floor, whose underside is too low to stand under at one end and to sneak under at the other.
+        for (int i = 0; i < 4; i++) {
+            fill(server, x0 + 8 + i, y0 + i, z + 13, x0 + 8 + i, y0 + i, z + 15, "oak_stairs[facing=east]");
+        }
+        fill(server, x0 + 12, y0 + 3, z + 13, x0 + 15, y0 + 3, z + 15, "stone");
+        fill(server, x0 + 12, y0 + 1, z + 13, x0 + 13, y0 + 1, z + 15, "oak_slab[type=top]");
+        fill(server, x0 + 17, y0 + 1, z + 13, x0 + 19, y0 + 1, z + 15, "stone");
+        fill(server, x0 + 17, y0 + 2, z + 13, x0 + 19, y0 + 2, z + 15, "snow[layers=5]");
+        fill(server, x0 + 21, y0, z + 14, x0 + 24, y0, z + 15, "white_bed[part=foot,facing=east]");
+        fill(server, x0 + 6, y0, z + 17, x0 + 20, y0, z + 17, "oak_fence[east=true,west=true]");
+        fill(server, x0 + 10, y0, z + 17, x0 + 11, y0, z + 17, "air");
+        Thread.sleep(3000L);
+    }
+
+    private static void fill(TestServer server, int x, int y, int z, int x2, int y2, int z2, String block) throws Exception {
+        server.command("fill " + x + " " + y + " " + z + " " + x2 + " " + y2 + " " + z2 + " minecraft:" + block + " strict");
+    }
+
+    private static void set(TestServer server, int x, int y, int z, String block) throws Exception {
+        server.command("setblock " + x + " " + y + " " + z + " minecraft:" + block + " strict");
+    }
+
+    /** With updates: it runs. */
+    private static void flow(TestServer server, int x, int y, int z, String liquid) throws Exception {
+        server.command("setblock " + x + " " + y + " " + z + " minecraft:" + liquid);
+    }
+
+    private static void flags(Violations v, Map<String, ModernRunner> runners, Map<String, Integer> judged,
+                              List<String> problems, StringBuilder report) {
+        for (Map.Entry<String, ModernRunner> e : runners.entrySet()) {
+            ModernRunner r = e.getValue();
+            Map<String, Integer> seen = v.byCheck(e.getKey());
+            report.append("- ").append(e.getKey()).append(": ").append(r.walked()).append(" ticks i bevægelse (")
+                    .append(judged.get(e.getKey())).append(" bedømt, ").append(r.unsure()).append(" usikre), ").append(r.knocked()).append(" skub, ").append(r.used())
+                    .append(" gange skjold, ").append(r.places()).append(" placeringer, ").append(r.digs())
+                    .append(" gravet, ").append(r.cheated()).append(" ticks snydt: ").append(seen).append('\n');
+            if (r.walked() < SECONDS * 8) {
+                problems.add(e.getKey() + " hardly moved: " + r.walked() + " ticks");
+            }
+            if (judged.getOrDefault(e.getKey(), 0) < r.walked() * MIN_JUDGED) {
+                problems.add(e.getKey() + " was judged in " + judged.get(e.getKey()) + " of " + r.walked() + " ticks");
+            }
+            boolean cheats = !e.getKey().startsWith("Legit");
+            if (cheats && r.cheated() < MIN_CHEATED) {
+                problems.add(e.getKey() + " hardly cheated: " + r.cheated() + " ticks");
+            }
+            int flags = seen.values().stream().mapToInt(Integer::intValue).sum();
+            if (cheats && flags < MIN_FLAGS) {
+                problems.add(e.getKey() + " cheated " + r.cheated() + " ticks, flagged " + flags);
+            }
+            for (Violations.Entry f : v.of(e.getKey())) {
+                if (!cheats) {
+                    problems.add("legit client flagged: " + f.line);
+                }
+            }
+        }
+    }
+}

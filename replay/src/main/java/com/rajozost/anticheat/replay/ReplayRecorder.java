@@ -58,7 +58,7 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     public static final int SEGMENTS = 3;
-    private static final int EFFECTS = 32;
+    private static final int EFFECTS = 48;
     private static final int MAX_LABEL = 64;
 
     private static final class Segment {
@@ -411,6 +411,9 @@ public final class ReplayRecorder implements ConnectionEvents {
                 w.serverAttachEntity(now, m.entityId(), 0);
             }
         });
+        if (ctx.bodies() != null) {
+            ctx.bodies().write(w, now, ctx.entities());
+        }
         if (ctx.cameraEntityId() != -1 && ctx.cameraEntityId() != self) {
             w.serverCamera(now, ctx.cameraEntityId());
         }
@@ -616,6 +619,16 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.serverEntitySpawn(nanos, entityId, type, x, y, z);
+        end(nanos);
+    }
+
+    @Override
+    public void serverEntityBody(long nanos, int entityId, double x, double y, double z, double halfWidth,
+                                 double height) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityBody(nanos, entityId, x, y, z, halfWidth, height);
         end(nanos);
     }
 
@@ -1060,6 +1073,24 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.serverSelfFlags(nanos, flags);
+        end(nanos);
+    }
+
+    @Override
+    public void serverSelfUse(long nanos, int flags) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverSelfUse(nanos, flags);
+        end(nanos);
+    }
+
+    @Override
+    public void serverOwnMotion(long nanos, boolean adds, double x, double y, double z) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverOwnMotion(nanos, adds, x, y, z);
         end(nanos);
     }
 

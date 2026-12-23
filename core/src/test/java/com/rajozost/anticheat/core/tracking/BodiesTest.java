@@ -1,0 +1,258 @@
+package com.rajozost.anticheat.core.tracking;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class BodiesTest {
+
+    private final Bodies bodies = new Bodies();
+    private long sent = 100L;
+
+    private void ticks(int n, long acked) {
+        for (int i = 0; i < n; i++) {
+            bodies.tick(acked);
+        }
+    }
+
+    private boolean free(double x, double y, double z) {
+        return bodies.free(x - 0.3D, y, z - 0.3D, x + 0.3D, y + 1.8D, z + 0.3D, sent);
+    }
+
+    @Test
+    void onlyWhereItStands() {
+        bodies.put(1, true, 5.0D, 64.0D, 5.0D, 0.3D, 1.8D, sent);
+        assertFalse(free(5.5D, 64.0D, 5.0D));
+        assertTrue(free(5.7D, 64.0D, 5.0D));
+        assertTrue(free(5.0D, 65.9D, 5.0D));
+        assertTrue(free(5.0D, 62.1D, 5.0D));
+        bodies.scale(1, 2.0D);
+        assertFalse(free(5.7D, 64.0D, 5.0D));
+        assertFalse(free(5.0D, 65.9D, 5.0D));
+    }
+
+    @Test
+    void anywhereOnItsWayUntilTheClientSurelyShowsTheEnd() {
+        bodies.put(1, true, 5.0D, 64.0D, 5.0D, 0.3D, 1.8D, sent++);
+        ticks(12, sent);
+        for (int i = 0; i < 20; i++) {
+            bodies.moved(1, 4096, 0, 0, sent++);
+        }
+        assertFalse(free(5.0D, 64.0D, 5.0D));
+        assertFalse(free(15.0D, 64.0D, 5.0D));
+        assertFalse(free(25.0D, 64.0D, 5.0D));
+        // The client answers up to the last move's own transaction, but not that it has read the move.
+        ticks(20, sent - 1);
+        assertFalse(free(24.0D, 64.0D, 5.0D));
+        sent++;
+        ticks(3, sent);
+        assertFalse(free(15.0D, 64.0D, 5.0D));
+        ticks(20, sent);
+        free(15.0D, 64.0D, 5.0D);
+        sent++;
+        ticks(20, sent);
+        assertTrue(free(15.0D, 64.0D, 5.0D));
+        assertFalse(free(25.0D, 64.0D, 5.0D));
+    }
+
+    @Test
+    void aRiderIsWhereItsVehicleIs() {
+        bodies.put(1, false, 0.0D, 64.0D, 0.0D, 0.7D, 1.6D, sent);
+        bodies.put(2, true, 0.0D, 64.0D, 0.0D, 0.3D, 1.8D, sent);
+        bodies.rides(2, 1);
+        bodies.placed(1, 30.0D, 64.0D, 0.0D, true, sent++);
+        assertFalse(free(30.0D, 66.0D, 0.0D));
+        assertFalse(free(31.5D, 64.0D, 0.0D));
+        bodies.rides(2, -1);
+        assertFalse(free(31.5D, 64.0D, 0.0D));
+        ticks(30, sent + 1);
+        bodies.placed(2, 31.0D, 64.0D, 0.0D, true, ++sent);
+        assertFalse(free(31.0D, 64.0D, 0.0D));
+    }
+
+    @Test
+    void goneOnceTheClientReadIt() {
+        bodies.put(1, true, 5.0D, 64.0D, 5.0D, 0.3D, 1.8D, sent);
+        bodies.destroyed(1, sent);
+        ticks(10, sent);
+        assertFalse(free(5.0D, 64.0D, 5.0D));
+        ticks(4, sent + 1);
+        assertFalse(free(5.0D, 64.0D, 5.0D));
+        ticks(1, sent + 1);
+        assertTrue(free(5.0D, 64.0D, 5.0D));
+        assertFalse(bodies.has(1));
+        bodies.put(1, true, 5.0D, 64.0D, 5.0D, 0.3D, 1.8D, sent);
+        bodies.newWorld(sent);
+        // Sent again in the new world before the client left the old one.
+        bodies.put(1, true, 9.0D, 64.0D, 9.0D, 0.3D, 1.8D, sent);
+        ticks(20, sent + 1);
+        assertTrue(bodies.has(1));
+        assertFalse(free(9.0D, 64.0D, 9.0D));
+    }
+
+    /** A client that shows every entity as vanilla does never shows one in a place that was called free. */
+    @Test
+    void neverFreeWhereAClientShowsIt() {
+        Random random = new Random(7L);
+        int met = 0;
+        int free = 0;
+        for (int round = 0; round < 300; round++) {
+            Bodies told = new Bodies();
+            int delay = random.nextInt(12);
+            double[][] shown = new double[6][];
+            double[][] goal = new double[6][];
+            int[] steps = new int[6];
+            double[][][] sentAt = new double[200 + delay + 1][6][];
+            double[][] now = new double[6][];
+            for (int i = 0; i < 6; i++) {
+                now[i] = new double[]{random.nextInt(4), 64.0D, random.nextInt(4)};
+                shown[i] = now[i].clone();
+                goal[i] = now[i].clone();
+                told.put(i, i % 2 == 0, now[i][0], now[i][1], now[i][2], 0.3D, 1.8D, 0L);
+            }
+            double x = 0.0D;
+            double z = 0.0D;
+            double ox = 0.0D;
+            double oz = 0.0D;
+            boolean pushedBefore = false;
+            for (int t = 1; t < 200; t++) {
+                // The server's tick t, written after transaction t - 1 and before t.
+                for (int i = 0; i < 6; i++) {
+                    if (random.nextInt(3) == 0) {
+                        int dx = random.nextInt(4096) - 2048;
+                        int dz = random.nextInt(4096) - 2048;
+                        now[i][0] += dx / 4096.0D;
+                        now[i][2] += dz / 4096.0D;
+                        told.moved(i, dx, 0, dz, t - 1);
+                        sentAt[t][i] = now[i].clone();
+                    }
+                }
+                // The client's tick, which has read all up to the server's tick t - delay.
+                int read = t - delay;
+                if (read < 1) {
+                    told.tick(-1L);
+                    continue;
+                }
+                told.tick(read);
+                x += (random.nextDouble() - 0.5D) * 0.6D;
+                z += (random.nextDouble() - 0.5D) * 0.6D;
+                boolean isFree = told.free(Math.min(x, ox) - 0.3D, 64.0D, Math.min(z, oz) - 0.3D,
+                        Math.max(x, ox) + 0.3D, 65.8D, Math.max(z, oz) + 0.3D, t);
+                boolean pushed = false;
+                for (int i = 0; i < 6; i++) {
+                    if (sentAt[read][i] != null) {
+                        goal[i] = sentAt[read][i];
+                        steps[i] = i % 2 == 0 ? 3 : 10;
+                    }
+                    pushed |= meets(shown[i], x, z);
+                    if (steps[i] > 0) {
+                        shown[i][0] += (goal[i][0] - shown[i][0]) / steps[i];
+                        shown[i][2] += (goal[i][2] - shown[i][2]) / steps[i];
+                        steps[i]--;
+                    }
+                    pushed |= meets(shown[i], x, z);
+                }
+                // A push after the tick's move moves the player in the next tick, which starts where this one ended.
+                assertFalse(isFree && (pushed || pushedBefore), "round " + round + " tick " + t);
+                met += pushed ? 1 : 0;
+                free += isFree ? 1 : 0;
+                pushedBefore = pushed;
+                ox = x;
+                oz = z;
+            }
+        }
+        assertTrue(met > 1000, "met " + met);
+        assertTrue(free > 1000, "free " + free);
+    }
+
+    /**
+     * An entity slides a part of what is left of its way with every tick, and starts over with every packet: one put
+     * blocks away while it moves on is still on its way there after the ticks a slide takes.
+     */
+    @Test
+    void neverFreeWhereAFarSlideStillPasses() {
+        Random random = new Random(9L);
+        int met = 0;
+        int free = 0;
+        for (int round = 0; round < 600; round++) {
+            Bodies told = new Bodies();
+            int steps = round % 2 == 0 ? 3 : 10;
+            int delay = random.nextInt(8);
+            int jitter = random.nextInt(4);
+            int every = 1 + random.nextInt(3);
+            double[] now = {0.0D, 64.0D, 0.0D};
+            double[] shown = now.clone();
+            double[] goal = now.clone();
+            int left = 0;
+            double[][] sentAt = new double[301][];
+            double vx = 0.0D;
+            double vz = 0.0D;
+            told.put(1, round % 2 == 0, 0.0D, 64.0D, 0.0D, 0.3D, 1.8D, 0L);
+            // Others see it come past where they stand.
+            double x = random.nextInt(9) - 4;
+            double z = random.nextInt(9) - 4;
+            int read = 0;
+            boolean pushedBefore = false;
+            for (int t = 1; t <= 300; t++) {
+                if (t % 40 == 0) {
+                    now[0] = random.nextInt(25) - 12;
+                    now[2] = random.nextInt(25) - 12;
+                    told.placed(1, now[0], 64.0D, now[2], true, t - 1);
+                    sentAt[t] = now.clone();
+                    vx = random.nextDouble() * 0.6D - 0.3D;
+                    vz = random.nextDouble() * 0.6D - 0.3D;
+                } else if (t % every == 0) {
+                    int dx = (int) (vx * every * 4096.0D);
+                    int dz = (int) (vz * every * 4096.0D);
+                    now[0] += dx / 4096.0D;
+                    now[2] += dz / 4096.0D;
+                    told.moved(1, dx, 0, dz, t - 1);
+                    sentAt[t] = now.clone();
+                }
+                int until = Math.max(read, t - delay - random.nextInt(jitter + 1));
+                while (read < until) {
+                    if (sentAt[++read] != null) {
+                        goal = sentAt[read];
+                        left = steps;
+                    }
+                }
+                told.tick(read);
+                boolean isFree = told.free(x - 0.3D, 64.0D, z - 0.3D, x + 0.3D, 65.8D, z + 0.3D, t);
+                boolean pushed = meets(shown, x, z);
+                if (left > 0) {
+                    shown[0] += (goal[0] - shown[0]) / left;
+                    shown[2] += (goal[2] - shown[2]) / left;
+                    left--;
+                }
+                pushed |= meets(shown, x, z);
+                assertFalse(isFree && (pushed || pushedBefore), "round " + round + " tick " + t + " steps " + steps);
+                met += pushed ? 1 : 0;
+                free += isFree ? 1 : 0;
+                pushedBefore = pushed;
+            }
+        }
+        assertTrue(met > 500, "met " + met);
+        assertTrue(free > 600 * 300 / 2, "free " + free);
+    }
+
+    private static boolean meets(double[] at, double x, double z) {
+        return Math.abs(at[0] - x) < 0.6D && Math.abs(at[2] - z) < 0.6D;
+    }
+
+    @Test
+    void nothingIsFreeBeyondItsRoom() {
+        for (int i = 0; i <= Bodies.MOST; i++) {
+            bodies.put(i, false, 500.0D, 64.0D, 500.0D, 0.3D, 1.8D, sent);
+        }
+        assertEquals(Bodies.MOST, bodies.size());
+        assertFalse(free(0.0D, 64.0D, 0.0D));
+        bodies.newWorld(sent);
+        ticks(30, sent + 1);
+        assertEquals(0, bodies.size());
+        assertTrue(free(0.0D, 64.0D, 0.0D));
+    }
+}

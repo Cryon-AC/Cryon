@@ -155,7 +155,7 @@ public final class BlockShapes {
         int id = state >>> 4;
         int meta = state & 15;
         if (id >= 256) {
-            table(w.table(), state, x, y, z, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, out);
+            table(w, w.table(), state, x, y, z, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, out);
             return;
         }
         if (id == 36) {
@@ -186,7 +186,7 @@ public final class BlockShapes {
     }
 
     /** A modern server's block: its boxes are asked of the server itself, joined and turned as the state says. */
-    private static void table(BlockTable table, int state, int x, int y, int z, double qMinX, double qMinY,
+    private static void table(BlockStates w, BlockTable table, int state, int x, int y, int z, double qMinX, double qMinY,
                               double qMinZ, double qMaxX, double qMaxY, double qMaxZ, BoxList out) {
         if (table == null || !BlockTable.holds(state) || table.is(state, BlockTable.UNSURE)) {
             out.markUncertain();
@@ -198,6 +198,31 @@ public final class BlockShapes {
         for (int i = 0; i < b.length; i += 6) {
             a.box(b[i], b[i + 1], b[i + 2], b[i + 3], b[i + 4], b[i + 5]);
         }
+        if (table.is(state, BlockTable.PISTON)) {
+            arm(w, table, table.facing(state), x, y, z, a);
+        }
+    }
+
+    /** The quarter of the head's arm in the cell of its piston, which faces {@code facing}. */
+    private static void arm(BlockStates w, BlockTable table, int facing, int x, int y, int z, Adder a) {
+        int way = (facing & 1) == 0 ? -1 : 1;
+        int dx = facing >= 4 ? way : 0;
+        int dy = facing < 2 ? way : 0;
+        int dz = facing >> 1 == 1 ? way : 0;
+        int head = w.state(x + dx, y + dy, z + dz);
+        if (head == BlockStates.UNKNOWN || BlockStates.twoStates(head)) {
+            a.uncertain();
+        } else if (BlockTable.holds(head) && table.is(head, BlockTable.PISTON_HEAD) && table.facing(head) == facing) {
+            a.box(low(dx), low(dy), low(dz), high(dx), high(dy), high(dz));
+        }
+    }
+
+    private static double low(int way) {
+        return way == 0 ? 0.375D : way < 0 ? 0.0D : 0.75D;
+    }
+
+    private static double high(int way) {
+        return way == 0 ? 0.625D : way < 0 ? 0.25D : 1.0D;
     }
 
     private static void special(BlockStates w, int x, int y, int z, int id, int meta, Adder a) {
@@ -1061,6 +1086,47 @@ public final class BlockShapes {
     /** {@link #fullCube} for a client of {@code protocol} (farmland is not one from 1.10). */
     public static boolean fullCube(int id, int protocol) {
         return fullCube(id) && (id != FARMLAND || protocol < Protocols.V1_10);
+    }
+
+    /**
+     * 1.12 and 1.12.2: a horizontal side of the block that lets a waterfall beside it pull down
+     * ({@code BlockLiquid.causesDownwardCurrent}: {@code BlockFaceShape.SOLID} and not one of
+     * {@code Block.isExceptBlockForAttachWithPiston}): cubes and soul sand, not ice, leaves, glass, glowstone, beacon,
+     * sea lantern or farmland. Read from the client for every id.
+     */
+    static boolean solidFace(int id) {
+        switch (id) {
+            case 88:
+                return true;
+            case 18: case 161: // leaves
+            case 20: case 95: // glass
+            case 60: case 79: case 89: case 138: case 169:
+                return false;
+            default:
+                return fullCube(id) && blocksMovement(id);
+        }
+    }
+
+    /**
+     * 1.14+ {@code BlockState.isFaceSturdy} (the whole side has a support shape) for side {@code d}: 0 north, 1 east,
+     * 2 south, 3 west. The support shape is the collision shape but for leaves (none) and, from 1.16, soul sand and eight
+     * layers of snow (a whole block). {@code boxes} is scratch, uncertain where the block is not known.
+     */
+    static boolean sturdySide(BlockStates w, int x, int y, int z, int id, int meta, int d, BoxList boxes) {
+        switch (id) {
+            case 18: case 161:
+                return false;
+            case 78:
+                return (meta & 7) == 7 && w.protocol() >= Protocols.V1_16;
+            case 88:
+                return w.protocol() >= Protocols.V1_16;
+            case 118: case 154:
+                // Cauldron, hopper: open between the feet, or under the rim.
+                return false;
+            default:
+                collect(w, x, y, z, x, y, z, x + 1.0D, y + 1.0D, z + 1.0D, boxes);
+                return boxes.coversSide(x, y, z, d);
+        }
     }
 
     /** The anvil's own bounds ({@code BlockAnvil.setBlockBoundsBasedOnState}). */

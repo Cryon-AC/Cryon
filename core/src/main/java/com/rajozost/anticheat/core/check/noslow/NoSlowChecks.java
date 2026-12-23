@@ -86,6 +86,11 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     static final double EPSILON = 0.002D;
     /** Input while using an item: 0.2 x 0.98 per key, both keys of a diagonal kept (length below 1). */
     static final double USE_INPUT = (double) (0.2F * 0.98F) * Math.sqrt(2.0D);
+    /**
+     * A move this short along an axis is none: a 1.9-1.16.5 client that changes its pose builds its box anew, and the
+     * middle of that box, which is its position, is up to an ulp away.
+     */
+    private static final double STILL = 1.0E-9D;
     /** Input while sneaking without an item in use, both keys of a diagonal. */
     static final double SNEAK_INPUT = (double) (0.3F * 0.98F) * Math.sqrt(2.0D);
     /** 0.16277136 / (0.6 * 0.91)^3, about 1: ground acceleration over the movement speed attribute, plain floor. */
@@ -115,7 +120,6 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
     static final int MAX_QUEUED = 256;
     static final double HALF_WIDTH = 0.3D;
     static final double PLAYER_HEIGHT = 1.8D;
-    static final double INSET = 0.001D;
     /** Excess (blocks) at which a failure gets the full weight of 2. */
     static final double FULL_WEIGHT_AT = 0.05D;
 
@@ -440,7 +444,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         double fz = (prevZ - ppZ) * friction;
         double dx = self.baseX() - prevX;
         double dz = self.baseZ() - prevZ;
-        if ((dx == 0.0D && zeroSmall(fx, fz) != 0.0D) || (dz == 0.0D && zeroSmall(fz, fx) != 0.0D)) {
+        if (Math.abs(dx) <= STILL && zeroSmall(fx, fz) != 0.0D || Math.abs(dz) <= STILL && zeroSmall(fz, fx) != 0.0D) {
             // A component that did not move at all while the motion had one: a block stopped that axis.
             return;
         }
@@ -495,16 +499,18 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
 
         double margin = HALF_WIDTH + 0.05D;
         double[] box = {
-                Math.min(ppX, Math.min(prevX, self.baseX())) - margin, Math.min(ppY, Math.min(prevY, self.baseY())) + INSET,
+                Math.min(ppX, Math.min(prevX, self.baseX())) - margin, Math.min(ppY, Math.min(prevY, self.baseY()))
+                        + Protocols.insideMargin(protocol),
                 Math.min(ppZ, Math.min(prevZ, self.baseZ())) - margin,
                 Math.max(ppX, Math.max(prevX, self.baseX())) + margin,
                 Math.max(ppY, Math.max(prevY, self.baseY())) + PLAYER_HEIGHT + 0.05D,
                 Math.max(ppZ, Math.max(prevZ, self.baseZ())) + margin};
+        self.addWebReach(protocol, box, margin, 0.0D, PLAYER_HEIGHT);
         String detail = excess <= 0.0D ? null : String.format("moved %.3f using %s, vanilla at most %.3f + %.4f "
                         + "input (%s, input %.4f = x%.1f)", Math.sqrt(dx * dx + dz * dz), kindName(use.kind()),
                 Math.sqrt(bx * bx + bz * bz), allowed, prevOnGround ? "ground" : "air", input, input / allowed);
-        pending = new Judgement(excess, detail, box, protocol, ppOnGround, ppX, ppY, ppZ, acked, player.uuid(),
-                player.name(), player.latency().medianRttNanos());
+        pending = new Judgement(excess, detail, box, protocol, ppOnGround, ppX, ppY, ppZ, prevOnGround,
+                prevX, prevY, prevZ, acked, player.uuid(), player.name(), player.latency().medianRttNanos());
         pendingSlot = player.reportedSlot();
     }
 
@@ -537,7 +543,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         if (!held) {
             return Math.max(beyond, below);
         }
-        return move > 0.0D ? beyond : move < 0.0D ? below : 0.0D;
+        return move > STILL ? beyond : move < -STILL ? below : 0.0D;
     }
 
     private void enqueue(Judgement j) {
@@ -589,9 +595,11 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
             }
             if (!view.clear(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5], j.acked)
                     || (j.groundFriction && !view.plainFloor(j.floorX, j.floorY, j.floorZ, j.acked))
+                    || (j.onGroundAtStart && !view.plainFloorFor(j.protocol, j.startX, j.startY, j.startZ, j.acked))
                     || (Protocols.newerThan18(j.protocol) && (j.groundFriction
-                    && !view.plainFloorUnder(j.floorX, j.floorY, j.floorZ, j.acked)
-                    || !view.unpushed(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])))) {
+                    && !view.plainFloorFor(j.protocol, j.floorX, j.floorY, j.floorZ, j.acked)
+                    || !view.unpushed(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])
+                    || !view.noSpeedFactor(j.protocol, j.box[0], j.box[1], j.box[2], j.box[3], j.box[5], j.acked)))) {
                 // A block may explain it: neither pass nor fail.
                 continue;
             }
@@ -704,13 +712,19 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         final double floorX;
         final double floorY;
         final double floorZ;
+        /** The last move ended on the ground there: slime under it slowed what the client kept of it. */
+        final boolean onGroundAtStart;
+        final double startX;
+        final double startY;
+        final double startZ;
         final long acked;
         final UUID player;
         final String name;
         final long pingNanos;
 
         Judgement(double excess, String detail, double[] box, int protocol, boolean groundFriction, double floorX,
-                  double floorY, double floorZ, long acked, UUID player, String name, long pingNanos) {
+                  double floorY, double floorZ, boolean onGroundAtStart, double startX, double startY, double startZ,
+                  long acked, UUID player, String name, long pingNanos) {
             this.excess = excess;
             this.detail = detail;
             this.box = box;
@@ -719,6 +733,10 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
             this.floorX = floorX;
             this.floorY = floorY;
             this.floorZ = floorZ;
+            this.onGroundAtStart = onGroundAtStart;
+            this.startX = startX;
+            this.startY = startY;
+            this.startZ = startZ;
             this.acked = acked;
             this.player = player;
             this.name = name;

@@ -4,9 +4,15 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.spigot.engine.NumericItemIds;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.ItemMeta;
+
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 
 /**
  * A modern server's item types by {@link Material}: the numeric id the checks and the traces know ({@link
@@ -29,6 +35,9 @@ final class ModernItems {
     /** {@code FoodData.needsFood} is true below 20; at 19 the client may not yet know the server's level. */
     private static final int SURELY_HUNGRY = 18;
     private static final int FULL = 20;
+
+    /** {@code ItemMeta.isGlider}, null on a server before 1.21.2. */
+    private static final MethodHandle IS_GLIDER = isGlider();
 
     private static final short[] IDS;
     private static final byte[] USES;
@@ -140,6 +149,49 @@ final class ModernItems {
             }
         } catch (RuntimeException e) {
             return ConnectionEvents.USE_UNKNOWN;
+        }
+    }
+
+    /** {@code LivingEntity.canGlide}: an elytra, from 1.21.2 on any armor with the {@code glider} component. */
+    static boolean glides(PlayerInventory inventory) {
+        for (ItemStack piece : inventory.getArmorContents()) {
+            if (piece != null && (piece.getType() == Material.ELYTRA || glides(piece))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean glides(ItemStack piece) {
+        if (IS_GLIDER == null || !piece.hasItemMeta()) {
+            return false;
+        }
+        try {
+            return (boolean) IS_GLIDER.invoke(piece.getItemMeta());
+        } catch (Throwable e) {
+            return true; // not known
+        }
+    }
+
+    /** A Riptide trident in reach of the hands; the client may have put it away since it threw itself. */
+    static boolean riptide(PlayerInventory inventory) {
+        for (int slot = 0; slot < 9; slot++) {
+            if (riptide(inventory.getItem(slot))) {
+                return true;
+            }
+        }
+        return riptide(inventory.getItemInOffHand());
+    }
+
+    private static boolean riptide(ItemStack item) {
+        return item != null && item.getType() == Material.TRIDENT && item.getEnchantmentLevel(Enchantment.RIPTIDE) > 0;
+    }
+
+    private static MethodHandle isGlider() {
+        try {
+            return MethodHandles.publicLookup().findVirtual(ItemMeta.class, "isGlider", MethodType.methodType(boolean.class));
+        } catch (NoSuchMethodException | IllegalAccessException e) {
+            return null; // before 1.21.2
         }
     }
 

@@ -469,6 +469,15 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     }
 
     @Override
+    public int bootsStrider() {
+        if (depthStrider() == 0) {
+            return 0;
+        }
+        ItemStack boots = player.getInventory().getBoots();
+        return boots == null ? 0 : Math.min(3, boots.getEnchantmentLevel(Enchantment.DEPTH_STRIDER));
+    }
+
+    @Override
     public int state(int x, int y, int z) {
         int cx = x - ox;
         int cy = y - oy;
@@ -482,6 +491,11 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
             stamp[i] = generation;
         }
         return cache[i];
+    }
+
+    @Override
+    public boolean ultraWarm() {
+        return world.getEnvironment() == org.bukkit.World.Environment.NETHER;
     }
 
     /**

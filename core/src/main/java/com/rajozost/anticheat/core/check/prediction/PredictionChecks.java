@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.UsableItems;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.latency.SyncedValue;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -12,6 +13,7 @@ import com.rajozost.anticheat.core.check.wtap.SprintEchoes;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.criticals.CriticalsHop;
 import com.rajozost.anticheat.core.check.noslow.SureUse;
+import com.rajozost.anticheat.core.movement.BlockTable;
 import com.rajozost.anticheat.core.movement.ClientFlight;
 import com.rajozost.anticheat.core.movement.ClientJumpBoost;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
@@ -21,7 +23,9 @@ import com.rajozost.anticheat.core.movement.MoveFixTracker;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.movement.SpecialState;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -129,6 +133,17 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * later (a player not holding the sprint key then sends the stop). {@link #sinceStart} reads 599 in that tick.
      */
     static final int SPRINT_TICKS = 599;
+    /** A modern server: the client may glide, if it wears something to glide with ({@link PredictionWorld#glider}). */
+    private static final int GLIDE = 1 << 24;
+    /** A modern server: the client let go of an item in this tick, maybe a Riptide trident. */
+    private static final int RELEASED = 1 << 25;
+    /** A modern server: an entity may have pushed the client's player in this tick, or stood in its way. */
+    private static final int PUSHED = 1 << 26;
+    /** {@link MovementPredictor.Tick#sprintTold} and {@link MovementPredictor.Tick#swimTold}. */
+    private static final int SPRINT_TOLD = 1 << 27;
+    private static final int SWIM_TOLD = 1 << 28;
+    /** Ticks a Riptide throw is followed without a rule for it: {@code TridentItem.releaseUsing} spins for 20. */
+    private static final int SPIN_TICKS = 22;
     /** WTapC is enabled: {@link #load} only asks the prediction for stops then (main thread). */
     private boolean stopOn;
     /**
@@ -180,6 +195,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final ClientFlight flight = new ClientFlight();
     /** The client's Jump Boost (S1D, S1E, new entities). */
     private final ClientJumpBoost jump = new ClientJumpBoost();
+    /** What a modern server gives the client that the movement code has no rule for: ticks with it are not judged. */
+    private final SpecialState special = new SpecialState();
+    private final SyncedValue spin = new SyncedValue(0.0D);
+    private boolean released;
     private boolean lastSprint;
     private boolean itemPossible;
     /** NoSlowB (network thread): the use the client surely holds, as in NoSlowA. */
@@ -212,6 +231,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final long[] qClearedY = new long[MAX_QUEUED];
     private final long[] qClearedZ = new long[MAX_QUEUED];
     private final float[] qYaw = new float[MAX_QUEUED];
+    private final float[] qPitch = new float[MAX_QUEUED];
     private final long[] qAcked = new long[MAX_QUEUED];
     private final long[] qNanos = new long[MAX_QUEUED];
     private final int[] qItem = new int[MAX_QUEUED];
@@ -227,6 +247,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final int[] qFlyToggle = new int[MAX_QUEUED];
     /** The highest Haste level (amplifier + 1, 0 none) the client may hold in the tick. */
     private final int[] qHaste = new int[MAX_QUEUED];
+    /** A modern server's attributes: {@link MovementPredictor.Tick#sneakSpeed}, {@code efficiency}, {@code striders}. */
+    private final float[] qSneakSpeed = new float[MAX_QUEUED];
+    private final float[] qEfficiency = new float[MAX_QUEUED];
+    /** 0 on a 1.8.8 server, where the armor is read ({@link PredictionWorld#depthStrider}). */
+    private final int[] qStriders = new int[MAX_QUEUED];
     /** {@link MovementPredictor.Tick#ghosts} of each queued tick. */
     private final int[] qGhosts = new int[MAX_QUEUED];
     // Haste (network thread): the level the client certainly has, and one sent it may not have processed yet.
@@ -236,10 +261,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** Ticks written so far (the index the next one gets). */
     private long written;
     private long read;
+    /** What the client had answered in the tick read last. */
+    private long lastAcked;
     private final long[] vTick = new long[MAX_VELOCITIES];
     private final long[] vSeq = new long[MAX_VELOCITIES];
     /** The transaction a legit client most likely answered in the frame it got the velocity ({@link #SAME_FRAME_NANOS}). */
     private final long[] vArrive = new long[MAX_VELOCITIES];
+    /** When each velocity was written ({@link #projectByClock}). */
+    private final long[] vNanos = new long[MAX_VELOCITIES];
     private final double[] vX = new double[MAX_VELOCITIES];
     private final double[] vY = new double[MAX_VELOCITIES];
     private final double[] vZ = new double[MAX_VELOCITIES];
@@ -285,6 +314,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final long[] pSerial = new long[MAX_VELOCITIES];
     /** {@link #vTick} of each pending velocity: when the client gets it ({@link #project}). */
     private final long[] pTick = new long[MAX_VELOCITIES];
+    private final long[] pNanos = new long[MAX_VELOCITIES];
     private int pSize;
     /** The serial of the first velocity written after the last setback was taken (its own S12, if one was sent). */
     private long sbNext = -1;
@@ -329,6 +359,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private double aloneX = Double.NaN;
     private double aloneY;
     private double aloneZ;
+    /** Network thread: where the last tick left the player (NaN none), for {@link #pushed}. */
+    private double metX = Double.NaN;
+    private double metY;
+    private double metZ;
+    /** The first tick after a Riptide throw. */
+    private long spinEnd;
     // JumpA (main thread)
     /**
      * Client ticks drained: one per flying packet, plus for a client that skips idle ticks the most it may have run
@@ -404,10 +440,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         long seq = l.sentSequence();
         long sent = l.lastSentNanos();
         long arrive = sent != Long.MIN_VALUE && player.serverMotionNanos() - sent < SAME_FRAME_NANOS ? seq : seq + 1L;
-        pushVelocity(seq, arrive, x, y, z, adds);
+        pushVelocity(seq, arrive, player.serverMotionNanos(), x, y, z, adds);
     }
 
-    private void pushVelocity(long seq, long arrive, double x, double y, double z, boolean adds) {
+    private void pushVelocity(long seq, long arrive, long nanos, double x, double y, double z, boolean adds) {
         synchronized (lock) {
             if (vSize == MAX_VELOCITIES) {
                 vHead = (vHead + 1) % MAX_VELOCITIES;
@@ -417,6 +453,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             vTick[i] = written;
             vSeq[i] = seq;
             vArrive[i] = arrive;
+            vNanos[i] = nanos;
             vX[i] = x;
             vY[i] = y;
             vZ[i] = z;
@@ -449,6 +486,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             hasteSeq = player.latency().sentSequence();
             return;
         }
+        special.effect(effectId, amplifier, player.latency().sentSequence(), player.latency().ackedSequence());
         // Speed and Slowness reach the client's movement only through the S20 that follows ({@link ClientSpeed}).
         if (effectId == JUMP_BOOST) {
             // -1 is also the removal (S1E): level 0 either way.
@@ -494,6 +532,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             // The new entity has no effects: Jump Boost comes back only with a new S1D.
             jump.server(player.latency().ackedSequence(), 0, speed.newEntitySeq());
             flight.newEntity(speed.newEntitySeq());
+            special.newEntity(speed.newEntitySeq(), player.latency().ackedSequence());
             foodConfirmed = 20;
             foodSeq = -1;
             blindConfirmed = false;
@@ -544,6 +583,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     @Override
     public void onServerSelfFlags(PlayerContext player, int flags) {
         echoes.onSelfFlags(flags, player.latency().sentSequence());
+        if (player.modernSelf() != null) {
+            special.serverFlags(flags, player.latency().sentSequence(), player.latency().ackedSequence());
+        }
+    }
+
+    @Override
+    public void onServerSelfUse(PlayerContext player, int flags) {
+        spin.set((flags & ConnectionEvents.USE_FLAG_SPIN) != 0 ? 1.0D : 0.0D, player.latency().sentSequence());
     }
 
     @Override
@@ -611,6 +658,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             itemEndSeq = Math.max(itemEndSeq, player.latency().sentSequence());
         } else {
             // The client stopped before it sent this: possible for the tick of the end, then cleared.
+            released = true;
             itemEnded = true;
         }
     }
@@ -644,6 +692,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     public void onClientTick(PlayerContext player, long nanos) {
         legacy = player.legacyClient();
         protocol = player.protocol();
+        skips = player.skipsTicks();
         int ghosts = 0;
         if (player.skipsTicks()) {
             if (player.tickStatusOnly()) {
@@ -682,9 +731,24 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !player.riding().possiblyRiding(player.selfEntityId(), acked)
                 && !player.possiblyDead(acked) && !player.loadingWorld();
-        if (!usable) {
+        ModernSelf modernSelf = player.modernSelf();
+        if (!usable || modernSelf != null && !walksPlainly(player, modernSelf, acked)) {
             flags |= UNKNOWN;
         }
+        if (modernSelf != null) {
+            if (special.high(SpecialState.GLIDING, acked) > 0) {
+                flags |= UNKNOWN; // the server says so, whatever the player wears
+            } else if (modernSelf.glideAsked(player.latency().sentSequence())) {
+                flags |= GLIDE;
+            }
+            if (released) {
+                flags |= RELEASED;
+            }
+            if (pushed(player, self, teleported)) {
+                flags |= PUSHED;
+            }
+        }
+        released = false;
         if (teleported) {
             flags |= RESET | player.teleportAnswerDoubt() << RESET_DOUBT;
             if (player.answersHideTicks()) {
@@ -700,6 +764,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (player.newEntities() != lastNewEntities || player.lostTeleports() != lastLostTeleports) {
             lastNewEntities = player.newEntities();
             lastLostTeleports = player.lostTeleports();
+            flags |= FORGET;
+        }
+        if (teleported && player.teleportMotionUnknown()) {
             flags |= FORGET;
         }
         if (self.positionExact()) {
@@ -746,7 +813,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             altWalk = speed.unsureValue(false);
             altSprint = speed.unsureValue(true);
         }
-        if (jump.levels() > 2 || speedUnsure && (Float.isNaN(altWalk) || Float.isNaN(altSprint))) {
+        if (jump.levels() > 2 || speed.frozen() || speedUnsure && (Float.isNaN(altWalk) || Float.isNaN(altSprint))) {
             // Several attribute snapshots or Jump Boosts may each be the last handled: followed, not judged.
             flags |= EFFECT_UNSURE;
         } else if (effectUnsure && speedUnsure) {
@@ -773,6 +840,15 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         settleFood(acked);
         if (lastSprint && !sprint && stopUnexplained(player, acked, ghosts != 0)) {
             flags |= STOP_FREE;
+        }
+        if (player.selfFlagsReported() && Protocols.modernCollision(protocol)) {
+            if (lastSprint ? echoes.possible(true, acked, prevTickAcked)
+                    : echoes.possibleStart(true, acked, prevTickAcked)) {
+                flags |= SPRINT_TOLD;
+            }
+            if (echoes.possibleSwim(acked, prevTickAcked)) {
+                flags |= SWIM_TOLD;
+            }
         }
         echoes.tickEnd(sprint, acked);
         prevTickAcked = acked;
@@ -839,7 +915,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 qRSX[i] = omitted ? self.baseX() : reportedX;
                 qRSY[i] = omitted ? self.baseY() : reportedY;
                 qRSZ[i] = omitted ? self.baseZ() : reportedZ;
-                qKeeps[i] = player.teleportAnswerKeeps();
+                qKeeps[i] = player.teleportMotionUnknown() ? PlayerContext.RELATIVE_POSITION
+                        : player.teleportAnswerKeeps();
                 qHandled[i] = player.teleportAnswerMotions() - unseen;
                 qClearedX[i] = player.teleportClearedX() - unseen;
                 qClearedY[i] = player.teleportClearedY() - unseen;
@@ -849,6 +926,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             qY[i] = self.y();
             qZ[i] = self.z();
             qYaw[i] = self.yaw();
+            qPitch[i] = self.pitch();
             qAcked[i] = acked;
             qNanos[i] = nanos;
             qItem[i] = item;
@@ -868,11 +946,50 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             qHaste[i] = hasteSeq >= 0 ? Math.max(hasteLevel, hastePending) : hasteLevel;
             qGhosts[i] = ghosts;
+            if (modernSelf != null) {
+                qSneakSpeed[i] = modernSelf.sneakingSpeed();
+                qEfficiency[i] = modernSelf.movementEfficiency();
+                qStriders[i] = modernSelf.striders();
+            }
             written++;
         }
         reportedX = self.baseX();
         reportedY = self.baseY();
         reportedZ = self.baseZ();
+    }
+
+    /**
+     * On a modern server: whether another entity may have met the player on its way through this tick: from where it stood,
+     * or a teleport put it, to where it says it is, and within a left-out position's distance of that.
+     */
+    private boolean pushed(PlayerContext player, SelfState self, boolean teleported) {
+        double x = self.x();
+        double y = self.y();
+        double z = self.z();
+        double fromX = teleported ? player.teleportAnswerX() : metX;
+        double fromY = teleported ? player.teleportAnswerY() : metY;
+        double fromZ = teleported ? player.teleportAnswerZ() : metZ;
+        metX = x;
+        metY = y;
+        metZ = z;
+        if (Double.isNaN(fromX)) {
+            return true;
+        }
+        double v = Protocols.movementThreshold(player.protocol());
+        double h = PlayerPhysics.HALF_WIDTH + v;
+        return !player.bodies().free(Math.min(fromX, x) - h, Math.min(fromY, y) - v, Math.min(fromZ, z) - h,
+                Math.max(fromX, x) + h, Math.max(fromY, y) + PlayerPhysics.HEIGHT + v, Math.max(fromZ, z) + h,
+                player.latency().sentSequence());
+    }
+
+    /**
+     * On a modern server: nothing the client may have in this tick moves it in a way the prediction has no rule for:
+     * attributes, effects, a bed, a Riptide throw. Gliding depends on what it wears ({@link #GLIDE}).
+     */
+    private boolean walksPlainly(PlayerContext player, ModernSelf self, long acked) {
+        spin.onAcked(acked);
+        return spin.high() == 0.0D && self.movesPlainly() && self.striders() != 0 && !self.tinyPossible()
+                && !special.effectPossible(acked);
     }
 
 
@@ -884,12 +1001,32 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
     }
 
-    /** Main thread: predicts every queued tick but the newest {@link #LOOKAHEAD} against {@code world}. */
+    /**
+     * Main thread: what the client had answered in the tick before the first that {@link #drain} has still to read, as far
+     * back as it asks the world for a block. {@code Long.MAX_VALUE} before the first tick.
+     */
+    public long answeredBefore() {
+        synchronized (lock) {
+            return read > 0L ? lastAcked : written > 0L ? qAcked[0] : Long.MAX_VALUE;
+        }
+    }
+
+    /** As {@link #drain(PredictionWorld, long)} at the newest queued tick. */
     public void drain(PredictionWorld serverWorld) {
+        long newest;
+        synchronized (lock) {
+            newest = written == 0L ? 0L : qNanos[(int) ((written - 1L) % MAX_QUEUED)];
+        }
+        drain(serverWorld, newest);
+    }
+
+    /** Main thread, at {@code now}: predicts every queued tick but the newest {@link #LOOKAHEAD} against {@code world}. */
+    public void drain(PredictionWorld serverWorld, long now) {
+        drainNanos = now;
         int version = protocol;
         boolean modern = Protocols.newerThan18(version);
         PredictionWorld world = legacy ? legacyWorld.of(serverWorld)
-                : modern ? modernWorld.of(serverWorld, version, via) : serverWorld;
+                : modern && serverWorld.table() == null ? modernWorld.of(serverWorld, version, via) : serverWorld;
         CheckSettings s = config.get().get(CheckType.PREDICTION_A);
         CheckSettings jumpSettings = config.get().get(CheckType.JUMP_A);
         boolean jumps = jumpSettings.enabled;
@@ -1519,9 +1656,13 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         int flags = qFlags[i];
         MovementPredictor.Tick t = tick;
         long acked = qAcked[i];
+        lastAcked = acked;
         world.clientHaste(qHaste[i] - 1);
         world.at(acked, qNanos[i]);
-        t.unknown = (flags & UNKNOWN) != 0 || world.flying();
+        if ((flags & RELEASED) != 0 && world.riptide()) {
+            spinEnd = read + SPIN_TICKS;
+        }
+        t.unknown = (flags & UNKNOWN) != 0 || world.flying() || read < spinEnd || (flags & GLIDE) != 0 && world.glider();
         t.pending = (flags & TELEPORT_PENDING) != 0;
         if ((flags & FORGET) != 0) {
             predictor.forget();
@@ -1548,9 +1689,12 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.y = qY[i];
         t.z = qZ[i];
         t.yaw = qYaw[i];
+        t.pitch = qPitch[i];
         t.onGround = (flags & GROUND) != 0;
         t.sprinting = (flags & SPRINT) != 0;
         t.sneaking = (flags & SNEAK) != 0;
+        t.sprintTold = (flags & SPRINT_TOLD) != 0;
+        t.swimTold = (flags & SWIM_TOLD) != 0;
         t.itemUse = qItem[i];
         t.itemSure = (flags & ITEM_SURE) != 0;
         t.windowSure = (flags & WINDOW_SURE) != 0;
@@ -1595,7 +1739,20 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             striderSeq = l == null ? Long.MAX_VALUE : l.sentSequence() + 1;
             lastStrider = strider;
         }
-        t.depthStrider = read - striderChanged < STRIDER_SETTLE && qAcked[i] <= striderSeq ? -1 : strider;
+        striderWorn |= 1 << Math.max(0, Math.min(3, strider));
+        // 1.21+ has it as an attribute, which ViaVersion sends only with some packets that carry the boots: after boots
+        // with it, the client may have it or not whatever it wears now.
+        boolean attribute = t.protocol >= Protocols.V1_21;
+        t.striders = attribute ? striderWorn : 0xF;
+        t.depthStrider = read - striderChanged < STRIDER_SETTLE && qAcked[i] <= striderSeq
+                || attribute && striderWorn != 1 ? -1 : strider;
+        if (qStriders[i] != 0) {
+            // A modern server tells the client the attribute, and the client uses nothing else.
+            t.striders = qStriders[i];
+            t.depthStrider = Integer.bitCount(t.striders) == 1 ? Integer.numberOfTrailingZeros(t.striders) : -1;
+            t.sneakSpeed = qSneakSpeed[i];
+            t.efficiency = qEfficiency[i];
+        }
         // The answer to this check's own setback is judged: the client stands at the target with the motion the S12
         // after it set (a velocity the client must take). Its on-ground flag is its own (a teleport keeps it): on a
         // target on the ground both are tried; in the air the start is in the air, so a setback never lends a jump.
@@ -1612,8 +1769,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             answeredAt = read;
         }
         t.setbackGround = !answer ? 0 : sbSentGround ? MovementPredictor.SETBACK_GROUND : MovementPredictor.SETBACK_AIR;
-        t.noJudge = (flags & (EFFECT_UNSURE | FLY_SPEED_UNSURE)) != 0;
-        if (!t.unknown && t.exact) {
+        t.noJudge = (flags & (EFFECT_UNSURE | FLY_SPEED_UNSURE | PUSHED)) != 0;
+        if (!t.unknown && t.exact && world.table() == null) {
             // A boat or minecart the move may have touched: the box swept from the last sent position to this one
             // (the platform grows each entity's box by how far the client's copy of it may be). Its box only matters
             // where the player's box meets it, and its push (EntityLivingBase.collideWithNearbyEntities) within 0.2
@@ -1654,6 +1811,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 System.arraycopy(pAdds, 1, pAdds, 0, pSize - 1);
                 System.arraycopy(pSerial, 1, pSerial, 0, pSize - 1);
                 System.arraycopy(pTick, 1, pTick, 0, pSize - 1);
+                System.arraycopy(pNanos, 1, pNanos, 0, pSize - 1);
                 pSize--;
                 velOptional = Math.max(0, velOptional - 1);
             }
@@ -1665,6 +1823,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             pAdds[pSize] = vAdds[vHead];
             pSerial[pSize] = vSerial[vHead];
             pTick[pSize] = vTick[vHead];
+            pNanos[pSize] = vNanos[vHead];
             pSize++;
             vHead = (vHead + 1) % MAX_VELOCITIES;
             vSize--;
@@ -1700,6 +1859,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                     }
                     takenSerial[r] = pSerial[k];
                     takenArrive[r] = pArrive[k];
+                    takenNanos[r] = pNanos[k];
                     takenX[r] = pX[k];
                     takenY[r] = pY[k];
                     takenZ[r] = pZ[k];
@@ -1716,6 +1876,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             pAdds[keep] = pAdds[k];
             pSerial[keep] = serial;
             pTick[keep] = pTick[k];
+            pNanos[keep] = pNanos[k];
             keep++;
         }
         // Written in order, so the cleared ones were the oldest: the optional prefix shrinks by as many.
@@ -1850,6 +2011,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** Most one-tick simulations one predicted tick took. */
     private long maxSimulations;
     private int lastStrider = -1;
+    /** The Depth Strider levels worn in this session, one bit each; none always. */
+    private int striderWorn = 1;
     private long striderChanged = Long.MIN_VALUE / 2;
     /** The transaction the client must have answered past to hold the server's Depth Strider level. */
     private long striderSeq;
@@ -1963,7 +2126,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             double x = t.exact ? t.x : predictor.predictedX();
             double z = t.exact ? t.z : predictor.predictedZ();
             int under = world.state((int) Math.floor(x), (int) Math.floor(y - 0.2D), (int) Math.floor(z));
-            if ((under >>> 4) == SLIME_BLOCK && !t.sneaking) {
+            BlockTable table = world.table();
+            if ((table == null ? (under >>> 4) == SLIME_BLOCK : table.is(under, BlockTable.SLIME)) && !t.sneaking) {
                 owed = 0;
             }
             FallDebt debt = fallDebt;
@@ -2048,6 +2212,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             takenSerial[r] = pSerial[k];
             takenArrive[r] = pArrive[k];
+            takenNanos[r] = pNanos[k];
             takenX[r] = pX[k];
             takenY[r] = pY[k];
             takenZ[r] = pZ[k];
@@ -2062,6 +2227,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         System.arraycopy(pAdds, n, pAdds, 0, pSize - n);
         System.arraycopy(pSerial, n, pSerial, 0, pSize - n);
         System.arraycopy(pTick, n, pTick, 0, pSize - n);
+        System.arraycopy(pNanos, n, pNanos, 0, pSize - n);
         pSize -= n;
     }
 
@@ -2075,10 +2241,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     private void fail(CheckSettings s, double excess) {
-        if (!Protocols.newerThan18(tick.protocol)) {
-            // 1.9+ only flags (its version branches are new): no setback target.
-            hold();
-        }
+        hold();
         maxOffset = Math.max(maxOffset, predictor.offset());
         double weight = 1.0D + Math.min(1.0D, excess / FULL_WEIGHT_AT);
         MovementPredictor.Tick t = tick;
@@ -2147,6 +2310,17 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final PlayerPhysics ghostExact = new PlayerPhysics();
     private long ghostExactTick = -1L;
     private long ghostExactNext;
+    /** {@link #drain(PredictionWorld, long)}'s time. */
+    private long drainNanos;
+    /**
+     * The client skips idle ticks (1.9+ without the tick-end packet): its packets do not count its ticks, so the target
+     * is run on by the clock ({@link #projectByClock}). Written on the network thread.
+     */
+    private volatile boolean skips;
+    /** By the clock: when the packet of the ghost's last tick arrives; {@link #ghostExact}'s and {@link #sentExact}'s. */
+    private long ghostNanos;
+    private long ghostExactNanos;
+    private long sentExactNanos;
     /**
      * The ghost goes on from a sent target's exact state ({@link #replayFrom}): the S12s sent after our setbacks
      * ({@link #setbackS12}) are not velocities a legit client hit the same way got, as it was never set back.
@@ -2204,6 +2378,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private int takenSize;
     private final long[] takenSerial = new long[MAX_TAKEN];
     private final long[] takenArrive = new long[MAX_TAKEN];
+    private final long[] takenNanos = new long[MAX_TAKEN];
     private final double[] takenX = new double[MAX_TAKEN];
     private final double[] takenY = new double[MAX_TAKEN];
     private final double[] takenZ = new double[MAX_TAKEN];
@@ -2223,6 +2398,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     static final long MAX_TAKEN_LATE = 3L;
     /** Most ticks a target is run on past its failed tick (2 s): a knockback is spent long before. */
     static final int MAX_PROJECTED = 40;
+    /** Most ticks a target is run on by the clock (5 s): a client that stands still is judged four packets late. */
+    static final int MAX_CLOCKED = 100;
     /** Most ticks of round trip the target runs on for (1.5 s). */
     static final long MAX_IN_FLIGHT = 30L;
     private static final long TICK_NANOS = 50_000_000L;
@@ -2272,6 +2449,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             queued = vSize > 0 ? vSerial[vHead] : velocitiesPushed;
         }
         sbFoldFrom = pSize > 0 ? pSerial[0] : queued;
+        ghostNanos = arrival(sbTick);
         if (sbProject && replayFrom(sbTick - answeredAt <= MAX_REPLAYED ? answeredAt
                 : usedAt == sbTick ? sbTick - takenLate() : sbTick)) {
             return;
@@ -2301,7 +2479,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      */
     private boolean replayFrom(long from) {
         boolean answered = from == answeredAt;
-        if (from >= sbTick && !answered || sbTick - from > MAX_TAKEN_LATE) {
+        // By the clock, a client that stood still when it refused the velocity may have got it any time since the packet
+        // before: that tick is replayed too, with the velocity when it arrived.
+        if (from >= sbTick && !answered && !(skips && usedAt == sbTick) || sbTick - from > MAX_TAKEN_LATE) {
             return false;
         }
         long next = sbFoldFrom;
@@ -2318,7 +2498,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             return false;
         }
         PlayerPhysics g = ghost;
-        if (answered && sentExactTick >= 0L && sbTick - sentExactTick <= MAX_PROJECTED && takenCovers(sentExactNext)) {
+        if (answered && sentExactTick >= 0L && takenCovers(sentExactNext)
+                && (skips ? arrival(sbTick) - sentExactNanos <= MAX_CLOCKED * TICK_NANOS
+                : sbTick - sentExactTick <= MAX_PROJECTED)) {
             // The last target followed a knockback. A legit client hit the same way was never set back: it took
             // every velocity in the tick it got it and played on. The replay goes on from the last state of that
             // client the server knew exactly (the newest tick that had arrived when the target was run on), now with
@@ -2329,6 +2511,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             // 80 ghost ticks.
             g.copyFrom(sentExact);
             ghostTick = sentExactTick;
+            ghostNanos = sentExactNanos;
             ghostNext = sentExactNext;
             ghostContinued = true;
             return true;
@@ -2356,8 +2539,16 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             g.onGround = stGround[i];
         }
         ghostTick = from - 1L;
+        ghostNanos = answered ? arrival(from) : arrival(from - 1L);
         ghostNext = next;
         return true;
+    }
+
+    /** When tick {@code j}'s packet arrived. */
+    private long arrival(long j) {
+        synchronized (lock) {
+            return j < 0L || written - j > MAX_QUEUED ? drainNanos : qNanos[(int) (j % MAX_QUEUED)];
+        }
     }
 
     /** The taken velocities still hold every one from {@code serial} on (none fell out of {@link #MAX_TAKEN}). */
@@ -2414,6 +2605,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * take their velocities off the queue). Main thread, no allocation.
      */
     private void project(PredictionWorld world) {
+        if (world.table() != null) {
+            return; // a modern server sets nobody back yet, and its cells may be one of two states
+        }
         if (!sbProject) {
             // Another cheat fixed the target: it stays the failed tick's end (running it on would hand a movement
             // cheat the ticks of a round trip it may have stretched), unless a velocity reaches the client before the
@@ -2424,6 +2618,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             sbProject = true;
             sbProjected++;
+        }
+        if (skips) {
+            projectByClock(world);
+            return;
         }
         long inFlight = inFlightTicks();
         long newest;
@@ -2483,10 +2681,100 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
     }
 
+    /**
+     * {@link #project} for a client that skips idle ticks. Its packets do not tell how many ticks it played (an
+     * anti-knockback client that stands still sends one a second), so a target run on by packets stayed in the air while
+     * a legit client landed, and the next knockback lifted it from there. A legit client ticks every 50 ms whatever it
+     * sends: the ghost does too, up to the tick whose packet would arrive a round trip from now (the last before the
+     * {@code S08}), and takes a velocity in the first tick whose packet would arrive a round trip after it was written.
+     * Main thread, no allocation.
+     */
+    private void projectByClock(PredictionWorld world) {
+        long ping = Math.max(0L, pingNanos);
+        long acked;
+        long nanos;
+        synchronized (lock) {
+            int last = (int) ((read - 1) % MAX_QUEUED);
+            acked = qAcked[last];
+            nanos = qNanos[last];
+        }
+        world.at(acked, nanos);
+        long until = drainNanos + Math.min(ping, MAX_IN_FLIGHT * TICK_NANOS);
+        if (ghostNanos <= drainNanos) {
+            snapshotExact();
+        }
+        for (int k = 0; k < MAX_CLOCKED && ghostNanos + TICK_NANOS <= until; k++) {
+            long at = ghostNanos + TICK_NANOS;
+            ghostStep.copyFrom(ghost);
+            applyArrivedBy(ghostStep, at - ping);
+            ghostStep.tick(world, 0, 0, false, false);
+            if (ghostStep.uncertain) {
+                break;
+            }
+            ghost.copyFrom(ghostStep);
+            ghostNanos = at;
+            ghostNext = ghostStepNext;
+            if (at <= drainNanos) {
+                snapshotExact();
+            }
+        }
+        setTargetFromGhost();
+    }
+
+    /** {@link #applyGhostVelocities} by the clock: every velocity from {@link #ghostNext} on written by {@code nanos}. */
+    private void applyArrivedBy(PlayerPhysics g, long nanos) {
+        long next = ghostNext;
+        boolean skip = ghostContinued;
+        for (int k = 0; k < takenSize; k++) {
+            int r = (takenHead + k) % MAX_TAKEN;
+            if (takenSerial[r] < next) {
+                continue;
+            }
+            if (takenNanos[r] > nanos) {
+                ghostStepNext = next;
+                return;
+            }
+            if (!skip || !setbackS12(takenSerial[r])) {
+                applyVelocity(g, takenX[r], takenY[r], takenZ[r], takenAdds[r]);
+            }
+            next = takenSerial[r] + 1;
+        }
+        for (int k = 0; k < pSize; k++) {
+            if (pSerial[k] < next) {
+                continue;
+            }
+            if (pNanos[k] > nanos) {
+                ghostStepNext = next;
+                return;
+            }
+            if (!skip || !setbackS12(pSerial[k])) {
+                applyVelocity(g, pX[k], pY[k], pZ[k], pAdds[k]);
+            }
+            next = pSerial[k] + 1;
+        }
+        synchronized (lock) {
+            for (int k = 0; k < vSize; k++) {
+                int i = (vHead + k) % MAX_VELOCITIES;
+                if (vSerial[i] < next) {
+                    continue;
+                }
+                if (vNanos[i] > nanos) {
+                    break;
+                }
+                if (!skip || !setbackS12(vSerial[i])) {
+                    applyVelocity(g, vX[i], vY[i], vZ[i], vAdds[i]);
+                }
+                next = vSerial[i] + 1;
+            }
+        }
+        ghostStepNext = next;
+    }
+
     /** The ghost at the newest tick that arrived: every velocity before it in the tick the client got it. */
     private void snapshotExact() {
         ghostExact.copyFrom(ghost);
         ghostExactTick = ghostTick;
+        ghostExactNanos = ghostNanos;
         ghostExactNext = ghostNext;
     }
 
@@ -2721,6 +3009,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (projected && ghostExactTick >= 0L) {
             sentExact.copyFrom(ghostExact);
             sentExactTick = ghostExactTick;
+            sentExactNanos = ghostExactNanos;
             sentExactNext = ghostExactNext;
         } else {
             sentExactTick = -1L;

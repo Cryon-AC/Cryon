@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BlockTable;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.self.ClientBorder;
 
 import java.util.Arrays;
 
@@ -14,6 +15,22 @@ import java.util.Arrays;
  */
 public final class ClientWorld implements PredictionWorld, BlockView {
 
+    /** What the server alone knows of the player and its world. Asked where the blocks are read. */
+    public interface Owner {
+
+        /** It rides or sleeps. */
+        boolean away();
+
+        /** It wears something it can glide with. */
+        boolean glider();
+
+        /** It carries a trident with Riptide. */
+        boolean riptide();
+
+        /** {@link PredictionWorld#ultraWarm}. */
+        boolean ultraWarm();
+    }
+
     /** More cells than one move touches. A power of two. */
     private static final int KEPT = 256;
 
@@ -22,6 +39,11 @@ public final class ClientWorld implements PredictionWorld, BlockView {
     private final long[] keys = new long[KEPT];
     private final int[] states = new int[KEPT];
     private ClientBlocks client;
+    /** Null where no one tells: nothing but the blocks is known then. */
+    private ClientBorder border;
+    private Owner owner;
+    private final double[] bounds = new double[8];
+    private int inside;
     private int protocol;
     private long answered;
     private long tick;
@@ -33,8 +55,16 @@ public final class ClientWorld implements PredictionWorld, BlockView {
     }
 
     public ClientWorld of(ClientBlocks client, int protocol) {
+        return of(client, protocol, null, null);
+    }
+
+    public ClientWorld of(ClientBlocks client, int protocol, ClientBorder border, Owner owner) {
         this.client = client;
         this.protocol = protocol;
+        this.border = border;
+        this.owner = owner;
+        tick = Long.MIN_VALUE;
+        inside = ClientBorder.OUTSIDE;
         forget();
         return this;
     }
@@ -47,6 +77,9 @@ public final class ClientWorld implements PredictionWorld, BlockView {
     @Override
     public void at(long ackedSequence, long tickNanos) {
         if (ackedSequence != answered || tickNanos != tick) {
+            if (border != null && tickNanos != tick) {
+                inside = border.at(tickNanos, bounds);
+            }
             answered = ackedSequence;
             tick = tickNanos;
             forget();
@@ -126,9 +159,44 @@ public final class ClientWorld implements PredictionWorld, BlockView {
         return state > 0 && !BlockStates.twoStates(state) && table.fullCube(state);
     }
 
-    /** Not known: no tick that another entity may have pushed is judged by it. */
+    /**
+     * The border is no wall of blocks here but a shape with its own edges ({@code CollisionGetter.borderCollision}): a
+     * column is either surely clear of it, or what stops a move there is not known.
+     */
+    @Override
+    public int borderWall(int x, int z) {
+        return inside == ClientBorder.OUTSIDE
+                || inside != ClientBorder.NOT_KNOWN && ClientBorder.contains(bounds, x, z) == 1 ? 0 : -1;
+    }
+
+    /** Not known from here: whom the client may meet comes with its ticks ({@link Bodies}). */
     @Override
     public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         return false;
+    }
+
+    @Override
+    public boolean pushFree(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        return false;
+    }
+
+    @Override
+    public boolean flying() {
+        return owner != null && owner.away();
+    }
+
+    @Override
+    public boolean glider() {
+        return owner == null || owner.glider();
+    }
+
+    @Override
+    public boolean riptide() {
+        return owner == null || owner.riptide();
+    }
+
+    @Override
+    public boolean ultraWarm() {
+        return owner != null && owner.ultraWarm();
     }
 }

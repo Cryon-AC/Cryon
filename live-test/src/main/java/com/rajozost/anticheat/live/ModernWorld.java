@@ -1,9 +1,12 @@
 package com.rajozost.anticheat.live;
 
+import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.BlockTable;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.Vec3;
 import com.rajozost.anticheat.live.net.Buf;
+import com.rajozost.anticheat.live.net.Connection;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -54,6 +57,7 @@ public final class ModernWorld {
         private final double[][] boxes;
         private final double[][] outlines;
         private final Map<String, Integer> ids = new HashMap<>();
+        private final BlockTable cryon;
 
         /** Lines of id, the state in Cryon's table, the name, the collision boxes and the outline, in the ids' order. */
         public States(Path file) throws IOException {
@@ -70,6 +74,27 @@ public final class ModernWorld {
                 boxes[i] = numbers(parts[3]);
                 outlines[i] = numbers(parts[4]);
             }
+            cryon = cryon(file.resolveSibling(file.getFileName() + ".table"));
+        }
+
+        private static BlockTable cryon(Path file) throws IOException {
+            BlockTable.Builder table = new BlockTable.Builder();
+            int state = BlockTable.FIRST;
+            for (String line : new String(Files.readAllBytes(file), StandardCharsets.UTF_8).split("\n")) {
+                String[] parts = line.split("\t", -1);
+                int added = table.add(numbers(parts[0]), numbers(parts[1]), Float.parseFloat(parts[2]),
+                        Float.parseFloat(parts[3]), Float.parseFloat(parts[4]), Integer.parseInt(parts[5]),
+                        Integer.parseInt(parts[6]));
+                if (added != state++) {
+                    throw new IOException("state " + (state - 1) + " of the table became " + added);
+                }
+            }
+            return table.build();
+        }
+
+        /** The table on the server. */
+        BlockTable table() {
+            return cryon;
         }
 
         private static double[] numbers(String line) {
@@ -169,6 +194,28 @@ public final class ModernWorld {
         return states.boxes(state(x, y, z));
     }
 
+    /** As Cryon's movement engine reads it. */
+    BlockStates seen() {
+        return seen;
+    }
+
+    private final BlockStates seen = new BlockStates() {
+        @Override
+        public int state(int x, int y, int z) {
+            return loaded(x, z) ? states.table(ModernWorld.this.state(x, y, z)) : UNKNOWN;
+        }
+
+        @Override
+        public BlockTable table() {
+            return states.table();
+        }
+
+        @Override
+        public int protocol() {
+            return Connection.PROTOCOL_1_21_11;
+        }
+    };
+
     double[] boxes(int state) {
         return states.boxes(state);
     }
@@ -197,7 +244,8 @@ public final class ModernWorld {
     int state(int x, int y, int z) {
         int[][] c = columns.get(column(x >> 4, z >> 4));
         int s = (y >> 4) - MIN_SECTION;
-        return c == null || s < 0 || s >= SECTIONS ? 0 : c[s][(y & 15) << 8 | (z & 15) << 4 | x & 15];
+        return c == null || s < 0 || s >= SECTIONS ? 0
+                : c[s].length == 1 ? c[s][0] : c[s][(y & 15) << 8 | (z & 15) << 4 | x & 15];
     }
 
     /** {@code startPredicting}: the number for the packet; what is {@link #set} until {@link #predicted} is a prediction. */
@@ -222,7 +270,13 @@ public final class ModernWorld {
         if (c == null || old == state) {
             return;
         }
-        c[(y >> 4) - MIN_SECTION][(y & 15) << 8 | (z & 15) << 4 | x & 15] = state;
+        int s = (y >> 4) - MIN_SECTION;
+        if (c[s].length == 1) {
+            int all = c[s][0];
+            c[s] = new int[4096];
+            Arrays.fill(c[s], all);
+        }
+        c[s][(y & 15) << 8 | (z & 15) << 4 | x & 15] = state;
         log(x, z, "shows " + x + " " + y + " " + z + " " + (states == null ? "" : states.name(state))
                 + (predicting ? " by its own " + sequence : ""));
         for (int i = 0; joins && i < SIDES.length; i++) {
@@ -383,14 +437,13 @@ public final class ModernWorld {
         columns.put(column(chunkX, chunkZ), sections);
     }
 
-    /** {@code PalettedContainer.read}: the data's length is not sent, it follows from the bits. */
+    /** {@code PalettedContainer.read}: the data's length is not sent, it follows from the bits. One value for all: only it. */
     private static int[] container(Buf in, int size, int paletteBits) {
         int bits = in.readUnsignedByte();
-        int[] out = new int[size];
         if (bits == 0) {
-            Arrays.fill(out, in.readVarInt());
-            return out;
+            return new int[] {in.readVarInt()};
         }
+        int[] out = new int[size];
         int[] palette = null;
         if (bits <= paletteBits) {
             palette = new int[in.readVarInt()];

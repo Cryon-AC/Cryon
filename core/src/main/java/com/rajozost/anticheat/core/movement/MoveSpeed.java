@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.movement;
 
+import java.util.UUID;
+
 /**
  * The client's {@code generic.movementSpeed} attribute ({@code EntityLivingBase.getAIMoveSpeed}): the base and the
  * modifiers from the server's last {@code S20}, with the sprint and potion modifiers kept apart because the client sets
@@ -8,9 +10,14 @@ package com.rajozost.anticheat.core.movement;
  */
 public final class MoveSpeed {
 
-    /** {@code EntityLivingBase.sprintingSpeedBoostModifierUUID}. */
-    static final long SPRINT_MOST = 0x662A6B8DDA3E4C1CL;
-    static final long SPRINT_LEAST = 0x881396EA6097278DL;
+    /** {@code EntityLivingBase.sprintingSpeedBoostModifierUUID}, 1.21+ {@code minecraft:sprinting}. */
+    public static final UUID SPRINT = new UUID(0x662A6B8DDA3E4C1CL, 0x881396EA6097278DL);
+    static final long SPRINT_MOST = SPRINT.getMostSignificantBits();
+    static final long SPRINT_LEAST = SPRINT.getLeastSignificantBits();
+    /** {@code LivingEntity.SPEED_MODIFIER_POWDER_SNOW}, 1.17+ (1.21+: {@code minecraft:powder_snow}). */
+    public static final UUID FROST = new UUID(0x1EAF83FF72074596L, 0xB37AD7A07B3EC4CEL);
+    static final long FROST_MOST = FROST.getMostSignificantBits();
+    static final long FROST_LEAST = FROST.getLeastSignificantBits();
     /** {@code Potion.moveSpeed} and {@code Potion.moveSlowdown} modifier UUIDs. */
     static final long SPEED_MOST = 0x91AEAA56376B4498L;
     static final long SPEED_LEAST = 0x935B2F7F68070635L;

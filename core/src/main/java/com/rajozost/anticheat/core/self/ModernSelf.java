@@ -16,6 +16,14 @@ public final class ModernSelf {
     public static final double DEFAULT_BLOCK_RANGE = 4.5D;
     /** {@code Attributes.STEP_HEIGHT} of a player without modifiers. */
     public static final double DEFAULT_STEP_HEIGHT = 0.6D;
+    /** {@code Attributes.SNEAKING_SPEED} without modifiers. */
+    public static final double DEFAULT_SNEAKING_SPEED = 0.3D;
+    /** {@code Attributes.GRAVITY} without modifiers. */
+    public static final double DEFAULT_GRAVITY = 0.08D;
+    /** {@code Attributes.JUMP_STRENGTH} without modifiers: 0.42F. */
+    public static final double DEFAULT_JUMP_STRENGTH = 0.41999998688697815D;
+    /** What one level of Depth Strider adds to {@code water_movement_efficiency} (a float). */
+    private static final float STRIDER_LEVEL = 0.33333334F;
     /** Own pings after a glide starts in which the server's pose for it arrives (one is sent each server tick). */
     private static final int GLIDE_ANSWER = 5;
 
@@ -23,6 +31,12 @@ public final class ModernSelf {
     private final SyncedValue blockRange = new SyncedValue(DEFAULT_BLOCK_RANGE);
     private final SyncedValue scale = new SyncedValue(1.0D);
     private final SyncedValue stepHeight = new SyncedValue(DEFAULT_STEP_HEIGHT);
+    private final SyncedValue sneakingSpeed = new SyncedValue(DEFAULT_SNEAKING_SPEED);
+    private final SyncedValue waterEfficiency = new SyncedValue(0.0D);
+    private final SyncedValue movementEfficiency = new SyncedValue(0.0D);
+    private final SyncedValue gravity = new SyncedValue(DEFAULT_GRAVITY);
+    private final SyncedValue jumpStrength = new SyncedValue(DEFAULT_JUMP_STRENGTH);
+    private final double[] levels = new double[SyncedValue.MAX_VALUES];
     /** 1 for a pose with the low eye (gliding, swimming, crawling, a riptide spin), else 0. */
     private final SyncedValue lowPose = new SyncedValue(0.0D);
     /** 1 for the pose of a sleeper or a dead player, whose box is a fifth of a block on every side, else 0. */
@@ -35,18 +49,60 @@ public final class ModernSelf {
 
     /** Returns false for an attribute that is none of these. */
     public boolean onAttribute(int attribute, double value, long seqBefore) {
-        if (attribute == ConnectionEvents.ATTRIBUTE_ENTITY_RANGE) {
-            entityRange.set(value, seqBefore);
-        } else if (attribute == ConnectionEvents.ATTRIBUTE_BLOCK_RANGE) {
-            blockRange.set(value, seqBefore);
-        } else if (attribute == ConnectionEvents.ATTRIBUTE_SCALE) {
-            scale.set(value, seqBefore);
-        } else if (attribute == ConnectionEvents.ATTRIBUTE_STEP_HEIGHT) {
-            stepHeight.set(value, seqBefore);
-        } else {
+        SyncedValue v = value(attribute);
+        if (v == null) {
             return false;
         }
+        v.set(value, seqBefore);
         return true;
+    }
+
+    /** By {@code ConnectionEvents.ATTRIBUTE_}; null for one that is not kept. */
+    private SyncedValue value(int attribute) {
+        switch (attribute) {
+            case ConnectionEvents.ATTRIBUTE_ENTITY_RANGE:
+                return entityRange;
+            case ConnectionEvents.ATTRIBUTE_BLOCK_RANGE:
+                return blockRange;
+            case ConnectionEvents.ATTRIBUTE_SCALE:
+                return scale;
+            case ConnectionEvents.ATTRIBUTE_STEP_HEIGHT:
+                return stepHeight;
+            case ConnectionEvents.ATTRIBUTE_SNEAKING_SPEED:
+                return sneakingSpeed;
+            case ConnectionEvents.ATTRIBUTE_WATER_EFFICIENCY:
+                return waterEfficiency;
+            case ConnectionEvents.ATTRIBUTE_MOVEMENT_EFFICIENCY:
+                return movementEfficiency;
+            case ConnectionEvents.ATTRIBUTE_GRAVITY:
+                return gravity;
+            case ConnectionEvents.ATTRIBUTE_JUMP_STRENGTH:
+                return jumpStrength;
+            default:
+                return null;
+        }
+    }
+
+    /** The value of an {@code ATTRIBUTE_} without modifiers. */
+    public static double plain(int attribute) {
+        switch (attribute) {
+            case ConnectionEvents.ATTRIBUTE_ENTITY_RANGE:
+                return DEFAULT_ENTITY_RANGE;
+            case ConnectionEvents.ATTRIBUTE_BLOCK_RANGE:
+                return DEFAULT_BLOCK_RANGE;
+            case ConnectionEvents.ATTRIBUTE_SCALE:
+                return 1.0D;
+            case ConnectionEvents.ATTRIBUTE_STEP_HEIGHT:
+                return DEFAULT_STEP_HEIGHT;
+            case ConnectionEvents.ATTRIBUTE_SNEAKING_SPEED:
+                return DEFAULT_SNEAKING_SPEED;
+            case ConnectionEvents.ATTRIBUTE_GRAVITY:
+                return DEFAULT_GRAVITY;
+            case ConnectionEvents.ATTRIBUTE_JUMP_STRENGTH:
+                return DEFAULT_JUMP_STRENGTH;
+            default:
+                return 0.0D;
+        }
     }
 
     /**
@@ -81,6 +137,11 @@ public final class ModernSelf {
         lowPose.onAcked(ackedSeq);
         tiny.onAcked(ackedSeq);
         stepHeight.onAcked(ackedSeq);
+        sneakingSpeed.onAcked(ackedSeq);
+        waterEfficiency.onAcked(ackedSeq);
+        movementEfficiency.onAcked(ackedSeq);
+        gravity.onAcked(ackedSeq);
+        jumpStrength.onAcked(ackedSeq);
     }
 
     /**
@@ -113,7 +174,12 @@ public final class ModernSelf {
 
     /** Whether its eye may be at the height of the low poses. */
     public boolean lowPosePossible(long sentSeq) {
-        return lowPose.high() > 0.0D || glideSeq != Long.MIN_VALUE && sentSeq - glideSeq <= GLIDE_ANSWER;
+        return lowPose.high() > 0.0D || glideAsked(sentSeq);
+    }
+
+    /** Whether the client started to glide itself, and the server's answer may still be on its way. */
+    public boolean glideAsked(long sentSeq) {
+        return glideSeq != Long.MIN_VALUE && sentSeq - glideSeq <= GLIDE_ANSWER;
     }
 
     /**
@@ -145,6 +211,55 @@ public final class ModernSelf {
         return scale;
     }
 
+    /**
+     * Whether it certainly moves with the attributes {@code PlayerPhysics} knows: scale, step height, gravity and jump
+     * strength without modifiers, and none of the others in between two values.
+     */
+    public boolean movesPlainly() {
+        return only(scale, 1.0D) && only(stepHeight, DEFAULT_STEP_HEIGHT) && only(gravity, DEFAULT_GRAVITY)
+                && only(jumpStrength, DEFAULT_JUMP_STRENGTH) && only(sneakingSpeed, sneakingSpeed.applied())
+                && only(movementEfficiency, movementEfficiency.applied());
+    }
+
+    private static boolean only(SyncedValue v, double value) {
+        return v.low() == value && v.high() == value;
+    }
+
+    /** What a sneak leaves of the keys ({@code LocalPlayer.modifyInput}), as long as {@link #movesPlainly}. */
+    public float sneakingSpeed() {
+        return (float) sneakingSpeed.applied();
+    }
+
+    /** {@code LivingEntity.getBlockSpeedFactor}, as long as {@link #movesPlainly}. */
+    public float movementEfficiency() {
+        return (float) movementEfficiency.applied();
+    }
+
+    /**
+     * The levels of Depth Strider its water efficiency may be of, one bit each; 0 if it may be one that no level
+     * gives.
+     */
+    public int striders() {
+        int mask = 0;
+        for (int i = waterEfficiency.values(levels) - 1; i >= 0; i--) {
+            int level = strider((float) levels[i]);
+            if (level < 0) {
+                return 0;
+            }
+            mask |= 1 << level;
+        }
+        return mask;
+    }
+
+    private static int strider(float efficiency) {
+        for (int level = 0; level <= 3; level++) {
+            if (Math.abs(efficiency - level * STRIDER_LEVEL) < 1.0E-6F) {
+                return level;
+            }
+        }
+        return -1;
+    }
+
     /** How high it steps up a block's side ({@code LivingEntity.maxUpStep}). */
     public SyncedValue stepHeight() {
         return stepHeight;
@@ -152,10 +267,12 @@ public final class ModernSelf {
 
     /** Writes the state at the start of a trace or replay segment. */
     public void write(ConnectionEvents out, long nanos, int selfId) {
-        write(out, nanos, selfId, ConnectionEvents.ATTRIBUTE_ENTITY_RANGE, entityRange, DEFAULT_ENTITY_RANGE);
-        write(out, nanos, selfId, ConnectionEvents.ATTRIBUTE_BLOCK_RANGE, blockRange, DEFAULT_BLOCK_RANGE);
-        write(out, nanos, selfId, ConnectionEvents.ATTRIBUTE_SCALE, scale, 1.0D);
-        write(out, nanos, selfId, ConnectionEvents.ATTRIBUTE_STEP_HEIGHT, stepHeight, DEFAULT_STEP_HEIGHT);
+        for (int attribute = 0; attribute < ConnectionEvents.ATTRIBUTES; attribute++) {
+            SyncedValue value = value(attribute);
+            if (value != null) {
+                write(out, nanos, selfId, attribute, value, plain(attribute));
+            }
+        }
         if (pose != ConnectionEvents.POSE_STANDING) {
             out.serverEntityPose(nanos, selfId, pose);
         }

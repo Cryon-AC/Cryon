@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.check.velocity;
 
+import com.rajozost.anticheat.core.version.Protocols;
+
 /** The blocks around a player that the Velocity checks need, provided by the platform. */
 public interface MotionView {
 
@@ -51,6 +53,29 @@ public interface MotionView {
     }
 
     /**
+     * The floor a client of {@code protocol} that stood at {@code x, y, z} takes its friction (and a bounce) from is
+     * plain: {@link #plainFloor} up to 1.8, {@link #plainFloorUnder} from 1.9. From 1.20 the supporting block is the one
+     * the last move ended on, which a glide off its edge leaves up to that move behind: every column within
+     * {@link #SUPPORT_REACH} more.
+     */
+    default boolean plainFloorFor(int protocol, double x, double y, double z, long ackedSequence) {
+        if (!Protocols.newerThan18(protocol)) {
+            return plainFloor(x, y, z, ackedSequence);
+        }
+        if (protocol < Protocols.V1_20) {
+            return plainFloorUnder(x, y, z, ackedSequence);
+        }
+        // Four boxes 0.66 wide whose gaps are narrower than a block.
+        return plainFloorUnder(x - SUPPORT_REACH, y, z - SUPPORT_REACH, ackedSequence)
+                && plainFloorUnder(x + SUPPORT_REACH, y, z - SUPPORT_REACH, ackedSequence)
+                && plainFloorUnder(x - SUPPORT_REACH, y, z + SUPPORT_REACH, ackedSequence)
+                && plainFloorUnder(x + SUPPORT_REACH, y, z + SUPPORT_REACH, ackedSequence);
+    }
+
+    /** {@link #plainFloorFor}: a sprint jump's move. */
+    double SUPPORT_REACH = 0.62D;
+
+    /**
      * True only if nothing in the box can have moved the client further than its own input and motion: no liquid
      * (flow), no moving piston, and the player cannot fly or ride. Unlike {@link #clear}, blocks that only stop or slow
      * a move (walls, ladders, cobweb, soul sand) are allowed. When in doubt, false.
@@ -58,6 +83,17 @@ public interface MotionView {
     default boolean calm(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                          long ackedSequence) {
         return clear(minX, minY, minZ, maxX, maxY, maxZ, ackedSequence);
+    }
+
+    /**
+     * 1.15+: soul sand slows the motion through the air too, up to half a block above it ({@code
+     * Entity.getBlockSpeedFactor}: the block at {@code y - 0.5000001}). True if a client of that release with its feet
+     * at {@code minY} or higher within these columns certainly has none under it; always for an older one.
+     */
+    default boolean noSpeedFactor(int protocol, double minX, double minY, double minZ, double maxX, double maxZ,
+                                  long ackedSequence) {
+        return !Protocols.speedFactorBelow(protocol)
+                || calm(minX, minY - 0.500001D, minZ, maxX, minY, maxZ, ackedSequence);
     }
 
     /**

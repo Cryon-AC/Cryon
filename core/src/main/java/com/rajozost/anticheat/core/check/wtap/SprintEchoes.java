@@ -42,6 +42,11 @@ public final class SprintEchoes {
     private int startHead;
     private int startCount;
 
+    // Reported echoes of a sprint and a swim (1.13+ servers): the transaction written before each.
+    private final long[] swimSeqs = new long[MAX];
+    private int swimHead;
+    private int swimCount;
+
     // Guessed echoes.
     private final long[] flagSeqs = new long[MAX];
     private final boolean[] flagArmed = new boolean[MAX];
@@ -56,6 +61,14 @@ public final class SprintEchoes {
 
     /** A reported {@code S1C} flag byte; {@code seq} is the transaction written before it. */
     public void onSelfFlags(int flags, long seq) {
+        if ((flags & 24) == 24 && (swimCount == 0 || swimSeqs[(swimHead + swimCount - 1) % MAX] != seq)) {
+            if (swimCount == MAX) {
+                swimHead = (swimHead + 1) % MAX;
+                swimCount--;
+            }
+            swimSeqs[(swimHead + swimCount) % MAX] = seq;
+            swimCount++;
+        }
         if ((flags & 8) != 0) {
             if (startCount > 0 && startSeqs[(startHead + startCount - 1) % MAX] == seq) {
                 return;
@@ -176,6 +189,17 @@ public final class SprintEchoes {
         return false;
     }
 
+    /** As {@link #possibleStart} for one with the sprint and the swim bit on. */
+    public boolean possibleSwim(long acked, long prevAcked) {
+        for (int i = 0; i < swimCount; i++) {
+            long seq = swimSeqs[(swimHead + i) % MAX];
+            if (seq <= acked && seq >= prevAcked) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * End of a client tick, after {@link #possible}: arms this tick's flag packets if the client is still sprinting
      * ({@code sprinting}, its last sprint action), and forgets echoes certainly processed before {@code acked}.
@@ -192,6 +216,10 @@ public final class SprintEchoes {
         while (startCount > 0 && startSeqs[startHead] < acked) {
             startHead = (startHead + 1) % MAX;
             startCount--;
+        }
+        while (swimCount > 0 && swimSeqs[swimHead] < acked) {
+            swimHead = (swimHead + 1) % MAX;
+            swimCount--;
         }
         while (flagCount > flagFresh && flagSeqs[flagHead] + GUESS_TRANSACTIONS <= acked) {
             flagHead = (flagHead + 1) % MAX;

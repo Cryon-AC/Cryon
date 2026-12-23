@@ -8,7 +8,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** The scale and both reaches of the new player after a respawn that keeps no attributes. */
+/** The scale, both reaches and the step height of the new player after a respawn that keeps no attributes. */
 class OwnAttributesTest {
 
     private static final int SELF = 1;
@@ -37,9 +37,9 @@ class OwnAttributesTest {
         PlayerContext ctx = player(Protocols.V1_21_11);
         OwnAttributes own = new OwnAttributes();
         set(own, ctx, ConnectionEvents.ATTRIBUTE_ENTITY_RANGE, 6.0D, 4.0D); // a base of 4 and a modifier
-        assertEquals(true, own.newPlayer(ctx, 2L, SELF, Protocols.V1_21_11));
+        assertEquals(true, own.respawn(ctx, 2L, SELF, Protocols.V1_21_11, false));
         assertEquals(4.0D, range(ctx));
-        assertEquals(false, own.newPlayer(ctx, 5L, SELF, Protocols.V1_21_11));
+        assertEquals(false, own.respawn(ctx, 5L, SELF, Protocols.V1_21_11, false));
     }
 
     @Test
@@ -47,17 +47,17 @@ class OwnAttributesTest {
         PlayerContext ctx = player(Protocols.V1_21_11);
         OwnAttributes own = new OwnAttributes();
         set(own, ctx, ConnectionEvents.ATTRIBUTE_BLOCK_RANGE, 8.0D, 5.0D); // a base of 5 and a modifier
-        assertEquals(true, own.newPlayer(ctx, 2L, SELF, Protocols.V1_21_11));
+        assertEquals(true, own.respawn(ctx, 2L, SELF, Protocols.V1_21_11, false));
         assertEquals(3.0D, range(ctx)); // answers the respawn's transaction
         assertEquals(5.0D, ctx.modernSelf().blockRange());
 
         ctx = player(Protocols.V1_20_5);
         own = new OwnAttributes();
         set(own, ctx, ConnectionEvents.ATTRIBUTE_BLOCK_RANGE, 8.0D, 5.0D);
-        assertEquals(true, own.newPlayer(ctx, 2L, SELF, Protocols.V1_20_5));
+        assertEquals(true, own.respawn(ctx, 2L, SELF, Protocols.V1_20_5, false));
         assertEquals(3.0D, range(ctx));
         assertEquals(4.5D, ctx.modernSelf().blockRange());
-        assertEquals(false, own.newPlayer(ctx, 5L, SELF, Protocols.V1_20_5));
+        assertEquals(false, own.respawn(ctx, 5L, SELF, Protocols.V1_20_5, false));
     }
 
     @Test
@@ -66,8 +66,10 @@ class OwnAttributesTest {
         OwnAttributes own = new OwnAttributes();
         set(own, ctx, ConnectionEvents.ATTRIBUTE_ENTITY_RANGE, 6.0D, 4.0D);
         set(own, ctx, ConnectionEvents.ATTRIBUTE_SCALE, 2.0D, 2.0D);
-        assertEquals(true, own.newPlayer(ctx, 2L, SELF, Protocols.V1_20_5));
+        set(own, ctx, ConnectionEvents.ATTRIBUTE_STEP_HEIGHT, 1.0D, 0.6D);
+        assertEquals(true, own.respawn(ctx, 2L, SELF, Protocols.V1_20_5, false));
         assertEquals(3.0D, range(ctx));
+        assertEquals(0.6D, ctx.modernSelf().stepHeight().latest());
         assertEquals(1.0D, ctx.modernSelf().scale().latest());
     }
 
@@ -76,7 +78,7 @@ class OwnAttributesTest {
         PlayerContext ctx = player(Protocols.V1_21);
         OwnAttributes own = new OwnAttributes();
         set(own, ctx, ConnectionEvents.ATTRIBUTE_SCALE, 2.0D, 2.0D);
-        assertEquals(false, own.newPlayer(ctx, 2L, SELF, Protocols.V1_21));
+        assertEquals(false, own.respawn(ctx, 2L, SELF, Protocols.V1_21, false));
         assertEquals(2.0D, ctx.modernSelf().scale().latest());
     }
 
@@ -85,7 +87,7 @@ class OwnAttributesTest {
         PlayerContext ctx = player(Protocols.V1_21_11);
         OwnAttributes own = new OwnAttributes();
         own.set(99, 8.0D, 4.5D);
-        assertEquals(false, own.newPlayer(ctx, 2L, SELF, Protocols.V1_21_11));
+        assertEquals(false, own.respawn(ctx, 2L, SELF, Protocols.V1_21_11, false));
         assertEquals(3.0D, range(ctx));
     }
 }

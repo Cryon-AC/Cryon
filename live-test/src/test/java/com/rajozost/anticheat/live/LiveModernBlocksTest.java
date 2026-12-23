@@ -71,7 +71,7 @@ class LiveModernBlocksTest {
         try (TestServer server = TestServer.modern(dir.resolve("server-modern-blocks"), cache, java, plugin)
                 .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=-60")
                 .helper(Paths.get(System.getProperty("live.helper")))) {
-            server.start(null);
+            server.start(LiveModernServerTest.NO_PHYSICS);
             server.command("livestates " + states);
             server.waitFor(Pattern.compile("LIVESTATES written"), 30);
             ModernWorld.States names = new ModernWorld.States(states);

@@ -65,6 +65,26 @@ class ClientSpeedTest {
         assertFalse(s.sprintEither(false), "the S20 removed every modifier");
     }
 
+    /** A client in powder snow lowers its own speed in every tick: not judged from the first snapshot that may say so. */
+    @Test
+    void frozenFromTheSnapshotOnThatMaySaySo() {
+        ClientSpeed s = new ClientSpeed();
+        s.tick(0, false);
+        s.attributes(5, ClientSpeed.DEFAULT_BASE, new long[] {MoveSpeed.FROST.getMostSignificantBits()},
+                new long[] {MoveSpeed.FROST.getLeastSignificantBits()}, new double[] {-0.03D}, new int[] {0});
+        s.tick(4, false);
+        assertFalse(s.frozen());
+        s.tick(5, false);
+        assertTrue(s.frozen());
+        s.tick(6, false);
+        assertTrue(s.frozen());
+        walkSnapshot(s, 8);
+        s.tick(8, false);
+        assertTrue(s.frozen());
+        s.tick(9, false);
+        assertFalse(s.frozen());
+    }
+
     @Test
     void stopWithoutAPossibleEchoAfterASnapshotWalks() {
         ClientSpeed s = new ClientSpeed();

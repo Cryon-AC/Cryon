@@ -7,7 +7,7 @@ client answers outside the game (PingSpoofE, PingSpoofF).
 | Setup | BlinkG | PingSpoofC | PingSpoofD | PingSpoofE | PingSpoofF |
 |---|---|---|---|---|---|
 | Direct connection, Linux | yes | yes (RTO bound, ~10 ms) | yes | yes | yes |
-| TCPShield Sentry Tunnel (VXLAN), Linux | yes (expected, needs a live test) | yes | yes | yes | yes |
+| TCPShield Sentry Tunnel (VXLAN), Linux | yes (expected, requires more testing) | yes | yes | yes | yes |
 | Own BungeeCord/Velocity with Cryon-Proxy (Linux, epoll) | yes | yes (exact `tcpi_rtt`) | yes | no | no |
 | Classic TCPShield (plugin or PROXY protocol), HAProxy, a host's DDoS proxy | no | no | no | no (TCPShield caches the server list) | yes |
 | Classic TCPShield in front of BungeeCord/Velocity | no | no | no | no | no |

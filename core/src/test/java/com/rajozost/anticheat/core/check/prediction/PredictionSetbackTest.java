@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.punish.SetbackFlight;
@@ -78,6 +79,8 @@ class PredictionSetbackTest {
             return true;
         }
     };
+    /** The world as the client moves in it, by its own version's physics. */
+    private BlockStates clientWorld = world;
     private int failures;
     private String firstFailure;
     private boolean setbackAsked;
@@ -104,6 +107,11 @@ class PredictionSetbackTest {
     boolean setbacks = true;
     /** The cheat is on from this tick: before it the prediction settles on a legit start. */
     int cheatFrom;
+    /** The cheat is off from this tick. */
+    int cheatTo = Integer.MAX_VALUE;
+    /** With the cheat the client lets go of its keys. */
+    boolean letsGo;
+    private int lastSetbackTick = -1;
     /** The client jumps now and then (else it only stands or runs). */
     boolean jumps = true;
     /**
@@ -217,6 +225,28 @@ class PredictionSetbackTest {
         }
     }
 
+    /**
+     * A 1.9+ client (its protocol) that stands and looks around now and then, 0: the 1.8.9 client that runs. It sends nothing for a tick that
+     * neither turned it nor moved it farther than the threshold (a position after 20 such ticks), and the server drains every tick, not only
+     * when a packet comes.
+     */
+    int idleProtocol;
+    /** The standing client turns for this many of every 40 ticks (after its first 15, which it always turns). */
+    int lookTicks = 15;
+    private double reportedX = Double.NaN;
+    private double reportedY;
+    private double reportedZ;
+    private boolean reportedGround;
+    private int sinceReport;
+
+    private boolean reports(PlayerPhysics c) {
+        double dx = c.x - reportedX;
+        double dy = c.y - reportedY;
+        double dz = c.z - reportedZ;
+        sinceReport++;
+        return !(dx * dx + dy * dy + dz * dz <= Protocols.movementThresholdSquared(idleProtocol)) || sinceReport >= 20;
+    }
+
     private void flushUp() {
         while (!uplink.isEmpty() && (int) uplink.peekFirst()[0] <= tick) {
             ((Runnable) uplink.removeFirst()[1]).run();
@@ -318,6 +348,7 @@ class PredictionSetbackTest {
             boolean stale = flight.inFlight() || checks.setbackStale();
             if (setbacks && !stale && checks.takeSetbackTarget(target)) {
                 setbackCount++;
+                lastSetbackTick = tick;
                 maxTargetY = Math.max(maxTargetY, target[1]);
                 if (resyncUnknownTicks > 0) {
                     unknownUntil = tick + delay + resyncUnknownTicks;
@@ -361,8 +392,15 @@ class PredictionSetbackTest {
         Random r = new Random(seed);
         boolean jump = false;
         Cheat chosen = cheat;
+        if (idleProtocol != 0) {
+            ctx.clientVersion(nanos, idleProtocol);
+            clientWorld = new ModernBlocks().of(serverWorld, idleProtocol);
+        }
         for (int i = 0; i < ticks; i++) {
-            cheat = i >= cheatFrom ? chosen : Cheat.NONE;
+            if (idleProtocol != 0) {
+                checks.drain(serverWorld, nanos);
+            }
+            cheat = i >= cheatFrom && i < cheatTo ? chosen : Cheat.NONE;
             flushUp();
             serverTick(i, knockbackEvery);
             while (!inFlight.isEmpty() && (int) inFlight.peekFirst()[0] <= tick) {
@@ -371,8 +409,11 @@ class PredictionSetbackTest {
             if (r.nextInt(12) == 0) {
                 jump = !jump && jumps;
             }
-            client.yaw += (float) (r.nextGaussian() * 4.0);
-            boolean sprint = !walk;
+            boolean look = idleProtocol == 0 || i < 15 || i % 40 < lookTicks;
+            if (look) {
+                client.yaw += (float) (r.nextGaussian() * 4.0);
+            }
+            boolean sprint = !walk && !(letsGo && i >= cheatTo);
             client.airSprinting = client.sprinting;
             client.sprinting = sprint;
             client.sneaking = false;
@@ -386,7 +427,7 @@ class PredictionSetbackTest {
             }
             boolean wasGround = client.onGround;
             double before = client.y;
-            client.tick(world, walk ? 0 : 1, 0, jump, false);
+            client.tick(clientWorld, walk || letsGo && i >= cheatTo ? 0 : 1, 0, jump, false);
             if (cheat == Cheat.FLY && groundSetbacks) {
                 // As the live bot's glide: it lands when a setback puts it on the ground, and jumps again.
                 if (!client.onGround && client.motionY < 0.0D && client.y < before) {
@@ -423,11 +464,21 @@ class PredictionSetbackTest {
             boolean gliding = cheat == Cheat.FLY && !fg && fy == before;
             boolean hidden = hidesTicks && answered;
             answered = false;
+            boolean idle = idleProtocol != 0;
+            boolean position = !idle || reports(client);
+            if (position) {
+                reportedX = fx;
+                reportedY = fy;
+                reportedZ = fz;
+                sinceReport = 0;
+            }
+            boolean skipped = !position && !look && fg == reportedGround;
+            reportedGround = fg;
             up(() -> {
-                if (hidden) {
+                if (skipped || hidden) {
                     return;
                 }
-                ctx.clientFlying(nanos, true, fx, fy, fz, true, fyaw, 0.0F, fg);
+                ctx.clientFlying(nanos, position, fx, fy, fz, look, fyaw, 0.0F, fg);
                 noteAnswers();
                 glideSeen |= gliding;
             });
@@ -766,6 +817,111 @@ class PredictionSetbackTest {
                     + legit.maxY);
             assertEquals(cheat.checks.setbackTargets(), cheat.checks.projectedTargets(), "delay " + d);
         }
+    }
+
+    /**
+     * #370: a 1.9-1.21.1 client that stands still sends one packet a second, so its packets do not count its ticks. The
+     * target of a refused knockback, run on tick by packet, stayed in the air while a legit client landed, and the next
+     * knockback lifted it from there. By the clock no target is above a legit client's highest point.
+     */
+    @ParameterizedTest(name = "protocol {0}, transaction first: {1}")
+    @CsvSource({"340,false", "340,true", "754,false", "754,true", "763,false", "763,true"})
+    void refusedKnockbackOfAStandingNewerClientLiftsNoHigherThanLegit(int protocol, boolean pingerFirst) {
+        for (int d = 0; d <= 6; d++) {
+            PredictionSetbackTest legit = standing(protocol, d, pingerFirst, Cheat.NONE);
+            PredictionSetbackTest cheat = standing(protocol, d, pingerFirst, Cheat.ANTI_KB);
+            assertEquals(0, legit.setbackCount, "delay " + d + ": " + legit.firstFailure);
+            assertTrue(cheat.setbackCount > 10, "delay " + d + ": setbacks " + cheat.setbackCount);
+            // At 0 ms the knockback and the packet of the tick that takes it share an instant: the target may be the
+            // knockback's first tick ahead.
+            double early = d == 0 ? 0.36D : 1E-6;
+            assertTrue(cheat.maxTargetY <= legit.maxY + early, "delay " + d + ": target y " + cheat.maxTargetY
+                    + ", legit at most " + legit.maxY);
+            assertTrue(cheat.maxY <= legit.maxY + early, "delay " + d + ": y " + cheat.maxY + ", legit at most "
+                    + legit.maxY);
+            assertTrue(cheat.client.x >= 0.95D * legit.client.x, "delay " + d + ": pushed to " + cheat.client.x
+                    + ", legit " + legit.client.x);
+        }
+    }
+
+    /**
+     * #370: the same client over a jittery line, until its first setback (here there is none). A reminder at the
+     * position it already stood at, after ticks that left it out, was taken for a possible end of a hidden jump: that
+     * loosened the next ticks by half a block, a refused knockback passed within it and loosened them again (0-2 of 149
+     * failed for a client that looks around, and on the real server one was never set back in 60 s; now 68 or more).
+     */
+    @ParameterizedTest(name = "looks {0} of 40 ticks")
+    @ValueSource(ints = {0, 8, 20, 40})
+    void refusedKnockbackOfAStandingNewerClientDoesNotHideTheNext(int lookTicks) {
+        for (Cheat cheat : new Cheat[]{Cheat.NONE, Cheat.ANTI_KB}) {
+            for (int d = 0; d <= 6; d++) {
+                PredictionSetbackTest t = new PredictionSetbackTest();
+                t.setbacks = false;
+                t.lookTicks = lookTicks;
+                t.jitterUp = 2;
+                t.jitterDown = 2;
+                t.stallPercent = 2;
+                t.lineSeed = d;
+                stand(t, 754, d, false, cheat);
+                if (cheat == Cheat.NONE) {
+                    assertEquals(0, t.failures, "delay " + d + ": " + t.firstFailure);
+                } else {
+                    assertTrue(t.failures >= t.knockbacks / 3, "delay " + d + ": " + t.failures + " failures, "
+                            + t.knockbacks + " knockbacks");
+                }
+            }
+        }
+    }
+
+    /**
+     * #370, live test of 1.12.2 at 300 ms: a glide that ended landed before its last setback, into the air, arrived. A
+     * teleport leaves the client's on-ground alone, so it moved (1.8) or slowed down (1.9+: the friction before the
+     * move, seen only a tick later) as on the ground in the tick after the answer. Judged as in the air, that legit
+     * tick failed and set it back into the air again, for seconds.
+     */
+    @ParameterizedTest(name = "protocol {0}, lets go {1}")
+    @CsvSource({"0, false", "0, true", "340, false", "340, true", "754, false", "754, true", "763, false", "763, true",
+            "769, false", "769, true"})
+    void setbacksEndWithTheCheat(int protocol, boolean letsGo) {
+        int late = 0;
+        String first = null;
+        for (int d = 1; d <= 6; d++) {
+            for (int seed = 0; seed < 20; seed++) {
+                PredictionSetbackTest t = new PredictionSetbackTest();
+                t.idleProtocol = protocol;
+                t.lookTicks = 20;
+                t.delay = d;
+                t.cheat = Cheat.FLY;
+                t.cheatFrom = 60;
+                t.cheatTo = 160 + seed;
+                t.letsGo = letsGo;
+                t.run(400, 700 + seed, 0, false);
+                // The last glide's packets, its setback and that one's answer.
+                if (t.lastSetbackTick > t.cheatTo + 4 * d + 6) {
+                    late++;
+                    first = first != null ? first : "delay " + d + " seed " + seed + ": " + (t.lastSetbackTick - t.cheatTo)
+                            + " ticks after";
+                }
+            }
+        }
+        assertEquals(0, late, first);
+    }
+
+    private static PredictionSetbackTest standing(int protocol, int delay, boolean pingerFirst, Cheat cheat) {
+        PredictionSetbackTest t = new PredictionSetbackTest();
+        stand(t, protocol, delay, pingerFirst, cheat);
+        return t;
+    }
+
+    private static void stand(PredictionSetbackTest t, int protocol, int delay, boolean pingerFirst, Cheat cheat) {
+        t.idleProtocol = protocol;
+        t.delay = delay;
+        t.pingerFirst = pingerFirst;
+        t.jumps = false;
+        t.cheat = cheat;
+        t.cheatFrom = 60;
+        t.knockbackSchedule = true;
+        t.run(1500, 900 + delay, 0, true);
     }
 
     /**

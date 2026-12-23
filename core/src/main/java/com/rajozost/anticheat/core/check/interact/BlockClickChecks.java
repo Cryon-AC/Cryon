@@ -422,7 +422,7 @@ public final class BlockClickChecks implements PlayerContext.BlockClickListener,
             return NOTHING;
         }
         double[] outline = table.outline(state);
-        boolean cube = table.is(state, BlockTable.HELD_CUBE);
+        boolean cube = table.heldCube(state);
         if (outline.length == 0 && !cube) {
             return NOTHING;
         }
@@ -435,7 +435,7 @@ public final class BlockClickChecks implements PlayerContext.BlockClickListener,
             }
             return PAST;
         }
-        boolean anySide = table.is(state, BlockTable.INNER_SHAPE);
+        boolean anySide = table.is(state, BlockTable.LOOSE_SIDE);
         return meets(outline, c, anySide, ex, ey, ez, dx, dy, dz, length)
                 || cube && meets(CUBE, c, anySide, ex, ey, ez, dx, dy, dz, length) ? SEEN : PAST;
     }
@@ -513,13 +513,13 @@ public final class BlockClickChecks implements PlayerContext.BlockClickListener,
     /** Whether the ray may meet the block on the side that was named. */
     private int met(BlockTable table, int state, Click c, double ex, double ey, double ez, double dx, double dy,
                     double dz) {
-        boolean cube = state != 0 && table.is(state, BlockTable.HELD_CUBE);
+        boolean cube = state != 0 && table.heldCube(state);
         double[] outline = state == 0 ? null : table.outline(state);
         if (state == 0 || outline.length == 0 && !cube) {
             return NOTHING;
         }
         double slack = c.slack + (table.is(state, BlockTable.OFFSET) ? OFFSET : 0.0D);
-        boolean anySide = c.side == ANY_SIDE || table.is(state, BlockTable.INNER_SHAPE)
+        boolean anySide = c.side == ANY_SIDE || table.is(state, BlockTable.LOOSE_SIDE)
                 || table.is(state, BlockTable.OFFSET);
         boolean met = false;
         for (int i = cube ? -6 : 0; i < outline.length; i += 6) {

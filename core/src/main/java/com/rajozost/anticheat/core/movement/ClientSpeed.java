@@ -30,6 +30,7 @@ public final class ClientSpeed {
     private float walk = value(DEFAULT_BASE, null, 0, null, 0, null, 0, false);
     private float sprint = value(DEFAULT_BASE, null, 0, null, 0, null, 0, true);
     private boolean serverSprint;
+    private boolean frost;
     /** The client called setSprinting after it processed the snapshot: its sprint modifier follows its sprint flag. */
     private boolean own;
     private boolean lastSprinting;
@@ -41,6 +42,7 @@ public final class ClientSpeed {
     private final float[] pSprint = new float[CAPACITY];
     private final boolean[] pServerSprint = new boolean[CAPACITY];
     private final boolean[] pEntity = new boolean[CAPACITY];
+    private final boolean[] pFrost = new boolean[CAPACITY];
     /**
      * The certain snapshot is a new entity whose first sprint start may only announce the copied flag (sent because
      * the new EntityPlayerSP's serverSprintState is false), not a setSprinting call.
@@ -65,11 +67,13 @@ public final class ClientSpeed {
         int multCount = 0;
         int totalCount = 0;
         boolean sprintModifier = false;
+        boolean frozen = false;
         for (int i = 0; i < amounts.length; i++) {
             if (most[i] == MoveSpeed.SPRINT_MOST && least[i] == MoveSpeed.SPRINT_LEAST) {
                 sprintModifier = true;
                 continue;
             }
+            frozen |= most[i] == MoveSpeed.FROST_MOST && least[i] == MoveSpeed.FROST_LEAST;
             switch (ops[i]) {
                 case 0:
                     if (addCount < MAX_MODIFIERS) {
@@ -89,7 +93,8 @@ public final class ClientSpeed {
             }
         }
         push(seq, value(base, adds, addCount, mults, multCount, totals, totalCount, false),
-                value(base, adds, addCount, mults, multCount, totals, totalCount, true), sprintModifier, false);
+                value(base, adds, addCount, mults, multCount, totals, totalCount, true), sprintModifier, false,
+                frozen);
     }
 
     // Speed from S1D, used only while no S20 has been seen (traces recorded before S20 was): an upper bound.
@@ -150,10 +155,10 @@ public final class ClientSpeed {
     /** {@code S07} or {@code S01}: a new player entity with the default attribute and no modifiers. */
     public void newEntity(long seq) {
         push(seq, value(DEFAULT_BASE, null, 0, null, 0, null, 0, false), value(DEFAULT_BASE, null, 0, null, 0, null, 0, true),
-                false, true);
+                false, true, false);
     }
 
-    private void push(long seq, float w, float s, boolean server, boolean newEntity) {
+    private void push(long seq, float w, float s, boolean server, boolean newEntity, boolean frozen) {
         if (size == CAPACITY) {
             // More snapshots in flight than kept: the oldest is taken as processed.
             promoteFirst();
@@ -164,6 +169,7 @@ public final class ClientSpeed {
         pSprint[i] = s;
         pServerSprint[i] = server;
         pEntity[i] = newEntity;
+        pFrost[i] = frozen;
         size++;
     }
 
@@ -173,6 +179,7 @@ public final class ClientSpeed {
         sprint = pSprint[head];
         serverSprint = pServerSprint[head];
         entity = pEntity[head];
+        frost = pFrost[head];
         own = false;
         head = (head + 1) % CAPACITY;
         size--;
@@ -261,6 +268,19 @@ public final class ClientSpeed {
             }
         }
         return false;
+    }
+
+    /**
+     * The client may be cold from powder snow (1.17+): it takes its speed down itself in every tick
+     * ({@code LivingEntity.tryAddFrost}), a round trip apart from the server's own.
+     */
+    public boolean frozen() {
+        boolean cold = frost;
+        for (int k = 0; k < size && !cold; k++) {
+            int i = (head + k) % CAPACITY;
+            cold = pSeq[i] == acked && pFrost[i];
+        }
+        return cold;
     }
 
     /**

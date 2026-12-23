@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.wall.RayShapes;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.version.ViaSettings;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
@@ -337,13 +338,15 @@ public final class AntiCheatPlugin extends JavaPlugin {
         sessions.onRemove(s -> {
             LatencyTracker latency = s.context().latency();
             CombatChecks combat = s.check(CombatChecks.class);
+            PredictionChecks prediction = s.check(PredictionChecks.class);
             getLogger().info("Session of " + s.context().name() + " closed: client protocol " + s.context().protocol() + ", "
                     + latency.ackedSequence() + " of " + latency.sentSequence() + " pings answered, median "
                     + latency.medianRttNanos() / 1000 + " us, " + latency.anomalyCount() + " anomalies, "
                     + s.context().packetAnswers() + " teleports and rotations answered, "
                     + s.context().unansweredTeleports()
                     + " not, " + s.context().unknownTeleportConfirms() + " unknown, "
-                    + (combat == null ? 0 : combat.evaluatedAttacks()) + " hits judged");
+                    + (combat == null ? 0 : combat.evaluatedAttacks()) + " hits judged, "
+                    + (prediction == null ? 0 : prediction.judged()) + " of " + s.context().self().tick() + " moves judged");
         });
         getLogger().warning("Experimental: on this server Cryon runs only " + CheckService.MODERN_CHECKS
                 + ", and only flags. Use a 1.8.8 server for the whole anticheat.");

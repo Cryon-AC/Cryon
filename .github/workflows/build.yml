@@ -340,6 +340,21 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=via -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java17=$JAVA_HOME_17_X64/bin/java
+      - name: 1.12.2-1.21.4-bots under lag med setbacks slået til (Java 17-server, 84 bots, 100-300 ms)
+        if: ${{ !cancelled() }}
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=vialag -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java17=$JAVA_HOME_17_X64/bin/java
+      - name: Legit PvP med 1.8.9-bots (combo, knockback, blockhit, bro-kamp; 0-300 ms, jitter, 12-144 fps; 46 bots, 100 s)
+        if: always()
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=pvp -Dlive.humans.seconds=100 -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
+      - name: Legit PvP med 1.12.2-, 1.16.5-, 1.20.1- og 1.21.4-bots gennem ViaVersion (88 bots, 100 s)
+        if: always()
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=viapvp -Dlive.humans.seconds=100 -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java17=$JAVA_HOME_17_X64/bin/java
       - name: Live-test af indbygget PacketEvents (alene, med standalone PacketEvents, 3x /reload)
         if: ${{ !cancelled() }}
         env:
@@ -365,10 +380,10 @@ jobs:
       # Its own step: a step's summary holds at most 1 MiB, and the report above is close to that on its own.
       - name: Live-rapport under lag
         if: always()
-        run: cat live-test/build/live/live-lag-report.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat live-test/build/live/live-lag-report.md live-test/build/live/live-vialag-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Live-rapport, menneskelige bots
         if: always()
-        run: cat live-test/build/live/live-humans-report.md live-test/build/live/live-via-report.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat live-test/build/live/live-humans-report.md live-test/build/live/live-pvp-report.md live-test/build/live/live-via-report.md live-test/build/live/live-viapvp-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Live-rapport, 1.7-orakel
         if: always()
         run: cat live-test/build/oracle/physics-oracle-1.7-report.md >> "$GITHUB_STEP_SUMMARY" || true
@@ -386,6 +401,8 @@ jobs:
             live-test/build/live/lag/console.log
             live-test/build/live/lag/plugins/Cryon/violations.log
             live-test/build/live/lag/plugins/Cryon/traces/
+            live-test/build/live/vialag/console.log
+            live-test/build/live/vialag/plugins/Cryon/violations.log
             live-test/build/live/server-pe-*/console.log
             live-test/build/live/server-modern*/console.log
             live-test/build/live/server-pe-*/plugins/Cryon/violations.log
@@ -395,4 +412,10 @@ jobs:
             live-test/build/live/via/corpus/
             live-test/build/live/via/server/console.log
             live-test/build/live/via/server/plugins/Cryon/violations.log
+            live-test/build/live/pvp/corpus/
+            live-test/build/live/pvp/server/console.log
+            live-test/build/live/pvp/server/plugins/Cryon/violations.log
+            live-test/build/live/viapvp/corpus/
+            live-test/build/live/viapvp/server/console.log
+            live-test/build/live/viapvp/server/plugins/Cryon/violations.log
           if-no-files-found: ignore

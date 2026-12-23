@@ -10,14 +10,17 @@ import com.github.retrooper.packetevents.protocol.entity.pose.EntityPose;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.particle.type.ParticleTypes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.teleport.RelativeFlag;
 import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.protocol.util.LpVector3d;
+import com.github.retrooper.packetevents.resources.ResourceLocation;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.*;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.movement.MoveSpeed;
 import com.rajozost.anticheat.core.version.Protocols;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -44,8 +47,8 @@ final class ModernEncoder implements InvocationHandler {
 
     /** Facts of the connection and events that no packet the bridges read carries. */
     private static final Set<String> NOT_ON_THE_WIRE = new HashSet<>(Arrays.asList("serverVersion", "clientVersion",
-            "clientTickEnd", "serverJoinGame", "serverSelfFlags", "traceBlock", "traceChunk", "serverEntityVelocity", "serverExplosion", "serverEntityEffect",
-            "serverRemoveEntityEffect", "clientAbilities", "clientSteerVehicle", "clientRidingJump", "clientRawFields",
+            "clientTickEnd", "serverJoinGame", "traceBlock", "traceChunk", "serverEntityVelocity", "serverExplosion",
+            "clientSteerVehicle", "clientRidingJump", "clientRawFields",
             "serverSpawnPlayer", "serverSpawnMob", "serverSpawnObject", "serverEntityRelativeMove",
             "serverEntityTeleport", "serverPlayerPosLook", "serverFishSignal", "serverSlotItem"));
 
@@ -71,6 +74,8 @@ final class ModernEncoder implements InvocationHandler {
     /** What the next respawn packet keeps; it names the game mode too, so the event right after it is none of its own. */
     private int respawnKeeps;
     private boolean respawned;
+    /** Right after it: a speed is what the bridge remembers, not a packet. */
+    private boolean speedOfRespawn;
     /** The last health packet said 0: the death that follows is its. */
     private boolean healthGone;
     long packets;
@@ -108,7 +113,9 @@ final class ModernEncoder implements InvocationHandler {
         StringBuilder b = new StringBuilder(64).append(method.getName());
         for (int i = 0; i < args.length; i++) {
             Object a = i == 0 ? (Object) ((Long) args[0] + offset) : args[i];
-            b.append(' ').append(a instanceof int[] ? Arrays.toString((int[]) a) : String.valueOf(a));
+            b.append(' ').append(a instanceof int[] ? Arrays.toString((int[]) a)
+                    : a instanceof long[] ? Arrays.toString((long[]) a)
+                    : a instanceof double[] ? Arrays.toString((double[]) a) : String.valueOf(a));
         }
         list.add(b.toString());
     }
@@ -116,8 +123,16 @@ final class ModernEncoder implements InvocationHandler {
     @Override
     public Object invoke(Object proxy, Method method, Object[] a) {
         String name = method.getName();
-        if (NOT_ON_THE_WIRE.contains(name) || name.equals("clientInput") && (int) a[1] > 0x7F) {
+        if (NOT_ON_THE_WIRE.contains(name) || name.equals("clientInput") && (int) a[1] > 0x7F
+                || name.equals("serverSelfFlags") && (int) a[1] < 0
+                || name.endsWith("EntityEffect") && ((int) a[1] != SimSelf.ID || (int) a[2] < 1)) {
             return null;
+        }
+        if (name.equals("clientAbilities")) {
+            a = new Object[]{a[0], (int) a[1] & 2};
+        }
+        if (name.equals("serverOwnMotion")) {
+            a = motion(a);
         }
         long t = (Long) a[0] + offset;
         if (diggingPending && !name.equals("digTarget")) {
@@ -246,6 +261,9 @@ final class ModernEncoder implements InvocationHandler {
             case "clientCloseWindow":
                 in(PacketType.Play.Client.CLOSE_WINDOW, t, b -> window(b, (int) a[1]));
                 break;
+            case "clientAbilities":
+                in(PacketType.Play.Client.PLAYER_ABILITIES, t, b -> b.writeByte((int) a[1]));
+                break;
             case "clientStatus":
                 in(PacketType.Play.Client.CLIENT_STATUS, t, b -> varInt(b, (int) a[1] == 0 ? 0 : 1));
                 break;
@@ -255,7 +273,51 @@ final class ModernEncoder implements InvocationHandler {
     }
 
     private void server(String name, long t, Object[] a) {
+        boolean remembered = speedOfRespawn;
+        speedOfRespawn = false;
         switch (name) {
+            case "serverSelfFlags":
+                ownByte(t, 0, (int) a[1]);
+                break;
+            case "serverSelfUse":
+                ownByte(t, 8, (int) a[1]);
+                break;
+            case "serverEntityEffect":
+                wire.send(PacketType.Play.Server.ENTITY_EFFECT, t, b -> {
+                    varInt(b, (int) a[1]);
+                    varInt(b, (int) a[2] - 1);
+                    varInt(b, (int) a[3]);
+                    varInt(b, 200);
+                    b.writeByte(0);
+                }, null);
+                break;
+            case "serverRemoveEntityEffect":
+                wire.send(PacketType.Play.Server.REMOVE_ENTITY_EFFECT, t, b -> {
+                    varInt(b, (int) a[1]);
+                    varInt(b, (int) a[2] - 1);
+                }, null);
+                break;
+            case "serverMovementSpeed":
+                if (!remembered) {
+                    speed(t, (double) a[1], (long[]) a[2], (long[]) a[3], (double[]) a[4], (int[]) a[5]);
+                }
+                break;
+            case "serverOwnMotion": {
+                Vector3d v = new Vector3d((double) a[2], (double) a[3], (double) a[4]);
+                if ((boolean) a[1]) {
+                    explosion(t, v);
+                } else {
+                    wire.send(PacketType.Play.Server.ENTITY_VELOCITY, t, b -> {
+                        varInt(b, SimSelf.ID);
+                        velocity(b, v);
+                    }, null);
+                }
+                break;
+            }
+            case "serverWorldBorder":
+                border(t, (int) a[1], (double) a[2], (double) a[3], (double) a[4], (double) a[5], (long) a[6],
+                        (int) a[7]);
+                break;
             case "serverTransaction":
                 wire.send(new WrapperPlayServerPing((short) a[2]), t);
                 break;
@@ -289,6 +351,7 @@ final class ModernEncoder implements InvocationHandler {
             case "serverGameMode":
                 if (respawned) {
                     respawned = false;
+                    speedOfRespawn = true;
                     break;
                 }
                 wire.send(new WrapperPlayServerChangeGameState(
@@ -365,8 +428,13 @@ final class ModernEncoder implements InvocationHandler {
             case "serverEntitySpawn":
                 wire.send(new WrapperPlayServerSpawnEntity((int) a[1], new UUID(3L, (int) a[1]),
                         (int) a[2] == -1 ? EntityTypes.PLAYER : (int) a[2] == ConnectionEvents.SPAWN_END_CRYSTAL
-                                ? EntityTypes.END_CRYSTAL : EntityTypes.ZOMBIE,
+                                ? EntityTypes.END_CRYSTAL : EntityTypes.ITEM,
                         new Location((double) a[3], (double) a[4], (double) a[5], 0.0F, 0.0F), 0.0F, 0,
+                        Vector3d.zero()), t);
+                break;
+            case "serverEntityBody":
+                wire.send(new WrapperPlayServerSpawnEntity((int) a[1], new UUID(3L, (int) a[1]), EntityTypes.ZOMBIE,
+                        new Location((double) a[2], (double) a[3], (double) a[4], 0.0F, 0.0F), 0.0F, 0,
                         Vector3d.zero()), t);
                 break;
             case "serverEntityDelta":
@@ -403,6 +471,108 @@ final class ModernEncoder implements InvocationHandler {
             default:
                 throw new IllegalStateException("no packet for " + name);
         }
+    }
+
+    private void ownByte(long t, int index, int value) {
+        wire.send(PacketType.Play.Server.ENTITY_METADATA, t, b -> {
+            varInt(b, SimSelf.ID);
+            b.writeByte(index);
+            varInt(b, 0); // a byte
+            b.writeByte(value);
+            b.writeByte(0xFF);
+        }, null);
+    }
+
+    private void speed(long t, double base, long[] most, long[] least, double[] amounts, int[] ops) {
+        List<WrapperPlayServerUpdateAttributes.PropertyModifier> modifiers = new ArrayList<>();
+        for (int i = 0; i < amounts.length; i++) {
+            UUID id = new UUID(most[i], least[i]);
+            WrapperPlayServerUpdateAttributes.PropertyModifier.Operation op =
+                    WrapperPlayServerUpdateAttributes.PropertyModifier.Operation.VALUES[ops[i]];
+            modifiers.add(wire.serverProtocol < Protocols.V1_21
+                    ? new WrapperPlayServerUpdateAttributes.PropertyModifier(id, amounts[i], op)
+                    : new WrapperPlayServerUpdateAttributes.PropertyModifier(id.equals(MoveSpeed.SPRINT)
+                            ? ResourceLocation.minecraft("sprinting") : id.equals(MoveSpeed.FROST)
+                            ? ResourceLocation.minecraft("powder_snow") : new ResourceLocation("plugin", "speed" + i),
+                            amounts[i], op));
+        }
+        wire.send(new WrapperPlayServerUpdateAttributes(SimSelf.ID, Collections.singletonList(
+                new WrapperPlayServerUpdateAttributes.Property(Attributes.MOVEMENT_SPEED, base, modifiers))), t);
+    }
+
+    private void border(long t, int action, double x, double z, double from, double to, long millis, int size) {
+        long time = wire.serverProtocol >= Protocols.V1_21_11 ? millis / 50L : millis;
+        wire.send(action == 0 ? new WrapperPlayServerWorldBorderSize(to)
+                : action == 1 ? new WrapperPlayWorldBorderLerpSize(from, to, time)
+                : action == 2 ? new WrapperPlayServerWorldBorderCenter(x, z)
+                : new WrapperPlayServerInitializeWorldBorder(x, z, from, to, time, size, 5, 15), t);
+    }
+
+    /** The knockback of an explosion that breaks nothing, written as the release does up to it; the rest is not read. */
+    private void explosion(long t, Vector3d push) {
+        int particle = ParticleTypes.EXPLOSION.getId(wire.serverVersion.toClientVersion());
+        wire.send(PacketType.Play.Server.EXPLOSION, t, b -> {
+            b.writeDouble(1.0D);
+            b.writeDouble(64.0D);
+            b.writeDouble(1.0D);
+            if (wire.serverProtocol < Protocols.V1_21_2) {
+                b.writeFloat(4.0F);
+                varInt(b, 0);
+                b.writeFloat((float) push.getX());
+                b.writeFloat((float) push.getY());
+                b.writeFloat((float) push.getZ());
+                varInt(b, 0);
+                varInt(b, particle);
+                varInt(b, particle);
+            } else {
+                if (wire.serverProtocol >= Protocols.V1_21_9) {
+                    b.writeFloat(4.0F);
+                    b.writeInt(0);
+                }
+                b.writeBoolean(true);
+                b.writeDouble(push.getX());
+                b.writeDouble(push.getY());
+                b.writeDouble(push.getZ());
+                varInt(b, particle);
+            }
+            varInt(b, 1); // the sound
+            if (wire.serverProtocol >= Protocols.V1_21_9) {
+                varInt(b, 0);
+            }
+        }, null);
+    }
+
+    /** The event with the motion the client is left with after the wire. */
+    private Object[] motion(Object[] a) {
+        double x = (double) a[2];
+        double y = (double) a[3];
+        double z = (double) a[4];
+        if ((boolean) a[1]) {
+            return wire.serverProtocol >= Protocols.V1_21_2 ? a
+                    : new Object[]{a[0], a[1], (double) (float) x, (double) (float) y, (double) (float) z};
+        }
+        ByteBuf b = Unpooled.buffer();
+        velocity(b, new Vector3d(x, y, z));
+        if (wire.serverProtocol >= Protocols.V1_21_9) {
+            Vector3d v = LpVector3d.read(PacketWrapper.createUniversalPacketWrapper(b));
+            return new Object[]{a[0], a[1], v.getX(), v.getY(), v.getZ()};
+        }
+        return new Object[]{a[0], a[1], b.readShort() / 8000.0D, b.readShort() / 8000.0D, b.readShort() / 8000.0D};
+    }
+
+    private void velocity(ByteBuf b, Vector3d v) {
+        if (wire.serverProtocol >= Protocols.V1_21_9) {
+            pack(b, v.getX(), v.getY(), v.getZ());
+        } else {
+            b.writeShort(eighths(v.getX()));
+            b.writeShort(eighths(v.getY()));
+            b.writeShort(eighths(v.getZ()));
+        }
+    }
+
+    /** {@code ClientboundSetEntityMotionPacket} up to 1.21.8: in 1/8000, at most 3.9 blocks a tick. */
+    private static int eighths(double v) {
+        return (int) (Math.max(-3.9D, Math.min(3.9D, v)) * 8000.0D);
     }
 
     private void flying(long t, boolean pos, double x, double y, double z, boolean look, float yaw, float pitch,

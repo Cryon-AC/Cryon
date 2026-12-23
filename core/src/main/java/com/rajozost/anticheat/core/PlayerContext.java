@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.latency.TickRate;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
+import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.self.GameModeTracker;
@@ -16,6 +17,7 @@ import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.self.StaleUse;
+import com.rajozost.anticheat.core.tracking.Bodies;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.MobHulls;
@@ -59,6 +61,9 @@ public final class PlayerContext implements ConnectionEvents {
     private static final int FLAG_USING_ITEM = 0x10;
     /** X (1), Y (2) and Z (4) bits of the S08 relative-flags field. */
     public static final int RELATIVE_POSITION = 0x07;
+    /** 1.21.2+: the motion axes' bits are the position's, this far up; and the bit that turns the motion. */
+    private static final int RELATIVE_MOTION_SHIFT = 5;
+    private static final int ROTATE_MOTION = 1 << 8;
     /** C07 actions START_DESTROY_BLOCK, ABORT_DESTROY_BLOCK, STOP_DESTROY_BLOCK. */
     private static final int DIG_START = 0;
     private static final int DIG_ABORT = 1;
@@ -386,6 +391,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** The server's protocol ({@link #serverVersion}); 47 for 1.8.8. Set before any packet, read when checks attach. */
     private volatile int serverProtocol = Protocols.V1_8;
     private ModernSelf modernSelf;
+    /** On a modern server, who may push the client's player; else null. */
+    private Bodies bodies;
     /** A modern server's rotations without a teleport; null on a 1.8.8 server. */
     private ServerTurns turns;
     /** A modern server's tick rate as this client has it; null until the server sends one (1.8.8 never does). */
@@ -550,6 +557,10 @@ public final class PlayerContext implements ConnectionEvents {
          * before it.
          */
         default void onServerSelfFlags(PlayerContext player, int flags) {
+        }
+
+        /** {@link ConnectionEvents#serverSelfUse} ({@code USE_FLAG} bits). */
+        default void onServerSelfUse(PlayerContext player, int flags) {
         }
     }
 
@@ -1342,6 +1353,9 @@ public final class PlayerContext implements ConnectionEvents {
                 decoys.tick(latency.ackedSequence(), viewerX, viewerZ);
             }
             riding.onTick(latency.ackedSequence());
+            if (bodies != null) {
+                bodies.tick(latency.ackedSequence());
+            }
             ackedAtEntityTick = latency.ackedSequence();
             if (skipsTicks()) {
                 fireballs.settleClock(skippedTicks.now(), skippedTicks.floor());
@@ -2022,13 +2036,27 @@ public final class PlayerContext implements ConnectionEvents {
             removed.remove(entityId);
         }
         entities.onSpawnAt(entityId, x, y, z, latency.sentSequence());
+        if (bodies != null) {
+            bodies.put(entityId, true, x, y, z, Aabb.PLAYER_HALF_WIDTH, PlayerPhysics.HEIGHT, latency.sentSequence());
+        }
         if (nanos == snapshotNanos) {
             snapshotView(entities.get(entityId));
         }
     }
 
     @Override
+    public void serverEntityBody(long nanos, int entityId, double x, double y, double z, double halfWidth,
+                                 double height) {
+        if (bodies != null) {
+            bodies.put(entityId, false, x, y, z, halfWidth, height, latency.sentSequence());
+        }
+    }
+
+    @Override
     public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        if (bodies != null) {
+            bodies.moved(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
+        }
         if (entities.onDelta(entityId, deltaX, deltaY, deltaZ, latency.sentSequence()) != null) {
             entityMoved(entityId, nanos);
         }
@@ -2038,6 +2066,9 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverEntityPosition(long nanos, int entityId, double x, double y, double z, boolean base,
                                      boolean onGround) {
         riding.placed(entityId, latency.sentSequence());
+        if (bodies != null) {
+            bodies.placed(entityId, x, y, z, base, latency.sentSequence());
+        }
         if (entities.onPosition(entityId, x, y, z, base, latency.sentSequence()) != null) {
             entityMoved(entityId, nanos);
         }
@@ -2069,6 +2100,9 @@ public final class PlayerContext implements ConnectionEvents {
         if (player != null) {
             player.onScale(value, latency.sentSequence());
         }
+        if (attribute == ATTRIBUTE_SCALE && bodies != null) {
+            bodies.scale(entityId, value);
+        }
     }
 
     /**
@@ -2092,12 +2126,18 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverVersion(long nanos, int protocol) {
         this.serverProtocol = protocol;
         modernSelf = protocol == Protocols.V1_8 ? null : new ModernSelf();
+        bodies = protocol == Protocols.V1_8 ? null : new Bodies();
         turns = protocol == Protocols.V1_8 ? null : new ServerTurns();
     }
 
     /** Reach, scale and pose the server gives this client; null on a 1.8.8 server. */
     public ModernSelf modernSelf() {
         return modernSelf;
+    }
+
+    /** On a modern server, the entities that may push this player or stand in its way; else null. Network thread. */
+    public Bodies bodies() {
+        return bodies;
     }
 
     @Override
@@ -2605,6 +2645,9 @@ public final class PlayerContext implements ConnectionEvents {
             mobHulls.onDestroy(id, seq);
             fireballs.onDestroy(id, seq);
             unspawned.destroyed(id);
+            if (bodies != null) {
+                bodies.destroyed(id, seq);
+            }
         }
     }
 
@@ -2645,11 +2688,22 @@ public final class PlayerContext implements ConnectionEvents {
                                float yaw, float pitch, int relativeFlags) {
         serverMotionSeq = latency.sentSequence();
         recordServerRotation();
-        if ((relativeFlags & RELATIVE_POSITION) != 0) {
-            self.reset();
+        teleports.addWithId(latency.sentSequence(), id, x, y, z, relativeFlags & RELATIVE_POSITION,
+                keptMotion(serverProtocol, relativeFlags, vx, vy, vz), serverMotions);
+    }
+
+    /**
+     * The axes whose motion a modern server's teleport leaves alone; it clears the others'. Up to 1.21.1 the relative
+     * coordinates, from 1.21.2 on the relative motions ({@code PositionMoveRotation.calculateAbsolute}), if it adds
+     * nothing to them and does not turn them with the rotation.
+     */
+    private static int keptMotion(int serverProtocol, int flags, double vx, double vy, double vz) {
+        if (serverProtocol < Protocols.V1_21_2) {
+            return flags & RELATIVE_POSITION;
         }
-        // Also a relative one: its id, not its position, tells the answer.
-        teleports.addWithId(latency.sentSequence(), id, serverMotions);
+        int kept = flags >> RELATIVE_MOTION_SHIFT & RELATIVE_POSITION;
+        return vx != 0.0D || vy != 0.0D || vz != 0.0D || kept != 0 && (flags & ROTATE_MOTION) != 0
+                ? TeleportQueue.UNKNOWN_MOTION : kept;
     }
 
     @Override
@@ -2683,7 +2737,10 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverSelfFlags(long nanos, int flags) {
         selfFlagsReported = true;
-        staleUse.onServerFlags(Math.max(0, flags));
+        boolean modern = modernSelf != null;
+        if (!modern) {
+            staleUse.onServerFlags(Math.max(0, flags));
+        }
         if (flags < 0) {
             return;
         }
@@ -2694,12 +2751,29 @@ public final class PlayerContext implements ConnectionEvents {
                 ListenerFailures.failed(listener, failure);
             }
         }
-        if (!Protocols.newerThan18(protocol)) {
-            return;
+        if (!modern && Protocols.newerThan18(protocol)) {
+            serverUseFlag((flags & FLAG_USING_ITEM) != 0);
         }
+    }
+
+    @Override
+    public void serverSelfUse(long nanos, int flags) {
+        boolean using = (flags & USE_FLAG_USING) != 0;
+        staleUse.onServerFlags(using ? FLAG_USING_ITEM : 0);
+        for (MotionListener listener : listeners.motion) {
+            try {
+                listener.onServerSelfUse(this, flags);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+        serverUseFlag(using);
+    }
+
+    private void serverUseFlag(boolean using) {
         for (ItemUseListener listener : listeners.itemUse) {
             try {
-                listener.onServerUseFlag(this, (flags & FLAG_USING_ITEM) != 0);
+                listener.onServerUseFlag(this, using);
             } catch (Throwable failure) {
                 ListenerFailures.failed(listener, failure);
             }
@@ -2817,6 +2891,9 @@ public final class PlayerContext implements ConnectionEvents {
         mobs.destroyAll(latency.sentSequence());
         decoys.destroyAll(latency.sentSequence());
         mobHulls.destroyAll(latency.sentSequence());
+        if (bodies != null) {
+            bodies.newWorld(latency.sentSequence());
+        }
         riding.clear();
         ridingResetSeq = latency.sentSequence();
         self.respawnWritten();
@@ -2911,6 +2988,9 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
         int from = riding.vehicle(entityId);
         riding.onAttach(entityId, vehicleId, latency.sentSequence(), pickAcked());
+        if (bodies != null) {
+            bodies.rides(entityId, vehicleId);
+        }
         if (vehicleId == -1 && from != -1) {
             // The client puts the rider on top of its vehicle when it dismounts (Entity.mountEntity(null)), off the path
             // of the rider's own updates (none came while it rode): the rider is judged on that box and its old place
@@ -2964,14 +3044,25 @@ public final class PlayerContext implements ConnectionEvents {
             fireballs.onVelocity(entityId, velX, velY, velZ, latency.sentSequence());
             return;
         }
+        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D).
+        ownVelocity(nanos, velX / 8000.0D, velY / 8000.0D, velZ / 8000.0D);
+    }
+
+    @Override
+    public void serverOwnMotion(long nanos, boolean adds, double x, double y, double z) {
+        if (adds) {
+            ownExplosion(nanos, x, y, z);
+        } else {
+            ownVelocity(nanos, x, y, z);
+        }
+    }
+
+    private void ownVelocity(long nanos, double x, double y, double z) {
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
         serverMotions++;
-        // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D); 1.21.9+ gets it rounded.
-        double x = velX / 8000.0D;
-        double y = velY / 8000.0D;
-        double z = velZ / 8000.0D;
-        if (Protocols.lowPrecisionVelocity(protocol)) {
+        if (Protocols.lowPrecisionVelocity(protocol) && !Protocols.lowPrecisionVelocity(serverProtocol)) {
+            // The translator sends it on in the client's rounding; a 1.21.9+ server's has it already.
             double scale = LowPrecisionVelocity.scale(x, y, z);
             x = LowPrecisionVelocity.component(x, scale);
             y = LowPrecisionVelocity.component(y, scale);
@@ -2988,6 +3079,10 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
+        ownExplosion(nanos, motionX, motionY, motionZ);
+    }
+
+    private void ownExplosion(long nanos, double motionX, double motionY, double motionZ) {
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
         serverMotions++;
@@ -3943,6 +4038,14 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public int teleportAnswerKeeps() {
         return teleports.answerKeeps();
+    }
+
+    /**
+     * During {@link TickListener} callbacks: a teleport answered since the last tick set a motion of its own (1.21.2+:
+     * {@link ConnectionEvents#serverTeleport}).
+     */
+    public boolean teleportMotionUnknown() {
+        return teleports.answerMotionUnknown();
     }
 
     /** During {@link TickListener} callbacks: the tick's packet may have been the last teleport's answer instead. */

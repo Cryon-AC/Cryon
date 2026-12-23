@@ -104,7 +104,7 @@ public final class ClientBlocks {
     /**
      * What the client had answered at the last call of {@link #settle}, at the one before and at the one before that. The
      * ticks to be read had answered as much as at the one before, and the tick before each what is {@link #kept}: cells
-     * are dropped as of then.
+     * are dropped as of then. Less where a reader is farther behind.
      */
     private long oldest = Long.MIN_VALUE;
     private long older = Long.MIN_VALUE;
@@ -477,9 +477,10 @@ public final class ClientBlocks {
                 addBefore(memoryState[m], read);
             } else {
                 if (remember) {
+                    // Nothing was sent since, so a reader farther behind finds the same.
+                    memorySequence[m] = read && memoryState[m] == now ? Math.min(memorySequence[m], answered) : answered;
                     memoryKey[m] = key;
                     memoryState[m] = now;
-                    memorySequence[m] = answered;
                 }
                 guess = true;
                 add(now);
@@ -836,8 +837,10 @@ public final class ClientBlocks {
      * @param handled the server has handled every packet that arrived before this
      * @param whole   all that the server has sent was told here. If not, no tick may be read, and one that waits may
      *                have answered as little as at the last call for which it was
+     * @param behind  what the client had answered in the tick before the first that a slower reader has still to read,
+     *                {@code Long.MAX_VALUE} if there is none
      */
-    public synchronized void settle(World world, long last, long handled, boolean whole) {
+    public synchronized void settle(World world, long last, long handled, boolean whole, long behind) {
         dropActions();
         boolean later = false;
         for (int i = actions - 1; i >= 0; i--) {
@@ -890,11 +893,11 @@ public final class ClientBlocks {
         if (!whole) {
             return;
         }
-        kept = older;
+        kept = Math.max(kept, Math.min(older, behind));
         older = oldest;
         oldest = last;
         long answered = kept;
-        tickedBefore = tickedThen;
+        tickedBefore = Math.max(tickedBefore, Math.min(tickedThen, behind));
         tickedThen = ticked;
         for (int left = queued; left > 0 && queue[head + 1] < answered; left--) {
             long key = queue[head];

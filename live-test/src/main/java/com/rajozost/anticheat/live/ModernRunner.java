@@ -1,0 +1,475 @@
+package com.rajozost.anticheat.live;
+
+import com.rajozost.anticheat.core.movement.PhysicsPlayer;
+import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.live.net.Buf;
+import com.rajozost.anticheat.live.net.Connection;
+
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+/**
+ * What a {@link ModernClient} does that runs, jumps, sneaks, swims, climbs and raises a shield at random, moved as a
+ * 1.21.11 client's player is ({@link PhysicsPlayer}) by its keys, the blocks it was sent and what the server's packets do
+ * to it: teleports, motion, explosions, effects, attributes, its own flags and pose. It also builds and digs as
+ * {@link ModernBuilder}. Client thread.
+ */
+public final class ModernRunner extends ModernBuilder implements ModernWorld.Body {
+
+    /** What it does to its own move, now and then ({@link #cheated}). */
+    public enum Cheat {
+        NONE,
+        /** 8 % faster on the ground. */
+        SPEED,
+        /** Hangs in the air for half a second on the way down. */
+        HOVER,
+        /** Jumps a tenth higher. */
+        HIGH_JUMP,
+        /** Takes no motion from the server. */
+        NO_KNOCKBACK,
+        /** Goes up a wall it runs into. */
+        CLIMB
+    }
+
+    private static final int S_LOGIN = 0x30;
+    private static final int S_EXPLODE = 0x24;
+    private static final int S_POSITION = 0x46;
+    private static final int S_REMOVE_MOB_EFFECT = 0x4C;
+    private static final int S_SET_ENTITY_DATA = 0x61;
+    private static final int S_SET_ENTITY_MOTION = 0x63;
+    private static final int S_SET_HEALTH = 0x66;
+    private static final int S_UPDATE_ATTRIBUTES = 0x81;
+    private static final int S_UPDATE_MOB_EFFECT = 0x82;
+    private static final int C_PLAYER_ACTION = 0x28;
+    private static final int C_USE_ITEM = 0x40;
+    private static final int RELEASE_USE_ITEM = 5;
+    private static final int OFF_HAND = 1;
+    private static final int JUMP_BOOST = 7;
+    private static final int MOVEMENT_EFFICIENCY = 21;
+    private static final int MOVEMENT_SPEED = 22;
+    private static final int SNEAKING_SPEED = 26;
+    private static final int WATER_MOVEMENT_EFFICIENCY = 32;
+    /** Data serializers and fields of {@code ClientboundSetEntityDataPacket}. */
+    private static final int BYTE = 0;
+    private static final int INT = 1;
+    private static final int OPTIONAL_COMPONENT = 6;
+    private static final int BOOLEAN = 8;
+    private static final int POSE = 20;
+    private static final int SHARED_FLAGS = 0;
+    private static final int LIVING_FLAGS = 8;
+    /** {@code Minecraft.rightClickDelay}. */
+    private static final int USE_DELAY = 4;
+    /** {@code BLOCK_INTERACTION_RANGE}, to the middle of the block. */
+    private static final double REACH = 4.0D;
+    private static final int HOVER_TICKS = 10;
+    private static final int KEPT = 400;
+
+    private final PhysicsPlayer player = new PhysicsPlayer();
+    private final Random random;
+    private final Cheat cheat;
+    private int self;
+    private double teleportX;
+    private double teleportY;
+    private double teleportZ;
+    private int keys;
+    private float yaw;
+    private float pitch;
+    private int stands;
+    private boolean useKey;
+    private int useDelay;
+    private int hovers;
+    private final List<Aabb> beside = new ArrayList<>();
+    private boolean moves;
+    private volatile int walked;
+    private volatile int unsure;
+    private volatile int cheated;
+    private volatile int knocked;
+    private volatile int used;
+    /** Its last ticks, for whoever reads why the test failed. */
+    private final ArrayDeque<String> ticks = new ArrayDeque<>();
+
+    public ModernRunner(float speed, long seed, Cheat cheat) {
+        super(false, speed, seed);
+        random = new Random(seed + 2000L);
+        this.cheat = cheat;
+        world.body(this);
+    }
+
+    /** Ticks in which it moved, those whose move the engine is not sure of, and those it cheated in. */
+    public int walked() {
+        return walked;
+    }
+
+    public int unsure() {
+        return unsure;
+    }
+
+    public int cheated() {
+        return cheated;
+    }
+
+    /** Motions and explosions the server sent it. */
+    public int knocked() {
+        return knocked;
+    }
+
+    /** How often it raised the shield. */
+    public int used() {
+        return used;
+    }
+
+    List<String> ticks() {
+        synchronized (ticks) {
+            return new ArrayList<>(ticks);
+        }
+    }
+
+    private void note(String line) {
+        synchronized (ticks) {
+            if (ticks.size() == KEPT * 100) {
+                ticks.poll();
+            }
+            ticks.add(line);
+        }
+    }
+
+    // ---- What the server sends -------------------------------------------------------------------------------------
+
+    @Override
+    public void packet(int id, Buf in) {
+        super.packet(id, Buf.wrap(in.array(), in.readerIndex(), in.readable()));
+        PlayerPhysics p = player.body;
+        if (id == S_LOGIN) {
+            self = in.readInt();
+        } else if (id == S_POSITION) {
+            in.readVarInt();
+            in.skip(3 * 8);
+            double x = in.readDouble();
+            double y = in.readDouble();
+            double z = in.readDouble();
+            in.skip(2 * 4);
+            int relative = in.readInt();
+            if ((relative & 1 << 8) != 0) {
+                throw new IllegalStateException("a teleport that turns the motion");
+            }
+            teleportX = ((relative & 1 << 5) != 0 ? p.motionX : 0.0D) + x;
+            teleportY = ((relative & 1 << 6) != 0 ? p.motionY : 0.0D) + y;
+            teleportZ = ((relative & 1 << 7) != 0 ? p.motionZ : 0.0D) + z;
+            note("teleport, relative " + relative);
+        } else if (id == S_SET_ENTITY_MOTION) {
+            if (in.readVarInt() == self) {
+                double[] m = motion(in);
+                note("motion " + m[0] + " " + m[1] + " " + m[2]);
+                knocked++;
+                if (cheat != Cheat.NO_KNOCKBACK) {
+                    p.motionX = m[0];
+                    p.motionY = m[1];
+                    p.motionZ = m[2];
+                } else {
+                    cheated++;
+                }
+            }
+        } else if (id == S_EXPLODE) {
+            in.skip(3 * 8 + 4 + 4);
+            if (in.readBoolean()) {
+                p.motionX += in.readDouble();
+                p.motionY += in.readDouble();
+                p.motionZ += in.readDouble();
+                note("explosion");
+                knocked++;
+            }
+        } else if (id == S_SET_HEALTH) {
+            in.readFloat();
+            player.food = in.readVarInt();
+        } else if (id == S_UPDATE_MOB_EFFECT || id == S_REMOVE_MOB_EFFECT) {
+            if (in.readVarInt() == self && in.readVarInt() == JUMP_BOOST) {
+                p.jumpBoost = id == S_REMOVE_MOB_EFFECT ? 0 : in.readVarInt() + 1;
+                note("jump boost " + p.jumpBoost);
+            }
+        } else if (id == S_UPDATE_ATTRIBUTES) {
+            if (in.readVarInt() == self) {
+                attributes(in);
+            }
+        } else if (id == S_SET_ENTITY_DATA) {
+            if (in.readVarInt() == self) {
+                data(in);
+            }
+        }
+    }
+
+    /** {@code LpVec3.read}. */
+    private static double[] motion(Buf in) {
+        int first = in.readUnsignedByte();
+        if (first == 0) {
+            return new double[3];
+        }
+        long bits = first | (long) in.readUnsignedByte() << 8 | (in.readInt() & 0xFFFFFFFFL) << 16;
+        long scale = first & 3;
+        if ((first & 4) != 0) {
+            scale |= (in.readVarInt() & 0xFFFFFFFFL) << 2;
+        }
+        double[] m = new double[3];
+        for (int i = 0; i < 3; i++) {
+            m[i] = (Math.min((double) (bits >> 3 + 15 * i & 32767L), 32766.0D) * 2.0D / 32766.0D - 1.0D) * (double) scale;
+        }
+        return m;
+    }
+
+    private void attributes(Buf in) {
+        for (int n = in.readVarInt(); n > 0; n--) {
+            int attribute = in.readVarInt();
+            double base = in.readDouble();
+            Map<String, double[]> modifiers = new HashMap<>();
+            for (int m = in.readVarInt(); m > 0; m--) {
+                modifiers.put(in.readString(), new double[] {in.readDouble(), in.readVarInt()});
+            }
+            if (attribute == MOVEMENT_SPEED) {
+                player.speed(base, modifiers);
+                note("speed " + base + " " + modifiers.keySet());
+            } else if (attribute == SNEAKING_SPEED) {
+                player.body.sneakSpeed = (float) base;
+                note("sneaking speed " + base);
+            } else if (!modifiers.isEmpty() && (attribute == MOVEMENT_EFFICIENCY || attribute == WATER_MOVEMENT_EFFICIENCY)) {
+                throw new IllegalStateException("attribute " + attribute + " of the boots");
+            }
+        }
+    }
+
+    private void data(Buf in) {
+        for (int field = in.readUnsignedByte(); field <= LIVING_FLAGS; field = in.readUnsignedByte()) {
+            int serializer = in.readVarInt();
+            if (serializer == BYTE) {
+                int flags = in.readByte();
+                if (field == SHARED_FLAGS) {
+                    player.flags(flags);
+                    note("flags " + flags);
+                } else if (field == LIVING_FLAGS) {
+                    player.usesItem((flags & 1) != 0);
+                    note("uses " + flags);
+                }
+            } else if (serializer == POSE) {
+                int pose = in.readVarInt();
+                player.pose(pose == ModernPlayer.CROUCHING ? 1 : pose == ModernPlayer.SWIMMING ? 2 : 0);
+                note("pose " + pose);
+            } else if (serializer == BOOLEAN) {
+                in.readByte();
+            } else if (serializer == INT) {
+                in.readVarInt();
+            } else if (serializer != OPTIONAL_COMPONENT || in.readBoolean()) {
+                throw new IllegalStateException("entity data field " + field + " with serializer " + serializer);
+            }
+        }
+    }
+
+    @Override
+    public void turned(float toYaw, float toPitch) {
+        yaw = toYaw;
+        pitch = toPitch;
+    }
+
+    @Override
+    public void placed(double x, double y, double z) {
+        player.placed(x, y, z, teleportX, teleportY, teleportZ);
+        note("placed " + x + " " + y + " " + z + " motion " + teleportX + " " + teleportY + " " + teleportZ);
+    }
+
+    // ---- What it does ----------------------------------------------------------------------------------------------
+
+    /** Runs from now on, or stands. */
+    public void moves(boolean moves) {
+        this.moves = moves;
+    }
+
+    @Override
+    public void tick(int tick, Connection out) throws IOException {
+        hands();
+        super.tick(tick, out);
+        if (useDelay > 0) {
+            useDelay--;
+        }
+        if (player.using()) {
+            if (!useKey) {
+                out.send(C_PLAYER_ACTION, new Buf().writeVarInt(RELEASE_USE_ITEM).writePosition14(0, 0, 0).writeByte(0)
+                        .writeVarInt(0));
+                player.stopUse();
+            }
+        } else if (useKey && useDelay == 0) {
+            int number = world.predict();
+            world.predicted();
+            out.send(C_USE_ITEM, new Buf().writeVarInt(OFF_HAND).writeVarInt(number).writeFloat(yaw).writeFloat(pitch));
+            player.startUse();
+            useDelay = USE_DELAY;
+            used++;
+        }
+    }
+
+    /** The keys and the mouse of the tick. */
+    private void hands() {
+        if (!moves) {
+            keys = 0;
+            useKey = false;
+            return;
+        }
+        if (stands > 0) {
+            stands--;
+            return;
+        }
+        if (random.nextInt(8) == 0) {
+            keys &= ~(PhysicsPlayer.FORWARD | PhysicsPlayer.BACKWARD | PhysicsPlayer.LEFT | PhysicsPlayer.RIGHT);
+            keys |= random.nextInt(5) > 0 ? PhysicsPlayer.FORWARD : random.nextInt(4);
+            keys |= random.nextInt(2) == 0 ? 0 : random.nextInt(3) * PhysicsPlayer.LEFT;
+        }
+        if (random.nextInt(10) == 0) {
+            keys = random.nextInt(3) == 0 ? keys | PhysicsPlayer.JUMP : keys & ~PhysicsPlayer.JUMP;
+        }
+        if (random.nextInt(25) == 0) {
+            keys = random.nextInt(4) == 0 ? keys | PhysicsPlayer.SHIFT : keys & ~PhysicsPlayer.SHIFT;
+        }
+        if (random.nextInt(30) == 0) {
+            keys = random.nextInt(3) > 0 ? keys | PhysicsPlayer.SPRINT : keys & ~PhysicsPlayer.SPRINT;
+        }
+        if (random.nextInt(useKey ? 20 : 150) == 0) {
+            useKey = !useKey;
+        }
+        if (random.nextInt(3) > 0) {
+            yaw += (float) (random.nextGaussian() * 9.0D);
+            pitch = Math.max(-60.0F, Math.min(60.0F, pitch + (float) random.nextGaussian() * 4.0F));
+        }
+        if (random.nextInt(120) == 0) {
+            keys = 0;
+            stands = 5 + random.nextInt(30);
+        }
+    }
+
+    @Override
+    public ModernClient.Move move(int tick) {
+        PlayerPhysics p = player.body;
+        double x = p.x;
+        double y = p.y;
+        double z = p.z;
+        boolean ground = p.onGround;
+        boolean fast = cheat == Cheat.SPEED && tick % 100 < 40;
+        player.boost = fast ? 1.08F : 1.0F;
+        player.tick(world.seen(), keys, yaw, pitch);
+        if (player.unsure()) {
+            unsure++;
+        }
+        if (fast && ground && Math.hypot(p.x - x, p.z - z) > 0.1D) {
+            cheated++;
+        } else if (cheat == Cheat.HOVER && !p.onGround && !p.inWater && !p.onLadder && p.y < y
+                && (hovers > 0 || random.nextInt(8) == 0)) {
+            hovers = hovers > 0 ? hovers - 1 : HOVER_TICKS;
+            p.y = y;
+            p.motionY = 0.0D;
+            cheated++;
+        } else if (cheat == Cheat.HIGH_JUMP && ground && p.y - y > 0.4D && p.y - y < 0.6D && !p.onGround) {
+            p.y += 0.04D;
+            p.motionY += 0.04D;
+            cheated++;
+        } else if (cheat == Cheat.CLIMB && !ground && p.collidedHorizontally && !p.onLadder && !p.inWater) {
+            p.motionY = 0.2D;
+            cheated++;
+        }
+        for (Aabb box : beside) {
+            if (!p.onLadder && box.minX < p.x + 0.3D && box.maxX > p.x - 0.3D && box.minZ < p.z + 0.3D
+                    && box.maxZ > p.z - 0.3D && box.minY < p.y + player.height() && box.maxY > p.y) {
+                player.pushedBy((box.minX + box.maxX) / 2.0D - p.x, (box.minZ + box.maxZ) / 2.0D - p.z);
+                note("pushed by " + (box.minX + box.maxX) / 2.0D + " " + box.minY + " " + (box.minZ + box.maxZ) / 2.0D);
+            }
+        }
+        beside.clear();
+        if (p.x != x || p.y != y || p.z != z) {
+            walked++;
+        }
+        note(tick + ": keys " + keys + " yaw " + yaw + " pitch " + pitch + (player.using() ? " uses" : "") + (player.sprinting() ? " sprints" : "")
+                + " at " + p.x + " " + p.y + " " + p.z + " motion " + p.motionX + " " + p.motionY + " " + p.motionZ
+                + (p.onGround ? " ground" : "") + (p.collidedHorizontally ? " wall" : "") + (p.inWater ? " water" : "")
+                + " speed " + p.moveSpeed + " body " + p.body + (player.unsure() ? " UNSURE" : ""));
+        return new ModernClient.Move(p.x, p.y, p.z, p.onGround, p.collidedHorizontally);
+    }
+
+    @Override
+    public void beside(Aabb box) {
+        beside.add(new Aabb().set(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ));
+    }
+
+    @Override
+    public int keys() {
+        return keys;
+    }
+
+    @Override
+    public boolean sprints() {
+        return player.sprinting();
+    }
+
+    @Override
+    public float yaw(int tick, float now) {
+        return yaw;
+    }
+
+    @Override
+    public float pitch(float now) {
+        return pitch;
+    }
+
+    // ---- Where it builds -------------------------------------------------------------------------------------------
+
+    @Override
+    boolean busy() {
+        return player.using() || useKey;
+    }
+
+    @Override
+    boolean reaches(int x, int y, int z) {
+        double dx = x + 0.5D - player.body.x;
+        double dy = y + 0.5D - player.body.y - 1.62D;
+        double dz = z + 0.5D - player.body.z;
+        return dx * dx + dy * dy + dz * dz < REACH * REACH;
+    }
+
+    @Override
+    boolean grounded() {
+        return player.body.onGround;
+    }
+
+    @Override
+    boolean inTheWay(int x, int y, int z, int state) {
+        return stands(x, y, z, world.boxes(state));
+    }
+
+    /** {@code Entity.isColliding}. */
+    private boolean stands(int x, int y, int z, double[] boxes) {
+        PlayerPhysics p = player.body;
+        double height = player.height();
+        for (int i = 0; i < boxes.length; i += 6) {
+            if (x + boxes[i] < p.x + 0.3D && x + boxes[i + 3] > p.x - 0.3D && y + boxes[i + 1] < p.y + height
+                    && y + boxes[i + 4] > p.y && z + boxes[i + 2] < p.z + 0.3D && z + boxes[i + 5] > p.z - 0.3D) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public double[] feet() {
+        return new double[] {player.body.x, player.body.y, player.body.z};
+    }
+
+    @Override
+    public void restored(int x, int y, int z, double[] feet) {
+        if (stands(x, y, z, world.boxes(x, y, z))) {
+            player.body.x = feet[0];
+            player.body.y = feet[1];
+            player.body.z = feet[2];
+            player.body.placed();
+            note("put back to " + feet[0] + " " + feet[1] + " " + feet[2]);
+        }
+    }
+}

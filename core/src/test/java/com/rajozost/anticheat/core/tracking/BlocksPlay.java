@@ -108,6 +108,14 @@ class BlocksPlay implements ClientBlocks.World {
     long known;
     long exact;
     long asked;
+    /** A second reader keeps this many ticks back, as {@code PredictionChecks} does. */
+    private static final int SLOW = 3;
+    boolean slowly;
+    private final ArrayDeque<long[]> slowTicks = new ArrayDeque<>();
+    private final ArrayDeque<int[]> slowSeen = new ArrayDeque<>();
+    private long lastSlow = -1L;
+    long slowKnown;
+    long slowAsked;
     /** Packets of whoever extends this, by their number in the queues. */
     private final Map<Long, Runnable> own = new HashMap<>();
     private long owned;
@@ -450,7 +458,8 @@ class BlocksPlay implements ClientBlocks.World {
 
     private void judge(long handled) {
         boolean whole = crossed == drawn;
-        blocks.settle(this, answered, handled, whole);
+        blocks.settle(this, answered, handled, whole, !slowly ? Long.MAX_VALUE : lastSlow >= 0L ? lastSlow
+                : !slowTicks.isEmpty() ? slowTicks.peek()[0] : ticks.isEmpty() ? answered : ticks.get(0)[0]);
         if (!whole) {
             return;
         }
@@ -459,30 +468,47 @@ class BlocksPlay implements ClientBlocks.World {
             update(i, world[i]);
         }
         for (int t = 0; t < ticks.size(); t++) {
-            long a = ticks.get(t)[0];
-            int[] client = seen.get(t);
-            for (int i = 0; i < world.length; i++) {
-                int s = blocks.state(x(i), y(i), z(i), world[i], unsent[i], a, ticks.get(t)[1]);
-                int truth = client[i];
-                asked += truth == NO_CHUNK ? 0 : 1;
-                if (s == UNKNOWN) {
-                    continue;
-                }
-                known++;
-                if (!BlockStates.twoStates(s)) {
-                    exact++;
-                }
-                boolean two = BlockStates.twoStates(s);
-                if (BlockStates.first(s) != truth && !(two && BlockStates.second(s) == truth)) {
-                    throw new AssertionError("cell " + i + " tick " + a + " at " + now + ": said "
-                            + BlockStates.first(s) + (two ? "/" + BlockStates.second(s) : "")
-                            + ", saw " + truth + ", world " + world[i] + (unsent[i] ? " unsent" : ""));
-                }
-            }
+            read(ticks.get(t), seen.get(t), false);
+        }
+        if (slowly) {
+            slowTicks.addAll(ticks);
+            slowSeen.addAll(seen);
+        }
+        while (slowTicks.size() > SLOW) {
+            lastSlow = slowTicks.peek()[0];
+            read(slowTicks.poll(), slowSeen.poll(), true);
         }
         ticks.clear();
         seen.clear();
         judged();
+    }
+
+    /** What is said of every cell in a tick, and what the client saw. */
+    private void read(long[] tick, int[] client, boolean slow) {
+        long a = tick[0];
+        for (int i = 0; i < world.length; i++) {
+            int s = blocks.state(x(i), y(i), z(i), world[i], unsent[i], a, tick[1]);
+            int truth = client[i];
+            if (slow) {
+                slowAsked += truth == NO_CHUNK ? 0 : 1;
+                slowKnown += s == UNKNOWN ? 0 : 1;
+            } else {
+                asked += truth == NO_CHUNK ? 0 : 1;
+            }
+            if (s == UNKNOWN) {
+                continue;
+            }
+            boolean two = BlockStates.twoStates(s);
+            if (!slow) {
+                known++;
+                exact += two ? 0 : 1;
+            }
+            if (BlockStates.first(s) != truth && !(two && BlockStates.second(s) == truth)) {
+                throw new AssertionError("cell " + i + " tick " + a + (slow ? ", read late," : "") + " at " + now
+                        + ": said " + BlockStates.first(s) + (two ? "/" + BlockStates.second(s) : "")
+                        + ", saw " + truth + ", world " + world[i] + (unsent[i] ? " unsent" : ""));
+            }
+        }
     }
 
     // The client.

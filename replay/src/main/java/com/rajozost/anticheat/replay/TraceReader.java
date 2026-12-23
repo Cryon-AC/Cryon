@@ -177,6 +177,10 @@ public final class TraceReader {
                 sink.serverEntitySpawn(nanos, in.readInt(), in.readInt(), in.readDouble(), in.readDouble(),
                         in.readDouble());
                 break;
+            case TraceFormat.SERVER_ENTITY_BODY:
+                sink.serverEntityBody(nanos, in.readInt(), in.readDouble(), in.readDouble(), in.readDouble(),
+                        in.readFloat(), in.readFloat());
+                break;
             case TraceFormat.SERVER_ENTITY_DELTA:
                 sink.serverEntityDelta(nanos, in.readInt(), in.readShort(), in.readShort(), in.readShort(),
                         in.readBoolean());
@@ -293,6 +297,12 @@ public final class TraceReader {
                 break;
             case TraceFormat.SERVER_SELF_FLAGS:
                 sink.serverSelfFlags(nanos, in.readShort());
+                break;
+            case TraceFormat.SERVER_SELF_USE:
+                sink.serverSelfUse(nanos, in.readUnsignedByte());
+                break;
+            case TraceFormat.SERVER_OWN_MOTION:
+                sink.serverOwnMotion(nanos, in.readBoolean(), in.readDouble(), in.readDouble(), in.readDouble());
                 break;
             case TraceFormat.CLIENT_USE_ROTATION:
                 sink.clientUseRotation(nanos, in.readDouble(), in.readDouble(), in.readDouble(), in.readFloat(),
