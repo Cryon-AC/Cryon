@@ -75,7 +75,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 | `attacks` | `C/AttackQueue` | C02 køes og løses ved næste Flying (rotationen fra den), før entities rykkes. |
 | `teleports` | `C/TeleportQueue` | S08 og svarene på dem. |
 | `answers` | `C/TransactionAnswers` | Transaction-svar set i strømmen. |
-| `evidence` | `C/combat/CombatEvidence` | `AttackResult` (geometri, swung, afterEntityAction, pakkeorden). |
+| (pr. angreb) | `C/combat/AttackResult` | Dommen til `AttackListener`: geometri, swung, afterEntityAction, pakkeorden. |
 | `serverRotations`, `window`, `life`, `removed` | `ServerRotations`, `WindowState`, `LifeState`, `RemovedPlayers` | S08-rotationer, åbne vinduer, død/respawn, fjernede spillere. |
 | `listeners` | `C/ContextListeners` | Én `CopyOnWriteArrayList` pr. listener-interface, i registreringsrækkefølge. |
 - Listener-interfaces (indre i `PlayerContext` + `C/combat/AttackListener`): Attack, Tick (`onClientTick`),
