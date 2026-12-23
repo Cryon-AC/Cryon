@@ -86,6 +86,9 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 | `KillAuraSimulation` with `Profile.human` (a hand and clicks fitted to a legit corpus trace, `docs/HUMAN-MODEL.md`; opponents stand still) | Aim, KillAura, Reach, Hitbox, Misplace, AutoClicker | legit only: each of the 14 fitted hands with its trace's clicks (or another player's), 40/80/150 ms, 60-240 fps, 2-12 s fights; `NetworkSimulation.Clicker.HUMAN`: each of the 7 fitted clickers in 6-15 s fights (network scope) |
 | `KillAuraSimulation` with `SprintReset` / `hitSelectWait` (1.8.9 click, sprint and flying order, mouse-over; a 9-12 CPS hand; `reportSelfFlags`: the server's echo of the own flags, as live servers report it) | WTap, HitSelect | legit: hand W-tap (9 and 12 CPS), double-tap sprinter (exact toggle timer), blockhitting hand, two 30-minute stress hands (`resetRepeat`: a rhythm; `handDelays`: the most hit-locked and the most regular delay measured); sprint reset module (perfect, random hold with and without echo reports, fixed delay), HitSelect 10 ticks |
 | `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, ChestStealer, WTap, FastBow, AutoFish, AutoRespawn, HorseJump, AutoBlock, AntiFireball, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag | legit by hand: pots (40 and 150 ms), soup, refill, a chest (40 and 150 ms), eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms, with and without the AutoFishB baits), deaths (40 and 300 ms), a horse, standing, server teleports, fireballs hit back (40 and 150 ms; also as 1.12.2, 1.21.1, 1.21.4 and 1.21.11 clients, `Config.protocol`) and a blaze's; the player-automation modules below |
+| `BridgeSimulation` (a 1.8.9 client that bridges and towers over the void; `docs/REDTEAM.md`) | Scaffold, Tower, FastPlace, PacketOrder, Prediction, Sprint, GroundSpoof, Timer, NoSlow, Jump | 5 minutes each. legit: ninja, speed and telly bridges, a tower; scaffolds with silent rotations, a motion tower; places ahead of the player (`expand`) or into air (`airPlace`), FastPlace (`clickDelay`). With `scans` the trace names the boxes the platform read, as a click on air needs |
+| `MiningSimulation` (a 1.8.9 client that digs the inside of a closed stone room: `PlayerControllerMP`'s START, FINISH and ABORT, the 5-tick pause, blocks that come back) | Nuker, Interact, FastBreak, AutoTool, BadPackets, PacketOrder | legit: by hand at 40 and 150 ms; Nuker that names a fixed face, packet mine with instant rebreak |
+| `MovementSimulation` (1.8.9 movement over a world the trace holds every cell of; `docs/checks/prediction.md`) | the walk: Fly, Speed, NoSlow, Timer; the duel: KnockbackDelay, Timer | legit: a walk and a duel (a hit every 14-25 ticks), 5 minutes each; NoFall, two timers on the knockback |
 
 `NetworkSimulation.Config.timerSpeed` (added for the simulator) runs the client's ticks every `50 / timerSpeed` ms.
 
@@ -249,6 +252,47 @@ a red team attack. 32 patterns cover them now:
 What one check adds: `./gradlew :replay:consolidation` writes which checks fire, confirm and come first for every trace
 and red team attack to `replay/build/consolidation/`. `-Dchecks.off=<ids>` runs it, or `:replay:redTeam`, without
 those checks.
+
+## Rules that fewer than three tests made fail (2026-12-22)
+
+Counted for #238 over the core and replay suites: the tests in which a rule failed (without the harnesses that run
+everything at once) plus the synthetic and recorded cheats it flags here. 37 rules had fewer than three. 33 have at
+least three now; the other four (AimB, FastBowA, StepA, StepB) are gone (`docs/checks/removed.md`).
+
+`CoverageScenarios`: 29 cheats and, for each kind of action, a player who does the same by hand (13 patterns, no flag).
+
+| Pattern | What it does | Caught by (violations) |
+|---|---|---|
+| `invmove-sprint`, `-150ms` | InventoryMove while sprinting, own inventory and a server's menu | InventoryWalkD 90 / 91, InventoryWalkA 66 / 67 |
+| `aura-lets-go-late` | KillAura that hits on for 2 s after its target left the client's world | BadPacketsU 117 |
+| `autosoup-while-dead` | AutoSoup that eats on the death screen | BadPacketsN 36, AutoPotA, PacketOrderC/D |
+| `fly-toggled` | Fly switched on and off without flight allowed | BadPacketsO 24 |
+| `disabler-input` | Disabler, input mode: a second `C0C` with the largest float | BadPacketsP 3599 |
+| `spectator-teleport` | SpectatorTeleport in survival | BadPacketsW 25 |
+| `crasher-far` | positions far outside the world | CrasherD 120 |
+| `invmanager-compact` | a gathering double click and a shift-click in one tick | PacketOrderE 21 |
+| `antifireball-small-no-rotate` | AntiFireball without rotations against a blaze | AntiFireballB 65 |
+| `constant-delay-200-status-ping` | own packets delayed from the start; the server list measured less | PingSpoofE 5 |
+| `constant-delay-100-join-ping`, `pingspoof-150-join-ping` | the same against the ping of the join | PingSpoofF 5 each |
+| `knockback-timer-0.73`, `-0.8` | a slower timer right after each hit, then caught up | KnockbackDelayD 180 / 144 |
+| `scaffold-expand-3`, `-6`, `-6-keepy` | places up to 3 or 6 blocks ahead | ScaffoldA 2010 / 2375 / 2159, ScaffoldC - / 1622 / 2137 |
+| `scaffold-airplace`, `-expand` | clicks the empty cell | ScaffoldF 1716 / 2084 |
+| `fastplace-delay-3` | the held button clicks every 3rd tick | FastPlaceC 1978 |
+| `hitselect-first-hit`, `-150ms` | no click until the opponent's hit | HitSelectB 9 / 8 |
+| `blink-block` | holds its packets while it blocks | BlockHitA 22, BlinkD/F |
+| `aura-three-targets-200ms` | switch aura over three players, a hit every 4 ticks | KillAuraM 299 |
+| `nuker-face-down`, `-up` | Nuker that names the bottom or the top of every block | InteractE 449 / 506 |
+| `packetmine-rebreak` | a FINISH at the hole every 10 ticks | NukerB 521, BadPacketsX 597 |
+| `nofall` | claims ground in every falling tick | FlyB 100, SpeedA, NoSlowA |
+
+What a pattern cannot carry is a unit test: `MovementRulesTest` (the families that follow PredictionA's engine:
+KillAuraH, CriticalsE, FastLadderA, PhaseD, each next to a legit control), and in the core's `ClientChecksTest`
+(ClientB/C/F/H), `CrasherChecksTest` (CrasherE), `PingSpoofChecksTest` (PingSpoofC/D) and `LagChecksTest` (BlinkG).
+
+Replays now hear what the plugin hears. `CorpusTest.run` wires the checks by hand and had left AutoBlock, AutoPot,
+AutoRespawn, AutoTool, BadPackets and InventoryWalk off listener lists they implement, and FlyB had no block view
+(`docs/checks/fly.md`): the corpus, the red team and the Grim benchmark judged less than a server does. Both are fixed
+without a new flag on a legit trace; `ReplayWiringTest` fails when a check class misses a list again.
 
 ## Adding a pattern
 

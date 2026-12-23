@@ -123,6 +123,28 @@ final class TraceBlockView implements BlockView {
         return state == 0 && read != Integer.MIN_VALUE && age - read >= window ? 0 : -1;
     }
 
+    /**
+     * As the plugin's {@code BukkitMotionView}: every cell that could hold up feet between the two heights over this area
+     * is certainly air (the layer below too: fences and walls are 1.5 high).
+     */
+    boolean unsupported(double minX, double minZ, double maxX, double maxZ, double minFeetY, double maxFeetY) {
+        int y0 = (int) Math.floor(minFeetY) - 1;
+        int y1 = (int) Math.floor(maxFeetY);
+        if (y0 < 1 || y1 > 255 || !((maxX - minX + 1.0D) * (maxZ - minZ + 1.0D) <= 512.0D)) {
+            return false;
+        }
+        for (int x = (int) Math.floor(minX); x <= (int) Math.floor(maxX); x++) {
+            for (int z = (int) Math.floor(minZ); z <= (int) Math.floor(maxZ); z++) {
+                for (int y = y0; y <= y1; y++) {
+                    if (certainState(x, y, z) != 0) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
     @Override
     public boolean solid(int x, int y, int z, long ackedSequence) {
         int state = blocks.state(x, y, z);

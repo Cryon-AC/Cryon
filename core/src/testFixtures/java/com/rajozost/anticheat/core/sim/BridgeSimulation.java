@@ -125,6 +125,21 @@ public final class BridgeSimulation {
      * placed (clip/teleport tower: a one-tick rise of up to a block, then the next block at once).
      */
     public double towerClipChance;
+    /**
+     * The module places up to this many cells ahead of the player ("expand"): it clicks the outer face of the bridge's
+     * last block, whatever its own ray would hit.
+     */
+    public int expand;
+    /** The module clicks the empty cell itself (AirPlace); the server puts the block there, as air is replaceable. */
+    public boolean airPlace;
+    /** The human's held button clicks again after this many ticks: 4 in vanilla, less with FastPlace (then always held). */
+    public int clickDelay = 4;
+    /**
+     * The trace names the boxes the platform read ({@code traceScan}) and only the blocks in them, so a click on air is
+     * judged. The boxes reach {@value #SCAN_AHEAD} cells ahead: a cell counts as known 3 s after it was read.
+     */
+    public boolean scans;
+    private static final int SCAN_AHEAD = 24;
 
     /** Research: one line per tick (null: none). */
     public java.io.PrintStream debug;
@@ -240,11 +255,18 @@ public final class BridgeSimulation {
         lastWrittenX = cx;
         lastWrittenY = cy;
         lastWrittenZ = cz;
+        if (scans) {
+            sink.traceScan(nanos, false, cx - 4, cy - 4, cz - 4, cx + 4, cy + 4, cz + 4);
+            int ax = cx + DX[dir] * SCAN_AHEAD;
+            int az = cz + DZ[dir] * SCAN_AHEAD;
+            sink.traceScan(nanos, false, Math.min(cx, ax) - 3, LEVEL - 1, Math.min(cz, az) - 3, Math.max(cx, ax) + 3,
+                    LEVEL + 1, Math.max(cz, az) + 3);
+        }
         for (int x = cx - 4; x <= cx + 4; x++) {
             for (int z = cz - 4; z <= cz + 4; z++) {
                 for (int y = cy - 4; y <= cy + 4; y++) {
                     long k = key(x, y, z);
-                    if (written.get(k, 0) == 0) {
+                    if (written.get(k, 0) == 0 && !(scans && blocks.get(k, 0) == 0)) {
                         written.put(k, 1, 0);
                         sink.traceBlock(nanos, x, y, z, blocks.get(k, 0));
                     }
@@ -289,6 +311,8 @@ public final class BridgeSimulation {
     }
 
     private boolean towerDone;
+    /** {@link #airPlace}: the block of this tick's click, not in the world's record yet. */
+    private boolean airPlaced;
 
     private long queue(int kind, long at, int a) {
         if (qSize == QUEUE) {
@@ -669,7 +693,7 @@ public final class BridgeSimulation {
                         unsneakAfter = speed ? r.nextInt(2) : 1 + r.nextInt(5);
                         sneakAt = speed ? -0.15D + r.nextDouble() * 0.1D : -0.35D + r.nextDouble() * 0.3D;
                     }
-                    held = holdButton;
+                    held = holdButton || clickDelay < 4;
                     break;
                 }
                 case TELLY: {
@@ -730,7 +754,7 @@ public final class BridgeSimulation {
                 case TOWER: {
                     hand(camYaw, 89.0D + r.nextDouble() * 2.0D, 0.5D, 0.1D);
                     jump = true;
-                    held = holdButton && !towerMotion && towerMotionChance <= 0.0D && towerClipChance <= 0.0D;
+                    held = (holdButton || clickDelay < 4) && !towerMotion && towerMotionChance <= 0.0D && towerClipChance <= 0.0D;
                     break;
                 }
                 default: {
@@ -759,7 +783,17 @@ public final class BridgeSimulation {
                 int tx = fl(p.x);
                 int tz = fl(p.z);
                 boolean need = !solid(tx, ty, tz) && clear(p, tx, ty, tz);
-                if (need) {
+                for (int k = 1; k <= expand && !need; k++) {
+                    tx = fl(p.x) + DX[dir] * k;
+                    tz = fl(p.z) + DZ[dir] * k;
+                    need = !solid(tx, ty, tz) && clear(p, tx, ty, tz);
+                }
+                if (need && airPlace) {
+                    supX = tx;
+                    supY = ty;
+                    supZ = tz;
+                    supFace = 1;
+                } else if (need) {
                     // The supporting face: the cell behind along the bridge, else any solid neighbour.
                     int[] order = {(dir + 2) % 4, (dir + 1) % 4, (dir + 3) % 4, dir};
                     for (int o : order) {
@@ -826,9 +860,21 @@ public final class BridgeSimulation {
                 if (placeWait > 0) {
                     placeWait--;
                 }
-                // The module's own ray along the look it sends this tick.
-                if (supFace >= 0 && allowed && placeWait == 0 && pick(p.x, eyeY, p.z, srvYaw, srvPitch)
+                if (supFace >= 0 && allowed && placeWait == 0 && (expand > 0 || airPlace)) {
+                    // Click packets built by hand: the aim point, not what a ray would hit.
+                    double[] pt = aimPoint(p.x, eyeY, p.z, supX, supY, supZ, supFace);
+                    pickHit = true;
+                    pickX = supX;
+                    pickY = supY;
+                    pickZ = supZ;
+                    pickFace = supFace;
+                    hitX = pt[0];
+                    hitY = pt[1];
+                    hitZ = pt[2];
+                    placeNow = true;
+                } else if (supFace >= 0 && allowed && placeWait == 0 && pick(p.x, eyeY, p.z, srvYaw, srvPitch)
                         && pickX == supX && pickY == supY && pickZ == supZ && pickFace == supFace) {
+                    // The module's own ray along the look it sends this tick.
                     placeNow = true;
                 }
             }
@@ -873,11 +919,11 @@ public final class BridgeSimulation {
                 }
                 boolean placedNow = false;
                 for (int c = 0; c < presses; c++) {
-                    rightClickDelay = 4;
+                    rightClickDelay = clickDelay;
                     placedNow |= clickOnce(at, p, false);
                 }
                 if (held && rightClickDelay == 0) {
-                    rightClickDelay = 4;
+                    rightClickDelay = clickDelay;
                     placedNow |= clickOnce(at, p, false);
                 }
                 if (placedNow) {
@@ -998,6 +1044,10 @@ public final class BridgeSimulation {
                 skippedTicks++;
             }
             sentGround = p.onGround;
+            if (airPlaced) {
+                airPlaced = false;
+                sink.traceBlock(at + 1, pickX, pickY, pickZ, WOOL);
+            }
             cover(at + 1, p.x, p.y, p.z);
             if (!awaitingTeleport && p.y < VOID_Y) {
                 // The server catches the fall: a teleport onto the last block of the bridge.
@@ -1019,14 +1069,15 @@ public final class BridgeSimulation {
         }
     }
 
-    /** The hand's pick is a face whose neighbour cell is air and clear of the player. */
+    /** The pick is a face whose neighbour cell ({@link #airPlace}: the cell itself) is air and clear of the player. */
     private boolean validPick(PlayerPhysics p) {
         if (!pickHit) {
             return false;
         }
-        int nx = pickX + faceDx(pickFace);
-        int ny = pickY + faceDy(pickFace);
-        int nz = pickZ + faceDz(pickFace);
+        int side = airPlace ? -1 : pickFace;
+        int nx = pickX + faceDx(side);
+        int ny = pickY + faceDy(side);
+        int nz = pickZ + faceDz(side);
         return !solid(nx, ny, nz) && clear(p, nx, ny, nz) && ny < 256;
     }
 
@@ -1037,9 +1088,10 @@ public final class BridgeSimulation {
     private boolean clickOnce(long at, PlayerPhysics p, boolean module) {
         clicks++;
         if (pickHit && validPick(p)) {
-            int nx = pickX + faceDx(pickFace);
-            int ny = pickY + faceDy(pickFace);
-            int nz = pickZ + faceDz(pickFace);
+            int side = airPlace ? -1 : pickFace;
+            int nx = pickX + faceDx(side);
+            int ny = pickY + faceDy(side);
+            int nz = pickZ + faceDz(side);
             sink.clientBlockPlace(at, pickFace);
             sink.placeTarget(at, pickX, pickY, pickZ, (int) ((float) (hitX - pickX) * 16.0F) & 0xFF,
                     (int) ((float) (hitY - pickY) * 16.0F) & 0xFF, (int) ((float) (hitZ - pickZ) * 16.0F) & 0xFF);
@@ -1047,7 +1099,12 @@ public final class BridgeSimulation {
             set(nx, ny, nz, WOOL);
             long k = key(nx, ny, nz);
             written.put(k, 1, 0);
-            sink.traceBlock(at, nx, ny, nz, WOOL);
+            if (airPlace) {
+                // The server's next tick puts the block into the clicked cell, after the client's tick is judged.
+                airPlaced = true;
+            } else {
+                sink.traceBlock(at, nx, ny, nz, WOOL);
+            }
             if (debug != null) {
                 debug.printf(java.util.Locale.ROOT, "P %d %d %d on %d %d %d face %d%n", nx, ny, nz, pickX, pickY, pickZ, pickFace);
             }

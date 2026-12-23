@@ -67,7 +67,7 @@ also needs a plain floor (a slime block bounces).
 idle ticks without a packet, beds that bounce): `docs/CLIENT-1.9.md`, "Speed, Fly and Step". After a move the check does
 not follow (the top of a ladder), the motion starts again from every height the idle ticks before it allow.
 
-## FlyB: ground without ground (live only)
+## FlyB: ground without ground
 
 A flying packet with `onGround=true` claims the move ended on a collision box. FlyB fails when every block whose
 collision box could have its top at that height (layers `floor(y) - 1` to `floor(y)`, with the 0.03 of an omitted
@@ -76,7 +76,10 @@ is loaded and no boat or minecart is within 2 blocks. `moveEntity` moves y befor
 the fall lies under the box where the tick started, and the feet may slide past its edge with `onGround` still true:
 the feet span from the previous position to this one (fixed 2026-10-30 after a false FlyB while jumping around).
 Judged on every landing and every 4th tick on the ground, only when the previous position is known.
-Traces carry no blocks, so `CorpusTest` cannot replay FlyB.
+Replays judge it from 2026-12-22 where the trace knows the cells around the feet (`TraceBlockView.unsupported`: every
+one read as air at least 3 s before, no block event since); elsewhere a tick passes, as in a chunk the plugin cannot
+read. In the 15 legit traces with recorded blocks, 2,823 ground ticks all have a block at the feet: 0 failures.
+`sim-nofall` (`docs/SIMULATOR.md`) flags 100 times.
 
 The replay follows the trace's `S39` abilities like the plugin's `MotionView` (no judgement while the player may fly).
 A trace without any `S39` (an auto-replay whose session missed the join packets, e.g. `mc-test-join-timer`, a creative

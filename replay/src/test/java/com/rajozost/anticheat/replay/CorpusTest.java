@@ -154,6 +154,11 @@ class CorpusTest {
 
     /** {@code base}, except that a box holding a recorded block that changes the motion is not clear or calm. */
     static MotionView recorded(MotionView base, TraceWorld blocks) {
+        return recorded(base, blocks, null);
+    }
+
+    /** The same, and with {@code footing} nothing holds the player up where every cell under it is certainly air. */
+    private static MotionView recorded(MotionView base, TraceWorld blocks, TraceBlockView footing) {
         return new MotionView() {
             @Override
             public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
@@ -186,7 +191,8 @@ class CorpusTest {
 
             @Override
             public boolean unsupported(double a, double b, double c, double d, double e, double f, long acked) {
-                return base.unsupported(a, b, c, d, e, f, acked);
+                return footing == null ? base.unsupported(a, b, c, d, e, f, acked)
+                        : inWorld(a, b, c, d) && footing.unsupported(a, b, c, d, e, f);
             }
 
             @Override
@@ -553,7 +559,7 @@ class CorpusTest {
             // Velocity and Fly also see the walls a trace without blocks shows and the flight it allows.
             TraceHints hints = new TraceHints();
             MotionView velocityView = hints.view(recorded(plainOpenAir, blocks), ctx, true);
-            MotionView flyView = hints.view(recorded(plainOpenAir, blocks), ctx, true);
+            MotionView flyView = hints.view(recorded(plainOpenAir, blocks, wallView), ctx, true);
             // As the plugin's BukkitMotionView: no move is judged while the server lets the client fly.
             MotionView keepSprintView = hints.view(recorded(plainOpenAir, blocks), ctx, false);
             MotionView noSlowView = hints.view(recorded(plainOpenAir, blocks), ctx, false);
@@ -635,9 +641,7 @@ class CorpusTest {
             ctx.addTickListener(knockbackDisplace);
             ctx.addDigListener(fastBreak);
             ctx.addTickListener(fastBreak);
-            ctx.addFlagListener(autoTool);
-            ctx.addDigListener(autoTool);
-            ctx.addTickListener(autoTool);
+            ctx.addListeners(autoTool);
             ctx.addMotionListener(fastBreak);
             ctx.addPlaceListener(fastPlace);
             ctx.addTickListener(fastPlace);
@@ -657,21 +661,11 @@ class CorpusTest {
             ctx.addTickListener(fly);
             ctx.addListeners(pingSpoof);
             ctx.addListeners(knockbackOrder);
-            ctx.addTransactionListener(badPackets);
-            ctx.addTickListener(badPackets);
-            ctx.addFlagListener(badPackets);
-            ctx.addItemUseListener(badPackets);
-            ctx.addTeleportAnswerListener(badPackets);
-            ctx.addVehicleListener(badPackets);
-            ctx.addWindowListener(badPackets);
-            ctx.addPacketFieldListener(badPackets);
+            ctx.addListeners(badPackets);
             ctx.addVehicleListener(horseJump);
             ctx.addTickListener(horseJump);
             ctx.addTickListener(fireball);
-            ctx.addHealthListener(autoRespawn);
-            ctx.addDeathListener(autoRespawn);
-            ctx.addTickListener(autoRespawn);
-            ctx.addStatusListener(autoRespawn);
+            ctx.addListeners(autoRespawn);
             ctx.addFishListener(autoFish);
             ctx.addTransactionListener(autoFish);
             ctx.addTickListener(autoFish);
@@ -686,19 +680,12 @@ class CorpusTest {
             ctx.addFlagListener(packetOrder);
             ctx.addTickListener(packetOrder);
             ctx.addWindowListener(packetOrder);
-            ctx.addFlagListener(autoBlock);
-            ctx.addItemUseListener(autoBlock);
-            ctx.addPlaceListener(autoBlock);
-            ctx.addTickListener(autoBlock);
+            ctx.addListeners(autoBlock);
             ctx.addWindowListener(stealer);
             ctx.addTransactionListener(stealer);
             ctx.addTickListener(stealer);
             ctx.addPlaceListener(stealer);
-            ctx.addFlagListener(autoPot);
-            ctx.addPlaceListener(autoPot);
-            ctx.addDigListener(autoPot);
-            ctx.addTickListener(autoPot);
-            ctx.addHealthListener(autoPot);
+            ctx.addListeners(autoPot);
             ctx.addWindowListener(refill);
             ctx.addTickListener(refill);
             ctx.addItemUseListener(fastBow);
@@ -733,7 +720,7 @@ class CorpusTest {
             ctx.addListeners(modernRefill);
             ctx.addListeners(keyedSprint);
             ctx.addTickListener((p, nanos) -> keyedSprint.drain(noSlowView));
-            ctx.addTickListener(inventory);
+            ctx.addListeners(inventory);
             ConnectionEventsTee feed = new ConnectionEventsTee(ctx, new CrasherFeed(ctx, crasher) {
                 @Override
                 public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
