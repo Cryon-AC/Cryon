@@ -202,7 +202,7 @@ class BacktrackStepChecksTest {
 
     /**
      * Review 2026-12-20: above an 80 ms floor G was off, so a constant delay that lifted the floor over it hid every
-     * Backtrack from G. Now judged there too, with the step also beyond twice the calm seconds' spread.
+     * Backtrack from G. Now judged there too, with the step also beyond the calm answers' own spread.
      */
     @Test
     void highFloorLegitLinesNeverFail() {
@@ -333,6 +333,63 @@ class BacktrackStepChecksTest {
                 });
                 assertTrue(g.failures() > 0, client + ", seed " + seed + ": " + g.steppedFights() + " of "
                         + g.judgedFights() + " fights stepped");
+            }
+        }
+    }
+
+    /** The live test's line: 150 ms, 15 ms jitter and 1 % loss each way (a legit 1.20.1 bot failed on it, #440). */
+    private static Consumer<NetworkSimulation.Config> lossy(long seed, double chance) {
+        Consumer<NetworkSimulation.Config> fights = fewHits(seed, 75);
+        return c -> {
+            fights.accept(c);
+            c.attackChance = chance;
+            c.down.jitterMs = c.up.jitterMs = 30;
+        };
+    }
+
+    @Test
+    void aLineThatLosesPacketsNeverFails() {
+        for (Client client : Client.values()) {
+            for (double chance : new double[]{0.1, 0.35}) {
+                for (long seed = 1; seed <= 20; seed++) {
+                    BacktrackStepChecks g = run(client, seed, 150, lossy(seed, chance));
+                    assertEquals(0, g.failures(), client + ", chance " + chance + ", seed " + seed + ": "
+                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                }
+            }
+        }
+    }
+
+    @Test
+    void aLineThatLosesPacketsDoesNotHideTheBacktrack() {
+        for (Client client : Client.values()) {
+            for (long seed : SEEDS) {
+                Consumer<NetworkSimulation.Config> line = lossy(seed, 0.35);
+                BacktrackStepChecks g = run(client, seed, 150, c -> {
+                    line.accept(c);
+                    c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                    c.cheatMs = 25;
+                });
+                assertTrue(g.failures() > 0, client + ", seed " + seed + ": " + g.steppedFights() + " of "
+                        + g.judgedFights() + " fights stepped");
+            }
+        }
+    }
+
+    /** The frame rate drops from 173 to 22-40 fps in every fight: each answer waits longer for its frame, as the ticks do. */
+    @Test
+    void aFrameDropOnAJitteryLineNeverFails() {
+        for (Client client : new Client[]{Client.V1_8, Client.V1_12}) {
+            for (int fps : new int[]{22, 28, 40}) {
+                for (long seed = 1; seed <= 10; seed++) {
+                    BacktrackStepChecks g = run(client, seed, 80, c -> {
+                        c.fps = 173;
+                        c.fightFps = fps;
+                        c.down.jitterMs = c.up.jitterMs = 15;
+                    });
+                    assertEquals(0, g.failures(), client + ", " + fps + " fps, seed " + seed + ": "
+                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                }
             }
         }
     }
