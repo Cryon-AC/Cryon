@@ -318,11 +318,6 @@ class PacketFuzzTest {
     static final Map<String, Known> KNOWN_TELEPORTS = new TreeMap<>();
 
     static {
-        // A 1.14+ client teleported under a low block crawls. The checks try the eye at 0.4 only while it sprints: its
-        // packets do not tell the pose.
-        for (String check : new String[]{"InteractA", "InteractD", "ScaffoldB"}) {
-            KNOWN_TELEPORTS.put(check, new Known(1, "1.14.4: digs while it crawls under a block, picked from an eye at 0.4"));
-        }
         KNOWN_TELEPORTS.put("PredictionA", new Known(2, "#469, since the exact reference (#457): one move of 1.12.2 0.96 and one"
                 + " of 1.14.4 0.001 beside the prediction, nothing confirmed"));
     }
