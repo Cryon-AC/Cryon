@@ -29,8 +29,8 @@ public final class HistoryText {
                 + ChatColor.RED + h.confirmed() + ChatColor.WHITE + " confirmed"
                 + (h.bans() > 0 ? ", " + ChatColor.DARK_RED + h.bans() + " ban" + ChatColor.WHITE : ""));
         if (h.peakRating() > 0) {
-            out.add(ChatColor.WHITE + " Cheat rating at last flag " + CheckService.ratingColor(h.lastRating())
-                    + h.lastRating() + "%" + ChatColor.WHITE + ", peak " + CheckService.ratingColor(h.peakRating())
+            out.add(ChatColor.WHITE + " Cheat rating at last flag " + Alerts.ratingColor(h.lastRating())
+                    + h.lastRating() + "%" + ChatColor.WHITE + ", peak " + Alerts.ratingColor(h.peakRating())
                     + h.peakRating() + "%" + ChatColor.WHITE + " (" + date(h.peakRatingMillis()) + ")");
         }
         out.add(ChatColor.WHITE + " Checks:");

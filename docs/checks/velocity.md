@@ -213,7 +213,7 @@ push in full, 20 seeds: 0 PredictionA failures, 0 shares (`legitExplosionsAreNev
 `test10`), 0 on legit.
 
 Reported share = min(h, v). A failure adds `1 + missing share`, a velocity taken in full in a strict tick takes `decay`
-off; threshold 2.5, decay 0.05, margin 0.0 (missing share accepted). Alerts only (`NO_BAN`, mitigation none).
+off; threshold 2.5, decay 0.05, margin 0.0 (missing share accepted). Alerts only.
 
 Measured: `MovementPredictorTest` arena (walls, slabs, stairs, fences, cobweb, ice, soul sand, water, snow, low
 ceilings), 10 seeds x 3000 ticks, 464 knockbacks per cheat:

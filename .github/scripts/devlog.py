@@ -31,7 +31,8 @@ TOKEN = os.environ.get("GITHUB_TOKEN", "")
 COLOR = 0x8FE0FF
 LOGO = "https://raw.githubusercontent.com/%s/main/docs/assets/logo/cryon-avatar-512.png" % REPO
 CHECK_TYPE = "core/src/main/java/com/rajozost/anticheat/core/check/CheckType.java"
-CHECK_MENU = "platform-spigot18/src/main/java/com/rajozost/anticheat/spigot/menu/CheckMenu.java"
+CHECK = "core/src/main/java/com/rajozost/anticheat/core/check/Check.java"
+CATEGORY = "platform-spigot18/src/main/java/com/rajozost/anticheat/spigot/menu/Category.java"
 
 SECTIONS = [
     ("project", "🏢 Project"),
@@ -62,21 +63,23 @@ def gh(path):
 
 
 def families():
-    """Family name -> section, from CheckType (all families) and CheckMenu (category of each)."""
+    """Family name -> section, from CheckType (all families), Check (its families) and the menu's Category."""
     fams = {}
     try:
         with open(CHECK_TYPE, encoding="utf-8") as f:
             for m in re.finditer(r'^\s*[A-Z0-9_]+\("([A-Za-z0-9]+)",\s*"[A-Z0-9]+"', f.read(), re.M):
                 fams[m.group(1)] = "other"
-        with open(CHECK_MENU, encoding="utf-8") as f:
+        with open(CHECK, encoding="utf-8") as f:
+            parts = re.split(r"^    ([A-Z]+)\(", f.read(), flags=re.M)
+        names = {parts[i]: re.findall(r'"([A-Za-z0-9]+)"', parts[i + 1]) for i in range(1, len(parts) - 1, 2)}
+        with open(CATEGORY, encoding="utf-8") as f:
             cat = None
-            for line in f:
-                c = re.search(r'new Category\("(\w+)"', line)
-                if c:
-                    cat = c.group(1).lower()
-                t = re.search(r'new Tile\("([A-Za-z0-9]+)"', line)
-                if t and cat:
-                    fams[t.group(1)] = cat if cat in ("combat", "movement") else "other"
+            for m in re.finditer(r'new Category\("(\w+)"|new Tile\(Check\.(\w+)', f.read()):
+                if m.group(1):
+                    cat = m.group(1).lower()
+                    continue
+                for name in names.get(m.group(2), []):
+                    fams[name] = cat if cat in ("combat", "movement") else "other"
     except OSError:
         pass
     return fams

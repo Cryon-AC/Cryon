@@ -50,7 +50,7 @@ judged by A only on ticks whose span and the previous one's are proven one tick 
 walking tick must also be faster than `0.9 * previous + 0.015`: swimming along the ground in a current keeps that much
 without input. For every version, B no
 longer judges a tick with a client close (`C0D`): a 1.13+ client closes, turns and reopens between two ticks.
-Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).
+Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`Punisher.viaFlagOnly`).
 
 ## InventoryWalkC (1.21.2+)
 
@@ -71,7 +71,7 @@ opened before it, so every tick that ends after the click ran behind the screen 
 - Sneak and sprint keys only from 1.21.9 (protocol 773): before it a toggled one stays down behind a screen
   (`ToggleKeyMapping.release` lets go of it from 1.21.9; Grim's `MultiActionsC` counts sneaking only there too).
 
-Flag only (`CheckService.viaFlagOnly`). Measured (`InventoryWalkChecksTest`): a vanilla client opening chests 20 times
+Flag only (`Punisher.viaFlagOnly`). Measured (`InventoryWalkChecksTest`): a vanilla client opening chests 20 times
 (clicks before and after the first tick behind the screen, closes with keys pressed again) 0 failures in 220 judged ticks;
 InvMove (forward+sprint) every tick; jumping in the inventory from the second tick; toggles before 1.21.9 0; an
 unproven or server-closed window not judged. Needs a real 1.21.x trace with keys.

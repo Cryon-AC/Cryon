@@ -228,8 +228,8 @@ final class InboundBridge implements PacketListener {
                 b.invalid++;
             }
         }
-        if (flood && checks.punishments().mitigate(CheckType.CRASHER_A)
-                || invalid && checks.punishments().mitigate(CheckType.CRASHER_B)) {
+        if (flood && checks.rules().punishments().mitigate(CheckType.CRASHER_A)
+                || invalid && checks.rules().punishments().mitigate(CheckType.CRASHER_B)) {
             event.setCancelled(true);
             return true;
         }
@@ -342,7 +342,7 @@ final class InboundBridge implements PacketListener {
         CrasherChecks crasher = session.check(CrasherChecks.class);
         if (crasher != null && crasher.onPacket(session.context(), now)) {
             // CrasherA: beyond any burst a client can send. Neither the checks nor (with mitigation) the server see it.
-            if (checks.punishments().mitigate(CheckType.CRASHER_A)) {
+            if (checks.rules().punishments().mitigate(CheckType.CRASHER_A)) {
                 event.setCancelled(true);
             }
             return;
@@ -352,7 +352,7 @@ final class InboundBridge implements PacketListener {
                 || type == PacketType.Play.Client.PLAYER_POSITION
                 || type == PacketType.Play.Client.PLAYER_ROTATION
                 || type == PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION) {
-            session.markInWorld();
+            session.packets.markInWorld();
             WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
             Location loc = flying.getLocation();
             boolean hasPos = flying.hasPositionChanged();
@@ -361,12 +361,12 @@ final class InboundBridge implements PacketListener {
                     && flying.isOnGround() == session.context().self().onGround())) {
                 // Not the translator's idle filler for a 1.9+ client (PlayerContext.tickStatusOnly): its own clock
                 // says nothing of the client's ticks, so the silence probes (BlinkB) keep running through it.
-                session.markFlying(now);
+                session.packets.markFlying(now);
             }
             if (crasher != null && crasher.onFlying(session.context(), hasPos, loc.getX(), loc.getY(), loc.getZ(), hasLook,
                     loc.getYaw(), loc.getPitch())) {
                 // CrasherD: not a number or outside the world; kept out of the checks' models either way (also off).
-                if (checks.punishments().mitigate(CheckType.CRASHER_D) && crasher.numbersOn()) {
+                if (checks.rules().punishments().mitigate(CheckType.CRASHER_D) && crasher.numbersOn()) {
                     event.setCancelled(true);
                 }
                 return;
@@ -379,18 +379,18 @@ final class InboundBridge implements PacketListener {
             }
             sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
                     hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
-            session.noteTeleportAnswers();
+            session.setback.noteTeleportAnswers();
             ClientChecks client = session.check(ClientChecks.class);
             if (client != null && client.takeForgeProbe()) {
                 ForgeProbe.send(event.getUser());
             }
             TimerChecks timer = session.check(TimerChecks.class);
-            if (timer != null && timer.takeExcessTick() && checks.timerDrop() && session.fullChecks()) {
+            if (timer != null && timer.takeExcessTick() && checks.settings().timerDrop() && session.fullChecks()) {
                 // A tick beyond real time (TimerA): the server never runs it, so timer gives no extra movement, eating,
                 // regeneration or bow ticks. Judged and recorded above like any other. Not for Via clients (only
                 // flagged there).
                 event.setCancelled(true);
-                session.countDroppedTick();
+                session.penalties.countDroppedTick();
             }
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
@@ -403,11 +403,11 @@ final class InboundBridge implements PacketListener {
                     // the same target, inside its hurt resistance. (1.9+ skip idle flying packets, so a span is not
                     // one tick there.)
                     event.setCancelled(true);
-                    session.countCancelledAttack();
-                } else if (checks.shouldCancelAttack(session, now)) {
+                    session.penalties.countCancelledAttack();
+                } else if (checks.hits().shouldCancelAttack(session, now)) {
                     // Still judged and reported by the checks; only the server never applies it.
                     event.setCancelled(true);
-                    session.countCancelledAttack();
+                    session.penalties.countCancelledAttack();
                 } else {
                     // Held by HitHoldBridge until the tick's flying packet brings the verdict.
                     session.markAttackToHold(session.context().attackSerial());
@@ -431,7 +431,7 @@ final class InboundBridge implements PacketListener {
                     failed = BookPayloads.judge(crasher, session.context(), msg.getData());
                 }
                 if (failed) {
-                    if (checks.punishments().mitigate(CheckType.CRASHER_C)) {
+                    if (checks.rules().punishments().mitigate(CheckType.CRASHER_C)) {
                         event.setCancelled(true);
                     }
                     return;
@@ -450,7 +450,7 @@ final class InboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Client.UPDATE_SIGN) {
             if (crasher != null && crasher.onPayload(session.context(), now, CrasherChecks.PAYLOAD_SIGN)
-                    && checks.punishments().mitigate(CheckType.CRASHER_C)) {
+                    && checks.rules().punishments().mitigate(CheckType.CRASHER_C)) {
                 event.setCancelled(true);
             }
         } else if (type == PacketType.Play.Client.CHAT_MESSAGE || type == PacketType.Play.Client.TAB_COMPLETE) {
@@ -459,12 +459,12 @@ final class InboundBridge implements PacketListener {
                 int kind = type == PacketType.Play.Client.TAB_COMPLETE ? CrasherChecks.CHAT_TAB
                         : new WrapperPlayClientChatMessage(event).getMessage().startsWith("/")
                         ? CrasherChecks.CHAT_COMMAND : CrasherChecks.CHAT_MESSAGE;
-                if (crasher.onChat(session.context(), now, kind) && checks.punishments().mitigate(CheckType.CRASHER_E)) {
+                if (crasher.onChat(session.context(), now, kind) && checks.rules().punishments().mitigate(CheckType.CRASHER_E)) {
                     event.setCancelled(true);
                 } else if (kind == CrasherChecks.CHAT_TAB && crasher.onTabText(session.context(),
                         new WrapperPlayClientTabComplete(event).getText().length(),
                         session.versionPending() || creativePossible(session))
-                        && checks.punishments().mitigate(CheckType.CRASHER_F)) {
+                        && checks.rules().punishments().mitigate(CheckType.CRASHER_F)) {
                     // CrasherF: longer than GuiChat's field; every tab completion runs on the main thread.
                     event.setCancelled(true);
                 }
@@ -472,7 +472,7 @@ final class InboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.CREATIVE_INVENTORY_ACTION) {
             // CrasherF: the client sends it only in creative; the server ignores it otherwise (after decoding the item).
             if (crasher != null && crasher.onCreativeAction(session.context(), creativePossible(session))
-                    && checks.punishments().mitigate(CheckType.CRASHER_F)) {
+                    && checks.rules().punishments().mitigate(CheckType.CRASHER_F)) {
                 event.setCancelled(true);
             }
         } else if (type == PacketType.Play.Client.ANIMATION) {
@@ -523,7 +523,7 @@ final class InboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
             long id = new WrapperPlayClientKeepAlive(event).getId();
             sink.clientKeepAlive(now, id);
-            if (session.takeProbe(id)) {
+            if (session.packets.takeProbe(id)) {
                 // Our own probe; the server never sent it.
                 event.setCancelled(true);
             }
@@ -577,7 +577,7 @@ final class InboundBridge implements PacketListener {
                     session.context().gameMode().possibly(GameModeTracker.CREATIVE),
                     session.windowSlots(click.getWindowId()))) {
                 // CrasherB: a click the client never sends (a wrong button throws on the server's main thread).
-                if (checks.punishments().mitigate(CheckType.CRASHER_B)) {
+                if (checks.rules().punishments().mitigate(CheckType.CRASHER_B)) {
                     event.setCancelled(true);
                 }
                 return;

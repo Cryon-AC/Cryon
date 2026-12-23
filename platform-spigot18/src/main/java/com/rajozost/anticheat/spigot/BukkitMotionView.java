@@ -54,14 +54,14 @@ final class BukkitMotionView implements MotionView, SwimPose.Cells {
      */
     static final long FLIGHT_GRACE_NANOS = 5_000_000_000L;
 
-    private final WallService.RecentChanges recent;
+    private final RecentChanges recent;
     private Player player;
     private World world;
     private BlockSync sync;
     private long now;
     private long flightNanos;
 
-    BukkitMotionView(WallService.RecentChanges recent) {
+    BukkitMotionView(RecentChanges recent) {
         this.recent = recent;
     }
 

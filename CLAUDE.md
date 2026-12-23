@@ -6,7 +6,7 @@ samme motor (`docs/CLIENT-1.9.md`), aldrig ved at slå checks fra. Moderne serve
 (`docs/design/multi-server-version.md`).
 
 Læs kun dette kort og filen om det, du arbejder på. Find resten med `rg`, og læs linjeintervaller, ikke store filer
-(`PlayerContext` er 4.400 linjer, `CheckService` 2.200). Samarbejde, claims, PR'er og privacy: `AGENTS.md`. Private data
+(`PlayerContext` er 4.400 linjer). Samarbejde, claims, PR'er og privacy: `AGENTS.md`. Private data
 (rå traces, åbne huller, red teams baseline): `Cryon-AC/Cryon-data`.
 
 | Du arbejder på | Læs |
@@ -60,6 +60,17 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
   Bukkit-opgaver via `MainTick.timed(Part, Runnable)`. Ny main-tråd-opgave: brug en af dem.
 - `ViolationSink.onViolation` kaldes på netty-tråden og må ikke blokere. `CheckService.onViolation` → alerts,
   `violations.log` (egen skrivertråd, bounded kø, flood droppes), mitigation, ban; alt Bukkit via `runTask`.
+- `P/CheckService` samler det om checks, én klasse pr. ansvar: `CheckRegistry` (hvilke checks en klient får),
+  `RuleSettings` (`checks:` og ban-regler), `ServerSettings` (resten af config.yml), `ConfigFile` (læs/gem),
+  `ConfigMigrations` (engangsskift, `RETIRED_DEFAULTS`), `CheckDefaults` (hvad der må banne/mitigere),
+  `HitMitigation` (droppede slag), `Punisher` (setback, slag, auto-ban, `VIA_FLAG_ONLY`), `Alerts`, `ViolationLog`.
+- `P/WallService` kører drains; `Setbacks` sætter tilbage, `BlockChangeListener` (blok-events → `RecentChanges`,
+  `PistonCells`) og `PlacementListener` (teleport, respawn, join) giver det, pakkerne ikke fortæller.
+- `P/Session` = én forbindelse. Dele: `setback` (`SetbackState`), `penalties` (`SessionPenalties`: bekræftede fejl,
+  droppede slag), `packets` (`OwnPackets`: transaktioner, probes), `recorders` (`SessionRecorders`: trace, replay).
+- `/cryon`: `Diagnostics` finder kommandoen, én `P/<Navn>Command` svarer; navne og hjælp i `StaffCommands`, tab i `StaffTabs`.
+- Menuen (`P/menu/`): `CheckMenu` (åbner sider, fordeler klik), én klasse pr. side (`CheckPages`, `BulkPage`,
+  `SettingsPages`, `ShieldPage`, `PlayerPages`), `MenuItems` (udseende), `MenuTexts`, `Category` (fliser).
 - `Session.check(XChecks.class)` henter en sessions check-instans (null hvis ikke registreret).
 
 ## PlayerContext (`C/PlayerContext.java`)
@@ -69,7 +80,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 | `latency` | `C/latency/LatencyTracker` | Transaction/KeepAlive-ping, acked sekvens, jitter (`CalmJitter`, `KernelRto`). |
 | `self` | `C/self/SelfState` | Egen position, rotation, onGround, sprint/sneak. |
 | `gameMode` | `C/self/GameModeTracker` | Spiltilstand med transaction-skift. |
-| `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`, `MobSizes`) pr. transaction. |
+| `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`: grene; dele: `UpdateQueue`, `EntityInterpolation`, `EntitySize`, `ViewHull`, `FreshView`) pr. transaction. |
 | `fireballs` | `C/tracking/Fireballs` | Ildkugler, som klienten flyver dem (AntiFireballA/B), alle mulige positioner pr. transaction. |
 | `riding` | `C/tracking/RidingTracker` | Køretøj/hest. |
 | `attacks` | `C/AttackQueue` | C02 køes og løses ved næste Flying (rotationen fra den), før entities rykkes. |
@@ -111,12 +122,12 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   buffer-kode i checks. `C/check/CheckSettings` = immutable værdier for ét check.
 - Registrering:
   1. Konstant i `C/check/CheckType.java`: `FAMILIE_X("Familie", "X", "beskrivelse")`.
-  2. Standarder i `CheckConfig.defaultSettings(CheckType)`. Nyt check: med i `CheckService.NO_BAN` og `NO_MITIGATE`
-     (evt. `LOG_ONLY`).
-  3. `session.register(new XChecks(...))` i `CheckService.attach(Session)` (P/CheckService.java); kobles på
+  2. Standarder i `CheckConfig.defaultSettings(CheckType)`. Et nyt check kun alarmerer og logger;
+     `CheckDefaults` (`BANS`, `MITIGATES`) giver det mere.
+  3. `session.register(new XChecks(...))` i `P/CheckRegistry` (`attach`: 1.8 og 1.7, `attachVia`: 1.9+, `attachModern`: moderne server); kobles på
      alle listener-lister, klassen implementerer, i kaldsrækkefølge.
   4. Ny familie: med i præcis ét `Check` (et enkelt ID der vinder over sin families; `CheckTest` kræver det) + rækken i
-     `docs/CHECKS.md`. Tal i `InfoCommand.show` (`/ac info`); engelsk tekst i `P/menu/CheckMenu.CHECK_TEXT`.
+     `docs/CHECKS.md`. Flise i `P/menu/Category`, engelsk tekst pr. regel i `P/menu/MenuTexts`.
   5. `docs/checks/<familie>.md` (målte resultater, kendte falske positiver, kørte legit-traces med ping/jitter/loss)
      + `STATUS.md`.
 - Nye checks: kun flag/log (alert + `violations.log`), ingen kick/ban. `punishment` er ikke aktiv.
@@ -126,7 +137,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   anti-esp, drain-threads, history, alts, punishment, migrations, ...).
 - `config.yml` gemmer kun serverejerens afvigelser (`P/CheckFileValues`: `checks.<Check>.<key>` for hele checket,
   `checks.<Check>.rules.<regel>.<key>` for én regel; gamle `checks.<id>` flyttes ved start); standarder står kun i koden. `C/check/CheckConfig` er immutable og udskiftes samlet ved reload.
-- Skift af en standard: gammel værdi i `CheckService.RETIRED_DEFAULTS`. Presets: `P/menu/Preset`, `C/check/ClaudeConfig`.
+- Skift af en standard: gammel værdi i `ConfigMigrations.RETIRED_DEFAULTS`. Presets: `P/menu/Preset`, `C/check/ClaudeConfig`.
 - Strenghed: margins så tæt på vanilla, som corpus tillader (0 legit-fejl); løsn kun ved legit-traces med FP.
 
 ## CI og levering

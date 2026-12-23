@@ -47,7 +47,7 @@ JDK 17 is required (everything compiles to Java 8 bytecode). The build runs all 
 4. **Performance first.** No allocations per packet or per tick in hot paths, bounded buffers, cheap math, nothing
    blocking the main thread. `PerfGuardTest` watches the CPU cost.
 5. **IDs never change meaning.** A check ID is family + letter (`ReachA`, `TimerB`). A new algorithm gets a new letter.
-6. **Changing a released default** needs a migration in `CheckService.RETIRED_DEFAULTS`, or existing servers keep the
+6. **Changing a released default** needs a migration in `ConfigMigrations.RETIRED_DEFAULTS`, or existing servers keep the
    old value.
 
 ### Adding a check
@@ -55,9 +55,9 @@ JDK 17 is required (everything compiles to Java 8 bytecode). The build runs all 
 1. Add a constant to `core/.../check/CheckType.java`.
 2. Implement it in `core/.../check/<family>/<Family>Checks.java` using `SubCheck` (`pass`/`fail`/`failWeighted`, no
    own buffer code); defaults in `CheckConfig.defaultSettings`. Tests in `core/src/test/java/.../check/<family>/`.
-3. Register it in `CheckService.attach(Session)` with `session.register(...)`.
+3. Register it in `CheckRegistry.attach(Session)` with `session.register(...)`.
 4. Add its section to `platform-spigot18/src/main/resources/config.yml`, numbers to `/ac info` (`InfoCommand.show`) and
-   a tile to `CheckMenu.CATEGORIES`.
+   a tile to `menu/Category.CATEGORIES`.
 5. Document it in `docs/checks/<family>.md` (including known false positives and which legit traces were run) and
    update `STATUS.md`.
 

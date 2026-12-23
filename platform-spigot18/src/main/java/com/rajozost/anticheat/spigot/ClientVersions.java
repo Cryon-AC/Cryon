@@ -71,7 +71,7 @@ final class ClientVersions {
             session.holdForVersion();
             session.context().addTickListener((p, nanos) -> onTick(session, nanos));
             if (checks != null) {
-                checks.attachLateVia(session);
+                checks.registry().attachLateVia(session);
             }
         }
     }

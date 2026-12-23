@@ -89,11 +89,11 @@ final class CheckFileValues {
             case "margin":
                 return d.margin;
             case "mitigate":
-                return CheckService.defaultMitigate(type);
+                return CheckDefaults.mitigates(type);
             case "ban-vl":
-                return CheckService.defaultNoBan(type) ? 0 : BanRules.defaultBanVl(type);
+                return CheckDefaults.bans(type) ? BanRules.defaultBanVl(type) : 0;
             case "ban-weight":
-                return CheckService.defaultNoBan(type) ? 0.0D : BanRules.defaultWeight(type);
+                return CheckDefaults.bans(type) ? BanRules.defaultWeight(type) : 0.0D;
             case "setback-vl":
                 return Punishments.DEFAULT_SETBACK_VL;
             default:

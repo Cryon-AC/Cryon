@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Picks what .github/workflows/daily.yml tests. On main: the newest green build, against the last one that passed (run=0
-# when a scheduled run finds nothing new). On a branch: its head, against the commit where it left main.
+# Picks what .github/workflows/daily.yml tests. On main: the newest green build, against the last one that passed,
+# or the commit before it (run=0 when a scheduled run finds nothing new). On a branch: its head, against the commit where it left main.
 set -euo pipefail
 api="repos/$GITHUB_REPOSITORY/actions"
 
@@ -13,7 +13,7 @@ if [ "$GITHUB_REF" = refs/heads/main ]; then
     exit 1
   fi
   tested=$(bash "$(dirname "$0")/last-tested.sh")
-  base=""
+  base=$(git rev-parse "$sha^1")
   if [ -n "$tested" ]; then
     base=$(gh api "$api/runs/$tested" --jq .head_sha)
   fi

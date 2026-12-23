@@ -109,7 +109,7 @@ final class EspShield {
     private void rewrite(PacketSendEvent event, Session session, PacketTypeCommon type) {
         PlayerEntities players = session.playerEntities();
         int self = session.context().selfEntityId();
-        ShieldSettings s = checks.shield();
+        ShieldSettings s = checks.settings().shield();
         boolean names = names(session);
 
         if (type == PacketType.Play.Server.SPAWN_PLAYER) {

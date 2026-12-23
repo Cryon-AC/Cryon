@@ -3,47 +3,30 @@ package com.rajozost.anticheat.spigot;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
-import com.github.retrooper.packetevents.util.Vector3d;
-import com.github.retrooper.packetevents.util.Vector3i;
-import com.github.retrooper.packetevents.wrapper.PacketWrapper;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CameraWatch;
-import com.rajozost.anticheat.core.punish.SetbackFlight;
-import com.rajozost.anticheat.core.punish.SetbackGovernor;
-import com.rajozost.anticheat.core.punish.SetbackRotation;
-import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
-import com.rajozost.anticheat.core.version.Protocols;
-import com.rajozost.anticheat.spigot.engine.ServerEngine;
-import com.rajozost.anticheat.core.version.UseRotations;
-import com.rajozost.anticheat.core.check.wall.BlockSync;
-import com.rajozost.anticheat.core.check.phase.PhaseChecks;
-import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
-import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
-import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
-import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.RuleSource;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
+import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
+import com.rajozost.anticheat.core.check.phase.PhaseChecks;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
-import com.rajozost.anticheat.core.shield.PlayerEntities;
 import com.rajozost.anticheat.core.shield.NameTags;
-import com.rajozost.anticheat.replay.ConnectionEventsTee;
-import com.rajozost.anticheat.replay.ReplayRecorder;
-
-import org.bukkit.Location;
-import org.bukkit.World;
-
+import com.rajozost.anticheat.core.shield.PlayerEntities;
+import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.UseRotations;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import io.github.retrooper.packetevents.util.viaversion.ViaVersionUtil;
+
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicIntegerArray;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.IntSupplier;
@@ -54,54 +37,22 @@ import java.util.function.IntSupplier;
  */
 public final class Session {
 
-    static final int PROBE_SILENCE_MS = 100;
-    static final int PROBE_EVERY_MS = 100;
-    static final int PROBE_MAX_SILENCE_MS = 10_000;
-    /** FakeLagC: a probe at least this often while the player ticks normally. */
-    static final int PROBE_STEADY_MS = 250;
-    private static final int PROBE_CAPACITY = 128;
-    /** Probe ids count down from here; the server's own ids are its clock in milliseconds. */
-    private static final long PROBE_ID_BASE = -1_000_000_000L;
-
     private final User user;
-    /** The server engine: what an own transaction is on this server ({@link #nextTransaction}). */
+    /** What sets this server apart from a 1.8 one. */
     private final ServerEngine engine;
     private final PlayerContext context;
+    final SessionRecorders recorders;
+    final OwnPackets packets;
+    final SetbackState setback = new SetbackState(this);
+    final SessionPenalties penalties = new SessionPenalties();
     // The client's version; set at login, and once more when a proxy names the real one (network thread).
     private volatile boolean nativeClient;
     private volatile boolean fullChecks;
     private final boolean viaHere;
-    private final AtomicInteger transactionCounter = new AtomicInteger();
-    static final int CANARY_MIN_TICKS = 40;
-    static final int CANARY_MAX_TICKS = 120;
-    /** Main thread only: ticks until the next canary. */
-    private int canaryCountdown = CANARY_MIN_TICKS;
-    private final AtomicBoolean postTransactionScheduled = new AtomicBoolean();
-    private volatile ConnectionEvents sink;
-    /** {@code /ac trace} recording in front of everything, or null (network thread). */
-    private volatile ConnectionEvents traceSink;
-    /** Auto-replay buffer in front of the context, or null (network thread). */
-    private volatile ReplayRecorder replay;
-    /** {@code /cryon report} buffer (players with {@code cryon.report}), or null (network thread). */
-    private volatile ReplayRecorder report;
-    /** When any check last reported this player (any thread); auto-replay samples blocks while recent. */
-    private volatile long lastFlagNanos = Long.MIN_VALUE;
-    private final AtomicInteger droppedTicks = new AtomicInteger();
-    private volatile boolean inWorld;
-    private volatile long lastFlyingNanos = -1;
-    // Keep-alive probes (BlinkB) written and not yet answered; main thread writes, network thread takes.
-    private final long[] probes = new long[PROBE_CAPACITY];
-    private int probeNext;
-    private long lastProbeNanos;
-    /** Main thread: {@link #eventLoop()}. */
-    private java.util.concurrent.Executor eventLoop;
-    private boolean eventLoopLooked;
-    private final AtomicInteger probeCounter = new AtomicInteger();
     /** Attacks and the packets after them, held until the tick's flying packet (network thread only). */
     private final HitHold hitHold = new HitHold();
     /** The attack the inbound bridge just passed to the checks, for the hold to pick up; -1 if none. */
     private long attackToHold = -1;
-    private final AtomicInteger cancelledAttacks = new AtomicInteger();
     /** The player's usual ping in ms from earlier sessions (lag alerts), -1 until known. */
     private volatile long normalPingMillis = -1L;
     private volatile AdaptiveStrictness strictness;
@@ -146,71 +97,6 @@ public final class Session {
     private final PlayerEntities playerEntities = new PlayerEntities();
     private final NameTags nameTags = new NameTags();
     private volatile boolean spoofNames;
-    // Punishment (CheckService.punish): confirmed violations per CheckType ordinal this session, and what they set off
-    // (auto-ban counters live in CheckService's BanTracker per UUID, across rejoins).
-    private final AtomicIntegerArray confirmedVl = new AtomicIntegerArray(CheckType.values().length);
-    private volatile long cancelHitsUntil = Long.MIN_VALUE;
-    private final AtomicInteger mitigatedAttacks = new AtomicInteger();
-    private final AtomicInteger cpsCappedAttacks = new AtomicInteger();
-    /** Network thread only: when the player was last told about the CPS cap. */
-    private long cpsMessageNanos;
-    private boolean cpsMessageSent;
-    private volatile long lastMoveFailNanos = Long.MIN_VALUE;
-    /** 0 none, else {@link #SETBACK_ASKED}, with {@link #SETBACK_PLACE} if a check that judges the position asked. */
-    private final AtomicInteger setbackPending = new AtomicInteger();
-    static final int SETBACK_ASKED = 1;
-    static final int SETBACK_PLACE = 2;
-    // Blink setback. Network thread: the position after the last tick before the newest stall of 150 ms+ (a blink's
-    // start), and the target copied from it when a Blink check fails; the main thread reads the target after taking
-    // the flag (the AtomicBoolean orders the plain fields).
-    private long lastTickNanos = Long.MIN_VALUE;
-    private boolean lastTickHasPos;
-    private double lastTickX;
-    private double lastTickY;
-    private double lastTickZ;
-    private long preStallNanos = Long.MIN_VALUE;
-    private double preStallX;
-    private double preStallY;
-    private double preStallZ;
-    private long blinkBackNanos;
-    private double blinkBackX;
-    private double blinkBackY;
-    private double blinkBackZ;
-    private final AtomicBoolean blinkBackPending = new AtomicBoolean();
-    private final AtomicInteger setbacks = new AtomicInteger();
-    /** Setback loop limit ({@code WallService.guard}); fed with every teleport answer on the network thread. */
-    final SetbackGovernor setbackGovernor = new SetbackGovernor();
-    /** Main thread: when a paused setback loop was last logged ({@link WallService}), at most once a minute. */
-    long setbackStallLogged = Long.MIN_VALUE;
-    /** Our setbacks to the safe position and Blink's, until the client processed them ({@link #setbackOnItsWay}). */
-    final SetbackFlight setbackFlight = new SetbackFlight();
-    /** Our setback teleports whose {@code S08} keeps the client's look ({@code OutboundBridge}). */
-    final SetbackRotation setbackRotation = new SetbackRotation();
-    /**
-     * Main thread: {@link #setbackFlight} in flight, read before this tick's drains ({@code WallService.prepare}), so a
-     * setback counted as processed had its answer in the ticks those drains saw.
-     */
-    boolean setbackOnItsWayAtDrain;
-    /**
-     * Main thread ({@code WallService.guard}, {@code /ac info}): setbacks requested, and of those the ones not sent:
-     * held by the loop limit, no safe position yet, PredictionA's target already in flight, PredictionA's target
-     * stale (from before one of our other setbacks the client has not processed yet), cancelled by another plugin, or
-     * the player was dead, riding or had the bypass permission.
-     */
-    int setbackRequests;
-    int setbackHeld;
-    int setbackNoSafe;
-    int setbackInFlight;
-    int setbackStale;
-    int setbackCancelled;
-    int setbackExempt;
-    int setbackLift;
-    /** Main thread: asks in this fall for a setback out of it ({@link SetbackRules#FALL_ASKS}). */
-    int fallAsks;
-    /** Network thread: teleports the context saw processed (answered or passed) at the last {@link #noteTeleportAnswers}. */
-    private long seenTeleportAnswers;
-    /** Main thread: where a setback puts the player. */
-    final SafePlace safePlace = new SafePlace();
 
     /**
      * @param viaTickEnd     ViaVersion on this server ends each 1.21.2+ client tick with a flying packet (5.13+,
@@ -224,7 +110,8 @@ public final class Session {
         this.user = user;
         this.engine = engine;
         this.context = new PlayerContext(user.getUUID(), user.getName());
-        this.sink = context;
+        this.recorders = new SessionRecorders(user, context);
+        this.packets = new OwnPackets(user, engine, context);
         if (engine.protocol() != Protocols.V1_8) {
             // Before everything else, also the client's version: the checks pick their server rules from it.
             context.serverVersion(System.nanoTime(), engine.protocol());
@@ -315,7 +202,7 @@ public final class Session {
     boolean offerUse(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
         // A modern client's teleport answer is told by its confirmation and never held.
         int pending = engine.protocol() == Protocols.V1_8 ? context.pendingTeleports() : 0;
-        return useRotations.offer(protocol, context.self(), pending, nanos, x, y, z, yaw, pitch, onGround, sink);
+        return useRotations.offer(protocol, context.self(), pending, nanos, x, y, z, yaw, pitch, onGround, sink());
     }
 
     /** Modern servers: the client confirmed a teleport, so its next flying packet is the answer. */
@@ -353,9 +240,9 @@ public final class Session {
         }
         if (answered) {
             answered = false;
-            useRotations.release(sink);
+            useRotations.release(sink());
         } else {
-            useRotations.flush(context.self(), sink);
+            useRotations.flush(context.self(), sink());
         }
     }
 
@@ -365,7 +252,7 @@ public final class Session {
      */
     void clientInput(long nanos, int flags) {
         flushUse();
-        sink.clientInput(nanos, flags);
+        sink().clientInput(nanos, flags);
     }
 
     /** The {@link ViaInputTap} in this connection's pipeline, or null. */
@@ -373,7 +260,7 @@ public final class Session {
 
     /** Network thread: a use-item packet follows the held ones at once: they were written for it. */
     void takeUse() {
-        useRotations.take(sink);
+        useRotations.take(sink());
     }
 
     /** The server engine this session runs on. */
@@ -449,10 +336,15 @@ public final class Session {
             this.versionName = name;
             this.versionSource = source;
             this.nativeClient = protocol == ClientVersion.V_1_8.getProtocolVersion();
-            sink.clientVersion(System.nanoTime(), protocol);
+            sink().clientVersion(System.nanoTime(), protocol);
             this.fullChecks = judged;
         }
         return versionHold.settle(judged, System.nanoTime());
+    }
+
+    /** Where this connection's packets go: its context, behind the recordings that run. */
+    ConnectionEvents sink() {
+        return recorders.sink();
     }
 
     public User user() {
@@ -504,7 +396,7 @@ public final class Session {
     /**
      * True for the clients every check is built for: 1.8.x, and 1.7 through ViaRewind (the checks follow 1.7.10 where
      * it differs, {@link PlayerContext#legacyClient}). 1.9+ through ViaVersion get the checks with version branches
-     * (CheckService.attach), a client of unknown version only Reach/Hitbox.
+     * (CheckRegistry.attach), a client of unknown version only Reach/Hitbox.
      */
     public boolean fullChecks() {
         return fullChecks;
@@ -531,207 +423,7 @@ public final class Session {
         return serial;
     }
 
-    void countCancelledAttack() {
-        cancelledAttacks.incrementAndGet();
-    }
-
-    /** Attacks dropped before the server processed them because they were impossible. */
-    public int cancelledAttacks() {
-        return cancelledAttacks.get();
-    }
-
-    /** Any thread: one more confirmed violation of {@code type}; returns the session's total for it. */
-    int addConfirmed(CheckType type) {
-        return confirmedVl.incrementAndGet(type.ordinal());
-    }
-
-    /** Confirmed violations of {@code type} this session. */
-    public int confirmed(CheckType type) {
-        return confirmedVl.get(type.ordinal());
-    }
-
-    void cancelHitsUntil(long nanos) {
-        if (nanos > cancelHitsUntil) {
-            cancelHitsUntil = nanos;
-        }
-    }
-
-    boolean hitsCancelled(long now) {
-        return now < cancelHitsUntil;
-    }
-
-    void countCpsCappedAttack() {
-        cpsCappedAttacks.incrementAndGet();
-    }
-
-    /** Attacks dropped by the CPS cap. */
-    public int cpsCappedAttacks() {
-        return cpsCappedAttacks.get();
-    }
-
-    /** Network thread: true (and resets the timer) if the CPS-cap message was not sent in the last {@code every}. */
-    boolean cpsMessageDue(long now, long every) {
-        if (cpsMessageSent && now - cpsMessageNanos < every) {
-            return false;
-        }
-        cpsMessageSent = true;
-        cpsMessageNanos = now;
-        return true;
-    }
-
-    void countMitigatedAttack() {
-        mitigatedAttacks.incrementAndGet();
-    }
-
-    /** Attacks dropped because a combat check had confirmed cheating shortly before. */
-    public int mitigatedAttacks() {
-        return mitigatedAttacks.get();
-    }
-
-    void markMoveFail(long nanos) {
-        lastMoveFailNanos = nanos;
-    }
-
-    long lastMoveFailNanos() {
-        return lastMoveFailNanos;
-    }
-
-    /** {@code place}: asked by a check that judges the position itself ({@link SetbackRules#judgesPlace}). */
-    void requestSetback(boolean place) {
-        int asked = place ? SETBACK_ASKED | SETBACK_PLACE : SETBACK_ASKED;
-        int was;
-        do {
-            was = setbackPending.get();
-        } while ((was | asked) != was && !setbackPending.compareAndSet(was, was | asked));
-    }
-
-    /**
-     * Network thread, every client tick (after the context took its position): remembers where the player stood
-     * before each stall of {@value #STALL_NANOS} ns or more. O(1), no allocation.
-     */
-    void trackTick(PlayerContext player, long nanos) {
-        if (lastTickHasPos && lastTickNanos != Long.MIN_VALUE && nanos - lastTickNanos >= STALL_NANOS) {
-            preStallNanos = lastTickNanos;
-            preStallX = lastTickX;
-            preStallY = lastTickY;
-            preStallZ = lastTickZ;
-        }
-        lastTickNanos = nanos;
-        if (player.self().hasPosition()) {
-            lastTickHasPos = true;
-            lastTickX = player.self().x();
-            lastTickY = player.self().y();
-            lastTickZ = player.self().z();
-        }
-    }
-
-    static final long STALL_NANOS = 150_000_000L;
-
-    /**
-     * Network thread, when a Blink check fails at the end of a burst: set the player back to where it stood when the
-     * held stall began. Nothing if no stall was seen.
-     */
-    void requestBlinkSetback() {
-        if (preStallNanos == Long.MIN_VALUE) {
-            return;
-        }
-        blinkBackNanos = preStallNanos;
-        blinkBackX = preStallX;
-        blinkBackY = preStallY;
-        blinkBackZ = preStallZ;
-        blinkBackPending.set(true);
-    }
-
-    /**
-     * Main thread: if a Blink setback is pending (cleared), writes its target into {@code into} and returns true,
-     * unless the server teleported the player (or it respawned or changed world) after the blink began.
-     */
-    boolean takeBlinkSetback(World world, Location into) {
-        long teleported = serverTeleportNanos;
-        if (!blinkBackPending.getAndSet(false)
-                || teleported != WallChecks.NEVER && teleported - blinkBackNanos > 0) {
-            return false;
-        }
-        into.setWorld(world);
-        into.setX(blinkBackX);
-        into.setY(blinkBackY);
-        into.setZ(blinkBackZ);
-        return true;
-    }
-
-    /** Main thread: the setback requested since the last call ({@link #SETBACK_ASKED} bits, cleared), 0 if none. */
-    int takeSetback() {
-        return setbackPending.getAndSet(0);
-    }
-
-    void countSetback() {
-        setbacks.incrementAndGet();
-    }
-
-    /**
-     * Network thread, after every flying packet: tells the setback governor when the client processed a teleport,
-     * answered or not (an answer skipped must not stop the setbacks, see {@link SetbackGovernor}). O(1).
-     */
-    void noteTeleportAnswers() {
-        long processed = context.teleportAnswers() + context.unansweredTeleports();
-        if (processed != seenTeleportAnswers) {
-            seenTeleportAnswers = processed;
-            // Before the flight ends: the main thread that sees it ended sees which ticks came before.
-            PredictionChecks prediction = check(PredictionChecks.class);
-            if (prediction != null) {
-                prediction.teleportProcessed();
-            }
-            setbackGovernor.processed();
-            setbackFlight.processed(processed);
-        }
-    }
-
-    /**
-     * Main thread, right after one of our teleports to the safe position (or a Blink setback) went out: in flight
-     * until the client has processed its {@code S08} ({@link SetbackFlight}). The server queued that {@code S08} on the
-     * connection's event loop during the teleport, so this task runs after it was written (and seen by the
-     * context's teleport queue): it is the newest one there. One task per setback.
-     */
-    void setbackOnItsWay() {
-        long serial = setbackFlight.sent();
-        ChannelHelper.runInEventLoop(user.getChannel(), () -> {
-            long processed = context.teleportAnswers() + context.unansweredTeleports();
-            setbackFlight.written(serial, processed + context.pendingTeleports(), processed);
-        });
-    }
-
-    /** Setbacks done after confirmed movement cheating. */
-    public int setbacks() {
-        return setbacks.get();
-    }
-
-    /** Main thread ({@code /ac info}): where the requested setbacks went. */
-    String setbackOutcomes() {
-        return "requested " + setbackRequests + "; not sent: loop limit " + setbackHeld + ", no safe position "
-                + setbackNoSafe + ", target in flight " + setbackInFlight + ", target stale " + setbackStale
-                + ", cancelled by a plugin " + setbackCancelled + ", exempt " + setbackExempt
-                + ", would lift out of a fall " + setbackLift
-                + "; loop limit reached " + setbackGovernor.stalls() + " times";
-    }
-
-    /** Main thread. */
-    void setSafe(World world, double x, double y, double z) {
-        safePlace.put(world, x, y, z);
-    }
-
-    /** Main thread: the last safe position in {@code world}, written into {@code into}; false if there is none. */
-    boolean safe(World world, Location into) {
-        if (!safePlace.in(world)) {
-            return false;
-        }
-        into.setWorld(world);
-        into.setX(safePlace.x());
-        into.setY(safePlace.y());
-        into.setZ(safePlace.z());
-        return true;
-    }
-
-    /** This player's adaptive strictness (F9), or null before {@code CheckService.attach}. */
+    /** This player's adaptive strictness (F9), or null before {@code CheckRegistry.attach}. */
     public AdaptiveStrictness strictness() {
         return strictness;
     }
@@ -788,8 +480,6 @@ public final class Session {
     void setEntitiesClearUntil(long nanos) {
         this.entitiesClearUntil = nanos;
     }
-
-    /** The lag checks (Backtrack, FakeLag, Blink) on this connection, or null when the client is not a native 1.8 client. */
 
     int heldSlot() {
         return heldSlot;
@@ -965,240 +655,4 @@ public final class Session {
         this.spoofNames = value;
     }
 
-    ConnectionEvents sink() {
-        return sink;
-    }
-
-    /** Network thread: starts ({@code trace} non-null) or stops an {@code /ac trace} recording. */
-    void setTraceSink(ConnectionEvents trace) {
-        this.traceSink = trace;
-        rebuildSink();
-    }
-
-    /** Network thread (or before the first packet): attaches or removes the auto-replay buffer. */
-    void setReplay(ReplayRecorder recorder) {
-        this.replay = recorder;
-        rebuildSink();
-    }
-
-    ReplayRecorder replay() {
-        return replay;
-    }
-
-    /** Network thread (or before the first packet): attaches or removes the {@code /cryon report} buffer. */
-    void setReport(ReplayRecorder recorder) {
-        this.report = recorder;
-        rebuildSink();
-    }
-
-    ReplayRecorder report() {
-        return report;
-    }
-
-    private void rebuildSink() {
-        ReplayRecorder r = replay;
-        ConnectionEvents base = r == null ? context : new ConnectionEventsTee(r, context);
-        ReplayRecorder rep = report;
-        if (rep != null) {
-            base = new ConnectionEventsTee(rep, base);
-        }
-        ConnectionEvents t = traceSink;
-        sink = t == null ? base : new ConnectionEventsTee(t, base);
-    }
-
-    void markFlag(long nanos) {
-        lastFlagNanos = nanos;
-    }
-
-    /**
-     * Any thread: writes the flag into a running {@code /ac trace} and the auto-replay buffer (on the network thread,
-     * where both are written), so the staff viewer shows it. Nothing happens when neither records.
-     */
-    void recordFlag(com.rajozost.anticheat.core.check.Violation v, long nanos) {
-        if (replay == null && traceSink == null && report == null) {
-            return;
-        }
-        ChannelHelper.runInEventLoop(user.getChannel(), () -> {
-            // Read again here: a trace closed in between must not be written to.
-            ReplayRecorder r = replay;
-            ReplayRecorder rep = report;
-            ConnectionEvents t = traceSink;
-            int ping = v.pingNanos < 0 ? -1 : (int) Math.min(Integer.MAX_VALUE, v.pingNanos / 1_000_000L);
-            if (r != null) {
-                r.traceFlag(nanos, v.check.id(), v.confirmed, v.count, (float) v.magnitude, ping, v.detail);
-            }
-            if (rep != null) {
-                rep.traceFlag(nanos, v.check.id(), v.confirmed, v.count, (float) v.magnitude, ping, v.detail);
-            }
-            if (t != null) {
-                t.traceFlag(nanos, v.check.id(), v.confirmed, v.count, (float) v.magnitude, ping, v.detail);
-            }
-        });
-    }
-
-    long lastFlagNanos() {
-        return lastFlagNanos;
-    }
-
-    void countDroppedTick() {
-        droppedTicks.incrementAndGet();
-    }
-
-    /** Movement packets dropped by timer mitigation (ticks beyond real time). */
-    public int droppedTicks() {
-        return droppedTicks.get();
-    }
-
-    /**
-     * Writes one own transaction ping. Ids are negative, cycling through -1 .. -32767, which keeps them apart from
-     * inventory transactions (positive) and lets {@code LatencyTracker} recognise them.
-     */
-    void sendTransaction() {
-        if (!inWorld) {
-            // Before the client has a player entity (before its first movement packet), an S32 would crash it:
-            // handleConfirmTransaction dereferences thePlayer.
-            return;
-        }
-        user.sendPacket(nextTransaction());
-    }
-
-    /**
-     * Network thread, while the player's own {@code S12} is being written: writes one own transaction ahead of it,
-     * without a flush, so the velocity's flush carries both. Transaction v then sits right before the velocity instead
-     * of at the start of the tick (milliseconds earlier on a busy server, where a frame boundary can fall between).
-     */
-    void writeTransactionBeforeSend() {
-        if (inWorld) {
-            user.writePacket(nextTransaction());
-        }
-    }
-
-    /** Main tick: the transaction {@link #sendTransaction} would write now (the {@link Pinger} writes it), or null. */
-    PacketWrapper<?> transactionPacket() {
-        return inWorld ? nextTransaction() : null;
-    }
-
-    private PacketWrapper<?> nextTransaction() {
-        int n = transactionCounter.getAndIncrement() & 0x7FFFFFFF;
-        return engine.transaction((short) -(1 + n % 32767));
-    }
-
-    /**
-     * Main thread, every tick: now and then (every {@value #CANARY_MIN_TICKS}-{@value #CANARY_MAX_TICKS} ticks, at
-     * random) writes a canary for BadPacketsQ: an {@code S32} with the next own id, but accepted. The 1.8.9 client
-     * reads and ignores it (1.7.10 too, and 1.9-1.16.5, whose {@code handleContainerAck} answers only an unaccepted
-     * one); a client that makes its own transaction answers answers it. Not for 1.17+, where ViaVersion drops an
-     * accepted {@code S32} ({@link Protocols#readsAcceptedTransactions}). Returns the canary for the {@link Pinger} to
-     * write, or null.
-     */
-    PacketWrapper<?> canaryPacket() {
-        if (!inWorld || !Protocols.readsAcceptedTransactions(context.protocol()) || --canaryCountdown > 0) {
-            return null;
-        }
-        canaryCountdown = CANARY_MIN_TICKS
-                + java.util.concurrent.ThreadLocalRandom.current().nextInt(CANARY_MAX_TICKS - CANARY_MIN_TICKS + 1);
-        int n = transactionCounter.getAndIncrement() & 0x7FFFFFFF;
-        return engine.canary((short) -(1 + n % 32767));
-    }
-
-    /**
-     * Main thread: the player's own velocity ({@code S12}), right after a setback teleport. Sent through PacketEvents
-     * (not {@code setVelocity}, which waits for the tracker and fires PlayerVelocityEvent), so it follows the
-     * {@code S08} on the wire and the outbound bridge records it like any server velocity.
-     */
-    void sendSelfVelocity(double x, double y, double z) {
-        int id = context().selfEntityId();
-        if (!inWorld || id == -1) {
-            return;
-        }
-        user.sendPacket(new WrapperPlayServerEntityVelocity(id, new Vector3d(x, y, z)));
-    }
-
-    /**
-     * Main thread (setback resync): one {@code S22} with these blocks of chunk column {@code chunkX, chunkZ}, through
-     * PacketEvents (the outbound bridge sees it as any block change). Before the {@code S08}: both are queued on the
-     * connection's event loop in call order.
-     */
-    void sendBlocks(int chunkX, int chunkZ, WrapperPlayServerMultiBlockChange.EncodedBlock[] blocks) {
-        if (!inWorld) {
-            return;
-        }
-        user.sendPacket(new WrapperPlayServerMultiBlockChange(new Vector3i(chunkX, 0, chunkZ), null, blocks));
-    }
-
-    /** Network thread: a flying packet arrived. */
-    void markFlying(long nanos) {
-        lastFlyingNanos = nanos;
-    }
-
-    /**
-     * Main thread, every tick. If {@code silent}: while no flying packet has come for {@value #PROBE_SILENCE_MS} ms,
-     * writes an own keep-alive every {@value #PROBE_EVERY_MS} ms (up to {@value #PROBE_MAX_SILENCE_MS} ms). The 1.8.9
-     * client answers keep-alives on its network thread, so an answer that comes while ticks do not proves the
-     * connection works (BlinkB). If {@code steady}: also one at least every {@value #PROBE_STEADY_MS} ms while the
-     * player ticks. A keep-alive the client answers ahead of a transaction written before it, while held ticks keep
-     * coming, shows a client that holds its own packets and lets keep-alives through (FakeLagC); the server writes one
-     * only every 2 s. The answers are dropped before the server sees them. A 1.9+ client answers them the same way
-     * (1.19.4+ hold them while the window is frozen, {@code Protocols.defersKeepAliveWhileFrozen}); it sends nothing
-     * while it stands still, and ViaVersion's idle packets do not count as its flying packets ({@code InboundBridge}). Returns the keep-alive for the
-     * {@link Pinger} to write, or null.
-     */
-    PacketWrapper<?> probePacket(long now, boolean silent, boolean steady) {
-        long last = lastFlyingNanos;
-        if (!inWorld || last < 0 || now - last > PROBE_MAX_SILENCE_MS * 1_000_000L) {
-            return null;
-        }
-        long since = now - lastProbeNanos;
-        boolean due = silent && now - last >= PROBE_SILENCE_MS * 1_000_000L && since >= PROBE_EVERY_MS * 1_000_000L
-                || steady && since >= PROBE_STEADY_MS * 1_000_000L;
-        if (!due) {
-            return null;
-        }
-        lastProbeNanos = now;
-        long id = PROBE_ID_BASE - (probeCounter.getAndIncrement() & 0xFFFFF);
-        synchronized (probes) {
-            probes[probeNext] = id;
-            probeNext = (probeNext + 1) % PROBE_CAPACITY;
-        }
-        return new WrapperPlayServerKeepAlive(id);
-    }
-
-    /**
-     * Main thread: the connection's network thread (Netty's event loop), or null where it cannot be found. Looked up
-     * once: a channel stays on one event loop for its life.
-     */
-    java.util.concurrent.Executor eventLoop() {
-        if (!eventLoopLooked) {
-            eventLoopLooked = true;
-            eventLoop = Pinger.eventLoopOf(user.getChannel());
-        }
-        return eventLoop;
-    }
-
-    /** Network thread: true (and forgotten) if {@code id} answers one of our probes. */
-    boolean takeProbe(long id) {
-        synchronized (probes) {
-            for (int i = 0; i < PROBE_CAPACITY; i++) {
-                if (probes[i] == id) {
-                    probes[i] = 0;
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    /** Marks that the client has a world and player entity (its first movement packet arrived). */
-    void markInWorld() {
-        inWorld = true;
-    }
-
-    /** Claims the right to schedule a post-burst transaction; false if one is already scheduled. */
-    boolean claimPostTransaction() {
-        return postTransactionScheduled.compareAndSet(false, true);
-    }
-
-    void releasePostTransaction() {
-        postTransactionScheduled.set(false);
-    }
 }

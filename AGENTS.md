@@ -102,9 +102,9 @@ Handoff
 ### Daily checks
 
 `build.yml` runs on every PR. The slow checks run once a day on `main`: `daily.yml` here (JMH budget, live test with 1.9+
-clients and a modern server; only a build that passed becomes the day's test build) and the red team in the private
-repository. A failure opens an issue in its repository: fix or revert before other work. Start them by hand on your
-branch before merging:
+clients and a modern server) and the red team in the private repository. The day's test build is one that passed
+`daily.yml`, unless that has failed for two days. A failure opens an issue in its repository: fix or revert before other
+work. Start them by hand on your branch before merging:
 
 | The PR changes | Run |
 |---|---|

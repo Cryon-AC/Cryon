@@ -31,7 +31,7 @@ then older modern servers), the way Grim runs on 1.8-26.x, without giving up any
 
 - One `ServerEngine` per server, chosen once at startup (`engine/ServerEngines`): `LegacyEngine` for 1.8.8, `ModernEngine`
   (source set `modern`, Java 17, its own `ModernIn/OutboundBridge`) with `-Dcryon.modernServer=true`. Checks:
-  `CheckService.attachModern`, flag only.
+  `CheckRegistry.attachModern`, flag only.
 - `/tick rate`: `TickRate`. Own reach, size and pose: `ModernSelf`; others': `serverEntityPose/Attribute` →
   `TrackedPlayer`, positions in 1/4096 and doubles. Server rotations without a teleport: `ServerTurns`.
 - Blocks: `BlockTable` (the server's own shapes, ids from 4096). What the client sees: `BlockFeed` → `ClientBlocks`, read
@@ -60,7 +60,7 @@ because only a 1.8.8 server loads them. On 2026-12-22, 110 uses in 13 classes:
 | `ItemUseKinds`, `ClientBlockChanges`, `DigTargets` | `ItemStack.getTypeId`, 1.8 item names, `Enchantment.DIG_SPEED` | Canonical item ids (§3.7) |
 | `BukkitPredictionWorld` | `PotionEffectType.FAST_DIGGING` | Canonical effects (§3.7) |
 | `VelocityProbe`, `FishBaitService`, `FishHooks` | `STATIONARY_WATER`, `WEB`, `PlayerFishEvent.getHook` returning `Fish` | Engine method |
-| `menu.CheckMenu` | 23 1.8 material names for icons, `InventoryView` as a class | Engine icon table |
+| `menu.*` | 23 1.8 material names for icons, `InventoryView` as a class | Engine icon table |
 
 Reflection into the server, which the test cannot see: `PistonBlocks` reads CraftBukkit 1.8's anonymous `val$moved` list, `EspShield` reflects the tab name's Adventure type,
 `AntiCheatPlugin.viaTickEnd` probes a ViaVersion class. All have fallbacks; the modern engine gets its own.
@@ -171,7 +171,7 @@ inlines the calls.
 - Packet bridges are separate classes (`ModernInboundBridge`, `ModernOutboundBridge`), not branches in the 1.8.8
   ones, which read several packets straight from their 1.8 bytes.
 - Until it runs the whole plugin, the modern engine starts only with `-Dcryon.modernServer=true`, with the checks of
-  `CheckService.attachModern` (`CheckService.MODERN_CHECKS`; only flags) and `/cryon trace` and `/cryon version`; without
+  `CheckRegistry.attachModern` (`CheckRegistry.MODERN_CHECKS`; only flags) and `/cryon trace` and `/cryon version`; without
   the flag the plugin refuses a modern server, as before, and never loads PacketEvents there (its handler on the
   server's channel would outlive the disabled plugin, and nobody could join).
 - `plugin.yml` has `api-version: '1.13'` (§2.1); 1.8.8 ignores it.
@@ -202,7 +202,7 @@ it (signatures are decided there):
 ### 3.4 The server version in the core
 
 `serverVersion` sets `PlayerContext.serverProtocol()` once per session. Checks read it when they are attached
-(`CheckService.attach`), not per event: a check whose rule does not exist on that server is not registered, and a
+(`CheckRegistry.attach`), not per event: a check whose rule does not exist on that server is not registered, and a
 check whose rule differs gets its variant chosen in its constructor. The 1.8.8 path stays exactly what runs today.
 
 ### 3.5 Blocks and the world

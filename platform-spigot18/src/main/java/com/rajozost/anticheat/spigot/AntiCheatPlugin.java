@@ -25,7 +25,7 @@ import java.io.File;
 
 /**
  * Plugin entry point: the server-authoritative model (latency, own state, other players as each client sees them,
- * attack geometry), the combat checks built on it, and diagnostics. Checks raise alerts; confirmed ones cancel hits, set back or auto-ban (see CheckService#punish).
+ * attack geometry), the combat checks built on it, and diagnostics. Checks raise alerts; confirmed ones cancel hits, set back or auto-ban (see Punisher#punish).
  */
 public final class AntiCheatPlugin extends JavaPlugin {
 
@@ -130,7 +130,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         return "This build of Cryon runs only on a 1.8.8 server (PaperSpigot 1.8.8); this server is "
                 + server + ". Modern servers are being built (docs/design/multi-server-version.md)"
                 + (ServerEngines.modern(protocol) ? "; -D" + ServerEngines.MODERN_FLAG + "=true starts the"
-                + " experimental engine, which only flags and runs " + CheckService.MODERN_CHECKS : "")
+                + " experimental engine, which only flags and runs " + CheckRegistry.MODERN_CHECKS : "")
                 + ". Disabled.";
     }
 
@@ -158,7 +158,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         sessions.viaAttackSpeed(attackSpeed);
         int viaSettings = ViaConfig.read(via);
         sessions.viaSettings(viaSettings);
-        checks.viaBlocks(viaBlocks(via));
+        checks.registry().viaBlocks(viaBlocks(via));
         if (via != null) {
             getLogger().info(tickEnd
                     ? "Client versions: this server's ViaVersion ends every 1.21.2+ client tick with a flying packet:"
@@ -204,8 +204,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         // One transaction per tick at the start of the tick (the scheduler runs before world and tracker updates).
         mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks));
         // WallA, PredictionA and the motion checks read blocks: drained once per tick while the main thread waits.
-        walls = new WallService(this, sessions, checks.obstacles(), checks::validateHits, checks::setbackRules,
-                checks::punishments, mainTick.pool(), mainTick.failures(), pistonMoves);
+        walls = new WallService(this, sessions, checks.registry().obstacles(), checks.settings()::validateHits,
+                checks.settings()::setbackRules,
+                checks.rules()::punishments, mainTick.pool(), mainTick.failures(), pistonMoves);
         walls.viaLinks(viaLinks(via));
         walls.start(mainTick);
         getLogger().info("Main-thread drains: " + (walls.drainThreads() == 0 ? "main thread only"
@@ -236,9 +237,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         margins = new MarginService(this, sessions, checks, new File(getDataFolder(), "margins.properties"));
         margins.start();
         diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, margins);
-        diagnostics.setTcpProbe(tcpProbe);
-        diagnostics.setDecoys(fishBaits, velocityProbe);
-        diagnostics.setStatusProbe(statusProbe);
+        diagnostics.net().setTcpProbe(tcpProbe);
+        diagnostics.probes().setDecoys(fishBaits, velocityProbe);
+        diagnostics.net().setStatusProbe(statusProbe);
         // Telemetry (A3) counts every session from the first join; the uploader (A2) sends finished files to GitHub.
         if (getConfig().getBoolean("telemetry.enabled", true)) {
             telemetry = new TelemetryService(this, sessions, new File(getDataFolder(), "telemetry"));
@@ -247,9 +248,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
             checks.setTelemetry(telemetry);
             margins.setTelemetry(telemetry);
         }
-        upload = new UploadService(this, getDataFolder(), diagnostics.traceCommand(), replays, telemetry);
+        upload = new UploadService(this, getDataFolder(), diagnostics.traces(), replays, telemetry);
         upload.start();
-        diagnostics.setTelemetry(telemetry, upload);
+        diagnostics.telemetry().services(telemetry, upload);
         // /cryon report: testers send the last minutes of their own trace (pseudonymized).
         reports = new ReportService(this, sessions, checks.pseudonymKey(), new File(getDataFolder(), "reports"));
         checks.setReports(reports);
@@ -267,26 +268,27 @@ public final class AntiCheatPlugin extends JavaPlugin {
         for (Check check : Check.values()) {
             StringBuilder rulesOff = new StringBuilder();
             for (CheckType rule : check.rules()) {
-                if (!checks.config().get(rule).enabled) {
+                if (!checks.rules().config().get(rule).enabled) {
                     rulesOff.append(rulesOff.length() == 0 ? "" : " ").append(Check.rule(rule));
                 }
             }
-            StringBuilder to = checks.enabled(check) ? active : off;
+            StringBuilder to = checks.rules().enabled(check) ? active : off;
             to.append(to.length() == 0 ? "" : ", ").append(check.label());
             if (to == active && rulesOff.length() > 0) {
                 to.append(" (without ").append(rulesOff).append(')');
             }
         }
         getLogger().info("Checks active: " + active + ". Off: " + (off.length() == 0 ? "none" : off.toString()) + ". "
-                + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "
-                + checks.setback() + ", timer drop: " + checks.timerDrop() + ", velocity probe: " + checks.velocityProbe() + ", auto-replay: " + checks.replayEnabled()
-                + ". Anti-ESP: " + checks.shield() + ". Sword block fix: " + checks.swordBlockFix() + ", item use fix: "
-                + checks.itemUseFix() + ".");
+                + "Auto-ban: " + checks.settings().autoBan() + ", cancel hits: " + checks.settings().cancelHits() + ", setback: "
+                + checks.settings().setback() + ", timer drop: " + checks.settings().timerDrop() + ", velocity probe: "
+                + checks.settings().velocityProbe() + ", auto-replay: " + checks.settings().replayEnabled()
+                + ". Anti-ESP: " + checks.settings().shield() + ". Sword block fix: " + checks.settings().swordBlockFix() + ", item use fix: "
+                + checks.settings().itemUseFix() + ".");
     }
 
     /**
      * A server whose engine does not run the whole plugin yet ({@link ServerEngine#fullPlatform()}): the modern packet
-     * bridges, one ping per tick, the checks of {@code CheckService.attachModern} with their alerts, log and history, and
+     * bridges, one ping per tick, the checks of {@code CheckRegistry.attachModern} with their alerts, log and history, and
      * traces ({@link ModernCommand}); no probe, bait, anti-ESP or menu.
      */
     private void enableModern() {
@@ -333,7 +335,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
                     + " not, " + s.context().unknownTeleportConfirms() + " unknown, "
                     + (combat == null ? 0 : combat.evaluatedAttacks()) + " hits judged");
         });
-        getLogger().warning("Experimental: on this server Cryon runs only " + CheckService.MODERN_CHECKS
+        getLogger().warning("Experimental: on this server Cryon runs only " + CheckRegistry.MODERN_CHECKS
                 + ", and only flags. Use a 1.8.8 server for the whole anticheat.");
     }
 
@@ -525,7 +527,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (diagnostics != null) {
             // Sessions still online keep their combat counters (the history thread writes them on close).
             for (Session session : sessions.all()) {
-                diagnostics.keepProfile(session);
+                diagnostics.profiles().keep(session);
             }
         }
         for (Session session : sessions.all()) {

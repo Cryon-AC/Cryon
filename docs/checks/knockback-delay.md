@@ -155,7 +155,7 @@ held. The onset and the gaps are durations on the same clock, so they compare di
 ## 1.9+ clients (ViaVersion, 2026-12-22)
 
 Registered for 1.9+ clients too (before: only Velocity judged them, so a held knockback passed on every release), as a
-version branch and flag only (`CheckService.viaFlagOnly`). A-C and E need only the answers around the `S12` and the
+version branch and flag only (`Punisher.viaFlagOnly`). A-C and E need only the answers around the `S12` and the
 times of the client's own packets, which Via forwards in order (1.17+ answers a ping instead of a transaction, on the
 same thread and at the same point of the frame). Two branches:
 

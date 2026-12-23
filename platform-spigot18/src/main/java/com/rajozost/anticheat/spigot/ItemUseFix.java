@@ -43,7 +43,7 @@ final class ItemUseFix implements Listener {
             release(attacker);
             return;
         }
-        Session session = checks.itemUseFix() ? sessions.get(attacker.getUniqueId()) : null;
+        Session session = checks.settings().itemUseFix() ? sessions.get(attacker.getUniqueId()) : null;
         if (session != null && session.context().staleUse().take()) {
             replaceHand(attacker);
         }
@@ -60,7 +60,7 @@ final class ItemUseFix implements Listener {
     }
 
     private void release(HumanEntity player) {
-        if (checks.swordBlockFix() && player.isBlocking()) {
+        if (checks.settings().swordBlockFix() && player.isBlocking()) {
             replaceHand(player);
         }
     }

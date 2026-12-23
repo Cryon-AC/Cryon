@@ -66,7 +66,7 @@ whole target box lies within 5.0 of the eye.
   explosion packets and from the client's digging and clicking): its chunk was written before the client's last answered
   transaction at the attack, and neither the chunk nor the block was re-sent, changed or dug since then or within the
   last 3 s. What the client does to a block without changing it does not count (next section), and
-- no server block event touched it in the last 3 s (`WallService`: placing, breaking, pistons, explosions, falling
+- no server block event touched it in the last 3 s (`BlockChangeListener`: placing, breaking, pistons, explosions, falling
   blocks, growth, fire, decay; cancelled events too, since the client may have shown the change before the server
   undid it).
 
@@ -330,7 +330,7 @@ by 0.02 is caught for 812 of 812 states.
 | decay (per pass) | 0.05 |
 | margin | not used |
 
-Flag and log only: in `NO_BAN` and `NO_MITIGATE`; the hit gate does not use WallD.
+Flag and log only (not in `CheckDefaults`); the hit gate does not use WallD.
 
 ## Live test
 
@@ -431,7 +431,7 @@ WallE judges the look, as WallC does for walls (`PlayerCovers.hiddenAlong`, in `
 | decay (per pass) | 0.05 |
 | margin | not used |
 
-Flag and log only (`NO_BAN`, `NO_MITIGATE`).
+Flag and log only.
 
 ## Live test
 
@@ -443,7 +443,7 @@ Flag and log only (`NO_BAN`, `NO_MITIGATE`).
 
 # 1.9+ clients (2026-12-22, #261)
 
-WallA to WallE judge every 1.9+ client as version branches of the same proofs, only flags (`CheckService.viaFlagOnly`).
+WallA to WallE judge every 1.9+ client as version branches of the same proofs, only flags (`Punisher.viaFlagOnly`).
 A 1.9+ client picks by the same rule: the block trace first, then the nearest entity before it. What differs, per
 release (decompiled clients; `RayShapes.*(..., protocol)`, `AttackResult`, `Protocols`):
 

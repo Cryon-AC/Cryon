@@ -1010,7 +1010,7 @@ positives. Not built yet.
 ## Setback on wrong movement (2026-12-04)
 
 Before: only a confirmed failure (buffer 3) set back, to the last position on the ground without failures, with the motion reset
-(a teleport resets it), and PredictionA's `mitigate` was off. Now (`PredictionChecks.hold`, `WallService.predictionSetback`):
+(a teleport resets it), and PredictionA's `mitigate` was off. Now (`PredictionChecks.hold`, `Setbacks.predictionSetback`):
 
 | Part | How |
 |---|---|

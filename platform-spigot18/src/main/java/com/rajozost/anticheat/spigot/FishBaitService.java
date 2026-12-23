@@ -181,7 +181,7 @@ final class FishBaitService implements Listener {
             schedule(id, event.getHook(), delay, TRIES, forced.staff, forced.variant, forced.pulse);
             return;
         }
-        if (!checks.config().get(CheckType.AUTOFISH_B).enabled) {
+        if (!checks.rules().config().get(CheckType.AUTOFISH_B).enabled) {
             return;
         }
         Long next = nextBait.get(id);
@@ -479,7 +479,7 @@ final class FishBaitService implements Listener {
             }
             return;
         }
-        if (staff == null && !checks.config().get(CheckType.AUTOFISH_B).enabled) {
+        if (staff == null && !checks.rules().config().get(CheckType.AUTOFISH_B).enabled) {
             return;
         }
         ItemStack held = player.getItemInHand();
@@ -537,7 +537,7 @@ final class FishBaitService implements Listener {
                         tell(staff, name, label(variant, pulse, ticks) + " " + result(r));
                         levelResult(id, name, r);
                     }), !variant.visible && variant != Variant.PULSE);
-            session.sendTransaction();
+            session.packets.sendTransaction();
             if (variant == Variant.PULSE || variant == Variant.SILENT) {
                 // The dip again each server tick it is held, then the nudge: about that many client ticks saw it.
                 double dip = variant == Variant.SILENT ? SILENT_PULSE : pulse;

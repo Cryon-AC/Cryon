@@ -9,7 +9,7 @@ Release by release against Grim, ViaVersion's settings, ViaFabricPlus and the op
 
 ## Where it is in the code
 
-- Which checks judge a 1.9+ client, and that they only flag: `CheckService.VIA_FLAG_ONLY`, `Session.fullChecks()`.
+- Which checks judge a 1.9+ client, and that they only flag: `Punisher.VIA_FLAG_ONLY`, `Session.fullChecks()`.
 - Version: PacketEvents, or the proxy (`ClientVersions`, `vv:proxy_details`; violations wait until it is known:
   `LateViaCombat`, `LateVersion`). Protocol numbers and facts: `Protocols`.
 - Ticks without a flying packet: `SkippedTicks`, `IdleSkips`. Held keys on 1.21.2+: `ViaInputTap`, in front of
@@ -389,7 +389,7 @@ knockback moves the client past the threshold in the tick it takes it, so a refu
 still a miss.
 
 From 2026-12-22 the input rules (`docs/checks/input-rules.md`), GroundSpoofA/B, CriticalsE and PhaseA-D
-judge 1.9+ too (below); KillAuraH and the NoFall debt still read 1.8.9 rules the branches do not have. Only flags: `CheckService.VIA_FLAG_ONLY` (no ban; a setback
+judge 1.9+ too (below); KillAuraH and the NoFall debt still read 1.8.9 rules the branches do not have. Only flags: `Punisher.VIA_FLAG_ONLY` (no ban; a setback
 only with `mitigation.setback-newer-clients`).
 
 Setbacks (#370; `mitigation.setback-newer-clients`, off): with the switch on, the checks that set a 1.8 client back do
@@ -829,7 +829,7 @@ Facts (decompiled clients, the "Mouse turn" to "Clicks" rows above):
 - No pick border: the crosshair hits a player within its own half width `(double) 0.3F` (1.8.9: 0.4 with the border).
 
 Checks (`KillAuraChecks.aimTick` with the tick gap, version branches, only flags; the Aim family is in
-`CheckService.viaFlagOnly`):
+`Punisher.viaFlagOnly`):
 
 - Windows "within N ticks" (combat, fight and attack windows of KillAuraD/F/G/M, AimH, M, P) count the most
   ticks a span may hold. Runs of consecutive ticks
@@ -1065,8 +1065,8 @@ end, what a packet of several steps does, merging). `StatedStepsTest` holds them
 ## Lag families (from 2026-12-22)
 
 Backtrack (but E, which Reach/Hitbox judge with the hits), FakeLag, Blink, TickBase, PingSpoof, KnockbackDelay and
-LagScore judge 1.9+ clients as version branches, only flags (`CheckService.viaFlagOnly`). ViaVersion on this server:
-`CheckService.attach` registers them as for 1.8; on the proxy: the set attached as for 1.8 follows the release by
+LagScore judge 1.9+ clients as version branches, only flags (`Punisher.viaFlagOnly`). ViaVersion on this server:
+`CheckRegistry.attach` registers them as for 1.8; on the proxy: the set attached as for 1.8 follows the release by
 itself and its reports count once the version is named (`LateVersion`).
 
 Facts (decompiled clients 1.12.2, 1.16.5, 1.17.1, 1.19, 1.19.2, 1.19.3, 1.19.4, 1.20.4, 1.21.4):
@@ -1231,7 +1231,7 @@ PacketOrder (before: BadPacketsL 272 seeds, K 203, F 14, PacketOrderC 54); 300 v
 ## Inventory checks (from 2026-12-22)
 
 InventoryWalkA/B, ChestStealerA-C, RefillA/B, AutoPotA-C, FastEatA, FastBowA/B and RegenA judge every 1.9+ client as
-version branches, only flags (`CheckService.viaFlagOnly`). Facts per release:
+version branches, only flags (`Punisher.viaFlagOnly`). Facts per release:
 
 - The own inventory: up to 1.11.2 the inventory key sends `C16 OPEN_INVENTORY_ACHIEVEMENT` right before it shows the
   screen (`Minecraft.processKeyBinds`, read from the 1.11.2 jar). 1.12 made the achievement an advancement and dropped

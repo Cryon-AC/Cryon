@@ -173,7 +173,7 @@ final class OutboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Server.PLAYER_POSITION_AND_LOOK) {
             WrapperPlayServerPlayerPositionAndLook look = new WrapperPlayServerPlayerPositionAndLook(event);
             if ((look.getRelativeFlags().getMask() & 0x07) == 0
-                    && session.setbackRotation.take(look.getX(), look.getY(), look.getZ())) {
+                    && session.setback.rotation.take(look.getX(), look.getY(), look.getZ())) {
                 // One of our setbacks: the client keeps its own look (see SetbackRotation); recorded as sent.
                 look.setYaw(0.0F);
                 look.setPitch(0.0F);
@@ -235,7 +235,7 @@ final class OutboundBridge implements PacketListener {
                 // Only the player's own velocity matters (others' motion does not move them, client reference P7).
                 // Bracketed by transactions on both sides: v goes into this flush ahead of it (its send is recorded
                 // first), v+1 follows after the send.
-                session.writeTransactionBeforeSend();
+                session.packets.writeTransactionBeforeSend();
                 Vector3d v = velocity.getVelocity();
                 sink.serverEntityVelocity(System.nanoTime(), velocity.getEntityId(), velocityShort(v.getX()),
                         velocityShort(v.getY()), velocityShort(v.getZ()));
@@ -719,13 +719,13 @@ final class OutboundBridge implements PacketListener {
 
     /** Network thread: one own transaction after the burst of packets this one belongs to. */
     static void schedulePostTransaction(PacketSendEvent event, Session session) {
-        if (!session.claimPostTransaction()) {
+        if (!session.packets.claimPostTransaction()) {
             return;
         }
         Object channel = event.getChannel();
         event.getTasksAfterSend().add(() -> ChannelHelper.runInEventLoop(channel, () -> {
-            session.releasePostTransaction();
-            session.sendTransaction();
+            session.packets.releasePostTransaction();
+            session.packets.sendTransaction();
         }));
     }
 

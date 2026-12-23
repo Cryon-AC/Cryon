@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * What WallB needs from the server's world, kept by {@link WallService} on the main thread and read on network
+ * What WallB needs from the server's world, kept by {@link PlacementListener} and {@link WallService} on the main thread and read on network
  * threads:
  * <ul>
  *   <li>Players a client may not ray-trace as a whole player box: dead (1.8.9 shrinks a dying player to 0.2 and drops

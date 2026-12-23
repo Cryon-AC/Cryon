@@ -1,6 +1,11 @@
 # Classes outside the 1.8.8 engine that use Bukkit API a modern server (1.17.1 and 26.4.1 API) lacks or only supports for
 # pre-1.13 data. Written by ServerApiGuardTest (-Dserverapi.update=true); may only shrink. docs/design/multi-server-version.md
 # class	member or type	problem
+com.rajozost.anticheat.spigot.BlockChangeListener	org.bukkit.block.Block.getData()B	legacy-only
+com.rajozost.anticheat.spigot.BlockChangeListener	org.bukkit.block.Block.getTypeId()I	missing
+com.rajozost.anticheat.spigot.BlockChangeListener	org.bukkit.block.BlockState.getRawData()B	legacy-only
+com.rajozost.anticheat.spigot.BlockChangeListener	org.bukkit.block.BlockState.getTypeId()I	missing
+com.rajozost.anticheat.spigot.BlockChangeListener	org.bukkit.inventory.ItemStack.getTypeId()I	legacy-only
 com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.Material.BURNING_FURNACE:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.Material.DOUBLE_STEP:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.Material.DOUBLE_STONE_SLAB2:Lorg/bukkit/Material;	missing
@@ -65,6 +70,8 @@ com.rajozost.anticheat.spigot.FishBaitService	org.bukkit.Material.STATIONARY_WAT
 com.rajozost.anticheat.spigot.FishBaitService	org.bukkit.event.player.PlayerFishEvent.getHook()Lorg/bukkit/entity/Fish;	missing
 com.rajozost.anticheat.spigot.FishHooks	org.bukkit.event.player.PlayerFishEvent.getHook()Lorg/bukkit/entity/Fish;	missing
 com.rajozost.anticheat.spigot.ItemKeys	org.bukkit.Material.getMaterial(I)Lorg/bukkit/Material;	legacy-only
+com.rajozost.anticheat.spigot.Setbacks	org.bukkit.block.Block.getData()B	legacy-only
+com.rajozost.anticheat.spigot.Setbacks	org.bukkit.block.Block.getTypeId()I	missing
 com.rajozost.anticheat.spigot.TraceBlocks	org.bukkit.block.Block.getData()B	legacy-only
 com.rajozost.anticheat.spigot.TraceBlocks	org.bukkit.block.Block.getTypeId()I	missing
 com.rajozost.anticheat.spigot.VelocityProbe	org.bukkit.Material.STATIONARY_LAVA:Lorg/bukkit/Material;	missing
@@ -72,21 +79,28 @@ com.rajozost.anticheat.spigot.VelocityProbe	org.bukkit.Material.STATIONARY_WATER
 com.rajozost.anticheat.spigot.VelocityProbe	org.bukkit.Material.WEB:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.WallService	org.bukkit.block.Block.getData()B	legacy-only
 com.rajozost.anticheat.spigot.WallService	org.bukkit.block.Block.getTypeId()I	missing
-com.rajozost.anticheat.spigot.WallService	org.bukkit.block.BlockState.getRawData()B	legacy-only
-com.rajozost.anticheat.spigot.WallService	org.bukkit.block.BlockState.getTypeId()I	missing
-com.rajozost.anticheat.spigot.WallService	org.bukkit.inventory.ItemStack.getTypeId()I	legacy-only
-com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.BOOK_AND_QUILL:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.EMPTY_MAP:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.EYE_OF_ENDER:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.GOLD_SWORD:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.INK_SACK:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.BulkPage	org.bukkit.Material.EMPTY_MAP:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.BulkPage	org.bukkit.Material.INK_SACK:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.BulkPage	org.bukkit.Material.WOOL:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.Category	org.bukkit.Material.BOOK_AND_QUILL:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.Category	org.bukkit.Material.EYE_OF_ENDER:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.Category	org.bukkit.Material.GOLD_SWORD:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.Category	org.bukkit.Material.REDSTONE_TORCH_ON:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.Category	org.bukkit.Material.WATCH:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.REDSTONE_COMPARATOR:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.REDSTONE_TORCH_ON:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.SKULL_ITEM:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.STAINED_CLAY:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.STAINED_GLASS:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.STAINED_GLASS_PANE:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.WATCH:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.WOOL:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.enchantments.Enchantment.DURABILITY:Lorg/bukkit/enchantments/Enchantment;	missing
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.inventory.InventoryView.getTopInventory()Lorg/bukkit/inventory/Inventory;	changed-kind
+com.rajozost.anticheat.spigot.menu.CheckPages	org.bukkit.Material.INK_SACK:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.CheckPages	org.bukkit.Material.STAINED_CLAY:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.MenuItems	org.bukkit.Material.INK_SACK:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.MenuItems	org.bukkit.Material.STAINED_GLASS:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.MenuItems	org.bukkit.Material.STAINED_GLASS_PANE:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.MenuItems	org.bukkit.enchantments.Enchantment.DURABILITY:Lorg/bukkit/enchantments/Enchantment;	missing
+com.rajozost.anticheat.spigot.menu.PlayerPages	org.bukkit.Material.EMPTY_MAP:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.PlayerPages	org.bukkit.Material.SKULL_ITEM:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.PlayerPages	org.bukkit.Material.WATCH:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.PlayerPages	org.bukkit.inventory.InventoryView.getTopInventory()Lorg/bukkit/inventory/Inventory;	changed-kind
+com.rajozost.anticheat.spigot.menu.SettingsPages	org.bukkit.Material.BOOK_AND_QUILL:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.SettingsPages	org.bukkit.Material.INK_SACK:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.SettingsPages	org.bukkit.Material.WATCH:Lorg/bukkit/Material;	missing
+com.rajozost.anticheat.spigot.menu.ShieldPage	org.bukkit.Material.INK_SACK:Lorg/bukkit/Material;	missing

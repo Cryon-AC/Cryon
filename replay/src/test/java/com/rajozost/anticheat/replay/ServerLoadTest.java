@@ -81,7 +81,7 @@ import java.util.function.Supplier;
 
 /**
  * Load test: a full server of simulated players, every one a corpus trace replayed side by side one server tick (50 ms)
- * at a time, through every check {@code CheckService.attach} registers for a 1.8 client, plus the main-thread drains
+ * at a time, through every check {@code CheckRegistry.attach} registers for a 1.8 client, plus the main-thread drains
  * {@code WallService} runs once per server tick (motion checks, PhaseA, PredictionA, WallA, InteractA). On top of its
  * own trace, every player sees {@code visible} other simulated players walking around it (spawn, then a relative move
  * per server tick each), so the per-entity tracking costs what it costs on a crowded server.
@@ -259,7 +259,7 @@ class ServerLoadTest {
         final Random random;
         final int[] order;
         int next;
-        /** A 1.9+ client (ViaVersion): its own traces and the checks {@code CheckService.attach} gives it. */
+        /** A 1.9+ client (ViaVersion): its own traces and the checks {@code CheckRegistry.attach} gives it. */
         final boolean modern;
         /** CPU and heap of its packets in the measured ticks, and of its drains. */
         long packetNanos;
@@ -558,7 +558,7 @@ class ServerLoadTest {
         blocks(p, ctx, crasher);
     }
 
-    /** CheckService.attach for a native 1.8 client, in its order. */
+    /** CheckRegistry.attach for a native 1.8 client, in its order. */
     private static void nativeChecks(Player p, PlayerContext ctx, ViolationSink sink, CameraWatch camera,
                                      CrasherChecks crasher) {
         ctx.addListeners(new ClientChecks(CFG, () -> ClientRules.DEFAULTS, sink, ClientChecks.PROTOCOL_1_8, "1.8.9"));
@@ -614,7 +614,7 @@ class ServerLoadTest {
         ctx.addListeners(new AutoToolChecks(CFG, sink));
     }
 
-    /** CheckService.attach for a 1.9+ client (ViaVersion), in its order. */
+    /** CheckRegistry.attach for a 1.9+ client (ViaVersion), in its order. */
     private static void modernChecks(Player p, PlayerContext ctx, ViolationSink sink, CameraWatch camera,
                                      CrasherChecks crasher) {
         ctx.addListeners(new ClientChecks(CFG, () -> ClientRules.DEFAULTS, sink, 767, null));

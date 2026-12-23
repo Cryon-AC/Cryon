@@ -62,7 +62,7 @@ import java.io.IOException;
 import java.util.function.Predicate;
 
 /**
- * One connection for the JMH benchmarks: a trace replayed through the checks {@code CheckService.attach} registers for
+ * One connection for the JMH benchmarks: a trace replayed through the checks {@code CheckRegistry.attach} registers for
  * a native 1.8 client, in its order (as {@code ServerLoadTest} wires them), and the main-thread drains
  * {@code WallService} runs, here once per client tick against the trace's blocks. {@code keep} picks which checks are
  * registered: all are built, so a check that reads another still works, and

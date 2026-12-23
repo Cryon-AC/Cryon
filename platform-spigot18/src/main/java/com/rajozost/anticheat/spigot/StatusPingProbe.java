@@ -128,7 +128,7 @@ final class StatusPingProbe implements PacketListener, Listener {
             User user = event.getUser();
             ClientVersion version = user.getClientVersion();
             if (version != null && version.getProtocolVersion() == ClientVersion.V_1_8.getProtocolVersion()
-                    && checks.config().get(CheckType.PINGSPOOF_F).enabled && joinOpen.size() < MAX_OPEN) {
+                    && checks.rules().config().get(CheckType.PINGSPOOF_F).enabled && joinOpen.size() < MAX_OPEN) {
                 event.getTasksAfterSend().add(() -> writeJoinPing(user));
             }
             return;
@@ -208,8 +208,8 @@ final class StatusPingProbe implements PacketListener, Listener {
         Player player = event.getPlayer();
         InetSocketAddress game = player.getAddress();
         Session session = sessions.get(player.getUniqueId());
-        boolean statusOn = checks.config().get(CheckType.PINGSPOOF_E).enabled;
-        boolean joinOn = checks.config().get(CheckType.PINGSPOOF_F).enabled;
+        boolean statusOn = checks.rules().config().get(CheckType.PINGSPOOF_E).enabled;
+        boolean joinOn = checks.rules().config().get(CheckType.PINGSPOOF_F).enabled;
         if (game == null || game.getAddress() == null || session == null || !statusOn && !joinOn) {
             return;
         }

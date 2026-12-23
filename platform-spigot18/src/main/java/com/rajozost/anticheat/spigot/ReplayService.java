@@ -131,36 +131,36 @@ final class ReplayService {
 
     private void attachLater(Session session) {
         ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
-            ReplaySettings s = checks.replaySettings();
+            ReplaySettings s = checks.settings().replaySettings();
             boolean on = s.recording();
-            ReplayRecorder current = session.replay();
+            ReplayRecorder current = session.recorders.replay();
             if (on && current == null) {
-                session.setReplay(recorder(session));
+                session.recorders.setReplay(recorder(session));
             } else if (on) {
                 current.setCooldown(TimeUnit.SECONDS.toNanos(s.activeCooldownSeconds()), System.nanoTime());
             } else if (current != null) {
                 current.close(System.nanoTime());
-                session.setReplay(null);
+                session.recorders.setReplay(null);
             }
         });
     }
 
     /** New session, before its first play packet (same network thread). */
     private void attach(Session session) {
-        if (checks.replaySettings().recording()) {
-            session.setReplay(recorder(session));
+        if (checks.settings().replaySettings().recording()) {
+            session.recorders.setReplay(recorder(session));
         }
     }
 
     private void detach(Session session) {
-        ReplayRecorder r = session.replay();
+        ReplayRecorder r = session.recorders.replay();
         if (r != null) {
             ChannelHelper.runInEventLoop(session.user().getChannel(), () -> r.close(System.nanoTime()));
         }
     }
 
     private ReplayRecorder recorder(Session session) {
-        ReplaySettings s = checks.replaySettings();
+        ReplaySettings s = checks.settings().replaySettings();
         // The window before a trigger is 2-3 segments.
         long segment = TimeUnit.SECONDS.toNanos(s.beforeSeconds) / (SEGMENTS - 1);
         String name = session.context().name();
@@ -178,8 +178,8 @@ final class ReplayService {
      * flag counts; otherwise only confirmed flags of players rated at least {@code min-rating}.
      */
     void onViolation(Session session, Violation v, int percent, long now) {
-        ReplaySettings s = checks.replaySettings();
-        ReplayRecorder r = session.replay();
+        ReplaySettings s = checks.settings().replaySettings();
+        ReplayRecorder r = session.recorders.replay();
         if (r == null || !s.testMode && (!s.enabled || !v.confirmed || percent < s.minRating)) {
             return;
         }
@@ -195,13 +195,13 @@ final class ReplayService {
         if (++ticks % 20 == 0) {
             long now = System.nanoTime();
             for (Session s : sessions.all()) {
-                ReplayRecorder r = s.replay();
+                ReplayRecorder r = s.recorders.replay();
                 if (r != null && r.capturing()) {
                     ChannelHelper.runInEventLoop(s.user().getChannel(), () -> r.poll(System.nanoTime()));
                 }
             }
         }
-        ReplaySettings settings = checks.replaySettings();
+        ReplaySettings settings = checks.settings().replaySettings();
         if (!settings.recording()) {
             blocks.clear();
             return;
@@ -213,13 +213,13 @@ final class ReplayService {
         Iterator<Map.Entry<UUID, TraceBlocks>> it = blocks.entrySet().iterator();
         while (it.hasNext()) {
             Session s = sessions.get(it.next().getKey());
-            if (s == null || s.replay() == null || !warm(s, now, test)) {
+            if (s == null || s.recorders.replay() == null || !warm(s, now, test)) {
                 it.remove();
             }
         }
         int n = 0;
         for (Session s : sessions.all()) {
-            ReplayRecorder r = s.replay();
+            ReplayRecorder r = s.recorders.replay();
             if (r == null || !warm(s, now, test)) {
                 continue;
             }
@@ -253,18 +253,18 @@ final class ReplayService {
     private void scanItem(int lane, int i) {
         Session s = scanSessions[i];
         ReplayRecorder r = scanRecorders[i];
-        scanBlocks[i].write(s, () -> s.replay() == r, r);
+        scanBlocks[i].write(s, () -> s.recorders.replay() == r, r);
     }
 
     private static boolean warm(Session s, long now, boolean test) {
-        ReplayRecorder r = s.replay();
-        return r != null && (test || r.capturing() || Stamps.within(s.lastFlagNanos(), now, WARM_NANOS));
+        ReplayRecorder r = s.recorders.replay();
+        return r != null && (test || r.capturing() || Stamps.within(s.recorders.lastFlagNanos(), now, WARM_NANOS));
     }
 
     /** Network thread: a capture is done; the file is written on the background thread. */
     private void save(String player, ReplayRecorder.Capture c) {
         // The mode when the capture ends decides the folder (a flag in test mode never lands among real replays).
-        boolean test = checks.replaySettings().testMode;
+        boolean test = checks.settings().replaySettings().testMode;
         writer.execute(() -> write(player, c, test));
     }
 
@@ -299,7 +299,7 @@ final class ReplayService {
         if (plugin.isEnabled()) {
             Bukkit.getScheduler().runTask(plugin, () -> {
                 for (Player p : Bukkit.getOnlinePlayers()) {
-                    if (p.hasPermission(CheckService.ALERT_PERMISSION)) {
+                    if (p.hasPermission(Alerts.ALERT_PERMISSION)) {
                         p.sendMessage(line);
                     }
                 }
@@ -309,7 +309,7 @@ final class ReplayService {
 
     /** Background thread: deletes replays beyond {@code max-files} (test: {@code test-max-files}) or too old. */
     private void prune() {
-        ReplaySettings s = checks.replaySettings();
+        ReplaySettings s = checks.settings().replaySettings();
         prune(dir, s.maxFiles, s.maxAgeDays);
         prune(testDir(), s.testMaxFiles, s.maxAgeDays);
     }
