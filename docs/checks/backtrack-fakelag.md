@@ -1148,7 +1148,8 @@ samples at least 150 ms apart for the same unanswered transaction:
 
 The 1.8.9 client handles every received packet at the start of each frame, before that frame's ticks, so a received
 transaction cannot wait half a second while ticks keep coming. One failure per hold; weight by length as the other
-Blink checks. `mitigate` drops the player's hits while a proven hold lasts (it aims at a world it stopped updating),
+Blink checks. By default it only alerts and logs. `mitigate: true` drops the player's hits while a proven hold lasts (it
+aims at a world it stopped updating),
 and a confirmed violation cancels hits like the combat checks. No setback: Blink In does not move the player.
 
 **Direct connections.** A proxy (BungeeCord, Velocity, TCPShield) acknowledges for the client, so the server's own

@@ -27,9 +27,9 @@ public final class Punisher {
     }
 
     /**
-     * Any thread, for every failed check: a failed movement check stops the safe position from moving on; a confirmed
-     * one requests a setback ({@link Punishments.Kind#SETBACK}), a confirmed combat check drops the player's attacks
-     * for {@code mitigation.cancel-hits-ms} ({@link Punishments.Kind#HITS}). With auto-ban on, the flag goes to the
+     * Any thread, for every failed check: a failed movement check that may set back stops the safe position from
+     * moving on; a confirmed one requests a setback ({@link Punishments.Kind#SETBACK}), a confirmed combat check
+     * drops the player's attacks for {@code mitigation.cancel-hits-ms} ({@link Punishments.Kind#HITS}). With auto-ban on, the flag goes to the
      * player's {@link BanTracker} (simple: ban-vl per check; advanced: weighted, decaying, combined score), which
      * decides the ban. O(1) without auto-ban, O(checks) with it; no allocation until a ban (and one tracker per player).
      */
@@ -40,10 +40,11 @@ public final class Punisher {
             return;
         }
         long now = System.nanoTime();
-        if (kind == Punishments.Kind.SETBACK && v.setsBack || kind == Punishments.Kind.FALL_DAMAGE) {
+        Punishments p = rules.punishments();
+        if (kind == Punishments.Kind.SETBACK && v.setsBack && p.mitigate(v.check)
+                || kind == Punishments.Kind.FALL_DAMAGE) {
             session.setback.markMoveFail(now);
         }
-        Punishments p = rules.punishments();
         // Blink: every failure (each one already passed BlinkB's proof or BlinkD's repeated length) sends the player
         // back to where the held stall began, so the blink gains nothing, unless the owner gave the check a
         // setback-vl of its own (then from that confirmed violation). The usual setback would only reach the last

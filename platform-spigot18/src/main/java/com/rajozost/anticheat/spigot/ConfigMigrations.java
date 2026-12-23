@@ -127,6 +127,31 @@ final class ConfigMigrations {
             // AimH 2026-12-22: every judged turn takes from the buffer (long fights of legit hands added up).
             {CheckType.AIM_H, "threshold", 3.5D},
             {CheckType.AIM_H, "decay", 0.02D},
+            // 2026-12-23: rules that judge a pattern or timing and are not proven on real traces only alert and log.
+            {CheckType.KILLAURA_D, "mitigate", true},
+            {CheckType.KILLAURA_G, "mitigate", true},
+            {CheckType.KILLAURA_I, "mitigate", true},
+            {CheckType.KILLAURA_M, "mitigate", true},
+            {CheckType.INVENTORY_WALK_A, "mitigate", true},
+            {CheckType.CRITICALS_C, "mitigate", true},
+            {CheckType.CRITICALS_D, "mitigate", true},
+            {CheckType.BADPACKETS_B, "mitigate", true},
+            {CheckType.BLINK_G, "mitigate", true},
+            {CheckType.PINGSPOOF_C, "mitigate", true},
+            {CheckType.AUTOCLICKER_C, "mitigate", true},
+            {CheckType.AUTOCLICKER_G, "mitigate", true},
+            {CheckType.KILLAURA_D, "ban-vl", 20},
+            {CheckType.KILLAURA_D, "ban-weight", 15.0D},
+            {CheckType.INVENTORY_WALK_A, "ban-vl", 20},
+            {CheckType.INVENTORY_WALK_A, "ban-weight", 15.0D},
+            {CheckType.CRITICALS_C, "ban-vl", 20},
+            {CheckType.CRITICALS_C, "ban-weight", 15.0D},
+            {CheckType.CRITICALS_D, "ban-vl", 20},
+            {CheckType.CRITICALS_D, "ban-weight", 15.0D},
+            {CheckType.BADPACKETS_B, "ban-vl", 20},
+            {CheckType.BADPACKETS_B, "ban-weight", 15.0D},
+            {CheckType.AUTOCLICKER_C, "ban-vl", 20},
+            {CheckType.AUTOCLICKER_C, "ban-weight", 15.0D},
     };
 
     private ConfigMigrations() {

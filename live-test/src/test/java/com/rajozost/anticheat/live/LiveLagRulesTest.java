@@ -25,10 +25,10 @@ class LiveLagRulesTest {
     @Test
     void setbackChecksAreTheDefaultMitigatingOnes() {
         for (String c : new String[] {"TimerA", "PhaseA", "PhaseB", "PhaseC", "PhaseD", "PredictionA",
-                "InventoryWalkA", "BlinkB", "BlinkD", "BlinkE", "BlinkF"}) {
+                "BlinkB", "BlinkD", "BlinkE", "BlinkF"}) {
             assertTrue(LiveLagTest.SETBACK_CHECKS.matcher(c).matches(), c);
         }
-        for (String c : new String[] {"BlinkG", "GroundSpoofA",
+        for (String c : new String[] {"BlinkG", "GroundSpoofA", "InventoryWalkA",
                 "TimerB", "VelocityE", "PredictionAB"}) {
             assertFalse(LiveLagTest.SETBACK_CHECKS.matcher(c).matches(), c);
         }

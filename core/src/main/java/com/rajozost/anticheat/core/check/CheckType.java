@@ -42,7 +42,7 @@ public enum CheckType {
     /** Rotations in combat that are not whole mouse steps, while the player's other rotations are. */
     KILLAURA_D("KillAura", "D", "combat rotation not made by a mouse",
             "Combat rotation not made by a mouse.",
-            Rule.standard().validated().clearAt(0.25D).mitigates().bans().banWeight(Rule.STATISTICAL)),
+            Rule.standard().validated().clearAt(0.25D)),
     /**
      * An attack in a tick that began with an item in use (sword block, bow), or in the tick of a release or after an
      * item use: {@code Minecraft.runTick} drops every attack click while an item is in use (AutoBlock).
@@ -171,7 +171,7 @@ public enum CheckType {
     BLINK_G("Blink", "G", "server packets held back after they reached the client (Blink In)",
             "The server's packets held back after the client's machine received them, while the player "
                     + "keeps ticking (Blink In). Linux and direct connection only (not behind a proxy).",
-            Rule.of(Rule.LAG).validated().mitigates().banWeight(Rule.STATISTICAL)),
+            Rule.of(Rule.LAG).validated()),
     /**
      * Jump resets in the exact knockback tick, again and again, without the early jumps a human's anticipation gives
      * (a jump-reset module answering the packet).
@@ -233,7 +233,7 @@ public enum CheckType {
      */
     AUTOCLICKER_C("AutoClicker", "C", "clicks far faster than a human for half a second",
             "Clicks far faster than a human for half a second.",
-            Rule.of(2.5D, 0.05D, 34.0D).validated().clearAt(5.0D).mitigates().bans().banWeight(Rule.STATISTICAL)),
+            Rule.of(2.5D, 0.05D, 34.0D).validated().clearAt(5.0D)),
     /**
      * AutoClickerD judges every 10 click intervals, so decay is per judgement, and margin is the highest share of
      * exactly 1-tick intervals among the last 100 that passes (legit corpus at most 0.80).
@@ -261,7 +261,7 @@ public enum CheckType {
      */
     AUTOCLICKER_G("AutoClicker", "G", "slower clicks with a fixed delay",
             "5-10 clicks/s on a fixed delay: steadier than a hand.",
-            Rule.of(2.5D, 0.5D, 0.15D).mitigates().bans()),
+            Rule.of(2.5D, 0.5D, 0.15D)),
     /**
      * {@code margin} blocks of 50 click intervals in a row with the same shortest and longest interval (2+ ticks
      * apart): a random delay between fixed bounds.
@@ -300,7 +300,7 @@ public enum CheckType {
      */
     INVENTORY_WALK_A("InventoryWalk", "A", "moved as if walking while an inventory was open",
             "Moved as if walking with an inventory open.",
-            Rule.of(2.5D, 0.5D, 5.0D).mitigates().bans().banWeight(Rule.STATISTICAL)),
+            Rule.of(2.5D, 0.5D, 5.0D)),
     /**
      * The camera turned while a window was on screen for the whole tick (no mouse look with a screen open).
      *
@@ -334,11 +334,11 @@ public enum CheckType {
      */
     CRITICALS_C("Criticals", "C", "client ticks slower on the way down while fighting",
             "The client ticks slower on the way down after a jump during combat.",
-            Rule.of(2.5D, 0.25D, 0.04D).clearAt(25.0D).lagSensitive().mitigates().bans().banWeight(Rule.STATISTICAL)),
+            Rule.of(2.5D, 0.25D, 0.04D).clearAt(25.0D).lagSensitive()),
     /** An attack in the air let through ahead of its tick, or a client that answered but did not tick (lag crits). */
     CRITICALS_D("Criticals", "D", "attack sent while its own movement was held back",
             "Hit sent while movement was held back in the air.",
-            Rule.standard().lagSensitive().mitigates().bans().banWeight(Rule.STATISTICAL)),
+            Rule.standard().lagSensitive()),
     /** A critical hit after a hop the prediction proves no 1.8.9 input makes (mini jump, low hop, packet hop). */
     CRITICALS_E("Criticals", "E", "critical hit after a hop no 1.8.9 input makes",
             "Critical hit after a mini hop no 1.8.9 key gives (MiniJump, LowHop, packet hop).",
@@ -516,7 +516,7 @@ public enum CheckType {
     PINGSPOOF_C("PingSpoof", "C", "game ping far above the network's own ping (packets held in the client)",
             "The game's ping far above the network's own ping (the server's TCP measurement): packets held "
                     + "back in the client (FakeLag/Backtrack). Requires Linux and a direct connection.",
-            Rule.of(2.5D, 0.05D, 40.0D).clearAt(140.0D).mitigates().banWeight(Rule.STATISTICAL)),
+            Rule.of(2.5D, 0.05D, 40.0D).clearAt(140.0D)),
     /**
      * Transactions answered long after the client's machine acknowledged them, again and again (dynamic FakeLag).
      *
@@ -551,7 +551,7 @@ public enum CheckType {
     /** An own transaction left unanswered for over a second beyond the fastest round trip while ticks kept coming. */
     BADPACKETS_B("BadPackets", "B", "transaction left unanswered while the client kept ticking",
             "Left a transaction unanswered for over a second while it kept ticking.",
-            Rule.of(Rule.LAG).clearAt(2000.0D).lagSensitive().mitigates().bans().banWeight(Rule.STATISTICAL)),
+            Rule.of(Rule.LAG).clearAt(2000.0D).lagSensitive()),
     /** A pitch beyond +-90, a hotbar slot outside 0-8 or an attack on itself: values a 1.8.9 client cannot send. */
     BADPACKETS_C("BadPackets", "C", "pitch, slot, attack or right-click target a client cannot send",
             "Pitch over 90, hotbar slot outside 0-8, or a hit or right click on itself.",
@@ -891,7 +891,7 @@ public enum CheckType {
      */
     KILLAURA_G("KillAura", "G", "turned onto its target only for the attack and straight back",
             "The aim jumped onto the target only for the hit and exactly back (silent aura).",
-            Rule.of(2.5D, 0.5D, 5.0D).mitigates()),
+            Rule.of(2.5D, 0.5D, 5.0D)),
     /**
      * Every click next to a player hit, though the crosshair kept leaving it: clicks only on target (triggerbot).
      *
@@ -901,7 +901,7 @@ public enum CheckType {
     KILLAURA_I("KillAura", "I", "clicked only while the crosshair was on a player (triggerbot)",
             "Only clicks when the aim is on a player (triggerbot): no misses even when the target slides "
                     + "out, or only misses while the aim is on the target.",
-            Rule.of(2.5D, 0.05D, 3.0D).mitigates()),
+            Rule.of(2.5D, 0.05D, 3.0D)),
     /**
      * Keys turned against every turn of the sent yaw: the walk follows a hidden camera (Movement fix).
      *
@@ -931,7 +931,7 @@ public enum CheckType {
     KILLAURA_M("KillAura", "M", "attacked three different players, turning between them faster than a hand keeps up",
             "Hit three different players within half a second, each hit with its own swing, and went on "
                     + "turning from one to the next faster than a hand keeps up (switch aura).",
-            Rule.of(2.5D, 0.05D, 0.0D).mitigates()),
+            Rule.of(2.5D, 0.05D, 0.0D)),
     /** Item use released (C07) while no item was in use (fake unblock, NoSlow release spam). */
     BADPACKETS_I("BadPackets", "I", "released an item it was not using",
             "Released an item (C07) it was not using (fake unblock, NoSlow spam).",
