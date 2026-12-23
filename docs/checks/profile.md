@@ -42,7 +42,7 @@ players in the same ping band (under 60, 60-120, 120+ ms; all players when the b
 ranked ratios. A hand loses accuracy with distance, speed and angle; a reach cheat or aura does not. Staff
 information, never a check.
 
-Measured per trace (`ProfileStatsTest`, 178 traces; single traces are short, so these are rough):
+Measured per trace (178 traces; single traces are short, so these are rough):
 
 | Ratio | Legit (14 traces) | Cheats |
 |---|---|---|
@@ -70,7 +70,7 @@ The share at 2.9-3.0 alone does not separate (legit at 200 ms ping 22 %), so 2.8
 in the same range as legit with high ping: the profile is a hint for choosing whom staff should look at or trace, never
 proof. High ping gives longer hits, so compare with the ping in `/ac lookup`.
 
-### Aim, clicks and knockback (2026-11-22, all 144 traces, `ProfileStatsTest`)
+### Aim, clicks and knockback (2026-11-22, all 144 traces)
 
 | Number | Legit | Cheats |
 |---|---|---|

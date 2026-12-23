@@ -28,7 +28,7 @@ packets from the old one may still be on the way. So the last packet is forgotte
 transaction written after the join/respawn; the first known packet after that is not judged. Sprint packets are not
 sent while riding, but `serverSprintState` persists, so the order holds. Native 1.8 clients only (like WTapA).
 
-Measured 2026-11-28 (`SprintRepeatStatsTest`, `-Dsprintrepeat=<folder>`): 146 project traces + 120 corpus traces,
+Measured 2026-11-28: 146 project traces + 120 corpus traces,
 23,963 sprint packets, **0 repeated** (not around the 2 respawns either). No NoStop trace yet.
 
 ## WTapC: details (NoStop with W held)
@@ -96,7 +96,7 @@ hit.
 
 **Why these margins (2026-12-21, issue #171).** 6 of 10 is a per-window rule judged on overlapping windows; over a long
 session a hand that W-taps after every hit reaches it (the 30-minute rhythmic stress hand failed 28 times, the plain
-corpus hand in 10 of 20 seeds). Measured with `WTapDumpTest`'s method on every bundled and project trace:
+corpus hand in 10 of 20 seeds). Measured on every bundled and project trace:
 - Hands (33 traces with 20+ resets): fast under the old definition up to 21 % of a trace (`legit-pvp-b-01`, 12 of 57);
   5 of those 12 stopped the tick after the click. In the hit tick: 12.3 % at most (7 of 57), next 12 % and 9.5 %.
 - Vape's sprint reset (6 traces, Reset sprint ON): every fast reset stops in the hit tick, none the tick after; 39-77 %
@@ -180,7 +180,7 @@ the busiest bundled hands judge 2,900-3,400 resets an hour):
   (a release within the same 50 ms tick as the click about 70 % of the time). No bundled hand comes near (27 % at
   most); a module that randomises a quarter of its stops to the next tick looks the same.
 
-**Measured (2026-12-21, 181 bundled traces, research dump `WTapDumpTest`):**
+**Measured (2026-12-21, 181 bundled traces):**
 
 | Traces | WTapD most locked of 20 | WTapE longest run at one delay |
 |---|---|---|
