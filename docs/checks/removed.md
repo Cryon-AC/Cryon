@@ -21,6 +21,10 @@ config or a violation history that still names one is read without an error. How
 | VelocityD | the share of the knockback taken | PredictionA (the share is in its detail) |
 | SpeedB, SpeedC, StepA, StepB | strafe direction, sprint speed without sprint, step height | PredictionA |
 | NoSlowB, SprintB, SprintC, WTapC (2026-12-23) | item use, walls and Blindness, sneaking, sprint stops, each with its own search in the prediction | PredictionA, which now holds every tick to those rules at once (`input-rules.md`) |
+| VelocityF, VelocityH | a few percent of the knockback cut, in its tick or in the air after | PredictionA, VelocityB, C, J |
+| ScaffoldG | the same turn for every block click | ScaffoldD, E, I |
+| TimerC | drift of the arrival times (a slow speed-up at high ping) | TimerA |
+| KnockbackDelayA | knockbacks held above 21 ms | KnockbackDelayB, C |
 | FastEatA, FastBowA, RegenA | eating, drawing and healing on extra ticks | TimerA, BadPacketsE |
 | FlyA, FlyB, SpeedA | gravity in the air, ground claimed over air, speed above the keys' most | PredictionA (every move against the whole of vanilla's physics), GroundSpoofA, B (claimed ground) |
 | AutoRespawnA | a respawn before the death screen's buttons work | nothing: it gives no advantage in a fight |
@@ -36,6 +40,15 @@ simulated attacks AimG and AimN were kept for on 2026-12-22 (an assist that roun
 assist in whole counts). No recorded cheat turns like either.
 In the red team five smoothing holes grew from 0.016 to 0.031-0.047 of the angle per tick and one from 0.117 to 0.136
 (`docs/REDTEAM.md`).
+
+ScaffoldG, VelocityF and VelocityH went with them: 4,609 replays confirm the same with and without them. In the red team
+two knockback attacks grow, both with the prediction switched off: one shaved in the air (0 to 0.78 % per tick) and one
+cut after a delay on the ground (0 to 1.17 %).
+
+TimerC and KnockbackDelayA followed on the same measurement: no replay is lost. A 1 % timer at 200 ms ping is confirmed
+after 33 instead of 20 s, a Vape knockback delay of 25-75 ms after 4.2 instead of 3.1 s. The fastest
+timer nothing catches in two minutes at 150 ms ping goes from 0.08 to 0.16 %. FakeLagC was tried too and stays:
+no replay is lost without it, but Vape's dynamic FakeLag is confirmed after 33 instead of 3.6 s.
 
 Five more were on the list and stay, because each is the only one that catches an attack. All but BacktrackB had no row in the
 simulator, so the measurement could not see them; they have one now.

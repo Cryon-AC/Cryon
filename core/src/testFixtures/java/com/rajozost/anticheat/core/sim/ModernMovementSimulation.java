@@ -59,7 +59,7 @@ public final class ModernMovementSimulation {
         FAST_FALL,
         /** Turns the sprint off for 1-3 ticks every 1.5-3.5 s with the forward key down (NoStop): PredictionA. */
         NO_STOP,
-        /** Walks at full speed while it uses an item, with {@link #itemUse} (NoSlow): NoSlowA and PredictionA. */
+        /** Walks at full speed while it uses an item, with {@link #itemUse} (NoSlow): PredictionA. */
         NO_SLOW,
         /** Attacks while it uses an item, with {@link #clicks} (KillAura): KillAuraE. */
         HIT_USING,

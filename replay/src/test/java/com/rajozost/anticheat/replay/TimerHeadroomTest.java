@@ -20,8 +20,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Opt-in: -Dtimerheadroom=dir1,dir2 — TimerA/TimerB failures per trace for a sweep of margins, and TimerC's largest
- * lead and failures at its default margin.
+ * Opt-in: -Dtimerheadroom=dir1,dir2 — TimerA/TimerB failures per trace for a sweep of margins.
  */
 class TimerHeadroomTest {
     @Test
@@ -46,8 +45,6 @@ class TimerHeadroomTest {
                 for (double m : bMargins) {
                     line.append(' ').append((int) m).append('=').append(run(f, 50, m)[1]);
                 }
-                long[] c = run(f, 50, 300);
-                line.append(" C: lead=").append(c[3] / 1_000_000L).append(" fails=").append(c[2]);
             } catch (Exception e) {
                 line.append(" ERROR ").append(e);
             }
@@ -65,8 +62,7 @@ class TimerHeadroomTest {
             TimerChecks timer = new TimerChecks(() -> cfg, v -> { });
             ctx.addTickListener(timer);
             reader.replay(ctx);
-            return new long[]{timer.failedTicks(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B),
-                    timer.failedTicks(CheckType.TIMER_C), timer.maxSkewLeadNanos()};
+            return new long[]{timer.failedTicks(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B)};
         }
     }
 }

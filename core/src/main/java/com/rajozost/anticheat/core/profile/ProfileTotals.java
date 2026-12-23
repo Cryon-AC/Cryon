@@ -13,7 +13,7 @@ public final class ProfileTotals {
     /** Ticks counted as fighting (up to 40 after an attack). */
     public long combatTicks;
     public final long[] aim = new long[CombatProfile.AIM_BUCKETS];
-    /** Settled horizontal knockbacks and the summed share of each the client moved (VelocityChecks). */
+    /** Settled horizontal knockbacks and the summed share of each the client moved (JumpResetChecks). */
     public long knockbacks;
     public double knockbackTaken;
     /** Sessions with a measured ping and the sum of their median transaction round trips in ms (LagChecks' alerts). */

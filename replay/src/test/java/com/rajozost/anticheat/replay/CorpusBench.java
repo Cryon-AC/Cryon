@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.replay;
 
-import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CombatChecks;
@@ -16,17 +15,15 @@ import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
-import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
-import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -59,11 +56,6 @@ class CorpusBench {
     private static final MotionView PLAIN_OPEN_AIR = new MotionView() {
         @Override
         public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-            return true;
-        }
-
-        @Override
-        public boolean plainFloor(double x, double y, double z, long acked) {
             return true;
         }
     };
@@ -242,11 +234,9 @@ class CorpusBench {
         TimerChecks timer = new TimerChecks(cfg, sink);
         KillAuraChecks killAura = new KillAuraChecks(cfg, sink);
         LagChecks lag = new LagChecks(cfg, sink);
-        VelocityChecks velocity = new VelocityChecks(cfg, sink);
+        JumpResetChecks velocity = new JumpResetChecks(cfg, sink);
         AutoClickerChecks clicker = new AutoClickerChecks(cfg, sink);
         CriticalsChecks criticals = new CriticalsChecks(cfg, sink);
-        KeepSprintChecks keepSprint = new KeepSprintChecks(cfg, sink);
-        NoSlowChecks noSlow = new NoSlowChecks(cfg, sink);
         KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(cfg, sink);
         KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(cfg, sink);
         FastBreakChecks fastBreak = new FastBreakChecks(cfg, sink);
@@ -282,21 +272,8 @@ class CorpusBench {
         ctx.addMotionListener(lag);
         ctx.addAttackListener(entityWalls);
         ctx.addTickListener(entityWalls);
-        ctx.addAttackListener(velocity);
         ctx.addTickListener(velocity);
         ctx.addMotionListener(velocity);
-        ctx.addItemUseListener(velocity);
-        ctx.addTickListener((p, nanos) -> velocity.drain(OPEN_AIR));
-        ctx.addAttackListener(keepSprint);
-        ctx.addTickListener(keepSprint);
-        ctx.addMotionListener(keepSprint);
-        ctx.addFlagListener(keepSprint);
-        ctx.addTickListener((p, nanos) -> keepSprint.drain(PLAIN_OPEN_AIR));
-        ctx.addTickListener(noSlow);
-        ctx.addMotionListener(noSlow);
-        ctx.addItemUseListener(noSlow);
-        ctx.addFlagListener(noSlow);
-        ctx.addTickListener((p, nanos) -> noSlow.drain(PLAIN_OPEN_AIR));
         ctx.addMotionListener(knockbackDelay);
         ctx.addTransactionListener(knockbackDelay);
         ctx.addTickListener(knockbackDelay);

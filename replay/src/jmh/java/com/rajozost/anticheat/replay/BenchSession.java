@@ -26,14 +26,12 @@ import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
-import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
-import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
@@ -47,7 +45,7 @@ import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -79,11 +77,6 @@ final class BenchSession {
     private static final MotionView PLAIN_OPEN_AIR = new MotionView() {
         @Override
         public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-            return true;
-        }
-
-        @Override
-        public boolean plainFloor(double x, double y, double z, long acked) {
             return true;
         }
     };
@@ -132,9 +125,7 @@ final class BenchSession {
         all[4] = timer;
         EntityWallChecks entityWalls = new EntityWallChecks(CFG, out, camera, EntityWallChecks.Occluders.PACKETS_ONLY);
         WallChecks walls = new WallChecks(CFG, out, camera);
-        VelocityChecks velocity = new VelocityChecks(CFG, out);
-        KeepSprintChecks keepSprint = new KeepSprintChecks(CFG, out);
-        NoSlowChecks noSlow = new NoSlowChecks(CFG, out);
+        JumpResetChecks velocity = new JumpResetChecks(CFG, out);
         InteractChecks interact = new InteractChecks(CFG, out, EntityWallChecks.Occluders.PACKETS_ONLY);
         PhaseChecks phase = new PhaseChecks(CFG, out);
         PredictionChecks prediction = new PredictionChecks(CFG, out);
@@ -154,8 +145,6 @@ final class BenchSession {
                 entityWalls,
                 new GuardCloneChecks(CFG, out, entityWalls, EntityWallChecks.Occluders.PACKETS_ONLY),
                 velocity,
-                keepSprint,
-                noSlow,
                 new KnockbackDelayChecks(CFG, out),
                 new KnockbackDisplaceChecks(CFG, out),
                 new AutoClickerChecks(CFG, out),
@@ -197,9 +186,6 @@ final class BenchSession {
                 }
             }
         }
-        boolean v = keep.test(velocity);
-        boolean k = keep.test(keepSprint);
-        boolean n = keep.test(noSlow);
         boolean ph = keep.test(phase);
         boolean pr = keep.test(prediction);
         boolean w = keep.test(walls);
@@ -216,15 +202,6 @@ final class BenchSession {
                     world.position(p.self().x(), p.self().y(), p.self().z(), p.self().onGround());
                 }
                 wallView.at(nanos);
-                if (v) {
-                    velocity.drain(view);
-                }
-                if (k) {
-                    keepSprint.drain(view);
-                }
-                if (n) {
-                    noSlow.drain(view);
-                }
                 if (sp) {
                     sprint.drain(view);
                 }

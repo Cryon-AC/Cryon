@@ -20,9 +20,6 @@ final class TimingScenarios {
     /** What {@link #hitsInTheKnockbackTick} models: which tick a hit comes in; the player does not move. */
     static final String[] KNOCKBACK_HIT_SCOPE = {"VelocityG"};
 
-    /** What {@link #mouseSteps} models: only the size of the pitch's steps. */
-    static final String[] MOUSE_SCOPE = {"AimG"};
-
     private static final long MS = 1_000_000L;
     private static final long TICK = 50 * MS;
     private static final int SELF = 1;
@@ -194,33 +191,6 @@ final class TimingScenarios {
             }
         }
         write(events);
-    }
-
-    /**
-     * Six rounds of 6 s calm and 10 s fighting at a still target: pitch turns of 1-6 whole mouse steps, at sensitivity
-     * {@code calm} outside fights and {@code fight} in them (an assist that rounds to a sensitivity of its own).
-     */
-    static void mouseSteps(ConnectionEvents out, long seed, double calm, double fight) {
-        Random random = new Random(seed);
-        out.serverJoinGame(0, SELF);
-        out.serverSpawnPlayer(MS, TARGET, 80, 64 * 32, 16);
-        out.serverTransaction(MS, 0, (short) -1, false);
-        out.clientTransaction(2 * MS, 0, (short) -1, true);
-        float pitch = 0;
-        for (int i = 1; i <= 6 * 320; i++) {
-            long t = i * TICK;
-            boolean fighting = i % 320 >= 120;
-            double f = (fighting ? fight : calm) * 0.6D + 0.2D;
-            double step = 0.15D * f * f * f * 8.0D;
-            int counts = 1 + random.nextInt(6);
-            boolean down = pitch <= 20.0F && (pitch < -20.0F || random.nextBoolean());
-            pitch = (float) (pitch + (down ? counts : -counts) * step);
-            if (fighting && i % 5 == 0) {
-                out.clientSwing(t);
-                out.clientAttack(t, TARGET);
-            }
-            out.clientFlying(t, true, 0.5D, 64, 0.5D, true, -90.0F, pitch, true);
-        }
     }
 
     /**

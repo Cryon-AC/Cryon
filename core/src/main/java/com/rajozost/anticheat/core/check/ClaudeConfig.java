@@ -7,14 +7,14 @@ import com.rajozost.anticheat.core.punish.BanRules;
  * {@code CorpusTest}, which replays every trace under this preset too).
  *
  * <ul>
- *   <li>Margins stay at the defaults: they already sit at the vanilla limit (Reach 3.0 exactly, KeepSprintA 0),
+ *   <li>Margins stay at the defaults: they already sit at the vanilla limit (Reach 3.0 exactly),
  *       or at the legit maximum measured. Going below vanilla would flag legitimate hits that the model measures
  *       at full range (legit maximum 2.9924 ray / point over 21 legit traces up to 340 ms ping).</li>
  *   <li>Reach/Hitbox: two failed hits confirm (threshold 2.01) and a failure is remembered for about 100 hits
  *       (decay 0.01 instead of 0.05), so small reach (3.03-3.1) that only now and then measures beyond 3.0 still
  *       confirms.</li>
  *   <li>Every other check: threshold 2.1 (two failures in a row) and decay at 40 % of its default, except checks
- *       whose default threshold differs from 2.5 for a reason (NoSlowA 6, FastBreakA 2.05), which keep it.
+ *       whose default threshold differs from 2.5 for a reason (FastBreakA 2.05), which keep it.
  *       Log-only checks (KnockbackDisplaceB) keep their defaults.</li>
  *   <li>Auto-ban: advanced mode (score 100, half-life 15 min, unconfirmed flags count 10 %, combo bonus 25 %),
  *       escalation 1 h, 1 day, 7 days, permanent; Reach/Hitbox ban-vl 10 for simple mode.</li>

@@ -8,7 +8,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
 
 /**
- * The item the client surely uses in a tick (NoSlowA, PredictionA; KillAuraE and KillAuraJ of 1.9+ clients): a use it
+ * The item the client surely uses in a tick (PredictionA; KillAuraE and KillAuraJ of 1.9+ clients): a use it
  * sent ({@code C08}) that no packet of either side may have ended. Network thread, fed by the check's own
  * {@link PlayerContext.ItemUseListener} calls.
  *
@@ -26,6 +26,12 @@ public final class SureUse {
 
     /** Server ends under way that are told apart; a use sent behind more of them is not sure. */
     private static final int MAX_ENDS = 16;
+    /**
+     * Transactions past the one written before a food/potion {@code C08} that the client may answer while it surely
+     * still uses it: the server handles the packet in the tick that wrote that transaction at the earliest, finishes
+     * 32 ticks later and only then writes {@code S19}, after the 31st transaction (one per tick, often more).
+     */
+    static final int CONSUME_TRANSACTIONS = 30;
     /** A pick block click (middle button) right after the use click of its tick is taken once in this many ticks. */
     static final int PICK_TICKS = 40;
 
@@ -193,7 +199,7 @@ public final class SureUse {
             kind = ConnectionEvents.USE_NONE;
         }
         if (kind == ConnectionEvents.USE_CONSUME) {
-            return acked <= useSeq + NoSlowChecks.CONSUME_TRANSACTIONS;
+            return acked <= useSeq + CONSUME_TRANSACTIONS;
         }
         return kind == ConnectionEvents.USE_BLOCK || kind == ConnectionEvents.USE_BOW;
     }
@@ -215,7 +221,7 @@ public final class SureUse {
     public boolean goesOn(PlayerContext player, long acked) {
         return surely(player, acked) || endingSeq >= 0 && acked < endingSeq
                 && (endingKind != ConnectionEvents.USE_CONSUME
-                || acked <= endingUse + NoSlowChecks.CONSUME_TRANSACTIONS);
+                || acked <= endingUse + CONSUME_TRANSACTIONS);
     }
 
     /** What the client uses while {@link #goesOn}. */

@@ -48,10 +48,6 @@ import java.util.function.Supplier;
  *       Judged 4 ticks after the click, when the return can be seen; skipped while the server sets the look.</li>
  *   <li><b>ScaffoldF</b>: the clicked block was air, a liquid or fire on the client's screen ({@link #clickedBlock},
  *       main thread): the ray never stops there (AirPlace, LiquidPlace, place packets built by hand).</li>
- *   <li><b>ScaffoldG</b>: two click ticks in a row (at most {@value #ANCHOR_GAP} ticks apart) turned the look by the
- *       same yaw and pitch change of {@value #TURN_MIN} degrees or more, to a ten-thousandth of a degree, and the turn
- *       spans enough mouse steps that a hand rarely repeats it (rotations computed to the block; supplements D and E,
- *       which see a turn and return or the same point).</li>
  *   <li><b>ScaffoldH</b>: the hit point is not on the face the click names, for a full cube or a slab-like box the
  *       client held ({@link #clickedBlock}, {@link #ownBlockClicked}, main thread): the pick's hit lies on the entered
  *       face, so its cursor byte along that face's axis is the face's sixteenth (0 or 16 on a cube). A and B build
@@ -80,29 +76,19 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     static final double NUMERIC_SLACK = 0.01D;
     private static final double CUBE = 1.0D / 16.0D;
     private static final double MAX_EXPANSION = 3.0D;
-    private static final double[] FULL_WEIGHT_AT = {0.5D, 0.5D, 1.0D, 1.0D, 1.0D, 1.0D, 1.0D, 1.0D, 1.0D};
+    private static final double[] FULL_WEIGHT_AT = {0.5D, 0.5D, 1.0D, 1.0D, 1.0D, 1.0D, 1.0D, 1.0D};
     private static final CheckType[] TYPES = {CheckType.SCAFFOLD_A, CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C,
-            CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_G,
+            CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F,
             CheckType.SCAFFOLD_H, CheckType.SCAFFOLD_I};
     private static final int D = 3;
     private static final int E = 4;
     private static final int F = 5;
-    private static final int G = 6;
-    private static final int H = 7;
-    private static final int I = 8;
+    private static final int H = 6;
+    private static final int I = 7;
     /** ScaffoldH: a failure weighs this much (exact: the second within the decay is confirmed). */
     static final double H_WEIGHT = 2.0D;
     /** Farmland: a full cell for collision, but its pick box is 15/16 high. */
     private static final int FARMLAND = 60;
-    /** ScaffoldG: smallest turn (degrees, yaw or pitch) of a click tick that is compared; {@code margin} adds to it. */
-    public static final double TURN_MIN = 2.0D;
-    /** ScaffoldG: two turns are the same within this (degrees), plus the float spacing at the yaw's size. */
-    static final double TURN_EPSILON = 1.0e-4D;
-    /**
-     * ScaffoldG: a repeated turn is evidence only if a hand repeats it by chance at most this often: per axis that
-     * turned, about {@code 2 / steps} for a turn of that many mouse steps (a hand's turn per tick varies by some 15 %).
-     */
-    static final double TURN_CHANCE = 1.0D / 32.0D;
     /** ScaffoldF: a failure weighs this much (exact: the second within the decay is confirmed). */
     static final double F_WEIGHT = 2.0D;
 
@@ -188,8 +174,6 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private final float[] ringYaw = new float[RING];
     private final float[] ringPitch = new float[RING];
     private final boolean[] ringBlind = new boolean[RING];
-    /** The span before this tick's flying packet may hold ticks without one (a client that skips idle ticks). */
-    private final boolean[] ringGap = new boolean[RING];
     /** The skipped ticks counted in {@link #maxTicks}, and those ScaffoldB's clicks were picked in. */
     private final SkipClock skips = new SkipClock();
     private final SkipClock pickSkips = new SkipClock();
@@ -233,14 +217,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private long snapsJudged;
     private long anchorsJudged;
 
-    // ScaffoldG: the turn of the last click tick.
-    private boolean turnValid;
-    private boolean turnBig;
-    private long turnTick;
-    private float turnYaw;
-    private float turnPitch;
-    private long turnsJudged;
-    /** ScaffoldG and I: the player's mouse step. */
+    /** ScaffoldI: the player's mouse step. */
     private final MouseStep mouse = new MouseStep();
     private volatile long clicksJudged;
     private volatile long facesJudged;
@@ -339,7 +316,6 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             skips.settle(player);
             pickGap = pickSkips.most(player, nanos);
         }
-        ringGap[slot] = gap > 0;
         maxTicks += 1L + gap;
         ringMaxTicks[slot] = maxTicks;
         ringBlind[slot] = player.rotationForcedThisTick() || player.cameraAwayThisTick() || player.selfPossiblyRiding();
@@ -347,7 +323,6 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             // Teleport, respawn, world change, camera or vehicle: E and G never chain a click across it, clicked or not.
             anchorValid = false;
             anchorRun = 0;
-            turnValid = false;
         } else {
             int prev = (int) ((now - 1) & (RING - 1));
             mouse.sample(now, ringYaw[prev], ringPitch[prev], now >= 2 && !ringBlind[prev], ringYaw[slot],
@@ -369,7 +344,6 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             }
             return;
         }
-        judgeTurn(player, now, n);
         boolean rotationKnown = !player.rotationForcedThisTick();
         float curYaw = player.self().yaw();
         float curPitch = player.self().pitch();
@@ -574,72 +548,6 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         fail(player, I, s, 0.0D, weight, String.format("turned %.1f/%.1f deg (yaw/pitch) away for %d block click(s) and "
                 + "came back to the exact look of %d ticks before (yaw %.4f, pitch %.4f, mouse step at most %.3f, "
                 + "chance %.5f)", devYaw, devPitch, covered, now - home, yaw, pitch, mouse.bound(), chance));
-    }
-
-    // ---- ScaffoldG: the same turn for every click ------------------------------------------------------------------
-
-    /**
-     * Compares the turn of this click tick (its look minus the previous tick's) with the last click tick's, when both
-     * turned {@link #TURN_MIN} degrees or more and lie at most {@link #ANCHOR_GAP} ticks apart. The same yaw and pitch
-     * change to a ten-thousandth of a degree is a rotation computed to the block each time, if a hand would repeat it
-     * by chance at most {@link #TURN_CHANCE} of the time ({@link MouseStep#repeatChance}): a hand turns by whole
-     * mouse steps, so a turn of few steps, or with one axis held still in both ticks, repeats often.
-     */
-    private void judgeTurn(PlayerContext player, long now, int clicks) {
-        int cur = (int) (now & (RING - 1));
-        int prev = (int) ((now - 1) & (RING - 1));
-        if (now < 2 || ringBlind[cur] || ringBlind[prev] || ringGap[cur] && !turnedToClick(clicks)) {
-            // A possible idle tick before this packet: the clicks may come from it, which did not turn.
-            turnValid = false;
-            return;
-        }
-        CheckSettings s = config.get().get(CheckType.SCAFFOLD_G);
-        float dy = ringYaw[cur] - ringYaw[prev];
-        float dp = ringPitch[cur] - ringPitch[prev];
-        boolean big = Math.max(Math.abs(dy), Math.abs(dp)) >= TURN_MIN + s.margin;
-        boolean chained = turnValid && turnBig && big && maxTicks - turnTick <= ANCHOR_GAP;
-        float lastYaw = turnYaw;
-        float lastPitch = turnPitch;
-        turnValid = true;
-        turnBig = big;
-        turnTick = maxTicks;
-        turnYaw = dy;
-        turnPitch = dp;
-        if (!chained) {
-            return;
-        }
-        double eps = TURN_EPSILON + 2.0D * Math.ulp(Math.max(Math.abs(ringYaw[cur]), Math.abs(ringYaw[prev])));
-        if (!s.enabled || Math.abs(dy - lastYaw) > eps || Math.abs(dp - lastPitch) > eps) {
-            turnsJudged++;
-            pass(G, s);
-            return;
-        }
-        double step = mouse.bound();
-        double chance = MouseStep.repeatChance(dy, step) * MouseStep.repeatChance(dp, step);
-        if (chance > TURN_CHANCE) {
-            return; // a hand repeats a turn of so few mouse steps often: no evidence either way
-        }
-        turnsJudged++;
-        fail(player, G, s, 0.0D, 1.0D, String.format("turned %.4f/%.4f deg (yaw/pitch) for this block click, the same"
-                + " as for the last one (mouse step at most %.3f)", dy, dp, step));
-    }
-
-    /** One of the span's clicks cannot have been picked with the look before the turn: it came in the turn's tick. */
-    private boolean turnedToClick(int clicks) {
-        rotations = 1;
-        for (int i = 0; i < clicks; i++) {
-            yaws[0] = prevYaw[i];
-            pitches[0] = prevPitch[i];
-            if (!eyeInBlock(i, slack[i], eyeLow[i])) {
-                setCube(i);
-                grown.copyFrom(cube).expand(slack[i]);
-                ownEyes(i);
-                if (rays(i, false) != 0.0D && lowerPose(i, slack[i]) == SwimPose.OWN) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     // ---- ScaffoldE: the same point of every new block -------------------------------------------------------------
@@ -1245,11 +1153,6 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         return facesJudged;
     }
 
-    /** ScaffoldG: click ticks whose turn was compared with the last click tick's. */
-    public long turnsJudged() {
-        return turnsJudged;
-    }
-
     /** ScaffoldF: block clicks whose block was certain on the client. */
     public long clicksJudged() {
         return clicksJudged;
@@ -1270,7 +1173,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     public static boolean judges(CheckType type) {
         return type == CheckType.SCAFFOLD_A || type == CheckType.SCAFFOLD_B || type == CheckType.SCAFFOLD_C
                 || type == CheckType.SCAFFOLD_D || type == CheckType.SCAFFOLD_E || type == CheckType.SCAFFOLD_F
-                || type == CheckType.SCAFFOLD_G || type == CheckType.SCAFFOLD_H || type == CheckType.SCAFFOLD_I;
+                || type == CheckType.SCAFFOLD_H || type == CheckType.SCAFFOLD_I;
     }
 
     /** Block clicks judged. */

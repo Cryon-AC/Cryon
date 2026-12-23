@@ -1,4 +1,4 @@
-# Velocity (anti-knockback): VelocityA, VelocityB, VelocityC, VelocityE, VelocityF, VelocityG, VelocityH, VelocityI, VelocityJ
+# Velocity (anti-knockback): VelocityA, VelocityB, VelocityC, VelocityE, VelocityG, VelocityI, VelocityJ
 
 Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
@@ -100,7 +100,7 @@ the tick closest on both axes, which with ping and a wall on one axis could be t
 - Sneaking on the ground: `moveEntity` clamps x and z while the box moved 1 down would touch nothing (edge). From
   2026-12-20 the horizontal axes are judged when the layer under the feet is a full, settled cube under every box the
   sweep can reach (`MotionView.solidFloor`, no clamping possible there) and both positions were sent; such a
-  knockback counts only as a failure (VelocityB, VelocityF), never as a pass, so judging it cannot wear down what the
+  knockback counts only as a failure (VelocityB), never as a pass, so judging it cannot wear down what the
   others build up. Elsewhere unjudged; before, every sneaking ground tick was, so a sneak tap in the knockback tick
   hid a cut from B/F (red team `velocity-sneak`, caught without PredictionA too: `sneakTapCutsAreConfirmedOnAFullFloor`,
   95 % kept: VelocityB 90, VelocityF 92 confirmed; legit sneaking on a full floor: 0 failures).
@@ -232,56 +232,9 @@ yet. A module that sometimes jumps 1-3 ticks early on purpose, or resets fewer t
 `velocity-legit-jumpreset` (a good PvP player jump-resetting on purpose for 2 minutes) and Raven/Slinky/Vape
 JumpReset modules. A module that also jumps at random in fights is VelocityI's (2026-12-20).
 
-## VelocityF: closet anti-knockback behind an input no key gives (2026-11-30)
-
-VelocityB accepts one input of **any** length from 0 up to the strongest key (0.13 on the ground, 0.026 in the air).
-A real 1.8.9 input has only a few lengths (`Entity.moveFlying`, client float arithmetic):
-
-| Factor | Values |
-|---|---|
-| Keys | x0.98 (`onLivingUpdate`); straight or diagonal (a diagonal is normalised, a straight key is not: 0.98 vs 1.0 of the friction) |
-| Sneak (`MovementInputFromOptions`) | x0.3, only if the player may sneak in the tick |
-| Item in use (`EntityPlayerSP`: block hit, eating, bow) | x0.2, only while a `C08` use may still be active (as PredictionChecks) |
-| Ground friction | movement speed attribute (`ClientSpeed`: walk, sprint, Speed, plugin walk speeds) x 0.16277136 / (0.6 x 0.91)^3; the sprint modifier only with forward held and no sneak/item (sprinting stops without it; a 1.14+ client sprints on with both) |
-| Air | 0.02 or 0.026 (`jumpMovementFactor`) |
-
-So a cut of a few percent no longer passes as "half a W": a player facing the attacker who releases the keys (or a
-module that releases them) moves exactly the knockback, and 95 % of it fits no key. A jump reset changes nothing:
-the jump's 0.42 and sprint boost are exact, sprinting needs forward held, so a cut inside a jump reset is judged the
-same way (that case VelocityB already caught in the simulator: forward held leaves no room).
-
-- **Per knockback**: the same ticks, sweeps and clear axes as VelocityB, judged with only these lengths. Only when
-  every tick the knockback may have arrived in started in the air or on a plain floor (`MotionView.plainFloor`: not
-  ice, packed ice or slime) and the speed attribute is certain. The server's own `S12` values are used, so custom
-  knockback (practice servers, KB plugins) needs nothing: the packet is read at MONITOR after every plugin changed it.
-- **Over many knockbacks**: one cut fails nothing. Among the last 20 judged knockbacks, 5+ cut ones fail at each cut
-  (weight 1 + cut/0.2, threshold 2.5), every exact one takes `decay` (0.1) off. The window counts knockbacks, not
-  fights, so it fills across many short FFA/teams fights as well as one duel.
-- O(1) per tick; the input lengths are computed into fixed arrays only in ticks a knockback may have arrived in.
-
-**Why a window and not per knockback.** Real traces hold a few ground knockbacks whose move needs an input length no
-key gives although the whole knockback was taken (share 1.000, `echoplayer-...-clean` twice 16 ticks apart,
-india's backtrack trace once during a block hit). Unexplained so far (no blocks in those traces). Judged per
-knockback they would have failed; in the window they never reach 5 of 20.
-
-**Measured** (simulator, `VelocityChecksTest`, the player facing the attacker so the knockback lies along a key):
-
-| Cheat (60 s, ~106 knockbacks) | VelocityB before (failed / confirmed) | VelocityF |
-|---|---|---|
-| no keys in the knockback tick, 98 % | 2 / 0 | 42 / 40 |
-| no keys, 95 % | 51 / 49 | 51 / 49 |
-| jump reset (W + sprint jump), 95-98 % | 96 / 94 | 92 / 90 |
-| FFA, up to 3 knockbacks per tick, no keys, 95 % | 49 / 47 | 53 / 51 |
-
-What it still misses: a cut that happens to equal an air input (95 % of a 0.392 knockback is 0.0196, an air walk
-key) is indistinguishable in one tick, so in the air a 95 % cut is caught only part of the time.
-
-Legit: simulator 0 failures (4 networks x 30 seeds, jump resets and released keys 20 seeds each, FFA bursts 60
-seeds); `CorpusTest` 0 on every legit trace; all 169 traces in `/mnt/project-files/traces` (as open air on plain
-floors): only the velocity cheat traces, KnockbackDelay cheat traces and two `mc-test-prediction` AutoRespawnA traces
-(0 with their recorded blocks). `(LEGITCPS)034_Charli` (VelocityB 11, C 3, F 9 until 2026-12-09) was a replay
-artefact: the player stood against a wall at z = -88.7 the trace has no blocks for, so every knockback with a z part
-into it looked cut; with the inferred wall z is not judged and x alone fits a walk or sprint key exactly (0 flags).
+VelocityF (a cut hidden behind an input no key gives) and VelocityH (the motion shaved in the air ticks after) were
+removed on 2026-12-23: PredictionA judges every one of those ticks (`docs/checks/removed.md`). Older measurements below
+still name them.
 
 ## VelocityG: hits timed into the knockback tick (attack-reduce, 2026-12-08)
 
@@ -359,50 +312,6 @@ is small), and a module on a small share of the knockbacks, which needs a long f
 50 ms) would fail. No attack-reduce trace and no live test yet. Wanted: `velocity-reduce-<client>` (an attack-reduce
 or "hit" velocity mode in a 2-minute duel) and a legit high-CPS duel.
 
-## VelocityH: knockback shaved in the air ticks after (2026-12-19)
-
-VelocityC accepts, in every air tick after a knockback, a residual of **any** length up to 0.026 in **any**
-direction (the strongest air input). An anti-knockback that takes the first tick in full and then shaves a little
-off the motion every tick (LiquidBounce `AACPush`: motion / 1.014 per air tick; "smooth" reduce modes; small turns of
-the motion) stays inside that bound when the player does not hold a key along it, and VelocityF only judges the first
-tick. In the air a 1.8.9 tick is exact: `move = zeroSmall(previous move x 0.91 x 0.6^sprint hits) + one key input`,
-and the key input has only the air lengths of VelocityF's table (0.02 / 0.026 x0.98, sneak x0.3, item x0.2, straight
-or diagonal) along one of the 8 key directions turned by the tick's yaw (`Entity.moveFlying`).
-
-- **Per tick** (the same ticks as VelocityC: this move and the two before started in the air, 10 ticks after a
-  knockback, the box clear of blocks and of boats/minecarts): with all three positions sent, the residual must be
-  0 or one exact key input, within 1e-4 blocks. The client's own float error is under 1e-6; an OptiFine Fast Math sine
-  table (truncated 4096-entry table, 1.5e-3 rad) moves an air input at most 4e-5. Measured legit maximum: 3.74e-5
-  (Charli, echoplayer: Fast Math).
-- **Per knockback**: a knockback counts once, cut at its first tick off every key input. Among the last 20 judged,
-  5+ cut ones fail at each cut (weight 1 + off/0.2, threshold 2.5), every exact one takes `decay` (0.1) off. Margin 0
-  (blocks beyond the 1e-4 slack). Alerts only, ban-vl 0, no mitigation.
-- O(1) per tick: one pass over 8 directions x the input lengths in the ticks VelocityC already follows; no allocation
-  beyond the queued judgement VelocityC already makes.
-
-**Measured** on all 170 traces in `/mnt/project-files/traces` (open air plus the walls the traces show): 1417
-knockbacks followed in the air, cut only on the two tick-delay cheat traces (Drip H 0 Delay 3: 63 of 101 cut, 59
-failures / 58 flags; Vape H 0 Ticks 3 `(test5)028`: 8 of 9, 4 / 3). 0 cut knockbacks on every legit trace, including
-high ping, Clumsy and Fast Math clients. Simulator (`VelocityChecksTest.airShavingIsConfirmed`, 60 s, ~90 knockbacks,
-first tick in full, then the motion kept per air tick):
-
-| Kept per air tick | VelocityC confirmed (random keys / jump reset / no keys) | VelocityH cut knockbacks, confirmed |
-|---|---|---|
-| 0.995 | 0 / 10 / 1 | all judged cut, 80 / 74 / 78 |
-| 1 / 1.014 (AACPush) | 28 / 74 / 17 | all, 80 / 74 / 78 |
-| 0.98 | 43 / 92 / 32 | all, 80 / 74 / 78 |
-| 0.95 | 167 / 179 / 150 | all, 80 / 74 / 78 |
-
-Legit in the simulator (4 networks x 30 seeds, jump resets, released keys, FFA bursts): 0 failures, 0 cut knockbacks.
-
-**Not caught**: a shave that happens to equal an air key input in that tick's key direction (the cheat would have to
-press the opposite key for the client: then it is that key and vanilla), shaving only while VelocityC already cannot
-judge (walls, water), and ticks with an omitted position. Requires more testing with an AntiKB "smooth"/AACPush mode.
-
-From 2026-12-21 VelocityH also judges the first air tick after a knockback that found the player on the ground (see
-VelocityJ): the move before it started on the floor, so its motion carries the floor's friction (0.546) instead of
-0.91, and the floor must be plain (not ice, packed ice or slime) where that move began.
-
 ## VelocityI: a jump in the knockback tick far more often than in the tick before (2026-12-20)
 
 VelocityE is silenced by one early jump in its 50-knockback window, so a jump-reset module that also jumps at random in
@@ -478,7 +387,7 @@ PredictionA and VelocityD caught both when they run. VelocityJ closes them for t
   ceiling, A's to judge). A packet that claims the ground on a launch tick is followed as air: onGround needs a move
   that asked to go down.
 - **First air tick after the ground** (x/z): the previous move x 0.546 (x 0.6 per sprint hit) plus at most one air
-  input (0.026), as VelocityC; VelocityH judges the same tick exact against the key lengths. The floor where that move
+  input (0.026), as VelocityC. The floor where that move
   began must be plain (not ice, packed ice or slime; with that position left out, every block within 0.03 of the last
   one sent), and a sneaking start needs a full floor under the whole box (a sneak edge clamps x/z but keeps the
   motion).
@@ -502,14 +411,12 @@ ticks followed in height and 1,152 first air ticks after the ground, 0 failures.
 | 3 ticks, 80 % vertical kept | 0 / 0 / 0 | 0 / 0 / 0 | 58 / 58 / 58 |
 | 1 tick, 50 % / 50 %, ground hits | 0 / 0 / 0 | 9 / 5 / 13 | 20 / 24 / 19 |
 
-Small one-tick cuts on ground hits with no keys (240 s): 90 % kept J 31 and H 45 confirmed, 95 % J 11 / H 44,
-98 % J 0 / H 45 (VelocityH carries the smallest ones).
-
 Duel sweep without PredictionA (`MovementSimulation`, a hit every 14-25 ticks, 5 seeds, kept 0 / 25 / 50 / 75 / 90 /
 95 / 98 %), flags over the vanilla setting (which raises none) at 98 % kept: one-tick horizontal cut on ground hits
 H 285 / J 3; one-tick vertical cut J 637; two ticks J 746; three ticks J 733; the same behind a jump reset J 670
 (plus VelocityI). Before VelocityJ both shapes passed in the same sweep. Red team: `velocity-delay`, `velocity-delay-vertical` (with PredictionA) and
-`velocity-delay-ground-open`, `velocity-delay-vertical-open` (without): 0 % removed at the first step (0.4 %).
+`velocity-delay-vertical-open` (without): 0 % removed at the first step (0.4 %); `velocity-delay-ground-open` (without)
+passes up to 1.2 % since VelocityH was removed.
 
 Traces: 0 flags on the corpus and the 282 simulator traces. The first version flagged once on a legit archive trace
 (`velocity-test1_Charli`: a knockback stepped the player onto a stair, 0.5 up with `motionY` zeroed, then the next

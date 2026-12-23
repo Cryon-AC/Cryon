@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.noslow;
+package com.rajozost.anticheat.core.check.prediction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -12,19 +12,20 @@ import java.util.UUID;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
-import com.rajozost.anticheat.core.check.velocity.MotionView;
-import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.movement.InputRule;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.movement.PredictionWorld;
 
 import org.junit.jupiter.api.Test;
 
 /**
- * NoSlowA on a block-hitting 1.8.9 client ({@link PlayerPhysics}) over 0-400 ms of ping, with what the server sends
+ * PredictionA on a block-hitting 1.8.9 client ({@link PlayerPhysics}) over 0-400 ms of ping, with what the server sends
  * back between its sprints and its sword blocks: the echo of its flag byte ({@code S1C}) and its movement speed
  * ({@code S20}), Speed that a kit or an armour class renews every second (an S20 with the sprint modifier as the server
  * has it then, no S1C), and explosions, several within one round trip.
  */
-class NoSlowLagTest {
+class ItemUseLagTest {
 
     private static final long SPRINT_MOST = 0x662A6B8DDA3E4C1CL;
     private static final long SPRINT_LEAST = 0x881396EA6097278DL;
@@ -34,15 +35,23 @@ class NoSlowLagTest {
     private static final double SPEED_AMOUNT = 0.20000000298023224D;
     private static final double BASE = 0.10000000149011612D;
     private static final int SELF = 1;
-    private static final BlockStates FLAT = (x, y, z) -> y < 0 ? 1 << 4 : 0;
-    private static final MotionView OPEN = new MotionView() {
+    private static final PredictionWorld FLAT = new PredictionWorld() {
         @Override
-        public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-            return true;
+        public int state(int x, int y, int z) {
+            return y < 0 ? 1 << 4 : 0;
         }
 
         @Override
-        public boolean plainFloor(double x, double y, double z, long acked) {
+        public void at(long ackedSequence) {
+        }
+
+        @Override
+        public int depthStrider() {
+            return 0;
+        }
+
+        @Override
+        public boolean alone(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
             return true;
         }
     };
@@ -52,10 +61,14 @@ class NoSlowLagTest {
         return (float) (sprintModifier ? d * (1.0D + SPRINT_AMOUNT) : d);
     }
 
-    /** One connection: the server's player, the wire, the client and NoSlowA. */
+    /** One connection: the server's player, the wire, the client and PredictionA. */
     private static final class Sim {
         final List<String> failures = new ArrayList<>();
-        final NoSlowChecks checks = new NoSlowChecks(CheckConfig::defaults, v -> failures.add(v.detail));
+        final PredictionChecks checks = new PredictionChecks(CheckConfig::defaults, v -> {
+            if (v.check == CheckType.PREDICTION_A) {
+                failures.add(v.detail);
+            }
+        });
         final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         final PlayerPhysics p = new PlayerPhysics();
         final ArrayDeque<Object[]> down = new ArrayDeque<>();
@@ -101,7 +114,7 @@ class NoSlowLagTest {
             ctx.addMotionListener(checks);
             ctx.addItemUseListener(checks);
             ctx.addFlagListener(checks);
-            ctx.addTickListener((c, n) -> checks.drain(OPEN));
+            ctx.addTickListener((c, n) -> checks.drain(FLAT));
             ctx.serverSelfFlags(0L, -1);
             ctx.serverJoinGame(0L, SELF);
             ctx.serverHeldItemChange(0L, 0);
@@ -281,7 +294,7 @@ class NoSlowLagTest {
                 s.renewEvery = 20;
                 s.run(2400);
                 seen += s.modifierWhileUsing;
-                assertTrue(s.checks.judged() > 500, "judged " + s.checks.judged());
+                assertTrue(s.checks.judged(InputRule.ITEM) > 500, "judged " + s.checks.judged(InputRule.ITEM));
                 assertEquals(0, s.failures.size(), "delay " + delay + " seed " + seed + " confirmed "
                         + s.checks.violations() + ": " + s.failures);
             }
@@ -296,7 +309,7 @@ class NoSlowLagTest {
                 Sim s = new Sim(seed * 100 + delay, delay, (int) (seed % 3));
                 s.explosionEvery = 50;
                 s.run(2400);
-                assertTrue(s.checks.judged() > 200, "judged " + s.checks.judged());
+                assertTrue(s.checks.judged(InputRule.ITEM) > 200, "judged " + s.checks.judged(InputRule.ITEM));
                 assertEquals(0, s.failures.size(), "delay " + delay + " seed " + seed + " confirmed "
                         + s.checks.violations() + ": " + s.failures);
             }
@@ -341,7 +354,7 @@ class NoSlowLagTest {
             s.wearEvery = 5;
             s.noSlow = true;
             s.run(2400);
-            assertTrue(s.checks.judged() > 500, "delay " + delay + " judged " + s.checks.judged());
+            assertTrue(s.checks.judged(InputRule.ITEM) > 500, "delay " + delay + " judged " + s.checks.judged(InputRule.ITEM));
             assertTrue(s.failures.size() > 100, "delay " + delay + " flags " + s.failures.size());
         }
     }

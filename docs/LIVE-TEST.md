@@ -299,7 +299,7 @@ Found by these bots (2026-12-22), all fixed with a regression test:
 | A sprint hit in a tick that moved too little to send a packet was not tried before the next one | PredictionA confirmed an S-tap |
 | 1.14-1.18.1: a sideways move near zero counted as a wall (`Entity.move` compares with `Mth.equal`) | the bots' own physics stopped the sprint: PredictionA (NoStop) |
 | CriticalsD took the ground's held share, read from at most 40 ticks, for the line's exact rate (#428) | CriticalsD confirmed on unsteady lines |
-| KnockbackDelayA and B took 3 of 10 held knockbacks for a cheat where jitter holds 5 % of all answers (#441) | KnockbackDelayA confirmed on an unsteady line |
+| KnockbackDelayA (removed since) and B took 3 of 10 held knockbacks for a cheat where jitter holds 5 % of all answers (#441) | KnockbackDelayA confirmed on an unsteady line |
 | TimerA forgot how long a 1.9+ client's frame was once it answered more than about two transactions a tick | TimerA confirmed after a freeze of 0.3 s in a fight |
 | Adaptive strictness tightened TimerA to 15 ms, under a slow client's frame (`TimerChecks.frameFloor`, #428) | TimerA confirmed for low-fps players another check had flagged |
 
@@ -325,7 +325,7 @@ standalone's once); no thread may be left behind by the reloads (by name; Bukkit
 come and go on their own). LiveHelper's `livepipe`
 prints each player's netty handler names. Report: `live-packetevents-report.md`.
 
-The first server also starts with a `config.yml` from before the 24 checks (`MenuTour`): its values must have moved with
+The first server also starts with a `config.yml` from before the merged checks (`MenuTour`): its values must have moved with
 `config-before-merge.yml` beside it, and an operator opens every check in `/ac menu` and turns one off and on.
 
 The plugin loads after a standalone PacketEvents (`softdepend`), so the order on every connection is fixed:

@@ -7,14 +7,12 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
-import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
-import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
@@ -125,12 +123,9 @@ public final class VanillaClientRun implements VanillaClient.Output {
         prediction = new PredictionChecks(() -> config, sink, 0);
         PhaseChecks phase = new PhaseChecks(() -> config, sink);
         prediction.setMoveOwner(phase);
-        NoSlowChecks noSlow = new NoSlowChecks(() -> config, sink, 0);
-        VelocityChecks velocity = new VelocityChecks(() -> config, sink);
-        KeepSprintChecks keepSprint = new KeepSprintChecks(() -> config, sink);
+        JumpResetChecks velocity = new JumpResetChecks(() -> config, sink);
         player.addListeners(new TimerChecks(() -> config, sink));
         player.addListeners(velocity);
-        player.addListeners(keepSprint);
         player.addListeners(new BadPacketsChecks(() -> config, sink));
         SprintChecks sprint = null;
         if (Protocols.playerInputPacketId(protocol) >= 0) {
@@ -139,7 +134,6 @@ public final class VanillaClientRun implements VanillaClient.Output {
             player.addListeners(new InventoryWalkChecks(() -> config, sink));
             player.addListeners(sprint);
         }
-        player.addListeners(noSlow);
         player.addTickListener(phase);
         player.addTickListener(prediction);
         player.addMotionListener(prediction);
@@ -153,9 +147,6 @@ public final class VanillaClientRun implements VanillaClient.Output {
         SprintChecks sprinting = sprint;
         player.addTickListener((p, nanos) -> {
             long before = prediction.judged();
-            velocity.drain(arena);
-            keepSprint.drain(arena);
-            noSlow.drain(arena);
             if (sprinting != null) {
                 sprinting.drain(arena);
             }
@@ -716,30 +707,6 @@ public final class VanillaClientRun implements VanillaClient.Output {
         public boolean clear(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                 long ackedSequence) {
             return all(minX, minY, minZ, maxX, maxY, maxZ, id -> id == 0);
-        }
-
-        @Override
-        public boolean plainFloor(double x, double y, double z, long ackedSequence) {
-            return !slippery(placed(floor(x), floor(y) - 1, floor(z)) >>> 4);
-        }
-
-        @Override
-        public boolean plainFloorUnder(double x, double y, double z, long ackedSequence) {
-            int below = floor(y - 0.5000001D);
-            int feet = floor(y) - 1;
-            return all(x - 0.33D, Math.min(below, feet), z - 0.33D, x + 0.33D, Math.max(below, feet), z + 0.33D,
-                    id -> !slippery(id));
-        }
-
-        @Override
-        public boolean soulSandUnder(double x, double y, double z, long ackedSequence) {
-            int below = floor(y - 0.5000001D);
-            return !all(x - 0.33D, below, z - 0.33D, x + 0.33D, below, z + 0.33D, id -> id != 88);
-        }
-
-        @Override
-        public boolean solidFloor(double minX, double minZ, double maxX, double maxZ, double y, long ackedSequence) {
-            return all(minX, y - 0.001D, minZ, maxX, y - 0.001D, maxZ, BlockShapes::fullCube);
         }
     }
 }

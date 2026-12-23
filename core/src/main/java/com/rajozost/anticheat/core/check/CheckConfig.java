@@ -22,7 +22,6 @@ public final class CheckConfig {
     public static final CheckSettings REACH_SETTINGS = new CheckSettings(true, true, 2.01D, 0.01D, 0.0D);
     public static final CheckSettings TIMER_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 50.0D);
     public static final CheckSettings TIMER_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 300.0D);
-    public static final CheckSettings TIMER_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 20.0D);
 
     /**
      * Lag checks judge hold episodes, decay per client tick like the timer checks, and margin is extra milliseconds of
@@ -101,9 +100,6 @@ public final class CheckConfig {
     /** AutoToolB: {@code margin}: hits of the last 16 in a switch's tick from which each further one fails. */
     public static final CheckSettings AUTOTOOL_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 14.0D);
 
-    /** FastLadderA: exact bound; a failure weighs up to 2, the second confirmed. margin = blocks per tick forgiven. */
-    public static final CheckSettings FASTLADDER_A_SETTINGS = new CheckSettings(true, true, 3.5D, 0.1D, 0.0D);
-
     public static final CheckSettings AUTOCLICKER_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 3.0D);
 
     /**
@@ -180,27 +176,9 @@ public final class CheckConfig {
     public static final CheckSettings CRITICALS_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.04D);
 
     /**
-     * KeepSprintA judges sprinting hits: decay is per passed hit, margin is the blocks of kept motion beyond the
-     * vanilla slowdown that still pass. See {@code docs/checks/keepsprint.md}. KeepSprintB: margin 0 like A since
-     * 2026-12-20 (was 0.02): vanilla slows by exactly 0.6, the only tolerance left is the position rounding.
-     */
-    public static final CheckSettings KEEPSPRINT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
-    public static final CheckSettings KEEPSPRINT_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
-
-    /**
-     * NoSlowA judges ticks with an item in use: decay is per passed tick, margin is the blocks of input beyond the
-     * slowed vanilla input that still pass. 0: the model's float tolerance (0.002) is the only slack; legit traces
-     * peak 0.0003 below it. See {@code docs/checks/noslow.md}.
-     */
-    public static final CheckSettings NOSLOW_A_SETTINGS = new CheckSettings(true, true, 6.0D, 0.25D, 0.0D);
-
-    /**
-     * KnockbackDelayA judges every knockback whose two neighbouring answers arrived: decay is per knockback that was
+     * KnockbackDelayB judges every knockback whose two neighbouring answers arrived: decay is per knockback that was
      * not held, margin is extra milliseconds of hold required. See {@code docs/checks/knockback-delay.md}.
      */
-    public static final CheckSettings KNOCKBACK_DELAY_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
-
-    /** KnockbackDelayB: as KnockbackDelayA, for holds of {@code 15 + margin} ms on 8 of 10 knockbacks. */
     public static final CheckSettings KNOCKBACK_DELAY_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
 
     /**
@@ -250,20 +228,6 @@ public final class CheckConfig {
     public static final CheckSettings VELOCITY_E_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
 
     /**
-     * VelocityF fails a cut knockback only while 5 of the last 20 judged were cut; each one taken exactly takes decay
-     * off. Margin is the blocks of unexplained input still accepted per knockback: 0 (the 0.002 float slack is in the
-     * check). See {@code docs/checks/velocity.md}.
-     */
-    public static final CheckSettings VELOCITY_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
-
-    /**
-     * VelocityH fails a knockback cut in the air ticks after it only while 5 of the last 20 judged were cut; each one
-     * followed exactly takes decay off. Margin is the blocks off every key input still accepted: 0 (the 1e-4 float
-     * slack is in the check). See {@code docs/checks/velocity.md}.
-     */
-    public static final CheckSettings VELOCITY_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.1D, 0.0D);
-
-    /**
      * VelocityG fails a hit in the knockback tick while that many such hits among the last 40 knockbacks are less
      * likely than 10^-margin under the player's own hit rate in the ticks before them; each knockback tick without a
      * hit takes decay off. See {@code docs/checks/velocity.md}.
@@ -276,14 +240,6 @@ public final class CheckConfig {
      * knockback tick standing without a jump takes decay off. See {@code docs/checks/velocity.md}.
      */
     public static final CheckSettings VELOCITY_I_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 6.0D);
-
-    /**
-     * VelocityJ fails every tick after a knockback whose height (or first air tick after the ground) does not follow
-     * from the move before it, as VelocityC; each one that follows takes decay off. Margin is the blocks still accepted
-     * beyond the check's own slack (1e-6 for the height, the strongest air input for the first air tick): 0. See
-     * {@code docs/checks/velocity.md}.
-     */
-    public static final CheckSettings VELOCITY_J_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
 
     /**
      * AutoFishA: a reel-in within a tick of the bite adds 1, a slower one removes {@code decay}; the third fast one in
@@ -404,8 +360,6 @@ public final class CheckConfig {
     public static final CheckSettings SCAFFOLD_E_SETTINGS = new CheckSettings(true, true, 3.5D, 1.0D, 0.0D);
     /** ScaffoldF: exact, a failure weighs 2, decay per click on a block that was there; the second is confirmed. */
     public static final CheckSettings SCAFFOLD_F_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
-    /** ScaffoldG: a repeated turn weighs 1, a different one removes 0.5; margin = degrees added to the 2 degree turn. */
-    public static final CheckSettings SCAFFOLD_G_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
     /** ScaffoldH: exact (the hit point lies on the named face of a full cube), a failure weighs 2; the second is
      *  confirmed. */
     public static final CheckSettings SCAFFOLD_H_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
@@ -509,8 +463,6 @@ public final class CheckConfig {
                 return TIMER_A_SETTINGS;
             case TIMER_B:
                 return TIMER_B_SETTINGS;
-            case TIMER_C:
-                return TIMER_C_SETTINGS;
             case BACKTRACK_A:
             case BACKTRACK_B:
             case BACKTRACK_C:
@@ -570,8 +522,6 @@ public final class CheckConfig {
                 return AUTOTOOL_A_SETTINGS;
             case AUTOTOOL_B:
                 return AUTOTOOL_B_SETTINGS;
-            case FASTLADDER_A:
-                return FASTLADDER_A_SETTINGS;
             case INVENTORY_WALK_A:
                 return INVENTORY_WALK_A_SETTINGS;
             case INVENTORY_WALK_B:
@@ -592,14 +542,6 @@ public final class CheckConfig {
                 return PINGSPOOF_H_SETTINGS;
             case CRITICALS_C:
                 return CRITICALS_C_SETTINGS;
-            case KEEPSPRINT_A:
-                return KEEPSPRINT_A_SETTINGS;
-            case KEEPSPRINT_B:
-                return KEEPSPRINT_B_SETTINGS;
-            case NOSLOW_A:
-                return NOSLOW_A_SETTINGS;
-            case KNOCKBACK_DELAY_A:
-                return KNOCKBACK_DELAY_A_SETTINGS;
             case KNOCKBACK_DELAY_B:
                 return KNOCKBACK_DELAY_B_SETTINGS;
             case KNOCKBACK_DELAY_C:
@@ -614,16 +556,10 @@ public final class CheckConfig {
                 return KNOCKBACK_DISPLACE_C_SETTINGS;
             case VELOCITY_E:
                 return VELOCITY_E_SETTINGS;
-            case VELOCITY_F:
-                return VELOCITY_F_SETTINGS;
             case VELOCITY_G:
                 return VELOCITY_G_SETTINGS;
-            case VELOCITY_H:
-                return VELOCITY_H_SETTINGS;
             case VELOCITY_I:
                 return VELOCITY_I_SETTINGS;
-            case VELOCITY_J:
-                return VELOCITY_J_SETTINGS;
             case FASTBREAK_A:
                 return FASTBREAK_A_SETTINGS;
             case AUTOFISH_A:
@@ -687,8 +623,6 @@ public final class CheckConfig {
                 return SCAFFOLD_E_SETTINGS;
             case SCAFFOLD_F:
                 return SCAFFOLD_F_SETTINGS;
-            case SCAFFOLD_G:
-                return SCAFFOLD_G_SETTINGS;
             case SCAFFOLD_H:
                 return SCAFFOLD_H_SETTINGS;
             case SCAFFOLD_I:

@@ -49,7 +49,6 @@ public enum CheckType {
      * Over many seconds the client's ticks arrive ever earlier against their schedule (lowest arrival offset falls),
      * while the round trip does not: a slow timer (1-5%) that TimerA's per-tick lead does not reach yet.
      */
-    TIMER_C("Timer", "C", "client ticks slightly faster over a long time"),
     /** Inbound packets (transactions too) held back again and again while attacking, with the client's ticks smooth. */
     BACKTRACK_A("Backtrack", "A", "incoming packets held back while fighting"),
     /** Inbound packets held back for a large share of 10 s, with the client's ticks smooth; fighting or not. */
@@ -88,42 +87,21 @@ public enum CheckType {
     BLINK_F("Blink", "F", "own packets held back for over half a second twice within 30 s"),
     /** The server's packets held unhandled after the client's machine received them, while it kept ticking (Blink In). */
     BLINK_G("Blink", "G", "server packets held back after they reached the client (Blink In)"),
-    /** The client moved up less than the vertical velocity the server set, in open air. */
-    VELOCITY_A("Velocity", "A", "took less vertical knockback than sent"),
-    /** No vanilla input explains the client's horizontal move after the server set its velocity, in open air. */
-    VELOCITY_B("Velocity", "B", "took less horizontal knockback than sent"),
-    /** In the air after knockback, the horizontal motion did not follow from the tick before (a delayed cut). */
-    VELOCITY_C("Velocity", "C", "knockback cut short in the air"),
     /**
      * Jump resets in the exact knockback tick, again and again, without the early jumps a human's anticipation gives
      * (a jump-reset module answering the packet).
      */
     VELOCITY_E("Velocity", "E", "jump reset exactly on every knockback (jump-reset module)"),
     /**
-     * Knockbacks cut by less than an input could add, hidden behind an input length no key gives ("half a W"), again
-     * and again: closet anti-knockback that VelocityB's bound lets pass, also inside a jump reset.
-     */
-    VELOCITY_F("Velocity", "F", "took a little less knockback again and again (input no key gives)"),
-    /**
      * A hit on a player in the very tick the client applies its knockback (x/z x0.6) far more often than the player's
      * own hit rate in the ticks before allows: attack-reduce velocity modules.
      */
     VELOCITY_G("Velocity", "G", "hit exactly in the knockback tick again and again (attack-reduce velocity)"),
     /**
-     * In the air ticks after a knockback, a move that no key input of a 1.8.9 length explains (friction, attack
-     * slowdowns and one key exact), again and again: anti-knockback that shaves the motion a little every tick.
-     */
-    VELOCITY_H("Velocity", "H", "shaved its knockback a little in the air again and again (input no key gives)"),
-    /**
      * Jumps from the ground in the very tick the client applies its knockback far more often than in the tick before
      * it: a jump-reset module, also one that jumps at random in fights so that VelocityE sees early jumps.
      */
     VELOCITY_I("Velocity", "I", "jumped exactly in the knockback tick far more often than a tick early (jump-reset module)"),
-    /**
-     * A tick after a knockback that VelocityC does not follow: its height off the client's own gravity in the air, or
-     * the first air tick after a move from the ground off the floor's friction (delayed and vertical cuts).
-     */
-    VELOCITY_J("Velocity", "J", "knockback cut a tick later where VelocityC does not look (height, or the tick after a ground hit)"),
     /** Left clicks averaged over 5 s of client ticks above the configured rate. */
     AUTOCLICKER_A("AutoClicker", "A", "clicks faster than the allowed rate"),
     AUTOCLICKER_B("AutoClicker", "B", "clicks spaced by a program: slow gaps never come in pairs"),
@@ -169,13 +147,6 @@ public enum CheckType {
     CRITICALS_D("Criticals", "D", "attack sent while its own movement was held back"),
     /** A critical hit after a hop the prediction proves no 1.8.9 input makes (mini jump, low hop, packet hop). */
     CRITICALS_E("Criticals", "E", "critical hit after a hop no 1.8.9 input makes"),
-    /** After a sprinting hit on a player, the move kept more than the vanilla 60% of the horizontal motion. */
-    KEEPSPRINT_A("KeepSprint", "A", "kept its speed after a sprinting hit"),
-    KEEPSPRINT_B("KeepSprint", "B", "lost more speed than vanilla after a sprinting hit"),
-    /** While using an item (sword block, bow, food, potion) the input moved the player further than 0.2x allows. */
-    NOSLOW_A("NoSlow", "A", "not slowed while using an item"),
-    /** Inbound packets held from the moment the player's own knockback arrived, again and again, with smooth ticks. */
-    KNOCKBACK_DELAY_A("KnockbackDelay", "A", "held its own knockback back"),
     /** Inbound packets held 15+ ms from the own knockback on, on nearly every knockback (short Knockback Delay). */
     KNOCKBACK_DELAY_B("KnockbackDelay", "B", "held its own knockback back a little, every time"),
     /**
@@ -218,8 +189,6 @@ public enum CheckType {
     SCAFFOLD_E("Scaffold", "E", "aimed at the same point of every new block"),
     /** A block click on air, a liquid or fire as the client held it: the look ray never stops there. */
     SCAFFOLD_F("Scaffold", "F", "clicked air or a liquid (no block there to click)"),
-    /** Block clicks in a row whose ticks turned the look by the same yaw and pitch change, 2+ degrees each (rotations). */
-    SCAFFOLD_G("Scaffold", "G", "turned by the same angle for every block click"),
     SCAFFOLD_H("Scaffold", "H", "clicked a point that is not on the face it named"),
     /**
      * The look came back bit for bit to the one it had before turning 30+ degrees (yaw) and 10+ (pitch) away for a
@@ -450,8 +419,6 @@ public enum CheckType {
     AUTOTOOL_A("AutoTool", "A", "switched to the right tool in the tick it started digging, dig after dig"),
     /** Another slot in the tick of a hit on a player, hit after hit (AutoWeapon, attribute swap). */
     AUTOTOOL_B("AutoTool", "B", "switched to another slot in the tick of the hit, hit after hit"),
-    /** Climbed a ladder or vine faster than 1.8.9 climbs (FastLadder). */
-    FASTLADDER_A("FastLadder", "A", "climbed a ladder or vine faster than possible"),
     /**
      * A right click's hit point ({@code C02 INTERACT_AT}, relative to where the client showed the target) is on no
      * legitimate look ray from any position the client could have shown the target at: the client showed it

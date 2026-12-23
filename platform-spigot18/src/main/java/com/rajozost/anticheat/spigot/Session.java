@@ -30,8 +30,6 @@ import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.core.version.UseRotations;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
-import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
-import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
@@ -61,7 +59,6 @@ import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.Violation;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -347,7 +344,7 @@ public final class Session {
 
     // Position-and-look packets that may have been written for a use-item packet (1.17-1.20.6: the client's own,
     // 1.21+: ViaVersion's): held until the client's next packet tells. What the server writes in between is reported
-    // first: it says nothing about the held one, and taken for a tick it made the client a tick too fast (TimerC).
+    // first: it says nothing about the held one, and taken for a tick it made the client a tick too fast.
     // Network thread only.
     private final UseRotations useRotations = new UseRotations();
 

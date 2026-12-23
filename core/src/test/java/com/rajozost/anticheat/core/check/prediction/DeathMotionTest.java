@@ -1,8 +1,9 @@
-package com.rajozost.anticheat.core.check.velocity;
+package com.rajozost.anticheat.core.check.prediction;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.movement.PredictionWorld;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -16,8 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A player knocked back dies in the air: {@code S19} status 3 makes the 1.8.9 client run {@code EntityPlayer.onDeath},
  * which replaces its motion (0.1 up, 0.1 along {@code attackedAtYaw + rotationYaw}) and blocks its input until it
- * respawns. Without the death the movement checks see a move that does not follow from the knockback (the live
- * VelocityC flags at death); with it they judge nothing until the respawn has been applied.
+ * respawns. Without the death the movement checks see a move that does not follow from the knockback; with it they judge nothing until the respawn has been applied.
  */
 class DeathMotionTest {
 
@@ -27,14 +27,29 @@ class DeathMotionTest {
     private static List<CheckType> run(boolean announceDeath) {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         List<CheckType> failed = new ArrayList<>();
-        VelocityChecks velocity = new VelocityChecks(CheckConfig::defaults, v -> failed.add(v.check));
-        MotionView open = (a, b, c, d, e, f, acked) -> true;
-        ctx.addTickListener(velocity);
-        ctx.addMotionListener(velocity);
-        ctx.addAttackListener(velocity);
-        ctx.addTickListener((p, n) -> {
-            velocity.drain(open);
-        });
+        PredictionChecks prediction = new PredictionChecks(CheckConfig::defaults, v -> failed.add(v.check));
+        PredictionWorld floor = new PredictionWorld() {
+            @Override
+            public int state(int x, int y, int z) {
+                return y < GROUND ? 1 << 4 : 0;
+            }
+
+            @Override
+            public void at(long ackedSequence) {
+            }
+
+            @Override
+            public int depthStrider() {
+                return 0;
+            }
+
+            @Override
+            public boolean alone(double a, double b, double c, double d, double e, double f) {
+                return true;
+            }
+        };
+        ctx.addListeners(prediction);
+        ctx.addTickListener((p, n) -> prediction.drain(floor));
         ctx.serverJoinGame(0, SELF);
 
         double x = 0.0D;
@@ -101,13 +116,12 @@ class DeathMotionTest {
             } else {
                 onGround = false;
             }
-            double friction = wasOnGround ? 0.6D * 0.91D : 0.91D;
+            double friction = wasOnGround ? 0.6F * 0.91F : 0.91F;
             mx *= friction;
             mz *= friction;
-            my = (my - 0.08D) * 0.98D;
+            my = (my - 0.08D) * (double) 0.98F;
             ctx.clientFlying(t, true, x, y, z, true, 0.0F, 0.0F, onGround);
         }
-        velocity.drain(open);
         return failed;
     }
 
@@ -119,9 +133,9 @@ class DeathMotionTest {
 
     @Test
     void withoutTheDeathTheChecksFail() {
-        // The failure the exemption removes: the live VelocityC flags at death.
+        // The failure the exemption removes.
         List<CheckType> failed = run(false);
-        assertTrue(failed.contains(CheckType.VELOCITY_C), failed.toString());
+        assertTrue(failed.contains(CheckType.PREDICTION_A), failed.toString());
     }
 
     @Test

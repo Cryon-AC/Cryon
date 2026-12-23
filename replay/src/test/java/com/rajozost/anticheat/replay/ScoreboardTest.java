@@ -16,17 +16,15 @@ import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
-import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
-import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -118,19 +116,12 @@ class ScoreboardTest {
         TimerChecks timer = new TimerChecks(cfg, sink);
         KillAuraChecks killAura = new KillAuraChecks(cfg, sink);
         LagChecks lag = new LagChecks(cfg, sink);
-        VelocityChecks velocity = new VelocityChecks(cfg, sink);
+        JumpResetChecks velocity = new JumpResetChecks(cfg, sink);
         AutoClickerChecks clicker = new AutoClickerChecks(cfg, sink);
         CriticalsChecks criticals = new CriticalsChecks(cfg, sink);
-        KeepSprintChecks keepSprint = new KeepSprintChecks(cfg, sink);
-        NoSlowChecks noSlow = new NoSlowChecks(cfg, sink);
         MotionView plainOpenAir = new MotionView() {
             @Override
             public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-                return true;
-            }
-
-            @Override
-            public boolean plainFloor(double x, double y, double z, long acked) {
                 return true;
             }
         };
@@ -164,25 +155,12 @@ class ScoreboardTest {
             ctx.addTransactionListener(lag);
             ctx.addKeepAliveListener(lag);
             ctx.addMotionListener(lag);
-            ctx.addAttackListener(velocity);
             ctx.addTickListener(velocity);
             ctx.addMotionListener(velocity);
-            ctx.addItemUseListener(velocity);
-            ctx.addTickListener((p, nanos) -> velocity.drain(plainOpenAir));
             ctx.addTickListener(clicker);
             ctx.addTickListener(criticals);
             ctx.addAttackListener(criticals);
             ctx.addTransactionListener(criticals);
-            ctx.addAttackListener(keepSprint);
-            ctx.addTickListener(keepSprint);
-            ctx.addMotionListener(keepSprint);
-            ctx.addFlagListener(keepSprint);
-            ctx.addTickListener((p, nanos) -> keepSprint.drain(plainOpenAir));
-            ctx.addTickListener(noSlow);
-            ctx.addMotionListener(noSlow);
-            ctx.addItemUseListener(noSlow);
-            ctx.addFlagListener(noSlow);
-            ctx.addTickListener((p, nanos) -> noSlow.drain(plainOpenAir));
             ctx.addMotionListener(knockbackDelay);
             ctx.addTransactionListener(knockbackDelay);
             ctx.addTickListener(knockbackDelay);

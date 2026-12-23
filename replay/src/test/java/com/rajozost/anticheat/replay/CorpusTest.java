@@ -11,8 +11,6 @@ import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
-import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
-import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
@@ -56,7 +54,7 @@ import com.rajozost.anticheat.core.strictness.StrictnessSettings;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -162,50 +160,7 @@ class CorpusTest {
             public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
                 return base.clear(a, b, c, d, e, f, acked) && (!blocks.recorded() || openCells(blocks, a, b, c, d, e, f));
             }
-
-            @Override
-            public boolean plainFloor(double x, double y, double z, long acked) {
-                // As BukkitMotionView: the block the friction is read from is not ice, packed ice or slime.
-                return base.plainFloor(x, y, z, acked) && (!blocks.recorded() || !slippery(blocks.state(
-                        (int) Math.floor(x), (int) Math.floor(y) - 1, (int) Math.floor(z))));
-            }
-
-            @Override
-            public boolean alone(double a, double b, double c, double d, double e, double f) {
-                return base.alone(a, b, c, d, e, f);
-            }
-
-            @Override
-            public boolean solidFloor(double a, double b, double c, double d, double feetY, long acked) {
-                return blocks.recorded() && fullFloor(blocks, a, b, c, d, feetY);
-            }
         };
-    }
-
-    /** Ice, packed ice or slime: a friction other than the plain 0.6 (a cell the trace did not record is air). */
-    private static boolean slippery(int state) {
-        if (state == BlockStates.UNKNOWN) {
-            return false;
-        }
-        int id = state >>> 4;
-        return id == 79 || id == 174 || id == 165;
-    }
-
-    /** Every recorded cell of the layer under the feet in the area is a full cube (a trace without blocks: false). */
-    private static boolean fullFloor(TraceWorld w, double minX, double minZ, double maxX, double maxZ, double feetY) {
-        if (!inWorld(minX, minZ, maxX, maxZ) || !((maxX - minX + 1.0D) * (maxZ - minZ + 1.0D) <= 512.0D)) {
-            return false;
-        }
-        int y = (int) Math.floor(feetY - 0.001D);
-        for (int x = (int) Math.floor(minX); x <= (int) Math.floor(maxX); x++) {
-            for (int z = (int) Math.floor(minZ); z <= (int) Math.floor(maxZ); z++) {
-                int s = w.state(x, y, z);
-                if (s == BlockStates.UNKNOWN || !BlockShapes.fullCube(s >>> 4)) {
-                    return false;
-                }
-            }
-        }
-        return true;
     }
 
     /** As the plugin's {@code loaded(x, z)}: no chunk exists past the world border, so nothing there is judged. */
@@ -293,13 +248,10 @@ class CorpusTest {
             case "GroundSpoof":
             case "Jump":
             case "Sprint":
-            case "FastLadder":
             case "Phase":
-            case "NoSlow":
             case "Aim":
             case "AutoClicker":
             case "AutoBlock":
-            case "KeepSprint":
             case "Criticals":
             case "Scaffold":
             case "Tower":
@@ -332,7 +284,7 @@ class CorpusTest {
             case "AutoTotem":
                 return true;
             default:
-                return WTapChecks.judges(t) || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
+                return WTapChecks.judges(t) || JumpResetChecks.judges(t) || VelocityHitChecks.judges(t)
                         || KillAuraChecks.judges(t) || PredictionChecks.judges(t);
         }
     }
@@ -395,23 +347,16 @@ class CorpusTest {
         KillAuraChecks killAura = new KillAuraChecks(cfg, rate);
         LagChecks lag = new LagChecks(cfg, rate);
         // Traces carry no blocks: judged as if in open air, which is stricter than the plugin.
-        VelocityChecks velocity = new VelocityChecks(cfg, rate);
+        JumpResetChecks velocity = new JumpResetChecks(cfg, rate);
         AutoClickerChecks clicker = new AutoClickerChecks(cfg, rate);
         CriticalsChecks criticals = new CriticalsChecks(cfg, rate);
         MotionView openAir = (a, b, c, d, e, f, acked) -> true;
-        KeepSprintChecks keepSprint = new KeepSprintChecks(cfg, rate);
         // 1.9+: sword blocks as a server with ViaVersion's default settings gives them.
         int swords = via ? SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM : 0;
-        NoSlowChecks noSlow = new NoSlowChecks(cfg, rate, swords);
         // The test server's floors are plain blocks (no ice or slime).
         MotionView plainOpenAir = new MotionView() {
             @Override
             public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-                return true;
-            }
-
-            @Override
-            public boolean plainFloor(double x, double y, double z, long acked) {
                 return true;
             }
         };
@@ -423,7 +368,6 @@ class CorpusTest {
         ScaffoldChecks scaffold = new ScaffoldChecks(cfg, rate);
         // InteractA on traces with blocks only (as WallA); B counts every other player as cover, as WallB.
         InteractChecks interact = new InteractChecks(cfg, rate);
-        // Open air on a plain floor, as for NoSlow.
         PingSpoofChecks pingSpoof = new PingSpoofChecks(cfg, rate);
         KnockbackOrderChecks knockbackOrder = new KnockbackOrderChecks(cfg, rate);
         BadPacketsChecks badPackets = new BadPacketsChecks(cfg, rate);
@@ -515,12 +459,9 @@ class CorpusTest {
             // motion (water, a web, a wall), as the plugin's do; cells the trace did not record count as air.
             TraceWorld blocks = new TraceWorld();
             TraceBlockView wallView = new TraceBlockView(blocks);
-            // Velocity also sees the walls a trace without blocks shows and the flight it allows.
             TraceHints hints = new TraceHints();
-            MotionView velocityView = hints.view(recorded(plainOpenAir, blocks), ctx, true);
             // As the plugin's BukkitMotionView: no move is judged while the server lets the client fly.
-            MotionView keepSprintView = hints.view(recorded(plainOpenAir, blocks), ctx, false);
-            MotionView noSlowView = hints.view(recorded(plainOpenAir, blocks), ctx, false);
+            MotionView sprintView = hints.view(recorded(plainOpenAir, blocks), ctx, false);
             int[] gateTargets = new int[64];
             int[] gateCount = new int[1];
             long[] wallMark = new long[1];
@@ -569,25 +510,12 @@ class CorpusTest {
                 }
                 clicks.n = 0;
             });
-            ctx.addAttackListener(velocity);
             ctx.addTickListener(velocity);
             ctx.addMotionListener(velocity);
-            ctx.addItemUseListener(velocity);
-            ctx.addTickListener((p, nanos) -> velocity.drain(velocityView));
             ctx.addTickListener(clicker);
             ctx.addTickListener(criticals);
             ctx.addAttackListener(criticals);
             ctx.addTransactionListener(criticals);
-            ctx.addAttackListener(keepSprint);
-            ctx.addTickListener(keepSprint);
-            ctx.addMotionListener(keepSprint);
-            ctx.addFlagListener(keepSprint);
-            ctx.addTickListener((p, nanos) -> keepSprint.drain(keepSprintView));
-            ctx.addTickListener(noSlow);
-            ctx.addMotionListener(noSlow);
-            ctx.addItemUseListener(noSlow);
-            ctx.addFlagListener(noSlow);
-            ctx.addTickListener((p, nanos) -> noSlow.drain(noSlowView));
             ctx.addMotionListener(knockbackDelay);
             ctx.addTransactionListener(knockbackDelay);
             ctx.addTickListener(knockbackDelay);
@@ -686,7 +614,7 @@ class CorpusTest {
             ctx.addListeners(keyedWalk);
             ctx.addListeners(modernRefill);
             ctx.addListeners(keyedSprint);
-            ctx.addTickListener((p, nanos) -> keyedSprint.drain(noSlowView));
+            ctx.addTickListener((p, nanos) -> keyedSprint.drain(sprintView));
             ctx.addListeners(inventory);
             ConnectionEventsTee feed = new ConnectionEventsTee(ctx, new CrasherFeed(ctx, crasher) {
                 @Override
@@ -753,10 +681,7 @@ class CorpusTest {
         StringBuilder summary = new StringBuilder(prefix + String.format("%-28s %-5s %4d attacks (%d not evaluated):",
                 file, label, checks.evaluatedAttacks(), notOk[0]));
         for (CheckType t : CheckType.values()) {
-            if (t == CheckType.VELOCITY_H) {
-                summary.append(String.format(" %s %d/%d (%d of %d cut)", t.id(), velocity.failures(t),
-                        velocity.violations(t), velocity.afterCuts(), velocity.afterJudged()));
-            } else if (VelocityChecks.judges(t)) {
+            if (JumpResetChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d", t.id(), velocity.failures(t), velocity.violations(t)));
             } else if (t.family().equals("Timer")) {
                 summary.append(String.format(" %s %d/%d", t.id(), timer.failedTicks(t), timer.violations(t)));
@@ -781,22 +706,10 @@ class CorpusTest {
                         clicker.violations(t), clicker.maxWindowCps()));
             } else if (CriticalsChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d", t.id(), criticals.failures(t), criticals.violations(t)));
-            } else if (t == CheckType.KEEPSPRINT_B) {
-                summary.append(String.format(" %s %d/%d (%d passed, min kept x%.2f)", t.id(), keepSprint.failures(t),
-                        keepSprint.violations(t), keepSprint.passes(t), keepSprint.minKept()));
-            } else if (KeepSprintChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d sprint hits, %d passed, echo %d/%d, max kept x%.2f)",
-                        t.id(), keepSprint.failures(), keepSprint.violations(), keepSprint.sprintHits(),
-                        keepSprint.passes(), keepSprint.echoPasses(), keepSprint.echoFailures(), keepSprint.maxKept()));
-            } else if (NoSlowChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d uses, %d unknown, %d ticks, %d passed, max +%.3f, "
-                                + "%d attacks while using)", t.id(), noSlow.failures(), noSlow.violations(),
-                        noSlow.uses(), noSlow.unknownUses(), noSlow.usingTicks(), noSlow.passes(), noSlow.maxExcess(),
-                        noSlow.attacksWhileUsing()));
             } else if (KnockbackDelayChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d knockbacks, %d held, longest %.0fms)",
                         t.id(), knockbackDelay.failures(t), knockbackDelay.violations(t), knockbackDelay.judged(),
-                        knockbackDelay.delayed(), knockbackDelay.maxOnsetMs()));
+                        knockbackDelay.slowed(), knockbackDelay.maxOnsetMs()));
             } else if (KnockbackDisplaceChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d hits, max flick %.1f, missed %.1f, added angles %d, step %.5f)",
                         t.id(), knockbackDisplace.failures(t), knockbackDisplace.violations(t),
@@ -814,8 +727,8 @@ class CorpusTest {
                         fastPlace.failures(t), fastPlace.violations(t), fastPlace.judged(), fastPlace.longestRun(1),
                         fastPlace.longestRun(2), fastPlace.longestRun(3), fastPlace.sameTickClicks()));
             } else if (ScaffoldChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d clicks, %d turns)", t.id(), scaffold.failures(t),
-                        scaffold.violations(t), scaffold.judged(), scaffold.turnsJudged()));
+                summary.append(String.format(" %s %d/%d (%d clicks)", t.id(), scaffold.failures(t),
+                        scaffold.violations(t), scaffold.judged()));
             } else if (InteractChecks.judges(t)) {
                 if (t != CheckType.INTERACT_A) {
                     summary.append(String.format(" %s %d/%d (%d digs, %d with a player near)", t.id(),
@@ -1065,10 +978,6 @@ class CorpusTest {
             assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
             assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
         }
-        if (label.equals("legit")) {
-            // Lag cheats (FakeLag holding ticks at an epoch start) may fail TimerC; legit play never.
-            assertEquals(0, timer.failedTicks(CheckType.TIMER_C), "TimerC failed a legit trace");
-        }
         assertTrue(cancelled[0] <= checks.failedAttacks(CheckType.REACH_B),
                 "an attack cancelled at arrival must also fail ReachB");
         // The lag checks once more, after 40 s of walking alone first, as in a live session (see LagWarmup).
@@ -1116,11 +1025,9 @@ class CorpusTest {
                     continue;
                 }
                 long failed = CriticalsChecks.judges(t) ? criticals.failures(t)
-                        : VelocityChecks.judges(t) ? velocity.failures(t)
+                        : JumpResetChecks.judges(t) ? velocity.failures(t)
                         : KillAuraChecks.judges(t) ? killAura.failures(t)
                         : LagChecks.judges(t) ? lag.failures(t)
-                        : KeepSprintChecks.judges(t) ? keepSprint.failures(t)
-                        : NoSlowChecks.judges(t) ? noSlow.failures()
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.failures(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.failures(t)
                         : FastBreakChecks.judges(t) ? fastBreak.failures()
@@ -1180,12 +1087,10 @@ class CorpusTest {
                 if (PredictionChecks.judges(t)) {
                     continue; // needs the trace's blocks: asserted in PredictionTraceTest
                 }
-                int raised = VelocityChecks.judges(t) ? velocity.violations(t)
+                int raised = JumpResetChecks.judges(t) ? velocity.violations(t)
                         : t.family().equals("Timer") ? timer.violations(t)
                         : KillAuraChecks.judges(t) ? killAura.violations(t)
                         : LagChecks.judges(t) ? Math.max(lag.violations(t), warm.violations(t))
-                        : KeepSprintChecks.judges(t) ? keepSprint.violations(t)
-                        : NoSlowChecks.judges(t) ? noSlow.violations()
                         : KnockbackDelayChecks.judges(t) ? knockbackDelay.violations(t)
                         : KnockbackDisplaceChecks.judges(t) ? knockbackDisplace.violations(t)
                         : FastBreakChecks.judges(t) ? fastBreak.violations()

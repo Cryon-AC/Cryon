@@ -66,11 +66,11 @@ final class SetbackRules {
     }
 
     /**
-     * Whether a check's setback stands on where the player is. Not TimerA, InventoryWalkA and NoSlowA: they judge the
-     * time, the window or the item, and the fall they may be confirmed in is a real one.
+     * Whether a check's setback stands on where the player is. Not TimerA and InventoryWalkA: they judge the
+     * time or the window, and the fall they may be confirmed in is a real one.
      */
     static boolean judgesPlace(CheckType type) {
-        return type != CheckType.TIMER_A && type != CheckType.INVENTORY_WALK_A && type != CheckType.NOSLOW_A;
+        return type != CheckType.TIMER_A && type != CheckType.INVENTORY_WALK_A;
     }
 
     /** Fall distance from which a player counts as falling: above a tick on a ladder or in water, which clears it. */
