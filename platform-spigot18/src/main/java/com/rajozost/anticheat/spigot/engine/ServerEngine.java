@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 /**
@@ -79,6 +80,21 @@ public interface ServerEngine {
      */
     default boolean mayBreakAtOnce(Player player, int wireSlot, int state, int hasteLevel, int protocol) {
         return true;
+    }
+
+    /**
+     * Main thread: every block of {@code world} that has changed and that the server has not written to anyone yet. A
+     * server that follows each client's blocks ({@link #blocks}) knows them there and gives none here.
+     */
+    default void unsentBlocks(World world, UnsentBlocks into) {
+    }
+
+    /**
+     * Main thread: runs {@code task} every tick after the worlds have handed their block changes to the connections.
+     * Returns what ends it, or null where the server has no such place or does not need one ({@link #blocks}).
+     */
+    default Runnable atTickEnd(Runnable task) {
+        return null;
     }
 
     /** The server's own blocks for the packets about them, or null: then no client's blocks are followed. */

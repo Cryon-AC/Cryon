@@ -64,6 +64,11 @@ final class WallService implements Listener {
     private ConcurrentHashMap<Class<?>, LongAdder[]> tickPerf;
     private final ParallelDrain.Job drainJob = this::drainItem;
     private final WorldStates worldStates = new WorldStates();
+    /** The worlds {@link #recent} was told the unsent blocks of, in this tick. */
+    private World[] unsentWorlds = new World[4];
+    private int unsentCount;
+    private final SentMarks sentMarks = new SentMarks();
+    private Runnable endOfTickEnd;
     private volatile int viaLinks = RayShapes.LINKS_NONE;
     private final BooleanSupplier validateHits;
     /** The owner's mitigation per check: the Phase glitch guard follows PhaseC's. */
@@ -147,6 +152,11 @@ final class WallService implements Listener {
         int verdict;
         try {
             verdict = checks.refuseHit(event.getEntity().getEntityId(), view, now, session.serverNewWorldNanos());
+            if (verdict != WallChecks.GATE_ALLOW) {
+                // Not behind a wall that was set since the last drain and that the attacker's client has not been sent.
+                sessions.engine().unsentBlocks(attacker.getWorld(), recent);
+                verdict = checks.refuseHit(event.getEntity().getEntityId(), view, now, session.serverNewWorldNanos());
+            }
         } finally {
             long spent = System.nanoTime() - now;
             Perf.recordMain(Perf.Part.HITS, spent);
@@ -166,9 +176,21 @@ final class WallService implements Listener {
         plugin.getServer().getPluginManager().registerEvents(blockChanges, plugin);
         plugin.getServer().getPluginManager().registerEvents(placements, plugin);
         main.add(Perf.Part.DRAINS, this::drainAll);
+        Runnable timed = MainTick.timed(Perf.Part.DRAINS, sentMarks::tickEnd);
+        endOfTickEnd = sessions.engine().atTickEnd(() -> {
+            try {
+                timed.run();
+            } catch (Throwable t) {
+                failures.failed("End of the tick", t);
+            }
+        });
     }
 
     void stop() {
+        if (endOfTickEnd != null) {
+            endOfTickEnd.run();
+            endOfTickEnd = null;
+        }
         HandlerList.unregisterAll(this);
         HandlerList.unregisterAll(blockChanges);
         HandlerList.unregisterAll(placements);
@@ -179,6 +201,7 @@ final class WallService implements Listener {
         long now = System.nanoTime();
         ConcurrentHashMap<Class<?>, LongAdder[]> perf = Perf.detail();
         recent.prune(now);
+        recent.clearUnsent();
         pistonCells.prune(now);
         obstacles.scan(plugin.getServer().getOnlinePlayers(), now);
         int n = 0;
@@ -199,6 +222,8 @@ final class WallService implements Listener {
             tickPlayers[n] = online;
             n++;
         }
+        Arrays.fill(unsentWorlds, 0, unsentCount, null);
+        unsentCount = 0;
         // The drains read the world and their own session only: in parallel while this thread waits (and helps).
         tickNow = now;
         tickPerf = perf;
@@ -223,15 +248,35 @@ final class WallService implements Listener {
         }
     }
 
+    /** Once per tick and world ({@link #unsentWorlds}). */
+    private void readUnsent(World world) {
+        for (int i = 0; i < unsentCount; i++) {
+            if (unsentWorlds[i] == world) {
+                return;
+            }
+        }
+        if (unsentCount == unsentWorlds.length) {
+            unsentWorlds = Arrays.copyOf(unsentWorlds, unsentCount * 2);
+        }
+        unsentWorlds[unsentCount++] = world;
+        sessions.engine().unsentBlocks(world, recent);
+    }
+
     /** Main thread, before the drains: what one session needs from the world this tick; its online player or null. */
     private Player prepare(Session session, long now) {
         // Before the drains read this tick's ticks: a setback processed by now had its answer among them.
-        session.setback.onItsWayAtDrain = session.setback.flight.inFlight();
+        // A tick whose drain has to wait leaves that answer among them, so the setback still counts as on its way.
+        session.setback.onItsWayAtDrain = session.setback.flight.inFlight()
+                || session.setback.onItsWayAtDrain && SentMarks.behind(session.sentMarks);
         UUID who = session.user().getUUID();
         Player online = who == null ? null : plugin.getServer().getPlayer(who);
         if (online != null) {
             // Before anything reads the blocks: blocks sent that the world does not hold become ghosts.
             worldStates.world = online.getWorld();
+            readUnsent(worldStates.world);
+            if (session.sentMarks == null) {
+                session.sentMarks = sentMarks.of(session.packets.eventLoop());
+            }
             session.blockSync().reconcile(worldStates);
             ScaffoldChecks scaffold = session.check(ScaffoldChecks.class);
             NukerChecks nuker = session.check(NukerChecks.class);
@@ -261,12 +306,15 @@ final class WallService implements Listener {
     private void drainSession(Lane lane, Session session, Player online) {
         long now = tickNow;
         ConcurrentHashMap<Class<?>, LongAdder[]> perf = tickPerf;
-        if (online != null) {
+        // Block packets of the last tick not recorded yet: the ticks wait for the next drain. Phase and Wall fail nothing
+        // before a mark of their own has run.
+        boolean known = online != null && !SentMarks.behind(session.sentMarks);
+        if (known) {
             drainMotion(lane, session, online, now, perf);
         }
         // Phase first: PredictionA leaves a move Phase failed to it.
         drainPhase(lane, session, online, now, perf);
-        if (online != null) {
+        if (known) {
             drainPrediction(lane, session, online, now, perf);
         }
         drainWalls(lane, session, online, now, perf);

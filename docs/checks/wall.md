@@ -114,7 +114,8 @@ Blocks may only be read on the server's main thread. Attacks are captured on the
 thread once they are 100 ms old, so block packets of the attack's own tick are known. A wall found then is failed only
 on a later server tick, once a mark queued on the network thread behind every packet written so far has run, and only
 if the same wall still stands: a plugin can set blocks without an event (minigame walls, arena resets), and their
-packets are written at the end of the tick, after the main thread already saw the new blocks.
+packets are written at the end of the tick, after the main thread already saw the new blocks. From 2026-12-23 the
+server is asked which blocks it has not sent yet, and those are not known in that drain either (`prediction.md`).
 
 Not judged:
 
@@ -195,8 +196,9 @@ the hit; the gate decides as the server applies the hit.
   within the 500 ms, the hit lands too (the server may be applying that one; before, the attacks left could refuse it).
 - Unlike WallA/WallC's alerts there is no confirming drain a tick later. What that drain guards against: a plugin that
   sets a block without an event while the block packet is not yet recorded on the network thread. Blocks the server
-  sent the client after its last answered transaction never count, nor blocks changed in the last 3 s by an event,
-  so the remaining risk is a block a plugin placed without an event in the same server tick as the hit.
+  sent the client after its last answered transaction never count, nor blocks changed in the last 3 s by an event, nor
+  (from 2026-12-23) blocks the server has not sent yet: it is asked for them before a hit is refused
+  (`ServerEngine.unsentBlocks`).
 - Cost: one WallA proof (and WallC's if WallA does not hold) per attack in the window, only for damaging hits, with
   the per-attack block cache. `/ac info` shows `wall` and `aimed through a wall` next to the reach and hitbox refusals.
 

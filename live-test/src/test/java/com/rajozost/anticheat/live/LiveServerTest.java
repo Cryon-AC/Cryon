@@ -253,6 +253,24 @@ class LiveServerTest {
         platform.activityCount = () -> platform.round;
         platform.activityMin = 12;
         r.add(platform);
+        // The ground it walks on, taken away from the console, each time in a new place: gone in the server's world a
+        // tick before the client is sent that. It walks in small circles.
+        Role floorless = new Role("LegitFloor", true, 480.5, GROUND, 400.5, 0.0F, new Dummy() {
+            @Override
+            public void tick(Bot b) {
+                b.forward = 1;
+                b.yaw += 20.0F;
+            }
+        });
+        for (int k = 0; k < 15; k++) {
+            int x = 480 + 12 * k;
+            floorless.rounds.add("tp LegitFloor " + x + ".5 " + GROUND + " 400.5 0 0");
+            floorless.rounds.add("fill " + (x - 4) + " " + (GROUND - 2) + " 396 " + (x + 4) + " " + (GROUND - 1) + " 404 air");
+        }
+        floorless.activity = "teleports and floors taken away";
+        floorless.activityCount = () -> floorless.round;
+        floorless.activityMin = 12;
+        r.add(floorless);
         Role phase = new Role("CheatPhase", false, 500.5, GROUND, 0.5, -90.0F, Cheats.phase(503, 0.5),
                 "PhaseA", "PhaseB", "PredictionA");
         phase.setup.add("fill 503 " + GROUND + " -3 503 " + (GROUND + 2) + " 4 stone");
@@ -421,7 +439,8 @@ class LiveServerTest {
             String[] events = {"kill", "rejoin", "kill", "rejoin"};
             int next = 0;
             while (System.nanoTime() < end) {
-                Thread.sleep(250);
+                // Not a whole number of server ticks: the commands come at every place in the drains' rhythm.
+                Thread.sleep(220 + (System.nanoTime() >>> 10) % 67);
                 long at = (System.nanoTime() - begin) / 1_000_000_000L;
                 for (Role role : roles) {
                     if (!role.rounds.isEmpty() && at >= (long) ROUND_SECONDS * (role.round + 1)) {

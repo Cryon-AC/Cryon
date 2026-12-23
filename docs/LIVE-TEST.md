@@ -7,7 +7,7 @@ the vehicle oracle run once a day on `main` (`daily.yml`), and by hand on a bran
 servers.
 
 ```
-LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 45 bots, 60 s
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 46 bots, 60 s
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...          # B4: platform CPU
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lag -Dlive.java=...           # setbacks under lag, 29 bots
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=vialag -Dlive.java17=...      # 1.12.2-1.21.4 bots, lag, setbacks on
@@ -15,6 +15,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=.
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=pvp -Dlive.java=...           # legit PvP, ping, jitter, low fps
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=viapvp -Dlive.java17=...      # the same on every newer release
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=arena -Dlive.humans.seconds=40 -Dlive.java=...  # blocks set by commands
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=via -Dlive.java17=...         # 1.12.2/1.16.5/1.20.1/1.21.4 bots via ViaVersion
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modern -Dlive.modernJava=...  # Paper 1.21.11 (Java 21)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modernperf -Dlive.modernJava=... -Dlive.perf.bots=60  # its CPU
@@ -97,6 +98,7 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | LegitRejoin | `Dummy`, disconnects and joins again at 20 s and 40 s | 0 flags, 2+ rejoins |
 | LegitRespawn | `Dummy`, killed at 10 s and 30 s | 0 flags, 2+ respawns |
 | LegitPlatform | no input, steady 19 fps; every 6 s a teleport and the platform under it in one server tick, then down again and the platform taken away | 0 flags, 12+ commands (#422) |
+| LegitFloor | walks in small circles; every 4 s to a new place, where the console then takes the ground away (`/fill`: no block event, sent to the client a server tick later) | 0 flags, 12+ commands |
 
 Dummies (ReachDummy, SprintDummy, VeloHitter, AuraDummyA/B, WallDummy, BaitDummy) are legit and must stay at 0 too. A
 creeping phase (0.05 a tick into the wall) is no test: vanilla's own check already pulls any box deeper than 0.0625 back.
@@ -276,6 +278,12 @@ One walker per release (`VDie...`) is killed every 15 s and clicks Respawn after
 packets per death): a new player entity with its first packets, and on 1.21.2+ the teleport ViaVersion adds after each
 respawn (position 0 0 0 relative, yaw -180), whose confirmation it drops while the position answer goes on to the server.
 First run (120 s, 7 deaths each): 0 flags.
+
+### Blocks set by commands (`-Dlive.scenario=arena`)
+
+40 legit 1.8.9 bots on the lines below jump for 40 s while the console sets and removes blocks over them, 4 or 10,000 at
+a time for each: no Bukkit event, whole sections in one packet, and a server that stalls and catches up
+(`docs/checks/prediction.md`, "Blocks changed without an event"). Report `live-arena-report.md`.
 
 ### PvP under ping, jitter and low FPS (`-Dlive.scenario=pvp`, `viapvp`)
 

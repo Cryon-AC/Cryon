@@ -1,6 +1,9 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.util.LongIntMap;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
+import com.rajozost.anticheat.spigot.engine.UnsentBlocks;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 
@@ -13,7 +16,7 @@ import java.util.UUID;
  * Blocks changed by server events in the last {@link BlockSync#WINDOW_NANOS}, per world. Main thread only; entries
  * expire in the order they were added.
  */
-final class RecentChanges {
+final class RecentChanges implements UnsentBlocks {
 
     private static final class Change {
         final UUID world;
@@ -42,6 +45,43 @@ final class RecentChanges {
      * follows those through the piston's {@code S24} ({@link PistonCells}).
      */
     private final Map<UUID, Map<Long, Boolean>> pistonOnly = new HashMap<>();
+
+    /**
+     * Blocks changed and not yet written to any client as this tick's drains start, and columns with whole sections of
+     * them ({@code chunk key} to the sections' bits). A command or a plugin's task sets blocks without an event, and the
+     * server writes them only in its next world tick: until then nothing else tells that the client has the old ones.
+     * One set for all worlds: a block at the same place in another world is not known for the same one drain.
+     */
+    private final LongIntMap unsent = new LongIntMap();
+    private final LongIntMap unsentSections = new LongIntMap();
+
+    /** Before {@link ServerEngine#unsentBlocks} is asked again. */
+    void clearUnsent() {
+        if (unsent.size() != 0) {
+            unsent.clear();
+        }
+        if (unsentSections.size() != 0) {
+            unsentSections.clear();
+        }
+    }
+
+    @Override
+    public void block(int x, int y, int z) {
+        unsent.put(key(x, y, z), 1, 0);
+    }
+
+    @Override
+    public void sections(int chunkX, int chunkZ, int sections) {
+        long key = key(chunkX, 0, chunkZ);
+        unsentSections.put(key, unsentSections.get(key, 0) | sections, 0);
+    }
+
+    /** True if the block changed and no client has been sent it. */
+    boolean unsent(int x, int y, int z) {
+        return unsent.size() != 0 && unsent.get(key(x, y, z), 0) != 0
+                || unsentSections.size() != 0 && y >= 0 && y < 256
+                        && (unsentSections.get(key(x >> 4, 0, z >> 4), 0) >> (y >> 4) & 1) != 0;
+    }
 
     void mark(Block block, long now) {
         mark(block, null, now, -1);

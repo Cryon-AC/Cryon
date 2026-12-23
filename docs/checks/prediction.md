@@ -299,6 +299,28 @@ more than 4 distinct velocity prefixes in one tick (before 2026-12-20 any two ve
 settled on the client (`BlockSync`, recent block events), unknown block ids and a piston's moving blocks while
 the client may be moving them (3 ticks after it handled the `S24`, see below).
 
+**Blocks changed without an event** (2026-12-23, #517). A command (`/fill` from the console) or another plugin's task
+sets blocks without a Bukkit event, and 1.8.8 writes them to the clients only in its next world tick. A drain between the
+two read the new block as one the client has: the ticks before it were judged on ground already gone, or under a ceiling
+not there yet. The server keeps these blocks in a list until it writes them (`PlayerChunkMap`), so the drains now ask it
+(`ServerEngine.unsentBlocks`, `DirtyChunks`): such a block is not known in that one drain, and from the next on
+`BlockSync` has its packet. A block the player itself dug, placed or clicked is followed as before. Live
+(`LegitFloor`, the ground taken away under a walking 1.8.9 bot): PredictionA failed on 3 of 10 before, on 0 of 15 since.
+40 bots that jump for 40 s under stone set and removed by the console (0 to 300 ms ping): 43 failures and 9 flagged
+players before, none since, also with 96 blocks a chunk, which the server sends as whole sections. The views of Wall,
+Phase, NoSlow and Interact leave these blocks out too.
+
+Written by the server is not yet recorded: the packets wait for the connection's network thread, which tells `BlockSync`
+as it writes them. PaperSpigot 1.8.8 runs its ticks in pairs (half of them start less than 20 ms after the one before,
+then comes a pause of nearly 100 ms), and after a stall it catches up at 3 to 6 ms a tick, so the next drain can come
+first. `SentMarks` queues a mark behind the packets at the end of each tick (`ServerEngine.atTickEnd`), and PredictionA
+and the checks that ask what is around the player leave their ticks for the next drain while a mark is out. Phase and
+Wall already confirm behind a mark of their own. In ordinary fights about one drain in seven waits, nearly always the
+second of a pair, which has few new ticks. Live scenario `arena`: 40 jumping legit bots while the console sets and removes
+10,000 blocks over each: 165 failures and 30 flagged players without the marks, none with them.
+It also fits two flags of a legit 1.20.1 bot in one drain of a daily run: predicted 4.2000, the height under the platform
+the console builds above it in that second, which the bot rose through.
+
 **The world border is a wall** (2026-11-21). `World.getCollidingBoundingBoxes` gives every block outside the border
 a stone box for an entity inside it (`isInsideBorder`, one block of hysteresis), so the client walks into the border
 as into a wall; the model walked through it and PredictionA failed at the edge of the map.

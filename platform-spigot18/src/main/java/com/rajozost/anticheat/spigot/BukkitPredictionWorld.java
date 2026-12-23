@@ -603,6 +603,9 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         int client = sync.clientState(x, y, z, state, this, acked, now, tickNanos);
         if (client != state || sync.lastTimed()) {
             timeDependent = true;
+        } else if (recent.unsent(x, y, z)) {
+            // Changed without an event and not sent yet: the client still has the block before it, which is not known.
+            return UNKNOWN;
         }
         return client < 0 ? UNKNOWN : client;
     }
