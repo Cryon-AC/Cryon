@@ -549,10 +549,10 @@ clients are judged by the same model, fed by the server's own packets instead of
 - **Riders** sit where a vehicle that is not followed puts them: not judged until their first position sync after it.
 - **Room around the player** (`PoseHits`): a client under a low ceiling crouches (eye 1.27) or lies (0.4) without a key,
   up to a round trip before the server says so; one that is inside a block keeps the pose it had; one that sprints may
-  swim if there is water; and a 1.19+ client whose dig or placement is refused is back where it stood when it acted. So
-  a hit that fails, or that only the swimming eye explains, waits for the next drain, which asks the blocks as the client
-  saw them (`ClientSight`). It is then measured again from the eyes and places that are left. A sprinter with room to
-  stand and no water near is no longer judged with the swimming eye.
+  swim if there is water; and a 1.19+ client whose dig or placement is refused is back where it stood when it acted,
+  until its next tick. So a hit that fails, or that only the swimming eye explains, waits for the next drain, which asks
+  the blocks as the client saw them (`ClientSight`). It is then measured again from the eyes and places that are left. A
+  sprinter with room to stand and no water near is no longer judged with the swimming eye.
 
 | Measured | Result |
 |---|---|
@@ -560,7 +560,7 @@ clients are judged by the same model, fed by the server's own packets instead of
 | The same with a client of another release than its server (1.20.5-26.4 on 1.20.5-26.2, 35 pairs) | ~60,000 hits judged, 0 failures |
 | Two legit 1.21.11 clients on Paper 1.21.11 (`LiveModernServerTest`), running, sneaking, one with reach 4.5, one of scale 1.6 | 196 of 196 hits judged, 0 flags |
 | 1.21.11 player among blocks that it, the server and others change (`ModernWallTest`, 9,300 fights of 60 s, 0-300 ms) | 733,000 hits, 0 failures (18 of 24,000 without asking the blocks) |
-| The same with a reach of 3.3, or up to 0.3 beside the box | 93 % and 72 % of the cheated hits fail (the margin hides most of the rest beside the box) |
+| The same with a reach of 3.3, or up to 0.3 beside the box | 94 % and 74 % of the cheated hits fail (the margin hides most of the rest beside the box) |
 | A client that reaches 1.2 farther | 23 of 25 hits fail ReachA, nothing but ReachA/B |
 | A client with boxes grown by 0.3 | 55 of 62 hits fail HitboxA, nothing but HitboxA |
 

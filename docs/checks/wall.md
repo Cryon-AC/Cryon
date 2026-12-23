@@ -566,7 +566,7 @@ WallA, WallC and WallD judge native clients on a 1.20.5+ server too, only flags,
   client's next tick that is the one it picks with, so for a round trip after a sneak both eyes count
   (`ModernSelf.otherEyePossible`).
 - **Snap back.** When a 1.19+ client's dig or placement is refused, it goes back to where it stood when it acted,
-  without a packet. An attack that fails is judged again from there.
+  without a packet, until its next tick. An attack that fails is judged again from there if that tick can be this one.
 - **Reach of the block trace.** A 1.20.5+ client traces blocks as far as entities, also in creative.
 
 Measured: `ModernWallTest` (both sides simulated: 1.21.11's moves, poses, predictions and pick, blocks that change
