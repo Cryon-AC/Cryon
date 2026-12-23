@@ -138,12 +138,6 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final int HELD_ROWS = 2;
     /** How long after a stall its late answers are read, at most: a flush may reach the server in several parts. */
     static final long LATE_READ_NANOS = 250_000_000L;
-    /**
-     * FakeLagA: a line that loses packets stalls the uplink too, and a few of those in the first seconds of a fight are
-     * chance. Such a line holds answers on the way in as well, so every calm inbound hold asks for one more combat hold
-     * beyond {@link #SIGNIFICANCE}, up to this many.
-     */
-    static final double LOSSY_HOLDS = 2.0D;
     /** Standard deviations the combat holds must lie above the calm rate's expectation (see aboveBaseline). */
     static final double SIGNIFICANCE = 3.0D;
     /** BlinkE needs this many answers to transactions sent during the stall, ... */
@@ -1430,9 +1424,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         // connection that holds about once a second in and out of combat reached 4x by chance in the first seconds
         // of a fight (simulated bad wifi, Charli-style downlink holds, 3% loss: BacktrackA and FakeLagA failed).
         double expected = ratio * calmRate * combatSeconds;
-        double lossy = i == 1 ? Math.min(LOSSY_HOLDS, calmRateHolds[0]) : 0.0D;
         return combatRateHolds[i] / combatSeconds >= ratio * calmRate
-                && (steady || combatRateHolds[i] >= expected + SIGNIFICANCE * Math.sqrt(expected) + lossy);
+                && (steady || combatRateHolds[i] >= expected + SIGNIFICANCE * Math.sqrt(expected));
     }
 
     /** True if the last {@link #STEADY_HOLDS} combat inbound holds were long and all of about the same excess. */

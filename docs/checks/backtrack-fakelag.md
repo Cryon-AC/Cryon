@@ -214,11 +214,11 @@ Tests: `LagNetworkSimulationTest.backtrackATellsLostPacketsFromHeldPackets` (13 
 `.holdsOfOneRoundTripAreJudgedByTheirRate`, simulator `sim-legit-net-fights-heavy-ticks`, `sim-legit-net-tcp-loss` and
 `-proxy`, red team `slowframes-heavy-ticks`, `lossy-line` and `lossy-line-proxy`.
 
-## FakeLagA, frame hitches and lost packets (2026-12-23, #456)
+## FakeLagA and frame hitches (2026-12-23, #456)
 
 A legit player whose PC hitches for 110-300 ms only while fighting (more players, particles and sounds) failed FakeLagA:
 the stalls stand out from calm play exactly as a module's do. So did the live test's legit bots on a 30 fps client with
-hitches and on a line with 2 % loss. Two rules tell them apart; no margin moved.
+hitches. No margin moved.
 
 **A freeze answers in one row.** The client answers whatever waits at the start of a frame, before that frame's ticks.
 After a freeze every answer it delayed therefore comes in one row, with no flying packet in between. An outage both ways
@@ -229,36 +229,24 @@ player's answers usually take above the floor, before the stall ended. What a la
 and does not count, so the answers can be read for 250 ms after the stall: Drip's LagRange lets its queue go in parts
 about 50 ms apart. A freeze in calm play no longer raises the calm rate either.
 
-**A lossy line needs up to 2 holds more.** A lost packet on the way out looks like a hold, and three of them in the
-first seconds of a fight are chance. A line that loses packets also holds answers on the way in, so each hold of that
-kind in calm play (BacktrackA's calm rate, which a clean line leaves at 0) asks for one more combat hold, up to 2.
-
-| Five-minute sessions, seven fights | Before: failed / confirmed | Now |
+| Legit, five-minute sessions with seven fights | Before: failed / confirmed | Now |
 |---|---|---|
-| Hitches of 110-300 ms, one every 10 s, 20 ms line, 60 fps | 0 / 0 of 60 | 0 of 60 |
-| every 5 s | 14 / 8 of 60 | 0 of 60 |
-| every 2 s | 60 / 59 of 60 | 0 of 60 |
-| every second | 60 / 60 of 60 | 0 of 60 |
-| 48 lines (20-60 ms, jitter 3-20, 30-144 fps, heavy ticks, 1 % loss, 1.16.5) | 886 / 832 of 1,920 | 0 of 1,920 |
-| 80 harder ones (jitter 35, 2 % loss, 10-240 fps, hitches to 600 ms, 1.8.9 and 1.16.5) | 2,152 / 2,079 of 3,200 | 0 of 3,200 |
-| 64 lossy lines without hitches (0.5-4 %, 1.8.9 and 1.16.5) | 23 / 10 of 6,400 | 1 / 1 of 6,400 |
-| Legit corpus and archive over ten worse lines (5,412 replays) | 3 / 3 | 2 / 1 |
+| Hitches of 110-500 ms, 48 lines (20-60 ms, jitter 3-20, 30-144 fps, heavy ticks, 1 % loss, 1.16.5) | 886 / 832 of 1,920 | 0 of 1,920 |
+| 80 harder ones (100-600 ms, jitter 35, 2 % loss, 10-240 fps, 1.8.9 and 1.16.5) | 5,370 / 5,179 of 8,000 | 3 / 0 of 8,000 |
+| 64 lossy lines without hitches (0.5-4 %, 1.8.9 and 1.16.5) | 23 / 10 of 6,400 | 16 / 8 of 6,400 |
+| Legit corpus and archive over eleven worse lines | 3 / 3 of 5,368 | 3 / 2 of 5,368 |
 
-| Cheat | Before | Now |
-|---|---|---|
-| `lagrange-drip-delay302` after the 40 s of calm / as recorded | 27 / 5 | 25 / 4 |
-| `lagrange-drip-delay300-crashed`, `fakelag-drip-static200-legit-flush`, `hitflick-vape-angle90-blink`, `blink-slinky-out-0.25s-disable-attack`, after the calm | 41, 9, 20, 2 | the same |
-| Simulated FakeLag 150 / 200-500 ms, sessions caught | 262 of 360 / 1,080 of 1,080 | the same |
-| FakeLag of a random 200-400 ms / Blink of 300 ms every 4 s in fights / LagRange 150-250 ms | 331 / 333 / 360 of 360 | 314 / 327 / 360 |
-| LagRange that puts the client to sleep (`sim-bypass-lagrange-sleep`, `-aura`) | FakeLagA 11, 37 and FakeLagD 17, 55 | FakeLagD 17, 55 |
+Every real cheat trace FakeLagA caught is still caught (`lagrange-drip-delay302` with 4 failures instead of 5). Simulated
+FakeLag, Blink and LagRange are caught as often on clean lines and more often on lossy ones, where a freeze in calm play
+no longer hides them.
 
-The random FakeLag and the Blink lose their sessions on the lines with 1-2 % loss. A client that sleeps is a client that
-froze, so FakeLagD judges it by when it sleeps, as before. Red team, legit rows: six long frames a second pass up to
-300 ms each (155 before), and frame rates in fights down to 5 (7.6 before), which is as far as the search goes; no hole
-grew by more than 4 %.
+A LagRange that puts the client to sleep (`sim-bypass-lagrange-sleep`, `-aura`) is a client that froze, so FakeLagA no
+longer sees it. FakeLagD does, by when the client sleeps, with 17 and 55 flags as before: it is the only check that does,
+so FakeLagD has to stay.
 
-Left: the one session is a 1.16.5 client at 4 % loss, whose calm time is short because it stands still half of it, and
-`legit-drop4-delta002` (4 % loss as recorded) with another 1 % on top.
+Left: a line that loses 1-4 % of its packets stalls the uplink a few times early in a fight by chance, in 1 of 400
+sessions. Asking such lines for two holds more cured that and gave up real detection, so it is not done without a legit
+trace that shows it.
 
 ## BacktrackB
 

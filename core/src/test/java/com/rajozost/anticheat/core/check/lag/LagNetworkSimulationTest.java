@@ -360,28 +360,6 @@ class LagNetworkSimulationTest {
         }
     }
 
-    /** A line that loses packets stalls the uplink a few times early in a fight by chance (#456: seeds that failed). */
-    @Test
-    void lossEarlyInAFightIsNoFakeLag() {
-        // {protocol, one way ms, jitter, loss in thousandths, TCP's own resends, seed}
-        for (int[] l : new int[][]{{Protocols.V1_8, 20, 35, 20, 1, 39}, {Protocols.V1_8, 20, 35, 20, 1, 51},
-                {Protocols.V1_8, 10, 3, 10, 0, 39}, {754, 10, 3, 40, 0, 23}}) {
-            Config c = new Config();
-            c.seed = l[5];
-            longFights(c);
-            c.protocol = l[0];
-            if (c.protocol != Protocols.V1_8) {
-                c.stepping = true;
-                c.fightIdleShare = 0.1D;
-            }
-            c.down.baseMs = c.up.baseMs = l[1];
-            c.down.jitterMs = c.up.jitterMs = l[2];
-            c.down.loss = c.up.loss = l[3] / 1000.0D;
-            c.down.tcp = c.up.tcp = l[4] == 1;
-            assertNull(run(c).get(CheckType.FAKELAG_A), l[3] / 10.0D + " % loss, " + l[0] + ", seed " + l[5]);
-        }
-    }
-
     /**
      * Slow frames while fighting: the frame rate drops (also with ticks that take 20 ms each), or six frames a second
      * take 45-100 ms (300 s, seven fights).
