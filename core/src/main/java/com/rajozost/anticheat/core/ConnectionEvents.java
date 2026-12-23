@@ -700,7 +700,8 @@ public interface ConnectionEvents {
     default void clientHiddenAttack(long nanos, int entityId) {
     }
 
-    int STAB = -1;
+    /** No entity's id. */
+    int STAB = Integer.MIN_VALUE;
 
     /**
      * {@code S1C EntityMetadata} for the own entity with watcher index 0, the flag byte (2 sneaking, 8 sprinting, 16
