@@ -15,7 +15,8 @@ config or a violation history that still names one is read without an error. How
 | KnockbackDisplaceA | yaw flick in the hit's packet | KnockbackDisplaceB, C |
 | HitboxC | edge hits over time | HitboxA, B, MisplaceB (keeps its aim readings) |
 | VelocityD | the share of the knockback taken | PredictionA (the share is in its detail) |
-| SpeedB, SpeedC, StepA, StepB | strafe direction, sprint speed without sprint, step height | PredictionA, WTapC |
+| SpeedB, SpeedC, StepA, StepB | strafe direction, sprint speed without sprint, step height | PredictionA |
+| NoSlowB, SprintB, SprintC, WTapC (2026-12-23) | item use, walls and Blindness, sneaking, sprint stops, each with its own search in the prediction | PredictionA, which now holds every tick to those rules at once (`input-rules.md`) |
 | FastEatA, FastBowA, RegenA | eating, drawing and healing on extra ticks | TimerA, BadPacketsE |
 | FlyA, FlyB, SpeedA | gravity in the air, ground claimed over air, speed above the keys' most | PredictionA (every move against the whole of vanilla's physics), GroundSpoofA, B (claimed ground) |
 | AutoRespawnA | a respawn before the death screen's buttons work | nothing: it gives no advantage in a fight |

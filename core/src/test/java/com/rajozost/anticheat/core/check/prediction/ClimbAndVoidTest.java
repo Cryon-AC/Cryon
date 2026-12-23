@@ -13,8 +13,8 @@ import org.junit.jupiter.api.Test;
  * Spider, FastLadder and AntiVoid against PredictionA and FastLadderA ({@link LadderClimb}). A scripted 1.8.9 client
  * climbs a ladder, a vine and a plain wall, and falls into a pit. PredictionA explains every legit tick it judges and
  * sees AntiVoid (a bounce in open air); it never judges a climb (each tick against the wall is a bump it only judges
- * strictly, and climbing and non-climbing keys tie), which is why FastLadderA exists. It fails every tick of Spider
- * on a plain wall, where no key climbs.
+ * strictly, and climbing and non-climbing keys tie), which is why FastLadderA exists. Spider on a plain wall is
+ * PredictionA's: gravity alone decides how high a client in the air gets, whatever its keys do against the wall.
  */
 class ClimbAndVoidTest {
 
@@ -210,13 +210,13 @@ class ClimbAndVoidTest {
         Result antiVoid = run(4.5, 6.5, true, 60, Cheat.ANTI_VOID);
         System.out.println("FastLadderA ladder " + fastLadder.ladderFailed + "/" + fastLadder.ladderJudged + ", vine "
                 + fastVine.ladderFailed + "/" + fastVine.ladderJudged + "; PredictionA AntiVoid " + antiVoid.failed
-                + "/" + antiVoid.judged + "; PredictionA Spider " + spider.failed + "/"
-                + spider.judged);
+                + "/" + antiVoid.judged + ", Spider " + spider.failed + "/" + spider.judged);
         assertTrue(fastLadder.ladderFailed > 20, "FastLadder");
         assertTrue(fastVine.ladderFailed > 20, "FastLadder on a vine");
         assertEquals(0, fastLadder.failed, "PredictionA cannot judge a climb");
         assertEquals(0, spider.ladderFailed, "a plain wall is not FastLadderA's");
         assertTrue(spider.failed > 50, "Spider " + spider.failed);
         assertTrue(antiVoid.failed >= 1, "AntiVoid");
+        assertTrue(spider.failed >= 30, "Spider failed " + spider.failed + " of 40 ticks");
     }
 }

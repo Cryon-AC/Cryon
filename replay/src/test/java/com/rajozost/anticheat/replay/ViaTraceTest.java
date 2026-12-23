@@ -18,6 +18,7 @@ import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.movement.InputRule;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwimPose;
@@ -304,6 +305,7 @@ class ViaTraceTest {
             ctx.addTickListener(prediction);
             ctx.addMotionListener(prediction);
             ctx.addItemUseListener(prediction);
+            ctx.addAttackListener(prediction);
             ctx.addFlagListener(prediction);
             ctx.addHealthListener(prediction);
             ctx.addTickListener((p, nanos) -> prediction.drain(world));
@@ -329,15 +331,18 @@ class ViaTraceTest {
         }
         assertTrue(prediction.judged() > 300, "1.9+ ticks are judged");
         assertTrue(prediction.strict() > 150, "1.9+ ticks are judged strictly");
-        assertTrue(prediction.failures() <= 5, "PredictionA failures " + prediction.failures());
-        assertTrue(failed.getOrDefault(CheckType.WTAP_C, 0) >= 6, "WTapC on the cheat's own sprint stops");
+        long stops = prediction.broken(InputRule.STOP);
+        assertTrue(prediction.failures() - stops <= 5, "PredictionA failures " + prediction.failures() + ", stops " + stops);
+        assertTrue(stops >= 6, "PredictionA on the cheat's own sprint stops");
+        for (InputRule rule : InputRule.values()) {
+            assertTrue(rule == InputRule.STOP || prediction.broken(rule) == 0, rule + " on the 1.9+ trace");
+        }
         for (CheckType t : CheckType.values()) {
-            // WTapC (12): the client stops its sprint a tick after a start of its own around its hits, with the forward key
+            // The stops (12): the client stops its sprint a tick after a start of its own around its hits, with the forward key
             // down. 6 of them come 9+ ticks after the last packet that could have turned the server's flag off; the
             // others an echo might explain, which this trace, older than echo reports, cannot tell.
-            if (PredictionChecks.judges(t) && t != CheckType.PREDICTION_A
-                    && t != CheckType.WTAP_C) {
-                // The other checks of PredictionChecks that judge 1.9+ (GroundSpoof, Jump, Sprint, WTapC, ...).
+            if (PredictionChecks.judges(t) && t != CheckType.PREDICTION_A) {
+                // The other checks of PredictionChecks that judge 1.9+ (GroundSpoof, ...).
                 assertEquals(0, failed.getOrDefault(t, 0).intValue(), t.id() + " on the 1.9+ trace");
             }
         }

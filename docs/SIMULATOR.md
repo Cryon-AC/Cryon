@@ -40,7 +40,10 @@ Added 2026-12-22: the four legit traces that only one test replayed (`legit-join
 `legit-staircase-stack-1/-2` for Tower, `legit-stuck-in-block-setbacks` for Timer; they were in `traces/`) and
 `legit-bow-taps-echo-foxtrot-01`, so every check runs on them. Held by the baseline: `legit-stuck-in-block-setbacks`
 BadPacketsD 14 / L 14 / M 272 (the setback bursts). PredictionA is not counted here (it needs the trace's blocks,
-`PredictionTraceTest` only prints it): it confirms 14 on `legit-join-lag-10tps` and 23 on `legit-staircase-stack-1`.
+`PredictionTraceTest` and `:replay:consolidation` run it). What it confirms on them is the recording's: 25 on
+`legit-staircase-stack-1`, where the recorder of 2026-11-29 missed blocks the player had just placed and landed on (the
+first at tick 621), and 94 on `legit-join-lag-10tps` and 6 on `live-lag-029`, which start at a join and do not hold the
+chunks (recorded from 2026-12-21): the client sinks 0.098 a tick until its chunk comes.
 
 ## Report
 

@@ -39,7 +39,7 @@ class FlightPredictionTest {
         long failed;
         long flyingTicks;
         double maxLegit;
-        /** Judged ticks the checks on the prediction would fail: GroundSpoofA/B, SprintA (omni), SprintB. */
+        /** Judged ticks the checks on the prediction would fail: GroundSpoofA/B, OmniSprint, the sprint at walls. */
         long derived;
         /** Ticks with flight allowed that walked (a double-jump hub between jumps), judged strictly. */
         long allowedWalking;
@@ -223,11 +223,10 @@ class FlightPredictionTest {
                     }
                     boolean ground = com.rajozost.anticheat.core.check.prediction.PredictionChecks.groundSpoof(
                             predictor, t, 0.0D) != com.rajozost.anticheat.core.check.prediction.PredictionChecks.GROUND_OK;
-                    if (ground || predictor.omniSprint() || predictor.wallSprint()) {
+                    if (ground || predictor.broken() != null) {
                         out.derived++;
                         System.out.println("legit flight tick flagged: dj " + doubleJump + " seed " + seed + " tick " + i
-                                + " ground " + ground + " omni " + predictor.omniSprint() + " wall "
-                                + predictor.wallSprint() + " flew " + flew);
+                                + " ground " + ground + " broke " + predictor.broken() + " flew " + flew);
                     }
                 }
                 if (predictor.offset() > predictor.tolerance()) {
@@ -253,7 +252,7 @@ class FlightPredictionTest {
             for (long seed = 1; seed <= 40; seed++) {
                 Outcome o = run(seed, 3000, dj == 1, Cheat.NONE);
                 assertEquals(0, o.failed, "seed " + seed + " double jump " + (dj == 1));
-                // GroundSpoofA/B, SprintA and SprintB judge while flight is allowed and while flying (2026-12-17).
+                // GroundSpoofA/B and the sprint rules judge while flight is allowed and while flying (2026-12-17).
                 assertEquals(0, o.derived, "seed " + seed + " double jump " + (dj == 1));
                 judged += o.judged;
                 flying += o.flyingJudged;

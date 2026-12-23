@@ -88,7 +88,7 @@ tasks.register<Test>("redTeam") {
 }
 
 // What each check catches alone: every check's violations and first flag per trace and red-team attack, as tsv in
-// build/consolidation. -Dchecks.off=<ids> turns checks off first (also for redTeam), to see what their removal loses.
+// build/consolidation (flat.tsv: PredictionA on the traces without blocks, on a flat floor). -Dchecks.off=<ids> turns checks off first (also for redTeam), to see what their removal loses.
 tasks.register<Test>("consolidation") {
     val test = project.the<SourceSetContainer>()["test"]
     testClassesDirs = test.output.classesDirs

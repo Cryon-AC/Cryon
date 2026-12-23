@@ -21,11 +21,11 @@ an alert names it in brackets: `Reach (A)`, `Aim (KillAuraD)`. `violations.log` 
 | Wall | Hits through blocks or through another player. | WallA, WallB, WallC, WallD, WallE |
 | AutoClicker | Clicks too fast or too regular for a hand. | AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ |
 | Velocity | Takes less knockback than the server sent, or takes it late. | VelocityA, VelocityB, VelocityC, VelocityE, VelocityF, VelocityG, VelocityH, VelocityI, VelocityJ; KnockbackDelayA, KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE |
-| KeepSprint | Keeps its speed or its sprint after a sprint hit. | KeepSprintA, KeepSprintB; WTapB, WTapC |
+| KeepSprint | Keeps its speed or its sprint after a sprint hit. | KeepSprintA, KeepSprintB; WTapB |
 | HitTiming | Hits, blocks or resets its sprint with a timing no hand keeps (WTap, HitSelect, BlockHit). | BlockHitA; HitSelectA, HitSelectB; WTapA, WTapD, WTapE |
 | Criticals | Critical hits without a real fall. | CriticalsA, CriticalsB, CriticalsC, CriticalsD, CriticalsE |
-| Movement | Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall, ladders and mounts. | FastLadderA; GroundSpoofA, GroundSpoofB; HorseJumpA; JumpA; PredictionA; SprintA, SprintB, SprintC; VehicleA, VehicleB |
-| NoSlow | Is not slowed down while using an item. | NoSlowA, NoSlowB |
+| Movement | Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall, ladders and mounts. | FastLadderA; GroundSpoofA, GroundSpoofB; HorseJumpA; JumpA; PredictionA; SprintA; VehicleA, VehicleB |
+| NoSlow | Is not slowed down while using an item. | NoSlowA |
 | Phase | Moves into or through blocks (Phase, NoClip, VClip). | PhaseA, PhaseB, PhaseC, PhaseD |
 | InventoryWalk | Walks, turns or sprints with an inventory open. | InventoryWalkA, InventoryWalkB, InventoryWalkC, InventoryWalkD |
 | Timer | The client runs faster or slower than 20 ticks per second, or saves ticks up (TickBase). | TimerA, TimerB, TimerC; TickBaseA, TickBaseB |

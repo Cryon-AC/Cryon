@@ -273,15 +273,15 @@ followed wrongly (also when the client sneaks at an edge). Corpus and all other 
 
 ### Derived checks while flight is allowed (2026-12-19)
 
-Before: VelocityD, SprintA/B, NoSlowB, InventoryWalkC and GroundSpoofA/B skipped every tick while the server allowed
+Before: VelocityD, GroundSpoofA/B and the input rules skipped every tick while the server allowed
 flight and 5 s after, so a hub with double jump gave free anti-knockback, omni-sprint and NoFall. Now only the client's
 own flight decides (`ClientFlight`, from `S39`, `C13` and new entities):
 
-- VelocityD, SprintA/B, NoSlowB, InventoryWalkC and GroundSpoofA/B judge every tick the prediction followed, also while
+- VelocityD, GroundSpoofA/B and the input rules (`input-rules.md`) judge every tick the prediction followed, also while
   flight is allowed or the client flies (the predictor tries the flying physics with the same input search).
 - Fall distance resets while the client may fly (the 1.8.9 server deals no fall damage while `allowFlying`).
   CriticalsE and KillAuraH still skip ticks the client may have flown.
-- Hunger for SprintA: `food > 6 || capabilities.allowFlying` uses the client's `allowFlying` from `S39` (processed or
+- Hunger: `food > 6 || capabilities.allowFlying` uses the client's `allowFlying` from `S39` (processed or
   maybe processed), not the server's.
 - A `C13` that starts flight while the client has certainly not been allowed to fly (no `S39` with flag 4 processed or
   pending) is ignored, as the 1.8.9 client could not have sent it: the tick is predicted as walking (BadPacketsO also
@@ -702,7 +702,7 @@ The oracle's client now also eats, draws and blocks (`ITEMS` in `VanillaClientTe
 `EntityPlayer`/`PlayerControllerMP` item rules), drops with Q, switches slots with the keys and the wheel, and the
 server changes its hand behind its back: `S2F` for the held slot, another slot and another window, `S30`, `S09` to
 another slot and to the one it has, `S06` around the full food level. Every case below flagged that client (PredictionA,
-NoSlowA or NoSlowB) and does not any more; none is a wider tolerance, only which hand the client can have had:
+NoSlowA or the NoSlow rule) and does not any more; none is a wider tolerance, only which hand the client can have had:
 
 | The client | Before |
 |---|---|
@@ -718,7 +718,7 @@ NoSlowA or NoSlowB) and does not any more; none is a wider tolerance, only which
 
 `PlayerContext.handMayDiffer/handItemMayDiffer/handChangeSeq/mayBeFull/reportedSlot` hold these rules for both checks
 (`HandOnItsWayTest`). 0 failures and 0 flags: 13 scenarios x 15 mixes of events x 30 seeds. The harness can fail: the same
-client without the slowdown is flagged by NoSlowA and NoSlowB on stone, ice and terrain (`noSlowIsFlagged`).
+client without the slowdown is flagged by NoSlowA and PredictionA on stone, ice and terrain (`noSlowIsFlagged`).
 
 `ignoredSetbacksFail`: a client that answers a setback and goes on from where it was fails PredictionA within 8 ticks
 when it goes on 0.2 blocks or more from the target (over 9 of 10 in every scenario, all but one or two; nearer it may have
@@ -743,7 +743,7 @@ within a slack. No margin changed; the state after a left-out tick is now what t
   it does not send, when an explosion stops its fall, a ceiling holds the push or it is under the 0.03, and the next push
   comes with the tick that is sent (`Tick.idleAlts`). It may stand past the edge of ice when the next tick starts, so
   that tick's friction, and what it keeps of its move, is either block's, or past the end of a wall the tick from the sent
-  position runs into. SprintA/C, NoSlowB, WTapC and InventoryWalkC judge the keys only of a tick that started where the
+  position runs into. The input rules judge the keys only of a tick that started where the
   last one ended: after idle ticks two sets of keys can end within a rounding of each other.
 - **An idle tick before a teleport or a landing** (1.9-1.21.1): the teleport takes its move back but not its sprint and
   pose, so the next tick starts with this tick's as well as with the last sent ones; and two ticks may land where one does
@@ -808,6 +808,8 @@ More from the oracle seeds 160-369, on main too:
   (`speed-jump-boost`, seed 301).
 - A reported move of more than 0.03 in all, under 0.03 per axis, is a tick, not the answer to a relative teleport (`web`,
   seed 311).
+- A 1.7 client gets a relative teleport as an absolute one from ViaRewind, which counts from the last position the client
+  sent, its answers to earlier teleports included (`oracle17Test`, `web` with relative teleports).
 - A jump that just clears a block's top in a left-out position lands on it in the next tick: beside a block, the starts
   halfway up and down around the slack are tried too (`shapes-sneak` and `mixed` with effects, seeds 351 and 352).
 
@@ -833,12 +835,53 @@ after a left-out position is exact. No margin changed; each is a state the clien
 | The same as in the second row, with a teleport that leaves an axis alone | That place counts too | `TeleportDoubtTest.aPositionLeftOutAfterThatTickOfARelativeAnswerToo` |
 | A wall lifted the player in water in a position it left out, into a ceiling. The move up to it was followed as its motion | The ceiling took the rest, as a floor does with a fall | oracle `water` with hits and items, seed 23110 |
 | 1.9+: fell into a corner as fast as a hit lifted it. The knockback was taken in a tick that moved less than 0.03, which is not sent | With idle ticks before it, a knockback may be one of theirs: they run from its motion, and the tick without it | `IdleKeysTest.anIdleTickMayTakeTheKnockback` |
-| 1.21.4+ behind a proxy that names the version a second after the join: the client still loaded its world, and hung where a hit should have moved it | Until the version is named, a client that has not moved yet may be loading; the ticks before count towards its wait | `RespawnTest.aVersionNamedLateFindsTheClientStillLoading` |
+| 1.21.4+ behind a proxy that names the version a second after the join: the client still loaded its world, and hung where a hit should have moved it | For the 2 s after the join in which a proxy may still name it, a client that has not moved yet may be loading; the ticks before count towards its wait | `RespawnTest.aVersionNamedLateFindsTheClientStillLoading` |
 | Flew up in a chunk it had not been sent, while flying or not was open after a world change | A sink there (-0.1) keeps nothing of the followed motion, so the two lie farther apart | `MissingChunkTest.aFlightThatMayBeASinkIsFollowedAsEither` |
 
 The fuzzer has no known PredictionA failures any more (`KNOWN_*` in `PacketFuzzTest`). Two more were its own: a sword
 block went on after the server had moved the hand to another slot, and a block dug out and put back in the next tick
 counted as air before the dig (the plugin's `BlockSync` does not know it then, and now `TraceWorld` does not either).
+
+### Round 7: what other checks were for (2026-12-23)
+
+- **The client's own input**: a tick some input explains must also be explained by one the client's code allows
+  (`input-rules.md`). SprintB, SprintC, NoSlowB and WTapC are gone, JumpA, SprintA and InventoryWalkC are left with the
+  reported keys of 1.21.2+ clients.
+- **Height beside blocks** (`OpenHeight.climbed`). A client that climbs a plain wall before its state is known never let it
+  become known, so no tick was judged. But in the air only gravity moves a player up or down: with the last three
+  positions sent, it rises at most `(last move - 0.08) x 0.98`, whatever its keys do against the wall. More is a miss, unless
+  a floor (a jump, a step) or a liquid, ladder, cobweb, slime, piston or unsettled block was near enough. Two vanilla
+  habits count as a floor: a tick moves down first and then sideways, so it may end on the ground beside its block; and a
+  fall onto a floor while against a wall tries the step, which can end where the fall began, on the ground in mid-air.
+  The floor under the last position counts as it was then: it may be dug in the tick the client jumps
+  (`BlockChangesTest`, `DugWhileJumpingTest`).
+  `ClimbAndVoidTest`: 0 of 40 ticks of Spider failed before, over 30 now; red team `spider-motion` 474 flags to 924.
+- **Cut knockbacks have a buffer of their own.** They come once per knockback, and the ticks between two of them took the
+  buffer down again: a cheat that cuts every eighth failed 13 to 37 times without a flag. Now only knockbacks taken whole
+  take it down, each as much as 5 ticks. PredictionA alone (every Velocity check off) closes `velocity-horizontal`, `-both`,
+  `-vertical` (0.4 % cut caught, before 0.8 % by VelocityA, B and F) and `-chance`.
+
+- **Two sine tables at a wall** (fuzzer `versions` 3064109): an input with an item in use stopped short of the wall by less
+  than 1.0E-5 with one table, which keeps its motion (1.18.2+), and was stopped with the other. The best input was then
+  followed with the first one's item. Each is now played again as it was (`WallTieTest`).
+- **A motion known only within a slack, beside a block's edge** (oracle seeds 20000-20400, `room`): the position before the
+  tick was sent, the one before that was not, so only the motion is unsure. An explosion then lifts the player just over a
+  wall's top or just not, and the sideways move is free or stopped. `shiftedStart` was only tried with an unsure position;
+  now with either.
+- **What a tick hides behind its position**, five single misses in seeds 21000-21299 (51 million judged ticks), none a flag:
+  - A sneaking player at an edge takes an explosion and is held there in that tick: no move, all of the motion kept
+    (`shapes-sneak` 21228, `terrain-sneak` 21078).
+  - A jump against a slab's side ends on it, like the jump alone corrected by the slack, with 0.42 less motion
+    (`terrain` 21173).
+  - The closest tick landed on a block's edge, the client fell past it from beside it: the fall goes on (`room` 21065).
+  - A pending knockback pushed the client along a wall that the closest start misses, and the tick passed without it, so it
+    was expected again later. Now such a tick is also tried with it from the other starts, and if that fits, it is no
+    longer owed (`shapes-sneak` 21098). A client that ignores the knockback in the open still owes it. Such a tick
+    is explained either way, so this search has a quarter of a tick's reads (`MAX_READS`): with all of them it ran into
+    the cap so often that a cheat in a crowded tick kept 155 of 187 misses, now 178 (`WorstTickTest`).
+- **1.9+: a key tapped in the first of two idle ticks** (fuzzer, filled 6040152: walked back, tapped forward, let go).
+  Two idle ticks were tried with one input for both, or with none or the last keys in the first. A miss near enough now
+  tries every key there (`IdleKeysTest.aTapInTheFirstIdleTickIsFollowed`).
 
 ## Physics oracle (2026-12-20)
 
@@ -1252,7 +1295,7 @@ jump input there now (`MovementPredictor.HELD`); 1 of 2,040 runs fails since
 
 ## Movement audit edge cases (ai:claude-2, 2026-12-20, #41)
 
-Legit (`VanillaMovementTest.edgeCasesNeverFlag`, every movement check incl. SprintC, 6 seeds at 0-250 ms, 0 flags):
+Legit (`VanillaMovementTest.edgeCasesNeverFlag`, every movement check, 6 seeds at 0-250 ms, 0 flags):
 ice jumps under a 2-high ceiling, knockback on ice, soul sand over ice, slime bounces with knockback, cobwebs at feet
 and head height with jumps, fences and walls, knockback at the edges of a raised platform while sneaking, knockback on
 stairs and slabs. Cheat side: the branch attacks (`<branch>-speed`) and the motion attacks (`docs/REDTEAM.md`) run in

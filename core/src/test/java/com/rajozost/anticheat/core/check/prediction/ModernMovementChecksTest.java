@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
+import com.rajozost.anticheat.core.movement.InputRule;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
 import com.rajozost.anticheat.core.sim.ModernClientSimulation;
 import com.rajozost.anticheat.core.sim.ModernMovementRig;
@@ -25,12 +26,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.ToLongFunction;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The movement checks with a version branch (GroundSpoofA/B, JumpA, SprintA-C, PhaseA-D, WTapC),
- * PredictionA, Velocity and NoSlow on 1.9+ clients end to end: a client of each release ({@link ModernMovementSimulation}: its sprint, sneak, jump and sending rules, skipped idle
+ * The movement checks with a version branch (GroundSpoofA/B, PhaseA-D), PredictionA with its input
+ * rules, Velocity and NoSlow on 1.9+ clients end to end: a client of each release ({@link ModernMovementSimulation}: its sprint, sneak, jump and sending rules, skipped idle
  * ticks, ping and jitter, knockback and hunger) through {@link PlayerContext} into each check's queue and drain.
  * A legit client of every release fails none of them; each cheat is flagged on every release.
  */
@@ -85,6 +87,7 @@ class ModernMovementChecksTest {
         ctx.addTickListener(prediction);
         ctx.addMotionListener(prediction);
         ctx.addItemUseListener(prediction);
+        ctx.addAttackListener(prediction);
         ctx.addFlagListener(prediction);
         ctx.addHealthListener(prediction);
         ModernMovementSimulation sim = new ModernMovementSimulation(protocol, seed, TICKS, cheat, tickEnd,
@@ -109,18 +112,18 @@ class ModernMovementChecksTest {
         out.noSlow = noSlow;
         if (sim.itemUse) {
             System.out.println(String.format("MODERN use %s %d seed %d uses %d using %d stops %d starts %d | sure %d raced "
-                            + "%d switched %d NoSlowA judged %d max %.4f NoSlowB judged %d max %.4f %s %s", cheat, protocol,
+                            + "%d switched %d NoSlowA judged %d max %.4f PredictionA judged %d %s %s", cheat, protocol,
                     seed, sim.uses, sim.usingTicks, sim.flagStops, sim.flagStarts, noSlow.usingTicks(),
                     noSlow.racedUses(), noSlow.switchedTicks(), noSlow.judged(), noSlow.maxExcess(),
-                    prediction.noSlowJudged(), prediction.noSlowMax(), out.flags, out.details));
+                    prediction.judged(InputRule.ITEM), out.flags, out.details));
         }
         System.out.println(String.format("MODERN %-13s %3d%s seed %d ticks %d packets %d idle %d sprint %d crouched "
                         + "sprint %d wall stops %d minor keeps %d jumps %d kb %d hungry %d cheat %d judged %d strict %d "
-                        + "ground %d sprintC %d short jumps %d longest run %d flags %s %s",
+                        + "ground %d sneak sprint %d short jumps %d longest run %d flags %s %s",
                 cheat, protocol, tickEnd ? "+end" : "", seed, sim.ticks,
                 sim.packets, sim.idle, sim.sprintTicks, sim.crouchedSprintTicks, sim.wallStops, sim.minorWallKeeps,
                 sim.jumps, sim.knockbacks, sim.hungryTicks, sim.cheatTicks, prediction.judged(), prediction.strict(),
-                prediction.groundJudged(), prediction.sprintCJudged(), prediction.shortJumps(),
+                prediction.groundJudged(), prediction.judged(InputRule.SNEAK), prediction.shortJumps(),
                 prediction.longestJumpStreak(),
                 out.flags, out.details));
         return out;
@@ -180,19 +183,20 @@ class ModernMovementChecksTest {
     }
 
     @Test
-    void omniSprintIsSprintA() {
-        expect(Cheat.OMNI_SPRINT, CheckType.SPRINT_A);
+    void omniSprintIsPredictionA() {
+        expect(Cheat.OMNI_SPRINT, InputRule.FORWARD);
     }
 
     @Test
-    void wallSprintIsSprintB() {
-        expect(Cheat.WALL_SPRINT, CheckType.SPRINT_B);
+    void wallSprintIsPredictionA() {
+        expect(Cheat.WALL_SPRINT, InputRule.WALL);
     }
 
     @Test
-    void sneakSprintIsSprintC() {
+    void sneakSprintIsPredictionA() {
         // 1.14-1.18.1 are judged on some four ticks of a run only, and fail a third of them: up to four runs.
-        expect(Cheat.SNEAK_SPRINT, CheckType.SPRINT_C, 4, sim -> { });
+        expect(Cheat.SNEAK_SPRINT, "PredictionA " + InputRule.SNEAK.cheat, o -> o.prediction.broken(InputRule.SNEAK), 4,
+                sim -> { });
     }
 
     @Test
@@ -236,13 +240,13 @@ class ModernMovementChecksTest {
     }
 
     @Test
-    void noStopResetIsWTapC() {
-        expect(Cheat.NO_STOP, CheckType.WTAP_C);
+    void noStopResetIsPredictionA() {
+        expect(Cheat.NO_STOP, InputRule.STOP);
     }
 
     @Test
-    void noJumpDelayIsJumpA() {
-        expect(Cheat.NO_JUMP_DELAY, CheckType.JUMP_A, sim -> sim.ceilingAll = true);
+    void noJumpDelayIsPredictionA() {
+        expect(Cheat.NO_JUMP_DELAY, InputRule.JUMP, sim -> sim.ceilingAll = true);
     }
 
     private static void expect(Cheat cheat, CheckType type) {
@@ -250,19 +254,29 @@ class ModernMovementChecksTest {
     }
 
     static void expect(Cheat cheat, CheckType type, Consumer<ModernMovementSimulation> tweak) {
-        expect(cheat, type, 2, tweak);
+        expect(cheat, type.id(), o -> o.flags(type), 2, tweak);
+    }
+
+    private static void expect(Cheat cheat, InputRule rule) {
+        expect(cheat, rule, sim -> { });
+    }
+
+    /** PredictionA names the rule of the client's own input the cheat broke. */
+    static void expect(Cheat cheat, InputRule rule, Consumer<ModernMovementSimulation> tweak) {
+        expect(cheat, "PredictionA " + rule.cheat, o -> o.prediction.broken(rule), 2, tweak);
     }
 
     /** Flagged on every release, in the first two runs or else in one of the first {@code seeds}. */
-    private static void expect(Cheat cheat, CheckType type, int seeds, Consumer<ModernMovementSimulation> tweak) {
+    private static void expect(Cheat cheat, String type, ToLongFunction<Outcome> count, int seeds,
+                               Consumer<ModernMovementSimulation> tweak) {
         List<String> missed = new ArrayList<>();
         for (int protocol : RELEASES) {
-            int flags = 0;
+            long flags = 0;
             // Two seeds, more only where the client found no chance to cheat in them (few edges for FAST_FALL).
             long cheated = 0;
             for (long seed = 1; seed <= 2 || flags == 0 && seed <= seeds || cheated == 0 && seed <= 8; seed++) {
                 Outcome o = run(protocol, seed, cheat, false, tweak);
-                flags += o.flags(type);
+                flags += count.applyAsLong(o);
                 cheated += o.sim.cheatTicks;
             }
             if (flags == 0) {

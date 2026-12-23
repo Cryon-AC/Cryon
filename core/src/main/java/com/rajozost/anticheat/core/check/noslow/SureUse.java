@@ -8,7 +8,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
 
 /**
- * The item the client surely uses in a tick (NoSlowA, NoSlowB; KillAuraE and KillAuraJ of 1.9+ clients): a use it
+ * The item the client surely uses in a tick (NoSlowA, PredictionA; KillAuraE and KillAuraJ of 1.9+ clients): a use it
  * sent ({@code C08}) that no packet of either side may have ended. Network thread, fed by the check's own
  * {@link PlayerContext.ItemUseListener} calls.
  *

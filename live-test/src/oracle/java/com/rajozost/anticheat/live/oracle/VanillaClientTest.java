@@ -245,6 +245,7 @@ class VanillaClientTest {
             ctx.addTickListener(prediction);
             ctx.addMotionListener(prediction);
             ctx.addItemUseListener(prediction);
+            ctx.addAttackListener(prediction);
             ctx.addFlagListener(prediction);
             ctx.addHealthListener(prediction);
             NoSlowChecks noSlow = new NoSlowChecks(() -> cfg, sink);
@@ -507,7 +508,7 @@ class VanillaClientTest {
                         })));
     }
 
-    /** The harness can fail: the client of {@link #ITEMS} without the slowdown is flagged by NoSlowA and NoSlowB. */
+    /** The harness can fail: the client of {@link #ITEMS} without the slowdown is flagged by NoSlowA and PredictionA. */
     @TestFactory
     Stream<DynamicTest> noSlowIsFlagged() {
         return Stream.of("stone", "ice", "terrain")
@@ -518,7 +519,7 @@ class VanillaClientTest {
                         runWithServer(scenario(n), seed, r, ITEMS | NO_SLOW);
                     }
                     System.out.println(r.name + " " + r.flags);
-                    assertTrue(r.flags.containsKey(CheckType.NOSLOW_B), n + " " + r.flags);
+                    assertTrue(r.flags.containsKey(CheckType.PREDICTION_A), n + " " + r.flags);
                 }));
     }
 
@@ -591,6 +592,14 @@ class VanillaClientTest {
         "speed-jump-boost | effects | 96",
         "speed-jump-boost | relative | 98",
         "speed-jump-boost | setback+knockback+explosion+hits+effects+hunger+jitter | 21",
+        "room | relative | 20270",
+        "room | setback+knockback+explosion+hits+effects+hunger+jitter | 20146",
+        "room | setback+knockback+explosion+jitter+relative | 20006",
+        "room | setback+knockback+explosion+hits+effects+hunger+jitter+items | 21065",
+        "terrain | hits+jitter+items | 21173",
+        "terrain-sneak | setback+knockback+explosion+hits+effects+hunger+jitter+items | 21078",
+        "shapes-sneak | knockback+explosion+effects+hunger+jitter | 21228",
+        "shapes-sneak | setback+knockback+explosion+hits+effects+hunger+jitter | 21098",
         "terrain | relative | 22057",
         "terrain | setback+knockback+explosion+jitter+relative | 22068",
         "shapes-sneak | hits+jitter+items | 22184",

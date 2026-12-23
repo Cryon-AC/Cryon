@@ -378,9 +378,8 @@ the tick is as near as those differ, and one that touched an unknown block leave
 knockback moves the client past the threshold in the tick it takes it, so a refused knockback after an idle span is
 still a miss.
 
-From 2026-12-22 the movement checks inside `PredictionChecks` with a version branch (NoSlowB included), and PhaseA-D,
-judge 1.9+ too (below), CriticalsE and WTapC (`docs/checks/criticals.md`, `wtap.md`); InventoryWalkC, KillAuraH and the
-NoFall debt still read 1.8.9 rules the branches do not have. Only flags: `CheckService.VIA_FLAG_ONLY` (no ban; a setback
+From 2026-12-22 the input rules (`docs/checks/input-rules.md`), GroundSpoofA/B, FastLadderA, CriticalsE and PhaseA-D
+judge 1.9+ too (below); KillAuraH and the NoFall debt still read 1.8.9 rules the branches do not have. Only flags: `CheckService.VIA_FLAG_ONLY` (no ban; a setback
 only with `mitigation.setback-newer-clients`).
 
 Setbacks (#370; `mitigation.setback-newer-clients`, off): with the switch on, the checks that set a 1.8 client back do
@@ -400,7 +399,7 @@ the same to 1.9-1.21 clients; everything else stays flag-only. What differs:
   could hide the next (once for a whole run). A jump that ends where the client stood hit a ceiling, which cleared its
   motion.
 - 1.14-1.18.1: our physics called a sideways move under `1.0E-7` (walking almost exactly along an axis) a wall. The live
-  bot, which moves by the same physics, stopped its sprint on flat ground and WTapC flagged it as soon as the blocks
+  bot, which moves by the same physics, stopped its sprint on flat ground and the NoStop rule (then WTapC) flagged it as soon as the blocks
   were known. The check was right about the stop; no real client makes it. Fixed in the collision flag ("Clip" above).
 - Measured: `LiveLagTest` `vialag` (`docs/LIVE-TEST.md`).
 
@@ -464,24 +463,24 @@ nothing, and 65-90 % of its ticks are judged. The clients are not in the repo (M
 files are the same clients on other blocks than they are told (solid or missing liquid, no cobweb) or 5 % faster in
 water: PredictionA fails each within a second.
 
-## GroundSpoof, Jump, Sprint and FastLadder (from 2026-12-22)
+## GroundSpoof, FastLadder and the input rules (from 2026-12-22)
 
-GroundSpoofA/B, JumpA, SprintA/B/C and FastLadderA judge what PredictionA proves, so they run on the release's own
-prediction; their rules, read from the decompiled clients (`LocalPlayer.aiStep`, `Entity.move`,
+GroundSpoofA/B, FastLadderA and PredictionA's input rules (`docs/checks/input-rules.md`) judge what the prediction
+proves, so they run on the release's own; their rules, read from the decompiled clients (`LocalPlayer.aiStep`, `Entity.move`,
 `LivingEntity.handleOnClimbable`), per release:
 
 | Rule | 1.8.9 | 1.9+ |
 |---|---|---|
 | On-ground | `isCollidedVertically && motionY < 0` of the move | the same in every release (1.18.2+ `verticalCollisionBelow`) |
-| Jump delay | 10 ticks while the key is held, cleared with the key up | the same; JumpA counts the idle ticks a skipping client may have run before a packet (`MovementPredictor.idleBound`: the timing bound, 0 where the search proved none ends there) |
+| Jump delay | 10 ticks while the key is held, cleared with the key up | the same; the rule counts the idle ticks a skipping client may have run before a packet (`MovementPredictor.idleBound`: the timing bound, 0 where the search proved none ends there) |
 | Sprint stop | `moveForward < 0.8` (no forward key, sneak x0.3, item x0.2), a wall, food <= 6 | 1.9-1.13.2 the same (1.13: also at the water surface). 1.14+: no forward impulse, food <= 6, a wall, the water surface; sneaking and an item keep a running sprint (only no start: impulse >= 0.8 after the scaling, 1.21.5+ `canStartSprinting`). 1.18+: a wall only if the move it left is more than 8 degrees off the keys (`isHorizontalCollisionMinor`). 1.21.4: also the crouching pose or an item in use (`shouldStopSprinting`) |
 | Sneak | the shift key of the tick | 1.14+: the crouching pose, the shift key sent with the tick before |
 | Ladder climb | 0.15 clamp, 0.2 up against a wall or jumping, x0.98 | the same bound (0.1176 a tick) |
 | Packets | sprint, sneak, flying | 1.21.2+: shift (`PLAYER_INPUT`/press shift) before the sprint |
 
-- **SprintC** (1.14+): judged only right after a tick that sent the sneak with no idle tick between (crouched for
+- **Sprint while sneaking** (1.14+): judged only right after a tick that sent the sneak with no idle tick between (crouched for
   certain); in 1.21.4 any sprint then, in the other releases only a sprint the tick before did not have (a start).
-- **SprintB**: not after idle ticks the client may have run (the last of them sets the collision); 1.18+ a wall is proven
+- **Sprint after a wall**: not after idle ticks the client may have run (the last of them sets the collision); 1.18+ a wall is proven
   only if no input that ends there (its keys within 10 degrees of the move are run with every knockback, item, jump,
   speed and hit choice) left a minor collision.
 - **FastLadderA**: a climb after idle ticks may rise the move threshold more. Ladders and vines are unknown blocks in
@@ -491,9 +490,9 @@ prediction; their rules, read from the decompiled clients (`LocalPlayer.aiStep`,
 Measured (`ModernMovementChecksTest`, `ModernMovementSimulation`: a packet-level client of 13 releases 1.9-1.21.11,
 1.21.2+ with and without the tick end, each release's sprint/sneak/jump rules and `sendPosition` with skipped idle
 ticks, ping 50-200 ms with jitter, knockback every 2-6 s, hunger spells, head hitters, 4 seeds x 6,000 ticks, two
-holding the jump key): 0 GroundSpoof/Jump/Sprint failures. NoFall (GroundSpoofA), NoGround (GroundSpoofB), OmniSprint
-(SprintA), sprint kept after a wall (SprintB), sprint started or kept crouched (SprintC) and NoJumpDelay under a ceiling
-(JumpA) are flagged on all 13 releases. Found by it and fixed: SprintB after idle ticks (a 1.21.2 client at rest against
+holding the jump key): 0 GroundSpoof/Jump/Sprint failures. NoFall (GroundSpoofA), NoGround (GroundSpoofB), and
+by PredictionA OmniSprint, a sprint kept after a wall, a sprint started or kept crouched and NoJumpDelay under a ceiling
+are flagged on all 13 releases. Found by it and fixed: a sprint after idle ticks (a 1.21.2 client at rest against
 a wall started a sprint after a knockback) and the 1.18+ minor wall judged with the first keys the search landed with (in
 a corner every key ends alike). The 1.12.2 seed holding the jump key at a sneak edge on a pillar fails PredictionA once
 (0.0014, the jump tick's clamp); handed to the PredictionA audit.
@@ -506,7 +505,7 @@ the shapes `ModernBlocks` models; flag only, no glitch guard (`docs/checks/phase
 
 ## NoSlow (from 2026-12-22)
 
-NoSlowA and NoSlowB judge every 1.9+ client with the 1.8.9 model (`docs/checks/noslow.md`), flag only. The slowdown is the
+NoSlowA and PredictionA's NoSlow rule judge every 1.9+ client with the 1.8.9 model (`docs/checks/noslow.md`), flag only. The slowdown is the
 same 0.2 on both inputs in every release (`LocalPlayer.aiStep`; 1.21.5+ `modifyInput`, with the same length for a
 diagonal). The branches:
 
@@ -670,7 +669,7 @@ and 1.16.5, each 12 runs of 5 minutes per stall length; `ModernMovementSimulatio
 
 They judge 0-1.5 % fewer ticks for it.
 
-PredictionA (with NoSlowB) and Phase fail a single tick, so what is left above still reached them: on a line of 300 ms
+PredictionA (with its NoSlow rule) and Phase fail a single tick, so what is left above still reached them: on a line of 300 ms
 with 80 ms of jitter that loses 3 % of the packets each way, one skipped tick in 300 arrives as if there were none, and at
 the top of a jump it decides the next tick (21 of 594 legit runs of 5 minutes, and once in the live test). They take the
 bound as it is only where the line is steady (`SkippedTicks.steady`: five of the last twenty packets came as close behind

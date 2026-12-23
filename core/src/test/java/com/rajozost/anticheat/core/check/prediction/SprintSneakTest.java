@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.movement.InputRule;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.self.GameModeTracker;
@@ -18,13 +19,13 @@ import com.rajozost.anticheat.core.self.GameModeTracker;
 import org.junit.jupiter.api.Test;
 
 /**
- * SprintC: {@code MovementInputFromOptions} scales a sneaking player's input by 0.3, so {@code moveForward < 0.8} and
+ * PredictionA, sneaking: {@code MovementInputFromOptions} scales a sneaking player's input by 0.3, so {@code moveForward < 0.8} and
  * {@code EntityPlayerSP.onLivingUpdate} stops the sprint before the move and sends the stop ahead of the flying packet.
  * A client that keeps the sprint (flag, modifier and report) while sneaking fails; every vanilla path passes: the stop
  * in the sneak's own tick, sneaking without ever sprinting, and the state a respawn leaves. The client is
  * {@link PlayerPhysics} on a flat floor, one transaction per tick.
  */
-class SprintCTest {
+class SprintSneakTest {
 
     /** The sprint modifier's UUID halves (EntityLivingBase.sprintingSpeedBoostModifierUUID). */
     private static final long SPRINT_MOST = 0x662A6B8DDA3E4C1CL;
@@ -52,9 +53,9 @@ class SprintCTest {
     private final List<String> details = new ArrayList<>();
     private int predictionFailures;
     private final PredictionChecks checks = new PredictionChecks(CheckConfig::defaults, v -> {
-        if (v.check == CheckType.SPRINT_C) {
+        if (v.check == CheckType.PREDICTION_A && v.detail.startsWith(InputRule.SNEAK.cheat)) {
             details.add(v.detail);
-        } else if (v.check == CheckType.PREDICTION_A) {
+        } else if (v.check == CheckType.PREDICTION_A && !v.detail.startsWith(InputRule.STOP.cheat)) {
             predictionFailures++;
         }
     });
@@ -66,7 +67,7 @@ class SprintCTest {
     private boolean sentSneak;
     private boolean modSprint;
 
-    SprintCTest() {
+    SprintSneakTest() {
         ctx.addTickListener(checks);
         ctx.addMotionListener(checks);
         ctx.addItemUseListener(checks);
@@ -162,8 +163,8 @@ class SprintCTest {
             tick(1, 0, true, true, false);
         }
         settle();
-        assertTrue(details.size() >= 1, "SprintC missed a sprint kept while sneaking");
-        assertTrue(details.get(0).contains("sprinting while sneaking"), details.get(0));
+        assertTrue(details.size() >= 1, "PredictionA missed a sprint kept while sneaking");
+        assertTrue(details.get(0).contains("the closest move at walk speed"), details.get(0));
         assertEquals(0, predictionFailures, "PredictionA explains the move with the reported sprint");
     }
 
@@ -176,7 +177,7 @@ class SprintCTest {
             tick(1, i % 2 == 0 ? 1 : -1, true, true, i % 12 == 0);
         }
         settle();
-        assertTrue(details.size() >= 1, "SprintC missed a sprint kept while sneaking");
+        assertTrue(details.size() >= 1, "PredictionA missed a sprint kept while sneaking");
     }
 
     @Test
@@ -271,8 +272,8 @@ class SprintCTest {
         tick(1, 0, true, true, false);
         tick(1, 0, false, false, false);
         settle();
-        assertEquals(2, checks.sprintCFailures(), "each sprint kept while sneaking fails once, the relearning never");
-        assertEquals(2, checks.sprintCJudged());
+        assertEquals(2, checks.broken(InputRule.SNEAK), "each sprint kept while sneaking fails once, the relearning never");
+        assertEquals(2, checks.judged(InputRule.SNEAK));
         assertTrue(relearned > 20, "relearned " + relearned);
         assertEquals(0, predictionFailures);
     }

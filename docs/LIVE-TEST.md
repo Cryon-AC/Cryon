@@ -296,7 +296,7 @@ Found by these bots (2026-12-22), all fixed with a regression test:
 | `TeleportQueue` held 16 entries; Spigot repeats a teleport for each late packet, 50 at 300 ms | the answers past it counted as ticks: TimerA confirmed |
 | VelocityB/F: a 1.21.2+ jump keeps a higher knockback, but still adds the sprint jump's push | VelocityB failed on jump resets |
 | A sprint hit in a tick that moved too little to send a packet was not tried before the next one | PredictionA confirmed an S-tap |
-| 1.14-1.18.1: a sideways move near zero counted as a wall (`Entity.move` compares with `Mth.equal`) | the bots' own physics stopped the sprint: WTapC |
+| 1.14-1.18.1: a sideways move near zero counted as a wall (`Entity.move` compares with `Mth.equal`) | the bots' own physics stopped the sprint: PredictionA (NoStop) |
 | CriticalsD took the ground's held share, read from at most 40 ticks, for the line's exact rate (#428) | CriticalsD confirmed on unsteady lines |
 | KnockbackDelayA and B took 3 of 10 held knockbacks for a cheat where jitter holds 5 % of all answers (#441) | KnockbackDelayA confirmed on an unsteady line |
 | TimerA forgot how long a 1.9+ client's frame was once it answered more than about two transactions a tick | TimerA confirmed after a freeze of 0.3 s in a fight |
