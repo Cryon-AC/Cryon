@@ -1609,8 +1609,8 @@ public final class CheckMenu implements Listener {
                 + "ping explains. The hit is rejected (no damage, no knockback). Log only.");
         CHECK_TEXT.put(CheckType.FAKELAG_A, "Own packets held back during combat.");
         CHECK_TEXT.put(CheckType.FAKELAG_C, "Keep-alive sent past own packets that were held back.");
-        CHECK_TEXT.put(CheckType.FAKELAG_D, "Own packets held until the player attacks, then sent with the attack,"
-                + " stall after stall (FakeLag with flush on attack), at any ping.");
+        CHECK_TEXT.put(CheckType.FAKELAG_D, "Own packets held, or the whole client stopped, until the player attacks or"
+                + " the target is in reach, stall after stall (FakeLag with flush on attack, LagRange), at any ping.");
         CHECK_TEXT.put(CheckType.BLINK_B, "Ticks held back while the connection provably worked.");
         CHECK_TEXT.put(CheckType.BLINK_D, "Ticks held back under a second, equally long many times in a row.");
         CHECK_TEXT.put(CheckType.BLINK_E, "Ticks held back for 2 s or more while the client handled the server's"
@@ -1703,6 +1703,9 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.PACKETORDER_A, "Hit/right-clicked an entity and a block, or two different things, in the same tick (vanilla: one crosshair target per tick). Aura + Scaffold/Nuker, multi-aura.");
         CHECK_TEXT.put(CheckType.PACKETORDER_C, "Switched hotbar slot where a 1.8.9 client never sends it (only at the tick start or right before an attack, dig or use). NoSlow and AutoBlock switch modes.");
         CHECK_TEXT.put(CheckType.PACKETORDER_D, "Opened the inventory, dropped an item or clicked a window in an order no tick sends, or fought in the tick a window closed (AutoArmor, InventoryCleaner, AutoPot, ChestStealer).");
+        CHECK_TEXT.put(CheckType.CRYSTALAURA_A, "Places and hits end crystals the moment the last one is gone or the new one is there, before a hand can react, or aims at their exact middle.");
+        CHECK_TEXT.put(CheckType.ANCHORAURA_A, "Places, charges and sets off respawn anchors within 2 ticks, or in exactly the same ticks every time.");
+        CHECK_TEXT.put(CheckType.AUTOTOTEM_A, "Has a new totem in hand within 2 ticks of seeing one pop, or exactly as many ticks after every pop.");
         CHECK_TEXT.put(CheckType.PACKETORDER_E, "Picked up and shift-clicked items in the same tick (vanilla: all clicks of a tick see the same shift key). AutoArmor, InventoryCleaner, Refill.");
         CHECK_TEXT.put(CheckType.PACKETORDER_B, "Dug (START/FINISH) without an arm swing in the same tick (vanilla always swings). Packet Nuker, FastBreak, GhostHand.");
         CHECK_TEXT.put(CheckType.AUTOTOOL_A, "Switched to the tool in the tick digging started, twice or more in a row.");
@@ -1735,12 +1738,11 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.INTERACT_B, "Used or dug a block through another player.");
         CHECK_TEXT.put(CheckType.INTERACT_C, "Dug a block further away than 4.5 blocks.");
         CHECK_TEXT.put(CheckType.INTERACT_D, "Dug a block it was not looking at.");
+        CHECK_TEXT.put(CheckType.INTERACT_F, "Clicked or dug a block as the game never does: past its look, out of reach,"
+                + " with the off hand alone or with a made-up packet (modern servers).");
         CHECK_TEXT.put(CheckType.INTERACT_E, "Dug a face of a block that faces away from its eye (Nuker, packet miner).");
         CHECK_TEXT.put(CheckType.FASTPLACE_C, "Clicked at a fixed beat every 2nd or 3rd tick many times in a row (held button: every 4th).");
         CHECK_TEXT.put(CheckType.FASTPLACE_B, "Clicked two different blocks in the same tick.");
-        CHECK_TEXT.put(CheckType.SPEED_A, "Moved further in a tick than the keys and speed allow.");
-        CHECK_TEXT.put(CheckType.FLY_A, "Moved up or down in the air against gravity.");
-        CHECK_TEXT.put(CheckType.FLY_B, "Reported being on the ground with nothing to stand on.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_A, "Answered a keep-alive after a transaction sent later.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_B, "Answered a keep-alive the server never sent.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_E, "The in-game ping is far above the ping from the server list right before join (constant FakeLag/Backtrack, also behind TCPShield).");
@@ -1793,7 +1795,6 @@ public final class CheckMenu implements Listener {
                 + "move at all. Catches tracking auras and aim assists, also ones that only help the player's own hand.");
         CHECK_TEXT.put(CheckType.AIM_G, "The mouse sensitivity in combat differed from out of combat (AimAssist with its own GCD).");
         CHECK_TEXT.put(CheckType.BADPACKETS_I, "Released an item (C07) it was not using (fake unblock, NoSlow spam).");
-        CHECK_TEXT.put(CheckType.AUTORESPAWN_A, "Respawn under 20 ticks after death: the death screen's buttons only work after 20 ticks (AutoRespawn).");
         CHECK_TEXT.put(CheckType.ANTIFIREBALL_A, "Hit a fireball from beyond reach or without looking at it.");
         CHECK_TEXT.put(CheckType.ANTIFIREBALL_B, "Hit a blaze's small fireball or a wither skull, which no crosshair can hit.");
         CHECK_TEXT.put(CheckType.VEHICLE_A, "Boat or mount hung in the air, rose or fell as vanilla physics does not (BoatFly).");

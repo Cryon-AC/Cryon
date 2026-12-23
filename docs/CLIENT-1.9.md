@@ -84,8 +84,9 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   detects the method at startup (log line `Client versions: this server's ViaVersion ...`) and reports it per session
   (`ConnectionEvents.clientTickEnd`, trace record 68); a proxy's ViaVersion is never assumed to do it. A teleport
   answer counts as the movement of its tick (`markMovementReceived`): after a teleport to the last sent position the
-  tick has no flying packet of its own; PredictionA tries that idle tick once per answer
-  (`PlayerContext.answersHideTicks`). From 5.13.1 (#5178) a dead player's flying packets stop after 20 ticks.
+  tick has no flying packet of its own; PredictionA tries that idle tick once per answer, and other players' positions,
+  a hit's aim and every check that counts ticks take one that may have run (`PlayerContext.answersHideTicks`,
+  `tickGap`). From 5.13.1 (#5178) a dead player's flying packets stop after 20 ticks.
 - **A tick end proves no player tick** (1.21.2+, `PlayerContext.tickEndAlone`). 1.21.4+ `LocalPlayer.tick` runs only
   once `hasClientLoaded`: after every join and respawn the player hangs where the teleport put it, neither falling nor
   taking knockback, until its section is compiled (up to 1.21.8 59 ticks at most, `clientLoadedTimeoutTimer`; from
@@ -440,34 +441,6 @@ PhaseA-D judge 1.9+ with the release's lowest box (1.65 sneaking 1.9-1.12.2, 0.6
 horizontal axis orders from 1.14, the release's move threshold as the left-out radius (and after idle ticks), and only
 the shapes `ModernBlocks` models; flag only, no glitch guard (`docs/checks/phase.md`).
 
-## Speed and Fly (from 2026-12-22)
-
-SpeedA and FlyA/B judge every 1.9+ client with the same model as 1.8.9 (`docs/checks/speed.md`, `fly.md`) and these branches; flag only.
-
-| Rule | 1.8.9 | 1.9+ |
-|---|---|---|
-| Motion cutoff | 0.005 per axis | 0.003 per axis; from 1.21.5 x and z together by their length (y alone) |
-| Ground / air acceleration | `moveFlying` | `Protocols.groundAcceleration`, `airSpeed`; from 1.19.4 SpeedC reads the sprint of the tick itself in the air too |
-| Left-out position | within 0.03 | within the release's threshold (0.03; 0.0002 from 1.18.2) |
-| Idle ticks | always a flying packet | none, or the translator's filler, which is not a tick. A packet that may follow idle ticks: Speed also allows a start within the threshold with at most twice the threshold carried in (SpeedB does not judge it); FlyA tries every number of idle ticks up to the bound, each in the air within the threshold; StepA/B add the threshold |
-| Sneak edge | on the ground | from 1.16.2 in the air as well (SpeedA's bound, SpeedB not judged) |
-| Crouched sprint jump | impossible | 1.14+ except 1.21.4: the bound at a sneak edge holds the 0.2 boost |
-| Entity pushing | server only | the client pushes itself (`LivingEntity.pushEntities`): Speed does not judge near players and mobs (`MotionView.unpushed`) |
-| Friction and slime | `floor(y) - 1` at the centre | 1.15+ `floor(y - 0.5000001)`, 1.20+ the supporting block: every column under the box must be plain at both layers (`plainFloorUnder`); beds count as slime (1.12+ bounce) |
-| Push out of blocks | feet + 0.5 and + 1.5 | from 1.14 the whole height of the box |
-| Soul sand | x0.4 when the box is in its cell (0.875 high) | 1.15+ x0.4 after the move also when the block at `floor(y - 0.5000001)` is soul sand (1.20+ the supporting block): feet up to half a block above its cell. The tick after it is not judged by SpeedB, KeepSprint and VelocityC/H/J (`MotionView.soulSandUnder`) |
-| Step | down to at most the start height | 1.14-1.20.6 down by the lift plus the fall: over a corner and off its edge it ends lower than it began (`Protocols.stepFalls`, PhaseB/D) |
-
-Measured (`ModernMovementChecksTest`, 13 releases, with and without the tick end): 408 legit runs of 6,000 ticks (24
-seeds each) 0 failures; Speed 35 %, Strafe, silent sprint, hover, hover on claimed ground, 1-block step and ReverseStep
-flagged on every release. Packet fuzzer, 278 vanilla 1.9+ seeds: FlyA 173, SpeedA 172 and SpeedC 172 seeds flagged with
-the 1.8.9 model, 0 with the branches. Requires more testing with real 1.9+ clients.
-
-The same runs on soul sand, snow layers, ladders, vines, fences, walls and panes, half of them with stairs, chests,
-doors, trapdoors and farmland too (11 releases, 4 seeds each, with PredictionA, Velocity and NoSlow as well): 0 failures. Before these rules SpeedB confirmed 94 false flags in 24 runs on
-1.15.2, 1.16.5 and 1.18.2 (soul sand), VelocityC 9 in 44 runs (soul sand), PhaseD 2 (the step that ends lower) and FlyA
-failed 3 times at the top of a ladder after idle ticks (the start's height now also comes from the last sent one).
-
 ## NoSlow (from 2026-12-22)
 
 NoSlowA and NoSlowB judge every 1.9+ client with the 1.8.9 model (`docs/checks/noslow.md`), flag only. The slowdown is the
@@ -509,7 +482,8 @@ with ViaVersion on the proxy through `LateViaCombat` and `LateViaKillAura`):
   of that, failed or passed, and a failure is reported only once ten confirm. In a longer span the order counts for
   nothing, either way.
 - **KillAuraB**: two players in one tick, judged only where the span is proven one tick (`skippedBeforeTick() == 0`).
-  Where only the packets' timing proves it, a failure is reported once a second one confirms it (from 2026-12-22).
+  Where only the packets' timing proves it, a failure is reported once a second one confirms it (from 2026-12-22). An end crystal
+  hit first is no second target (`HitCrystals`).
 - **KillAuraI** (triggerbot): the mouse-over with the release's pick (no border, its look formula and pick yaw, standing,
   sneaking and swimming eyes, the eye grown by the move threshold), judged only on proven one-tick spans; for 1.21.11+
   also the item pick (from 2026-12-22, "The 1.21.11+ item pick").
@@ -753,7 +727,8 @@ Decompiled 26.2, 26.3 and 26.4.1 against 26.1, with ViaVersion `29e220a` (`Proto
 |---|---|---|---|
 | Swing packet | 26.3+ | `PUNCH` replaces `SWING`, sent explicitly after an attack, a miss and each dig tick (`LocalPlayer` no longer sends one in `swing`); ViaVersion maps it to a main-hand swing, so `C02` then `C0A` as before. Spectators still attack without one. | `Minecraft.startAttack`, `continueAttack`; `EntityPacketRewriter26_3` |
 | Swing after use, place or interact | 26.3+ | none: `swing(hand, animation, false)` animates locally only, ViaVersion adds no packet. A `C08` comes without its `C0A` (26.2 and older: one right after a successful use). | `Minecraft.startUseItem` |
-| Teleport answer | 26.3+ | `ACCEPT_TELEPORTATION` carries the position and rotation; ViaVersion writes them as the position-and-look packet older clients send right after it (not on the ground): the same `C06` answer. | `ClientPacketListener.handleMovePlayer`; `EntityPacketRewriter26_3` |
+| Dig packets | 26.3+ | on a 26.3+ server `CHANGE_DESTROY_DIRECTION` (the same block through another face) is new between `START_` and `ABORT_DESTROY_BLOCK`, so every later action has another number; it says nothing a check reads | `ServerboundPlayerActionPacket.Action`, `MultiPlayerGameMode.continueDestroyBlock` |
+| Teleport answer | 26.3+ | `ACCEPT_TELEPORTATION` carries the position and rotation; ViaVersion writes them as the position-and-look packet older clients send right after it (not on the ground): the same `C06` answer. A 26.3+ server gets the one packet, which `ModernInboundBridge` hands on as the two. | `ClientPacketListener.handleMovePlayer`; `EntityPacketRewriter26_3` |
 | Entity interpolation | 26.2 | as 26.1: 3 linear steps from the current position (`InterpolationHandler`) | `LivingEntity` |
 | Entity interpolation | 26.3 | `SteppedInterpolationHandler`: every move is queued as a step (ViaVersion: 3 ticks each), the entity walks the whole path of queued positions and only speeds up when it falls behind (`max(remaining / 2, 1)`, eased by half each tick; a player's update interval is 2). With a move every tick it trails about 2 moves, after a burst of moves several more. | `SteppedInterpolationHandler`, `LivingEntity.createInterpolationHandler`; `EntityPacketRewriter26_3` |
 | Entity interpolation | 26.4+ | stepped, but ViaVersion sets `startImmediately` for servers older than 26.3: each move cancels the queue and lerps from the current position over 3 ticks (`Player`: `create(this, 3)`), the same positions as 26.1. | `SteppedInterpolationHandler.startInterpolating`; `EntityPacketRewriter26_4.handleVecDelta` |
@@ -983,6 +958,8 @@ multiplies 1.8's deltas, so the same positions), reached in 3 steps. The rest di
 | Stepped interpolation | 26.4+ | a move or position sync is one step of 3 ticks that starts at once (ViaVersion, `startImmediately`: the server is older than 26.3): fractions `1F / 3F`, a half, then exactly the target | `SteppedInterpolationHandler.advance`, `advanceToNextStep`; ViaVersion `EntityPacketRewriter26_3`/`26_4` |
 | | 26.4+ | a rotation-only packet adds a step at the target weighted with the type's update interval (players 2, mobs 3) and sets 3 ticks again: the entity gets there sooner (players 5/9, 7/9 or 2/3 of the way, then the target; mobs 2/3 or 5/6) | `AbstractInterpolationHandler.interpolateTo` with the running target, `startInterpolating` |
 | Queued steps | 26.3 | an update does not restart anything: a move or position sync adds a step of 3 ticks (ViaVersion), a rotation-only packet one of the type's update interval n (players 2, mobs 3) at the last end; each step is walked in a line from the one before it. A running interpolation ignores an update with the last step's end and rotation (the rotation is not known: both kept). Per tick `speed += 1F / n * (max(work / n, 1F) - speed)`, then `min(speed, work)` ticks of steps are walked (`work`: the ticks left) | `SteppedInterpolationHandler.getNewPositionAndRotation`, `advance`, `setStartingPoint`; `AbstractInterpolationHandler.interpolateTo` |
+| Stated steps | 26.3+ servers, 26.3+ clients | a move and a position sync carry their way as up to several steps with the ticks each took (none: one step of the type's update interval), queued one after the other; a packet of several whose last end is the running one is one step of the interval; nothing starts at once | `VecDelta.Stepped`, `PositionPath.Stepped`; `SteppedInterpolationTracker`; `AbstractInterpolationHandler.interpolateTo` |
+| Weighted queue | 26.4 on a 26.3+ server | the steps' ticks are weights: every update makes 3 ticks left, each tick walks `total / left` of the weights still queued (floats, so a last bit may stay queued until the next tick or update) | `SteppedInterpolationHandler.advance` |
 | Mob boxes | 1.7 / 1.8 / 1.9+ / 26.1+ | 1.7.10: zombie and villager 1.8 high, skeleton (wither) 0.72 by 2.34, silverfish 0.3 by 0.7, snow golem 0.4 wide, cow 1.3; rabbit shown as a chicken, endermite as a squid (not tracked). 1.9+: creeper 1.7, skeleton (wither) 0.7 by 2.4, cow and mooshroom 1.4, wolf 0.85, villager 1.95, iron golem 2.7, horse 1.3964844 wide, rabbit 0.4 by 0.5 (26.1+: 0.49 by 0.6) | 1.7.10, 1.9.4, 1.12.2 `setSize`; 1.14.4-26.4 `EntityType` `sized`; ViaRewind `EntityPacketRewriter1_8` |
 
 `S16` is its own event since 2026-12-22 (`ConnectionEvents.serverEntityRotation`, trace record 75); older traces carry
@@ -1003,6 +980,13 @@ path the slack stands for (1/256 tick, about 1 mm for a sprinting target, unless
 norm the slack is measured in never grows with a tick (`StepRowsTest`). Judged with the 1.21.9+ rules, 163 of 21,534
 legitimate hits were beyond reach (up to 3.44) and 29 off the box, also without any ping; with the queue 0 and 0. A
 reach of 3.3 is measured as often as on 1.8.9 (87 % of the hits beyond 3.0 over six network profiles).
+
+On a server that states the steps (26.3+, modern engine only) both 26.3 and 26.4 queue them. 26.3 stays `StepRows`,
+with the server's ticks instead of ViaVersion's three. 26.4 is `WeightRows`: a row is its rearmost client's point and the
+weights before it, how much less may be left to its first one, and the least and the most ticks left; without any doubt
+about the timing it is that client's own floats. Both share the rules around the queue (`QueueRows`: what restates an
+end, what a packet of several steps does, merging). `StatedStepsTest` holds them against the client's code
+(`ClientEntityView`) with random paths, `PacketFuzzTest.trackedViewHoldsWhatAModernClientShows` in 3,000 connections.
 
 `everyReleaseShowsTheTargetInsideABranch` checks the view after every client tick, not only at hits: on 10 releases
 (1.7.10 to 26.4, 26.3 among them) the place the client shows is inside a branch to 2E-9 in about 21,500 ticks each.
@@ -1033,8 +1017,11 @@ Rules:
   (`InboundBridge`: `Session.markFlying` only for the client's own packets).
 - FakeLagA: a stall of a client that skips idle ticks counts only when its burst holds at least two ticks (an idle span
   ends with one packet). BacktrackA counts fight and calm time only over spans without a gap above 110 ms.
-- BacktrackG keeps the calm answers that came in a tick gap of a client that skips idle ticks: a stall there can only
-  lift the calm level, which hides a step and never makes one.
+- BacktrackG leaves out answers that a client freeze held back. For a client that skips idle ticks an answer shows that
+  it runs as well as a tick does: it stands still in a fight without a tick for up to a second, but answers in every
+  frame, and a frozen one answers nothing. How long its frames are is read from its ticks' arrival (a gap of two ticks
+  counts only when the next one follows at once, otherwise a tick was left out), and from its answers' when it is too
+  still to send enough of them.
 - PingSpoofA for 1.19.4+: a keep-alive answered after a later transaction counts only when a flying packet came between
   the first transaction answer that overtook it and its own answer; without one it may be a frozen window's deferral.
 - PingSpoofG: an overtake that closed without the skipped-frame proof counts for a client that skips idle ticks only
@@ -1150,9 +1137,10 @@ Checks (version branches, only flags, also with ViaVersion on the proxy through 
 - **L**: the release's threshold (0.03, 2.0E-4 from 1.18.2), the reference only over spans proven one tick; a
   use-shaped packet is neither judged nor the reference, at most every other tick-ending packet.
 - **Q**: canaries for 1.7-1.16.5; ViaVersion's click answer is not judged. **S**: not judged from 1.17.
-- **PacketOrderA**, **C**: judged on spans proven one tick. **B**: not judged in a tick ViaVersion may have dropped the
-  swing in. KillAuraA follows the same swing rule. **D**: only an attack in the tick the client closed a window; from
-  1.13, where input comes between the ticks, only when that tick holds a window click too (`docs/checks/packetorder.md`).
+- **PacketOrderA**, **C**: judged on spans proven one tick; an end crystal hit first is no target of A
+  (`HitCrystals`). **B**: not judged in a tick ViaVersion may have dropped the swing in. KillAuraA follows the same swing
+  rule. **D**: only an attack in the tick the client closed a window; from 1.13, where input comes between the ticks,
+  only when that tick holds a window click too (`docs/checks/packetorder.md`).
 
 Measured: `BadPacketsVersionTest`, `PacketOrderVersionTest` (each branch passes vanilla and still fails the cheat in a
 one-tick span); packet fuzzer, 300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of BadPackets and
@@ -1208,34 +1196,26 @@ Measured: `RefillVersionTest`, `ChestStealerVersionTest`, `AutoPotVersionTest`, 
 300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of these families (before: RefillA 124 seeds,
 AutoPotA 1); 300 vanilla 1.8.9 seeds unchanged.
 
-## AutoFish, HorseJump and AutoRespawn (from 2026-12-22)
+## AutoFish and HorseJump (from 2026-12-22)
 
 Read from `DeathScreen`, `LocalPlayer.aiStep`/`tick`, `ClientPacketListener`, `FishingHook` and `SoundEngine` of 1.12.2,
 1.13.2, 1.14.4, 1.16.5, 1.18.2, 1.20.4, 1.21.4 and 1.21.11, and ViaVersion 5.13:
 
 | Fact | 1.8.9 | 1.9+ |
 |---|---|---|
-| Death screen buttons | work after 20 screen ticks | the same |
-| Death screen opens | in the first tick with the health at 0 | also when the combat event names the player dead (`S42` ENTITY_DIED) |
-| Flying packets while dead | one per tick until `deathTime` 20 | not usable: ViaVersion passes on 20 after the `S06`, an idle client skips them |
-| Respawn without the screen | never | 1.15+ when the server says so (ViaVersion's `use-1_15-instant-respawn`, off by default) |
 | Horse jump charge and power | counter, `(int) (power * 100)` | the same |
 | Keys while riding | `C05`, `C0C` every tick | the same up to 1.21.1; from 1.21.2 sent on a change, and ViaVersion repeats the last ones after each rotation, from "no key" at the mount |
 | Rod, hook, bite | splash, hook motion, use before the move | the same |
 | Sound at volume 0 | skipped | not played, but its subtitle is shown (1.12.2, 1.14.4, 1.21.11) |
 
-- **AutoRespawnA** and **AutoFishA/B** measure time instead of flying packets. What a client did in answer to a packet took
+- **AutoFishA/B** measures time instead of flying packets. What a client did in answer to a packet took
   at most the time from writing the packet to the answer's arrival, less the fastest recent round trip. A late packet
   makes that bound longer, never shorter, so lag cannot fail a legit player.
-- **AutoRespawnA**: 20 screen ticks take 19 tick lengths, less the length of the frame that opened the screen (a client
-  that stalled runs up to ten ticks at once); that frame began after the last answer of an earlier frame.
 - **AutoFishB**'s bait goes without the silent splash, which subtitles would show; the hook's motion is the same.
 - **HorseJumpA** from 1.21.2 knows the keys from the first `C0C` of a ride with one down, and forgets them when the jump
   key goes up without a jump (the passengers were sent again).
-- **Measured** (`ViaAutoRespawnTest`, `ViaAutoFishTest`, `ViaHorseJumpTest`; frames, stalls, jitter, lost packets):
-  120,000 respawns by the fastest possible click on eight connections: 1 failure, on 300 ms ping with 150 ms jitter, 5 %
-  loss and 10 fps; none on the seven others. A respawn at once fails in 98-100 % of the deaths up to 120 ms ping, 92 %
-  at 200 ms with 80 ms jitter, 90 % when 3 % of the frames stall. Fishing by hand (reactions from 150 ms): 0 failures, a module is confirmed on every
+- **Measured** (`ViaAutoFishTest`, `ViaHorseJumpTest`; frames, stalls, jitter, lost packets):
+  Fishing by hand (reactions from 150 ms): 0 failures, a module is confirmed on every
   release. 5 million ticks of riding and walking on ten releases: 0 failures; full power from a tap is confirmed.
 
 ## Fireballs (from 2026-12-22, #363)
@@ -1268,8 +1248,6 @@ Measured: `docs/checks/antifireball.md`.
 
 ## Known gaps
 
-- AutoRespawnA with ViaVersion on a proxy does not know its options: with `use-1_15-instant-respawn` on there, 1.15+
-  clients fail at every death. Turn the check off or the option off.
 - CriticalsC does not judge 1.9+ (a fall's length is only known in ticks proven adjacent). CriticalsA cannot see a step
   of 0.0002 or more from 1.18.2 on: CriticalsE judges those by the movement.
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing. TimerRange (0.45x

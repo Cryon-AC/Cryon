@@ -1,0 +1,43 @@
+package com.rajozost.anticheat.core.check;
+
+import java.util.function.Supplier;
+
+/** What every family of checks has: its settings, where its violations go, and one {@link SubCheck} per rule. */
+public abstract class CheckFamily {
+
+    protected final Supplier<CheckConfig> config;
+    protected final ViolationSink sink;
+    /** One per rule, in the order the family gave them. */
+    protected final SubCheck[] checks;
+
+    protected CheckFamily(Supplier<CheckConfig> config, ViolationSink sink, CheckType... types) {
+        this.config = config;
+        this.sink = sink;
+        this.checks = SubCheck.of(types);
+    }
+
+    protected final CheckSettings settings(CheckType type) {
+        return config.get().get(type);
+    }
+
+    protected final SubCheck sub(CheckType type) {
+        for (SubCheck check : checks) {
+            if (check.type == type) {
+                return check;
+            }
+        }
+        throw new IllegalArgumentException(type.id() + " is not judged by " + getClass().getSimpleName());
+    }
+
+    public final long failures(CheckType type) {
+        return sub(type).failures();
+    }
+
+    public final int violations(CheckType type) {
+        return sub(type).violations();
+    }
+
+    public final double buffer(CheckType type) {
+        return sub(type).buffer();
+    }
+}

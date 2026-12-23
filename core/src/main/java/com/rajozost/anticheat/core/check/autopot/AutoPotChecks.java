@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.autopot;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -14,56 +15,24 @@ import com.rajozost.anticheat.core.version.TickSpans;
 import java.util.function.Supplier;
 
 /**
- * AutoPotA-C: silent slot switches and silent rotations around an item use. See
- * {@code docs/checks/autopot.md}.
- *
+ * Silent slot switches and rotations around an item use, exact per client tick. Measurements and the client's order of
+ * keys, uses and slot packets: {@code docs/checks/autopot.md}.
  * <ul>
- *   <li><b>AutoPotA</b> (order): a {@code C09} slot change or a {@code C07} drop after a {@code C08} or {@code C02}
- *       in the same client tick. {@code Minecraft.runTick} reads the hotbar keys, the scroll wheel and the drop key
- *       before it runs the attack and use loops, and {@code syncCurrentPlayItem} sends {@code C09} before the
- *       {@code C08}/{@code C02} that needs it; a slot picked later in the tick (pick block) is sent by the next
- *       tick's {@code updateController}, after this tick's flying packet. So a 1.8.9 client never switches or drops
- *       after using or attacking in one tick. AutoPot/AutoSoup/AutoPearl switch to the item, use it and switch back
- *       (or drop the bowl) in one tick. Exact; one failure per tick, weight 2, the second is confirmed. 0 of 18,368
- *       such ticks in all traces.</li>
- *   <li><b>AutoPotB</b> (silent rotation): an item use ({@code C08} face 255) sent after a tick whose rotation jumped
- *       {@value #MIN_JUMP_DEGREES} degrees or more from the tick before, and the next tick's rotation is back within
- *       {@code margin} degrees of that earlier one. The use aims with the jumped rotation (the server uses the last
- *       flying packet's), the camera never went there. A hand that flicks down and back in two ticks lands somewhere
- *       else. A failure weighs 2, the second is confirmed. 0 of 1,111 uses in all
- *       traces.</li>
+ *   <li><b>AutoPotA</b>: a slot change or a drop after a use or an attack in the same tick. The client reads the hotbar
+ *       and drop keys before its attack and use loops, so it never does.</li>
+ *   <li><b>AutoPotB</b>: a use sent after a tick that jumped {@value #MIN_JUMP_DEGREES} degrees or more, with the next
+ *       tick back within {@code margin} degrees. A 1.17+ use carries its own rotation, and there the next flying packet
+ *       must have exactly that one (not while riding or {@value #FORCED_GRACE_TICKS} ticks after a server rotation).</li>
+ *   <li><b>AutoPotC</b>: the share of heals within {@value #REFLEX_TICKS} ticks of a health drop, over all sessions
+ *       ({@link #setLongTermHeals}): judged from {@value #LONG_TERM_MIN} heals on, every {@value #LONG_TERM_STEP} new ones.</li>
  * </ul>
- * <b>AutoPotC</b> (reaction, long-term): the first heal ({@value #SOUP} soup, or a healing potion, splash or not:
- * {@code 373} with potion type {@value #HEALING_TYPE}) after each health drop ({@code S06} lower than the last), if it
- * came within {@value #REACTION_WINDOW} client ticks of the earliest tick the client may have handled that
- * {@code S06} (the tick the transaction written before it was answered). Within {@value #REFLEX_TICKS} ticks (at most
- * ~150 ms, also for the earliest handling) is a reflex no hand makes: a heal timed to a hit is a reaction of 200 ms or
- * more, a heal not timed to it lands that close only by chance (about 3 in 10 when hits come every 10 ticks). The
- * counts of earlier sessions come from the long-term profile ({@link #setLongTermHeals}); once
- * {@value #LONG_TERM_MIN} heals are known, every {@value #LONG_TERM_STEP} new ones judge the reflex share against
- * {@code margin}. Only judges in a session with heals, so a stored share never alerts on its own.
- *
- * <p>Not judged while the camera may be on another entity (ticks are not delimited), while the client may have applied a
- * server rotation, or in creative/spectator. O(1) per packet, no allocation unless it reports.
- *
- * <p>1.9+ clients (ViaVersion): {@code handleKeybinds} keeps 1.8.9's order (hotbar keys and drop before the attack and
- * use loops; {@code ensureHasSentCarriedItem} sends the slot before the use; a 1.13+ scroll is sent by the next tick's
- * {@code MultiPlayerGameMode.tick}), and the slot ViaVersion picks for a 1.21.4+ pick-block is set by the server, not
- * sent by the client. A client that skips idle ticks ({@link PlayerContext#skipsTicks}, 1.9-1.21.1) may send no flying
- * packet for a tick, so a span between two of them can hold the next tick's slot change: AutoPotA judges only spans
- * proven one tick, AutoPotB only a use whose span and the jump's span are proven one tick ({@link TickSpans}; a slower
- * flick down and back can share a longer span). AutoPotC counts the most ticks each span may hold
- * ({@link PlayerContext#skippedBeforeTick}), so a heal is never counted closer to the drop than it was.
- *
- * <p>1.17+ clients aim a use with its own rotation ({@link PlayerContext.UseRotationListener}): the camera's in the key
- * handling. Nothing turns the camera between that and the tick's movement packet, and {@code LocalPlayer.sendPosition}
- * sends every changed rotation, so a use that turned from the last rotation is followed by a flying packet with exactly
- * the use's rotation. AutoPotB fails any other one (exact, no {@code margin}), at any angle. Riding (a boat turns its
- * passenger after the keys) and {@value #FORCED_GRACE_TICKS} ticks after a server rotation are not judged.
+ * Not judged while the camera may be on another entity, around a server rotation, or in creative and spectator. For a
+ * client that skips idle ticks A and B judge only spans proven one tick ({@link TickSpans}), and C counts the most ticks
+ * a span may hold. O(1) per packet, no allocation unless it reports.
  */
-public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerContext.PlaceListener,
-        PlayerContext.DigListener, PlayerContext.TickListener, PlayerContext.HealthListener,
-        PlayerContext.UseRotationListener {
+public final class AutoPotChecks extends CheckFamily implements PlayerContext.FlagListener,
+        PlayerContext.PlaceListener, PlayerContext.DigListener, PlayerContext.TickListener,
+        PlayerContext.HealthListener, PlayerContext.UseRotationListener {
 
     static final float MIN_JUMP_DEGREES = 20.0F;
     /** AutoPotB, 1.17+: ticks after a server rotation a use is not judged (the client may still load chunks). */
@@ -88,11 +57,9 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     /** AutoPotC: the share is judged every this many heals of all sessions. */
     static final long LONG_TERM_STEP = 10;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck order = new SubCheck(CheckType.AUTOPOT_A);
-    private final SubCheck rotation = new SubCheck(CheckType.AUTOPOT_B);
-    private final SubCheck reaction = new SubCheck(CheckType.AUTOPOT_C);
+    private final SubCheck order = sub(CheckType.AUTOPOT_A);
+    private final SubCheck rotation = sub(CheckType.AUTOPOT_B);
+    private final SubCheck reaction = sub(CheckType.AUTOPOT_C);
     private final TickSpans spans = new TickSpans();
 
     private static final String[] USES = {null, "attack", "item use", "block click"};
@@ -145,8 +112,7 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     private volatile long priorReflexHeals;
 
     public AutoPotChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C);
     }
 
     @Override
@@ -234,7 +200,7 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
         if (!judged) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.AUTOPOT_B);
+        CheckSettings s = settings(CheckType.AUTOPOT_B);
         if (!s.enabled) {
             return;
         }
@@ -304,7 +270,7 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
         if (total % LONG_TERM_STEP != 0 || total < LONG_TERM_MIN) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.AUTOPOT_C);
+        CheckSettings s = settings(CheckType.AUTOPOT_C);
         if (!s.enabled) {
             return;
         }
@@ -355,7 +321,7 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
         if (used == 0 || skip) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.AUTOPOT_A);
+        CheckSettings s = settings(CheckType.AUTOPOT_A);
         if (!s.enabled) {
             return;
         }
@@ -376,7 +342,7 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
         boolean spansOneTick = oneTick && oneTickLast;
         oneTickLast = oneTick;
         if (useAfterLast && have0 && have1 && !skip && !forced && !forcedLast && spansOneTick) {
-            CheckSettings s = config.get().get(CheckType.AUTOPOT_B);
+            CheckSettings s = settings(CheckType.AUTOPOT_B);
             if (s.enabled) {
                 usesJudged++;
                 float jump = distance(yaw1, pitch1, yaw0, pitch0);
@@ -425,21 +391,5 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     /** Item uses judged by AutoPotB. */
     public long usesJudged() {
         return usesJudged;
-    }
-
-    public long failures(CheckType type) {
-        return sub(type).failures();
-    }
-
-    public int violations(CheckType type) {
-        return sub(type).violations();
-    }
-
-    public double buffer(CheckType type) {
-        return sub(type).buffer();
-    }
-
-    private SubCheck sub(CheckType type) {
-        return type == CheckType.AUTOPOT_A ? order : type == CheckType.AUTOPOT_B ? rotation : reaction;
     }
 }

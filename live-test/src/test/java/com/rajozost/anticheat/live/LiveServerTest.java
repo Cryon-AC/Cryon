@@ -214,7 +214,7 @@ class LiveServerTest {
         r.add(new Role("CheatBlink", false, 400.5, GROUND, 200.5, 0.0F, Cheats.blink(400.5, 200.5, 50, 120),
                 "BlinkB", "BlinkD", "BlinkE", "BlinkF", "FakeLagA", "FakeLagC"));
         r.add(new Role("CheatFly", false, 400.5, GROUND, 300.5, 0.0F, Cheats.fly(400.5, 300.5),
-                "FlyA", "FlyB", "PredictionA", "GroundSpoofA", "GroundSpoofB"));
+                "PredictionA", "GroundSpoofA", "GroundSpoofB"));
         // Strafe, Step and NoStop: SpeedB, SpeedC, StepA and StepB judged them until 2026-12-22, PredictionA does now.
         r.add(new Role("CheatStrafe", false, 800.5, GROUND, 0.5, 0.0F, Cheats.strafe(800.5, 0.5), "PredictionA"));
         Role step = new Role("CheatStep", false, 800.5, GROUND, 100.5, 0.0F, Cheats.step(800.5, 100.5, GROUND),
@@ -226,13 +226,11 @@ class LiveServerTest {
         r.add(new Role("CheatNoStop", false, 800.5, GROUND, 200.5, 0.0F, Cheats.silentSprint(800.5, 200.5),
                 "PredictionA"));
         // Brought down 14 blocks by setbacks alone: they must count as its fall (11 half hearts, #334).
-        Role hover = new Role("CheatHover", false, 400.5, GROUND, 400.5, -90.0F, Cheats.hover(402.0), "PredictionA",
-                "FlyA");
+        Role hover = new Role("CheatHover", false, 400.5, GROUND, 400.5, -90.0F, Cheats.hover(402.0), "PredictionA");
         hover.setup.add("fill 399 " + (GROUND + 13) + " 399 401 " + (GROUND + 13) + " 401 stone");
         hover.setup.add("tp CheatHover 400.5 " + (GROUND + 14) + " 400.5 -90 0");
         hover.setup.add("effect CheatHover clear");
-        // Whether FlyA (back on the platform, nothing gained) or PredictionA (down, a tick's fall at a time) comes first
-        // depends on where in the server's tick the bot ticks: it may stay up there, but not get down unhurt.
+        // PredictionA sets it down a tick's fall at a time: it must not get down unhurt.
         hover.never = "landings with less than 8 half hearts of fall damage";
         hover.neverCount = () -> hover.bot.p.y < GROUND + 1 && hover.bot.healthLost < 8 ? 1 : 0;
         r.add(hover);

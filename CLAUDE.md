@@ -4,9 +4,9 @@ Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 
 1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox/Misplace, Wall, Timer, Velocity, KillAura,
 AutoClicker, AutoBlock, KeepSprint, Criticals (A, B, D, E), Aim, PredictionA, lag-familierne (Backtrack,
 FakeLag, Blink, TickBase, PingSpoof, KnockbackDelay), KnockbackDisplace, GroundSpoof/Jump/Sprint/FastLadderA,
-Phase, Speed, Fly, NoSlow, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets, PacketOrder,
+Phase, NoSlow, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets, PacketOrder,
 inventar-familierne (InventoryWalk A/B, ChestStealer, Refill, AutoPot, FastBow), WTap, BlockHit,
-HitSelect, AutoFish, HorseJump, AutoRespawn og AntiFireball (som versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`;
+HitSelect, AutoFish, HorseJump og AntiFireball (som versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`;
 sværdblok: `C/version/SwordBlocking`; attack charge: `C/combat/AttackCharge`; blokvalg: `C/version/BlockPick`;
 blokformer: `C/check/wall/RayShapes`; PredictionA og PhaseC/D kun på blokke `C/movement/ModernBlocks` modellerer;
 `Session.fullChecks()`; Via på proxyen: `C/check/LateViaCombat`, `C/check/LateVersion`), med versionens egen
@@ -101,12 +101,14 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   består af regler = `CheckType`, som dømmer hver for sig og beholder deres ID i traces, telemetri, historik og docs.
   Navn i alerts: `Check.label(type)` = `Reach (A)` / `Reach (MisplaceA)`; i `violations.log`: `Reach(A)`.
 - ID = familie + bogstav (`ReachA`, `TimerB`). Et udgivet ID skifter aldrig betydning; ny algoritme = nyt bogstav.
-- Skabelon (fx `C/check/timer/TimerChecks.java`):
+- Skabelon (`C/check/CheckFamily` har config, sink, `SubCheck` pr. regel og `failures/violations/buffer(type)`):
   ```java
-  public final class TimerChecks implements PlayerContext.TickListener {
-      private final SubCheck[] checks = SubCheck.of(CheckType.TIMER_A, CheckType.TIMER_B, CheckType.TIMER_C);
-      public TimerChecks(Supplier<CheckConfig> config, ViolationSink sink) { ... }
-      public void onClientTick(PlayerContext player, long nanos) { ... checks[i].pass(s) / .fail(...) / .failWeighted(...) }
+  public final class FastBowChecks extends CheckFamily implements PlayerContext.TickListener {
+      private final SubCheck check = sub(CheckType.FASTBOW_B);
+      public FastBowChecks(Supplier<CheckConfig> config, ViolationSink sink) { super(config, sink, CheckType.FASTBOW_B); }
+      public void onClientTick(PlayerContext player, long nanos) {
+          CheckSettings s = settings(CheckType.FASTBOW_B); ... check.pass(s) / .fail(...) / .failWeighted(...)
+      }
   }
   ```
 - `C/check/SubCheck`: al buffer-logik. Fejl lægger `1 + min(1, magnitude/0.25)` (eller egen vægt) til, cap
@@ -229,9 +231,10 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   source set `modern`, Java 17, `ModernEngine`, egne `ModernIn/OutboundBridge`, kun med `-Dcryon.modernServer=true`;
   checks i `CheckService.attachModern`, kun flag; `/tick rate`: `C/latency/TickRate`; egen rækkevidde, størrelse og
   positur: `C/self/ModernSelf`, andres: `serverEntityPose/Attribute` → `TrackedPlayer`, positioner i 1/4096 og doubles;
-  serverens rotationer uden teleport: `C/ServerTurns`; fuzzer: `PacketFuzzTest.modernServer`, broerne
-  `ModernBridgeFuzzTest`); serverens protokol når kernen som `serverVersion` (trace-record, fraværende = 1.8.8, `PlayerContext.serverProtocol()`, læses når
+  serverens rotationer uden teleport: `C/ServerTurns`; blokke: `C/movement/BlockTable` (serverens egne former, id fra 4096),
+  hvad klienten ser: `C/tracking/ClientBlocks` ← `P/BlockFeed`, læst i `P/BlockService.drain` gennem `C/tracking/ClientWorld`
+  (= `BlockView` + `PredictionWorld`); fuzzer: `PacketFuzzTest.modernServer`, broerne `ModernBridgeFuzzTest`); serverens protokol når kernen som `serverVersion` (trace-record, fraværende = 1.8.8, `PlayerContext.serverProtocol()`, læses når
   checks kobles på, aldrig pr. pakke); 1.8.8 bit-identisk og lige så hurtig.
 - Netværksopsætninger (direkte, egen proxy, klassisk TCPShield, Sentry Tunnel) og hvilke lag-checks de bevarer:
   `docs/NETWORK.md`.
-- Øvrige docs: `docs/design/phase0-architecture.md`, `docs/REPLAY.md`, `docs/reference/client-1.8.9.md`, `docs/research/`.
+- Øvrige docs: `docs/REPLAY.md`, `docs/reference/client-1.8.9.md`, `docs/research/`.

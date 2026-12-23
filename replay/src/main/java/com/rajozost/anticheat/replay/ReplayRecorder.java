@@ -620,6 +620,15 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityStep(long nanos, int entityId, int ticks, boolean more) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverEntityStep(nanos, entityId, ticks, more);
+        end(nanos);
+    }
+
+    @Override
     public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         if (!begin(nanos)) {
             return;
@@ -996,6 +1005,34 @@ public final class ReplayRecorder implements ConnectionEvents {
             return;
         }
         writer.traceFlag(nanos, check, confirmed, count, magnitude, pingMillis, detail);
+        end(nanos);
+    }
+
+    @Override
+    public void clientClickPoint(long nanos, boolean offHand, int x, int y, int z, int face, float cursorX,
+                                 float cursorY, float cursorZ) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientClickPoint(nanos, offHand, x, y, z, face, cursorX, cursorY, cursorZ);
+        end(nanos);
+    }
+
+    @Override
+    public void clientBlockSequence(long nanos, int sequence) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.clientBlockSequence(nanos, sequence);
+        end(nanos);
+    }
+
+    @Override
+    public void serverTotemPop(long nanos) {
+        if (!begin(nanos)) {
+            return;
+        }
+        writer.serverTotemPop(nanos);
         end(nanos);
     }
 

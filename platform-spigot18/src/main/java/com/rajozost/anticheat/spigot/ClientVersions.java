@@ -3,10 +3,8 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.version.Protocols;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.Plugin;
 
-import java.io.File;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
@@ -33,7 +31,6 @@ final class ClientVersions {
     static final long PENDING_NANOS = 2_000_000_000L;
     private static final int UNANSWERED_WARN = 20;
 
-    private final Plugin plugin;
     private final Logger log;
     private final CheckService checks;
     private final VersionGate gate;
@@ -47,24 +44,15 @@ final class ClientVersions {
     private final java.util.concurrent.atomic.AtomicInteger unanswered = new java.util.concurrent.atomic.AtomicInteger();
 
     ClientVersions(Plugin plugin, CheckService checks, VersionGate gate) {
-        this(plugin, checks, gate, readBungee(), plugin.getServer().getPluginManager().getPlugin("ViaVersion") != null);
+        this(plugin, checks, gate, GuardFile.behindBungee(), plugin.getServer().getPluginManager().getPlugin("ViaVersion") != null);
     }
 
     ClientVersions(Plugin plugin, CheckService checks, VersionGate gate, boolean behindProxy, boolean viaHere) {
-        this.plugin = plugin;
         this.log = plugin.getLogger();
         this.checks = checks;
         this.gate = gate;
         this.behindProxy = behindProxy;
         this.viaHere = viaHere;
-    }
-
-    private static boolean readBungee() {
-        try {
-            return YamlConfiguration.loadConfiguration(new File("spigot.yml")).getBoolean("settings.bungeecord", false);
-        } catch (RuntimeException e) {
-            return false;
-        }
     }
 
     /** Cryon-Proxy's signed answers (null when {@code blinkg-proxy.secret} is not set). */

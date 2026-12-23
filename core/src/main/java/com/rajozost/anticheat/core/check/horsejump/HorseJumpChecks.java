@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.horsejump;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -41,7 +42,8 @@ import java.util.function.Supplier;
  * {@code C0C} with one down, and unknown again when the jump key goes up without a jump (the passengers were sent
  * again).
  */
-public final class HorseJumpChecks implements PlayerContext.VehicleListener, PlayerContext.TickListener {
+public final class HorseJumpChecks extends CheckFamily implements PlayerContext.VehicleListener,
+        PlayerContext.TickListener {
 
     /** Every power a held counter can send, {@code (int) (power * 100)}. */
     private static final boolean[] VALID = new boolean[101];
@@ -51,9 +53,6 @@ public final class HorseJumpChecks implements PlayerContext.VehicleListener, Pla
             VALID[boost(power(c))] = true;
         }
     }
-
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
 
     /** A C0C arrived since the last tick-ending flying packet: the player is riding. */
     private boolean steered;
@@ -75,11 +74,10 @@ public final class HorseJumpChecks implements PlayerContext.VehicleListener, Pla
     /** 1.21.2+: a {@code C0C} of this ride had a key down, so they repeat what the client sent. */
     private boolean keysSent;
     private long judged;
-    private final SubCheck a = new SubCheck(CheckType.HORSEJUMP_A);
+    private final SubCheck a = sub(CheckType.HORSEJUMP_A);
 
     public HorseJumpChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.HORSEJUMP_A);
     }
 
     static float power(int counter) {
@@ -121,7 +119,7 @@ public final class HorseJumpChecks implements PlayerContext.VehicleListener, Pla
 
     @Override
     public void onRidingJump(PlayerContext player, long nanos, int boost) {
-        CheckSettings s = config.get().get(CheckType.HORSEJUMP_A);
+        CheckSettings s = settings(CheckType.HORSEJUMP_A);
         if (!s.enabled) {
             return;
         }
@@ -177,7 +175,7 @@ public final class HorseJumpChecks implements PlayerContext.VehicleListener, Pla
     }
 
     private void judgeRelease(PlayerContext player, boolean jump) {
-        CheckSettings s = config.get().get(CheckType.HORSEJUMP_A);
+        CheckSettings s = settings(CheckType.HORSEJUMP_A);
         if (!s.enabled || !wasJumpKnown) {
             return;
         }

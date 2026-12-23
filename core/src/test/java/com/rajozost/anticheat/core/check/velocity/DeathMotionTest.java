@@ -3,7 +3,6 @@ package com.rajozost.anticheat.core.check.velocity;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -28,16 +27,12 @@ class DeathMotionTest {
     private static List<CheckType> run(boolean announceDeath) {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         List<CheckType> failed = new ArrayList<>();
-        SpeedChecks speed = new SpeedChecks(CheckConfig::defaults, v -> failed.add(v.check));
         VelocityChecks velocity = new VelocityChecks(CheckConfig::defaults, v -> failed.add(v.check));
         MotionView open = (a, b, c, d, e, f, acked) -> true;
-        ctx.addTickListener(speed);
-        ctx.addMotionListener(speed);
         ctx.addTickListener(velocity);
         ctx.addMotionListener(velocity);
         ctx.addAttackListener(velocity);
         ctx.addTickListener((p, n) -> {
-            speed.drain(open);
             velocity.drain(open);
         });
         ctx.serverJoinGame(0, SELF);
@@ -112,7 +107,6 @@ class DeathMotionTest {
             my = (my - 0.08D) * 0.98D;
             ctx.clientFlying(t, true, x, y, z, true, 0.0F, 0.0F, onGround);
         }
-        speed.drain(open);
         velocity.drain(open);
         return failed;
     }

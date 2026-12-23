@@ -300,7 +300,7 @@ public final class VanillaCombatSimulation {
         this.cfg = cfg;
         this.random = new Random(cfg.seed);
         this.stallRandom = new Random(cfg.seed * 7919L);
-        this.view = new ClientEntityView(cfg.protocol, cfg.mobType >= 0, 263L);
+        this.view = new ClientEntityView(cfg.protocol, cfg.serverProtocol, cfg.mobType >= 0, 263L);
         this.cPosY += cfg.rise;
     }
 
@@ -522,6 +522,10 @@ public final class VanillaCombatSimulation {
     /** {@code ServerEntity.sendChanges} for a player: a relative move in 1/4096 blocks, or a position sync. */
     private void moveTargetModern(long now) {
         targetY += (random.nextDouble() - 0.5) * 0.2;
+        if (Protocols.statesSteps(cfg.serverProtocol)) {
+            pathTarget(now);
+            return;
+        }
         final long dx = Math.round(targetX * 4096.0) - Math.round(sentX * 4096.0);
         final long dy = Math.round(targetY * 4096.0) - Math.round(sentY * 4096.0);
         final long dz = Math.round(targetZ * 4096.0) - Math.round(sentZ * 4096.0);
@@ -535,6 +539,47 @@ public final class VanillaCombatSimulation {
         sentX = targetX;
         sentY = targetY;
         sentZ = targetZ;
+    }
+
+    /**
+     * 26.3+ ({@code SteppedInterpolationTracker}): the way since the last packet as one step of the update interval's
+     * two ticks, or after a bounce or a push as one step a tick.
+     */
+    private void pathTarget(long now) {
+        boolean sync = random.nextDouble() < cfg.teleportChance;
+        int steps = random.nextInt(6) == 0 ? 2 : 1;
+        final int ticks = 3 - steps;
+        List<Runnable> reads = new ArrayList<>();
+        List<WireEvent> writes = new ArrayList<>();
+        for (int i = 0; i < steps; i++) {
+            final boolean more = i < steps - 1;
+            final double x = more ? (sentX + targetX) / 2 + (random.nextDouble() - 0.5) * 0.3 : targetX;
+            final double y = more ? (sentY + targetY) / 2 : targetY;
+            final double z = more ? (sentZ + targetZ) / 2 + (random.nextDouble() - 0.5) * 0.3 : targetZ;
+            writes.add((s, n) -> s.serverEntityStep(n, TARGET_ID, ticks, more));
+            if (sync) {
+                writes.add((s, n) -> s.serverEntityPosition(n, TARGET_ID, x, y, z, true, true));
+                reads.add(() -> view.syncStep(ticks, more, x, y, z));
+            } else {
+                final long dx = Math.round(x * 4096.0) - Math.round(sentX * 4096.0);
+                final long dy = Math.round(y * 4096.0) - Math.round(sentY * 4096.0);
+                final long dz = Math.round(z * 4096.0) - Math.round(sentZ * 4096.0);
+                writes.add((s, n) -> s.serverEntityDelta(n, TARGET_ID, (int) dx, (int) dy, (int) dz, true));
+                reads.add(() -> view.deltaStep(ticks, more, dx, dy, dz));
+            }
+            sentX = x;
+            sentY = y;
+            sentZ = z;
+        }
+        toClient(now, (s, n) -> {
+            for (WireEvent write : writes) {
+                write.apply(s, n);
+            }
+        }, () -> {
+            for (Runnable read : reads) {
+                read.run();
+            }
+        });
     }
 
     private void poseTarget(long now) {

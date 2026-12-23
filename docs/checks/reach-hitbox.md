@@ -78,7 +78,7 @@ to differ from exact trig by up to 3.2e-3 rad (the table truncates toward zero),
 than the old slack covered, so the old model could in principle fail a Fast Math player at an edge; the new one
 cannot.
 
-Measured (`ReachStatsTest`, all 145 project traces + corpus): legit max ray 2.9967 (before 2.9915), still 0 legit
+Measured (all 145 project traces + corpus): legit max ray 2.9967 (before 2.9915), still 0 legit
 failures on all 14 legit traces with attacks (low ping, 75-340 ms lag, packet loss, 25 min at 200 ms). Each trig
 variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failures: Vape Reach 3.25 lag75 ReachA
 27 -> 30, Vape KillAura lowangle 180ms HitboxA 245 -> 255, KillAura 360 HitboxA 513 -> 516, lowangle 16ms 118 -> 121.
@@ -343,7 +343,7 @@ those margins. The block lets a client that changes its interpretation mid-sessi
 two blocks. 1.9+ clients are judged from 2026-12-22 with their release's interpretations: the yaw source and the trig
 implementation up to 1.10, the trig implementation alone from 1.11 (it picks with the current yaw).
 
-Measured (2026-12-08, `HitboxEdgeStatsTest` over the corpus and all 175 traces in the project folder):
+Measured (2026-12-08, over the corpus and all 175 traces in the project folder):
 
 - Legit: 0 edge hits on every trace (34 legit corpus traces, incl. 200-340 ms ping, Clumsy lag 75/150, drop 3-4,
   bad Wi-Fi). On every legit trace one interpretation explains every hit within reach.
@@ -525,6 +525,14 @@ rotation-only packet, and a mob's box is its type's in the viewer's release (1.7
 further behind than any other release does. Its branches are queues (`StepRows`); before, a legitimate 26.3 player could
 fail ReachA/B without any ping (simulated: 163 of 21,534 hits beyond reach, up to 3.44, now 0).
 
+From 2026-12-23 the tick after a teleport's answer, which ViaVersion hides when a 1.21.2+ client did not move in it
+(`PlayerContext.answersHideTicks`), is a tick that may have run: the target's positions with and without it, and a hit's
+aim as the answer or as the next packet says. Before, the target was one tick behind for a few ticks after a pearl or a
+setback. In 1,000 fuzzed connections with about 280 teleports each, the place the client showed was outside the model at
+some tick in 282 of those with a 1.21.2+ client, by up to 1.6 blocks (with several hidden ticks in a row), and in one
+with a 1.8 client: a tick in the air, between two setbacks to one place, whose packet looks like the second one's answer.
+Now 0 in 3,000. Nothing changes without a teleport.
+
 Also fixed: a 1.9-1.21.1 client that may have run ticks without a flying packet (`coverUnseenTicks`) made each such
 branch the ball around the box of the balls, whose radius grows by up to `sqrt(3)` every time. An entity at rest under
 an idling client grew without bound (over 10,000 blocks in `longIdleStretchesAndStallsFailNothing`), so its hits were
@@ -545,20 +553,24 @@ clients are judged by the same model, fed by the server's own packets instead of
 - **Box and eye**: other players' pose comes from the server (standing 1.8, crouching 1.5, gliding, swimming, crawling
   and a riptide spin 0.6, sleeping and dying 0.2), their `scale` counts from their next tick; the own eye follows the
   own scale and pose, and an elytra start at once.
+- **The way in steps**: a 26.3+ server says in every move how the entity got there, in steps with their ticks, and
+  26.3 and 26.4 clients walk that queue, each in its own way (`StepRows`, `WeightRows`). The model walks it with them.
 - **No item pick**: ViaVersion's 1.8 `attack_range` component (0.1 more box) does not exist here, so nothing is added.
 - **Riders** sit where a vehicle that is not followed puts them: not judged until their first position sync after it.
 
 | Measured | Result |
 |---|---|
-| Simulated legit clients of every release 1.20.5-26.2, six networks (`ModernServerCombatTest`) | ~133,000 hits judged, 0 failures; the model's box around where the client shows its target is 0.0003 on average for clients that end every tick with a packet |
-| The same with a client of another release than its server (1.20.5-26.4 on 1.20.5-26.2, 35 pairs) | ~60,000 hits judged, 0 failures |
+| Simulated legit clients of every release 1.20.5-26.4, six networks (`ModernServerCombatTest`) | ~163,000 hits judged, 0 failures; the model's box around where the client shows its target is 0.0003 on average for clients that end every tick with a packet |
+| The same with a client of another release than its server (1.20.5-26.4 on 1.20.5-26.2, 26.4 on 26.3; 36 pairs) | ~61,000 hits judged, 0 failures |
+| 26.3 and 26.4 clients on a server that states steps, 3,000 fuzzed connections | the place the client shows is always inside the model; off by at most 1.3 mm (26.3) and 2.6 mm (26.4) in 99 % of the ticks |
+| Reach 3.3 on such a server, hits from 3.15 on | measured beyond 3.0: 98 % (26.3) and 92 % (26.4); 87-92 % on 1.21 and 1.21.11 |
 | Two legit 1.21.11 clients on Paper 1.21.11 (`LiveModernServerTest`), running, sneaking, one with reach 4.5, one of scale 1.6 | 196 of 196 hits judged, 0 flags |
 | A client that reaches 1.2 farther | 23 of 25 hits fail ReachA, nothing but ReachA/B |
 | A client with boxes grown by 0.3 | 55 of 62 hits fail HitboxA, nothing but HitboxA |
 
 Not judged yet: hits on mobs, clients before 1.20.5 (ViaBackwards: they know neither reach nor scale, and 1.8 is told
-1/32 positions), any client on a 26.3+ server (its moves carry steps of their own) and sessions that began after their player joined (`/reload`: the reach and
-scale the client was told are unknown). Right-click hit points (ReachC, ReachD, HitboxD) are not registered. An item
+1/32 positions; on a 26.3+ server every client older than the server) and sessions that began after their player joined
+(`/reload`: the reach and scale the client was told are unknown). Right-click hit points (ReachC, ReachD, HitboxD) are not registered. An item
 with a custom `attack_range` component would let a legit client hit farther than its attribute says: vanilla has it
 only on spears, whose stab is another packet; a server that gives it to other weapons needs ReachA/B and HitboxA/B off.
 A hit only the swimming eye explains is judged with it: the server's blocks are not looked up yet (`SwimHits`).

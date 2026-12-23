@@ -202,6 +202,11 @@ class PingSpoofChecksTest {
      * plus {@code held} ms the client holds it, and one kernel sample a second reading {@code kernel} ms.
      */
     private long play(long t, int seconds, long network, long held, long kernel) {
+        return play(t, seconds, network, held, kernel, 0);
+    }
+
+    /** The same behind a proxy: {@code kernel} is its ping to the client, {@code backend} the server's to the proxy. */
+    private long play(long t, int seconds, long network, long held, long kernel, long backend) {
         java.util.Random random = new java.util.Random(7);
         for (int s = 0; s < seconds; s++) {
             for (int i = 0; i < 20; i++) {
@@ -209,7 +214,7 @@ class PingSpoofChecksTest {
                 answerTransaction(t + (network + held + random.nextInt(17)) * MS);
                 t += 50 * MS;
             }
-            checks.kernelRtt(player, t, kernel * MS, 0L);
+            checks.kernelRtt(player, t, kernel * MS, backend * MS);
         }
         return t;
     }
@@ -223,6 +228,16 @@ class PingSpoofChecksTest {
         assertTrue(checks.failures(CheckType.PINGSPOOF_C) >= 2);
         assertTrue(checks.violations(CheckType.PINGSPOOF_C) > 0);
         assertTrue(checks.maxExcessNanos() > 190 * MS);
+    }
+
+    /** Behind a proxy 90 ms away: the hop to it is network, a hold of 100 ms on top is not. */
+    @Test
+    void aHoldBehindADistantProxyFailsPingSpoofC() {
+        long t = play(0, 60, 110, 0, 20, 90);
+        assertEquals(0, checks.failures(CheckType.PINGSPOOF_C), violations.toString());
+        play(t, 40, 110, 100, 20, 90);
+        assertTrue(checks.failures(CheckType.PINGSPOOF_C) >= 2, "failures " + checks.failures(CheckType.PINGSPOOF_C));
+        assertTrue(violations.get(0).detail.contains("network ping 110 ms"), violations.get(0).detail);
     }
 
     @Test
@@ -362,6 +377,20 @@ class PingSpoofChecksTest {
         assertTrue(checks.failures(CheckType.PINGSPOOF_D) >= 3, "failures " + checks.failures(CheckType.PINGSPOOF_D));
         assertTrue(checks.violations(CheckType.PINGSPOOF_D) > 0);
         assertTrue(checks.holdJudged() > 0);
+    }
+
+    /** FakeLag 300 ms for 8 s of every 16: PingSpoofC's fastest answer hides it, PingSpoofD sees every hold. */
+    @Test
+    void fakeLagSwitchedOnAndOffFailsPingSpoofD() {
+        long t = playHolds(0, 10, 20, 0, ms -> 0);
+        long failed = 0;
+        for (int fight = 0; fight < 3; fight++) {
+            t = playHolds(t, 8, 20, 0, ms -> 300);
+            assertTrue(checks.failures(CheckType.PINGSPOOF_D) > failed, "fight " + fight);
+            t = playHolds(t, 8, 20, 0, ms -> 0);
+            failed = checks.failures(CheckType.PINGSPOOF_D);
+        }
+        assertTrue(checks.violations(CheckType.PINGSPOOF_D) > 0);
     }
 
     @Test

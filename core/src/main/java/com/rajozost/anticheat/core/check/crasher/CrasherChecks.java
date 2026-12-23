@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.crasher;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -11,48 +12,19 @@ import com.rajozost.anticheat.core.version.Protocols;
 import java.util.function.Supplier;
 
 /**
- * CrasherA-F: packets that only exist to lag or crash the server. Each method answers whether the packet failed, so
- * the platform can drop it before the server handles it (per-check {@code mitigate}). See
- * {@code docs/checks/crasher.md}.
- *
+ * CrasherA-F: packets that only exist to lag or crash the server. Each method answers whether the packet failed, so the
+ * platform can drop it first (per-check {@code mitigate}). Limits and their sources: {@code docs/checks/crasher.md}.
  * <ul>
- *   <li><b>CrasherA</b> (flood): every client packet takes a token from a bucket of {@value #FLOOD_BURST} that refills
- *       at {@value #FLOOD_RATE} per second (+ {@code margin}). A 1.8.9 client sends at most ~150 a second (traces: legit
- *       maximum 148 in any second); after a stall of its uplink it delivers what it held at once, which the burst
- *       covers up to a ~30 s stall (the server's read timeout). A packet with no token fails.</li>
- *   <li><b>CrasherB</b> (window click): a mode, button or slot {@code GuiContainer} never sends. Modes 0/1/4 use
- *       buttons 0-1, mode 2 a hotbar index 0-8, mode 5 the drag stages 0-2/4-6/8-10, mode 6 button 0; mode 3 (pick
- *       block) any mouse button 0-15. Slots are 0-89 (a double chest with the inventory), -999 outside the window
- *       (modes 0, 3, 4 and 5 only) or -1 inside it on no slot (modes 0 and 1 with button 0-1: a cursor stack released
- *       there, which the 1.8.8 server ignores), and below the open window's size (45 for the inventory, the {@code S2D}'s slots + 36
- *       for others). An out-of-range button in mode 2 or a slot beyond the window throws on the 1.8.8 main thread,
- *       which is how click crashers lag it. Not judged in creative (the creative inventory clicks on its own terms). Exact.</li>
- *   <li><b>CrasherC</b> (books, signs, plugin messages): book edits ({@code MC|BEdit}/{@code MC|BSign}) and sign
- *       updates are sent once per closed editor, which needs a right click (4 ticks apart): more than
- *       {@value #EDIT_BURST} in a burst refilling {@value #EDIT_RATE} a second fail; other plugin messages refill
- *       {@value #PAYLOAD_RATE} a second from {@value #PAYLOAD_BURST} (anvil renames send one per key). A book with more
- *       than 50 pages, a page over 256 characters or a title over 16 also fails ({@code GuiScreenBook} limits).</li>
- *   <li><b>CrasherE</b> (chat, commands, tab completion): a {@code C01} chat message or command is sent once per
- *       Enter in {@code GuiChat} (which closes it, so the next needs the chat key again) or per click on a chat or book
- *       component that runs a command; more than {@value #CHAT_BURST} in a burst refilling {@value #CHAT_RATE} a
- *       second fail. A {@code C14} tab completion is sent once per Tab key event while no completion is shown, so
- *       holding Tab sends at the system's key repeat rate (at most about 30 a second): more than {@value #TAB_BURST}
- *       refilling {@value #TAB_RATE} a second fail. Spigot 1.8.8 limits chat (not commands, not tab completion) itself;
- *       every command and tab completion runs on the main thread.</li>
- *   <li><b>CrasherD</b> (numbers): a position or rotation that is NaN or infinite, or a position beyond the world
- *       border's 30,000,000 blocks (y beyond +-{@value #MAX_Y}). Exact.</li>
- *   <li><b>CrasherF</b> (packets outside their screen): a {@code C10} creative inventory action while the client cannot
- *       be in creative ({@code PlayerControllerMP.sendSlotPacket} and {@code sendPacketDropItem} send it only when
- *       {@code isCreative()}, from the creative inventory, a creative pick-block or drop), and a {@code C14} tab
- *       completion longer than {@value #TAB_TEXT_LIMIT} characters outside creative from a 1.7-1.10 client
- *       ({@code GuiChat}'s field holds {@value #TAB_TEXT_LIMIT} and the request carries the text up to the cursor;
- *       only a command block, edited in creative, holds more). Exact.</li>
+ *   <li>A: more than {@value #FLOOD_RATE} packets a second after a burst of {@value #FLOOD_BURST}</li>
+ *   <li>B: a window click with a mode, button or slot no screen sends</li>
+ *   <li>C: books, signs and plugin messages too often, or a book over the editor's limits</li>
+ *   <li>D: a position or rotation that is not finite, or beyond the world</li>
+ *   <li>E: chat, commands or tab completions faster than keys give</li>
+ *   <li>F: creative packets outside creative, a tab completion longer than the chat field</li>
  * </ul>
- * A failure weighs 2 (threshold 2.5: the second is confirmed); a flood reports at most once a second with the number of
- * packets that failed in it, so a crasher cannot flood the alert log either. O(1) per packet, no allocation unless
- * it reports.
+ * A flood reports at most once a second. O(1) per packet; allocates only when it reports.
  */
-public final class CrasherChecks {
+public final class CrasherChecks extends CheckFamily {
 
     static final double FLOOD_RATE = 200.0D;
     static final double FLOOD_BURST = 2000.0D;
@@ -102,14 +74,12 @@ public final class CrasherChecks {
 
     private static final long SECOND = 1_000_000_000L;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck flood = new SubCheck(CheckType.CRASHER_A);
-    private final SubCheck click = new SubCheck(CheckType.CRASHER_B);
-    private final SubCheck payload = new SubCheck(CheckType.CRASHER_C);
-    private final SubCheck numbers = new SubCheck(CheckType.CRASHER_D);
-    private final SubCheck chat = new SubCheck(CheckType.CRASHER_E);
-    private final SubCheck screen = new SubCheck(CheckType.CRASHER_F);
+    private final SubCheck flood = sub(CheckType.CRASHER_A);
+    private final SubCheck click = sub(CheckType.CRASHER_B);
+    private final SubCheck payload = sub(CheckType.CRASHER_C);
+    private final SubCheck numbers = sub(CheckType.CRASHER_D);
+    private final SubCheck chat = sub(CheckType.CRASHER_E);
+    private final SubCheck screen = sub(CheckType.CRASHER_F);
 
     private final Bucket packets = new Bucket(FLOOD_BURST);
     private final Bucket edits = new Bucket(EDIT_BURST);
@@ -126,14 +96,14 @@ public final class CrasherChecks {
     private long droppedOther;
 
     public CrasherChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.CRASHER_C, CheckType.CRASHER_D,
+                CheckType.CRASHER_E, CheckType.CRASHER_F);
     }
 
     /** CrasherA: one client packet arrived. True if it failed (no token left). */
     public boolean onPacket(PlayerContext player, long nanos) {
         packetCount++;
-        CheckSettings s = config.get().get(CheckType.CRASHER_A);
+        CheckSettings s = settings(CheckType.CRASHER_A);
         if (!s.enabled) {
             return false;
         }
@@ -162,7 +132,7 @@ public final class CrasherChecks {
      */
     public boolean onWindowClick(PlayerContext player, int slot, int button, int mode, boolean creative,
                                  int windowSlots) {
-        CheckSettings s = config.get().get(CheckType.CRASHER_B);
+        CheckSettings s = settings(CheckType.CRASHER_B);
         if (!s.enabled || creative) {
             return false;
         }
@@ -234,7 +204,7 @@ public final class CrasherChecks {
 
     /** CrasherC: a book edit, sign update or other plugin message ({@link #PAYLOAD_BOOK} ...). */
     public boolean onPayload(PlayerContext player, long nanos, int kind) {
-        CheckSettings s = config.get().get(CheckType.CRASHER_C);
+        CheckSettings s = settings(CheckType.CRASHER_C);
         if (!s.enabled) {
             return false;
         }
@@ -256,7 +226,7 @@ public final class CrasherChecks {
 
     /** CrasherC: the content of a book edit. */
     public boolean onBook(PlayerContext player, int pages, int longestPage, int titleLength) {
-        CheckSettings s = config.get().get(CheckType.CRASHER_C);
+        CheckSettings s = settings(CheckType.CRASHER_C);
         if (!s.enabled) {
             return false;
         }
@@ -276,7 +246,7 @@ public final class CrasherChecks {
      * so it may still take a book that was never judged.
      */
     public boolean onUnreadableBook(PlayerContext player) {
-        CheckSettings s = config.get().get(CheckType.CRASHER_C);
+        CheckSettings s = settings(CheckType.CRASHER_C);
         if (!s.enabled) {
             return false;
         }
@@ -287,7 +257,7 @@ public final class CrasherChecks {
 
     /** CrasherE: a chat message, command or tab completion ({@link #CHAT_MESSAGE} ...). True if it failed. */
     public boolean onChat(PlayerContext player, long nanos, int kind) {
-        CheckSettings s = config.get().get(CheckType.CRASHER_E);
+        CheckSettings s = settings(CheckType.CRASHER_E);
         if (!s.enabled) {
             return false;
         }
@@ -314,7 +284,7 @@ public final class CrasherChecks {
      * it decoded the item's NBT, which is what item crashers send it for.
      */
     public boolean onCreativeAction(PlayerContext player, boolean creative) {
-        CheckSettings s = config.get().get(CheckType.CRASHER_F);
+        CheckSettings s = settings(CheckType.CRASHER_F);
         if (!s.enabled || creative) {
             return false;
         }
@@ -330,7 +300,7 @@ public final class CrasherChecks {
      * (a command block's field) or its version is not known yet. Judged for 1.7-1.10 clients only. True if it failed.
      */
     public boolean onTabText(PlayerContext player, int length, boolean exempt) {
-        CheckSettings s = config.get().get(CheckType.CRASHER_F);
+        CheckSettings s = settings(CheckType.CRASHER_F);
         int protocol = player.protocol();
         if (!s.enabled || exempt || protocol < 0 || protocol >= Protocols.V1_11) {
             return false;
@@ -354,7 +324,7 @@ public final class CrasherChecks {
      */
     public void onBeforeJoin(PlayerContext player, int flood, int invalid) {
         if (flood > 0) {
-            CheckSettings s = config.get().get(CheckType.CRASHER_A);
+            CheckSettings s = settings(CheckType.CRASHER_A);
             if (s.enabled) {
                 droppedFlood += flood;
                 this.flood.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, flood
@@ -362,7 +332,7 @@ public final class CrasherChecks {
             }
         }
         if (invalid > 0) {
-            CheckSettings s = config.get().get(CheckType.CRASHER_B);
+            CheckSettings s = settings(CheckType.CRASHER_B);
             if (s.enabled) {
                 droppedOther += invalid;
                 click.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, invalid
@@ -373,7 +343,7 @@ public final class CrasherChecks {
 
     /** Whether CrasherD is on: a flying packet {@link #onFlying} keeps out of the models is then the server's to cancel. */
     public boolean numbersOn() {
-        return config.get().get(CheckType.CRASHER_D).enabled;
+        return settings(CheckType.CRASHER_D).enabled;
     }
 
     /** CrasherD's rule alone: a position or rotation that is not finite, or a position outside the world. */
@@ -392,7 +362,7 @@ public final class CrasherChecks {
         if (!invalidNumbers(hasPos, x, y, z, hasLook, yaw, pitch)) {
             return false;
         }
-        CheckSettings s = config.get().get(CheckType.CRASHER_D);
+        CheckSettings s = settings(CheckType.CRASHER_D);
         if (!s.enabled) {
             return true;
         }
@@ -447,37 +417,6 @@ public final class CrasherChecks {
 
     public static boolean judges(CheckType type) {
         return type.family().equals("Crasher");
-    }
-
-    private SubCheck sub(CheckType type) {
-        switch (type) {
-            case CRASHER_A:
-                return flood;
-            case CRASHER_B:
-                return click;
-            case CRASHER_C:
-                return payload;
-            case CRASHER_D:
-                return numbers;
-            case CRASHER_E:
-                return chat;
-            case CRASHER_F:
-                return screen;
-            default:
-                throw new IllegalArgumentException(type.id() + " is not a Crasher check");
-        }
-    }
-
-    public double buffer(CheckType type) {
-        return sub(type).buffer();
-    }
-
-    public int violations(CheckType type) {
-        return sub(type).violations();
-    }
-
-    public long failures(CheckType type) {
-        return sub(type).failures();
     }
 
     /** Client packets counted by CrasherA. */

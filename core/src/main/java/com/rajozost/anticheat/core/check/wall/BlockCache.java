@@ -21,7 +21,6 @@ public final class BlockCache implements BlockView {
     private int stamp;
     private int entries;
     private BlockView view;
-    private long lookups;
     private boolean shapes;
 
     /** Forgets every answer; later calls ask {@code view}. Counts full cubes only until {@link #shapes(boolean)}. */
@@ -63,11 +62,9 @@ public final class BlockCache implements BlockView {
         }
         int s = slot(x, y, z, ackedSequence);
         if (s < 0) {
-            lookups++;
             return view.rayShape(x, y, z, ackedSequence);
         }
         if (!shapeAsked[s]) {
-            lookups++;
             shapeValues[s] = values[s] ? RayShapes.NONE : view.rayShape(x, y, z, ackedSequence);
             shapeAsked[s] = true;
         }
@@ -77,7 +74,6 @@ public final class BlockCache implements BlockView {
     /** Not remembered: asked only for an attack that would fail. */
     @Override
     public int type(int x, int y, int z, long ackedSequence) {
-        lookups++;
         return view.type(x, y, z, ackedSequence);
     }
 
@@ -106,12 +102,6 @@ public final class BlockCache implements BlockView {
     }
 
     private boolean ask(int x, int y, int z, long ackedSequence) {
-        lookups++;
         return view.solid(x, y, z, ackedSequence);
-    }
-
-    /** Calls passed on to the platform's view since this cache was made. */
-    public long lookups() {
-        return lookups;
     }
 }

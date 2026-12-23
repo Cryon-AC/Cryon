@@ -1,8 +1,8 @@
 # Clients 1.9 to 26.4 on a 1.8.8 server: version mechanics, how others detect them, our coverage (2026-12-22)
 
 What changes per release, what of it still reaches a 1.8.8 server, how other anticheats handle it, what Cryon judges
-today and what is missing. Facts Cryon already uses stay in [`docs/CLIENT-1.9.md`](../CLIENT-1.9.md); combat plan in
-[`1.9-combat.md`](1.9-combat.md); per-family status and order in issue #261. This file adds what the other sources
+today and what is missing. Facts Cryon already uses stay in [`docs/CLIENT-1.9.md`](../CLIENT-1.9.md);
+per-family status and order in issue #261. This file adds what the other sources
 show and the gaps (section 7). Open holes are not described here (`AGENTS.md`, "Privacy and public content").
 
 ## Sources
@@ -118,7 +118,7 @@ motion along the look but is capped by the 3.1 hit point.
   `BadPacketsR/Z`) need the native tick end and input packets, which ViaVersion removes on a 1.8 backend; there Grim
   treats every 1.9+ client as skipping ticks and widens (`canSkipTicks`), including 1.21.2+ clients that Via 5.13 makes
   exact. Its combat on 1.9+ is Reach/Hitbox with that widening and `PacketOrderB`; no click, triggerbot or aim
-  statistics (`1.9-combat.md`).
+  statistics.
 - **Intave** (README): "the only one able to simulate multiple ticks between the currently sent and previous movement --
   necessary for 1.9-1.20.1 simulation", and its matrix marks 1.9.4-1.21.1 and 1.21.2+ clients as fully supported on a
   1.8.8 server. No method beyond that is public to us (code not read, licence above).
@@ -135,7 +135,7 @@ has both), and the families still off for 1.9+ (#261).
 - LiquidBounce nextgen is a 26.x Fabric client. Its combat and movement modules branch on the target version that
   ViaFabricPlus is set to (swing order, criticals, weapon choice, NoFall, sneak, tower, NoSlow): set to 1.8, it joins
   as protocol 47 and sends 1.8 packets in 1.8 order.
-- Cooldown-timed auras (Meteor, Wurst) attack every tick on ViaVersion's attack speed 20 (`1.9-combat.md`).
+- Cooldown-timed auras (Meteor, Wurst) attack every tick on ViaVersion's attack speed 20.
 - Crystal, anchor, totem, elytra, mace and spear modules have no items to act on here (end crystals stand in the End
   only), but the packets they send break the same client rules on every server.
 
@@ -152,15 +152,20 @@ from a screen.
 | CrystalAura: places through a crystal it did not hit | The crosshair is on the crystal, not on the block behind it | InteractB | Crystals in the End (2026-12-22) |
 | CrystalAura: hits from the packet handler, outside the tick | Clicks come only from a tick | BadPacketsK | Yes (#306) |
 | CrystalAura: hits every crystal at the same delay | None; a hand's timing spreads | KillAuraI | Needs a modern server (2026-12-22) |
+| CrystalAura: hits and places when it sees the crystal come or go, random delay or not | None; a hand cannot answer within 2 ticks | CrystalAuraA | Needs a modern server (#335) |
+| CrystalAura: aims at the exact middle of every crystal, whatever its delays | None; a hand's look spreads by degrees | CrystalAuraA | Needs a modern server (#335) |
+| CrystalAura, AnchorAura, Surround, AutoTrap, packet mining: block clicks with a made-up point, hand or number | The point is on the look's ray to a float's last digit, the off hand follows the main hand, predictions count up by one | InteractF | Needs a modern server (#335) |
 | CrystalAura: turns onto the crystal's centre in one tick | None; a hand's flick takes several ticks | KillAuraF | Crystals in the End (2026-12-22) |
 | AnchorAura, BedAura: place, charge and set off in one tick | One block picked per tick, no slot change between two clicks | FastPlaceB, PacketOrderC | Yes (#304, 2026-12-22); beds explode in the Nether and End |
 | AnchorAura, BedAura: one click per tick | Look, reach and line of sight to each block | ScaffoldB/C, InteractA, FastPlaceA | Yes (#303, #304) |
+| AnchorAura: place, charge and set off within 2 ticks, or always the same ticks apart | None; two hands need 3 ticks and are not that regular | AnchorAuraA | Needs a modern server (#335) |
 | Attribute swap, AutoWeapon: switch, hit, switch back in one tick | A slot change after a click of the same tick | PacketOrderC | Yes (#306, 2026-12-22) |
 | AutoTotem, AutoArmor, Refill, inventory cleaner | Window 0 clicked with no screen open | RefillA, InventoryWalkC (1.21.2+), RefillB (1.9+) | Yes (2026-12-22) |
+| AutoTotem, Offhand, AutoDoubleHand: a new totem in a hand within 2 ticks of a pop, or always as many ticks after it | None; a hand needs 3 ticks and is not that regular | AutoTotemA | Needs a modern server (#372) |
 | MaceKill, TPAura, ElytraTarget | Movement no input gives | PredictionA, ReachA | Mace and elytra need a modern server |
 
 On a modern server (#307) the engine feeds the same events: `serverSpawnObject` for crystals, the client's own keys and
-tick ends without ViaVersion. What needs new server facts there (totem pops, anchor charges, attribute-based reach)
+tick ends without ViaVersion. What needs new server facts there (anchor charges, attribute-based reach)
 belongs to that engine's combat phase.
 
 Cheat clients built this way reach this server as protocol 47 and meet the full 1.8.9 rules; the 1.9+ branches matter

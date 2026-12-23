@@ -9,7 +9,11 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.LateVersion;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
+import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
+import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
+import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
@@ -45,6 +49,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -223,6 +228,10 @@ class PacketFuzzTest {
     /** Every 15th seed instead, so the other seeds keep their release: the queue of 26.3 and the steps of 26.4. */
     static final Client[] NEWEST = {new Client(Protocols.V26_3, true), new Client(Protocols.V26_4, true)};
 
+    /** Those of them whose ticks ViaVersion ends, but for the ones after a teleport's answer. */
+    private static final Client[] ENDS_TICKS = Stream.concat(Arrays.stream(VERSIONS), Arrays.stream(NEWEST))
+            .filter(c -> c.tickEnd).toArray(Client[]::new);
+
     static Client version(long seed) {
         if (seed % 15 == 0) {
             return NEWEST[(int) (seed / 15 % NEWEST.length)];
@@ -242,7 +251,8 @@ class PacketFuzzTest {
             new Client(Protocols.V26_3, Protocols.V1_21_11), new Client(Protocols.V26_4, Protocols.V1_21_11),
             new Client(Protocols.V1_21, Protocols.V1_20_5), new Client(Protocols.V1_21_11, Protocols.V1_20_5),
             new Client(Protocols.V26_4, Protocols.V1_21), new Client(Protocols.V1_21_6, Protocols.V1_21_5),
-            new Client(Protocols.V26_1, Protocols.V1_21_11), new Client(Protocols.V26_4, Protocols.V26_1)};
+            new Client(Protocols.V26_1, Protocols.V1_21_11), new Client(Protocols.V26_4, Protocols.V26_1),
+            new Client(Protocols.V26_3, Protocols.V26_3), new Client(Protocols.V26_4, Protocols.V26_3)};
 
     static Client modern(long seed) {
         return MODERN[(int) Math.floorMod(seed, (long) MODERN.length)];
@@ -532,6 +542,10 @@ class PacketFuzzTest {
         ctx.addListeners(new KillAuraChecks(cfg, sink));
         ctx.addListeners(new AutoClickerChecks(cfg, sink));
         ctx.addListeners(new PacketOrderChecks(cfg, sink));
+        ctx.addListeners(new CrystalAuraChecks(cfg, sink));
+        ctx.addListeners(new AnchorAuraChecks(cfg, sink));
+        ctx.addListeners(new AutoTotemChecks(cfg, sink));
+        ctx.addListeners(new ClickPointChecks(cfg, sink));
         if (samples != null) {
             measure(ctx, run, samples);
         }
@@ -1018,13 +1032,41 @@ class PacketFuzzTest {
      */
     @Test
     void trackedViewHoldsWhatTheClientShows() {
+        trackedView(1, seed -> V1_8);
+    }
+
+    /** As {@link #trackedViewHoldsWhatTheClientShows}, for every client of a modern server that ends its ticks. */
+    @Test
+    void trackedViewHoldsWhatAModernClientShows() {
+        Client[] clients = Arrays.stream(MODERN).filter(c -> c.tickEnd).toArray(Client[]::new);
+        trackedView(8_500_001, seed -> clients[(int) Math.floorMod(seed, (long) clients.length)]);
+    }
+
+    /**
+     * As {@link #trackedViewHoldsWhatTheClientShows} for every version, teleported all the time: ViaVersion hides a
+     * 1.21.2+ client's tick after an answer ({@link PlayerContext#answersHideTicks}), and a tick in the air may look like
+     * the answer to the next teleport.
+     */
+    @Test
+    void trackedViewHoldsWhatATeleportedClientShows() {
+        trackedView(7_600_001, seed -> (seed % 4 == 0 ? V1_8 : seed % 4 == 1 ? ENDS_TICKS[(int) (seed / 4
+                % ENDS_TICKS.length)] : version(seed)).teleported(PacketFuzzer.TeleportAnswer.VANILLA));
+    }
+
+    private static void trackedView(long base, java.util.function.LongFunction<Client> pick) {
         List<String> problems = new ArrayList<>();
         long[] judged = new long[1];
-        for (long seed : seeds(1)) {
-            PacketFuzzer f = new PacketFuzzer(seed, PacketFuzzer.Mode.VANILLA, ticks(2400));
+        for (long seed : seeds(base)) {
+            Client c = pick.apply(seed);
+            PacketFuzzer f = new PacketFuzzer(seed, PacketFuzzer.Mode.VANILLA, ticks(2400), c.protocol, c.tickEnd, false,
+                    0L, c.server);
+            if (c.teleports != null) {
+                f.teleports(c.teleports);
+            }
             f.shown = new ArrayList<>();
             PlayerContext ctx = new PlayerContext(new UUID(0L, seed), "fuzz");
             List<double[]> views = new ArrayList<>();
+            List<Integer> ticks = new ArrayList<>();
             ctx.addTickListener((p, nanos) -> {
                 TrackedPlayer t = p.entities().get(PacketFuzzer.TARGET);
                 boolean known = t != null && t.spawnedOnClient(p.latency().ackedSequence()) && !t.degraded();
@@ -1036,11 +1078,12 @@ class PacketFuzzTest {
                     view[4 * b + 3] = t.branchRadius(b);
                 }
                 views.add(view);
+                ticks.add(f.shownAt);
             });
             f.run(ctx);
-            for (int i = 0; i < Math.min(views.size(), f.shown.size()); i++) {
+            for (int i = 0; i < views.size(); i++) {
                 double[] view = views.get(i);
-                double[] at = f.shown.get(i);
+                double[] at = ticks.get(i) < 0 ? null : f.shown.get(ticks.get(i));
                 if (view == null || at == null) {
                     continue;
                 }
@@ -1053,8 +1096,8 @@ class PacketFuzzTest {
                     off = Math.min(off, Math.sqrt(dx * dx + dy * dy + dz * dz) - view[b + 3]);
                 }
                 if (off > 1.0E-9D) {
-                    problems.add(String.format(Locale.ROOT, "vanilla-%d tick %d: shown at %.5f %.5f %.5f, %.6f outside"
-                            + " every branch (%d)", seed, i, at[0], at[1], at[2], off, view.length / 4));
+                    problems.add(String.format(Locale.ROOT, "vanilla-%d-%s tick %d: shown at %.5f %.5f %.5f, %.3e outside"
+                            + " every branch (%d)", seed, c, i, at[0], at[1], at[2], off, view.length / 4));
                     break;
                 }
             }

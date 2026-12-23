@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.wtap;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -13,84 +14,18 @@ import com.rajozost.anticheat.core.version.Protocols;
 import java.util.function.Supplier;
 
 /**
- * WTapA: sprint resets after hits that are too fast and too regular for a hand. See {@code docs/checks/wtap.md}.
- *
- * <p>A 1.8 server gives the extra sprint knockback only to the first hit after the player started sprinting (the hit
- * stops the server's sprint flag), so players reset the sprint between hits: they let go of W (the client sends
- * {@code STOP_SPRINTING}) and press it again ({@code START_SPRINTING}). A WTap/SprintReset module does that itself on
- * every hit: it stops in the tick of the hit or the next one and starts again the tick after. A human's resets come
- * at varying delays after the hit, and letting go of W for a single tick is rare.
- *
- * <p>Each reset that follows a sprinting hit is <i>fast</i> when the stop came in the tick of the first sprinting hit
- * and the start the very next tick (W let go with the click, up for one tick). When {@value #MIN_FAST} or more of the
- * last {@value #WINDOW} judged resets are fast, every further fast reset fails (weight 1; threshold 2.5, decay per slow
- * reset). Vape's sprint reset stops in the hit tick on every fast reset, 39-77 % of its resets; the hands measured do
- * this in 12 % of their resets at most (W let go the tick after the click is as common for them, and was fast before
- * 2026-12-21). The margin holds for whole sessions of the most regular hand, not one window
- * ({@code docs/checks/wtap.md}).
+ * WTap: sprint resets no hand makes. Details and measured numbers: {@code docs/checks/wtap.md}.
  * <ul>
- *   <li>The server's echo ({@code S1C}, sprint bit on) restarts only a client that does not hold the sprint key
- *   (double-tap sprinting): with the key held a start the tick after the stop needs W pressed again, and with W still
- *   up {@code onLivingUpdate} stops the echo's sprint in the same tick. A client without the key has its sprint stopped
- *   by every sprinting hit on a player in that very tick, so a stop 1+ ticks after such a hit among the last
- *   {@value #LOCK_WINDOW} resets proves the key. Without that proof a fast reset whose start the echo may explain is
- *   not judged (neither fast nor slow).</li>
- *   <li>A stop in the tick an item use started is a blockhit: {@code EntityPlayerSP.onLivingUpdate} scales the input by
- *   0.2 from that very tick on, which stops the sprint, and the start comes when the block is released. Not judged. An
- *   item that is not kept in use (a block, a rod) and a use before or after that tick stopped nothing;
- *   one after the stop may have kept the sprint off, so then only a fast reset is judged.</li>
+ *   <li>A: {@value #MIN_FAST}+ of the last {@value #WINDOW} resets stop in the tick of the hit and start in the next</li>
+ *   <li>B (NoStop): the same sprint action twice in a row; the client alternates them. Exact</li>
+ *   <li>D: {@code margin} of the last {@value #LOCK_WINDOW} resets stop in the tick of the hit itself</li>
+ *   <li>E: {@code margin} resets in a row stop the same number of ticks after the hit</li>
  * </ul>
- * Exact client ticks are counted from tick-ending flying packets, so ping and jitter do not move them. O(1) per packet,
- * no allocation unless it reports.
- *
- * <p>WTapB (NoStop): the same sprint action twice in a row. {@code EntityPlayerSP.onUpdateWalkingPlayer} sends
- * {@code START_SPRINTING} only when {@code isSprinting() != serverSprintState} and then sets {@code serverSprintState},
- * so one player entity alternates START and STOP. A NoStop module keeps the sprint on and sends {@code START_SPRINTING}
- * again after hits, so the server (whose sprint the hit stopped) gives every hit the sprint knockback without a
- * {@code STOP_SPRINTING} that WTapA or BadPacketsF could see. A new entity (join, {@code S07}) starts with
- * {@code serverSprintState} false, so the state is forgotten until the client answers a transaction written after it.
- * Exact.
- *
- * <p>WTapD and WTapE judge the same resets over a longer series, against what a 1.8.9 client can do by hand. Only the
- * first sprinting hit on a player counts ({@code EntityOtherPlayerMP.attackEntityFrom} returns true, so
- * {@code attackTargetEntityWithCurrentItem} stops the client's sprint; a mob's returns false), and only resets whose
- * stop no item use caused (a use in the tick of the stop: blockhits are not separable, hands block in the hit
- * tick too).
- * <ul>
- *   <li><b>WTapD</b> (stop locked to the hit): the stop in the hit tick itself, with a start that neither a double tap
- *   nor the server's echo explains. With the sprint key held, the hit's {@code setSprinting(false)} is undone in the
- *   same tick ({@code onLivingUpdate}: not sprinting, forward, sprint key down), so a stop in the hit tick needs W let
- *   go in the very tick of the click. Without the key (double-tap sprinting) every such hit stops the sprint, but the
- *   start then needs a double tap on the ground ({@link #doubleTapStart}) or the server's echo of an earlier start
- *   ({@code S1C}, sprint bit on, processed while not sprinting). A module stops in the hit tick and starts 1-3 ticks
- *   later; a hand W-taps 0-6+ ticks after the click. {@code margin} (18) of the last {@value #LOCK_WINDOW} locked
- *   fails each further locked reset (weight 1; threshold 2.5, decay 1 per other reset).</li>
- *   <li><b>WTapE</b> (fixed delay): the stop the same number of ticks (1+) after the hit in {@code margin} (40) judged
- *   resets in a row: a module's fixed "delay after attack" in ticks. Each further reset at that delay fails.</li>
- * </ul>
- * Measured on every bundled trace (181, 2026-12-21): WTapD worst 7 of 20 for a hand (Vape's sprint reset 13-18); WTapE
- * longest run 5. The margins hold for a whole session, not one window: the overlapping windows of a long fight
- * and a hand's own rhythm (lag-1 correlation) are in the numbers of {@code docs/checks/wtap.md}. O(1) per packet,
- * fixed arrays.
- *
- * <h2>1.9+ clients (ViaVersion)</h2>
- * The sprint rules are 1.8.9's ({@code LocalPlayer.aiStep}, {@code sendIsSprintingIfNeeded}) but for:
- * <ul>
- *   <li>A hit stops the client's sprint only when its attack charge was above 0.9 ({@link AttackCharge}). After any
- *   other hit the server's echo (sprint bit off) stops a client without the sprint key, a round trip later and so
- *   always at about the same delay: WTapD, WTapE and the proof of the sprint key take only surely charged hits.</li>
- *   <li>Any item use from the hit to the start makes the reset a blockhit (offhand and version-dependent uses).</li>
- *   <li>1.14+: a sneaking player keeps a running sprint but cannot start one, so a hit while crouched stops the sprint
- *   of a player who holds every key, and so does the server's echo of the hit when the player crouches after it.
- *   Such resets are not judged.</li>
- *   <li>Double taps: from 1.13 also under water, from 1.21.5 anywhere, from 1.21.9 up to 10 ticks apart
- *   ({@link Protocols#doubleTapNeedsGround}, {@link Protocols#doubleTapTicks}).</li>
- *   <li>A client that skips idle ticks ({@link PlayerContext#skipsTicks}): a reset counts as fast, locked or at a fixed
- *   delay only where every tick from the hit to the start is proven one tick; a reset that was longer for certain is
- *   still a slow one. ViaVersion's idle packets are no ticks.</li>
- * </ul>
+ * Not judged: resets that a blockhit or the server's sprint echo ({@code S1C}, only for a player without the sprint key)
+ * may explain. 1.9+ clients: only hits with a charge above 0.9 stop the sprint ({@link AttackCharge}), 1.14+ not while
+ * crouched, and a client that skips idle ticks ({@link PlayerContext#skipsTicks}) only where every tick is proven.
  */
-public final class WTapChecks implements PlayerContext.FlagListener, PlayerContext.TickListener,
+public final class WTapChecks extends CheckFamily implements PlayerContext.FlagListener, PlayerContext.TickListener,
         PlayerContext.MotionListener, PlayerContext.ItemUseListener {
 
     /** Resets looked at. */
@@ -109,12 +44,10 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     static final int ECHO_GUESS = 3;
     private static final int ECHOES = 8;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.WTAP_A);
-    private final SubCheck noStop = new SubCheck(CheckType.WTAP_B);
-    private final SubCheck locked = new SubCheck(CheckType.WTAP_D);
-    private final SubCheck fixedDelay = new SubCheck(CheckType.WTAP_E);
+    private final SubCheck check = sub(CheckType.WTAP_A);
+    private final SubCheck noStop = sub(CheckType.WTAP_B);
+    private final SubCheck locked = sub(CheckType.WTAP_D);
+    private final SubCheck fixedDelay = sub(CheckType.WTAP_E);
     /** WTapB: the last sprint action of this player entity, as a {@link PlayerContext.FlagCause}, or null. */
     private PlayerContext.FlagCause lastSprintAction;
     private long judgedActions;
@@ -196,8 +129,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     private int bestDelayRun;
 
     public WTapChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.WTAP_A, CheckType.WTAP_B, CheckType.WTAP_D, CheckType.WTAP_E);
     }
 
     @Override
@@ -448,7 +380,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
         if (last == null) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.WTAP_B);
+        CheckSettings s = settings(CheckType.WTAP_B);
         if (!s.enabled) {
             return;
         }
@@ -463,7 +395,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
 
     /** {@code exact}: every tick from the hit to the start is proven, and the hit was no crouched one (1.9+). */
     private void judge(PlayerContext player, long delay, long gap, boolean echo, boolean exact) {
-        CheckSettings s = config.get().get(CheckType.WTAP_A);
+        CheckSettings s = settings(CheckType.WTAP_A);
         if (!s.enabled) {
             return;
         }
@@ -525,7 +457,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
         lastDelay = delay;
         bestDelayRun = Math.max(bestDelayRun, delayRun);
 
-        CheckSettings d = config.get().get(CheckType.WTAP_D);
+        CheckSettings d = settings(CheckType.WTAP_D);
         if (d.enabled) {
             if (isLocked && lockedInWindow >= d.margin) {
                 locked.fail(player, d, sink, 0.0D, String.format("stopped sprinting in the tick of the hit and started "
@@ -534,7 +466,7 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
                 locked.pass(d);
             }
         }
-        CheckSettings e = config.get().get(CheckType.WTAP_E);
+        CheckSettings e = settings(CheckType.WTAP_E);
         if (e.enabled) {
             if (fixed && delayRun >= e.margin) {
                 fixedDelay.fail(player, e, sink, 0.0D, String.format("stopped sprinting %d tick%s after the hit in %d "
@@ -563,32 +495,6 @@ public final class WTapChecks implements PlayerContext.FlagListener, PlayerConte
     public static boolean judges(CheckType type) {
         return type == CheckType.WTAP_A || type == CheckType.WTAP_B || type == CheckType.WTAP_D
                 || type == CheckType.WTAP_E;
-    }
-
-    public long failures(CheckType type) {
-        switch (type) {
-            case WTAP_B:
-                return noStop.failures();
-            case WTAP_D:
-                return locked.failures();
-            case WTAP_E:
-                return fixedDelay.failures();
-            default:
-                return check.failures();
-        }
-    }
-
-    public int violations(CheckType type) {
-        switch (type) {
-            case WTAP_B:
-                return noStop.violations();
-            case WTAP_D:
-                return locked.violations();
-            case WTAP_E:
-                return fixedDelay.violations();
-            default:
-                return check.violations();
-        }
     }
 
     /** WTapD/E: resets after a sprinting hit on a player, without an item use. */

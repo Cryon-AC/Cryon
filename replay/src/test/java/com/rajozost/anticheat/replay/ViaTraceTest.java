@@ -42,7 +42,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * reach; recorded before traces carried the version, replayed as 1.21.9) is confirmed, and on the legit corpus traces
  * the skipped-tick model only adds positions: every attack is judged, and none is further from the target than the
  * same release judges it when every tick ends with a flying packet (1.21 against 1.21.2+ with ViaVersion's tick end:
- * the same geometry, so only the model differs).
+ * the same geometry, so only the model differs). Not compared right after a teleport answer: it may hide a tick of a
+ * 1.21.2+ client ({@code PlayerContext.answersHideTicks}), where the 1.8.9 client of these traces has a flying packet.
  */
 class ViaTraceTest {
 
@@ -73,12 +74,18 @@ class ViaTraceTest {
             System.out.printf("via %s: judged %d/%d; ReachA %d/%d, ReachB %d/%d, HitboxA %d/%d (skipping/exact)%n",
                     trace, s[0], e[0], s[1], e[1], s[3], e[3], s[5], e[5]);
             assertEquals(exact.size, skipping.size, trace + ": every attack is judged");
+            int compared = 0;
             for (int i = 0; i < exact.size; i++) {
+                if (exact.answered[i]) {
+                    continue;
+                }
+                compared++;
                 String at = trace + " attack " + i;
                 assertTrue(skipping.point[i] <= exact.point[i] + MERGED, at + " nearest point");
                 assertTrue(skipping.expansion[i] <= exact.expansion[i] + MERGED, at + " expansion");
                 assertTrue(skipping.ray[i] <= exact.ray[i] + MERGED, at + " ray");
             }
+            assertTrue(compared > exact.size * 9 / 10, trace + ": only " + compared + " of " + exact.size);
         }
     }
 
@@ -408,12 +415,18 @@ class ViaTraceTest {
      * positions does (measured: one attack of 1,773, by 5E-6 blocks; none with merging off).
      */
     private static final double MERGED = TrackedPlayer.MERGE_DISTANCE;
+    /** A tick more or less has worn off then: every update leaves two thirds of what it changed. */
+    private static final int ANSWER_TICKS = 40;
 
     /** Each judged attack's ray distance (infinite on a miss), nearest point distance and required expansion. */
     private static final class Geometry implements AttackListener {
         double[] ray = new double[1024];
         double[] point = new double[1024];
         double[] expansion = new double[1024];
+        /** Up to {@link #ANSWER_TICKS} after a teleport answer. */
+        boolean[] answered = new boolean[1024];
+        private long answers;
+        private long answersUntil = Long.MIN_VALUE;
         final AttackResult copy = new AttackResult();
         int size;
 
@@ -426,7 +439,14 @@ class ViaTraceTest {
                 ray = Arrays.copyOf(ray, size * 2);
                 point = Arrays.copyOf(point, size * 2);
                 expansion = Arrays.copyOf(expansion, size * 2);
+                answered = Arrays.copyOf(answered, size * 2);
             }
+            long tick = player.self().tick();
+            if (player.teleportAnswers() != answers) {
+                answers = player.teleportAnswers();
+                answersUntil = tick + ANSWER_TICKS;
+            }
+            answered[size] = tick <= answersUntil;
             // The swimming eye is only asked for when the others do not explain the hit, so without it.
             copy.copyFrom(attack);
             copy.standUp();

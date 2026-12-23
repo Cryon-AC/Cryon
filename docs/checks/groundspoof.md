@@ -59,8 +59,7 @@ Measured (`NoFallDebtTest`, 20-block pillar): legit walk-off 0 failures, 0 owed.
 (`ceil(18.77 - 3)`; 1.8.9 counts 18.77 of the 20 blocks). One claim per fall: the claim's part was dealt by the server,
 the debt is the rest. Slime floor: 0 owed.
 
-Not covered: a fall with no strictly judged spoof (e.g. NoFall only in ticks PredictionA cannot judge) owes nothing;
-FlyB still flags ground claimed over air there.
+Not covered: a fall with no strictly judged spoof (e.g. NoFall only in ticks PredictionA cannot judge) owes nothing.
 
 ## Measured (2026-11-19)
 

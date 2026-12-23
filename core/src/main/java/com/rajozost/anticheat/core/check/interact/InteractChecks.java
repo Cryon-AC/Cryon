@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.interact;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.MouseStep;
@@ -32,52 +33,29 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 /**
- * InteractA-D: block interactions the 1.8.9 client could not have made from where it stood. See
- * {@code docs/checks/interact.md}.
- *
- * <p>Every block interaction comes from the same pick: at the start of the tick {@code getMouseOver(1.0F)} casts a ray
- * from the eye of the previous tick (the last reported position plus 1.62, 1.54 sneaking) along the look (yaw of the
- * previous tick, live pitch), up to the block reach (4.5, 5.0 creative). The ray stops at the first block it enters,
- * and an entity whose box (grown by 0.1) it enters before that block takes the click instead (beyond 3.0 the click
- * then does nothing). A {@code C08} with a face (open a chest, press a button, place a block) and a {@code C07} START or
- * FINISH are only sent for that picked block.
+ * Block clicks and digs the client could not have made from where it stood. They come from one pick: a ray from the eye
+ * of the previous tick along the look, up to the block reach, that stops at the first block or entity it enters. Model,
+ * measurements and limits: {@code docs/checks/interact.md}.
  * <ul>
- *   <li><b>InteractA</b>: every line from every possible eye point to the clicked point (the {@code C08} cursor's 1/16
- *       cube) or to the dug block crosses a layer of full blocks first ({@link LineOfSight}). Rotation-free: chest
- *       aura, ghost hand, freecam behind a wall. A dig also fails when every candidate look ray (InteractD's) that
- *       reaches the block enters a full block first: the pick stops at the first block, so a look through a wall to a
- *       block whose top shows over it cannot dig it. Needs blocks, so judged on the main thread ({@link #drain}) like
- *       WallA, and confirmed on a later drain only if the wall still stands.</li>
- *   <li><b>InteractB</b>: every such line enters another player's box first ({@link PlayerCovers}), from packets only.
- *       Skipped while the eye may be inside a player. For 1.9+ clients the box of an end crystal they have not hit
- *       too: a crystal aura that clicks a base through a crystal.</li>
- *   <li><b>InteractC</b>: the dug block is farther than the block reach: where a candidate look ray enters its cell
- *       (the pick stops at the reach), else its nearest point from either eye height (Nuker, BlockReach, freecam).
- *       Block clicks are ScaffoldC's.</li>
- *   <li><b>InteractD</b>: no ray from either eye height along any candidate rotation (as ScaffoldB) enters the dug
- *       block (Nuker, digging without turning). Skipped in a tick where the server set the rotation. Block clicks are
- *       ScaffoldB's.</li>
+ *   <li><b>InteractA</b>: every line from every possible eye to the clicked point or the dug block crosses a layer of
+ *       full blocks first ({@link LineOfSight}), or every look ray that reaches a dug block does. Judged on the main
+ *       thread ({@link #drain}), and confirmed on a later drain only if the wall still stands.</li>
+ *   <li><b>InteractB</b>: every such line enters another player's box first ({@link PlayerCovers}), or, on 1.9+, that of
+ *       an end crystal the player has not hit. Not while the eye may be inside a player.</li>
+ *   <li><b>InteractC</b>: the dug block is beyond the block reach.</li>
+ *   <li><b>InteractD</b>: no ray along any candidate rotation enters the dug block. Not in a tick where the server set
+ *       the rotation.</li>
+ *   <li><b>InteractE</b>: a dug face every possible eye is behind. Full cubes only.</li>
  * </ul>
- * <p>1.9+ clients (ViaVersion) are judged as version branches of the same pick ({@link BlockPick}): the release's eye
- * heights (1.27 crouching from 1.14, 0.4 swimming from 1.13), look formula and pick rotation (from 1.11 the tick's own,
- * and the previous packet's while the tick may have been an idle one without a flying packet), the release's move
- * threshold as slack on the eye, always for a client that skips idle ticks; InteractB with the release's pick border (0
- * from 1.9) and the crouching box of a sneaking player for a 1.14+ viewer, only where the span up to the interaction is
- * certainly one tick (the others' interpolation may have run on through skipped ticks). A pick from inside the dug
- * block hits it in every release. ViaVersion drops off-hand block clicks and turns a click without a block into a
- * face-255 {@code C08}, which is not judged; the cursor keeps the 1/16 quantisation.
+ * Block clicks out of reach or off the look are ScaffoldC's and ScaffoldB's. 1.9+ clients are judged by their own
+ * release's pick ({@link BlockPick}); InteractB only where the span is certainly one tick. Nothing is judged while the
+ * player may ride, spectate or look through another entity.
  *
- * <p><b>InteractE</b>: a dug face (START or FINISH) whose plane every possible eye point is behind. The pick's ray
- * enters a block through a face whose outer side its eye is on, and the {@code C07} names that face
- * ({@code sideHit}); a block the eye is below cannot be dug from the top, and so on. Judged on full cubes only (their
- * box is the cell; any other box needs the block's data), with the eye's slack, and not while the eye may be inside
- * the block. For 1.9+ clients every eye of the release's pick. Rotation-free: Nukers and packet miners that name a fixed face.
- *
- * <p>Nothing is judged while the player may ride, be in spectator mode or look through another entity. Network thread:
- * fixed arrays for at most {@value #MAX_PENDING} interactions per tick; a query for the main thread is allocated per
- * interaction (a few per second at most), at most {@value #MAX_QUEUED} wait.
+ * <p>Network thread: fixed arrays for at most {@value #MAX_PENDING} interactions per tick; a query for the main thread
+ * is allocated per interaction (a few per second at most), at most {@value #MAX_QUEUED} wait.
  */
-public final class InteractChecks implements PlayerContext.PlaceListener, PlayerContext.DigListener,
+public final class InteractChecks extends CheckFamily
+        implements PlayerContext.PlaceListener, PlayerContext.DigListener,
         PlayerContext.TickListener, PlayerContext.PacketFieldListener {
 
     static final int MAX_PENDING = 8;
@@ -154,14 +132,12 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         }
     }
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
     private final EntityWallChecks.Occluders occluders;
-    private final SubCheck wallCheck = new SubCheck(CheckType.INTERACT_A);
-    private final SubCheck playerCheck = new SubCheck(CheckType.INTERACT_B);
-    private final SubCheck reachCheck = new SubCheck(CheckType.INTERACT_C);
-    private final SubCheck lookCheck = new SubCheck(CheckType.INTERACT_D);
-    private final SubCheck faceCheck = new SubCheck(CheckType.INTERACT_E);
+    private final SubCheck wallCheck = sub(CheckType.INTERACT_A);
+    private final SubCheck playerCheck = sub(CheckType.INTERACT_B);
+    private final SubCheck reachCheck = sub(CheckType.INTERACT_C);
+    private final SubCheck lookCheck = sub(CheckType.INTERACT_D);
+    private final SubCheck faceCheck = sub(CheckType.INTERACT_E);
     // InteractD, silent rotations: the looks of the last RING ticks, whether a dig came in each, and whether the look
     // was the client's own.
     private static final int RING = 32;
@@ -246,8 +222,8 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     }
 
     public InteractChecks(Supplier<CheckConfig> config, ViolationSink sink, EntityWallChecks.Occluders occluders) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C,
+                CheckType.INTERACT_D, CheckType.INTERACT_E);
         this.occluders = occluders;
     }
 
@@ -350,7 +326,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         reach[i] = player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, legacy) ? CREATIVE_REACH : SURVIVAL_REACH;
         acked[i] = player.latency().ackedSequence();
         arrival[i] = pendingNanos;
-        if (config.get().get(CheckType.INTERACT_B).enabled) {
+        if (settings(CheckType.INTERACT_B).enabled) {
             // A client that skips idle ticks may have moved the others on through ticks without a flying packet before
             // this one, which the model only follows at the next: players are covers only where the span is certainly
             // one tick, end crystals (never moved) always.
@@ -420,7 +396,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
      * slack and {@code margin}) lies behind the plane of the face the {@code C07} named. O(1) per dig, no allocation.
      */
     private void judgeFaces(PlayerContext player, int n, boolean forced) {
-        CheckSettings s = config.get().get(CheckType.INTERACT_E);
+        CheckSettings s = settings(CheckType.INTERACT_E);
         if (n == 0 || !s.enabled || forced || player.cameraAwayThisTick()) {
             return;
         }
@@ -548,7 +524,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             devYaw = Math.max(devYaw, Math.abs(dy));
             devPitch = Math.max(devPitch, Math.abs(ringPitch[q] - pitch));
         }
-        CheckSettings s = config.get().get(CheckType.INTERACT_D);
+        CheckSettings s = settings(CheckType.INTERACT_D);
         if (devYaw < ScaffoldChecks.RETURN_YAW_MIN + s.margin || devPitch < ScaffoldChecks.RETURN_PITCH_MIN + s.margin) {
             return;
         }
@@ -810,7 +786,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
      * (same marks, same teleport grace). Call from the thread that may read {@code blocks}, once per server tick.
      */
     public void drain(BlockView blocks, long now, long serverTeleportNanos, long mark, long markDone) {
-        CheckSettings s = config.get().get(CheckType.INTERACT_A);
+        CheckSettings s = settings(CheckType.INTERACT_A);
         for (Iterator<Query> it = proven.iterator(); it.hasNext(); ) {
             Query q = it.next();
             if (q.mark == 0) {
@@ -891,36 +867,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type.family().equals("Interact");
-    }
-
-    private SubCheck sub(CheckType type) {
-        switch (type) {
-            case INTERACT_A:
-                return wallCheck;
-            case INTERACT_B:
-                return playerCheck;
-            case INTERACT_C:
-                return reachCheck;
-            case INTERACT_D:
-                return lookCheck;
-            case INTERACT_E:
-                return faceCheck;
-            default:
-                throw new IllegalArgumentException(type.id() + " is not an Interact check");
-        }
-    }
-
-    public double buffer(CheckType type) {
-        return sub(type).buffer();
-    }
-
-    public int violations(CheckType type) {
-        return sub(type).violations();
-    }
-
-    public long failures(CheckType type) {
-        return sub(type).failures();
+        return type.family().equals("Interact") && type != CheckType.INTERACT_F;
     }
 
     /** InteractA: interactions judged against the blocks (main thread). */

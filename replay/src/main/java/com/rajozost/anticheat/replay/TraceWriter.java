@@ -255,6 +255,18 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverEntityStep(long nanos, int entityId, int ticks, boolean more) {
+        try {
+            head(TraceFormat.SERVER_ENTITY_STEP, nanos);
+            out.writeInt(entityId);
+            out.writeByte(ticks);
+            out.writeBoolean(more);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         try {
             head(TraceFormat.SERVER_ENTITY_DELTA, nanos);
@@ -587,6 +599,43 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
             out.writeShort(speedX);
             out.writeShort(speedY);
             out.writeShort(speedZ);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientClickPoint(long nanos, boolean offHand, int x, int y, int z, int face, float cursorX,
+                                 float cursorY, float cursorZ) {
+        try {
+            head(TraceFormat.CLIENT_CLICK_POINT, nanos);
+            out.writeBoolean(offHand);
+            out.writeInt(x);
+            out.writeInt(y);
+            out.writeInt(z);
+            out.writeByte(face);
+            out.writeFloat(cursorX);
+            out.writeFloat(cursorY);
+            out.writeFloat(cursorZ);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void clientBlockSequence(long nanos, int sequence) {
+        try {
+            head(TraceFormat.CLIENT_BLOCK_SEQUENCE, nanos);
+            out.writeInt(sequence);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void serverTotemPop(long nanos) {
+        try {
+            head(TraceFormat.SERVER_TOTEM_POP, nanos);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

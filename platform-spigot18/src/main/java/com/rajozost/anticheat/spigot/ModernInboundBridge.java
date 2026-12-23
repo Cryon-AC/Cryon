@@ -104,6 +104,9 @@ final class ModernInboundBridge implements PacketListener {
                             flying.isOnGround())) {
                 // Maybe one before a use-item packet (UseRotations): a 1.20.5-1.20.6 client's own, or ViaVersion's for
                 // a 1.21+ client on such a server. The next packet tells.
+                if (session.blocks() != null) {
+                    session.blocks().aimed(loc.getYaw(), loc.getPitch());
+                }
                 return;
             }
             if (!answer) {
@@ -151,10 +154,13 @@ final class ModernInboundBridge implements PacketListener {
             } else {
                 sink.clientOffhand(now, ConnectionEvents.OFFHAND_SWING, -1, ConnectionEvents.USE_NONE, 0, 0, 0, 0);
             }
+        } else if (type == PacketType.Play.Client.PUNCH) {
+            // 26.3+: the main hand's swing after an attack, a miss and in a tick that digs. Using something tells none.
+            sink.clientSwing(now);
         } else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
             useOn(session, new WrapperPlayClientPlayerBlockPlacement(event), event.getPlayer(), now);
         } else if (type == PacketType.Play.Client.USE_ITEM) {
-            use(session, new WrapperPlayClientUseItem(event).getHand(), event.getPlayer(), now);
+            use(session, new WrapperPlayClientUseItem(event), event.getPlayer(), now);
         } else if (type == PacketType.Play.Client.PLAYER_DIGGING) {
             dig(session, new WrapperPlayClientPlayerDigging(event), event.getPlayer(), now);
         } else if (type == PacketType.Play.Client.CLICK_WINDOW) {
@@ -179,6 +185,7 @@ final class ModernInboundBridge implements PacketListener {
                 return; // the server keeps the slot it had
             }
             session.setHeldSlot(slot);
+            sink.traceUsedItem(now, session.engine().heldItemId(event.getPlayer(), slot), 0);
             sink.clientHeldItemChange(now, slot);
         } else if (type == PacketType.Play.Client.PONG) {
             int id = new WrapperPlayClientPong(event).getId();
@@ -187,8 +194,13 @@ final class ModernInboundBridge implements PacketListener {
                 event.setCancelled(true);
             }
         } else if (type == PacketType.Play.Client.TELEPORT_CONFIRM) {
+            WrapperPlayClientTeleportConfirm confirm = new WrapperPlayClientTeleportConfirm(event);
             session.teleportConfirmed();
-            sink.clientTeleportConfirm(now, new WrapperPlayClientTeleportConfirm(event).getTeleportId());
+            if (Protocols.confirmsWithPosition(session.engine().protocol())) {
+                answered(session, confirm, event, now);
+            } else {
+                sink.clientTeleportConfirm(now, confirm.getTeleportId());
+            }
         } else if (type == PacketType.Play.Client.CONFIGURATION_ACK) {
             // The client left the play phase, after its answers to everything before: the server takes it out of the
             // world, and joins it again (a new session) once it is configured.
@@ -196,6 +208,21 @@ final class ModernInboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
             sink.clientKeepAlive(now, new WrapperPlayClientKeepAlive(event).getId());
         }
+    }
+
+    /** A teleport's answer in one packet ({@link Protocols#confirmsWithPosition}): the two of before. */
+    private static void answered(Session session, WrapperPlayClientTeleportConfirm confirm, PacketReceiveEvent event,
+                                 long now) {
+        joined(session, event, now);
+        if (CrasherChecks.invalidNumbers(true, confirm.getX(), confirm.getY(), confirm.getZ(), true, confirm.getYaw(),
+                confirm.getPitch())) {
+            return; // the server kicks for it
+        }
+        ConnectionEvents sink = session.sink();
+        sink.clientTeleportConfirm(now, confirm.getTeleportId());
+        session.takeConfirmed();
+        sink.clientFlying(now, true, confirm.getX(), confirm.getY(), confirm.getZ(), true, confirm.getYaw(),
+                confirm.getPitch(), false);
     }
 
     /** Before the client's first tick is judged: who it is, as in InboundBridge (the login's own task can run later). */
@@ -215,7 +242,17 @@ final class ModernInboundBridge implements PacketListener {
         ConnectionEvents sink = session.sink();
         Vector3i at = use.getBlockPosition();
         int face = use.getFaceId();
-        if (use.getHand() == InteractionHand.OFF_HAND) {
+        boolean offHand = use.getHand() == InteractionHand.OFF_HAND;
+        Vector3f cursor = use.getCursorPosition();
+        sequence(session, use.getSequence(), now);
+        if (session.protocol() >= Protocols.V1_11 && !use.getWorldBorderHit().orElse(false)) {
+            sink.clientClickPoint(now, offHand, at.getX(), at.getY(), at.getZ(), face, cursor.getX(), cursor.getY(),
+                    cursor.getZ());
+        }
+        if (session.blocks() != null) {
+            session.blocks().usedOn(player, slot(session, use.getHand()), at, face, use.getSequence(), now);
+        }
+        if (offHand) {
             sink.clientOffhand(now, ConnectionEvents.OFFHAND_USE_ON,
                     session.engine().heldItemId(player, ServerEngine.SLOT_OFFHAND), ConnectionEvents.USE_NONE,
                     at.getX(), at.getY(), at.getZ(), face);
@@ -223,15 +260,19 @@ final class ModernInboundBridge implements PacketListener {
         }
         sink.traceUsedItem(now, session.engine().heldItemId(player, session.heldSlot()), 0);
         sink.clientBlockPlace(now, face);
-        Vector3f cursor = use.getCursorPosition();
         sink.placeTarget(now, at.getX(), at.getY(), at.getZ(), sixteenths(cursor.getX()), sixteenths(cursor.getY()),
                 sixteenths(cursor.getZ()));
     }
 
     /** {@code USE_ITEM}: the held item itself, once no entity or block took the click. */
-    private static void use(Session session, InteractionHand hand, Object player, long now) {
+    private static void use(Session session, WrapperPlayClientUseItem use, Object player, long now) {
         ConnectionEvents sink = session.sink();
-        int slot = hand == InteractionHand.OFF_HAND ? ServerEngine.SLOT_OFFHAND : session.heldSlot();
+        InteractionHand hand = use.getHand();
+        sequence(session, use.getSequence(), now);
+        int slot = slot(session, hand);
+        if (session.blocks() != null) {
+            session.blocks().used(player, slot, use.getYaw(), use.getPitch(), use.getSequence(), now);
+        }
         int item = session.engine().heldItemId(player, slot);
         int kind = session.engine().itemUse(player, slot);
         if (hand == InteractionHand.OFF_HAND) {
@@ -241,6 +282,17 @@ final class ModernInboundBridge implements PacketListener {
         sink.traceUsedItem(now, item, 0);
         sink.traceItemUse(now, kind);
         sink.clientBlockPlace(now, ConnectionEvents.PLACE_FACE_USE_ITEM);
+    }
+
+    /** 1.19+ client and server; ViaVersion makes the number up for an older client. */
+    private static void sequence(Session session, int sequence, long now) {
+        if (Math.min(session.protocol(), session.engine().protocol()) >= Protocols.V1_19) {
+            session.sink().clientBlockSequence(now, sequence);
+        }
+    }
+
+    private static int slot(Session session, InteractionHand hand) {
+        return hand == InteractionHand.OFF_HAND ? ServerEngine.SLOT_OFFHAND : session.heldSlot();
     }
 
     private static int sixteenths(float cursor) {
@@ -254,13 +306,23 @@ final class ModernInboundBridge implements PacketListener {
             sink.clientOffhand(now, ConnectionEvents.OFFHAND_SWAP, -1, ConnectionEvents.USE_NONE, 0, 0, 0, 0);
             return;
         }
+        if (action == DiggingAction.CHANGE_DESTROY_DIRECTION) {
+            return; // 26.3+: the same block through another face, which has no packet before
+        }
         int id = action.getId(ServerVersion.V_1_8_8);
         if (id < ConnectionEvents.DIG_START || id > ConnectionEvents.DIG_RELEASE_USE_ITEM) {
             return; // newer than 1.8 (a spear's stab): the swing after it is the click
         }
+        if (action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING) {
+            sequence(session, dig.getSequence(), now);
+        }
         sink.clientDigging(now, id);
         if ((action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING)
                 && player instanceof Player) {
+            if (session.blocks() != null) {
+                session.blocks().dug(player, dig.getBlockPosition(), action == DiggingAction.FINISHED_DIGGING,
+                        dig.getSequence(), now);
+            }
             session.engine().digTarget(sink, now, (Player) player, session.heldSlot(), dig.getBlockPosition());
         }
     }

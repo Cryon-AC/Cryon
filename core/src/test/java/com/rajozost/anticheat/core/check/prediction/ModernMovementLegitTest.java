@@ -38,8 +38,6 @@ class ModernMovementLegitTest {
                         sim.ceilingAll = s == 4;
                     });
                     assertTrue(o.prediction.judged() > TICKS / 4, protocol + " judged " + o.prediction.judged());
-                    assertTrue(o.speed.judged() > TICKS / 10, protocol + " speed judged " + o.speed.judged());
-                    assertTrue(o.fly.judged() > TICKS / 10, protocol + " fly judged " + o.fly.judged());
                     if (!o.flags.isEmpty()) {
                         failures.add(protocol + (tickEnd ? "+end" : "") + " seed " + seed + " " + o.flags + " "
                                 + o.details);
@@ -80,8 +78,6 @@ class ModernMovementLegitTest {
                 Outcome o = run(protocol, seed, Cheat.NONE, false,
                         ModernClientSimulation.SURFACES | ModernClientSimulation.JOINS | shapes,
                         ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES, sim -> { });
-                assertTrue(o.speed.judged() > TICKS / 10, protocol + " speed judged " + o.speed.judged());
-                assertTrue(o.fly.judged() > TICKS / 10, protocol + " fly judged " + o.fly.judged());
                 if (!o.flags.isEmpty()) {
                     failures.add(protocol + " seed " + seed + " " + o.flags + " " + o.details);
                 }

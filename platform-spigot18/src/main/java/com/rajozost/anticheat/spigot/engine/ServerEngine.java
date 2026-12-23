@@ -80,4 +80,9 @@ public interface ServerEngine {
     default boolean mayBreakAtOnce(Player player, int wireSlot, int state, int hasteLevel, int protocol) {
         return true;
     }
+
+    /** The server's own blocks for the packets about them, or null: then no client's blocks are followed. */
+    default PacketBlocks blocks() {
+        return null;
+    }
 }

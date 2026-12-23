@@ -282,8 +282,7 @@ SprintA 464/486; sprint while hungry: SprintA 365/326; Speed: PredictionA 838/10
 
 ## Not judged (followed, not compared)
 
-Creative, spectator, riding, dead, a pending teleport (the server drops the client's moves until it answers; followed
-from 2026-12-22, so that the tick after the answer is judged, see "Round 2" below), a boat or minecart whose box may be where the move went (their collision boxes; from 2026-12-04 the box swept from the last sent position to this one, against each entity's box grown by 1 block plus 10 ticks of its speed for the client's interpolation; before, any within 4 blocks; from 2026-12-20 every boat and minecart within 8 blocks is kept exactly up to 1,024, the rest as one union box: before, 17 or more made every tick unjudged; also from 2026-12-20 only where the player's box meets one or is within its 0.2 push, and one at rest for 3 s grown by 5/32 instead of 1 block),
+Creative, spectator, riding, dead, a boat or minecart whose box may be where the move went (their collision boxes; from 2026-12-04 the box swept from the last sent position to this one, against each entity's box grown by 1 block plus 10 ticks of its speed for the client's interpolation; before, any within 4 blocks; from 2026-12-20 every boat and minecart within 8 blocks is kept exactly up to 1,024, the rest as one union box: before, 17 or more made every tick unjudged; also from 2026-12-20 only where the player's box meets one or is within its 0.2 push, and one at rest for 3 s grown by 5/32 instead of 1 block),
 more than 4 distinct velocity prefixes in one tick (before 2026-12-20 any two velocities at once, see "Skipped windows"), several attribute snapshots that may each be the last one handled (an attribute snapshot and a Jump Boost change both maybe handled: the 4 combinations are tried from 2026-12-20; one alone both ways from 2026-12-05, `Tick.effectAlt`), a block that is not loaded or not
 settled on the client (`BlockSync`, recent block events), unknown block ids and a piston's moving blocks while
 the client may be moving them (3 ticks after it handled the `S24`, see below).
@@ -486,7 +485,7 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   `legit-water-fall-alfa-01`, now 0; `PlayerPhysicsTest.movingIntoWaterPushesAfterTheMove`).
   The same trace showed FlyA flagging the climb out of water (+0.06 to +0.33 from the ground): the motion came from
   the previous tick's water test, outside the judged box. FlyA's box now also holds where the previous tick started
-  (`docs/checks/fly.md`).
+  (FlyA was removed on 2026-12-23).
 - Traces with blocks (recorded from 2026-11-17) have not been replayed yet: the first ones decide the real-world
   numbers. Water, lava, ladders, soul sand and ice are modelled; from 2026-12-20 the physics oracle proves the model
   equal to vanilla's movement code on them (below), real traces with them are still few.
@@ -715,6 +714,69 @@ walked there; in a cobweb the moves are too short to tell).
 
 Known and left: the arrows a bow needs are the server's count (an arrow on its way changes the kind); a plugin that takes
 a meal back in the tick the client starts it, without an `S06`.
+
+### Round 4: the tick after a left-out position (2026-12-23)
+
+1.8.9 leaves out a position that moved 0.03 or less, so after standing still the start of the next move is only known to
+within a slack. No margin changed; the state after a left-out tick is now what the client can have:
+
+- **The motion behind a left-out tick is its move.** After any tick on open ground or in the air the motion is the move
+  times the friction (0 on an axis a block stopped), and the move is at most from one edge of the 0.03 to the other. So
+  the next tick starts at the last sent position with no motion, plus 0.03 of position and 0.033 of motion on plain
+  ground (0.059 on ice or in the air). Not in liquids, webs, flight or within that 0.03 of a ladder or slime, where the
+  position does not show the motion; a sneak at an edge keeps 0.15 more. 1.9+: at least 0.08 more, because others push
+  the player after its move.
+- **The height alone** (`OpenHeight`): with no block within 0.1 of the box, the first tick off the ground is the full jump
+  or one tick of gravity, and every later one follows from the one before, whatever the keys and wherever in the slack
+  the client was, on 1.8.9 and every 1.9+ release (`StandingStartTest`).
+- **A teleport on its way changes nothing for the client**: its ticks are judged like any other until it answers.
+- **Where the two sides of the slack are not alike** (a wall, a step, a floor edge under a sneak, ice, a ladder, a cobweb,
+  a block whose corner pushes the player out) the tick is played from ten starts around the slack, with and without the
+  motion the client can have had that way, and a tick one of them explains is followed from that start. Position, motion
+  and miss share the one tolerance, so in open space this finds nothing the tolerance does not allow. No start inside a
+  block: a move out of one meets nothing. Flat open ground is recognised first (one pass over the cells), and the played
+  moves come from a budget of 4,000, refilled by 40 a tick: a client that provokes them in every tick costs 30 % more
+  block reads (`FarPositionTest`).
+- A teleport next to the last sent position: 1.8.9 measures its 0.03 from the position it last *sent*, so a tick that
+  walks from the teleport back to it is left out however far it went. Its motion stays as unknown as before.
+- A step up from a start not exactly known leaves no vertical motion, a jump to the same height does: the client's
+  on-ground tells them apart.
+- 1.16.2+: a sneak that holds the player at an edge in the air keeps the motion behind it, as one on the ground does.
+
+Legit knockbacks that still failed, from simulated players (seeds in
+`ModernMovementChecksTest.rareLegitKnockbacksFailNothing` and `MovementSimulationTest.rareLegitStatesFailNothing`): a sneak
+in the air held back at an edge the closest start had passed (PredictionA, 1.16.2+), a start beside a vine, and
+VelocityA/B under a ceiling's edge (`docs/checks/velocity.md`).
+
+### Round 5: rare false flags of the oracle's seeds 142-369 (2026-12-23)
+
+The client handles a prefix of the waiting knockbacks and explosions in a tick, and each prefix is a result to try. With
+more different results than one tick tries, the tick was followed but not judged, and the closest wrong one still counted
+as taken: the knockback the client took a tick later then failed (physics oracle, `ice` with every server event, seed
+142; `VelocityWindowTest.legitPassesACrowd`). Now such a tick settles nothing (none is dropped and none is owed), and 8
+results are tried instead of 4, so only 9 or more at once go unjudged. A client that ignores 7 at once fails each time.
+
+More from the oracle seeds 160-369, on main too:
+
+- An item use goes on when the server's `S09` and the player's key back fall in one tick; also when the player's own
+  switch was on its way as the server wrote the `S09` (`stone` with every server event, seed 161).
+- A wall lifts a player in a liquid (0.3 up after the move). From a start not exactly known, lifted or not are two states;
+  the wall can also be met between the two sideways axes, after which the second one leaves it behind (`water`, seed 178).
+- Two starts can land on the same position in a liquid, one lifted and one not: both are kept (`mixed`, seed 193).
+- A relative teleport (`/tp ~ ~1 ~`) keeps the cobweb of the last move; if that position was left out, the player may have
+  been in a cobweb within the 0.03 or not (`web` with teleports and explosions, seed 217).
+- A tick that no start explained may have been lifted by a wall or not: both are kept (`shapes-sneak`, seed 244).
+- The player's own switch to the slot the server just chose is no echo of the `S09` before the client can have handled it
+  (`slime`, seed 275), and two `S09`s in one tick that cancel each other out send no `C09`: the use goes on
+  (`speed-jump-boost`, seed 301).
+- A reported move of more than 0.03 in all, under 0.03 per axis, is a tick, not the answer to a relative teleport (`web`,
+  seed 311).
+- A jump that just clears a block's top in a left-out position lands on it in the next tick: beside a block, the starts
+  halfway up and down around the slack are tried too (`shapes-sneak` and `mixed` with effects, seeds 351 and 352).
+
+A proxy that names the version up to 2 s after the join: until then its idle packets count as ticks of a 1.8 client, also
+those of a 1.21.4+ one that still loads the world and takes a knockback only with its first tick. The engine forgets what
+it learnt before the name (`PacketFuzzTest.proxied`, seeds 7000135 and 7000199).
 
 ## Physics oracle (2026-12-20)
 

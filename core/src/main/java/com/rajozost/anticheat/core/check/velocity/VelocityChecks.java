@@ -183,12 +183,12 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     static final double DRAG = (double) 0.98F;
     /**
      * VelocityJ: blocks a vertical move in the air may be off the client's own gravity with all three positions sent
-     * (double arithmetic on both sides; FlyA measured 1.3e-14 on every trace).
+     * (double arithmetic on both sides; 1.3e-14 measured on every trace).
      */
     static final double VERTICAL_EPSILON = 1.0e-6D;
     /**
      * In a chunk the client has not loaded the motion is -0.1 before the drag ({@code moveEntityWithHeading}): accepted
-     * for this many ticks after a teleport or respawn, as FlyA does.
+     * for this many ticks after a teleport or respawn.
      */
     static final double UNLOADED_MOTION = -0.1D * DRAG;
     static final int UNLOADED_TICKS = 200;
@@ -225,6 +225,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private final double[] boundMisses = new double[3];
     private final double[] exactMisses = new double[3];
     private final double[] sweepBoxX = new double[6];
+    private final double[] columnBox = new double[6];
     private final double[] sweepBoxZ = new double[6];
     private final double[] afterBox = new double[6];
     /** Main thread: the last box {@link #clearBox} asked the view about in this drain, and its answer. */
@@ -1127,11 +1128,21 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                     p.verticalExact = true;
                     miss = Math.min(miss, -slack);
                 }
-                if (miss < p.verticalMiss) {
+                boolean first = p.verticalMiss == Double.MAX_VALUE;
+                boolean closest = miss < p.verticalMiss;
+                if (closest) {
                     p.verticalMiss = miss;
-                    column(p, jumpTop, prevOnGround ? accel + SPRINT_JUMP_BOOST + 0.05D : -1.0D, slack,
-                            startUnreported, p.verticalBox);
                     p.verticalDy = dy;
+                }
+                // The tick that applied it need not be the closest one: a ceiling may have stopped it there, so the
+                // space of every tick that may be it has to be clear (a ceiling never makes a move up go down).
+                if (closest || p.vy < 0.0D || dy >= -slack) {
+                    double[] box = first ? p.verticalBox : columnBox;
+                    column(p, jumpTop, prevOnGround ? accel + SPRINT_JUMP_BOOST + 0.05D : -1.0D, slack,
+                            startUnreported, box);
+                    if (!first) {
+                        union(p.verticalBox, box);
+                    }
                 }
             }
             if (p.horizontal()) {
@@ -1163,7 +1174,11 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 // axis, so the closest tick on both axes need not be the one to judge.
                 double h = Math.sqrt(p.vx * p.vx + p.vz * p.vz);
                 double taken = (dx * p.vx + dz * p.vz) / h;
-                double r = accel + (jumped ? SPRINT_JUMP_BOOST : 0.0D) + slack;
+                // On the ground a height that is neither the jump nor the knockback's own was cut by a ceiling, which a
+                // sprint jump may only have reached with its boost (the step then ducks under it).
+                boolean cutJump = prevOnGround && !jumped && dy >= -slack
+                        && Math.abs(dy - Math.max(0.0D, p.vy)) > slack;
+                double r = accel + (jumped || cutJump ? SPRINT_JUMP_BOOST : 0.0D) + slack;
                 // The y and x moves already happened: their observed size, plus what may be unreported.
                 double unreported = slack - EPSILON;
                 double y0 = prevY + Math.min(0.0D, dy) + INSET;
@@ -1432,6 +1447,14 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         f = friction / f;
         float c = s * f;
         return diagonal ? Math.sqrt(2.0D * (double) c * (double) c) : (double) c;
+    }
+
+    /** Grows {@code box} to hold {@code add} as well. */
+    private static void union(double[] box, double[] add) {
+        for (int i = 0; i < 3; i++) {
+            box[i] = Math.min(box[i], add[i]);
+            box[i + 3] = Math.max(box[i + 3], add[i + 3]);
+        }
     }
 
     /**

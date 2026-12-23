@@ -314,7 +314,7 @@ class MovementSimulationTest {
      */
     /**
      * Legit runs that each failed PredictionA once or a few times (3,000 seeded runs, 2026-12-22): the seed and the
-     * play, 0 as usual, 1 in the double-jump hub, 2 hit every 14 to 25 ticks.
+     * play, 0 as usual, 1 in the double-jump hub, 2 hit every 14 to 25 ticks, 3 standing still for 4 of 12 ticks.
      */
     private static final long[][] RARE = {
             {36, 1}, {51, 1}, {74, 1}, // flying or walking alike after the S39 that takes the flight away
@@ -323,7 +323,10 @@ class MovementSimulationTest {
             {209, 0}, {519, 1}, {554, 2}, {756, 2}, {925, 1}, // the lift of a ladder from a start not known exactly
             {104, 1}, // the climb out of the pool, the same
             {323, 1}, {418, 2}, {442, 1}, {857, 2}, // a start within 0.03 of a block's edge
+            {49, 3}, {142, 3}, {144, 3}, {184, 3}, // the same after standing still
+            {171, 3}, // knocked against a wall it only just reached
             {694, 1}, {841, 2}, // slime: the bounce goes on behind a position that does not show it
+            {5259, 3}, {5298, 0}, {5306, 3}, // other blocks beside a start known to within 0.03
     };
 
     @Test
@@ -335,6 +338,8 @@ class MovementSimulationTest {
                     sim.hitMin = 14;
                     sim.hitRange = 12;
                     sim.bracketKnockback = true;
+                } else if (run[1] == 3) {
+                    sim.pauseEvery = 12;
                 }
             });
             if (!flags.isEmpty()) {

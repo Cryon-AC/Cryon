@@ -74,8 +74,11 @@ public enum CheckType {
     FAKELAG_A("FakeLag", "A", "own packets held back while fighting"),
     /** A keep-alive answered ahead of an own transaction written before it, while held ticks kept coming. */
     FAKELAG_C("FakeLag", "C", "keep-alive answered ahead of own packets held back"),
-    /** Own packets held until an own attack and flushed with it, stall after stall (FakeLag flush on attack). */
-    FAKELAG_D("FakeLag", "D", "own packets held until an own attack, then sent with it"),
+    /**
+     * Own packets held, or the whole client stopped, until an own attack or until the target is in reach, stall after
+     * stall (FakeLag flush on attack, LagRange).
+     */
+    FAKELAG_D("FakeLag", "D", "own packets held until the target is in reach or hit"),
     BLINK_B("Blink", "B", "own packets held back while the connection was proven to work"),
     /** Own packets held back for the same fraction of a second again and again, back to back (short fixed Blink). */
     BLINK_D("Blink", "D", "own packets held back for the same short time many times in a row"),
@@ -232,12 +235,6 @@ public enum CheckType {
     INTERACT_C("Interact", "C", "dug a block out of reach"),
     /** A dig of a block no ray along the tick's look enters (Nuker, digging without turning, freecam). */
     INTERACT_D("Interact", "D", "dug a block it was not looking at"),
-    /** A tick's horizontal move needed a longer input than the 1.8.9 keys give, after the motion and friction. */
-    SPEED_A("Speed", "A", "moved faster than its keys allow"),
-    /** A move in the air (or a takeoff or landing) that 1.8.9 gravity and collisions do not explain, in open air. */
-    FLY_A("Fly", "A", "moved up or down against gravity"),
-    /** On the ground according to its flying packet, with nothing under the feet that could hold it. */
-    FLY_B("Fly", "B", "claimed ground with nothing to stand on"),
     /** A keep-alive answered after a transaction the server wrote later than it (keep-alive answers held back). */
     PINGSPOOF_A("PingSpoof", "A", "keep-alive answered after a later transaction"),
     /** A keep-alive answer whose id the server never sent (made up, or answered twice). */
@@ -364,7 +361,7 @@ public enum CheckType {
     TICKBASE_A("TickBase", "A", "skipped ticks while running, then made them up and hit"),
     /** TickBaseA's pause with a shorter lead: 2 ticks, or more at a high ping. */
     TICKBASE_B("TickBase", "B", "skipped ticks while running (short pause), then made them up and hit"),
-    /** Rotation jumped onto the attacked player only for the attack and straight back (silent aura). */
+    /** Rotation jumped onto the attacked player, on 1.9+ also an end crystal, only for the attack and straight back. */
     KILLAURA_G("KillAura", "G", "turned onto its target only for the attack and straight back"),
     /** Keys turned against every turn of the sent yaw: the walk follows a hidden camera (Movement fix). */
     /** Every click next to a player hit, though the crosshair kept leaving it: clicks only on target (triggerbot). */
@@ -418,8 +415,6 @@ public enum CheckType {
     ANTIFIREBALL_A("AntiFireball", "A", "hit a fireball out of reach or not under the crosshair"),
     /** Exact: hit on a small fireball or wither skull, which the mouse-over never picks (AntiFireball). */
     ANTIFIREBALL_B("AntiFireball", "B", "hit a small fireball or wither skull no crosshair can pick"),
-    /** Respawn before the death screen's buttons work (AutoRespawn). */
-    AUTORESPAWN_A("AutoRespawn", "A", "respawned before the death screen's buttons work"),
     /** More client packets than a client can send, beyond a burst allowance (packet flood). */
     CRASHER_A("Crasher", "A", "flooded the server with packets"),
     /** Window click with a mode, button or slot the 1.8.9 client never sends. */
@@ -520,7 +515,15 @@ public enum CheckType {
     /** Modern servers: more speed than the last tick's motion, the ground and the keys give. */
     VEHICLE_B("Vehicle", "B", "moved a boat or mount faster than it can go"),
     /** Modern servers: vehicle moves no client tick sends, or a move the server took back and the client ignored. */
-    VEHICLE_C("Vehicle", "C", "sent vehicle moves no client sends");
+    VEHICLE_C("Vehicle", "C", "sent vehicle moves no client sends"),
+    /** Hits and places end crystals sooner than a hand can answer to them, or aims at their exact middle. */
+    CRYSTALAURA_A("CrystalAura", "A", "placed, hit or aimed at end crystals as no hand can"),
+    /** Three clicks and two slot changes within 2 ticks, or exactly as many ticks apart every time. */
+    ANCHORAURA_A("AnchorAura", "A", "placed, charged and set off respawn anchors as no hand can"),
+    /** A new totem in a hand within 2 ticks of the client seeing one pop, or exactly as many ticks after every pop. */
+    AUTOTOTEM_A("AutoTotem", "A", "had a new totem in hand after a pop as no hand can"),
+    /** Modern servers: a right click on a block whose point, hand or prediction number the game never sends. */
+    INTERACT_F("Interact", "F", "clicked or dug a block as the game never does");
 
     private final String family;
     private final String letter;

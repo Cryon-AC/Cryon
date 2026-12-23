@@ -58,6 +58,7 @@ public final class LiveHelper extends JavaPlugin implements Listener {
     private int kbFlip;
     private int kbWait;
     private int kbPushes;
+    private LiveBlocks blocks;
 
     /** The knockback one player took. */
     static final class Took {
@@ -172,6 +173,10 @@ public final class LiveHelper extends JavaPlugin implements Listener {
             reconfigure();
             return true;
         }
+        if (command.getName().equalsIgnoreCase("livestates") || command.getName().equalsIgnoreCase("liveblocks")) {
+            blocks(command.getName().equalsIgnoreCase("livestates"), args);
+            return true;
+        }
         if (command.getName().equalsIgnoreCase("livekb")) {
             if (args.length >= 7 && args[0].equalsIgnoreCase("start")) {
                 String[] gaps = args[1].split(",");
@@ -218,6 +223,23 @@ public final class LiveHelper extends JavaPlugin implements Listener {
         return true;
     }
 
+    /** {@code livestates <file>}, {@code liveblocks start <arguments of LiveBlocks>}, {@code liveblocks stop}. */
+    private void blocks(boolean states, String[] args) {
+        try {
+            if (states) {
+                LiveBlocks.states(args[0]);
+                getLogger().info("LIVESTATES written");
+            } else if (args[0].equals("start")) {
+                blocks = new LiveBlocks(this, args);
+                getLogger().info("LIVEBLOCKS started");
+            } else {
+                getLogger().info("LIVEBLOCKS stopped: " + blocks.stop());
+            }
+        } catch (ReflectiveOperationException | java.io.IOException e) {
+            getLogger().severe("LIVEBLOCKS " + e);
+        }
+    }
+
     /**
      * Sends every player back to the configuration phase for two seconds (Paper 1.21.7+, by reflection: the helper
      * compiles against the 1.8.8 API), each as soon as it has answered every keepalive.
@@ -246,6 +268,12 @@ public final class LiveHelper extends JavaPlugin implements Listener {
                     }
                 }, this);
             }
+            for (Player p : getServer().getOnlinePlayers()) {
+                if (keepAlivePending(p)) {
+                    getServer().getScheduler().runTaskLater(this, this::reconfigure, 1L);
+                    return;
+                }
+            }
             java.lang.reflect.Method reenter = Class.forName("io.papermc.paper.connection.PlayerGameConnection")
                     .getMethod("reenterConfiguration");
             for (Player p : getServer().getOnlinePlayers()) {
@@ -255,6 +283,18 @@ public final class LiveHelper extends JavaPlugin implements Listener {
         } catch (ReflectiveOperationException e) {
             getLogger().severe("LIVERECONFIGURE " + e);
         }
+    }
+
+    /** Whether the player owes the server the answer to a keep-alive (Paper's {@code KeepAlive.pendingKeepAlives}). */
+    private static boolean keepAlivePending(Player p) throws ReflectiveOperationException {
+        Object handle = p.getClass().getMethod("getHandle").invoke(p);
+        Object listener = handle.getClass().getField("connection").get(handle);
+        java.lang.reflect.Field field = Class.forName("net.minecraft.server.network.ServerCommonPacketListenerImpl")
+                .getDeclaredField("keepAlive");
+        field.setAccessible(true);
+        Object keepAlive = field.get(listener);
+        Object pending = keepAlive.getClass().getField("pendingKeepAlives").get(keepAlive);
+        return pending.getClass().getMethod("peek").invoke(pending) != null;
     }
 
     /**

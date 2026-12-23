@@ -197,8 +197,10 @@ public class Bot {
     public boolean jump;
     public boolean sneakKey;
     public boolean sprintKey;
-    /** Left clicks in this tick. */
+    /** Left clicks in this tick; a tick that catches up behind another in the same frame has none. */
     public int attackClicks;
+    /** LWJGL fills the mouse buffer once per frame, so every click of a frame is handled in its first tick. */
+    private boolean firstOfFrame;
     /** Right-click presses in this tick, and whether the use key is held. */
     public int usePresses;
     public boolean useKey;
@@ -451,6 +453,7 @@ public class Bot {
                     }
                     int n = 0;
                     while (frameStart >= nextTick && n < 10) {
+                        firstOfFrame = n == 0;
                         runTick();
                         nextTick += tickNanos;
                         n++;
@@ -583,6 +586,9 @@ public class Bot {
             sneakKey = false;
             sprintKey = false;
             useKey = false;
+        }
+        if (!firstOfFrame) {
+            attackClicks = 0;
         }
         // The turn is spread over the frames until the next tick.
         double step = mouseStep();

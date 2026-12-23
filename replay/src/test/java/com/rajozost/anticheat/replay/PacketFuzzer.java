@@ -286,6 +286,8 @@ final class PacketFuzzer {
      * {@link #run}.
      */
     java.util.List<double[]> shown;
+    /** While the core reads a flying packet: which of {@link #shown} its tick ended with, -1 for one that ended none. */
+    int shownAt = -1;
     /** {@code rotationYawHead} at tick start: the yaw sent at the end of the previous tick (T6). */
     private float headYaw;
     private float sentYaw;
@@ -378,6 +380,9 @@ final class PacketFuzzer {
     private float selfScale = 1.0F;
     private float selfNextScale = 1.0F;
     private double entityReach = ENTITY_REACH;
+    private double blockReach = BLOCK_REACH;
+    /** {@code BlockStatePredictionHandler.currentSequenceNr}. */
+    private int predictions;
     private int slot;
     private int syncedSlot;
     private int intent = I_WALK;
@@ -394,6 +399,11 @@ final class PacketFuzzer {
     private int rightDelay;
     private int nextClick;
     private float clickMean;
+    /**
+     * The mouse is read once per frame (LWJGL fills its buffer in {@code Display.update}, GLFW in its poll), so a fresh
+     * click is handled in the first tick of a frame, never in the ones that catch up behind it.
+     */
+    private boolean firstOfFrame = true;
     private boolean using;
     private int useLeft;
     private boolean digging;
@@ -471,7 +481,7 @@ final class PacketFuzzer {
         this.mode = mode;
         this.ticks = ticks;
         this.protocol = protocol;
-        this.target = new ClientEntityView(protocol, false, seed);
+        this.target = new ClientEntityView(protocol, server, false, seed);
         this.tickEnd = tickEnd;
         this.namedAfter = namedAfter;
         this.server = server;
@@ -561,6 +571,7 @@ final class PacketFuzzer {
             int due = (int) behind;
             for (int k = 0; k < due && done < ticks; k++) {
                 tickTimer.tick();
+                firstOfFrame = k == 0;
                 clientTick(frameAt, done++);
             }
             // A frame now and then takes far longer (a chunk loads, the GC): the ticks behind catch up in one frame.
@@ -906,6 +917,7 @@ final class PacketFuzzer {
             case 1: {
                 double range = n.nextInt(3) == 0 ? 3.0D : 1.5D + n.nextDouble() * 4.0D;
                 sink.serverEntityAttribute(t, SELF, ConnectionEvents.ATTRIBUTE_ENTITY_RANGE, range);
+                sink.serverEntityAttribute(t, SELF, ConnectionEvents.ATTRIBUTE_BLOCK_RANGE, range + 1.5D);
                 down(t, D_RANGE, 0, range, 0, 0, 0);
                 break;
             }
@@ -1355,6 +1367,10 @@ final class PacketFuzzer {
         nx += mx;
         nz += mz;
         postTransaction = true;
+        if (Protocols.statesSteps(server)) {
+            path(t, mx, mz);
+            return;
+        }
         if (n.nextInt(60) == 0) {
             sink.serverEntityPosition(t, TARGET, nx / 4096.0D, ny / 4096.0D, nz / 4096.0D, true, true);
             down(t, D_TELEPORT_ENTITY, 0, nx / 4096.0D, ny / 4096.0D, nz / 4096.0D, 0);
@@ -1363,6 +1379,55 @@ final class PacketFuzzer {
         sink.serverEntityDelta(t, TARGET, (int) mx, 0, (int) mz, true);
         down(t, D_MOVE, 0, mx, 0, mz, 0);
     }
+
+    /**
+     * 26.3+ ({@code SteppedInterpolationTracker}, {@code ServerEntity.sendChanges}): the move just made in steps with
+     * their ticks, one of the update interval's two ticks, or of one after a sync; several after a bounce, one now and
+     * then back where the packet began; and moves without steps (a vehicle's, a plugin's).
+     */
+    private void path(long t, long mx, long mz) {
+        boolean sync = n.nextInt(60) == 0;
+        int count = n.nextInt(12) == 0 ? 0 : n.nextInt(10) == 0 ? 2 + n.nextInt(3) : 1;
+        double x = (nx - mx) / 4096.0D;
+        double z = (nz - mz) / 4096.0D;
+        boolean back = count > 1 && n.nextInt(4) == 0;
+        if (back) {
+            nx -= mx;
+            nz -= mz;
+        }
+        if (count == 0) {
+            if (sync) {
+                sink.serverEntityPosition(t, TARGET, nx / 4096.0D, ny / 4096.0D, nz / 4096.0D, true, true);
+                down(t, D_TELEPORT_ENTITY, 0, nx / 4096.0D, ny / 4096.0D, nz / 4096.0D, 0);
+            } else {
+                sink.serverEntityDelta(t, TARGET, (int) mx, 0, (int) mz, true);
+                down(t, D_MOVE, 0, mx, 0, mz, 0);
+            }
+            return;
+        }
+        long doneX = 0;
+        long doneZ = 0;
+        for (int i = 1; i <= count; i++) {
+            boolean more = i < count;
+            int ticks = count == 1 && n.nextInt(8) > 0 ? 2 : 1;
+            long toX = back ? more ? mx * i / count : 0L : mx * i / count;
+            long toZ = back ? more ? mz * i / count : 0L : mz * i / count;
+            sink.serverEntityStep(t, TARGET, ticks, more);
+            long step = ticks | (more ? STEP_MORE : 0);
+            if (sync) {
+                sink.serverEntityPosition(t, TARGET, x + toX / 4096.0D, ny / 4096.0D, z + toZ / 4096.0D, true, true);
+                down(t, D_TELEPORT_ENTITY, step, x + toX / 4096.0D, ny / 4096.0D, z + toZ / 4096.0D, 0);
+            } else {
+                sink.serverEntityDelta(t, TARGET, (int) (toX - doneX), 0, (int) (toZ - doneZ), true);
+                down(t, D_MOVE, step, toX - doneX, 0, toZ - doneZ, 0);
+            }
+            doneX = toX;
+            doneZ = toZ;
+        }
+    }
+
+    /** In {@link #D_MOVE} and {@link #D_TELEPORT_ENTITY}: another step of the packet follows; below it the ticks. */
+    private static final int STEP_MORE = 1 << 8;
 
     // =====================================================================================================
     // The client
@@ -1414,14 +1479,18 @@ final class PacketFuzzer {
                     // handleKeepAlive runs on the network thread: answered above, on arrival (T10).
                     break;
                 case D_MOVE:
-                    if (onModern) {
+                    if (a != 0) {
+                        target.deltaStep((int) a & 0xFF, (a & STEP_MORE) != 0, (long) b, (long) c, (long) d);
+                    } else if (onModern) {
                         target.delta((long) b, (long) c, (long) d);
                     } else {
                         target.move((int) b, (int) c, (int) d);
                     }
                     break;
                 case D_TELEPORT_ENTITY:
-                    if (onModern) {
+                    if (a != 0) {
+                        target.syncStep((int) a & 0xFF, (a & STEP_MORE) != 0, b, c, d);
+                    } else if (onModern) {
                         target.sync(b, c, d);
                     } else {
                         target.teleport((int) b, (int) c, (int) d);
@@ -1469,6 +1538,7 @@ final class PacketFuzzer {
                     break;
                 case D_RANGE:
                     entityReach = b;
+                    blockReach = protocol >= Protocols.V1_20_5 ? b + 1.5D : BLOCK_REACH;
                     break;
                 case D_TICK_STATE:
                     tickTimer.state((float) b, a != 0L);
@@ -1560,6 +1630,18 @@ final class PacketFuzzer {
     private int loading;
     private int waited;
 
+    /** The flying packet of the tick {@link #show} comes for. */
+    private Pk endsTick(Pk flying) {
+        flying.tick = shown == null ? -1 : shown.size();
+        return flying;
+    }
+
+    private void show() {
+        if (shown != null) {
+            shown.add(cTarget ? new double[]{target.x, target.y, target.z} : null);
+        }
+    }
+
     private void clientTick(long ct, int index) {
         long at = ct;
         if (lateAnswer != null && --lateIn <= 0) {
@@ -1577,8 +1659,9 @@ final class PacketFuzzer {
             }
             target.tick();
             if (tickEnd && !teleportAnswered) {
-                send(at, Pk.flying(false, 0, 0, 0, false, 0, 0, false));
+                send(at, endsTick(Pk.flying(false, 0, 0, 0, false, 0, 0, false)));
             }
+            show();
             teleportAnswered = false;
             return;
         }
@@ -1628,7 +1711,7 @@ final class PacketFuzzer {
         if (!screen && !using && !releasedUse) {
             // 1.7 and 1.11+ pick along the current look; 1.8-1.10 with the head yaw of the tick before (MC-67665).
             mouseOver(ex, ey, ez, legacy || !Protocols.picksWithHeadYaw(protocol) ? yaw : headYaw, pitch);
-            if (intent == I_FIGHT && slot == 0 && --nextClick <= 0) {
+            if (intent == I_FIGHT && slot == 0 && --nextClick <= 0 && firstOfFrame) {
                 nextClick = Math.max(1, Math.round(clickMean + (float) r.nextGaussian() * clickMean * 0.35F));
                 if (leftLock <= 0) {
                     // clickMouse: the swing, then the attack (T4) after the slot sync. 1.9+ (startAttack): the
@@ -1682,9 +1765,7 @@ final class PacketFuzzer {
         // LivingEntity.tick: refreshDirtyAttributes, the new scale from here on.
         cTargetScale = cTargetNextScale;
         selfScale = selfNextScale;
-        if (shown != null) {
-            shown.add(cTarget ? new double[]{target.x, target.y, target.z} : null);
-        }
+        show();
         headYaw = yaw;
     }
 
@@ -1712,7 +1793,7 @@ final class PacketFuzzer {
                     (float) (hit.hz - target.z)));
             send(at, Pk.interact(TARGET, false, Float.NaN, Float.NaN, Float.NaN));
         } else if (hit.type == Hit.BLOCK) {
-            send(at, Pk.place(hit.x, hit.y, hit.z, hit.face, 8, 8, 8, SWORD));
+            placeHit(at, SWORD);
         }
         useRotation(at);
         send(at, Pk.use(SWORD, ConnectionEvents.USE_NONE));
@@ -1720,7 +1801,11 @@ final class PacketFuzzer {
             send(at, Pk.offhand(ConnectionEvents.OFFHAND_INTERACT, -1, ConnectionEvents.USE_NONE, TARGET));
             send(at, Pk.offhand(ConnectionEvents.OFFHAND_INTERACT, -1, ConnectionEvents.USE_NONE, TARGET));
         } else if (hit.type == Hit.BLOCK) {
-            send(at, Pk.offhand(ConnectionEvents.OFFHAND_USE_ON, SHIELD, ConnectionEvents.USE_NONE, 0));
+            Pk second = Pk.offhand(ConnectionEvents.OFFHAND_USE_ON, SHIELD, ConnectionEvents.USE_NONE, hit.x);
+            second.g = hit.y;
+            second.blockId = hit.z;
+            second.e = hit.face;
+            send(at, second.point(hit));
         }
         useRotation(at);
         send(at, Pk.offhand(ConnectionEvents.OFFHAND_USE, SHIELD, ConnectionEvents.USE_BLOCK, 0));
@@ -2027,7 +2112,7 @@ final class PacketFuzzer {
     private void digTick(long at) {
         boolean fresh = false;
         if (!digKey) {
-            if (leftLock > 0 || r.nextInt(4) != 0 || hit.type != Hit.BLOCK) {
+            if (leftLock > 0 || !firstOfFrame || r.nextInt(4) != 0 || hit.type != Hit.BLOCK) {
                 return; // the key not pressed yet
             }
             digKey = true;
@@ -2035,7 +2120,7 @@ final class PacketFuzzer {
         } else if (r.nextInt(80) == 0) {
             releaseDigKey(at);
             return;
-        } else if (hit.type == Hit.ENTITY && leftLock <= 0 && digRandom.nextInt(3) == 0) {
+        } else if (hit.type == Hit.ENTITY && leftLock <= 0 && firstOfFrame && digRandom.nextInt(3) == 0) {
             // The key let go and pressed again on the player in front of the block (clickMouse), then held on: back on
             // the block the client digs on without a START.
             if (!modern) {
@@ -2272,10 +2357,7 @@ final class PacketFuzzer {
             }
             rightDelay = 4;
             sync(at);
-            int cx = (int) ((float) (hit.hx - hit.x) * 16.0F);
-            int cy = (int) ((float) (hit.hy - hit.y) * 16.0F);
-            int cz = (int) ((float) (hit.hz - hit.z) * 16.0F);
-            send(at, Pk.place(hit.x, hit.y, hit.z, hit.face, cx, cy, cz, DIRT_ID));
+            placeHit(at, DIRT_ID);
             world.set(nx, ny, nz, DIRT);
             placedX[placed] = nx;
             placedY[placed] = ny;
@@ -2302,15 +2384,20 @@ final class PacketFuzzer {
             send(at, Pk.interact(TARGET, false, Float.NaN, Float.NaN, Float.NaN));
         } else if (hit.type == Hit.BLOCK) {
             sync(at);
-            int cx = (int) ((float) (hit.hx - hit.x) * 16.0F);
-            int cy = (int) ((float) (hit.hy - hit.y) * 16.0F);
-            int cz = (int) ((float) (hit.hz - hit.z) * 16.0F);
-            send(at, Pk.place(hit.x, hit.y, hit.z, hit.face, cx, cy, cz, SWORD));
+            placeHit(at, SWORD);
         }
         sync(at);
         send(at, Pk.use(SWORD, ConnectionEvents.USE_BLOCK));
         using = true;
         useLeft = 5 + r.nextInt(35);
+    }
+
+    /** The click on the block of {@link #hit}. */
+    private void placeHit(long at, int item) {
+        int cx = (int) ((float) (hit.hx - hit.x) * 16.0F);
+        int cy = (int) ((float) (hit.hy - hit.y) * 16.0F);
+        int cz = (int) ((float) (hit.hz - hit.z) * 16.0F);
+        send(at, Pk.place(hit.x, hit.y, hit.z, hit.face, cx, cy, cz, item).point(hit));
     }
 
     private static final int[] FACE_X = {0, 0, 0, 0, -1, 1};
@@ -2446,15 +2533,15 @@ final class PacketFuzzer {
             sentPitch = pitch;
         }
         if (!modern || hasPos || hasLook) {
-            send(at, Pk.flying(hasPos, p.x, p.y, p.z, hasLook, yaw, pitch, p.onGround));
+            send(at, endsTick(Pk.flying(hasPos, p.x, p.y, p.z, hasLook, yaw, pitch, p.onGround)));
         } else if (p.onGround != sentOnGround || protocol >= Protocols.V1_21_2
                 && p.collidedHorizontally != sentCollided) {
             // 1.9+ sendPosition: status only when onGround changed (1.21.2+: or the wall contact).
-            send(at, Pk.flying(false, 0, 0, 0, false, 0, 0, p.onGround));
+            send(at, endsTick(Pk.flying(false, 0, 0, 0, false, 0, 0, p.onGround)));
         } else if (tickEnd && !teleportAnswered) {
             // CLIENT_TICK_END of a tick without movement: ViaVersion writes a status-only flying packet (5.13+), unless
             // a teleport answer since the last tick end counted as this tick's movement (markMovementReceived).
-            send(at, Pk.flying(false, 0, 0, 0, false, 0, 0, p.onGround));
+            send(at, endsTick(Pk.flying(false, 0, 0, 0, false, 0, 0, p.onGround)));
         }
         sentOnGround = p.onGround;
         sentCollided = p.collidedHorizontally;
@@ -2502,9 +2589,9 @@ final class PacketFuzzer {
             LookVector.variant(Protocols.lookFormula(protocol), PlayerPhysics.TRIG_VANILLA, lookYaw, lookPitch, look);
         }
         hit.type = Hit.MISS;
-        double farthest = Math.max(BLOCK_REACH, entityReach);
+        double farthest = Math.max(blockReach, entityReach);
         double blockDist = raycast(ex, ey, ez, look.x, look.y, look.z, farthest);
-        if (blockDist > BLOCK_REACH) {
+        if (blockDist >= blockReach) {
             hit.type = Hit.MISS; // filterHitResult
         }
         if (cTarget) {
@@ -2946,7 +3033,10 @@ final class PacketFuzzer {
         int g;
         int blockId;
         int itemId;
+        /** {@link #endsTick}. */
+        int tick = -1;
         int efficiency;
+        int sequence;
 
         Pk(int type) {
             this.type = type;
@@ -3036,8 +3126,19 @@ final class PacketFuzzer {
             k.d = z;
             k.e = face;
             k.g = (cx & 0xFF) << 16 | (cy & 0xFF) << 8 | (cz & 0xFF);
+            k.f1 = cx / 16.0F;
+            k.f2 = cy / 16.0F;
+            k.f3 = cz / 16.0F;
             k.itemId = item;
             return k;
+        }
+
+        /** Where the click met the block. */
+        Pk point(Hit hit) {
+            f1 = (float) (hit.hx - hit.x);
+            f2 = (float) (hit.hy - hit.y);
+            f3 = (float) (hit.hz - hit.z);
+            return this;
         }
 
         static Pk use(int item, int kind) {
@@ -3130,6 +3231,11 @@ final class PacketFuzzer {
             k.b = (keySneaks ? (sentKeys & InputKeys.SHIFT) != 0 : sentSneak) ? 1 : 0;
             k.c = sentKeys;
         }
+        if (onModern && (k.type == Pk.PLACE || k.type == Pk.USE || k.type == Pk.DIG
+                && (k.a == ConnectionEvents.DIG_START || k.a == ConnectionEvents.DIG_FINISH) || k.type == Pk.OFFHAND
+                && (k.b == ConnectionEvents.OFFHAND_USE || k.b == ConnectionEvents.OFFHAND_USE_ON))) {
+            k.sequence = ++predictions; // MultiPlayerGameMode.startPrediction
+        }
         sendAt(sentAt, k);
     }
 
@@ -3196,6 +3302,7 @@ final class PacketFuzzer {
         for (; fillPoll <= until; fillPoll += TICK) {
             if (nextFill <= fillPoll) {
                 written = Math.max(fillPoll, written);
+                shownAt = -1;
                 sink.clientFlying(written, false, 0.0D, 0.0D, 0.0D, false, 0.0F, 0.0F, fillGround);
                 count(K_FLYING);
                 nextFill(fillPoll);
@@ -3235,6 +3342,7 @@ final class PacketFuzzer {
                     count(K_CHAOS);
                     break;
                 }
+                shownAt = k.tick;
                 sink.clientFlying(t, k.b1, k.x, k.y, k.z, k.b2, k.f1, k.f2, k.b3);
                 if (core != null) {
                     compareState(k, t);
@@ -3399,17 +3507,46 @@ final class PacketFuzzer {
         }
     }
 
+    /** A teleport's answer that is on its way in one packet with the position ({@link Protocols#confirmsWithPosition}). */
+    private boolean confirms;
+    private int confirmed;
+
     /** The packets the modern bridge writes otherwise than the 1.8 one ({@code ModernInboundBridge}). */
     private boolean writeModern(Pk k, long t) {
+        if (k.sequence != 0 && Math.min(protocol, server) >= Protocols.V1_19) {
+            sink.clientBlockSequence(t, k.sequence);
+        }
         switch (k.type) {
             case Pk.CONFIRM:
+                if (Protocols.confirmsWithPosition(server)) {
+                    confirms = true;
+                    confirmed = k.b;
+                    return true;
+                }
                 sink.clientTeleportConfirm(t, k.b);
                 return true;
+            case Pk.HELD:
+                sink.traceUsedItem(t, k.b == 0 ? SWORD : k.b == 1 ? DIRT_ID : k.b == 2 ? ConnectionEvents.ITEM_TOTEM : 0, 0);
+                sink.clientHeldItemChange(t, k.b);
+                count(K_HELD);
+                return true;
+            case Pk.FLY:
+                if (confirms) {
+                    confirms = false;
+                    sink.clientTeleportConfirm(t, confirmed);
+                }
+                return false;
             case Pk.OFFHAND:
-                sink.clientOffhand(t, k.b, k.itemId, k.c, k.d, 0, 0, 0);
+                if (k.b == ConnectionEvents.OFFHAND_USE_ON && protocol >= Protocols.V1_11) {
+                    sink.clientClickPoint(t, true, k.d, k.g, k.blockId, k.e, k.f1, k.f2, k.f3);
+                }
+                sink.clientOffhand(t, k.b, k.itemId, k.c, k.d, k.g, k.blockId, k.e);
                 count(K_OFFHAND);
                 return true;
             case Pk.PLACE:
+                if (protocol >= Protocols.V1_11) {
+                    sink.clientClickPoint(t, false, k.b, k.c, k.d, k.e, k.f1, k.f2, k.f3);
+                }
                 sink.traceUsedItem(t, k.itemId, 0);
                 sink.clientBlockPlace(t, k.e);
                 sink.placeTarget(t, k.b, k.c, k.d, k.g >>> 16 & 0xFF, k.g >>> 8 & 0xFF, k.g & 0xFF);

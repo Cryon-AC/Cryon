@@ -351,6 +351,13 @@ final class AttackQueue {
         return self.sprinting() || !self.sprintKnown() || self.sprintChangedWithin(1);
     }
 
+    private void span(boolean oneTick) {
+        geometry.setSpan(oneTick);
+        if (!oneTick && owner.answersHideTicks()) {
+            geometry.setHiddenTick();
+        }
+    }
+
     /**
      * Resolves every pending attack with the rotation of the flying packet that ended their tick. {@code oneTick}: the
      * span since the previous flying packet was certainly one tick ({@link AttackGeometry#setSpan}).
@@ -358,7 +365,7 @@ final class AttackQueue {
     void resolve(float curYaw, float curPitch, boolean oneTick) {
         boolean legacy = owner.legacyClient();
         pose();
-        geometry.setSpan(oneTick);
+        span(oneTick);
         // The last target evaluated in this tick and its status: the attacker, the rotations and the target's branches
         // do not change within the loop, and listeners change no field but the status, so a repeat keeps r's geometry.
         TrackedPlayer evaluated = null;
@@ -721,8 +728,9 @@ final class AttackQueue {
                 r.attackerPositionApproximate = !geometry.exact(self.positionExact());
                 r.targetCandidates = target.branchCount();
                 r.border = geometry.border();
+                r.halfWidth = target.halfWidth();
                 r.height = target.height();
-                r.outsideBox = AttackGeometry.hitPointOutsidePlayerBox(x, y, z, r.border, r.height);
+                r.outsideBox = AttackGeometry.hitPointOutsidePlayerBox(x, y, z, r.border, r.halfWidth, r.height);
                 if (r.outsideBox > 0.0D) {
                     r.movedBox = geometry.hitPointMovedBox(self.baseX(), self.baseY(), self.baseZ(),
                             self.positionExact(), self.sneaking(), self.eyeHeightUncertain(), target, x, y, z);
@@ -819,7 +827,7 @@ final class AttackQueue {
      * {@link #resolve}; without it the eye of a client that skips idle ticks is not exact.
      */
     boolean certainlyPicked(int entityId, float curYaw, float curPitch, boolean oneTick) {
-        geometry.setSpan(oneTick);
+        span(oneTick);
         try {
             return certainlyPicked(entityId, curYaw, curPitch);
         } finally {

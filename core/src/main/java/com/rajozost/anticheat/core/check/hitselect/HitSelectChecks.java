@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.hitselect;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -61,8 +62,9 @@ import java.util.function.Supplier;
  * least, and asks for {@value #FIRST_SILENT_MODERN} silent ticks: 10 without a click are the rhythm of every 1.9 sword,
  * and a hit just before the next click is due would look like a reaction to it.
  */
-public final class HitSelectChecks implements PlayerContext.TickListener, PlayerContext.FlagListener,
-        PlayerContext.MotionListener, PlayerContext.ItemUseListener, Consumer<TrackedPlayer> {
+public final class HitSelectChecks extends CheckFamily implements PlayerContext.TickListener,
+        PlayerContext.FlagListener, PlayerContext.MotionListener, PlayerContext.ItemUseListener,
+        Consumer<TrackedPlayer> {
 
     /** Ticks of hurt resistance after a landed hit in which another hit does nothing. */
     static final int RESIST_TICKS = 10;
@@ -107,10 +109,8 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     /** Targets remembered for their last landed hit. */
     private static final int TARGETS = 8;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.HITSELECT_A);
-    private final SubCheck first = new SubCheck(CheckType.HITSELECT_B);
+    private final SubCheck check = sub(CheckType.HITSELECT_A);
+    private final SubCheck first = sub(CheckType.HITSELECT_B);
 
     // HitSelectB state.
     private boolean usingItem;
@@ -156,8 +156,6 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     private final int[] attacked = new int[8];
     private int attackedCount;
     private int knownAttacks;
-    /** Early clicks not counted: a swing alone while the target was certainly under the crosshair. */
-    private long skippedSwings;
 
     private boolean sampleOpen;
     private int sampleTarget;
@@ -179,8 +177,7 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     private int bestOnTime;
 
     public HitSelectChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.HITSELECT_A, CheckType.HITSELECT_B);
         java.util.Arrays.fill(targetIds, Integer.MIN_VALUE);
     }
 
@@ -216,9 +213,6 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
             // clickMouse sends C02 on what the mouse-over holds: a swing alone while every legitimate look held the
             // target is no vanilla click (a fake one to look like a hand clicking into the span).
             boolean fake = clicked && knownAttacks == 0 && age < RESIST_TICKS && player.clickPickedProbe();
-            if (fake) {
-                skippedSwings++;
-            }
             if (!usable) {
                 sampleOpen = false;
             } else if (clicked && !fake) {
@@ -397,7 +391,7 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
         if (isFast) {
             fastEngagements++;
         }
-        CheckSettings s = config.get().get(CheckType.HITSELECT_B);
+        CheckSettings s = settings(CheckType.HITSELECT_B);
         if (!s.enabled) {
             return;
         }
@@ -493,7 +487,7 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
         if (earlyInWindow == 0) {
             bestOnTime = Math.max(bestOnTime, onTimeInWindow);
         }
-        CheckSettings s = config.get().get(CheckType.HITSELECT_A);
+        CheckSettings s = settings(CheckType.HITSELECT_A);
         if (!s.enabled) {
             return;
         }
@@ -526,14 +520,6 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
         return mostEvidence;
     }
 
-    public long failures(CheckType type) {
-        return type == CheckType.HITSELECT_B ? first.failures() : check.failures();
-    }
-
-    public int violations(CheckType type) {
-        return type == CheckType.HITSELECT_B ? first.violations() : check.violations();
-    }
-
     /** Landed hits judged (a click after them with the target in reach). */
     public long samples() {
         return samples;
@@ -542,11 +528,6 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     /** Samples of 1.9+ clients left out: skipped ticks made the age of the click a range. */
     public long inexactSamples() {
         return inexactSamples;
-    }
-
-    /** Swings alone in ticks 1-9 not counted as early: the target was certainly under the crosshair. */
-    public long skippedSwings() {
-        return skippedSwings;
     }
 
     /** Most on-time samples in a window of {@value #WINDOW} without an early click. */

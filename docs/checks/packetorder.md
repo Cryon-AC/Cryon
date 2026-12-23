@@ -58,7 +58,7 @@ ticks is confirmed.
 | Set | A judged ticks | A failures | B judged ticks | B failures |
 |---|---|---|---|---|
 | Corpus (`CorpusTest`, 120 traces) | 44,206 | 0 | 2,960 | 0 |
-| `/mnt/project-files/traces` (175 traces, `PacketOrderStatsTest`) | 26,738 | 0 | 1,910 | 0 |
+| `/mnt/project-files/traces` (175 traces) | 26,738 | 0 | 1,910 | 0 |
 
 No trace holds a cheat that does either, so the cheat side is unit tests only.
 
@@ -178,6 +178,12 @@ an idle tick, so A and C are judged only on spans proven one tick (`TickSpans`, 
 in which ViaVersion's `cancel-swing-in-inventory` (1.16+) may have dropped the swing (a window the server opened was
 open in its view). `PacketOrderVersionTest`; 300 fuzzer version seeds without a flag.
 
+**PacketOrderA, a crystal that was hit (1.9+, 2026-12-22).** The widely used "crystal optimizer" mods take an end
+crystal out of the client's world at the hit and pick again, so the tick's right click meets the block or the player
+behind it. A hit on an end crystal therefore names no target when it is the tick's first (`HitCrystals`); a block or
+another entity clicked before it still conflicts, and so do two things clicked after it. Without the rule every simulated
+legit crystal fight with such a mod was flagged within seconds.
+
 **PacketOrderC, slot changes between clicks (1.9+, 2026-12-22).** `Minecraft.handleKeybinds` reads the hotbar keys, then
 every attack click, then every use click, then pick block, then a held use, and every use sets `rightClickDelay` to 4,
 which rules the held one out for that tick. So no slot change lies between two attacks, between two uses, or between a
@@ -201,7 +207,7 @@ FastBreak (packet mode) traces, and an aura + Scaffold trace (Vape/Slinky).
 
 ## Researched and dropped (2026-12-04)
 
-- **Attack position in the tick** (`AttackTimingStatsTest`): time from an attack to its tick's flying packet. Vanilla
+- **Attack position in the tick**: time from an attack to its tick's flying packet. Vanilla
   is mostly 0-7 ms (median 0-0.1 ms); Vape KeepSprint traces show medians of 3-7 ms, but legit players under jitter
   reach the same, so it cannot be judged without false positives.
 - **Aim reaction lag** (cross-correlation of yaw turns with the target's own angular motion, lags 0-8 ticks): legit

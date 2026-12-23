@@ -681,8 +681,8 @@ final class RedTeam {
     static final String[] MOVEMENT_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof"};
     /** {@link #MOVEMENT_SCOPE} and PhaseA/B, judged on the trace's blocks: the attacks that go through a wall. */
     static final String[] MOVEMENT_PHASE_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "Phase"};
-    /** Every movement family, for the motion cheats: a hole must pass FlyA, SpeedA, NoSlowA, SprintA/B too. */
-    static final String[] MOVEMENT_FULL_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "Fly", "Speed",
+    /** Every movement family, for the motion cheats: a hole must pass NoSlowA, SprintA/B too. */
+    static final String[] MOVEMENT_FULL_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof",
             "Phase", "NoSlow", "Sprint", "Jump", "FastLadder", "InventoryWalk"};
     /**
      * {@link com.rajozost.anticheat.core.sim.BridgeSimulation}: the client's physics, pick, clicks, placements and sends
@@ -1223,6 +1223,26 @@ final class RedTeam {
                         c.recoilMs = (long) x[2];
                     })));
         }
+        // LagRange 2026-12-22: while the target walks up, the own packets are held or the whole client sleeps, and the
+        // tick that shows it in reach lets everything go. With a player's own clicks, five minutes with seven fights.
+        for (int ping : new int[]{20, 80, 150}) {
+            for (boolean sleeps : new boolean[]{false, true}) {
+                list.add(measured(network("lagrange-" + (sleeps ? "sleep-" : "hold-") + ping + "ms", "LagRange, "
+                                + (sleeps ? "klienten sover" : "egne pakker holdt") + " mens målet kommer i rækkevidde",
+                        "ms længste faktiske hold", ping, new Param[]{new Param("maxMs", 0, 1000, true),
+                                new Param("minShare", 0.0, 1.0, false), new Param("pauseMs", 0, 2000, true)},
+                        new double[]{0, 1.0, 500}, new double[]{5, 0.05, 25},
+                        x -> x[0] * (1.0 + x[1]) / 2.0, (c, x) -> {
+                            SimScenarios.longFights(c);
+                            c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.LAG_RANGE;
+                            c.cheatMs = (long) x[0];
+                            c.cheatMinMs = Math.max(1, Math.round(x[0] * x[1]));
+                            c.recoilMs = (long) x[2];
+                            c.lagRangeFreezes = sleeps;
+                            c.strafeHalfWidth = 4.0D;
+                        })));
+            }
+        }
         // Review 2026-12-20 (Reach/Backtrack bypasses): Backtrack that starves the calm baselines, on mobs, above the
         // 80 ms floor; ack-only holds that hide reach; holds after a respawn or a teleport.
         for (int ping : new int[]{20, 80, 100}) {
@@ -1706,6 +1726,23 @@ final class RedTeam {
                     c.longFrameMinMs = (long) x[0] / 2;
                     c.longFrameMaxMs = (long) x[0];
                 }));
+        list.add(serverLag("slowframes-heavy-ticks", "Klientlag: 12 fps i kampe, og hvert tick tager lang tid",
+                "ms pr. tick", new Param("tickMs", 0, 60, true), new double[]{0}, new double[]{2}, x -> x[0],
+                (c, x) -> {
+                    c.fightFps = 12;
+                    c.tickCostMs = x[0];
+                }));
+        // The line loses packets and TCP sends them again: the answers behind them wait. Any flag is a false one.
+        for (boolean perTick : new boolean[]{false, true}) {
+            list.add(serverLag(perTick ? "lossy-line-proxy" : "lossy-line", "Pakketab på vej til spilleren, sendt igen af TCP"
+                    + (perTick ? ", bag en proxy, der sender hvert tick som én pakke" : ""), "% tab",
+                    new Param("loss", 0.0, 10.0, false), new double[]{0.0}, new double[]{0.1}, x -> x[0], (c, x) -> {
+                        c.transactions = 3;
+                        c.down.tcp = c.up.tcp = true;
+                        c.down.oneSegment = c.up.oneSegment = perTick;
+                        c.down.loss = x[0] / 100.0;
+                    }));
+        }
         // Velocity: the movement simulation's knockback, scaled.
         list.add(movement("velocity-horizontal", "Velocity, kun vandret knockback skåret", new double[]{1, 0}));
         list.add(movement("velocity-both", "Velocity, vandret og lodret skåret lige meget", new double[]{1, 1}));

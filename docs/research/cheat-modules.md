@@ -30,7 +30,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | Reach | all | `sim-reach-*`, `reach-*`, `misplace-*` | ReachA-D, HitboxB, MisplaceA/B | ✅ |
 | HitBox (Hitboxes, Expand) | LB LBn FDP RV MT | `hitbox-*`, `sim-hitbox-0.1-blockhit` | HitboxB-D | ✅ |
 | Backtrack (smart, legacy, on hit) | LB LBn FDP RV VS | `sim-backtrack-*`, `sim-bypass-smart-backtrack*`, `backtrack-*` | BacktrackA-G, HitboxB | ✅ |
-| FakeLag (LagRange) | LBn FDP RV VS | `sim-fakelag-300`, `sim-bypass-random-fakelag`, `fakelag-*` | FakeLagA-D, BlinkD | ✅ |
+| FakeLag (LagRange) | LBn FDP RV VS | `sim-fakelag-300`, `sim-bypass-random-fakelag`, `sim-bypass-lagrange-*`, `fakelag-*`, `lagrange-*` | FakeLagA-D, BlinkD | ✅ |
 | TickBase | LBn FDP | `sim-bypass-tickbase-*`, `tickbase-*`, `tickbank-*` (#264) | TickBaseA/B, TimerA | ✅ |
 | TimerRange | LBn FDP | `sim-bypass-timerrange` | TimerB | ✅ |
 | Criticals (Packet, NoGround, Jump, LowJump, Hop, Visual) | all | unit (`CriticalsHopTest`) | CriticalsA-E, GroundSpoofB | ⏳ #82 |
@@ -50,14 +50,16 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | Ignite, AutoTrap, AutoWeb, BlockTrap | LBn MT | unit | Interact, FastPlace | ⏳ #225 |
 | TpAura, InfiniteAura | LBn WU | none | PredictionA, ReachA | ⏳ #224, #231 |
 | AntiFireball (ProjectilePuncher) | LBn FDP | `sim-antifireball`, `-no-rotate`, `-small` | AntiFireballA/B | 🔒 |
-| CrystalAura, AnchorAura, AutoTotem, Offhand, Surround, Burrow, SelfTrap, AutoCity, AutoAnvil, MaceKill, NoMissCooldown, ElytraTarget | LBn MT TH WU | none | 1.9+ items and mechanics a 1.8.8 server does not have; the client rules they break are judged for 1.9+ clients (`modern-clients.md`, section 5) | — |
+| CrystalAura, AnchorAura | LBn MT TH WU | `sim19-crystalaura*`, `sim19-crystal-triggerbot`, `sim19-anchoraura*` | CrystalAuraA, AnchorAuraA on a modern server (a 1.8.8 server has neither); the client rules they break are judged on both (`modern-clients.md`, section 5) | 🔒 |
+| AutoTotem, Offhand, AutoDoubleHand | LBn MT TH WU | `sim19-autototem*` | AutoTotemA on a modern server; without an open inventory also RefillA/B, InventoryWalkC on both (`modern-clients.md`, section 5) | 🔒 |
+| Surround, Burrow, SelfTrap, AutoCity, AutoAnvil, MaceKill, NoMissCooldown, ElytraTarget | LBn MT TH WU | none | 1.9+ items and mechanics a 1.8.8 server does not have; the client rules they break are judged for 1.9+ clients (`modern-clients.md`, section 5) | — |
 
 ## Movement
 
 | Module (also called) | Clients | Profile | Caught by | |
 |---|---|---|---|---|
-| Speed (BHop, LowHop, YPort, OnGround, Strafe, NCP, Verus, Vulcan, Hypixel) | all | `air-motion`, `jump-motion`, `speed-omit`, lowhop and strafe (#250) | PredictionA, SpeedA-C | ✅ #224 |
-| Fly, Glide, Jetpack, AirJump, Damage fly | all | `glide-motion`, `highjump-motion` | PredictionA, FlyA/B | ✅ #224 |
+| Speed (BHop, LowHop, YPort, OnGround, Strafe, NCP, Verus, Vulcan, Hypixel) | all | `air-motion`, `jump-motion`, `speed-omit`, lowhop and strafe (#250) | PredictionA | ✅ #224 |
+| Fly, Glide, Jetpack, AirJump, Damage fly | all | `glide-motion`, `highjump-motion` | PredictionA | ✅ #224 |
 | HighJump | LB LBn FDP MT WU | `highjump-motion` | PredictionA | ✅ |
 | LongJump | LB LBn FDP MT | none | PredictionA | ⏳ #224 |
 | Step, ReverseStep, FastFall | all | step and fastfall (#250) | StepA/B, PredictionA | ✅ #224 |
@@ -95,7 +97,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | Regen, Zoot | LB FDP | `sim-regen-100`, `sim-regen-10` | RegenA, TimerA, BadPacketsE | ✅ |
 | PotionSaver | LB | none public | Timer, Blink | 🔒 #241 |
 | AutoFish | LB LBn FDP MT WU | `sim-autofish`, `sim-autofish-baits` | AutoFishA, AutoFishB | ✅ |
-| AutoRespawn | LB LBn FDP MT WU | `sim-autorespawn` | AutoRespawnA | ✅ |
+| AutoRespawn | LB LBn FDP MT WU | – | – | no advantage, check removed |
 | NoRotate (NoRotateSet) | LB LBn FDP MT | `sim-norotate` | BadPacketsJ | ✅ |
 | Derp, HeadRoll, Spinbot | LB FDP WU | `sim-derp` (toggled) | BadPacketsC | 🔒 #223 |
 | AutoTool | all | unit | AutoToolA | ⏳ #225 |

@@ -245,9 +245,12 @@ class TeleportHandlingTest {
         ctx.serverPlayerPosLook(3, 0, 1, 0, 0F, 0F, 0x07);
         ctx.clientFlying(4, true, 3.05, 66, 3, true, 0F, 0F, false); // too far: a tick
         assertEquals(1, ctx.pendingTeleports());
+        ctx.clientFlying(5, false, 0, 0, 0, false, 0F, 0F, true);
+        ctx.clientFlying(6, true, 3.07, 67.02, 3.02, true, 0F, 0F, false); // 0.0346 in all: a tick too
+        assertEquals(1, ctx.pendingTeleports());
         ctx.serverPlayerPosLook(5, 0, 1, 0, 0F, 0F, 0x07);
         ctx.clientFlying(6, false, 0, 0, 0, false, 0F, 0F, true);
-        ctx.clientFlying(7, true, 3.07, 67, 3, true, 0F, 0F, false);
+        ctx.clientFlying(7, true, 3.09, 68.02, 3.02, true, 0F, 0F, false);
         assertEquals(1, ctx.teleportAnswers());
     }
 

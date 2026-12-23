@@ -52,9 +52,6 @@ public final class Punishments {
             case GROUNDSPOOF_A:
                 return Kind.FALL_DAMAGE;
             case TIMER_A:
-            case SPEED_A:
-            case FLY_A:
-            case FLY_B:
             case PHASE_A:
             case PHASE_B:
             case PHASE_C:
@@ -94,6 +91,10 @@ public final class Punishments {
             case INTERACT_C:
             case INTERACT_D:
             case INTERACT_E:
+            case INTERACT_F:
+            case CRYSTALAURA_A:
+            case ANCHORAURA_A:
+            case AUTOTOTEM_A:
             case AUTOFISH_A:
             case AUTOFISH_B:
             case JUMP_A:
@@ -120,7 +121,6 @@ public final class Punishments {
             case VEHICLE_A:
             case VEHICLE_B:
             case VEHICLE_C:
-            case AUTORESPAWN_A:
             case TICKBASE_A:
             case TICKBASE_B:
             case BACKTRACK_F:

@@ -15,7 +15,6 @@ clients through ViaRewind judged by 1.7.10's own rules. Every check models the e
 float rounding) and is tuned against a corpus of real legit and cheat traces, so the defaults are strict without
 flagging legitimate players.
 
-Design: [`docs/design/phase0-architecture.md`](docs/design/phase0-architecture.md) ·
 Client facts: [`docs/reference/client-1.8.9.md`](docs/reference/client-1.8.9.md) ·
 Progress: [`STATUS.md`](STATUS.md) · The 24 checks: [`docs/CHECKS.md`](docs/CHECKS.md) · Measurements: [`docs/checks/`](docs/checks/)
 
@@ -27,10 +26,10 @@ Progress: [`STATUS.md`](STATUS.md) · The 24 checks: [`docs/CHECKS.md`](docs/CHE
   probes), Aim, Wall, AutoClicker, Criticals, KeepSprint, WTap, BlockHit, HitSelect, Velocity, Knockback delay and
   displacement.
 - **Lag abuse:** Backtrack, FakeLag, Blink (optional proxy plugin for BungeeCord/Velocity), PingSpoof, Timer, TickBase.
-- **Movement:** full 1.8.9 movement prediction (PredictionA) with setbacks, Speed, Fly, Step, Phase, Jump, NoSlow,
+- **Movement:** full 1.8.9 movement prediction (PredictionA: speed, fly, step, spider, strafe) with setbacks, Phase, Jump, NoSlow,
   GroundSpoof, Sprint, HorseJump. Experimental, not active yet: vehicle flight and speed for modern servers.
 - **Player/world:** InventoryWalk, ChestStealer, AutoPot, Refill, FastBreak, FastPlace, Nuker, Scaffold,
-  Tower, FastBow, AutoFish, AutoRespawn, Interact, BadPackets, Crasher, client brand checks.
+  Tower, FastBow, AutoFish, Interact, BadPackets, Crasher, client brand checks.
 - **Anti-ESP:** hides other players' health, effects, gear details and (optionally) names from cheat clients.
 
 ## Project status

@@ -2,93 +2,33 @@ package com.rajozost.anticheat.core.check.autoclicker;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
 
 import java.util.function.Supplier;
 
 /**
- * AutoClickerA (sustained click rate above a cap), AutoClickerB (click rhythm), AutoClickerC (short bursts) and
- * AutoClickerD (fast, even clicking), AutoClickerE (fast clicking with no outlier gaps),
- * AutoClickerG (steady clicking below 10.5 clicks/s), AutoClickerH (gaps between fixed bounds),
- * AutoClickerI (a clicker held for moments) and AutoClickerJ (slow gaps that stop dead at a fixed longest gap).
- * Counts {@link PlayerContext#leftClicksThisTick()} per client tick, so lag, packet bursts and frozen clients never
- * change the rate: a client tick is 50 ms of the client's own time. See {@code docs/checks/autoclicker.md}.
- *
- * <p>The windows hold click intervals over any pause, so a clicker used for a few seconds per fight is judged over its
- * fights. A hand comes rested to each of them, though, and is steadier then than at the end of a long one. So over a
- * break of {@link #BREAK_TICKS}+ ticks AutoClickerB, D, E, G, H and J ask for several times the evidence
- * ({@link #RHYTHM_LONG_RUN}, {@link #EVEN_LONG_RUN}, {@link #TIGHT_LONG_RUN}, {@link #STEADY_LONG_RUN},
- * {@link #BOUND_LONG_FACTOR}, {@link #SHELF_LONG_RUN}); a run shorter than that neither fails nor passes.
- *
- * <p>AutoClickerA: every tick the clicks of the last {@link #WINDOW_TICKS} and {@link #SHORT_TICKS} ticks are
- * averaged; a rate above {@code margin} clicks per second over either fails, at most every {@link #RATE_COOLDOWN_TICKS}
- * ticks, but only while the last {@link #STEP_TICKS} ticks are above it too: a clicker switched on for a few seconds
- * is flagged while it runs, and the flags stop once it is off. A pass is counted every {@link #STEP_TICKS} ticks. Short
- * bursts (a human double click, a jitter) average out over three seconds.
- *
- * <p>AutoClickerB looks at the last {@link #RHYTHM_INTERVALS} click intervals. Of the 1- and 2-tick intervals, a share
- * {@code p} are 2 ticks; a human follows a 2-tick gap with another one at a rate near {@code p}. A clicker that spaces
- * its clicks to hit a target rate avoids two slow gaps in a row: when the rate after a 2-tick gap falls to
- * {@code margin} times {@code p} or less, that step fails.
- *
- * <p>AutoClickerC catches short bursts: more than {@code margin} clicks per second over the last {@link #BURST_TICKS}
- * ticks fails at once (at most every {@link #BURST_COOLDOWN_TICKS} ticks, weight 1-2 with 2 at twice the margin), so
- * 100 clicks per second alerts after 5 ticks and is confirmed after 10. Attacks without an
- * arm swing count as clicks too.
- *
- * <p>AutoClickerD catches fast, even clicking: of the last {@link #EVEN_INTERVALS} click intervals, a share above
- * {@code margin} is exactly one tick. That is a click in every tick at 18-20 clicks per second; a hand that fast is not
- * that even (a jitter of a few milliseconds puts a click in the same or the tick after next), and a butterfly or drag
- * click lands several clicks in one tick. Judged every {@link #EVEN_STEP} intervals.
- *
- * <p>AutoClickerE catches randomised clickers below AutoClickerD's rate: clicks are only seen per client tick, so the
- * shape statistics other anticheats use (deviation, kurtosis, skewness) all reduce to one question at 1.8.9's
- * resolution: does every gap lie on the two whole ticks around the mean? At {@link #TIGHT_MIN_CPS}+ clicks per second
- * a hand always adds a double click (0) or a long gap (3+ ticks) within 100 intervals; a clicker that randomises a
- * few milliseconds around its delay never does. {@link #TIGHT_RUN} tight judgements in a row (140 intervals) fail. The
- * window and run outlast pauses while the window's mean gap is 1 tick or more (20 clicks/s or less), so a clicker used
- * in combos shorter than 140 intervals is judged; a pause of {@link #PAUSE_RESET_TICKS}+ ticks only restarts the
- * judgement step, so every judgement of the clicking after it falls where it did when the pause still started E over.
- * Faster windows (band 0-1: drag and butterfly) still start over after a pause: only their own series is judged.
- *
- * <p>AutoClickerG is AutoClickerE below its rate: at {@link #STEADY_MIN_CPS}-{@link #STEADY_MAX_CPS} clicks per
- * second, the variance of the last 100 intervals above the least that whole ticks allow ({@code f(1 - f)} for a mean
- * with fraction {@code f}) is at most {@code margin} for {@link #STEADY_RUN} judgements in a row: a clicker with a
- * fixed delay and a few milliseconds of jitter. Above {@link #STEADY_MAX_CPS} a hand puts all gaps on 1 or 2 ticks.
- * Its window and run outlast pauses, so a clicker used in short combos is judged. A click on a block counts there as one
- * left out (a gap twice as long): a steady hand is close to G's margin already, and clicks on at the ground.
- *
- * <p>AutoClickerH catches clickers that draw each delay between fixed bounds: of consecutive blocks of
- * {@link #BOUND_BLOCK} intervals, {@code margin} in a row have the same shortest and longest interval, at least 2
- * ticks apart. A hand's longest gap differs from block to block; a bounded random delay reaches both bounds in every
- * block (Vape Extra/Extra+, Slinky jitter and butterfly). A longest gap above {@link #BOUND_TAIL_TICKS} ticks counts as
- * a bound only when reached {@link #BOUND_TAIL_MIN}+ times in the block (once or twice it is a hand's hesitation). Blocks
- * and the run outlast pauses like G's. A block during whose clicking the server itself paused
- * ({@link com.rajozost.anticheat.core.latency.LatencyTracker#serverPausedNanos}) is not judged and restarts the run.
- *
- * <p>AutoClickerI catches a clicker that is only held for a moment at a time: a run of more than {@code margin} single
- * clicks in consecutive ticks (exactly 20 clicks per second) counts, and a second counted run within
- * {@link #RUN_WINDOW_TICKS} fails. A hand reaches such a run at most once in a while; a clicker repeats it with every
- * press. A run that keeps going counts again every {@link #RUN_REPEAT_TICKS} ticks. Only clicks away from digs and
- * releases ({@link PlayerContext#clicksThisTick()}) make a run: the held button swings once a tick at a block too.
- *
- * <p>AutoClickerJ catches clickers that add a bounded "drop" to a fast random delay (Vape Extra/Extra+): of the last
- * {@link #SHELF_INTERVALS} intervals at {@link #SHELF_MIN_CPS}+ clicks per second, a gap of {@code g} ticks at least two
- * ticks above the most common gap holds {@link #SHELF_MIN}+ intervals and at least {@link #SHELF_RATIO} of the
- * {@code g - 1} count (a shelf), and not one interval is {@code g + 1} to {@code g + }{@link #CLIFF_TICKS} ticks (a
- * cliff). A hand's slow gaps are hesitations that thin out tick by tick; a drop drawn between fixed bounds stops dead at
- * its longest delay. {@code margin} such judgements in a row fail.
- *
- * <p>1.9-1.21.1 clients (ViaVersion) send no flying packet in an idle tick, so an interval may span ticks no packet
- * shows ({@link PlayerContext#skippedBeforeTick}): it is then known only between the
- * flying packets in it and the ticks the time allows ({@link #unknownInterval}), and each check takes it only where
- * that cannot make a hand look like a clicker (docs/CLIENT-1.9.md).
+ * AutoClicker, judged on clicks per client tick ({@link PlayerContext#leftClicksThisTick()}), so lag and packet bursts
+ * change nothing. How each rule was tuned is in {@code docs/checks/autoclicker.md}.
+ * <ul>
+ *   <li>A: more than {@code margin} clicks a second over {@link #WINDOW_TICKS} or {@link #SHORT_TICKS} ticks</li>
+ *   <li>B: slow gaps that never follow each other, as a hand's do</li>
+ *   <li>C: a burst above {@code margin} clicks a second over {@link #BURST_TICKS} ticks</li>
+ *   <li>D: too large a share of gaps of exactly one tick</li>
+ *   <li>E: {@link #TIGHT_MIN_CPS}+ clicks a second with no double click and no long gap</li>
+ *   <li>G: the same steadiness at {@link #STEADY_MIN_CPS}-{@link #STEADY_MAX_CPS} clicks a second</li>
+ *   <li>H: the same shortest and longest gap block after block</li>
+ *   <li>I: runs of a click in every tick, again and again</li>
+ *   <li>J: slow gaps that stop dead at a longest one</li>
+ * </ul>
+ * The windows outlast pauses, but a hand comes back rested and steadier, so over a break of {@link #BREAK_TICKS}+ ticks
+ * the rhythm rules ask for several times the evidence. Clients that skip idle ticks (1.9-1.21.1) may hide ticks in a gap:
+ * such a gap counts only where that cannot make a hand look like a clicker ({@link #unknownInterval}).
  */
-public final class AutoClickerChecks implements PlayerContext.TickListener {
+public final class AutoClickerChecks extends CheckFamily implements PlayerContext.TickListener {
 
     static final int WINDOW_TICKS = 100;
     static final int STEP_TICKS = 20;
@@ -179,9 +119,6 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     static final int SHELF_LONG_RUN = 25;
     /** AutoClickerJ: ticks above the shelf with not one interval (the cliff). */
     static final int CLIFF_TICKS = 3;
-
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
 
     private final int[] window = new int[WINDOW_TICKS];
     private int windowClicks;
@@ -342,14 +279,10 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
     private int maxBurstClicks;
     private long nextBurstFail;
 
-
-    private final SubCheck[] checks = SubCheck.of(CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B,
-            CheckType.AUTOCLICKER_C, CheckType.AUTOCLICKER_D, CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_G,
-            CheckType.AUTOCLICKER_H, CheckType.AUTOCLICKER_I, CheckType.AUTOCLICKER_J);
-
     public AutoClickerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_C,
+                CheckType.AUTOCLICKER_D, CheckType.AUTOCLICKER_E, CheckType.AUTOCLICKER_G, CheckType.AUTOCLICKER_H,
+                CheckType.AUTOCLICKER_I, CheckType.AUTOCLICKER_J);
     }
 
     @Override
@@ -544,7 +477,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         double cps = ticks >= WINDOW_TICKS ? windowClicks * 20.0D / WINDOW_TICKS : 0.0D;
         double shortCps = shortClicks * 20.0D / SHORT_TICKS;
         maxWindowCps = Math.max(maxWindowCps, cps);
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_A);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_A);
         if (!s.enabled) {
             return;
         }
@@ -567,7 +500,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         burstClicks += n - burst[slot];
         burst[slot] = n;
         maxBurstClicks = Math.max(maxBurstClicks, burstClicks);
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_C);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_C);
         if (!s.enabled) {
             return;
         }
@@ -609,7 +542,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         double share = (double) slowCount / fastCount;
         double ratio = (double) slowAfterSlowCount / afterSlowCount / share;
         minRhythmRatio = Double.isNaN(minRhythmRatio) ? ratio : Math.min(minRhythmRatio, ratio);
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_B);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_B);
         if (!s.enabled) {
             return;
         }
@@ -687,7 +620,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         int budget = oneTickUnknownCount > 0 ? windowBudget(evenFloor[(int) (evenIntervals % EVEN_INTERVALS)]) : 0;
         int ones = oneTickCount - Math.min(budget, oneTickUnknownCount);
         maxOneTick = Math.max(maxOneTick, ones);
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_D);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_D);
         if (!s.enabled) {
             return;
         }
@@ -727,7 +660,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         int low = tightSum / EVEN_INTERVALS;
         int outliers = EVEN_INTERVALS - tightHistogram[low] - tightHistogram[low + 1];
         boolean sinceBreak = tightIntervals - tightAtBreak >= EVEN_INTERVALS;
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_E);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_E);
         if (fast && outliers <= s.margin) {
             tightRun++;
             cleanTightRun = sinceBreak ? cleanTightRun + 1 : 0;
@@ -774,7 +707,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
                 && (tightSum + budget) * STEADY_MIN_CPS <= 20.0D * EVEN_INTERVALS;
         boolean outOfBand = (tightSum + budget) * STEADY_MAX_CPS < 20.0D * EVEN_INTERVALS
                 || tightSum * STEADY_MIN_CPS > 20.0D * EVEN_INTERVALS;
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_G);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_G);
         double mean = (double) tightSum / EVEN_INTERVALS;
         double most = (double) (tightSum + budget) / EVEN_INTERVALS;
         double excess = Double.NaN;
@@ -884,7 +817,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         lastBoundMin = boundMin;
         lastBoundMax = boundMax;
         clearBlock();
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_H);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_H);
         if (!s.enabled) {
             return;
         }
@@ -933,7 +866,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
         if (shelf > 0) {
             lastShelfTick = shelf;
         }
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_J);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_J);
         if (!s.enabled) {
             return;
         }
@@ -984,7 +917,7 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
 
     /** AutoClickerI: the current run of single clicks in consecutive ticks grew to {@link #run} intervals. O(1). */
     private void heldRun(PlayerContext player) {
-        CheckSettings s = config.get().get(CheckType.AUTOCLICKER_I);
+        CheckSettings s = settings(CheckType.AUTOCLICKER_I);
         int counted = (int) s.margin + 1;
         if (!s.enabled || run < counted || (run - counted) % RUN_REPEAT_TICKS != 0) {
             return;
@@ -1008,12 +941,11 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
 
     private void fail(PlayerContext player, CheckType type, CheckSettings s, double weight, double excess,
             String detail) {
-        checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].failWeighted(player, s, sink, weight, excess,
-                detail);
+        sub(type).failWeighted(player, s, sink, weight, excess, detail);
     }
 
     private void pass(CheckType type, CheckSettings s) {
-        checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].pass(s);
+        sub(type).pass(s);
     }
 
     /** True for the checks this class judges. */
@@ -1022,27 +954,6 @@ public final class AutoClickerChecks implements PlayerContext.TickListener {
                 || type == CheckType.AUTOCLICKER_D || type == CheckType.AUTOCLICKER_E
                 || type == CheckType.AUTOCLICKER_G || type == CheckType.AUTOCLICKER_H
                 || type == CheckType.AUTOCLICKER_I || type == CheckType.AUTOCLICKER_J;
-    }
-
-    private static void require(CheckType type) {
-        if (!judges(type)) {
-            throw new IllegalArgumentException(type.id() + " is not an autoclicker check");
-        }
-    }
-
-    public double buffer(CheckType type) {
-        require(type);
-        return checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].buffer();
-    }
-
-    public int violations(CheckType type) {
-        require(type);
-        return checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].violations();
-    }
-
-    public long failures(CheckType type) {
-        require(type);
-        return checks[type.ordinal() - CheckType.AUTOCLICKER_A.ordinal()].failures();
     }
 
     /** 1.9+ spans that may have held ticks without a flying packet ({@link PlayerContext#skippedBeforeTick}). */

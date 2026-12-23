@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.replay.grim.GrimReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -203,6 +204,9 @@ class GrimBenchmarkTest {
         }
         int as17 = 0;
         for (SimScenarios.Scenario s : SimScenarios.all()) {
+            if (s.protocol != Protocols.V1_8) {
+                continue; // the port judges 1.8 clients
+            }
             if (s.name.startsWith("sim17-")) {
                 // The 1.8 generator behind a 1.7 version record: it aims as 1.8 does (MC-67665), which Grim judges by
                 // its 1.7 rule (current look only). An artifact of the scenario, not of either anticheat.
@@ -446,8 +450,8 @@ class GrimBenchmarkTest {
         if (id.startsWith("reach") || id.startsWith("misplace")) {
             return "Reach";
         }
-        if (id.contains("backtrack") || id.contains("fakelag") || id.startsWith("blink") || id.startsWith("lagswitch")
-                || id.contains("hold-")) {
+        if (id.contains("backtrack") || id.contains("fakelag") || id.startsWith("lagrange") || id.startsWith("blink")
+                || id.startsWith("lagswitch") || id.contains("hold-")) {
             return "Lag";
         }
         return null;

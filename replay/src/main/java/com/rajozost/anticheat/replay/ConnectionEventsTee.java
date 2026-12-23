@@ -105,6 +105,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityStep(long nanos, int entityId, int ticks, boolean more) {
+        first.serverEntityStep(nanos, entityId, ticks, more);
+        second.serverEntityStep(nanos, entityId, ticks, more);
+    }
+
+    @Override
     public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
         first.serverEntityDelta(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
         second.serverEntityDelta(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
@@ -269,6 +275,25 @@ public final class ConnectionEventsTee implements ConnectionEvents {
                           String detail) {
         first.traceFlag(nanos, check, confirmed, count, magnitude, pingMillis, detail);
         second.traceFlag(nanos, check, confirmed, count, magnitude, pingMillis, detail);
+    }
+
+    @Override
+    public void clientClickPoint(long nanos, boolean offHand, int x, int y, int z, int face, float cursorX,
+                                 float cursorY, float cursorZ) {
+        first.clientClickPoint(nanos, offHand, x, y, z, face, cursorX, cursorY, cursorZ);
+        second.clientClickPoint(nanos, offHand, x, y, z, face, cursorX, cursorY, cursorZ);
+    }
+
+    @Override
+    public void clientBlockSequence(long nanos, int sequence) {
+        first.clientBlockSequence(nanos, sequence);
+        second.clientBlockSequence(nanos, sequence);
+    }
+
+    @Override
+    public void serverTotemPop(long nanos) {
+        first.serverTotemPop(nanos);
+        second.serverTotemPop(nanos);
     }
 
     @Override

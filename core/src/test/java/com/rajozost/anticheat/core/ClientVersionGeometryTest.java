@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -132,6 +133,50 @@ class ClientVersionGeometryTest {
         assertEquals(3.04375D - 0.03D, attack(0F).minRayDistance, 1.0e-5D, "may be the skipped tick's attack");
         ticks(20);
         assertEquals(3.04375D, attack().minRayDistance, 1.0e-5D);
+    }
+
+    /**
+     * ViaVersion takes a teleport's answer for the movement of the tick after it, so that tick has no flying packet if it
+     * moved nothing: a hit in it was aimed as the answer says, and the target is a tick further than the packets tell.
+     */
+    @Test
+    void anAnswerMayHideTheTickAfterIt() {
+        start(769, 107, 0);
+        assertEquals(Double.POSITIVE_INFINITY, attack(0F).minRayDistance, "turned away in the hit's own tick");
+        teleport();
+        assertEquals(3.04375D - 2.0E-4D, attack(0F).minRayDistance, 1.0e-5D, "may be the hidden tick's hit");
+        assertEquals(1, ctx.tickGap());
+        assertEquals(Double.POSITIVE_INFINITY, attack(90F).minRayDistance);
+        assertEquals(0, ctx.tickGap());
+
+        ctx.serverEntityRelativeMove(now++, TARGET, 96, 0, 0, true);
+        sync();
+        teleport();
+        tick();
+        TrackedPlayer target = ctx.entities().get(TARGET);
+        assertEquals(2, target.branchCount(), "one step of three towards the target, or two");
+        assertEquals(4.34375D, Math.min(target.branchX(0), target.branchX(1)), 1.0e-9D);
+        assertEquals(5.34375D, Math.max(target.branchX(0), target.branchX(1)), 1.0e-9D);
+    }
+
+    /** A 1.8 client ends every tick with a packet, the one after an answer too. */
+    @Test
+    void anAnswerHidesNoTickOfA18Client() {
+        start(47, 107, 0);
+        ctx.serverEntityRelativeMove(now++, TARGET, 96, 0, 0, true);
+        sync();
+        teleport();
+        tick();
+        assertEquals(1, ctx.entities().get(TARGET).branchCount());
+        assertEquals(0, ctx.tickGap());
+    }
+
+    /** An S08 to where the player stands, facing +x, and its answer. */
+    private void teleport() {
+        sync();
+        ctx.serverPlayerPosLook(now++, 0, 64, 0, -90F, 0F, 0);
+        ctx.clientFlying(now++, true, 0, 64, 0, true, -90F, 0F, false);
+        sync();
     }
 
     private void ticks(int count) {

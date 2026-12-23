@@ -29,6 +29,8 @@ class LagChecksTest {
         final long upMs;
         final long downMs;
         final List<long[]> inboundHolds = new ArrayList<>();
+        /** Every packet that reaches the client in {from, to} is handled {delay} later, one by one. */
+        final List<long[]> inboundDelays = new ArrayList<>();
         final List<long[]> outboundHolds = new ArrayList<>();
         final List<long[]> hitches = new ArrayList<>();
         final List<long[]> blinks = new ArrayList<>();
@@ -38,6 +40,8 @@ class LagChecksTest {
         final List<long[]> serverPauses = new ArrayList<>();
         final List<Long> attacks = new ArrayList<>();
         long keepAliveMs;
+        /** BlinkF's failures that reached the sink. */
+        int reportedBlinkF;
         /** The real client order: a frame answers what it received before it runs its ticks. */
         boolean answersFirst;
 
@@ -76,6 +80,16 @@ class LagChecksTest {
             return t;
         }
 
+        /** When the game handles a packet that reached the client at {@code t}. */
+        long handled(long t) {
+            long at = release(inboundHolds, t);
+            for (long[] d : inboundDelays) {
+                // In order: what comes after a delayed packet waits for it.
+                at = Math.max(at, t >= d[0] && t < d[1] ? t + d[2] : t >= d[1] && t < d[1] + d[2] ? d[1] + d[2] : 0);
+            }
+            return at;
+        }
+
         /** When a packet the game wrote at {@code client} leaves the client. */
         long up(long client) {
             return release(outboundHolds, release(blinks, client));
@@ -108,7 +122,7 @@ class LagChecksTest {
                     continue;
                 }
                 events.add(new long[]{s, order++, 3, id});
-                long processed = release(hitches, release(inboundHolds, s + downMs));
+                long processed = release(hitches, handled(s + downMs));
                 events.add(new long[]{up(processed) + upMs, processed * 4 + (answersFirst ? 0 : 3), 1, id});
                 id = (short) (id == Short.MIN_VALUE ? -1 : id - 1);
             }
@@ -127,7 +141,11 @@ class LagChecksTest {
                     .thenComparingLong(e -> e[2] == 3 || e[2] == 4 ? -1 : e[1]));
 
             PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
-            LagChecks checks = new LagChecks(CheckConfig::defaults, v -> { });
+            LagChecks checks = new LagChecks(CheckConfig::defaults, v -> {
+                if (v.check == CheckType.BLINK_F) {
+                    reportedBlinkF++;
+                }
+            });
             ctx.addAttackListener(checks);
             ctx.addTickListener(checks);
             ctx.addTransactionListener(checks);
@@ -202,6 +220,36 @@ class LagChecksTest {
         LagChecks checks = w.run(10_000);
         assertEquals(6, checks.combatHolds(CheckType.BACKTRACK_A));
         assertEquals(1, checks.failures(CheckType.BACKTRACK_A));
+    }
+
+    @Test
+    void holdsOfOneRoundTripAreNotSteady() {
+        // A lost packet comes again a round trip and up to a tick later, and all behind it with it: on a 60 ms line that
+        // loses packets every hold lasts the same 110 ms (a legit player with 7 losses in 20 s of fighting failed).
+        Wire lossy = new Wire(30, 30);
+        lossy.holds(lossy.inboundHolds, 1_000, 1_500, 110, 6, true);
+        LagChecks legit = lossy.run(10_000);
+        assertEquals(6, legit.combatHolds(CheckType.BACKTRACK_A));
+        assertEquals(0, legit.failures(CheckType.BACKTRACK_A));
+        // On a 16 ms line a lost packet never takes that long,
+        Wire fast = new Wire(8, 8);
+        fast.holds(fast.inboundHolds, 1_000, 1_500, 110, 6, true);
+        assertEquals(1, fast.run(10_000).failures(CheckType.BACKTRACK_A));
+        // and it never lets the packets behind it come one by one.
+        Wire delay = new Wire(30, 30);
+        for (long from = 1_000; from < 10_000; from += 1_500) {
+            delay.attacks.add(from - 100);
+            delay.inboundDelays.add(new long[]{from, from + 200, 110});
+        }
+        assertEquals(1, delay.run(10_000).failures(CheckType.BACKTRACK_A));
+    }
+
+    @Test
+    void holdsOfOneRoundTripAreJudgedByTheirRate() {
+        // The same 110 ms on the 60 ms line, but only while fighting: the calm time before it shows a line without them.
+        Wire w = new Wire(30, 30);
+        w.holds(w.inboundHolds, 15_000, 1_500, 110, 8, true);
+        assertTrue(w.run(30_000).failures(CheckType.BACKTRACK_A) > 0);
     }
 
     @Test
@@ -377,6 +425,33 @@ class LagChecksTest {
     }
 
     @Test
+    void aFirstPairOfShortStallsWaitsForMore() {
+        // Two uplink outages of 0.7-0.8 s within 30 s are one bad moment of a line (packet fuzzer, seed 9005404 of
+        // `worlds`): the failure counts, but nothing is reported.
+        Wire pair = probed(8, 8);
+        pair.varying(pair.outboundHolds, 2_000, 10_000, new long[]{730, 790}, 2);
+        assertEquals(1, pair.run(60_000).failures(CheckType.BLINK_F));
+        assertEquals(0, pair.reportedBlinkF);
+        // A third one within 30 s of them: both failures are reported.
+        Wire series = probed(8, 8);
+        series.varying(series.outboundHolds, 2_000, 10_000, new long[]{730, 790, 760}, 3);
+        assertEquals(2, series.run(60_000).failures(CheckType.BLINK_F));
+        assertEquals(2, series.reportedBlinkF);
+        // Two pairs a minute apart stay two pairs.
+        Wire apart = probed(8, 8);
+        apart.varying(apart.outboundHolds, 2_000, 10_000, new long[]{730, 790}, 2);
+        apart.varying(apart.outboundHolds, 72_000, 10_000, new long[]{750, 720}, 2);
+        assertEquals(2, apart.run(120_000).failures(CheckType.BLINK_F));
+        assertEquals(0, apart.reportedBlinkF);
+        // Longer than a segment lost three times: reported at once.
+        Wire longer = probed(8, 8);
+        longer.varying(longer.outboundHolds, 2_000, 10_000, new long[]{1_300, 1_450}, 2);
+        longer.varying(longer.inboundHolds, 2_000, 10_000, new long[]{1_300, 1_450}, 2);
+        assertEquals(1, longer.run(60_000).failures(CheckType.BLINK_F));
+        assertEquals(1, longer.reportedBlinkF);
+    }
+
+    @Test
     void lostUplinkSegmentsAndSingleOutagesAreNotBlinkF() {
         // Two losses of one segment (fast retransmit + a 300 ms timeout) stall well under 700 ms, every second.
         Wire w = probed(8, 8);
@@ -488,14 +563,25 @@ class LagChecksTest {
      * {@code kernelAcks}: a client that holds what it received (Blink In) has acknowledged it.
      */
     private static LagChecks inbound(long ping, long holdFrom, long holdTo, boolean frozen, boolean kernelAcks) {
+        return inbound(ping, new long[][]{{holdFrom, holdTo}}, frozen, kernelAcks, new ArrayList<>());
+    }
+
+    /** The same with several holds; {@code refused} takes the ticks (ms) in which a hit would be refused. */
+    private static LagChecks inbound(long ping, long[][] holds, boolean frozen, boolean kernelAcks,
+                                     List<Long> refused) {
         List<long[]> events = new ArrayList<>(); // {ms, kind (0 tick, 1 server tx, 2 answer, 3 sample), id}
         short id = -1;
         for (long t = 0; t < 20_000; t += 50) {
-            if (!frozen || t < holdFrom || t >= holdTo) {
+            boolean ticks = true;
+            long handled = t + ping;
+            for (long[] hold : holds) {
+                ticks &= !frozen || t < hold[0] || t >= hold[1];
+                handled = t + ping >= hold[0] && t + ping < hold[1] ? hold[1] : handled;
+            }
+            if (ticks) {
                 events.add(new long[]{t + 25 + ping, 0, 0});
             }
             events.add(new long[]{t, 1, id});
-            long handled = t + ping >= holdFrom && t + ping < holdTo ? holdTo : t + ping;
             events.add(new long[]{handled + ping, 2, id});
             id--;
         }
@@ -512,6 +598,9 @@ class LagChecksTest {
         for (long[] e : events) {
             long nanos = e[0] * MS;
             if (e[1] == 0) {
+                if (checks.heldInbound(ctx, nanos)) {
+                    refused.add(e[0]);
+                }
                 ctx.clientFlying(nanos, true, 0, 64, 0, true, 0, 0, true);
             } else if (e[1] == 1) {
                 ctx.serverTransaction(nanos, 0, (short) e[2], false);
@@ -532,6 +621,31 @@ class LagChecksTest {
                         "ping " + ping + " hold " + length);
             }
         }
+    }
+
+    /** Blink In in one fight, 1.5 s every 4 s: a failure each, confirmed by the second. */
+    @Test
+    void repeatedInboundHoldsAreConfirmedBlinkG() {
+        long[][] holds = {{4_000, 5_500}, {8_000, 9_500}, {12_000, 13_500}, {16_000, 17_500}};
+        for (long ping : new long[]{4, 30}) {
+            LagChecks checks = inbound(ping, holds, false, true, new ArrayList<>());
+            assertEquals(holds.length, checks.failures(CheckType.BLINK_G), "ping " + ping);
+            assertTrue(checks.violations(CheckType.BLINK_G) >= holds.length - 1,
+                    "ping " + ping + " confirmed " + checks.violations(CheckType.BLINK_G));
+        }
+    }
+
+    /** The hits BlinkG refuses: from its proof (500 ms past the floor, seen twice) until the client answers again. */
+    @Test
+    void hitsAreRefusedFromTheProofToTheReleaseBlinkG() {
+        List<Long> refused = new ArrayList<>();
+        assertEquals(1, inbound(4, new long[][]{{5_000, 8_000}}, false, true, refused).failures(CheckType.BLINK_G));
+        assertTrue(refused.size() > 40, "refused in " + refused.size() + " ticks");
+        assertTrue(refused.get(0) >= 5_500 && refused.get(0) <= 5_800, "first refused at " + refused.get(0));
+        assertTrue(refused.get(refused.size() - 1) <= 8_004, "last refused at " + refused.get(refused.size() - 1));
+        refused.clear();
+        assertEquals(0, inbound(4, new long[][]{{5_000, 8_000}}, false, false, refused).failures(CheckType.BLINK_G));
+        assertTrue(refused.isEmpty(), "a network that lags refuses nothing: " + refused);
     }
 
     @Test
