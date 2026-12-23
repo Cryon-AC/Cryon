@@ -29,8 +29,8 @@ class PhaseChecksTest {
 
     private static final long TICK = 50_000_000L;
     private static final int SELF = 7;
-    private static final double W = PhaseChecks.HALF_WIDTH;
-    private static final double H = PhaseChecks.HEIGHT;
+    private static final double W = PlayerBox.HALF_WIDTH;
+    private static final double H = PlayerBox.HEIGHT;
 
     /** A world of full cubes, which PhaseChecks sees, and bottom slabs, which it does not (they only collide). */
     static final class World implements BlockView {
@@ -176,7 +176,7 @@ class PhaseChecksTest {
                 double sy = dy;
                 double sz = dz;
                 double[] saved = b;
-                double step = PhaseChecks.STEP_HEIGHT;
+                double step = PlayerBox.STEP_HEIGHT;
                 List<double[]> l2 = collisions(w, start, ox, step, oz);
                 double[] b4 = start;
                 double[] b5 = new double[]{start[0] + Math.min(0, ox), start[1], start[2] + Math.min(0, oz),
