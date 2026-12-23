@@ -166,9 +166,9 @@ clicker-human-model	13.230987	CPS i snit	cps 24, cv 0.15, double 0.104, hesitati
 clicker-fights	15.986094	CPS	cps 15.986, spread 0.325, fightMs 4491	5/5	16: AutoClickerH 2
 clicker-ground	12.339469	CPS på målet	cps 12.339, spread 0.06, ground 0	5/5	12.4: AutoClickerE 61
 clicker-blockhit	8.044255	CPS i snit	cps 8.044, spread 0.724, block 0	5/5	8.133: AutoClickerH 1
-aim-smoothing	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.023: AimK 27 AimM 3 HitboxA 45
-aim-smoothing-mouse	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.031: AimD 51 AimN 7
-aim-smoothing-frames	0.116518	andel af vinklen pr. tick	share 0.117, spread 0.031, noiseDeg 2.102	0/5	0.125: AimM 10
+aim-smoothing	0.031250	andel af vinklen pr. tick	share 0.031, spread 0, noiseDeg 0	5/5	0.036: AimM 9
+aim-smoothing-mouse	0.031250	andel af vinklen pr. tick	share 0.031, spread 0, noiseDeg 0	5/5	0.047: AimH 263
+aim-smoothing-frames	0.136480	andel af vinklen pr. tick	share 0.136, spread 0.03, noiseDeg 0.701	0/5	0.148: AimM 4
 aim-assist-hand	0.234375	andel af vinklen pr. tick	share 0.234	0/5	0.25: AimP 3
 aim-fight-linear	4.687500	grader pr. tick	speedDeg 4.688	0/5	5.156: AimP 5
 aim-fight-eased	0.000000	andel af vinklen pr. tick	share 0	5/5	0.016: AimP 11
@@ -178,12 +178,12 @@ aim-smoothing-linear	5.472634	grader pr. tick	speedDeg 5.473, noiseDeg 2.606, no
 aim-smoothing-eased	0.282865	andel af vinklen pr. tick	share 0.283, noiseDeg 2.375, noiseCorr 0.913	5/5	0.285: AimM 16
 aim-smoothing-momentum	1.000000	andel af vinklen pr. tick	share 1, momentum 0.236, noiseDeg 2.761, noiseCorr 0.912	0/5	-
 aim-smoothing-jitter	0.876909	andel af vinklen pr. tick	share 0.877, noiseDeg 2.653, noiseCorr 0.754, noiseCounts 4	0/5	0.886: AimM 8
-aim-assist-yaw-only	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0	5/5	0.031: AimD 17 AimN 3
+aim-assist-yaw-only	0.046875	andel af vinklen pr. tick	share 0.047, spread 0, noiseDeg 0.094	0/5	0.063: AimH 122 AimP 7
 aim-yaw-only-linear	0.468750	grader pr. tick	speedDeg 0.469, noiseDeg 0.188, noiseCorr 0	5/5	0.586: AimH 7 AimP 4
 aim-yaw-only-eased	0.000000	andel af vinklen pr. tick	share 0, noiseDeg 0, noiseCorr 0	5/5	0.016: AimP 35
-aim-yaw-only-momentum	0.015625	andel af vinklen pr. tick	share 0.016, momentum 0, noiseDeg 0, noiseCorr 0	5/5	0.019: AimP 3
-aim-yaw-only-jitter	0.015625	andel af vinklen pr. tick	share 0.016, noiseDeg 0, noiseCorr 0, noiseCounts 0	5/5	0.031: AimD 17 AimN 3
-aura-random-share	0.276920	andel af vinklen pr. tick	share 0.277, spread 0.494, wander 0.277	0/5	0.303: AimH 46
+aim-yaw-only-momentum	0.046875	andel af vinklen pr. tick	share 0.047, momentum 0, noiseDeg 0.094, noiseCorr 0	0/5	0.063: AimH 122 AimP 7
+aim-yaw-only-jitter	0.046875	andel af vinklen pr. tick	share 0.047, noiseDeg 0.094, noiseCorr 0, noiseCounts 0	0/5	0.063: AimH 122 AimP 7
+aura-random-share	0.267076	andel af vinklen pr. tick	share 0.267, spread 0.511, wander 0.396	5/5	0.271: AimH 36
 aura-sprintreset-1.8.9	0.000000	% af slagene	share 0	5/5	0.391: KillAuraA 24
 aura-post-1.8.9	0.000000	% af slagene	share 0	5/5	0.391: KillAuraA 21
 via-aura-sprintreset-1.12.2	1.953125	% af slagene	share 0.02	0/5	2.344: KillAuraA 6

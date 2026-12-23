@@ -126,8 +126,6 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
   taken.
 - Backtrack research: Grim issue #1080, LiquidBounce issues #5168 and #8115, Slinky's Backtrack documentation,
   AntiFakeLag's Modrinth page (descriptions only).
-- AimK (GCD fix): LiquidBounce legacy `RotationUtils.getFixedSensitivityAngle` (GPL-3.0) and public descriptions of
-  other clients' "sensitivity fix", read to know the arithmetic AimK tells from a mouse's. No code taken.
 - KillAuraK's bait and the live test's AntiBot: the options of LiquidBounce legacy's `AntiBot` (GPL-3.0) and which of
   them are on by default. No code taken.
 - PacketOrderD, clicks in the tick a window closes: TotemGuard's `InventoryF`

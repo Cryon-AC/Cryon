@@ -4,7 +4,7 @@
 # trace	label	check=violations ...
 legit-pvp-a-01.actrace	legit	-
 legit-pvp-b-01.actrace	legit	-
-reach-vape-3.25.actrace	cheat	AimI=1 ReachA=20 ReachB=12
+reach-vape-3.25.actrace	cheat	ReachA=20 ReachB=12
 reach-drip-3.36.actrace	cheat	AimP=1 HitboxA=2 ReachA=21 ReachB=15
 reach-vape-4.0.actrace	cheat	ReachA=107 ReachB=96
 reach-drip-4.09.actrace	cheat	AimP=1 HitboxA=3 ReachA=24 ReachB=21
@@ -35,7 +35,7 @@ timer-drip-5.0-steps-200ms.actrace	cheat	TimerA=4713 TimerB=200 TimerC=4
 legit-player-lag75-190ms.actrace	legit	AimP=1
 legit-player-lag75-drop3.actrace	legit	AutoClickerH=1
 legit-player-lag150-330ms.actrace	legit	AimP=1 AutoClickerH=1
-reach-vape-3.25-lag75.actrace	cheat	AimI=1 AimP=3 AutoClickerA=10 ReachA=32 ReachB=24
+reach-vape-3.25-lag75.actrace	cheat	AimP=3 AutoClickerA=10 ReachA=32 ReachB=24
 hitbox-vape-lag75.actrace	cheat	AutoClickerA=3 HitboxA=173 KillAuraI=3 ReachA=103 ReachB=161
 timer-vape-1.01-200ms.actrace	cheat	TimerA=11 TimerC=3
 killaura-aimassist-lag75.actrace	cheat	AutoClickerD=24 AutoClickerI=10 HitboxA=26 KillAuraI=5
@@ -83,7 +83,7 @@ fastbreak-legit-haste.actrace	legit	-
 fastbreak-legit-clumsy.actrace	legit	-
 keepsprint-vape-retain1.0.actrace	cheat	KeepSprintA=26
 keepsprint-vape-retain0.8.actrace	cheat	KeepSprintA=42 NoSlowA=2 WTapA=14
-keepsprint-vape-retain0.7.actrace	cheat	AimI=1 KeepSprintA=70 WTapA=3
+keepsprint-vape-retain0.7.actrace	cheat	KeepSprintA=70 WTapA=3
 keepsprint-vape-retain0.65.actrace	cheat	KeepSprintA=45 NoSlowA=20
 keepsprint-vape-retain0.6.actrace	pending	NoSlowA=1 WTapA=8 WTapD=3
 keepsprint-vape-retain1.0-resetoff.actrace	cheat	KeepSprintA=31
@@ -112,7 +112,7 @@ legit-alfa-wall-corner-04.actrace	legit	-
 legit-eat-jump-drop-alfa-01.actrace	legit	-
 legit-eat-jump-drop-alfa-02.actrace	legit	-
 blink-eat-alfa-03.actrace	cheat	BlinkE=3 BlinkF=13
-killaura-snap-alfa-01.actrace	cheat	AimI=4 AutoClickerD=3 AutoClickerI=3 KillAuraF=3
+killaura-snap-alfa-01.actrace	cheat	AutoClickerD=3 AutoClickerI=3 KillAuraF=3
 legit-water-fall-alfa-01.actrace	legit	-
 velocity-drip-legit-alfa.actrace	cheat	AutoClickerH=4 VelocityE=21
 velocity-drip-h0-alfa.actrace	cheat	VelocityB=88 VelocityF=101
@@ -180,9 +180,9 @@ archive/velocity-velocity-driplite-legit-c100-zombie.actrace	cheat	-
 archive/velocity-velocity-driplite-legit-c40-zombie.actrace	cheat	-
 archive/velocity-velocity-driplite-legit-c76-zombie.actrace	cheat	VelocityE=11
 archive/walla-walla-slinky-corner-stone.actrace	cheat	-
-archive/walla-walla-slinky-piercing.actrace	cheat	AimI=2
+archive/walla-walla-slinky-piercing.actrace	cheat	-
 archive/legit-tunnel-mining-delta-01.actrace	legit	-
-archive/live-lag-029_LagTwinHitter6-20261221-144101.actrace	legit	AimD=2
+archive/live-lag-029_LagTwinHitter6-20261221-144101.actrace	legit	-
 archive/legit-bow-taps-echo-foxtrot-01.actrace	legit	-
 archive/legit-join-lag-10tps.actrace	legit	-
 archive/legit-staircase-stack-1.actrace	legit	-
@@ -200,9 +200,6 @@ sim-legit-jump-hits	legit	-
 sim-criticals-timer-0.8	cheat	CriticalsC=56
 sim-legit-knockback-hits	legit	-
 sim-velocity-attack-reduce	cheat	VelocityG=172
-sim-legit-sensitivity	legit	-
-sim-aim-other-sensitivity	cheat	AimG=126
-sim-aim-linear-counts	cheat	AimN=3
 sim-legit-net-clean	legit	-
 sim-legit-net-loss	legit	-
 sim-legit-net-wifi-bursts	legit	-
@@ -332,7 +329,7 @@ sim-legit-human-lag75-delta002-02	legit	AimM=1
 sim-legit-human-keepsprint-slinky-trace6	legit	-
 sim-legit-human-velocity-LEGITCPS034	legit	AimM=1
 sim-legit-human-highping-200ms-25min	legit	-
-sim-legit-fight-pvp-a-01	legit	AimD=1
+sim-legit-fight-pvp-a-01	legit	-
 sim-legit-fight-pvp-b-01	legit	-
 sim-legit-fight-player-02	legit	-
 sim-legit-fight-player-lag-340ms	legit	-
@@ -345,7 +342,7 @@ sim-legit-fight-lag75-alfa-02	legit	-
 sim-legit-fight-lag75-delta002-02	legit	-
 sim-legit-fight-keepsprint-slinky-trace6	legit	-
 sim-legit-fight-velocity-LEGITCPS034	legit	AimM=1 KillAuraF=1
-sim-legit-fight-highping-200ms-25min	legit	AimI=1
+sim-legit-fight-highping-200ms-25min	legit	-
 sim-aimassist-hand	cheat	AimM=1 AimP=4
 sim-legit-net-human-velocity-LEGITCPS029	legit	-
 sim-legit-net-human-velocity-LEGITCPS034	legit	-
@@ -421,17 +418,17 @@ sim-crasher-nan	cheat	BadPacketsL=109 CrasherD=59 TimerA=56 TimerC=1
 sim-aura-three-targets	cheat	KillAuraM=97
 sim-autotool	cheat	AutoToolA=28
 sim-autoweapon	cheat	AutoToolB=106
-sim-aura-no-swing	cheat	AimI=1 KillAuraA=500
+sim-aura-no-swing	cheat	KillAuraA=500
 sim-aura-post	cheat	BadPacketsK=538 HitboxA=10 KillAuraA=566
 sim-aura-sprint-packets	cheat	BadPacketsF=568 HitboxA=20 KillAuraA=619
 sim-aura-multi	cheat	AutoClickerA=9 AutoClickerC=5 HitboxA=572 KillAuraB=525
-sim-aura-piercing	cheat	AimD=1 AimH=2 AimI=1 AutoClickerA=16 AutoClickerC=7 KillAuraB=520 WallB=242 WallE=320
-sim-aura-visible	cheat	AimH=4 AimI=22 AimM=4 KillAuraD=15 KillAuraF=1
-sim-aura-silent	cheat	AimH=5 AimI=17 AimM=3 KillAuraD=17 KillAuraF=3 KillAuraI=18
-sim-aura-gcd	cheat	AimI=23 AimM=3 KillAuraF=1
-sim-aura-switch-silent	cheat	AimH=115 AimI=21 BadPacketsV=7 KillAuraD=18 KillAuraF=12 KillAuraI=4 KnockbackDisplaceB=99 KnockbackDisplaceC=4
-sim-aura-switch-fast	cheat	AimH=473 AimI=24 AimM=1 KillAuraD=16 KillAuraG=494 KnockbackDisplaceC=7
-sim-aura-switch-gcd-60	cheat	AimH=173 AimI=24 AimM=1 KillAuraF=25 KnockbackDisplaceB=134
+sim-aura-piercing	cheat	AimH=2 AutoClickerA=16 AutoClickerC=7 KillAuraB=520 WallB=242 WallE=320
+sim-aura-visible	cheat	AimH=4 AimM=4 KillAuraD=15 KillAuraF=1
+sim-aura-silent	cheat	AimH=5 AimM=3 KillAuraD=17 KillAuraF=3 KillAuraI=18
+sim-aura-gcd	cheat	AimM=3 KillAuraF=1
+sim-aura-switch-silent	cheat	AimH=115 BadPacketsV=7 KillAuraD=18 KillAuraF=12 KillAuraI=4 KnockbackDisplaceB=99 KnockbackDisplaceC=4
+sim-aura-switch-fast	cheat	AimH=473 AimM=1 KillAuraD=16 KillAuraG=494 KnockbackDisplaceC=7
+sim-aura-switch-gcd-60	cheat	AimH=173 AimM=1 KillAuraF=25 KnockbackDisplaceB=134
 sim-potionsaver	cheat	BadPacketsY=96
 sim-freecam-cancel	cheat	BadPacketsY=148
 sim-legit-inventory-walk	legit	-

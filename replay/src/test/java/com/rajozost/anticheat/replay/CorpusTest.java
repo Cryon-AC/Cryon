@@ -1010,17 +1010,10 @@ class CorpusTest {
         assertEquals(0, killAura.failures(CheckType.KILLAURA_M), "KillAuraM failed a trace");
         // No trace has a smoothed switch aura; legit switches (and every other) pass.
         assertEquals(0, killAura.failures(CheckType.KILLAURA_N), "KillAuraN failed a trace");
-        // No trace turns once per tick in fights (longest run on one frame between attacks 22; limit 300).
-        assertEquals(0, killAura.failures(CheckType.AIM_L), "AimL failed a trace");
         // No trace closes the angle to the target without a hand's momentum (largest score -0.20; limit 0.15).
         assertEquals(0, killAura.failures(CheckType.AIM_M), "AimM failed a trace");
-        assertEquals(0, killAura.failures(CheckType.AIM_N), "AimN failed a trace");
         // No trace has a yaw-only aim assist (most tracking ticks in one frozen-pitch run 6; limit 12).
         assertTrue(killAura.longestFrozenPitchRun() <= 6, "frozen pitch run of " + killAura.longestFrozenPitchRun());
-        if (label.equals("legit")) {
-            // Legit aim error spread over 20 hits is at least 1.45 degrees (limit 1.0).
-            assertEquals(0, killAura.failures(CheckType.AIM_I), "AimI failed a legit trace");
-        }
         if (!expected.contains("KillAuraF")) {
             // Human aim (every trace without a rotating aura) never snaps onto a player's centre in one tick.
             assertEquals(0, killAura.failures(CheckType.KILLAURA_F), "KillAuraF failed a trace without a snapping aura");
