@@ -392,6 +392,10 @@ public final class MovementPredictor {
     private boolean judged;
     private double offset;
     private double tolerance;
+    /** The last tick was the client's own: the on-ground it told is the one this tick starts with. */
+    private boolean groundShown;
+    /** {@link #groundShown} for the next tick. */
+    private boolean ownTick;
     private boolean usedVelocity;
     /** An idle tick before the chosen one took the velocity {@link #usedCand} ({@link #idlePush}). */
     private boolean idleTook;
@@ -1003,6 +1007,8 @@ public final class MovementPredictor {
         tieMask = 0;
         groundJump = false;
         idleBound = t.ghosts;
+        groundShown = ownTick;
+        ownTick = false;
         boolean wallBefore = wallCertain;
         double clipBefore = wallCertainClip;
         wallCertain = false;
@@ -1690,6 +1696,7 @@ public final class MovementPredictor {
         if (t.maybeAnswer && t.exact) {
             maybeAnswered(t);
         }
+        ownTick = !t.reset && !t.maybeAnswer;
         lastReportedGround = t.onGround;
         lastSprinting = t.sprinting;
         lastSneaking = t.sneaking;
@@ -1863,7 +1870,7 @@ public final class MovementPredictor {
                 motionSlack = Math.min(MAX_SLACK,
                         Math.max(motionSlack, Math.sqrt(hiddenX * hiddenX + hiddenZ * hiddenZ) + EDGE_SLACK));
             }
-            if (!exactStart && mayJump && offset > LANDED) {
+            if (!exactStart && mayJump && offset > LANDED && jumpHidden(t, trial, mayFly)) {
                 // From a start the client left out: a jump the slack hid leaves up to 0.42 more (as below).
                 motionSlack = MAX_SLACK;
             }
@@ -1892,10 +1899,15 @@ public final class MovementPredictor {
             // (and slows the walk by the speed): not known unless the tick before was followed as well.
             boolean bounce = trial.bounced && settle <= 1 && !pinned;
             state.copyFrom(trial);
+            boolean shown = settle < SETTLED && offset <= tolerance && !mayFly && !mixedDigs && dig.touched == 0
+                    && movedFreely(w, t);
             // From one of the states the last tick may have left, exactly: as known as before that tick.
-            settle = bounce ? 0 : pinned && exactStart ? SETTLED : exactStart ? settle + 1 : 1;
+            settle = bounce ? 0 : exactStart && (pinned || shown) ? SETTLED : exactStart ? settle + 1 : 1;
             if (settle >= SETTLED) {
                 motionSlack = 0.0D;
+            } else if (shown) {
+                // Where it started is known to within the slack, so the move is, and the friction takes some of that.
+                motionSlack = posSlack;
             } else {
                 // The start's on-ground (friction, a jump) may still be wrong: the post-move motion is the move
                 // times 0.546 or 0.91, and a ground flip changes the vertical motion by up to 0.08.
@@ -1906,7 +1918,7 @@ public final class MovementPredictor {
                 // once, which cleared it (not in flight). The jump key of a flight only adds to the motion followed.
                 boolean leaps = !mayFly || lastReportedGround || start.onGround || start.inWater || start.inLava
                         || climbJump(w, start, t);
-                double vertical = mayJump && (posSlack > 0.0D && (mayFly || Math.abs(t.x - sentX) > LANDED
+                double vertical = mayJump && jumpHidden(t, trial, mayFly) && (posSlack > 0.0D && (mayFly || Math.abs(t.x - sentX) > LANDED
                         || Math.abs(t.y - sentY) > LANDED || Math.abs(t.z - sentZ) > LANDED)
                         || !strict && leaps && Math.abs(dy) > LANDED && offset <= tolerance) ? MAX_SLACK : 0.08D;
                 if (offset > LANDED && Protocols.newerThan18(w.protocol())
@@ -1949,7 +1961,7 @@ public final class MovementPredictor {
                 motionSlack = Math.min(MAX_SLACK, motionSlack
                         + Math.sqrt(lostX * lostX + lostY * lostY + lostZ * lostZ));
             }
-            if (followed && !exactStart && mayJump) {
+            if (followed && !exactStart && mayJump && jumpHidden(t, best, mayFly)) {
                 // From a start the client left out, against a step: a jump and a step end alike, and the one
                 // followed may be the wrong one (as when the correction lands, see above).
                 motionSlack = MAX_SLACK;
@@ -2130,6 +2142,14 @@ public final class MovementPredictor {
     }
 
     /**
+     * Whether the tick that ended as {@code end} may have been a jump that ended as another input: never on the ground,
+     * which only a move down ends on ({@code Entity.moveEntity}).
+     */
+    private static boolean jumpHidden(Tick t, PlayerPhysics end, boolean mayFly) {
+        return mayFly || !t.onGround || !end.onGround || end.bounced;
+    }
+
+    /**
      * Followed by a correction to a place against a wall, or against one it passed on the way: the client may have run into
      * it there (its motion that way is then 0), which the closest input, from a wrong motion, did not reach. In a liquid or on a ladder the wall also lifts
      * it after the move, or did not. Two starts can also both land on the position, one lifted and one not.
@@ -2273,6 +2293,24 @@ public final class MovementPredictor {
                 && !start.inWater && !start.inLava && !best.inWater && !best.inLava && !best.onLadder
                 && !best.endsOnLadder(w) && !liquidWithin(w, start, startSlack) && !liftsNear(w, startSlack + omit)
                 && (best.onGround || !edgeMayHold(w, t));
+    }
+
+    /**
+     * True if the move of a tick with a position shows the motion behind it, whatever it was before: the move times the
+     * friction of its start, which is known ({@link #groundShown}). {@link #trial} ends there, and nothing but the floor
+     * stopped it or may have stopped the client on its way from within {@link #posSlack} of its start.
+     */
+    private boolean movedFreely(BlockStates w, Tick t) {
+        if (!groundShown || t.ghosts != 0 || start.onGround != lastReportedGround || trial.onGround != t.onGround
+                || trial.uncertain || trial.bounced || trial.bumped && !trial.floorOnly || trial.flying || start.flying
+                || start.inWeb || trial.inWeb || start.inWater || start.inLava || trial.inWater || trial.inLava
+                || trial.onLadder || trial.endsOnLadder(w) || liquidWithin(w, start, posSlack)
+                || liftsNear(w, posSlack) || trial.wallsAhead(w, start) != 0
+                || start.sneaking && (edgeMayHold(w, t) || posSlack > 0.0D && !openFloor(w))) {
+            return false;
+        }
+        return (trial.wantedY <= 0.0D || !trial.touchesCeiling(w))
+                && start.sweepFree(w, trial.x, trial.y, trial.z, posSlack);
     }
 
     private static final int SLIME = 165;
