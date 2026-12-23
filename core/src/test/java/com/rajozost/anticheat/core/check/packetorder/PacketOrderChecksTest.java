@@ -224,6 +224,69 @@ class PacketOrderChecksTest {
         assertEquals(1, checks.failures(CheckType.PACKETORDER_C));
     }
 
+    /** A module puts its item back a tick after it used or hit with another one. */
+    @Test
+    void slotChangeInTheTickAfterAClickFails() {
+        for (int i = 0; i < 2; i++) {
+            slot(5);
+            use();
+            tick();
+            slot(0);
+            tick();
+            tick();
+        }
+        assertEquals(2, checks.failures(CheckType.PACKETORDER_C), raised.toString());
+        assertTrue(raised.get(1).confirmed);
+        slot(3);
+        attack(2);
+        tick();
+        slot(0);
+        tick();
+        assertEquals(3, checks.failures(CheckType.PACKETORDER_C));
+        ctx.clientDigging(t, ConnectionEvents.DIG_RELEASE_USE_ITEM);
+        tick();
+        slot(4);
+        tick();
+        assertEquals(4, checks.failures(CheckType.PACKETORDER_C));
+    }
+
+    @Test
+    void slotChangeAfterAClickThatAClientCanSendPasses() {
+        for (int i = 0; i < 20; i++) {
+            int s = i % 4;
+            // The key of the tick after the click: sent at the start of the one after that, or by its own click.
+            attack(2);
+            tick();
+            tick();
+            slot(s + 1);
+            tick();
+            attack(2);
+            tick();
+            slot(s + 2);
+            use();
+            tick();
+            // The held button on a block with its delay left: the sync and a swing.
+            slot(s + 3);
+            swing();
+            tick();
+            // The server changed it.
+            use();
+            tick();
+            ctx.serverHeldItemChange(t, 8);
+            slot(s);
+            tick();
+            // A teleport or a stall between them.
+            use();
+            tick();
+            t += 60 * MS;
+            slot(s + 1);
+            tick();
+            tick();
+        }
+        assertEquals(0, count(CheckType.PACKETORDER_C), raised.toString());
+        assertTrue(checks.judgedFirstSlots() > 0);
+    }
+
     @Test
     void slotBeforeDropFails() {
         swing();
