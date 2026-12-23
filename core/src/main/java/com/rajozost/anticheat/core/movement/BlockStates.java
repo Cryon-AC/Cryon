@@ -29,6 +29,11 @@ public interface BlockStates {
     /** {@code id << 4 | data} at the block, 0 for air, or {@link #UNKNOWN}; maybe with {@link #OR_AIR}. */
     int state(int x, int y, int z);
 
+    /** These blocks with the ones the client may have broken itself ({@link #OR_AIR}) still there. */
+    default BlockStates there() {
+        return this;
+    }
+
     /**
      * True if the client is 1.7 (ViaRewind, {@link LegacyBlocks}): the states are the 1.7 blocks it was sent, and the
      * shapes and the movement are 1.7.10's.

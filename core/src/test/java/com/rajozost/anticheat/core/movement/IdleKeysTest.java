@@ -44,11 +44,13 @@ class IdleKeysTest {
         client.sneaking = sneak;
         client.tick(FLOOR, forward, strafe, false, false);
         double dx = client.x - sentX;
+        double dy = client.y - t.y;
         double dz = client.z - sentZ;
-        if (!reminder && dx * dx + dz * dz <= 9.0E-4D) {
+        if (!reminder && dx * dx + dy * dy + dz * dz <= 9.0E-4D) {
             hidden++;
             return;
         }
+        t.protocol = PROTOCOL;
         t.ghosts = hidden;
         hidden = 0;
         t.exact = true;
@@ -60,6 +62,7 @@ class IdleKeysTest {
         t.walkSpeed = 0.1F;
         t.sprintSpeed = (float) (0.1D * 1.3D);
         predictor.tick(FLOOR, t);
+        t.reset = false;
     }
 
     @Test
@@ -102,5 +105,136 @@ class IdleKeysTest {
         assertEquals(0, hidden);
         assertTrue(predictor.judged());
         assertEquals(0.0D, predictor.offset(), 1.0E-9D);
+    }
+
+    /** A hit that lifts a falling player by less than the threshold: the tick that takes it is not sent. */
+    @Test
+    void anIdleTickMayTakeTheKnockback() {
+        client.x = 0.5D;
+        client.y = 8.0D;
+        client.z = 0.5D;
+        for (int i = 0; i < 12; i++) {
+            tick(0, 0, false, false);
+        }
+        assertTrue(predictor.strict());
+        assertEquals(0, hidden);
+        client.motionY = 0.0141D;
+        tick(0, 0, false, false);
+        assertEquals(1, hidden);
+        t.velocity = 2;
+        t.velX = 0.0D;
+        t.velY = 0.0141D;
+        t.velZ = 0.0D;
+        tick(0, 0, false, false);
+        assertEquals(0, hidden);
+        assertTrue(predictor.judged());
+        assertEquals(0.0D, predictor.offset(), 1.0E-9D);
+        assertTrue(predictor.usedVelocity());
+        assertEquals(1 << 1, predictor.velocityTies());
+        t.velocity = 0;
+        tick(0, 0, false, false);
+        assertEquals(0.0D, predictor.offset(), 1.0E-9D);
+    }
+
+    /** The same knockback, and a client that falls on as if there were none. */
+    @Test
+    void theKnockbackOfAnIdleTickIsStillOwed() {
+        client.x = 0.5D;
+        client.y = 8.0D;
+        client.z = 0.5D;
+        for (int i = 0; i < 12; i++) {
+            tick(0, 0, false, false);
+        }
+        t.velocity = 2;
+        t.velX = 0.0D;
+        t.velY = 0.0141D;
+        t.velZ = 0.0D;
+        hidden = 1;
+        tick(0, 0, false, false);
+        assertTrue(predictor.judged());
+        assertTrue(predictor.offset() > 0.3D);
+    }
+
+    /**
+     * Two teleports a tick apart, and between their answers an idle tick that began to sprint: the second answer clears
+     * its move, not the sprint the next tick's air speed comes from.
+     */
+    @Test
+    void anIdleTickBetweenTwoAnswersKeepsItsSprint() {
+        client.x = 0.5D;
+        client.y = 1.0D;
+        client.z = 0.5D;
+        client.onGround = true;
+        for (int i = 0; i < 20; i++) {
+            tick(0, 0, false, true);
+        }
+        assertTrue(predictor.strict());
+        for (int i = 0; i < 2; i++) {
+            answer(4.0D, i * 0.02D);
+            if (i == 0) {
+                // There without motion, sent: the last position was elsewhere.
+                teleported();
+                tick(0, 0, false, false);
+                assertEquals(0, hidden);
+                assertEquals(0.0D, predictor.offset(), 1.0E-9D);
+                answer(4.0D, 0.0D);
+            }
+            client.airSprinting = client.sprinting;
+            client.sprinting = true;
+            t.sprinting = true;
+            if (i == 1) {
+                teleported();
+            }
+            tick(1, 0, false, false);
+            assertEquals(1 - i, hidden, "0.0255 from a standing start in the air");
+        }
+        assertTrue(predictor.judged());
+        assertEquals(0.0D, predictor.offset(), 1.0E-9D);
+    }
+
+    /** The same with the shift key: 1.14+ takes the pose from the tick before, so the next tick is slowed already. */
+    @Test
+    void anIdleTickBetweenTwoAnswersKeepsItsCrouch() {
+        client.x = 0.5D;
+        client.y = 1.0D;
+        client.z = 0.5D;
+        client.onGround = true;
+        for (int i = 0; i < 20; i++) {
+            tick(0, 0, false, true);
+        }
+        answer(4.0D, 0.0D);
+        teleported();
+        tick(0, 0, false, false);
+        assertEquals(0, hidden);
+        answer(4.0D, 0.0D);
+        tick(0, 0, true, false);
+        assertEquals(1, hidden);
+        answer(4.0D, 0.02D);
+        teleported();
+        tick(1, 0, true, true);
+        assertTrue(predictor.judged());
+        assertEquals(0.0D, predictor.offset(), 1.0E-9D);
+    }
+
+    private void answer(double y, double z) {
+        client.x = 0.5D;
+        client.y = y;
+        client.z = 0.5D + z;
+        client.motionX = 0.0D;
+        client.motionY = 0.0D;
+        client.motionZ = 0.0D;
+        client.placed();
+    }
+
+    private void teleported() {
+        t.reset = true;
+        t.resetKeeps = 0;
+        t.resetDoubt = MovementPredictor.ANSWER_OR_TICK;
+        t.resetX = client.x;
+        t.resetY = client.y;
+        t.resetZ = client.z;
+        t.resetSentX = sentX;
+        t.resetSentY = t.y;
+        t.resetSentZ = sentZ;
     }
 }

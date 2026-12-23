@@ -94,7 +94,7 @@ one that a block was placed over).
   taking knockback, until its section is compiled (up to 1.21.8 59 ticks at most, `clientLoadedTimeoutTimer`; from
   1.21.9 30 s, `LevelLoadTracker`), while `CLIENT_TICK_END` goes on and ViaVersion writes a status-only packet per
   tick with the new player's onGround (false). `PlayerContext.loadingWorld` lasts from the respawn to the first
-  position of its own, which a new player always sends. A camera on another entity (`isControlledCamera`) and a dead
+  position of its own, which a new player always sends (from the join, if a proxy names the version later). A camera on another entity (`isControlledCamera`) and a dead
   player send no movement either. 1.8.9 sends no flying packet in any of these ticks, and 1.21.2-1.21.3 always tick:
   their `LocalPlayer.tick` has no chunk check (up to 1.21.1 `hasChunkAt`, always true on the client: decompiled
   1.16.5 `ClientLevel.hasChunk`), so a teleport into a missing chunk of the
@@ -325,7 +325,7 @@ see CREDITS.md, checked against the decompiled clients where they were at hand):
 | Collision | y, x, z | 1.14+ y first, then z before x if `abs(x) < abs(z)`; `abs(d) < 1.0E-7` is 0 once a box is in the list; a move of `lengthSqr <= 1.0E-7` is not applied (1.21.2+ unless it lost less than that) |
 | Step | lift, across, down by the lift | 1.14-1.20.6: three tries (up and across, up from the box grown along the move then across), down by the requested y; 1.21+: each height of the boxes met (`collectCandidateStepUpHeights`), lowest first |
 | Clip | exact compare | 1.14+ `horizontalCollision` only if an axis lost `1.0E-5F` (`Mth.equal`; bytecode of 1.14.4 and 1.16.5); 1.18.2+ its motion stops only then too |
-| Friction block | `floor(y) - 1` | 1.15+ `floor(y - 0.5000001)`; 1.20+ the supporting block (a box over cells of different friction is not judged) |
+| Friction block | `floor(y) - 1` | 1.15+ `floor(y - 0.5000001)`; 1.20+ the supporting block: of those under the box, the one whose centre is nearest to the feet (of two as near, the later in y, z, x), found after each move that ends on the ground |
 | Sine table | vanilla, OptiFine | the same; 1.21.11+ vanilla is `Mth.sin(double)` (`DoubleIndexMath`) |
 | Ladder box | 2/16 deep | 3/16 deep (from #230) |
 | Climbing (ladder, vine) | x/z clamped to `0.15F`, y to `-0.15D`, sneak holds; lift 0.2 after a move against a wall | the same up to 1.13; 1.14+ y to `(double) -0.15F` and the lift also with the jump key (`(horizontalCollision \|\| jumping) && onClimbable()`), in the air too; the fall distance is cleared |
@@ -669,6 +669,21 @@ and 1.16.5, each 12 runs of 5 minutes per stall length; `ModernMovementSimulatio
 | 2.5 s | PredictionA 354, FlyA 86, SpeedB 63, SpeedC 7, SpeedA 2 | 0 |
 
 They judge 0-1.5 % fewer ticks for it.
+
+PredictionA (with NoSlowB) and Phase fail a single tick, so what is left above still reached them: on a line of 300 ms
+with 80 ms of jitter that loses 3 % of the packets each way, one skipped tick in 300 arrives as if there were none, and at
+the top of a jump it decides the next tick (21 of 594 legit runs of 5 minutes, and once in the live test). They take the
+bound as it is only where the line is steady (`SkippedTicks.steady`: five of the last twenty packets came as close behind
+the server's time, within 20 ms, as any of the last 8-16 seconds). Elsewhere they take one tick more, or what the packets'
+own lateness leaves room for (`SkippedTicks.mostUnsteady`: every packet of a burst is late, by several ticks): too low for
+4 of 396,000 spans instead of 254 (`SkippedTicksSimulationTest`). The runs that failed are in `ModernMovementLegitTest`.
+The simulated movement cheats on 1.12.2-1.21.1 (`ModernMovementSimulation`) are caught in as many runs as before, with
+0-10 % fewer flags, and fewer still where a tick shows little: NoJumpDelay 43 %, sprinting into walls 30 %, sprinting
+while sneaking 24 %, sprint resets with the forward key down 20 %.
+
+From 1.14 to 1.20.6 a client that steps off the edge it was landing on goes up 0.6 and all the way down again, and is on
+the ground if that sum is not the fall it wanted to the last bit. There the reported on-ground is taken as it is
+(`PlayerPhysics.toldGround`); the position is judged as always.
 
 The entity model behind Reach and Hitbox takes the same bound for the ticks the client's view of an entity may have
 advanced unseen, and where no packet came in time no skip clock limits them (`SkippedTicks.allowance`). A legit fighter

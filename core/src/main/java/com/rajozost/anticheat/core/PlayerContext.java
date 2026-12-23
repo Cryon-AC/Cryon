@@ -149,6 +149,12 @@ public final class PlayerContext implements ConnectionEvents {
     private static final byte INPUT_NEW = 2;
     /** Ticks since the client made its player entity (join, respawn) that showed no movement of it; -1 after the first. */
     private int loadingTicks = -1;
+    /** For at most how many ticks after the join a proxy may still name the version (its 2 s in {@code ClientVersions}). */
+    static final int LATE_VERSION_TICKS = 40;
+    /** {@link #clientVersion} was reported; never for a 1.8.9 client. */
+    private boolean versionNamed;
+    /** Since the join no version was named: the client may be one that loads its world ({@link #LATE_VERSION_TICKS}). */
+    private boolean versionOpen;
 
     /**
      * Downlink jitter a fresh view allows on top of the floor at least: only updates written longer ago than floor +
@@ -236,6 +242,8 @@ public final class PlayerContext implements ConnectionEvents {
     private int noSwingTarget = -1;
     /** Ticks the client may have run without a flying packet before the last one (0: its span was one tick). */
     private int skippedBeforeTick;
+    /** {@link #maySkipBeforeTick()}. */
+    private int maySkipBeforeTick;
     /** {@link #oneTick}. */
     private boolean oneTick;
     /** {@link #likelyGap}: whether the last tick-ending flying packet moved the player too far for it to skip the next. */
@@ -1306,7 +1314,7 @@ public final class PlayerContext implements ConnectionEvents {
         if (!teleportAnswer) {
             // The flying packet proves the camera is back on the player; the span since the previous one may have
             // been spent looking through another entity if such a camera packet was not certainly processed then.
-            movedEveryTick = hasPos && (skipsTicks() || useTickThisTick) && movedTooFarForSkip(x, y, z);
+            movedEveryTick = hasPos && (skipsTicks() || useTickThisTick) && movedTooFarForSkip(x, y, z, onGround);
             boolean anchored = true;
             int skipped = 0;
             double skipAllowance = 0.0D;
@@ -1314,8 +1322,12 @@ public final class PlayerContext implements ConnectionEvents {
                 // Ticks run since the previous flying packet without one of their own come before this tick's
                 // mouse-over, so before its clicks and attacks are resolved.
                 long answered = latency.answeredNanos(nanos);
+                if (latency.ackedSequence() != 0) {
+                    skippedTicks.answers();
+                }
                 skipped = movedEveryTick ? 0 : mostTicksSince(nanos, 0L);
                 anchored = movedEveryTick || skippedTicks.anchored();
+                int most = movedEveryTick ? 0 : skippedTicks.mostUnsteady(skipped, nanos, answered);
                 skippedTicks.arrive(nanos, answered);
                 skipAllowance = skippedTicks.allowed();
                 coverSkippedTicks(skipped, skipAllowance);
@@ -1325,9 +1337,11 @@ public final class PlayerContext implements ConnectionEvents {
                 // else: a tick with two position-and-look packets, its own and one for a use that ViaVersion cancelled
                 // (tickMaybeUse); a tick alone sends a look only when it turned. Counting both would hide a skipped tick.
                 skippedBeforeTick = skipped;
+                maySkipBeforeTick = most;
                 if (unprovenSpans > 0) {
                     unprovenSpans--;
                     skippedBeforeTick = UNBOUNDED_GAP;
+                    maySkipBeforeTick = UNBOUNDED_GAP;
                 }
             } else {
                 skipped = hiddenTicks();
@@ -1336,10 +1350,13 @@ public final class PlayerContext implements ConnectionEvents {
                     coverHiddenTicks(skipped);
                 }
                 skippedBeforeTick = skipped;
+                maySkipBeforeTick = skipped;
             }
             cameraAwayThisTick = cameraMayBeAway();
-            if (loadingTicks >= 0 && (hasPos || hasLook || ++loadingTicks >= Protocols.worldLoadTicks(protocol))) {
+            if (loadingTicks >= 0 && (hasPos || hasLook
+                    || ++loadingTicks >= (versionOpen ? LATE_VERSION_TICKS : Protocols.worldLoadTicks(protocol)))) {
                 loadingTicks = -1;
+                versionOpen = false;
             }
             tickHadLook = hasLook;
             tickMaybeUse = hasPos && hasLook
@@ -2197,6 +2214,8 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
+        versionNamed = true;
+        versionOpen = false;
         if (!Protocols.putsBack(protocol)) {
             putBacks = null;
         } else if (putBacks == null) {
@@ -2330,7 +2349,7 @@ public final class PlayerContext implements ConnectionEvents {
      * out of a block it changed ({@link PutBacks}), which moves one that stood still. Never on a modern server, where
      * more moves a player (riptide, wind charges, elytra, its attributes) than is followed yet.
      */
-    private boolean movedTooFarForSkip(double x, double y, double z) {
+    private boolean movedTooFarForSkip(double x, double y, double z, boolean onGround) {
         if (serverProtocol != Protocols.V1_8 || !self.hasPosition() || !selfCertainlyNotRiding() || selfPossiblyRiding()
                 || possiblyMayFly()
                 || serverMotionSeq >= ackedAtLastPosition) {
@@ -2347,7 +2366,7 @@ public final class PlayerContext implements ConnectionEvents {
         // sprints moves in every tick, or runs into something and stops sprinting (LocalPlayer.aiStep), unless
         // sneaking holds it back at an edge.
         boolean sneaks = self.sneaking() || self.sneakChangedWithin(2);
-        boolean mayJump = IdleSkips.mayHaveJumped(self.y(), y - self.y(), POSE_HEIGHTS,
+        boolean mayJump = IdleSkips.mayHaveJumped(self.y(), y - self.y(), onGround, POSE_HEIGHTS,
                 protocol >= Protocols.V1_14 && sneaks ? POSE_HEIGHTS.length : 1);
         // Entities close enough to push the player: boxes overlapping, the client's view lagging the server's.
         int pushers = entities.near(x, z, Aabb.PLAYER_HALF_WIDTH, PUSH_LAG) + mobs.near(x, z, Aabb.PLAYER_HALF_WIDTH,
@@ -2466,10 +2485,11 @@ public final class PlayerContext implements ConnectionEvents {
      * The client may still load the world after a join or respawn and not tick its player ({@link
      * Protocols#worldLoadTicks}), while every tick end still becomes a flying packet: these prove nothing about the
      * player, which neither falls nor takes knockback. Over with the first movement of its own (a new player always
-     * sends its position). Always false for a client whose tick ends are not reported.
+     * sends its position). Always false for a client whose tick ends are not reported, but for the first ticks after the
+     * join, in which a proxy may still name its version.
      */
     public boolean loadingWorld() {
-        return tickEnd && (loadingTicks >= 0 || respawnPending) && Protocols.worldLoadTicks(protocol) > 0;
+        return versionOpen ? loadingTicks >= 0 : tickEnd && (loadingTicks >= 0 || respawnPending) && Protocols.worldLoadTicks(protocol) > 0;
     }
 
     /**
@@ -2881,6 +2901,7 @@ public final class PlayerContext implements ConnectionEvents {
         respawnsPending = 0;
         newEntities++;
         loadingTicks = 0;
+        versionOpen = false;
         teleports.respawnProcessed();
         if (modernSelf != null) {
             modernSelf.newPlayer();
@@ -3003,6 +3024,7 @@ public final class PlayerContext implements ConnectionEvents {
         charge.newPlayer(latency.sentSequence());
         fireballs.clear();
         loadingTicks = 0;
+        versionOpen = !versionNamed;
         life.join(latency.sentSequence());
         border.join(latency.sentSequence());
         terrainClosedAt = teleports.answers() + teleports.pending() + 1L;
@@ -3214,7 +3236,8 @@ public final class PlayerContext implements ConnectionEvents {
         // An S09 took the client to another slot and a key took it back before the tick looked at the stack in use: it
         // reports both, a tick apart, and the use goes on.
         long tick = self.tick() - packetAnswers();
-        boolean back = slot == echoFrom && tick - echoTick == 1L;
+        // Before its first report the slot it was in is not known: any may be the one it went back to.
+        boolean back = (slot == echoFrom || echoFrom < 0) && tick - echoTick == 1L;
         long acked = latency.ackedSequence();
         // A report sent before the S09 can have reached the client is its own, not the echo.
         if ((!changed || slot == serverSlot) && slot != lastSlotPacket && acked >= serverSlotSeq) {
@@ -3937,6 +3960,16 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public int skippedBeforeTick() {
         return skippedBeforeTick;
+    }
+
+    /**
+     * {@link #skippedBeforeTick} for checks that fail a single tick: at least one more, unless the move itself proves that
+     * none was skipped ({@link #movedEveryTick}) or the line is steady enough for the bound to hold
+     * ({@link SkippedTicks#mostUnsteady}). On a line that loses packets both ways the bound is a tick too low for one span with
+     * a skipped tick in 300; this one for 4 of 396,000 on 16 simulated networks ({@code SkippedTicksSimulationTest}).
+     */
+    public int maySkipBeforeTick() {
+        return maySkipBeforeTick;
     }
 
     /** {@link #tickGap} when nothing bounds the ticks the span may hold ({@link #unprovenSpans}). */

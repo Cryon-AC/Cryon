@@ -167,6 +167,13 @@ the packet arrives until the server's answer has been processed, whatever checks
   `tracking.PutBacks`). The tick starts from there or from where it was. Measured with the real 1.19.4 and 1.21.11
   clients digging down where the server refuses it: 15 of 15 runs of 600 ticks were flagged before
   (3-4 times a run), nothing flags them now (`VanillaRecordingsTest.refusedDigsFlagNothing`).
+- 1.9+ clients send nothing for a tick that stays where it was, which a sneaking one does at the edge of a block it
+  dug. Such idle ticks are tried with the block there and gone; if that decides where they end or with what motion, the
+  tick after them is tried both ways too (the block came back, or was dug only then). `DugUnderSneakTest`.
+- 1.20+: friction, slime and soul sand come from the block that held the client up (`PlayerPhysics.supportCell`,
+  `Entity.checkSupportingBlock`), found with a block it dug since still there or gone. Ticks over the edge of ice or
+  slime were not judged before; in the recordings of the real clients 70-77 % of all ticks are judged now, 62-74 %
+  before (`VanillaRecordingsTest`).
 - Right click on a block (`C08`): the clicked block, its upper and lower neighbour (doors toggle both halves, also
   trapdoors, fence gates, cake), the block next to the clicked face and the one above it (placing, doors, tall
   plants), and for a bed the four blocks around it.
@@ -729,12 +736,26 @@ within a slack. No margin changed; the state after a left-out tick is now what t
   times the friction (0 on an axis a block stopped), and the move is at most from one edge of the 0.03 to the other. So
   the next tick starts at the last sent position with no motion, plus 0.03 of position and 0.033 of motion on plain
   ground (0.059 on ice or in the air). Not in liquids, webs, flight or within that 0.03 of a ladder or slime, where the
-  position does not show the motion; a sneak at an edge keeps 0.15 more, and one at an edge in the air (1.16.2+) all it
-  had: a knockback is still behind it at the top of the arc, where the client moves too little to send
-  (`KnockedAtEdgeTest`). 1.9+: at least 0.08 more, because others push the player after its move.
+  position does not show the motion; a tick held at a sneak edge keeps its own motion, 0.15 around it, and in the air
+  (1.16.2+) all it had: a knockback is still behind the edge at the top of the arc, where the client moves too little to
+  send (`KnockedAtEdgeTest`). 1.9+: at least 0.08 more, because others push the player after its move.
+- **What an idle tick hides** (1.9-1.21.1, `whatAnIdleTickHidesFailsNothing`): the client also takes a velocity in a tick
+  it does not send, when an explosion stops its fall, a ceiling holds the push or it is under the 0.03, and the next push
+  comes with the tick that is sent (`Tick.idleAlts`). It may stand past the edge of ice when the next tick starts, so
+  that tick's friction, and what it keeps of its move, is either block's, or past the end of a wall the tick from the sent
+  position runs into. SprintA/C, NoSlowB, WTapC and InventoryWalkC judge the keys only of a tick that started where the
+  last one ended: after idle ticks two sets of keys can end within a rounding of each other.
+- **An idle tick before a teleport or a landing** (1.9-1.21.1): the teleport takes its move back but not its sprint and
+  pose, so the next tick starts with this tick's as well as with the last sent ones; and two ticks may land where one does
+  not, so a tick without a position that ends on the ground too early is no failure when one may have run before it.
+- **A tick from a loose start that a skipped one may precede** is followed with its motion open: a longer move without idle
+  ticks and a shorter one after some end alike. A wall counts also when the box only passed it on the way.
+- **A ceiling's edge within the slack**: the head met it, which ends the rise, or passed beside it, and a knockback of
+  0.36 ends 0.01 from the ceiling of a 1.65 high client either way. The next tick may go on from both.
 - **The height alone** (`OpenHeight`): with no block within 0.1 of the box, the first tick off the ground is the full jump
   or one tick of gravity, and every later one follows from the one before, whatever the keys and wherever in the slack
-  the client was, on 1.8.9 and every 1.9+ release (`StandingStartTest`).
+  the client was, on 1.8.9 and every 1.9+ release (`StandingStartTest`). Up to 1.13.2 a fall may step onto a carpet and
+  end above it; the tick after it sinks to the carpet without a position, and the height is not known until the next one.
 - **A teleport on its way changes nothing for the client**: its ticks are judged like any other until it answers.
 - **Where the two sides of the slack are not alike** (a wall, a step, a floor edge under a sneak, ice, a ladder, a cobweb,
   a block whose corner pushes the player out) the tick is played from ten starts around the slack, with and without the
@@ -755,6 +776,9 @@ within a slack. No margin changed; the state after a left-out tick is now what t
 - A step up from a start not exactly known leaves no vertical motion, a jump to the same height does: the client's
   on-ground tells them apart.
 - 1.16.2+: a sneak that holds the player at an edge in the air keeps the motion behind it, as one on the ground does.
+  From a start not exactly known that motion is not known either, and the client's fall distance, which decides whether
+  the edge holds, is only known within what the ticks it left out may have risen and fallen: where that decides, the
+  tick is not judged.
 
 Legit knockbacks that still failed, from simulated players (seeds in
 `ModernMovementChecksTest.rareLegitKnockbacksFailNothing` and `MovementSimulationTest.rareLegitStatesFailNothing`): a sneak
@@ -790,6 +814,31 @@ More from the oracle seeds 160-369, on main too:
 A proxy that names the version up to 2 s after the join: until then its idle packets count as ticks of a 1.8 client, also
 those of a 1.21.4+ one that still loads the world and takes a knockback only with its first tick. The engine forgets what
 it learnt before the name (`PacketFuzzTest.proxied`, seeds 7000135 and 7000199).
+
+### Round 6: single misses of legit clients (2026-12-23, #469)
+
+One tick of a legit client in some 300 fuzzed sessions or oracle seeds, never confirmed, most of them since the state
+after a left-out position is exact. No margin changed; each is a state the client can have that was not tried:
+
+| What the client did | Now | Test |
+|---|---|---|
+| 1.9+: an idle tick between two teleport answers began to sprint or sneak. The second answer clears its move, not the sprint the air speed comes from, nor the pose | The tick after an answer with idle ticks before it is also played with this tick's sprint and sneak key as the last one's; a later idle tick has the run's own air speed | `IdleKeysTest.anIdleTickBetweenTwoAnswersKeepsItsSprint` |
+| A tick ended at the teleport's place, and its packet was taken for the answer. It reported that place, so the next position was left out within 0.03 of *there* | Both places count for a position left out after such an answer, the last sent one first | `TeleportDoubtTest.aPositionLeftOutAfterThatTickIsNearTheTeleportsPlace` |
+| 1.16.2+: a jump held above an edge by sneaking, in a tick too small to be sent. The motion went on when the key was let go | The state follows the closest tick, not a standing start, as in a liquid | `OmittedStartTest.aJumpHeldAtAnEdgeKeepsItsMotion` |
+| Walked off a lily pad (0.0156 high), too little to be sent, and jumped | `OpenHeight` takes both heights beside a pad, up to 1.8 the only block that near another's top | `OmittedStartTest.lilyPadEdge` |
+| Fell past the edge of a floor from one start and onto it, and up the next step, from another | Of the starts around the slack, those halfway up and down are also tried when they move to a floor or a ceiling | oracle `mixed` with explosions, seed 22051 |
+| `/tp ~ ~ ~` right after the join: the first tick there does not move, and was taken for the answer; the real one then looked like a tick that hung in the air | A packet with the place and the rotation of the last one is the answer (no tick sends that), while one is open | `TeleportHandlingTest.theAnswerToATeleportThatMovesNobodyMayComeATickLater` |
+| Ate while the server's `S09` and the player's key back fell in one tick, before its first slot report | Any slot may be the one it went back to | `HandOnItsWayTest.theFirstReportMayGoBackToAnySlot` |
+| Jumped on the spot through the place of a teleport that leaves the rotation alone, in the tick before the answer | The C06 behind an action of its tick is that tick's: answers go out before a frame's ticks | `TeleportHandlingTest.aJumpThroughThePlaceBehindAnActionIsNotTheAnswerInItsRotation` |
+| The same as in the second row, with a teleport that leaves an axis alone | That place counts too | `TeleportDoubtTest.aPositionLeftOutAfterThatTickOfARelativeAnswerToo` |
+| A wall lifted the player in water in a position it left out, into a ceiling. The move up to it was followed as its motion | The ceiling took the rest, as a floor does with a fall | oracle `water` with hits and items, seed 23110 |
+| 1.9+: fell into a corner as fast as a hit lifted it. The knockback was taken in a tick that moved less than 0.03, which is not sent | With idle ticks before it, a knockback may be one of theirs: they run from its motion, and the tick without it | `IdleKeysTest.anIdleTickMayTakeTheKnockback` |
+| 1.21.4+ behind a proxy that names the version a second after the join: the client still loaded its world, and hung where a hit should have moved it | Until the version is named, a client that has not moved yet may be loading; the ticks before count towards its wait | `RespawnTest.aVersionNamedLateFindsTheClientStillLoading` |
+| Flew up in a chunk it had not been sent, while flying or not was open after a world change | A sink there (-0.1) keeps nothing of the followed motion, so the two lie farther apart | `MissingChunkTest.aFlightThatMayBeASinkIsFollowedAsEither` |
+
+The fuzzer has no known PredictionA failures any more (`KNOWN_*` in `PacketFuzzTest`). Two more were its own: a sword
+block went on after the server had moved the hand to another slot, and a block dug out and put back in the next tick
+counted as air before the dig (the plugin's `BlockSync` does not know it then, and now `TraceWorld` does not either).
 
 ## Physics oracle (2026-12-20)
 

@@ -495,6 +495,30 @@ class TeleportHandlingTest {
     }
 
     @Test
+    void aJumpThroughThePlaceBehindAnActionIsNotTheAnswerInItsRotation() {
+        // As above with a setback that leaves the rotation alone: the action before the packet shows that it is a
+        // tick's (packet fuzzer, teleports, seed 7001079).
+        List<Long> ticks = new ArrayList<>();
+        ctx.addTickListener((p, nanos) -> ticks.add(nanos));
+        int relative = PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH;
+        ctx.clientFlying(0, true, 3, 65.42, 3, true, 40F, 10F, false);
+        ctx.serverTransaction(1, 0, (short) -1, false);
+        ctx.serverPlayerPosLook(1, 3, 65.7532, 3, 0F, 0F, relative);
+        ctx.serverTransaction(1, 0, (short) -2, false);
+        ctx.clientTransaction(2, 0, (short) -1, true);
+        ctx.clientSwing(3);
+        ctx.clientFlying(3, true, 3, 65.7532, 3, true, 41F, 10F, false);
+        assertEquals(2, ticks.size());
+        assertEquals(0, ctx.teleportAnswers());
+        ctx.clientFlying(4, true, 3, 65.7532, 3, true, 41F, 10F, false);
+        assertEquals(2, ticks.size());
+        assertEquals(1, ctx.teleportAnswers());
+        ctx.clientTransaction(5, 0, (short) -2, true);
+        assertEquals(0, ctx.unansweredTeleports());
+        assertEquals(1, ctx.teleportAnswers());
+    }
+
+    @Test
     void theAnswerToASetbackThatKeepsTheRotationMayComeAfterATickAtItsPlace() {
         // Two S08s to one place, the second leaves the rotation alone. The tick after the first answer looks like the
         // second one; the real one comes some ticks later, in the rotation the client has by then.
@@ -550,5 +574,32 @@ class TeleportHandlingTest {
         ctx.clientFlying(3, true, 3, 65, 3, true, 5F, 8F, false);
         assertEquals(Arrays.asList(true, false), maybe);
         assertEquals(0, ctx.unansweredTeleports());
+    }
+
+    /**
+     * {@code /tp ~ ~ ~} right after the join: the first tick there does not move either, and is taken for the answer.
+     * The real one comes from where the client is by then, in the rotation it sent last, as no tick does.
+     */
+    @Test
+    void theAnswerToATeleportThatMovesNobodyMayComeATickLater() {
+        List<Long> ticks = new ArrayList<>();
+        ctx.addTickListener((p, nanos) -> ticks.add(nanos));
+        ctx.serverPlayerPosLook(0, 0.5, 67, 0.5, 0F, 0F, 0);
+        ctx.clientFlying(1, true, 0.5, 67, 0.5, true, 0F, 0F, false);
+        assertEquals(1, ctx.teleportAnswers());
+        ctx.serverPlayerPosLook(2, 0, 0, 0, 0F, 0F, PlayerContext.RELATIVE_POSITION | PlayerContext.RELATIVE_YAW
+                | PlayerContext.RELATIVE_PITCH);
+        ctx.serverTransaction(2, 0, (short) -1, false);
+        ctx.clientFlying(3, true, 0.5, 67, 0.5, true, 0F, 0F, false);
+        assertEquals(2, ctx.teleportAnswers(), "the first tick, which looks like the answer");
+        ctx.clientFlying(4, true, 0.5, 66.9216, 0.5, true, 3F, 0F, false);
+        assertEquals(1, ticks.size());
+        ctx.clientFlying(5, true, 0.5, 66.9216, 0.5, true, 3F, 0F, false);
+        assertEquals(3, ctx.teleportAnswers());
+        assertEquals(1, ticks.size());
+        assertEquals(PlayerContext.RELATIVE_POSITION, ctx.teleportAnswerKeeps());
+        ctx.clientTransaction(6, 0, (short) -1, true);
+        ctx.clientFlying(7, true, 0.5, 66.9216, 0.5, true, 3F, 0F, false);
+        assertEquals(2, ticks.size(), "no answer is open any more");
     }
 }
