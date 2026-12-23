@@ -135,16 +135,16 @@ final class VelocityProbe implements Listener {
                     + " not have been in combat for the last " + CALM_MS / 1000 + " s; try again";
         }
         long failuresBefore = prediction.failures();
-        long judgedBefore = prediction.judged();
+        long takenBefore = prediction.knockbacksTaken();
         double vertical = checks.velocityProbeVertical();
         player.setVelocity(new Vector(0.0D, vertical, 0.0D));
         sent.incrementAndGet();
         String name = player.getName();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             long failed = prediction.failures() - failuresBefore;
-            long judged = prediction.judged() - judgedBefore;
+            long taken = prediction.knockbacksTaken() - takenBefore;
             String result = failed > 0 ? ChatColor.RED + "FAILED: PredictionA (the client did not take the jump, anti-knockback)"
-                    : judged > 0 ? "passed (the client took the jump)"
+                    : taken > 0 ? "passed (the client took the jump)"
                     : "not judged (e.g. lag or a block in the way); try again";
             staff.sendMessage(ChatTheme.PREFIX + "Velocity probe on " + name + ": " + result);
         }, 40L);

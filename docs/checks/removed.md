@@ -52,12 +52,9 @@ VelocityA, B, C and J, KeepSprintA and B, NoSlowA and FastLadderA followed when 
 and climbs on every block by itself. On the red team's attacks and the traces that hold blocks nothing goes uncaught without
 them. A sprint jump's 0.2 without a jump (`velocity-phantomjump`) takes up to 89 s to confirm, a few other attacks up to
 18 s. The 13 recordings only they caught hold no blocks, which PredictionA needs; the corpus lists them as `pending`.
-A climb is judged as soon as the look is a third of a degree off the ladder's axis (`ClimbAndVoidTest`); a scripted client that looks
-along it to the last bit is seen only where the climb starts or ends.
 
 TimerC and KnockbackDelayA followed on the same measurement: no replay is lost. A 1 % timer at 200 ms ping is confirmed
-after 33 instead of 20 s, a Vape knockback delay of 25-75 ms after 4.2 instead of 3.1 s. The fastest
-timer nothing catches in two minutes at 150 ms ping goes from 0.08 to 0.16 %. FakeLagC was tried too and stays:
+after 33 instead of 20 s, a Vape knockback delay of 25-75 ms after 4.2 instead of 3.1 s. FakeLagC was tried too and stays:
 no replay is lost without it, but Vape's dynamic FakeLag is confirmed after 33 instead of 3.6 s.
 
 Five more were on the list and stay, because each is the only one that catches an attack. All but BacktrackB had no row in the

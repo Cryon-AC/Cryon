@@ -341,6 +341,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         this.moveOwner = owner;
     }
     private long judged;
+    private long knockbacksTaken;
     private double maxOffset;
     private double maxPassed;
     /**
@@ -357,7 +358,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final long[] ruleJudged = new long[InputRule.values().length];
     private final long[] ruleBroken = new long[InputRule.values().length];
     private final JumpRun jumps = new JumpRun();
-
 
     public PredictionChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this(config, sink, 0);
@@ -1047,6 +1047,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 maxPassed = Math.max(maxPassed, predictor.offset());
                 predictionA.pass(s);
                 if (knockbackTaken == read - 1) {
+                    knockbacksTaken++;
                     knockbacks.pass(s, KNOCKBACK_PASSES);
                 }
                 continue;
@@ -2800,6 +2801,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     public long judged() {
         return judged;
+    }
+
+    /** Velocities the client surely took whole, in a judged tick. */
+    public long knockbacksTaken() {
+        return knockbacksTaken;
     }
 
     /** Ticks judged with the state fully known (the strict tolerance). */
