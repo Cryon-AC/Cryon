@@ -60,9 +60,9 @@ it takes the share that ended by a click within the same 2 ticks (one in eight, 
 any is known). Above 25 % a fast click tells little, and the engagement is not judged.
 
 **Verdict.** A fast engagement adds ln(0.7 / share) to the evidence, a slow one ln(0.3 / (1 - share)), which is below zero;
-it never falls below 0. 0.7 is a module's share of fast ones: all of them over a clicker at 12 CPS, 0.8 at 8 CPS, 0.6 at
-6. From ln(100,000) on each fast one fails (weight 1, threshold 2.5, decay 1 per slow one). Only confirmed failures are
-reported.
+the sum never falls below 0. 0.7 is a module's share of fast ones: all of them over a clicker at 12 CPS, 0.8 at 8 CPS,
+0.6 at 6. From ln(100,000) on each fast one fails (weight 1, threshold 2.5, decay 1 per slow one). Only confirmed failures
+are reported.
 
 Until 2026-12-23 3 of the latest 4 engagements had to be fast, whatever the player's own silences were like, and the
 silence was counted when the server sent the hit. The legit PvP bots of the live test (#427) were flagged by that.

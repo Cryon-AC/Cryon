@@ -46,10 +46,10 @@ import java.util.function.Supplier;
  * that was clicking all along. A hand that pauses, or hits once per knockback, may click right after a hit as well: its
  * next click was due. So every engagement is weighed against how this player's own silences end ({@link #chance}): how
  * many of the last {@value #SILENCES} that lasted as long ended by a click within the same ticks, hit or not. Above
- * {@value #FIRST_CHANCE} it is not judged. Otherwise a fast one adds the log of {@value #FIRST_SHARE} over that chance, a
- * slow one the log of the shares that are left (below zero); from {@link #FIRST_EVIDENCE} on each fast one fails, and
- * only confirmed failures are reported (docs/checks/hitselect.md). O(players near) per tick, O({@value #SILENCES}) per
- * engagement.
+ * {@value #FIRST_CHANCE} it is not judged. Otherwise a fast one adds the log of {@value #FIRST_SHARE} over that chance to
+ * the evidence, a slow one the log of what is left of both (below zero). From {@link #FIRST_EVIDENCE} on each fast one
+ * fails; only confirmed failures are reported (docs/checks/hitselect.md). O(players near) per tick,
+ * O({@value #SILENCES}) per engagement.
  *
  * <p>1.9+ clients: the 1.8 server's hurt resistance is the same, and with ViaVersion's attack speed 20 (or the default
  * 4) the client's own charge is full within 5 ticks, so it gives no reason to stay silent for 9. A hand that keeps the
@@ -407,7 +407,7 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
                     + " its silences that long end by themselves in that time", silentAtKb, react,
                     react == 1 ? "" : "s", fastEngagements, engagements, 100.0D * chance));
             if (v.confirmed) {
-                // One failure alone is a pausing hand's bad luck now and then, so it is counted, not told.
+                // A pausing hand has a single failure now and then: counted, but not reported.
                 first.report(sink, v);
             }
         } else if (!isFast) {
