@@ -1783,7 +1783,7 @@ public final class CheckMenu implements Listener {
                 + "with friends and lowest health). Hits where the copy peeks out pass. Off by default.");
         CHECK_TEXT.put(CheckType.KILLAURA_G, "The aim jumped onto the target only for the hit and exactly back (silent aura).");
         CHECK_TEXT.put(CheckType.AIM_D, "6 of the last 20 combat turns were exactly the same number.");
-        CHECK_TEXT.put(CheckType.AIM_H, "5 turns in a row were the same share of the angle left to the target (smoothing), also against a moving target.");
+        CHECK_TEXT.put(CheckType.AIM_H, "5 turns in a row were the same share of the angle left to the target (smoothing), or most turns onto a player were at full speed from their first tick.");
         CHECK_TEXT.put(CheckType.AIM_I, "Hit the same point on the target in 20 hits in a row while the target moved around the player.");
         CHECK_TEXT.put(CheckType.KILLAURA_N, "Turned smoothly (fixed share of the angle) onto a new target and then switched to it (smooth switch aura).");
         CHECK_TEXT.put(CheckType.AIM_K, "In fights the aim kept landing on the exact float a GCD fix computes (whole mouse steps added "

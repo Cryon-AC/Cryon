@@ -24,7 +24,9 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
   below), `VanillaCombatSimulation` (reach, hitbox; the `via-*` attacks are 1.12.2, 1.21.1 and 1.21.11 clients, judged
   by the checks and geometry a 1.9+ client gets, `ModernClientReplay`; `via-aura-*` are `KillAuraSimulation`'s),
   `NetworkSimulation` (timer, TickBase, backtrack, FakeLag, Blink, PingSpoof, clickers), `KillAuraSimulation` (aim
-  smoothing, moved from the core tests to `testFixtures`), `MovementSimulation` (velocity). New knobs, all defaulting
+  smoothing, moved from the core tests to `testFixtures`; `disorderShare`: the share of the hits an aura puts out of the
+  vanilla packet order), `AuraSimulation` (one to four strafing opponents, a hand with a bell-shaped speed, 2026-12-22),
+  `MovementSimulation` (velocity). New knobs, all defaulting
   to the old behaviour (the simulator baseline is unchanged): `VanillaCombatSimulation.hitboxExpand`,
   `hitboxTop` with `aimHeight` (a box grown upwards only) and `farHitChance`, `NetworkSimulation.clickSigma` and `holds()` (what a lag cheat actually held),
   `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`/`smoothFrames`), the clickers
@@ -150,6 +152,9 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Aim smoothing with a "GCD fix" | **closed** (share 0.023 caught) | | AimK |
 | Aim smoothing through whole mouse counts, once per tick | **closed** (share 0.031 caught; 83 % passed before AimL) | | AimD, AimL |
 | Aim assist turning only the yaw (pitch frozen), whole counts over the frames: share of the angle / constant speed / eased / momentum / smooth noise and random counts (`aim-assist-yaw-only`, `aim-yaw-only-*`, 2026-12-21/22, #381) | **0.016 of the angle / 0.47 degrees per tick / closed / 0.016 / 0.016** (without the frozen pitch: 0.195 / the whole range / 0.39 / the whole range / 0.97) | | AimP's frozen pitch (AimO until 2026-12-22), AimD, AimH |
+| KillAura that turns a new random share of the angle every tick, towards a wandering point on strafing opponents, ten minutes of fights (2026-12-22, #243) | **0.28 of the angle per tick** (caught on the 5 new seeds; 0.49 before AimH's second rule) | share 0.03-0.52 | AimH |
+| KillAura that resets its sprint in the tick of the hit / hits after its movement packet, on a share of the hits (2026-12-22, #243) | **closed** (0.4 % of the hits caught) | | KillAuraA |
+| Same as a 1.12.2 or 1.21.1 client | **2.0 / 2.3 % of the hits** (100 % before 2026-12-22) | | KillAuraA |
 | TickBase Future | **1 tick** (50 ms; what a frame gives a legit client, whom the tightened TimerA flagged for it until 2026-12-22; 2 ticks caught) | ticks 1 | TimerA |
 | Reach and Hitbox, 40 ms line | **closed** (3.006 / +0.005 caught) | | HitboxB, HitboxC |
 | Reach and Hitbox as a 1.12.2, 1.21.1 or 1.21.11 client, 40/150 ms (2026-12-22, #236) | **closed** (0.006 caught; up to 0.029 before) | | HitboxB |
@@ -221,6 +226,16 @@ What it means:
   a share of about 0.12 per tick whatever its noise (confirmed within 70-105 s of a run from 0.25). What is left:
   an assist that keeps a hand's momentum (the player moving the mouse under it, as the recorded Vape AimAssist does, or
   smooth noise), or one that holds still every third tick (a 15 FPS client at tick level).
+- **Aura with a new random share every tick** (2026-12-22, #243, `aura-random-share`): `AuraSimulation`'s aura turns
+  by a share drawn anew each tick towards a point that wanders over a strafing opponent, in whole mouse counts spread
+  over the frames, and misses some clicks. It leaves no pattern from tick to tick, so no Aim check saw it. Its turn
+  onto a player is fastest in the very first tick, where a hand has to speed up: AimH's second rule counts that
+  (`docs/checks/aim.md`).
+- **Attack order** (2026-12-22, #243, `aura-sprintreset-*`, `aura-post-*`): an aura that resets its sprint in the tick
+  of the hit, or hits after the tick's movement packet, on a share of its hits, the hand clicking the rest. Closed on
+  1.8.9. As a 1.9+ client (`via-*`) it passed on every hit: KillAuraA judged the order there only as far as the swing.
+  Now it judges the rest where a span is proven one tick, and counts a proof by timing alone an eighth
+  (`docs/CLIENT-1.9.md`), which is what leaves the last 2 % of the hits.
 - **FakeLag** that flushes on the player's hit is FakeLagD's (2026-12-19, any floor): the burst after the stall has
   its only attack in its last tick far more often than the player's clicking explains. What passes holds only 1-2 %
   of the time, so a 2-minute session has too few stalls to count: the same settings are caught in 10 of 10 runs

@@ -18,6 +18,7 @@ import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
 import org.junit.jupiter.api.Test;
@@ -74,9 +75,9 @@ class ViaTraceTest {
             assertEquals(exact.size, skipping.size, trace + ": every attack is judged");
             for (int i = 0; i < exact.size; i++) {
                 String at = trace + " attack " + i;
-                assertTrue(skipping.point[i] <= exact.point[i] + EPSILON, at + " nearest point");
-                assertTrue(skipping.expansion[i] <= exact.expansion[i] + EPSILON, at + " expansion");
-                assertTrue(skipping.ray[i] <= exact.ray[i] + EPSILON, at + " ray");
+                assertTrue(skipping.point[i] <= exact.point[i] + MERGED, at + " nearest point");
+                assertTrue(skipping.expansion[i] <= exact.expansion[i] + MERGED, at + " expansion");
+                assertTrue(skipping.ray[i] <= exact.ray[i] + MERGED, at + " ray");
             }
         }
     }
@@ -401,7 +402,12 @@ class ViaTraceTest {
         }
     }
 
-    private static final double EPSILON = 1.0E-9D;
+    /**
+     * How much further from the target the skipped-tick model may be than the exact one: positions this close share a
+     * ball, which also holds points neither client is at, and the exact model merges others than the one with more
+     * positions does (measured: one attack of 1,773, by 5E-6 blocks; none with merging off).
+     */
+    private static final double MERGED = TrackedPlayer.MERGE_DISTANCE;
 
     /** Each judged attack's ray distance (infinite on a miss), nearest point distance and required expansion. */
     private static final class Geometry implements AttackListener {

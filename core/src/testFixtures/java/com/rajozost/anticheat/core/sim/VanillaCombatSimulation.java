@@ -127,6 +127,8 @@ public final class VanillaCombatSimulation {
         /** Chance per frame that the next frame comes {@link #stallMs} late, then the missed ticks run in one frame. */
         public double stallChance;
         public long stallMs = 250;
+        /** The way to the server stands still for this long every 4-16 s; then everything it held arrives at once. 0: never. */
+        public long uplinkStallMs;
         /**
          * Cheat: every this many ticks the client leaves out the tick's flying packet although it moved or turned
          * (its next packet carries both ticks' movement), to make its ticks unknown to the server; 0: never.
@@ -289,9 +291,15 @@ public final class VanillaCombatSimulation {
     private boolean bSneaking;
     private double bHeight;
 
+    /** The uplink stalls' own random numbers: a run without them draws the same {@link #random} as before. */
+    private final Random stallRandom;
+    private long stallStart = -1;
+    private long stallEnd = -1;
+
     public VanillaCombatSimulation(Config cfg) {
         this.cfg = cfg;
         this.random = new Random(cfg.seed);
+        this.stallRandom = new Random(cfg.seed * 7919L);
         this.view = new ClientEntityView(cfg.protocol, cfg.mobType >= 0, 263L);
         this.cPosY += cfg.rise;
     }
@@ -1146,9 +1154,21 @@ public final class VanillaCombatSimulation {
     }
 
     private void toServerAt(long clientSendTime, WireEvent serverRead) {
-        long arrive = Math.max(lastToServer, clientSendTime + latencyNanos());
+        long arrive = Math.max(lastToServer, Math.max(clientSendTime + latencyNanos(), stalledUntil(clientSendTime)));
         lastToServer = arrive;
         wire.add(new Timed(arrive, order++, serverRead));
+    }
+
+    /** The end of the uplink stall a packet sent at {@code now} runs into, or 0. */
+    private long stalledUntil(long now) {
+        if (cfg.uplinkStallMs == 0) {
+            return 0;
+        }
+        if (now >= stallEnd) {
+            stallStart = now + (4 + stallRandom.nextInt(12)) * 1_000_000_000L;
+            stallEnd = stallStart + cfg.uplinkStallMs * 1_000_000L;
+        }
+        return now >= stallStart ? stallEnd : 0;
     }
 
     private long latencyNanos() {
