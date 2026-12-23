@@ -22,7 +22,7 @@ import java.util.function.Supplier;
  * list and turns its packets onto whichever is closest.
  *
  * <p>Every client tick from the spawn until the attack records the angle between the look and the direction from the
- * eye to the bait. An attack on the bait fails
+ * eye to the bait; the look at the spawn counts as the tick before the first. An attack on the bait fails
  * <ul>
  *   <li><i>behind</i> (+1): the angle was at least {@link #HIDDEN_ANGLE} degrees on every tick and at least
  *       {@link #LAST_ANGLE} on the last tick before the attack. The click comes from a frame at most one tick after
@@ -196,8 +196,9 @@ public final class AuraBaitChecks extends CheckFamily implements PlayerContext.T
             return;
         }
         judgedThisBait = true;
-        if (Double.isNaN(lastAngle) && !unknownView && player.skipsTicks()) {
-            // No flying packet since the spawn: the client stood still and kept the look the bait was placed behind.
+        if (Double.isNaN(lastAngle) && !unknownView) {
+            // No flying packet since the spawn: an aura that hits in its first tick with the bait, on a ping under 50 ms
+            // (or a 1.9+ client that stood still). The look the bait was placed behind is still that of its last tick.
             lastAngle = minBefore;
         }
         // The turn onto the bait was the tick right before the click, whatever the client's eye height.

@@ -3,6 +3,7 @@ package com.rajozost.anticheat.live;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -279,6 +280,9 @@ public class Bot {
     private final List<Object[]> held = new ArrayList<>();
 
     public Bot(String name, long seed, Script script) {
+        if (name.length() > 16) {
+            throw new IllegalArgumentException(name + ": the server closes the connection on a name over 16 characters");
+        }
         this.name = name;
         this.random = new Random(seed);
         this.script = script;
@@ -961,6 +965,24 @@ public class Bot {
         return hand == usedStack || swingAfterAttack && hand != null && usedStack != null && hand[0] == usedStack[0];
     }
 
+    /**
+     * The attack key on the block under the crosshair, as {@code PlayerControllerMP} sends it: {@code C07} START with its
+     * swing ({@code start}), else the ABORT once the key is up. For cheats; the legit bots never dig. False if the
+     * crosshair is on no block.
+     */
+    public boolean dig(boolean start) {
+        if (hitBlock[0] == Integer.MIN_VALUE) {
+            return false;
+        }
+        syncHeldItem();
+        if (start) {
+            swing();
+        }
+        send(C_DIGGING, new Buf().writeByte(start ? 0 : 1).writePosition(hitBlock[0], hitBlock[1], hitBlock[2])
+                .writeByte(start ? hitBlock[3] : 0));
+        return true;
+    }
+
     private void stopUsingItem() {
         syncHeldItem();
         send(C_DIGGING, new Buf().writeByte(5).writePosition(0, 0, 0).writeByte(0));
@@ -1222,6 +1244,25 @@ public class Bot {
         return null;
     }
 
+    /**
+     * Why an aura's AntiBot does not take {@code r} for a real player, or null if it does. It asks for what LiquidBounce
+     * legacy's asks for by default, and for its armor and ping options: an entity id a server hands out, a tab-list entry
+     * with a ping, armor, and a move on the ground.
+     */
+    public String notReal(RemotePlayer r) {
+        if (r.entityId < 0 || r.entityId >= 1_000_000_000) {
+            return "entity id " + r.entityId;
+        }
+        if (tabPings.getOrDefault(entityUuids.get(r.entityId), 0) <= 0) {
+            return "no ping in the tab list";
+        }
+        if (!r.armored) {
+            return "no armor";
+        }
+        return r.walked ? null : "no move on the ground";
+    }
+
+    private final Map<UUID, Integer> tabPings = new HashMap<>();
     private final Map<UUID, String> tabNames = new HashMap<>();
     private static final java.util.regex.Pattern TEXT = java.util.regex.Pattern.compile("\"text\":\"((?:[^\"\\\\]|\\\\.)*)\"");
 
@@ -1258,6 +1299,13 @@ public class Bot {
             case 0x02:
                 chat.add(in.readString());
                 break;
+            case 0x04: { // Entity Equipment: 0 is the hand, an item id of -1 no item
+                RemotePlayer r = players.get(in.readVarInt());
+                if (r != null && in.readShort() > 0) {
+                    r.armored |= in.readShort() >= 0;
+                }
+                break;
+            }
             case 0x06: { // Update Health
                 float now = in.readFloat();
                 healthLost += Math.max(0.0F, health - now);
@@ -1323,6 +1371,11 @@ public class Bot {
                         r.rotate();
                     } else {
                         r.move(in.readByte(), in.readByte(), in.readByte());
+                        if (id == 0x17) {
+                            in.readByte();
+                            in.readByte();
+                        }
+                        r.walked |= in.readBoolean();
                     }
                 }
                 break;
@@ -1491,7 +1544,7 @@ public class Bot {
                         }
                     }
                     in.readVarInt();
-                    in.readVarInt();
+                    tabPings.put(uuid, in.readVarInt());
                     if (in.readBoolean()) {
                         // Anti-ESP names: the profile carries the shared fake name, the display name the real one.
                         String shown = displayText(in.readString());
@@ -1578,9 +1631,10 @@ public class Bot {
         p.x = x;
         p.y = y;
         p.z = z;
-        // setPositionAndRotation -> setRotation stores yaw % 360 and pitch % 360, and the C06 answer carries those.
-        yaw = tyaw % 360.0F;
-        pitch = tpitch % 360.0F;
+        // 1.8.9: setPositionAndRotation -> setRotation stores yaw % 360 and pitch % 360, and the C06 answer carries those.
+        // 1.19.3+ keeps the yaw as sent, and the server corrects a bot in the yaw it turned to, maybe several turns round.
+        yaw = Protocols.teleportYaw(world.protocol(), tyaw);
+        pitch = Protocols.teleportPitch(world.protocol(), tpitch);
         pendingYawCounts = 0;
         pendingPitchCounts = 0;
         beforeTeleportAnswer();

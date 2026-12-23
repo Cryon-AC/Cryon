@@ -195,11 +195,45 @@ class HitSelectChecksTest {
 
     @Test
     void waitForFirstHitFails() {
-        for (int i = 0; i < 5; i++) {
+        Random r = new Random(6);
+        for (int i = 0; i < 9; i++) {
+            engagement(12 + r.nextInt(30), i % 2);
+        }
+        assertEquals(9, checks.engagements());
+        assertTrue(checks.violations(CheckType.HITSELECT_B) > 0, checks.mostEvidence() + " " + raised);
+    }
+
+    /** A hand whose silences all last as long clicks on its own rhythm, whatever hits it. */
+    @Test
+    void aRhythmIsNoWaiting() {
+        for (int i = 0; i < 40; i++) {
             engagement(20, i % 2);
         }
-        assertEquals(5, checks.engagements());
-        assertTrue(checks.violations(CheckType.HITSELECT_B) > 0, raised.toString());
+        assertEquals(0, checks.failures(CheckType.HITSELECT_B), checks.mostEvidence() + " " + raised);
+    }
+
+    /** The silence counts when the client sees the hit: here the hand was clicking again before the hit arrived. */
+    @Test
+    void aSilenceThatEndedBeforeTheHitArrivedIsNoWaiting() {
+        Random r = new Random(7);
+        for (int i = 0; i < 30; i++) {
+            for (int w = 12 + r.nextInt(30); w > 0; w--) {
+                tick(false);
+            }
+            ctx.serverTransaction(t++, 0, tx, false);
+            ctx.serverEntityVelocity(t++, 1, 0, 3000, 2000);
+            ctx.serverTransaction(t++, 0, (short) (tx - 1), false);
+            tick(true);
+            tick(false);
+            ctx.clientTransaction(t++, 0, tx, true);
+            ctx.clientTransaction(t++, 0, (short) (tx - 1), true);
+            tx -= 2;
+            for (int c = 0; c < 30; c++) {
+                tick(c % 2 == 0);
+            }
+        }
+        assertEquals(0, checks.engagements());
+        assertEquals(0, checks.failures(CheckType.HITSELECT_B), raised.toString());
     }
 
     @Test

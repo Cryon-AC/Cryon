@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
@@ -15,11 +16,15 @@ import java.util.function.Consumer;
  * of a smoothed aura from its old target onto the next one is not seen until the first hit on it. Here every tracked
  * player {@value #MIN_DISTANCE}-{@value #MAX_DISTANCE} blocks away other than the current target keeps its own
  * {@link ShareRun}: when {@value #RUN} yaw turns in a row are one share of the angle left to that player (AimH's rule,
- * within one mouse step) and the player attacks it within {@value #ATTACK_WINDOW} ticks after the run, the switch fails.
- * Every other switch (an attack on a new target while the last attack on the old one was at most
- * {@value #COMBAT_TICKS} ticks ago) passes. Judged only once the mouse step is known; a server rotation, riding, an
+ * within one mouse step), slow down as it closes, and the player attacks it within {@value #ATTACK_WINDOW} ticks after
+ * the run, the switch fails. Every other switch (an attack on a new target while the last attack on the old one was at
+ * most {@value #COMBAT_TICKS} ticks ago) passes. Judged only once the mouse step is known; a server rotation, riding, an
  * unknown look or position resets all runs. At most {@value #SLOTS} candidates at a time. No allocation after
  * construction.
+ *
+ * <p>With several players around, a hand passes one by at a fitting share now and then, the more often the coarser its
+ * mouse step. So a run weighs what AimH's does ({@link AimHeuristics#PROP_FULL_STEP}), and one at a coarse step is only
+ * reported once others confirm it (docs/checks/killaura.md, from 2026-12-22).
  */
 final class SwitchAimCheck implements Consumer<TrackedPlayer> {
 
@@ -110,9 +115,13 @@ final class SwitchAimCheck implements Consumer<TrackedPlayer> {
             judged++;
             int slot = find(attacked);
             if (slot >= 0 && tick - slotFullTick[slot] <= ATTACK_WINDOW) {
-                check.fail(player, s, sink, 1.0D, String.format(
+                double fine = Math.min(1.0D, AimHeuristics.PROP_FULL_STEP / mouseStep);
+                Violation v = check.failDeferred(player, s, 2.0D * fine * fine, 1.0D, String.format(
                         "switched from #%d to #%d after %d yaw turns in a row of %.3f of the angle left to it",
                         current, attacked, RUN, slotShare[slot]));
+                if (v.confirmed || fine == 1.0D) {
+                    check.report(sink, v);
+                }
                 slotFullTick[slot] = Long.MIN_VALUE / 2;
             } else {
                 check.pass(s);
@@ -152,8 +161,10 @@ final class SwitchAimCheck implements Consumer<TrackedPlayer> {
         if (slotHaveError[slot]) {
             ShareRun run = slotRun[slot];
             if (run.feed(scanTurn, slotError[slot], scanStep) == ShareRun.FULL) {
-                slotFullTick[slot] = tick;
-                slotShare[slot] = run.share();
+                if (run.slowsDown(scanStep)) {
+                    slotFullTick[slot] = tick;
+                    slotShare[slot] = run.share();
+                }
                 run.clear();
             }
         }

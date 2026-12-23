@@ -48,9 +48,22 @@ public final class AuraSimulation {
         public double jitterMs = 6.0D;
         public float sensitivity = 0.5F;
         public double cps = 9.0D;
+        /** A fight between two pauses lasts one to three times this long. */
+        public double fightMs = 4000.0D;
         public int opponents = 1;
         /** Blocks per tick an opponent strafes at most. */
         public double opponentSpeed = 0.22D;
+        /** The opponents keep within this many degrees of each other (they come from one side); 0: all around. */
+        public double arc;
+
+        /** The hand turns to another opponent after this many hits on one; 0: it stays with the one at its crosshair. */
+        public int handSwitches;
+        /** The hand sees everything this long ago. */
+        public double reactionMs = 120.0D;
+        /** The time of the hand's aimed movements, 1: as measured. */
+        public double moveScale = 1.0D;
+        /** The hand plans its next aimed movement this long after the last one began at the soonest, ms. */
+        public double pauseMs = 100.0D;
 
         /** The aura turns the camera in fights; otherwise the hand does all of it. */
         public boolean aura;
@@ -124,7 +137,6 @@ public final class AuraSimulation {
     private static final double REACH = 3.0D;
     /** The distance the opponents keep, blocks. */
     private static final double RING = 2.7D;
-    private static final double REACTION_MS = 120.0D;
     private static final int HISTORY = 64;
 
     private final Profile p;
@@ -137,7 +149,9 @@ public final class AuraSimulation {
     private final Aabb box = new Aabb();
 
     private double now;
+    /** When the last server tick's packets reach the client. */
     private double lastDown;
+    private int transactions;
     private double lastUp;
     private boolean fighting;
     private double phaseEnd = 1500.0D;
@@ -159,10 +173,11 @@ public final class AuraSimulation {
 
     // The hand: the angles to its player in the last ticks, the aimed movement under way, pursuit.
     private final double[] seenAt = new double[HISTORY];
-    private final double[] seenYaw = new double[HISTORY];
-    private final double[] seenPitch = new double[HISTORY];
+    private final double[][] seenYaw;
+    private final double[][] seenPitch;
     private int seen;
     private int focus = -1;
+    private int hitsOnFocus;
     private double moveStart = -1000.0D;
     private double moveMs = 1.0D;
     private double moveYaw;
@@ -191,9 +206,12 @@ public final class AuraSimulation {
         rnd = new Random(seed);
         auraRnd = new Random(seed * 31 + 5);
         opponents = new Opponent[p.opponents];
+        seenYaw = new double[p.opponents][HISTORY];
+        seenPitch = new double[p.opponents][HISTORY];
         for (int i = 0; i < opponents.length; i++) {
             Opponent o = opponents[i] = new Opponent(FIRST_ID + i);
-            double angle = 2.0D * Math.PI * i / opponents.length + rnd.nextDouble();
+            double angle = p.arc > 0.0D ? Math.toRadians(p.arc) * ((i + 0.5D) / opponents.length - 0.5D)
+                    : 2.0D * Math.PI * i / opponents.length + rnd.nextDouble();
             o.x = RING * Math.sin(angle);
             o.z = RING * Math.cos(angle);
             o.direction = rnd.nextBoolean() ? 1.0D : -1.0D;
@@ -221,7 +239,8 @@ public final class AuraSimulation {
             }
             if (now >= phaseEnd) {
                 fighting = !fighting;
-                phaseEnd = now + (fighting ? 4000.0D + rnd.nextDouble() * 8000.0D : 1000.0D + rnd.nextDouble() * 1500.0D);
+                phaseEnd = now + (fighting ? p.fightMs + rnd.nextDouble() * 2.0D * p.fightMs
+                        : 1000.0D + rnd.nextDouble() * 1500.0D);
                 nextClick = fighting ? now + 150.0D : Double.MAX_VALUE;
                 target = -1;
             }
@@ -262,8 +281,9 @@ public final class AuraSimulation {
         return p.pingMs / 2.0D + rnd.nextDouble() * p.jitterMs;
     }
 
-    private void arrive(double t, Down packet) {
-        packet.at = lastDown = Math.max(lastDown, t + oneWay());
+    /** A server tick's packets come in one segment. */
+    private void arrive(Down packet) {
+        packet.at = lastDown;
         down.add(packet);
     }
 
@@ -279,14 +299,12 @@ public final class AuraSimulation {
     }
 
     private void serverTick(double t, int k) {
-        short id = (short) -(1 + k % 32_767);
-        write(t, (s, n) -> s.serverTransaction(n, 0, id, false));
-        Down transaction = new Down();
-        transaction.transaction = id;
-        arrive(t, transaction);
+        lastDown = Math.max(lastDown, t + oneWay());
+        transaction(t);
         if (t < 300.0D) {
             return;
         }
+        boolean moved = false;
         for (Opponent o : opponents) {
             if (!o.spawned) {
                 o.spawned = true;
@@ -295,7 +313,8 @@ public final class AuraSimulation {
                 int spawnX = o.sentX;
                 int spawnZ = o.sentZ;
                 write(t, (s, n) -> s.serverSpawnPlayer(n, o.id, spawnX, 64 * 32, spawnZ));
-                arrive(t, position(o));
+                arrive(position(o));
+                moved = true;
                 continue;
             }
             strafe(o, t);
@@ -306,9 +325,22 @@ public final class AuraSimulation {
                 o.sentX += dx;
                 o.sentZ += dz;
                 write(t, (s, n) -> s.serverEntityRelativeMove(n, o.id, dx, 0, dz, true));
-                arrive(t, position(o));
+                arrive(position(o));
+                moved = true;
             }
         }
+        if (moved) {
+            // As the plugin writes them, and every trace has them: one before a batch of moves and one behind it.
+            transaction(t);
+        }
+    }
+
+    private void transaction(double t) {
+        short id = (short) -(1 + transactions++ % 32_767);
+        write(t, (s, n) -> s.serverTransaction(n, 0, id, false));
+        Down down = new Down();
+        down.transaction = id;
+        arrive(down);
     }
 
     private static Down position(Opponent o) {
@@ -330,6 +362,13 @@ public final class AuraSimulation {
         double dz = o.z - z;
         double distance = Math.max(0.3D, Math.hypot(dx, dz));
         double out = clamp((RING - distance) * 0.25D, -0.2D, 0.2D);
+        if (p.arc > 0.0D) {
+            // Bearing from the middle of the arc (+z); beyond half of it the player turns back.
+            double bearing = Math.toDegrees(Math.atan2(dx, dz));
+            if (Math.abs(bearing) > p.arc / 2.0D) {
+                o.direction = bearing > 0.0D ? -1.0D : 1.0D;
+            }
+        }
         double side = p.opponentSpeed * o.direction * o.pace;
         double moveX = (dx * out + dz * side) / distance + o.knockbackX;
         double moveZ = (dz * out - dx * side) / distance + o.knockbackZ;
@@ -417,6 +456,13 @@ public final class AuraSimulation {
         Opponent o = opponents[over];
         send((s, n) -> s.clientAttack(n, o.id));
         attacks++;
+        if (p.handSwitches > 0 && !p.aura && over == focus && ++hitsOnFocus >= p.handSwitches) {
+            hitsOnFocus = 0;
+            focus = other(over);
+            // It knows where the next one is and turns at once.
+            nextMove = now;
+            moveStart = Math.min(moveStart, now - moveMs);
+        }
         if (now >= o.hurtUntil) {
             hits++;
             o.hurtUntil = now + 500.0D;
@@ -426,6 +472,22 @@ public final class AuraSimulation {
             o.knockbackX += dx / distance * 0.32D;
             o.knockbackZ += dz / distance * 0.32D;
         }
+    }
+
+    /** The other player nearest to the crosshair that is in reach, or the same one. */
+    private int other(int last) {
+        int best = last;
+        double least = 110.0D;
+        for (int i = 0; i < opponents.length; i++) {
+            double away = Math.abs(yawTo(opponents[i].viewX, opponents[i].viewZ) - yaw);
+            // The one hit longest ago first, as far as the hand sees it.
+            double cost = away + (now < opponents[i].hurtUntil ? 40.0D : 0.0D);
+            if (i != last && opponents[i].seen && distance(opponents[i]) <= REACH + 0.2D && cost < least) {
+                least = cost;
+                best = i;
+            }
+        }
+        return best;
     }
 
     /** The nearest player the look hits within reach, at least {@code inset} inside its box, or -1. */
@@ -497,17 +559,15 @@ public final class AuraSimulation {
                 nearest = i;
             }
         }
-        if (nearest != focus) {
+        if (p.handSwitches == 0 || focus < 0) {
             focus = nearest;
-            seen = 0;
         }
-        if (focus >= 0) {
-            Opponent o = opponents[focus];
-            seenAt[seen % HISTORY] = now;
-            seenYaw[seen % HISTORY] = yawTo(o.viewX, o.viewZ);
-            seenPitch[seen % HISTORY] = pitchTo(o.viewX, 1.1D, o.viewZ);
-            seen++;
+        seenAt[seen % HISTORY] = now;
+        for (int i = 0; i < opponents.length; i++) {
+            seenYaw[i][seen % HISTORY] = yawTo(opponents[i].viewX, opponents[i].viewZ);
+            seenPitch[i][seen % HISTORY] = pitchTo(opponents[i].viewX, 1.1D, opponents[i].viewZ);
         }
+        seen++;
     }
 
     /** One frame of the hand: pursuit, the aimed movement under way, tremor. */
@@ -517,11 +577,12 @@ public final class AuraSimulation {
         double turnYaw = rnd.nextGaussian() * 0.012D * dt;
         double turnPitch = rnd.nextGaussian() * 0.012D * dt;
         int i = seen - 1;
-        while (i > 0 && i > seen - HISTORY + 1 && seenAt[i % HISTORY] > now - REACTION_MS) {
+        while (i > 0 && i > seen - HISTORY + 1 && seenAt[i % HISTORY] > now - p.reactionMs) {
             i--;
         }
-        boolean chases = fighting && i > 0;
-        double speed = chases ? Math.IEEEremainder(seenYaw[i % HISTORY] - seenYaw[(i - 1) % HISTORY], 360.0D) / 50.0D : 0.0D;
+        boolean chases = fighting && i > 0 && focus >= 0 && opponents[focus].seen;
+        double speed = chases ? Math.IEEEremainder(seenYaw[focus][i % HISTORY] - seenYaw[focus][(i - 1) % HISTORY],
+                360.0D) / 50.0D : 0.0D;
         // A hand's gain wanders: a perfectly even pursuit beside the target would be a fixed share of the angle left.
         pursuitGain += (0.75D - pursuitGain) * dt / 200.0D + rnd.nextGaussian() * 0.35D * Math.sqrt(dt / 100.0D);
         pursuit += (clamp(pursuitGain * speed, -0.6D, 0.6D) - pursuit) * Math.min(1.0D, dt / 60.0D);
@@ -541,9 +602,9 @@ public final class AuraSimulation {
         if (chases) {
             // Extrapolates part of the way the player went during the reaction time, towards somewhere on the body: half
             // of the legit traces' turns end more than 5 degrees off the centre, a tenth more than 13.
-            moveYaw = Math.IEEEremainder(seenYaw[i % HISTORY] + 0.7D * REACTION_MS * speed - yaw, 360.0D);
-            movePitch = seenPitch[i % HISTORY] - pitch;
-            nextMove = now + 100.0D + rnd.nextDouble() * 120.0D;
+            moveYaw = Math.IEEEremainder(seenYaw[focus][i % HISTORY] + 0.7D * p.reactionMs * speed - yaw, 360.0D);
+            movePitch = seenPitch[focus][i % HISTORY] - pitch;
+            nextMove = now + p.pauseMs * (1.0D + 1.2D * rnd.nextDouble());
             if (Math.hypot(moveYaw, movePitch) < 7.0D) {
                 moveYaw = 0.0D;
                 movePitch = 0.0D;
@@ -563,7 +624,7 @@ public final class AuraSimulation {
         // Fitts' law, fitted to the turns of 20+ degrees onto a player in every legit trace: 180 ms for 25 degrees,
         // 300 ms for 52, 480 ms for 150, half of them within 17 % of that.
         moveMs = Math.max(150.0D, 125.0D * Math.log(1.0D + size / 4.0D) / Math.log(2.0D) - 180.0D)
-                * Math.exp(0.25D * rnd.nextGaussian());
+                * Math.exp(0.25D * rnd.nextGaussian()) * p.moveScale;
     }
 
     /** The share of an aimed movement done after the share {@code u} of its time: minimum jerk, fastest at 42 %. */

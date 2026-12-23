@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.fastbreak;
 
+import com.rajozost.anticheat.core.movement.BlockHardness;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /**
@@ -270,6 +271,34 @@ public final class BreakSpeed {
             return Double.POSITIVE_INFINITY;
         }
         return relativeDamage(blockId, effectiveStrength(blockId, itemId, efficiency), canHarvest(blockId, itemId));
+    }
+
+    /** Levels of Haste {@link #mayBreakAtOnce} always allows for: a client keeps an effect until it handles its end. */
+    static final int SPARE_HASTE = 10;
+    /** An infested block: hardness 0 on 1.14.4-1.16.1 clients. */
+    private static final int MONSTER_EGG = 97;
+
+    /**
+     * True if a dig's START may break {@code blockId} at once on a survival client of {@code protocol}
+     * ({@code PlayerControllerMP.clickBlock}: one tick's damage is 1 or more), holding {@code itemId} at {@code
+     * efficiency}, with {@code hasteLevel} levels of Haste or {@value #SPARE_HASTE}, whichever is more. True where that is
+     * not known. A sword or an empty hand breaks no wall block of 0.2 or harder at once, whatever the Haste up to 10.
+     */
+    public static boolean mayBreakAtOnce(int blockId, int itemId, int efficiency, int hasteLevel, int protocol) {
+        double damage = damage(blockId, itemId, efficiency);
+        if (Double.isNaN(damage)) {
+            // Not listed here: bedrock, barriers and end portal frames no survival client breaks, the rest is unknown.
+            return BlockHardness.mayBreakAtStart(blockId, Short.MAX_VALUE);
+        }
+        if (blockId == MONSTER_EGG && Protocols.newerThan18(protocol)) {
+            return true;
+        }
+        float modern = modernStrength(blockId, itemId, protocol);
+        if (modern > 1.0F && !Double.isInfinite(damage)) {
+            float speed = efficiency > 0 ? modern + (float) (efficiency * efficiency + 1) : modern;
+            damage = Math.max(damage, relativeDamage(modernHardness(blockId, protocol), speed, true));
+        }
+        return damage * (1.0D + 0.2D * Math.max(hasteLevel, SPARE_HASTE)) >= 1.0D;
     }
 
     /** The caller already checked the block. The client applies Efficiency before effects and hardness. */

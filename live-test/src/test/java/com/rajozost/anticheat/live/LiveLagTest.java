@@ -108,12 +108,18 @@ class LiveLagTest {
     static final double WAY_PER_SETBACK = 0.90D;
     /**
      * What one push of {@link #FIXED_VELOCITY} lifts a player: 0.36, then (v - 0.08) x 0.98 a tick. The highest point of
-     * a run says little: it depends on how many pushes the jitter lets land in the air (the legit twin's own is 6.80 to
-     * 7.38 between runs, 6.68 to 7.93 over 24 on newer clients), so it is held against the highest of all the legit twins
-     * on that schedule ({@link #highest}) and may be one push above it. That its setbacks lift it no more than the
-     * knockback would is judged on the mean rise per push (0.22-0.31 against the twin's 0.41-0.46).
+     * a run says little: it depends on how many pushes the jitter lets land in the air ({@link #HIGHEST_TWIN}), so it is
+     * held against the highest of all the legit twins on that schedule ({@link #highest}) and may be one push above it.
+     * That its setbacks lift it no more than the knockback would is judged on the mean rise per push (0.22-0.31 against
+     * the twin's 0.41-0.46).
      */
     static final double ONE_PUSH_RISE = 0.961D;
+    /**
+     * The highest a legit twin on the fixed schedule got in any run: 6.47 to 8.67 over 107 of them (71 runs with the one
+     * on 1.8.9, 9 with the four on newer clients). One twin alone is no limit: it is more than a push above the twin of
+     * another run in 5 % of all pairs of runs.
+     */
+    static final double HIGHEST_TWIN = 8.67D;
 
     private static final int GROUND = 4;
 
@@ -753,13 +759,13 @@ class LiveLagTest {
 
     /**
      * The highest y the server held {@code twin} at; for a twin on the fixed knockback schedule, the highest of all the
-     * legit bots that got the same pushes over a line like its own.
+     * legit bots that got the same pushes over a line like its own, in this run or one before ({@link #HIGHEST_TWIN}).
      */
     static double highest(Lagged twin, List<Lagged> roles) {
         if (twin == null || twin.server == null) {
             return Double.NaN;
         }
-        double y = twin.server[3];
+        double y = twin.fixedKnockback ? Math.max(twin.server[3], HIGHEST_TWIN) : twin.server[3];
         for (Lagged l : roles) {
             if (twin.fixedKnockback && l.fixedKnockback && l.legit && l.profile == twin.profile && l.server != null) {
                 y = Math.max(y, l.server[3]);

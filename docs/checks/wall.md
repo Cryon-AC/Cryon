@@ -62,14 +62,35 @@ whole target box lies within 5.0 of the eye.
   trapdoors, ladders, blocks with a smaller or state-dependent box (slabs, stairs, soil, soul sand, chests, pistons,
   snow layers, cactus), liquids, slime, beacons and barriers,
 - its chunk is loaded on the server (the check never loads chunks),
-- the client had it at the attack (`BlockSync`, fed from outbound chunk, block-change, multi-block-change and explosion
-  packets and from the client's digging): its chunk was written before the client's last answered transaction at the
-  attack, and neither the chunk nor the block was re-sent, changed or dug since then or within the last 3 s, and
+- the client had it at the attack (`BlockSync.held`, fed from outbound chunk, block-change, multi-block-change and
+  explosion packets and from the client's digging and clicking): its chunk was written before the client's last answered
+  transaction at the attack, and neither the chunk nor the block was re-sent, changed or dug since then or within the
+  last 3 s. What the client does to a block without changing it does not count (next section), and
 - no server block event touched it in the last 3 s (`WallService`: placing, breaking, pistons, explosions, falling
   blocks, growth, fire, decay; cancelled events too, since the client may have shown the change before the server
   undid it).
 
 When in doubt a block is not solid, and the attack passes.
+
+**Clicks on the wall (2026-12-22).** Until then the client's own clicks and digs counted as changes, so an aura that also
+clicked or dug at the wall it hit through made that wall unsure for 3 s again and again, and WallA, WallC and WallD
+judged none of its hits (nor did InteractA judge a click through one). They now leave the wall as it is when they cannot
+change it on the client:
+
+- a right click with an item that sets no block, on a block that neither opens nor is eaten,
+- a dig that has not finished and, with that tool, haste and release, cannot break the block in its first tick
+  (`BreakSpeed.mayBreakAtOnce`).
+
+The server answers a click on a block by sending it again. Every state it sent since must be the block it holds, and the
+client must have handled the first of them; before that it may still have held something else. `ClickedWallTest`: an aura
+through a wall of wool, 5 hits a second for 20 s, a click, a dig or both on the wall every 0.5, 1 or 3 s: at least 95 of
+100 hits proven, none before. Live test: `CheatWallAura`.
+
+**A wall that did change settles all the same (2026-12-23).** A block that was built, broken or sent as another one is
+unsure for 3 s, and nothing the client does to it meanwhile puts that off. At first every click did, so an aura was never
+judged through a wall it had begun to click less than 3 s after it was built: the live test showed it. Now 96 of 100 such
+hits are proven, none before (`ClickedWallTest.aWallBuiltJustBeforeIsJudgedOnceItSettled`; what is missing lies in the
+first second).
 
 Vanilla 1.8.9 stops the look ray on more than this: on slabs and stairs, and on blocks without collision that the
 crosshair can still select, such as tall grass and flowers. WallA and WallC leave those out; WallD counts them (see
@@ -278,7 +299,7 @@ Left out: torches, levers, cocoa, tripwire, rails (vanilla's trace does not alwa
 pistons and moving blocks, cauldrons, hoppers, brewing stands and end portal frames (they leave their bounds from the
 last collision listing behind, so the ray box depends on unrelated code), slime, beacons, barriers, liquids and fire.
 
-A shape counts only under WallA's sync rules (`BlockSync` stable, no server block event within 3 s); a door also
+A shape counts only under WallA's sync rules (`BlockSync.held`, no server block event within 3 s); a door also
 needs its other half settled, and a fence, pane or wall reads its four neighbours under the same rule.
 
 ## Geometry

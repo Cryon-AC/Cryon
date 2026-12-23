@@ -2438,6 +2438,7 @@ public final class MovementPredictor {
         p.moveSpeed = sprint ? t.sprintSpeed : t.walkSpeed;
         p.jumpBoost = t.jumpBoost;
         p.trig = trig;
+        p.toldGround = lastReportedGround ? 1 : -1;
         p.corrX = 0.0D;
         p.corrY = 0.0D;
         p.corrZ = 0.0D;
@@ -4375,6 +4376,7 @@ public final class MovementPredictor {
         }
         p.copyFrom(start);
         p.trig = trig;
+        p.toldGround = t.onGround ? 1 : -1;
         int e = effCombo;
         if (e != 0 && (!t.effectMix || (e & 1) != 0)) {
             p.moveSpeed = sprintSpeed ? t.altSprintSpeed : t.altWalkSpeed;

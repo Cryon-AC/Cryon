@@ -111,13 +111,14 @@ class ModernMovementLegitTest {
      * one on the way down rises, and a skipped tick then arrives as if there were none. At the top of a jump it moves less
      * than 0.03, and the tick after it failed PredictionA in 21 of 594 such runs until 2026-12-23 (the first five). Two:
      * a knockback whose answer came more than eight ticks late, applied against a wall (VelocityB). Three: two skipped
-     * ticks in one burst. The last: 1.14-1.20.6 steps off the edge it lands on, and a rounded sum says whether it landed.
+     * ticks in one burst. The last two: 1.14-1.20.6 steps off the edge it lands on, and a rounded sum says whether it landed;
+     * a skipped tick within a second of joining, before the client had answered often enough to tell the delay.
      */
     @Test
     void legitClientOnALineThatLosesPacketsFailsNothing() {
         List<String> failures = new ArrayList<>();
         int[][] runs = {{107, 1}, {107, 32}, {498, 8}, {754, 4}, {754, 12}, {767, 239}, {107, 293},
-                {498, 1112}, {498, 1127}, {340, 1193}, {754, 926}};
+                {498, 1112}, {498, 1127}, {340, 1193}, {754, 926}, {754, 670}};
         for (int[] run : runs) {
             Outcome o = run(run[0], run[1], Cheat.NONE, false, sim -> {
                 sim.lossyLine = true;
