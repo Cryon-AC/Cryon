@@ -86,7 +86,7 @@ final class TickFollower {
         // A sneaking tick the prediction missed may have been held at an edge the corrected tick no longer reaches (the
         // correction aims at the held position), 1.16.2+ also in the air: the motion behind it is not known either.
         boolean maybeEdged = search.trial.edged || t.sneaking && verdict.offset > Margins.LANDED
-                && (search.start.onGround || search.edgeMayHold(w, t));
+                && (search.start.onGround || search.reach.edgeMayHold(w, t));
         if (landed && (search.trial.ceilingHeld || search.trial.flying
                 && (search.trial.walls.touchesCeiling(w) || search.start.walls.touchesCeiling(w)))) {
             // Flying against a ceiling (at the start: the vertical move comes first; or at the end): the vertical
@@ -553,7 +553,7 @@ final class TickFollower {
                         || Surroundings.liquidWithin(w, search.start, client.posSlack)
                 || client.liftsNear(w, client.posSlack) || search.trial.walls.wallsAhead(w, search.start) != 0
                 || search.start.sneaking
-                        && (search.edgeMayHold(w, t) || client.posSlack > 0.0D && !shifts.openFloor(w))) {
+                        && (search.reach.edgeMayHold(w, t) || client.posSlack > 0.0D && !shifts.openFloor(w))) {
             return false;
         }
         return (search.trial.wantedY <= 0.0D || !search.trial.walls.touchesCeiling(w))

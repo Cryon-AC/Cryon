@@ -46,6 +46,35 @@ final class Choice {
     /** {@link DigView#pack} of the chest and anvil bounds the best input used. */
     int shared;
 
+    void input(Input in, ClientTick t) {
+        usedVelocity = in.velocity;
+        idleTook = false;
+        tieMask |= 1 << in.choice;
+        keys = in.keys;
+        jump = in.jump == InputSearch.JUMP;
+        jumpKey = in.jump;
+        // Without keys an item changes nothing: it may have been in use.
+        item = in.item || t.itemUse == 2 && in.keys == 0;
+        playedItem = item;
+        slowdowns = in.slowdowns;
+        sprintSpeed = in.sprintSpeed;
+    }
+
+    /** This input was played from {@code start}. */
+    void keepStart(PlayerPhysics start) {
+        startGround = start.onGround;
+        startWeb = start.inWeb;
+        startBody = start.body;
+        startSprint = start.airSprinting;
+        startCrouched = start.crouched;
+        startMotionX = start.motionX;
+        startMotionY = start.motionY;
+        startMotionZ = start.motionZ;
+        startPastX = start.box.pastX;
+        startPastZ = start.box.pastZ;
+        strider = start.depthStrider;
+    }
+
     /** Makes {@code start} the one this input was played from. */
     void restoreStart(PlayerPhysics start) {
         start.onGround = startGround;

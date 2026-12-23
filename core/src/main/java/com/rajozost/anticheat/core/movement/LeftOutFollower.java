@@ -2,7 +2,9 @@ package com.rajozost.anticheat.core.movement;
 
 import com.rajozost.anticheat.core.version.Protocols;
 
-/** {@link TickFollower} after a tick whose position the client left out: near the last one it sent, no more is known. */
+/**
+ * {@link TickFollower} after a tick whose position the client left out: near the last one it sent, no more is known.
+ */
 final class LeftOutFollower {
 
     private static final double DRAG = TickFollower.DRAG;
@@ -161,6 +163,6 @@ final class LeftOutFollower {
                         && !chosen.end.onLadder
                 && !chosen.end.around.endsOnLadder(w) && !Surroundings.liquidWithin(w, search.start, startSlack)
                         && !client.liftsNear(w, startSlack + client.omit)
-                && (chosen.end.onGround || !search.edgeMayHold(w, t));
+                && (chosen.end.onGround || !search.reach.edgeMayHold(w, t));
     }
 }

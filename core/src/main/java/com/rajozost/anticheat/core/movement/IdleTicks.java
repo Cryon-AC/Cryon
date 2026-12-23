@@ -335,7 +335,7 @@ final class IdleTicks {
                             search.idleNow.endPose(w);
                             search.simulations++;
                             if (search.idleNow.uncertain) {
-                                if (search.reachSent(search.idleNow, WallProbe.ALL_FACES) <= client.omit) {
+                                if (search.reach.leastFromSent(search.idleNow, WallProbe.ALL_FACES) <= client.omit) {
                                     // An idle tick that may have been: what it left is not known.
                                     search.uncertainScore = 0.0D;
                                 }
