@@ -33,7 +33,7 @@ class ViaBackwardsTicksTest {
                 String what = Protocols.name(client) + " on " + Protocols.name(server);
                 assertEquals(sent, judged[0], what + ": ticks");
                 assertEquals("{}", flags.toString(), what);
-                assertFalse(wire.session.context().inputReported(), what + ": keys");
+                assertFalse(wire.session.context().keys().inputReported(), what + ": keys");
             }
         }
     }

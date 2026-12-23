@@ -276,7 +276,8 @@ public final class ScaffoldChecks extends CheckFamily
         }
         maxTicks += 1L + gap;
         ringMaxTicks[slot] = maxTicks;
-        ringBlind[slot] = player.rotationForcedThisTick() || player.cameraAwayThisTick() || player.selfPossiblyRiding();
+        ringBlind[slot] = player.rotationForcedThisTick() || player.camera().cameraAwayThisTick()
+                || player.selfPossiblyRiding();
         if (ringBlind[slot]) {
             // Teleport, respawn, world change, camera or vehicle: E and G never chain a click across it, clicked or not.
             anchorValid = false;
@@ -296,7 +297,7 @@ public final class ScaffoldChecks extends CheckFamily
         pending = 0;
         pendingFace = -1;
         judgeReturn(player, now, n > 0 && !ringBlind[slot]);
-        if (n == 0 || player.cameraAwayThisTick()) {
+        if (n == 0 || player.camera().cameraAwayThisTick()) {
             if (skipping) {
                 pickSkips.settle(player);
             }

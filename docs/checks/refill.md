@@ -37,7 +37,7 @@ from 1.21.2, by their keys (A), as below. Details and sources: `docs/CLIENT-1.9.
 1.9+ (`Punisher.viaFlagOnly`).
 
 A 1.9-1.21.1 client sends no flying packet in an idle tick, and behind its inventory it is idle. B therefore adds the
-most ticks the client may have run without one, by the clock of the last second's packets (`PlayerContext.tickGap`,
+most ticks the client may have run without one, by the clock of the last second's packets (`TickSpans.tickGap`,
 `ticksEndedBeforeClick`): a first click that may be fast or slow is not judged, so packets that arrive bunched after a
 stall never look like a fast hand. Clients that send a packet every tick are judged as before.
 

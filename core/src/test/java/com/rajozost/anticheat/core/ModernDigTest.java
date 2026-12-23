@@ -28,7 +28,7 @@ class ModernDigTest {
         ctx.clientVersion(0, protocol);
         ctx.serverJoinGame(0, 1);
         ctx.serverGameMode(0, ConnectionEvents.GAME_MODE_SURVIVAL);
-        ctx.addTickListener((p, nanos) -> clicks.add(p.clicksThisTick()));
+        ctx.addTickListener((p, nanos) -> clicks.add(p.clicks().clicksThisTick()));
         tick();
         clicks.clear();
     }

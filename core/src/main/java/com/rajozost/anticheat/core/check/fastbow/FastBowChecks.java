@@ -65,7 +65,7 @@ public final class FastBowChecks extends CheckFamily implements PlayerContext.It
         boolean spansOneTick = oneTick && oneTickLast;
         oneTickLast = oneTick;
         if (releaseAfterLast && have0 && have1 && !forced && !forcedLast && spansOneTick
-                && !player.cameraAwayThisTick()
+                && !player.camera().cameraAwayThisTick()
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             CheckSettings s = settings(CheckType.FASTBOW_B);

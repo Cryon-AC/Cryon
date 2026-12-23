@@ -150,7 +150,7 @@ class RespawnTest {
     /** A proxy names the version a while after the join: a client that loads its world until then still loads it. */
     @Test
     void aVersionNamedLateFindsTheClientStillLoading() {
-        PlayerContext late = silentFor(PlayerContext.LATE_VERSION_TICKS - 1);
+        PlayerContext late = silentFor(RespawnState.LATE_VERSION_TICKS - 1);
         assertTrue(late.loadingWorld(), "not known yet whether it loads");
         late.clientVersion(200, Protocols.V1_21_9);
         late.clientTickEnd(200);
@@ -164,8 +164,8 @@ class RespawnTest {
     /** No version is ever named for a 1.8.9 client: one that stays silent is judged once no proxy could name it. */
     @Test
     void aSilentClientWithoutAVersionIsNotLoadingForLong() {
-        assertTrue(silentFor(PlayerContext.LATE_VERSION_TICKS - 1).loadingWorld());
-        PlayerContext silent = silentFor(PlayerContext.LATE_VERSION_TICKS);
+        assertTrue(silentFor(RespawnState.LATE_VERSION_TICKS - 1).loadingWorld());
+        PlayerContext silent = silentFor(RespawnState.LATE_VERSION_TICKS);
         assertFalse(silent.loadingWorld());
         status(silent, 300);
         assertFalse(silent.loadingWorld());

@@ -232,7 +232,7 @@ public final class AutoBlockChecks extends CheckFamily implements PlayerContext.
 
     /** A sword block or bow draw started in an earlier tick surely still goes on. */
     private boolean surelyUsing(PlayerContext player) {
-        return useKind != ConnectionEvents.USE_NONE && useTick < tickIndex && player.handClicksThisTick() == 0
+        return useKind != ConnectionEvents.USE_NONE && useTick < tickIndex && player.window().handClicksThisTick() == 0
                 && player.latency().ackedSequence() < useEndSeq
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE);
     }
@@ -252,15 +252,15 @@ public final class AutoBlockChecks extends CheckFamily implements PlayerContext.
         releaseThisTick = false;
         placeThisTick = false;
         conflict = 0;
-        if (player.handClicksThisTick() > 0 || player.latency().ackedSequence() >= useEndSeq) {
+        if (player.window().handClicksThisTick() > 0 || player.latency().ackedSequence() >= useEndSeq) {
             // A click on the slot in hand may move the stack away, which ends the use without a packet; so does the
             // server packet that replaced it once the client may have processed it.
             useKind = ConnectionEvents.USE_NONE;
         }
         // 1.9+: a span that may hold skipped ticks may hold a release and a later tick's use.
-        boolean oneTick = player.skippedBeforeTick() == 0;
+        boolean oneTick = player.spans().skippedBeforeTick() == 0;
         tickIndex++;
-        if ((clicks == 0 && !released) || player.cameraAwayThisTick()
+        if ((clicks == 0 && !released) || player.camera().cameraAwayThisTick()
                 || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;
         }

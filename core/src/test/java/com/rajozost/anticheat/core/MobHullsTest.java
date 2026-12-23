@@ -48,7 +48,7 @@ class MobHullsTest {
         ctx.serverJoinGame(0, 1);
         ctx.clientFlying(1, true, 0, 64, 0, true, -90F, 0F, true);
         // The full model's mobs, far behind the attacker.
-        for (int i = 0; i < PlayerContext.MAX_MOBS; i++) {
+        for (int i = 0; i < EntityUpdates.MAX_MOBS; i++) {
             ctx.serverSpawnMob(2, 100 + i, ZOMBIE, -40 * 32, 64 * 32, i * 32);
         }
         sync();
@@ -128,7 +128,7 @@ class MobHullsTest {
         ctx.serverDestroyEntities(time++, new int[]{100});
         sync();
         tick();
-        assertEquals(PlayerContext.MAX_MOBS - 1, ctx.mobs().size());
+        assertEquals(EntityUpdates.MAX_MOBS - 1, ctx.mobs().size());
         ctx.serverEntityRelativeMove(time++, MOB, 32, 0, 0, true);
         assertNull(ctx.mobHulls().get(MOB));
         assertNotNull(ctx.mobs().get(MOB));

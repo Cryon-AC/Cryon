@@ -86,7 +86,7 @@ public final class SprintChecks extends CheckFamily
 
     @Override
     public void onHealth(PlayerContext player, float health, int food, long nanos) {
-        if (!player.inputReported()) {
+        if (!player.keys().inputReported()) {
             return;
         }
         newEntity(player);
@@ -115,7 +115,7 @@ public final class SprintChecks extends CheckFamily
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        if (!player.inputReported()) {
+        if (!player.keys().inputReported()) {
             return;
         }
         newEntity(player);
@@ -147,9 +147,9 @@ public final class SprintChecks extends CheckFamily
         if (!judge) {
             return;
         }
-        int keys = player.inputKeys();
+        int keys = player.keys().inputKeys();
         boolean hungry = foodConfirmed <= SPRINT_FOOD && (foodSeq < 0L || foodPendingMax <= SPRINT_FOOD)
-                && !player.possiblyMayFly();
+                && !player.abilities().possiblyMayFly();
         if (hungry) {
             enqueue(player, HUNGRY, foodConfirmed, px, py, pz, x, y, z, ackedSeq);
         } else if (InputKeys.forward(keys) <= 0) {

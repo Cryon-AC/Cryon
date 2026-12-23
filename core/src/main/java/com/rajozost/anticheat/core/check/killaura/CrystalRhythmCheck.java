@@ -65,7 +65,8 @@ final class CrystalRhythmCheck {
         long acked = player.latency().ackedSequence();
         answered[slot] = acked;
         single[slot] = oneTick;
-        if (player.clicksThisTick() > player.attacksThisTick() || player.ticksSinceDig() == 0) {
+        if (player.clicks().clicksThisTick() > player.clicks().attacksThisTick()
+                || player.digs().ticksSinceDig() == 0) {
             lastEarlyClick = now;
         }
         if (unknown) {

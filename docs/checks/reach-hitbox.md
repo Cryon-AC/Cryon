@@ -340,7 +340,7 @@ the skeleton uses the wither skeleton's 0.72 x 2.535. Tracked: creeper, skeleton
 enderman, cave spider, silverfish, blaze, witch, endermite, pig, sheep, cow, chicken, wolf, mooshroom, snow golem,
 ocelot, iron golem, horse, rabbit, villager. Not tracked: slime and magma cube (size from metadata), giant, ender
 dragon (parts), and mobs with client-side movement (ghast, bat, squid, guardian, wither). Armor stands are objects
-(`S0E`). At most 96 mobs per player get the full model (`PlayerContext.MAX_MOBS`); beyond that new ones are kept
+(`S0E`). At most 96 mobs per player get the full model (`EntityUpdates.MAX_MOBS`); beyond that new ones are kept
 as the box of their server positions (ReachB only, up to 1,024; see the third review above).
 1.7 and 1.9+ clients track them with their own release's boxes (`MobSizes`; 1.9+ since 2026-12-22, #376): 4,608
 two-minute fights with a zombie on 1.12.2 and 1.21.11, 10-60 fps and four lines, no Reach, Hitbox or Misplace flag.

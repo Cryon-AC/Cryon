@@ -431,7 +431,7 @@ own 50 ms clock. They are now judged (only flags) instead of skipped:
 - A status-only packet with unchanged onGround is not a tick (`PlayerContext.tickStatusOnly`): TimerA/C count only
   ticks the client really sent, which a fast timer still speeds up.
 - TimerB judges only ticks proven to have come right after the previous one: `TickGaps.adjacentInFreeFall()` (the fall
-  between them is larger than a skipped tick could hide) or, from 2026-12-22, `PlayerContext.movedEveryTick()` (the
+  between them is larger than a skipped tick could hide) or, from 2026-12-22, `TickSpans.movedEveryTick()` (the
   player moved farther than a tick after a skipped one can: walking, sprinting, jumping). An unproven tick keeps the
   balance and moves its clock up to the present, so the slowness of a sprint adds up across the stops in between (Grim's
   NegativeTimer starts over). From 2026-12-22 (#302)

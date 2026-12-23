@@ -133,7 +133,7 @@ public final class AutoTotemChecks extends CheckFamily
     /** An anchor goes off with any item but glowstone; which block was clicked is not known here. */
     @Override
     public void onBlockPlace(PlayerContext player, int face, long nanos) {
-        int item = player.usedItemId();
+        int item = player.hand().usedItemId();
         exploded = item == ConnectionEvents.ITEM_GLOWSTONE || item == ConnectionEvents.ITEM_END_CRYSTAL
                 || item == ConnectionEvents.ITEM_OBSIDIAN ? exploded : nanos;
     }

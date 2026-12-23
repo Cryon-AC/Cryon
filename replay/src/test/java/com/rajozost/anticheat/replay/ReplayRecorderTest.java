@@ -151,9 +151,9 @@ class ReplayRecorderTest {
         PlayerContext replayed = new PlayerContext(uuid, "replayed");
         new TraceReader(new ByteArrayInputStream(out.get(0).trace)).replay(replayed);
         assertEquals(774, replayed.protocol());
-        assertTrue(replayed.inputReported());
-        assertEquals(InputKeys.FORWARD | InputKeys.SPRINT, replayed.inputKeys());
-        assertEquals(0, replayed.inputPackets(), "the keyframe is no packet");
+        assertTrue(replayed.keys().inputReported());
+        assertEquals(InputKeys.FORWARD | InputKeys.SPRINT, replayed.keys().inputKeys());
+        assertEquals(0, replayed.keys().inputPackets(), "the keyframe is no packet");
         assertTrue(replayed.viaSettingsReported());
         assertEquals(settings, replayed.viaSettings());
     }

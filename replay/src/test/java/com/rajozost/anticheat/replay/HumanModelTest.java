@@ -335,7 +335,7 @@ class HumanModelTest {
         @Override
         public void onClientTick(PlayerContext p, long nanos) {
             tick++;
-            rec.click(tick, p.clicksThisTick());
+            rec.click(tick, p.clicks().clicksThisTick());
             if (target != Integer.MIN_VALUE && since <= 60 && p.self().hasPosition() && p.self().hasLook()) {
                 TrackedPlayer t = p.entities().get(target);
                 if (t != null && t.branchCount() > 0) {

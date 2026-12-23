@@ -81,7 +81,7 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
 
         // Not a click that was in flight when the server closed the window (S2E, S07): the client sends no C0D for that
         // close, so nothing would end the window again.
-        int open = player.windowCertainlyOpen() ? player.openWindow() : -1;
+        int open = player.window().certainlyOpen() ? player.window().openWindow() : -1;
         if (open != window) {
             endWindow(open);
         }
@@ -149,7 +149,7 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
             d.pass(s);
             return;
         }
-        int open = player.openWindow();
+        int open = player.window().openWindow();
         d.failWeighted(player, s, sink, 2.0D, 1.0D, String.format("%s %s while still sprinting (a screen releases the"
                 + " keys in its first tick)", what, open == 0 ? "the inventory" : open < 0 ? "a window"
                 : "window " + open));
@@ -157,8 +157,8 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
 
     /** InventoryWalkB: a rotation change in a tick a proven window was on screen for its whole span. */
     private void judgeTurn(PlayerContext player) {
-        boolean open = player.windowCertainlyOpen();
-        if (player.windowProofsThisTick() > 0) {
+        boolean open = player.window().certainlyOpen();
+        if (player.window().proofsThisTick() > 0) {
             turnArmed = true;
         }
         float yaw = player.self().yaw();
@@ -175,7 +175,8 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
                 turnArmed = false;
                 b.failWeighted(player, s, sink, 2.0D, Math.max(dYaw, dPitch), String.format(
                         "turned %.2f/%.2f degrees with %s open", dYaw, dPitch,
-                        player.openWindow() == 0 ? "the inventory" : "window " + player.openWindow()));
+                        player.window().openWindow() == 0 ? "the inventory" : "window "
+                                + player.window().openWindow()));
             }
         }
         if (!open && openLastTick) {

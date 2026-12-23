@@ -111,12 +111,12 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
             used(2);
             useAfterLast = true;
             useWithRotation(player);
-            if (heal(player.usedItemId(), player.usedItemData())) {
+            if (heal(player.hand().usedItemId(), player.hand().usedItemData())) {
                 healed(player);
             }
         } else if (cause == PlayerContext.FlagCause.HELD_ITEM) {
             if (after(1)) {
-                afterSlot = player.heldSlot();
+                afterSlot = player.hand().heldSlot();
             }
         }
     }
@@ -243,7 +243,7 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
     private void healed(PlayerContext player) {
         noteDropHandled(player);
         long since = ticks - dropTick;
-        if (dropTick < 0 || since > REACTION_WINDOW || player.cameraAwayThisTick()
+        if (dropTick < 0 || since > REACTION_WINDOW || player.camera().cameraAwayThisTick()
                 || player.gameMode().possibly(GameModeTracker.CREATIVE)) {
             return;
         }
@@ -293,9 +293,9 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         noteDropHandled(player);
-        ticks += player.skipsTicks() ? 1 + player.skippedBeforeTick() : 1;
+        ticks += player.skipsTicks() ? 1 + player.spans().skippedBeforeTick() : 1;
         boolean oneTick = spans.next(player);
-        boolean skip = player.cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.CREATIVE)
+        boolean skip = player.camera().cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.CREATIVE)
                 || player.gameMode().possibly(GameModeTracker.SPECTATOR);
         judgeOrder(player, skip || !oneTick);
         judgeRotation(player, skip, oneTick);

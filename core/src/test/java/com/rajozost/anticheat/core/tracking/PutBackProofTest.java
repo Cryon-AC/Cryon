@@ -15,7 +15,7 @@ class PutBackProofTest {
         player.clientVersion(0L, protocol);
         player.serverJoinGame(0L, 1);
         int[] proven = new int[1];
-        player.addTickListener((p, n) -> proven[0] += p.movedEveryTick() ? 1 : 0);
+        player.addTickListener((p, n) -> proven[0] += p.spans().movedEveryTick() ? 1 : 0);
         long nanos = 1_000_000_000L;
         short id = -1;
         double x = 0.5D;

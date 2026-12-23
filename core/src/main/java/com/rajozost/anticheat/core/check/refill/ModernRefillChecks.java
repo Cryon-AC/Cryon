@@ -35,7 +35,7 @@ import java.util.function.Supplier;
  *       {@value RefillChecks#FAST_MS} ms of that is faster than a hand. One click alone may be a fight's click that
  *       landed on the new screen, where the cursor starts in the middle of the inventory (never on armour). For a
  *       client that skips idle ticks (1.12-1.21.1) every tick it may have run without a packet counts
- *       ({@link PlayerContext#tickGap}, {@link PlayerContext#ticksEndedBeforeClick}): packets that arrive bunched after
+ *       ({@link TickSpans#tickGap}, {@link TickSpans#ticksEndedBeforeClick}): packets that arrive bunched after
  *       a stall prove nothing.</li>
  * </ul>
  * O(1) per packet, no allocation unless it reports.
@@ -133,7 +133,7 @@ public final class ModernRefillChecks extends CheckFamily implements PlayerConte
         playerTicked = player.self().positionExact();
         heldKeys = 0;
         if (ticksSinceAction <= FAST_TICKS_SINCE_ACTION) {
-            hiddenTicks += player.tickGap();
+            hiddenTicks += player.spans().tickGap();
             if (++ticksSinceAction == 1) {
                 actionTickNanos = nanos;
             }
@@ -186,7 +186,7 @@ public final class ModernRefillChecks extends CheckFamily implements PlayerConte
         }
         boolean opened = !open;
         open = true;
-        if (player.inputReported()) {
+        if (player.keys().inputReported()) {
             judgeKeys(player, slot, mode, opened);
         }
         if (heldKeys == 0) {
@@ -195,12 +195,12 @@ public final class ModernRefillChecks extends CheckFamily implements PlayerConte
     }
 
     private void judgeKeys(PlayerContext player, int slot, int mode, boolean opened) {
-        int keys = player.inputKeys() & InventoryWalkChecks.screenReleases(player.protocol());
+        int keys = player.keys().inputKeys() & InventoryWalkChecks.screenReleases(player.protocol());
         if (opened && playerTicked) {
             clicksJudged++;
             if (keys != 0) {
                 heldKeys = keys;
-                heldItem = player.clickedItem();
+                heldItem = player.window().clickedItem();
                 heldSlot = slot;
                 heldMode = mode;
             } else {
@@ -222,7 +222,7 @@ public final class ModernRefillChecks extends CheckFamily implements PlayerConte
         long elapsed = ticksSinceAction > 0 ? nanos - actionTickNanos
                 : player.skipsTicks() ? nanos - lastTickNanos : 0L;
         boolean soon = ticksSinceAction <= FAST_TICKS_SINCE_ACTION && elapsed <= RefillChecks.FAST_MS * MS;
-        boolean fast = soon && ticksSinceAction + hiddenTicks + player.ticksEndedBeforeClick(nanos)
+        boolean fast = soon && ticksSinceAction + hiddenTicks + player.spans().ticksEndedBeforeClick(nanos)
                 <= FAST_TICKS_SINCE_ACTION;
         if (opened) {
             if (soon && !fast) {
@@ -240,7 +240,8 @@ public final class ModernRefillChecks extends CheckFamily implements PlayerConte
                 || slot >= RefillChecks.FIRST_ARMOR_SLOT && slot <= RefillChecks.LAST_ARMOR_SLOT)) {
             fastSlot = NO_SLOT;
             reaction.fail(player, s, sink, 0.0D, String.format("%s %.0f ms after a tick that %s, with no time to"
-                    + " open the inventory", RefillChecks.describe(player.clickedItem(), slot, mode), elapsed / 1e6,
+                    + " open the inventory", RefillChecks.describe(player.window().clickedItem(), slot, mode),
+                    elapsed / 1e6,
                     ticksSinceAction == FAST_TICKS_SINCE_ACTION ? "still turned or acted" : "acted on the world"));
         }
     }

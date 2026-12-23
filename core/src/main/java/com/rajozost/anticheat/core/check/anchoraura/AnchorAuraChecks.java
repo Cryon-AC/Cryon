@@ -115,7 +115,7 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
     public void onBlockPlace(PlayerContext player, int face, long nanos) {
         grid.arrive(player, nanos);
         this.face = face;
-        item = player.usedItemId();
+        item = player.hand().usedItemId();
         clickAfterSlot(player);
     }
 
@@ -136,7 +136,7 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
             }
             if (charged[i] != 0L) {
                 setOff[i] = grid.open();
-                usedSlot = player.heldSlot();
+                usedSlot = player.hand().heldSlot();
                 lastClicked = clicked[i];
                 return;
             }
@@ -169,13 +169,13 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
 
     /** Slots from the click's to the one in hand now, the short way round. */
     private int away(PlayerContext player) {
-        int by = Math.abs(player.heldSlot() - usedSlot);
+        int by = Math.abs(player.hand().heldSlot() - usedSlot);
         return Math.min(by, 9 - by);
     }
 
     private void used(PlayerContext player) {
         usedAt = grid.open();
-        usedSlot = player.heldSlot();
+        usedSlot = player.hand().heldSlot();
         switchedAt = 0L;
     }
 
@@ -248,7 +248,7 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
         long from = usedAt;
         long to = switchedAt;
         usedAt = 0L;
-        if (to == from || to - from > LONGEST || !certain(from, to) || !idle && player.swungInTick()) {
+        if (to == from || to - from > LONGEST || !certain(from, to) || !idle && player.clicks().swungInTick()) {
             return; // the button held on a block takes the slot of that tick's keys
         }
         turning = to - from == 1L;

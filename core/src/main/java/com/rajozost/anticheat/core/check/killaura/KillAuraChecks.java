@@ -104,7 +104,7 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
     private final boolean[] opensUp = new boolean[MAX_TICK_ATTACKS];
     private final int[] orderFlags = new int[MAX_TICK_ATTACKS];
 
-    /** {@link PlayerContext#attacksWithoutSwing} at the last tick: the 1.9+ ones since are KillAuraA's. */
+    /** {@link Clicks#attacksWithoutSwing} at the last tick: the 1.9+ ones since are KillAuraA's. */
     private long noSwingSeen;
 
     // The previous tick-ending flying packet.
@@ -271,7 +271,7 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
             return modernUse.goesOn(player, acked) && !player.gameMode().possibly(GameModeTracker.CREATIVE);
         }
         usingKind = useKind;
-        return useKind != ConnectionEvents.USE_NONE && useTick < tickIndex && player.handClicksThisTick() == 0
+        return useKind != ConnectionEvents.USE_NONE && useTick < tickIndex && player.window().handClicksThisTick() == 0
                 && acked < useEndSeq
                 && (useKind != ConnectionEvents.USE_CONSUME || acked <= useSeq + CONSUME_TRANSACTIONS)
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE);
@@ -282,7 +282,7 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
      * server tick, an inventory update in the ticks in which the use key came up); most of a player's meals never.
      */
     private boolean ghostMeal(PlayerContext player) {
-        if (ghostSeq < 0 || !player.serverUsesItem() || tickIndex - ghostTick < GHOST_TICKS
+        if (ghostSeq < 0 || !player.hand().serverUsesItem() || tickIndex - ghostTick < GHOST_TICKS
                 || player.latency().sentSequence() - ghostSeq < GHOST_TICKS) {
             return false;
         }
@@ -295,7 +295,7 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
 
     /** The server's meals: one from its flag's start to its end, however many {@code C08}s it holds. */
     private void countMeal(PlayerContext player) {
-        if (!player.serverUsesItem()) {
+        if (!player.hand().serverUsesItem()) {
             mealCounted = false;
             ghostCounted = false;
         } else if (!mealCounted && mealSeq >= 0 && player.latency().sentSequence() - mealSeq >= MEAL_TRANSACTIONS) {
@@ -484,7 +484,7 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
         spectatorAtLastTick = spectator;
         ackedAtLastTick = player.latency().ackedSequence();
         boolean forced = player.rotationForcedThisTick();
-        long noSwing = player.attacksWithoutSwing();
+        long noSwing = player.clicks().attacksWithoutSwing();
         int noSwingNow = (int) Math.min(MAX_TICK_ATTACKS, noSwing - noSwingSeen);
         noSwingSeen = noSwing;
         if (Protocols.swingsAfterAttack(player.protocol())) {
@@ -525,7 +525,7 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
             judgeInteracts(player, cfg.get(CheckType.KILLAURA_J), unknown || spectator);
         }
         jCount = 0;
-        if (player.handClicksThisTick() > 0 || player.latency().ackedSequence() >= useEndSeq) {
+        if (player.window().handClicksThisTick() > 0 || player.latency().ackedSequence() >= useEndSeq) {
             // A click on the slot in hand may move the stack away, which ends the use without a packet; so does the
             // server packet that replaced it once the client may have processed it.
             mealEnded(player);
@@ -554,7 +554,7 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
 
     /**
      * The aim checks (KillAuraD, F, G, M and Aim) for one tick. {@code gap}: the most ticks beyond one since the
-     * previous call ({@link PlayerContext#tickGap}, 0 for a client that ends every tick with a flying packet). A tick
+     * previous call ({@link TickSpans#tickGap}, 0 for a client that ends every tick with a flying packet). A tick
      * without a flying packet did not turn, so each call's turn is one tick's; the checks count ticks with it, judge
      * what lies within a number of ticks only where it surely does, and join turns into runs of consecutive ticks only
      * across spans of one tick. KillAuraI ({@code triggerUnknown}: its span is not judged) runs between them.
@@ -577,17 +577,17 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
 
     /**
      * A 1.9+ client (ViaVersion), as a version branch: KillAuraA with the 1.9+ order (each attack directly followed by
-     * its swing, {@link PlayerContext#attacksWithoutSwing}; the rest of 1.8.9's order on a span proven to be one tick),
+     * its swing, {@link Clicks#attacksWithoutSwing}; the rest of 1.8.9's order on a span proven to be one tick),
      * KillAuraI with the release's pick on such spans, and the aim checks with the span's tick gap
      * ({@link #aimTick}). KillAuraA's open dig, KillAuraE and KillAuraJ as for 1.8.9, with the use a 1.9+ client surely
      * goes on with ({@link SureUse}); what a release or use forbids in its own tick needs a span of one tick.
      */
     private void modernTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean spectator,
                             boolean forced, int noSwing, long nanos) {
-        boolean oneTick = player.skippedBeforeTick() == 0;
+        boolean oneTick = player.spans().skippedBeforeTick() == 0;
         // ViaVersion (1.16+) drops swings while a window the server opened is open in its view, which starts before the
         // client processed the S2D: that tick's attacks are not judged.
-        if (!unknown && !player.swingMayBeDroppedInTick()) {
+        if (!unknown && !player.clicks().swingMayBeDroppedInTick()) {
             judgeModernOrder(player, cfg.get(CheckType.KILLAURA_A), noSwing, oneTick, forced);
         }
         if (crystals == null) {
@@ -597,7 +597,8 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
                 trigger.check(), sink);
         openDig(player, unknown);
         judgeUses(player, cfg, unknown, spectator, oneTick);
-        aimTick(player, cfg, unknown, spectator, forced, player.tickGap(), unknown || spectator || !oneTick, nanos);
+        aimTick(player, cfg, unknown, spectator, forced, player.spans().tickGap(), unknown || spectator
+                || !oneTick, nanos);
         count = 0;
         knownAttack = false;
         firstPlayer = -1;
@@ -615,7 +616,7 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
         if (!s.enabled) {
             return;
         }
-        double weight = player.tickCertain() ? 1.0D : oneTick ? BY_TIMING : 0.0D;
+        double weight = player.spans().tickCertain() ? 1.0D : oneTick ? BY_TIMING : 0.0D;
         for (int i = 0; i < count; i++) {
             int flags = orderFlags[i];
             if ((flags & NO_SWING) != 0) {
@@ -631,7 +632,7 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
         }
         for (int i = 0; i < noSwing; i++) {
             judgedAttacks++;
-            order.fail(player, s, sink, 1.0D, "attack #" + player.noSwingTarget()
+            order.fail(player, s, sink, 1.0D, "attack #" + player.clicks().noSwingTarget()
                     + " without the arm swing a 1.9+ client sends directly after it");
         }
     }
@@ -671,12 +672,12 @@ public final class KillAuraChecks implements RuleSource, AttackListener, PlayerC
 
     /**
      * A failure that holds only if its span was one tick. Where only the packets' timing says so (a 1.9+ client,
-     * {@link PlayerContext#tickCertain} false) it can be wrong, when the delay falls by a tick just where the client
+     * {@link TickSpans#tickCertain} false) it can be wrong, when the delay falls by a tick just where the client
      * skipped one: it adds to the buffer, but is reported only once that confirms.
      */
     private void failTick(SubCheck check, PlayerContext player, CheckSettings s, double weight, String detail) {
         Violation v = check.failDeferred(player, s, weight, 1.0D, detail);
-        if (v.confirmed || player.tickCertain()) {
+        if (v.confirmed || player.spans().tickCertain()) {
             check.report(sink, v);
         } else {
             check.drop(v);

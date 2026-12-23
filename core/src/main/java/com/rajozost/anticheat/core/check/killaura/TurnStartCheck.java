@@ -85,7 +85,7 @@ final class TurnStartCheck implements Consumer<TrackedPlayer> {
 
     /**
      * Called once per tick-ending flying with the first player attacked in the tick, or -1. {@code gap}: the most ticks
-     * without a flying packet, so without a turn, that may lie before this one ({@link PlayerContext#tickGap}).
+     * without a flying packet, so without a turn, that may lie before this one ({@link TickSpans#tickGap}).
      */
     void onTick(PlayerContext player, CheckSettings s, int attacked, boolean unknown, boolean forced, int gap,
                 long nanos, ViolationSink sink) {

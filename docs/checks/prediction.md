@@ -560,7 +560,7 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   prediction never tried that slowdown: test-mode replays #11-13 on mc-test (KillAura + AimAssist on the probe, ping
   23 ms) failed PredictionA 10, 6 and 2 times ("Slow", 0.035-0.06) and SpeedB with them. The bridge now records them as
   `clientHiddenAttack` (trace record 61), which PredictionA, SpeedA/B and NoSlow count as hits
-  (`PlayerContext.movementAttacksThisTick`); no other check sees them. `HiddenAttackReplayTest`: replay #12 6 fails
+  (`Clicks.movementAttacksThisTick`); no other check sees them. `HiddenAttackReplayTest`: replay #12 6 fails
   as recorded, 0 with the hidden attacks (11: 10 to 0, 13: 2 to 0).
 - Two setbacks to the same place with a transaction between, the client lagging (join with 3.5 s ping, test-mode
   replay #26 on mc-test, 2026-11-29): the client answers the first, then sends its next tick at the same place in the
@@ -715,7 +715,7 @@ NoSlowA or the NoSlow rule) and does not any more; none is a wider tolerance, on
 | Is still full (`S06` on its way), or already hungry when the server has it full | The food was judged as eaten, or not at all |
 | Left out its position in the tick after a teleport's answer: it stands near where it last reported itself | NoSlowA measured from the teleport's target |
 
-`PlayerContext.handMayDiffer/handItemMayDiffer/handChangeSeq/mayBeFull/reportedSlot` hold these rules for both checks
+`HeldItem.handMayDiffer/handItemMayDiffer/handChangeSeq/mayBeFull/reportedSlot` hold these rules for both checks
 (`HandOnItsWayTest`). 0 failures and 0 flags: 13 scenarios x 15 mixes of events x 30 seeds. The harness can fail: the same
 client without the slowdown is flagged by NoSlowA and PredictionA on stone, ice and terrain (`noSlowIsFlagged`).
 

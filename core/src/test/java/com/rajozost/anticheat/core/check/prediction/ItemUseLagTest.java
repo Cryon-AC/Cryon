@@ -210,7 +210,7 @@ class ItemUseLagTest {
                 send(() -> ctx.clientTransaction(nanos, 0, sent, true));
 
                 if (wearEvery > 0 && i % wearEvery == wearEvery - 1) {
-                    int worn = ctx.heldSlot();
+                    int worn = ctx.hand().heldSlot();
                     ctx.serverSetSlot(nanos, 0, 36 + worn);
                     send(() -> stackReplaced |= itemInUse && worn == slot);
                 }

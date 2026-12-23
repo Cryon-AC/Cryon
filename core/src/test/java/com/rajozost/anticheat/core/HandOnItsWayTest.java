@@ -78,21 +78,21 @@ class HandOnItsWayTest {
         tick();
         tick();
         events.clear();
-        assertFalse(ctx.handMayDiffer());
-        assertFalse(ctx.handItemMayDiffer());
+        assertFalse(ctx.hand().handMayDiffer());
+        assertFalse(ctx.hand().handItemMayDiffer());
     }
 
     @Test
     void aDropIsAnsweredAfterTheNextTransaction() {
         held(0);
         ctx.clientDigging(++now, ConnectionEvents.DIG_DROP_ITEM);
-        assertTrue(ctx.handMayDiffer());
+        assertTrue(ctx.hand().handMayDiffer());
         transaction();
         answerAll();
-        assertTrue(ctx.handMayDiffer());
+        assertTrue(ctx.hand().handMayDiffer());
         transaction();
         answerAll();
-        assertFalse(ctx.handMayDiffer());
+        assertFalse(ctx.hand().handMayDiffer());
     }
 
     @Test
@@ -101,10 +101,10 @@ class HandOnItsWayTest {
         ctx.serverHeldItemChange(++now, 2);
         assertEquals(Arrays.asList("server-slot"), events);
         // A switch of the client's own before it is never reported: another item until it has arrived.
-        assertTrue(ctx.handItemMayDiffer());
+        assertTrue(ctx.hand().handItemMayDiffer());
         transaction();
         answerAll();
-        assertFalse(ctx.handItemMayDiffer());
+        assertFalse(ctx.hand().handItemMayDiffer());
         events.clear();
         ctx.serverHeldItemChange(++now, 3);
         assertEquals(Arrays.asList("server-end", "server-slot"), events);
@@ -126,15 +126,15 @@ class HandOnItsWayTest {
         held(0);
         transaction();
         ctx.serverSetSlot(++now, 0, HOTBAR + 4);
-        assertEquals(Long.MAX_VALUE, ctx.handChangeSeq());
+        assertEquals(Long.MAX_VALUE, ctx.hand().handChangeSeq());
         transaction();
         ctx.clientHeldItemChange(++now, 4);
         // Written after the first of the two: the client may have it from that one's answer on.
-        assertEquals(sent - 1, ctx.handChangeSeq() - ctx.latency().ackedSequence() + answered);
-        assertTrue(ctx.handMayDiffer());
+        assertEquals(sent - 1, ctx.hand().handChangeSeq() - ctx.latency().ackedSequence() + answered);
+        assertTrue(ctx.hand().handMayDiffer());
         answerAll();
-        assertEquals(Long.MAX_VALUE, ctx.handChangeSeq());
-        assertFalse(ctx.handMayDiffer());
+        assertEquals(Long.MAX_VALUE, ctx.hand().handChangeSeq());
+        assertFalse(ctx.hand().handMayDiffer());
     }
 
     /** A sword worn every few ticks over a slow line: always one on its way, and each with its own answer. */
@@ -147,18 +147,18 @@ class HandOnItsWayTest {
         transaction();
         ctx.serverSetSlot(++now, 0, HOTBAR);
         transaction();
-        long first = ctx.handChangeSeq();
+        long first = ctx.hand().handChangeSeq();
         ctx.clientTransaction(++now, 0, (short) -++answered, true);
-        assertEquals(first, ctx.handChangeSeq());
+        assertEquals(first, ctx.hand().handChangeSeq());
         ctx.clientTransaction(++now, 0, (short) -++answered, true);
-        assertEquals(first + 2, ctx.handChangeSeq());
+        assertEquals(first + 2, ctx.hand().handChangeSeq());
         answerAll();
-        assertEquals(Long.MAX_VALUE, ctx.handChangeSeq());
+        assertEquals(Long.MAX_VALUE, ctx.hand().handChangeSeq());
         transaction();
         for (int i = 0; i < 40; i++) {
             ctx.serverSetSlot(++now, 0, HOTBAR);
         }
-        assertEquals(ctx.latency().ackedSequence(), ctx.handChangeSeq());
+        assertEquals(ctx.latency().ackedSequence(), ctx.hand().handChangeSeq());
     }
 
     @Test
@@ -194,12 +194,12 @@ class HandOnItsWayTest {
         ctx.serverHealth(++now, 20.0F, 20);
         transaction();
         answerAll();
-        assertTrue(ctx.mayBeFull());
+        assertTrue(ctx.hand().mayBeFull());
         ctx.serverHealth(++now, 20.0F, 19);
-        assertTrue(ctx.mayBeFull());
+        assertTrue(ctx.hand().mayBeFull());
         transaction();
         answerAll();
-        assertFalse(ctx.mayBeFull());
+        assertFalse(ctx.hand().mayBeFull());
     }
 
     @Test
@@ -209,18 +209,18 @@ class HandOnItsWayTest {
         ctx.serverSetSlot(now, 0, HOTBAR);
         transaction();
         answerAll();
-        assertFalse(ctx.handItemMayDiffer());
+        assertFalse(ctx.hand().handItemMayDiffer());
         // The same item again (its durability) is no other one; an apple is.
         ctx.serverSlotItem(++now, 0, HOTBAR, SWORD);
         ctx.serverSetSlot(now, 0, HOTBAR);
-        assertFalse(ctx.handItemMayDiffer());
-        assertTrue(ctx.handMayDiffer());
+        assertFalse(ctx.hand().handItemMayDiffer());
+        assertTrue(ctx.hand().handMayDiffer());
         ctx.serverSlotItem(++now, 0, HOTBAR, APPLE);
         ctx.serverSetSlot(now, 0, HOTBAR);
-        assertTrue(ctx.handItemMayDiffer());
+        assertTrue(ctx.hand().handItemMayDiffer());
         transaction();
         answerAll();
-        assertFalse(ctx.handItemMayDiffer());
+        assertFalse(ctx.hand().handItemMayDiffer());
     }
 
     /**

@@ -69,6 +69,22 @@ public final class NetworkSimulation {
         public long[][] burstWindows;
         /** If above 0, burst lengths are whole multiples (1-3) of this, +-5 ms (Wi-Fi power save: beacon interval). */
         public long burstQuantumMs;
+        /** If above 0, up to this much comes on top of baseMs, in straight lines to a new share every driftEveryMs. */
+        public double driftMs;
+        public long driftEveryMs = 15_000;
+        private double driftFrom;
+        private double driftTo;
+        private long driftStart;
+
+        /** What the drift adds at {@code t}, which never goes back. */
+        private double drift(long t, Random random) {
+            while (t - driftStart >= driftEveryMs) {
+                driftStart += driftEveryMs;
+                driftFrom = driftTo;
+                driftTo = random.nextDouble() * driftMs;
+            }
+            return driftFrom + (driftTo - driftFrom) * (t - driftStart) / driftEveryMs;
+        }
 
         public Link copy() {
             Link l = new Link();
@@ -83,6 +99,8 @@ public final class NetworkSimulation {
             l.burstMaxMs = burstMaxMs;
             l.burstWindows = burstWindows;
             l.burstQuantumMs = burstQuantumMs;
+            l.driftMs = driftMs;
+            l.driftEveryMs = driftEveryMs;
             return l;
         }
     }
@@ -308,6 +326,10 @@ public final class NetworkSimulation {
         public boolean knockbackMoves;
         public Cheat cheat = Cheat.NONE;
         public long cheatMs = 100;
+        /** BACKTRACK: it holds on for this long after a fight. */
+        public long cheatAfterMs;
+        /** BACKTRACK: above 0 the hold is drawn anew from [cheatMinMs, cheatMs] this often. */
+        public long cheatRedrawMs;
         /** BLINK: a blink starts this often (ms). */
         public long blinkEveryMs = 4_000;
         /** BLINK: hold the keep-alive answers too (Slinky); off, they pass ahead of the held packets (Vape). */
@@ -705,8 +727,11 @@ public final class NetworkSimulation {
     /** {@link Config#twinTarget}: the last attack went to the twin. */
     private boolean twinNext;
 
-    private long delay(Link link, boolean downlink) {
+    private long delay(Link link, boolean downlink, long t) {
         long d = Math.round(link.baseMs + random.nextDouble() * link.jitterMs);
+        if (link.driftMs > 0) {
+            d += Math.round(link.drift(t, random));
+        }
         if (link.loss > 0 && random.nextDouble() < link.loss) {
             int losses = downlink ? ++downLosses : ++upLosses;
             long rtt = Math.round(cfg.down.baseMs + cfg.up.baseMs);
@@ -729,7 +754,7 @@ public final class NetworkSimulation {
 
     /** Server writes at {@code t}: when does it reach the client? */
     private long downArrival(long t) {
-        long arrival = release(downBursts, t) + delay(cfg.down, true);
+        long arrival = release(downBursts, t) + delay(cfg.down, true, t);
         arrival = Math.max(arrival, downLast);
         downLast = arrival;
         return arrival;
@@ -737,7 +762,7 @@ public final class NetworkSimulation {
 
     /** The client writes at {@code t} (after the cheat let it go): when does it reach the server? */
     private long upArrival(long t) {
-        long arrival = release(upBursts, t) + delay(cfg.up, false);
+        long arrival = release(upBursts, t) + delay(cfg.up, false, t);
         arrival = Math.max(arrival, upLast);
         upLast = arrival;
         return arrival;
@@ -1083,11 +1108,20 @@ public final class NetworkSimulation {
         return cfg.cheat == Cheat.SMART_BACKTRACK ? gateDelay : cfg.cheatMs;
     }
 
+    /** {@link Cheat#BACKTRACK}'s delay at {@code t}. */
+    private long hold(long t) {
+        if (cfg.cheatRedrawMs == 0) {
+            return cfg.cheatMs;
+        }
+        double share = new SplittableRandom(cfg.seed * 7_000_003L + t / cfg.cheatRedrawMs).nextDouble();
+        return cfg.cheatMinMs + (long) (share * (cfg.cheatMs - cfg.cheatMinMs + 1));
+    }
+
     /** When the client lets an incoming packet that arrived at {@code t} through, given the cheat. */
     private long cheatIn(long t) {
         switch (cfg.cheat) {
             case BACKTRACK:
-                return fighting(t) ? t + cfg.cheatMs : t;
+                return fighting(t) || cfg.cheatAfterMs > 0 && fighting(t - cfg.cheatAfterMs) ? t + hold(t) : t;
             case PULSE_BACKTRACK:
                 // Held until the pulse at the latest: the pulse's own packets pass at once.
                 return !fighting(t) ? t : Math.min(t + cfg.cheatMs, t % cfg.pulseEveryMs < cfg.pulseOpenMs ? t

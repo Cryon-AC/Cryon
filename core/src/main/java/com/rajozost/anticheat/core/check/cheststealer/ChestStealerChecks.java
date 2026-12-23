@@ -176,7 +176,7 @@ public final class ChestStealerChecks extends CheckFamily
             ticksSinceOpen = -1;
         }
         boolean shift = mode == MODE_SHIFT && slot != OUTSIDE && slot >= 0;
-        int item = player.clickedItem();
+        int item = player.window().clickedItem();
         countRate(player, windowId, slot, mode, shift ? item : OTHER_CLICK);
         if (!shift) {
             return;
@@ -385,13 +385,13 @@ public final class ChestStealerChecks extends CheckFamily
             ticksSinceOpen = -1;
         }
         tick++;
-        if (player.cameraAwayThisTick()) {
+        if (player.camera().cameraAwayThisTick()) {
             rateThisTick = 0;
             releaseClicks = 0;
         }
         boolean oneTick = spans.next(player);
-        judgeRate(player, releaseClicks, player.skipsTicks() ? player.skippedBeforeTick() : 0);
-        if (count == 0 || player.cameraAwayThisTick() || !oneTick) {
+        judgeRate(player, releaseClicks, player.skipsTicks() ? player.spans().skippedBeforeTick() : 0);
+        if (count == 0 || player.camera().cameraAwayThisTick() || !oneTick) {
             return;
         }
         CheckSettings s = settings(CheckType.CHESTSTEALER_B);

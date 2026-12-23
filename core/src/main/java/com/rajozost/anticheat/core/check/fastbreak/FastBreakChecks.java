@@ -107,7 +107,7 @@ public final class FastBreakChecks extends CheckFamily
             restart(player);
             // A swing earlier in the START's tick counts as that tick's: 1.8.9 swings before START, 1.9+ after it, and
             // both swing once more after the tick's damage, so every order gives the START tick two.
-            swingsAtStart = player.swings() - (player.swungThisTick() ? 1 : 0);
+            swingsAtStart = player.clicks().swings() - (player.clicks().swungThisTick() ? 1 : 0);
             if (modern && delay > 0) {
                 // The ticks it may have run since the last flying packet spent the break delay first.
                 spendDelay(player.skipsTicks() ? skips.mostAt(player, nanos) : 0);
@@ -115,7 +115,7 @@ public final class FastBreakChecks extends CheckFamily
             }
             // Only a fresh click (C0A before START) damages in the START tick; a 1.9+ client's swings come after START
             // and bound its damage ticks instead.
-            damagePending = slot && (modern || player.swungThisTick());
+            damagePending = slot && (modern || player.clicks().swungThisTick());
         } else if (action == ConnectionEvents.DIG_ABORT) {
             digging &= !awaitingStart;
             awaitingStart = false;
@@ -124,7 +124,7 @@ public final class FastBreakChecks extends CheckFamily
             damagePending = digging && modern && slot;
         } else if (action == ConnectionEvents.DIG_FINISH) {
             // Swings ViaVersion dropped while a window the server opened was open do not bound the ticks: not judged.
-            awaitingFinish = digging && !awaitingStart && !player.swingMayBeDropped();
+            awaitingFinish = digging && !awaitingStart && !player.clicks().swingMayBeDropped();
             if (awaitingFinish) {
                 if (modern) {
                     // The ticks since the last flying packet up to this one: its own and those it may have skipped;
@@ -176,7 +176,7 @@ public final class FastBreakChecks extends CheckFamily
         spareTicks = 0;
         skips.giveBack(kept, delaySkips);
         // The first tick back on the block damages before its swing.
-        swingsAtStart = player.swings() - 1;
+        swingsAtStart = player.clicks().swings() - 1;
         damageTicks = 0;
         progress = 0.0F;
         totalStrength = 0.0D;
@@ -236,7 +236,7 @@ public final class FastBreakChecks extends CheckFamily
                 hardness = keepHardness;
                 harvest = keepHarvest;
             }
-            if (finish > base && (slotAfterStart < 0 || slotAfterStart == player.heldSlot())) {
+            if (finish > base && (slotAfterStart < 0 || slotAfterStart == player.hand().heldSlot())) {
                 // The START's tick changed the slot after it (clickBlock does not sync the slot, onPlayerDamageBlock
                 // does), or the main thread had not moved the item yet: the faster item counts for every tick. A slot
                 // changed later does not: isHittingPosition compares the held item, so the client starts over.
@@ -305,7 +305,7 @@ public final class FastBreakChecks extends CheckFamily
 
     /** One 1.9+ damage tick if a swing since START is left for it; false once none is, or the block is broken. */
     private boolean damageWithin(PlayerContext player, int spare) {
-        if (progress >= 1.0F || damageTicks + delayTicks >= player.swings() - swingsAtStart - spare) {
+        if (progress >= 1.0F || damageTicks + delayTicks >= player.clicks().swings() - swingsAtStart - spare) {
             return false;
         }
         damageTicks++;
@@ -321,14 +321,14 @@ public final class FastBreakChecks extends CheckFamily
             broken(0);
         }
         int before = delaySkips + digSkips;
-        if (player.swingMayBeDroppedInTick()) {
+        if (player.clicks().swingMayBeDroppedInTick()) {
             digging = false;
         }
         if (digging && !awaitingStart) {
             if (modern) {
                 span(player, skipping ? skips.most(player, nanos) : 0, 1);
             } else if (damagePending && progress < 1.0F
-                    && (player.attacksThisTick() == 0 || player.cameraAwayThisTick())) {
+                    && (player.clicks().attacksThisTick() == 0 || player.camera().cameraAwayThisTick())) {
                 damage(player);
             }
         } else if (delay == 0) {
@@ -352,7 +352,7 @@ public final class FastBreakChecks extends CheckFamily
         }
         if (digging && !awaitingStart) {
             if (slotAfterStart == SLOT_OPEN) {
-                slotAfterStart = player.heldSlot();
+                slotAfterStart = player.hand().heldSlot();
             }
             ticks += 1 + delaySkips + digSkips - before;
             damagePending = slot;

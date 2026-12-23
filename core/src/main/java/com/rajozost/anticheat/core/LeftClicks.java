@@ -101,7 +101,7 @@ final class LeftClicks {
         if (attacks > 0) {
             return 0;
         }
-        boolean hitting = player.digging() && !attacked;
+        boolean hitting = player.digs().digging() && !attacked;
         if (hitting || hitDelay > 0) {
             hitDelay = Math.max(0, hitDelay - 1);
             return 1;

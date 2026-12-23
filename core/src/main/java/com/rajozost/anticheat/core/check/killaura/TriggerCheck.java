@@ -29,7 +29,7 @@ import java.util.function.Consumer;
  *
  * <p>A miss is exact: the client sends an attack ({@code C02}) with its swing only when its own mouse-over is a player,
  * so a swing without an attack is a click on nothing. A click on a block ({@code C07 START}: the floor or a wall behind
- * the player) is a miss too, although its swing counts as digging ({@link PlayerContext#clicksThisTick}). The crosshair
+ * the player) is a miss too, although its swing counts as digging ({@link Clicks#clicksThisTick}). The crosshair
  * state is the client's mouse-over at the start of a tick, where that tick's clicks look: from the eye at the end of
  * the tick before, against every candidate box of every tracked player then (grown by the collision border and the
  * branch radius), with the tick's own pitch and either yaw (vanilla aims with the previous tick's yaw, a mouse delay
@@ -188,11 +188,11 @@ final class TriggerCheck implements Consumer<TrackedPlayer> {
                     || itemPick && itemOn(scanYaw, player.self().pitch()));
             track(tick - 1, prevNear, on);
             if (prevNear) {
-                int c = player.clicksThisTick();
+                int c = player.clicks().clicksThisTick();
                 if (c > 0 || blockClick) {
                     settle();
                 }
-                int hits = Math.min(c, player.attacksThisTick());
+                int hits = Math.min(c, player.clicks().attacksThisTick());
                 for (int k = 0; k < c; k++) {
                     click(player, cfg, sink, k >= hits, !on);
                 }

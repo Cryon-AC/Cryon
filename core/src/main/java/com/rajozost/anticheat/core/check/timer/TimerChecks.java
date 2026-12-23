@@ -363,9 +363,9 @@ public final class TimerChecks implements RuleSource, PlayerContext.TickListener
         gapAnswers = player.teleportAnswers();
         gapRespawns = player.respawns();
         gaps.onTick(skips, player.protocol(), player.self(), 0, reset);
-        long uses = player.stillUseRotations();
+        long uses = player.uses().stillUseRotations();
         if (uses != seenUseTicks) {
-            if (!skips && !player.movedEveryTick()) {
+            if (!skips && !player.spans().movedEveryTick()) {
                 slowBalance = Math.max(slowFloor(), slowBalance - (uses - seenUseTicks) * TICK_NANOS);
             }
             seenUseTicks = uses;
@@ -733,7 +733,7 @@ public final class TimerChecks implements RuleSource, PlayerContext.TickListener
         CheckSettings s = cfg.get(CheckType.TIMER_B);
         long waited = waiting;
         lowestLag = Math.min(lowestLag, nanos - clock);
-        if (player.skipsTicks() && !player.movedEveryTick() && !gaps.adjacentInFreeFall()) {
+        if (player.skipsTicks() && !player.spans().movedEveryTick() && !gaps.adjacentInFreeFall()) {
             // Ticks may have been skipped since the previous packet (idle: nothing to send): the time before this tick
             // proves nothing. What the proven stretches before it lost stays, and the next one starts from the latest
             // the client's clock can have been here, so a stretch never counts time from before it.
@@ -769,7 +769,7 @@ public final class TimerChecks implements RuleSource, PlayerContext.TickListener
             credit += Math.min(proven, ticks(SLOW_CREDIT_NANOS));
             late -= returned;
         }
-        if (player.cameraAwayThisTick()) {
+        if (player.camera().cameraAwayThisTick()) {
             // The camera may have been on another entity (S43) since the previous tick, and then the client ran its
             // ticks without sending them (client reference M1): only this tick is proven, not the time before it.
             credit = Math.min(credit, tickLong);

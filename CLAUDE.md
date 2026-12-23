@@ -6,7 +6,7 @@ samme motor (`docs/CLIENT-1.9.md`), aldrig ved at slå checks fra. Moderne serve
 (`docs/design/multi-server-version.md`).
 
 Læs kun dette kort og filen om det, du arbejder på. Find resten med `rg`, og læs linjeintervaller, ikke store filer
-(`PlayerContext` er 4.400 linjer). Samarbejde, claims, PR'er og privacy: `AGENTS.md`. Private data
+(`PlayerContext` er 2.000 linjer). Samarbejde, claims, PR'er og privacy: `AGENTS.md`. Private data
 (rå traces, åbne huller, red teams baseline): `Cryon-AC/Cryon-data`.
 
 | Du arbejder på | Læs |
@@ -74,7 +74,8 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
 - `Session.check(XChecks.class)` henter en sessions check-instans (null hvis ikke registreret).
 
 ## PlayerContext (`C/PlayerContext.java`)
-Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle `final`, én pr. kontekst):
+Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`: hver pakke fordeles til de dele, den angår, og videre
+til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele (alle `final`, én pr. kontekst):
 | Felt | Klasse | Indhold |
 |---|---|---|
 | `latency` | `C/latency/LatencyTracker` | Transaction/KeepAlive-ping, acked sekvens, jitter (`CalmJitter`, `KernelRto`). |
@@ -83,13 +84,23 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 | `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`: grene; dele: `UpdateQueue`, `EntityInterpolation`, `EntitySize`, `ViewHull`, `FreshView`) pr. transaction. |
 | `fireballs` | `C/tracking/Fireballs` | Ildkugler, som klienten flyver dem (AntiFireballA/B), alle mulige positioner pr. transaction. |
 | `riding` | `C/tracking/RidingTracker` | Køretøj/hest. |
+| `hand` | `C/HeldItem` | Slot og stak i hånden (C09/S09/S2F undervejs), item i brug, `StaleUse`. |
+| `digs` | `C/DigState` | Blokken der graves (`isHittingBlock`), `ResumedDig`, umulige ABORT/FINISH. |
+| `clicks` | `C/Clicks` | Armsving, klik og angreb pr. tick, angreb uden sving. |
+| `keys` | `C/KeyInput` | Taster fra 1.21.2+ (`clientInput`). |
+| `spans` | `C/TickSpans` | Hvor mange ticks klienten kørte mellem sine flying-pakker (`SkippedTicks`, `MoveProof`). |
+| `uses` | `C/UseTicks` | Flying-pakker for item-brug (1.17+). |
+| `order` | `C/ActionOrder` | Pakkeordenen i et tick (`ORDER_*`), handlinger som død eller med åben skærm. |
+| `abilities`, `camera`, `fireballHits` | `C/Abilities`, `CameraView`, `FireballHits` | Må flyve; ser gennem anden entity; tickets slag på ildkugler. |
+| `world` | `C/EntityUpdates` | Serverens pakker om andre entities → trackerne `entities`, `mobs`, `fireballs`, `riding`. |
+| `respawns` | `C/RespawnState` | S07 undervejs, og om klienten stadig indlæser verdenen. |
 | `attacks` | `C/AttackQueue` | C02 køes og løses ved næste Flying (rotationen fra den), før entities rykkes. |
 | `teleports` | `C/TeleportQueue` | S08 og svarene på dem. |
 | `answers` | `C/TransactionAnswers` | Transaction-svar set i strømmen. |
 | (pr. angreb) | `C/combat/AttackResult` | Dommen til `AttackListener`: geometri, swung, afterEntityAction, pakkeorden. |
 | `serverRotations`, `window`, `life`, `removed` | `ServerRotations`, `WindowState`, `LifeState`, `RemovedPlayers` | S08-rotationer, åbne vinduer, død/respawn, fjernede spillere. |
-| `listeners` | `C/ContextListeners` | Én `CopyOnWriteArrayList` pr. listener-interface, i registreringsrækkefølge. |
-- Listener-interfaces (indre i `PlayerContext` + `C/combat/AttackListener`): Attack, Tick (`onClientTick`),
+| `listeners` | `C/ContextListeners` | Én `CopyOnWriteArrayList` pr. listener-interface, i registreringsrækkefølge, og én metode pr. hændelse, der kalder dem. |
+- Listener-interfaces (i `C/PlayerEvents`, skrives `PlayerContext.TickListener`; + `C/combat/AttackListener`): Attack, Tick (`onClientTick`),
   Transaction, KeepAlive, Flag, Motion, ItemUse, Dig, Place, Fish, Window, Health, Death, TeleportAnswer, Vehicle,
   Status, Interact, PacketField, EntityMove.
 - `legacyClient()` = 1.7-klient. Pakkeorden-fakta (C0A før C02, C0B senere i ticket, svar kun i starten af en

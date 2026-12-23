@@ -163,7 +163,7 @@ failed on the old code, and the same in AutoBlockA, KillAuraJ and BadPacketsG (t
   (it ignores such a click), made the rest of the block unjudged. A sword or bow is a stack of one, so only a click on
   the hotbar slot in hand (window 0, slot 36 + held slot) or a number-key swap with that slot (mode 2, button = held
   slot) can move it; any other window was opened with an `S30`, which ends the use already
-  (`PlayerContext.handClicksThisTick`). Simulated AutoBlock (hold the block, hit every 2-4 ticks, one such click per
+  (`WindowState.handClicksThisTick`). Simulated AutoBlock (hold the block, hit every 2-4 ticks, one such click per
   block): KillAuraE 996 failures without the click, 0 with it; now 996 with it too.
 - *The server's slot update ended the use when it was written.* The durability `S2F` after every hit dropped the block
   a round trip before the client could have processed it, so with a breakable sword the attacks after the first one

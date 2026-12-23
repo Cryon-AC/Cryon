@@ -137,15 +137,15 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
             closeLoneSlot(player, "another slot change");
             if (finishedThisTick && afterFinish == null) {
                 afterFinish = String.format("switched to slot %d after finishing a block in the same tick (vanilla syncs"
-                        + " the slot before it digs)", player.heldSlot());
+                        + " the slot before it digs)", player.hand().heldSlot());
             }
-            if (player.actionsThisTick() > 1 || attackedThisTick) {
+            if (player.order().actionsThisTick() > 1 || attackedThisTick) {
                 // Not updateController's: must be the sync of the action right after it.
                 loneSlotPacket = player.clientPackets();
-                loneSlot = player.heldSlot();
+                loneSlot = player.hand().heldSlot();
             } else {
                 firstSlotPacket = player.clientPackets();
-                firstSlot = player.heldSlot();
+                firstSlot = player.hand().heldSlot();
                 firstSlotAcked = syncAcked;
             }
         }
@@ -183,7 +183,7 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
             return;
         }
         slotChecks++;
-        if (slotFailure == null && player.slotSyncedByHiddenAttack() != loneSlotPacket && !delayedDig(player)) {
+        if (slotFailure == null && player.hand().slotSyncedByHiddenAttack() != loneSlotPacket && !delayedDig(player)) {
             slotFailure = String.format("switched to slot %d after other actions of its tick, followed by %s (vanilla"
                     + " sends C09 only at the tick start or directly before its attack, dig or use)", loneSlot, next);
         }
@@ -193,7 +193,7 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
     /** The held button back on a block with {@code blockHitDelay} left: the sync, its swing, no dig, no click before. */
     private boolean delayedDig(PlayerContext player) {
         if (hitDelayLeft == 0 || attackedThisTick || usedThisTick
-                || player.lastSwingPacket() != loneSlotPacket + 1L) {
+                || player.clicks().lastSwingPacket() != loneSlotPacket + 1L) {
             return false;
         }
         hitDelayLeft--;
@@ -230,7 +230,7 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
             afterClose(player, "a dig", false);
             finishedThisTick |= action == ConnectionEvents.DIG_FINISH;
             // (In creative the START breaks it and sets the delay.)
-            if (action == ConnectionEvents.DIG_FINISH || !player.digging()) {
+            if (action == ConnectionEvents.DIG_FINISH || !player.digs().digging()) {
                 hitDelayLeft = BLOCK_HIT_DELAY;
             }
             digs++;
@@ -274,7 +274,7 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
     @Override
     public void onOpenInventory(PlayerContext player, long nanos) {
         orderSeen = true;
-        String before = (tickSent & D_CLICK) != 0 ? clickName : player.swungThisTick() ? "an arm swing"
+        String before = (tickSent & D_CLICK) != 0 ? clickName : player.clicks().swungThisTick() ? "an arm swing"
                 : (tickSent & D_DROP) != 0 ? "a drop" : (tickSent & D_WINDOW) != 0 ? "a window click or close" : null;
         if (before != null && orderFailure == null) {
             orderFailure = "opened the inventory (C16) after " + before + " in the same tick (runTick handles the"
@@ -299,7 +299,7 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
         if (!fromServer) {
             windowAction(player, "closed a window (C0D)");
             if ((tickSent & D_CLOSE) == 0) {
-                swungBeforeClose = player.swungThisTick();
+                swungBeforeClose = player.clicks().swungThisTick();
             }
             tickSent |= D_CLOSE;
         }
@@ -310,7 +310,7 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
             if ((tickSent & D_OPEN) != 0) {
                 orderFailure = what + " in the tick it opened the inventory (C16): a screen takes input from the next"
                         + " tick";
-            } else if ((tickSent & D_CLICK) != 0 || player.swungThisTick()) {
+            } else if ((tickSent & D_CLICK) != 0 || player.clicks().swungThisTick()) {
                 orderSeen = true;
                 orderFailure = what + " after " + ((tickSent & D_CLICK) != 0 ? clickName : "an arm swing")
                         + " in the same tick (an open screen takes its input before runTick handles the clicks)";
@@ -331,7 +331,7 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
     /** A {@code C07} drop: {@code runTick}'s drop key comes after the screen's input and before every click. */
     private void drop(PlayerContext player) {
         orderSeen = true;
-        String before = (tickSent & D_CLICK) != 0 ? clickName : player.swungThisTick() ? "an arm swing"
+        String before = (tickSent & D_CLICK) != 0 ? clickName : player.clicks().swungThisTick() ? "an arm swing"
                 : (tickSent & D_WINDOW) != 0 ? "a window click or close" : null;
         if (before != null && orderFailure == null) {
             orderFailure = "dropped an item (C07) after " + before + " in the same tick (runTick handles the drop key"
@@ -354,7 +354,7 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
         int quickMoves = tickQuickMoves;
         tickPickups = 0;
         tickQuickMoves = 0;
-        if (pickups + quickMoves < 2 || player.protocol() > Protocols.V1_8 || player.postActionThisTick() >= 0
+        if (pickups + quickMoves < 2 || player.protocol() > Protocols.V1_8 || player.order().postActionThisTick() >= 0
                 || player.gameMode().possibly(GameModeTracker.CREATIVE)) {
             return;
         }
@@ -378,7 +378,7 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
         String failure;
         if (protocol <= Protocols.V1_8) {
             seen = closed || orderSeen || (tickSent & D_OPEN) != 0;
-            if (closed && !swungBeforeClose && player.swungInTick()) {
+            if (closed && !swungBeforeClose && player.clicks().swungInTick()) {
                 // The swing comes with every attack and dig: name those first.
                 afterClose(player, "an arm swing", false);
             }
@@ -397,7 +397,8 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
         // Not judged: a tick an action came after the previous flying packet (BadPacketsK's), a camera on another
         // entity, possible spectator mode (the hotbar keys and middle click drive the spectator menu), a span that may
         // hold skipped ticks.
-        if (!seen || !oneTick || player.postActionThisTick() >= 0 || player.cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
+        if (!seen || !oneTick || player.order().postActionThisTick() >= 0
+                || player.camera().cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;
         }
         CheckSettings d = settings(CheckType.PACKETORDER_D);
@@ -474,7 +475,8 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
         conflict = null;
         pendingDig = -1;
         digs = 0;
-        if (!hadTarget || player.cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
+        if (!hadTarget || player.camera().cameraAwayThisTick()
+                || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;
         }
         CheckConfig cfg = config.get();
@@ -488,9 +490,9 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
             }
         }
         CheckSettings b = cfg.get(CheckType.PACKETORDER_B);
-        if (b.enabled && dug > 0 && !player.swingMayBeDroppedInTick()) {
+        if (b.enabled && dug > 0 && !player.clicks().swingMayBeDroppedInTick()) {
             judgedDigTicks++;
-            if (!player.swungInTick()) {
+            if (!player.clicks().swungInTick()) {
                 swing.fail(player, b, sink, 1.0D, String.format("sent %d dig %s without an arm swing in its tick"
                         + " (vanilla swings with every START/FINISH)", dug,
                         dig == ConnectionEvents.DIG_START ? "START" : "FINISH"));
@@ -505,7 +507,7 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
         long packet = firstSlotPacket;
         String before = syncedLastTick;
         boolean next = nanos - syncedTickEnd <= NEXT_TICK_NANOS;
-        boolean plain = oneTick && Protocols.wheelInTick(player.protocol()) && !player.cameraAwayThisTick()
+        boolean plain = oneTick && Protocols.wheelInTick(player.protocol()) && !player.camera().cameraAwayThisTick()
                 && !player.rotationForcedThisTick();
         firstSlotPacket = -1;
         syncedLastTick = plain ? syncedBy : null;
@@ -523,8 +525,9 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
         if (before == null) {
             judgedFirstSlots++;
             slot.pass(c);
-        } else if (next && (tickSent & D_CLICK) == 0 && !player.swungInTick()
-                && player.slotSyncedByHiddenAttack() != packet && !player.serverMayHaveChangedSlotAfter(firstSlotAcked)) {
+        } else if (next && (tickSent & D_CLICK) == 0 && !player.clicks().swungInTick()
+                && player.hand().slotSyncedByHiddenAttack() != packet
+                && !player.hand().serverMayHaveChangedSlotAfter(firstSlotAcked)) {
             // (A click, dig or release behind it is what the slot was changed for; a held button syncs and swings.)
             judgedFirstSlots++;
             slot.fail(player, c, sink, 1.0D, String.format("switched to slot %d in the tick after %s, without a click of its"
@@ -546,14 +549,15 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
         usedThisTick = false;
         // onPlayerDamageBlock syncs without a packet while the button is held on a block; adventure mode may refuse
         // the dig after the sync (clickBlock), spectator mode has no hotbar.
-        boolean holdOnBlock = player.digging() || player.mayResumeDig() || ticksSinceDig <= DIG_HOLD_TICKS;
+        boolean holdOnBlock = player.digs().digging() || player.digs().mayResumeDig()
+                || ticksSinceDig <= DIG_HOLD_TICKS;
         if (ticksSinceDig < Integer.MAX_VALUE) {
             ticksSinceDig++;
         }
         // Neither a slot change between two clicks nor one after the tick's FINISH has an exception (a held button digs
         // after every click, and syncs before it digs). A teleport or an away camera can join two ticks into one span.
         String certain = clickFailure != null ? clickFailure : switched;
-        if (certain != null && !player.cameraAwayThisTick() && !player.rotationForcedThisTick()) {
+        if (certain != null && !player.camera().cameraAwayThisTick() && !player.rotationForcedThisTick()) {
             failure = certain;
         } else if (checks == 0 || holdOnBlock) {
             return;

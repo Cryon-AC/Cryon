@@ -1,6 +1,6 @@
 package com.rajozost.anticheat.core;
 
-import com.rajozost.anticheat.core.PlayerContext.TeleportAnswerListener;
+import com.rajozost.anticheat.core.PlayerEvents.TeleportAnswerListener;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.self.SelfState;

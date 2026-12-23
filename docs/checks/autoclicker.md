@@ -2,7 +2,7 @@
 
 Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
-Code: `core/.../check/autoclicker/AutoClickerChecks`; clicks are counted in `PlayerContext.leftClicksThisTick()`
+Code: `core/.../check/autoclicker/AutoClickerChecks`; clicks are counted in `Clicks.leftClicksThisTick()`
 (`LeftClicks`).
 
 ## What counts as a click
@@ -32,7 +32,7 @@ while a dig seems to run.
 Until 2026-12-22 every swing in the 6 ticks after any `C07` was left out, also after a sword block let go or a click on
 the ground (START, ABORT). A clicker that hit the ground with every fourth click had 2 of its 700 clicks counted, one
 that let go of a sword block before every fifth click 1 of 700 (tests `clicksOnTheGroundAreJudged`,
-`clicksRightAfterAReleaseAreJudged`). `PlayerContext.clicksThisTick()` still counts that way for the other checks that
+`clicksRightAfterAReleaseAreJudged`). `Clicks.clicksThisTick()` still counts that way for the other checks that
 use it, for AutoClickerI's runs (a click in every tick at a block is what a held button looks like) and for every
 AutoClicker check on a modern server, which only infers when a dig ends ("Modern servers" below).
 
@@ -397,7 +397,7 @@ On a modern server (only flags; every client, no position needed) clicks are cou
 
 - An attack counts as the click, its swing directly after it does not count again. A swing that belongs to a right click
   (`USE_ITEM_ON`, `USE_ITEM`, 1.15+ `INTERACT`), to a drop or to a dig is no click.
-- The server's blocks are not read yet, so `PlayerContext.endUnseenDig` follows a dig by the client's own rules: a client
+- The server's blocks are not read yet, so `DigState.endUnseenDig` follows a dig by the client's own rules: a client
   that digs swings in every tick, so a tick without a swing, or with an attack, has ended it. A block that breaks at once
   (START alone) is one click.
 - `ResumedDig` (a held button that goes back to its block) looks from the eye at the player's current `scale`. Before, a

@@ -190,8 +190,8 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
             episodeGap = nanos - lastFlying;
             episodeProof = lastSent + floorNanos - lastFlying;
             boolean mayHaveNoTicks = player.teleportAnswers() != gapTeleports || player.lastRespawnSeq() >= gapAcked
-                    || player.cameraAwayThisTick() || player.possiblyDead(player.latency().ackedSequence());
-            needed = Math.max(2.0D, player.tickGap() > 0 ? episodeGap / (double) TICK_NANOS
+                    || player.camera().cameraAwayThisTick() || player.possiblyDead(player.latency().ackedSequence());
+            needed = Math.max(2.0D, player.spans().tickGap() > 0 ? episodeGap / (double) TICK_NANOS
                     : mayHaveNoTicks ? FULL_BURST * (episodeGap / TICK_NANOS) : 0.0D)
                     - FRAME_NANOS / (double) TICK_NANOS;
             resumed = nanos;

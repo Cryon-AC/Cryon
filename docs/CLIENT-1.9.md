@@ -155,9 +155,9 @@ one that a block was placed over).
   with the id of `Protocols.playerInputPacketId` (0x28 for 1.21.2, 0x29 for 1.21.4-1.21.5, 0x2A for 1.21.6-1.21.11,
   0x2B for 26.x), no copy and no allocation, every frame passed on unchanged, on the event loop before ViaVersion and
   PacketEvents see the same frame (wire order). Reported as `clientInput` (trace record 73; the first record, with
-  `InputKeys.STATE`, says the stream reports keys and none are held), `PlayerContext.inputKeys()` are then the keys of
+  `InputKeys.STATE`, says the stream reports keys and none are held), `KeyInput.inputKeys()` are then the keys of
   each movement packet's tick; `/ac info` shows the count. Only with ViaVersion on this server (behind a proxy-side
-  ViaVersion the server sees 1.8 frames). `PlayerContext.inputKeysThroughout()` has the keys held in every input state
+  ViaVersion the server sees 1.8 frames). `KeyInput.inputKeysThroughout()` has the keys held in every input state
   since the last tick (a key let go in a tick whose only flying packet was a use rotation). Read by the 1.21.2+
   branches of JumpA (NoJumpDelay from the jump key, `checks/jump.md`), InventoryWalkC (keys behind a screen,
   `checks/inventory.md`), SprintA (sprint without the forward impulse out of water, or hungry, `checks/sprint.md`) and
@@ -277,7 +277,7 @@ idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a ski
   the horizontal speed where the open-air test has cleared the walls; `adjacentInFreeFall()` also needs the move
   before to be the air step from the one before it (no flight hover, no 1.13+ water sink, no ladder or cobweb).
 - TimerB judges a skipping client only over ticks proven adjacent, in a free fall or by a move too large to follow a
-  skipped tick (`PlayerContext.movedEveryTick`), and keeps its balance over the others (Grim's NegativeTimer resets on
+  skipped tick (`TickSpans.movedEveryTick`), and keeps its balance over the others (Grim's NegativeTimer resets on
   point-three ticks). From 1.12.2 the client's timer has no clock sync, so no freeze allowance and 100 ms of margin.
 - Paper 1.8.8 ticks the player for every flying packet: idle packets beyond ViaVersion's own (`IdlePacketListener`) and
   use rotations no client sends are extra ticks (TimerA, FastEatA, FastBowA, RegenA). The gaps between the client's
@@ -375,7 +375,7 @@ shows for a sword): both are tried.
 Skipped idle ticks (1.9-1.21.1, and 1.21.2+ before ViaVersion 5.13): a tick without a packet moved less than the move
 threshold from the last sent position, kept the rotation and the on-ground. The translator's idle packets never
 reach the checks ("Idle packets"); the most ticks that can have run before a packet (`Tick.ghosts`) are
-`PlayerContext.skippedBeforeTick()` (at most 20, the position refresh). A tick no input explains from
+`TickSpans.skippedBeforeTick()` (at most 20, the position refresh). A tick no input explains from
 the last state is tried again from the end of every idle run (one input held for 1 to `ghosts` ticks, the last tick's
 or this tick's sneak, sprint and item, no jump), each tick within the threshold with the last sent on-ground; a run
 stops at a fixed point. After a tie (inputs that ended alike and left different states) the runs start from each of
@@ -544,7 +544,7 @@ Checks (version branches in `KillAuraChecks.modernTick`, `TriggerCheck.version`,
 with ViaVersion on the proxy through `LateViaCombat` and `LateViaKillAura`):
 
 - **KillAuraA**: the swing must come directly after the attack; a transaction answer may come between, any other packet
-  breaks the pair (`PlayerContext.swingFollows`). 1.21.11+ spectators are exempt.
+  breaks the pair (`Clicks.swingFollows`). 1.21.11+ spectators are exempt.
   From 2026-12-22 (#243) also the rest of 1.8.9's order: no sprint or sneak change of the same tick before the attack,
   and no transaction or teleport answer between it and its tick's flying packet. It needs a span of one tick: a player
   who sneaks in a tick without a flying packet and hits in the next sends the same packets. Where the move proves the
@@ -616,9 +616,9 @@ Measured:
 
 A 1.9-1.21.1 client sends nothing for a tick in which it neither moved nor turned, so what lies between two of its
 flying packets may come from several ticks. KillAuraI, KillAuraA's order, AutoBlock, Interact, the exact eye of
-Reach and Hitbox and others judge only a span that held one (`PlayerContext.tickGap() == 0`). Two things prove that:
+Reach and Hitbox and others judge only a span that held one (`TickSpans.tickGap() == 0`). Two things prove that:
 
-- **The move** (`PlayerContext.tickCertain`, `IdleSkips`): the tick moved the player further than one after a skipped
+- **The move** (`TickSpans.tickCertain`, `IdleSkips`): the tick moved the player further than one after a skipped
   tick can. It holds whatever the network does. In the legit corpus 22 % of the attacks come in such a tick (median
   trace 24 %).
 - **The timing** (`SkippedTicks`): the packets of the last second leave no room for another tick. That holds as long as
@@ -753,7 +753,7 @@ What `AttackGeometry` measures a hit from, by what the packets prove (Reach, Hit
 - **Position**. A client that skips idle ticks (1.9-1.21.1; 1.21.2+ without the tick-end packet) can have moved less
   than its threshold in a tick it sent nothing for, so its eye is a ball (0.03, from 1.18.2 0.0002) around the last
   position sent. Where the packets' timing proves that the span since the last flying packet was one tick
-  (`PlayerContext.oneTick()`: `tickGap() == 0` with a full window of anchors), there was no such tick: the eye is
+  (`TickSpans.oneTick()`: `tickGap() == 0` with a full window of anchors), there was no such tick: the eye is
   exactly there.
 - **Rotation**. The previous packet's whole rotation (the aim of an attack in a skipped tick) is a candidate only while
   the span may hold a skipped tick.
@@ -817,7 +817,7 @@ the queue (`StepRows`, "Other entities"); 26.4's rotation-only packet, which spe
 Facts (decompiled clients, the "Mouse turn" to "Clicks" rows above):
 
 - A tick without a flying packet did not turn (no rotation change, no move of the threshold), so each packet's rotation
-  change is one tick's turn; only the number of ticks between two packets is uncertain. `PlayerContext.tickGap`: the
+  change is one tick's turn; only the number of ticks between two packets is uncertain. `TickSpans.tickGap`: the
   most ticks beyond one before the packet (0 when every tick ends with a flying packet, 1.8.9 and 1.21.2+ with the tick
   end; the `SkippedTicks` bound for 1.9-1.21.1).
 - 1.13-1.20.4 turn on every cursor event: with a mouse that reports one count at a time, every count of a tick adds the
@@ -899,7 +899,7 @@ Facts (decompiled 1.14.4, 1.15.2, 1.16.1, 1.21.4; ViaVersion source):
 Checks (version branches; only flags, also with ViaVersion on the proxy, where the instances attached as 1.8 follow
 the release by themselves, `LateVersion`):
 
-Skipped ticks count once (`tracking.SkipClock`, every block check below). `PlayerContext.tickGap` says how many ticks one
+Skipped ticks count once (`tracking.SkipClock`, every block check below). `TickSpans.tickGap` says how many ticks one
 span may hold beyond its own, and a tick left out shows in the gaps of up to 20 packets after it. A check that needs a
 skipped tick to explain what it saw takes it from its own clock, and a taken tick explains nothing else. Two bounds, both
 true for every client whose ticks follow its clock: the delays of the last second's packets, and the client's own time
@@ -983,7 +983,7 @@ Checks (version branches; only flags, also with ViaVersion on the proxy, `LateVe
 - **FastBreakA**: the faster of 1.8's and the release's tool and hardness (`BreakSpeed.modernStrength/modernHardness`).
   A break takes the skipped ticks it needs (the break delay first) and leaves the rest for the next ones, and has no
   more damage ticks plus delay ticks than swings since START (the START's tick counts two in either order).
-- **AutoToolB** (#265): a switch counts as the hit's own only in a span of one tick (`PlayerContext.likelyGap`).
+- **AutoToolB** (#265): a switch counts as the hit's own only in a span of one tick (`TickSpans.likelyGap`).
 - **AutoToolA**: the 1.14+ `C09` after START counts as the start's switch; a switch that may belong to a skipped tick
   takes that tick, and is the START's own when none is left.
 - **NukerA** takes a skipped tick for each further block dug in one span and fails when none is left; **NukerB** takes fire as pickable from 1.16; **NukerC**
@@ -1200,7 +1200,7 @@ ViaVersion 5.13's rewriters; `Protocols` names each one):
   packet, and the tick's own flying packet repeats its rotation (`PlayerContext.tickMaybeUse`).
 - Swings: ViaVersion's `cancel-swing-in-inventory` (1.16+, on by default) drops a `C0A` while a window the server opened
   is open in its view, from the `S2D` it passed on until a close either way, so also before the client processed the
-  `S2D` (`swingDroppedInWindow`, `PlayerContext.swingMayBeDroppedInTick`).
+  `S2D` (`swingDroppedInWindow`, `Clicks.swingMayBeDroppedInTick`).
 - Ticks: a 1.9-1.21.1 client (and 1.21.2+ without the tick end) sends nothing in an idle tick, so a span between two
   flying packets may hold several ticks, each with its own sprint/sneak update, `updateController`, pick and
   `positionReminder` step (`TickSpans`, the KillAura rule).

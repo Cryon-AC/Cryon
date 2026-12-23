@@ -30,7 +30,7 @@ class IdleFillerTest {
     private void join(int protocol) {
         ctx.clientVersion(now, protocol);
         ctx.serverJoinGame(now, 1);
-        ctx.addTickListener((player, nanos) -> clicks.add(player.clicksThisTick()));
+        ctx.addTickListener((player, nanos) -> clicks.add(player.clicks().clicksThisTick()));
         ctx.addAttackListener((player, attack) -> attacks.add(attack));
         for (int i = 0; i < 40; i++) {
             tick(true);
@@ -85,7 +85,7 @@ class IdleFillerTest {
         tick(true);
         assertEquals(1, attacks.size());
         assertTrue(attacks.get(0).swung);
-        assertEquals(0L, ctx.attacksWithoutSwing());
+        assertEquals(0L, ctx.clicks().attacksWithoutSwing());
     }
 
     @Test
