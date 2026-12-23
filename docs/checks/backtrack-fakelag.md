@@ -2,7 +2,8 @@
 
 Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
-Both checks live in `core/.../check/lag/LagChecks.java` and judge *hold episodes*, not single packets. They read every
+BacktrackA-C, FakeLagA, FakeLagC and Blink live behind `core/.../check/lag/LagChecks.java`, one class per kind of hold (`InboundHolds`,
+`OutboundStalls`, `BlinkStalls`, ...; `LagLine` is what they read), and judge *hold episodes*, not single packets. They read every
 answer to an own transaction (`PlayerContext.TransactionListener`, with its round trip), every client tick and every
 attack. Only native 1.8.x clients are checked.
 

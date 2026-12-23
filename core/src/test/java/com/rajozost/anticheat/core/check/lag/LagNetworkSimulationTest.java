@@ -399,10 +399,10 @@ class LagNetworkSimulationTest {
 
     @Test
     void chanceOfHoldsIsThePoissonTail() {
-        assertEquals(1.0D, LagChecks.chanceOf(0, 0.6D), 1e-12);
-        assertEquals(1.0D - Math.exp(-0.6D), LagChecks.chanceOf(1, 0.6D), 1e-12);
-        assertEquals(0.0231D, LagChecks.chanceOf(3, 0.6D), 1e-4);
-        assertEquals(0.0318D, LagChecks.chanceOf(10, 5.0D), 1e-4);
+        assertEquals(1.0D, HoldRate.chanceOf(0, 0.6D), 1e-12);
+        assertEquals(1.0D - Math.exp(-0.6D), HoldRate.chanceOf(1, 0.6D), 1e-12);
+        assertEquals(0.0231D, HoldRate.chanceOf(3, 0.6D), 1e-4);
+        assertEquals(0.0318D, HoldRate.chanceOf(10, 5.0D), 1e-4);
     }
 
     /**
