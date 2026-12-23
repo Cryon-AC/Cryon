@@ -144,7 +144,7 @@ final class BlockService implements Listener {
             if (player == null) {
                 continue;
             }
-            Executor loop = session.eventLoop();
+            Executor loop = session.packets.eventLoop();
             if (feed.line == null && loop != null) {
                 feed.line = line(loop);
             }

@@ -352,7 +352,7 @@ final class InboundBridge implements PacketListener {
                 || type == PacketType.Play.Client.PLAYER_POSITION
                 || type == PacketType.Play.Client.PLAYER_ROTATION
                 || type == PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION) {
-            session.markInWorld();
+            session.packets.markInWorld();
             WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
             Location loc = flying.getLocation();
             boolean hasPos = flying.hasPositionChanged();
@@ -361,7 +361,7 @@ final class InboundBridge implements PacketListener {
                     && flying.isOnGround() == session.context().self().onGround())) {
                 // Not the translator's idle filler for a 1.9+ client (PlayerContext.tickStatusOnly): its own clock
                 // says nothing of the client's ticks, so the silence probes (BlinkB) keep running through it.
-                session.markFlying(now);
+                session.packets.markFlying(now);
             }
             if (crasher != null && crasher.onFlying(session.context(), hasPos, loc.getX(), loc.getY(), loc.getZ(), hasLook,
                     loc.getYaw(), loc.getPitch())) {
@@ -379,7 +379,7 @@ final class InboundBridge implements PacketListener {
             }
             sink.clientFlying(now, hasPos, hasPos ? loc.getX() : 0, hasPos ? loc.getY() : 0, hasPos ? loc.getZ() : 0,
                     hasLook, hasLook ? loc.getYaw() : 0F, hasLook ? loc.getPitch() : 0F, flying.isOnGround());
-            session.noteTeleportAnswers();
+            session.setback.noteTeleportAnswers();
             ClientChecks client = session.check(ClientChecks.class);
             if (client != null && client.takeForgeProbe()) {
                 ForgeProbe.send(event.getUser());
@@ -390,7 +390,7 @@ final class InboundBridge implements PacketListener {
                 // regeneration or bow ticks. Judged and recorded above like any other. Not for Via clients (only
                 // flagged there).
                 event.setCancelled(true);
-                session.countDroppedTick();
+                session.penalties.countDroppedTick();
             }
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
@@ -403,11 +403,11 @@ final class InboundBridge implements PacketListener {
                     // the same target, inside its hurt resistance. (1.9+ skip idle flying packets, so a span is not
                     // one tick there.)
                     event.setCancelled(true);
-                    session.countCancelledAttack();
+                    session.penalties.countCancelledAttack();
                 } else if (checks.hits().shouldCancelAttack(session, now)) {
                     // Still judged and reported by the checks; only the server never applies it.
                     event.setCancelled(true);
-                    session.countCancelledAttack();
+                    session.penalties.countCancelledAttack();
                 } else {
                     // Held by HitHoldBridge until the tick's flying packet brings the verdict.
                     session.markAttackToHold(session.context().attackSerial());
@@ -523,7 +523,7 @@ final class InboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
             long id = new WrapperPlayClientKeepAlive(event).getId();
             sink.clientKeepAlive(now, id);
-            if (session.takeProbe(id)) {
+            if (session.packets.takeProbe(id)) {
                 // Our own probe; the server never sent it.
                 event.setCancelled(true);
             }

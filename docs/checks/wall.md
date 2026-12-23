@@ -66,7 +66,7 @@ whole target box lies within 5.0 of the eye.
   explosion packets and from the client's digging and clicking): its chunk was written before the client's last answered
   transaction at the attack, and neither the chunk nor the block was re-sent, changed or dug since then or within the
   last 3 s. What the client does to a block without changing it does not count (next section), and
-- no server block event touched it in the last 3 s (`WallService`: placing, breaking, pistons, explosions, falling
+- no server block event touched it in the last 3 s (`BlockChangeListener`: placing, breaking, pistons, explosions, falling
   blocks, growth, fire, decay; cancelled events too, since the client may have shown the change before the server
   undid it).
 

@@ -482,7 +482,7 @@ final class StepRows extends QueueRows {
         double[] w = s.work;
         int o = depth * ROW;
         boolean walking = w[o + COUNT] > 0.0D || w[o + SLACK] > 0.0D;
-        ball(s.ball, x, y, z, TrackedPlayer.PUT_OFF_RADIUS);
+        ball(s.ball, x, y, z, UpdateQueue.PUT_OFF_RADIUS);
         startInFog(w, o, s.ball);
         w[o + FLAGS] = (int) w[o + FLAGS] | OFF_PATH;
         append(s, depth, x, y, z, ticks);

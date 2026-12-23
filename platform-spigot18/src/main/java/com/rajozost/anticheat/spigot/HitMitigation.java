@@ -39,8 +39,8 @@ final class HitMitigation {
         if (settings.cpsCap() && overCpsCap(session, now)) {
             return true;
         }
-        if (settings.cancelHits() && session.hitsCancelled(now)) {
-            session.countMitigatedAttack();
+        if (settings.cancelHits() && session.penalties.hitsCancelled(now)) {
+            session.penalties.countMitigatedAttack();
             return true;
         }
         LagChecks lag = session.check(LagChecks.class);
@@ -82,8 +82,8 @@ final class HitMitigation {
         if (clicker.clicksLastSecond(Math.max(context.clicksThisTick(), context.attacksThisTick())) <= limit) {
             return false;
         }
-        session.countCpsCappedAttack();
-        if (session.cpsMessageDue(now, CPS_MESSAGE_NANOS)) {
+        session.penalties.countCpsCappedAttack();
+        if (session.penalties.cpsMessageDue(now, CPS_MESSAGE_NANOS)) {
             UUID id = context.uuid();
             String message = ChatTheme.PREFIX + ChatColor.RED + "Your hits do not count above " + limit + " CPS"
                     + ChatColor.WHITE + " - click below " + limit + " CPS.";

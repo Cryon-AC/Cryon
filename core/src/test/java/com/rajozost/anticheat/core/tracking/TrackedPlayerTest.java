@@ -351,7 +351,7 @@ class TrackedPlayerTest {
         p.onFlags(2, 1);
         p.tick(2);
         assertTrue(p.startFresh());
-        assertEquals(TrackedPlayer.CROUCHING_HEIGHT, p.fresh().height(), 0);
+        assertEquals(EntitySize.CROUCHING_HEIGHT, p.fresh().height(), 0);
         p.onFlags(0, 3); // stands up while the client holds its answers
         p.tick(2);
         p.tickFresh(4, true, new Generation());

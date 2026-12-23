@@ -13,7 +13,7 @@ import java.util.Set;
 /**
  * WallA's view of one player's world, main thread only. A block counts as a wall only if it is a type whose 1.8.9
  * ray-trace box is the whole block in every state, its chunk is loaded on the server, the client certainly held it at
- * the attack ({@link BlockSync#held}), and no block event touched it recently ({@link WallService}). WallD also asks
+ * the attack ({@link BlockSync#held}), and no block event touched it recently ({@link BlockChangeListener}). WallD also asks
  * the {@link RayShapes} of other blocks under the same rules (a door: both halves).
  */
 final class BukkitBlockView implements BlockView {
@@ -64,14 +64,14 @@ final class BukkitBlockView implements BlockView {
         return id >= 0 && id < FULL_CUBE_IDS.length && FULL_CUBE_IDS[id];
     }
 
-    private final WallService.RecentChanges recent;
+    private final RecentChanges recent;
     private World world;
     private BlockSync sync;
     private int protocol;
     private int links;
     private long now;
 
-    BukkitBlockView(WallService.RecentChanges recent) {
+    BukkitBlockView(RecentChanges recent) {
         this.recent = recent;
     }
 

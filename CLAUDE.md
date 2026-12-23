@@ -64,6 +64,11 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
   `RuleSettings` (`checks:` og ban-regler), `ServerSettings` (resten af config.yml), `ConfigFile` (læs/gem),
   `ConfigMigrations` (engangsskift, `RETIRED_DEFAULTS`), `CheckDefaults` (hvad der må banne/mitigere),
   `HitMitigation` (droppede slag), `Punisher` (setback, slag, auto-ban, `VIA_FLAG_ONLY`), `Alerts`, `ViolationLog`.
+- `P/WallService` kører drains; `Setbacks` sætter tilbage, `BlockChangeListener` (blok-events → `RecentChanges`,
+  `PistonCells`) og `PlacementListener` (teleport, respawn, join) giver det, pakkerne ikke fortæller.
+- `P/Session` = én forbindelse. Dele: `setback` (`SetbackState`), `penalties` (`SessionPenalties`: bekræftede fejl,
+  droppede slag), `packets` (`OwnPackets`: transaktioner, probes), `recorders` (`SessionRecorders`: trace, replay).
+- `/cryon`: `Diagnostics` finder kommandoen, én `P/<Navn>Command` svarer; navne og hjælp i `StaffCommands`, tab i `StaffTabs`.
 - Menuen (`P/menu/`): `CheckMenu` (åbner sider, fordeler klik), én klasse pr. side (`CheckPages`, `BulkPage`,
   `SettingsPages`, `ShieldPage`, `PlayerPages`), `MenuItems` (udseende), `MenuTexts`, `Category` (fliser).
 - `Session.check(XChecks.class)` henter en sessions check-instans (null hvis ikke registreret).
@@ -75,7 +80,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 | `latency` | `C/latency/LatencyTracker` | Transaction/KeepAlive-ping, acked sekvens, jitter (`CalmJitter`, `KernelRto`). |
 | `self` | `C/self/SelfState` | Egen position, rotation, onGround, sprint/sneak. |
 | `gameMode` | `C/self/GameModeTracker` | Spiltilstand med transaction-skift. |
-| `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`, `MobSizes`) pr. transaction. |
+| `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`: grene; dele: `UpdateQueue`, `EntityInterpolation`, `EntitySize`, `ViewHull`, `FreshView`) pr. transaction. |
 | `fireballs` | `C/tracking/Fireballs` | Ildkugler, som klienten flyver dem (AntiFireballA/B), alle mulige positioner pr. transaction. |
 | `riding` | `C/tracking/RidingTracker` | Køretøj/hest. |
 | `attacks` | `C/AttackQueue` | C02 køes og løses ved næste Flying (rotationen fra den), før entities rykkes. |

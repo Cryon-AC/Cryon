@@ -79,7 +79,7 @@ final class InfoCommand {
                 + ", unanswered teleports " + ctx.unansweredTeleports()
                 + ", attacks without swing " + ctx.attacksWithoutSwing()
                 + ", game mode " + ctx.gameMode().latest()
-                + ", impossible hits cancelled " + session.cancelledAttacks());
+                + ", impossible hits cancelled " + session.penalties.cancelledAttacks());
         HitHold hold = session.hitHold();
         sender.sendMessage(ChatColor.WHITE + " hit validation "
                 + (!checks.settings().validateHits() ? "off" : HitHoldBridge.HOLD ? "on" : "walls only (holding hits is not active)")
@@ -88,7 +88,7 @@ final class InfoCommand {
                 + ", no tick end " + hold.refusedOverflow);
         StringBuilder vl = new StringBuilder();
         for (CheckType type : CheckType.values()) {
-            int n = session.confirmed(type);
+            int n = session.penalties.confirmed(type);
             if (n > 0) {
                 vl.append(vl.length() == 0 ? "" : ", ").append(Check.label(type)).append(' ').append(n).append('/')
                         .append(checks.rules().banRules().banVl(type));
@@ -96,8 +96,8 @@ final class InfoCommand {
         }
         sender.sendMessage(ChatColor.WHITE + " punishment: VL this session (confirmed/ban-vl) "
                 + (vl.length() == 0 ? "none" : vl) + "; hits cancelled after a confirmed combat check "
-                + session.mitigatedAttacks() + ", by the CPS cap " + session.cpsCappedAttacks() + ", setbacks "
-                + session.setbacks() + " (" + session.setbackOutcomes() + ")");
+                + session.penalties.mitigatedAttacks() + ", by the CPS cap " + session.penalties.cpsCappedAttacks() + ", setbacks "
+                + session.setback.sent() + " (" + session.setback.outcomes() + ")");
         BanRules rules = checks.rules().banRules();
         BanTracker tracker = checks.punisher().banTracker(ctx.uuid());
         StringBuilder ban = new StringBuilder(" auto-ban " + (checks.settings().autoBan() ? "on" : "off") + ", "
@@ -124,7 +124,7 @@ final class InfoCommand {
             return;
         }
         sender.sendMessage(ChatColor.WHITE + " timer mitigation " + (checks.settings().timerDrop() ? "on" : "off")
-                + ": " + session.droppedTicks() + " movement packets dropped (ticks beyond real time)");
+                + ": " + session.penalties.droppedTicks() + " movement packets dropped (ticks beyond real time)");
         AdaptiveStrictness adaptive = session.strictness();
         if (adaptive != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " Adaptive strictness: step %d/%d at most (rating %.0f%%,"

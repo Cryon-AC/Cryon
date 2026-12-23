@@ -41,15 +41,15 @@ final class Pinger implements Runnable {
         boolean steady = checks.rules().config().get(CheckType.FAKELAG_C).enabled;
         boolean canary = checks.rules().config().get(CheckType.BADPACKETS_Q).enabled;
         for (Session session : sessions.all()) {
-            PacketWrapper<?> transaction = session.transactionPacket();
-            PacketWrapper<?> canaryPacket = canary ? session.canaryPacket() : null;
+            PacketWrapper<?> transaction = session.packets.transactionPacket();
+            PacketWrapper<?> canaryPacket = canary ? session.packets.canaryPacket() : null;
             PacketWrapper<?> probe = (silent || steady) && session.check(LagChecks.class) != null
-                    ? session.probePacket(now, silent, steady) : null;
+                    ? session.packets.probePacket(now, silent, steady) : null;
             if (transaction == null && canaryPacket == null && probe == null) {
                 continue;
             }
             User user = session.user();
-            Executor loop = session.eventLoop();
+            Executor loop = session.packets.eventLoop();
             if (loop == null) {
                 // Event loop unknown: written from here, as PacketEvents does it (one task each).
                 send(user, transaction);

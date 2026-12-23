@@ -39,7 +39,7 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private static final int SIDE = WINDOW * 2 + 1;
     private static final int HEIGHT = 10;
 
-    private final WallService.RecentChanges recent;
+    private final RecentChanges recent;
     private Player player;
     private World world;
     private BlockSync sync;
@@ -137,7 +137,7 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     /** Listed moves for the tick, or {@code MAX_MOVES + 1} for more than can be followed. */
     private int listed;
 
-    BukkitPredictionWorld(WallService.RecentChanges recent, PistonCells pistons,
+    BukkitPredictionWorld(RecentChanges recent, PistonCells pistons,
                           java.util.Map<java.util.UUID, Long> outsideBorder) {
         this.recent = recent;
         this.pistons = pistons;
