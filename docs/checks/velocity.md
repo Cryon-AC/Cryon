@@ -317,7 +317,7 @@ ticks right around it. A module hits it far more often than its own rhythm allow
   terms (binomial coefficients from a table of ln i!), and a long window at or below its expected count is skipped:
   0.2 µs per knockback for the 40 window alone, 1.1-1.8 µs when all three are judged.
 
-**Measured** on all 169 traces in `/mnt/project-files/traces` (`VelocityHitDumpTest`, 1233 knockbacks in fights):
+**Measured** on all 169 traces in `/mnt/project-files/traces` (1233 knockbacks in fights):
 humans hit the knockback tick in 49.5 % of them against 50.4 % of the ticks around (no reaction spike, the model
 holds). Worst trace 10^-1.0 (Vape Chance 50 test 6: 66 of 106 against 50 %); 0 failures. `CorpusTest`: 0 on every
 trace.
@@ -349,7 +349,7 @@ out of 10 (`VelocityHitChecksTest` hand, module share of the knockback ticks the
 Hands over long fights (300 sessions of 10 min, about 1000 knockbacks each, 5-17 cps): 0 failures, worst 10^-3.55,
 the same as with 40 alone. `CorpusTest`, `SimulatorTest` and the packet fuzzer unchanged (see the PR). The traces in
 the repository hold few long fights (2 with 200+ placed knockbacks, worst 10^-1.0); the 169-trace set above is the
-one to rerun (`VelocityHitDumpTest -Dvgdump=<dirs>`) when it is at hand. Each window is the same test at the same
+one to rerun when it is at hand. Each window is the same test at the same
 margin, so three windows at most triple the chance of a false flag per knockback (10^-6 each).
 
 **Not caught**: a module over a clicker hitting 75 %+ of all ticks (the knockback tick is then hit anyway; the gain

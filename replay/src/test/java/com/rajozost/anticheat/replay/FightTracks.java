@@ -36,21 +36,6 @@ final class FightTracks {
     private FightTracks() {
     }
 
-    /** The fights of a hand's own trace, back to back; its simulated time is {@link KillAuraSimulation.Track#durationMs}. */
-    static KillAuraSimulation.Track of(HumanHand.Skill hand) {
-        return CACHE.computeIfAbsent(hand.trace, FightTracks::load);
-    }
-
-    /** The fights of every fitted hand's trace, starting with trace {@code first}'s: some 20 minutes. */
-    static KillAuraSimulation.Track all(int first) {
-        int n = HumanHand.CORPUS.length;
-        Meter m = new Meter();
-        for (int i = 0; i < n; i++) {
-            m.fights.addAll(meter(HumanHand.CORPUS[(first + i) % n].trace).fights);
-        }
-        return m.track();
-    }
-
     /** Fights of trace {@code first} and the ones after it, until they last at least {@code minTicks} ticks. */
     static KillAuraSimulation.Track session(int first, int minTicks) {
         return CACHE.computeIfAbsent(first + "/" + minTicks, key -> {
@@ -67,10 +52,6 @@ final class FightTracks {
             }
             return m.track();
         });
-    }
-
-    private static KillAuraSimulation.Track load(String trace) {
-        return meter(trace).track();
     }
 
     private static Meter meter(String trace) {

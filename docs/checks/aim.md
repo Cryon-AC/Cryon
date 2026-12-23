@@ -9,7 +9,7 @@ target are KillAuraF; jump-to-target-and-back is KillAuraG (`docs/checks/killaur
 
 ## AimAssist ideas tested 2026-11-30, not built
 
-Measured on the same traces with `RotationDumpTest` dumps (combat = an attack within 10 ticks):
+Measured on the same traces (combat = an attack within 10 ticks):
 
 - **Pitch held still while the yaw moves** (assists that only pull horizontally): Vape 1.2-1.5 % of combat yaw turns,
   legit 1.4-33 %. No separation.
@@ -144,8 +144,7 @@ rotation distribution alone cannot judge without a per-player baseline. Only mea
 
 ## AimM: a share of the angle closed each tick, without a hand's momentum (2026-12-20)
 
-Code: `CorrectionCheck`, run by `KillAuraChecks`; unit tests `CorrectionTest`; research tool `AimCorrectionStatsTest`
-(`-Daimcorrection=<dirs>`, `-Daimcorrection.sim=true` adds the simulated assist at a grid of shares and noise).
+Code: `CorrectionCheck`, run by `KillAuraChecks`; unit tests `CorrectionTest`.
 
 **Idea.** The red team's last open aim hole (2026-12-20): a smoothing assist that plans each tick's turn from the angle
 left to the target (a share of it plus noise) and plays its whole mouse counts out over the frames of the next tick
@@ -208,8 +207,7 @@ hand at 15-18 FPS stays under 0.06).
 One check for aim that tracks without a hand: an aura, an aim assist alone, or one on top of the player's own hand. Two
 signs fail into one buffer: the turn answers a move before a hand can have seen it, or the yaw tracks while the pitch
 stays frozen. It replaces AimJ and AimO. Code: `ReflexCheck` and `FrozenPitchCheck`; tests `AimReflexTest`,
-`AimReactionTest`, `AimEvasionTest`, `FrozenPitchCheckTest`; research harness `HumanTracksTest` (`-Dhumantracks=true`),
-real traces `AimReactionStatsTest` (`-Daimreaction=<dirs>`).
+`AimReactionTest`, `AimEvasionTest`, `FrozenPitchCheckTest`.
 
 ### Reflexes
 

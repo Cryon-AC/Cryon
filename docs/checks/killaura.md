@@ -379,8 +379,7 @@ median aim error 1.7-2.3 degrees vs 2.9-12 for humans, and up to 17 rotating tic
 per 40 ticks vs at most 7 for humans. Both separations vanish once ticks where the target stands still are left out
 (a human micro-adjusting on a still target looks the same), and the lag of corrections (aim error to next turn) is the
 same as a human's. No AimAssist check is built: none of these separates it from legit play without false flags. More
-AimAssist traces (other clients, Simple/Center modes, moving targets) are needed. The research dump
-`RotationDumpTest` (`-Drotdump=<dir> -Drotdump.out=<dir>`) writes the per-tick look, eye and nearest target.
+AimAssist traces (other clients, Simple/Center modes, moving targets) are needed.
 
 ### Three more aim ideas tested (2026-11-19), none built
 
