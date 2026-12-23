@@ -315,7 +315,10 @@ public final class CheckConfig {
      */
     public static final CheckSettings HITSELECT_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 17.0D);
 
-    /** HitSelectB: a fast reaction while 3 of the last 4 were fast adds 1, a slow one removes {@code decay}. */
+    /**
+     * HitSelectB: a fast reaction adds 1 while the evidence that the player's own silences do not end so is 100,000 to 1; a
+     * slow one removes {@code decay}. Only confirmed failures are reported.
+     */
     public static final CheckSettings HITSELECT_B_SETTINGS = new CheckSettings(true, true, 2.5D, 1.0D, 0.0D);
 
     /** BlockHitA: one per episode, decay per tick (0.04 a second), the third within about 25 s confirmed. */

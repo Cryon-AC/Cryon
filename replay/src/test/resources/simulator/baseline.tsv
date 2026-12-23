@@ -415,7 +415,7 @@ sim-antisetback	cheat	BadPacketsM=10
 sim-crasher-flood	cheat	CrasherA=7
 sim-crasher-click	cheat	CrasherB=59 InventoryWalkB=22
 sim-crasher-nan	cheat	BadPacketsL=109 CrasherD=59 TimerA=56
-sim-aura-three-targets	cheat	KillAuraM=100
+sim-aura-three-targets	cheat	KillAuraM=97
 sim-autotool	cheat	AutoToolA=28
 sim-autoweapon	cheat	AutoToolB=106
 sim-aura-no-swing	cheat	KillAuraA=500
@@ -528,9 +528,9 @@ sim-scaffold-airplace	cheat	ScaffoldD=1512 ScaffoldF=1716 ScaffoldI=420
 sim-scaffold-airplace-expand	cheat	ScaffoldB=144 ScaffoldF=2084 ScaffoldI=136
 sim-fastplace-delay-3	cheat	FastPlaceC=1978
 sim-hitselect-first-hit	cheat	HitSelectB=9
-sim-hitselect-first-hit-150ms	cheat	HitSelectB=8
+sim-hitselect-first-hit-150ms	cheat	HitSelectB=9
 sim-blink-block	cheat	BadPacketsI=2 BlinkD=48 BlinkF=65 BlockHitA=22
-sim-aura-three-targets-200ms	cheat	KillAuraM=299
+sim-aura-three-targets-200ms	cheat	KillAuraM=280
 sim-legit-mining	legit	-
 sim-legit-mining-150ms	legit	-
 sim-nuker-face-down	cheat	InteractE=449

@@ -1748,7 +1748,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BADPACKETS_C, "Pitch over 90, hotbar slot outside 0-8, or a hit or right click on itself.");
         CHECK_TEXT.put(CheckType.BADPACKETS_D, "Sent the same rotation or the same hotbar slot again unchanged.");
         CHECK_TEXT.put(CheckType.HITSELECT_A, "No click in the 9 ticks after 20 hits in a row (target within reach), next hit in tick 10-12 at least 18 times.");
-        CHECK_TEXT.put(CheckType.HITSELECT_B, "Stood by a player without clicking, got hit and clicked within 1 tick, 3 of 4 times (waits for the first hit).");
+        CHECK_TEXT.put(CheckType.HITSELECT_B, "Stood by a player without clicking, got hit and clicked within 1 tick, far more often than its own pauses end so (waits for the first hit).");
         CHECK_TEXT.put(CheckType.BLOCKHIT_A, "Held packets back while blocking and getting hit, released and hit in the burst.");
         CHECK_TEXT.put(CheckType.WTAP_B, "NoStop: sent START_SPRINTING again without STOP in between, so every hit gets sprint knockback. 1.8.9 always alternates between START and STOP.");
         CHECK_TEXT.put(CheckType.WTAP_A, "Stopped sprinting in the tick of the hit and started again the next tick, 12 of the last 16 resets.");
@@ -1761,8 +1761,8 @@ public final class CheckMenu implements Listener {
                 + "camera (silent aura with Movement fix).");
         CHECK_TEXT.put(CheckType.KILLAURA_I, "Only clicks when the aim is on a player (triggerbot): no misses even when the target slides out, "
                 + "or only misses while the aim is on the target.");
-        CHECK_TEXT.put(CheckType.KILLAURA_M, "Hit three different players within half a second, each hit with its own swing "
-                + "(switch aura).");
+        CHECK_TEXT.put(CheckType.KILLAURA_M, "Hit three different players within half a second, each hit with its own "
+                + "swing, and went on turning from one to the next faster than a hand keeps up (switch aura).");
         CHECK_TEXT.put(CheckType.KILLAURA_J, "Right-click on a player with packets a vanilla click cannot send (aura AutoBlock "
                 + "with interact).");
         CHECK_TEXT.put(CheckType.KILLAURA_K, "Hit a fake player that only it was shown behind its back in combat, without "

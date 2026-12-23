@@ -263,7 +263,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 firstPlayer = a.targetId;
             }
         }
-        multiTick.onAttack(a.targetId, a.swung, a.status == AttackResult.Status.OK);
+        multiTick.onAttack(player, a);
         TrackedPlayer mob = a.status == AttackResult.Status.UNKNOWN_TARGET ? player.mobs().get(a.targetId) : null;
         if (mob != null || player.entities().get(a.targetId) != null) {
             knownAttack = true;
@@ -944,6 +944,11 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }
+    }
+
+    /** KillAuraM: the most ticks that turning to the hits took a hand beyond the share it keeps up (research). */
+    public double mostOwed() {
+        return multiTick.mostOwed();
     }
 
     /** AimM: the largest share minus momentum of any judged window (research), or -Infinity. */

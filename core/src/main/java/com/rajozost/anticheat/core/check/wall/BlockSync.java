@@ -185,7 +185,16 @@ public final class BlockSync {
     private static final int DIG_STATE = 18;
     /** 1 if the last change of the record was a block change written with {@link #LAST_STATE}, 0 if not. */
     private static final int SENT_LAST = 19;
-    private static final int RECORD = 20;
+    /**
+     * When the client last may have come to hold another block, for {@link #held}: its own change, or a block change that
+     * was not the answer to a touch. Clicks and digs that leave the block as it is do not count.
+     */
+    private static final int CHANGE_SEQ = 20;
+    private static final int CHANGE_NANOS = 21;
+    private static final long NO_CHANGE = Long.MIN_VALUE;
+    /** The sequence of the first of the block changes written since then (all with {@link #LAST_STATE}), -1 if none yet. */
+    private static final int FIRST_SENT = 22;
+    private static final int RECORD = 23;
     /** Every change since the block was last settled is the client's own digging or the server's answer to it. */
     private static final long DIG_ONLY = 1;
     /** Air was sent for the block (the server let the dig through, or an explosion removed it). */
@@ -421,6 +430,14 @@ public final class BlockSync {
             pistonBlockSent(x, y, z, state, sequence, nanos);
         }
         long[] b = mark(x, y, z, sequence, nanos, ackedNow);
+        // The answer to a touch repeats what the client holds. Not so the record's first event, what follows a change, and
+        // another state than the one sent before.
+        if (b[START] == nanos || (b[FIRST_SENT] < 0 ? !quiet(b, ackedNow, nanos) : b[LAST_STATE] != state)) {
+            changed(b, sequence, nanos);
+        }
+        if (b[FIRST_SENT] < 0) {
+            b[FIRST_SENT] = sequence;
+        }
         b[FLAGS] &= ~(UNANSWERED | DOOR_HALF);
         b[LAST_STATE] = state;
         b[SENT_LAST] = 1;
@@ -522,6 +539,16 @@ public final class BlockSync {
      */
     public synchronized void blockDug(int x, int y, int z, boolean finished, int state, long sequence, long nanos,
             long ackedNow) {
+        blockDug(x, y, z, finished, true, state, sequence, nanos, ackedNow);
+    }
+
+    /**
+     * As {@link #blockDug(int, int, int, boolean, int, long, long, long)}; {@code mayBreak} false for a cancel, and for
+     * a start that cannot have broken the block at once on this client ({@code BreakSpeed.mayBreakAtOnce}): the client
+     * still holds it until a finish ({@link #held}).
+     */
+    public synchronized void blockDug(int x, int y, int z, boolean finished, boolean mayBreak, int state,
+            long sequence, long nanos, long ackedNow) {
         long[] b = blocks.get(blockKey(x, y, z));
         boolean fresh = b == null || settled(b, ackedNow, nanos);
         b = mark(x, y, z, sequence, nanos, ackedNow);
@@ -535,6 +562,9 @@ public final class BlockSync {
         }
         // A click record knows only the world's state: the dig may have broken it.
         b[FLAGS] &= ~(CLICK_ONLY | PLACE_ONLY | ACT_ONLY);
+        if (finished || mayBreak) {
+            changed(b, sequence, nanos);
+        }
         if (finished && (b[FLAGS] & BROKE) == 0) {
             b[FLAGS] |= BROKE;
             b[FIRST_BREAK] = nanos;
@@ -546,7 +576,9 @@ public final class BlockSync {
      * predicts the result itself). {@code ackedNow} is the client's current acknowledged sequence, for pruning.
      */
     public synchronized void blockChanged(int x, int y, int z, long sequence, long nanos, long ackedNow) {
-        mark(x, y, z, sequence, nanos, ackedNow)[FLAGS] &= ~(DIG_ONLY | CLICK_ONLY | PLACE_ONLY | ACT_ONLY);
+        long[] b = mark(x, y, z, sequence, nanos, ackedNow);
+        b[FLAGS] &= ~(DIG_ONLY | CLICK_ONLY | PLACE_ONLY | ACT_ONLY);
+        changed(b, sequence, nanos);
     }
 
     /**
@@ -561,6 +593,7 @@ public final class BlockSync {
         boolean fresh = b == null || settled(b, ackedNow, nanos);
         b = mark(x, y, z, sequence, nanos, ackedNow);
         b[FLAGS] &= ~(DIG_ONLY | CLICK_ONLY | PLACE_ONLY);
+        changed(b, sequence, nanos);
         if (activation == ACTIVATE_NONE || activation == ACTIVATE_UNKNOWN) {
             b[FLAGS] &= ~ACT_ONLY;
             return;
@@ -617,6 +650,7 @@ public final class BlockSync {
         b[FLAGS] |= CLICKED;
         b[LAST_CLICK] = nanos;
         b[ECHO_SEQ] = -1;
+        changed(b, sequence, nanos);
     }
 
     /**
@@ -641,6 +675,7 @@ public final class BlockSync {
         }
         if ((b[FLAGS] & PLACE_ONLY) == 0) {
             b[FLAGS] &= ~CLICK_ONLY;
+            changed(b, b[SEQ], b[NANOS]);
             return;
         }
         if ((b[FLAGS] & PLACED) != 0) {
@@ -971,6 +1006,8 @@ public final class BlockSync {
             b[START] = nanos;
             b[PLACE_STATE] = -1;
             b[ECHO_SEQ] = -1;
+            b[CHANGE_SEQ] = NO_CHANGE;
+            b[FIRST_SENT] = -1;
             resetActivation(b);
             blocks.put(key, b);
         } else if (settled(b, ackedNow, nanos)) {
@@ -981,6 +1018,8 @@ public final class BlockSync {
             b[START] = nanos;
             b[PLACE_STATE] = -1;
             b[ECHO_SEQ] = -1;
+            b[CHANGE_SEQ] = NO_CHANGE;
+            b[FIRST_SENT] = -1;
             resetActivation(b);
         } else {
             b[SEQ] = Math.max(b[SEQ], sequence);
@@ -998,6 +1037,18 @@ public final class BlockSync {
             }
         }
         return b;
+    }
+
+    /** The client may hold another block from now on ({@link #CHANGE_SEQ}). */
+    private static void changed(long[] b, long sequence, long nanos) {
+        b[CHANGE_SEQ] = sequence;
+        b[CHANGE_NANOS] = nanos;
+        b[FIRST_SENT] = -1;
+    }
+
+    /** No change since the record started, or the last one has settled, whatever touched the block after it. */
+    private static boolean quiet(long[] b, long acked, long now) {
+        return b[CHANGE_SEQ] == NO_CHANGE || b[CHANGE_SEQ] < acked && now - b[CHANGE_NANOS] >= WINDOW_NANOS;
     }
 
     private static void resetActivation(long[] b) {
@@ -1399,6 +1450,47 @@ public final class BlockSync {
      * out changes it made but has not sent yet).
      */
     public synchronized boolean stable(int x, int y, int z, long ackedSequence, long now) {
+        if (!settledAround(x, y, z, ackedSequence, now)) {
+            return false;
+        }
+        long[] b = blocks.get(blockKey(x, y, z));
+        return b == null || settled(b, ackedSequence, now);
+    }
+
+    /**
+     * True if the client certainly held the block {@code id} (0 for air) the server's world holds at {@code now} at an
+     * attack with acknowledged sequence {@code ackedSequence}: it was {@link #stable}, or would be without the client's own
+     * touches that leave the block as it is, and the server's answers to them. A click on a wall, or a dig that is not
+     * finished, must not turn off the proofs that rest on the wall for 3 s, or a cheat repeats one and is never judged.
+     * Such a touch is
+     * <ul>
+     *   <li>a right click with an item that sets no block ({@link #blockClicked}), unless the block may open or be eaten
+     *       ({@link ClickEffects#activatable});</li>
+     *   <li>a dig's start that cannot have broken the block at once on this client, or its cancel
+     *       ({@link #blockDug(int, int, int, boolean, boolean, int, long, long, long)}). The client breaks it at the
+     *       finish, which counts as a change.</li>
+     * </ul>
+     * A change settles as in {@link #stable}, after {@link #WINDOW_NANOS} and an answer, and no touch puts that off. The
+     * server answers a click with the block it holds: every state sent since the last change must be {@code id}, and the
+     * client must have handled the first of them; until then it may still hold what a plugin replaced without an event.
+     */
+    public synchronized boolean held(int x, int y, int z, int id, long ackedSequence, long now) {
+        if (id < 0 || !settledAround(x, y, z, ackedSequence, now)) {
+            return false;
+        }
+        long[] b = blocks.get(blockKey(x, y, z));
+        if (b == null || settled(b, ackedSequence, now)) {
+            return true;
+        }
+        if (!quiet(b, ackedSequence, now) || (b[FLAGS] & CLICKED) != 0 && ClickEffects.activatable(id)) {
+            return false;
+        }
+        // 36: a block on the move.
+        return b[FIRST_SENT] < 0 || b[FIRST_SENT] < ackedSequence && id != 36 && b[LAST_STATE] >>> 4 == id;
+    }
+
+    /** The client had the block's chunk for a while, and the block is no ghost: what remains is the block's record. */
+    private boolean settledAround(int x, int y, int z, long ackedSequence, long now) {
         long[] c = chunks.get(chunkKey(x >> 4, z >> 4));
         if (c == null || c[0] >= ackedSequence || now - c[1] < WINDOW_NANOS) {
             return false;
@@ -1406,11 +1498,7 @@ public final class BlockSync {
         if (overflowed && (overflowSequence >= ackedSequence || now - overflowNanos < WINDOW_NANOS)) {
             return false;
         }
-        if (ghost(x, y, z)) {
-            return false;
-        }
-        long[] b = blocks.get(blockKey(x, y, z));
-        return b == null || settled(b, ackedSequence, now);
+        return !ghost(x, y, z);
     }
 
     /** {@link #clientState}: the client holds the world's state or air (bit 30 set on the state). */

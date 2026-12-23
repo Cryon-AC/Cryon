@@ -14,8 +14,8 @@ only).
 | KillAuraD | a stretch of a fight holds rotations that are not whole mouse steps of the player's own sensitivity, while the movement around it is | combat rotation (a failed stretch counts once) | mean offset, in steps |
 | KillAuraE | an attack while an item is in use (sword block, bow, eating, drinking), in the tick of a release, or after an item use in its tick (AutoBlock) | attack | 1 |
 | KillAuraF | a yaw turn of 15+ degrees in one tick ends within 0.15 degrees of a player's centre, the next tick turns at most 1 degree, and one of the two ticks has an attack (aura snap) | turn of 15+ degrees with a player 1-6 blocks away | 1 |
-| KillAuraM | 3 different players attacked within 10 ticks, each attack with its own swing (switch aura) | client tick with attacks | 1 |
-| KillAuraN | 5 yaw turns in a row are one share of the angle left to a player other than the current target (AimH's rule), and that player is attacked within 10 ticks (smoothed switch aura) | target switch | 1 |
+| KillAuraM | 3 different players attacked within 10 ticks, each attack with its own swing, by a player who turns from one to the next for longer than a hand keeps it up (switch aura) | client tick with attacks | 1 |
+| KillAuraN | 5 yaw turns in a row are one share of the angle left to a player other than the current target (AimH's rule) and get smaller, and that player is attacked within 10 ticks (smoothed switch aura) | target switch | 1 |
 | KillAuraJ | a right click on a player (`C02` INTERACT/INTERACT_AT) that `rightClickMouse` cannot send: unpaired packets, a hit point off the hitbox, or while blocking (aura "interact" AutoBlock) | right click | 1 |
 
 KillAuraC (aim geometry) is not built: it overlaps HitboxA and does not separate the KillAura traces from the Hitboxes
@@ -92,21 +92,38 @@ that crystal and a target hit after it is not judged; a target hit before the cr
 
 ## KillAuraM: several targets within half a second (2026-12-06)
 
-A switch aura with a short switch delay (100-300 ms) alternates targets between ticks, so KillAuraB (one tick) never
-sees two. A hand needs to turn the crosshair from one player to the next and click on each: in a crowd it still hits
-the player in front a few times before the next one.
+A switch aura with a short switch delay (50-150 ms) alternates targets between ticks, so KillAuraB (one tick) never
+sees two. A hand has to swing the crosshair from one player to the next, stop it there and click.
 
 - Every attack with its own arm swing (`C0A` directly before) on a player the client knew (status OK) is kept with its
-  tick. At the end of each tick with such an attack, the distinct targets within the last 10 ticks are counted; **3 +
-  `margin` (0)** fail, at most once per 10 ticks. Weight 1, threshold 2.5 (the second window confirms), decay 0.05 per
-  judged tick. Alerts only, ban-vl 0.
+  tick. At the end of each tick with such an attack, the distinct targets within the last 10 ticks are counted. **3 +
+  `margin` (0)** fail when the player turns for longer than a hand keeps it up (next point), at most once per 10 ticks.
+  Weight 1, threshold 2.5 (the second window confirms), decay 0.05 per judged tick. Alerts only, ban-vl 0.
+- **Longer than a hand keeps it up (2026-12-23, #244).** Three players in half a second alone prove nothing: in a crowd
+  they stand side by side, or walk into the crosshair one after the other. But every hit says where the crosshair was:
+  on that player's box, so within an interval of yaws seen from the eye (every position and eye the client may have
+  shown). The shortest way through these intervals in the order of the hits is the least any hand turned. Each of its
+  swings (a stretch one way of 10+ degrees) takes a hand 3 ticks, to stop and turn back: tapping back and forth between
+  targets as far apart as they are wide takes 180 ms a move (Fitts 1954), and here a click has to follow. Every 40
+  degrees take one tick more. The rest of a hand's time goes into seeing, aiming and clicking. What the turning takes
+  beyond half of the time adds up, time with less turning pays it back, and at **30 ticks** (three seconds of turning
+  without a pause) no hand made the hits. An aura that goes on then fails in every window.
 - Not judged: ticks with the camera on another entity, spectator, or a server-set rotation (they clear the window).
-- Measured (all corpus + project traces, 2026-12-06): no trace, legit or cheat, attacked 3 players within 10 ticks;
-  the closest is Drip autoclicker 005 with 3 targets in 37 ticks (a 40-tick window). `CorpusTest` asserts 0 failures on
-  every trace. `MultiTargetTest`: 3 targets 3 ticks apart fail, 6 ticks apart (12 ticks for all three) and two targets
-  alternating every 2 ticks pass.
-- Known false positive risk: a crowd fight (FFA, team fights) where 3 players stand in the crosshair's path within half
-  a second. No such legit trace yet; wanted: a legit FFA/teamfight trace with 3+ opponents close together.
+- Measured on simulated fights with 1-8 opponents (`AuraSimulation`; 30-240 FPS, 20-250 ms ping, hands that stay on one
+  player and hands that take the next after every hit, fights of 4-120 s without a pause):
+
+  | | 3 players in 10 ticks (before) | Now |
+  |---|---|---|
+  | Hands, 108 fights of 3 minutes (`CrowdFightTest`) | 107 confirmed, 11,522 failures | 0 failures |
+  | Hands with random settings, 5 minutes each | 2,016 of 3,000 confirmed | 0 failures in 9,000 |
+  | Auras that take the next of 3 players every 1 to 4 ticks (`CrowdFightTest`, `MultiTargetTest`) | confirmed | confirmed |
+
+  Amid moving opponents no hand was owed more than 11.1 ticks. Around opponents that stand still (3,000 of the 9,000
+  fights) a hand that takes the next one after every hit reached the limit in 101 fights, but never hit three of them
+  within 10 ticks.
+- Traces (corpus + project, 2026-12-06): none, legit or cheat, attacked 3 players within 10 ticks; the closest is Drip
+  autoclicker 005 with 3 targets in 37 ticks. `CorpusTest` asserts 0 failures on every trace.
+- Wanted: a legit FFA/teamfight trace with 3+ opponents close together.
 
 ## KillAuraN: smoothed turn onto a new target (2026-12-07)
 
@@ -121,6 +138,20 @@ next one is invisible to it until the first hit on the new one, and KillAuraF on
   player fails the switch; every other switch (a new target while the last attack on the old one was at most 20 ticks
   ago) passes. A server rotation, riding, an unknown look or position clears all runs. Buffer as Aim (weight 1,
   threshold 3.5, decay 0.02). Alerts only, ban-vl 0.
+- **High sensitivity (2026-12-22).** Amid several players a hand's sweep passes one of them at a fitting share now and
+  then, the more often the coarser its mouse step. So a run counts only if its turns get smaller from the first to the
+  last, by more than twice what one may be off by: an even sweep fits a share too when the step is coarse. And it weighs
+  what AimH's does: full up to a step of 0.155 degrees (about 102 % sensitivity), `(0.155 / step)^2` of it above. One at
+  a coarser step is only reported once others confirm it. Simulated fights (`AuraSimulation`, as for KillAuraM):
+
+  | | Before | Now |
+  |---|---|---|
+  | Hands at 120-200 %, 36 fights of 5 minutes (`CrowdFightTest`) | 19 confirmed | 0 confirmed, none reported |
+  | Hands with random settings, 3,000 fights of 5 minutes | 303 confirmed | 2 confirmed, both below 140 % |
+  | Auras with a share of 0.1-0.5, fixed or drawn, at 50-200 %, 192 fights of 5 minutes | 166 confirmed | 146 confirmed |
+  | The same auras, by AimH | 145 confirmed | 188 confirmed (its rule for the first tick of a turn, #408) |
+  | The same auras, by either | 175 confirmed | 192 confirmed |
+
 - Measured (2026-12-07): corpus + project traces hold only 45 judged switches (two-target Vape auras switch without
   rotating at all), **0 failures**. Simulated (`SpreadSwitchTest`, 40-degree switches rounded to whole mouse steps): a
   fixed share 0.3 fails and confirms; a share drawn from 0.28-0.32 each tick fails 1 of 6 switches (it fits one share
@@ -558,15 +589,35 @@ the world's entity list, turns its packets onto the closest one and hits it, whe
 
 **The bait.** When a player hits another player and KillAuraK is enabled, at most every 15-30 s (random) and 2-10
 ticks after the hit, the server shows only that player a fake player 2.2 blocks straight behind them
-(`AuraBaitService`): a tab-list entry and a spawn, both removed again after 3 ticks. Random name (8-12 characters),
-random UUID, a random entity id far above any the server hands out, a random tab ping; the packets are written
+(`AuraBaitService`): a tab-list entry and a spawn, both removed again after 3 ticks. The packets are written
 silently, so neither this plugin's checks, the trace nor other plugins see them. The server does not know the bait:
 `InboundBridge` drops every attack and right click on it before the checks and the server.
+
+**Looks like a player (2026-12-22).** Most auras have an "AntiBot" that leaves out what no real player looks like. Until
+then the bait had a random entity id above a billion, a name of random characters, no skin, no armor and no move, so
+LiquidBounce legacy's AntiBot left it out on two of its default settings, and no aura behind one hit it. Now it is shown
+as the player being fought would be:
+
+| An AntiBot asks for (default: LiquidBounce legacy's) | The bait |
+|---|---|
+| an entity id a server hands out (default) | the next one of the server's own counter, so no real entity gets it |
+| a move on the ground (default) | appears 0.2 blocks further back and takes one step up to its place |
+| a tab-list entry with the same name (default), a ping | the opponent's ping; a name as players pick them, that nobody online has |
+| armor, an item in the hand | what the opponent wears and holds, as Anti-ESP shows it |
+| an arm swing | one, as it appears |
+| health of at most 20 | 2-8, so an aura that goes for the weakest picks it too |
+| a skin | the opponent's |
+
+Without a fight (`/ac probe`) it wears iron and the tested player's own skin. The live test's `Cheat360Aura` hits
+only what such an AntiBot lets through. It found that none of our fake players had ever worn anything on 1.8.8: the
+conversion of the items failed there without a word (2026-12-23, fixed for KillAuraL's clone too).
 
 **The rule** (`AuraBaitChecks`). Every client tick from the spawn until the attack (or until 2 s after the removal,
 which travels with the ping) records the angle between the look (vanilla look vector) and the direction from the eye
 to the middle of the bait's box; the look the server had when it wrote the spawn counts as the tick before the first.
-An attack on the bait fails
+An attack that comes before any tick is judged on that look alone: on a ping under 50 ms an aura that takes the bait at
+once hits it before its next flying packet, so that look is still the one of its last tick. Until 2026-12-23 those hits
+were left out for 1.8.9 clients, at the live test's 9 ms nearly all of them. An attack on the bait fails
 
 - **behind** (+1): the angle was at least **90 degrees** on every tick and at least **120 degrees** on the last tick
   before the attack. The click comes from a frame at most one tick after that tick, so a hand would have to flick
@@ -585,10 +636,10 @@ ban-vl 0.
 **Off by default** (`KillAuraK.enabled: false`): it sends the client a fake player, which shows for 3 ticks in the
 tab list and may be noticed. Turn it on in `config.yml` or the menu.
 
-**Limits.** An aura with a field-of-view limit (under about 240 degrees), or an "AntiBot" that ignores players that
-just spawned, are not in the tab list or have no armor, never hits the bait: no failure, only no detection. An aura
-that turns onto the bait and waits a tick before hitting it is not caught here (KillAuraF/G judge that snap). A player
-looking almost straight down has the bait under 90 degrees from the start and is never judged.
+**Limits.** An aura with a field-of-view limit (under about 240 degrees), or an "AntiBot" that ignores players for some
+seconds after they spawn, never hits the bait: no failure, only no detection. An aura that turns onto the bait and
+waits a tick before hitting it is not caught here (KillAuraF/G judge that snap). A player looking almost straight down
+has the bait under 90 degrees from the start and is never judged.
 
 **Known false positives:** the hit needs the bait under the crosshair, so none come from rendering. A hand that spins
 120+ degrees in one tick and clicks exactly on the bait fails behind once; one that flicks around (to an opponent
@@ -596,10 +647,11 @@ behind it) while spam-clicking and lands on the bait fails snap at half weight. 
 decay are not plausible for a hand.
 
 **Measured:** unit tests only (`AuraBaitChecksTest`): three hits from behind confirm, five snaps confirm (also a snap in
-the first tick, against the look at the spawn), turning to the bait first, a snap with a tick in view before the hit,
-a last tick only 100 degrees off, no tick since the spawn and a disabled check never fail, one judgement per bait, the
-late window and decay. No trace holds a bait (the packets are silent). Wanted: a live test with Vape/Drip/Raven
-KillAura (360 FOV) and a legit fight with the bait on.
+the first tick, against the look at the spawn), a hit before any tick fails when the bait stood behind the look at the
+spawn; turning to the bait first, a snap with a tick in view before the hit, a last tick only 100 degrees off, a bait in
+view at the spawn, an unknown look and a disabled check never fail; one judgement per bait, the late window and decay. No
+trace holds a bait (the packets are silent). The live test's `Cheat360Aura` counts the baits it hits and those its
+AntiBot leaves out. Wanted: a live test with Vape/Drip/Raven KillAura (360 FOV) and a legit fight with the bait on.
 
 **1.9+ clients (2026-12-22, only flags).** The same two rules, over every eye height the release and pose allow (sneaking
 1.27 from 1.14, swimming 0.4 from 1.13 while it may sprint): behind and snap count only when all agree. Up to 1.21.1 a
@@ -611,16 +663,16 @@ click (`PlayerContext.skippedSince`), or the hand had the bait in view for longe
 
 Built for Prison servers: prisoners gang up on a guard (often 30 players in one chunk), the last hit gives the guard
 kill, and cheaters run a kill aura with friends set to everyone but the guards, a FOV limit and lowest-health
-targeting. KillAuraK's bait behind the back never gets picked by such an aura (outside the FOV, and AntiBots skip it).
+targeting. KillAuraK's bait behind the back never gets picked by such an aura (outside the FOV).
 
 **The clone** (`GuardCloneService`). When a player hits a guard (a player with one of
 `guard-clone.guard-permissions`, registered default false so ops are not guards) and KillAuraL is enabled, the server
 shows only that player a packet-only copy of the guard: same armor and held item (stripped like Anti-ESP strips them
-when it is on), the guard's sneak, sprint and block flags, and a health that follows the guard's as this client is
-shown it: `health-offset` (1.0) above it (at most 20, equal at 20) while the guard's real health is above `low-health`
-(4.0), so an aura sorting by health keeps the guard; `health-offset` below it from `low-health` on (checked on every
-hit on the guard and every 5 ticks, one metadata packet when it crosses), so the aura switches to the clone for the
-last hit. The clone is shown from the first hit anyway, so it has existed for seconds when it matters (antibots that
+when it is on; on 1.8.8 only from 2026-12-23, it wore nothing before), the guard's sneak, sprint and block flags, and a
+health that follows the guard's as this client is shown it: `health-offset` (1.0) above it (at most 20, equal at 20)
+while the guard's real health is above `low-health` (4.0), so an aura sorting by health keeps the guard;
+`health-offset` below it from `low-health` on (checked on every hit on the guard and every 5 ticks, one metadata packet
+when it crosses), so the aura switches to the clone for the last hit. The clone is shown from the first hit anyway, so it has existed for seconds when it matters (antibots that
 filter entities younger than a few ticks or that appear mid-fight). `low-health: 0` keeps it below the guard always. `spawn-mode: low-health` (default) shows the clone only once the guard is at
 `low-health`, so few players ever see it; the price is age: an aura whose antibot skips entities younger than a few
 seconds ignores it for the last hit. `spawn-mode: early` shows it from the first hit (above the guard until
@@ -882,7 +934,8 @@ fighting.
 - KillAuraA catches a post aura only when a transaction answer lands between the attack and the next flying packet.
   Auras that keep vanilla packet order (swing, attack, inside the tick) pass A by design.
 - KillAuraB needs both attacks in one tick; a switch aura that alternates targets between ticks passes it
-  (KillAuraM catches 3 targets within 10 ticks; a switch between only 2 targets passes both).
+  (KillAuraM catches 3 targets within 10 ticks; a switch between only 2 targets passes both, and KillAuraF and G judge
+  how it turns, `SwitchAuraTest`).
 - KillAuraB skips attacks while the attacker or the target may be riding, like the reach checks;
   KillAuraA and KillAuraD still judge riding players, and no riding trace exists yet.
 - 1.9+ clients (ViaVersion, from 2026-12-21): KillAuraA (the swing directly after the attack, from 2026-12-22 the whole

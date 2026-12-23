@@ -426,6 +426,45 @@ public final class Cheats {
         };
     }
 
+    /**
+     * KillAura through a wall: hits the named player behind it 4 times a second, and touches the wall in between, by turns
+     * with the use key and the attack key (a dig started and cancelled). The client's own touches must not take the wall
+     * away from WallA.
+     */
+    public static Bot.Script wallAura(String target) {
+        return new Bot.Script() {
+            private Aim aim;
+            private int t;
+
+            @Override
+            public void start(Bot b) {
+                aim = new Aim(b.random);
+            }
+
+            @Override
+            public void tick(Bot b) {
+                b.forward = 0;
+                b.strafe = 0;
+                RemotePlayer r = b.player(target);
+                if (r == null) {
+                    return;
+                }
+                aim.toward(b, r.x, r.y + 1.2D, r.z);
+                int phase = t++ % 20;
+                if (phase == 1) {
+                    b.usePresses = 1;
+                } else if (phase == 11) {
+                    b.dig(true);
+                } else if (phase == 12) {
+                    b.dig(false);
+                } else if (phase % 4 == 3) {
+                    b.swing();
+                    b.attack(r);
+                }
+            }
+        };
+    }
+
     /** KillAura: hits both named players in the same tick without turning to either, 3 times a second. */
     public static Bot.Script multiAura(String a, String c) {
         return new Bot.Script() {

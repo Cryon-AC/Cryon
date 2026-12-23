@@ -358,9 +358,9 @@ public enum CheckType {
     KILLAURA_K("KillAura", "K", "attacked a bait shown only to it, behind its view"),
     /** Attacked a clone of a guard shown only to it, hidden behind the guard on every line of sight (Prison aura). */
     KILLAURA_L("KillAura", "L", "attacked a guard clone hidden behind the guard"),
-    /** Three different players attacked within 10 ticks, each with its own swing (switch aura with a short delay). */
-    KILLAURA_M("KillAura", "M", "attacked three different players within half a second (switch aura)"),
-    /** Smoothed turn onto a new target: 5 yaw turns in a row a fixed share of the angle left to it, then the switch. */
+    /** Three different players attacked within 10 ticks, each with its own swing, by turns no hand keeps up (switch aura). */
+    KILLAURA_M("KillAura", "M", "attacked three different players, turning between them faster than a hand keeps up"),
+    /** Smoothed turn onto a new target: 5 smaller and smaller yaw turns, each the same share of the angle left to it. */
     KILLAURA_N("KillAura", "N", "turned onto a new target with smoothed aim, then switched to it"),
     /** Item use released (C07) while no item was in use (fake unblock, NoSlow release spam). */
     BADPACKETS_I("BadPackets", "I", "released an item it was not using"),
