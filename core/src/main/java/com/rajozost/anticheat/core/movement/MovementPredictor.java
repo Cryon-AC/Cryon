@@ -999,7 +999,7 @@ public final class MovementPredictor {
                 trigFrom = 0;
             }
         }
-        if (dig.touched > 0 && !landed) {
+        if (dig.touched > 0 && (!landed || heldWithoutIt(w, t))) {
             // A block the client may have broken itself (its own dig, maybe refused): the same inputs with it gone.
             dig.air = true;
             for (int f = 0; f < (mayFly && mayWalk ? 2 : 1); f++) {
@@ -2498,6 +2498,20 @@ public final class MovementPredictor {
                 keepTie(phase);
             }
         }
+    }
+
+    /**
+     * Whether the client sneaks over a block it may have broken: with it gone the edge holds any key back to where it
+     * stood, with it there no key ends there too, and each leaves its own motion.
+     */
+    private boolean heldWithoutIt(BlockStates w, Tick t) {
+        if (!t.exact || !start.sneaking) {
+            return false;
+        }
+        dig.air = true;
+        boolean held = edgeMayHold(w, t);
+        dig.air = false;
+        return held;
     }
 
     /**
