@@ -20,7 +20,7 @@ import java.util.concurrent.locks.LockSupport;
  * lost segment waits for the kernel's RTO). TCP is in order, so a held read holds every read after it: nothing is
  * reordered or dropped, a loss is a stall followed by a burst, as on a real link. Reads are the bytes that arrived
  * together (the server flushes each packet, so usually one packet, sometimes a few). The jitter is that of the moment
- * ({@link Jitter}): what the server writes in one tick is delayed alike, however many packets it is.
+ * ({@link Jitter}), however much is sent.
  *
  * <p>The bot connects to {@link #port} instead of the server; the server sees a connection from 127.0.0.1 as before.
  * Seeded: the same seed gives the same sequence of delays.
@@ -88,19 +88,22 @@ public final class LagProxy implements Closeable {
     }
 
     /**
-     * How much later or sooner than the line's delay a read arrives. Reads that leave together meet the same queues on the
-     * way and keep the same delay. Drawn for each read instead, a tick of many packets would arrive later than one of
-     * few (in order, each waits for the slowest before it), so every fight would slow the line down as a lag switch does
-     * (#478).
+     * How much later or sooner than the line's delay a read arrives: a matter of when it left, not of what else did. The
+     * line has one queue for each {@link #SLOT_NANOS}, and nothing overtakes: what leaves after a slot arrives no sooner
+     * than what left at its end, also when nothing did. Drawn for the reads that there are, a line that carries more
+     * would be slower (in order, each waits for the slowest before it), so every fight would slow it down as a lag switch
+     * does (#478): by 20 ms with a delay for each read, by 14 ms with one for each 25 ms in which something was read.
      */
     static final class Jitter {
-        /** Less than a tick, so that every tick of the server and of the client has a delay of its own. */
-        static final long TOGETHER_NANOS = 25_000_000L;
+        /** A tick: every tick of the server and of the client has a delay of its own. */
+        static final long SLOT_NANOS = 50_000_000L;
         private final Random random;
         private final double most;
-        private boolean drawn;
-        private long since;
+        private boolean started;
+        private long slotEnd;
         private long nanos;
+        /** When a read without any delay that left at the last slot's end arrives. */
+        private long held;
 
         Jitter(Random random, int mostMs) {
             this.random = random;
@@ -109,12 +112,22 @@ public final class LagProxy implements Closeable {
 
         /** For a read at {@code now}. */
         long at(long now) {
-            if (!drawn || now - since >= TOGETHER_NANOS) {
-                drawn = true;
-                since = now;
-                nanos = (long) (most * (2.0D * random.nextDouble() - 1.0D));
+            if (!started) {
+                started = true;
+                slotEnd = now + SLOT_NANOS;
+                nanos = draw();
+                held = now + nanos;
             }
-            return nanos;
+            while (now >= slotEnd) {
+                held = Math.max(held, slotEnd + nanos);
+                slotEnd += SLOT_NANOS;
+                nanos = draw();
+            }
+            return Math.max(nanos, held - now);
+        }
+
+        private long draw() {
+            return (long) (most * (2.0D * random.nextDouble() - 1.0D));
         }
     }
 
