@@ -12,6 +12,12 @@ package com.rajozost.anticheat.core.check;
  */
 public final class CheckSettings {
 
+    /**
+     * Measured on the first real corpus (2026-10-20: 1,170 legit hits with zero failed attacks for every check). See
+     * {@code docs/checks/}.
+     */
+    public static final CheckSettings DEFAULT = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
+
     public final boolean enabled;
     public final boolean alerts;
     /** Buffer level at which failed attacks count as confirmed violations. */

@@ -62,7 +62,7 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
   `violations.log` (egen skrivertråd, bounded kø, flood droppes), mitigation, ban; alt Bukkit via `runTask`.
 - `P/CheckService` samler det om checks, én klasse pr. ansvar: `CheckRegistry` (hvilke checks en klient får),
   `RuleSettings` (`checks:` og ban-regler), `ServerSettings` (resten af config.yml), `ConfigFile` (læs/gem),
-  `ConfigMigrations` (engangsskift, `RETIRED_DEFAULTS`), `CheckDefaults` (hvad der må banne/mitigere),
+  `ConfigMigrations` (engangsskift, `RETIRED_DEFAULTS`),
   `HitMitigation` (droppede slag), `Punisher` (setback, slag, auto-ban, `VIA_FLAG_ONLY`), `Alerts`, `ViolationLog`.
 - `P/WallService` kører drains; `Setbacks` sætter tilbage, `BlockChangeListener` (blok-events → `RecentChanges`,
   `PistonCells`) og `PlacementListener` (teleport, respawn, join) giver det, pakkerne ikke fortæller.
@@ -132,13 +132,14 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
   `2*threshold`, pass trækker `decay` fra (pr. hændelse, ikke tid), bekræftet ved `buffer >= threshold`. Ingen egen
   buffer-kode i checks. `C/check/CheckSettings` = immutable værdier for ét check.
 - Registrering:
-  1. Konstant i `C/check/CheckType.java`: `FAMILIE_X("Familie", "X", "beskrivelse")`.
-  2. Standarder i `CheckConfig.defaultSettings(CheckType)`. Et nyt check kun alarmerer og logger;
-     `CheckDefaults` (`BANS`, `MITIGATES`) giver det mere.
+  1. Konstant i `C/check/CheckType.java` med alt om reglen: `FAMILIE_X("Familie", "X", "alert-tekst", "menutekst",
+     Rule.of(threshold, decay, margin))`.
+  2. Et nyt check kun alarmerer og logger; `.mitigates()`, `.bans().banWeight(...)`, `.validated()`/`.proof()`,
+     `.clearAt(...)`, `.lagSensitive()` giver det mere (`C/check/Rule.java`, også standarder flere regler deler).
   3. `session.register(new XChecks(...))` i `P/CheckRegistry` (`attach`: 1.8 og 1.7, `attachVia`: 1.9+, `attachModern`: moderne server); kobles på
      alle listener-lister, klassen implementerer, i kaldsrækkefølge.
   4. Ny familie: med i præcis ét `Check` (et enkelt ID der vinder over sin families; `CheckTest` kræver det) + rækken i
-     `docs/CHECKS.md`. Flise i `P/menu/Category`, engelsk tekst pr. regel i `P/menu/MenuTexts`.
+     `docs/CHECKS.md`. Flise i `P/menu/Category`.
   5. `docs/checks/<familie>.md` (målte resultater, kendte falske positiver, kørte legit-traces med ping/jitter/loss)
      + `STATUS.md`.
 - Nye checks: kun flag/log (alert + `violations.log`), ingen kick/ban. `punishment` er ikke aktiv.

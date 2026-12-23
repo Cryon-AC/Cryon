@@ -47,7 +47,7 @@ class RegistrationConsistencyTest {
 
     @Test
     void configShipsNoCheckValues() {
-        // Defaults live in code only (CheckConfig.defaultSettings, CheckDefaults, BanRules); config.yml
+        // Defaults live in code only (CheckType, Rule, BanRules); config.yml
         // holds the owner's own changes (CheckFileValues), so a later default change reaches every server.
         List<String> problems = new ArrayList<>();
         for (Map.Entry<String, Object> e : checks.entrySet()) {
@@ -87,7 +87,6 @@ class RegistrationConsistencyTest {
                 tiles.add(field(tile, "check"));
             }
         }
-        Map<CheckType, String> ruleText = staticField(menuClass("MenuTexts"), "CHECK_TEXT");
         List<String> problems = new ArrayList<>();
         for (Check check : Check.values()) {
             if (java.util.Collections.frequency(tiles, check) != 1) {
@@ -95,8 +94,8 @@ class RegistrationConsistencyTest {
             }
         }
         for (CheckType t : CheckType.values()) {
-            if (!ruleText.containsKey(t)) {
-                problems.add(t.id() + ": no CHECK_TEXT");
+            if (t.text().trim().isEmpty()) {
+                problems.add(t.id() + ": no menu text");
             }
         }
         none("menu", problems);

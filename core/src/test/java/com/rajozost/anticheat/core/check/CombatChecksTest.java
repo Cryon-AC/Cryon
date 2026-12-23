@@ -45,7 +45,7 @@ class CombatChecksTest {
         assertEquals(0, checks.violations(CheckType.REACH_B));
         double before = checks.buffer(CheckType.REACH_A);
         checks.onAttack(player, hit(2.5, 2.4, 0));
-        assertEquals(before - CheckConfig.REACH_SETTINGS.decay, checks.buffer(CheckType.REACH_A), 1e-12);
+        assertEquals(before - Rule.REACH.decay, checks.buffer(CheckType.REACH_A), 1e-12);
         assertEquals("ReachA", raised.get(0).check.id());
         assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.REACH_A && v.confirmed));
     }
@@ -110,7 +110,7 @@ class CombatChecksTest {
     @Test
     void disabledCheckDoesNothing() {
         CheckConfig cfg = CheckConfig.defaults().with(CheckType.REACH_A,
-                CheckConfig.DEFAULT_SETTINGS.withEnabled(false));
+                CheckSettings.DEFAULT.withEnabled(false));
         CombatChecks c = new CombatChecks(() -> cfg, raised::add);
         for (int i = 0; i < 5; i++) {
             c.onAttack(player, hit(4.0, 2.9, 0));

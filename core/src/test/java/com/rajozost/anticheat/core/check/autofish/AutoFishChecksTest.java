@@ -20,10 +20,10 @@ class AutoFishChecksTest {
 
     private static final long MS = 1_000_000L;
     private static final CheckConfig CONFIG = CheckConfig.defaults().with(CheckType.AUTOFISH_B,
-            CheckConfig.AUTOFISH_B_SETTINGS.withEnabled(true));
+            CheckType.AUTOFISH_B.rule().settings.withEnabled(true));
     /** AutoFishB switched off by the owner (on by default since 2026-12-20). */
     private static final CheckConfig B_OFF = CheckConfig.defaults().with(CheckType.AUTOFISH_B,
-            CheckConfig.AUTOFISH_B_SETTINGS.withEnabled(false));
+            CheckType.AUTOFISH_B.rule().settings.withEnabled(false));
 
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> raised = new ArrayList<>();

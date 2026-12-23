@@ -330,7 +330,7 @@ by 0.02 is caught for 812 of 812 states.
 | decay (per pass) | 0.05 |
 | margin | not used |
 
-Flag and log only (not in `CheckDefaults`); the hit gate does not use WallD.
+Flag and log only (its entry in `CheckType`); the hit gate does not use WallD.
 
 ## Live test
 

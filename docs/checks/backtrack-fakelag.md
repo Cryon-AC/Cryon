@@ -1589,7 +1589,7 @@ gate back. Two changes bring G back above 80 ms without them:
 
 | Finding | Verdict |
 |---|---|
-| F's buffer never fills (decay per pair against a fail every 200 pairs) | wrong: F's decay is 0.002 (`BACKTRACK_F_SETTINGS`), 200 passes take 0.4, a failure adds 2: the second failure confirms (3.6 of 2.5) |
+| F's buffer never fills (decay per pair against a fail every 200 pairs) | wrong: F's decay is 0.002 (`CheckType.BACKTRACK_F`), 200 passes take 0.4, a failure adds 2: the second failure confirms (3.6 of 2.5) |
 | G off above an 80 ms floor | real, fixed (above) |
 | Median hides a fight half stepped | by design: a hold only while the target retreats is F's and A's (smart Backtrack 31-52 ms); an upper quartile would count the seconds Wi-Fi lifts |
 | F should compare the answer with the next move's arrival | not possible: the server sees when it wrote the move, not when the client got it; the farther/closer comparison is already the order test |

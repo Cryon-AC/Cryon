@@ -5,18 +5,13 @@ import com.rajozost.anticheat.core.check.CheckType;
 /**
  * What one flag of a check is worth as evidence of cheating: how far the check is proven on real traces
  * ({@link Tier}), the magnitude at which the check gives a flag full weight, and whether a bad connection alone can
- * make it fail. Static tables, no allocation.
+ * make it fail. The values stand with each rule ({@link CheckType}).
  */
 public final class CheckProfile {
 
-    private static final int CHECKS = CheckType.values().length;
-    private static final double[] CLEAR_AT = new double[CHECKS];
-    private static final boolean[] LAG_SENSITIVE = new boolean[CHECKS];
-    private static final Tier[] TIER = new Tier[CHECKS];
-
     /**
-     * How far a check has been proven on real traces. Every check not listed below is {@link #TEST}: a new check
-     * starts there and moves up only once legit and cheat traces have measured it.
+     * How far a check has been proven on real traces. A new check starts as {@link #TEST} and moves up
+     * only once legit and cheat traces have measured it.
      */
     public enum Tier {
         /** Exact (geometry, packet order or tick count) and measured on legit and cheat traces: near proof. */
@@ -37,58 +32,9 @@ public final class CheckProfile {
         }
     }
 
-    static {
-        // The magnitude at which each check's own buffer gives a failure full weight (its FULL_WEIGHT_AT); 0 for
-        // pattern and protocol checks, where the magnitude is not a distance beyond a limit.
-        clear(0.25D, CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A, CheckType.HITBOX_B,
-                CheckType.KILLAURA_D, CheckType.BACKTRACK_E);
-        clear(200.0D, CheckType.BACKTRACK_A, CheckType.BACKTRACK_B, CheckType.BACKTRACK_C, CheckType.FAKELAG_A,
-                CheckType.KNOCKBACK_DELAY_B);
-        clear(2000.0D, CheckType.BLINK_B, CheckType.BADPACKETS_B);
-        clear(20.0D, CheckType.FAKELAG_C, CheckType.PINGSPOOF_A);
-        clear(50.0D, CheckType.BACKTRACK_G);
-        clear(500.0D, CheckType.FAKELAG_D);
-        clear(5.0D, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_C);
-        clear(45.0D, CheckType.KNOCKBACK_DISPLACE_B);
-        clear(1.0D, CheckType.FASTBREAK_A, CheckType.SCAFFOLD_C);
-        clear(0.5D, CheckType.SCAFFOLD_A, CheckType.SCAFFOLD_B);
-        clear(25.0D, CheckType.CRITICALS_C);
-        clear(140.0D, CheckType.PINGSPOOF_C);
-        clear(300.0D, CheckType.PINGSPOOF_D);
-        clear(160.0D, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F);
-        clear(120.0D, CheckType.PINGSPOOF_G);
-        clear(100.0D, CheckType.PINGSPOOF_H);
-        // A connection that stalls or bursts can make these fail without a cheat; the rest either do not depend on
-        // timing or prove the connection worked while the packets were held (BlinkB/D, FakeLagC, BacktrackA/C).
-        lagSensitive(CheckType.TIMER_B, CheckType.FAKELAG_A, CheckType.BACKTRACK_B, CheckType.KNOCKBACK_DELAY_B,
-                CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E,
-                CheckType.BADPACKETS_B, CheckType.CRITICALS_C, CheckType.CRITICALS_D,
-                // Incoming holds: a bad downlink (Wi-Fi) holds them too (legit-charli/alfa 2026-11-17).
-                CheckType.BACKTRACK_A, CheckType.BACKTRACK_C, CheckType.BACKTRACK_E,
-                // A ping that rises only in fights can also be a line that gets worse under load.
-                CheckType.BACKTRACK_G);
-        for (int i = 0; i < CHECKS; i++) {
-            TIER[i] = Tier.TEST;
-        }
-        tier(Tier.PROOF, CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A, CheckType.HITBOX_B,
-                CheckType.KILLAURA_A, CheckType.TIMER_A, CheckType.PINGSPOOF_A,
-                CheckType.PINGSPOOF_B, CheckType.BADPACKETS_A);
-        tier(Tier.VALIDATED, CheckType.KILLAURA_D, CheckType.TIMER_B, CheckType.BACKTRACK_A, CheckType.BACKTRACK_B,
-                CheckType.BACKTRACK_C, CheckType.FAKELAG_A, CheckType.FAKELAG_C,
-                CheckType.BLINK_B, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G,
-                CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_C,
-                CheckType.KNOCKBACK_DELAY_B, CheckType.FASTBREAK_A);
-    }
-
-    private static void tier(Tier tier, CheckType... types) {
-        for (CheckType t : types) {
-            TIER[t.ordinal()] = tier;
-        }
-    }
-
     /** How far the check is proven; {@link Tier#TEST} for anything new. */
     public static Tier tier(CheckType type) {
-        return TIER[type.ordinal()];
+        return type.rule().tier;
     }
 
     /** Lag-sensitive checks count this much even on a stable connection: lag the server did not see may explain it. */
@@ -108,26 +54,13 @@ public final class CheckProfile {
     private CheckProfile() {
     }
 
-    private static void clear(double at, CheckType... types) {
-        for (CheckType t : types) {
-            CLEAR_AT[t.ordinal()] = at;
-        }
-    }
-
-    private static void lagSensitive(CheckType... types) {
-        for (CheckType t : types) {
-            LAG_SENSITIVE[t.ordinal()] = true;
-        }
-    }
-
     /** Magnitude of a clear (full-weight) failure, or 0 for a pattern/protocol check. */
     public static double clearAt(CheckType type) {
-        return CLEAR_AT[type.ordinal()];
+        return type.rule().clearAt;
     }
 
     /** True if lag or packet loss alone can make this check fail. */
     public static boolean lagSensitive(CheckType type) {
-        return LAG_SENSITIVE[type.ordinal()];
+        return type.rule().lagSensitive;
     }
-
 }
