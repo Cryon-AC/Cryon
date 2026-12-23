@@ -345,6 +345,8 @@ final class AttackQueue {
             geometry.setScale(modern.scale());
         }
         geometry.setPose(low, owner.possiblyMayFly());
+        // A modern server's blocks are not looked up (CombatChecks.onAttack).
+        geometry.setWorldKnown(modern == null);
     }
 
     private boolean maySprint() {
@@ -528,9 +530,12 @@ final class AttackQueue {
         double ray = freshRay(i, fresh, sneaking, sneakUncertain, curYaw, curPitch, target);
         double point = freshPoint(i, fresh, sneaking, sneakUncertain, target);
         geometry.setPose(maySprint(), mayFly);
-        if (geometry.maySwim() && ray > r.reachLimit) {
-            r.setFresh(ray, point, freshRay(i, fresh, sneaking, sneakUncertain, curYaw, curPitch, target),
-                    freshPoint(i, fresh, sneaking, sneakUncertain, target));
+        if (geometry.lowPossible() && ray > r.reachLimit) {
+            geometry.lowEyes(true);
+            double lowRay = freshRay(i, fresh, sneaking, sneakUncertain, curYaw, curPitch, target);
+            double lowPoint = freshPoint(i, fresh, sneaking, sneakUncertain, target);
+            geometry.lowEyes(false);
+            r.setFresh(ray, point, lowRay, lowPoint);
         } else {
             r.setFresh(ray, point, ray, point);
         }

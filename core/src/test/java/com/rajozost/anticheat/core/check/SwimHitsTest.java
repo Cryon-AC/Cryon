@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.version.SwimPose;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ class SwimHitsTest {
 
     private static final int TARGET = 7;
     private static final int START_SPRINTING = 3;
+    private static final int STOP_SPRINTING = 4;
 
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> flags = new ArrayList<>();
@@ -47,13 +49,17 @@ class SwimHitsTest {
     }
 
     private void start() {
-        ctx.clientVersion(0, 769);
+        start(769, START_SPRINTING);
+    }
+
+    private void start(int protocol, int action) {
+        ctx.clientVersion(0, protocol);
         ctx.clientTickEnd(0);
         ctx.addAttackListener(checks);
         ctx.addTickListener(checks);
         ctx.serverJoinGame(now++, 1);
         ctx.serverSpawnPlayer(now++, TARGET, 80, 64 * 32, 0);
-        ctx.clientEntityAction(now++, START_SPRINTING);
+        ctx.clientEntityAction(now++, action);
         for (int i = 0; i < 3; i++) {
             short id = nextTx--;
             ctx.serverTransaction(now++, 0, id, false);
@@ -101,6 +107,42 @@ class SwimHitsTest {
         assertEquals(0, checks.failedAttacks(CheckType.HITBOX_A));
         assertEquals(20, checks.evaluatedAttacks());
         assertTrue(flags.isEmpty(), flags.toString());
+    }
+
+    /**
+     * Neither sprinting nor sneaking: from 1.14 a client under a low block crouches or lies by itself, so the world is asked,
+     * without its water. An older one has no such pose and is judged at once.
+     */
+    @Test
+    void aClientWithoutRoomIsJudgedWithItsEye() {
+        for (int protocol : new int[]{340, 404, 477, 769}) {
+            for (int pose = SwimPose.OWN; pose <= SwimPose.LYING; pose++) {
+                int lowest = pose;
+                SwimHitsTest test = new SwimHitsTest();
+                test.start(protocol, STOP_SPRINTING);
+                boolean asks = protocol >= 477;
+                for (int i = 0; i < 20; i++) {
+                    test.attack();
+                    assertEquals(asks, test.checks.hasQueued(), protocol + " " + pose);
+                    test.checks.drain(new MotionView() {
+                        @Override
+                        public boolean clear(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                                             long ackedSequence) {
+                            return false;
+                        }
+
+                        @Override
+                        public int lowestPose(double x, double y, double z, boolean maySwim, double slack, long acked) {
+                            assertFalse(maySwim);
+                            return lowest;
+                        }
+                    });
+                    test.tick();
+                }
+                assertEquals(asks && pose != SwimPose.OWN ? 0 : 20, test.checks.failedAttacks(CheckType.HITBOX_A),
+                        protocol + " " + pose);
+            }
+        }
     }
 
     /** Nobody looked at the world: nothing is known, so nothing fails, and the queue stays bounded. */

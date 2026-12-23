@@ -2,15 +2,16 @@ package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.version.SwimPose;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 
 /**
- * Hits of a 1.13+ client that only the swimming pose's eye explains ({@link AttackResult#swimEye}). Its packets do not
- * tell whether it swam: any sprinting client may. The blocks do, so such a hit waits here until the main thread has
- * looked for water around the attacker ({@link MotionView#upright}), at most a tick, and is then judged without that eye
- * if there was none.
+ * Hits of a 1.13+ client that only the eye of a lower pose explains ({@link AttackResult#swimEye}). Its packets do not
+ * tell it: any sprinting client may swim, and from 1.14 one without room for its box crouches or lies by itself. The
+ * blocks do, so such a hit waits here until the main thread has looked around the attacker ({@link MotionView#lowestPose}),
+ * at most a tick, and is then judged without those eyes if there was no water and room to stand.
  *
  * <p>One writer (the network thread: {@link #add}, {@link #take}) and one answering thread ({@link #answer}, the main
  * thread's drains). A slot belongs to the network thread until it is {@link #ASKED}, then to the main thread until it is
@@ -85,7 +86,8 @@ final class SwimHits {
             AttackResult hit = hits[i];
             boolean upright = false;
             try {
-                upright = world.upright(hit.eyeX, hit.eyeY, hit.eyeZ, hit.ackedSequenceAtArrival);
+                upright = world.lowestPose(hit.eyeX, hit.eyeY, hit.eyeZ, hit.maySwim, hit.eyeSlack,
+                        hit.ackedSequenceAtArrival) == SwimPose.OWN;
             } finally {
                 asked.decrementAndGet();
                 states.set(i, upright ? UPRIGHT : SWAM);

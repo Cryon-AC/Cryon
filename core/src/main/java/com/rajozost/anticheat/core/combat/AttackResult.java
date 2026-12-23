@@ -153,11 +153,14 @@ public final class AttackResult {
     public boolean attackerPositionApproximate;
 
     /**
-     * True if the swimming pose's eye (1.13+, {@link AttackGeometry#SWIM_EYE_HEIGHT}) explains the hit better than the
-     * client's other eye heights, which do not explain it as a legitimate one. The distances and expansions of this
-     * result count it; {@link #standUp} replaces them with those of the other eyes, for a client that was not in water.
+     * True if the eye of a lower pose than the packets say ({@link AttackGeometry#lowPossible}) explains the hit better than
+     * the client's other eye heights, which do not explain it as a legitimate one. The distances and expansions of this
+     * result count it; {@link #standUp} replaces them with those of the other eyes, for a client that was not in water and
+     * had room to stand.
      */
     public boolean swimEye;
+    /** The client may have been sprinting, so swimming: water around it counts, not only a block over it. */
+    public boolean maySwim;
     private double uprightRayDistance;
     private double uprightVanillaRayDistance;
     private double uprightPointDistance;
@@ -344,6 +347,7 @@ public final class AttackResult {
         eyeSlack = a.eyeSlack;
         eyeLow = a.eyeLow;
         eyeLowUpright = a.eyeLowUpright;
+        maySwim = a.maySwim;
         poseByWorld = a.poseByWorld;
         eyeHigh = a.eyeHigh;
         pickBorder = a.pickBorder;

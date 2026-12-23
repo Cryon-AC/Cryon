@@ -707,6 +707,9 @@ What `AttackGeometry` measures a hit from, by what the packets prove (Reach, Hit
   within a block of the player's box (it was set in the tick before, from where the player stood a tick earlier), or a
   block in the way of a standing player. Neither: the hit is judged without that eye. A block that changed or is not
   known to the client, or more hits than fit: judged with it, as before.
+- **No room (1.14+, 2026-12-23)**. A client under a block 1.5 to 1.8 above its feet crouches (eye 1.27) and under a lower
+  one lies (0.4), without shift or sprint, and no packet says so. Its hits wait in the same way (`lowestPose`), without
+  the water for a client that does not sprint. Before, they were judged from the standing eye and could fail Hitbox.
 - A use's own flying packet (1.17+, the position and look repeated) is not counted as a tick: counting it hid a skipped
   one for a second.
 
@@ -1309,11 +1312,9 @@ Measured: `docs/checks/antifireball.md`.
   1.8 traces replayed as 1.9+.
 - Entity pushing: ViaVersion's `prevent-collision` (default on) turns the 1.9+ collision rule off for players; with
   it off, the 1.9+ push rules are not modelled separately from 1.8's.
-- A 1.14+ player under a ceiling 1.5 to 1.8 above its feet stays crouched (eye 1.27) without the shift key; such a hit
-  is judged with the standing eye (block clicks and digs with the right one: `PoseClicks`). Rare; it can only fail a hit
-  on a target lower than the eye.
-- The swimming eye (0.4) is allowed only where a 1.13+ client that may sprint can have swum: water within a block of its
-  box, or a block in the way of a standing one ("The eye of a 1.9+ client"). There a dry sprinter still gets it.
+- The lower eyes (0.4 swimming or lying, 1.27 crouched without shift) are allowed only where a 1.13+ client that may
+  sprint can have swum (water within a block of its box) or a block is in the way of a standing one ("The eye of a 1.9+
+  client"). There a dry sprinter still gets the swimming one.
 - A 1.9-1.21.1 client standing still and spamming swings while it digs has its FastBreakA ticks bounded only by the
   clock since its last flying packet (each span counts the ticks it may hold), not by its swings.
 - 1.13-1.13.2: no movement verdict near water, lava or a cobweb.
