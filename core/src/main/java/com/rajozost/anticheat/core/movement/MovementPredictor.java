@@ -1120,36 +1120,28 @@ public final class MovementPredictor {
         if (t.ghosts > 0 && t.exact && pistonVariants == 0 && this.bestScore <= LANDED) {
             // Landed without idle ticks; one may still have run unseen (held at an edge, or at rest with a motion
             // too small to move it past the threshold), leaving another motion than the one followed.
-            for (int si = 0; si <= starts && !ghostSeen; si++) {
-                ghostSeen = ghostPossible(si == 0 ? state : altStarts[si - 1], w, t, mayFly);
+            boolean air = dig.air;
+            for (int a = 0; a < (dig.touched > 0 ? 2 : 1); a++) {
+                // With a block the client may have broken itself there, and gone.
+                dig.air = air != (a == 1);
+                for (int si = 0; si <= starts && !ghostSeen; si++) {
+                    ghostSeen = ghostPossible(si == 0 ? state : altStarts[si - 1], w, t, mayFly);
+                }
             }
+            dig.air = bestAir;
             ghostTried = !mayFly;
         }
         if (t.ghosts > 0 && t.exact && pistonVariants == 0 && this.bestScore > LANDED) {
             // A client that skips idle ticks may have run some since its last flying packet: the tick from each idle
             // run that stays as the client would have to (ghostSearch), from each start (after a tie, each state it
             // left). Without one the tick is judged as it is.
-            for (int si = 0; si <= starts && this.bestScore > LANDED; si++) {
-                ghostUsed |= ghostSearch(si == 0 ? state : altStarts[si - 1], w, t, flyFirst, preferTrig,
-                        groundSetback, mayFly, -1);
+            boolean air = dig.air;
+            for (int a = 0; a < (dig.touched > 0 ? 2 : 1) && this.bestScore > LANDED; a++) {
+                // A block the client may have broken itself before them: with it there, and gone.
+                dig.air = air != (a == 1);
+                ghostUsed |= idleSearch(w, t, starts, keysBefore, flyFirst, groundSetback, mayFly);
             }
-            for (int trig = 0; trig < 3 && this.bestScore > looseSlack && this.bestScore < IDLE_TRIG_GAP; trig++) {
-                // As near as the sine tables differ: the idle ticks with the other ones, as in the tick itself.
-                for (int si = 0; si <= starts && trig != preferTrig && this.bestScore > LANDED; si++) {
-                    ghostUsed |= ghostSearch(si == 0 ? state : altStarts[si - 1], w, t, flyFirst, trig,
-                            groundSetback, mayFly, -1);
-                }
-            }
-            if (t.ghosts > 1) {
-                // The keys changed between the idle ticks: none or the last tick's before the ones held to the end.
-                for (int si = 0; si <= starts && this.bestScore > looseSlack && this.bestScore < IDLE_GAP * omit; si++) {
-                    PlayerPhysics from = si == 0 ? state : altStarts[si - 1];
-                    ghostUsed |= ghostSearch(from, w, t, flyFirst, preferTrig, groundSetback, mayFly, 0);
-                    if (keysBefore != 0 && this.bestScore > LANDED) {
-                        ghostUsed |= ghostSearch(from, w, t, flyFirst, preferTrig, groundSetback, mayFly, keysBefore);
-                    }
-                }
-            }
+            dig.air = bestAir;
             ghostTried = !mayFly;
             if (ghostUsed) {
                 curStart = GHOST_START;
@@ -1920,6 +1912,34 @@ public final class MovementPredictor {
         lastReportedGround = t.onGround;
         lastSprinting = t.sprinting;
         lastSneaking = t.sneaking;
+    }
+
+    /** {@link #ghostSearch} from {@link #state} and the {@code starts} others: which keys, in the order they are likely. */
+    private boolean idleSearch(BlockStates w, Tick t, int starts, int keysBefore, boolean flyFirst,
+            boolean groundSetback, boolean mayFly) {
+        boolean used = false;
+        for (int si = 0; si <= starts && bestScore > LANDED; si++) {
+            used |= ghostSearch(si == 0 ? state : altStarts[si - 1], w, t, flyFirst, preferTrig,
+                    groundSetback, mayFly, -1);
+        }
+        for (int trig = 0; trig < 3 && bestScore > looseSlack && bestScore < IDLE_TRIG_GAP; trig++) {
+            // As near as the sine tables differ: the idle ticks with the other ones, as in the tick itself.
+            for (int si = 0; si <= starts && trig != preferTrig && bestScore > LANDED; si++) {
+                used |= ghostSearch(si == 0 ? state : altStarts[si - 1], w, t, flyFirst, trig,
+                        groundSetback, mayFly, -1);
+            }
+        }
+        if (t.ghosts > 1) {
+            // The keys changed between the idle ticks: none or the last tick's before the ones held to the end.
+            for (int si = 0; si <= starts && bestScore > looseSlack && bestScore < IDLE_GAP * omit; si++) {
+                PlayerPhysics from = si == 0 ? state : altStarts[si - 1];
+                used |= ghostSearch(from, w, t, flyFirst, preferTrig, groundSetback, mayFly, 0);
+                if (keysBefore != 0 && bestScore > LANDED) {
+                    used |= ghostSearch(from, w, t, flyFirst, preferTrig, groundSetback, mayFly, keysBefore);
+                }
+            }
+        }
+        return used;
     }
 
     /**
