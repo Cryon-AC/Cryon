@@ -12,67 +12,21 @@ import com.rajozost.anticheat.core.version.Protocols;
 import java.util.function.Supplier;
 
 /**
- * PingSpoofA and PingSpoofB: keep-alive answers a 1.8.9 client cannot send. See {@code docs/checks/pingspoof.md}.
- *
- * <p>The server's keep-alives and the anti-cheat's transactions travel in one TCP stream. The 1.8.9 client answers a
- * keep-alive on its network thread the moment it reads it, and a transaction later, in a game frame; a client that
- * handles both in the game thread still handles them in the order they came. So no transaction written after a
- * keep-alive is ever answered before it. A client that delays its keep-alive answers (ping spoof: look laggier than it
- * is, or hide a hold from keep-alive based ping) breaks that order as soon as it holds one longer than the next
- * transaction takes, and the anti-cheat writes one every tick.
+ * PingSpoof: answers held back to look laggier than the line. Why each reference cannot be too small is in
+ * {@code docs/checks/pingspoof.md}.
  * <ul>
- *   <li><b>PingSpoofA</b>: a keep-alive answered after a transaction written after it. Magnitude: how many such
- *       transactions were answered first. Also a keep-alive that stays unanswered while the transactions after it are
- *       answered ({@link LatencyTracker#ignoredKeepAlive()}).
- *       1.19.4+ ({@link Protocols#defersKeepAliveWhileFrozen}) answer a keep-alive that came while the game sat in
- *       {@code glfwPollEvents} for over 200 ms (a dragged window) in the first tick after it, behind the transactions
- *       that frame answered at its start and before that tick's movement packet; no tick runs while the game is frozen.
- *       So such a keep-alive is judged only when a tick's flying packet came between the first transaction answered
- *       ahead of it and its answer (TCP keeps that order whatever the network does). A client that holds keep-alives
- *       while it plays sends ticks in between.</li>
- *   <li><b>PingSpoofB</b>: a keep-alive answer that matches no keep-alive the server wrote and has not answered yet,
- *       once ids are reliable ({@link LatencyTracker#keepAliveIdsReliable()}). Not id 0 while the client's terrain
- *       screen may be open ({@link PlayerContext#terrainScreenMayBeOpen()}): it sends that one itself. Nothing passes
- *       it: a vanilla client never sends another unknown id, so two in one session confirm.</li>
+ *   <li>A: a keep-alive answered after a transaction written after it, or never. Exact: one TCP stream, read in order;
+ *       1.19.4+ may defer it while the game is frozen ({@link Protocols#defersKeepAliveWhileFrozen})</li>
+ *   <li>B: an answer to a keep-alive that was not sent. Exact</li>
+ *   <li>C: the game's ping more than {@code margin} ms above the kernel's TCP round trip, {@value #C_RUN} samples in a
+ *       row</li>
+ *   <li>D: single transactions held after the client's kernel had them, in {@value #D_NEED} of {@value #D_WINDOW}
+ *       seconds</li>
+ *   <li>E: the fastest answer more than {@code margin} ms above the server-list ping</li>
+ *   <li>F: the same against the keep-alive before the join</li>
+ *   <li>G: transactions held while keep-alives get through</li>
  * </ul>
- * Both are exact protocol facts with no timing in them, so a single failure is enough evidence; the buffer still
- * needs two before a failure is confirmed. Every call is O(1) and allocates only when it reports. TCP delivers a
- * stream in order: a lost segment holds back every byte after it until it is retransmitted, so a retransmitted
- * keep-alive answer still arrives ahead of the transaction answers the client sent after it.
- *
- * <p><b>PingSpoofC</b> (game ping above network ping): the client's kernel acknowledges the proxy's TCP segments the
- * moment they arrive, whatever the game does with them, so the proxy's kernel round trip ({@code tcpi_rtt}, via
- * Cryon-Proxy) is the network's own ping. The game's round trip (transaction to answer) is that plus at most one
- * client frame, plus the proxy-backend hop. A client that holds packets in the game, in either direction (constant
- * FakeLag, Backtrack, ping spoof), adds its delay to the game's round trip only. Each sample (one a second) compares
- * the fastest of the last 64 transaction round trips with the sum of both kernel round trips; delayed ACKs and queues
- * in the network make the kernel's value larger, never smaller, so they can only hide a cheat. A sample more than
- * {@code margin} ms over fails once {@value #C_RUN} samples in a row are over, then every {@value #C_REPEAT} more.
- *
- * <p><b>PingSpoofD</b> (hold per transaction): while a transaction is pending, the server's own TCP table (or the
- * proxy's) shows moments when everything written to the client was acknowledged by the client's kernel
- * ({@link #kernelAcked}). The first such moment after a transaction was written is no earlier than its arrival on the
- * client's machine plus the ACK's way back; its answer travels the same uplink. So {@code answer - proof} is at least
- * how long the game held it, minus at most the frame it waited for and the uplink's jitter. This catches holds that
- * come and go (FakeLag only in fights), which PingSpoofC's minimum hides. A second fails when at least half of its
- * judged transactions were held over {@code margin} ms; {@value #D_NEED} such seconds among the last
- * {@value #D_WINDOW} judged ones fail, and each held second after.
- *
- * <p><b>PingSpoofE</b> (game ping above the server-list ping, no kernel data): the multiplayer menu's ping is an
- * application-level round trip on its own connection (the 1.8.9 client answers the status response with {@code C01}
- * on its network thread at once), taken before the player is in a world, where lag modules hold nothing. It travels
- * the same path as the game, through any TCP proxy in front, so it is the player's ping. A constant FakeLag or Backtrack
- * from the join adds its delay to every transaction answer. From the first answer after the status ping is known, the
- * fastest answer is kept; {@value #E_FIRST_SECONDS} s and {@value #E_MIN_ANSWERS} answers in, and then
- * {@value #E_STEP_SECONDS} s after each judgement until one is at {@value #E_LAST_SECONDS} s or later, a fastest answer
- * more than {@code margin} ms above the status ping fails. The fastest of over a thousand answers has no frame wait and no queue left in it (chunk loading
- * and downloads come and go), and the status ping is a single sample that only queues can make larger.
- *
- * <p><b>PingSpoofF</b> (game ping above the join ping, no kernel data, no server list): the same rule with another
- * reference. Right after login success, before {@code JoinGame}, the server writes one keep-alive. The 1.8.9 client
- * answers keep-alives on its network thread ({@code handleKeepAlive} does not wait for the main thread) and has no
- * world or player yet, so lag modules that act only in a world pass it. It is one round trip on the game connection's
- * own path (Direct Connect, launchers, TCPShield) that only queues and slow start can make larger.
+ * O(1) per packet; allocates only when it reports.
  */
 public final class PingSpoofChecks extends CheckFamily implements PlayerContext.KeepAliveListener,
         PlayerContext.TransactionListener, PlayerContext.TickListener {

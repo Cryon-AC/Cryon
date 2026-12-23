@@ -423,7 +423,7 @@ while the target slips out of the crosshair and swings into the air now and then
   on every trace; with 3 ticks every confirmed detection stays (snap aura 8 -> 7 failures, Drip backtrack newkb 2 -> 1,
   Vape KeepSprint 0.7 (not reset-off) 1 -> 0, never confirmed). 0 legit failures before and after.
 
-Measured (all corpus + 146 project traces, `TriggerDumpTest`): humans had 50 hits in a row only on still targets
+Measured (all corpus + 146 project traces): humans had 50 hits in a row only on still targets
 (Charli/alfa velocity tests, `legit-highping`): the crosshair left the target at most 2 times, at most 3 ticks off.
 Every other human window of 50 clicks has a miss (miss share 15-55 %). Fails: Vape KillAura 360/wall/2 targets/
 low angle, the alfa aura batch and snap aura, KillAura AimAssist lag75, Hitbox Vape lag75, Vape AimAssist adaptive

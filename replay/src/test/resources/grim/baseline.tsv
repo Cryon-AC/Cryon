@@ -1,11 +1,11 @@
 # Grim benchmark baseline (GrimBenchmarkTest). ./gradlew :replay:grimBenchmark -Dgrim.update=true
 # family	cheat	ours caught	grim caught	legit	ours false alerts	grim false alerts
-family	Reach	16	16	15	144	0	0
-family	Hitbox	13	13	11	144	0	0
-family	Timer	29	27	13	144	0	0
-family	Lag	46	42	10	144	0	0
-family	PingSpoof	7	7	2	144	0	0
-family	AutoClicker	29	27	0	144	0	0
+family	Reach	16	16	15	147	0	0
+family	Hitbox	14	14	12	147	0	1
+family	Timer	29	27	13	147	0	0
+family	Lag	45	41	10	147	0	0
+family	PingSpoof	7	7	2	147	0	0
+family	AutoClicker	30	28	0	147	0	0
 # attack	family	ours	grim	open	kind
 attack	reach-100-40ms	Reach	0.000000	0.000000	-	cheat
 attack	reach-50-40ms	Reach	0.000000	0.000000	-	cheat
@@ -27,12 +27,12 @@ attack	reach-jitter-40ms	Reach	0.000000	0.000000	-	cheat
 attack	reach-stalls-40ms	Reach	0.000000	0.000000	-	cheat
 attack	reach-fasttarget-150ms	Reach	0.000000	0.011719	-	cheat
 attack	timer	Timer	0.078125	0.078125	-	cheat
-attack	timer-150ms	Timer	0.078125	0.234375	-	cheat
-attack	timer-slow	Timer	1.162109	70.000000	open	cheat
-attack	timer-slow-blink	Timer	1.165202	70.000000	open	cheat
+attack	timer-150ms	Timer	0.156250	0.234375	-	cheat
+attack	timer-slow	Timer	1.093750	70.000000	open	cheat
+attack	timer-slow-blink	Timer	1.093750	70.000000	open	cheat
 attack	timer-pulse	Timer	0.000000	144.997440	-	cheat
 attack	tickbase-past	Timer	50.003333	400.003333	open	cheat
-attack	tickbase-future	Timer	50	100.003333	-	cheat
+attack	tickbase-future	Timer	50.003333	100.003333	-	cheat
 attack	tickbase-part-20ms	Timer	50.003333	400.003333	open	cheat
 attack	tickbase-part-150ms	Timer	50.003333	400.003333	open	cheat
 attack	backtrack-20ms	Lag	8.000000	500.000000	open	cheat
@@ -48,16 +48,16 @@ attack	fakelag-80ms	Lag	253.000000	649.000000	-	cheat
 attack	backtrack-filler-20ms	Lag	8.000000	500.000000	open	cheat
 attack	backtrack-mob-20ms	Lag	294.000000	500.000000	open	cheat
 attack	backtrack-continuous-20ms	Lag	294.000000	500.000000	open	cheat
-attack	backtrack-filler-80ms	Lag	12.000000	500.000000	open	cheat
+attack	backtrack-filler-80ms	Lag	8.000000	500.000000	open	cheat
 attack	backtrack-mob-80ms	Lag	306.000000	500.000000	open	cheat
 attack	backtrack-continuous-80ms	Lag	306.000000	500.000000	open	cheat
 attack	backtrack-100ms	Lag	12.000000	500.000000	open	cheat
 attack	backtrack-continuous-100ms	Lag	489.000000	500.000000	open	cheat
-attack	flush-backtrack-20ms	Lag	36.000000	500.000000	open	cheat
-attack	flush-backtrack-80ms	Lag	36.000000	500.000000	open	cheat
+attack	flush-backtrack-20ms	Lag	12.000000	500.000000	open	cheat
+attack	flush-backtrack-80ms	Lag	28.000000	500.000000	open	cheat
 attack	split-backtrack-20ms	Lag	28.000000	500.000000	open	cheat
 attack	split-backtrack-80ms	Lag	32.000000	500.000000	open	cheat
-attack	pulse-backtrack-20ms	Lag	24.000000	500.000000	open	cheat
+attack	pulse-backtrack-20ms	Lag	8.000000	500.000000	open	cheat
 attack	pulse-backtrack-80ms	Lag	12.000000	500.000000	open	cheat
 attack	smart-backtrack-150ms	Lag	54.910973	500.000000	open	cheat
 attack	smart-backtrack-twin-150ms	Lag	31.000000	500.000000	open	cheat

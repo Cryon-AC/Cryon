@@ -173,8 +173,7 @@ breaking the clicked block in the same tick: a block event. Ghost blocks a plugi
 Not covered: a plugin that sets a block to air without an event (TNT-run style) within the ~50 ms between the
 click's arrival and the server tick; one such click is one unconfirmed failure.
 
-**Measured.** All traces with blocks (corpus, archive, project folder; `ClickedAirStatsTest`, opt-in
-`-Dairstats=<dirs>`): 192 block clicks whose block was known and untouched for 3 s (traces in both the corpus and the project folder count twice), 0 on air or a liquid. No
+**Measured.** All traces with blocks (corpus, archive, project folder): 192 block clicks whose block was known and untouched for 3 s (traces in both the corpus and the project folder count twice), 0 on air or a liquid. No
 AirPlace/LiquidPlace trace. Unit tests: `BlockSyncTest` (air with a sword and a block, a block, the own refused
 block, a liquid the placement replaced, every foreign change), `ScaffoldChecksTest.clickOnAirOrLiquidFailsScaffoldF`.
 Replay: traces from 2026-12-22 also record the box the platform read each tick (`traceScan`), so a cell with no block
@@ -238,7 +237,7 @@ alone, and the next return within a minute counts for both. A module returns aft
 the same return as before.
 
 **Why 30/10 and 30 ticks.** Every repo trace (corpus, archive, via, traces, blockhit, hidden-attack, lunar-fastmath,
-grim: 265,000 ticks, every tick taken as a click; `ExactReturnStatsTest`, `-Dexactreturn=<dirs>`): exact returns
+grim: 265,000 ticks, every tick taken as a click): exact returns
 over a 2/2 deg excursion within 40 ticks happen 13 times, 11 of them in KillAura cheat traces (silent hit flicks)
 and 1 in a legit trace (10/6 deg, 7 ticks). At 20/10 deg there is 1 legit one, from a 1.9+ client through Via
 (37/16 deg over 33 ticks), outside the window. At 30/0, 0/20 and 30/10 within 30 ticks: 0 legit. A scaffold module
