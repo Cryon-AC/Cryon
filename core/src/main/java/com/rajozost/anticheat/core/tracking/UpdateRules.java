@@ -84,7 +84,7 @@ final class UpdateRules {
                 | (Protocols.queuedInterpolation(protocol) ? 512 : 0)
                 | (Protocols.queuedInterpolation(protocol) && Protocols.statesSteps(serverProtocol) ? 1024 : 0)
                 | (weighted(protocol, serverProtocol) ? 2048 : 0)
-                | deltaBase(protocol, serverProtocol) << 12;
+                | deltaBase(protocol, serverProtocol) << 12; // 2 bits: BASE_WHOLE to BASE_REWOUND
         UpdateRules rules = SHARED[key];
         if (rules == null) {
             // A race only makes a second equal instance; both are immutable.

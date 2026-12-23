@@ -530,6 +530,14 @@ public final class Protocols {
     }
 
     /**
+     * A 1.7-1.8 client on a newer server: ViaRewind holds its swings back until the client's next flying packet
+     * ({@code PlayerPositionTracker.sendAnimations}), so all of a tick's come after everything else in it.
+     */
+    public static boolean swingsWithMove(int protocol, int serverProtocol) {
+        return !newerThan18(protocol) && newerThan18(serverProtocol);
+    }
+
+    /**
      * Up to 1.12.2 the camera turns once per frame by {@code (float) counts * f1} degrees times 0.15 in double, rounded
      * to float ({@code EntityRenderer.updateCameraAndRender}, {@code Entity.turn}/{@code setAngles}), with
      * {@code f1 = f * f * f * 8.0F} and {@code f = sensitivity * 0.6F + 0.2F} in float, as 1.8.9.
@@ -768,14 +776,17 @@ public final class Protocols {
     public static final int BASE_DOWN = 1;
     /** {@link #deltaBase}: rounded to the nearest on the axes that move. */
     public static final int BASE_NEAREST = 2;
+    /** {@link #deltaBase}: ViaRewind's whole 1/32 blocks, with what it has not sent yet kept beside them. */
+    public static final int BASE_REWOUND = 3;
 
     /**
      * What a relative move in 1/4096 blocks is added to: up to 1.16.1 {@link #BASE_WHOLE} ({@code Entity.serverPosX},
      * a long), 1.16.2-1.19.2 {@link #BASE_DOWN} ({@code ClientboundMoveEntityPacket.updateEntityPosition}), 1.19.3+
-     * {@link #BASE_NEAREST} ({@code VecDeltaCodec.decode}).
+     * {@link #BASE_NEAREST} ({@code VecDeltaCodec.decode}). A 1.7-1.8 client gets moves in 1/32 blocks, as ViaRewind
+     * rounds them ({@code RelativeMoveUtil}): {@link #BASE_REWOUND}.
      */
     public static int deltaBase(int protocol) {
-        return protocol < V1_16_2 ? BASE_WHOLE : protocol < V1_19_3 ? BASE_DOWN : BASE_NEAREST;
+        return protocol <= V1_8 ? BASE_REWOUND : protocol < V1_16_2 ? BASE_WHOLE : protocol < V1_19_3 ? BASE_DOWN : BASE_NEAREST;
     }
 
     /**

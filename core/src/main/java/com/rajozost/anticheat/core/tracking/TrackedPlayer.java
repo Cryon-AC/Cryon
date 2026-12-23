@@ -87,6 +87,13 @@ public final class TrackedPlayer implements PickTarget {
     /** The first teleport after the client put the entity off a vehicle no model follows ({@link #onPutOff}). */
     private static final byte KIND_PLACED = 4;
     /**
+     * The second half of a move too long for one packet of a 1.7-1.8 client ({@code RelativeMoveUtil}): ViaRewind sends
+     * it from a task of its own, by when some of the server's next packets may be written.
+     */
+    private static final byte KIND_LATE_MOVE = 5;
+    /** The most own transactions those may hold (at most two are written per server tick). */
+    private static final int LATE_TRANSACTIONS = 2;
+    /**
      * How far from that teleport the client may show it when it handles it: both that vehicle and the teleport's place
      * are in view, so more than any two such places are apart. Not a margin: gone after 3 interpolation steps.
      */
@@ -129,6 +136,10 @@ public final class TrackedPlayer implements PickTarget {
     private UpdateRules rules = UpdateRules.V1_8;
     /** {@link #onPutOff}, and no teleport was written since. */
     private boolean putOff;
+    /** {@link Protocols#BASE_REWOUND}: what the server moved it beyond {@link #serverX}, in 1/4096 blocks (-64 to 63). */
+    private int restX;
+    private int restY;
+    private int restZ;
     /** {@code S0F} type of a tracked mob, or -1 for a player. */
     private final int mobType;
     /** Box half width and height as the client's {@code Entity.setPosition} builds it. */
@@ -401,6 +412,9 @@ public final class TrackedPlayer implements PickTarget {
     public void writeSpawn(ConnectionEvents out, long nanos, boolean blocks) {
         if (blocks) {
             out.serverEntitySpawn(nanos, entityId, mobType, serverX, serverY, serverZ);
+            if ((restX | restY | restZ) != 0) {
+                out.serverEntityDelta(nanos, entityId, restX, restY, restZ, false);
+            }
         } else if (mobType < 0) {
             out.serverSpawnPlayer(nanos, entityId, serverFixedX(), serverFixedY(), serverFixedZ());
         } else {
@@ -455,7 +469,17 @@ public final class TrackedPlayer implements PickTarget {
 
     /** As {@link #setVersion(int)} on a server of release {@code serverProtocol}. */
     void setVersion(int protocol, int serverProtocol) {
+        boolean wasRewound = rules.deltaBase == Protocols.BASE_REWOUND;
         rules = UpdateRules.of(protocol, serverProtocol);
+        if (rules.deltaBase == Protocols.BASE_REWOUND && !wasRewound) {
+            rewindPosition();
+            if (branchCount == 1 && key[0] == 0L && queueTail == queueHead) {
+                // As it spawned.
+                state[X] = state[TX] = serverX;
+                state[Y] = state[TY] = serverY;
+                state[Z] = state[TZ] = serverZ;
+            }
+        }
         followsPose = Protocols.boxFollowsPose(protocol);
         followsScale = Protocols.hasRangeAndScale(protocol);
         if (rules.queued != (steps != null) || steps != null && rules.weighted != steps instanceof WeightRows) {
@@ -567,12 +591,66 @@ public final class TrackedPlayer implements PickTarget {
             pastZ += dz;
             return;
         }
+        if (rules.deltaBase == Protocols.BASE_REWOUND) {
+            rewind(restX + dx + pastX, restY + dy + pastY, restZ + dz + pastZ, seq);
+            pastX = pastY = pastZ = 0;
+            return;
+        }
         serverX = decode(serverX, dx + pastX);
         serverY = decode(serverY, dy + pastY);
         serverZ = decode(serverZ, dz + pastZ);
         pastX = pastY = pastZ = 0;
         enqueue(KIND_MOVE, seq);
         mirror(KIND_MOVE, seq);
+    }
+
+    /**
+     * {@code RelativeMoveUtil.calculateRelativeMoves}: a move as ViaRewind sends it to a 1.7-1.8 client, in 1/32 blocks
+     * per axis; one of 4 blocks or more on an axis as two packets, the first of about half of it.
+     */
+    private void rewind(int x, int y, int z, long seq) {
+        int cx = Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, x));
+        int cy = Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, y));
+        int cz = Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, z));
+        int halfX = 0;
+        int halfY = 0;
+        int halfZ = 0;
+        byte kind = KIND_MOVE;
+        if (tooLong(cx) || tooLong(cy) || tooLong(cz)) {
+            halfX = (byte) (cx / 256);
+            halfY = (byte) (cy / 256);
+            halfZ = (byte) (cz / 256);
+            serverX += halfX / 32.0D;
+            serverY += halfY / 32.0D;
+            serverZ += halfZ / 32.0D;
+            enqueue(kind, seq);
+            mirror(kind, seq);
+            kind = KIND_LATE_MOVE;
+        }
+        int sentX = (byte) nearest32(cx - halfX * 128);
+        int sentY = (byte) nearest32(cy - halfY * 128);
+        int sentZ = (byte) nearest32(cz - halfZ * 128);
+        serverX += sentX / 32.0D;
+        serverY += sentY / 32.0D;
+        serverZ += sentZ / 32.0D;
+        restX = x - (halfX + sentX) * 128;
+        restY = y - (halfY + sentY) * 128;
+        restZ = z - (halfZ + sentZ) * 128;
+        enqueue(kind, seq);
+        mirror(kind, seq);
+    }
+
+    private static boolean tooLong(int steps) {
+        return steps > Byte.MAX_VALUE * 128 || steps < Byte.MIN_VALUE * 128;
+    }
+
+    /** {@code Math.round(steps / 128f)}. */
+    private static int nearest32(int steps) {
+        return steps + 64 >> 7;
+    }
+
+    private static double rewound(double position) {
+        return Math.round(position * 32.0D) / 32.0D;
     }
 
     private double decode(double base, int delta) {
@@ -620,7 +698,18 @@ public final class TrackedPlayer implements PickTarget {
         serverX = x;
         serverY = y;
         serverZ = z;
-        onTarget(x, y, z, seq);
+        if (rules.deltaBase == Protocols.BASE_REWOUND) {
+            rewindPosition();
+        }
+        onTarget(serverX, serverY, serverZ, seq);
+    }
+
+    /** {@code Protocol1_9To1_8.DOUBLE_TO_INT_TIMES_32}, and nothing is left to send ({@code resetEntityOffset}). */
+    private void rewindPosition() {
+        serverX = rewound(serverX);
+        serverY = rewound(serverY);
+        serverZ = rewound(serverZ);
+        restX = restY = restZ = 0;
     }
 
     /**
@@ -952,7 +1041,7 @@ public final class TrackedPlayer implements PickTarget {
         }
         // Updates are queued in wire order, so seqBefore is non-decreasing along the queue.
         long must = queueHead;
-        while (must < queueTail && seqBefore[(int) must & queueMask] < ackedLo) {
+        while (must < queueTail && writtenBefore((int) must & queueMask) < ackedLo) {
             must++;
         }
         long may = must;
@@ -1752,6 +1841,15 @@ public final class TrackedPlayer implements PickTarget {
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
+    /** The last own transaction the update may have been written after. */
+    private long writtenBefore(int slot) {
+        return kinds[slot] == KIND_LATE_MOVE ? seqBefore[slot] + LATE_TRANSACTIONS : seqBefore[slot];
+    }
+
+    private static boolean moves(byte kind) {
+        return kind == KIND_MOVE || kind == KIND_LATE_MOVE;
+    }
+
     // For QueueRows.
 
     /** Whether queued update {@code u} only turns the entity. */
@@ -2005,7 +2103,7 @@ public final class TrackedPlayer implements PickTarget {
         int updates = (int) (end - start);
         int moves = 0;
         for (long i = start; i < end; i++) {
-            if (kinds[(int) i & queueMask] == KIND_MOVE && (branches || i > start)) {
+            if (moves(kinds[(int) i & queueMask]) && (branches || i > start)) {
                 moves++;
             }
         }
@@ -2057,7 +2155,7 @@ public final class TrackedPlayer implements PickTarget {
             if (lx == lx) {
                 double length = Math.sqrt((x - lx) * (x - lx) + (y - ly) * (y - ly) + (z - lz) * (z - lz));
                 reach = length + spread + carry;
-                if (kind == KIND_MOVE) {
+                if (moves(kind)) {
                     for (int k = 1; k <= samples; k++) {
                         // Two samples: at a quarter and three quarters, each covering a quarter of the segment either
                         // way. One: the middle, covering half of it either way. Together every point from one end to

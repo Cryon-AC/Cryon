@@ -215,7 +215,8 @@ final class TeleportQueue {
     /** The flying packet right after a confirmation: the teleport's answer, if it has the shape of one. */
     private boolean onConfirmedFlying(long nanos, boolean hasPos, double x, double y, double z,
                                       boolean hasLook, float yaw, float pitch, boolean onGround) {
-        boolean answer = hasPos && hasLook && !onGround;
+        // (1.7.10 echoes the ground that ViaRewind puts in its S08: the last one it sent.)
+        boolean answer = hasPos && hasLook && (!onGround || owner.legacyClient());
         if (joinConfirmed) {
             joinConfirmed = false;
         } else {

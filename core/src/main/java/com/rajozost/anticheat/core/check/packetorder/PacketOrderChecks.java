@@ -223,7 +223,8 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     /** The held button back on a block with {@code blockHitDelay} left: the sync, its swing, no dig, no click before. */
     private boolean delayedDig(PlayerContext player) {
         if (hitDelayLeft == 0 || attackedThisTick || usedThisTick
-                || player.lastSwingPacket() != loneSlotPacket + 1L) {
+                || (player.swingsWithMove() ? player.lastSwingPacket() < loneSlotPacket
+                : player.lastSwingPacket() != loneSlotPacket + 1L)) {
             return false;
         }
         hitDelayLeft--;

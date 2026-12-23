@@ -194,6 +194,8 @@ public final class VanillaCombatSimulation {
         public double attributeChance;
         /** Modern server: chance per odd server tick that the attacker starts or stops gliding, as the server tells it. */
         public double glideChance;
+        /** Modern server: chance per move of the target that it is 4 to 7 blocks long (a pearl, a chorus fruit). */
+        public double leapChance;
     }
 
     /** The blocks a client ray-traces. */
@@ -526,6 +528,12 @@ public final class VanillaCombatSimulation {
     /** {@code ServerEntity.sendChanges} for a player: a relative move in 1/4096 blocks, or a position sync. */
     private void moveTargetModern(long now) {
         targetY += (random.nextDouble() - 0.5) * 0.2;
+        if (cfg.leapChance > 0 && random.nextDouble() < cfg.leapChance) {
+            double far = 4.0 + 3.0 * random.nextDouble();
+            double angle = Math.atan2(cPosZ - targetZ, cPosX - targetX) + random.nextDouble() - 0.5;
+            targetX += Math.cos(angle) * far;
+            targetZ += Math.sin(angle) * far;
+        }
         if (Protocols.statesSteps(cfg.serverProtocol)) {
             pathTarget(now);
             return;
@@ -539,10 +547,32 @@ public final class VanillaCombatSimulation {
         } else {
             toClient(now, (s, n) -> s.serverEntityDelta(n, TARGET_ID, (int) dx, (int) dy, (int) dz, true),
                     () -> view.delta(dx, dy, dz));
+            secondMove(now);
         }
         sentX = targetX;
         sentY = targetY;
         sentZ = targetZ;
+    }
+
+    private boolean secondMoveWaits;
+    private int heldSwings;
+
+    /** ViaRewind's second packet of a long move: written at once, or after the transaction that follows the moves. */
+    private void secondMove(long now) {
+        if (!rewind() || cfg.leapChance == 0) {
+            return;
+        }
+        if (!secondMoveWaits && cfg.postTransaction && random.nextBoolean()) {
+            secondMoveWaits = true;
+            return;
+        }
+        secondMoveWaits = false;
+        toClient(now, (s, n) -> { }, view::secondMove);
+    }
+
+    /** ViaRewind stands between this 1.7-1.8 client and the server. */
+    private boolean rewind() {
+        return modernServer() && cfg.protocol <= 47;
     }
 
     /**
@@ -584,6 +614,7 @@ public final class VanillaCombatSimulation {
                 read.run();
             }
         });
+        secondMove(now);
     }
 
     private void poseTarget(long now) {
@@ -700,6 +731,9 @@ public final class VanillaCombatSimulation {
         nextTxId = nextTxId == Short.MIN_VALUE ? -1 : (short) (nextTxId - 1);
         toClient(now, (s, n) -> s.serverTransaction(n, 0, id, false), () -> answer(
                 (s, n) -> s.clientTransaction(n, 0, id, true), afterMove));
+        if (secondMoveWaits) {
+            secondMove(now);
+        }
     }
 
     private void serverTick(int tick, long now, short unused) {
@@ -1078,6 +1112,10 @@ public final class VanillaCombatSimulation {
                     // 1.9+ startAttack: the attack, then its swing.
                     toServerAt(frameTime, (s, n) -> s.clientAttack(n, TARGET_ID));
                     toServerAt(frameTime, (s, n) -> s.clientSwing(n));
+                } else if (rewind()) {
+                    // PlayerPositionTracker.queueAnimation: the swing waits for the tick's flying packet.
+                    heldSwings++;
+                    toServerAt(frameTime, (s, n) -> s.clientAttack(n, TARGET_ID));
                 } else {
                     toServerAt(frameTime, (s, n) -> s.clientSwing(n));
                     toServerAt(frameTime, (s, n) -> s.clientAttack(n, TARGET_ID));
@@ -1172,6 +1210,9 @@ public final class VanillaCombatSimulation {
             positionTicks++;
             skippedOnPurpose++;
             return;
+        }
+        for (; heldSwings > 0; heldSwings--) {
+            tickPacket(frameTime, (s, n) -> s.clientSwing(n));
         }
         if (sendPos || sendLook || !Protocols.skipsTicks(cfg.protocol, cfg.tickEnd)) {
             tickPacket(frameTime, (s, n) -> s.clientFlying(n, fPos, px, py, pz, fLook, yaw, pitch, true));

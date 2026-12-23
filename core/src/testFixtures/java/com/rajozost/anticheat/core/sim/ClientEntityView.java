@@ -64,6 +64,11 @@ public final class ClientEntityView {
     /** A 26.3+ server's paths as the client gets them: nothing starts at once, a move without steps is one interval. */
     private final boolean paths;
     private final boolean modern;
+    /** ViaRewind stands between a modern server and this 1.7-1.8 client ({@code Protocol1_9To1_8}). */
+    private final boolean rewind;
+    /** {@code EntityTracker1_9.getEntityOffset}, and the second packet of a move too long for one. */
+    private final int[] offset = new int[3];
+    private byte[] second;
     /** The steps of the packet being read: end and ticks. */
     private final ArrayDeque<double[]> path = new ArrayDeque<>();
 
@@ -75,6 +80,7 @@ public final class ClientEntityView {
         this.protocol = protocol;
         this.paths = serverProtocol >= 777;
         this.modern = serverProtocol != 47;
+        this.rewind = modern && protocol <= 47;
         this.updateInterval = mob ? 3 : 2;
         this.rotations = new Random(rotationSeed);
     }
@@ -83,6 +89,11 @@ public final class ClientEntityView {
 
     /** {@code ClientboundAddEntityPacket}. */
     public void spawnAt(double sx, double sy, double sz) {
+        if (rewind) {
+            sx = times32(sx) / 32.0;
+            sy = times32(sy) / 32.0;
+            sz = times32(sz) / 32.0;
+        }
         serverX = sx;
         serverY = sy;
         serverZ = sz;
@@ -93,8 +104,54 @@ public final class ClientEntityView {
         reset();
     }
 
+    /** {@code DOUBLE_TO_INT_TIMES_32}; every such packet resets the offset ({@code resetEntityOffset}). */
+    private int times32(double v) {
+        offset[0] = offset[1] = offset[2] = 0;
+        return (int) Math.round(v * 32.0D);
+    }
+
+    /** {@code RelativeMoveUtil.calculateRelativeMoves}, and the client's {@code handleEntityMovement} of the first. */
+    private void rewind(long... rel) {
+        boolean two = false;
+        int[] moved = new int[3];
+        for (int i = 0; i < 3; i++) {
+            moved[i] = (int) rel[i] + offset[i];
+            if (Math.abs(moved[i]) > Short.MAX_VALUE) {
+                throw new IllegalArgumentException("no move of a server is this long: " + moved[i]);
+            }
+            two |= moved[i] > 127 * 128 || moved[i] < -128 * 128;
+        }
+        byte[] first = new byte[3];
+        second = two ? new byte[3] : null;
+        for (int i = 0; i < 3; i++) {
+            int sent;
+            if (two) {
+                first[i] = (byte) (moved[i] / 256);
+                second[i] = (byte) Math.round((moved[i] - first[i] * 128) / 128f);
+                sent = first[i] + second[i];
+            } else {
+                sent = Math.round(moved[i] / 128f);
+                first[i] = (byte) sent;
+            }
+            offset[i] = moved[i] - sent * 128;
+        }
+        move(first[0], first[1], first[2]);
+    }
+
+    /** The second packet of the last move, if it had one ({@code scheduleSend}). */
+    public void secondMove() {
+        if (second != null) {
+            move(second[0], second[1], second[2]);
+            second = null;
+        }
+    }
+
     /** {@code ClientboundMoveEntityPacket} with a position: {@code VecDeltaCodec.decode}, then its new base. */
     public void delta(long dx, long dy, long dz) {
+        if (rewind) {
+            rewind(dx, dy, dz);
+            return;
+        }
         decode(dx, dy, dz);
         interpolateTo(serverX, serverY, serverZ);
     }
@@ -207,6 +264,11 @@ public final class ClientEntityView {
 
     /** {@code ClientboundEntityPositionSyncPacket} (up to 1.21.1 {@code ClientboundTeleportEntityPacket}). */
     public void sync(double sx, double sy, double sz) {
+        if (rewind) {
+            sx = times32(sx) / 32.0;
+            sy = times32(sy) / 32.0;
+            sz = times32(sz) / 32.0;
+        }
         serverX = sx;
         serverY = sy;
         serverZ = sz;
@@ -297,7 +359,7 @@ public final class ClientEntityView {
             return;
         }
         if (protocol < 573) {
-            if (modern) {
+            if (modern && !rewind) {
                 decode(0L, 0L, 0L);
             }
             tx = serverX;

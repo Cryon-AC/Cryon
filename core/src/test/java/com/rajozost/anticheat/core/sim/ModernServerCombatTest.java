@@ -108,6 +108,7 @@ class ModernServerCombatTest {
             for (int seed = 0; seed < 2; seed++) {
                 VanillaCombatSimulation.Config cfg = config(protocol, net, 1000 + seed);
                 cfg.serverProtocol = server;
+                cfg.leapChance = protocol <= Protocols.V1_8 ? 0.05 : 0;
                 VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
                 List<double[]> shown = sim.recordShownTarget();
                 PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
@@ -179,8 +180,8 @@ class ModernServerCombatTest {
         assertTrue(judged[0] > 20_000, "judged " + judged[0]);
     }
 
-    /** 1.9, 1.9.2, 1.10, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.1, 1.16.5, 1.17.1, 1.18.2, 1.19.2, 1.19.3, 1.20.1, 1.20.4. */
-    private static final int[] OLDER = {107, 109, 210, 340, 404, 498, 578, 736, 754, 756, 758, 760, 761, 763, 765};
+    /** 1.7.10, 1.8.9 (both through ViaRewind), 1.9, 1.9.2, 1.10, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.1, 1.16.5, 1.17.1, 1.18.2, 1.19.2, 1.19.3, 1.20.1, 1.20.4. */
+    private static final int[] OLDER = {5, 47, 107, 109, 210, 340, 404, 498, 578, 736, 754, 756, 758, 760, 761, 763, 765};
 
     /**
      * A client older than any modern server (ViaBackwards): no reach or scale of its own, its rounding of positions, its
@@ -201,6 +202,7 @@ class ModernServerCombatTest {
                             cfg.poseChance = 0.1;
                             cfg.attributeChance = 0.1;
                             cfg.glideChance = 0.05;
+                            cfg.leapChance = 0.05;
                         }
                         String at = protocol + " on " + server + " net " + net[0] + "/" + net[1] + " seed " + seed + " ";
                         run(cfg, r -> {
@@ -210,6 +212,7 @@ class ModernServerCombatTest {
                                 assertEquals(3.0, r.reachLimit, at + "reach");
                                 assertTrue(r.minRayDistance <= r.reachLimit, at + "ray " + r.minRayDistance);
                                 assertEquals(0.0, r.requiredExpansion, at + "expansion");
+                                assertTrue(r.swung, at + "swing");
                             }
                         });
                     }
@@ -227,7 +230,7 @@ class ModernServerCombatTest {
     @Test
     void aLongerReachShows() {
         for (int[] server : new int[][]{{767, 767}, {774, 774}, {777, 777}, {778, 777}, {340, 767},
-                {404, 767}, {754, 767}, {758, 767}, {765, 767}, {340, 774}, {754, 774}, {765, 777}}) {
+                {5, 767}, {47, 767}, {47, 774}, {404, 767}, {754, 767}, {758, 767}, {765, 767}, {340, 774}, {754, 774}, {765, 777}}) {
             int protocol = server[0];
             double least = protocol >= Protocols.V1_15 && protocol < Protocols.V1_20_5 ? 0.67 : 0.78;
             int[] hits = {0, 0};

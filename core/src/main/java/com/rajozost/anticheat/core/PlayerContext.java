@@ -232,6 +232,9 @@ public final class PlayerContext implements ConnectionEvents {
     private boolean swingDueQueued;
     private int swingDueTarget;
     private int noSwingTarget = -1;
+    /** {@link Protocols#swingsWithMove}, and the swings since the last tick-ending flying packet. */
+    private boolean swingsWithMove;
+    private int swingsBeforeMove;
     /** Ticks the client may have run without a flying packet before the last one (0: its span was one tick). */
     private int skippedBeforeTick;
     /** {@link #oneTick}. */
@@ -1231,6 +1234,9 @@ public final class PlayerContext implements ConnectionEvents {
                     && attacks.certainlyPicked(pickProbe, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(),
                     oneTick);
             attacks.onTick(nanos);
+            if (swingsWithMove) {
+                settleSwings();
+            }
             // The fireballs as the frame's packets left them (before its ticks), for this tick's mouse-over.
             fireballs.beforePick(latency.ackedSequence(), skipped, skipAllowance);
             attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(), oneTick);
@@ -1442,6 +1448,7 @@ public final class PlayerContext implements ConnectionEvents {
         worldAction(WORLD_ATTACK);
         boolean modern = Protocols.swingsAfterAttack(protocol);
         // 1.8.9 clickMouse() sends C0A directly before every C02; a 1.9+ client sends it directly after (swingFollows).
+        // Through ViaRewind it comes with the tick's flying packet (settleSwings).
         boolean swung = !modern && swingArmed;
         swingArmed = false;
         attacksThisTick++;
@@ -1449,7 +1456,7 @@ public final class PlayerContext implements ConnectionEvents {
         // The charge of this attack is known to the listeners (attackCharge().last()).
         byte attackCharge = charge.onAttack(latency.ackedSequence());
         flagPacket(nanos, FlagCause.ATTACK, entityId);
-        if (!modern && !swung) {
+        if (!modern && !swung && !swingsWithMove) {
             // Recorded as a fact for KillAura checks.
             attacksWithoutSwing++;
         }
@@ -1502,6 +1509,14 @@ public final class PlayerContext implements ConnectionEvents {
         return true;
     }
 
+    /** The tick's flying packet, with every swing of it before ({@link #swingsWithMove}): one for each attack. */
+    private void settleSwings() {
+        int missing = Math.max(0, attacksThisTick + hiddenAttacksThisTick - swingsBeforeMove);
+        swingsBeforeMove = 0;
+        attacksWithoutSwing += missing;
+        attacks.markSwung(attacksThisTick - missing);
+    }
+
     private void attackWithoutSwing() {
         swingDue = false;
         attacksWithoutSwing++;
@@ -1512,7 +1527,8 @@ public final class PlayerContext implements ConnectionEvents {
     public void clientSwing(long nanos) {
         clientPackets++;
         swingPacket = clientPackets;
-        boolean ofAttack = swingFollows();
+        boolean ofAttack = swingsWithMove ? ++swingsBeforeMove <= attacksThisTick + hiddenAttacksThisTick
+                : swingFollows();
         charge.onSwing();
         orderAction(ORDER_SWING);
         swingArmed = true;
@@ -1731,6 +1747,9 @@ public final class PlayerContext implements ConnectionEvents {
             self.onEntityAction(action, ACTION_START_SNEAKING, ACTION_STOP_SNEAKING,
                     ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
             return;
+        }
+        if (swingsWithMove && action == ACTION_START_GLIDING) {
+            return; // ViaRewind's, for a 1.7-1.8 client that sneaks in the air with an elytra: that client has none
         }
         clientPackets++;
         orderAction(ORDER_ENTITY_ACTION);
@@ -2002,10 +2021,9 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverVersion(long nanos, int protocol) {
         this.serverProtocol = protocol;
         modernSelf = protocol == Protocols.V1_8 ? null : new ModernSelf();
-        if (modernSelf != null) {
-            modernSelf.setVersion(this.protocol);
-        }
         turns = protocol == Protocols.V1_8 ? null : new ServerTurns();
+        // A 1.8 client is not named (clientVersion): so far it is one, through the server's ViaRewind.
+        clientVersion(nanos, this.protocol);
     }
 
     /** Reach, scale and pose the server gives this client; null on a 1.8.8 server. */
@@ -2045,6 +2063,7 @@ public final class PlayerContext implements ConnectionEvents {
         if (clientPackets > 0) {
             unprovenSpans = SkippedTicks.WINDOW;
         }
+        swingsWithMove = Protocols.swingsWithMove(protocol, serverProtocol);
         self.setLegacyEye(legacyClient());
         attacks.setVersion(protocol, tickEnd, serverProtocol);
         if (modernSelf != null) {
@@ -3310,6 +3329,11 @@ public final class PlayerContext implements ConnectionEvents {
         return swungThisTick;
     }
 
+    /** A tick's swings come with its flying packet, after everything else of it ({@link Protocols#swingsWithMove}). */
+    public boolean swingsWithMove() {
+        return swingsWithMove;
+    }
+
     /** {@link #clientPackets()} of the last {@code C0A}, -1 before the first. */
     public long lastSwingPacket() {
         return swingPacket;
@@ -3713,8 +3737,9 @@ public final class PlayerContext implements ConnectionEvents {
     /**
      * Attacks that arrived without their arm swing: for 1.8 directly before them (a {@code C0A} with no flying packet,
      * sneak/sprint action or other attack in between), for 1.9+ as the next packet after them
-     * ({@link Protocols#swingsAfterAttack}; a transaction answer may come between). A 1.9+ attack is
-     * counted when the packet after it arrives.
+     * ({@link Protocols#swingsAfterAttack}; a transaction answer may come between), for 1.7-1.8 through ViaRewind
+     * anywhere in their tick ({@link Protocols#swingsWithMove}). A 1.9+ attack is counted when the packet after it
+     * arrives, one through ViaRewind with its tick's flying packet.
      */
     public long attacksWithoutSwing() {
         return attacksWithoutSwing;

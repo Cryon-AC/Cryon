@@ -249,6 +249,13 @@ final class AttackQueue {
         }
     }
 
+    /** The first {@code count} attacks of the tick were swung for. */
+    void markSwung(int count) {
+        for (int i = Math.min(count, pendingCount) - 1; i >= 0; i--) {
+            pendingSwung[i] = true;
+        }
+    }
+
     /**
      * Queues a right click on a player with its hit point ({@code C02 INTERACT_AT}) until the flying packet that ends
      * its tick, when the rotation it was aimed with is known. Clicks on anything but a tracked player are ignored.
