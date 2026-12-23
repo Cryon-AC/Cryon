@@ -29,6 +29,7 @@ final class ServerBlockReader {
     private final Method getBlock = method(STATE, "getBlock");
     private final Method getCollision = method(STATE, "getCollisionShape", type(GETTER), type(POSITION));
     private final Method getOutline = method(STATE, "getShape", type(GETTER), type(POSITION));
+    private final Method getInner = method(STATE, "getInteractionShape", type(GETTER), type(POSITION));
     private final Method getFluid = method(STATE, "getFluidState");
     private final Method suffocates = method(STATE, "isSuffocating", type(GETTER), type(POSITION));
     private final Method replaceable = method(STATE, "canBeReplaced");
@@ -157,6 +158,9 @@ final class ServerBlockReader {
         if ((Boolean) offset.invoke(state)) {
             traits |= BlockTable.OFFSET;
         }
+        if (boxes(getInner.invoke(state, nowhere, origin)).length > 0) {
+            traits |= BlockTable.INNER_SHAPE;
+        }
         if (ladder.isInstance(block)) {
             traits |= BlockTable.LADDER | facing(state);
         } else if (trapdoor.isInstance(block) && property(state, "open").equals("true")) {
@@ -183,6 +187,10 @@ final class ServerBlockReader {
                 break;
             case "block.minecraft.honey_block":
                 traits |= BlockTable.HONEY;
+                break;
+            case "block.minecraft.light":
+            case "block.minecraft.scaffolding":
+                traits |= BlockTable.HELD_CUBE;
                 break;
             case "block.minecraft.bubble_column":
                 traits |= BlockTable.BUBBLES_UP;

@@ -74,6 +74,27 @@ public final class ClientWorld implements PredictionWorld, BlockView {
         return state;
     }
 
+    /**
+     * True if a block may have moved the player whose feet are in the cell after its own tick: a piston, or a shulker box
+     * beside it.
+     */
+    public boolean mayPush(int x, int y, int z) {
+        if (client.nearPiston(x, y, z, tick)) {
+            return true;
+        }
+        for (int dy = -1; dy <= 2; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    int state = server.state(x + dx, y + dy, z + dz);
+                    if (state > 0 && unsure(state)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     private boolean unsure(int state) {
         return state != 0 && table.is(state, BlockTable.UNSURE);
     }

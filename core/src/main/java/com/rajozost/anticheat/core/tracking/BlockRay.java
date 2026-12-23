@@ -19,8 +19,8 @@ public final class BlockRay {
     public int y;
     public int z;
     public int face;
-
-    private double nearest;
+    /** How far along {@code d}; 0 if the ray begins inside it. */
+    public double nearest;
 
     /** Casts from the eye along {@code d}, its whole length; {@code fluids}: a fluid's source stops it too. */
     public boolean cast(BlockTable table, Cells cells, boolean fluids, double ex, double ey, double ez, double dx,

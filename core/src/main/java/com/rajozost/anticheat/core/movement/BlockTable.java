@@ -55,6 +55,10 @@ public final class BlockTable {
      */
     public static final int JOINS = 1 << 17;
     private static final int FACING = 18;
+    /** The crosshair stops at the whole cell while the player holds the block's own item (light, scaffolding). */
+    public static final int HELD_CUBE = 1 << 21;
+    /** A click may name a side of a shape inside the outline ({@code getInteractionShape}: a hopper, a cauldron). */
+    public static final int INNER_SHAPE = 1 << 22;
 
     /** {@link #fluid}: none; otherwise the amount 1-8 with {@link #FALLING} and {@link #LAVA}. */
     public static final int DRY = 0;

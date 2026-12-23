@@ -111,6 +111,8 @@ class BlocksPlay implements ClientBlocks.World {
     /** Packets of whoever extends this, by their number in the queues. */
     private final Map<Long, Runnable> own = new HashMap<>();
     private long owned;
+    /** When the packet that arrives did. */
+    long arrival;
 
     BlocksPlay(int seed) {
         random = new Random(seed);
@@ -157,6 +159,10 @@ class BlocksPlay implements ClientBlocks.World {
 
     /** The client's dig or click arrives. */
     void acted(long nanos) {
+    }
+
+    /** The client sends its dig, or the click that sets a block in the cell. */
+    void clicks(int i, boolean dig) {
     }
 
     /** The ticks that arrived can be judged by {@link #blocks}. */
@@ -400,7 +406,7 @@ class BlocksPlay implements ClientBlocks.World {
     private void arrive() {
         for (int n = 0; !toServer.isEmpty() && toServer.peek()[0] <= now; n++) {
             long[] p = toServer.poll();
-            long nanos = now * 1000L + n;
+            long nanos = arrival = now * 1000L + n;
             switch ((int) p[1]) {
                 case 0:
                     answered = p[2];
@@ -551,12 +557,14 @@ class BlocksPlay implements ClientBlocks.World {
                     if (atOnce || soft(shown[i])) {
                         predict(i, 0);
                     }
+                    clicks(i, true);
                     reply(2, number, i, atOnce ? AT_ONCE : BEGUN);
                 } else {
                     int state = shown[i] != 0 ? 0 : random.nextInt(3) == 0 ? FENCE : random.nextInt(3) == 0 ? SLAB
                             : random.nextInt(3) == 0 ? VINE + 1 + random.nextInt(3) : STONE + random.nextInt(3);
                     if (!stops(i, state)) {
                         predict(i, state);
+                        clicks(i, state == 0);
                         reply(2, number, i, state);
                     }
                 }

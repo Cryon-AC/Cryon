@@ -154,7 +154,7 @@ class ModernWallTest {
             looks.put(tick, new float[] {yaw, pitch, hit ? 1 : 0});
         }
 
-        private int sees(int x, int y, int z) {
+        int sees(int x, int y, int z) {
             return outside(x, y, z) ? around(x, y, z) : hasChunk(x, z) ? shown[index(x, y, z)] : 0;
         }
 

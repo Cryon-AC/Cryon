@@ -802,7 +802,8 @@ public final class ClientBlocks {
         }
     }
 
-    private boolean nearPiston(int x, int y, int z, long tick) {
+    /** True if a piston may be moving blocks, and the player with them, in reach of the cell at {@code tick}. */
+    synchronized boolean nearPiston(int x, int y, int z, long tick) {
         for (int i = 0; i < pistons; i++) {
             if (tick - pistonNanos[i] < PISTON_NANOS && Math.abs(x - pistonAt[i * 3]) <= PISTON_REACH
                     && Math.abs(y - pistonAt[i * 3 + 1]) <= PISTON_REACH
