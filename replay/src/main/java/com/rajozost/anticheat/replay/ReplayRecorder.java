@@ -2,11 +2,11 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.self.InputKeys;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayDeque;
 
@@ -27,13 +27,10 @@ import java.util.ArrayDeque;
  * <h2>Bounds</h2>
  * A segment that grows past {@code maxSegmentBytes} is started over early (one more segment boundary, so the window
  * shrinks instead of the memory growing). While capturing, segments are not rotated; the capture ends after
- * {@code afterNanos} or when it holds {@code SEGMENTS * maxSegmentBytes}. The buffers' chunks ({@link ChunkBytes}) are reused: after warm-up
- * recording allocates nothing (the {@code S20} movement speed record, sent rarely, copies its arrays).
+ * {@code afterNanos} or when it holds {@code SEGMENTS * maxSegmentBytes}. The buffers' chunks
+ * ({@link ChunkBytes}) are reused: after warm-up recording allocates nothing (the {@code S20} movement speed record, sent rarely, copies its arrays).
  */
-public final class ReplayRecorder implements ConnectionEvents {
-
-    /** {@link #writeView} scratch: min x, y, z, max x, y, z. */
-    private final double[] viewScratch = new double[6];
+public final class ReplayRecorder extends TraceRecords {
 
     /** A finished replay: the complete trace bytes, and when it was triggered and by what. */
     public static final class Capture {
@@ -58,12 +55,14 @@ public final class ReplayRecorder implements ConnectionEvents {
     }
 
     public static final int SEGMENTS = 3;
-    private static final int EFFECTS = 32;
     private static final int MAX_LABEL = 64;
 
-    private static final class Segment {
+    private final class Segment {
         final ChunkBytes bytes;
+        /** The keyframe's records. */
         final TraceWriter writer;
+        /** The events' records: each may end the capture. */
+        final TraceRecord record;
         int keyframeEnd;
         long startNanos;
         boolean used;
@@ -71,6 +70,12 @@ public final class ReplayRecorder implements ConnectionEvents {
         Segment(ArrayDeque<byte[]> pool) {
             bytes = new ChunkBytes(pool);
             writer = TraceWriter.body(bytes);
+            record = new TraceRecord(new DataOutputStream(bytes)) {
+                @Override
+                void end() {
+                    ReplayRecorder.this.end(eventNanos);
+                }
+            };
         }
     }
 
@@ -84,7 +89,8 @@ public final class ReplayRecorder implements ConnectionEvents {
     private final int maxSegmentBytes;
     private final Segment[] ring = new Segment[SEGMENTS];
     private int current = -1;
-    private TraceWriter writer;
+    /** When the event being recorded came. */
+    private long eventNanos;
     private volatile boolean capturing;
     private long captureStart;
     private long captureUntil;
@@ -93,28 +99,20 @@ public final class ReplayRecorder implements ConnectionEvents {
     private final StringBuilder label = new StringBuilder();
     private volatile String lastTrigger;
     private volatile boolean blocksReset;
-    private boolean closed;
+    /** Takes the events once the recorder is closed; null until then. */
+    private TraceRecord closed;
+    private final Keyframe keyframe;
 
-    // Keyframe state the context does not keep.
-    private final int[] effects = new int[EFFECTS];
-    private boolean hasAbilities;
-    private int abilityFlags;
-    private float abilityFlySpeed;
-    private float abilityWalkSpeed;
-    private double speedBase = Double.NaN;
-    private long[] speedUuidMost;
-    private long[] speedUuidLeast;
-    private double[] speedAmounts;
-    private int[] speedOperations;
-    /** The client's world border since the last INITIALIZE after a join (written again as one at a keyframe). */
-    private boolean borderSeen;
-    private double borderCenterX;
-    private double borderCenterZ;
-    private double borderFrom;
-    private double borderTo;
-    private long borderMillis;
-    private long borderNanos;
-    private int borderSize;
+    /** Records a segment's keyframe needs from outside the context (the platform's chunk columns). */
+    public interface KeyframeExtra {
+        /** Netty thread; allocates nothing. */
+        void write(ConnectionEvents w, long nanos);
+    }
+
+    /** Written into every keyframe from now on, after the context's own records. */
+    public void keyframeExtra(KeyframeExtra extra) {
+        keyframe.extra = extra;
+    }
 
     /**
      * @param segmentNanos   length of one segment (the window before a trigger is 2-3 of them)
@@ -122,19 +120,6 @@ public final class ReplayRecorder implements ConnectionEvents {
      * @param cooldownNanos  no new trigger this long after a capture ended
      * @param maxSegmentBytes a segment is started over early when it grows past this
      */
-    /** Records a segment's keyframe needs from outside the context (the platform's chunk columns). */
-    public interface KeyframeExtra {
-        /** Netty thread; allocates nothing. */
-        void write(ConnectionEvents w, long nanos);
-    }
-
-    private volatile KeyframeExtra keyframeExtra;
-
-    /** Written into every keyframe from now on, after the context's own records. */
-    public void keyframeExtra(KeyframeExtra extra) {
-        keyframeExtra = extra;
-    }
-
     public ReplayRecorder(PlayerContext context, Output output, long segmentNanos, long afterNanos,
                           long cooldownNanos, int maxSegmentBytes) {
         this(context, output, "auto-replay", segmentNanos, afterNanos, cooldownNanos, maxSegmentBytes);
@@ -144,6 +129,7 @@ public final class ReplayRecorder implements ConnectionEvents {
     public ReplayRecorder(PlayerContext context, Output output, String kind, long segmentNanos, long afterNanos,
                           long cooldownNanos, int maxSegmentBytes) {
         this.context = context;
+        this.keyframe = new Keyframe(context);
         this.kind = kind;
         this.output = output;
         this.segmentNanos = Math.max(1L, segmentNanos);
@@ -199,7 +185,7 @@ public final class ReplayRecorder implements ConnectionEvents {
      * recorded yet).
      */
     public boolean trigger(long nanos, String what) {
-        if (closed || writer == null) {
+        if (closed != null || current < 0) {
             return false;
         }
         lastTrigger = what;
@@ -224,7 +210,7 @@ public final class ReplayRecorder implements ConnectionEvents {
      * capture is running.
      */
     public boolean snapshot(long nanos, String what) {
-        if (closed || writer == null || capturing) {
+        if (closed != null || current < 0 || capturing) {
             return false;
         }
         lastTrigger = what;
@@ -269,15 +255,25 @@ public final class ReplayRecorder implements ConnectionEvents {
         if (capturing) {
             finish(nanos);
         }
-        closed = true;
+        closed = new TraceRecord(new DataOutputStream(new OutputStream() {
+            @Override
+            public void write(int b) {
+            }
+
+            @Override
+            public void write(byte[] b, int off, int len) {
+            }
+        }));
     }
 
-    /** Before every event: false once closed; otherwise starts a new segment when the current one is full. */
-    private boolean begin(long nanos) {
-        if (closed) {
-            return false;
+    /** Every event starts here: in a new segment when the current one is full. */
+    @Override
+    TraceRecord record(byte type, long nanos) {
+        if (closed != null) {
+            return closed;
         }
-        if (writer == null) {
+        eventNanos = nanos;
+        if (current < 0) {
             rotate(nanos);
         } else if (!capturing) {
             Segment s = ring[current];
@@ -285,7 +281,7 @@ public final class ReplayRecorder implements ConnectionEvents {
                 rotate(nanos);
             }
         }
-        return true;
+        return ring[current].record.start(type, nanos);
     }
 
     private void end(long nanos) {
@@ -310,114 +306,9 @@ public final class ReplayRecorder implements ConnectionEvents {
         s.bytes.reset();
         s.used = true;
         s.startNanos = nanos;
-        writer = s.writer;
-        keyframe(writer, nanos);
+        keyframe.write(s.writer, nanos);
         s.keyframeEnd = s.bytes.size();
         blocksReset = true;
-    }
-
-    /**
-     * After an entity's spawn in a keyframe: the box the client may show it in, since the spawn carries only the server
-     * position ({@code traceEntityView}).
-     */
-    private void writeView(ConnectionEvents w, long now, com.rajozost.anticheat.core.tracking.TrackedPlayer p) {
-        double[] b = viewScratch;
-        p.viewBounds(b);
-        w.traceEntityView(now, p.entityId(), b[0], b[1], b[2], b[3], b[4], b[5]);
-    }
-
-    /** The records a trace started now needs to know the state the client is in (see {@code Diagnostics}). */
-    private void keyframe(ConnectionEvents w, long now) {
-        PlayerContext ctx = context;
-        if (ctx.serverProtocol() != 47) {
-            w.serverVersion(now, ctx.serverProtocol());
-        }
-        if (ctx.protocol() != 47) {
-            w.clientVersion(now, ctx.protocol());
-        }
-        if (ctx.tickEndReported()) {
-            w.clientTickEnd(now);
-        }
-        if (ctx.tickRate() != null) {
-            w.serverTickRate(now, ctx.tickRate().rate(), ctx.tickRate().frozen());
-        }
-        if (ctx.viaSettingsReported()) {
-            w.clientViaSettings(now, ctx.viaSettings());
-        }
-        if (ctx.keys().inputReported()) {
-            w.clientInput(now, InputKeys.STATE | ctx.keys().inputKeys());
-        }
-        if (ctx.attackCharge().viaSpeed() > 0.0F) {
-            w.serverViaAttackSpeed(now, ctx.attackCharge().viaSpeed());
-        }
-        if (ctx.selfFlagsReported()) {
-            w.serverSelfFlags(now, -1);
-        }
-        if (ctx.self().hasPosition() && ctx.self().hasLook()) {
-            w.traceSelfState(now, ctx.self().x(), ctx.self().y(), ctx.self().z(), ctx.self().yaw(),
-                    ctx.self().pitch(), ctx.self().onGround());
-        }
-        if (ctx.hand().heldSlot() >= 0) {
-            w.serverHeldItemChange(now, ctx.hand().heldSlot());
-        }
-        int self = ctx.selfEntityId();
-        if (self != -1) {
-            w.serverJoinGame(now, self);
-            for (int id = 1; id < EFFECTS; id++) {
-                if (effects[id] > 0) {
-                    w.serverEntityEffect(now, self, id, effects[id] - 1);
-                }
-            }
-            if (ctx.riding().riding(self)) {
-                w.serverAttachEntity(now, self, 0);
-            }
-        }
-        if (borderSeen) {
-            // The border as it stands now: what is left of a lerp from the size it has reached.
-            long elapsed = (now - borderNanos) / 1_000_000L;
-            boolean lerping = borderMillis > 0L && elapsed < borderMillis;
-            double size = lerping
-                    ? borderFrom + (borderTo - borderFrom) * ((double) elapsed / (double) borderMillis) : borderTo;
-            w.serverWorldBorder(now, 3, borderCenterX, borderCenterZ, size, borderTo,
-                    lerping ? borderMillis - elapsed : 0L, borderSize);
-        }
-        if (hasAbilities) {
-            w.serverAbilities(now, abilityFlags, abilityFlySpeed, abilityWalkSpeed);
-        }
-        KeyframeExtra extra = keyframeExtra;
-        if (extra != null) {
-            extra.write(w, now);
-        }
-        if (!Double.isNaN(speedBase)) {
-            w.serverMovementSpeed(now, speedBase, speedUuidMost, speedUuidLeast, speedAmounts, speedOperations);
-        }
-        // A modern server sends positions in blocks and tells the client its reach, scale and pose.
-        boolean blocks = ctx.modernSelf() != null;
-        if (blocks) {
-            ctx.modernSelf().write(w, now, self);
-        }
-        ctx.entities().forEach(p -> {
-            p.writeSpawn(w, now, blocks);
-            writeView(w, now, p);
-            p.writeSize(w, now);
-            if (ctx.riding().riding(p.entityId())) {
-                w.serverAttachEntity(now, p.entityId(), 0);
-            }
-        });
-        ctx.mobs().forEach(m -> {
-            m.writeSpawn(w, now, blocks);
-            writeView(w, now, m);
-            if (ctx.riding().riding(m.entityId())) {
-                w.serverAttachEntity(now, m.entityId(), 0);
-            }
-        });
-        if (ctx.camera().cameraEntityId() != -1 && ctx.camera().cameraEntityId() != self) {
-            w.serverCamera(now, ctx.camera().cameraEntityId());
-        }
-        w.serverGameMode(now, ctx.gameMode().applied());
-        if (ctx.gameMode().latest() != ctx.gameMode().applied()) {
-            w.serverGameMode(now, ctx.gameMode().latest());
-        }
     }
 
     private void finish(long nanos) {
@@ -465,7 +356,6 @@ public final class ReplayRecorder implements ConnectionEvents {
             s.used = false;
             s.bytes.reset();
         }
-        writer = null;
         current = -1;
         output.accept(new Capture(trace, what, captureStart, captureStart - startNanos, nanos - captureStart));
     }
@@ -482,883 +372,49 @@ public final class ReplayRecorder implements ConnectionEvents {
         }
     }
 
-    // ---- events ------------------------------------------------------------------------------------------------
-
-    @Override
-    public void clientFlying(long nanos, boolean hasPos, double x, double y, double z, boolean hasLook, float yaw, float pitch, boolean onGround) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
-        end(nanos);
-    }
-
-    @Override
-    public void clientAttack(long nanos, int entityId) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientAttack(nanos, entityId);
-        end(nanos);
-    }
-
-    @Override
-    public void clientSwing(long nanos) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientSwing(nanos);
-        end(nanos);
-    }
-
-    @Override
-    public void clientDigging(long nanos, int action) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientDigging(nanos, action);
-        end(nanos);
-    }
-
-    @Override
-    public void clientBlockPlace(long nanos, int face) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientBlockPlace(nanos, face);
-        end(nanos);
-    }
-
-    @Override
-    public void clientEntityAction(long nanos, int action) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientEntityAction(nanos, action);
-        end(nanos);
-    }
-
-    @Override
-    public void clientTransaction(long nanos, int windowId, short actionId, boolean accepted) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientTransaction(nanos, windowId, actionId, accepted);
-        end(nanos);
-    }
-
-    @Override
-    public void clientKeepAlive(long nanos, long id) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientKeepAlive(nanos, id);
-        end(nanos);
-    }
-
-    @Override
-    public void serverTransaction(long nanos, int windowId, short actionId, boolean accepted) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverTransaction(nanos, windowId, actionId, accepted);
-        end(nanos);
-    }
-
-    @Override
-    public void serverKeepAlive(long nanos, long id) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverKeepAlive(nanos, id);
-        end(nanos);
-    }
-
-    @Override
-    public void serverSpawnPlayer(long nanos, int entityId, int fixedX, int fixedY, int fixedZ) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverSpawnPlayer(nanos, entityId, fixedX, fixedY, fixedZ);
-        end(nanos);
-    }
-
-    @Override
-    public void serverEntityRelativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverEntityRelativeMove(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
-        end(nanos);
-    }
-
-    @Override
-    public void serverEntityRotation(long nanos, int entityId, boolean onGround) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverEntityRotation(nanos, entityId, onGround);
-        end(nanos);
-    }
-
-    @Override
-    public void serverEntityTeleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverEntityTeleport(nanos, entityId, fixedX, fixedY, fixedZ, onGround);
-        end(nanos);
-    }
-
-    @Override
-    public void serverEntitySpawn(long nanos, int entityId, int type, double x, double y, double z) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverEntitySpawn(nanos, entityId, type, x, y, z);
-        end(nanos);
-    }
-
-    @Override
-    public void serverEntityStep(long nanos, int entityId, int ticks, boolean more) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverEntityStep(nanos, entityId, ticks, more);
-        end(nanos);
-    }
-
-    @Override
-    public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverEntityDelta(nanos, entityId, deltaX, deltaY, deltaZ, onGround);
-        end(nanos);
-    }
-
-    @Override
-    public void serverEntityPosition(long nanos, int entityId, double x, double y, double z, boolean base,
-                                     boolean onGround) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverEntityPosition(nanos, entityId, x, y, z, base, onGround);
-        end(nanos);
-    }
-
-    @Override
-    public void serverEntityPose(long nanos, int entityId, int pose) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverEntityPose(nanos, entityId, pose);
-        end(nanos);
-    }
-
-    @Override
-    public void serverEntityAttribute(long nanos, int entityId, int attribute, double value) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverEntityAttribute(nanos, entityId, attribute, value);
-        end(nanos);
-    }
-
-    @Override
-    public void serverDestroyEntities(long nanos, int[] entityIds) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverDestroyEntities(nanos, entityIds);
-        end(nanos);
-    }
-
-    @Override
-    public void serverPlayerPosLook(long nanos, double x, double y, double z, float yaw, float pitch, int relativeFlags) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverPlayerPosLook(nanos, x, y, z, yaw, pitch, relativeFlags);
-        end(nanos);
-    }
-
-    @Override
-    public void serverTeleport(long nanos, int id, double x, double y, double z, double vx, double vy, double vz,
-                               float yaw, float pitch, int relativeFlags) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverTeleport(nanos, id, x, y, z, vx, vy, vz, yaw, pitch, relativeFlags);
-        end(nanos);
-    }
-
-    @Override
-    public void serverRotation(long nanos, float yaw, float pitch, int flags) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverRotation(nanos, yaw, pitch, flags);
-        end(nanos);
-    }
-
-    @Override
-    public void clientTeleportConfirm(long nanos, int id) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientTeleportConfirm(nanos, id);
-        end(nanos);
-    }
-
-    @Override
-    public void serverTickRate(long nanos, float rate, boolean frozen) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverTickRate(nanos, rate, frozen);
-        end(nanos);
-    }
-
-    @Override
-    public void serverTickSteps(long nanos, int steps) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverTickSteps(nanos, steps);
-        end(nanos);
-    }
-
-    @Override
-    public void serverRespawnKeeps(long nanos, int kept) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverRespawnKeeps(nanos, kept);
-        end(nanos);
-    }
+    // ---- events the next keyframe repeats, after their own record ----------------------------------------------
 
     @Override
     public void serverRespawn(long nanos) {
-        if (!begin(nanos)) {
-            return;
-        }
-        java.util.Arrays.fill(effects, 0);
-        writer.serverRespawn(nanos);
-        end(nanos);
-    }
-
-    @Override
-    public void serverSelfDeath(long nanos) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverSelfDeath(nanos);
-        end(nanos);
-    }
-
-    @Override
-    public void serverFishBite(long nanos) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverFishBite(nanos);
-        end(nanos);
-    }
-
-    @Override
-    public void clientRidingJump(long nanos, int boost) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientRidingJump(nanos, boost);
-        end(nanos);
-    }
-
-    @Override
-    public void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed,
-                              double gravity) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverVehicle(nanos, entityId, kind, width, height, speed, gravity);
-        end(nanos);
-    }
-
-    @Override
-    public void clientVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientVehicleMove(nanos, x, y, z, yaw, pitch);
-        end(nanos);
-    }
-
-    @Override
-    public void serverVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverVehicleMove(nanos, x, y, z, yaw, pitch);
-        end(nanos);
-    }
-
-    @Override
-    public void serverVehicleMotion(long nanos, int entityId, double x, double y, double z) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverVehicleMotion(nanos, entityId, x, y, z);
-        end(nanos);
-    }
-
-    @Override
-    public void clientSteerVehicle(long nanos, float strafe, float forward, boolean jump, boolean unmount) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientSteerVehicle(nanos, strafe, forward, jump, unmount);
-        end(nanos);
-    }
-
-    @Override
-    public void joinPing(long nanos, long rttNanos) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.joinPing(nanos, rttNanos);
-        end(nanos);
-    }
-
-    @Override
-    public void statusPing(long nanos, long rttNanos, long ageNanos) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.statusPing(nanos, rttNanos, ageNanos);
-        end(nanos);
-    }
-
-    @Override
-    public void clientAbilities(long nanos, int flags) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientAbilities(nanos, flags);
-        end(nanos);
-    }
-
-    @Override
-    public void clientInteractEntity(long nanos, int entityId, boolean at, float x, float y, float z) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientInteractEntity(nanos, entityId, at, x, y, z);
-        end(nanos);
-    }
-
-    @Override
-    public void serverHealth(long nanos, float health, int food) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverHealth(nanos, health, food);
-        end(nanos);
-    }
-
-    @Override
-    public void serverGameMode(long nanos, int gameMode) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverGameMode(nanos, gameMode);
-        end(nanos);
+        super.serverRespawn(nanos);
+        keyframe.onRespawn();
     }
 
     @Override
     public void serverJoinGame(long nanos, int selfEntityId) {
-        if (!begin(nanos)) {
-            return;
-        }
-        java.util.Arrays.fill(effects, 0);
-        borderSeen = false;
-        writer.serverJoinGame(nanos, selfEntityId);
-        end(nanos);
+        super.serverJoinGame(nanos, selfEntityId);
+        keyframe.onJoin();
     }
 
     @Override
     public void serverWorldBorder(long nanos, int action, double centerX, double centerZ, double oldDiameter,
-            double newDiameter, long lerpMillis, int worldSize) {
-        if (!begin(nanos)) {
-            return;
-        }
-        if (action == 2 || action == 3) {
-            borderCenterX = centerX;
-            borderCenterZ = centerZ;
-        }
-        if (action == 3) {
-            borderSeen = true;
-            borderSize = worldSize;
-        }
-        if (action != 2) {
-            borderFrom = action == 0 ? newDiameter : oldDiameter;
-            borderTo = newDiameter;
-            borderMillis = action == 0 ? 0L : lerpMillis;
-            borderNanos = nanos;
-        }
-        writer.serverWorldBorder(nanos, action, centerX, centerZ, oldDiameter, newDiameter, lerpMillis, worldSize);
-        end(nanos);
-    }
-
-    @Override
-    public void serverAttachEntity(long nanos, int entityId, int vehicleId) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverAttachEntity(nanos, entityId, vehicleId);
-        end(nanos);
-    }
-
-    @Override
-    public void serverCamera(long nanos, int entityId) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverCamera(nanos, entityId);
-        end(nanos);
-    }
-
-    @Override
-    public void serverEntityVelocity(long nanos, int entityId, int velX, int velY, int velZ) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverEntityVelocity(nanos, entityId, velX, velY, velZ);
-        end(nanos);
-    }
-
-    @Override
-    public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverExplosion(nanos, motionX, motionY, motionZ);
-        end(nanos);
+                                  double newDiameter, long lerpMillis, int worldSize) {
+        super.serverWorldBorder(nanos, action, centerX, centerZ, oldDiameter, newDiameter, lerpMillis, worldSize);
+        keyframe.onWorldBorder(nanos, action, centerX, centerZ, oldDiameter, newDiameter, lerpMillis, worldSize);
     }
 
     @Override
     public void serverEntityEffect(long nanos, int entityId, int effectId, int amplifier) {
-        if (!begin(nanos)) {
-            return;
-        }
-        if (entityId == context.selfEntityId() && effectId > 0 && effectId < EFFECTS) {
-            effects[effectId] = amplifier + 1;
-        }
-        writer.serverEntityEffect(nanos, entityId, effectId, amplifier);
-        end(nanos);
+        super.serverEntityEffect(nanos, entityId, effectId, amplifier);
+        keyframe.onEffect(entityId, effectId, amplifier + 1);
     }
 
     @Override
     public void serverRemoveEntityEffect(long nanos, int entityId, int effectId) {
-        if (!begin(nanos)) {
-            return;
-        }
-        if (entityId == context.selfEntityId() && effectId > 0 && effectId < EFFECTS) {
-            effects[effectId] = 0;
-        }
-        writer.serverRemoveEntityEffect(nanos, entityId, effectId);
-        end(nanos);
-    }
-
-    @Override
-    public void clientHeldItemChange(long nanos, int slot) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientHeldItemChange(nanos, slot);
-        end(nanos);
-    }
-
-    @Override
-    public void serverSpawnMob(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverSpawnMob(nanos, entityId, type, fixedX, fixedY, fixedZ);
-        end(nanos);
-    }
-
-    @Override
-    public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ, int speedX,
-                                  int speedY, int speedZ) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverSpawnObject(nanos, entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ);
-        end(nanos);
-    }
-
-    @Override
-    public void traceFlag(long nanos, String check, boolean confirmed, int count, float magnitude, int pingMillis,
-                          String detail) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.traceFlag(nanos, check, confirmed, count, magnitude, pingMillis, detail);
-        end(nanos);
-    }
-
-    @Override
-    public void clientClickPoint(long nanos, boolean offHand, int x, int y, int z, int face, float cursorX,
-                                 float cursorY, float cursorZ) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientClickPoint(nanos, offHand, x, y, z, face, cursorX, cursorY, cursorZ);
-        end(nanos);
-    }
-
-    @Override
-    public void clientBlockSequence(long nanos, int sequence) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientBlockSequence(nanos, sequence);
-        end(nanos);
-    }
-
-    @Override
-    public void serverTotemPop(long nanos) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverTotemPop(nanos);
-        end(nanos);
-    }
-
-    @Override
-    public void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientOffhand(nanos, kind, item, use, x, y, z, face);
-        end(nanos);
-    }
-
-    @Override
-    public void traceUsedItem(long nanos, int itemId, int data) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.traceUsedItem(nanos, itemId, data);
-        end(nanos);
-    }
-
-    @Override
-    public void clientHiddenAttack(long nanos, int entityId) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientHiddenAttack(nanos, entityId);
-        end(nanos);
-    }
-
-    @Override
-    public void serverSelfFlags(long nanos, int flags) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverSelfFlags(nanos, flags);
-        end(nanos);
-    }
-
-    @Override
-    public void clientUseRotation(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientUseRotation(nanos, x, y, z, yaw, pitch, onGround);
-        end(nanos);
-    }
-
-    @Override
-    public void serverVersion(long nanos, int protocol) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverVersion(nanos, protocol);
-        end(nanos);
-    }
-
-    /** Also a moment after the join, when the proxy names the client's version ({@code ClientVersions}). */
-    @Override
-    public void clientVersion(long nanos, int protocol) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientVersion(nanos, protocol);
-        end(nanos);
-    }
-
-    @Override
-    public void clientTickEnd(long nanos) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientTickEnd(nanos);
-        end(nanos);
-    }
-
-    @Override
-    public void clientInput(long nanos, int flags) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientInput(nanos, flags);
-        end(nanos);
-    }
-
-    @Override
-    public void clientViaSettings(long nanos, int settings) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientViaSettings(nanos, settings);
-        end(nanos);
-    }
-
-    @Override
-    public void serverEntityFlags(long nanos, int entityId, int flags) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverEntityFlags(nanos, entityId, flags);
-        end(nanos);
-    }
-
-    @Override
-    public void serverFishSignal(long nanos, int kind, int hookId, int b, int c, int d) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverFishSignal(nanos, kind, hookId, b, c, d);
-        end(nanos);
-    }
-
-    @Override
-    public void clientRawFields(long nanos, int kind, int a, int b, int c, int d, int e) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientRawFields(nanos, kind, a, b, c, d, e);
-        end(nanos);
-    }
-
-    @Override
-    public void clientClickAction(long nanos, int actionNumber) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientClickAction(nanos, actionNumber);
-        end(nanos);
-    }
-
-    @Override
-    public void clientClickedItem(long nanos, int itemId) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientClickedItem(nanos, itemId);
-        end(nanos);
-    }
-
-    @Override
-    public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientWindowClick(nanos, windowId, slot, button, mode);
-        end(nanos);
-    }
-
-    @Override
-    public void clientCloseWindow(long nanos, int windowId) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientCloseWindow(nanos, windowId);
-        end(nanos);
-    }
-
-    @Override
-    public void clientStatus(long nanos, int action) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.clientStatus(nanos, action);
-        end(nanos);
-    }
-
-    @Override
-    public void serverOpenWindow(long nanos, int windowId) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverOpenWindow(nanos, windowId);
-        end(nanos);
-    }
-
-    @Override
-    public void serverCloseWindow(long nanos, int windowId) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverCloseWindow(nanos, windowId);
-        end(nanos);
-    }
-
-    @Override
-    public void serverHeldItemChange(long nanos, int slot) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverHeldItemChange(nanos, slot);
-        end(nanos);
-    }
-
-    @Override
-    public void traceItemUse(long nanos, int kind) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.traceItemUse(nanos, kind);
-        end(nanos);
-    }
-
-    @Override
-    public void serverSetSlot(long nanos, int windowId, int slot) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverSetSlot(nanos, windowId, slot);
-        end(nanos);
-    }
-
-    @Override
-    public void serverWindowItems(long nanos, int windowId) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverWindowItems(nanos, windowId);
-        end(nanos);
-    }
-
-    @Override
-    public void serverSlotItem(long nanos, int windowId, int slot, int item) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverSlotItem(nanos, windowId, slot, item);
-        end(nanos);
-    }
-
-    @Override
-    public void serverViaAttackSpeed(long nanos, float speed) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.serverViaAttackSpeed(nanos, speed);
-        end(nanos);
-    }
-
-    @Override
-    public void digTarget(long nanos, int x, int y, int z, int blockId, int itemId, int efficiency) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.digTarget(nanos, x, y, z, blockId, itemId, efficiency);
-        end(nanos);
-    }
-
-    @Override
-    public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.placeTarget(nanos, x, y, z, cursorX, cursorY, cursorZ);
-        end(nanos);
-    }
-
-    @Override
-    public void traceBlock(long nanos, int x, int y, int z, int state) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.traceBlock(nanos, x, y, z, state);
-        end(nanos);
-    }
-
-    @Override
-    public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.traceChunk(nanos, kind, chunkX, chunkZ);
-        end(nanos);
-    }
-
-    @Override
-    public void traceEntityView(long nanos, int entityId, double minX, double minY, double minZ, double maxX,
-                                double maxY, double maxZ) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.traceEntityView(nanos, entityId, minX, minY, minZ, maxX, maxY, maxZ);
-        end(nanos);
-    }
-
-    @Override
-    public void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.traceScan(nanos, reset, x0, y0, z0, x1, y1, z1);
-        end(nanos);
+        super.serverRemoveEntityEffect(nanos, entityId, effectId);
+        keyframe.onEffect(entityId, effectId, 0);
     }
 
     @Override
     public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {
-        if (!begin(nanos)) {
-            return;
-        }
-        hasAbilities = true;
-        abilityFlags = flags;
-        abilityFlySpeed = flySpeed;
-        abilityWalkSpeed = walkSpeed;
-        writer.serverAbilities(nanos, flags, flySpeed, walkSpeed);
-        end(nanos);
+        super.serverAbilities(nanos, flags, flySpeed, walkSpeed);
+        keyframe.onAbilities(flags, flySpeed, walkSpeed);
     }
 
     @Override
-    public void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts, int[] operations) {
-        if (!begin(nanos)) {
-            return;
-        }
-        speedBase = base;
-        speedUuidMost = uuidMost.clone();
-        speedUuidLeast = uuidLeast.clone();
-        speedAmounts = amounts.clone();
-        speedOperations = operations.clone();
-        writer.serverMovementSpeed(nanos, base, uuidMost, uuidLeast, amounts, operations);
-        end(nanos);
-    }
-
-    @Override
-    public void traceSelfState(long nanos, double x, double y, double z, float yaw, float pitch, boolean onGround) {
-        if (!begin(nanos)) {
-            return;
-        }
-        writer.traceSelfState(nanos, x, y, z, yaw, pitch, onGround);
-        end(nanos);
+    public void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
+                                    int[] operations) {
+        super.serverMovementSpeed(nanos, base, uuidMost, uuidLeast, amounts, operations);
+        keyframe.onMovementSpeed(base, uuidMost, uuidLeast, amounts, operations);
     }
 }
