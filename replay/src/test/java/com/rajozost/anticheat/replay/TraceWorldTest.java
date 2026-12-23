@@ -24,6 +24,26 @@ class TraceWorldTest {
 
     private static final int UNKNOWN = BlockStates.UNKNOWN;
 
+    /** A block dug out and put back at once: a tick from before the dig stood beside it, one between beside air. */
+    @Test
+    void aBlockThatComesBackAfterADigIsNotKnownBefore() {
+        TraceWorld world = new TraceWorld();
+        long ms = 1_000_000L;
+        world.block(0, 64, 0, 48);
+        world.dig(0, 64, 0, 1000 * ms, 5);
+        world.at(4, 900 * ms);
+        assertEquals(48, world.state(0, 64, 0));
+        world.placement(0, 64, 0, 48, 1050 * ms, 6);
+        assertEquals(BlockStates.UNKNOWN, world.state(0, 64, 0));
+        world.at(6, 1100 * ms);
+        assertEquals(48, world.state(0, 64, 0));
+        // Long after: air until the click.
+        world.dig(0, 64, 0, 2000 * ms, 7);
+        world.placement(0, 64, 0, 48, 9000 * ms, 9);
+        world.at(8, 8900 * ms);
+        assertEquals(0, world.state(0, 64, 0));
+    }
+
     @Test
     void writtenBlockWinsOverEverything() {
         TraceWorld world = new TraceWorld();

@@ -169,4 +169,68 @@ class TeleportDoubtTest {
         assertTrue(predictor.judged());
         assertEquals(GRAVITY, predictor.offset(), 1.0E-9D);
     }
+
+    /** The packet taken for the second answer was the first one's tick: the client reported the place in it. */
+    @Test
+    void aPositionLeftOutAfterThatTickIsNearTheTeleportsPlace() {
+        double sent = client.x;
+        client.x += 3.0D;
+        answer(64.028D);
+        move(false);
+        answered(64.028D, MovementPredictor.ANSWER_OR_NEXT_TICK);
+        t.resetSentX = sent;
+        move(false);
+        assertEquals(64.0D, client.y, "lands, 0.028 lower: not sent");
+        leaveOut();
+        assertTrue(predictor.offset() <= predictor.tolerance(), "off " + predictor.offset());
+        for (int i = 0; i < 4; i++) {
+            move(i == 0);
+            send();
+            assertTrue(predictor.offset() <= predictor.tolerance(), "off " + predictor.offset());
+        }
+    }
+
+    /** The same after standing still, with a teleport that leaves one axis alone (oracle, terrain-sneak, seed 23114). */
+    @Test
+    void aPositionLeftOutAfterThatTickOfARelativeAnswerToo() {
+        for (int i = 0; i < 3; i++) {
+            move(false);
+            leaveOut();
+        }
+        answer(65.0D);
+        answered(65.0D, MovementPredictor.ANSWER_OR_NEXT_TICK);
+        t.resetKeeps = 4; // z
+        move(false);
+        assertEquals(65.0D, client.y, "hangs there: not sent");
+        leaveOut();
+        assertTrue(predictor.offset() <= predictor.tolerance(), "off " + predictor.offset());
+        for (int i = 0; i < 4; i++) {
+            move(false);
+            send();
+            assertTrue(predictor.offset() <= predictor.tolerance(), "off " + predictor.offset());
+        }
+    }
+
+    /** A real answer, and a tick that ends near the last sent position from there: that one was left out after it. */
+    @Test
+    void aPositionLeftOutNearTheLastSentOneIsNearThatOne() {
+        answer(66.0D);
+        answered(66.0D, MovementPredictor.ANSWER_OR_TICK);
+        t.resetSentY = 66.0D - 0.01D;
+        move(false);
+        leaveOut();
+        assertTrue(predictor.offset() <= predictor.tolerance(), "off " + predictor.offset());
+        for (int i = 0; i < 4; i++) {
+            move(false);
+            send();
+            assertTrue(predictor.offset() <= predictor.tolerance(), "off " + predictor.offset());
+        }
+    }
+
+    private void leaveOut() {
+        t.exact = false;
+        t.onGround = client.onGround;
+        predictor.tick(w, t);
+        t.reset = false;
+    }
 }

@@ -190,7 +190,8 @@ final class TraceWorld implements PredictionWorld {
      * A simulation's own placement over air, as the plugin's {@code BlockSync} knows it: the server set {@code state}
      * at {@code nanos} (the click's arrival) and the first transaction written after its echo is {@code settleSequence}.
      * A tick whose flying packet arrived before the click sees air, a later one the block {@link #OR_AIR} until the
-     * client answered that transaction, then the block. Another change of the cell is a plain {@link #block}.
+     * client answered that transaction, then the block. Another change of the cell is a plain {@link #block}. A cell
+     * dug out within {@code BlockSync.WINDOW_NANOS} held a block before that: not known until then, as in the plugin.
      */
     void placement(int x, int y, int z, int state, long nanos, long settleSequence) {
         long k = key(x, y, z);
@@ -206,8 +207,10 @@ final class TraceWorld implements PredictionWorld {
             placed.remove(k);
             return;
         }
+        int last = placed.get(k, -1);
+        boolean dug = last >= 0 && nanos - placedNanos[last] < BlockSync.WINDOW_NANOS;
         int i = timed(k);
-        placedPrior[i] = prior;
+        placedPrior[i] = dug ? UNKNOWN : prior;
         placedNanos[i] = nanos;
         placedSettle[i] = settleSequence;
     }
@@ -326,6 +329,9 @@ final class TraceWorld implements PredictionWorld {
                 return placedPrior[i];
             }
             if (i >= 0 && tickAcked < placedSettle[i]) {
+                if (placedPrior[i] == UNKNOWN) {
+                    return UNKNOWN;
+                }
                 return BlockStates.either(s, placedPrior[i]); // a placement: the block or air; a dig: air or the block
             }
         }

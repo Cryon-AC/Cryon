@@ -94,7 +94,7 @@ one that a block was placed over).
   taking knockback, until its section is compiled (up to 1.21.8 59 ticks at most, `clientLoadedTimeoutTimer`; from
   1.21.9 30 s, `LevelLoadTracker`), while `CLIENT_TICK_END` goes on and ViaVersion writes a status-only packet per
   tick with the new player's onGround (false). `PlayerContext.loadingWorld` lasts from the respawn to the first
-  position of its own, which a new player always sends. A camera on another entity (`isControlledCamera`) and a dead
+  position of its own, which a new player always sends (from the join, if a proxy names the version later). A camera on another entity (`isControlledCamera`) and a dead
   player send no movement either. 1.8.9 sends no flying packet in any of these ticks, and 1.21.2-1.21.3 always tick:
   their `LocalPlayer.tick` has no chunk check (up to 1.21.1 `hasChunkAt`, always true on the client: decompiled
   1.16.5 `ClientLevel.hasChunk`), so a teleport into a missing chunk of the

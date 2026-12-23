@@ -815,6 +815,31 @@ A proxy that names the version up to 2 s after the join: until then its idle pac
 those of a 1.21.4+ one that still loads the world and takes a knockback only with its first tick. The engine forgets what
 it learnt before the name (`PacketFuzzTest.proxied`, seeds 7000135 and 7000199).
 
+### Round 6: single misses of legit clients (2026-12-23, #469)
+
+One tick of a legit client in some 300 fuzzed sessions or oracle seeds, never confirmed, most of them since the state
+after a left-out position is exact. No margin changed; each is a state the client can have that was not tried:
+
+| What the client did | Now | Test |
+|---|---|---|
+| 1.9+: an idle tick between two teleport answers began to sprint or sneak. The second answer clears its move, not the sprint the air speed comes from, nor the pose | The tick after an answer with idle ticks before it is also played with this tick's sprint and sneak key as the last one's; a later idle tick has the run's own air speed | `IdleKeysTest.anIdleTickBetweenTwoAnswersKeepsItsSprint` |
+| A tick ended at the teleport's place, and its packet was taken for the answer. It reported that place, so the next position was left out within 0.03 of *there* | Both places count for a position left out after such an answer, the last sent one first | `TeleportDoubtTest.aPositionLeftOutAfterThatTickIsNearTheTeleportsPlace` |
+| 1.16.2+: a jump held above an edge by sneaking, in a tick too small to be sent. The motion went on when the key was let go | The state follows the closest tick, not a standing start, as in a liquid | `OmittedStartTest.aJumpHeldAtAnEdgeKeepsItsMotion` |
+| Walked off a lily pad (0.0156 high), too little to be sent, and jumped | `OpenHeight` takes both heights beside a pad, up to 1.8 the only block that near another's top | `OmittedStartTest.lilyPadEdge` |
+| Fell past the edge of a floor from one start and onto it, and up the next step, from another | Of the starts around the slack, those halfway up and down are also tried when they move to a floor or a ceiling | oracle `mixed` with explosions, seed 22051 |
+| `/tp ~ ~ ~` right after the join: the first tick there does not move, and was taken for the answer; the real one then looked like a tick that hung in the air | A packet with the place and the rotation of the last one is the answer (no tick sends that), while one is open | `TeleportHandlingTest.theAnswerToATeleportThatMovesNobodyMayComeATickLater` |
+| Ate while the server's `S09` and the player's key back fell in one tick, before its first slot report | Any slot may be the one it went back to | `HandOnItsWayTest.theFirstReportMayGoBackToAnySlot` |
+| Jumped on the spot through the place of a teleport that leaves the rotation alone, in the tick before the answer | The C06 behind an action of its tick is that tick's: answers go out before a frame's ticks | `TeleportHandlingTest.aJumpThroughThePlaceBehindAnActionIsNotTheAnswerInItsRotation` |
+| The same as in the second row, with a teleport that leaves an axis alone | That place counts too | `TeleportDoubtTest.aPositionLeftOutAfterThatTickOfARelativeAnswerToo` |
+| A wall lifted the player in water in a position it left out, into a ceiling. The move up to it was followed as its motion | The ceiling took the rest, as a floor does with a fall | oracle `water` with hits and items, seed 23110 |
+| 1.9+: fell into a corner as fast as a hit lifted it. The knockback was taken in a tick that moved less than 0.03, which is not sent | With idle ticks before it, a knockback may be one of theirs: they run from its motion, and the tick without it | `IdleKeysTest.anIdleTickMayTakeTheKnockback` |
+| 1.21.4+ behind a proxy that names the version a second after the join: the client still loaded its world, and hung where a hit should have moved it | Until the version is named, a client that has not moved yet may be loading; the ticks before count towards its wait | `RespawnTest.aVersionNamedLateFindsTheClientStillLoading` |
+| Flew up in a chunk it had not been sent, while flying or not was open after a world change | A sink there (-0.1) keeps nothing of the followed motion, so the two lie farther apart | `MissingChunkTest.aFlightThatMayBeASinkIsFollowedAsEither` |
+
+The fuzzer has no known PredictionA failures any more (`KNOWN_*` in `PacketFuzzTest`). Two more were its own: a sword
+block went on after the server had moved the hand to another slot, and a block dug out and put back in the next tick
+counted as air before the dig (the plugin's `BlockSync` does not know it then, and now `TraceWorld` does not either).
+
 ## Physics oracle (2026-12-20)
 
 `./gradlew :live-test:oracleTest` (`docs/PHYSICS-ORACLE.md`, CI: live-test job) runs Mojang's vanilla 1.8.8 movement
