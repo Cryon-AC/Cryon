@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 
+import java.util.Arrays;
 import java.util.function.Consumer;
 
 /**
@@ -26,6 +27,11 @@ import java.util.function.Consumer;
  * after its move) to every candidate position of every tracked player, and the closest counts. Not judged: ticks with a
  * server-set rotation, spans that are not judged (spectator, camera on another entity), unknown look or position, and
  * while riding. {@code margin} narrows the landing window by that many degrees.
+ *
+ * <p>On a jittery line the player's candidate positions lie apart, so together their windows cover more of the circle
+ * and an ordinary turn ends in one of them by chance: 0.3 % of a legit player's turns at one or two candidates, 2-3 %
+ * where they cover 4 degrees or more. A failure there weighs less, by the angle covered ({@value #CALM_WINDOWS}
+ * windows, two candidates seen from two eye positions, still weigh a whole one).
  *
  * <p>A 1.11+ client picks with the yaw of the tick itself ({@link Protocols#picksWithHeadYaw}), so a click handled in
  * the first tick after a frame's turn hits with it; the clicks of a frame are all handled in that tick, and the frame's
@@ -46,6 +52,10 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
     static final double LANDING = 0.15D;
     /** Ticks after the snap that may bring the attack while the camera stays on the player. */
     static final int MAX_WAIT = 3;
+    /** Landing windows (each 2 * {@value #LANDING} degrees wide) one player's candidates may cover at full weight. */
+    static final int CALM_WINDOWS = 4;
+    /** A failure at full weight: two of them within a few turns are confirmed. */
+    static final double FULL_WEIGHT = 2.0D;
     static final double MIN_DISTANCE = 1.0D;
     static final double MAX_DISTANCE = 6.0D;
 
@@ -69,6 +79,7 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
     private double pendingError;
     private int pendingTarget;
     private double pendingDistance;
+    private int pendingWindows;
 
     // Scratch for accept(): the yaw after the turn and the two eye positions; the closest landing found.
     private double scanYaw;
@@ -80,6 +91,9 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
     private double bestError;
     private int bestTarget;
     private double bestDistance;
+    private int bestWindows;
+    /** One bit per landing window around the circle: those the scanned player's candidates lie in. */
+    private final long[] windows = new long[(int) (360.0D / (2.0D * LANDING)) / 64 + 1];
 
     private long judged;
 
@@ -128,7 +142,8 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
             }
             if (s.enabled && sure) {
                 if (onIt && pendingAttack) {
-                    check.fail(player, s, sink, 1.0D, String.format(
+                    double weight = FULL_WEIGHT * Math.min(1.0D, (double) CALM_WINDOWS / pendingWindows);
+                    check.failWeighted(player, s, sink, weight, 1.0D, String.format(
                             "turned %.1f deg in one tick onto #%d (%.3f deg off its centre at %.1f blocks), then stayed"
                                     + " on it for the attack (%d tick%s, last %.2f deg)", pendingTurn, pendingTarget,
                             pendingError, pendingDistance, pendingTicks, pendingTicks == 1 ? "" : "s", settle));
@@ -160,6 +175,7 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
                 pendingError = bestError;
                 pendingTarget = bestTarget;
                 pendingDistance = bestDistance;
+                pendingWindows = bestWindows;
             }
         }
         remember(true, yaw, pitch, x, z);
@@ -210,9 +226,17 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
                 || target.mobType() >= 0 && target.mobType() != MobSizes.ENDER_CRYSTAL) {
             return;
         }
+        double closest = bestError;
+        Arrays.fill(windows, 0L);
         for (int b = 0; b < target.branchCount(); b++) {
             landing(target, target.branchX(b), target.branchZ(b), eyeX0, eyeZ0);
             landing(target, target.branchX(b), target.branchZ(b), eyeX1, eyeZ1);
+        }
+        if (bestError < closest) {
+            bestWindows = 0;
+            for (long w : windows) {
+                bestWindows += Long.bitCount(w);
+            }
         }
     }
 
@@ -225,6 +249,8 @@ final class SnapCheck implements Consumer<TrackedPlayer> {
         }
         // The yaw a player at (ex, ez) looks along to face (tx, tz): Minecraft's yaw is atan2(dz, dx) - 90 degrees.
         double towards = Math.toDegrees(Math.atan2(dz, dx)) - 90.0D;
+        int window = (int) ((towards + 270.0D) / (2.0D * LANDING)); // towards is -270 to 90
+        windows[window >> 6] |= 1L << window;
         double error = Math.abs(Math.IEEEremainder(scanYaw - towards, 360.0D));
         if (error < bestError) {
             bestError = error;

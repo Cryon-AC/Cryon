@@ -579,17 +579,20 @@ final class WallService implements Listener {
                 return;
             }
             PredictionChecks prediction = session.check(PredictionChecks.class);
-            if (prediction != null && prediction.holdsSetback()) {
+            boolean target = prediction != null && prediction.holdsSetback();
+            if (target && (session.setbackOnItsWayAtDrain || prediction.setbackStale())) {
+                // While one of our other setbacks is on its way, the target is from the ticks before the client gets
+                // there: sent after it, it would put the client back where it cheated (and, 1.8.9 keeping onGround
+                // across an S08, let it jump from there). It lets go with that setback's answer, which is judged a few
+                // ticks late: until then the target is stale too (#340).
+                session.setbackStale++;
+                return;
+            }
+            if (target && !prediction.setbackBeyond()) {
                 // PredictionA's target: where the closest 1.8.9 input ends the first failed tick, with its motion.
                 // Taken once; until the client answers it, more failures (its held-back ticks) send nothing. Held
-                // back by the loop limit, the target stays held (until an answer or SETBACK_HOLD_TICKS). While one of
-                // our other setbacks is on its way, the target is from the ticks before the client gets there: sent
-                // after it, it would put the client back where it cheated (and, 1.8.9 keeping onGround across an S08,
-                // let it jump from there). It lets go with that setback's answer, which is judged a few ticks late: until
-                // then the target is stale too (#340).
-                if (session.setbackOnItsWayAtDrain || prediction.setbackStale()) {
-                    session.setbackStale++;
-                } else if (!mayTeleport(session, player, now)) {
+                // back by the loop limit, the target stays held (until an answer or SETBACK_HOLD_TICKS).
+                if (!mayTeleport(session, player, now)) {
                     session.setbackHeld++;
                 } else if (!prediction.takeSetbackTarget(setbackTarget)) {
                     session.setbackInFlight++;

@@ -151,6 +151,9 @@ class PredictionSetbackTest {
             drainNanos += ALLOC.getCurrentThreadCpuTime() - t0;
             drainAlloc += ALLOC.getThreadAllocatedBytes(Thread.currentThread().getId()) - a0;
             drains++;
+            if (pc.pendingTeleports() == 0) {
+                serverX = pc.self().x();
+            }
             if (!setbackAsked) {
                 legalX = pc.self().x();
                 legalY = pc.self().y();
@@ -176,6 +179,12 @@ class PredictionSetbackTest {
     private double legalX = 0.5D;
     private double legalY;
     private double legalZ = 0.5D;
+
+    /** Where the server has the client: it takes no move while a teleport is on its way. */
+    private double serverX = 0.5D;
+    /** The farthest from there a target was, and the setbacks that went there instead ({@code setbackBeyond}). */
+    private double farthestTarget;
+    private int beyond;
 
     /** The client leaves out the flying packet of its first tick after each answer, as if it had hidden the tick. */
     boolean hidesTicks;
@@ -286,6 +295,7 @@ class PredictionSetbackTest {
      * clears its motion and answers with C06 (on-ground false).
      */
     private void teleport(double x, double y, double z) {
+        serverX = x;
         ctx.serverPlayerPosLook(nanos, x, y, z, 0.0F, 0.0F, PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH);
         send(c -> {
             c.x = x;
@@ -346,8 +356,14 @@ class PredictionSetbackTest {
                 teleport(legalX, legalY, legalZ);
             }
             boolean stale = flight.inFlight() || checks.setbackStale();
-            if (setbacks && !stale && checks.takeSetbackTarget(target)) {
+            if (setbacks && !stale && checks.setbackBeyond()) {
+                beyond++;
+                teleport(serverX, 0.0D, ctx.self().z());
+                long processed = ctx.teleportAnswers() + ctx.unansweredTeleports();
+                flight.written(flight.sent(), processed + ctx.pendingTeleports(), processed);
+            } else if (setbacks && !stale && checks.takeSetbackTarget(target)) {
                 setbackCount++;
+                farthestTarget = Math.max(farthestTarget, Math.abs(target[0] - serverX));
                 lastSetbackTick = tick;
                 maxTargetY = Math.max(maxTargetY, target[1]);
                 if (resyncUnknownTicks > 0) {
@@ -532,6 +548,24 @@ class PredictionSetbackTest {
             assertTrue(cheat.distance() <= legit.distance() + 1E-6, "delay " + d + ": cheat " + cheat.distance()
                     + " legit " + legit.distance());
         }
+    }
+
+    /**
+     * #486: an answer that takes longer than {@link PredictionChecks#SETBACK_HOLD_TICKS}. The client cheats on where the
+     * server takes no move of it, so a target from there would hand it the way: through a wall, the wall.
+     */
+    @ParameterizedTest(name = "answer after {0} ticks")
+    @ValueSource(ints = {30, 45, 60, 90})
+    void aSlowLineIsSetBackOnlyToWhereTheServerLetIt(int delay) {
+        PredictionSetbackTest t = new PredictionSetbackTest();
+        t.delay = delay;
+        t.cheat = Cheat.SPEED;
+        t.cheatFrom = 100;
+        t.run(700, 486 + delay, 0, false);
+        assertTrue(t.setbackCount > 1, "setbacks " + t.setbackCount);
+        // It is judged up to four ticks late, so it may lie behind.
+        assertTrue(t.farthestTarget < 1.6D, "a target " + t.farthestTarget + " from where the server has it");
+        assertEquals(delay > PredictionChecks.SETBACK_HOLD_TICKS, t.beyond > 0, "to the safe position " + t.beyond);
     }
 
     @ParameterizedTest(name = "transaction first: {0}")
