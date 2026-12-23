@@ -125,7 +125,7 @@ sprinting: 0 failures in over 400 judged sprinting ticks; OmniSprint (left+sprin
 
 ## Known false positives
 None known. Possible: blocks the physics engine does not know yet (then the tick is uncertain and not judged), and a
-server plugin that sets the food without `S06`. Needs a live test and an OmniSprint/Sprint trace (Vape Sprint "Omni",
+server plugin that sets the food without `S06`. Requires more testing and an OmniSprint/Sprint trace (Vape Sprint "Omni",
 Raven Sprint "All directions", hunger bypass). SprintB: a server that removes Blindness without `S1E` (e.g. a plugin
 sending packets itself), and a clip at the rounding limit (not judged under 1E-6). Needs a trace with a Sprint module
 that keeps sprint against walls (e.g. Vape Sprint with "Keep sprint", Raven "Ignore collisions").
