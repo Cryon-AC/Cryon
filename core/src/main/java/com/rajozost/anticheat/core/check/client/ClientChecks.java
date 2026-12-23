@@ -2,7 +2,6 @@ package com.rajozost.anticheat.core.check.client;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
-import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -50,7 +49,7 @@ import java.util.function.Supplier;
  * never proof, so every finding is reported once and none is confirmed alone. Plugin messages are rare (a handful per
  * join); the tick hook costs one branch once the join is settled.
  */
-public final class ClientChecks extends CheckFamily implements PlayerContext.TickListener {
+public final class ClientChecks implements PlayerContext.TickListener {
 
     /** Forge's handshake channel; Forge 1.8.9 registers it at login (NetworkDispatcher). */
     public static final String FML_HANDSHAKE = "FML|HS";
@@ -87,17 +86,19 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
     static final int POINTS_TAMPERED = 1;
     static final int MAX_REASONS = 8;
 
+    private final Supplier<CheckConfig> config;
     private final Supplier<ClientRules> rules;
+    private final ViolationSink sink;
     private boolean expectBrand;
-    private final SubCheck brandCheck = sub(CheckType.CLIENT_A);
-    private final SubCheck modCheck = sub(CheckType.CLIENT_B);
-    private final SubCheck channelCheck = sub(CheckType.CLIENT_C);
-    private final SubCheck spoofCheck = sub(CheckType.CLIENT_D);
-    private final SubCheck versionCheck = sub(CheckType.CLIENT_E);
-    private final SubCheck versionSpoofCheck = sub(CheckType.CLIENT_F);
-    private final SubCheck settingsCheck = sub(CheckType.CLIENT_G);
-    private final SubCheck borrowedCheck = sub(CheckType.CLIENT_H);
-    private final SubCheck scoreCheck = sub(CheckType.CLIENT_I);
+    private final SubCheck brandCheck = new SubCheck(CheckType.CLIENT_A);
+    private final SubCheck modCheck = new SubCheck(CheckType.CLIENT_B);
+    private final SubCheck channelCheck = new SubCheck(CheckType.CLIENT_C);
+    private final SubCheck spoofCheck = new SubCheck(CheckType.CLIENT_D);
+    private final SubCheck versionCheck = new SubCheck(CheckType.CLIENT_E);
+    private final SubCheck versionSpoofCheck = new SubCheck(CheckType.CLIENT_F);
+    private final SubCheck settingsCheck = new SubCheck(CheckType.CLIENT_G);
+    private final SubCheck borrowedCheck = new SubCheck(CheckType.CLIENT_H);
+    private final SubCheck scoreCheck = new SubCheck(CheckType.CLIENT_I);
     /** The protocol the client joined with (47 = 1.8.x), or -1 when unknown. */
     private int protocol;
     private String versionName;
@@ -141,9 +142,9 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
      */
     public ClientChecks(Supplier<CheckConfig> config, Supplier<ClientRules> rules, ViolationSink sink,
                         int protocol, String versionName) {
-        super(config, sink, CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
-                CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I);
+        this.config = config;
         this.rules = rules;
+        this.sink = sink;
         this.expectBrand = protocol == PROTOCOL_1_8;
         this.protocol = protocol;
         this.versionName = versionName == null ? Protocols.name(protocol) : versionName;
@@ -206,15 +207,15 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
             return;
         }
         if (!languageCode(locale)) {
-            reportSettings(player, G_LOCALE, "locale '" + (locale == null ? "" : cut(clean(locale)))
+            settings(player, G_LOCALE, "locale '" + (locale == null ? "" : cut(clean(locale)))
                     + "' is no language code (1.8.9 sends e.g. 'en_US')");
         }
         if (viewDistance < MIN_VIEW || viewDistance > MAX_VIEW) {
-            reportSettings(player, G_VIEW, "view distance " + viewDistance + " outside the 1.8.9 slider (" + MIN_VIEW + "-"
+            settings(player, G_VIEW, "view distance " + viewDistance + " outside the 1.8.9 slider (" + MIN_VIEW + "-"
                     + MAX_VIEW + ")");
         }
         if ((skinParts & ~SKIN_PARTS) != 0) {
-            reportSettings(player, G_SKIN, "skin parts 0x" + Integer.toHexString(skinParts & 0xFF)
+            settings(player, G_SKIN, "skin parts 0x" + Integer.toHexString(skinParts & 0xFF)
                     + " has a bit 1.8.9 does not have");
         }
     }
@@ -447,7 +448,7 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
 
     private void settle(PlayerContext player) {
         if (expectBrand && !settings) {
-            reportSettings(player, G_NONE, "no settings (C15) " + SETTLE_TICKS + " ticks after joining");
+            settings(player, G_NONE, "no settings (C15) " + SETTLE_TICKS + " ticks after joining");
         }
         settled = true;
     }
@@ -485,7 +486,7 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
         report(player, spoofCheck, detail);
     }
 
-    private void reportSettings(PlayerContext player, int reason, String detail) {
+    private void settings(PlayerContext player, int reason, String detail) {
         if ((reportedSettings & reason) != 0) {
             return;
         }
@@ -494,7 +495,7 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
     }
 
     private void report(PlayerContext player, SubCheck check, String detail) {
-        CheckSettings s = settings(check.type);
+        CheckSettings s = config.get().get(check.type);
         if (!s.enabled) {
             return;
         }
@@ -516,7 +517,7 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
         if (threshold <= 0 || score < threshold) {
             return;
         }
-        CheckSettings s = settings(CheckType.CLIENT_I);
+        CheckSettings s = config.get().get(CheckType.CLIENT_I);
         if (!s.enabled) {
             return;
         }
@@ -676,5 +677,36 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
     /** The Forge mod list ("id version"), or null when none arrived. Network thread. */
     public List<String> mods() {
         return mods;
+    }
+
+    public long failures(CheckType type) {
+        return sub(type).failures();
+    }
+
+    public int violations(CheckType type) {
+        return sub(type).violations();
+    }
+
+    private SubCheck sub(CheckType type) {
+        switch (type) {
+            case CLIENT_A:
+                return brandCheck;
+            case CLIENT_B:
+                return modCheck;
+            case CLIENT_C:
+                return channelCheck;
+            case CLIENT_E:
+                return versionCheck;
+            case CLIENT_F:
+                return versionSpoofCheck;
+            case CLIENT_G:
+                return settingsCheck;
+            case CLIENT_H:
+                return borrowedCheck;
+            case CLIENT_I:
+                return scoreCheck;
+            default:
+                return spoofCheck;
+        }
     }
 }

@@ -2,7 +2,6 @@ package com.rajozost.anticheat.core.check.lag;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
-import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -54,8 +53,8 @@ import java.util.function.Supplier;
  *
  * <p>O(1) per packet, no allocation: a ring of the last {@value #RING} transactions and {@value #TARGETS} targets.
  */
-public final class BacktrackWaitChecks extends CheckFamily implements PlayerContext.TransactionListener,
-        PlayerContext.EntityMoveListener, PlayerContext.TickListener, AttackListener {
+public final class BacktrackWaitChecks implements PlayerContext.TransactionListener, PlayerContext.EntityMoveListener,
+        PlayerContext.TickListener, AttackListener {
 
     static final int WINDOW = 600;
     static final double Z_LIMIT = 4.0D;
@@ -79,7 +78,9 @@ public final class BacktrackWaitChecks extends CheckFamily implements PlayerCont
     static final long CLUSTER_MS = 5L;
     private static final long CLUSTER_NANOS = CLUSTER_MS * MS;
 
-    private final SubCheck check = sub(CheckType.BACKTRACK_F);
+    private final Supplier<CheckConfig> config;
+    private final ViolationSink sink;
+    private final SubCheck check = new SubCheck(CheckType.BACKTRACK_F);
     private final SplitHold split;
 
     // Per transaction (sequence modulo RING): which sequence the slot holds, its delay over the floor once answered,
@@ -123,7 +124,8 @@ public final class BacktrackWaitChecks extends CheckFamily implements PlayerCont
     private double maxZ;
 
     public BacktrackWaitChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        super(config, sink, CheckType.BACKTRACK_F);
+        this.config = config;
+        this.sink = sink;
         this.split = new SplitHold(config, sink, check);
         java.util.Arrays.fill(slotSeq, -1L);
         java.util.Arrays.fill(slotCluster, -1L);
@@ -293,7 +295,7 @@ public final class BacktrackWaitChecks extends CheckFamily implements PlayerCont
             clusterSq[prev][next] += d * d;
         }
         pairs++;
-        CheckSettings s = settings(CheckType.BACKTRACK_F);
+        CheckSettings s = config.get().get(CheckType.BACKTRACK_F);
         double tSum = 0.0D;
         double diffSum = 0.0D;
         double skippedDiff = 0.0D;

@@ -2,7 +2,6 @@ package com.rajozost.anticheat.core.check.knockbackdisplace;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
-import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -65,7 +64,7 @@ import java.util.function.Supplier;
  * ({@link #eventRounding}). Holds are counted in the most ticks they may span (a 1.9-1.21.1
  * client sends nothing in an idle tick), and ViaVersion's idle packet is no tick.
  */
-public final class KnockbackDisplaceChecks extends CheckFamily implements AttackListener, PlayerContext.TickListener {
+public final class KnockbackDisplaceChecks implements AttackListener, PlayerContext.TickListener {
 
     /** The net turn from before the flick to after the hit may be at most this share of the smaller flick. */
     static final double RETURN_SHARE = 0.75D;
@@ -100,6 +99,10 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
     private static final long ARM_MASK = (1L << ARM_TICKS) - 1L;
     /** Calm pitch samples on the step before its least-squares refinement is used. */
     static final int MIN_REFINED = 16;
+    private static final CheckType[] TYPES = {CheckType.KNOCKBACK_DISPLACE_B, CheckType.KNOCKBACK_DISPLACE_C};
+
+    private final Supplier<CheckConfig> config;
+    private final ViolationSink sink;
 
     // Yaws of the last tick-ending flying packets (newest at historyNext - 1), and whether the server may have set
     // them or the client had no look yet.
@@ -134,13 +137,15 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
     private boolean flickedMissed;
     private int target;
 
+    private final SubCheck[] checks = SubCheck.of(TYPES);
     private long judged;
     private long addedAngles;
     private double maxFlick;
     private double maxMissedFlick;
 
     public KnockbackDisplaceChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        super(config, sink, CheckType.KNOCKBACK_DISPLACE_B, CheckType.KNOCKBACK_DISPLACE_C);
+        this.config = config;
+        this.sink = sink;
     }
 
     @Override
@@ -388,30 +393,41 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
             addedAngles++;
         }
 
-        for (SubCheck check : checks) {
-            CheckSettings s = settings(check.type);
+        for (CheckType type : TYPES) {
+            CheckSettings s = config.get().get(type);
+            int i = index(type);
             if (!s.enabled) {
                 continue;
             }
-            boolean c = check.type == CheckType.KNOCKBACK_DISPLACE_C;
+            boolean c = type == CheckType.KNOCKBACK_DISPLACE_C;
             if (c ? !judgeC : !headYaw) {
                 continue;
             }
             boolean fails = c ? addedAngle && flickC >= s.margin
                     : hold > 1 && returned && flickedMissed && flick >= s.margin;
             if (!fails) {
-                check.pass(s);
+                checks[i].pass(s);
                 continue;
             }
             int h = c ? holdC : hold;
             double o = c ? outC : out;
             double f = c ? flickC : flick;
             double weight = 1.0D + Math.min(1.0D, (f - s.margin) / FULL_WEIGHT_DEGREES);
-            check.failWeighted(player, s, sink, weight, f, String.format("hit %d with the yaw turned %.1f deg "
+            checks[i].failWeighted(player, s, sink, weight, f, String.format("hit %d with the yaw turned %.1f deg "
                             + "away%s and %.1f deg back (net %.1f), only for the hit%s", target, o,
                     h == 1 ? "" : " for " + h + " ticks", back, Math.abs(wrap(yaw - yaws[slot(h + 1)])),
                     c ? String.format(", not whole mouse steps of %.5f deg", step()) : ""));
         }
+    }
+
+    private static int index(CheckType type) {
+        if (type == CheckType.KNOCKBACK_DISPLACE_B) {
+            return 0;
+        }
+        if (type == CheckType.KNOCKBACK_DISPLACE_C) {
+            return 1;
+        }
+        throw new IllegalArgumentException(type.id() + " is not a knockback displace check");
     }
 
     /** Wraps an angle difference into [-180, 180). */
@@ -443,6 +459,18 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
     /** KnockbackDisplaceB. */
     public long failures() {
         return checks[0].failures();
+    }
+
+    public double buffer(CheckType type) {
+        return checks[index(type)].buffer();
+    }
+
+    public int violations(CheckType type) {
+        return checks[index(type)].violations();
+    }
+
+    public long failures(CheckType type) {
+        return checks[index(type)].failures();
     }
 
     /** Ticks with a hit whose flick could be judged. */
