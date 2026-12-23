@@ -361,6 +361,29 @@ final class AttackQueue {
         }
     }
 
+    /** A modern server refuses an attack on a box farther than the reach plus this ({@code handleInteract}). */
+    private static final double SERVER_REACH_BUFFER = 3.0D;
+    private boolean spear;
+
+    /** A spear was in the hand in this tick: its attacks may hit what the spear aimed at ({@code setSpear}). */
+    void spear() {
+        spear = true;
+    }
+
+    /**
+     * How far beyond the reach a spear's ray goes, 0 without one in this tick: 4.5 blocks (6.5 in creative) and the
+     * client's motion along it, at most what the last tick moved it and gravity adds. A knockback or teleport that the
+     * position may not show yet can add any motion, up to what the server accepts. Above 0 with a longer reach too.
+     */
+    private double spearExtra(double reachLimit, long processedSeq) {
+        if (!spear) {
+            return 0.0D;
+        }
+        double range = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, false, processedSeq) ? 6.5D : 4.5D;
+        return owner.pushMayBeUnseen() ? SERVER_REACH_BUFFER : Math.max(1.0E-9D,
+                Math.min(SERVER_REACH_BUFFER, range - reachLimit + Math.sqrt(self.movedSq()) + 0.08D));
+    }
+
     /**
      * Resolves every pending attack with the rotation of the flying packet that ended their tick. {@code oneTick}: the
      * span since the previous flying packet was certainly one tick ({@link AttackGeometry#setSpan}).
@@ -388,6 +411,7 @@ final class AttackQueue {
             // a client answering within the window would have processed counts as processed (review 2026-12-21: one
             // that held its answers kept creative reach or the spectator exemption for as long as it held them).
             double reachLimit = reach(legacy, freshSeq);
+            geometry.setSpear(spearExtra(reachLimit, freshSeq));
             r.targetId = pendingTargets[i];
             r.serial = pendingSerials[i];
             r.arrivalNanos = pendingNanos[i];
@@ -520,6 +544,8 @@ final class AttackQueue {
             dispatch(r);
         }
         pendingCount = 0;
+        spear = false;
+        geometry.setSpear(0.0D);
         attacksSettledThrough = attackSerial;
         if (hitCount > 0) {
             resolveHitPoints(curYaw, curPitch);
@@ -803,6 +829,9 @@ final class AttackQueue {
         TrackedPlayer target = entities.get(entityId);
         long acked = latency.ackedSequence();
         boolean legacy = owner.legacyClient();
+        double limit = reach(legacy, -1L);
+        double extra = spearExtra(limit, -1L);
+        limit += extra > 0.0D ? extra + AttackGeometry.SPEAR_MARGIN : 0.0D;
         if (target == null) {
             MobHulls.Hull hull = owner.mobHulls().get(entityId);
             if (hull == null || !hull.spawnedOnClient(acked) || !self.hasPosition() || owner.pendingTeleports() > 0
@@ -811,14 +840,13 @@ final class AttackQueue {
                 return Double.NaN;
             }
             pose();
-            return hullDistance(hull) - reach(legacy, -1L);
+            return hullDistance(hull) - limit;
         }
         if (target == null || !target.spawnedOnClient(acked) || !self.hasPosition() || owner.pendingTeleports() > 0
                 || owner.teleportedAfterPick(owner.teleportAnswers())
                 || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
             return Double.NaN;
         }
-        double limit = reach(legacy, -1L);
         pose();
         if (owner.anyRiding(entityId)) {
             return ridingReach.distance(entityId, target) - limit;

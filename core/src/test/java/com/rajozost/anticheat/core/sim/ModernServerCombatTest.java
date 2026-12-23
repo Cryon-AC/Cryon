@@ -193,4 +193,82 @@ class ModernServerCombatTest {
             assertTrue(hits[0] > 100 && hits[1] >= 0.8 * hits[0], protocol + ": " + hits[1] + " of " + hits[0]);
         }
     }
+
+    private static VanillaCombatSimulation.Config spearSwap(int protocol, double[] net, int seed) {
+        VanillaCombatSimulation.Config cfg = config(protocol, net, 9000 + seed);
+        cfg.serverProtocol = Math.min(protocol, 776); // 26.3+ servers send moves of their own, not simulated here
+        cfg.spearSwapChance = 0.25;
+        cfg.clickChance = 0.3;
+        if ((seed & 1) != 0) {
+            cfg.moveAccel = 0.13; // sprinting
+        }
+        if (seed >= 2) {
+            cfg.poseChance = 0.1;
+            cfg.attributeChance = 0.1;
+        }
+        return cfg;
+    }
+
+    /**
+     * A spear in the hand, the key of another weapon and the click in one tick: the attack hits what the spear aimed at,
+     * from beyond the reach. No such hit fails, and the other hits stay on the reach.
+     */
+    @Test
+    void aSpearChangedInTheClickHitsFromItsOwnRange() {
+        for (int protocol : new int[]{774, 775, 776, 777, 778}) {
+            int[] judged = {0};
+            long hits = 0;
+            double farthest = 0;
+            for (double[] net : NETWORK_PROFILES) {
+                for (int seed = 0; seed < 4; seed++) {
+                    String at = protocol + " net " + net[0] + "/" + net[1] + " seed " + seed + " ";
+                    PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+                    ctx.addAttackListener((player, r) -> {
+                        double excess = player.lastAttackPointExcess();
+                        assertTrue(Double.isNaN(excess) || excess <= 0.0, at + "at arrival " + excess);
+                        if (r.status == AttackResult.Status.OK) {
+                            judged[0]++;
+                            assertTrue(r.minRayDistance <= r.reachLimit, at + "ray " + r.minRayDistance + " > " + r.reachLimit);
+                            assertTrue(r.minPointDistance <= r.reachLimit,
+                                    at + "point " + r.minPointDistance + " > " + r.reachLimit);
+                            assertEquals(0.0, r.requiredExpansion, at + "expansion");
+                        }
+                    });
+                    VanillaCombatSimulation sim = new VanillaCombatSimulation(spearSwap(protocol, net, seed));
+                    sim.run(ctx);
+                    hits += sim.spearHits();
+                    farthest = Math.max(farthest, sim.farthestSpearHit());
+                }
+            }
+            System.out.printf("spear changed in the click, %d: %d judged, %d hits of the spear's range, the farthest %.3f%n",
+                    protocol, judged[0], hits, farthest);
+            assertTrue(hits > 2_000 && farthest > 4.4, protocol + ": " + hits + " hits, farthest " + farthest);
+        }
+    }
+
+    /** The same change with a ray a block longer: what lies beyond the spear's range is measured beyond the reach. */
+    @Test
+    void aLongerSpearShows() {
+        int[] hits = {0, 0};
+        for (double[] net : NETWORK_PROFILES) {
+            for (int seed = 0; seed < 4; seed++) {
+                VanillaCombatSimulation.Config cfg = spearSwap(774, net, seed);
+                cfg.clickChance = 0;
+                cfg.attributeChance = 0;
+                cfg.ticks = 5000;
+                cfg.spearExcess = 1.0;
+                cfg.minHitDistance = 4.85;
+                run(cfg, r -> {
+                    if (r.status == AttackResult.Status.OK) {
+                        hits[0]++;
+                        if (r.minRayDistance > r.reachLimit) {
+                            hits[1]++;
+                        }
+                    }
+                });
+            }
+        }
+        System.out.printf("%d of %d hits from beyond 4.85 measured beyond the spear's range%n", hits[1], hits[0]);
+        assertTrue(hits[0] > 50 && hits[1] >= 0.8 * hits[0], hits[1] + " of " + hits[0]);
+    }
 }

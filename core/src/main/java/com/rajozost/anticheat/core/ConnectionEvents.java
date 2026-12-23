@@ -671,6 +671,7 @@ public interface ConnectionEvents {
      */
     int ITEM_MODERN = 2000;
     int ITEM_RESPAWN_ANCHOR = 2001;
+    int ITEM_SPEAR = 2002;
     /** {@link #traceUsedItem}: a block of glowstone, which charges a respawn anchor (1.8's id). */
     int ITEM_GLOWSTONE = 89;
     /** {@link #traceUsedItem}: a totem of undying (1.11's id). */
@@ -683,7 +684,7 @@ public interface ConnectionEvents {
      * when the packet arrived, its 1.8 item id (0 for an empty hand, -1 if not known) and damage value; written right
      * before {@link #traceItemUse} for the same packet (AutoPotC, from 2026-12-19). On a modern server also before the
      * {@link #clientBlockPlace} of a click on a block, and before a {@link #clientHeldItemChange}: the item it takes in
-     * hand (from 2026-12-22).
+     * hand (from 2026-12-22), after {@link #ITEM_SPEAR} if it takes a spear out of the hand (from 2026-12-23).
      */
     default void traceUsedItem(long nanos, int itemId, int data) {
     }
@@ -692,10 +693,14 @@ public interface ConnectionEvents {
      * A {@code C02} attack on an entity only this client has (an aura bait, the guard clone, the staff test's guard):
      * cancelled and kept from every check, but the client slowed its sprint for it as for any hit
      * ({@code attackTargetEntityWithCurrentItem}), so the movement engine counts it (from 2026-11-29). The packet-order
-     * facts count it too: {@code PlayerContext.clientPackets()}, the swing before it, the slot sync before it.
+     * facts count it too: {@code PlayerContext.clientPackets()}, the swing before it, the slot sync before it. Target
+     * {@link #STAB} (from 2026-12-23) is a 1.21.11+ client's click with a spear, whatever it aimed at ({@code
+     * MultiPlayerGameMode.piercingAttack}): only the slot sync and the attack charge.
      */
     default void clientHiddenAttack(long nanos, int entityId) {
     }
+
+    int STAB = -1;
 
     /**
      * {@code S1C EntityMetadata} for the own entity with watcher index 0, the flag byte (2 sneaking, 8 sprinting, 16
