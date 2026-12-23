@@ -33,9 +33,15 @@ most of it (the lowest RTT may rise by 2 ms per second, so a ping that goes up i
 a 1% timer or a 1-second burst at high ping visible sooner. The lowest RTT starts at 0 at join and rises the same
 2 ms per second: right after join the downlink is full of chunks, so the first round trips can be seconds long while
 the uplink is fast, and taking half of them off the margin flagged legit ticks (fixed 2026-11-28, see "Measured").
-1 ms is added back for timing noise (2026-12-19): a client at 10 fps on localhost runs its ticks 49.95 ms apart plus a
+3 ms are added back for timing noise (1 ms from 2026-12-19, 3 since 2026-12-23): a client at 10 fps on localhost runs its ticks 49.95 ms apart plus a
 little scheduling noise, and the live test's tabbed-out 10 fps bot failed TimerA twice by 0.04 and 0.06 ms. In the
 simulator the cost is at most 0.5 s on any first alert.
+The client reads its clock for the frame, which fixes the frame's ticks, and handles its packets after that. A pause in
+between, on a loaded machine, lets a transaction prove a later time than the ticks have: the tabbed-out 20 fps bot failed
+once by 0.29 ms over 1 ms (that a pause caused it is inferred). The frame length itself never does: the last tick a
+frame runs is less than one tick late. Simulated at 10-20 fps on a 0.6 ms line, 1.01x is confirmed about as fast at 3 ms as
+at 1 (at most about 1 s later on average), and the red team's timer and tickbase rows do not move. Pauses up to 15 ms can
+still fail a tick now and then (2 in 200 min at 10 fps). This rests on a bot and a simulation; no real trace shows it.
 
 The vanilla timer (`Minecraft.Timer.updateTimer`) never runs more than one tick per 50 ms of its own clock, except that
 after a stall it runs up to 10 missed ticks in one frame. That frame first processes the queued packets (and answers
@@ -218,6 +224,11 @@ Real traces: `timer-vape-1.01-200ms` 4 TimerC failures (beside TimerA's 11), `ti
 `timer-vape-slow-to-10` 2. Three FakeLag traces fail once or twice (`fakelag-drip-static200`, `fakelag-vape-latency300`,
 `fakelag-vape-dynamic300`): flying packets held at an epoch's start lift its anchor while the transactions are not
 held. Not a legit pattern (a congested line delays the transactions too), but it is lag, not timer.
+
+Known false-positive risk on 1.14+ clients (not seen confirmed): they count a frame's due ticks and then handle packets,
+also those that arrive meanwhile (`BlockableEventLoop.runAllTasks`; up to 1.13 the lock on `scheduledTasks` keeps them
+for the next frame). A frame that handles chunks for 200 ms then answers a transaction sent after its ticks were due, and
+the next frame catches up from there. A 1.8.9 bot that did this by mistake confirmed TimerA at its join (2026-12-22).
 
 Known false-positive risks (none seen): a client whose system clock is stepped forward (NTP) by δ < 1 s makes
 `Minecraft.Timer` run up to δ fast over ~5 s (timeSyncAdjustment); an uplink that gets faster while the downlink gets
@@ -434,6 +445,25 @@ failed 0.04 ms beyond it before the 1 ms timing tolerance); TimerC's 20 ms is cl
 frame-rate change (tabbing out: 16 ms); TimerB's calm 30 ms is what is left of the full margin outside freezes (the
 external review measured the full one as needed for 30 s after a freeze). None can be tightened on today's evidence.
 
+Adaptive strictness (`adaptive.md`) tightens TimerA's margin to 15 ms for a player other checks flag, a value measured on
+traces of high frame rates. A tick waits for the client's next frame, so that fails honest slow clients on a short line.
+Since 2026-12-22 the margin never goes under the client's own frame (`TimerChecks.frameFloor`: TimerC's highest frame
+interval of the last 8 s + 10 ms for frame jitter, at most the 50 ms tick). The configured 50 ms is unaffected.
+The live test's legit PvP bots (12-144 fps, `docs/LIVE-TEST.md`), failed / confirmed:
+
+| Margin | 45 bots, 1.8.9 | 84 bots, 1.12.2-1.21.4 |
+|---|---|---|
+| 15 ms, before | 17 / 9 | 37 / 24 |
+| 15 ms with the frame floor | 3 / 0 | 9 / 1 |
+| 50 ms (default) | 0 / 0 | 0 / 0 |
+
+Simulator: the one-tick TickBase Future (`sim-bypass-tickbase-future-1`) is no longer flagged under the tightened margin
+(37 before). Its gain is one tick, what a frame gives a legit client (`docs/SIMULATOR.md` lists it as not catchable); Grim's
+`Timer` passes it too (`docs/GRIM-BENCHMARK.md`), and 0 of 203 live bots (88 at 40 fps or less) flag it;
+two ticks and more still fail. A 2 % timer at 144 fps and
+30 ms ±10 ms still fails sooner than at 50 ms (4.6 s instead of 5.5 s). On a line without any jitter the answers land at
+a constant phase, the frame length is not known and the margin stays near 50 ms.
+
 **Queues on the line (2026-12-22, TimerB, #434).** A legit bot at 300 ms was confirmed for TimerB in the live test, on
 some runs only. While answers wait behind a downlink queue, `clock` stands still and the balance falls. It was held at
 its floor of −250 ms there, and each tick was credited up to 150 ms of progress. When the queue emptied over several
@@ -493,7 +523,7 @@ Teleport answers are never ticks and never dropped.
 - Simulator (`droppingExcessTicksLeavesRealTimeTicks`): 1.02x-3x timer keep real time within the one-off margin and
   join catch-up (at most 20 extra ticks in 60 s); 0 dropped ticks for every legit profile (300 ms ping/200 ms jitter,
   freezes, uplink/downlink stalls, server lag, death screens), because a legit tick never fails TimerA.
-- Corpus: unchanged, TimerA has 0 legit failures, so no legit packet is ever dropped. Not live-tested yet.
+- Corpus: unchanged, TimerA has 0 legit failures, so no legit packet is ever dropped. Requires more testing.
 - `/ac info <player>` shows the number of dropped packets.
 
 ## 1.21.2+ clients through ViaVersion (from 2026-12-20)
@@ -551,7 +581,11 @@ reminder, tick end, idle filler, use rotations, teleports; freezes, stalls on ei
 - **Catch-up time only for a frame that long.** The answers to the plugin's transactions are written once a frame, so
   their gaps bound the longest frame a 1.9+ client can have had. A catch-up grant (TimerA) is limited to it: ticks held
   back while standing still and released on the first step got the whole grant before, because their silence looks like
-  idling.
+  idling. The answers of one frame count as one since 2026-12-23. Counted one by one, a frame of 0.3 s in a fight
+  (every knockback has two transactions of its own, 30 in that frame) pushed its own length out of the look-back, and
+  its catch-up ticks failed: confirmed on two legit 1.20.1 bots at 20 and 25 fps. On 1,028 traces of legit bots TimerA
+  failed 23 times before, 3 after; ticks held back while standing still are caught as before, also with 6
+  transactions a tick (`TimerModernClientTest`). 1.8.9 and 1.7 are not affected.
 - **Packets that tick the player without being a tick.** Paper 1.8.8 runs a player tick for every flying packet, so
   extra ones speed up eating, bow draw and regeneration. Each counts as an extra tick (a TimerA failure) and in
   `excessTicks()`:

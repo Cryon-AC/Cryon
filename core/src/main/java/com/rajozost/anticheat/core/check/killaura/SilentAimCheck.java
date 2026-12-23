@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -26,6 +27,9 @@ import com.rajozost.anticheat.core.version.Protocols;
  * in yaw). Measured on all traces (2026-12-20): the closest legit return after such a jump is 11.6 degrees (delta002
  * hit-flick); default margin 5 (2 until the 2026-12-20 review). O(1) per tick plus one target lookup per judged jump; no allocation unless it reports.
  *
+ * <p>For a 1.9+ client an end crystal counts like a player, its box being 2 blocks wide: a crystal aura shows the server
+ * a look at the crystal only for the tick of its hit.
+ *
  * <p>A 1.11+ client picks with the yaw of the tick itself ({@link Protocols#picksWithHeadYaw}) and handles all clicks
  * of a frame in its first tick, so at a frame rate under 20 a one-frame flick onto the player is attacked in the jump
  * tick, held without any turn for the frame's other ticks, and turned back by the next frame. A jump attacked in its
@@ -39,6 +43,8 @@ final class SilentAimCheck {
     static final double MIN_DISTANCE = 1.0D;
     static final double MAX_DISTANCE = 6.0D;
     static final double HALF_WIDTH = 0.4D;
+    /** An end crystal is 2 blocks wide. */
+    static final double CRYSTAL_HALF_WIDTH = 1.0D;
     /** Degrees from the jumped rotation that still hold it. */
     static final double HOLD = 1.0D;
     /** Ticks the jumped rotation may be held before it must come back. */
@@ -60,6 +66,10 @@ final class SilentAimCheck {
     private double x1;
     private double z1;
     private int target1 = -1;
+    /** Centre of {@link #target1} if it is an end crystal: it may be gone by the next tick. */
+    private double crystalX;
+    private double crystalZ;
+    private boolean crystal1;
     /** {@link PlayerContext#tickGap} of tick 1: the most ticks beyond one between ticks 0 and 1. */
     private int gap1;
 
@@ -105,6 +115,9 @@ final class SilentAimCheck {
             back(player, cfg.get(CheckType.KILLAURA_G), yaw, pitch, gap, sink);
         } else if (have >= 2) {
             int target = target1 >= 0 ? target1 : gap == 0 ? attackTarget : -1;
+            if (target1 < 0) {
+                crystal1 = crystal(player, target);
+            }
             if (target >= 0 && jump(player, cfg, target)) {
                 frameHold = target1 >= 0 && !Protocols.picksWithHeadYaw(player.protocol());
                 back(player, cfg.get(CheckType.KILLAURA_G), yaw, pitch, gap, sink);
@@ -119,6 +132,7 @@ final class SilentAimCheck {
         x1 = player.self().x();
         z1 = player.self().z();
         target1 = attackTarget;
+        crystal1 = crystal(player, attackTarget);
         gap1 = gap;
         if (have < 3) {
             have++;
@@ -135,24 +149,24 @@ final class SilentAimCheck {
         if (!s.enabled) {
             return false;
         }
-        TrackedPlayer t = player.entities().get(target);
-        if (t == null || t.degraded() || t.branchCount() == 0) {
+        TrackedPlayer t = crystal1 ? null : player.entities().get(target);
+        if (!crystal1 && (t == null || t.degraded() || t.branchCount() == 0)) {
             return false;
         }
+        double halfWidth = crystal1 ? CRYSTAL_HALF_WIDTH : KillAuraChecks.crosshairHalfWidth(player, t, HALF_WIDTH);
         double best = Double.POSITIVE_INFINITY;
         double before = 0.0D;
         double dist = 0.0D;
-        for (int b = 0; b < t.branchCount(); b++) {
-            double dx = t.branchX(b) - x1;
-            double dz = t.branchZ(b) - z1;
+        for (int b = crystal1 ? 1 : t.branchCount(); --b >= 0; ) {
+            double dx = (crystal1 ? crystalX : t.branchX(b)) - x1;
+            double dz = (crystal1 ? crystalZ : t.branchZ(b)) - z1;
             double d = Math.sqrt(dx * dx + dz * dz);
             if (d < MIN_DISTANCE || d > MAX_DISTANCE) {
                 continue;
             }
             double towards = Math.toDegrees(Math.atan2(dz, dx)) - 90.0D;
             double e1 = Math.abs(Math.IEEEremainder(yaw1 - towards, 360.0D));
-            if (e1 <= Math.toDegrees(Math.atan2(KillAuraChecks.crosshairHalfWidth(player, t, HALF_WIDTH), d))
-                    && e1 < best) {
+            if (e1 <= Math.toDegrees(Math.atan2(halfWidth, d)) && e1 < best) {
                 best = e1;
                 before = Math.abs(Math.IEEEremainder(yaw0 - towards, 360.0D));
                 dist = d;
@@ -179,6 +193,17 @@ final class SilentAimCheck {
         jumpDistance = dist;
         held = 0;
         heldMost = 0L;
+        return true;
+    }
+
+    /** True if {@code id} is an end crystal; its place is remembered then. */
+    private boolean crystal(PlayerContext player, int id) {
+        TrackedPlayer mob = id < 0 ? null : player.mobs().get(id);
+        if (mob == null || mob.mobType() != MobSizes.ENDER_CRYSTAL || mob.branchCount() == 0) {
+            return false;
+        }
+        crystalX = mob.branchX(0);
+        crystalZ = mob.branchZ(0);
         return true;
     }
 

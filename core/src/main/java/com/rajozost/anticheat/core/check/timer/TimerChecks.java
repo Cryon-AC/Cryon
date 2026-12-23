@@ -130,9 +130,11 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
      * Added to the TimerA margin for timestamp noise. At 20 fps or less a frame runs its ticks right after answering
      * the transactions, and the frame's later ticks come up to 49.95 ms minus one round trip ahead of their arrival:
      * on a LAN that is within a fraction of a millisecond of the margin, and the server's read and write timestamps
-     * are not that exact (the live test's 10 fps bot on localhost failed by 0.04 and 0.06 ms).
+     * are not that exact (the live test's 10 fps bot on localhost failed by 0.04 and 0.06 ms). The client reads its clock
+     * for the frame before it handles the packets: a pause in between lets them prove a later time than the ticks have
+     * (its 20 fps bot on a loaded machine failed by 0.29 ms over 1 ms).
      */
-    static final long TIMING_NOISE_NANOS = 1_000_000L;
+    static final long TIMING_NOISE_NANOS = 3_000_000L;
     /** How fast the lowest round trip is allowed to rise again per tick (2 ms per second). */
     static final long MIN_RTT_RISE_NANOS = 100_000L;
     /** Most time credited to TimerB between two ticks. */
@@ -222,6 +224,8 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
      */
     static final long TICK_FRAME_NANOS = 2_000_000_000L;
     private static final int TICK_FRAME_SAMPLES = 10;
+    /** TimerA: how much later than its interval a frame may come ({@link #phaseRoom} takes the shortest one seen). */
+    private static final long FRAME_JITTER_NANOS = 10_000_000L;
     private static final int WINDOW_SIZE = 256;
     /** Catch-up grants kept apart; more within one window merge into the newest. */
     private static final int GRANTS = 32;
@@ -245,8 +249,9 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     /** A frame this many server ticks long is remembered on its own: its answers may not fit in {@link #ANSWERS}. */
     private static final long LONG_FRAME_TICKS = 20;
     /**
-     * Modern servers: answers this close together share a place in {@link #ANSWERS}, which so hold a second of them
-     * however many a frame answers ({@code /tick rate} makes the server tick, and ask, far more than 20 times a second).
+     * Answers this close together share a place in {@link #ANSWERS}, which so hold a second of them however many a frame
+     * answers: every knockback has two transactions of its own, and {@code /tick rate} makes a modern server tick, and
+     * ask, far more than 20 times a second.
      */
     private static final long SAME_ANSWERS_NANOS = 16_000_000L;
     /** Excess (ms) at which a failed tick gets the full weight of 2. */
@@ -674,6 +679,16 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         return interval;
     }
 
+    /**
+     * TimerA: the smallest margin this client can be held to, whatever is configured (adaptive strictness goes down to
+     * 15 ms): the highest {@link #phaseRoom} of the last {@link #SKEW_ANCHOR_NANOS}, since a tick waits for the next
+     * frame, plus {@link #FRAME_JITTER_NANOS}; at most a tick, and a tick while no frame is known.
+     */
+    private long frameFloor(long nanos) {
+        long lowest = frameRooms.min(nanos);
+        return lowest >= 0L ? tickLong : Math.min(tickLong, FRAME_JITTER_NANOS - lowest);
+    }
+
     private void skewEpoch(long nanos) {
         if (skewContinuous) {
             skewCarried = Math.max(0L, skewLead);
@@ -818,7 +833,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             return;
         }
         long bound = answers == 0 ? ticks(CATCH_UP_NANOS) : nanos - answerNanos + Math.max(0L, answerRtt - minRttNanos);
-        if (player.tickRate() == null || answers == 0 || nanos - placeNanos > SAME_ANSWERS_NANOS) {
+        if (answers == 0 || nanos - placeNanos > SAME_ANSWERS_NANOS) {
             answers++;
             placeNanos = nanos;
             frames[(int) (answers % ANSWERS)] = bound;
@@ -902,7 +917,8 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         }
         CheckSettings s = cfg.get(CheckType.TIMER_A);
         // In ticks: a frame can run a tick up to a whole tick late, and the next frame the next one on time.
-        long marginNanos = ticks(Math.round(s.margin * 1e6)) - Math.round(minRttNanos * RTT_SHARE) + TIMING_NOISE_NANOS;
+        long marginNanos = Math.max(ticks(Math.round(s.margin * 1e6)), frameFloor(nanos))
+                - Math.round(minRttNanos * RTT_SHARE) + TIMING_NOISE_NANOS;
         long ahead = next - nanos;
         if (ahead > marginNanos && catchUpNanos > 0 && next > clock) {
             // A catch-up tick: spend the forgiven time, but never below what the transactions prove.

@@ -95,7 +95,8 @@ public final class Bridger implements Bot.Script {
         // Sideways drift is corrected like a hand would: a little yaw towards the lane's middle.
         float drift = (float) ((b.p.z - (laneZ + 0.5D)) * -12.0D);
         aim.toward(b, BACK + drift + (float) (b.random.nextGaussian() * 0.5D), pitch);
-        b.forward = -1;
+        // After a look around the hand turns back before the feet move, or the player walks off the side.
+        b.forward = Math.abs(Bot.wrap(BACK - b.yaw)) < 20.0F ? -1 : 0;
         boolean onFace = b.hitBlock[0] == edge && b.hitBlock[1] == blockY && b.hitBlock[2] == laneZ
                 && b.hitBlock[3] == 5;
         if (toEdge < -0.22D && !onFace && ++stuck > 8) {

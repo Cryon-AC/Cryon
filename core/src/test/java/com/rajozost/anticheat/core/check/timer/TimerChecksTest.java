@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.timer;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import org.junit.jupiter.api.Test;
 
@@ -33,11 +34,16 @@ class TimerChecksTest {
 
     static Result simulate(TimerSimulation.Profile profile, long seed, double speed, double cheatFromMs,
                            double durationMs) {
+        return simulate(profile, seed, speed, cheatFromMs, durationMs, CheckConfig.defaults());
+    }
+
+    static Result simulate(TimerSimulation.Profile profile, long seed, double speed, double cheatFromMs,
+                           double durationMs, CheckConfig config) {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         long[] now = {0};
         ctx.addTickListener((p, nanos) -> now[0] = nanos);
         Result r = new Result();
-        TimerChecks checks = new TimerChecks(CheckConfig::defaults, v -> {
+        TimerChecks checks = new TimerChecks(() -> config, v -> {
             double at = (now[0] / 1e6 - cheatFromMs) / 1000.0D;
             if (v.check != CheckType.TIMER_B) {
                 if (r.firstFailAC < 0) {
@@ -288,6 +294,46 @@ class TimerChecksTest {
     }
 
     /**
+     * Adaptive strictness takes TimerA's margin down to 15 ms for a player other checks flag. A client whose frames are
+     * longer than that runs its ticks up to a frame late: it is never held to less than its frame. A fast client is.
+     */
+    @Test
+    void aTightenedMarginLeavesRoomForTheClientsFrames() {
+        CheckSettings a = CheckConfig.defaults().get(CheckType.TIMER_A);
+        CheckConfig tight = CheckConfig.defaults().with(CheckType.TIMER_A,
+                new CheckSettings(true, true, a.threshold, a.decay, 15.0D));
+        for (double fps : new double[]{12, 20, 25, 30, 40, 60, 144}) {
+            TimerSimulation.Profile p = new TimerSimulation.Profile().named(fps + " fps, 5 ms");
+            p.fps = fps;
+            p.steadyFrames = true;
+            p.pingMs = 5;
+            p.jitterMs = 1;
+            p.freezePerSecond = 0.3;
+            p.freezeMinMs = 50.0D;
+            p.freezeMaxMs = 350.0D;
+            long confirmed = 0;
+            for (long seed = 1; seed <= 8; seed++) {
+                confirmed += simulate(p, seed, 1.0D, MINUTE, 2 * MINUTE, tight).violationsA;
+            }
+            assertEquals(0, confirmed, p + ": confirmed at a 15 ms margin");
+        }
+        TimerSimulation.Profile fast = new TimerSimulation.Profile().named("144 fps, 30 ms");
+        fast.fps = 144;
+        fast.pingMs = 30;
+        fast.jitterMs = 10;
+        int sooner = 0;
+        for (long seed = 1; seed <= 20; seed++) {
+            double tightAt = simulate(fast, seed, 1.02D, MINUTE, 2 * MINUTE, tight).firstFailA;
+            double defaultAt = simulate(fast, seed, 1.02D, MINUTE, 2 * MINUTE).firstFailA;
+            assertTrue(tightAt > 0, "seed " + seed + ": a 2 % timer never failed");
+            if (tightAt < defaultAt - 0.2D) {
+                sooner++;
+            }
+        }
+        assertTrue(sooner >= 15, "a 2 % timer failed sooner on " + sooner + " of 20 seeds");
+    }
+
+    /**
      * An FPS cap (Display.sync, e.g. an unfocused limit while tabbed out) puts every tick at the same lateness behind
      * its slot: the offset floor carries that phase (up to one tick at 20 fps and below). A frame that runs past its
      * next slot restarts the schedule with a new phase, so the floor can step down by up to one tick at once. Never a
@@ -353,6 +399,32 @@ class TimerChecksTest {
             }
         }
         System.out.printf("tabbing out and back: largest TimerC lead %d ms%n", worst / 1_000_000);
+    }
+
+    /**
+     * Tabbed out on a LAN, on a loaded machine: packets handled up to 3 ms after the frame read its clock prove a later
+     * time than its ticks have. A 1 % timer behind it is still caught.
+     */
+    @Test
+    void aPauseBeforeThePacketsIsNotATimer() {
+        for (double fps : new double[]{20, 15, 10}) {
+            for (long seed = 1; seed <= 6; seed++) {
+                TimerSimulation.Profile p = new TimerSimulation.Profile().named(fps + " fps, paused");
+                p.fps = fps;
+                p.steadyFrames = true;
+                p.pingMs = 0.6;
+                p.jitterMs = 0.1;
+                p.joinFreezeMs = 1500 + seed * 8;
+                p.extraTransactionsPerSecond = 40;
+                p.clockPauseChance = 0.3;
+                p.clockPauseMs = 3;
+                p.sleepOvershootMs = 0.3;
+                Result r = simulate(p, seed, 1.0D, MINUTE, 10 * MINUTE);
+                assertEquals(0, r.failedA + r.failedC, p + " seed " + seed + ": A " + r.failedA + " C " + r.failedC);
+                r = simulate(p, seed, 1.01D, MINUTE, 3 * MINUTE);
+                assertTrue(r.firstConfirmA >= 0 && r.firstConfirmA < 30, p + " 1.01x: " + r.firstConfirmA + " s");
+            }
+        }
     }
 
     /**

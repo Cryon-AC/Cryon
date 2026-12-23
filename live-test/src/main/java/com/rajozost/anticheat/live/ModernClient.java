@@ -106,7 +106,9 @@ public final class ModernClient implements Connection.Listener {
         /** An aura that looks at its target only for the tick of its hit, and back. */
         SNAP,
         /** An autoclicker: one click in every tick, aimed by hand. */
-        CLICKER
+        CLICKER,
+        /** Clicks the middle of a block's top wherever it looks, as a surround or an AutoCrystal without rotations. */
+        PLACER
     }
 
     /** What a client does in place of the walk, and the packets it reads for it. All on the client's thread. */
@@ -189,6 +191,10 @@ public final class ModernClient implements Connection.Listener {
     /** The tick {@link #work} started in, -1 when it is not at it. */
     private volatile int working = -1;
     private int sequence;
+    /** This tick's view was turned to a block. */
+    private boolean aimed;
+    /** Where on the block the look of {@link #aim} ends. */
+    private final float[] cursor = new float[3];
     private volatile int hits;
     private volatile int farHits;
 
@@ -556,8 +562,12 @@ public final class ModernClient implements Connection.Listener {
      * the last teleport, on the ground of a flat world.
      */
     private void work(int tick, double[] c) throws IOException {
-        if (working == -1) {
-            return;
+        if (cheat == Cheat.PLACER && tick % 10 == 0) {
+            useOn(0, (int) Math.floor(c[0]) + 2, (int) Math.floor(c[1]) - 1, (int) Math.floor(c[2]), 0.5F, 1.0F, 0.5F);
+            swing(0);
+        }
+        if (working == -1 || working == Integer.MAX_VALUE && position[0] - c[0] < 0.4D) {
+            return; // its reach is 4.5 blocks, and the circle takes it a block to either side
         }
         if (working == Integer.MAX_VALUE) {
             working = tick;
@@ -613,10 +623,32 @@ public final class ModernClient implements Connection.Listener {
         connection.send(C_USE_ITEM, new Buf().writeVarInt(hand).writeVarInt(++sequence).writeFloat(yaw).writeFloat(pitch));
     }
 
-    /** The middle of the block's top. */
+    /** Turns to a spot near the middle of the block's top; the pick follows the look to it. */
+    private void aim(int x, int y, int z) {
+        double dx = x + 0.53D - position[0];
+        double dy = y + 1.0D - position[1] - eye();
+        double dz = z + 0.53D - position[2];
+        yaw = (float) -Math.toDegrees(Math.atan2(dx, dz));
+        pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        Vec3 look = LookVector.variant(Protocols.lookFormula(Connection.PROTOCOL_1_21_11), 0, yaw, pitch, new Vec3());
+        double t = dy / look.y;
+        cursor[0] = (float) (position[0] + look.x * t - x);
+        cursor[1] = (float) (position[1] + eye() + look.y * t - y);
+        cursor[2] = (float) (position[2] + look.z * t - z);
+        aimed = true;
+    }
+
+    /** The main hand turns to the block's top; the off hand's click is on the same point. */
     private void useOn(int hand, int x, int y, int z) throws IOException {
+        if (hand == 0) {
+            aim(x, y, z);
+        }
+        useOn(hand, x, y, z, cursor[0], cursor[1], cursor[2]);
+    }
+
+    private void useOn(int hand, int x, int y, int z, float atX, float atY, float atZ) throws IOException {
         connection.send(C_USE_ITEM_ON, new Buf().writeVarInt(hand).writePosition14(x, y, z).writeVarInt(UP)
-                .writeFloat(0.5F).writeFloat(1.0F).writeFloat(0.5F).writeBoolean(false).writeBoolean(false)
+                .writeFloat(atX).writeFloat(atY).writeFloat(atZ).writeBoolean(false).writeBoolean(false)
                 .writeVarInt(++sequence));
     }
 
@@ -704,10 +736,11 @@ public final class ModernClient implements Connection.Listener {
             boolean fighting = opponent != null;
             double a = fighting ? t / 5.0 : t / 20.0;
             position = new double[]{c[0] + Math.sin(a), c[1], c[2] + Math.cos(a) - 1};
-            if (!fighting) {
+            if (!fighting && !aimed) {
                 yaw += hand.wander();
             }
         }
+        aimed = false;
         sendPosition(1);
         connection.send(C_TICK_END, new Buf());
         sentTicks++;
