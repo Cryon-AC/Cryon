@@ -27,6 +27,19 @@ then older modern servers), the way Grim runs on 1.8-26.x, without giving up any
 7. **Performance is designed in, not added later**: no per-packet allocation, array lookups instead of maps in hot
    paths, tables built once at startup, the world read on the main thread without allocating.
 
+### Where it is in the code
+
+- One `ServerEngine` per server, chosen once at startup (`engine/ServerEngines`): `LegacyEngine` for 1.8.8, `ModernEngine`
+  (source set `modern`, Java 17, its own `ModernIn/OutboundBridge`) with `-Dcryon.modernServer=true`. Checks:
+  `CheckService.attachModern`, flag only.
+- `/tick rate`: `TickRate`. Own reach, size and pose: `ModernSelf`; others': `serverEntityPose/Attribute` →
+  `TrackedPlayer`, positions in 1/4096 and doubles. Server rotations without a teleport: `ServerTurns`.
+- Blocks: `BlockTable` (the server's own shapes, ids from 4096). What the client sees: `BlockFeed` → `ClientBlocks`, read
+  in `BlockService.drain` through `ClientWorld` (= `BlockView` + `PredictionWorld`).
+- The server's protocol reaches the core as `serverVersion` (trace record, absent = 1.8.8;
+  `PlayerContext.serverProtocol()`, read when checks are attached, never per packet).
+- Fuzzers: `PacketFuzzTest.modernServer`, `ModernBridgeFuzzTest`.
+
 ## 2. What assumes a 1.8 server today
 
 The Bukkit API is the small part. The wire protocol, the block and entity data model and the server's own rules are
