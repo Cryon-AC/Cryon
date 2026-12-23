@@ -1051,7 +1051,9 @@ public final class MovementPredictor {
         boolean ghostUsed = false;
         ghostSeen = false;
         boolean ghostTried = false;
-        if (t.ghosts > 0 && t.exact && pistonVariants == 0 && this.bestScore <= LANDED) {
+        // From a start only known to within the slack, an idle run that ends a little nearer proves nothing.
+        double enough = fuzzy ? Math.min(looseSlack, omit) : LANDED;
+        if (t.ghosts > 0 && t.exact && pistonVariants == 0 && this.bestScore <= enough) {
             // Landed without idle ticks; one may still have run unseen (held at an edge, or at rest with a motion
             // too small to move it past the threshold), leaving another motion than the one followed.
             for (int si = 0; si <= starts && !ghostSeen; si++) {
@@ -1059,7 +1061,7 @@ public final class MovementPredictor {
             }
             ghostTried = !mayFly;
         }
-        if (t.ghosts > 0 && t.exact && pistonVariants == 0 && this.bestScore > LANDED) {
+        if (t.ghosts > 0 && t.exact && pistonVariants == 0 && this.bestScore > enough) {
             // A client that skips idle ticks may have run some since its last flying packet: the tick from each idle
             // run that stays as the client would have to (ghostSearch), from each start (after a tie, each state it
             // left). Without one the tick is judged as it is.
