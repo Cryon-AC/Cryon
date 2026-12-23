@@ -83,7 +83,6 @@ final class AttackQueue {
     // Right clicks on players with a hit point (INTERACT_AT) waiting for the end of their tick.
     private final HitPointResult hitPointResult = new HitPointResult();
     private final int[] hitTargets = new int[MAX_PENDING_HIT_POINTS];
-    private final long[] hitNanos = new long[MAX_PENDING_HIT_POINTS];
     private final double[] hitArrivalExcess = new double[MAX_PENDING_HIT_POINTS];
     private final float[] hitPoints = new float[MAX_PENDING_HIT_POINTS * 3];
     private int hitCount;
@@ -254,12 +253,11 @@ final class AttackQueue {
      * {@code arrivalExcess}: ReachC's distance beyond reach at arrival ({@link #interactExcessNow}), judged with the hit
      * point. Returns whether it was queued.
      */
-    boolean enqueueHitPoint(long nanos, int entityId, float x, float y, float z, double arrivalExcess) {
+    boolean enqueueHitPoint(int entityId, float x, float y, float z, double arrivalExcess) {
         if (hitCount == MAX_PENDING_HIT_POINTS || entities.get(entityId) == null) {
             return false;
         }
         hitTargets[hitCount] = entityId;
-        hitNanos[hitCount] = nanos;
         hitArrivalExcess[hitCount] = arrivalExcess;
         hitPoints[hitCount * 3] = x;
         hitPoints[hitCount * 3 + 1] = y;
@@ -745,7 +743,6 @@ final class AttackQueue {
             float y = hitPoints[i * 3 + 1];
             float z = hitPoints[i * 3 + 2];
             r.targetId = id;
-            r.arrivalNanos = hitNanos[i];
             r.arrivalReachExcess = hitArrivalExcess[i];
             r.hitX = x;
             r.hitY = y;
@@ -767,7 +764,6 @@ final class AttackQueue {
             } else {
                 pose();
                 r.attackerPositionApproximate = !geometry.exact(self.positionExact());
-                r.targetCandidates = target.branchCount();
                 r.border = geometry.border();
                 r.halfWidth = target.halfWidth();
                 r.height = target.height();
@@ -789,12 +785,6 @@ final class AttackQueue {
             }
         }
         hitCount = 0;
-    }
-
-    /** {@link PlayerContext#eyeHeights}. */
-    int eyeHeights(double[] out) {
-        pose();
-        return geometry.eyeHeights(self.sneaking(), self.eyeHeightUncertain(), out);
     }
 
     /**

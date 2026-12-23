@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.spigot;
 
-import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
@@ -139,7 +138,7 @@ final class CheckRegistry {
         // Long-term combat profile (staff information for /ac profile, never a check).
         session.register(new CombatProfile());
         // 1.9+ clients (through ViaVersion) do not send a flying packet every tick.
-        TimerChecks timer = session.register(new TimerChecks(cfg, sink));
+        session.register(new TimerChecks(cfg, sink));
         // TickBase: a frame skipped a due tick (answers), then the skipped ticks were made up and a hit; O(1) per packet.
         session.register(new TickBaseChecks(cfg, sink));
         // BacktrackF: answer delays against the target's next move (smart Backtrack, any ping), and the answer after a

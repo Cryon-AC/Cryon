@@ -216,12 +216,6 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
         windowFailed = false;
     }
 
-    /** True for the checks this class judges. */
-    public static boolean judges(CheckType type) {
-        return type == CheckType.INVENTORY_WALK_A || type == CheckType.INVENTORY_WALK_B
-                || type == CheckType.INVENTORY_WALK_D;
-    }
-
     public long failuresD() {
         return d.failures();
     }

@@ -580,11 +580,6 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
 
     // ---- results ---------------------------------------------------------------------------------------------------
 
-    public static boolean judges(CheckType type) {
-        return type == CheckType.PACKETORDER_A || type == CheckType.PACKETORDER_B || type == CheckType.PACKETORDER_C
-                || type == CheckType.PACKETORDER_D || type == CheckType.PACKETORDER_E;
-    }
-
     /** Ticks with two or more pickups and shift-clicks judged by PacketOrderE. */
     public long judgedClickTicks() {
         return judgedClickTicks;

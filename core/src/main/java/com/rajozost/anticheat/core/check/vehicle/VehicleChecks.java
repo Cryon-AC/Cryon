@@ -142,10 +142,6 @@ public final class VehicleChecks extends CheckFamily implements PlayerContext.Ve
         super(config, sink, CheckType.VEHICLE_A, CheckType.VEHICLE_B, CheckType.VEHICLE_C);
     }
 
-    public static boolean judges(CheckType type) {
-        return type == CheckType.VEHICLE_A || type == CheckType.VEHICLE_B || type == CheckType.VEHICLE_C;
-    }
-
     // ---- network thread ---------------------------------------------------------------------------------------------
 
     @Override
@@ -583,9 +579,5 @@ public final class VehicleChecks extends CheckFamily implements PlayerContext.Ve
     /** Those of them in free air, judged exactly. */
     public long judgedAir() {
         return judgedAir;
-    }
-
-    private SubCheck of(CheckType type) {
-        return type == CheckType.VEHICLE_A ? a : type == CheckType.VEHICLE_B ? b : c;
     }
 }

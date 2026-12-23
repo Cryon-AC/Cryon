@@ -117,10 +117,6 @@ public final class CriticalsHop {
         e.failWeighted(uuid, name, pingNanos, s, sink, WEIGHT, Math.abs(missDy), detail);
     }
 
-    public double buffer() {
-        return e.buffer();
-    }
-
     public int violations() {
         return e.violations();
     }

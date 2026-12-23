@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core.check.lag;
 
-import com.rajozost.anticheat.core.PlayerContext;
 
 /**
  * What the lag checks read from one connection: its answers and their floor, its flying packets, and when the player

@@ -196,10 +196,6 @@ final class UploadService {
         }
     }
 
-    Settings settings() {
-        return settings;
-    }
-
     /** {@code /ac upload now}: scans at the next chance (within a minute... or now, if idle). */
     void scanNow() {
         nextScanMillis = 0L;

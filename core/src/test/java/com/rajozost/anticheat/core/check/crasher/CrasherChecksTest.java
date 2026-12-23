@@ -180,7 +180,7 @@ class CrasherChecksTest {
     void disabledChecksLetEverythingThrough() {
         CheckConfig off = CheckConfig.defaults();
         for (CheckType t : CheckType.values()) {
-            if (CrasherChecks.judges(t)) {
+            if (t.family().equals("Crasher")) {
                 off = off.with(t, new com.rajozost.anticheat.core.check.CheckSettings(false, false, 2.5D, 0.05D, 0.0D));
             }
         }
@@ -237,7 +237,6 @@ class CrasherChecksTest {
         assertEquals(0, checks.failures(CheckType.CRASHER_B));
         assertEquals(0.0D, checks.buffer(CheckType.CRASHER_D));
         assertEquals(0, checks.violations(CheckType.CRASHER_C));
-        assertFalse(CrasherChecks.judges(CheckType.REACH_A));
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> checks.failures(CheckType.REACH_A));
     }

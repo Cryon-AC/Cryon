@@ -481,15 +481,15 @@ public final class CombatChecks implements RuleSource, AttackListener, PlayerCon
                 r.border, r.halfWidth, r.height), !offRay && r.movedBox != Double.POSITIVE_INFINITY)
                 : CombatAttribution.NONE;
         judgeHitPoint(player, cfg, CheckType.HITBOX_D, box != CombatAttribution.REACH ? r.outsideBox : 0.0D,
-                box == CombatAttribution.NONE, r, String.format(
+                box == CombatAttribution.NONE, String.format(
                 "block-hit point %.4f outside the vanilla hitbox (%.4f, %.4f, %.4f)%s", r.outsideBox, r.hitX, r.hitY,
                 r.hitZ, r.movedBox == Double.POSITIVE_INFINITY ? ", where only a bigger box reaches"
                         : ", the player's hit points showed a bigger box"));
         judgeHitPoint(player, cfg, CheckType.REACH_D, box != CombatAttribution.HITBOX ? r.outsideBox : 0.0D,
-                box == CombatAttribution.NONE, r, String.format(
+                box == CombatAttribution.NONE, String.format(
                 "block-hit point %.4f outside the vanilla hitbox (%.4f, %.4f, %.4f), on the box moved %.3f towards the"
                         + " player", r.outsideBox, r.hitX, r.hitY, r.hitZ, r.movedBox));
-        judgeHitPoint(player, cfg, CheckType.MISPLACE_A, r.rayResidual, false, r, String.format(
+        judgeHitPoint(player, cfg, CheckType.MISPLACE_A, r.rayResidual, false, String.format(
                 "block-hit point %.4f off every look ray to the target%s", r.rayResidual,
                 r.attackerPositionApproximate ? " (eye within 0.03)" : ""));
         if (!offRay) {
@@ -507,7 +507,7 @@ public final class CombatChecks implements RuleSource, AttackListener, PlayerCon
 
     /** One of MisplaceA, HitboxD, ReachD on a hit point; {@code quiet}: a failure is buffered, not reported. */
     private void judgeHitPoint(PlayerContext player, CheckConfig cfg, CheckType type, double magnitude, boolean quiet,
-                               com.rajozost.anticheat.core.combat.HitPointResult r, String detail) {
+                               String detail) {
         CheckSettings s = cfg.get(type);
         if (!s.enabled) {
             return;

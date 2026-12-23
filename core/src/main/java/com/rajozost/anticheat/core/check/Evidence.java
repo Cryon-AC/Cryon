@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core.check;
 
-import java.util.Arrays;
 
 /**
  * What speaks against a hand, from several kinds of it. Each kind is a CUSUM of values whose exponential has a mean of at
@@ -58,14 +57,5 @@ public final class Evidence {
     /** Evidence of the strongest kind, reported from {@link #FIRST} on. */
     public double value() {
         return Math.max(0D, kinds[strongest()] - choice);
-    }
-
-    public double value(int kind) {
-        return kinds[kind];
-    }
-
-    public void clear() {
-        Arrays.fill(kinds, 0D);
-        reported = 0D;
     }
 }

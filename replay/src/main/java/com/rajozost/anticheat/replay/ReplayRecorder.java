@@ -32,18 +32,16 @@ import java.util.ArrayDeque;
  */
 public final class ReplayRecorder extends TraceRecords {
 
-    /** A finished replay: the complete trace bytes, and when it was triggered and by what. */
+    /** A finished replay: the complete trace bytes, and what triggered it. */
     public static final class Capture {
         public final byte[] trace;
         public final String label;
-        public final long triggerNanos;
         public final long beforeNanos;
         public final long afterNanos;
 
-        Capture(byte[] trace, String label, long triggerNanos, long beforeNanos, long afterNanos) {
+        Capture(byte[] trace, String label, long beforeNanos, long afterNanos) {
             this.trace = trace;
             this.label = label;
-            this.triggerNanos = triggerNanos;
             this.beforeNanos = beforeNanos;
             this.afterNanos = afterNanos;
         }
@@ -357,7 +355,7 @@ public final class ReplayRecorder extends TraceRecords {
             s.bytes.reset();
         }
         current = -1;
-        output.accept(new Capture(trace, what, captureStart, captureStart - startNanos, nanos - captureStart));
+        output.accept(new Capture(trace, what, captureStart - startNanos, nanos - captureStart));
     }
 
     private byte[] header() {

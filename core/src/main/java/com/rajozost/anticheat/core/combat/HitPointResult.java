@@ -12,7 +12,6 @@ public final class HitPointResult {
     /** Whether the click could be judged; the same reasons as {@link AttackResult.Status}. */
     public AttackResult.Status status = AttackResult.Status.OK;
     public int targetId;
-    public long arrivalNanos;
     /** The hit point relative to the target's position on the client, as sent. */
     public float hitX;
     public float hitY;
@@ -33,8 +32,6 @@ public final class HitPointResult {
     public double arrivalReachExcess = Double.NaN;
     /** True if the attacker's last movement packet omitted its position (the eye is within 0.03 of it). */
     public boolean attackerPositionApproximate;
-    /** Number of client views of the target (branches) tried. */
-    public int targetCandidates;
     /** True if the client may be in spectator mode (a right click there is no real interaction). */
     public boolean spectatorPossible;
     /**
@@ -53,7 +50,6 @@ public final class HitPointResult {
         movedBox = 0.0D;
         arrivalReachExcess = Double.NaN;
         attackerPositionApproximate = false;
-        targetCandidates = 0;
         spectatorPossible = false;
         border = Aabb.COLLISION_BORDER;
         halfWidth = Aabb.PLAYER_HALF_WIDTH;

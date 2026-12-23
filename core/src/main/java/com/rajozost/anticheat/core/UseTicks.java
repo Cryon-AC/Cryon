@@ -2,7 +2,6 @@ package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.Protocols;
-import com.rajozost.anticheat.core.version.UseRotations;
 
 /**
  * The flying packets a 1.17+ client sends for an item use ({@link ConnectionEvents#clientUseRotation}), which end no

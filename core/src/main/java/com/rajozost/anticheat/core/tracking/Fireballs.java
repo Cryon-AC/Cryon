@@ -716,10 +716,6 @@ public final class Fireballs {
                     ? 0.0D : length;
         }
 
-        public int entityId() {
-            return entityId;
-        }
-
         /** The {@code S0E} object type: {@link #LARGE}, {@link #SMALL} or {@link #WITHER_SKULL}. */
         public int type() {
             return type;
@@ -781,15 +777,6 @@ public final class Fireballs {
         @Override
         public boolean lowResolution() {
             return false;
-        }
-
-        /** Branch {@code index}'s centre (for tests and alerts). */
-        public double branchX(int index) {
-            return x[visible[index]];
-        }
-
-        public double branchY(int index) {
-            return y[visible[index]];
         }
 
         public double branchZ(int index) {

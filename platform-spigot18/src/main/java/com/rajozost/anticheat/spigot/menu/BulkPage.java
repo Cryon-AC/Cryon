@@ -36,11 +36,9 @@ final class BulkPage {
     private static final int BULK_RESET = 31;
     private static final int BULK_CLAUDE = 29;
 
-    private final CheckMenu menu;
     private final CheckService checks;
 
-    BulkPage(CheckMenu menu, CheckService checks) {
-        this.menu = menu;
+    BulkPage(CheckService checks) {
         this.checks = checks;
     }
 

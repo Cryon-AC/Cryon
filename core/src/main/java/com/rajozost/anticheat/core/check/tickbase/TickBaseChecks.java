@@ -274,8 +274,4 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
     public long episodes() {
         return episodes;
     }
-
-    public static boolean judges(CheckType type) {
-        return type == CheckType.TICKBASE_A || type == CheckType.TICKBASE_B;
-    }
 }

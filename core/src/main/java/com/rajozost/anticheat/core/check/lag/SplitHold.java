@@ -135,11 +135,6 @@ final class SplitHold {
         return judged;
     }
 
-    /** Pairs whose second answer was late. */
-    long late() {
-        return late;
-    }
-
     /** Highest evidence seen (for the trace statistics). */
     int maxEvidence() {
         return maxEvidence;

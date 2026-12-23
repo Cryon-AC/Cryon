@@ -334,8 +334,4 @@ public final class FlushChecks extends CheckFamily
     public long lateAttacks() {
         return lateAttacks;
     }
-
-    public static boolean judges(CheckType type) {
-        return type == CheckType.FAKELAG_D;
-    }
 }

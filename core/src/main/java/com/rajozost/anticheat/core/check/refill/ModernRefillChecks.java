@@ -257,8 +257,4 @@ public final class ModernRefillChecks extends CheckFamily implements PlayerConte
     public long opensJudged() {
         return opensJudged;
     }
-
-    private SubCheck check(CheckType type) {
-        return type == CheckType.REFILL_A ? unopened : reaction;
-    }
 }

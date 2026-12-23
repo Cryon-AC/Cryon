@@ -324,10 +324,6 @@ public final class AutoTotemChecks extends CheckFamily
 
     // ---- for /ac info and tests ------------------------------------------------------------------------------------
 
-    public static boolean judges(CheckType type) {
-        return type == CheckType.AUTOTOTEM_A;
-    }
-
     /** Pops whose refill was judged. */
     public long judged() {
         return judged;

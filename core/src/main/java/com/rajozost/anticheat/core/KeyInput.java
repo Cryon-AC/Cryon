@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core;
 
-import com.rajozost.anticheat.core.PlayerEvents.TickListener;
 import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.Protocols;

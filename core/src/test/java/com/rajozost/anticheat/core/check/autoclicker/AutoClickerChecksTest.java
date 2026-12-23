@@ -740,7 +740,7 @@ class AutoClickerChecksTest {
         // fail/pass index the SubCheck array by ordinal distance from AutoClickerA.
         int judged = 0;
         for (CheckType type : CheckType.values()) {
-            if (AutoClickerChecks.judges(type)) {
+            if (type.family().equals("AutoClicker")) {
                 int index = type.ordinal() - CheckType.AUTOCLICKER_A.ordinal();
                 assertTrue(index >= 0 && index < 9, type + " at " + index);
                 judged++;

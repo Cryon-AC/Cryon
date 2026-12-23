@@ -91,9 +91,6 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
     private int target;
 
     private long judged;
-    private long addedAngles;
-    private double maxFlick;
-    private double maxMissedFlick;
 
     public KnockbackDisplaceChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.KNOCKBACK_DISPLACE_B, CheckType.KNOCKBACK_DISPLACE_C);
@@ -321,12 +318,6 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
         double net = Math.abs(wrap(yaw - beforeYaw));
         boolean returned = net <= RETURN_SHARE * flick;
         judged++;
-        if (returned) {
-            maxFlick = Math.max(maxFlick, flick);
-            if (flickedMissed) {
-                maxMissedFlick = Math.max(maxMissedFlick, flick);
-            }
-        }
         // KnockbackDisplaceC: the same flick over its own (longer) hold, made of an angle no mouse turned.
         float beforeC = yaws[slot(holdC + 1)];
         double outC = wrap(attackYaw - beforeC);
@@ -340,9 +331,6 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
         boolean addedAngle = judgeC && returnedC && (flickedMissed || !headYaw) && armed
                 && addedAngle(beforeC, yaws[slot(holdC)], attackYaw, yaw,
                 mouseEvents(events(player), arrivals[slot(holdC)], holdC + 2), mouseEvents(events(player), nanos, 2));
-        if (addedAngle) {
-            addedAngles++;
-        }
 
         for (SubCheck check : checks) {
             CheckSettings s = settings(check.type);
@@ -379,11 +367,6 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
             d += 360.0D;
         }
         return d;
-    }
-
-    /** True for the checks this class judges. */
-    public static boolean judges(CheckType type) {
-        return type == CheckType.KNOCKBACK_DISPLACE_B || type == CheckType.KNOCKBACK_DISPLACE_C;
     }
 
     /** Ticks with a hit whose flick could be judged. */

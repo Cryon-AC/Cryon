@@ -1029,11 +1029,6 @@ public final class InteractChecks extends CheckFamily
 
     // ---- results ----------------------------------------------------------------------------------------------------
 
-    /** True for the checks this class judges. */
-    public static boolean judges(CheckType type) {
-        return type.family().equals("Interact") && type != CheckType.INTERACT_F;
-    }
-
     /** InteractA: interactions judged against the blocks (main thread). */
     public long wallJudged() {
         return wallJudged;

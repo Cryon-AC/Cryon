@@ -98,19 +98,6 @@ final class HitHold {
         count = 0;
     }
 
-    /** Forgets every held packet (the connection is gone). */
-    void clear() {
-        for (int i = 0; i < count; i++) {
-            ByteBufHelper.release(buffers[i]);
-            buffers[i] = null;
-        }
-        count = 0;
-    }
-
-    long refused() {
-        return refusedReach + refusedHitbox + refusedBacktrack + refusedOverflow + refusedWall + refusedAim;
-    }
-
     /** Main thread: a hit refused as the server applied it, through a wall ({@code aim}: along the look, WallC). */
     void countWall(boolean aim) {
         if (aim) {

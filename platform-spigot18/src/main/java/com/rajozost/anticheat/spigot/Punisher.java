@@ -1,7 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.punish.BanRules;
 import com.rajozost.anticheat.core.punish.BanTracker;

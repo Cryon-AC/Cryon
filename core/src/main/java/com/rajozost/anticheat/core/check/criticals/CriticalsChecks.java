@@ -725,12 +725,6 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         checks[i].failWeighted(player, s, sink, weight, magnitude, detail);
     }
 
-    /** True for the checks this class judges. */
-    public static boolean judges(CheckType type) {
-        // CriticalsE needs the prediction: PredictionChecks judges it.
-        return type.family().equals("Criticals") && type != CheckType.CRITICALS_E;
-    }
-
     /** CriticalsA/B/D evidence with no attack near it (not judged). */
     public long unattached(CheckType type) {
         for (int i = 0; i < TYPES.length; i++) {

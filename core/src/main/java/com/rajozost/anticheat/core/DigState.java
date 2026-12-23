@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core;
 
-import com.rajozost.anticheat.core.PlayerEvents.TickListener;
 import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.self.GameModeTracker;

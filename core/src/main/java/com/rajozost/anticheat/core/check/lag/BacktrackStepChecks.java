@@ -490,8 +490,4 @@ public final class BacktrackStepChecks extends CheckFamily
     public long lastStepNanos() {
         return lastStep;
     }
-
-    public static boolean judges(CheckType type) {
-        return type == CheckType.BACKTRACK_G;
-    }
 }

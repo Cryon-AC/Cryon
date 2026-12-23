@@ -16,11 +16,6 @@ public final class AttackLooks {
     private final Vec3 look = new Vec3();
     private int count;
 
-    /** {@link #fill(int, float, float, float, float, float, float)} with 1.8.9's look formula. */
-    public int fill(float prevYaw, float prevPitch, float curYaw, float curPitch, float tickYaw, float tickPitch) {
-        return fill(LookVector.FORMULA_LEGACY, prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
-    }
-
     /**
      * Fills the directions (yaws previous, attack, tick; pitches attack, previous, tick) by the release's look
      * {@code formula} ({@code LookVector.FORMULA_LEGACY} and on); returns how many.

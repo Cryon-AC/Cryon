@@ -148,7 +148,7 @@ public final class PlayerCovers {
                 span[axis + 3] = Math.max(span[axis + 3], t[axis + 3]);
             }
         }
-        if (!collect(player, excludeId, eye, span, occluders)) {
+        if (!collect(player, excludeId, eye, occluders)) {
             return EYE_INSIDE;
         }
         if (covers.isEmpty() || (askEntityNearEye && occluders.otherEntityNearEye())) {
@@ -256,8 +256,7 @@ public final class PlayerCovers {
      * Fills {@link #covers} with the box every candidate position of each other player shares, for players that may
      * stand between the eye and the target. False if the eye may be inside some player's box.
      */
-    private boolean collect(PlayerContext player, int excludeId, double[] eye, double[] span,
-                            EntityWallChecks.Occluders occluders) {
+    private boolean collect(PlayerContext player, int excludeId, double[] eye, EntityWallChecks.Occluders occluders) {
         covers.clear();
         coverPlayers.clear();
         visitPlayer = player;

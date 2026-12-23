@@ -874,10 +874,6 @@ public final class TimerChecks implements RuleSource, PlayerContext.TickListener
         throw new IllegalArgumentException(type.id() + " is not a timer check");
     }
 
-    public double buffer(CheckType type) {
-        return checks[index(type)].buffer();
-    }
-
     /** Failed ticks that left the buffer at or above the threshold (confirmed violations). */
     public int violations(CheckType type) {
         return checks[index(type)].violations();

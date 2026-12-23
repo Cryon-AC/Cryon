@@ -158,11 +158,6 @@ public final class MobHulls {
         return hulls.size();
     }
 
-    public void clear() {
-        hulls.clear();
-        destroyed = 0;
-    }
-
     /** Forgets every mob the client has certainly removed. */
     private void purge(long ackedSeq) {
         for (int slot = 0; slot < hulls.capacity(); slot++) {

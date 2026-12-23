@@ -193,7 +193,6 @@ final class ReplayService {
     /** Main tick: blocks for warm players; every second: ends captures of players who went quiet. */
     private void tick() {
         if (++ticks % 20 == 0) {
-            long now = System.nanoTime();
             for (Session s : sessions.all()) {
                 ReplayRecorder r = s.recorders.replay();
                 if (r != null && r.capturing()) {

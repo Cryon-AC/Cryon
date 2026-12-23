@@ -294,14 +294,6 @@ public final class AutoBlockChecks extends CheckFamily implements PlayerContext.
 
     // ---- results ---------------------------------------------------------------------------------------------------
 
-    public static boolean judges(CheckType type) {
-        return type == CheckType.AUTOBLOCK_A || type == CheckType.AUTOBLOCK_B;
-    }
-
-    private SubCheck check(CheckType type) {
-        return type == CheckType.AUTOBLOCK_A ? reblock : sameTick;
-    }
-
     /** C08 block/use clicks judged by AutoBlockA. */
     public long judgedClicks() {
         return judgedClicks;

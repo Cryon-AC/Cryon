@@ -59,11 +59,6 @@ final class BukkitBlockView implements BlockView {
         }
     }
 
-    /** A legacy block id of {@link #FULL_CUBES}: a full cube in every state. */
-    static boolean fullCube(int id) {
-        return id >= 0 && id < FULL_CUBE_IDS.length && FULL_CUBE_IDS[id];
-    }
-
     private final RecentChanges recent;
     private World world;
     private BlockSync sync;

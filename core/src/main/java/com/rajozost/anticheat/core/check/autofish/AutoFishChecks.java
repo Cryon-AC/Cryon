@@ -61,7 +61,6 @@ public final class AutoFishChecks extends CheckFamily implements PlayerContext.F
     private int baitTicks = -1;
     /** Reaction of a reel-in on the bait in this tick, judged when the tick ends; -1 for none. */
     private int baitReelTicks = -1;
-    private long baits;
     private long baitsJudged;
     /** Who asked for the pending bait (a staff probe), told its result once; null for the check's own baits. */
     private IntConsumer baitReport;
@@ -119,7 +118,6 @@ public final class AutoFishChecks extends CheckFamily implements PlayerContext.F
         baitTicks = -1;
         baitReport = report;
         baitCounts = judged;
-        baits++;
     }
 
     /** Ends the pending bait; one not taken in this tick said nothing. */
@@ -300,11 +298,6 @@ public final class AutoFishChecks extends CheckFamily implements PlayerContext.F
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------
-
-    /** True for the checks this class judges. */
-    public static boolean judges(CheckType type) {
-        return type == CheckType.AUTOFISH_A || type == CheckType.AUTOFISH_B;
-    }
 
     /** AutoFishB: baits judged (taken or left alone; not voided). */
     public long baitsJudged() {

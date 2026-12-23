@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core;
 
-import com.rajozost.anticheat.core.PlayerEvents.TickListener;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 
 /** What the server lets a client do ({@code S39}): whether it may fly, and a {@code C13} it could not have sent. */

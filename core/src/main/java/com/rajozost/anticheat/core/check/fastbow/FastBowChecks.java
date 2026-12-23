@@ -112,10 +112,6 @@ public final class FastBowChecks extends CheckFamily implements PlayerContext.It
         drawing = false;
     }
 
-    public static boolean judges(CheckType type) {
-        return type == CheckType.FASTBOW_B;
-    }
-
     /** Bow releases judged by FastBowB. */
     public long releasesJudged() {
         return releasesJudged;
