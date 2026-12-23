@@ -4062,5 +4062,59 @@ public final class MovementPredictor {
             }
             return air ? BlockStates.second(s) : BlockStates.first(s);
         }
+
+        @Override
+        public BlockStates there() {
+            return there;
+        }
+
+        private final BlockStates there = new BlockStates() {
+            @Override
+            public int state(int x, int y, int z) {
+                int s = world.state(x, y, z);
+                return BlockStates.twoStates(s) ? BlockStates.first(s) : s;
+            }
+
+            @Override
+            public boolean legacy() {
+                return DigView.this.legacy();
+            }
+
+            @Override
+            public int protocol() {
+                return DigView.this.protocol();
+            }
+
+            @Override
+            public boolean viaJoins() {
+                return DigView.this.viaJoins();
+            }
+
+            @Override
+            public int sharedBounds(int id) {
+                return DigView.this.sharedBounds(id);
+            }
+
+            @Override
+            public boolean columnLoaded(int x, int z) {
+                return DigView.this.columnLoaded(x, z);
+            }
+
+            @Override
+            public boolean ultraWarm() {
+                return DigView.this.ultraWarm();
+            }
+
+            @Override
+            public int borderWall(int x, int z) {
+                return DigView.this.borderWall(x, z);
+            }
+
+            @Override
+            public boolean movingBoxes(int x, int y, int z, double qMinX, double qMinY, double qMinZ, double qMaxX,
+                                       double qMaxY, double qMaxZ, BoxList out) {
+                return DigView.this.movingBoxes(x, y, z, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ, out);
+            }
+        };
     }
 }

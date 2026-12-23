@@ -2064,7 +2064,12 @@ public final class PlayerPhysics {
     private double supportX;
     private double supportY;
     private double supportZ;
-    /** 1.20+: the friction of the first (1) or the other (2) of the blocks under the box; 0 not known. */
+    private int heldX;
+    private int heldZ;
+    /**
+     * 1.20+, a block under the box the client may have broken: it held the client up in the last tick (1), or was gone
+     * then (2); 0 not known.
+     */
     int frictionPick;
     private int supportX0;
     private int supportX1;
@@ -2635,8 +2640,7 @@ public final class PlayerPhysics {
 
     /**
      * 1.9+: the block at {@link Protocols#frictionY}. From 1.20 friction comes from the block that supports the box
-     * ({@code mainSupportingBlockPos}), which may be another column than the centre's: a box over cells of different
-     * friction is uncertain, unless {@link #frictionPick} says which of two it was.
+     * ({@code mainSupportingBlockPos}), which may be another column than the centre's ({@link #supportFriction}).
      */
     private float slipperinessModern(BlockStates w) {
         int by = Protocols.frictionY(protocol, y);
@@ -2644,19 +2648,73 @@ public final class PlayerPhysics {
         if (protocol >= Protocols.V1_20) {
             supportCells(w);
             f = friction(w.state(supportX0, by, supportZ0));
-            float other = f;
             for (int i = supportX0; i <= supportX1; i++) {
                 for (int k = supportZ0; k <= supportZ1; k++) {
-                    float g = friction(w.state(i, by, k));
-                    if (g != f && g != other) {
-                        uncertain |= frictionPick == 0 || other != f;
-                        other = g;
+                    if (friction(w.state(i, by, k)) != f) {
+                        return supportFriction(w, by);
                     }
                 }
             }
-            return frictionPick == 2 ? other : f;
         }
         return f;
+    }
+
+    /** The friction of the block that held the client up, over blocks of more than one. */
+    private float supportFriction(BlockStates w, int by) {
+        if (!supportCell(w.there())) {
+            uncertain = true;
+            return 0.6F;
+        }
+        float there = friction(w.state(heldX, by, heldZ));
+        if (!supportCell(w)) {
+            // Nothing else held it up.
+            return there;
+        }
+        float gone = friction(w.state(heldX, by, heldZ));
+        uncertain |= there != gone && frictionPick == 0;
+        return frictionPick == 2 ? gone : there;
+    }
+
+    /**
+     * 1.20+ {@code Entity.checkSupportingBlock} after the last move: the block under the box whose centre is nearest, or
+     * with none there, under the box moved back. Its column is {@link #heldX}, {@link #heldZ}; false: none.
+     */
+    private boolean supportCell(BlockStates w) {
+        double px = heldSupport ? supportX : x;
+        double py = heldSupport ? supportY : y;
+        double pz = heldSupport ? supportZ : z;
+        return supportCell(w, px, py, pz, 0.0D, 0.0D) || supportCell(w, px, py, pz, lastMoveX, lastMoveZ);
+    }
+
+    private boolean supportCell(BlockStates w, double px, double py, double pz, double backX, double backZ) {
+        double minX = px - HALF_WIDTH - backX;
+        double maxX = px + HALF_WIDTH - backX;
+        double minZ = pz - HALF_WIDTH - backZ;
+        double maxZ = pz + HALF_WIDTH - backZ;
+        double best = Double.MAX_VALUE;
+        // Of two as near the last one in BlockPos.compareTo: y, z, x.
+        for (int j = floor(py - 1.0E-6D) - 1; j <= floor(py); j++) {
+            for (int k = floor(minZ); k <= floor(maxZ); k++) {
+                for (int i = floor(minX); i <= floor(maxX); i++) {
+                    boxes.clear();
+                    BlockShapes.collect(w, i, j, k, minX, py - 1.0E-6D, minZ, maxX, py, maxZ, boxes);
+                    uncertain |= boxes.uncertain();
+                    if (boxes.size() == 0) {
+                        continue;
+                    }
+                    double dx = i + 0.5D - px;
+                    double dy = j + 0.5D - py;
+                    double dz = k + 0.5D - pz;
+                    double d = dx * dx + dy * dy + dz * dz;
+                    if (d <= best) {
+                        best = d;
+                        heldX = i;
+                        heldZ = k;
+                    }
+                }
+            }
+        }
+        return best < Double.MAX_VALUE;
     }
 
     /** Slipperiness of a state (not known: the first one's and the tick is uncertain). */
