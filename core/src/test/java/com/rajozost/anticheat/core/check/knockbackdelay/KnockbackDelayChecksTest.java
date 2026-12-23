@@ -206,21 +206,22 @@ class KnockbackDelayChecksTest {
         assertTrue(checks.violations() > 0, failures.toString());
     }
 
-    /** Jitter that holds one pair of answers in 20, knockbacks as often as the others: 3 of 10 come by chance (#441). */
+    /** Jitter that holds one pair of answers in 20 or 12, knockbacks as often as the others: 3 of 10 come by chance (#441). */
     @Test
     void holdsAsFrequentOnOtherAnswersAreNotConfirmed() {
         int failed = 0;
-        for (int seed = 0; seed < 20; seed++) {
+        for (int seed = 0; seed < 40; seed++) {
+            int oneIn = seed < 20 ? 20 : 12;
             Random rnd = new Random(seed);
             Wire w = new Wire(40, 40);
             knockbacks(w, 300_000, rnd);
             for (long t = 0; t < 300_000; t += 50) {
-                if (rnd.nextInt(20) == 0) {
+                if (rnd.nextInt(oneIn) == 0) {
                     w.inboundHolds.add(new long[]{t + w.downMs, t + w.downMs + 45});
                 }
             }
             for (long k : w.knockbacks) {
-                if (rnd.nextInt(20) == 0) {
+                if (rnd.nextInt(oneIn) == 0) {
                     w.inboundHolds.add(new long[]{k + w.downMs, k + w.downMs + 45});
                 }
             }
@@ -228,9 +229,9 @@ class KnockbackDelayChecksTest {
             KnockbackDelayChecks checks = w.run(300_000, failures);
             assertEquals(0, checks.violations(), "seed " + seed + ": " + failures);
             assertEquals(0, checks.violations(CheckType.KNOCKBACK_DELAY_B), "seed " + seed + ": " + failures);
-            failed += checks.failures(CheckType.KNOCKBACK_DELAY_A);
+            failed += checks.failures(CheckType.KNOCKBACK_DELAY_A) + checks.failures(CheckType.KNOCKBACK_DELAY_B);
         }
-        assertTrue(failed <= 5, failed + " single failures");
+        assertTrue(failed <= 2, failed + " single failures");
     }
 
     @Test

@@ -38,13 +38,17 @@ holds packets at any time; the cheat holds them exactly when it is hit. A Backtr
 
 On a line with jitter 4-6 % of all answer pairs are held. Then 3 of 10 knockbacks are held by chance about once per 100
 windows, and 2x the rate is only one of ten: a long fight on such a line confirmed A or B now and then. So the binomial
-tail of the held ones among 10, at the connection's rate, must also be 10^-3 or less (`MOST_CHANCE`, as C and E do over
-100 knockbacks). At a rate of 0.5 % (a clean line) 3 of 10 still fail, at 5 % it takes 5.
+tail of the held ones among 10, at the connection's rate, must also be 10^-5 or less (`MOST_CHANCE`, as C and E do over
+100 knockbacks). On a clean line (under 0.4 % held) 3 of 10 still fail, at 2 % it takes 5, at 5 and 8 % 6 and 7.
+The limit was 10^-3 at first. CI's live test then confirmed B on a legit 1.20.1 bot (80 ms, ±35 ms, 2 % loss): 5, 6 and 5
+of 10 held on a line that holds 8 %, 10^-3.2 to 10^-4.4. A run has thousands of such windows, and neighbours share nine
+knockbacks, so 10^-3 comes up by chance.
 
 Measured on 180 traces of legit bots on lines with jitter: 4.1 % of 4,661 knockback pairs held, 5.9 % of the other pairs,
-so the knockback itself does not cause it. A failed 10 times before, 0 now; B 1; confirmed 0. Simulator and the red
-team's KnockbackDelay attacks: unchanged. Cost: on a line that holds 5 % of its answers a cheat must hold 5 of 10
-knockbacks to fail A, where 3 were enough.
+so the knockback itself does not cause it. On 1,028 traces of legit bots (26,610 knockbacks) A failed 16 times and B 7
+before, 0 and 0 now. Simulator and the red
+team's KnockbackDelay attacks: unchanged. Cost: on a line that holds 5 % of its answers a cheat must hold 6 of 10
+knockbacks to fail A or B, where 3 and 4 were enough.
 
 ## KnockbackDelayB: short holds
 

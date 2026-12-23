@@ -96,7 +96,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     static final int RECENT = 10;
     static final int MIN_DELAYED = 3;
     /** A and B: log10 of the most that so many held knockbacks of {@value #RECENT} may be chance at the line's own rate. */
-    static final double MOST_CHANCE = -3.0D;
+    static final double MOST_CHANCE = -5.0D;
     static final double RATIO = 2.0D;
     static final long SMALL_ONSET_MS = 8L;
     static final int MIN_SLOWED = 4;
