@@ -51,7 +51,7 @@ class VanillaRecordingsTest {
      * it dug each time a block comes back around it. Each of these runs failed a check once.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"1.19.4", "1.21.1", "1.21.11"})
+    @ValueSource(strings = {"1.19.4", "1.21.1", "1.21.5", "1.21.11"})
     void refusedDigsFlagNothing(String release) throws IOException {
         int runs = 0;
         long judged = 0;

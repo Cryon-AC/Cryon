@@ -276,6 +276,7 @@ public final class MovementPredictor {
     private final PlayerPhysics ghost = new PlayerPhysics();
     private final PlayerPhysics ghostBest = new PlayerPhysics();
     private final PlayerPhysics ghostPrev = new PlayerPhysics();
+    private final PlayerPhysics ghostOther = new PlayerPhysics();
     private final PlayerPhysics idleFirst = new PlayerPhysics();
     /**
      * Farther off than this many movement thresholds no change of keys between idle ticks explains a tick: each moves
@@ -469,6 +470,8 @@ public final class MovementPredictor {
     private boolean anyUncertain;
     /** An input that ends as close as {@link #best} was uncertain. */
     private boolean tieUncertain;
+    /** With a two-state block as its other one the tick ends here too, with a motion not known ({@link #otherBlock}). */
+    private boolean otherUncertain;
     /** The closest such an input may have ended to the sent position ({@link #reach}). */
     private double uncertainScore;
     /** An input's motion depends on a block not known ({@link PlayerPhysics#unsureMotion}). */
@@ -929,6 +932,7 @@ public final class MovementPredictor {
         tieOverflow = false;
         anyUncertain = false;
         tieUncertain = false;
+        otherUncertain = false;
         uncertainScore = Double.MAX_VALUE;
         unsureInput = false;
         faces = t.exact ? start.faces(t.x, t.y, t.z) : PlayerPhysics.ALL_FACES;
@@ -1736,7 +1740,7 @@ public final class MovementPredictor {
         } else {
             poseLost = false;
         }
-        if (best.uncertain || tieUncertain && Protocols.cornerKeepsX(t.protocol)) {
+        if (best.uncertain || otherUncertain || tieUncertain && Protocols.cornerKeepsX(t.protocol)) {
             // Something the model does not reproduce touched the tick (a moving piston, a block not known): it may
             // have moved the player without its motion, which the correction would then learn as motion.
             settle = 0;
@@ -2049,13 +2053,24 @@ public final class MovementPredictor {
                             ghost.motionZ *= HIT_SLOWDOWN;
                         }
                         prepareIdle(ghost, t, sprint, sneak, trig);
+                        // The run with a block of its own dig the other way too, until one ends elsewhere.
+                        boolean either = dig.touched > 0 && before < 0;
+                        boolean apart = false;
                         for (int n = 1; n <= (run < inputs ? most : Math.min(most, MAX_HIT_GHOSTS)); n++) {
                             ghostPrev.copyFrom(ghost);
                             // The key of the tick before the run counts in its first tick: that one is not slowed yet.
                             ghost.crouched = n == 1 ? from.sneaking : sneak;
                             ghost.airSprinting = n == 1 ? sprintBefore : sprint;
                             ghost.dry = !wet;
+                            if (either && !apart) {
+                                ghostOther.copyFrom(ghost);
+                                dig.air = !dig.air;
+                                ghostOther.tick(w, FORWARD[keys], STRAFE[keys], jump, item);
+                                dig.air = !dig.air;
+                                simulations++;
+                            }
                             ghost.tick(w, FORWARD[keys], STRAFE[keys], jump, item);
+                            apart |= either && !apart && !sameState(ghost, ghostOther);
                             ghost.endPose(w);
                             simulations++;
                             if (ghost.uncertain) {
@@ -2077,9 +2092,15 @@ public final class MovementPredictor {
                             start.dry = !wet;
                             boolean mayJump = start.onGround || liquid || groundSetback || climbJump(w, start, t);
                             jumpHeld = heldClimbs(w);
-                            searchIdle(w, t, wet ? Math.max(0, t.depthStrider) : 0,
-                                    wet ? t.depthStrider < 0 ? 3 : t.depthStrider : 0, groundSetback, start.onGround,
-                                    mayJump);
+                            int striderLow = wet ? Math.max(0, t.depthStrider) : 0;
+                            int striderHigh = wet ? t.depthStrider < 0 ? 3 : t.depthStrider : 0;
+                            searchIdle(w, t, striderLow, striderHigh, groundSetback, start.onGround, mayJump);
+                            if (apart && this.bestScore > LANDED) {
+                                // The block it dug came back after the idle ticks, or it dug it only then.
+                                dig.air = !dig.air;
+                                searchIdle(w, t, striderLow, striderHigh, groundSetback, start.onGround, mayJump);
+                                dig.air = !dig.air;
+                            }
                             if (this.bestScore < closest) {
                                 ghostBest.copyFrom(ghost);
                                 ghostBestSprint = sprint;
@@ -2510,14 +2531,25 @@ public final class MovementPredictor {
         }
         dig.air = true;
         run(w, t, phase, vel, slowdowns, trig, sprintSpeed, item, jump, keys);
-        dig.air = false;
-        if (Math.abs(score(t, phase) - bestScore) <= LANDED) {
-            double d = divergence(landed, phase);
-            spread = Math.max(spread, d);
-            if (d > 0.0D) {
-                keepTie(phase);
+        // Which block under the box held it up is not known, and the one it dug may have left another friction: both.
+        int picks = phase.uncertain ? 2 : 0;
+        for (int pick = Math.min(picks, 1); pick <= picks; pick++) {
+            if (pick > 0) {
+                start.frictionPick = pick;
+                run(w, t, phase, vel, slowdowns, trig, sprintSpeed, item, jump, keys);
+                phase.frictionPick = 0;
+            }
+            if (Math.abs(score(t, phase) - bestScore) <= LANDED) {
+                otherUncertain |= phase.uncertain;
+                double d = divergence(landed, phase);
+                spread = Math.max(spread, d);
+                if (d > 0.0D) {
+                    keepTie(phase);
+                }
             }
         }
+        start.frictionPick = 0;
+        dig.air = false;
     }
 
     /**

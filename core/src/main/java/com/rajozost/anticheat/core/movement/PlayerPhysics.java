@@ -264,6 +264,7 @@ public final class PlayerPhysics {
         grazed = o.grazed;
         protocol = o.protocol;
         crouched = o.crouched;
+        frictionPick = o.frictionPick;
         fallDistance = o.fallDistance;
         heldSupport = o.heldSupport;
         supportX = o.supportX;
@@ -2063,6 +2064,8 @@ public final class PlayerPhysics {
     private double supportX;
     private double supportY;
     private double supportZ;
+    /** 1.20+: the friction of the first (1) or the other (2) of the blocks under the box; 0 not known. */
+    int frictionPick;
     private int supportX0;
     private int supportX1;
     private int supportZ0;
@@ -2633,7 +2636,7 @@ public final class PlayerPhysics {
     /**
      * 1.9+: the block at {@link Protocols#frictionY}. From 1.20 friction comes from the block that supports the box
      * ({@code mainSupportingBlockPos}), which may be another column than the centre's: a box over cells of different
-     * friction is uncertain.
+     * friction is uncertain, unless {@link #frictionPick} says which of two it was.
      */
     private float slipperinessModern(BlockStates w) {
         int by = Protocols.frictionY(protocol, y);
@@ -2641,13 +2644,17 @@ public final class PlayerPhysics {
         if (protocol >= Protocols.V1_20) {
             supportCells(w);
             f = friction(w.state(supportX0, by, supportZ0));
+            float other = f;
             for (int i = supportX0; i <= supportX1; i++) {
                 for (int k = supportZ0; k <= supportZ1; k++) {
-                    if (friction(w.state(i, by, k)) != f) {
-                        uncertain = true;
+                    float g = friction(w.state(i, by, k));
+                    if (g != f && g != other) {
+                        uncertain |= frictionPick == 0 || other != f;
+                        other = g;
                     }
                 }
             }
+            return frictionPick == 2 ? other : f;
         }
         return f;
     }
