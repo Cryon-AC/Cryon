@@ -112,18 +112,23 @@ final class BanService {
 
     /**
      * Main thread: bans now, with the length from {@code punishment.escalation} and the player's earlier auto-bans
-     * (history, read off the main thread; this uptime's count if the history is off).
+     * (history, read off the main thread; this uptime's count if the history is off). False if another plugin stopped it.
      */
-    private void enforce(BanWave.Entry entry) {
+    private boolean enforce(BanWave.Entry entry) {
+        if (!ApiEvents.allowsBan(entry)) {
+            plugin.getLogger().info(entry.name + " was not banned (" + entry.summary + "): another plugin stopped it");
+            return false;
+        }
         long[] steps = service.settings().escalation();
         if (steps.length == 0 || !service.history().enabled()) {
             execute(entry, Escalation.minutes(steps, entry.priorBans, service.settings().banMinutes()), entry.priorBans);
-            return;
+            return true;
         }
         service.history().find(entry.player, h -> {
             int prior = Math.max(entry.priorBans, h == null ? 0 : h.bans());
             execute(entry, Escalation.minutes(steps, prior, service.settings().banMinutes()), prior);
         });
+        return true;
     }
 
     /** Main thread: bans for {@code minutes} (0 = the ban command, permanent), logs it and tells staff. */
@@ -201,8 +206,9 @@ final class BanService {
                 plugin.getLogger().info(e.name + " skipped in ban wave: has " + CheckService.BYPASS_PERMISSION);
                 continue;
             }
-            names.add(e.name);
-            enforce(e);
+            if (enforce(e)) {
+                names.add(e.name);
+            }
         }
         save();
         plugin.getLogger().info("Ban-wave (" + actor + "): " + names.size() + " banned " + names);

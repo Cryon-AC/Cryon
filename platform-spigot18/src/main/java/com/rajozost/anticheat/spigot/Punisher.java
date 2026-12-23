@@ -54,7 +54,7 @@ public final class Punisher {
         boolean blink = settings.blinkSetback() && v.check.family().equals("Blink") && v.check != CheckType.BLINK_G;
         boolean blinkBack = blink && p.blinkSetsBack(v.check, v.confirmed, session.penalties.confirmed(v.check));
         if (blinkBack) {
-            session.setback.requestBlink();
+            session.setback.requestBlink(v.check);
         }
         // PredictionA is exact (a legit tick lands within 1E-5; unsure ticks are not judged), so with
         // setback-first-fail every failure sets back, before the cheat gains a second tick, unless the owner gave it
@@ -62,7 +62,7 @@ public final class Punisher {
         // every one; this one is counted below). A Blink check below its setback-vl sets back neither way.
         if (kind == Punishments.Kind.SETBACK && settings.setback() && !blink && v.setsBack
                 && p.setsBack(v.check, v.confirmed, session.penalties.confirmed(v.check), settings.setbackFirstFail())) {
-            session.setback.request(SetbackRules.judgesPlace(v.check));
+            session.setback.request(v.check);
         }
         if (v.confirmed) {
             if (p.mitigate(v.check) && kind == Punishments.Kind.HITS && settings.cancelHits()) {

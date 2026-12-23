@@ -380,7 +380,8 @@ final class WallService implements Listener {
             }
             long p0 = perf == null ? 0L : System.nanoTime();
             // The glitch guard sets back (no alert) as PhaseC would, so it follows PhaseC's mitigation.
-            boolean guard = !frozen && punishments.get().mitigate(CheckType.PHASE_C);
+            boolean guard = !frozen && punishments.get().mitigate(CheckType.PHASE_C)
+                    && !session.exemptions.covers(CheckType.PHASE_C);
             phase.drain(lane.view, frozen ? null : lane.predictionWorld, frozen, guard, session.phaseMarks);
             if (phase.waiting()) {
                 // A failure counts on a later tick: until then the safe position stays on the near side.
@@ -401,7 +402,7 @@ final class WallService implements Listener {
             lane.predictionWorld.use(online, session.blockSync(), session.context().border(), now);
             if (phase.glitchConfirmed(lane.predictionWorld, now)) {
                 session.setback.markMoveFail(now);
-                session.setback.request(true);
+                session.setback.request(CheckType.PHASE_C);
             }
         }
     }

@@ -80,7 +80,7 @@ final class Setbacks {
         double fromY = here.getY();
         float fallen = player.getFallDistance();
         resyncBlocks(session, player, back.getX(), back.getY(), back.getZ(), now);
-        if (SetbackTeleport.send(player, back, here, keepRotation(session))) {
+        if (teleport(session, player, back)) {
             if (here.getY() == back.getY()) {
                 player.setFallDistance(SetbackRules.fallAtStall(fallen, fromY, back.getY()));
             }
@@ -145,7 +145,7 @@ final class Setbacks {
             double fromY = here.getY();
             float fallen = player.getFallDistance();
             resyncBlocks(session, player, to.getX(), to.getY(), to.getZ(), now);
-            if (SetbackTeleport.send(player, to, here, keepRotation(session))) {
+            if (teleport(session, player, to)) {
                 if (here.getY() == to.getY()) {
                     // Out of a fall only when nothing else stopped it: the fall is still owed at the platform.
                     player.setFallDistance(lifts ? fallen : SetbackRules.fallAtSafe(fallen, fromY, to.getY()));
@@ -205,6 +205,12 @@ final class Setbacks {
      */
     private SetbackRotation keepRotation(Session session) {
         return setbackRules.get().keepRotation && !session.context().legacyClient() ? session.setback.rotation : null;
+    }
+
+    /** The setback's teleport, unless another plugin stops it; where the player stands then is in {@link #here}. */
+    private boolean teleport(Session session, Player player, Location to) {
+        return ApiEvents.allowsSetback(player, session.setback.askedBy(), to)
+                && SetbackTeleport.send(player, to, here, keepRotation(session));
     }
 
     /** After a setback teleport went out: counts it for the loop limit and the stats. */
@@ -281,7 +287,7 @@ final class Setbacks {
         Location to = new Location(player.getWorld(), setbackTarget[0], setbackTarget[1], setbackTarget[2],
                 here.getYaw(), here.getPitch());
         resyncBlocks(session, player, setbackTarget[0], setbackTarget[1], setbackTarget[2], now);
-        if (!SetbackTeleport.send(player, to, here, keepRotation(session))) {
+        if (!teleport(session, player, to)) {
             // PredictionA lets the target go after SETBACK_HOLD_TICKS without an answer.
             session.setback.cancelled++;
             PredictionChecks prediction = session.check(PredictionChecks.class);
