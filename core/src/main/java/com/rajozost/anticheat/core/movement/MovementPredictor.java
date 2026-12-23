@@ -351,6 +351,17 @@ public final class MovementPredictor {
     private double sentX;
     private double sentY;
     private double sentZ;
+    /**
+     * How far from {@link #sentX} the tick's teleport put the client, when the packet taken for its answer may have been
+     * a tick's instead ({@link Tick#resetDoubt}): that one reported the place, so a position left out after it is
+     * within the threshold of there. 0: only {@link #sentX}.
+     */
+    private double answerGap;
+    /** {@link #score} of a tick near the teleport's place alone: less than any other difference. */
+    private static final double ANSWER_TIE = 1.0E-9D;
+    private double answerX;
+    private double answerY;
+    private double answerZ;
     private boolean lastReportedGround;
     private boolean lastSprinting;
     /** The last tick's chosen flight: tried first when the client may have moved either way. */
@@ -381,6 +392,10 @@ public final class MovementPredictor {
     private double looseSlack;
     /** The velocity the chosen tick applied: 0 the newest ({@code Tick.vel*}), from 1 {@code Tick.alt*[k - 1]}. */
     private int usedCand;
+    /** The knockback an idle tick before this one took ({@link #hiddenKnockback}), as {@link #usedCand}; -1 none. */
+    private int hiddenCand;
+    /** {@link #hiddenCand} of the idle runs being tried. */
+    private int idleCand = -1;
     /** The velocity the trial being run applies, as {@link #usedCand}. */
     private int velCand;
     /** Most other states a tick that ended alike with several inputs keeps as the next tick's starts. */
@@ -454,6 +469,7 @@ public final class MovementPredictor {
     private boolean bestStartWeb;
     private int bestStartBody;
     private boolean bestStartSprint;
+    private boolean bestStartCrouch;
     private double bestMotionX;
     private double bestMotionY;
     private double bestMotionZ;
@@ -583,7 +599,7 @@ public final class MovementPredictor {
         // Settled, or one of a few exactly known states: so are the on-ground and the cobweb the client keeps.
         boolean exactBefore = known && (settle >= SETTLED || altStartCount > 0 && !altLearning);
         resetUnsure = !setback && !(known && t.resetKeeps != 0) && !exactBefore;
-        boolean doubt = exactBefore && t.resetDoubt != ANSWER_SURE && t.resetKeeps == 0;
+        boolean doubt = exactBefore && t.resetDoubt != ANSWER_SURE;
         passingCount = 0;
         if (doubt && t.resetDoubt == ANSWER_OR_TICK) {
             passing(w, t);
@@ -647,6 +663,35 @@ public final class MovementPredictor {
         for (int i = 0; i < passingCount; i++) {
             keepStart(passing[i]);
         }
+        if (t.resetDoubt != ANSWER_SURE && (!exactBefore || passingCount > 0)) {
+            answerX = t.resetX;
+            answerY = t.resetY;
+            answerZ = t.resetZ;
+            answerGap = Math.sqrt(toAnswer(sentX, sentY, sentZ));
+        }
+    }
+
+    /** The square of the distance to where {@link #answerGap} says the client may have reported itself. */
+    private double toAnswer(double x, double y, double z) {
+        double dx = x - answerX;
+        double dy = y - answerY;
+        double dz = z - answerZ;
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    /** The square of the distance to the nearest position the client may have reported last. */
+    private double fromSent(double x, double y, double z) {
+        double dx = x - sentX;
+        double dy = y - sentY;
+        double dz = z - sentZ;
+        double d = dx * dx + dy * dy + dz * dz;
+        return answerGap > 0.0D ? Math.min(d, toAnswer(x, y, z)) : d;
+    }
+
+    /** {@link #reach} of the nearest position the client may have reported last. */
+    private double reachSent(PlayerPhysics p, int faces) {
+        double d = reach(p, sentX, sentY, sentZ, faces);
+        return answerGap > 0.0D ? Math.min(d, reach(p, answerX, answerY, answerZ, faces)) : d;
     }
 
     /**
@@ -938,8 +983,10 @@ public final class MovementPredictor {
         dig.air = false;
         BlockStates w = dig;
         judged = false;
+        answerGap = 0.0D;
         usedVelocity = false;
         usedCand = 0;
+        hiddenCand = -1;
         velCand = 0;
         tieMask = 0;
         groundJump = false;
@@ -1150,6 +1197,11 @@ public final class MovementPredictor {
             }
             start.airSprinting = !start.airSprinting;
         }
+        if (!landed && t.reset && t.ghosts > 0) {
+            // An idle tick between two teleport answers: the last one cleared its move, not the sprint or the pose.
+            landed = afterHiddenTick(w, t, mayFly && mayWalk, flyFirst, striderFrom, striderTo, otherGround,
+                    stateGround, mayJump);
+        }
         if (!landed && (webUnsure || fuzzy && (resetUnsure
                 || posSlack > 0.0D && start.webNear(w, posSlack + LANDED)))) {
             // The start is only known to within the slack and a cobweb is that near: the client's own position may
@@ -1345,7 +1397,7 @@ public final class MovementPredictor {
                     // Not kept as starts (only the closest of each was), and the correction that follows the client
                     // moves them apart: a flight keeps 0.6 of it, a fall 0.98.
                     tieOverflow |= d > 0.0D;
-                    d = Math.max(d, correctedFlightGap(t));
+                    d = Math.max(d, correctedFlightGap(w, t));
                 }
                 this.spread = Math.max(this.spread, d);
             }
@@ -1372,6 +1424,7 @@ public final class MovementPredictor {
         start.body = bestStartBody;
         start.start = null;
         start.airSprinting = bestStartSprint;
+        start.crouched = bestStartCrouch;
         start.motionX = bestMotionX;
         start.motionY = bestMotionY;
         start.motionZ = bestMotionZ;
@@ -1778,6 +1831,9 @@ public final class MovementPredictor {
                     }
                 }
             }
+            if (settle < SETTLED && !pinned && trial.corrY > 0.0D && t.y > start.y && !best.flying) {
+                underCeiling(w, t);
+            }
             // Slime turns a fall around with its whole speed, of which the sent position hides what the floor took
             // (and slows the walk by the speed): not known unless the tick before was followed as well.
             boolean bounce = trial.bounced && settle <= 1 && !pinned;
@@ -2019,6 +2075,18 @@ public final class MovementPredictor {
         groundMismatch = best.onGround != t.onGround;
         state.copyFrom(best);
         settle = 0;
+        double unsure = 0.0D;
+        if (answerGap > 0.0D) {
+            // The position this one is near is the one it was left out after; near the last sent one, a client whose
+            // tick passed the teleport's place may still have been there.
+            if (within(best.x - sentX, best.y - sentY, best.z - sentZ, omit)) {
+                unsure = passingCount > 0 ? answerGap : 0.0D;
+            } else if (toAnswer(best.x, best.y, best.z) <= omit * omit) {
+                sentX = answerX;
+                sentY = answerY;
+                sentZ = answerZ;
+            }
+        }
         double slack = motionSlack * SLACK_DECAY;
         if (!pistonsNear && startedAtSent(startSlack) && shownMotion(w, t, startSlack)) {
             // Whatever the motion was before: after the tick it is its move times the friction (0 on an axis a block
@@ -2031,9 +2099,9 @@ public final class MovementPredictor {
             state.motionX = 0.0D;
             state.motionY = -0.08D * DRAG;
             state.motionZ = 0.0D;
-            posSlack = omit;
+            posSlack = omit + unsure;
             boolean pushed = Protocols.newerThan18(t.protocol);
-            double longest = omit + (t.ghosts > 0 ? Math.max(startSlack, omit) : startSlack);
+            double longest = omit + unsure + (t.ghosts > 0 ? Math.max(startSlack, omit) : startSlack);
             // A sneak that holds the player at an edge keeps the motion behind it. The floor is looked at now: a block
             // placed before the next position hides the edge (bridging).
             double edge = best.onGround && (t.sneaking || start.sneaking) && !plainFloorUnder(w) ? EDGE_SLACK : 0.0D;
@@ -2057,8 +2125,8 @@ public final class MovementPredictor {
         double dx = state.x - sentX;
         double dy = state.y - sentY;
         double dz = state.z - sentZ;
-        posSlack = omit + Math.sqrt(dx * dx + dy * dy + dz * dz);
-        motionSlack = Math.max(slack, 2.0D * omit + 0.08D + Math.sqrt(mx * mx + my * my + mz * mz));
+        posSlack = omit + unsure + Math.sqrt(dx * dx + dy * dy + dz * dz);
+        motionSlack = Math.max(slack, 2.0D * omit + unsure + 0.08D + Math.sqrt(mx * mx + my * my + mz * mz));
         if (start.inWater || start.inLava || liquidWithin(w, start, startSlack)) {
             // In a liquid an input against a wall climbs out (0.3 up after the move), one that stays clear does
             // not: within the 0.03 the client may have done either. Only from a start that may have been in one
@@ -2179,6 +2247,31 @@ public final class MovementPredictor {
                 }
             }
         }
+        if (t.velocity != 0 && !mayFly && bestScore > looseSlack) {
+            used |= hiddenKnockback(w, t, starts, flyFirst, groundSetback);
+        }
+        return used;
+    }
+
+    /**
+     * A knockback taken in an idle tick: in a corner, falling as fast as the hit lifts, it moves the client by less than
+     * the threshold. {@link #idleRuns} from each start with the knockback's motion, and the tick without one.
+     */
+    private boolean hiddenKnockback(BlockStates w, Tick t, int starts, boolean flyFirst, boolean groundSetback) {
+        int velocity = t.velocity;
+        t.velocity = 0;
+        boolean used = false;
+        for (int c = 0; c <= t.velAlts; c++) {
+            for (int si = 0; si <= starts && bestScore > LANDED; si++) {
+                idleFirst.copyFrom(si == 0 ? state : altStarts[si - 1]);
+                push(idleFirst, t, c, 1.0D, 1.0D);
+                idleCand = c;
+                used |= idleRuns(idleFirst, w, t, flyFirst, preferTrig, groundSetback,
+                        Math.min(t.ghosts, MAX_GHOSTS), -1, lastSprinting);
+            }
+        }
+        idleCand = -1;
+        t.velocity = velocity;
         return used;
     }
 
@@ -2188,9 +2281,10 @@ public final class MovementPredictor {
      * sneak, sprint and item of the last tick or this one), each tick staying within the movement threshold of the
      * last sent position with the last sent on-ground. From the end of every such run the tick's inputs are searched
      * as from {@link #state}; true if one of them is closer than everything before ({@link #ghostBest} its start). A
-     * run stops at a fixed point (longer runs end there too). A velocity always comes with the tick itself: a
-     * knockback moves the client farther than the threshold in the tick it takes it, which then sends a position. A hit
-     * may have come with the first idle tick: S-tapping a sprint hit moves about 0.02 (found by the live test's bots).
+     * run stops at a fixed point (longer runs end there too). A velocity comes with the tick itself: a knockback moves
+     * the client farther than the threshold in the tick it takes it, which then sends a position (the few that do not:
+     * {@link #hiddenKnockback}). A hit may have come with the first idle tick: S-tapping a sprint hit moves about 0.02
+     * (found by the live test's bots).
      * With {@code first} (keys, not -1) the runs start after each number of idle ticks with those keys.
      */
     private boolean ghostSearch(PlayerPhysics from, BlockStates w, Tick t, boolean flyFirst, int trig,
@@ -2221,12 +2315,36 @@ public final class MovementPredictor {
         return improved;
     }
 
+    /**
+     * {@link #search} from the same start after an idle tick that ran with this tick's sprint or sneak key, or passed
+     * through the other one ({@link Tick#ghosts}): air speed and pose come from the tick before.
+     */
+    private boolean afterHiddenTick(BlockStates w, Tick t, boolean flyEither, boolean flyFirst, int striderFrom,
+                                    int striderTo, boolean otherGround, boolean stateGround, boolean mayJump) {
+        boolean sprinted = start.airSprinting;
+        boolean crouched = start.crouched;
+        int other = (sprinted != t.sprinting || t.ghostSprintEither ? 1 : 0)
+                | (crouched != t.sneaking || t.ghostSneakEither ? 2 : 0);
+        boolean landed = false;
+        for (int o = 1; o <= other && !landed; o++) {
+            if ((o & ~other) != 0) {
+                continue;
+            }
+            start.airSprinting = sprinted ^ (o & 1) != 0;
+            start.crouched = crouched ^ (o & 2) != 0;
+            for (int f = 0; f < (flyEither ? 2 : 1); f++) {
+                start.flying = f == 0 ? flyFirst : !flyFirst;
+                landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+            }
+        }
+        start.airSprinting = sprinted;
+        start.crouched = crouched;
+        return landed;
+    }
+
     /** Whether {@code p} is where the client sends nothing: within the threshold of the last sent position. */
     private boolean idles(PlayerPhysics p) {
-        double dx = p.x - sentX;
-        double dy = p.y - sentY;
-        double dz = p.z - sentZ;
-        return !p.uncertain && dx * dx + dy * dy + dz * dz <= omit * omit && p.onGround == lastReportedGround;
+        return !p.uncertain && fromSent(p.x, p.y, p.z) <= omit * omit && p.onGround == lastReportedGround;
     }
 
     private static boolean sameState(PlayerPhysics a, PlayerPhysics b) {
@@ -2302,7 +2420,7 @@ public final class MovementPredictor {
                             ghost.endPose(w);
                             simulations++;
                             if (ghost.uncertain) {
-                                if (reach(ghost, sentX, sentY, sentZ, PlayerPhysics.ALL_FACES) <= omit) {
+                                if (reachSent(ghost, PlayerPhysics.ALL_FACES) <= omit) {
                                     // An idle tick that may have been: what it left is not known.
                                     uncertainScore = 0.0D;
                                 }
@@ -2326,6 +2444,7 @@ public final class MovementPredictor {
                             if (this.bestScore < closest) {
                                 ghostBest.copyFrom(ghost);
                                 ghostBestSprint = sprint;
+                                hiddenCand = idleCand;
                                 improved = true;
                                 if (this.bestScore <= LANDED) {
                                     return true;
@@ -2517,8 +2636,10 @@ public final class MovementPredictor {
     }
 
     /** How far apart {@link #flyBest} and {@link #walkBest} leave the motion once both are corrected to the client. */
-    private double correctedFlightGap(Tick t) {
-        double kept = walkBest.inWater ? 0.800000011920929D : walkBest.inLava ? 0.5D : 0.9800000190734863D;
+    private double correctedFlightGap(BlockStates w, Tick t) {
+        // Sinking in a chunk the client does not have yet replaces the motion: none of a correction is left.
+        double kept = walkBest.inWater ? 0.800000011920929D : walkBest.inLava ? 0.5D
+                : w.columnLoaded((int) walkBest.x, (int) walkBest.z) ? 0.9800000190734863D : 0.0D;
         double dx = flyBest.motionX - walkBest.motionX;
         double dy = flyBest.motionY + 0.6D * (t.y - flyBest.y) - walkBest.motionY - kept * (t.y - walkBest.y);
         double dz = flyBest.motionZ - walkBest.motionZ;
@@ -2546,7 +2667,7 @@ public final class MovementPredictor {
         // the caller's margin) and than two sine tables differ changes nothing below but how far a move could go.
         boolean cuts = cutsMoves && !start.flying && !trackFlight;
         double told = Math.max(looseSlack, TRIG_GAP) + CUT_MARGIN;
-        double left = t.exact ? 0.0D : omit;
+        double left = t.exact ? 0.0D : omit + answerGap;
         trial.aimX = t.exact ? t.x : sentX;
         trial.aimY = t.exact ? t.y : sentY;
         trial.aimZ = t.exact ? t.z : sentZ;
@@ -2626,7 +2747,7 @@ public final class MovementPredictor {
                                         // It may have ended there, free of walls or with the other on-ground (a jump
                                         // under a ceiling steps back down).
                                         double may = t.exact ? reach(trial, t.x, t.y, t.z, faces)
-                                                : Math.max(0.0D, reach(trial, sentX, sentY, sentZ, faces) - omit);
+                                                : Math.max(0.0D, reachSent(trial, faces) - omit);
                                         uncertainScore = Math.min(uncertainScore, may);
                                         searchScore = Math.min(searchScore, may);
                                         minFreeScore = Math.min(minFreeScore, may);
@@ -2690,6 +2811,7 @@ public final class MovementPredictor {
                                         bestStartWeb = start.inWeb;
                                         bestStartBody = start.body;
                                         bestStartSprint = start.airSprinting;
+                                        bestStartCrouch = start.crouched;
                                         bestMotionX = start.motionX;
                                         bestMotionY = start.motionY;
                                         bestMotionZ = start.motionZ;
@@ -3411,10 +3533,11 @@ public final class MovementPredictor {
             double dz = t.z - p.z;
             return Math.sqrt(dx * dx + dy * dy + dz * dz) + tie;
         }
-        double dx = p.x - sentX;
-        double dy = p.y - sentY;
-        double dz = p.z - sentZ;
-        double d = dx * dx + dy * dy + dz * dz;
+        double d = fromSent(p.x, p.y, p.z);
+        if (answerGap > 0.0D && d <= omit * omit && !within(p.x - sentX, p.y - sentY, p.z - sentZ, omit)) {
+            // Only near the teleport's place: after one that ends near the last sent position.
+            return ANSWER_TIE + tie;
+        }
         return (d <= omit * omit ? 0.0D : Math.sqrt(d) - omit) + tie;
     }
 
@@ -3506,7 +3629,8 @@ public final class MovementPredictor {
      * each of ten starts around the edge of the slack, without and with the motion that way, the input is played, and
      * where it moves otherwise than from the middle, played again from the start that its miss asks for. No start inside
      * a block the closest one is outside of: the client was never there, and a move out of a block meets nothing. Beside
-     * such a block the starts halfway up and down count too: over its edge, or under it.
+     * such a block the starts halfway up and down count too: over its edge, or under it. So do those that move to a
+     * floor or a ceiling: the one straight below may fall past its edge.
      */
     private boolean shiftedStart(BlockStates w, Tick t, double mx, double my, double mz, int striderFrom, int striderTo,
             boolean otherGround, boolean stateGround, boolean mayJump) {
@@ -3527,11 +3651,13 @@ public final class MovementPredictor {
         shiftWeb = start.webNear(w, posSlack + LANDED);
         shiftSides = 0;
         for (int a = 0; a < AROUND_X.length; a++) {
-            if (a >= HALFWAY && (shiftSides & 1 << (a - HALFWAY & 7)) != 0
-                    && (shiftSides & 1 << (a < HALFWAY + 8 ? ABOVE : BELOW)) != 0) {
-                continue; // no block's edge between the two it lies between
-            }
             place(w, posSlack * AROUND_X[a], posSlack * AROUND_Y[a], posSlack * AROUND_Z[a], 0.0D, 0.0D, 0.0D);
+            if (a >= HALFWAY && (shiftSides & 1 << (a - HALFWAY & 7)) != 0
+                    && (shiftSides & 1 << (a < HALFWAY + 8 ? ABOVE : BELOW)) != 0
+                    && start.sweepFree(w, start.x, start.y + (a < HALFWAY + 8 ? Math.max(0.0D, my + motionSlack)
+                            : Math.min(0.0D, my - motionSlack)), start.z, -LANDED)) {
+                continue; // no block's edge between the two it lies between, nor a floor or ceiling it moves to
+            }
             if (shiftInBlock || boxFree(w)) {
                 shiftSides |= 1 << a;
             }
@@ -4065,6 +4191,21 @@ public final class MovementPredictor {
     }
 
     /**
+     * The followed tick rises to just under a ceiling, from a vertical motion not known (a wall in a liquid lifted the
+     * client in a position it left out): the ceiling, over where the tick began, took the rest of it, as
+     * {@link #landing} for the floor.
+     */
+    private void underCeiling(BlockStates w, Tick t) {
+        phase.corrX = trial.corrX;
+        phase.corrY = trial.corrY + INTO_FLOOR;
+        phase.corrZ = trial.corrZ;
+        runChosen(w, t, phase);
+        if (distance(t, phase) <= LANDED && phase.onGround == trial.onGround && !phase.uncertain) {
+            trial.copyFrom(phase);
+        }
+    }
+
+    /**
      * The followed tick rose to the client's position through the air, but the client is on the ground there: it walked
      * up a step (or a slab, a stair), which leaves no vertical motion. The same keys without a jump, with the horizontal
      * motion that reaches it, replace {@link #trial} if the step ends on that position.
@@ -4096,6 +4237,18 @@ public final class MovementPredictor {
         run(w, t, p, usedVelocity, bestSlowdowns, best.trig, bestSprintSpeed, bestItem, bestJumpKey, bestKeys,
                 p.corrX, p.corrY, p.corrZ);
         velCand = 0;
+    }
+
+    /** NetHandlerPlayClient runs before the tick: S12 sets the motion, S27 adds to it. */
+    private static void push(PlayerPhysics p, Tick t, int cand, double scaleH, double scaleV) {
+        double vx = scaleH * (cand == 0 ? t.velX : t.altX[cand - 1]);
+        double vy = scaleV * (cand == 0 ? t.velY : t.altY[cand - 1]);
+        double vz = scaleH * (cand == 0 ? t.velZ : t.altZ[cand - 1]);
+        // A knockback share scales an explosion's push the same way: motion before + share x push.
+        boolean adds = cand == 0 ? t.velocityAdds : t.altAdds[cand - 1];
+        p.motionX = adds ? p.motionX + vx : vx;
+        p.motionY = adds ? p.motionY + vy : vy;
+        p.motionZ = adds ? p.motionZ + vz : vz;
     }
 
     private void run(BlockStates w, Tick t, PlayerPhysics p, boolean vel, int slowdowns, int trig,
@@ -4131,21 +4284,7 @@ public final class MovementPredictor {
         p.corrY = cy;
         p.corrZ = cz;
         if (vel) {
-            // NetHandlerPlayClient runs before the tick: S12 sets the motion, S27 adds to it.
-            int c = velCand;
-            double vx = c == 0 ? t.velX : t.altX[c - 1];
-            double vy = c == 0 ? t.velY : t.altY[c - 1];
-            double vz = c == 0 ? t.velZ : t.altZ[c - 1];
-            if (c == 0 ? t.velocityAdds : t.altAdds[c - 1]) {
-                // A knockback share scales an explosion's push the same way: motion before + share x push.
-                p.motionX += scaleH * vx;
-                p.motionY += scaleV * vy;
-                p.motionZ += scaleH * vz;
-            } else {
-                p.motionX = scaleH * vx;
-                p.motionY = scaleV * vy;
-                p.motionZ = scaleH * vz;
-            }
+            push(p, t, velCand, scaleH, scaleV);
         } else if (scaleStart) {
             p.motionX *= scaleH;
             p.motionY *= scaleV;
@@ -4191,12 +4330,12 @@ public final class MovementPredictor {
      * them. 0 if no tick was found.
      */
     public int velocityTies() {
-        return found ? tieMask : 0;
+        return !found ? 0 : hiddenCand >= 0 ? 1 << hiddenCand + 1 : tieMask;
     }
 
     /** True if the chosen prediction applied one of the tick's velocities (the caller drops it from its queue). */
     public boolean usedVelocity() {
-        return usedVelocity;
+        return usedVelocity || hiddenCand >= 0;
     }
 
     /** States kept for the next tick besides the followed one (a tie that left different states), for tests. */
@@ -4206,7 +4345,7 @@ public final class MovementPredictor {
 
     /** With {@link #usedVelocity}: which one, 0 the newest ({@code Tick.vel*}), from 1 {@code Tick.alt*[k - 1]}. */
     public int usedCandidate() {
-        return usedCand;
+        return hiddenCand >= 0 ? hiddenCand : usedCand;
     }
 
     /**

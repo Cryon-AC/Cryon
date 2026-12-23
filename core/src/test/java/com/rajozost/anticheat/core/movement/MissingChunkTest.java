@@ -172,6 +172,43 @@ class MissingChunkTest {
         assertEquals(0, r[1]);
     }
 
+    /** Flying or not is open after a world change: a sink keeps nothing of the motion followed, a flight 0.6 of it. */
+    @Test
+    void aFlightThatMayBeASinkIsFollowedAsEither() {
+        PlayerPhysics p = new PlayerPhysics();
+        p.x = 20.5;
+        p.y = 80.0;
+        p.z = 0.5;
+        p.flying = true;
+        p.flySpeed = 0.05F;
+        MovementPredictor predictor = new MovementPredictor();
+        MovementPredictor.Tick t = new MovementPredictor.Tick();
+        t.exact = true;
+        t.flySpeed = 0.05F;
+        t.fly = ClientFlight.WALKING | ClientFlight.FLYING;
+        int judged = 0;
+        int ticks = 0;
+        boolean[] up = {true, false, false, true, false, true, false, true, true};
+        for (boolean jump : up) {
+            if (jump) {
+                // EntityPlayerSP.onLivingUpdate: before the tick.
+                p.motionY += 0.15F;
+            }
+            p.tick(WORLD, 0, 0, false, false);
+            t.x = p.x;
+            t.y = p.y;
+            t.z = p.z;
+            t.unknown = ticks++ == 0;
+            predictor.tick(WORLD, t);
+            if (predictor.judged()) {
+                judged++;
+                assertTrue(predictor.offset() <= predictor.tolerance(), predictor.offset() + " > "
+                        + predictor.tolerance());
+            }
+        }
+        assertTrue(judged >= 5, "judged " + judged);
+    }
+
     /** #174: a column whose data is in flight may be empty or loaded on the client; its ticks are not judged. */
     @Test
     void aColumnInFlightIsNotJudged() {

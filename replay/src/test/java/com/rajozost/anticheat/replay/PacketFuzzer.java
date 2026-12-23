@@ -1609,6 +1609,8 @@ final class PacketFuzzer {
                     }
                     break;
                 case D_SLOT:
+                    // EntityPlayer.onUpdate: another item in the hand ends the sword's block; a shield is in the off hand.
+                    using &= modern || slot == (int) a;
                     slot = (int) a;
                     break;
                 case D_VELOCITY:

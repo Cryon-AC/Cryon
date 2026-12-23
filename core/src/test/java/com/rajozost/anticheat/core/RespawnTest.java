@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -144,5 +145,37 @@ class RespawnTest {
         assertTrue(ctx.self().sneaking());
         ctx.clientTransaction(t++, 0, after, true);
         assertFalse(ctx.self().sneaking());
+    }
+
+    /** A proxy names the version a while after the join: a client that loads its world until then still loads it. */
+    @Test
+    void aVersionNamedLateFindsTheClientStillLoading() {
+        PlayerContext late = new PlayerContext(UUID.randomUUID(), "t");
+        late.serverJoinGame(0, 1);
+        for (int i = 0; i < 100; i++) {
+            late.clientFlying(1 + i, false, 0, 0, 0, false, 0F, 0F, false);
+        }
+        assertTrue(late.loadingWorld(), "not known yet whether it loads");
+        late.clientVersion(200, Protocols.V1_21_9);
+        late.clientTickEnd(200);
+        assertTrue(late.loadingWorld(), "for at most 620 ticks");
+        late.clientFlying(201, false, 0, 0, 0, false, 0F, 0F, false);
+        assertTrue(late.loadingWorld());
+        late.clientFlying(202, true, 0.5, 64, 0.5, false, 0F, 0F, false);
+        assertFalse(late.loadingWorld(), "the new player's first tick sends its position");
+    }
+
+    /** The 60 ticks of 1.21.4-1.21.8 may be over when the version comes. */
+    @Test
+    void aVersionNamedLateMayFindTheWaitOver() {
+        PlayerContext late = new PlayerContext(UUID.randomUUID(), "t");
+        late.serverJoinGame(0, 1);
+        for (int i = 0; i < 100; i++) {
+            late.clientFlying(1 + i, false, 0, 0, 0, false, 0F, 0F, false);
+        }
+        late.clientVersion(200, Protocols.V1_21_4);
+        late.clientTickEnd(200);
+        late.clientFlying(201, false, 0, 0, 0, false, 0F, 0F, false);
+        assertFalse(late.loadingWorld());
     }
 }

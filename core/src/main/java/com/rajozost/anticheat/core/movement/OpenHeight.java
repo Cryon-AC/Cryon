@@ -23,6 +23,9 @@ final class OpenHeight {
     static final int CALM_TICKS = 5;
     private static final double HAIR = 1.0E-7D;
     /** One tick's box touches at most this many columns and cells (a longer move is not judged here). */
+    private static final int LILY_PAD = 111;
+    /** The height of a lily pad up to 1.8. */
+    private static final double PAD = 0.015625D;
     private static final int MAX_COLUMNS = 16;
     private static final int MAX_HEIGHT = 8;
     /** Blocks that change a player's vertical motion: liquids, cobweb, ladder, vine, slime, bed, pistons. */
@@ -74,10 +77,10 @@ final class OpenHeight {
      */
     double miss(BlockStates w, MovementPredictor.Tick t, double limit) {
         from = y;
-        double off = off(t, y, limit);
+        double off = off(w, t, y, limit);
         if (t.back && known && !(Math.abs(off) <= limit)) {
             // Its own block, refused by the server, may have put it back to there first; its motion goes on.
-            double back = t.ghosts > 0 || !lastExact ? Double.NaN : off(t, t.backY, limit);
+            double back = t.ghosts > 0 || !lastExact ? Double.NaN : off(w, t, t.backY, limit);
             from = Math.abs(back) <= limit ? t.backY : Double.NaN;
             off = Math.abs(back) > limit ? closer(off, back) : 0.0D;
         }
@@ -96,7 +99,7 @@ final class OpenHeight {
     }
 
     /** {@link #miss} for a move from height {@code start}, whatever is around the player; NaN if not known. */
-    private double off(MovementPredictor.Tick t, double start, double limit) {
+    private double off(BlockStates w, MovementPredictor.Tick t, double start, double limit) {
         double dy = t.y - start;
         double jump = jump(t.jumpBoost);
         if (ground) {
@@ -104,7 +107,14 @@ final class OpenHeight {
                 return 0.0D;
             }
             double off = closer(dy - jump, dy + GRAVITY * DRAG);
-            return t.effectAlt ? closer(off, dy - jump(t.altJumpBoost)) : off;
+            if (t.effectAlt) {
+                off = closer(off, dy - jump(t.altJumpBoost));
+            }
+            if (!lastExact && Math.abs(off) > limit && besidePad(w, t)) {
+                // Walked off a lily pad or onto one, with a position too near the last one to be sent.
+                off = closer(off, closer(off - PAD, off + PAD));
+            }
+            return off;
         }
         if (t.ghosts > 0) {
             return Double.NaN;
@@ -115,6 +125,24 @@ final class OpenHeight {
             return closer(dy, dy - motion);
         }
         return dy - motion;
+    }
+
+    /** 1.8: a lily pad under the box or beside it, the only block whose top is within the threshold of another's. */
+    private boolean besidePad(BlockStates w, MovementPredictor.Tick t) {
+        if (Protocols.newerThan18(t.protocol)) {
+            return false;
+        }
+        int by = PlayerPhysics.floor(y);
+        double reach = PlayerPhysics.HALF_WIDTH + NEAR;
+        for (int bx = PlayerPhysics.floor(x - reach); bx <= PlayerPhysics.floor(x + reach); bx++) {
+            for (int bz = PlayerPhysics.floor(z - reach); bz <= PlayerPhysics.floor(z + reach); bz++) {
+                int state = w.state(bx, by, bz);
+                if (state < 0 || state >>> 12 != 0 || state >>> 4 == LILY_PAD) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** After every tick {@link #miss} was asked about. */

@@ -149,6 +149,8 @@ public final class PlayerContext implements ConnectionEvents {
     private static final byte INPUT_NEW = 2;
     /** Ticks since the client made its player entity (join, respawn) that showed no movement of it; -1 after the first. */
     private int loadingTicks = -1;
+    /** {@link #clientVersion} was reported. A proxy may name it after the join, while the client loads its world. */
+    private boolean versionNamed;
 
     /**
      * Downlink jitter a fresh view allows on top of the floor at least: only updates written longer ago than floor +
@@ -1338,7 +1340,8 @@ public final class PlayerContext implements ConnectionEvents {
                 skippedBeforeTick = skipped;
             }
             cameraAwayThisTick = cameraMayBeAway();
-            if (loadingTicks >= 0 && (hasPos || hasLook || ++loadingTicks >= Protocols.worldLoadTicks(protocol))) {
+            if (loadingTicks >= 0 && (hasPos || hasLook
+                    || ++loadingTicks >= Protocols.worldLoadTicks(versionNamed ? protocol : Protocols.V26_4))) {
                 loadingTicks = -1;
             }
             tickHadLook = hasLook;
@@ -2197,6 +2200,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
+        versionNamed = true;
         if (!Protocols.putsBack(protocol)) {
             putBacks = null;
         } else if (putBacks == null) {
@@ -2466,10 +2470,11 @@ public final class PlayerContext implements ConnectionEvents {
      * The client may still load the world after a join or respawn and not tick its player ({@link
      * Protocols#worldLoadTicks}), while every tick end still becomes a flying packet: these prove nothing about the
      * player, which neither falls nor takes knockback. Over with the first movement of its own (a new player always
-     * sends its position). Always false for a client whose tick ends are not reported.
+     * sends its position). Always false for a client whose tick ends are not reported, once its version is named: until
+     * then a client that has not moved yet may be one.
      */
     public boolean loadingWorld() {
-        return tickEnd && (loadingTicks >= 0 || respawnPending) && Protocols.worldLoadTicks(protocol) > 0;
+        return !versionNamed ? loadingTicks >= 0 : tickEnd && (loadingTicks >= 0 || respawnPending) && Protocols.worldLoadTicks(protocol) > 0;
     }
 
     /**
@@ -3214,7 +3219,8 @@ public final class PlayerContext implements ConnectionEvents {
         // An S09 took the client to another slot and a key took it back before the tick looked at the stack in use: it
         // reports both, a tick apart, and the use goes on.
         long tick = self.tick() - packetAnswers();
-        boolean back = slot == echoFrom && tick - echoTick == 1L;
+        // Before its first report the slot it was in is not known: any may be the one it went back to.
+        boolean back = (slot == echoFrom || echoFrom < 0) && tick - echoTick == 1L;
         long acked = latency.ackedSequence();
         // A report sent before the S09 can have reached the client is its own, not the echo.
         if ((!changed || slot == serverSlot) && slot != lastSlotPacket && acked >= serverSlotSeq) {
