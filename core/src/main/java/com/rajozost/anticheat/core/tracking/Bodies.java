@@ -22,6 +22,13 @@ public final class Bodies {
     private static final int SETTLE_PLAYER = 4;
     /** Up to 1.21.4 a boat is 10 ticks on its way ({@code Boat.lerpTo}). */
     private static final int SETTLE_OTHER = 11;
+    /**
+     * How much of its way from an older place is at most left after those ticks: each takes a part of what is left, a
+     * third or a tenth of it with a new packet every tick ({@code (2/3)^3}, {@code 0.9^10}).
+     */
+    private static final double LEFT = 0.35D;
+    /** Farther than this (64 blocks from where it is shown) it is put there at once. */
+    private static final double SLIDES = 80.0D;
     /** Rounding. */
     private static final double MARGIN = 1.0D / 64.0D;
     /** A rider sits this close to its vehicle's middle, and is put down as far from it. */
@@ -70,17 +77,27 @@ public final class Bodies {
         /** The boxes start over once the client has surely reached the first place of the newer one. */
         void settle(long settled, long sent) {
             if (settled > since) {
-                System.arraycopy(box, 0, box, 6, 6);
+                for (int i = 0; i < 3; i++) {
+                    box[i + 6] = box[i] - left(box[i] - box[i + 6]);
+                    box[i + 9] = box[i + 3] + left(box[i + 9] - box[i + 3]);
+                }
                 clear(box, 0);
                 at(x, y, z);
                 since = sent;
             }
         }
 
+        /** What is left of {@code beyond} blocks outside of the places since. */
+        private static double left(double beyond) {
+            return beyond * LEFT > MARGIN && beyond < SLIDES ? beyond * LEFT : 0.0D;
+        }
+
         boolean overlaps(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+            // Also anywhere between the two: it slides from the one to the other.
             double[] b = box;
-            return maxX > b[0] && minX < b[3] && maxZ > b[2] && minZ < b[5] && maxY > b[1] && minY < b[4]
-                    || maxX > b[6] && minX < b[9] && maxZ > b[8] && minZ < b[11] && maxY > b[7] && minY < b[10];
+            return maxX > Math.min(b[0], b[6]) && minX < Math.max(b[3], b[9])
+                    && maxZ > Math.min(b[2], b[8]) && minZ < Math.max(b[5], b[11])
+                    && maxY > Math.min(b[1], b[7]) && minY < Math.max(b[4], b[10]);
         }
 
         private static void clear(double[] box, int from) {

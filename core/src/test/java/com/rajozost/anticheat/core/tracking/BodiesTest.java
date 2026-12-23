@@ -169,6 +169,76 @@ class BodiesTest {
         assertTrue(free > 1000, "free " + free);
     }
 
+    /**
+     * An entity slides a part of what is left of its way with every tick, and starts over with every packet: one put
+     * blocks away while it moves on is still on its way there after the ticks a slide takes.
+     */
+    @Test
+    void neverFreeWhereAFarSlideStillPasses() {
+        Random random = new Random(9L);
+        int met = 0;
+        int free = 0;
+        for (int round = 0; round < 600; round++) {
+            Bodies told = new Bodies();
+            int steps = round % 2 == 0 ? 3 : 10;
+            int delay = random.nextInt(8);
+            int jitter = random.nextInt(4);
+            int every = 1 + random.nextInt(3);
+            double[] now = {0.0D, 64.0D, 0.0D};
+            double[] shown = now.clone();
+            double[] goal = now.clone();
+            int left = 0;
+            double[][] sentAt = new double[301][];
+            double vx = 0.0D;
+            double vz = 0.0D;
+            told.put(1, round % 2 == 0, 0.0D, 64.0D, 0.0D, 0.3D, 1.8D, 0L);
+            // Others see it come past where they stand.
+            double x = random.nextInt(9) - 4;
+            double z = random.nextInt(9) - 4;
+            int read = 0;
+            boolean pushedBefore = false;
+            for (int t = 1; t <= 300; t++) {
+                if (t % 40 == 0) {
+                    now[0] = random.nextInt(25) - 12;
+                    now[2] = random.nextInt(25) - 12;
+                    told.placed(1, now[0], 64.0D, now[2], true, t - 1);
+                    sentAt[t] = now.clone();
+                    vx = random.nextDouble() * 0.6D - 0.3D;
+                    vz = random.nextDouble() * 0.6D - 0.3D;
+                } else if (t % every == 0) {
+                    int dx = (int) (vx * every * 4096.0D);
+                    int dz = (int) (vz * every * 4096.0D);
+                    now[0] += dx / 4096.0D;
+                    now[2] += dz / 4096.0D;
+                    told.moved(1, dx, 0, dz, t - 1);
+                    sentAt[t] = now.clone();
+                }
+                int until = Math.max(read, t - delay - random.nextInt(jitter + 1));
+                while (read < until) {
+                    if (sentAt[++read] != null) {
+                        goal = sentAt[read];
+                        left = steps;
+                    }
+                }
+                told.tick(read);
+                boolean isFree = told.free(x - 0.3D, 64.0D, z - 0.3D, x + 0.3D, 65.8D, z + 0.3D, t);
+                boolean pushed = meets(shown, x, z);
+                if (left > 0) {
+                    shown[0] += (goal[0] - shown[0]) / left;
+                    shown[2] += (goal[2] - shown[2]) / left;
+                    left--;
+                }
+                pushed |= meets(shown, x, z);
+                assertFalse(isFree && (pushed || pushedBefore), "round " + round + " tick " + t + " steps " + steps);
+                met += pushed ? 1 : 0;
+                free += isFree ? 1 : 0;
+                pushedBefore = pushed;
+            }
+        }
+        assertTrue(met > 500, "met " + met);
+        assertTrue(free > 600 * 300 / 2, "free " + free);
+    }
+
     private static boolean meets(double[] at, double x, double z) {
         return Math.abs(at[0] - x) < 0.6D && Math.abs(at[2] - z) < 0.6D;
     }

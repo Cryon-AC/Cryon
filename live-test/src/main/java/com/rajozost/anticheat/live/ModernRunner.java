@@ -268,6 +268,12 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
     }
 
     @Override
+    public void turned(float toYaw, float toPitch) {
+        yaw = toYaw;
+        pitch = toPitch;
+    }
+
+    @Override
     public void placed(double x, double y, double z) {
         player.placed(x, y, z, teleportX, teleportY, teleportZ);
         note("placed " + x + " " + y + " " + z + " motion " + teleportX + " " + teleportY + " " + teleportZ);
