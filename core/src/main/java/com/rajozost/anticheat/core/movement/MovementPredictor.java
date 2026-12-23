@@ -3306,7 +3306,7 @@ public final class MovementPredictor {
     /** {@link #shiftedStart} with one input; {@link #start} and {@link #trial} are then the start and the tick. */
     private boolean explained(BlockStates w, Tick t, boolean vel, int k, boolean sprintSpeed, boolean item, int j,
             int keys) {
-        if (shiftRuns <= 0) {
+        if (shiftRuns <= 0 || spent()) {
             return false;
         }
         shiftRuns--;
@@ -3349,6 +3349,9 @@ public final class MovementPredictor {
             int a = d % AROUND_X.length;
             if ((shiftSides & 1 << a) == 0) {
                 continue;
+            }
+            if (spent()) {
+                return false;
             }
             // The second time around with the motion the client can have had that way as well.
             double hidden = d < AROUND_X.length ? 0.0D : motionSlack;

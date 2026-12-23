@@ -34,7 +34,7 @@ class WorstTickTest {
                     worst = Math.max(worst, worst(rough, protocol, pending, seed));
                 }
                 // The input that reaches the cap is played to its end, and the chosen one is followed after it.
-                assertTrue(worst <= 1.15D * MovementPredictor.MAX_READS,
+                assertTrue(worst <= 1.05D * MovementPredictor.MAX_READS,
                         worst + " block reads in one tick, protocol " + protocol + ", " + pending + " knockbacks");
             }
         }
