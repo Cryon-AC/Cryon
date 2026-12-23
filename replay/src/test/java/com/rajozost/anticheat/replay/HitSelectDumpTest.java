@@ -93,7 +93,8 @@ class HitSelectDumpTest {
                     });
                     reader.replay(new ConnectionEventsTee(spy, ctx));
                     out.println("HS\t" + f.getPath() + "\t" + hs.samples() + "\t" + hs.bestOnTime() + "\t"
-                            + hs.failures() + "\t" + hs.engagements() + "\t" + hs.failures(com.rajozost.anticheat.core.check.CheckType.HITSELECT_B));
+                            + hs.failures() + "\t" + hs.engagements() + "\t" + hs.failures(com.rajozost.anticheat.core.check.CheckType.HITSELECT_B)
+                            + "\t" + String.format("%.1f", hs.mostEvidence()));
                 } catch (Exception e) {
                     sb.append("!ERR").append(e);
                 }

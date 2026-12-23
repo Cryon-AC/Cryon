@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -39,11 +40,16 @@ import java.util.function.Supplier;
  * swing that may have missed, or with a dig (a block in front), still counts.
  *
  * <p>HitSelectB ("wait for first hit"): the player stood next to another player for {@value #FIRST_SILENT} ticks or
- * more without a click and without using an item, was hit (own {@code S12}, processed by the client when it answered
- * the transaction after it), and clicked within {@value #FIRST_REACT} ticks of that. A hand that waits reacts to the
- * hit in 3+ ticks (seeing it takes 150 ms+); the module only lifts its block on the hurt, under a clicker or a hand that
- * was clicking all along. {@value #FIRST_MIN} of the last {@value #FIRST_WINDOW} such engagements fast fails each fast
- * one. Measured on all traces (2026-11-24): 0 of 85 legit engagements fast. O(players near) per tick.
+ * more without a click and without using an item when its client processed a hit (own {@code S12}, processed when it
+ * answered the transaction after it), and clicked within {@value #FIRST_REACT} ticks of that. A hand that waits reacts to
+ * the hit in 3+ ticks (seeing it takes 150 ms+); the module only lifts its block on the hurt, under a clicker or a hand
+ * that was clicking all along. A hand that pauses, or hits once per knockback, may click right after a hit as well: its
+ * next click was due. So every engagement is weighed against how this player's own silences end ({@link #chance}): how
+ * many of the last {@value #SILENCES} that lasted as long ended by a click within the same ticks, hit or not. Above
+ * {@value #FIRST_CHANCE} it is not judged. Otherwise a fast one adds the log of {@value #FIRST_SHARE} over that chance, a
+ * slow one the log of the shares that are left (below zero); from {@link #FIRST_EVIDENCE} on each fast one fails, and
+ * only confirmed failures are reported (docs/checks/hitselect.md). O(players near) per tick, O({@value #SILENCES}) per
+ * engagement.
  *
  * <p>1.9+ clients: the 1.8 server's hurt resistance is the same, and with ViaVersion's attack speed 20 (or the default
  * 4) the client's own charge is full within 5 ticks, so it gives no reason to stay silent for 9. A hand that keeps the
@@ -83,8 +89,19 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     static final int FIRST_SILENT_MODERN = 30;
     /** HitSelectB: most ticks from the processed hit to the first click that count as fast. */
     static final int FIRST_REACT = 1;
-    static final int FIRST_WINDOW = 4;
-    static final int FIRST_MIN = 3;
+    /** HitSelectB: the player's silences next to a player that are kept to tell how they end. */
+    static final int SILENCES = 64;
+    /** HitSelectB: a module's share of fast engagements: over 12 clicks a second all of them, over 8 0.8, over 6 0.6. */
+    static final double FIRST_SHARE = 0.7D;
+    /** HitSelectB: a silence that ends in time by itself more often than this is not judged: a fast click tells little. */
+    static final double FIRST_CHANCE = 0.25D;
+    /** HitSelectB: the evidence a fast engagement fails from: 100,000 to 1 against the player's own silences. */
+    static final double FIRST_EVIDENCE = Math.log(100_000.0D);
+    /** Evidence beyond {@link #FIRST_EVIDENCE} is not kept, so a few slow engagements end it. */
+    private static final double FIRST_EVIDENCE_MAX = FIRST_EVIDENCE + 3.0D;
+    /** Before any silence is known one in eight is taken to end in time by itself; it weighs like four silences. */
+    private static final double CHANCE_ENDED = 0.5D;
+    private static final double CHANCE_SEEN = 4.0D;
     /** HitSelectB: ticks after the hit after which the engagement is dropped. */
     private static final int FIRST_MAX = 20;
     /** Targets remembered for their last landed hit. */
@@ -100,16 +117,20 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     private int silent;
     private boolean kbPending;
     private long kbSeq;
-    private int silentAtKb;
     private long kbTick = -1;
+    /** Silent ticks when the client processed the hit of {@link #kbTick}. */
+    private int silentAtKb;
     /** {@link #gaps} before the span {@link #kbTick} closed, and {@link PlayerContext#skipClockFloor} at it. */
     private long kbGaps;
     private double kbFloor;
-    private final boolean[] fast = new boolean[FIRST_WINDOW];
-    private int firstCount;
-    private int firstNext;
-    private int fastInWindow;
+    /** Ticks of the last silences that lasted {@link #firstSilent} or more; negative: not ended by a click. */
+    private final int[] silences = new int[SILENCES];
+    private int silenceCount;
+    private int silenceNext;
+    private double evidence;
+    private double mostEvidence;
     private long engagements;
+    private long fastEngagements;
     private boolean anyNear;
     /** The player {@link #accept} scans for; set for the scan only. */
     private PlayerContext scanPlayer;
@@ -263,26 +284,38 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
             kbTick = -1;
             return;
         }
+        int enough = firstSilent(player);
         if (kbPending && player.latency().ackedSequence() > kbSeq) {
             kbPending = false;
-            if (silentAtKb >= firstSilent(player) && kbTick < 0) {
+            // The silence the client itself saw: one that ended between the server's hit and its arrival is no waiting.
+            if (silent >= enough && kbTick < 0) {
                 kbTick = tick;
+                silentAtKb = silent;
                 kbGaps = gapsBefore;
                 kbFloor = player.skipClockFloor();
             }
         }
         if (kbTick >= 0) {
-            long react = tick - kbTick;
+            int react = (int) (tick - kbTick);
             if (clicked) {
                 if (react > FIRST_REACT || react + player.skippedSince(gaps - kbGaps, kbFloor) <= FIRST_REACT) {
                     judgeFirst(player, react);
                 }
+                ended(silentAtKb + react);
                 kbTick = -1;
-            } else if (react > FIRST_MAX) {
+                silent = 0;
+                return;
+            }
+            if (react > FIRST_MAX) {
+                ended(-(silentAtKb + react));
                 kbTick = -1;
+                silent = 0;
             }
         }
         if (clicked || usingItem) {
+            if (silent >= enough && kbTick < 0) {
+                ended(clicked ? silent : -silent);
+            }
             silent = 0;
             return;
         }
@@ -293,7 +326,41 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
         anyNear = false;
         player.entities().forEach(this);
         scanPlayer = null;
-        silent = anyNear ? silent + 1 : 0;
+        if (anyNear) {
+            silent++;
+        } else {
+            if (silent >= enough && kbTick < 0) {
+                ended(-silent);
+            }
+            silent = 0;
+        }
+    }
+
+    /** A silence next to a player ended after {@code ticks} by a click, or in another way after {@code -ticks}. */
+    private void ended(int ticks) {
+        silences[silenceNext] = ticks;
+        silenceNext = (silenceNext + 1) % SILENCES;
+        silenceCount = Math.min(SILENCES, silenceCount + 1);
+    }
+
+    /**
+     * The chance that a silence of this player that lasted {@code ticks} ends by a click within {@link #FIRST_REACT} ticks
+     * more by itself: the share of the kept ones that did, hit or not. A hit that has nothing to do with the click finds
+     * it as often as that.
+     */
+    private double chance(int ticks) {
+        double seen = CHANCE_SEEN;
+        double ended = CHANCE_ENDED;
+        for (int i = 0; i < silenceCount; i++) {
+            int s = silences[i];
+            if (s >= ticks && s <= ticks + FIRST_REACT) {
+                seen++;
+                ended++;
+            } else if (Math.abs(s) > ticks + FIRST_REACT) {
+                seen++;
+            }
+        }
+        return ended / seen;
     }
 
     /** Scans one tracked player for HitSelectB: certainly within reach on every branch. No allocation. */
@@ -317,26 +384,32 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
         return Protocols.newerThan18(player.protocol()) ? FIRST_SILENT_MODERN : FIRST_SILENT;
     }
 
-    private void judgeFirst(PlayerContext player, long react) {
+    private void judgeFirst(PlayerContext player, int react) {
         boolean isFast = react <= FIRST_REACT;
-        if (firstCount == FIRST_WINDOW && fast[firstNext]) {
-            fastInWindow--;
+        double chance = chance(silentAtKb);
+        if (chance > FIRST_CHANCE) {
+            return;
         }
-        fast[firstNext] = isFast;
-        firstNext = (firstNext + 1) % FIRST_WINDOW;
-        firstCount = Math.min(FIRST_WINDOW, firstCount + 1);
-        if (isFast) {
-            fastInWindow++;
-        }
+        double weight = isFast ? Math.log(FIRST_SHARE / chance) : Math.log((1.0D - FIRST_SHARE) / (1.0D - chance));
+        evidence = Math.max(0.0D, Math.min(FIRST_EVIDENCE_MAX, evidence + weight));
+        mostEvidence = Math.max(mostEvidence, evidence);
         engagements++;
+        if (isFast) {
+            fastEngagements++;
+        }
         CheckSettings s = config.get().get(CheckType.HITSELECT_B);
         if (!s.enabled) {
             return;
         }
-        if (isFast && fastInWindow >= FIRST_MIN) {
-            first.fail(player, s, sink, 0.0D, String.format("stood next to a player %d+ ticks without clicking, was hit"
-                    + " and clicked %d tick%s later; %d of the last %d engagements like that", firstSilent(player), react,
-                    react == 1 ? "" : "s", fastInWindow, firstCount));
+        if (isFast && evidence >= FIRST_EVIDENCE) {
+            Violation v = first.failDeferred(player, s, 1.0D, 0.0D, String.format("stood next to a player %d ticks"
+                    + " without clicking, was hit and clicked %d tick%s later; %d of %d times like that, and %.0f%% of"
+                    + " its silences that long end by themselves in that time", silentAtKb, react,
+                    react == 1 ? "" : "s", fastEngagements, engagements, 100.0D * chance));
+            if (v.confirmed) {
+                // One failure alone is a pausing hand's bad luck now and then, so it is counted, not told.
+                first.report(sink, v);
+            }
         } else if (!isFast) {
             first.pass(s);
         }
@@ -347,7 +420,6 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
         if (!kbPending) {
             kbPending = true;
             kbSeq = player.latency().sentSequence();
-            silentAtKb = silent;
         }
     }
 
@@ -447,6 +519,11 @@ public final class HitSelectChecks implements PlayerContext.TickListener, Player
     /** HitSelectB: engagements judged (silent next to a player, hit, then a click). */
     public long engagements() {
         return engagements;
+    }
+
+    /** HitSelectB: the most evidence so far, {@link #FIRST_EVIDENCE} fails (research). */
+    public double mostEvidence() {
+        return mostEvidence;
     }
 
     public long failures(CheckType type) {

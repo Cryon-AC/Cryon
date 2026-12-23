@@ -288,7 +288,9 @@ What it means:
   two that passed at any share; their margins hold for whole sessions of the most regular hands
   (`docs/checks/wtap.md`), which leaves a module room on a share of its hits. What stays open is what a hand does too: a
   blockhit after the hit, a stop in the hit tick with a start late enough for a double tap (no sprint key) to explain
-  it (the sprint is back 4+ ticks after the hit), and HitSelect on the server's hurt time.
+  it (the sprint is back 4+ ticks after the hit), and HitSelect on the server's hurt time. Waiting for the first hit
+  (2026-12-23, #244; not searched) is HitSelectB's: over a clicker it is flagged within 25 waits in 468 of 480 fights,
+  and a hand that pauses or hits once per knockback no longer is (`FirstHitTest`).
 - **Aura while the player eats, blocks or digs** (2026-12-22, #323): `KillAuraSimulation.Busy` (a golden apple, a
   2-second sword block or a 23-tick dig every 5 s of a fight) and `Hide` (how the aura makes the use look over), scope
   KillAura, PacketOrder, FastBreak and AutoBlock. Before, 48-65 attacks a minute passed while eating, 75 while digging
