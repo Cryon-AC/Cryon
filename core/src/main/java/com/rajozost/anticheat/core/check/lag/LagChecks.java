@@ -24,10 +24,11 @@ import java.util.function.Supplier;
  * the last {@value #FLOOR_WINDOW_SECONDS} s). One late answer proves nothing: networks have spikes. What a network does
  * not do is hold packets again and again exactly while the player attacks, on a connection that otherwise answers
  * fast. So a check only fails when its {@value #EPISODES_TO_FAIL}th <em>combat hold</em> arrives within
- * {@value #EPISODE_WINDOW_SECONDS} s, <em>and</em> the player holds packets at least {@value #COMBAT_RATIO} times as
- * often per second of fighting as per second out of combat (the player's own baseline, decayed over
- * {@value #BASELINE_TAU_SECONDS} s, known after {@value #MIN_CALM_SECONDS} s out of combat), more often than chance
- * gives. A player with a bad connection spikes in and out of combat alike; a cheat holds packets when it helps.
+ * {@value #EPISODE_WINDOW_SECONDS} s, <em>and</em> the player holds packets more than {@value #BACKTRACK_RATIO}
+ * (BacktrackA) or {@value #FAKELAG_RATIO} (FakeLagA) times as often per second of fighting as per second out of
+ * combat, beyond chance (the player's own baseline, decayed over {@value #BASELINE_TAU_SECONDS} s, known after
+ * {@value #MIN_CALM_SECONDS} s out of combat). A player with a bad connection spikes in and out of combat alike; a
+ * cheat holds packets when it helps.
  * <ul>
  *   <li><b>BacktrackA</b> (inbound hold, Backtrack): a run of answers more than {@value #INBOUND_EXCESS_MS} ms above
  *       the floor while the client's flying packets kept arriving at least every {@value #SMOOTH_GAP_MS} ms, and the
@@ -75,7 +76,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final double CALM_PRIOR_HOLDS = 1.0D;
     static final double CALM_PRIOR_SECONDS = 5.0D;
     /** How many times more often than out of combat a player must hold packets while fighting. */
-    static final double COMBAT_RATIO = 2.5D;
+    static final double BACKTRACK_RATIO = 3.5D;
+    static final double FAKELAG_RATIO = 2.5D;
     /**
      * A cheat holds for its configured delay every time, a bad connection for whatever the loss costs. When the last
      * {@value #STEADY_HOLDS} combat holds of BacktrackA all lasted {@value #STEADY_MIN_ANSWERS}+ answers and their
@@ -1416,10 +1418,11 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             return false;
         }
         // Both rates are estimates from a few holds: a line that loses packets stalls two or three times in the first
-        // seconds of a fight now and then. So even a connection that held COMBAT_RATIO times as often as in calm play
-        // would hardly ever hold this many times in the same time by chance (Poisson).
+        // seconds of a fight now and then. So even a connection that held ratio times as often as in calm play would
+        // hardly ever hold this many times in the same time by chance (Poisson).
         double calmRate = (calmRateHolds[i] + CALM_PRIOR_HOLDS) / (calmSeconds + CALM_PRIOR_SECONDS);
-        double expected = (steady ? STEADY_RATIO : COMBAT_RATIO) * calmRate * combatSeconds;
+        double ratio = steady ? STEADY_RATIO : i == 0 ? BACKTRACK_RATIO : FAKELAG_RATIO;
+        double expected = ratio * calmRate * combatSeconds;
         return steady ? combatRateHolds[i] >= expected
                 : chanceOf(Math.round(combatRateHolds[i]), expected) < CHANCE;
     }
