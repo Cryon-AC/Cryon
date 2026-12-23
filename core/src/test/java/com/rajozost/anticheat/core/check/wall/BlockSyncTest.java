@@ -196,7 +196,7 @@ class BlockSyncTest {
         sync.chunkLoaded(0, 0, 1, 0);
         sync.chunkLoaded(1, 0, 1, 0);
         sync.reconcile(AIR);
-        for (int i = 0; i < BlockSync.MAX_QUEUE; i++) {
+        for (int i = 0; i < GhostBlocks.MAX_QUEUE; i++) {
             sync.blockSent(i % 16, 64, 0, 0, 2, 0, 1);
         }
         sync.blockSent(20, 64, 0, 0, 2, 0, 1);
@@ -216,10 +216,10 @@ class BlockSyncTest {
     @Test
     void aFloodInEverySectionMakesEveryBlockUnknownUntilANewWorld() {
         sync.chunkLoaded(0, 0, 1, 0);
-        for (int i = 0; i < BlockSync.MAX_QUEUE; i++) {
+        for (int i = 0; i < GhostBlocks.MAX_QUEUE; i++) {
             sync.blockSent(0, 64, 0, 0, 2, 0, 1);
         }
-        for (int i = 0; i <= BlockSync.MAX_LOST_SECTIONS; i++) {
+        for (int i = 0; i <= GhostBlocks.MAX_LOST_SECTIONS; i++) {
             sync.blockSent(16 * i, 64, 0, 0, 2, 0, 1);
         }
         sync.reconcile(AIR);
@@ -232,7 +232,7 @@ class BlockSyncTest {
     @Test
     void tooManyGhostsLoseOnlyTheirSection() {
         sync.chunkLoaded(0, 0, 1, 0);
-        for (int i = 0; i < BlockSync.MAX_GHOSTS; i++) {
+        for (int i = 0; i < GhostBlocks.MAX_GHOSTS; i++) {
             sync.blockSent(i % 256, 64 + i / 256 % 64, i / 16384, GLASS, 2, 0, 1);
         }
         sync.blockSent(1000, 64, 1000, GLASS, 2, 0, 1);
@@ -1100,8 +1100,8 @@ class BlockSyncTest {
         sync.blockSent(3, 64, 5, 0, 7, LATER + 1, 2);
         assertFalse(sync.stable(3, 64, 5, 2, LATER + 2));
         sync.resent(4, 64, 5, STONE, LATER);
-        sync.blockSent(4, 64, 5, STONE, 7, LATER + 2 * BlockSync.RESEND_NANOS, 2);
-        assertFalse(sync.stable(4, 64, 5, 2, LATER + 2 * BlockSync.RESEND_NANOS));
+        sync.blockSent(4, 64, 5, STONE, 7, LATER + 2 * Resends.RESEND_NANOS, 2);
+        assertFalse(sync.stable(4, 64, 5, 2, LATER + 2 * Resends.RESEND_NANOS));
         sync.blockDug(5, 64, 5, 7, LATER, 2);
         sync.resent(5, 64, 5, STONE, LATER);
         sync.blockSent(5, 64, 5, STONE, 7, LATER + 1, 2);
