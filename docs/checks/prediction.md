@@ -167,6 +167,13 @@ the packet arrives until the server's answer has been processed, whatever checks
   `tracking.PutBacks`). The tick starts from there or from where it was. Measured with the real 1.19.4 and 1.21.11
   clients digging down where the server refuses it: SpeedA flagged 15 of 15 runs of 600 ticks before
   (3-4 times a run), nothing flags them now (`VanillaRecordingsTest.refusedDigsFlagNothing`).
+- 1.9+ clients send nothing for a tick that stays where it was, which a sneaking one does at the edge of a block it
+  dug. Such idle ticks are tried with the block there and gone; if that decides where they end or with what motion, the
+  tick after them is tried both ways too (the block came back, or was dug only then). `DugUnderSneakTest`.
+- 1.20+: friction, slime and soul sand come from the block that held the client up (`PlayerPhysics.supportCell`,
+  `Entity.checkSupportingBlock`), found with a block it dug since still there or gone. Ticks over the edge of ice or
+  slime were not judged before; in the recordings of the real clients 70-77 % of all ticks are judged now, 62-74 %
+  before (`VanillaRecordingsTest`).
 - Right click on a block (`C08`): the clicked block, its upper and lower neighbour (doors toggle both halves, also
   trapdoors, fence gates, cake), the block next to the clicked face and the one above it (placing, doors, tall
   plants), and for a bed the four blocks around it.

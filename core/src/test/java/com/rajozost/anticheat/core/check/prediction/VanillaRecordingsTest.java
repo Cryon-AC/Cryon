@@ -42,7 +42,9 @@ class VanillaRecordingsTest {
             }
         }
         assertTrue(runs >= 4, "runs " + runs);
-        assertTrue(judged >= ticks * 0.5D, "judged " + judged + " of " + ticks);
+        // From 1.20 on the block that held it up is known, so also beside slime: 0.62 to 0.74 before, 0.70 to 0.77 now.
+        double share = release.startsWith("1.2") ? 0.68D : 0.5D;
+        assertTrue(judged >= ticks * share, "judged " + judged + " of " + ticks);
         assertTrue(liquidJudged >= liquid * 0.6D, "judged " + liquidJudged + " of " + liquid + " in liquid");
     }
 
