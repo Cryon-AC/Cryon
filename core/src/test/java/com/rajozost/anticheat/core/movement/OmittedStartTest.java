@@ -39,6 +39,11 @@ class OmittedStartTest {
             public int protocol() {
                 return protocol;
             }
+
+            @Override
+            public boolean legacy() {
+                return Protocols.legacy(protocol);
+            }
         };
     }
 
@@ -196,11 +201,12 @@ class OmittedStartTest {
     @Test
     void lilyPadEdge() {
         legit("lily pad", 10, stripes(1, 111 << 4));
+        legit("lily pad 1.7", 10, of(Protocols.V1_7_6, stripes(1, 111 << 4)));
     }
 
     @Test
     void sneakingAtEdges() {
-        for (int protocol : new int[] {Protocols.V1_8, 340, 498, 754}) {
+        for (int protocol : new int[] {Protocols.V1_7_6, Protocols.V1_8, 340, 498, 754}) {
             legit("sneaking " + protocol, 10, of(protocol, stripes(1, 1 << 4)), true);
             legit("sneaking on slabs " + protocol, 10, of(protocol, stripes(1, 44 << 4)), true);
         }

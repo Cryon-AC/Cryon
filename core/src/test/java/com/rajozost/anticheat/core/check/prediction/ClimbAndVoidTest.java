@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.ClientTick;
 import com.rajozost.anticheat.core.movement.MovementPredictor;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -203,10 +204,22 @@ class ClimbAndVoidTest {
     }
 
     /** A climb straight up the plain wall that began in the air before the prediction knew where or how fast. */
-    private static Result climbFromUnknown(double speed, int unknownTicks, int teleportEvery) {
-        Course w = new Course();
+    private static Result climbFromUnknown(int protocol, double speed, int unknownTicks, int teleportEvery) {
+        Course course = new Course();
+        BlockStates w = new BlockStates() {
+            @Override
+            public int state(int x, int y, int z) {
+                return course.state(x, y, z);
+            }
+
+            @Override
+            public boolean legacy() {
+                return Protocols.legacy(protocol);
+            }
+        };
         MovementPredictor p = new MovementPredictor();
         ClientTick t = new ClientTick();
+        t.protocol = protocol;
         Result out = new Result();
         double y = 1.3;
         for (int i = 0; i < 50; i++) {
@@ -237,15 +250,18 @@ class ClimbAndVoidTest {
     void aClimbFromAnUnknownStartFails() {
         // Right after a join or a teleport, or out of blocks the client was still loading: no settled start, but each
         // sent height tells how much of the next one gravity leaves.
-        for (double speed : new double[] {0.42, 0.2, 0.1, 0.03, 0.0}) {
-            Result join = climbFromUnknown(speed, 0, 0);
-            Result unloaded = climbFromUnknown(speed, 5, 0);
-            Result teleports = climbFromUnknown(speed, 0, 10);
-            String what = speed + " a tick: join " + join.failed + "/" + join.judged + ", unloaded " + unloaded.failed
-                    + "/" + unloaded.judged + ", teleports " + teleports.failed + "/" + teleports.judged;
-            assertTrue(join.failed >= 45, what);
-            assertTrue(unloaded.failed >= 40, what);
-            assertTrue(teleports.failed >= 40, what);
+        for (int protocol : new int[] {Protocols.V1_7_6, Protocols.V1_8}) {
+            for (double speed : new double[] {0.42, 0.2, 0.1, 0.03, 0.0}) {
+                Result join = climbFromUnknown(protocol, speed, 0, 0);
+                Result unloaded = climbFromUnknown(protocol, speed, 5, 0);
+                Result teleports = climbFromUnknown(protocol, speed, 0, 10);
+                String what = Protocols.name(protocol) + ", " + speed + " a tick: join " + join.failed + "/"
+                        + join.judged + ", unloaded " + unloaded.failed + "/" + unloaded.judged + ", teleports "
+                        + teleports.failed + "/" + teleports.judged;
+                assertTrue(join.failed >= 45, what);
+                assertTrue(unloaded.failed >= 40, what);
+                assertTrue(teleports.failed >= 40, what);
+            }
         }
     }
 }
