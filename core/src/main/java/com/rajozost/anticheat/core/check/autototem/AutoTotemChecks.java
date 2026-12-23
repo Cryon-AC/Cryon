@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.autototem;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Evidence;
@@ -37,9 +38,9 @@ import java.util.function.Supplier;
  * action in the {@link #QUIET} ticks before it says nothing for the speed. A pop right after the player's own explosion is
  * left out: that one a hand knows. Network thread only; no allocation unless the check reports.
  */
-public final class AutoTotemChecks implements PlayerContext.TickListener, PlayerContext.TransactionListener,
-        PlayerContext.WindowListener, PlayerContext.OffhandListener, PlayerContext.LeftClickListener,
-        PlayerContext.PlaceListener, TickGrid.Ticks {
+public final class AutoTotemChecks extends CheckFamily implements PlayerContext.TickListener,
+        PlayerContext.TransactionListener, PlayerContext.WindowListener, PlayerContext.OffhandListener,
+        PlayerContext.LeftClickListener, PlayerContext.PlaceListener, TickGrid.Ticks {
 
     /** The first tick after the pop's in which a hand's key can be an answer to it. */
     static final int REACTION = 3;
@@ -80,9 +81,7 @@ public final class AutoTotemChecks implements PlayerContext.TickListener, Player
     private static final int MODE_SWAP = 2;
     private static final long NONE = Long.MIN_VALUE;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.AUTOTOTEM_A);
+    private final SubCheck check = checks[0];
     private final Evidence evidence = new Evidence(4);
     private final TickGrid grid = new TickGrid(this);
 
@@ -99,8 +98,7 @@ public final class AutoTotemChecks implements PlayerContext.TickListener, Player
     private long judged;
 
     public AutoTotemChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.AUTOTOTEM_A);
     }
 
     // ---- the pop and the refill ------------------------------------------------------------------------------------
@@ -229,7 +227,7 @@ public final class AutoTotemChecks implements PlayerContext.TickListener, Player
         hand.judgeRhythm((int) (hand.refill - surelySeen));
         hand.done();
         int result = evidence.settle();
-        CheckSettings s = config.get().get(CheckType.AUTOTOTEM_A);
+        CheckSettings s = settings(CheckType.AUTOTOTEM_A);
         if (result < 0) {
             check.pass(s);
         } else if (result > 0 && s.enabled) {
@@ -327,18 +325,6 @@ public final class AutoTotemChecks implements PlayerContext.TickListener, Player
 
     public static boolean judges(CheckType type) {
         return type == CheckType.AUTOTOTEM_A;
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
-    }
-
-    public long failures() {
-        return check.failures();
     }
 
     /** Pops whose refill was judged. */

@@ -479,20 +479,23 @@ final class InfoCommand {
                             + " judged, %d followed it, %d did not; evidence %.1f of 13.8; %d failed / %d flags (buffer"
                             + " %.2f)", crystals.judged(true), crystals.judged(false),
                     crystals.followed(true) + crystals.followed(false),
-                    crystals.against(true) + crystals.against(false), crystals.evidence(), crystals.failures(),
-                    crystals.violations(), crystals.buffer()));
+                    crystals.against(true) + crystals.against(false), crystals.evidence(),
+                    crystals.failures(CheckType.CRYSTALAURA_A), crystals.violations(CheckType.CRYSTALAURA_A),
+                    crystals.buffer(CheckType.CRYSTALAURA_A)));
         }
         AnchorAuraChecks anchors = session.check(AnchorAuraChecks.class);
         if (anchors != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " AnchorAuraA %d anchors judged, evidence %.1f of"
                             + " 13.8; %d failed / %d flags (buffer %.2f)", anchors.judged(), anchors.evidence(),
-                    anchors.failures(), anchors.violations(), anchors.buffer()));
+                    anchors.failures(CheckType.ANCHORAURA_A), anchors.violations(CheckType.ANCHORAURA_A),
+                    anchors.buffer(CheckType.ANCHORAURA_A)));
         }
         AutoTotemChecks totems = session.check(AutoTotemChecks.class);
         if (totems != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " AutoTotemA %d refills after a pop judged,"
                             + " evidence %.1f of 13.8; %d failed / %d flags (buffer %.2f)", totems.judged(),
-                    totems.evidence(), totems.failures(), totems.violations(), totems.buffer()));
+                    totems.evidence(), totems.failures(CheckType.AUTOTOTEM_A),
+                    totems.violations(CheckType.AUTOTOTEM_A), totems.buffer(CheckType.AUTOTOTEM_A)));
         }
         AutoToolChecks autoTool = session.check(AutoToolChecks.class);
         if (autoTool != null) {
@@ -536,7 +539,7 @@ final class InfoCommand {
         ClickPointChecks clicks = session.check(ClickPointChecks.class);
         if (clicks != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " InteractF: %d clicks on blocks judged,"
-                    + " buffer %.2f", clicks.judged(), clicks.buffer()));
+                    + " buffer %.2f", clicks.judged(), clicks.buffer(CheckType.INTERACT_F)));
         }
         InteractChecks interact = session.check(InteractChecks.class);
         if (interact != null) {

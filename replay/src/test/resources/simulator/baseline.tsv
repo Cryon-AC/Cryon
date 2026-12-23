@@ -248,9 +248,9 @@ sim-bypass-transaction-delay-60-tick	cheat	PingSpoofG=22
 sim-disabler-transaction-drop	cheat	BadPacketsA=11
 sim-disabler-transaction-stop	cheat	BadPacketsB=12 HitboxA=72
 sim-disabler-keepalive-drop	cheat	PingSpoofA=432
-sim-bypass-timer-pulse	cheat	TickBaseB=2 TimerA=411 TimerB=641
-sim-bypass-timer-pulse-balanced	cheat	TickBaseB=2 TimerA=742 TimerB=526
-sim-bypass-timer-pulse-mild	cheat	TimerA=74 TimerB=15
+sim-bypass-timer-pulse	cheat	TickBaseB=2 TimerA=408 TimerB=641
+sim-bypass-timer-pulse-balanced	cheat	TickBaseB=2 TimerA=741 TimerB=526
+sim-bypass-timer-pulse-mild	cheat	TimerA=73 TimerB=15
 sim-bypass-tickbase-charge	cheat	TimerA=22 TimerC=1
 sim-bypass-tickbase-past	cheat	TickBaseA=53
 sim-bypass-tickbase-future	cheat	TimerA=162
@@ -261,7 +261,7 @@ sim-bypass-tickbase-future-2	cheat	TimerA=51
 sim-bypass-tickbase-past-150ms	cheat	TickBaseB=55
 sim-bypass-tickbase-part	cheat	TickBaseA=52
 sim-bypass-tickbase-spread	cheat	TickBaseB=55
-sim-bypass-timerrange	cheat	TickBaseB=2 TimerA=3 TimerB=17
+sim-bypass-timerrange	cheat	TickBaseB=2 TimerA=2 TimerB=17
 sim-bypass-autoclicker-lognormal	cheat	-
 sim-autoclicker-fixed-10cps	cheat	AutoClickerG=29 AutoClickerH=6
 sim-autoclicker-fixed-7cps	cheat	AutoClickerG=23 AutoClickerH=3
@@ -371,7 +371,7 @@ sim-fastuse-ncp	cheat	BadPacketsE=12 TimerA=235 TimerC=1
 sim-fastuse-timer	cheat	TimerA=64 TimerC=2
 sim-legit-regen	legit	-
 sim-regen-100	cheat	BadPacketsE=149 TimerA=2995 TimerC=1
-sim-regen-10	cheat	BadPacketsE=131 TimerA=2576 TimerC=1
+sim-regen-10	cheat	BadPacketsE=131 TimerA=2575 TimerC=1
 sim-legit-bow	legit	-
 sim-fastbow	cheat	AutoBlockA=27 BadPacketsD=6700 BadPacketsE=335 BadPacketsI=27 TimerA=6695 TimerC=1
 sim-bowaimbot-silent	cheat	FastBowB=21

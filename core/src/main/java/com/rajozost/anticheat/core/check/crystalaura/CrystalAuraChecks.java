@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.crystalaura;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Evidence;
@@ -32,20 +33,18 @@ import java.util.function.Supplier;
  *
  * <p>Network thread only. No allocation unless the check reports.
  */
-public final class CrystalAuraChecks implements PlayerContext.TickListener, PlayerContext.PlaceListener,
-        PlayerContext.DigListener, PlayerContext.InteractListener, PlayerContext.LeftClickListener,
-        PlayerContext.ItemUseListener, PlayerContext.CrystalListener, PlayerContext.TransactionListener,
-        TickGrid.Ticks {
+public final class CrystalAuraChecks extends CheckFamily implements PlayerContext.TickListener,
+        PlayerContext.PlaceListener, PlayerContext.DigListener, PlayerContext.InteractListener,
+        PlayerContext.LeftClickListener, PlayerContext.ItemUseListener, PlayerContext.CrystalListener,
+        PlayerContext.TransactionListener, TickGrid.Ticks {
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
     private static final int HITS = 0;
     private static final int PLACES = 1;
     private static final int BOTH = 2;
     private static final int AIM = 3;
     private static final int PACE = 4;
 
-    private final SubCheck check = new SubCheck(CheckType.CRYSTALAURA_A);
+    private final SubCheck check = checks[0];
     private final Evidence evidence = new Evidence(5);
     private final TickGrid grid = new TickGrid(this);
     private final SightTest hits = new SightTest();
@@ -61,8 +60,7 @@ public final class CrystalAuraChecks implements PlayerContext.TickListener, Play
     private int swingsDue;
 
     public CrystalAuraChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.CRYSTALAURA_A);
     }
 
     // ---- clicks --------------------------------------------------------------------------------------------------
@@ -216,7 +214,7 @@ public final class CrystalAuraChecks implements PlayerContext.TickListener, Play
             pace.restart();
         }
         int result = evidence.settle();
-        CheckSettings s = config.get().get(CheckType.CRYSTALAURA_A);
+        CheckSettings s = settings(CheckType.CRYSTALAURA_A);
         if (result < 0) {
             check.pass(s);
         } else if (result > 0 && s.enabled) {
@@ -260,18 +258,6 @@ public final class CrystalAuraChecks implements PlayerContext.TickListener, Play
 
     public static boolean judges(CheckType type) {
         return type == CheckType.CRYSTALAURA_A;
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
-    }
-
-    public long failures() {
-        return check.failures();
     }
 
     /** Reported from {@link Evidence#FIRST} on. */

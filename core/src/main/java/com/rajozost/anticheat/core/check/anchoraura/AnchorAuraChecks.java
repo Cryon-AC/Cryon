@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.anchoraura;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Evidence;
@@ -39,8 +40,8 @@ import java.util.function.Supplier;
  * <p>Only spans proven one tick each count, and only if they took no longer than their ticks do: a frame that stalls
  * puts the clicks of its whole length in one tick. Network thread only; no allocation unless a check reports.
  */
-public final class AnchorAuraChecks implements PlayerContext.TickListener, PlayerContext.PlaceListener,
-        PlayerContext.TransactionListener, PlayerContext.FlagListener, TickGrid.Ticks {
+public final class AnchorAuraChecks extends CheckFamily implements PlayerContext.TickListener,
+        PlayerContext.PlaceListener, PlayerContext.TransactionListener, PlayerContext.FlagListener, TickGrid.Ticks {
 
     /** Anchors followed at a time. */
     private static final int ANCHORS = 4;
@@ -70,9 +71,7 @@ public final class AnchorAuraChecks implements PlayerContext.TickListener, Playe
     private static final long TICK = 50_000_000L;
     private static final long LATE = 25_000_000L;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.ANCHORAURA_A);
+    private final SubCheck check = checks[0];
     private final Evidence evidence = new Evidence(3);
     private final TickGrid grid = new TickGrid(this);
 
@@ -109,8 +108,7 @@ public final class AnchorAuraChecks implements PlayerContext.TickListener, Playe
     private int toSetOff = -1;
 
     public AnchorAuraChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.ANCHORAURA_A);
     }
 
     @Override
@@ -283,7 +281,7 @@ public final class AnchorAuraChecks implements PlayerContext.TickListener, Playe
 
     private void settle(PlayerContext player) {
         int result = evidence.settle();
-        CheckSettings s = config.get().get(CheckType.ANCHORAURA_A);
+        CheckSettings s = settings(CheckType.ANCHORAURA_A);
         if (result < 0) {
             check.pass(s);
         } else if (result > 0 && s.enabled) {
@@ -328,18 +326,6 @@ public final class AnchorAuraChecks implements PlayerContext.TickListener, Playe
 
     public static boolean judges(CheckType type) {
         return type == CheckType.ANCHORAURA_A;
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
-    }
-
-    public long failures() {
-        return check.failures();
     }
 
     /** Anchors placed, charged and set off whose ticks are certain. */

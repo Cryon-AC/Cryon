@@ -308,7 +308,6 @@ class PacketFuzzTest {
     static {
         KNOWN_TELEPORTS.put("SpeedA", new Known(1, "set back into a block it has just placed: pushOutOfBlocks moves the player"
                 + " 0.1 a tick on both axes, confirmed"));
-        KNOWN_TELEPORTS.put("BacktrackG", new Known(1, "#440"));
     }
 
     /**

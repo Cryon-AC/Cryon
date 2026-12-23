@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.packetorder;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -80,9 +81,9 @@ import java.util.function.Supplier;
  * window click too (slot, inventory key and attack inside 50 ms are no hand's). O(1) per packet, no allocation unless it
  * reports.
  */
-public final class PacketOrderChecks implements PlayerContext.DigListener, PlayerContext.PlaceListener,
-        PlayerContext.InteractListener, PlayerContext.FlagListener, PlayerContext.TickListener,
-        PlayerContext.WindowListener {
+public final class PacketOrderChecks extends CheckFamily implements PlayerContext.DigListener,
+        PlayerContext.PlaceListener, PlayerContext.InteractListener, PlayerContext.FlagListener,
+        PlayerContext.TickListener, PlayerContext.WindowListener {
 
     private static final int NONE = 0;
     private static final int ATTACK = 1;
@@ -92,14 +93,12 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     private static final String[] ENTITY_NAMES = {"", "attacked", "right-clicked"};
     private static final String[] BLOCK_NAMES = {"", "dug", "clicked"};
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck target = new SubCheck(CheckType.PACKETORDER_A);
-    private final SubCheck swing = new SubCheck(CheckType.PACKETORDER_B);
-    private final SubCheck slot = new SubCheck(CheckType.PACKETORDER_C);
+    private final SubCheck target = sub(CheckType.PACKETORDER_A);
+    private final SubCheck swing = sub(CheckType.PACKETORDER_B);
+    private final SubCheck slot = sub(CheckType.PACKETORDER_C);
     private final TickSpans spans = new TickSpans();
-    private final SubCheck order = new SubCheck(CheckType.PACKETORDER_D);
-    private final SubCheck shiftMix = new SubCheck(CheckType.PACKETORDER_E);
+    private final SubCheck order = sub(CheckType.PACKETORDER_D);
+    private final SubCheck shiftMix = sub(CheckType.PACKETORDER_E);
     // E: clicks of the current tick made with shift up (mode 0 on a slot, mode 6) and with shift down (mode 1).
     private int tickPickups;
     private int tickQuickMoves;
@@ -178,8 +177,8 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     private long judgedDigTicks;
 
     public PacketOrderChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C,
+                CheckType.PACKETORDER_D, CheckType.PACKETORDER_E);
     }
 
     // ---- packets ---------------------------------------------------------------------------------------------------
@@ -424,7 +423,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
                 || player.gameMode().possibly(GameModeTracker.CREATIVE)) {
             return;
         }
-        CheckSettings e = config.get().get(CheckType.PACKETORDER_E);
+        CheckSettings e = settings(CheckType.PACKETORDER_E);
         if (!e.enabled) {
             return;
         }
@@ -466,7 +465,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
         if (!seen || !oneTick || player.postActionThisTick() >= 0 || player.cameraAwayThisTick() || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;
         }
-        CheckSettings d = config.get().get(CheckType.PACKETORDER_D);
+        CheckSettings d = settings(CheckType.PACKETORDER_D);
         if (!d.enabled) {
             return;
         }
@@ -582,7 +581,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
                 || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;
         }
-        CheckSettings c = config.get().get(CheckType.PACKETORDER_C);
+        CheckSettings c = settings(CheckType.PACKETORDER_C);
         if (!c.enabled) {
             return;
         }
@@ -628,7 +627,7 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
                 || player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
             return;
         }
-        CheckSettings c = config.get().get(CheckType.PACKETORDER_C);
+        CheckSettings c = settings(CheckType.PACKETORDER_C);
         if (!c.enabled) {
             return;
         }
@@ -645,11 +644,6 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     public static boolean judges(CheckType type) {
         return type == CheckType.PACKETORDER_A || type == CheckType.PACKETORDER_B || type == CheckType.PACKETORDER_C
                 || type == CheckType.PACKETORDER_D || type == CheckType.PACKETORDER_E;
-    }
-
-    private SubCheck check(CheckType type) {
-        return type == CheckType.PACKETORDER_A ? target : type == CheckType.PACKETORDER_B ? swing
-                : type == CheckType.PACKETORDER_C ? slot : type == CheckType.PACKETORDER_D ? order : shiftMix;
     }
 
     /** Ticks with two or more pickups and shift-clicks judged by PacketOrderE. */
@@ -680,17 +674,5 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
     /** Ticks with a dig START/FINISH judged by PacketOrderB. */
     public long judgedDigTicks() {
         return judgedDigTicks;
-    }
-
-    public long failures(CheckType type) {
-        return check(type).failures();
-    }
-
-    public int violations(CheckType type) {
-        return check(type).violations();
-    }
-
-    public double buffer(CheckType type) {
-        return check(type).buffer();
     }
 }

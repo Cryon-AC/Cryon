@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.interact;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -44,8 +45,9 @@ import java.util.function.Supplier;
  *
  * <p>Network thread. Fixed arrays, at most {@value #MAX_PENDING} clicks a tick, up to 48 rays per click.
  */
-public final class ClickPointChecks implements PlayerContext.BlockClickListener, PlayerContext.DigListener,
-        PlayerContext.InteractListener, PlayerContext.CrystalListener, PlayerContext.TickListener {
+public final class ClickPointChecks extends CheckFamily implements PlayerContext.BlockClickListener,
+        PlayerContext.DigListener, PlayerContext.InteractListener, PlayerContext.CrystalListener,
+        PlayerContext.TickListener {
 
     static final int MAX_PENDING = 8;
     /** Rounding of the look and the cursor, which are floats. */
@@ -69,9 +71,7 @@ public final class ClickPointChecks implements PlayerContext.BlockClickListener,
     private static final int CRYSTALS = 64;
     private static final int NO_NUMBER = Integer.MIN_VALUE;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.INTERACT_F);
+    private final SubCheck check = checks[0];
     private final BlockPick pick = new BlockPick();
 
     // The clicks of the current tick, with the state of their arrival.
@@ -141,8 +141,7 @@ public final class ClickPointChecks implements PlayerContext.BlockClickListener,
     private long judged;
 
     public ClickPointChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.INTERACT_F);
     }
 
     @Override
@@ -174,7 +173,7 @@ public final class ClickPointChecks implements PlayerContext.BlockClickListener,
         }
         int number = wrong;
         wrong = NO_NUMBER;
-        CheckSettings s = config.get().get(CheckType.INTERACT_F);
+        CheckSettings s = settings(CheckType.INTERACT_F);
         if (s.enabled) {
             check.failWeighted(player, s, sink, 1D, 1D, numberDetail("used an item", number));
         }
@@ -289,7 +288,7 @@ public final class ClickPointChecks implements PlayerContext.BlockClickListener,
             return;
         }
         pending = 0;
-        CheckSettings s = config.get().get(CheckType.INTERACT_F);
+        CheckSettings s = settings(CheckType.INTERACT_F);
         if (!s.enabled) {
             return;
         }
@@ -493,10 +492,6 @@ public final class ClickPointChecks implements PlayerContext.BlockClickListener,
         middleYaw = yaw;
         middlePitch = pitch;
         return !again;
-    }
-
-    public double buffer() {
-        return check.buffer();
     }
 
     /** Clicks whose point was judged. */
