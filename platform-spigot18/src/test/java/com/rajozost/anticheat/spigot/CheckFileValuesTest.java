@@ -9,7 +9,6 @@ import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
 import java.io.InputStreamReader;
 import java.io.Reader;
-import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,12 +25,6 @@ class CheckFileValuesTest {
             file.load(in);
             return file;
         }
-    }
-
-    private static Object[][] retired() throws Exception {
-        Field f = CheckService.class.getDeclaredField("RETIRED_DEFAULTS");
-        f.setAccessible(true);
-        return (Object[][]) f.get(null);
     }
 
     private static List<String> left(ConfigurationSection file) {
@@ -52,12 +45,12 @@ class CheckFileValuesTest {
     void untouchedLongConfigKeepsNoCheckValue() throws Exception {
         YamlConfiguration file = read("/migration/config-long-2026-12-16.yml");
         List<String> log = new ArrayList<>();
-        assertTrue(CheckFileValues.migrate(file, retired(), log::add));
+        assertTrue(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, log::add));
         assertEquals(new ArrayList<String>(), left(file));
         assertTrue(file.getBoolean(CheckFileValues.SHORT_CONFIG_MIGRATION));
         // General settings stay.
         assertEquals(2000, file.getInt("mitigation.cancel-hits-ms"));
-        assertFalse(CheckFileValues.migrate(file, retired(), log::add));
+        assertFalse(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, log::add));
     }
 
     @Test
@@ -67,7 +60,7 @@ class CheckFileValuesTest {
         file.set("checks.TimerA.ban-vl", 7);
         file.set("checks.ReachB.threshold", 2.5D);
         List<String> log = new ArrayList<>();
-        CheckFileValues.migrate(file, retired(), log::add);
+        CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, log::add);
         List<String> expected = new ArrayList<>();
         expected.add("Reach.rules.A.alerts = false");
         expected.add("Timer.rules.A.ban-vl = 7");
@@ -88,11 +81,11 @@ class CheckFileValuesTest {
         YamlConfiguration file = new YamlConfiguration();
         file.set(CheckFileValues.SHORT_CONFIG_MIGRATION, true);
         file.set("checks.KnockbackDisplaceC.enabled", false);
-        assertTrue(CheckFileValues.migrate(file, retired(), s -> { }));
+        assertTrue(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, s -> { }));
         assertFalse(file.isSet("checks.KillAura.rules.KnockbackDisplaceC.enabled"));
-        assertEquals(retired().length, file.getInt(CheckFileValues.RETIRED_MIGRATION));
+        assertEquals(ConfigMigrations.RETIRED_DEFAULTS.length, file.getInt(CheckFileValues.RETIRED_MIGRATION));
         file.set("checks.KillAura.rules.KnockbackDisplaceC.enabled", false);
-        assertFalse(CheckFileValues.migrate(file, retired(), s -> { }));
+        assertFalse(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, s -> { }));
         assertFalse(file.getBoolean("checks.KillAura.rules.KnockbackDisplaceC.enabled", true));
     }
 
@@ -101,14 +94,14 @@ class CheckFileValuesTest {
     void removedCheckValuesGo() throws Exception {
         YamlConfiguration file = new YamlConfiguration();
         file.set(CheckFileValues.SHORT_CONFIG_MIGRATION, true);
-        file.set(CheckFileValues.RETIRED_MIGRATION, retired().length);
+        file.set(CheckFileValues.RETIRED_MIGRATION, ConfigMigrations.RETIRED_DEFAULTS.length);
         file.set("checks.BacktrackD.enabled", false);
         file.set("checks.BacktrackD.ban-weight", 15.0D);
         List<String> log = new ArrayList<>();
-        assertTrue(CheckFileValues.migrate(file, retired(), log::add));
+        assertTrue(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, log::add));
         assertFalse(file.isSet("checks.BacktrackD"));
         assertTrue(log.get(0).startsWith("config.yml: checks.BacktrackD removed"), log.get(0));
-        assertFalse(CheckFileValues.migrate(file, retired(), log::add));
+        assertFalse(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, log::add));
     }
 
     /** An owner's config.yml with every removed check in it, some with values of their own: all go, nothing breaks. */
@@ -122,21 +115,39 @@ class CheckFileValuesTest {
         }
         file.set("checks.ReachA.enabled", false);
         List<String> log = new ArrayList<>();
-        assertTrue(CheckFileValues.migrate(file, retired(), log::add));
+        assertTrue(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, log::add));
         assertEquals(java.util.Collections.singletonList("Reach.rules.A.enabled = false"), left(file));
         for (String id : CheckFileValues.REMOVED_CHECKS) {
             assertTrue(log.contains("config.yml: checks." + id + " removed, that check no longer exists (STATUS.md)"), id);
         }
     }
 
+    /** The settings of removed features go, a webhook address with them; their neighbours stay. */
+    @Test
+    void removedSettingsLeaveAnOldConfig() throws Exception {
+        YamlConfiguration file = read("/migration/config-long-2026-12-16.yml");
+        CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, l -> { });
+        file.set("discord.webhook-url", "x");
+        file.set("alts.discord", true);
+        file.set("alts.enabled", false);
+        List<String> log = new ArrayList<>();
+        assertTrue(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, log::add));
+        for (String path : CheckFileValues.REMOVED_SETTINGS) {
+            assertFalse(file.isSet(path), path);
+        }
+        assertFalse(file.getBoolean("alts.enabled", true));
+        assertEquals(2, log.size(), log.toString());
+        assertFalse(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, log::add));
+    }
+
     /** The shipped config.yml has every migration applied, so a fresh install never rewrites (and strips) it. */
     @Test
     void shippedConfigNeedsNoMigration() throws Exception {
         YamlConfiguration file = read("/config.yml");
-        assertFalse(CheckFileValues.migrate(file, retired(), s -> { }));
-        for (String key : new String[]{CheckService.DISPLACE_OFF_MIGRATION, CheckService.PREDICTION_SETBACK_MIGRATION,
-                CheckService.CANCEL_HITS_MIGRATION,
-                CheckService.VERSION_KICK_MIGRATION}) {
+        assertFalse(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, s -> { }));
+        for (String key : new String[]{ConfigMigrations.DISPLACE_OFF_MIGRATION, ConfigMigrations.PREDICTION_SETBACK_MIGRATION,
+                ConfigMigrations.CANCEL_HITS_MIGRATION,
+                ConfigMigrations.VERSION_KICK_MIGRATION}) {
             assertTrue(file.getBoolean(key), key);
         }
     }
@@ -214,7 +225,7 @@ class CheckFileValuesTest {
     private static YamlConfiguration current() throws Exception {
         YamlConfiguration file = new YamlConfiguration();
         file.set(CheckFileValues.SHORT_CONFIG_MIGRATION, true);
-        file.set(CheckFileValues.RETIRED_MIGRATION, retired().length);
+        file.set(CheckFileValues.RETIRED_MIGRATION, ConfigMigrations.RETIRED_DEFAULTS.length);
         return file;
     }
 
@@ -239,7 +250,7 @@ class CheckFileValuesTest {
             }
             YamlConfiguration old = new YamlConfiguration();
             old.loadFromString(file.saveToString());
-            assertTrue(CheckFileValues.migrate(file, retired(), s -> { }));
+            assertTrue(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, s -> { }));
             YamlConfiguration saved = new YamlConfiguration();
             saved.loadFromString(file.saveToString());
             for (CheckType type : CheckType.values()) {
@@ -253,7 +264,7 @@ class CheckFileValuesTest {
             assertEquals(java.util.Collections.emptyList(),
                     CheckFileValues.unknown(saved.contains("checks") ? saved.getConfigurationSection("checks")
                             : saved.createSection("checks")));
-            assertFalse(CheckFileValues.migrate(saved, retired(), s -> { }));
+            assertFalse(CheckFileValues.migrate(saved, ConfigMigrations.RETIRED_DEFAULTS, s -> { }));
         }
     }
 
@@ -264,7 +275,7 @@ class CheckFileValuesTest {
             file.set("checks." + rule.id() + ".enabled", false);
         }
         file.set("checks.ReachA.enabled", false);
-        CheckFileValues.migrate(file, retired(), s -> { });
+        CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, s -> { });
         assertEquals(java.util.Arrays.asList("Reach.rules.A.enabled = false", "Wall.enabled = false"),
                 left(file).stream().sorted().collect(java.util.stream.Collectors.toList()));
     }
@@ -278,7 +289,7 @@ class CheckFileValuesTest {
         file.set("checks.ReachA.margin", 0.1D);
         file.set("checks.Reach.rules.A.margin", 0.2D);
         List<String> log = new ArrayList<>();
-        assertTrue(CheckFileValues.migrate(file, retired(), log::add));
+        assertTrue(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, log::add));
         assertEquals(0.5D, CheckFileValues.value(file, CheckType.MISPLACE_A, "margin"));
         assertEquals(0.2D, CheckFileValues.value(file, CheckType.REACH_A, "margin"));
         assertTrue(log.contains("config.yml: checks.MisplaceA is now checks.Reach.rules.MisplaceA"), log.toString());

@@ -356,7 +356,7 @@ punishment:
   escalation: []
   # Console command for a permanent auto-ban. {player} = player name, {check} = check ID, {vl} = count (simple) or
   # score (advanced), {detail} = the evidence of the last violation (e.g. "ray 3.412 > 3.0" for ReachA),
-  # {reason} = the checks behind the ban (e.g. "score 104: ReachA 60, KillAuraD 44").
+  # {reason} = the checks behind the ban (e.g. "score 104: ReachA 60, AimP 44").
   ban-command: "ban {player} [Cryon] Unfair advantage ({check})"
   # Ban waves: an auto-ban is not executed at once but queued, and every queued ban runs together at the next wave.
   # The cheater cannot tell which check (or which moment) got them banned, and keeps adding evidence until then.

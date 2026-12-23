@@ -226,6 +226,8 @@ public final class KillAuraSimulation {
          * mouse (a horizontal-only aim assist).
          */
         public boolean smoothYawOnly;
+        /** SMOOTH: the turns are sent as computed, not rounded to whole mouse steps. */
+        public boolean smoothUnrounded;
         /** SWITCH: fight ticks on one target before switching to the other. */
         public int switchTicks = 4;
         public boolean switchVisible;
@@ -1268,6 +1270,9 @@ public final class KillAuraSimulation {
                     float step = (float) mouseStep();
                     double d1 = mouseFactor();
                     turn((Math.round(dYaw / step) + extraX) * d1, -(Math.round(-dPitch / step) + extraY) * d1);
+                } else if (p.smoothUnrounded) {
+                    yaw += dYaw;
+                    pitch = Math.max(-90.0F, Math.min(90.0F, pitch + dPitch));
                 } else {
                     yaw = yaw + (dYaw - dYaw % gcd) + extraX * gcd;
                     pitch = Math.max(-90.0F, Math.min(90.0F, pitch + (dPitch - dPitch % gcd) - extraY * gcd));

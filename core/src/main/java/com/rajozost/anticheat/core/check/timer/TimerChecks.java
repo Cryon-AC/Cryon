@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.check.timer;
 
+import com.rajozost.anticheat.core.check.RuleSource;
+import java.util.function.Consumer;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
@@ -98,7 +100,7 @@ import java.util.function.Supplier;
  * TimerA counts the shortest length the client may run, TimerB the longest, and a change starts both again as a join
  * does. The server ticks no player for a packet, so no packet but a tick counts for TimerA.
  */
-public final class TimerChecks implements PlayerContext.TickListener, PlayerContext.TeleportAnswerListener,
+public final class TimerChecks implements RuleSource, PlayerContext.TickListener, PlayerContext.TeleportAnswerListener,
         PlayerContext.TransactionListener, PlayerContext.UseRotationListener, PlayerContext.IdlePacketListener,
         PlayerContext.ItemUseListener {
 
@@ -900,15 +902,6 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     }
 
     /**
-     * Valid during {@link PlayerContext.TickListener} callbacks registered after this one: the current tick failed
-     * TimerA (one more tick than the client's real time allows). Does not consume it; see {@link #takeExcessTick()}.
-     * Always false while TimerA is disabled.
-     */
-    public boolean excessThisTick() {
-        return excessTick;
-    }
-
-    /**
      * Player ticks beyond real time since the session started: each one failed TimerA. Mostly client ticks (which timer
      * mitigation may drop); from a 1.9+ client also packets that are no ticks of its own but tick the player on the
      * server ({@link #onIdlePacket}, {@link #onUseRotation}).
@@ -968,6 +961,13 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         void restart(long span) {
             this.span = span;
             length = 0;
+        }
+    }
+
+    @Override
+    public void rules(Consumer<SubCheck> each) {
+        for (SubCheck check : checks) {
+            each.accept(check);
         }
     }
 }

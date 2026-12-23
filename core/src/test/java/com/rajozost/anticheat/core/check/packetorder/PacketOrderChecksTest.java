@@ -135,7 +135,7 @@ class PacketOrderChecksTest {
         place(5, 63, 5);
         tick();
         assertEquals(2, count(CheckType.PACKETORDER_A));
-        // Same-kind pairs belong to KillAuraB, NukerA and FastPlaceB.
+        // Same-kind pairs belong to NukerA and FastPlaceB.
         attack(7);
         attack(9);
         tick();
@@ -308,6 +308,11 @@ class PacketOrderChecksTest {
         slot(4);
         ctx.clientHiddenAttack(t, 99);
         use();
+        tick();
+        // A 1.21.11+ client's key of a spear and its stab, after another action of the tick.
+        swing();
+        slot(6);
+        ctx.clientHiddenAttack(t, ConnectionEvents.STAB);
         tick();
         assertEquals(0, checks.failures(CheckType.PACKETORDER_C), raised.toString());
         // A lone slot change after other actions still fails.

@@ -994,6 +994,20 @@ class BlockSyncTest {
         assertEquals(BlockSync.COLUMN_UNKNOWN, sync.column(3, 5, 1000));
     }
 
+    /** #190: the join's world, followed from right after the join: chunks sent meanwhile stay, a followed world too. */
+    @Test
+    void theJoinsWorldIsFollowedFromTheSessionsStart() {
+        sync.chunkLoaded(0, 0, 0, 0);
+        assertTrue(sync.followJoin(0));
+        assertEquals(BlockSync.COLUMN_UNKNOWN, sync.column(100, 5, 0));
+        assertEquals(BlockSync.COLUMN_EMPTY, sync.column(100, 5, 1));
+        assertEquals(BlockSync.COLUMN_LOADED, sync.column(3, 5, 1));
+        sync.clear(10);
+        assertFalse(sync.followJoin(4));
+        assertEquals(BlockSync.COLUMN_UNKNOWN, sync.column(100, 5, 10));
+        assertEquals(BlockSync.COLUMN_EMPTY, sync.column(100, 5, 11));
+    }
+
     /** #174: a trace starts with the columns as followed here, each marked if the client had answered it. */
     @Test
     void theColumnsAreWrittenForATracesStart() {
@@ -1325,6 +1339,89 @@ class BlockSyncTest {
         sync.blockSent(3, 64, 5, 2 << 4, 9, LATER + 1, 8);
         sync.reconcile((x, y, z) -> STONE);
         assertFalse(sync.held(3, 64, 5, STONE_ID, 20, LATER + 9 * S));
+    }
+
+    /**
+     * A snow layer against a block in water ends two blocks from it on the client ({@code ItemSnow.onItemUse}). A server
+     * that refuses it sends the first two back only: the client keeps the layer until that block is sent.
+     */
+    @Test
+    void aRefusedSnowLayerStaysTwoBlocksFromTheClickedOne() {
+        int water = 9 << 4;
+        int layer = 78 << 4;
+        BlockSync.WorldStates pool = (x, y, z) -> y < 64 || x == 3 ? STONE : water;
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.snowClicked(3, 64, 5, 5, 7, LATER, 2);
+        sync.reconcile(pool);
+        assertEquals(water, sync.clientState(5, 64, 5, water, 7, LATER + 1, LATER - 1));
+        for (long at : new long[] {1, S, 60 * S}) {
+            assertEquals(BlockStates.either(layer, water), sync.clientState(5, 64, 5, water, 99, LATER + at, LATER + at));
+        }
+        sync.blockSent(5, 64, 5, water, 100, LATER + 60 * S, 99);
+        assertEquals(water, sync.clientState(5, 64, 5, water, 101, LATER + 64 * S, LATER + 64 * S));
+    }
+
+    /** Where vanilla puts no layer two blocks on, or one that changes no movement, the cell is the world's at once. */
+    @Test
+    void aSnowLayerIsNotHeldWhereTheClientHasNoneOrItChangesNothing() {
+        int water = 9 << 4;
+        int layer = 78 << 4;
+        int[][] cells = {
+            // The clicked block, the one next to it, the one two on, the one below that.
+            {STONE, 31 << 4 | 1, water, STONE},
+            {STONE, water, 0, STONE},
+            {STONE, water, water, 0},
+            {STONE, water, water, water},
+            {STONE, water, water, 79 << 4},
+            {STONE, water, water, 174 << 4},
+            {STONE, water, water, 20 << 4},
+            {water, water, water, STONE},
+            {0, water, water, STONE},
+            {layer, water, water, STONE},
+        };
+        sync.chunkLoaded(0, 0, 1, 0);
+        for (int i = 0; i < cells.length; i++) {
+            int[] c = cells[i];
+            int z = i;
+            sync.snowClicked(3, 64, z, 5, 7, LATER, 2);
+            for (long at : new long[] {1, S, 60 * S}) {
+                sync.reconcile((x, y, zz) -> y < 64 ? c[3] : x == 3 ? c[0] : x == 4 ? c[1] : c[2]);
+                assertEquals(c[2], sync.clientState(5, 64, z, c[2], 99, LATER + at, LATER + at), "cells " + i);
+            }
+        }
+    }
+
+    /** Snow layers held all over a pool floor do not fill the table, which would leave every block unknown. */
+    @Test
+    void heldSnowLayersNeverMakeTheOtherBlocksUnknown() {
+        int[] floor = {64};
+        BlockSync.WorldStates pool = (x, y, z) -> x == 0 || y < floor[0] ? STONE : 9 << 4;
+        for (int z = 0; z < 2048; z += 16) {
+            sync.chunkLoaded(0, z >> 4, 1, 0);
+        }
+        long now = LATER;
+        for (int i = 0; i < 3 * BlockSync.MAX_BLOCKS; i++) {
+            now += S / 100;
+            floor[0] = 64 + (i >> 11);
+            sync.snowClicked(0, floor[0], i & 2047, 5, 7 + i, now, 6 + i);
+            sync.reconcile(pool);
+            assertEquals(STONE, sync.clientState(8, 63, 8, STONE, 6 + i, now, now));
+        }
+        assertTrue(sync.trackedBlocks() <= 2 * BlockSync.PRUNE_AT, sync.trackedBlocks() + " blocks");
+    }
+
+    /** More clicks than are looked at in a tick hold nothing. */
+    @Test
+    void aSnowLayerNotLookedAtIsNotHeld() {
+        int water = 9 << 4;
+        sync.chunkLoaded(0, 0, 1, 0);
+        for (int i = 0; i < 40; i++) {
+            sync.snowClicked(3, 64, 5, 5, 7, LATER, 2);
+        }
+        sync.snowClicked(3, 64, 6, 5, 7, LATER, 2);
+        sync.reconcile((x, y, z) -> y < 64 || x == 3 ? STONE : water);
+        assertEquals(water, sync.clientState(5, 64, 6, water, 99, LATER + 1, LATER + 1));
+        assertEquals(BlockStates.either(78 << 4, water), sync.clientState(5, 64, 5, water, 99, LATER + 1, LATER + 1));
     }
 
     /** {@link BlockSync#clientState} (PredictionA) answers as before whichever way the dig was reported. */

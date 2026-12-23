@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.check.lag;
 
+import com.rajozost.anticheat.core.check.RuleSource;
+import java.util.function.Consumer;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
@@ -45,7 +47,7 @@ import java.util.function.Supplier;
  * milliseconds and the shape of a hold cannot be told apart from it. A cheat that adds a constant delay from login on
  * is plain latency and is not detectable here; Reach already judges hits against what the client had been sent.
  */
-public final class LagChecks implements PlayerContext.TickListener, PlayerContext.TransactionListener,
+public final class LagChecks implements RuleSource, PlayerContext.TickListener, PlayerContext.TransactionListener,
         PlayerContext.KeepAliveListener, PlayerContext.MotionListener, AttackListener {
 
     static final int FLOOR_WINDOW_SECONDS = 30;
@@ -1648,5 +1650,12 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      */
     public long combatHolds(CheckType type) {
         return combatHolds[index(type)];
+    }
+
+    @Override
+    public void rules(Consumer<SubCheck> each) {
+        for (SubCheck check : checks) {
+            each.accept(check);
+        }
     }
 }

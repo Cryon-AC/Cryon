@@ -153,7 +153,7 @@ Not judged:
 3. Legit control on the same spot: fight around the wall's edges and over its top, peek and strafe around a corner,
    sneak, place and break blocks of the wall during the fight. None of this may give a WallA failure.
 4. Through glass or leaves Vape now fails WallA; through slabs, a fence or tall grass it gives no WallA (by design).
-5. Send the alert lines and `/ac info <player>` (WallA judged and failed). For a failure in step 3 or 4, also record
+5. Send the alert lines and `/ac info <player>` (WallA failures). For a failure in step 3 or 4, also record
    `/ac trace <player>` and note the wall's coordinates.
 
 ## Limitations
@@ -250,7 +250,7 @@ candidates.
 1. Stand on top of a 3-high stone wall with a player at its foot on the other side; KillAura. Then the other way: the
    attacker at the foot, the target on top. Every attack should fail WallA or WallC.
 2. Legit control: hit the same player over the wall's top edge and around its corner where you can see them. No WallC.
-3. Send the alert lines and `/ac info <player>` (WallC judged and failed); for a legit failure also `/ac trace` and the
+3. Send the alert lines and `/ac info <player>` (WallC failures); for a legit failure also `/ac trace` and the
    wall's coordinates.
 
 # WallD: attack through shaped blocks (2026-12-20)
@@ -330,7 +330,7 @@ by 0.02 is caught for 812 of 812 states.
 | decay (per pass) | 0.05 |
 | margin | not used |
 
-Flag and log only: in `NO_BAN` and `NO_MITIGATE`; the hit gate does not use WallD.
+Flag and log only (not in `CheckDefaults`); the hit gate does not use WallD.
 
 ## Live test
 
@@ -339,7 +339,7 @@ Flag and log only: in `NO_BAN` and `NO_MITIGATE`; the hit gate does not use Wall
    trapdoor wall, slabs stacked as a 2-high wall (bottom and top slabs), and tall grass/sunflowers at eye height.
 2. Legit control: fight across a 1-high fence, over slabs and tall grass, through an open fence gate and an open door,
    around a fence row's end, standing on stairs. None of this may fail WallD.
-3. `/ac info <player>`: WallD judged and failures.
+3. `/ac info <player> verbose`: WallD failures.
 
 # WallB: attack through another player
 
@@ -403,7 +403,7 @@ Players on one level hide each other from every eye, so this matters only when t
 2. Legit control: the same line, the attacker tries to hit the far player around the cover's sides, over its head,
    while the cover strafes and jumps; also kill the cover and hit the target while the cover's body falls. None of this
    may fail WallB.
-3. `/ac info <player>`: WallB judged, eye-in-player count and failures.
+3. `/ac info <player> verbose`: WallB failures.
 
 # WallE: attack aimed through another player (2026-12-20)
 
@@ -431,7 +431,7 @@ WallE judges the look, as WallC does for walls (`PlayerCovers.hiddenAlong`, in `
 | decay (per pass) | 0.05 |
 | margin | not used |
 
-Flag and log only (`NO_BAN`, `NO_MITIGATE`).
+Flag and log only.
 
 ## Live test
 
@@ -439,11 +439,11 @@ Flag and log only (`NO_BAN`, `NO_MITIGATE`).
    blocks behind. KillAura on the far player: the attacks fail WallE (not WallB).
 2. Legit control: the same line, hit the target on its visible side while the front player strafes and jumps. No
    WallE.
-3. `/ac info <player>`: WallE judged and failures.
+3. `/ac info <player> verbose`: WallE failures.
 
 # 1.9+ clients (2026-12-22, #261)
 
-WallA to WallE judge every 1.9+ client as version branches of the same proofs, only flags (`CheckService.viaFlagOnly`).
+WallA to WallE judge every 1.9+ client as version branches of the same proofs, only flags (`Punisher.viaFlagOnly`).
 A 1.9+ client picks by the same rule: the block trace first, then the nearest entity before it. What differs, per
 release (decompiled clients; `RayShapes.*(..., protocol)`, `AttackResult`, `Protocols`):
 

@@ -100,7 +100,6 @@ public final class BanRules {
             case REACH_B:
             case HITBOX_A:
             case KILLAURA_A:
-            case KILLAURA_B:
             case CRITICALS_A:
             case CRITICALS_B:
             case PINGSPOOF_A:
@@ -123,7 +122,6 @@ public final class BanRules {
             case KILLAURA_J:
             case REACH_C:
             case KILLAURA_M:
-            case KILLAURA_N:
             case GROUNDSPOOF_A:
             case GROUNDSPOOF_B:
             case CRITICALS_E:

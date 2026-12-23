@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.check.knockbackdelay;
 
+import com.rajozost.anticheat.core.check.RuleSource;
+import java.util.function.Consumer;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
@@ -79,7 +81,7 @@ import java.util.function.Supplier;
  * lateness is measured from that first tick: the first tick's own lateness (a knockback processed after idle ticks
  * may follow them) is left out.
  */
-public final class KnockbackDelayChecks implements PlayerContext.MotionListener, PlayerContext.TransactionListener,
+public final class KnockbackDelayChecks implements RuleSource, PlayerContext.MotionListener, PlayerContext.TransactionListener,
         PlayerContext.TickListener {
 
     /** The onset of a frozen hold (KnockbackDelayE), beyond the jitter of neighbouring answers. */
@@ -585,10 +587,6 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
         return lateJudged;
     }
 
-    public double maxLateMs() {
-        return maxLateNanos / 1e6;
-    }
-
     /** KnockbackDelayD: the connection's share of late reference windows, and how many there were (decayed). */
     public double lateBaseline() {
         return (lateRefs + LATE_PRIOR) / (refs + LATE_PRIOR_REFS);
@@ -617,8 +615,11 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
         return maxOnsetNanos / 1e6;
     }
 
-    /** The connection's own share of answer pairs with such a hold, without knockback. */
-    public double baselineShare() {
-        return pairs <= 0.0D ? 0.0D : slows / pairs;
+    @Override
+    public void rules(Consumer<SubCheck> each) {
+        each.accept(b);
+        each.accept(c);
+        each.accept(d);
+        each.accept(e);
     }
 }

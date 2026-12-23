@@ -34,7 +34,7 @@ class ModernServerAuraTest {
         all.addAll(ViaAimSimulationTest.mice());
         List<CheckType> judged = new ArrayList<>(Arrays.asList(ViaAimSimulationTest.ZERO));
         for (CheckType t : CheckType.values()) {
-            if (t.family().equals("AutoClicker") || t == CheckType.KILLAURA_A || t == CheckType.KILLAURA_B) {
+            if (t.family().equals("AutoClicker") || t == CheckType.KILLAURA_A) {
                 judged.add(t);
             }
         }
@@ -77,18 +77,13 @@ class ModernServerAuraTest {
     }
 
     @Test
-    void anAuraWithoutSwingsOrOnTwoPlayersATickIsConfirmed() {
+    void anAuraWithoutSwingsIsConfirmed() {
         for (int protocol : PROTOCOLS) {
             Profile p = new Profile().named("no swing").aura(Aura.NO_SWING);
             p.durationMs = 30_000;
             Run r = run(p, protocol, 1);
             assertEquals(r.stats.attacks, r.ctx.attacksWithoutSwing(), protocol + ": every attack without its swing");
             assertTrue(r.confirmed.getOrDefault(CheckType.KILLAURA_A, 0) > 0, protocol + ": " + r.failed);
-            p = new Profile().named("multi").aura(Aura.MULTI);
-            p.durationMs = 30_000;
-            r = run(p, protocol, 1);
-            assertTrue(r.confirmed.getOrDefault(CheckType.KILLAURA_B, 0) > 0, protocol + ": " + r.failed);
-            assertEquals(0, r.failed(CheckType.KILLAURA_A), protocol + ": swings after each attack");
         }
     }
 

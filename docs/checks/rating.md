@@ -21,7 +21,7 @@ How sure the anticheat is that a player is cheating, 0-100 %. Staff only: shown 
 
 | Tier | Flag cap | Family cap | Checks |
 |---|---|---|---|
-| Proof | 95 % | 75 % | ReachA/B, HitboxA/B, KillAuraA/B, TimerA, PingSpoofA/B, BadPacketsA |
+| Proof | 95 % | 75 % | ReachA/B, HitboxA/B, KillAuraA, TimerA, PingSpoofA/B, BadPacketsA |
 | Validated | 80 % | 60 % | KillAuraD, TimerB, Backtrack, FakeLag, BlinkB/C/D, Velocity, AutoClickerA/B/C, KeepSprint, KnockbackDelay, FastBreakA |
 | Test `[test]` | 40 % | 35 % | All others, and all new checks until traces have measured them (KillAuraE, BadPacketsB-H, WTap, AutoFish, BlockHit, Prediction, Phase, Wall, ...) |
 
@@ -36,7 +36,7 @@ Severity: border 0.4, low 0.75, medium 0.9, high 1.0. Pattern checks in the test
 
 - **Severity** per flag: `border` / `low` / `medium` / `high`, measured against the size at which the check itself
   gives a flag full weight (its `FULL_WEIGHT_AT`): under 10 % of it = `border (possible measurement error)`, 10-40 %
-  low, 40-100 % medium, above that high. Pattern and protocol checks (KillAuraA/B, Wall, BlinkD, ...) have no size:
+  low, 40-100 % medium, above that high. Pattern and protocol checks (KillAuraA, Wall, BlinkD, ...) have no size:
   medium before the buffer threshold, high after.
 - **Timer speed**: every TimerA flag is one extra tick, so flags per second / 20 = how much faster the clock runs
   (measured over 2-4 s). A deviation under 3 % = border, under 8 % low, under 25 % medium, otherwise high.

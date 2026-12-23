@@ -184,6 +184,9 @@ final class ModernInboundBridge implements PacketListener {
             if (slot < 0 || slot > 8) {
                 return; // the server keeps the slot it had
             }
+            if (session.engine().heldItemId(event.getPlayer(), session.heldSlot()) == ConnectionEvents.ITEM_SPEAR) {
+                sink.traceUsedItem(now, ConnectionEvents.ITEM_SPEAR, 0);
+            }
             session.setHeldSlot(slot);
             sink.traceUsedItem(now, session.engine().heldItemId(event.getPlayer(), slot), 0);
             sink.clientHeldItemChange(now, slot);
@@ -309,9 +312,13 @@ final class ModernInboundBridge implements PacketListener {
         if (action == DiggingAction.CHANGE_DESTROY_DIRECTION) {
             return; // 26.3+: the same block through another face, which has no packet before
         }
+        if (action == DiggingAction.STAB) {
+            sink.clientHiddenAttack(now, ConnectionEvents.STAB);
+            return;
+        }
         int id = action.getId(ServerVersion.V_1_8_8);
         if (id < ConnectionEvents.DIG_START || id > ConnectionEvents.DIG_RELEASE_USE_ITEM) {
-            return; // newer than 1.8 (a spear's stab): the swing after it is the click
+            return;
         }
         if (action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING) {
             sequence(session, dig.getSequence(), now);

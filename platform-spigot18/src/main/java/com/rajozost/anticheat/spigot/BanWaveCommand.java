@@ -99,7 +99,7 @@ final class BanWaveCommand {
         List<BanWave.Entry> queued = wave.entries();
         long now = System.currentTimeMillis();
         sender.sendMessage(p + "Ban wave " + (checks.banWaveEnabled() ? ChatColor.GREEN + "on" : ChatColor.RED
-                + "off") + ChatColor.WHITE + ", auto-ban " + (checks.autoBan() ? ChatColor.GREEN + "on"
+                + "off") + ChatColor.WHITE + ", auto-ban " + (checks.settings().autoBan() ? ChatColor.GREEN + "on"
                 : ChatColor.RED + "off") + ChatColor.WHITE + ". Next wave in " + ChatColor.AQUA
                 + BanWave.duration(wave.nextWave() - now) + ChatColor.WHITE + ", " + queued.size() + " queued.");
         int shown = 0;

@@ -173,7 +173,7 @@ class LiveServerTest {
                 "PredictionA"));
         r.add(new Role("VeloHitter", true, 300.5, GROUND, 200.5, -90.0F, new Fighter("CheatVelocity")));
         r.add(new Role("CheatAura", false, 300.5, GROUND, 300.5, 0.0F, Cheats.multiAura("AuraDummyA", "AuraDummyB"),
-                "KillAuraB", "HitboxA", "KillAuraA"));
+                "HitboxA", "KillAuraA"));
         r.add(new Role("AuraDummyA", true, 302.0, GROUND, 300.5, 90.0F, new Dummy()));
         r.add(new Role("AuraDummyB", true, 300.5, GROUND, 302.0, 180.0F, new Dummy()));
         // ItemUseFix: a meal the client left is over on the server at the first hit, an honest one is not.

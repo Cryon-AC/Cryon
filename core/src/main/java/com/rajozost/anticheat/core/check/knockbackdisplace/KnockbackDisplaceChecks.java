@@ -391,23 +391,8 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
         return judged;
     }
 
-    /** Largest returned flick seen on a judged hit, failed or not (degrees). */
-    public double maxFlick() {
-        return maxFlick;
-    }
-
-    /** Returned flicks with the flicked ray missing whose turn away and back were an added angle (any size). */
-    public long addedAngles() {
-        return addedAngles;
-    }
-
     /** The player's mouse step in degrees as KnockbackDisplaceC uses it, or 0 if not known yet. */
     public double mouseStep() {
         return step();
-    }
-
-    /** Largest returned flick on a judged hit whose flicked yaw missed the target (degrees). */
-    public double maxMissedFlick() {
-        return maxMissedFlick;
     }
 }

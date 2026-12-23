@@ -41,7 +41,7 @@ a primitive hash map, so the test world does not allocate on lookups.
 
 A full server, offline: 200 simulated players, each a corpus trace (in its own shuffled order, the next trace joins on
 the slot when one ends) replayed side by side one server tick (50 ms) at a time through every check
-`CheckService.attach` registers for a 1.8 client, plus the main-thread drains `WallService` runs once per server tick
+`CheckRegistry.attach` registers for a 1.8 client, plus the main-thread drains `WallService` runs once per server tick
 (motion checks, PhaseA, PredictionA, WallA, InteractA) against the trace's blocks. On top of its own trace every player
 sees N other simulated players walking around it (spawn, then one relative move per server tick each), so the per-entity
 tracking (`TrackedPlayer`) costs what it costs on a crowded server. Runs as its own CI step after the jar is uploaded
@@ -255,7 +255,7 @@ optimisation target.
 `replay/src/jmh/` holds JMH benchmarks (JMH 1.37, compiled by `check`, run only on request):
 
 - `ReplayBench`: the corpus's legit traces (69,252 client ticks; `-p set=all` adds the cheat traces) replayed through
-  `BenchSession`, which wires every check `CheckService.attach` registers for a native 1.8 client in its order (as
+  `BenchSession`, which wires every check `CheckRegistry.attach` registers for a native 1.8 client in its order (as
   `ServerLoadTest` does) and runs the main-thread drains after every client tick against the trace's
   blocks. `-p family=<X>` registers only one check class (simple name without `Checks`: `Wall`, `Prediction`,
   `Combat`, `HitValidator`, ...); `none` is the context alone (trace decoding, `PlayerContext`, entity tracking, the
@@ -270,7 +270,7 @@ optimisation target.
 ```
 
 `BenchMain` adds the GC profiler and divides `ReplayBench` by the client ticks, so the table is ns and bytes per client
-tick. `CorpusBench` and `PerfGuardTest` wire 25 of the 55 check classes `CheckService.attach` registers (no WallA/C, PhaseA,
+tick. `CorpusBench` and `PerfGuardTest` wire 25 of the 55 check classes `CheckRegistry.attach` registers (no WallA/C, PhaseA,
 InteractA, ClientChecks, CrasherA, PacketOrder, ...; PredictionA only in `PerfGuardTest`), so they did not see the largest allocation
 below.
 
@@ -346,4 +346,4 @@ other, plain Paper against Paper with the modern engine. One run, CPU ms per sec
 what two runs differ by. A CPU profile finds no hot spot in Cryon's code: its listeners are 38 % of what the network
 threads take extra (about 90 us per player and tick, a third of it `PlayerContext.clientFlying`). The rest is
 PacketEvents around every outgoing packet, the ping per tick and its answer. Limits: a flat world, clients without
-physics, and only the checks of `CheckService.attachModern`.
+physics, and only the checks of `CheckRegistry.attachModern`.

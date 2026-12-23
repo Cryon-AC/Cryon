@@ -125,7 +125,7 @@ public final class BanTracker {
         }
     }
 
-    /** Score and the checks behind it, largest first (up to 4), e.g. {@code score 104: Reach (A) 60, Aim (KillAuraD) 44}. */
+    /** Score and the checks behind it, largest first (up to 4), e.g. {@code score 104: Reach (A) 60, Aim (AimP) 44}. */
     private String summary() {
         StringBuilder b = new StringBuilder("score ").append(Math.round(score)).append(':');
         boolean[] used = new boolean[CHECKS];

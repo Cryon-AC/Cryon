@@ -1,7 +1,7 @@
 # Adaptive strictness
 
 Not a check: every player's checks get stricter as the player looks more suspicious (F9). Code:
-`core/.../strictness/` (`AdaptiveStrictness` per player, `StrictnessPolicy` shared) and `CheckService.attach`
+`core/.../strictness/` (`AdaptiveStrictness` per player, `StrictnessPolicy` shared) and `CheckRegistry.attach`
 (each check of a session reads `AdaptiveStrictness.config()` instead of the server's config). `config.yml`: `adaptive:`.
 
 ## Suspicion and steps

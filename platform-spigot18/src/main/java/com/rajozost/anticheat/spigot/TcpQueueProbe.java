@@ -169,7 +169,7 @@ final class TcpQueueProbe {
      * the RTO column. One read of the table while some player qualifies.
      */
     private void sampleRtt() {
-        if (rttBroken || !checks.config().get(CheckType.PINGSPOOF_C).enabled) {
+        if (rttBroken || !checks.rules().config().get(CheckType.PINGSPOOF_C).enabled) {
             return;
         }
         Map<String, Session> wanted = new HashMap<>();
@@ -307,8 +307,8 @@ final class TcpQueueProbe {
      * {@value #PENDING_MS} ms, PingSpoofD: {@link PingSpoofChecks#D_PENDING_MS} ms).
      */
     private void sample() {
-        boolean blink = checks.config().get(CheckType.BLINK_G).enabled;
-        boolean hold = checks.config().get(CheckType.PINGSPOOF_D).enabled;
+        boolean blink = checks.rules().config().get(CheckType.BLINK_G).enabled;
+        boolean hold = checks.rules().config().get(CheckType.PINGSPOOF_D).enabled;
         if (broken || (!blink && !hold)) {
             return;
         }

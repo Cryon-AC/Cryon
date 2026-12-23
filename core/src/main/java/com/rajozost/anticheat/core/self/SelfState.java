@@ -22,6 +22,8 @@ public final class SelfState {
     private double x;
     private double y;
     private double z;
+    /** How far the last tick moved the client, squared, as reported; 0 if it left the position out. */
+    private double movedSq;
     private boolean positionExact;
     /** Where the player stood one, two and three flying packets ago (x, y, z each); a teleport answer forgets them. */
     private final double[] trail = new double[9];
@@ -82,6 +84,12 @@ public final class SelfState {
             omitX = x;
             omitY = y;
             omitZ = z;
+        }
+        if (!teleportAnswer) {
+            double dx = x - this.x;
+            double dy = y - this.y;
+            double dz = z - this.z;
+            movedSq = hasPos && hasPosition ? dx * dx + dy * dy + dz * dz : 0.0D;
         }
         if (hasPos) {
             this.x = x;
@@ -150,6 +158,11 @@ public final class SelfState {
         box[3] = Math.max(box[3], trail[6] + side);
         box[4] = Math.max(box[4], trail[7] + omitted + height + 0.05D);
         box[5] = Math.max(box[5], trail[8] + side);
+    }
+
+    /** How far the last tick moved the client, squared, as reported. */
+    public double movedSq() {
+        return movedSq;
     }
 
     /** The client reported this rotation in a packet that was not applied as a flying packet. */

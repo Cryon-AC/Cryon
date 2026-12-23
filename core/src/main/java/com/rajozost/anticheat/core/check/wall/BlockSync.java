@@ -235,14 +235,24 @@ public final class BlockSync {
     /**
      * {@link #UNANSWERED} on a wooden door's lower half ({@link #reconcile}): the client flipped it, and a server that
      * does not handle the click (spawn protection, a teleport not answered yet) sends only the clicked upper half
-     * back. The client keeps it flipped until a block change for it, however long that takes.
+     * back. The client keeps it flipped until a block change for it, however long that takes. Also with
+     * {@link #SNOW_LAYER}.
      */
     private static final long DOOR_HALF = 8192;
-    /** {@link #ACTIVATE_BELOW} clicks waiting for {@link #reconcile}. */
+    /**
+     * With {@link #DOOR_HALF}: the client may have put a snow layer here, two blocks from the one it clicked ({@link
+     * #snowClicked}). A server that refuses it sends only the clicked block and the one next to it back.
+     */
+    private static final long SNOW_LAYER = 16384;
+    private static final int SNOW = 78;
+    /** {@link #ACTIVATE_BELOW} and {@link #snowClicked} clicks waiting for {@link #reconcile}. */
     private static final int DOOR_CLICKS = 16;
     private final long[] doorClicks = new long[DOOR_CLICKS];
+    /** The face of a {@link #snowClicked} one, -1 for a door. */
+    private final int[] doorFaces = new int[DOOR_CLICKS];
     private int doorClickCount;
     private final long[] drainedDoors = new long[DOOR_CLICKS];
+    private final int[] drainedFaces = new int[DOOR_CLICKS];
 
     /**
      * {@link #blockClicked}'s {@code activation}: not known whether the click ran {@code onBlockActivated} here (a
@@ -438,7 +448,7 @@ public final class BlockSync {
         if (b[FIRST_SENT] < 0) {
             b[FIRST_SENT] = sequence;
         }
-        b[FLAGS] &= ~(UNANSWERED | DOOR_HALF);
+        b[FLAGS] &= ~(UNANSWERED | DOOR_HALF | SNOW_LAYER);
         b[LAST_STATE] = state;
         b[SENT_LAST] = 1;
         if (state >>> 4 == 36) {
@@ -638,7 +648,7 @@ public final class BlockSync {
         }
         if (fresh || (b[FLAGS] & CLICK_ONLY) != 0) {
             // An earlier click that set nothing changed nothing.
-            b[FLAGS] = PLACE_ONLY | (b[FLAGS] & (CLICKED | ACT_ONLY | UNANSWERED | DOOR_HALF));
+            b[FLAGS] = PLACE_ONLY | (b[FLAGS] & (CLICKED | ACT_ONLY | UNANSWERED | DOOR_HALF | SNOW_LAYER));
             b[FIRST_DIG] = nanos;
             b[PLACE_STATE] = state;
         } else {
@@ -722,12 +732,54 @@ public final class BlockSync {
         clicked(b, fresh, activation, nanos);
         if (activation == ACTIVATE_BELOW) {
             b[FLAGS] |= UNANSWERED;
-            if (doorClickCount < DOOR_CLICKS) {
-                doorClicks[doorClickCount++] = blockKey(x, y, z);
-            }
+            queueDoor(blockKey(x, y, z), -1);
         }
         b[FLAGS] |= CLICKED;
         b[LAST_CLICK] = nanos;
+    }
+
+    private void queueDoor(long key, int face) {
+        if (doorClickCount < DOOR_CLICKS) {
+            doorClicks[doorClickCount] = key;
+            doorFaces[doorClickCount++] = face;
+        }
+    }
+
+    /**
+     * The client clicked {@code face} (0-5) of the block with a snow layer. {@code ItemSnow.onItemUse} goes on to the
+     * block next to it if the clicked one does not take the layer itself ({@link ClickEffects#takesPlacement}), and
+     * {@code ItemBlock.onItemUse} goes on once more from there if that one does not either (a liquid does not): the
+     * layer ends two blocks from the clicked one. Here a click that set nothing; {@link #reconcile} decides whether it
+     * may have set one there.
+     */
+    public synchronized void snowClicked(int x, int y, int z, int face, long sequence, long nanos, long ackedNow) {
+        x += 2 * faceX(face);
+        y += 2 * faceY(face);
+        z += 2 * faceZ(face);
+        blockClicked(x, y, z, ACTIVATE_NONE, sequence, nanos, ackedNow);
+        long key = blockKey(x, y, z);
+        long[] b = blocks.get(key);
+        if (b == null) {
+            // The table was full and is empty now: every block is unknown for a while.
+            return;
+        }
+        if ((b[FLAGS] & (CLICK_ONLY | UNANSWERED)) == CLICK_ONLY) {
+            b[FIRST_DIG] = nanos;
+        }
+        b[FLAGS] |= UNANSWERED;
+        queueDoor(key, face);
+    }
+
+    private static int faceX(int face) {
+        return face == 4 ? -1 : face == 5 ? 1 : 0;
+    }
+
+    private static int faceY(int face) {
+        return face == 0 ? -1 : face == 1 ? 1 : 0;
+    }
+
+    private static int faceZ(int face) {
+        return face == 2 ? -1 : face == 3 ? 1 : 0;
     }
 
     /**
@@ -1083,7 +1135,16 @@ public final class BlockSync {
     }
 
     private static boolean settled(long[] b, long acked, long now) {
-        return b[SEQ] < acked && now - b[NANOS] >= WINDOW_NANOS && (b[FLAGS] & DOOR_HALF) == 0;
+        return elapsed(b, acked, now) && (b[FLAGS] & DOOR_HALF) == 0;
+    }
+
+    private static boolean elapsed(long[] b, long acked, long now) {
+        return b[SEQ] < acked && now - b[NANOS] >= WINDOW_NANOS;
+    }
+
+    /** Settled, or only held for a snow layer: too many of those must not fill the table ({@link #MAX_BLOCKS}). */
+    private static boolean prunable(long[] b, long acked, long now) {
+        return elapsed(b, acked, now) && (b[FLAGS] & (DOOR_HALF | SNOW_LAYER)) != DOOR_HALF;
     }
 
     /**
@@ -1287,6 +1348,18 @@ public final class BlockSync {
     }
 
     /**
+     * As {@link #clear(long)} for the world of the join, when this began after the join was sent but before any chunk
+     * was: what was sent meanwhile stays. False, and nothing changes, if the world is already followed.
+     */
+    public synchronized boolean followJoin(long sequence) {
+        if (clearSequence != Long.MAX_VALUE) {
+            return false;
+        }
+        clearSequence = sequence;
+        return true;
+    }
+
+    /**
      * Main thread: compares the block states sent since the last call with {@code world} and keeps those it does not
      * hold as ghosts. Allocation-free once the buffers have grown to the busiest tick.
      */
@@ -1359,7 +1432,10 @@ public final class BlockSync {
         }
     }
 
-    /** Main thread: which of the blocks under an activating click are a wooden door's lower half ({@link #DOOR_HALF}). */
+    /**
+     * Main thread: which of the blocks under an activating click are a wooden door's lower half, and where a snow layer
+     * may stay on the client ({@link #DOOR_HALF}).
+     */
     private void doorHalves(WorldStates world) {
         int n;
         synchronized (this) {
@@ -1368,6 +1444,7 @@ public final class BlockSync {
                 return;
             }
             System.arraycopy(doorClicks, 0, drainedDoors, 0, n);
+            System.arraycopy(doorFaces, 0, drainedFaces, 0, n);
             doorClickCount = 0;
         }
         for (int i = 0; i < n; i++) {
@@ -1376,17 +1453,44 @@ public final class BlockSync {
             int y = (int) (key << 26 >> 52);
             int z = (int) (key << 38 >> 38);
             int lower = world.state(x, y, z);
-            if (lower <= 0 || ClickEffects.activation(lower, false, true) != ClickEffects.TOGGLES
+            int face = drainedFaces[i];
+            if (face >= 0 ? !snowMayStay(world, x, y, z, lower, face) : lower <= 0 || ClickEffects.activation(lower, false, true) != ClickEffects.TOGGLES
                     || world.state(x, y + 1, z) >>> 4 != lower >>> 4) {
                 continue;
             }
             synchronized (this) {
                 long[] b = blocks.get(key);
                 if (b != null && (b[FLAGS] & UNANSWERED) != 0) {
-                    b[FLAGS] |= DOOR_HALF;
+                    b[FLAGS] |= face < 0 ? DOOR_HALF : DOOR_HALF | SNOW_LAYER;
                 }
             }
         }
+    }
+
+    /**
+     * True if the client puts a snow layer at {@code x, y, z} ({@code state}) by a click on {@code face} of the block
+     * two on ({@link #snowClicked}), and it changes how the client moves there: in place of a liquid or a vine.
+     */
+    private static boolean snowMayStay(WorldStates world, int x, int y, int z, int state, int face) {
+        if (!wetOrVine(state) || !ClickEffects.holdsSnow(world.state(x, y - 1, z))) {
+            return false;
+        }
+        int dx = faceX(face);
+        int dy = faceY(face);
+        int dz = faceZ(face);
+        int clicked = world.state(x - 2 * dx, y - 2 * dy, z - 2 * dz);
+        // No ray hits a liquid, and a layer on a layer stays in that block.
+        return clicked > 0 && !ClickEffects.takesPlacement(clicked) && !wet(clicked)
+                && !(clicked >>> 4 == SNOW && dy > 0)
+                && !ClickEffects.takesPlacement(world.state(x - dx, y - dy, z - dz));
+    }
+
+    private static boolean wet(int state) {
+        return state >>> 4 >= 8 && state >>> 4 <= 11;
+    }
+
+    private static boolean wetOrVine(int state) {
+        return state > 0 && (wet(state) || state >>> 4 == 106);
     }
 
     // Main thread only: 16-block sections whose ghosts are not known (value 1; 0 once chunk data replaced them).
@@ -1556,6 +1660,9 @@ public final class BlockSync {
         long flags = b[FLAGS];
         if (world < 0) {
             return -1;
+        }
+        if ((flags & SNOW_LAYER) != 0 && ((flags & CLICK_ONLY) != 0 || elapsed(b, ackedSequence, now))) {
+            return wetOrVine(world) && tickNanos - b[FIRST_DIG] >= 0 ? BlockStates.either(SNOW << 4, world) : world;
         }
         if ((flags & ACT_ONLY) != 0) {
             // Only clicks and their echoes: only onBlockActivated may have changed it on the client.
@@ -1795,7 +1902,7 @@ public final class BlockSync {
         long flags = b[FLAGS];
         if (b[NANOS] - changeNanos < 0) {
             // Only clicks that set nothing or their echoes before the change: the client held the old state.
-            if ((flags & ~(CLICK_ONLY | CLICKED | ACT_ONLY | UNANSWERED | DOOR_HALF | SENT_AIR | SENT_SOLID)) != 0) {
+            if ((flags & ~(CLICK_ONLY | CLICKED | ACT_ONLY | UNANSWERED | DOOR_HALF | SNOW_LAYER | SENT_AIR | SENT_SOLID)) != 0) {
                 return -1;
             }
             if (b[ACT_HERE] == 0 && b[ACT_ABOVE] == 0) {
@@ -1872,12 +1979,12 @@ public final class BlockSync {
     private void prune(long ackedNow, long now) {
         int n = 0;
         long[] zero = blocks.zeroValue();
-        if (zero != null && settled(zero, ackedNow, now)) {
+        if (zero != null && prunable(zero, ackedNow, now)) {
             scratchKeys[n++] = 0L;
         }
         for (int i = 0, cap = blocks.capacity(); i < cap; i++) {
             long[] b = blocks.valueAt(i);
-            if (b != null && settled(b, ackedNow, now)) {
+            if (b != null && prunable(b, ackedNow, now)) {
                 if (n == scratchKeys.length) {
                     scratchKeys = java.util.Arrays.copyOf(scratchKeys, n * 2);
                 }

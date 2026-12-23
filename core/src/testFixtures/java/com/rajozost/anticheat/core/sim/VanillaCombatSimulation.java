@@ -194,6 +194,13 @@ public final class VanillaCombatSimulation {
         public double poseChance;
         /** Modern server: chance per odd server tick of a new scale for the target or the attacker, or a new reach. */
         public double attributeChance;
+        /**
+         * Modern server, 1.21.11+: chance per tick that the player, a spear in the hand, presses the key of another weapon
+         * and clicks: the mouse-over still has the spear's range, the attack goes out with the other weapon.
+         */
+        public double spearSwapChance;
+        /** The same player's cheat: a spear's ray this much longer. */
+        public double spearExcess;
     }
 
     /** The blocks a client ray-traces. */
@@ -800,6 +807,8 @@ public final class VanillaCombatSimulation {
     private long idleUntilTick;
     private long idleSkips;
     private long skippedOnPurpose;
+    private long spearHits;
+    private double farthestSpearHit;
     private double cVx;
     private double cVz;
     private double moveOffset;
@@ -808,6 +817,16 @@ public final class VanillaCombatSimulation {
     /** Ticks a 1.9+ client sent no flying packet for because it neither moved nor turned. */
     public long idleSkips() {
         return idleSkips;
+    }
+
+    /** Hits of {@link Config#spearSwapChance}. */
+    public long spearHits() {
+        return spearHits;
+    }
+
+    /** The farthest hit point of those from the eye. */
+    public double farthestSpearHit() {
+        return farthestSpearHit;
     }
 
     /** Attacks a {@link Config#flyingHoldBank} cheat sent at the end of a hold. */
@@ -845,12 +864,18 @@ public final class VanillaCombatSimulation {
      * entry ({@code AABB.clip} finds only faces ahead). Null when it finds nothing.
      */
     public static double[] itemPick(double ex, double ey, double ez, Vec3 look, Aabb real, double length) {
-        return itemPick(ex, ey, ez, look, real, length, null);
+        return itemPick(ex, ey, ez, look, real, length, null, (double) 0.1F);
+    }
+
+    /** A spear's pick: its ray begins 2 blocks from the eye, its margin is 0.125 ({@code Item.Properties.spear}). */
+    private static double[] spearPick(double ex, double ey, double ez, Vec3 look, Aabb real, double length) {
+        return itemPick(ex + look.x * 2.0D, ey + look.y * 2.0D, ez + look.z * 2.0D, look, real, length - 2.0D, null,
+                0.125D);
     }
 
     /** As above; a block of {@code blocks} (null: none) between the grown box and the centre may hide the box. */
     private static double[] itemPick(double ex, double ey, double ez, Vec3 look, Aabb real, double length,
-                                     Blocks blocks) {
+                                     Blocks blocks, double margin) {
         if (real.contains(ex, ey, ez)) {
             return new double[]{ex, ey, ez};
         }
@@ -858,7 +883,7 @@ public final class VanillaCombatSimulation {
         if (t <= length) {
             return new double[]{ex + look.x * t, ey + look.y * t, ez + look.z * t};
         }
-        Aabb grown = new Aabb().copyFrom(real).expand((double) 0.1F);
+        Aabb grown = new Aabb().copyFrom(real).expand(margin);
         double g = Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, grown);
         if (!(g <= length) || grown.contains(ex, ey, ez)) {
             return null;
@@ -954,9 +979,9 @@ public final class VanillaCombatSimulation {
                 double length = 3.0D + Math.max(0.0D, known);
                 Blocks solid = cfg.throughWalls ? null : cfg.blocks;
                 double stop = solid == null ? Double.POSITIVE_INFINITY : solid.stop(ex, ey, ez, head.x, head.y, head.z);
-                itemPoint = itemPick(ex, ey, ez, head, box, Math.min(length, stop), solid);
+                itemPoint = itemPick(ex, ey, ez, head, box, Math.min(length, stop), solid, (double) 0.1F);
                 double[] other = cfg.throughWalls || cfg.bystander == null || bHeight == 0.0D ? null
-                        : itemPick(ex, ey, ez, head, bystanderBox(), Math.min(length, stop), solid);
+                        : itemPick(ex, ey, ez, head, bystanderBox(), Math.min(length, stop), solid, (double) 0.1F);
                 if (other != null && (itemPoint == null
                         || distance(other, ex, ey, ez) <= distance(itemPoint, ex, ey, ez))) {
                     itemPoint = null;
@@ -964,6 +989,22 @@ public final class VanillaCombatSimulation {
                 }
                 // Nothing but a block: the block is the mouse-over, and the normal pick does not run.
                 itemStopped |= itemPoint == null && stop <= length;
+            }
+            boolean swap = cfg.spearSwapChance > 0 && random.nextDouble() < cfg.spearSwapChance;
+            if (swap) {
+                Vec3 head = LookVector.variant(Protocols.lookFormula(cfg.protocol), 0, headYaw, cPitch, new Vec3());
+                double known = (cfg.moveAccel > 0 ? cVx * head.x + cVz * head.z : 0.0D) + GROUND_MOTION_Y * head.y;
+                double[] p = spearPick(ex, ey, ez, head, box, 4.5D + Math.max(0.0D, known) + cfg.spearExcess);
+                toServerAt(frameTime, (s, n) -> s.traceUsedItem(n, ConnectionEvents.ITEM_SPEAR, 0));
+                toServerAt(frameTime, (s, n) -> s.clientHeldItemChange(n, 1));
+                double sd = p == null ? -1.0D : distance(p, ex, ey, ez);
+                if (p != null && sd >= cfg.minHitDistance) {
+                    spearHits++;
+                    farthestSpearHit = Math.max(farthestSpearHit, sd);
+                    attacks.add(new TrueAttack(clientTick, sd, cPosX, cPosY, cPosZ, view.x, view.y, view.z));
+                    toServerAt(frameTime, (s, n) -> s.clientAttack(n, TARGET_ID));
+                    toServerAt(frameTime, (s, n) -> s.clientSwing(n));
+                }
             }
             double shift = itemPoint == null ? 0.0D : AttackGeometry.ITEM_MARGIN;
             double d = itemPoint == null ? Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box)
@@ -975,7 +1016,7 @@ public final class VanillaCombatSimulation {
             double reach = (eventHolding() ? Math.max(cfg.reach, cfg.holdReach) : cfg.reach) + shift;
             // A modern client's reach is the server's attribute; a cheat adds its excess over 3.0 to it.
             reach += cRange - 3.0;
-            boolean allowed = true;
+            boolean allowed = !swap;
             if (cfg.smartReach && !(cfg.ackHoldMs > 0 && clientTick >= cfg.ackHoldFromTick)) {
                 reach = Math.min(reach, 3.0 + shift);
             } else if (cfg.smartReach) {

@@ -58,7 +58,7 @@ class LiveLagTest {
 
     /**
      * The checks that set back with the default config: {@code Punishments.kind} SETBACK, minus those that do not
-     * mitigate by default ({@code CheckService.NO_MITIGATE}, {@code LOG_ONLY}). A flag of any
+     * mitigate by default ({@code CheckDefaults}). A flag of any
      * other check on a legit bot is listed in the table; {@code LiveServerTest} judges those without lag.
      */
     static final Pattern SETBACK_CHECKS = Pattern.compile(

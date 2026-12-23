@@ -16,8 +16,8 @@ timer-drip-5.0-to-slow-200ms.actrace	cheat	TimerA=2312 TimerB=46
 timer-drip-mixed-pulses.actrace	cheat	TimerA=479 TimerB=40
 timer-vape-slow-to-10.actrace	cheat	AutoClickerI=1 TimerA=1037 TimerB=166
 killaura-vape-wall.actrace	cheat	HitboxA=33 KillAuraI=5
-killaura-vape-2targets-angle90-360.actrace	cheat	AutoClickerA=31 AutoClickerH=3 HitboxA=250 KillAuraB=230 KillAuraI=3 WallE=9
-killaura-vape-2targets.actrace	cheat	AutoClickerA=31 HitboxA=94 KillAuraB=24
+killaura-vape-2targets-angle90-360.actrace	cheat	AutoClickerA=30 AutoClickerH=3 HitboxA=250 KillAuraI=3 WallE=9
+killaura-vape-2targets.actrace	cheat	AutoClickerA=31 HitboxA=94
 killaura-vape-lowangle-180ms.actrace	cheat	AutoClickerH=2 HitboxA=268 HitboxB=2 KillAuraI=4
 killaura-vape-lowangle-16ms.actrace	cheat	HitboxA=132 HitboxB=17 KillAuraI=2
 legit-player-lag-340ms.actrace	legit	AutoClickerH=1
@@ -429,10 +429,11 @@ sim-autoweapon	cheat	AutoToolB=106
 sim-aura-no-swing	cheat	KillAuraA=500
 sim-aura-post	cheat	BadPacketsK=538 HitboxA=10 KillAuraA=566
 sim-aura-sprint-packets	cheat	BadPacketsF=568 HitboxA=20 KillAuraA=619
-sim-aura-multi	cheat	AutoClickerA=9 AutoClickerC=5 HitboxA=572 KillAuraB=525
-sim-aura-piercing	cheat	AimH=2 AutoClickerA=16 AutoClickerC=7 KillAuraB=520 WallB=242 WallE=320
+sim-aura-multi	cheat	AutoClickerA=8 AutoClickerC=5 HitboxA=572
+sim-aura-piercing	cheat	AimH=2 AutoClickerA=6 AutoClickerC=7 WallB=242 WallE=320
 sim-aura-visible	cheat	AimH=4 AimM=4 KillAuraD=15 KillAuraF=1
 sim-aura-silent	cheat	AimH=5 AimM=3 KillAuraD=17 KillAuraF=3 KillAuraI=18
+sim-aura-smooth-unrounded	cheat	AimM=1 KillAuraD=11
 sim-aura-gcd	cheat	AimM=3 KillAuraF=1
 sim-aura-switch-silent	cheat	AimH=115 BadPacketsV=7 KillAuraD=18 KillAuraF=12 KillAuraI=4 KnockbackDisplaceB=99 KnockbackDisplaceC=4
 sim-aura-switch-fast	cheat	AimH=473 AimM=1 KillAuraD=16 KillAuraG=494 KnockbackDisplaceC=7

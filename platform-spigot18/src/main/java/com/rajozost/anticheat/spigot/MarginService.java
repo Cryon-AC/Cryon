@@ -85,7 +85,7 @@ final class MarginService {
 
     /** The limits follow the live config (a reload changes them). */
     private void defineAll() {
-        CheckConfig c = checks.config();
+        CheckConfig c = checks.rules().config();
         board.define("reach.ray", "ReachA", "blocks", 3.0D);
         board.define("reach.point", "HitboxA", "blocks", 3.0D);
         board.define("prediction.offset", "PredictionA", "blocks", Double.NaN);

@@ -31,6 +31,9 @@ public final class NumericItemIds {
             case "dragon_head":
                 return 397;
             default:
+                if (name.endsWith("_spear")) {
+                    return ConnectionEvents.ITEM_SPEAR;
+                }
                 break;
         }
         ItemType type = ItemTypes.getByName("minecraft:" + name);

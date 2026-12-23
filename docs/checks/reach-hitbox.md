@@ -245,7 +245,7 @@ defaults were 2.5 / 0.05 (only ClaudeConfig used 2.01 / 0.01). The model is exac
 so a single failure is already strong evidence: small reach (3.03-3.1) that measures beyond 3.0 only now and then is
 now confirmed too. Effect on all traces: Drip 3.36 HitboxA confirmed for the first time, Vape 3.25 lag75 ReachA 23 ->
 27 and ReachB 18 -> 22 confirmed, Vape 3.25 first confirmed 9.0 -> 8.0 s; 0 legit confirmations (no legit failures).
-Old `config.yml` values are migrated (`CheckService.RETIRED_DEFAULTS`). Only confirmed violations will count towards punishment (Phase 6).
+Old `config.yml` values are migrated (`ConfigMigrations.RETIRED_DEFAULTS`). Only confirmed violations will count towards punishment (Phase 6).
 `alerts.cooldown-ms` (default 0) can thin out chat alerts; the log always gets every one.
 
 ## Hit cancellation
@@ -346,8 +346,7 @@ as the box of their server positions (ReachB only, up to 1,024; see the third re
 two-minute fights with a zombie on 1.12.2 and 1.21.11, 10-60 fps and four lines, no Reach, Hitbox or Misplace flag.
 
 **End crystals (2026-12-22, 1.9+ clients only).** The end crystal (`S0E` type 51) is 2 x 2 in every release and never
-moves, so a 1.9+ client's hits on it are judged like a mob's: ReachA/B, HitboxA/B, hit validation, and KillAuraB when
-two are attacked in one tick. One that a plugin moves is forgotten (the client shows it at the new place at once, not
+moves, so a 1.9+ client's hits on it are judged like a mob's: ReachA/B, HitboxA/B and hit validation. One that a plugin moves is forgotten (the client shows it at the new place at once, not
 in steps). For 1.8.9 clients crystals stay unknown targets, as before. On a 1.8 server they stand in the End only;
 `serverSpawnObject` (trace record 84) is also what a modern server will feed.
 
@@ -524,6 +523,7 @@ clients are judged by the same model, fed by the server's own packets instead of
 - **The way in steps**: a 26.3+ server says in every move how the entity got there, in steps with their ticks, and
   26.3 and 26.4 clients walk that queue, each in its own way (`StepRows`, `WeightRows`). The model walks it with them.
 - **No item pick**: ViaVersion's 1.8 `attack_range` component (0.1 more box) does not exist here, so nothing is added.
+  Except in the tick a spear leaves the hand (below).
 - **Riders** sit where a vehicle that is not followed puts them: not judged until their first position sync after it.
 
 | Measured | Result |
@@ -540,8 +540,23 @@ Not judged yet: hits on mobs, clients before 1.20.5 (ViaBackwards: they know nei
 1/32 positions; on a 26.3+ server every client older than the server) and sessions that began after their player joined
 (`/reload`: the reach and scale the client was told are unknown). Right-click hit points (ReachC, ReachD, HitboxD) are not registered. An item
 with a custom `attack_range` component would let a legit client hit farther than its attribute says: vanilla has it
-only on spears, whose stab is another packet; a server that gives it to other weapons needs ReachA/B and HitboxA/B off.
+only on spears; a server that gives it to other weapons needs ReachA/B and HitboxA/B off.
 A hit only the swimming eye explains is judged with it: the server's blocks are not looked up yet (`SwimHits`).
+
+### A spear changed in the click (2026-12-23)
+
+"Spear reach swap": with a spear in the hand, a player presses the key of a mace, axe or sword in the tick of the click.
+A 1.21.11+ client runs its mouse-over at the start of the tick with the spear's `attack_range` (`Minecraft.tick`,
+`LocalPlayer.raycastHitResult`): a ray of 4.5 (6.5 in creative) plus its motion along the head's look, boxes grown by
+0.125. The hotbar key comes after it, and `startAttack` checks the hit point only against the item now in the hand, which
+has no range of its own. The attack goes out with the other weapon and the server takes it (its limit is the reach plus
+3.0), but it failed ReachA and ReachB.
+
+The bridge tells the core when a slot change takes a spear out of the hand (`traceUsedItem` with `ITEM_SPEAR`), and that
+tick's attacks are judged by the spear's pick (`AttackGeometry.setSpear`), with no more motion than the last tick's move
+and a knockback it cannot show yet allow. Every other hit stays on the reach. 49,000 simulated hits of 1.21.11-26.4
+clients on six networks (`ModernServerCombatTest`), 23,000 of them with the spear's range: 0 failures; a longer ray than
+the spear's shows. A spear dropped in the tick of the click (a hit with the bare hand) is not followed.
 
 ## Red team of the 1.9+ branches (2026-12-22, #236)
 

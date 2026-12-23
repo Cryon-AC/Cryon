@@ -90,7 +90,7 @@ class ViaTraceTest {
     }
 
     /**
-     * Timer and Velocity judge 1.9+ clients as version branches (CheckService.attach): the real 1.9+ trace (a reach
+     * Timer and Velocity judge 1.9+ clients as version branches (CheckRegistry.attach): the real 1.9+ trace (a reach
      * cheat that skips idle ticks; no timer, no anti-knockback) fails neither family.
      */
     @Test
@@ -135,7 +135,7 @@ class ViaTraceTest {
     }
 
     /**
-     * KillAura and AutoClicker judge 1.9+ clients as version branches (CheckService.attach): the real 1.9+ trace (a
+     * KillAura and AutoClicker judge 1.9+ clients as version branches (CheckRegistry.attach): the real 1.9+ trace (a
      * reach cheat that swings after each attack as every 1.9+ client does) sends every swing directly after its attack.
      */
     @Test
@@ -233,7 +233,7 @@ class ViaTraceTest {
     }
 
     /**
-     * PredictionA judges 1.9+ clients by their release's movement code (CheckService.attach): the real
+     * PredictionA judges 1.9+ clients by their release's movement code (CheckRegistry.attach): the real
      * 1.21.9+ trace's ticks are predicted and judged. It is no
      * zero-failure proof for PredictionA: recorded without its blocks (its 5 failures touch walls that are missing; the
      * floor is inferred, as for the 1.8 traces whose failures PredictionTraceTest does not count) and from a cheat
@@ -335,8 +335,7 @@ class ViaTraceTest {
             }
             ctx.addListeners(new KillAuraChecks(CheckConfig::defaults, v -> {
                 if (v.check.family().equals("Aim") || v.check == CheckType.KILLAURA_D || v.check == CheckType.KILLAURA_F
-                        || v.check == CheckType.KILLAURA_G || v.check == CheckType.KILLAURA_M
-                        || v.check == CheckType.KILLAURA_N) {
+                        || v.check == CheckType.KILLAURA_G || v.check == CheckType.KILLAURA_M) {
                     failed.merge(v.check, 1, Integer::sum);
                 }
             }));

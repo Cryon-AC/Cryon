@@ -46,7 +46,7 @@ three uses after one without a rotation (ViaVersion's `fix-1_21-placement-rotati
 `AutoPotVersionTest`: vanilla's packet rules for 1.17.1, 1.20.4, 1.21.1, 1.21.4 and 1.21.11, 40,000 ticks each, also
 with ViaVersion's idle filler and the fix off: 0 failures.
 
-Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).
+Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`Punisher.viaFlagOnly`).
 
 ## False positives and traces
 

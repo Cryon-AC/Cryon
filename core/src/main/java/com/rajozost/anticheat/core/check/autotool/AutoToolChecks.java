@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.check.autotool;
 
+import com.rajozost.anticheat.core.check.RuleSource;
+import java.util.function.Consumer;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
@@ -45,7 +47,7 @@ import java.util.function.Supplier;
  * notches and 10 clicks a second reach 13). A 1.9+ client's switch is the hit's own where the span is one tick ({@link
  * PlayerContext#likelyGap}); otherwise the hit is not counted.
  */
-public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerContext.DigListener,
+public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListener, PlayerContext.DigListener,
         PlayerContext.PlaceListener, PlayerContext.TickListener {
 
     /** Same-tick switched digs in a row that fail (before the margin); legit traces at most 1. */
@@ -328,5 +330,11 @@ public final class AutoToolChecks implements PlayerContext.FlagListener, PlayerC
 
     private SubCheck check(CheckType type) {
         return type == CheckType.AUTOTOOL_B ? swaps : sub;
+    }
+
+    @Override
+    public void rules(Consumer<SubCheck> each) {
+        each.accept(sub);
+        each.accept(swaps);
     }
 }

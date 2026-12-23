@@ -50,7 +50,7 @@ class LiveModernServerTest {
         CHEATS.put(ModernClient.Cheat.NO_SWING, Arrays.asList("KillAuraA"));
         // All but one of its targets are off its crosshair, some at the edge of its reach; three hits a click are more
         // clicks than a hand makes, and several in one tick: the shortest gap of every block is 0 (AutoClickerH).
-        CHEATS.put(ModernClient.Cheat.MULTI, Arrays.asList("KillAuraB", "KillAuraI", "KillAuraM", "HitboxA", "HitboxB",
+        CHEATS.put(ModernClient.Cheat.MULTI, Arrays.asList("KillAuraI", "KillAuraM", "HitboxA", "HitboxB",
                 "ReachA", "ReachB", "AutoClickerA", "AutoClickerC", "AutoClickerH", "AutoClickerJ"));
         // On its target in a single tick: its turns are fastest in the first one, a hand's build up (AimH).
         CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "KillAuraF", "KillAuraI", "AimH", "AimP"));

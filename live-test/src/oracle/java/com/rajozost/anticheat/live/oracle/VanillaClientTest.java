@@ -546,7 +546,7 @@ class VanillaClientTest {
         "mixed | knockback+hits+jitter | 105",
         "speed-jump-boost | explosion | 82",
         "speed-jump-boost | effects | 96",
-        "speed-jump-boost | relative | 98",
+        "speed-jump-boost | relative | 98 7409",
         "speed-jump-boost | setback+knockback+explosion+hits+effects+hunger+jitter | 21",
         "room | relative | 20270",
         "room | setback+knockback+explosion+hits+effects+hunger+jitter | 20146",
@@ -563,7 +563,7 @@ class VanillaClientTest {
         "mixed | items | 22216 22246",
         "mixed | hits+jitter+items | 22269",
         "terrain-sneak | relative | 23114",
-        "water | hits+jitter+items | 23110"
+        "water | hits+jitter+items | 11000 23110"
     };
 
     /** The seeds of {@code name} in a table of {@code "name | seed seed"} that {@link #SEEDS} does not play already. */

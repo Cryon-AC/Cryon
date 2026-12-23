@@ -148,7 +148,7 @@ from a screen.
 |---|---|---|---|
 | CrystalAura: place and break in one tick | An entity and a block in one tick | PacketOrderA | Yes (#306) |
 | CrystalAura: attacks the id the next crystal will get | A click on an entity the client was not sent | BadPacketsC | Yes (2026-12-22) |
-| CrystalAura: reach, look, several crystals in a tick | Reach 3.0 and the look on the 2 x 2 box, one target per tick | ReachA/B, HitboxA/B, KillAuraB | Crystals in the End (2026-12-22) |
+| CrystalAura: reach, look, several crystals in a tick | Reach 3.0 and the look on the 2 x 2 box, one target per tick | ReachA/B, HitboxA/B | Crystals in the End (2026-12-22) |
 | CrystalAura: places through a crystal it did not hit | The crosshair is on the crystal, not on the block behind it | InteractB | Crystals in the End (2026-12-22) |
 | CrystalAura: hits from the packet handler, outside the tick | Clicks come only from a tick | BadPacketsK | Yes (#306) |
 | CrystalAura: hits every crystal at the same delay | None; a hand's timing spreads | KillAuraI | Needs a modern server (2026-12-22) |

@@ -7,7 +7,7 @@ config or a violation history that still names one is read without an error. How
 
 | Removed | What it looked at | What catches it now |
 |---|---|---|
-| AimA, AimB, AimC, AimE, AimF | rotation heuristics (easing, tracking, pitch height, crossings) | AimH, M, P, KillAuraD, KillAuraN |
+| AimA, AimB, AimC, AimE, AimF | rotation heuristics (easing, tracking, pitch height, crossings) | AimH, M, P, KillAuraD |
 | AimD | the same turn 6 times in 20 | AimH, M, P, KillAuraD |
 | AimI | hits on one spot of a moving target | AimM, KillAuraD, F, G |
 | AimK, AimL | whole mouse steps added once per tick (GCD fix, smoothing) | AimH, M |
@@ -32,6 +32,8 @@ config or a violation history that still names one is read without an error. How
 | FlyA, FlyB, SpeedA | gravity in the air, ground claimed over air, speed above the keys' most | PredictionA (every move against the whole of vanilla's physics), GroundSpoofA, B (claimed ground) |
 | AutoRespawnA | a respawn before the death screen's buttons work | nothing: it gives no advantage in a fight |
 | KillAuraK, KillAuraL (2026-12-23) | hits on a fake player behind the view, on a copy behind a guard; both off by default | the other KillAura checks on hits on real players |
+| KillAuraB (2026-12-23) | two players hit in one tick | HitboxA (the look meets only one of them), KillAuraM, WallB |
+| KillAuraN (2026-12-23) | a smoothed turn onto a new target | AimH (also the first tick of a turn) |
 | ShiftA | a cheat switched on mid-session | the checks on that cheat |
 
 FlyA, FlyB, SpeedA and AutoRespawnA followed on 2026-12-23, when the movement prediction had taken over: of 82 replays
@@ -49,19 +51,20 @@ cut after a delay on the ground (0 to 1.17 %).
 
 VelocityA, B, C and J, KeepSprintA and B, NoSlowA and FastLadderA followed when PredictionA judged knockback, hits, items
 and climbs on every block by itself. On the red team's attacks and the traces that hold blocks nothing goes uncaught without
-them. A sprint jump's 0.2 without a jump (`velocity-phantomjump`) is missed at the first knockback and confirmed after
-2.4 to 18 s, the other attacks within 5 s of the first Velocity check. The 13 recordings only they caught hold no blocks, which PredictionA needs; the corpus lists them as `pending`.
+them. The 13 recordings only they caught hold no blocks, which PredictionA needs; the corpus lists them as `pending`.
 
-TimerC and KnockbackDelayA followed on the same measurement: no replay is lost. A 1 % timer at 200 ms ping is confirmed
-after 33 instead of 20 s, a Vape knockback delay of 25-75 ms after 4.2 instead of 3.1 s. FakeLagC was tried too and stays:
-no replay is lost without it, but Vape's dynamic FakeLag is confirmed after 33 instead of 3.6 s.
+TimerC and KnockbackDelayA followed on the same measurement: no replay is lost. FakeLagC was tried too and stays: no
+replay is lost without it, but Vape's dynamic FakeLag is confirmed much later.
 
-Five more were on the list and stay, because each is the only one that catches an attack. All but BacktrackB had no row in the
-simulator, so the measurement could not see them; they have one now.
+Seven more were on the list and stay, because each is the only one that catches an attack. The measurement could not
+see them: BacktrackB and FakeLagA need calm time before the fight, which most recordings lack (`CorpusTest` adds it), and
+the others had no row in the simulator; they have one now.
 
 | Stays | The attack only it catches | Simulator row |
 |---|---|---|
 | BacktrackB | a Blink that holds just the server's packets for 2 s | `blink-slinky-in-2.0s` (corpus) |
+| FakeLagA | own packets held 200 ms and let go at the hit (Drip, Static) | `fakelag-drip-static200-legit-flush` (corpus, after a calm start) |
+| KillAuraD | smoothed aim without whole mouse steps | `sim-aura-smooth-unrounded` |
 | CriticalsC | the game slowed on the way down and caught up on the ground (Slinky's Timer mode) | `sim-criticals-timer-0.8` |
 | KnockbackDelayB | every knockback held about 15 ms | `sim-kbdelay-15` |
 | KnockbackDelayE | knockbacks held behind a client that stops ticking | `sim-kbdelay-frozen-250` |

@@ -26,6 +26,8 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
+import com.rajozost.anticheat.core.check.RuleSource;
+import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.PlayerEntities;
@@ -43,6 +45,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 
 /**
@@ -143,7 +146,7 @@ public final class Session {
     private final PlayerEntities playerEntities = new PlayerEntities();
     private final NameTags nameTags = new NameTags();
     private volatile boolean spoofNames;
-    // Punishment (CheckService.punish): confirmed violations per CheckType ordinal this session, and what they set off
+    // Punishment (Punisher.punish): confirmed violations per CheckType ordinal this session, and what they set off
     // (auto-ban counters live in CheckService's BanTracker per UUID, across rejoins).
     private final AtomicIntegerArray confirmedVl = new AtomicIntegerArray(CheckType.values().length);
     private volatile long cancelHitsUntil = Long.MIN_VALUE;
@@ -501,7 +504,7 @@ public final class Session {
     /**
      * True for the clients every check is built for: 1.8.x, and 1.7 through ViaRewind (the checks follow 1.7.10 where
      * it differs, {@link PlayerContext#legacyClient}). 1.9+ through ViaVersion get the checks with version branches
-     * (CheckService.attach), a client of unknown version only Reach/Hitbox.
+     * (CheckRegistry.attach), a client of unknown version only Reach/Hitbox.
      */
     public boolean fullChecks() {
         return fullChecks;
@@ -728,7 +731,7 @@ public final class Session {
         return true;
     }
 
-    /** This player's adaptive strictness (F9), or null before {@code CheckService.attach}. */
+    /** This player's adaptive strictness (F9), or null before {@code CheckRegistry.attach}. */
     public AdaptiveStrictness strictness() {
         return strictness;
     }
@@ -874,6 +877,15 @@ public final class Session {
     /** This session's instance of a check class, or null when it was not registered (e.g. a Via client). */
     public <T> T check(Class<T> type) {
         return type.cast(checks.get(type));
+    }
+
+    /** Every rule of the registered checks, for {@code /ac info}. */
+    void eachRule(Consumer<SubCheck> each) {
+        for (Object check : checks.values()) {
+            if (check instanceof RuleSource) {
+                ((RuleSource) check).rules(each);
+            }
+        }
     }
 
     /**

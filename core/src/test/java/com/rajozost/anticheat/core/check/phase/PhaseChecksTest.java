@@ -558,6 +558,53 @@ class PhaseChecksTest {
     }
 
     /**
+     * The client measures the 0.03 of a left-out position from the last one it sent as a move, not from its answer to a
+     * teleport: it may be back there, and fall past the edge that the teleport put it on
+     * ({@code VanillaClientTest}, {@code speed-jump-boost | relative | 7409}).
+     */
+    @Test
+    void aTeleportAndAPositionLeftOutBackWhereItWasBefore() {
+        for (int leftOut = 0; leftOut <= 1; leftOut++) {
+            World world = new World();
+            world.set(-5, 64, 1);
+            Drained d = new Drained(world);
+            d.send(-5.3161D, 65.0D, 1.6497D);
+            d.answer(-5.2055D, 65.0D, 1.5342D);
+            if (leftOut == 1) {
+                d.leaveOut();
+            }
+            d.send(-5.4523D, 64.9216D, 1.7814D);
+            for (int i = 0; i < 3; i++) {
+                d.drain();
+            }
+            assertEquals(1 - leftOut, d.checks.failures(CheckType.PHASE_B), d.details().toString());
+        }
+    }
+
+    /** A left-out position after a setback is no way back to where a cheat got through a block. */
+    @Test
+    void aPositionLeftOutAfterASetbackIsNoWayThroughABlock() {
+        World world = new World();
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -2; z <= 2; z++) {
+                world.set(x, 63, z);
+            }
+        }
+        Drained d = new Drained(world);
+        d.send(0.5D, 64.0D, 0.5D);
+        d.send(0.5D, 61.0D, 0.5D);
+        for (int i = 1; i <= 5; i++) {
+            d.answer(0.5D, 64.0D, 0.5D);
+            d.leaveOut();
+            d.send(0.5D, 60.9D, 0.5D);
+            for (int drains = 0; drains < 3; drains++) {
+                d.drain();
+            }
+            assertEquals(i + 1, d.checks.failures(CheckType.PHASE_B), d.details().toString());
+        }
+    }
+
+    /**
      * A claimed position outside the world (beyond the 30,000,000 border, beyond +-1,000,000 in y, or not finite) is
      * not judged and leaves the reference where it was. Before, block cells were taken as saturated ints and the main
      * thread looped forever (only reachable with CrasherD off, which drops such packets).
@@ -635,6 +682,18 @@ class PhaseChecksTest {
         void send(double x, double y, double z) {
             now += TICK;
             ctx.clientFlying(now, true, x, y, z, true, 0.0F, 0.0F, false);
+        }
+
+        /** A flying packet without a position. */
+        void leaveOut() {
+            now += TICK;
+            ctx.clientFlying(now, false, 0.0D, 0.0D, 0.0D, true, 0.0F, 0.0F, false);
+        }
+
+        /** A server teleport and the client's answer. */
+        void answer(double x, double y, double z) {
+            ctx.serverPlayerPosLook(now, x, y, z, 0.0F, 0.0F, 0);
+            ctx.clientFlying(now + 1, true, x, y, z, true, 0.0F, 0.0F, false);
         }
 
         void drain() {

@@ -225,21 +225,9 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
         return d.failures();
     }
 
-    public int violationsD() {
-        return d.violations();
-    }
-
-    public double bufferD() {
-        return d.buffer();
-    }
-
     /** Window clicks and closes InventoryWalkD judged (window certainly open since the last tick, sprint known). */
     public long sprintClicksJudged() {
         return sprintClicksJudged;
-    }
-
-    public double bufferB() {
-        return b.buffer();
     }
 
     public int violationsB() {

@@ -109,7 +109,7 @@ the version's client: teleports with ids, confirmation and answer in one flush; 
 clicks; entity positions in 1/4096. `modernServer` (0 flags but `KNOWN_MODERN`), `modernServerChaos` (every field any
 value, also teleport, rotation and attribute ones) and `modernServerMemory` run in `:replay:test` and `:replay:fuzz`.
 `modernServerWorlds` adds the world events, with what each respawn keeps, half of them without a death screen. Only the
-checks `CheckService.attachModern` registers count.
+checks `CheckRegistry.attachModern` registers count.
 
 **The kernel's keys.** In the runs on a modern server and in `worlds` every movement packet carries what the client had
 sent of sneak, sprint and keys, and a second kernel on the same stream must agree wherever it calls them known
@@ -118,9 +118,9 @@ sent of sneak, sprint and keys, and a second kernel on the same stream must agre
 2,000 seeds (2026-12-22, about 66 hours of play): BacktrackE on 40 (TCP stalls, #132 and #261; capped at 11 of 300),
 nothing else.
 
-**Wiring.** A 1.9+ stream is replayed as `CheckService.attach` wires such a client: `CorpusTest.Probe.protocol()`
+**Wiring.** A 1.9+ stream is replayed as `CheckRegistry.attach` wires such a client: `CorpusTest.Probe.protocol()`
 makes `CorpusTest.run` build CombatChecks without the edge interpretations and stop tracking mobs, and only checks
-in `CorpusTest.registeredForVia` (keep it in step with `CheckService.attach`, #261) count. The other checks still run
+in `CorpusTest.registeredForVia` (keep it in step with `CheckRegistry.attach`, #261) count. The other checks still run
 on the stream (they must not throw or grow) and their flags are listed under the version report as "Not registered
 for 1.9+ yet", for each family's version branch to start from.
 

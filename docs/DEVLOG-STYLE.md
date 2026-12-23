@@ -35,7 +35,7 @@ looks like this:
 - Sections in this order; a section without items is left out.
 - Each item is `• ` + the PR title (cleaned, max 100 characters) + a link to the PR.
 - Section: from the check family named in the title (before the colon, else anywhere), using the categories of the
-  in-game menu (`CheckMenu.CATEGORIES`): Combat → ⚔, Movement → 🏃, Lag and Player → 🧱. Titles about ViaVersion or
+  in-game menu (`menu/Category.CATEGORIES`): Combat → ⚔, Movement → 🏃, Lag and Player → 🧱. Titles about ViaVersion or
   1.9–1.21 clients → 🌐. Everything else → 🏢.
 - CI, docs, tests and chore PRs (title prefix `CI:`, `Docs:`, `Tests:`, `Chore:`…, label `documentation`, or only
   files under `docs/`, `.github/`, tests or `*.md`) are not listed one by one: one line "N maintenance updates".

@@ -18,7 +18,6 @@ import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.player.UserProfile;
 import com.github.retrooper.packetevents.protocol.util.LegacyComponent;
-import com.github.retrooper.packetevents.protocol.util.LegacyComponent;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.adventure.AdventureSerializer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAttachEntity;
@@ -110,7 +109,7 @@ final class EspShield {
     private void rewrite(PacketSendEvent event, Session session, PacketTypeCommon type) {
         PlayerEntities players = session.playerEntities();
         int self = session.context().selfEntityId();
-        ShieldSettings s = checks.shield();
+        ShieldSettings s = checks.settings().shield();
         boolean names = names(session);
 
         if (type == PacketType.Play.Server.SPAWN_PLAYER) {

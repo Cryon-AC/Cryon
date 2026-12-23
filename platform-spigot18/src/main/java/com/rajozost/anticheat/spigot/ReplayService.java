@@ -131,7 +131,7 @@ final class ReplayService {
 
     private void attachLater(Session session) {
         ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
-            ReplaySettings s = checks.replaySettings();
+            ReplaySettings s = checks.settings().replaySettings();
             boolean on = s.recording();
             ReplayRecorder current = session.replay();
             if (on && current == null) {
@@ -147,7 +147,7 @@ final class ReplayService {
 
     /** New session, before its first play packet (same network thread). */
     private void attach(Session session) {
-        if (checks.replaySettings().recording()) {
+        if (checks.settings().replaySettings().recording()) {
             session.setReplay(recorder(session));
         }
     }
@@ -160,7 +160,7 @@ final class ReplayService {
     }
 
     private ReplayRecorder recorder(Session session) {
-        ReplaySettings s = checks.replaySettings();
+        ReplaySettings s = checks.settings().replaySettings();
         // The window before a trigger is 2-3 segments.
         long segment = TimeUnit.SECONDS.toNanos(s.beforeSeconds) / (SEGMENTS - 1);
         String name = session.context().name();
@@ -178,7 +178,7 @@ final class ReplayService {
      * flag counts; otherwise only confirmed flags of players rated at least {@code min-rating}.
      */
     void onViolation(Session session, Violation v, int percent, long now) {
-        ReplaySettings s = checks.replaySettings();
+        ReplaySettings s = checks.settings().replaySettings();
         ReplayRecorder r = session.replay();
         if (r == null || !s.testMode && (!s.enabled || !v.confirmed || percent < s.minRating)) {
             return;
@@ -201,7 +201,7 @@ final class ReplayService {
                 }
             }
         }
-        ReplaySettings settings = checks.replaySettings();
+        ReplaySettings settings = checks.settings().replaySettings();
         if (!settings.recording()) {
             blocks.clear();
             return;
@@ -264,7 +264,7 @@ final class ReplayService {
     /** Network thread: a capture is done; the file is written on the background thread. */
     private void save(String player, ReplayRecorder.Capture c) {
         // The mode when the capture ends decides the folder (a flag in test mode never lands among real replays).
-        boolean test = checks.replaySettings().testMode;
+        boolean test = checks.settings().replaySettings().testMode;
         writer.execute(() -> write(player, c, test));
     }
 
@@ -299,7 +299,7 @@ final class ReplayService {
         if (plugin.isEnabled()) {
             Bukkit.getScheduler().runTask(plugin, () -> {
                 for (Player p : Bukkit.getOnlinePlayers()) {
-                    if (p.hasPermission(CheckService.ALERT_PERMISSION)) {
+                    if (p.hasPermission(Alerts.ALERT_PERMISSION)) {
                         p.sendMessage(line);
                     }
                 }
@@ -309,7 +309,7 @@ final class ReplayService {
 
     /** Background thread: deletes replays beyond {@code max-files} (test: {@code test-max-files}) or too old. */
     private void prune() {
-        ReplaySettings s = checks.replaySettings();
+        ReplaySettings s = checks.settings().replaySettings();
         prune(dir, s.maxFiles, s.maxAgeDays);
         prune(testDir(), s.testMaxFiles, s.maxAgeDays);
     }

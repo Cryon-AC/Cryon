@@ -294,8 +294,6 @@ public final class CheckConfig {
      * landing window.
      */
     public static final CheckSettings KILLAURA_F_SETTINGS = new CheckSettings(true, true, 3.5D, 0.05D, 0.0D);
-    /** KillAuraN: a failure weighs 2, a pass takes 0.02, so a second failure within 25 passes is confirmed. */
-    public static final CheckSettings KILLAURA_N_SETTINGS = new CheckSettings(true, true, 3.5D, 0.02D, 0.0D);
     /**
      * AimH: a run weighs 2 up to 100 % sensitivity and less with a coarser mouse step, every other judged turn takes
      * 0.01, so three runs within about 200 judged turns are confirmed. A legit hand makes one in 5,000 at 100 %.
@@ -648,8 +646,6 @@ public final class CheckConfig {
                 return KILLAURA_J_SETTINGS;
             case KILLAURA_M:
                 return KILLAURA_M_SETTINGS;
-            case KILLAURA_N:
-                return KILLAURA_N_SETTINGS;
             default:
                 return DEFAULT_SETTINGS;
         }

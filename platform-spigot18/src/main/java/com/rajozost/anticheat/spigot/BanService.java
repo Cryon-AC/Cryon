@@ -102,9 +102,9 @@ final class BanService {
         }
         save();
         String when = BanWave.duration(banWave.nextWave() - System.currentTimeMillis());
-        service.writeLine(System.currentTimeMillis(), null, entry.name + " " + entry.player + " " + entry.trigger
+        service.log().writeLine(System.currentTimeMillis(), null, entry.name + " " + entry.player + " " + entry.trigger
                 + " BAN-WAVE-QUEUED " + entry.summary + " by=" + entry.by + " last=" + entry.last);
-        service.staff(ChatTheme.PREFIX + ChatColor.AQUA
+        service.alerts().staff(ChatTheme.PREFIX + ChatColor.AQUA
                 + entry.name + ChatColor.GOLD + (again ? " still in ban wave" : " added to ban wave") + ChatColor.WHITE
                 + " (" + entry.summary + "), next wave in " + when + ChatColor.GRAY + " (" + entry.last + ")");
         return true;
@@ -115,27 +115,28 @@ final class BanService {
      * (history, read off the main thread; this uptime's count if the history is off).
      */
     private void enforce(BanWave.Entry entry) {
-        long[] steps = service.escalation();
+        long[] steps = service.settings().escalation();
         if (steps.length == 0 || !service.history().enabled()) {
-            execute(entry, Escalation.minutes(steps, entry.priorBans, service.banMinutes()), entry.priorBans);
+            execute(entry, Escalation.minutes(steps, entry.priorBans, service.settings().banMinutes()), entry.priorBans);
             return;
         }
         service.history().find(entry.player, h -> {
             int prior = Math.max(entry.priorBans, h == null ? 0 : h.bans());
-            execute(entry, Escalation.minutes(steps, prior, service.banMinutes()), prior);
+            execute(entry, Escalation.minutes(steps, prior, service.settings().banMinutes()), prior);
         });
     }
 
     /** Main thread: bans for {@code minutes} (0 = the ban command, permanent), logs it and tells staff. */
     private void execute(BanWave.Entry entry, long minutes, int priorBans) {
-        String command = minutes > 0 ? "temp-ban " + minutes + " min" : service.banCommand().replace("{player}", entry.name)
+        String command = minutes > 0 ? "temp-ban " + minutes + " min" : service.settings().banCommand()
+                .replace("{player}", entry.name)
                 .replace("{check}", entry.trigger).replace("{vl}", String.valueOf(entry.vl))
                 .replace("{detail}", entry.detail).replace("{reason}", entry.summary);
         String nth = (priorBans + 1) + ". auto-ban";
         String length = minutes > 0 ? minutes + " min" : "permanent";
         String message = ChatTheme.PREFIX + ChatColor.AQUA + entry.name + ChatColor.RED + " auto-banned " + length + ChatColor.WHITE + " ("
                 + nth + ") for " + ChatColor.RED + entry.summary + ChatColor.WHITE + " (last " + entry.last + ")";
-        service.writeLine(System.currentTimeMillis(), null, entry.name + " " + entry.player + " " + entry.trigger
+        service.log().writeLine(System.currentTimeMillis(), null, entry.name + " " + entry.player + " " + entry.trigger
                 + " AUTO-BAN " + entry.summary + " (" + nth + ") last=" + entry.last + " command=" + command);
         service.history().recordBan(entry.player, entry.name, entry.summary + (minutes > 0 ? ", " + minutes + " min"
                 : ", permanent") + ": " + entry.detail);
@@ -152,7 +153,7 @@ final class BanService {
         } else {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
         }
-        service.staff(message);
+        service.alerts().staff(message);
     }
 
     /** Main thread: loads the saved queue and starts the wave clock (checked every 30 s). */
@@ -208,7 +209,7 @@ final class BanService {
         if (names.isEmpty()) {
             return;
         }
-        service.staff(ChatTheme.PREFIX + ChatColor.RED
+        service.alerts().staff(ChatTheme.PREFIX + ChatColor.RED
                 + "Ban wave: " + ChatColor.AQUA + names.size() + ChatColor.WHITE + " player(s) banned: "
                 + ChatColor.AQUA + String.join(", ", names));
     }
@@ -222,7 +223,7 @@ final class BanService {
         if (!savePending.compareAndSet(false, true)) {
             return;
         }
-        if (!service.runOnWriter(this::write)) {
+        if (!service.log().runOnWriter(this::write)) {
             savePending.set(false); // the writer has stopped: close() writes the queue once more
         }
     }
