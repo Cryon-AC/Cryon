@@ -170,6 +170,24 @@ class ClickedWallTest {
         }
     }
 
+    /** Somebody built the wall 2 s before the aura starts to touch it: unsure until it is 3 s old, and no longer. */
+    @ParameterizedTest
+    @EnumSource(value = Touch.class, names = {"CLICK", "DIG", "BOTH"})
+    void aWallBuiltJustBeforeIsJudgedOnceItSettled(Touch touch) {
+        for (int y = 60; y <= 70; y++) {
+            for (int z = -5; z <= 5; z++) {
+                sync.blockSent(WALL_X, y, z, WOOL << 4, ctx.latency().sentSequence(), now + 45 * MS,
+                        ctx.latency().ackedSequence());
+            }
+        }
+        for (int i = 0; i < 40; i++) {
+            step();
+        }
+        fight(touch, 20);
+        // The hits of the first second are left out (4 of 100).
+        assertTrue(checks.failures() >= 93 && checks.failures() <= 97, touch + ": " + checks.failures());
+    }
+
     /** The client broke the block itself and may have hit through the hole: nothing is proven for 3 s. */
     @ParameterizedTest
     @EnumSource(value = Touch.class, names = {"MINE", "BREAK_AT_ONCE"})
