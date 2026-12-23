@@ -7,11 +7,13 @@ its generator models, the setting that reaches it, and what catches the next ste
 ```
 ./gradlew :replay:redTeam                                  # all attacks
 ./gradlew :replay:redTeam -Dredteam.match='fakelag.*'      # some of them
-./gradlew :replay:redTeam -Dredteam.update=true            # rewrite the baseline after an intended change
+./gradlew :replay:redTeam -Dredteam.dir=/path/to/redteam   # against the baseline in that folder (absolute path)
+./gradlew :replay:redTeam -Dredteam.dir=... -Dredteam.update=true   # rewrite the baseline after an intended change
 ```
 
-Output: `replay/build/redteam/hulkort.md` (table, Danish) and `holes.tsv`. CI runs it as its own job; a PR that touches neither `geometry`, `core`, `replay` nor the build files skips it
-(`.github/scripts/heavy-needed.sh`, also for JMH-budget), `main` never does.
+Output: `replay/build/redteam/hulkort.md` (table, Danish) and `holes.tsv`. It runs every day on `main` in the
+private data repository, which holds the baseline, and by hand on a branch that changes the engine or a lag check
+(maintainers).
 
 The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). Each search depends only on its own attack
 (seeds and random come from the id), so the result is the same for any number of threads.
@@ -73,10 +75,11 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
 
 ## Baseline
 
-`replay/src/test/resources/redteam/holes.tsv`. The run fails when a hole grows more than 5 % over it (a check got
-weaker) or a vanilla setting is flagged. A hole that shrinks passes. The run prints ids and
+`holes.tsv` in the private data repository, given with `-Dredteam.dir`. The run fails when a hole grows more than 5 % over it (a check got
+weaker) or a vanilla setting is flagged; without the folder, only the latter. A hole that shrinks passes. The run prints ids and
 pass or fail; the settings are only written to `build/redteam/` on your own machine. After a check change that
-moves a hole on purpose, rewrite it with `-Dredteam.update=true` and commit it with the change.
+moves a hole on purpose, rewrite it with `-Dredteam.update=true` and commit it to the data repository when the
+change is merged.
 
 ## Velocity on 1.9+ clients (2026-12-22, #384)
 

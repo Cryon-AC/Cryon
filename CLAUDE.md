@@ -159,9 +159,9 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Human model (`docs/HUMAN-MODEL.md`): `HumanHand`/`HumanClicks` (testFixtures `sim/`) fittet pr. legit-trace,
   `HumanModelTest` validerer mod corpus (også AimM's regression og AutoClickerG's excess), legit-scenarier i
   `SimScenarios.humans` (`KillAuraSimulation.Profile.human`, `NetworkSimulation.Clicker.HUMAN`); refit `HumanFitTool`.
-- `RedTeamTest` (`./gradlew :replay:redTeam`, eget CI-job, `docs/REDTEAM.md`): søger hver snydetypes indstillinger mod
+- `RedTeamTest` (`./gradlew :replay:redTeam`, dagligt i Cryon-data, `docs/REDTEAM.md`): søger hver snydetypes indstillinger mod
   simulatoren efter den stærkeste, intet check flagger (hulkort); fejler, hvis et hul vokser mod
-  `replay/src/test/resources/redteam/holes.tsv`. Bevidst ændring: `-Dredteam.update=true` og commit filen.
+  den private `redteam/holes.tsv` i Cryon-data (`-Dredteam.dir=<mappe>`). Bevidst ændring: `-Dredteam.update=true` og commit filen dér.
 - `GrimBenchmarkTest` (`./gradlew :replay:grimBenchmark`, eget CI-job, `docs/GRIM-BENCHMARK.md`): samme traces og
   red team-angreb mod vores checks og en port af Grims (`replay/src/test/.../grim/`, kun testkode); fanget, tid,
   falske pr. familie; fejler, hvis en familie falder bag Grim mod `grim/baseline.tsv`. Bevidst ændring: `-Dgrim.update=true`.
@@ -202,8 +202,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   `Cryon-0.1.0-build<run>-<sha7>.jar`; lokalt
   `0.1.0-SNAPSHOT`), Unit-tests, Corpus og simulator (summary + PR-kommentar med flyttede flag mod `main`),
   Testdækning (`coverage-build<run>`), Belastningstest, Live-test (`live-test-build<run>`: rapporter, server-log,
-  violations.log, traces). Kompilering fra Gradles build-cache; tests kører altid, dog springer en PR uden ændringer i
-  `geometry`/`core`/`replay`/byggefiler Red team og JMH-budget over (`.github/scripts/heavy-needed.sh`); `main` kører alt.
+  violations.log, traces). Kompilering fra Gradles build-cache; tests kører altid. JMH og live-test med
+  1.9+-klienter og moderne server: `daily.yml`, én gang i døgnet og på en branch efter behov (`AGENTS.md`, "Daily checks").
 - Versionen vises i startup-log (`Build: ...`), `/ac version` og menuen. Installationsvejledninger (dansk) nævner
   den præcise fil; ligger i `/mnt/project-files/builds/<emne>/INSTALLATION.md`.
 - Hver ændring: egen branch fra opdateret `main`, egen PR; merges selv, når buildet er grønt.

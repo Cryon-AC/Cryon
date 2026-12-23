@@ -1,7 +1,10 @@
 # Live test
 
 A real PaperSpigot 1.8.8 server (build 445, Java 8) with the plugin (PacketEvents 2.14.0 shaded in), played by scripted 1.8.9
-bots over protocol 47. Module `live-test/`. Runs as its own CI job (`Live-test (rigtig server)`) on every push and PR.
+bots over protocol 47. Module `live-test/`. The 1.8.9 scenarios and the 1.8.8 and 1.7.10
+oracles run on every push and PR (`build.yml`, job `Live-test (rigtig server)`); `via`, `vialag`, `viapvp`, `modern` and
+the vehicle oracle run once a day on `main` (`daily.yml`), and by hand on a branch that touches 1.9+ clients or modern
+servers.
 
 ```
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 45 bots, 60 s
@@ -41,7 +44,7 @@ Output in `live-test/build/live/`: `live-test-report.md` (table per bot, problem
 `live-lag-report.md` (table, problems, known gaps, the legit bots' own violation lines with how many confirmed, where
 the requested setbacks went, console notes, `/ac perf`; the rest of its violations.log only in the artifact),
 `server/console.log`, `server/plugins/Cryon/` (violations.log, a trace per bot), the same under `lag/` for the
-lag scenario. CI uploads them as artifact `live-test-build<run>` and puts the
+lag scenario. CI uploads them as artifact `live-test-build<run>` (daily: `live-test-daily<run>`) and puts the
 reports in the build summary (the lag report in a step of its own: a step's summary holds at most 1 MiB).
 
 ## Bots (`Bot`)
