@@ -441,34 +441,6 @@ PhaseA-D judge 1.9+ with the release's lowest box (1.65 sneaking 1.9-1.12.2, 0.6
 horizontal axis orders from 1.14, the release's move threshold as the left-out radius (and after idle ticks), and only
 the shapes `ModernBlocks` models; flag only, no glitch guard (`docs/checks/phase.md`).
 
-## Speed and Fly (from 2026-12-22)
-
-SpeedA and FlyA/B judge every 1.9+ client with the same model as 1.8.9 (`docs/checks/speed.md`, `fly.md`) and these branches; flag only.
-
-| Rule | 1.8.9 | 1.9+ |
-|---|---|---|
-| Motion cutoff | 0.005 per axis | 0.003 per axis; from 1.21.5 x and z together by their length (y alone) |
-| Ground / air acceleration | `moveFlying` | `Protocols.groundAcceleration`, `airSpeed`; from 1.19.4 SpeedC reads the sprint of the tick itself in the air too |
-| Left-out position | within 0.03 | within the release's threshold (0.03; 0.0002 from 1.18.2) |
-| Idle ticks | always a flying packet | none, or the translator's filler, which is not a tick. A packet that may follow idle ticks: Speed also allows a start within the threshold with at most twice the threshold carried in (SpeedB does not judge it); FlyA tries every number of idle ticks up to the bound, each in the air within the threshold; StepA/B add the threshold |
-| Sneak edge | on the ground | from 1.16.2 in the air as well (SpeedA's bound, SpeedB not judged) |
-| Crouched sprint jump | impossible | 1.14+ except 1.21.4: the bound at a sneak edge holds the 0.2 boost |
-| Entity pushing | server only | the client pushes itself (`LivingEntity.pushEntities`): Speed does not judge near players and mobs (`MotionView.unpushed`) |
-| Friction and slime | `floor(y) - 1` at the centre | 1.15+ `floor(y - 0.5000001)`, 1.20+ the supporting block: every column under the box must be plain at both layers (`plainFloorUnder`); beds count as slime (1.12+ bounce) |
-| Push out of blocks | feet + 0.5 and + 1.5 | from 1.14 the whole height of the box |
-| Soul sand | x0.4 when the box is in its cell (0.875 high) | 1.15+ x0.4 after the move also when the block at `floor(y - 0.5000001)` is soul sand (1.20+ the supporting block): feet up to half a block above its cell. The tick after it is not judged by SpeedB, KeepSprint and VelocityC/H/J (`MotionView.soulSandUnder`) |
-| Step | down to at most the start height | 1.14-1.20.6 down by the lift plus the fall: over a corner and off its edge it ends lower than it began (`Protocols.stepFalls`, PhaseB/D) |
-
-Measured (`ModernMovementChecksTest`, 13 releases, with and without the tick end): 408 legit runs of 6,000 ticks (24
-seeds each) 0 failures; Speed 35 %, Strafe, silent sprint, hover, hover on claimed ground, 1-block step and ReverseStep
-flagged on every release. Packet fuzzer, 278 vanilla 1.9+ seeds: FlyA 173, SpeedA 172 and SpeedC 172 seeds flagged with
-the 1.8.9 model, 0 with the branches. Requires more testing with real 1.9+ clients.
-
-The same runs on soul sand, snow layers, ladders, vines, fences, walls and panes, half of them with stairs, chests,
-doors, trapdoors and farmland too (11 releases, 4 seeds each, with PredictionA, Velocity and NoSlow as well): 0 failures. Before these rules SpeedB confirmed 94 false flags in 24 runs on
-1.15.2, 1.16.5 and 1.18.2 (soul sand), VelocityC 9 in 44 runs (soul sand), PhaseD 2 (the step that ends lower) and FlyA
-failed 3 times at the top of a ladder after idle ticks (the start's height now also comes from the last sent one).
-
 ## NoSlow (from 2026-12-22)
 
 NoSlowA and NoSlowB judge every 1.9+ client with the 1.8.9 model (`docs/checks/noslow.md`), flag only. The slowdown is the
@@ -1149,34 +1121,26 @@ Measured: `RefillVersionTest`, `ChestStealerVersionTest`, `AutoPotVersionTest`, 
 300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of these families (before: RefillA 124 seeds,
 AutoPotA 1); 300 vanilla 1.8.9 seeds unchanged.
 
-## AutoFish, HorseJump and AutoRespawn (from 2026-12-22)
+## AutoFish and HorseJump (from 2026-12-22)
 
 Read from `DeathScreen`, `LocalPlayer.aiStep`/`tick`, `ClientPacketListener`, `FishingHook` and `SoundEngine` of 1.12.2,
 1.13.2, 1.14.4, 1.16.5, 1.18.2, 1.20.4, 1.21.4 and 1.21.11, and ViaVersion 5.13:
 
 | Fact | 1.8.9 | 1.9+ |
 |---|---|---|
-| Death screen buttons | work after 20 screen ticks | the same |
-| Death screen opens | in the first tick with the health at 0 | also when the combat event names the player dead (`S42` ENTITY_DIED) |
-| Flying packets while dead | one per tick until `deathTime` 20 | not usable: ViaVersion passes on 20 after the `S06`, an idle client skips them |
-| Respawn without the screen | never | 1.15+ when the server says so (ViaVersion's `use-1_15-instant-respawn`, off by default) |
 | Horse jump charge and power | counter, `(int) (power * 100)` | the same |
 | Keys while riding | `C05`, `C0C` every tick | the same up to 1.21.1; from 1.21.2 sent on a change, and ViaVersion repeats the last ones after each rotation, from "no key" at the mount |
 | Rod, hook, bite | splash, hook motion, use before the move | the same |
 | Sound at volume 0 | skipped | not played, but its subtitle is shown (1.12.2, 1.14.4, 1.21.11) |
 
-- **AutoRespawnA** and **AutoFishA/B** measure time instead of flying packets. What a client did in answer to a packet took
+- **AutoFishA/B** measures time instead of flying packets. What a client did in answer to a packet took
   at most the time from writing the packet to the answer's arrival, less the fastest recent round trip. A late packet
   makes that bound longer, never shorter, so lag cannot fail a legit player.
-- **AutoRespawnA**: 20 screen ticks take 19 tick lengths, less the length of the frame that opened the screen (a client
-  that stalled runs up to ten ticks at once); that frame began after the last answer of an earlier frame.
 - **AutoFishB**'s bait goes without the silent splash, which subtitles would show; the hook's motion is the same.
 - **HorseJumpA** from 1.21.2 knows the keys from the first `C0C` of a ride with one down, and forgets them when the jump
   key goes up without a jump (the passengers were sent again).
-- **Measured** (`ViaAutoRespawnTest`, `ViaAutoFishTest`, `ViaHorseJumpTest`; frames, stalls, jitter, lost packets):
-  120,000 respawns by the fastest possible click on eight connections: 1 failure, on 300 ms ping with 150 ms jitter, 5 %
-  loss and 10 fps; none on the seven others. A respawn at once fails in 98-100 % of the deaths up to 120 ms ping, 92 %
-  at 200 ms with 80 ms jitter, 90 % when 3 % of the frames stall. Fishing by hand (reactions from 150 ms): 0 failures, a module is confirmed on every
+- **Measured** (`ViaAutoFishTest`, `ViaHorseJumpTest`; frames, stalls, jitter, lost packets):
+  Fishing by hand (reactions from 150 ms): 0 failures, a module is confirmed on every
   release. 5 million ticks of riding and walking on ten releases: 0 failures; full power from a tap is confirmed.
 
 ## Fireballs (from 2026-12-22, #363)
@@ -1209,8 +1173,6 @@ Measured: `docs/checks/antifireball.md`.
 
 ## Known gaps
 
-- AutoRespawnA with ViaVersion on a proxy does not know its options: with `use-1_15-instant-respawn` on there, 1.15+
-  clients fail at every death. Turn the check off or the option off.
 - CriticalsC does not judge 1.9+ (a fall's length is only known in ticks proven adjacent). CriticalsA cannot see a step
   of 0.0002 or more from 1.18.2 on: CriticalsE judges those by the movement.
 - Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing. TimerRange (0.45x

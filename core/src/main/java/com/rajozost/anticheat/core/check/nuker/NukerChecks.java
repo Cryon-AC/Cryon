@@ -15,50 +15,15 @@ import com.rajozost.anticheat.core.tracking.SkipClock;
 import java.util.function.Supplier;
 
 /**
- * NukerA-C: digging that the 1.8.9 client's {@code PlayerControllerMP} never sends. See {@code docs/checks/nuker.md}.
- *
- * <p><b>NukerA</b>: digging ({@code C07} START or FINISH) at two or more different blocks in one client tick. See
- * {@code docs/checks/nuker.md}.
- *
- * <p>The 1.8.9 client digs one block at a time, and only the block its crosshair picked at the start of the tick
- * ({@code objectMouseOver}). In {@code Minecraft.runTick} a new left click ({@code clickMouse}) runs before the held
- * button ({@code sendClickBlockToController}), and both use that same pick:
+ * NukerA-C: digging {@code PlayerControllerMP} never sends. All exact; see {@code docs/checks/nuker.md}.
  * <ul>
- *   <li>{@code PlayerControllerMP.clickBlock} sends ABORT for the old block and START for the picked one; an instant
- *       break (relative hardness 1 or more, creative) happens there, without a FINISH. Once broken the block is air,
- *       so {@code clickMouse} skips it and the held button only repeats a START at the same position.</li>
- *   <li>{@code onPlayerDamageBlock} sends FINISH for the block it was hitting once the damage reaches 1 and then waits
- *       5 ticks ({@code blockHitDelay}); a START elsewhere in that tick would need a new pick.</li>
+ *   <li>A: START or FINISH at two blocks in one tick; the client picks one block per tick</li>
+ *   <li>B ({@link #dugBlock}, main thread): a dig at air, a liquid or (before 1.16) fire</li>
+ *   <li>C: an ABORT or FINISH at another block than the one being dug. The client sets that block's y to -1 when it
+ *       breaks, so an ABORT may name it there; unknown after {@value #CANDIDATES} STARTs without either</li>
  * </ul>
- * So all START and FINISH packets of one tick name one block position. ABORT is not counted (it names the old block
- * next to a START). A Nuker that breaks every block around the player sends them for many. Exact: there is no
- * margin. Ticks in which the camera may have been on another entity hold several real ticks (no flying packets), so
- * they are not judged.
- *
- * <p><b>NukerB</b> ({@link #dugBlock}, main thread): a START or FINISH at a block that was air, a liquid or fire on the
- * client's screen for certain (the platform's {@code BlockSync} decides that, as for ScaffoldF). {@code clickMouse} and
- * {@code sendClickBlockToController} only dig a picked block whose material is not air, and the look ray
- * ({@code rayTraceBlocks}, {@code stopOnLiquid} false) never picks air, a liquid or fire. Exact.
- *
- * <p><b>NukerC</b>: an ABORT or FINISH at another block than the client's current one. {@code clickBlock} sets
- * {@code currentBlock} at every START that does not break at once, and both ABORT ({@code resetBlockRemoving}, or
- * {@code clickBlock} before a new START) and FINISH ({@code onPlayerDamageBlock} once the damage reaches 1, only while
- * {@code isHittingPosition}) name {@code currentBlock}. An instant START leaves it as it was. So each ABORT or FINISH
- * must name the block of the last ABORT/FINISH (which revealed {@code currentBlock}) or of a START since; which STARTs
- * broke at once is not needed. {@code onPlayerDestroyBlock} (an instant START or a FINISH) sets {@code currentBlock}'s
- * y to -1 and keeps x and z, so an ABORT at y -1 (255 from a 1.7.10 client) with a known block's x and z is vanilla. For
- * native 1.8.x, START and FINISH compare exact coordinates; only ABORT accepts this destroyed-position alias. Until
- * the first ABORT/FINISH and after more than {@value #CANDIDATES} different STARTs
- * the block is not known and nothing is judged. Positions come from the raw {@code C07} fields (traces from
- * 2026-11-23 on). Exact, the 1.7.10 client the same.
- *
- * <p>1.9+ clients ({@code docs/CLIENT-1.9.md}) dig the same way from one pick per tick ({@code MultiPlayerGameMode}:
- * ABORT for {@code destroyBlockPos}, then START; FINISH for it; from 1.14 {@code destroyBlockPos} keeps its y after a
- * break, so the y -1 alias is only needed up to 1.13, and it is accepted for every translated client). A client that
- * skips idle ticks ({@link PlayerContext#tickGap}) may send several ticks' digs between two flying packets: NukerA
- * takes every further block of a span as a later tick's while the client can have skipped one ({@link SkipClock}), and
- * fails at the block no tick is left for, before any flying packet. NukerB takes fire as pickable from 1.16. O(1) per
- * packet, no allocation unless it reports.
+ * A client that skips idle ticks may send several ticks' digs at once: each further block takes one of the ticks it can
+ * have skipped ({@link SkipClock}). O(1) per packet; allocates only when it reports.
  */
 public final class NukerChecks extends CheckFamily implements PlayerContext.DigListener, PlayerContext.TickListener,
         PlayerContext.PacketFieldListener {

@@ -31,7 +31,6 @@ final class ClientVersions {
     static final long PENDING_NANOS = 2_000_000_000L;
     private static final int UNANSWERED_WARN = 20;
 
-    private final Plugin plugin;
     private final Logger log;
     private final CheckService checks;
     private final VersionGate gate;
@@ -49,7 +48,6 @@ final class ClientVersions {
     }
 
     ClientVersions(Plugin plugin, CheckService checks, VersionGate gate, boolean behindProxy, boolean viaHere) {
-        this.plugin = plugin;
         this.log = plugin.getLogger();
         this.checks = checks;
         this.gate = gate;

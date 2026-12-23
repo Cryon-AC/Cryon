@@ -310,11 +310,6 @@ class PacketFuzzTest {
     /** Those of {@link #teleports}. */
     static final Map<String, Known> KNOWN_TELEPORTS = new TreeMap<>();
 
-    static {
-        KNOWN_TELEPORTS.put("SpeedA", new Known(1, "set back into a block it has just placed: pushOutOfBlocks moves the player"
-                + " 0.1 a tick on both axes, confirmed"));
-    }
-
     /**
      * True for a flag a version run expects by design: ClientE reports every 1.9+ client once at the join ("joined as
      * 1.12.2 through ViaVersion").

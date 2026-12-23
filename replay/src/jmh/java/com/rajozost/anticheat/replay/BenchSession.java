@@ -10,7 +10,6 @@ import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
-import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
@@ -22,7 +21,6 @@ import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
-import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
 import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
@@ -45,7 +43,6 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
-import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
@@ -82,22 +79,6 @@ final class BenchSession {
     private static final MotionView PLAIN_OPEN_AIR = new MotionView() {
         @Override
         public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-            return true;
-        }
-
-        @Override
-        public boolean plainFloor(double x, double y, double z, long acked) {
-            return true;
-        }
-    };
-    private static final MotionView CALM_NO_BLOCKS = new MotionView() {
-        @Override
-        public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-            return false;
-        }
-
-        @Override
-        public boolean calm(double a, double b, double c, double d, double e, double f, long acked) {
             return true;
         }
 
@@ -154,9 +135,7 @@ final class BenchSession {
         VelocityChecks velocity = new VelocityChecks(CFG, out);
         KeepSprintChecks keepSprint = new KeepSprintChecks(CFG, out);
         NoSlowChecks noSlow = new NoSlowChecks(CFG, out);
-        SpeedChecks speed = new SpeedChecks(CFG, out);
         InteractChecks interact = new InteractChecks(CFG, out, EntityWallChecks.Occluders.PACKETS_ONLY);
-        FlyChecks fly = new FlyChecks(CFG, out);
         PhaseChecks phase = new PhaseChecks(CFG, out);
         PredictionChecks prediction = new PredictionChecks(CFG, out);
         CrasherChecks crasher = new CrasherChecks(CFG, out);
@@ -177,7 +156,6 @@ final class BenchSession {
                 velocity,
                 keepSprint,
                 noSlow,
-                speed,
                 new KnockbackDelayChecks(CFG, out),
                 new KnockbackDisplaceChecks(CFG, out),
                 new AutoClickerChecks(CFG, out),
@@ -186,7 +164,6 @@ final class BenchSession {
                 new FastPlaceChecks(CFG, out),
                 new ScaffoldChecks(CFG, out),
                 interact,
-                fly,
                 phase,
                 prediction,
                 new PingSpoofChecks(CFG, out),
@@ -204,7 +181,6 @@ final class BenchSession {
                 new TowerChecks(CFG, out),
                 new HorseJumpChecks(CFG, out),
                 new AntiFireballChecks(CFG, out),
-                new AutoRespawnChecks(CFG, out),
                 new WTapChecks(CFG, out),
                 new BlockHitChecks(CFG, out),
                 new HitSelectChecks(CFG, out),
@@ -224,8 +200,6 @@ final class BenchSession {
         boolean v = keep.test(velocity);
         boolean k = keep.test(keepSprint);
         boolean n = keep.test(noSlow);
-        boolean s = keep.test(speed);
-        boolean f = keep.test(fly);
         boolean ph = keep.test(phase);
         boolean pr = keep.test(prediction);
         boolean w = keep.test(walls);
@@ -235,7 +209,6 @@ final class BenchSession {
             // Always installed, so the test's block world (it allocates as it grows) costs the same in every family
             // and "none" subtracts it.
             MotionView view = CorpusTest.recorded(PLAIN_OPEN_AIR, world);
-            MotionView calm = CorpusTest.recorded(CALM_NO_BLOCKS, world);
             long[] mark = {0};
             // The main-thread half, as WallService runs it (here after every client tick).
             ctx.addTickListener((p, nanos) -> {
@@ -251,12 +224,6 @@ final class BenchSession {
                 }
                 if (n) {
                     noSlow.drain(view);
-                }
-                if (s) {
-                    speed.drain(calm);
-                }
-                if (f) {
-                    fly.drain(view);
                 }
                 if (sp) {
                     sprint.drain(view);

@@ -1,8 +1,7 @@
-package com.rajozost.anticheat.core.check.speed;
+package com.rajozost.anticheat.core.movement;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.wtap.SprintEchoes;
-import com.rajozost.anticheat.core.movement.ClientSpeed;
 
 /**
  * The movement speed attribute the client moves with ({@link ClientSpeed}), followed from one connection: the

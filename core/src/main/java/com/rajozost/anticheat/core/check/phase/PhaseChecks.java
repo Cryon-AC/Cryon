@@ -96,7 +96,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     static final double HEIGHT = (double) 1.8F;
     /** {@code Entity.stepHeight} of a player. */
     static final double STEP_HEIGHT = (double) 0.6F;
-    /** Double rounding of the client's box offsets (FlyA measures at most 1.3E-14 on the corpus). */
+    /** Double rounding of the client's box offsets (at most 1.3E-14 measured on the corpus). */
     static final double EPSILON = 1.0E-7D;
     static final double OMITTED = SelfState.OMITTED_POSITION_RADIUS;
     static final int MAX_QUEUED = 256;

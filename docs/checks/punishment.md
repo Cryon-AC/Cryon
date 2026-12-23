@@ -14,9 +14,9 @@ command is the check (`Reach`), the ban reason names the rule (`Reach (A) 10 VL`
 | `mitigate` | `true` | Combat checks: the player's hits are dropped for `mitigation.cancel-hits-ms`. Movement checks: setback. |
 | `setback-vl` | `1` | Setback checks: set back from this confirmed violation of the check (this session) on. |
 | `ban-vl` | `20` | Simple mode: confirmed violations (or all flags with `punishment.simple.count-flags`) of the check before a ban. 0 = never. |
-| `ban-weight` | `25`/`15`/`0` | Advanced mode: points per confirmed violation. 25 for exact checks (Reach, HitboxA, KillAuraA/B, CriticalsA/B, FlyA, PingSpoof, BadPacketsA, FastPlaceB, TimerA), 0 for log-only/no ban (KnockbackDisplace, FastPlaceA, Scaffold), otherwise 15. |
+| `ban-weight` | `25`/`15`/`0` | Advanced mode: points per confirmed violation. 25 for exact checks (Reach, HitboxA, KillAuraA/B, CriticalsA/B, PingSpoof, BadPacketsA, FastPlaceB, TimerA), 0 for log-only/no ban (KnockbackDisplace, FastPlaceA, Scaffold), otherwise 15. |
 
-Setback: TimerA, SpeedA, FlyA/B, NoSlowA, InventoryWalkA, BlinkB. No mitigation: FastBreakA (the break has
+Setback: TimerA, PredictionA, NoSlowA, InventoryWalkA, BlinkB. No mitigation: FastBreakA (the break has
 happened). All others (Reach, Hitbox, KillAura, Wall, Backtrack, FakeLag, TimerB, Velocity, AutoClicker, Criticals,
 KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
 
@@ -94,10 +94,12 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
 ## Setback
 
 - Safe position: every server tick when the player stands on the ground (the client's onGround), is not flying, not
-  riding, and no movement check has failed (confirmed or not) for 1 s. Movement checks are judged in the same tick
-  before the position is moved, so a failed movement never becomes safe. An onGround spoof fails FlyB and holds the
-  position. Also safe: where the server itself puts the player, on join, respawn and a teleport with a cause (plugin,
-  command naming a player, ender pearl, portal, spectate; `SetbackRules.placesSafely`). Not a teleport with cause
+  riding, and no movement check has failed (confirmed or not) for 1 s. PredictionA and GroundSpoofA judge a client
+  tick three ticks late, so the place first waits as a candidate (`SafePlace`) and becomes safe once they have judged
+  past its tick; a failure until then drops it. So ground claimed in the air never becomes safe (GroundSpoofA fails it
+  and counts here, though its own mitigation is the fall damage). Also safe, at once: where the
+  server itself puts the player, on join, respawn and a teleport with a cause (plugin, command
+  naming a player, ender pearl, portal, spectate; `SetbackRules.placesSafely`). Not a teleport with cause
   `UNKNOWN`: the server's own corrections ("moved wrongly" returns the player to where the server had accepted it,
   which a cheat may have reached), a redirected `PlayerMoveEvent`, the vanilla `/tp` with coordinates and our own
   setbacks. Until 2026-12-21 the 1 s test overflowed for a player who had never failed (`now - Long.MIN_VALUE`), so
@@ -122,12 +124,12 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
   (`SetbackRules.fallAt*`). Limits: a target run on along a knockback adds only its last tick, and a player launched up
   from the safe position and set back before it has fallen a block takes nothing.
   Real server (`LiveServerTest`, CheatHover, 14 blocks down by setbacks alone): 0 damage before, now at least 8 half
-  hearts, asserted for every time it lands (FlyA may keep it on the platform instead).
+  hearts, asserted for every time it lands (a setback may keep it on the platform instead).
 - TimerA, InventoryWalkA and NoSlowA judge the time, the window or the item, not the position: confirmed in a real fall,
   they do not lift the player to a safe position above it (the ledge it was knocked off); "would lift out of a fall" in
   `/ac info`. On the ground, or asked by a check that judges the position, the setback goes out as before.
-- A check that judges the position (FlyA) does not lift a player out of a real fall either (from 2026-12-22): FlyA is
-  confirmed in the second tick of a hover, PredictionA judges three ticks late, so a cheat that fell 11 blocks and
+- A check that judges the position does not lift a player out of a real fall either (from 2026-12-22): the removed FlyA
+  was confirmed in the second tick of a hover, PredictionA judges three ticks late, so a cheat that fell 11 blocks and
   hovered right above the ground was put back on the platform unhurt (15-16 times in 20 s on the real server). Now it
   goes on falling until PredictionA's target takes over, which goes on down (0 times, 11 half hearts; `LiveServerTest`,
   CheatLateHover). Where PredictionA does not judge, the 10th ask in the fall (`SetbackRules.FALL_ASKS`) goes to the safe

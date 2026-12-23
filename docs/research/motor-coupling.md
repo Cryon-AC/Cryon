@@ -6,10 +6,6 @@ folder and all uploaded zips, 213 distinct traces after removing duplicates. **R
 signals separates hands from clickers (or aim assist from aim) with a margin; the one hand signature found shows up
 in only two players. What would unblock each item is listed at the end.
 
-Tools: `MotorDumpTest` (every client tick: clicks as `AutoClickerChecks` counts them, attacks, raw look floats, eye
-position, the last attacked player, client view, first branch), `SwingTimingDumpTest` (arrival time of every flying,
-swing, attack, dig and place packet) and `motor-coupling.py` (all tables below; run line in its header).
-
 ## Groups
 
 | Group | Traces | Note |

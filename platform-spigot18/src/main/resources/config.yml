@@ -340,7 +340,7 @@ blinkg-proxy:
 # /ac net shows the result per player. off: never read (the checks stay silent; every other check is unaffected). Read at startup.
 kernel-tcp: auto
 
-# PredictionA, the motion checks (Velocity, KeepSprint, NoSlow, Speed, Fly), Phase, WallA and InteractA read the
+# PredictionA, the motion checks (Velocity, KeepSprint, NoSlow), Phase, WallA and InteractA read the
 # server's blocks once per server tick. The main thread waits while that many worker threads share the players with it,
 # so the world does not change meanwhile and the result is the same as on the main thread alone; the tick only takes
 # less time. auto: half the CPU cores, at most 3. 0: everything on the main thread. Read at startup.

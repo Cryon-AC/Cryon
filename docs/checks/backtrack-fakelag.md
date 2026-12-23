@@ -338,8 +338,7 @@ A lost segment on a slow line holds everything behind it for a round trip plus t
 | the same after 40 s of calm walking on a clean line first, so Clumsy starts with the first fight (the "bad line only in fights" case) | legit-player-lag-340ms 30, legit-player-lag75-drop3 5, legit-player-lag75-190ms 2 |
 | cheat traces on a slow line (Vape Reach/Hitbox/KillAura on Clumsy lag 75) | 0: none of them holds the target back |
 
-No Backtrack trace on a slow line exists yet. Research tool: `./gradlew :replay:test --tests
-'*HighFloorBacktrackStatsTest*' -Dhighfloor=<dirs> -Dhighfloor.out=<file>` (`-Dhighfloor.factor`, `-Dhighfloor.warmup`).
+No Backtrack trace on a slow line exists yet.
 
 **Stalled answers (2026-12-06, external review).** A client that stops answering transactions keeps every teleport
 pending, so its attacks have no known attacker state and Reach/Hitbox/BacktrackE could not judge them until

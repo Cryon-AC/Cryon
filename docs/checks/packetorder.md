@@ -58,7 +58,7 @@ ticks is confirmed.
 | Set | A judged ticks | A failures | B judged ticks | B failures |
 |---|---|---|---|---|
 | Corpus (`CorpusTest`, 120 traces) | 44,206 | 0 | 2,960 | 0 |
-| `/mnt/project-files/traces` (175 traces, `PacketOrderStatsTest`) | 26,738 | 0 | 1,910 | 0 |
+| `/mnt/project-files/traces` (175 traces) | 26,738 | 0 | 1,910 | 0 |
 
 No trace holds a cheat that does either, so the cheat side is unit tests only.
 
@@ -220,7 +220,7 @@ FastBreak (packet mode) traces, and an aura + Scaffold trace (Vape/Slinky).
 
 ## Researched and dropped (2026-12-04)
 
-- **Attack position in the tick** (`AttackTimingStatsTest`): time from an attack to its tick's flying packet. Vanilla
+- **Attack position in the tick**: time from an attack to its tick's flying packet. Vanilla
   is mostly 0-7 ms (median 0-0.1 ms); Vape KeepSprint traces show medians of 3-7 ms, but legit players under jitter
   reach the same, so it cannot be judged without false positives.
 - **Aim reaction lag** (cross-correlation of yaw turns with the target's own angular motion, lags 0-8 ticks): legit
