@@ -2502,10 +2502,10 @@ public final class PlayerContext implements ConnectionEvents {
         recordServerRotation();
         int flags = relativeFlags;
         if ((flags & RELATIVE_POSITION) != 0 && legacyClient()) {
-            // 1.7.10's S08 has no relative axes: ViaRewind adds the last position the client reported.
-            x += (flags & 1) != 0 ? self.baseX() : 0.0D;
-            y += (flags & 2) != 0 ? self.baseY() : 0.0D;
-            z += (flags & 4) != 0 ? self.baseZ() : 0.0D;
+            // 1.7.10's S08 has no relative axes: ViaRewind adds the last position the client sent, in a tick or an answer.
+            x += (flags & 1) != 0 ? self.x() : 0.0D;
+            y += (flags & 2) != 0 ? self.y() : 0.0D;
+            z += (flags & 4) != 0 ? self.z() : 0.0D;
             flags &= ~RELATIVE_POSITION;
         }
         teleports.add(latency.sentSequence(), x, y, z, yaw, pitch, flags, serverMotions);
