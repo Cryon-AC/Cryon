@@ -316,7 +316,9 @@ Found by these bots (2026-12-22), all fixed with a regression test:
 | TimerA forgot how long a 1.9+ client's frame was once it answered more than about two transactions a tick | TimerA confirmed after a freeze of 0.3 s in a fight |
 | Adaptive strictness tightened TimerA to 15 ms, under a slow client's frame (`TimerChecks.frameFloor`, #428) | TimerA confirmed for low-fps players another check had flagged |
 
-`LiveHumansTest` has no list of known false flags: any confirmed flag on a legit bot fails the run.
+`LiveHumansTest` has no list of known false flags: any confirmed flag on a legit bot fails the run. The report then
+holds what the bot's trace has around its first confirmed flags (`FlagWindow`): moves, transactions, own velocities,
+teleports and block changes.
 
 ## Platform CPU (`LivePerfTest`, B4)
 
