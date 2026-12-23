@@ -550,12 +550,30 @@ public final class AttackGeometry {
     }
 
     /**
+     * As {@link #hitPointMadeUp(float, float, float, double, double)} for a target whose pose and scale the server tells
+     * ({@link TrackedPlayer#sized}): inside the box of those, only on its surface, and anywhere in the larger box while
+     * the client may show either. {@code near}: {@link #eyeMayBeInMovedBox}.
+     */
+    public static boolean hitPointMadeUp(float hitX, float hitY, float hitZ, TrackedPlayer target, boolean near) {
+        if (!(Float.isFinite(hitX) && Float.isFinite(hitY) && Float.isFinite(hitZ))) {
+            return true;
+        }
+        double half = target.halfWidth();
+        double height = target.height();
+        double out = Math.max(Math.max(Math.abs(hitX), Math.abs(hitZ)) - half, Math.max(hitY - height, -hitY));
+        if (out > HIT_POINT_SLACK) {
+            return out - HIT_POINT_SLACK > MAX_MOVE;
+        }
+        return !near && !target.sizeChanging() && !onSurface(hitX, hitY, hitZ, half, 0.0D, height);
+    }
+
+    /**
      * Whether the attacker stands close enough to some client view of the target that its eye may be inside the target's
      * box moved towards it by up to {@link #MAX_INSIDE_MOVE}: the client's ray then leaves that box through its far face,
      * which lies inside the vanilla box ({@link #hitPointMadeUp} cannot tell such a point from a made-up one).
      */
     public static boolean eyeMayBeInMovedBox(double attackerX, double attackerZ, TrackedPlayer target) {
-        double reach = Aabb.PLAYER_HALF_WIDTH + Aabb.COLLISION_BORDER + MAX_INSIDE_MOVE;
+        double reach = target.halfWidth() + Aabb.COLLISION_BORDER + MAX_INSIDE_MOVE;
         for (int c = 0; c < target.branchCount(); c++) {
             double dx = Math.abs(attackerX - target.branchX(c));
             double dz = Math.abs(attackerZ - target.branchZ(c));
