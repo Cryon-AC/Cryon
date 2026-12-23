@@ -89,6 +89,14 @@ public interface ServerEngine {
     default void unsentBlocks(World world, UnsentBlocks into) {
     }
 
+    /**
+     * Main thread: runs {@code task} every tick after the worlds have handed their block changes to the connections.
+     * Returns what ends it, or null where the server has no such place or does not need one ({@link #blocks}).
+     */
+    default Runnable atTickEnd(Runnable task) {
+        return null;
+    }
+
     /** The server's own blocks for the packets about them, or null: then no client's blocks are followed. */
     default PacketBlocks blocks() {
         return null;

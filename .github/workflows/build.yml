@@ -265,6 +265,11 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=pvp -Dlive.humans.seconds=100 -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
+      - name: Blokke sat af kommandoer over 40 legit bots (uden Bukkit-events, op til 10.000 ad gangen)
+        if: ${{ !cancelled() }}
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=arena -Dlive.humans.seconds=40 -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Live-test af indbygget PacketEvents (alene, med standalone PacketEvents, 3x /reload)
         if: ${{ !cancelled() }}
         env:
@@ -285,7 +290,7 @@ jobs:
         run: cat live-test/build/live/live-lag-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Live-rapport, menneskelige bots
         if: always()
-        run: cat live-test/build/live/live-humans-report.md live-test/build/live/live-pvp-report.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat live-test/build/live/live-humans-report.md live-test/build/live/live-pvp-report.md live-test/build/live/live-arena-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Live-rapport, 1.7-orakel
         if: always()
         run: cat live-test/build/oracle/physics-oracle-1.7-report.md >> "$GITHUB_STEP_SUMMARY" || true

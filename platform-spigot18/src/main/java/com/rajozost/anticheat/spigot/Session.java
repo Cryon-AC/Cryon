@@ -82,6 +82,8 @@ public final class Session {
     private volatile long serverNewWorldNanos = WallChecks.NEVER;
     private final AtomicLong marks = new AtomicLong();
     private volatile long markDone;
+    /** The marks of this connection's network thread, or null (main thread, see {@link SentMarks}). */
+    SentMarks.Marks sentMarks;
     /** {@link #queueMark} and {@link #markDone()} for the Phase drain. */
     final PhaseChecks.Marks phaseMarks = new PhaseChecks.Marks() {
         @Override

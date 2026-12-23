@@ -76,6 +76,8 @@ class LiveHumansTest {
         /** Client protocol: 47 (1.8.9, {@link Bot}) or a {@link ModernBot} release. */
         int protocol = 47;
         final List<String> setup = new ArrayList<>();
+        /** Commands sent while the bots play, one a second, over and over. */
+        final List<String> everySecond = new ArrayList<>();
         /** Where the bot stands while its course is built: 1.8 builds only in loaded chunks (view distance 4). */
         double setupX = Double.NaN;
         /** Fixed frame rate, 0 = one of {@link #FPS}; frame hitches per second. */
@@ -442,6 +444,33 @@ class LiveHumansTest {
         return h;
     }
 
+    /**
+     * Legit 1.8.9 players who jump while the console sets and removes blocks over them (scenario {@code arena}): four
+     * blocks, then 10,000 each, which the server sends as whole sections after a stall. No Bukkit event tells of them.
+     */
+    static List<Human> arena() {
+        List<Human> h = new ArrayList<>();
+        long seed = 0x415245;
+        for (int i = 0; i < 40; i++) {
+            int z = i * 40;
+            Human x = new Human("Arena" + i, "jump", PVP_LINKS[i % PVP_LINKS.length], seed++, -1.5, GROUND, z + 0.5,
+                    90.0F, new com.rajozost.anticheat.live.script.Dummy() {
+                        @Override
+                        public void tick(Bot b) {
+                            b.jump = true;
+                        }
+                    });
+            x.activity("ticks", 400, () -> (int) x.bot.ticks);
+            String few = "fill -3 " + (GROUND + 2) + " " + z + " 0 " + (GROUND + 2) + " " + z;
+            String many = "fill -10 " + (GROUND + 2) + " " + (z - 8) + " 8 " + (GROUND + 32) + " " + (z + 8);
+            // The large ones two seconds apart: the server is back at its pace when the next comes.
+            x.everySecond.addAll(Arrays.asList(many + " stone", "", many + " air", "", many + " stone", "",
+                    many + " air", few + " stone", few + " air"));
+            h.add(x);
+        }
+        return h;
+    }
+
     @Test
     void live() throws Exception {
         String scenario = System.getProperty("live.scenario");
@@ -451,6 +480,9 @@ class LiveHumansTest {
         } else if ("pvp".equals(scenario)) {
             run(pvp(47), false, "pvp", "live-pvp-report.md",
                     "1.8.9-PvP: combos, knockback, blockhit og bridging (syntetisk legit-corpus, Paper 1.8.8, ");
+        } else if ("arena".equals(scenario)) {
+            run(arena(), false, "arena", "live-arena-report.md",
+                    "Blocks set and removed by commands over players who jump (Paper 1.8.8, ");
         } else if ("viapvp".equals(scenario)) {
             run(pvp(MODERN), true, "viapvp", "live-viapvp-report.md",
                     "PvP på 1.12.2-1.21.4 gennem ViaVersion 5.13.1 (syntetisk legit-corpus, Paper 1.8.8, ");
@@ -527,9 +559,15 @@ class LiveHumansTest {
             }
             boolean debug = Boolean.getBoolean("live.humans.debug");
             for (long s = 0; s < seconds; s++) {
-                Thread.sleep(1000L);
+                // Not a whole number of server ticks: the commands come at every place in the drains' rhythm.
+                Thread.sleep(1000L + (System.nanoTime() >>> 10) % 67);
                 for (Human x : humans) {
                     x.track();
+                    String command = x.everySecond.isEmpty() ? ""
+                            : x.everySecond.get((int) (s % x.everySecond.size()));
+                    if (!command.isEmpty()) {
+                        server.command(command);
+                    }
                 }
                 if (s % KILL_SECONDS == KILL_SECONDS - 1 && s + 8 < seconds) {
                     for (Human x : humans) {

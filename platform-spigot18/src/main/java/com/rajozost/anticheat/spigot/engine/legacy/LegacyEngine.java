@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.spigot.engine.UnsentBlocks;
+import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
@@ -77,5 +78,16 @@ public final class LegacyEngine implements ServerEngine {
     @Override
     public void unsentBlocks(World world, UnsentBlocks into) {
         dirty.read(world, into);
+    }
+
+    @Override
+    public Runnable atTickEnd(Runnable task) {
+        try {
+            return TickEnd.add(task);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Bukkit.getLogger().warning("[Cryon] This server does not let a plugin run at the end of its tick (" + e
+                    + "): blocks a command or a plugin sets may make a legit move fail while the server catches up.");
+            return null;
+        }
     }
 }
