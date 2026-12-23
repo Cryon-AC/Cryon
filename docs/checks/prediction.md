@@ -859,6 +859,9 @@ counted as air before the dig (the plugin's `BlockSync` does not know it then, a
   take it down, each as much as 5 ticks. PredictionA alone (every Velocity check off) closes `velocity-horizontal`, `-both`,
   `-vertical` (0.4 % cut caught, before 0.8 % by VelocityA, B and F) and `-chance`.
 
+- **Two sine tables at a wall** (fuzzer `versions` 3064109): an input with an item in use stopped short of the wall by less
+  than 1.0E-5 with one table, which keeps its motion (1.18.2+), and was stopped with the other. The best input was then
+  followed with the first one's item. Each is now played again as it was (`WallTieTest`).
 - **A motion known only within a slack, beside a block's edge** (oracle seeds 20000-20400, `room`): the position before the
   tick was sent, the one before that was not, so only the motion is unsure. An explosion then lifts the player just over a
   wall's top or just not, and the sideways move is free or stopped. `shiftedStart` was only tried with an unsure position;

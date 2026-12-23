@@ -470,6 +470,8 @@ public final class MovementPredictor {
     static final int JUMP_ARC_TICKS = 12;
     private boolean groundJump;
     private boolean bestItem;
+    /** {@link #best} was played with the item in use; {@link #bestItem} is also set if the same tick with one ends alike. */
+    private boolean playedItem;
     private int bestSlowdowns;
     private boolean bestSprintSpeed;
     /** The combination of attribute and Jump Boost the trial being run uses ({@link #effects}, 0 the certain ones). */
@@ -3058,6 +3060,7 @@ public final class MovementPredictor {
                                         bestJumpKey = j;
                                         // Without keys an item changes nothing: it may have been in use.
                                         bestItem = item || t.itemUse == 2 && keys == 0;
+                                        playedItem = bestItem;
                                         bestSlowdowns = k;
                                         bestSprintSpeed = sprintSpeed;
                                         bestEffCombo = effCombo;
@@ -3848,12 +3851,14 @@ public final class MovementPredictor {
     private boolean adopt(Tick t, boolean vel, int slowdowns, boolean sprintSpeed, boolean item, int jump, int keys) {
         best.copyFrom(trial);
         usedVelocity = vel;
+        idleTook = false;
         usedCand = velCand;
         tieMask |= 1 << (vel ? velCand + 1 : 0);
         bestKeys = keys;
         bestJump = jump == JUMP;
         bestJumpKey = jump;
         bestItem = item || t.itemUse == 2 && keys == 0;
+        playedItem = bestItem;
         bestSlowdowns = slowdowns;
         bestSprintSpeed = sprintSpeed;
         bestEffCombo = effCombo;
@@ -4103,7 +4108,7 @@ public final class MovementPredictor {
             for (int k = 0; k <= slowdowns; k++) {
                 for (int j = 0; j <= jumpKeys(mayJump); j++) {
                     for (int keys = 0; keys < 9; keys++) {
-                        run(w, t, trial, false, k, trigBefore, bestSprintSpeed, bestItem, j, keys);
+                        run(w, t, trial, false, k, trigBefore, bestSprintSpeed, playedItem, j, keys);
                         if (distance(t, trial) <= tolerance) {
                             follow(t, trial);
                             knockbackFound = true;
@@ -4131,13 +4136,13 @@ public final class MovementPredictor {
                 for (int keys = 0; keys < 9; keys++) {
                     scaleH = 0.0D;
                     scaleV = 0.0D;
-                    run(w, t, trial, velocityTick, k, trigBefore, bestSprintSpeed, bestItem, jump, keys);
+                    run(w, t, trial, velocityTick, k, trigBefore, bestSprintSpeed, playedItem, jump, keys);
                     double x0 = trial.x;
                     double y0 = trial.y;
                     double z0 = trial.z;
                     scaleH = 1.0D;
                     scaleV = 1.0D;
-                    run(w, t, trial, velocityTick, k, trigBefore, bestSprintSpeed, bestItem, jump, keys);
+                    run(w, t, trial, velocityTick, k, trigBefore, bestSprintSpeed, playedItem, jump, keys);
                     double ax = trial.x - x0;
                     double ay = trial.y - y0;
                     double az = trial.z - z0;
@@ -4186,7 +4191,7 @@ public final class MovementPredictor {
                             }
                             scaleH = h;
                             scaleV = v;
-                            run(w, t, trial, velocityTick, k, trigBefore, bestSprintSpeed, bestItem, jump, keys);
+                            run(w, t, trial, velocityTick, k, trigBefore, bestSprintSpeed, playedItem, jump, keys);
                             double d = distance(t, trial);
                             if (d < bestDist && (d > tolerance
                                     || sensitive(w, t, k, jump, keys, velocityTick, h, v, c != 0, e == 1) > fitted)) {
@@ -4238,14 +4243,14 @@ public final class MovementPredictor {
             }
             scaleH = i == 0 ? (h > 0.5D ? h - SHARE_STEP : h + SHARE_STEP) : h;
             scaleV = i == 1 ? (v > 0.5D ? v - SHARE_STEP : v + SHARE_STEP) : v;
-            run(w, t, trial, vel, k, trigBefore, bestSprintSpeed, bestItem, jump, keys);
+            run(w, t, trial, vel, k, trigBefore, bestSprintSpeed, playedItem, jump, keys);
             mx |= Math.abs(trial.x - x) >= SHARE_BLIND * SHARE_STEP;
             my |= Math.abs(trial.y - y) >= SHARE_BLIND * SHARE_STEP;
             mz |= Math.abs(trial.z - z) >= SHARE_BLIND * SHARE_STEP;
         }
         scaleH = h;
         scaleV = v;
-        run(w, t, trial, vel, k, trigBefore, bestSprintSpeed, bestItem, jump, keys);
+        run(w, t, trial, vel, k, trigBefore, bestSprintSpeed, playedItem, jump, keys);
         return (mx ? 1 : 0) + (my ? 1 : 0) + (mz ? 1 : 0);
     }
 
@@ -4340,7 +4345,7 @@ public final class MovementPredictor {
         for (int i = 0; i < 2; i++) {
             double cx = i == 0 ? 0.0D : t.x - start.x - phase.wantedX;
             double cz = i == 0 ? 0.0D : t.z - start.z - phase.wantedZ;
-            run(w, t, phase, usedVelocity, bestSlowdowns, best.trig, bestSprintSpeed, bestItem, NO_JUMP, bestKeys, cx,
+            run(w, t, phase, usedVelocity, bestSlowdowns, best.trig, bestSprintSpeed, playedItem, NO_JUMP, bestKeys, cx,
                     0.0D, cz);
         }
         velCand = 0;
@@ -4356,7 +4361,7 @@ public final class MovementPredictor {
     private void runChosen(BlockStates w, Tick t, PlayerPhysics p) {
         velCand = usedCand;
         effCombo = bestEffCombo;
-        run(w, t, p, usedVelocity, bestSlowdowns, best.trig, bestSprintSpeed, bestItem, bestJumpKey, bestKeys,
+        run(w, t, p, usedVelocity, bestSlowdowns, best.trig, bestSprintSpeed, playedItem, bestJumpKey, bestKeys,
                 p.corrX, p.corrY, p.corrZ);
         velCand = 0;
     }
