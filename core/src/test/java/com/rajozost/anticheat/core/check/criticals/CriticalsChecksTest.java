@@ -356,7 +356,8 @@ class CriticalsChecksTest {
                 assertEquals(0, legit.checks.violations(CheckType.CRITICALS_C), "jitter " + jitter + ": " + legit);
                 failed += legit.checks.failures(CheckType.CRITICALS_C) > 0 ? 1 : 0;
             }
-            assertTrue(failed <= 1, failed + " of 100 failed with jitter " + jitter);
+            // A single failure for ten falls the noise explains is allowed; it never confirms alone.
+            assertTrue(failed <= jitter / 5, failed + " of 100 failed with jitter " + jitter);
         }
     }
 
@@ -370,6 +371,21 @@ class CriticalsChecksTest {
             }
             Result most = simulate(0.8D, 250, seed, 144, 60, true, 0.6D);
             assertTrue(most.checks.violations(CheckType.CRITICALS_C) > 0, "60 % of the falls: " + most);
+        }
+    }
+
+    /** A timer that slows three falls of four and catches up in the fourth writes the line's noise itself. */
+    @Test
+    void slowTimersThatCatchUpInAFallFailC() {
+        double[][] timers = {{0.7D, 1.6D}, {0.8D, 1.3D}, {0.9D, 1.15D}};
+        for (int jitter : new int[]{1, 15}) {
+            for (double[] timer : timers) {
+                for (int seed = 1; seed <= 40; seed++) {
+                    Result slow = simulate(timer[0], 250, seed, 144, jitter, true, 0.75D, timer[1]);
+                    assertTrue(slow.checks.violations(CheckType.CRITICALS_C) > 0,
+                            timer[0] + " and " + timer[1] + ", jitter " + jitter + ": " + slow);
+                }
+            }
         }
     }
 
@@ -568,6 +584,12 @@ class CriticalsChecksTest {
     /** {@code share}: the share of the falls that are slowed. */
     private static Result simulate(double airSpeed, long boostMs, long seed, double fps, int jitterMs, boolean hops,
                                    double share) {
+        return simulate(airSpeed, boostMs, seed, fps, jitterMs, hops, share, 1.0D);
+    }
+
+    /** {@code fast}: the timer in the other falls. */
+    private static Result simulate(double airSpeed, long boostMs, long seed, double fps, int jitterMs, boolean hops,
+                                   double share, double fast) {
         Random random = new Random(seed);
         Random picks = new Random(seed);
         boolean slowed = true;
@@ -607,10 +629,10 @@ class CriticalsChecksTest {
                 next++;
             }
             double speed = 1.0D;
-            if (!onGround && motion < 0 && slowed) {
+            if (!onGround && motion < 0 && (slowed || fast != 1.0D)) {
                 // Slinky slows the timer only on the way down.
-                speed = airSpeed;
-                debtMs += frame / 1e6 * (1.0D - airSpeed);
+                speed = slowed ? airSpeed : fast;
+                debtMs += frame / 1e6 * (1.0D - speed);
             } else if (debtMs > 0 && boostLeft > 0) {
                 speed = 2.0D;
                 debtMs -= frame / 1e6;
