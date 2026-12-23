@@ -39,4 +39,5 @@ a day ([AGENTS.md](../AGENTS.md), "Daily checks"). JUnit 5; coverage: `./gradlew
 `Cryon-build<run>-<sha7>` (the jar; a local build is `0.1.0-SNAPSHOT`), `live-test-build<run>` and `live-test-daily<run>`
 (reports, server logs, `violations.log`, traces), `coverage-build<run>`, `grim-benchmark-build<run>`. The simulator
 comments on the PR with every flag that moved against `main`. The test build (`testbuild.yml`) goes out at most once a
-day after the dev log: the newest build that passed the daily checks.
+day after the dev log: the newest build that passed the daily checks, or the newest green one
+when those have failed for two days.
