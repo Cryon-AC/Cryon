@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.wall;
 
 import com.rajozost.anticheat.core.movement.BlockShapes;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwimPose;
 
 /** {@link SwimPose} on the blocks of a {@link BlockView}: whether an attack or a click may have been picked from a lower pose. */
@@ -30,6 +31,10 @@ public final class LowPose {
         }
         if (id == FLOWING_WATER || id == WATER) {
             return SwimPose.WATER;
+        }
+        if (BlockShapes.fullCube(id, Protocols.V1_10)) {
+            // Farmland is lower on a newer client.
+            return SwimPose.FULL;
         }
         return BlockShapes.passable(id) || feet && underfoot(id) ? SwimPose.OPEN : SwimPose.SOLID;
     }

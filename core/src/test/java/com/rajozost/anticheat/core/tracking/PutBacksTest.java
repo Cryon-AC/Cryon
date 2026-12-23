@@ -143,11 +143,30 @@ class PutBacksTest {
         PlayerContext player = client(Protocols.V1_21);
         tick(player, 0.5D, 4.0D);
         player.placeTarget(nanos, 6, 4, 0, 8, 8, 8);
-        for (double x = 0.5D; x < 6.0D; x += 1.0D) {
+        for (double x = 0.5D; x < 7.0D; x += 1.0D) {
             tick(player, x, 4.0D);
         }
-        tick(player, 0.5D, 4.0D);
+        tick(player, 1.5D, 4.0D);
         assertEquals(Double.NaN, backY);
+    }
+
+    /** The same click, by a client the server lets reach farther ({@code block_interaction_range}, a 1.20.5+ server). */
+    @Test
+    void byAClickAsFarAsTheServerLetsItReach() {
+        for (double range : new double[] {5.0D, 8.0D}) {
+            transaction = -1;
+            PlayerContext player = client(Protocols.V1_21);
+            player.serverVersion(nanos, Protocols.V1_21);
+            player.serverEntityAttribute(nanos, 1, ConnectionEvents.ATTRIBUTE_BLOCK_RANGE, range);
+            tick(player, 0.5D, 4.0D);
+            tick(player, 0.5D, 4.0D);
+            player.placeTarget(nanos, 6, 4, 0, 8, 8, 8);
+            for (double x = 0.5D; x < 7.0D; x += 1.0D) {
+                tick(player, x, 4.0D);
+            }
+            tick(player, 1.5D, 4.0D);
+            assertEquals(range > 5.0D ? 0.5D : Double.NaN, backX, "range " + range);
+        }
     }
 
     /** Put back, and in the same tick it digs the next block: that one puts it back to the same place. */

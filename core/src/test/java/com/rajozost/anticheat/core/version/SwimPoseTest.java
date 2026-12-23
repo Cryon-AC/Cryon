@@ -136,4 +136,37 @@ class SwimPoseTest {
         assertEquals(SwimPose.LYING, lowest(0.69D, 64.0D, false, 0.03D));
         assertEquals(SwimPose.OWN, lowest(0.66D, 64.0D, false, 0.03D));
     }
+
+    /** Beside a full wall the slack does not put the client under the wall's second block. */
+    @Test
+    void aFullWallIsNoCeiling() {
+        with(1, 64, 0, SwimPose.FULL);
+        with(1, 65, 0, SwimPose.FULL);
+        assertEquals(SwimPose.OWN, lowest(0.7D, 64.0D, false, 0.03D), "touching the wall");
+        assertEquals(SwimPose.OWN, lowest(0.7D, 64.42D, false, 0.03D), "in the air");
+        assertEquals(SwimPose.OWN, lowest(0.7D, 63.98D, false, 0.03D), "landing");
+        assertEquals(SwimPose.LYING, lowest(0.72D, 64.0D, false, 0.03D), "its box is in there: the blocks changed");
+        with(1, 64, 0, SwimPose.SOLID);
+        assertEquals(SwimPose.LYING, lowest(0.7D, 64.0D, false, 0.03D), "a part of a block may leave room");
+        cells.clear();
+        with(1, 63, 0, SwimPose.FULL);
+        with(1, 65, 0, SwimPose.FULL);
+        assertEquals(SwimPose.LYING, lowest(0.7D, 64.0D, false, 0.03D), "room for its feet there");
+        assertEquals(SwimPose.LYING, lowest(0.7D, 63.98D, false, 0.03D), "a step up to that room");
+    }
+
+    /** Under a slab beside a wall: the slab decides. */
+    @Test
+    void underASlabBesideAWall() {
+        with(1, 64, 0, SwimPose.FULL);
+        with(1, 65, 0, SwimPose.FULL);
+        with(0, 65, 0, SwimPose.SOLID);
+        assertEquals(SwimPose.LYING, lowest(0.7D, 64.0D, false, 0.03D));
+        assertEquals(SwimPose.LYING, lowest(0.7D, 64.0D, false, 0.0D));
+        cells.clear();
+        with(1, 65, 0, SwimPose.FULL);
+        with(1, 66, 0, SwimPose.FULL);
+        with(0, 66, 0, SwimPose.SOLID);
+        assertEquals(SwimPose.CROUCHED, lowest(0.7D, 64.5D, false, 0.03D), "on a slab with 1.5 blocks of room");
+    }
 }

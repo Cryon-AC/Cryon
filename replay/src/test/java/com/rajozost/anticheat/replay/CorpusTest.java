@@ -618,7 +618,10 @@ class CorpusTest {
                                 : SwimPose.OWN;
                     }
                 };
-                ctx.addTickListener((p, nanos) -> scaffold.drain(room));
+                ctx.addTickListener((p, nanos) -> {
+                    scaffold.drain(room);
+                    entityWalls.drain(room::lowestPose);
+                });
             }
             ctx.addPlaceListener(interact);
             ctx.addDigListener(interact);

@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.PickTarget;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwimPose;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -143,9 +144,11 @@ public final class AttackGeometry {
     private boolean swimPossible;
     /** 1.9+: without room for its box the client has a lower pose than its shift key says ({@link SwimPose}). */
     private boolean staysLow;
+    /** The room that brings in the swimming eye: 1.13.x lies until its standing box fits, 1.14+ crouches as soon as it can. */
+    private int lyingNeeds;
     private boolean forcedPossible;
     /** {@link #eyes} adds the poses the client's packets do not say ({@link #lowEyes}). */
-    private boolean lowEyes;
+    private int lowEyes = SwimPose.OWN;
     private boolean standPossible;
     /** The attack may belong to a tick without a flying packet ({@link #setSpan}, {@link #setHiddenTick}). */
     private boolean idleTicks;
@@ -165,6 +168,7 @@ public final class AttackGeometry {
         idleTicks = skipsTicks;
         swims = Protocols.swims(protocol);
         staysLow = Protocols.newerThan18(protocol);
+        lyingNeeds = protocol >= Protocols.V1_14 ? SwimPose.LYING : SwimPose.CROUCHED;
         flyingShiftStands = Protocols.flyingShiftStands(protocol);
         itemPick = Protocols.picksWithItemRange(protocol);
         cachedLooks = -1;
@@ -211,9 +215,11 @@ public final class AttackGeometry {
         return swimPossible || forcedPossible;
     }
 
-    /** Whether the distances that follow are measured from the eyes of those poses too. */
-    public void lowEyes(boolean on) {
-        lowEyes = on;
+    /**
+     * The distances that follow are measured from the eyes of those poses too, down to {@code lowest} ({@link SwimPose}).
+     */
+    public void lowEyes(int lowest) {
+        lowEyes = lowest;
     }
 
     /**
@@ -277,11 +283,11 @@ public final class AttackGeometry {
             eyeHeights[0] = sneaking ? sneakEye : SelfState.EYE_HEIGHT;
             n = 1;
         }
-        boolean forced = lowEyes && forcedPossible;
+        boolean forced = lowEyes != SwimPose.OWN && forcedPossible;
         if (forced && n == 1 && !sneaking) {
             eyeHeights[n++] = sneakEye;
         }
-        if (swimPossible || forced && swims) {
+        if (swimPossible || forced && swims && lowEyes >= lyingNeeds) {
             eyeHeights[n++] = SWIM_EYE_HEIGHT;
         }
         return scaleCount == 0 || scaleCount == 1 && scales[0] == 1.0D ? n : scaled(n);
@@ -840,10 +846,16 @@ public final class AttackGeometry {
                 out);
         if (lowPossible() && out.minRayDistance > reachLimit) {
             out.keepUpright();
-            lowEyes = true;
+            lowEyes = SwimPose.LYING;
             eyeCount = eyes(sneaking, sneakUncertain);
-            lowEyes = false;
-            evaluateEyes(eyeBaseX, eyeBaseY, eyeBaseZ, upright, eyeCount, lookCount, positionSlack, target, border,
+            lowEyes = SwimPose.OWN;
+            int crouched = swims && lyingNeeds == SwimPose.LYING ? eyeCount - 1 : eyeCount;
+            if (crouched > upright) {
+                evaluateEyes(eyeBaseX, eyeBaseY, eyeBaseZ, upright, crouched, lookCount, positionSlack, target, border,
+                        reachLimit, out);
+                out.keepCrouched();
+            }
+            evaluateEyes(eyeBaseX, eyeBaseY, eyeBaseZ, crouched, eyeCount, lookCount, positionSlack, target, border,
                     reachLimit, out);
             out.markSwimEye();
         }

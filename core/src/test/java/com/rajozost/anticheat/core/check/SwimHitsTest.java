@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwimPose;
 import org.junit.jupiter.api.Test;
 
@@ -111,8 +112,9 @@ class SwimHitsTest {
     }
 
     /**
-     * Neither sprinting nor sneaking: from 1.14 a client under a low block crouches or lies by itself, and a 1.13 one that
-     * swam there stays down, so the world is asked, without its water. An older one only keeps the sneaking eye, which misses too.
+     * Neither sprinting nor sneaking: from 1.14 a client under a low block crouches, or lies where that does not fit, and a
+     * 1.13 one that swam there stays down, so the world is asked, without its water. An older one only keeps the sneaking
+     * eye. Only the lying one reaches this target.
      */
     @Test
     void aClientWithoutRoomIsJudgedWithItsEye() {
@@ -139,7 +141,8 @@ class SwimHitsTest {
                     });
                     test.tick();
                 }
-                assertEquals(protocol >= 404 && pose != SwimPose.OWN ? 0 : 20, test.checks.failedAttacks(CheckType.HITBOX_A),
+                boolean lies = protocol >= Protocols.V1_14 ? pose == SwimPose.LYING : protocol == 404 && pose != SwimPose.OWN;
+                assertEquals(lies ? 0 : 20, test.checks.failedAttacks(CheckType.HITBOX_A),
                         protocol + " " + pose);
             }
         }
@@ -260,7 +263,7 @@ class SwimHitsTest {
                 if (sent < total) {
                     hit.reset();
                     hit.minRayDistance = Double.POSITIVE_INFINITY;
-                    hit.setFresh(4.0D, 4.0D, 2.0D, 2.0D);
+                    hit.setFresh(4.0D, 4.0D, 3.0D, 3.0D, 2.0D, 2.0D);
                     hit.serial = sent;
                     hit.ackedSequenceAtArrival = sent;
                     if (hits.add(hit)) {

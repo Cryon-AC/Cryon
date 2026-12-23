@@ -2,7 +2,9 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
+import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.util.BoxSet;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwimPose;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -267,6 +269,7 @@ final class BukkitMotionView implements MotionView, SwimPose.Cells {
     private long poseAcked;
 
     @Override
+    @SuppressWarnings("deprecation") // Bukkit 1.8 still names blocks by id
     public int at(int x, int y, int z) {
         if (!loaded(x, z) || !settled(x, y, z, poseAcked)) {
             return SwimPose.UNSURE;
@@ -275,7 +278,11 @@ final class BukkitMotionView implements MotionView, SwimPose.Cells {
         if (WATER.contains(block)) {
             return SwimPose.WATER;
         }
-        return PASSABLE.contains(block) || COVERS.contains(block) ? SwimPose.OPEN : SwimPose.SOLID;
+        if (PASSABLE.contains(block) || COVERS.contains(block)) {
+            return SwimPose.OPEN;
+        }
+        // Farmland is lower from 1.10 on.
+        return BlockShapes.fullCube(world.getBlockTypeIdAt(x, y, z), Protocols.V1_10) ? SwimPose.FULL : SwimPose.SOLID;
     }
 
     /**
