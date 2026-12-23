@@ -12,6 +12,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...      
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lag -Dlive.java=...           # setbacks under lag, 29 bots
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=vialag -Dlive.java17=...      # 1.12.2-1.21.4 bots, lag, setbacks on
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=...  # shaded PacketEvents, /reload
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=api -Dlive.java=...           # the API for other plugins
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=pvp -Dlive.java=...           # legit PvP, ping, jitter, low fps
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=viapvp -Dlive.java17=...      # the same on every newer release
@@ -336,6 +337,12 @@ PacketEvents + plugin; server CPU per thread group from `/proc/<pid>/task` over 
 
 Profiling the server: async-profiler (`asprof -d 28 -e itimer -i 1ms -t -o collapsed -f out.txt <pid>`) attached once
 `Perf measurement reset.` is in `perf-on/console.log`, or a flight recording through `live.serverArgs`.
+
+## API (`LiveApiTest`)
+
+`-Dlive.scenario=api`: LiveHelper's `liveapi` uses Cryon's API as another plugin would ([API.md](API.md)). A flying bot is flagged
+and set back; exempt from `Movement` it is neither; afterwards it is flagged again, and the plugin stops its setbacks and
+then its ban. Every event must come on the main thread.
 
 ## Shaded PacketEvents (`LivePacketEventsTest`)
 

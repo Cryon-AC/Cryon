@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
+import com.rajozost.anticheat.core.check.Exemptions;
 import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.check.LateVersion;
 import com.rajozost.anticheat.core.check.LateViaCombat;
@@ -104,7 +105,9 @@ final class CheckRegistry {
         // (onViolation) and once a second here.
         AdaptiveStrictness adaptive = new AdaptiveStrictness(rules::config, settings.strictness());
         session.setStrictness(adaptive);
-        Supplier<CheckConfig> cfg = adaptive::config;
+        Exemptions exemptions = new Exemptions(adaptive::config, System::nanoTime);
+        session.exemptions = exemptions;
+        Supplier<CheckConfig> cfg = exemptions::config;
         UUID ratedId = session.context().uuid();
         int[] strictTicks = new int[1];
         session.context().addTickListener((p, nanos) -> {

@@ -15,3 +15,5 @@ commands:
     description: Live test only - writes the server's block states and what Cryon has for each to a file (1.20.5+).
   liveblocks:
     description: Live test only - changes blocks at random and writes what Cryon says two clients see (1.20.5+).
+  liveapi:
+    description: Live test only - uses Cryon's API as another plugin would (docs/API.md).

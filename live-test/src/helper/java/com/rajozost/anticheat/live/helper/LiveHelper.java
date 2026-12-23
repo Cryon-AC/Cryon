@@ -60,6 +60,7 @@ public final class LiveHelper extends JavaPlugin implements Listener {
     private int kbWait;
     private int kbPushes;
     private LiveBlocks blocks;
+    private LiveApi api;
 
     /** The knockback one player took. */
     static final class Took {
@@ -169,6 +170,13 @@ public final class LiveHelper extends JavaPlugin implements Listener {
                 getLogger().info("LIVEPIPE " + p.getName() + " " + pipeline(p));
             }
             getLogger().info("LIVEPIPE end");
+            return true;
+        }
+        if (command.getName().equalsIgnoreCase("liveapi")) {
+            if (api == null) {
+                api = new LiveApi(this);
+            }
+            api.command(args);
             return true;
         }
         if (command.getName().equalsIgnoreCase("livereconfigure")) {
