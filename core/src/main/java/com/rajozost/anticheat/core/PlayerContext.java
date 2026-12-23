@@ -848,6 +848,116 @@ public final class PlayerContext implements ConnectionEvents {
         listeners.interact.add(listener);
     }
 
+    /** Receives the left clicks of a 1.9+ client on arrival, with their time: an attack, and a swing for one. */
+    public interface LeftClickListener {
+        void onAttackClick(PlayerContext player, int entityId, long nanos);
+
+        /** A swing no placed block, used item or dig explains: of an attack before it, or a click on nothing. */
+        void onSwingClick(PlayerContext player, long nanos);
+    }
+
+    public void addLeftClickListener(LeftClickListener listener) {
+        listeners.leftClick.add(listener);
+    }
+
+    private void leftClick(int attacked, boolean attack, long nanos) {
+        for (LeftClickListener listener : listeners.leftClick) {
+            try {
+                if (attack) {
+                    listener.onAttackClick(this, attacked, nanos);
+                } else {
+                    listener.onSwingClick(this, nanos);
+                }
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+    }
+
+    /**
+     * End crystals the server spawns and removes for a 1.9+ client, on the network thread when the packet is written:
+     * {@code latency().sentSequence()} is the transaction written before it. Position in 1/32 blocks.
+     */
+    public interface CrystalListener {
+        void onCrystalSpawn(PlayerContext player, int entityId, int fixedX, int fixedY, int fixedZ);
+
+        void onCrystalDestroy(PlayerContext player, int entityId);
+    }
+
+    public void addCrystalListener(CrystalListener listener) {
+        listeners.crystal.add(listener);
+    }
+
+    /** Receives the exact right clicks on blocks and the numbers of the block predictions, on a modern server. */
+    public interface BlockClickListener {
+        /** {@link ConnectionEvents#clientClickPoint}, before the click reaches any other listener. */
+        void onClickPoint(PlayerContext player, boolean offHand, int x, int y, int z, int face, float cursorX,
+                          float cursorY, float cursorZ, long nanos);
+
+        void onBlockSequence(PlayerContext player, int sequence, long nanos);
+    }
+
+    @Override
+    public void clientClickPoint(long nanos, boolean offHand, int x, int y, int z, int face, float cursorX,
+                                 float cursorY, float cursorZ) {
+        for (BlockClickListener listener : listeners.blockClick) {
+            try {
+                listener.onClickPoint(this, offHand, x, y, z, face, cursorX, cursorY, cursorZ, nanos);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+    }
+
+    @Override
+    public void clientBlockSequence(long nanos, int sequence) {
+        for (BlockClickListener listener : listeners.blockClick) {
+            try {
+                listener.onBlockSequence(this, sequence, nanos);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+    }
+
+    /**
+     * Receives the player's totem pops, its swap key ({@link ConnectionEvents#OFFHAND_SWAP}) and the slot changes that
+     * take a totem in hand, on a modern server.
+     */
+    public interface OffhandListener {
+        /** Written after transaction {@code latency().sentSequence()}. */
+        void onTotemPop(PlayerContext player, long nanos);
+
+        void onOffhandSwap(PlayerContext player, long nanos);
+
+        void onTotemHeld(PlayerContext player, long nanos);
+    }
+
+    @Override
+    public void serverTotemPop(long nanos) {
+        for (OffhandListener listener : listeners.offhand) {
+            try {
+                listener.onTotemPop(this, nanos);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+    }
+
+    private void crystalDestroyed(int entityId) {
+        TrackedPlayer mob = mobs.get(entityId);
+        if (mob == null || mob.mobType() != MobSizes.ENDER_CRYSTAL) {
+            return;
+        }
+        for (CrystalListener listener : listeners.crystal) {
+            try {
+                listener.onCrystalDestroy(this, entityId);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+    }
+
     /** Raw packet fields ({@link ConnectionEvents#clientRawFields}) and attacks on players the client has removed. */
     public interface PacketFieldListener {
         void onRawFields(PlayerContext player, int kind, int a, int b, int c, int d, int e, long nanos);
@@ -1443,6 +1553,7 @@ public final class PlayerContext implements ConnectionEvents {
         swingArmed = false;
         attacksThisTick++;
         staleUse.onAttack();
+        leftClick(entityId, true, nanos);
         // The charge of this attack is known to the listeners (attackCharge().last()).
         byte attackCharge = charge.onAttack(latency.ackedSequence());
         flagPacket(nanos, FlagCause.ATTACK, entityId);
@@ -1528,6 +1639,7 @@ public final class PlayerContext implements ConnectionEvents {
             }
             if (ofAttack && modernSelf != null || !digging && ticksSinceDig > DIG_SWING_TICKS) {
                 clicksThisTick++;
+                leftClick(-1, false, nanos);
             }
         }
     }
@@ -1655,6 +1767,13 @@ public final class PlayerContext implements ConnectionEvents {
             worldAction(WORLD_DIG);
             // The server stops the use as it swaps the hands (handlePlayerAction: stopUsingItem).
             itemUseEnd(false);
+            for (OffhandListener listener : listeners.offhand) {
+                try {
+                    listener.onOffhandSwap(this, nanos);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
+                }
+            }
             return;
         }
         // The off hand's turn comes only when the main hand's use did nothing: no swing of that one follows.
@@ -1907,6 +2026,16 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverEntitySpawn(long nanos, int entityId, int type, double x, double y, double z) {
         entitySpawned(entityId, nanos);
+        if (type == SPAWN_END_CRYSTAL) {
+            int fixedX = (int) Math.floor(x * 32.0D);
+            int fixedY = (int) Math.floor(y * 32.0D);
+            int fixedZ = (int) Math.floor(z * 32.0D);
+            if (fixedX == x * 32.0D && fixedY == y * 32.0D && fixedZ == z * 32.0D) {
+                // A placed one stands in the middle of its block; one off the 1/32 grid is a command's or a plugin's.
+                crystalSpawned(nanos, entityId, fixedX, fixedY, fixedZ);
+            }
+            return;
+        }
         if (type != -1) {
             // Only players so far: a modern server's mobs have other boxes than MobSizes.
             return;
@@ -2420,13 +2549,24 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverSpawnObject(long nanos, int entityId, int type, int fixedX, int fixedY, int fixedZ, int speedX,
                                   int speedY, int speedZ) {
         if (type == ConnectionEvents.OBJECT_ENDER_CRYSTAL && Protocols.newerThan18(protocol)) {
-            // A box that stands still, for Reach/Hitbox as a mob's; forgotten when a plugin moves it (mobMoved).
-            serverSpawnMob(nanos, entityId, MobSizes.ENDER_CRYSTAL, fixedX, fixedY, fixedZ);
+            crystalSpawned(nanos, entityId, fixedX, fixedY, fixedZ);
         } else {
             entitySpawned(entityId, nanos);
             if (Fireballs.isFireball(type)) {
                 fireballs.onSpawn(entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ,
                         latency.sentSequence(), skippedTicks.floor());
+            }
+        }
+    }
+
+    /** A box that stands still, for Reach/Hitbox as a mob's; forgotten when a plugin moves it ({@link #mobMoved}). */
+    private void crystalSpawned(long nanos, int entityId, int fixedX, int fixedY, int fixedZ) {
+        serverSpawnMob(nanos, entityId, MobSizes.ENDER_CRYSTAL, fixedX, fixedY, fixedZ);
+        for (CrystalListener listener : listeners.crystal) {
+            try {
+                listener.onCrystalSpawn(this, entityId, fixedX, fixedY, fixedZ);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
             }
         }
     }
@@ -2513,6 +2653,9 @@ public final class PlayerContext implements ConnectionEvents {
             if (player != null) {
                 removed.add(id, seq);
                 player.onDestroy(seq);
+            }
+            if (!listeners.crystal.isEmpty()) {
+                crystalDestroyed(id);
             }
             mobs.onDestroy(id, seq);
             mobHulls.onDestroy(id, seq);
@@ -3020,6 +3163,8 @@ public final class PlayerContext implements ConnectionEvents {
         if (slot >= 0 && slot <= 8) {
             heldSlot = slot;
         }
+        int item = nextUsedItem;
+        nextUsedItem = -1;
         // Switching items stops an item use on the server.
         flagPacket(nanos, FlagCause.HELD_ITEM, -1);
         if (changed && !offhandUse) {
@@ -3031,6 +3176,15 @@ public final class PlayerContext implements ConnectionEvents {
                     } catch (Throwable failure) {
                         ListenerFailures.failed(listener, failure);
                     }
+                }
+            }
+        }
+        if (changed && item == ITEM_TOTEM) {
+            for (OffhandListener listener : listeners.offhand) {
+                try {
+                    listener.onTotemHeld(this, nanos);
+                } catch (Throwable failure) {
+                    ListenerFailures.failed(listener, failure);
                 }
             }
         }

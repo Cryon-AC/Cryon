@@ -462,7 +462,7 @@ SpeedA and FlyA/B judge every 1.9+ client with the same model as 1.8.9 (`docs/ch
 Measured (`ModernMovementChecksTest`, 13 releases, with and without the tick end): 408 legit runs of 6,000 ticks (24
 seeds each) 0 failures; Speed 35 %, Strafe, silent sprint, hover, hover on claimed ground, 1-block step and ReverseStep
 flagged on every release. Packet fuzzer, 278 vanilla 1.9+ seeds: FlyA 173, SpeedA 172 and SpeedC 172 seeds flagged with
-the 1.8.9 model, 0 with the branches. Not tested on a live server with a real 1.9+ client yet.
+the 1.8.9 model, 0 with the branches. Requires more testing with real 1.9+ clients.
 
 The same runs on soul sand, snow layers, ladders, vines, fences, walls and panes, half of them with stairs, chests,
 doors, trapdoors and farmland too (11 releases, 4 seeds each, with PredictionA, Velocity and NoSlow as well): 0 failures. Before these rules SpeedB confirmed 94 false flags in 24 runs on
@@ -504,7 +504,7 @@ with ViaVersion on the proxy through `LateViaCombat` and `LateViaKillAura`):
 - **KillAuraA**: the swing must come directly after the attack; a transaction answer may come
   between, any other packet breaks the pair (`PlayerContext.swingFollows`). 1.21.11+ spectators are exempt.
 - **KillAuraB**: two players in one tick, judged only where the span is proven one tick
-  (`skippedBeforeTick() == 0`).
+  (`skippedBeforeTick() == 0`). An end crystal hit first is no second target (`HitCrystals`).
 - **KillAuraI** (triggerbot): the mouse-over with the release's pick (no border, its look formula and pick yaw, standing,
   sneaking and swimming eyes, the eye grown by the move threshold), judged only on proven one-tick spans; for 1.21.11+
   also the item pick (from 2026-12-22, "The 1.21.11+ item pick").
@@ -1087,9 +1087,10 @@ Checks (version branches, only flags, also with ViaVersion on the proxy through 
 - **L**: the release's threshold (0.03, 2.0E-4 from 1.18.2), the reference only over spans proven one tick; a
   use-shaped packet is neither judged nor the reference, at most every other tick-ending packet.
 - **Q**: canaries for 1.7-1.16.5; ViaVersion's click answer is not judged. **S**: not judged from 1.17.
-- **PacketOrderA**, **C**: judged on spans proven one tick. **B**: not judged in a tick ViaVersion may have dropped the
-  swing in. KillAuraA follows the same swing rule. **D**: only an attack in the tick the client closed a window; from
-  1.13, where input comes between the ticks, only when that tick holds a window click too (`docs/checks/packetorder.md`).
+- **PacketOrderA**, **C**: judged on spans proven one tick; an end crystal hit first is no target of A
+  (`HitCrystals`). **B**: not judged in a tick ViaVersion may have dropped the swing in. KillAuraA follows the same swing
+  rule. **D**: only an attack in the tick the client closed a window; from 1.13, where input comes between the ticks,
+  only when that tick holds a window click too (`docs/checks/packetorder.md`).
 
 Measured: `BadPacketsVersionTest`, `PacketOrderVersionTest` (each branch passes vanilla and still fails the cheat in a
 one-tick span); packet fuzzer, 300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of BadPackets and

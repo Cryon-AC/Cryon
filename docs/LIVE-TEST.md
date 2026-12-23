@@ -9,6 +9,8 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...      
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lag -Dlive.java=...           # setbacks under lag, 29 bots
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=...  # shaded PacketEvents, /reload
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=pvp -Dlive.java=...           # legit PvP, ping, jitter, low fps
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=viapvp -Dlive.java17=...      # the same on every newer release
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=via -Dlive.java17=...         # 1.12.2/1.16.5/1.20.1/1.21.4 bots via ViaVersion
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modern -Dlive.modernJava=...  # Paper 1.21.11 (Java 21)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modernperf -Dlive.modernJava=... -Dlive.perf.bots=60  # its CPU
@@ -31,8 +33,8 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.perf.baseline` | true | perf scenario: `false` skips the plain-Paper run (when profiling the plugin) |
 | `live.lag.seconds` | 60 | lag scenario: play time |
 | `live.serverArgs` | none | extra JVM options for the server, e.g. `-XX:StartFlightRecording=...` |
-| `live.humans.seconds` | 120 | play time of the `humans` and `via` scenarios |
-| `live.java17` | the test JVM | Java 17+ for the `via` scenario's server (ViaVersion 5) |
+| `live.humans.seconds` | 120 | play time of the `humans`, `via`, `pvp` and `viapvp` scenarios (CI: 100 for the last two) |
+| `live.java17` | the test JVM | Java 17+ for the `via` and `viapvp` scenarios' server (ViaVersion 5) |
 
 Output in `live-test/build/live/`: `live-test-report.md` (table per bot, problems, violations.log), `live-perf-report.md`,
 `live-lag-report.md` (table, problems, known gaps, the legit bots' own violation lines with how many confirmed, where
@@ -218,6 +220,12 @@ release (`Protocols`, `docs/CLIENT-1.9.md`):
   entity's sprint flag and movement speed attribute (1.21.4: registry id with the player's base 0.1, modifier
   `minecraft:sprinting`) from the server.
 
+Judged counts (`BlockCheckCounts`): before the bots leave, the test reads `/ac info <bot> verbose` of every moving
+legit bot and fails if PredictionA, SpeedA, FlyA or PhaseA judged less than one tick per second for a version, or
+InteractA nothing for a version whose bots build. A check that does not know the client's blocks judges nothing and
+flags nothing, so only the counts show it. With `Session.followsBlocks()` false for 1.9+, PredictionA and SpeedA judge
+0 ticks and the test fails; FlyA, PhaseA and InteractA read the server's world and go on judging.
+
 Worlds (`ModernChunks`): chunk data of each format (1.12 values spanning longs; 1.16 packed per long with heightmap
 NBT and biome array; 1.18+ paletted block and biome containers per section, NBT without root name from 1.20.2), block
 updates (1.14+ position layout) and section updates (1.12 multi-block, 1.16.2+ section position and varlongs, 1.16.x's
@@ -234,6 +242,40 @@ Swimming stays on 1.12.2: 1.13+ water (swimming pose, the water-drag changes) is
 `live-via-report.md` (it also lists the 1.21.4 attribute ids and bases the bot saw), traces in `via/corpus/`.
 `-Dlive.humans.blocks=true` prints the blocks around each bot and every chunk and block update with
 `live.humans.debug`.
+
+### PvP under ping, jitter and low FPS (`-Dlive.scenario=pvp`, `viapvp`)
+
+The fights where false flags hurt most, all legit. `pvp` is 1.8.9 (45 bots), `viapvp` the same roster on 1.12.2, 1.16.5,
+1.20.1 and 1.21.4 (84 bots, without block-hitting). Reports `live-pvp-report.md` and `live-viapvp-report.md`, traces
+in `pvp/corpus/` and `viapvp/corpus/`.
+
+- **Lines**: clean, 60 ms, 80 ms with ±35 ms jitter each way and 2 % loss (`jitter`), 150 ms, 300 ms with 3 % loss.
+  `LagProxy.Profile.fastRetransmit()` sends a lost segment again as TCP does: after three later ones and a round trip,
+  or after the retransmission timeout. Without it every loss stalls the line 200-400 ms, which real connections rarely do.
+- **Frame rates**: one bot of each pair and the bridger run at 12-30 fps, the other at 60 or 144, with frame hitches of
+  up to 350 ms (`Bot.hitchPerSecond`).
+- **Styles** (`Duelist`): `combo` (W-tap, S-tap or shift-tap after hits, strafing), `knockback` (Knockback II sword, jump
+  resets), `blockhit`, `bridgefight` (on a narrow bridge). `Bridger` runs a low-fps sneak bridge.
+- **Aim**: each fighter turns with a corpus player's hand (`HumanHand`, `docs/HUMAN-MODEL.md`) at that player's
+  sensitivity.
+- **Control**: one 5 % speed bot per release. It must be *confirmed* by PredictionA, so a check that silently stops
+  judging a release fails the run. That is how the first fault below was found.
+
+Found by these bots (2026-12-22), all fixed with a regression test:
+
+| Fault | Effect |
+|---|---|
+| Chunks and blocks sent to 1.9+ clients were not followed (`Session.followsBlocks`) | PredictionA and VelocityD never judged a 1.9+ client on a live server |
+| `UseRotations`: the first tick after a teleport (1.17-1.21.1) was taken for a use-item rotation | the tick was lost: PredictionA failed after teleports |
+| `TeleportQueue` held 16 entries; Spigot repeats a teleport for each late packet, 50 at 300 ms | the answers past it counted as ticks: TimerA confirmed |
+| VelocityB/F: a 1.21.2+ jump keeps a higher knockback, but still adds the sprint jump's push | VelocityB failed on jump resets |
+| A sprint hit in a tick that moved too little to send a packet was not tried before the next one | PredictionA confirmed an S-tap |
+| 1.14-1.18.1: a sideways move near zero counted as a wall (`Entity.move` compares with `Mth.equal`) | the bots' own physics stopped the sprint: WTapC |
+| CriticalsD took the ground's held share, read from at most 40 ticks, for the line's exact rate (#428) | CriticalsD confirmed on unsteady lines |
+| Adaptive strictness tightened TimerA to 15 ms, under a slow client's frame (`TimerChecks.frameFloor`, #428) | TimerA confirmed for low-fps players another check had flagged |
+
+`LiveHumansTest.known()` lists what may still confirm: BacktrackG at exactly 20 fps (#402),
+BacktrackA on the line that loses 2 % of the packets (fixed by #433), KnockbackDelayA and B on lines with jitter or loss (#441).
 
 ## Platform CPU (`LivePerfTest`, B4)
 
@@ -301,6 +343,7 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
 | MULTI | hits everyone near in one tick | KillAuraB |
 | SNAP | looks at its target only for the tick of a hit | KillAuraG |
 | CLICKER | a click in every tick | AutoClickerD |
+| PLACER | clicks the middle of a block without looking at it | InteractF |
 
 - `/cryon trace` records both clients. One of them first places obsidian, puts an end crystal on it with the off hand,
   swaps its hands, digs, draws a bow and clicks in its inventory (`ModernClient.startWork`): the trace must hold exactly
