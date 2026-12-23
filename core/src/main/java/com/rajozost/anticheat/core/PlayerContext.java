@@ -1322,6 +1322,9 @@ public final class PlayerContext implements ConnectionEvents {
                 // Ticks run since the previous flying packet without one of their own come before this tick's
                 // mouse-over, so before its clicks and attacks are resolved.
                 long answered = latency.answeredNanos(nanos);
+                if (latency.ackedSequence() != 0) {
+                    skippedTicks.answers();
+                }
                 skipped = movedEveryTick ? 0 : mostTicksSince(nanos, 0L);
                 anchored = movedEveryTick || skippedTicks.anchored();
                 int most = movedEveryTick ? 0 : skippedTicks.mostUnsteady(skipped, nanos, answered);
