@@ -971,8 +971,9 @@ Rules:
 - FakeLagA: a stall of a client that skips idle ticks counts only when its burst holds at least two ticks (an idle span
   ends with one packet). BacktrackA counts fight and calm time only over spans without a gap above 110 ms.
 - BacktrackA-C ask whether the client itself froze before they call a late answer held. For a client that skips idle
-  ticks an answer shows that it runs as well as a tick does (#376). BacktrackA's proof of short frames takes only a tick
-  less than one after the answer.
+  ticks an answer shows that it runs as well as a tick does (#376). Two answers within 50 ms may be one frame's, split
+  by the line, and prove no frame between them. BacktrackA's proof of short frames takes only a tick less than one after
+  the answer.
 - BacktrackG leaves out answers that a client freeze held back. For a client that skips idle ticks an answer shows that
   it runs as well as a tick does: it stands still in a fight without a tick for up to a second, but answers in every
   frame, and a frozen one answers nothing. How long its frames are is read from its ticks' arrival (a gap of two ticks
@@ -1004,7 +1005,7 @@ Measured:
 - `ViaBacktrackTest`: 1.8.9, 1.12.2, 1.21.1 and 1.21.11 in five-minute runs with seven fights, clicking and moving, or
   at the pace of a sword's cooldown and still with the mouse still for 90 % of the fight. Ten Backtracks (constant
   30-400 ms, on a zombie, smart, selective, flushed before the hit, pulsed, with the answers let through) are each
-  confirmed on every release, seed and style; six legit lines (20-150 ms, jitter, loss, 15-20 fps) confirm nothing.
+  confirmed on every release, seed and style; seven legit lines (20-150 ms, jitter, loss, 13-20 fps) confirm nothing.
 - Red team (`docs/REDTEAM.md`, `via-*backtrack-*`): 1.12.2 and 1.21.11 are caught at the holds 1.8.9 is or shorter ones.
 - `KnockbackDelayChecksTest`: 1.12.2 and 1.20.1 with and without the idle packet: idle spans, a bad connection and
   frame hitches 0 failures in 10 x 5 minutes; holds of 100-600 ms confirmed by A while walking and by E while standing

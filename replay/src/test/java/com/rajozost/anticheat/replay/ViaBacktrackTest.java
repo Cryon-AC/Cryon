@@ -73,6 +73,10 @@ class ViaBacktrackTest {
             c.fps = 144;
             c.fightFps = 15;
         }));
+        list.add(new Scenario("13 fps, jitter 50", false, c -> {
+            line(c, 60, 50, 0);
+            c.fps = 13;
+        }));
         return list;
     }
 

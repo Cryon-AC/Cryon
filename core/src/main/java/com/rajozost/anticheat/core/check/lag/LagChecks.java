@@ -101,8 +101,6 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final long LINE_MIN_MS = 25L;
     static final long LINE_MAX_MS = 50L;
     private static final long SHORT_FRAMES_NANOS = 1_000_000_000L;
-    /** The answers and ticks of one frame are written at once. */
-    private static final long FRAME_NANOS = 15_000_000L;
     /** Standard deviations the combat holds must lie above the calm rate's expectation (see aboveBaseline). */
     static final double SIGNIFICANCE = 3.0D;
     /** BlinkE needs this many answers to transactions sent during the stall, ... */
@@ -357,8 +355,6 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private final long[] runs = new long[FLYING_CAPACITY];
     private int runCount;
     private long lastRun = -1;
-    /** The last run that is no part of the frame of {@link #lastRun}. */
-    private long lastFrame = -1;
     private long lastFlying = -1;
 
     private long lastAttack = Long.MIN_VALUE;
@@ -600,7 +596,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             }
             inboundMaxExcess = Math.max(inboundMaxExcess, excess);
             inboundAnswers++;
-            long frame = player.skipsTicks() ? lastFrame : lastFlying;
+            long frame = player.skipsTicks() ? earlierFrame(nanos) : lastFlying;
             if (frame >= 0) {
                 inboundOverdue = Math.max(inboundOverdue, excess - (nanos - frame));
             }
@@ -1350,12 +1346,24 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     }
 
     private void ran(long nanos) {
-        if (nanos - lastRun > FRAME_NANOS) {
-            lastFrame = lastRun;
-        }
         lastRun = nanos;
         runs[runCount % FLYING_CAPACITY] = nanos;
         runCount++;
+    }
+
+    /**
+     * The newest sign, for a client that skips idle ticks, that it ran a frame before the one of its answer at
+     * {@code nanos}: its last tick, as a frame's answers come before its ticks, or a run the line cannot have split from
+     * this frame; -1 if there is none.
+     */
+    private long earlierFrame(long nanos) {
+        for (int k = 1; k <= Math.min(runCount, FLYING_CAPACITY); k++) {
+            long t = runs[(runCount - k) % FLYING_CAPACITY];
+            if (t == lastFlying || nanos - t > LINE_MAX_MS * MS) {
+                return t;
+            }
+        }
+        return -1;
     }
 
     /** Largest gap between two {@link #runs} since {@code start}, or -1 if the runs back to it are not remembered. */

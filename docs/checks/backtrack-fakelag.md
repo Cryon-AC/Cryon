@@ -115,7 +115,9 @@ answers' jitter (`CalmJitter`, as in BacktrackE), 25-50 ms, and 50 ms while it i
 
 1. *A frame ran without answering.* Answers come before the ticks of their frame, so a flying packet that arrives after
    the answer was due (sent + floor) is from a frame that did not answer: a hold when it comes later than due by more
-   than `line`. This needs no guess about the frame rate and holds for every client.
+   than `line`. This needs no guess about the frame rate and holds for every client. A client that skips idle ticks
+   (1.9-1.21.1) shows an earlier frame by its last tick or by an answer over 50 ms before this one: closer answers may be
+   one frame's, split by the line (#376).
 2. *The client's frames are short.* A Smart Backtrack of 35-50 ms can end so close to a tick that rule 1 never sees it.
    A client with frames shorter than a tick also answers in frames without a tick, well before the next flying packet
    (`AnswerFrames`: at least 2 of the last 8 answered ticks, by more than half of `line`). For such a client a hold also
