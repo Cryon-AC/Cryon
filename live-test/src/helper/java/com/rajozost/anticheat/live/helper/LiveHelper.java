@@ -28,7 +28,7 @@ import java.util.Map;
  * and respawn listener) and join handlers that work on the main thread. The teleport in PlayerJoinEvent writes an
  * S08; PlayerList writes the join S08 to the same place once the event (and this delay) is over.
  *
- * <p>{@code livepos} (console) prints every player's server-side position and the highest y the server held for it
+ * <p>{@code livepos} (console) prints every player's server-side position and the highest y and x the server held for it
  * since {@code livepos reset}, sampled every tick from the first reset on: the server's truth for {@code LiveLagTest},
  * whatever the client thinks, and per player the knockback it took: hits (an attack that knocked it back, or a push of
  * {@code livekb}), the horizontal path it moved (teleports included) and how far each hit lifted it (the highest y in
@@ -46,6 +46,7 @@ public final class LiveHelper extends JavaPlugin implements Listener {
     private long joinDelayMs;
     /** Highest server-side y per player since the last {@code livepos reset}. Main thread. */
     private final Map<String, Double> maxY = new HashMap<>();
+    private final Map<String, Double> maxX = new HashMap<>();
     private boolean tracking;
     private boolean reconfigureListener;
     /** Knockback per player since the last {@code livepos reset}. Main thread. */
@@ -150,6 +151,7 @@ public final class LiveHelper extends JavaPlugin implements Listener {
                 if (m == null || y > m) {
                     maxY.put(p.getName(), y);
                 }
+                maxX.merge(p.getName(), l.getX(), Math::max);
                 Took t = took(p);
                 t.sample(l.getX(), y, l.getZ());
                 if (push && kbPlayers.contains(p.getName())) {
@@ -205,6 +207,7 @@ public final class LiveHelper extends JavaPlugin implements Listener {
         }
         if (args.length > 0 && args[0].equalsIgnoreCase("reset")) {
             maxY.clear();
+            maxX.clear();
             took.clear();
             track();
             getLogger().info("LIVEPOS reset");
@@ -215,9 +218,10 @@ public final class LiveHelper extends JavaPlugin implements Listener {
             Double m = maxY.get(p.getName());
             Took t = took(p);
             t.close();
-            getLogger().info(String.format(Locale.ROOT, "LIVEPOS %s %.4f %.4f %.4f %.4f %d %.4f %.4f %.4f",
+            getLogger().info(String.format(Locale.ROOT, "LIVEPOS %s %.4f %.4f %.4f %.4f %d %.4f %.4f %.4f %.4f",
                     p.getName(), l.getX(), l.getY(), l.getZ(), m == null ? l.getY() : m, t.hits, t.path,
-                    t.rises == 0 ? 0.0D : t.riseSum / t.rises, t.riseMax));
+                    t.rises == 0 ? 0.0D : t.riseSum / t.rises, t.riseMax,
+                    maxX.getOrDefault(p.getName(), l.getX())));
         }
         getLogger().info("LIVEPOS end");
         return true;

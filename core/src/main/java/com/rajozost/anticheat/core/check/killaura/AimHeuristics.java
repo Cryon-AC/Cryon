@@ -8,18 +8,13 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
-import com.rajozost.anticheat.core.version.Protocols;
 
 /**
- * AimD and AimH: aim heuristics on combat rotations. A rotation is judged while the player attacked within the
- * last {@value #COMBAT_TICKS} ticks. Each limit sits just above the most any human did in the corpus and the project
- * traces (2026-11-22: 145 traces). See {@code docs/checks/killaura.md}.
+ * AimH: aim smoothing. A rotation is judged while the player attacked within the last {@value #COMBAT_TICKS} ticks. Each
+ * limit sits just above the most any human did in the corpus and the project traces (2026-11-22: 145 traces). See
+ * {@code docs/checks/aim.md}.
  *
  * <ul>
- *   <li>AimD: {@value #REPEAT_LIMIT} of the last {@value #REPEAT_WINDOW} combat yaw turns of half a degree or more
- *       (at high sensitivity {@value #REPEAT_MIN_STEPS} mouse steps or more) are the exact same float;
- *       {@value #REPEAT_LIMIT_COARSE} from about 102 % sensitivity, else {@value #REPEAT_LIMIT_EVENTS} for a client
- *       that turns on every cursor event ({@link Protocols#turnsPerCursorEvent}).</li>
  *   <li>AimH: {@value #PROP_RUN} yaw turns in a row are one share {@code k} of the angle left to the attacked player's
  *       centre (each within one mouse step, angle at least {@value #PROP_MIN_ERROR} degrees, k between
  *       {@value #PROP_MIN_SHARE} and {@value #PROP_MAX_SHARE}): smoothing that moves k % of the remaining angle per
@@ -30,34 +25,6 @@ import com.rajozost.anticheat.core.version.Protocols;
 final class AimHeuristics {
 
     static final int COMBAT_TICKS = 20;
-    static final double REPEAT_MIN = 0.5D;
-    /**
-     * High sensitivity (a learnt mouse step of {@value #REPEAT_COARSE_STEP} degree or more, about 130 % and up): AimD
-     * counts only turns of {@value #REPEAT_MIN_STEPS} steps or more. At 150-200 % one step is 0.33-0.61 degree, and a
-     * hand tracking a target turns by the same few counts tick after tick (exact repeats of a whole-step float).
-     */
-    static final double REPEAT_COARSE_STEP = 0.25D;
-    static final double REPEAT_MIN_STEPS = 8.0D;
-    static final int REPEAT_WINDOW = 20;
-    /** Humans: at most 4 equal turns in 20. */
-    static final int REPEAT_LIMIT = 6;
-    /**
-     * 1.13-1.20.4 ({@link Protocols#turnsPerCursorEvent}): a turn of the same count total is the same float whatever
-     * the frames, where 1.8.9's float also depends on how the frames split the counts. The simulated hand
-     * (ViaAimSimulationTest, 34 profiles x 10 seeds) makes 6 equal turns in 20 in 174-182 windows per cursor event
-     * against 74-89 per frame, and 7 in fewer than 1.8.9 makes 6.
-     */
-    static final int REPEAT_LIMIT_EVENTS = 7;
-    /**
-     * The coarser the mouse, the fewer counts a hand's turns differ by, and the more of them are equal by chance. From
-     * this step on (about 102 %; 100 % is 0.15 degree) {@value #REPEAT_LIMIT_COARSE} equal turns fail.
-     */
-    static final double REPEAT_STEP_HIGH = 0.155D;
-    /**
-     * Simulated hand at 104-130 % and 60-300 FPS ({@code AimSensitivityTest}): 6 equal turns confirmed up to 16 of 16
-     * two-minute fights at 120 %, 8 still 3 of 16, 9 none.
-     */
-    static final int REPEAT_LIMIT_COARSE = 9;
     /** AimH: legit traces at most 3 in a row (all 199 traces at most 4). */
     static final int PROP_RUN = 5;
     /** Ticks in a row without a yaw turn that a run of AimH skips. */
@@ -75,7 +42,6 @@ final class AimHeuristics {
     static final double MIN_DISTANCE = 1.0D;
     static final double MAX_DISTANCE = 6.0D;
 
-    private final SubCheck repeat = new SubCheck(CheckType.AIM_D);
     private final SubCheck proportional = new SubCheck(CheckType.AIM_H);
 
     private long tick;
@@ -86,12 +52,6 @@ final class AimHeuristics {
     private float prevYaw;
 
     private int prevTargetId = -1;
-
-    private final double[] repeatWindow = new double[REPEAT_WINDOW];
-    private int repeatCount;
-    private int repeatNext;
-
-    private long judged;
 
     // AimH: the angle left to the target after the previous tick, and the current run of proportional turns.
     private boolean haveError;
@@ -133,9 +93,6 @@ final class AimHeuristics {
             reset();
             return;
         }
-        judged++;
-        repeated(player, cfg.get(CheckType.AIM_D), dYaw, mouseStep, sink);
-
         TrackedPlayer t = target >= 0 ? player.entities().get(target) : null;
         if (t == null || t.branchCount() == 0 || t.degraded()) {
             haveError = false;
@@ -191,59 +148,17 @@ final class AimHeuristics {
         }
     }
 
-    private void repeated(PlayerContext player, CheckSettings s, double dYaw, double step, ViolationSink sink) {
-        if (Math.abs(dYaw) < (step >= REPEAT_COARSE_STEP ? REPEAT_MIN_STEPS * step : REPEAT_MIN)) {
-            return;
-        }
-        int same = 1;
-        for (int i = 0; i < repeatCount; i++) {
-            if (repeatWindow[i] == dYaw) {
-                same++;
-            }
-        }
-        repeatWindow[repeatNext] = dYaw;
-        repeatNext = (repeatNext + 1) % REPEAT_WINDOW;
-        if (repeatCount < REPEAT_WINDOW) {
-            repeatCount++;
-        }
-        if (!s.enabled) {
-            return;
-        }
-        int limit = step >= REPEAT_STEP_HIGH ? REPEAT_LIMIT_COARSE
-                : Protocols.turnsPerCursorEvent(player.protocol()) ? REPEAT_LIMIT_EVENTS : REPEAT_LIMIT;
-        if (same >= limit) {
-            repeat.fail(player, s, sink, 1.0D, String.format(
-                    "%d of the last %d combat yaw turns were exactly %.4f deg", same, repeatCount, dYaw));
-            repeatCount = 0;
-            repeatNext = 0;
-        } else {
-            repeat.pass(s);
-        }
-    }
-
     private void reset() {
         haveError = false;
         propRun.clear();
     }
 
-    SubCheck check(CheckType type) {
-        switch (type) {
-            case AIM_D:
-                return repeat;
-            case AIM_H:
-                return proportional;
-            default:
-                throw new IllegalArgumentException(type.id());
-        }
+    SubCheck check() {
+        return proportional;
     }
 
     /** AimH: turns towards the target judged. */
     long judgedProportional() {
         return judgedProportional;
-    }
-
-    /** Combat rotations judged. */
-    long judged() {
-        return judged;
     }
 }

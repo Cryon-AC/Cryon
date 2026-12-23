@@ -416,32 +416,16 @@ public enum CheckType {
     CRASHER_D("Crasher", "D", "position or rotation not a number or outside the world"),
     /** Chat messages, commands or tab completions beyond what typing or clicking sends (chat/command flood). */
     CRASHER_E("Crasher", "E", "chat, command or tab-complete flood"),
-    /** Aim heuristic: 6 of 20 combat yaw turns are the exact same float. */
-    AIM_D("Aim", "D", "repeated identical aim turns"),
-    /** AimAssist: the mouse step (sensitivity) of pitch changes near fights differs from the one outside them. */
-    AIM_G("Aim", "G", "mouse sensitivity changed only during fights (aim assist)"),
     /** Aim smoothing: 5 yaw turns in a row are the same share of the angle left to the target, within a mouse step. */
     AIM_H("Aim", "H", "aim turned by a share of the angle left to the target (smoothing)"),
-    /** Aim spread: the aim error on 20 hits barely moved while the direction to the target spread 10+ degrees. */
-    AIM_I("Aim", "I", "hit the same spot of a moving target every time (aim error spread under 1 degree)"),
     // AimJ (the turn's correlation with the target's moves peaked at 0-1 ticks) and AimO (the yaw tracked with a frozen
-    // pitch) went into AimP on 2026-12-22. The IDs are never reused.
-    /**
-     * GCD fix: in fights, 21 of 24 turns whose float tells land on the float of a turn applied once per tick by whole
-     * mouse steps, not on the one a mouse makes frame by frame.
-     */
-    AIM_K("Aim", "K", "aim turned by whole mouse steps once per tick, not frame by frame like a mouse (GCD fix)"),
-    /**
-     * One frame per tick: in fights, 96 telling turns in a row land on the float one frame of their whole mouse counts
-     * makes, while the player's calm turns are spread over several frames (smoothing in whole mouse steps, no GCD fix).
-     */
-    AIM_L("Aim", "L", "aim turned by whole mouse steps in one frame per tick in fights, not frame by frame (smoothing)"),
+    // pitch) went into AimP on 2026-12-22; AimD, G, I, K, L and N were deleted on 2026-12-23
+    // (docs/checks/removed.md). The IDs are never reused.
     /**
      * Smoothing assist: in fights each tick's turn closes a share of the angle left to the target with none of a
      * hand's momentum (least-squares share minus momentum over 300 fight ticks above 0.15; legit at most -0.20).
      */
     AIM_M("Aim", "M", "aim closed a share of the angle to the target each tick without a hand's momentum (smoothing)"),
-    AIM_N("Aim", "N", "combat mouse acceleration distribution differs from calm turns"),
     /**
      * The aim follows the target without a hand: over 400 fight ticks (or up to 12 times that) the yaw answers the
      * unforeseeable part of the target's moves in the same tick or within 100 ms of the first frame that shows them (a

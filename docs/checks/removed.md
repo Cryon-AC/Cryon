@@ -7,7 +7,11 @@ config or a violation history that still names one is read without an error. How
 
 | Removed | What it looked at | What catches it now |
 |---|---|---|
-| AimA, AimB, AimC, AimE, AimF | rotation heuristics (easing, tracking, pitch height, crossings) | AimD, G, H, I, K, L, M, N, P, KillAuraD, KillAuraN |
+| AimA, AimB, AimC, AimE, AimF | rotation heuristics (easing, tracking, pitch height, crossings) | AimH, M, P, KillAuraD, KillAuraN |
+| AimD | the same turn 6 times in 20 | AimH, M, P, KillAuraD |
+| AimI | hits on one spot of a moving target | AimM, KillAuraD, F, G |
+| AimK, AimL | whole mouse steps added once per tick (GCD fix, smoothing) | AimH, M |
+| AimG, AimN | a mouse step of its own in fights; even acceleration | nothing: see below |
 | AutoClickerF | tight click windows over all sessions | AutoClickerA-E, G-J |
 | BlinkA, BlinkC | long uplink stalls (log only); holds of one length over 1 s | BlinkB, D, E, F |
 | FakeLagB | own packets held and flushed every few ticks | FakeLagA, C, D; a constant short hold through its bunched clicks (AutoClickerD, I) and the late answers to knockbacks (KnockbackDelayE) |
@@ -26,14 +30,19 @@ FlyA, FlyB, SpeedA and AutoRespawnA followed on 2026-12-23, when the movement pr
 that SpeedA confirmed PredictionA confirms 80, and of 27 for FlyA 24. The others are a trace without blocks, which the
 prediction cannot judge, and claimed ground, which GroundSpoofA or B confirms.
 
-Seven more were on the list and stay, because each is the only one that catches an attack. The last six had no row in the
+AimD, G, I, K, L and N followed the same day. Over 4,609 replays they confirmed 71 between them, all but 4 confirmed by
+another rule too: one trace of hits through a wall (AimI, the trace has no blocks), one seed of a smoothing, and the
+simulated attacks AimG and AimN were kept for on 2026-12-22 (an assist that rounds to a sensitivity of its own, a linear
+assist in whole counts). No recorded cheat turns like either.
+In the red team five smoothing holes grew from 0.016 to 0.031-0.047 of the angle per tick and one from 0.117 to 0.136
+(`docs/REDTEAM.md`).
+
+Five more were on the list and stay, because each is the only one that catches an attack. All but BacktrackB had no row in the
 simulator, so the measurement could not see them; they have one now.
 
 | Stays | The attack only it catches | Simulator row |
 |---|---|---|
 | BacktrackB | a Blink that holds just the server's packets for 2 s | `blink-slinky-in-2.0s` (corpus) |
-| AimG | an assist that rounds its turns to a sensitivity of its own | `sim-aim-other-sensitivity` |
-| AimN | a linear assist in whole mouse counts, spread over the frames | `sim-aim-linear-counts` |
 | CriticalsC | the game slowed on the way down and caught up on the ground (Slinky's Timer mode) | `sim-criticals-timer-0.8` |
 | KnockbackDelayB | every knockback held about 15 ms | `sim-kbdelay-15` |
 | KnockbackDelayE | knockbacks held behind a client that stops ticking | `sim-kbdelay-frozen-250` |

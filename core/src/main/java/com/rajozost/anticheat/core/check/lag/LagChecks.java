@@ -287,6 +287,14 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * or runs at a few frames per second while tabbed out answers keep-alives and transactions during it.
      */
     static final int BLINKD_MIN_STALL_MS = 200;
+    /**
+     * BlinkD above a floor of {@value #BLINKD_NEAR_FLOOR_MS} ms: a stall must last the floor + this many ms. A lost
+     * packet is sent again once three later ones have arrived: up to a tick of silence before it, three ticks and a
+     * round trip, so a line that loses packets repeats that length for as long as it does. Nearer the server that is
+     * under {@value #BLINKD_MIN_STALL_MS} ms.
+     */
+    static final int BLINKD_ABOVE_FLOOR_MS = 200;
+    static final int BLINKD_NEAR_FLOOR_MS = 20;
     static final int BLINKD_MATCHES = 5;
     static final long BLINKD_SPREAD_MS = 8L;
     /**
@@ -1156,8 +1164,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         // reading and writing: a frozen game or one capped to a few frames per second while tabbed out (keep-alives on
         // the network thread, transactions at the start of each frame, before its ticks), or a Blink that lets
         // keep-alives through (BlinkB). A short blink that holds everything, and a lost uplink segment, never give one.
-        if (stalled < BLINKD_MIN_STALL_MS * MS || stalled >= BLINKD_MAX_STALL_MS * MS || !blinkFloorKnown
-                || !blinkFloorLow && stalled < blinkFloor + BLINKF_ABOVE_FLOOR_MS * MS
+        long least = !blinkFloorKnown || blinkFloor <= BLINKD_NEAR_FLOOR_MS * MS ? BLINKD_MIN_STALL_MS * MS
+                : blinkFloor + (blinkFloorLow ? BLINKD_ABOVE_FLOOR_MS : BLINKF_ABOVE_FLOOR_MS) * MS;
+        if (stalled < least || stalled >= BLINKD_MAX_STALL_MS * MS || !blinkFloorKnown
                 || blinkProofSent >= 0 || blinkTicks < FULL_BURST_SHARE * (stalled / TICK_NANOS)) {
             return;
         }

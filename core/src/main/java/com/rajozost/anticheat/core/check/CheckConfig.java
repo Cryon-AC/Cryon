@@ -338,33 +338,18 @@ public final class CheckConfig {
      * landing window.
      */
     public static final CheckSettings KILLAURA_F_SETTINGS = new CheckSettings(true, true, 3.5D, 0.05D, 0.0D);
-    /** AimD, AimG, AimI: a failure weighs 2, a pass takes 0.02, so a second failure within 25 passes is confirmed. */
-    public static final CheckSettings AIM_SETTINGS = new CheckSettings(true, true, 3.5D, 0.02D, 0.0D);
+    /** KillAuraN: a failure weighs 2, a pass takes 0.02, so a second failure within 25 passes is confirmed. */
+    public static final CheckSettings KILLAURA_N_SETTINGS = new CheckSettings(true, true, 3.5D, 0.02D, 0.0D);
     /**
      * AimH: a run weighs 2 up to 100 % sensitivity and less with a coarser mouse step, every other judged turn takes
      * 0.01, so three runs within about 200 judged turns are confirmed. A legit hand makes one in 5,000 at 100 %.
      */
     public static final CheckSettings AIM_H_SETTINGS = new CheckSettings(true, true, 4.0D, 0.01D, 0.0D);
     /**
-     * AimK judges windows of 24 telling fight turns: a failure weighs 2, a passed window takes 0.01, so a second failed
-     * window within 50 passed ones is confirmed (each of the six fixes fills its own windows). Margin is the share of
-     * the window on a GCD fix's float that fails (21 of 24; a mouse reaches 13 of 24 in the corpus, and in simulated
-     * fights at every slider position more only where its calm turns land there as often and raise the limit).
-     */
-    public static final CheckSettings AIM_K_SETTINGS = new CheckSettings(true, true, 3.5D, 0.01D, 0.875D);
-    /**
-     * AimL: margin is the run of fight turns on the one-frame float that fails (300; each turn off it takes 100 off the
-     * run; legit at most 22 between attacks, 171-243 in simulated fights at a steady 22 FPS). A failure weighs 2, a turn
-     * off the one-frame float takes 0.01: a second failed run within 50 such turns is confirmed.
-     */
-    public static final CheckSettings AIM_L_SETTINGS = new CheckSettings(true, true, 3.5D, 0.01D, 300.0D);
-    /**
      * AimM judges windows of 300 fight ticks: margin is the share minus momentum that fails (0.15; legit at most -0.20).
      * A failure weighs 2, a passed window takes 0.02: a second failed window within 75 passed ones is confirmed.
      */
     public static final CheckSettings AIM_M_SETTINGS = new CheckSettings(true, true, 3.5D, 0.02D, 0.15D);
-    /** AimN: entropy drop from the player’s calm acceleration profile, in nats. */
-    public static final CheckSettings AIM_N_SETTINGS = new CheckSettings(true, true, 3.5D, 0.1D, 0.10D);
     /**
      * AimP judges windows of 400 fight ticks: margin is the score that fails (5; legit at most 3.9, standard deviation
      * 1.5). A failure weighs 2 at the limit and 3.5 (confirmed) from 1.75 times it, a passed window takes 0.05: a second
@@ -661,20 +646,10 @@ public final class CheckConfig {
                 return BLOCKHIT_A_SETTINGS;
             case KILLAURA_F:
                 return KILLAURA_F_SETTINGS;
-            case AIM_D:
-            case AIM_G:
-            case AIM_I:
-                return AIM_SETTINGS;
             case AIM_H:
                 return AIM_H_SETTINGS;
-            case AIM_K:
-                return AIM_K_SETTINGS;
-            case AIM_L:
-                return AIM_L_SETTINGS;
             case AIM_M:
                 return AIM_M_SETTINGS;
-            case AIM_N:
-                return AIM_N_SETTINGS;
             case AIM_P:
                 return AIM_P_SETTINGS;
             case NUKER_A:
@@ -747,7 +722,7 @@ public final class CheckConfig {
             case KILLAURA_M:
                 return KILLAURA_M_SETTINGS;
             case KILLAURA_N:
-                return AIM_SETTINGS;
+                return KILLAURA_N_SETTINGS;
             case KILLAURA_K:
                 return KILLAURA_K_SETTINGS;
             case KILLAURA_L:

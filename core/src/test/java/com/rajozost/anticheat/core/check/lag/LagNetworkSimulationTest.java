@@ -478,6 +478,37 @@ class LagNetworkSimulationTest {
     }
 
     /**
+     * BlinkD and lost packets of a client that sends them again only after three later ones: every
+     * loss stalls it for about as long, 210-280 ms at these round trips, whatever it sends a tick.
+     */
+    @Test
+    void blinkDTellsLostPacketsFromBlinks() {
+        List<String> problems = new ArrayList<>();
+        for (boolean perTick : new boolean[]{false, true}) {
+            for (int[] line : new int[][]{{20, 40}, {30, 10}, {35, 3}, {35, 10}}) {
+                for (int seed = 1; seed <= 2; seed++) {
+                    Config c = new Config();
+                    c.seed = seed;
+                    c.movingTarget = true;
+                    c.down.baseMs = c.up.baseMs = line[0];
+                    c.down.jitterMs = c.up.jitterMs = line[1];
+                    c.down.tcp = c.up.tcp = true;
+                    c.up.duplicatesOnly = true;
+                    c.up.oneSegment = perTick;
+                    c.down.loss = c.up.loss = 0.05;
+                    c.durationMs = 300_000;
+                    Integer failures = run(c).get(CheckType.BLINK_D);
+                    if (failures != null) {
+                        problems.add(2 * line[0] + " ms, jitter " + line[1] + (perTick ? ", per tick" : "") + ", seed "
+                                + seed + ": " + failures + " failures");
+                    }
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), problems.size() + " legit runs failed BlinkD: " + problems);
+    }
+
+    /**
      * BacktrackA and a line whose ping only jumps, without a lost packet: when that alone holds answers for as long as a
      * cheat, the longest ones all lie near the top of the jitter and six in a row are often equally long. The first line
      * is the live test's "jitter" link (80 ms, +-35 ms each way), the others jump in one direction only.

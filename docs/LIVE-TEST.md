@@ -112,7 +112,7 @@ the server log. Flags on legit bots that do not fail it (listed under "Flag på 
 statistical checks on human input (Aim, AutoClicker, ScaffoldE): a scripted bot is not a human, so those are
 measured on real traces in the corpus. ScaffoldE logs every click on the same 1/16 cell as the last one after the aim
 moved; with the Builder's random aim point that is about 1 in 64 clicks, so a run of 45-60 blocks has one about every
-second time (confirmation needs five in a row). The VeloHitter's fixed 0.6 deg turns give AimD on some runs.
+second time (confirmation needs five in a row).
 
 ### Found by the live test (2026-12-19)
 
@@ -134,12 +134,13 @@ order: a held read holds everything behind it, so a loss is a stall and then a b
 Profiles: 100 ms (50 +-10 each way), 200 ms (100 +-20), 300 ms (150 +-30), all 2 % loss.
 Checked with an echo client at 300 ms, 400 messages: 0 out of order, RTT min 247, median 310, p95 576, max 729 ms.
 
-Bots (31), seeded per role:
+Bots (34), seeded per role:
 - Legit at each profile, each profile in its own row: a walker (sprint, jump, sneak, inventory), a fighter and its
   target (knockback both ways), a builder.
 - Courses along +x, each cheat next to a legit twin with the same profile, seed and script but no cheat (`script/Runner`):
   Speed (1.3 times the move) at all three profiles; Timer (1.05), NoSlow (blocking at full speed) and a glide (no fall
   after a jump) at 300 ms.
+- Three more Phase bots on a 3 s line, where an answer takes longer than PredictionA holds its target (#486).
 - At 300 ms: Phase through a 1-block wall (`Cheats.phase`), and anti-knockback (`Cheats.velocity`) against a legit
   dummy hit by the same kind of fighter. A second anti-knockback pair (`LagVeloFixed6`, twin `LagFixedTwin6`) is pushed
   by the helper plugin instead (`livekb`: the punch's velocity, 0.4 away and 0.36 up, at the same server ticks for
@@ -160,7 +161,7 @@ Fails when:
   (`LiveLagTest.SETBACK_CHECKS`: TimerA, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB, D-F;
   not GroundSpoofA, which does not mitigate by default);
 - a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
-  held it more than 0.05 higher than its twin; Phase ends past the wall; the fighter pair's anti-knockback bot is held
+  held it more than 0.05 higher than its twin; Phase ends past the wall, or stood behind it in any tick; the fighter pair's anti-knockback bot is held
   less than 70 % of its twin's horizontal way per knockback taken (`LiveLagTest.PUSH_PER_HIT`; the net way depends on
   where the fighters stand), takes fewer than 10 knockbacks, or is held more than 0.05 higher than its twin;
 - the fixed pair's anti-knockback bot gets a setback for less than half of the pushes, moves less than 90 % of its
@@ -302,7 +303,7 @@ Found by these bots (2026-12-22), all fixed with a regression test:
 | TimerA forgot how long a 1.9+ client's frame was once it answered more than about two transactions a tick | TimerA confirmed after a freeze of 0.3 s in a fight |
 | Adaptive strictness tightened TimerA to 15 ms, under a slow client's frame (`TimerChecks.frameFloor`, #428) | TimerA confirmed for low-fps players another check had flagged |
 
-`LiveHumansTest.known()` lists what may still confirm: BacktrackG at exactly 20 fps (#402).
+`LiveHumansTest` has no list of known false flags: any confirmed flag on a legit bot fails the run.
 
 ## Platform CPU (`LivePerfTest`, B4)
 
@@ -355,7 +356,7 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
   them, absolutely, relatively and to face the other; every such rotation the client answered must be in its session.
   After 15 s `/attribute` gives one of them a reach of 4.5 and the other a scale of 1.6. At least 90 % of their hits must
   be judged, some from beyond 3 blocks, and none flagged (one unconfirmed failure of a check in
-  `CHANCE` in the test, such as AimD on equal turns by chance, is no flag).
+  `CHANCE` in the test, such as AutoClickerH on clicks that are even by chance, is no flag).
 - Ten clients cheat. Each must be flagged by its own check (first in `CHEATS`), and by no check that its cheat does not
   explain:
 

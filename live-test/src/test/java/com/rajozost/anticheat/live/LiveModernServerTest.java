@@ -44,18 +44,16 @@ class LiveModernServerTest {
         CHEATS.put(ModernClient.Cheat.REACH, Arrays.asList("ReachA", "ReachB"));
         // A ray past the side of the box meets the grown box closer than the real one (ReachB, or MisplaceB when its own
         // aim misses the box); one that meets both can enter the real one just beyond 3 blocks (ReachA).
-        // Its clicks hit whether the crosshair is on the player or beside it (KillAuraI), and its hand keeps to the side of
-        // the box five times as steadily as to its middle (ModernHand), so the same small turns come back (AimD).
+        // Its clicks hit whether the crosshair is on the player or beside it (KillAuraI).
         CHEATS.put(ModernClient.Cheat.HITBOX, Arrays.asList("HitboxA", "HitboxB", "ReachA", "ReachB",
-                "MisplaceB", "KillAuraI", "AimD"));
+                "MisplaceB", "KillAuraI"));
         CHEATS.put(ModernClient.Cheat.NO_SWING, Arrays.asList("KillAuraA"));
         // All but one of its targets are off its crosshair, some at the edge of its reach; three hits a click are more
         // clicks than a hand makes, and several in one tick: the shortest gap of every block is 0 (AutoClickerH).
         CHEATS.put(ModernClient.Cheat.MULTI, Arrays.asList("KillAuraB", "KillAuraI", "KillAuraM", "HitboxA", "HitboxB",
                 "ReachA", "ReachB", "AutoClickerA", "AutoClickerC", "AutoClickerH", "AutoClickerJ"));
         // On its target in a single tick: its turns are fastest in the first one, a hand's build up (AimH).
-        CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "KillAuraF", "KillAuraI", "AimD", "AimH",
-                "AimP"));
+        CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "KillAuraF", "KillAuraI", "AimH", "AimP"));
         CHEATS.put(ModernClient.Cheat.CLICKER, Arrays.asList("AutoClickerD", "AutoClickerE", "AutoClickerI"));
         CHEATS.put(ModernClient.Cheat.PLACER, Arrays.asList("InteractF"));
     }
@@ -63,13 +61,12 @@ class LiveModernServerTest {
     private static final String SESSION = " closed: client protocol (\\d+), (\\d+) of (\\d+) pings answered, median"
             + " (\\d+) us, (\\d+) anomalies, (\\d+) teleports and rotations answered, (\\d+) not, (\\d+) unknown, (\\d+) hits judged";
     /**
-     * A single failure is a problem for a legit client too, except these three: a runner that stops the clients' process
-     * for 200 ms or more can let a client hit before it has read what came meanwhile, as a held view would; a hand that
-     * follows a player close to its crosshair can turn by the same few mouse counts 6 times in 20 by chance; and 150
-     * clicks of {@link ModernHand} have no pause and no double click in 0.3 % of its fights.
+     * A single failure is a problem for a legit client too, except these two: a runner that stops the clients' process
+     * for 200 ms or more can let a client hit before it has read what came meanwhile, as a held view would; and 150 clicks
+     * of {@link ModernHand} have no pause and no double click in 0.3 % of its fights.
      */
     private static final List<String> CHANCE = Arrays.asList("BacktrackE count=1 confirmed=false",
-            "AimD count=1 confirmed=false", "AutoClickerH count=1 confirmed=false");
+            "AutoClickerH count=1 confirmed=false");
 
     /** {@code failure} holds a check's id, count and confirmation as {@code violations.log} has them. */
     static boolean byChance(String failure) {

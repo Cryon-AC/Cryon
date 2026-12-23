@@ -177,8 +177,7 @@ rotation ambiguous for KillAuraD. A stray fraction that is not itself a sample (
 **Calm and combat.** Each tick's rotation is classified once the attacks of the following 20 ticks are known: combat if
 an attack lies within 2 ticks, calm if none lies within 20. Only attacks on an entity the client knows (a tracked
 player or mob) count (2026-12-20, review): a swing and a `C02` on an unknown id every 20 ticks made every tick combat,
-so the sensitivity was never learnt and KillAuraD, AimG, AimK and AimL never judged (`OneFrameTest`
-`attacksOnUnknownIdsDoNotHideTheSensitivity`). The server ignores such attacks. A rotation is on (whole steps on every usable axis), off,
+so the sensitivity was never learnt and KillAuraD never judged. The server ignores such attacks. A rotation is on (whole steps on every usable axis), off,
 or ambiguous (a whole number of half or third steps, which a wrong estimate would also produce; never off). An off calm
 rotation means the camera is not driven by the mouse alone right now (cinematic camera, OptiFine zoom, a sensitivity
 change, or an aura aiming before it attacks): the check disarms until 10 on-rotations were seen again.
@@ -315,6 +314,14 @@ simulator's synthetic patterns flag exactly as before. Unit test `SnapTest.snapO
 
 **End crystals (2026-12-22).** For 1.9+ clients an end crystal counts like a player: a turn of 15+ degrees in one tick
 onto its centre, then the attack on it. `SnapTest.snapOntoAnEndCrystalFailsFor19Only`.
+
+**Weight on jittery lines (2026-12-23).** The closest of the target's candidate positions counts, and on a line with
+jitter or loss they lie apart, so their windows together cover degrees instead of 0.3. Over 53,650 judged turns of the
+synthetic legit fights the share that ends in a window grows with the angle covered: 0.3 % at one or two windows, 1.1 %
+at 6-8, 2.1 % at 12-20, 3.2 % at 20-40. A 1.8.9 bot (80 ms, 35 ms jitter, 2 % loss) had two such failures within ten
+turns, both right after a burst: confirmed. A failure now weighs `2 * min(1, 4 / windows covered)`: with up to 4 windows
+(two candidates from two eye positions) nothing changes, beyond that an aura needs a few more snaps, and it keeps
+snapping. `SnapTest.snapOntoOneOfManyCandidatesWeighsLess`.
 
 **What it does not catch.** An aura that turns over several ticks (smoothing), aims at a random point of the hitbox,
 or never rotates (Vape KillAura as recorded here; HitboxA catches its misses).
@@ -475,7 +482,7 @@ archive + project traces, margin lowered to 1 to see every all-hit window): alfa
 11 ticks off) and Vape KeepSprint 0.7 reset-off (3 exits, 20 ticks off) no longer reach a failure; Vape KillAura 360
 (10 -> 8), 2 targets (5 -> 3), low angle 16/180 ms (2, 4), wall (5), KillAura AimAssist lag75 (8 -> 5), Hitbox Vape
 lag75 (3) still fail. Lost: the snap aura (7 -> 0; a snap onto the target in the tick of the hit is what a Lunar
-hand's flick looks like; AimI, KillAuraF, AimE catch it), Vape AimAssist angle 25 and adaptive (1 -> 0, never
+hand's flick looks like; KillAuraF catches it), Vape AimAssist angle 25 and adaptive (1 -> 0, never
 confirmed; the assist pulls the live yaw back on before the click). Red team `aim-smoothing-mouse`: hole unchanged
 (0.826, caught at 0.841 by KillAuraI). Legit: 0 failures before and after.
 
@@ -972,7 +979,7 @@ Measured:
   or resize the player.
 - Paper 1.21.11 (`LiveModernServerTest`): no swing gives KillAuraA, everyone near in one tick KillAuraB, a look at the
   target only for the tick of the hit KillAuraG; no flag on the two legit clients, which the server turns 5 times in the
-  fight. One single AimD failure by chance was seen in a run (equal small turns, not confirmed).
+  fight.
 
 ## Ideas from other anticheats
 

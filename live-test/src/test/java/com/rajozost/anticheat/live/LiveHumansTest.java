@@ -582,21 +582,12 @@ class LiveHumansTest {
                     .append(" bots, ").append(seconds).append(" s)\n\n");
             report.append("| Bot | Klient | Adfærd | Link | FPS | Aktivitet | Fejl (ubekræftet) | Bekræftet | Resultat |\n")
                     .append("|---|---|---|---|---|---|---|---|---|\n");
-            StringBuilder knownSeen = new StringBuilder();
             for (Human x : humans) {
                 int confirmed = 0;
                 Map<String, Integer> all = v.byCheck(x.name);
                 StringBuilder conf = new StringBuilder();
                 for (Violations.Entry e : v.of(x.name)) {
                     if (e.confirmed) {
-                        String why = known(e.check, x.link.tag, x.bot.fps);
-                        if (why != null) {
-                            if (knownSeen.indexOf(x.name + " " + e.check) < 0) {
-                                knownSeen.append("- ").append(x.name).append(' ').append(e.check).append(": ")
-                                        .append(why).append('\n');
-                            }
-                            continue;
-                        }
                         confirmed++;
                         if (conf.indexOf(e.check) < 0) {
                             conf.append(conf.length() == 0 ? "" : ", ").append(e.check);
@@ -660,9 +651,6 @@ class LiveHumansTest {
             if (starts.length() > 0) {
                 report.append("\n### Bots placeret igen før start\n\n").append(starts);
             }
-            if (knownSeen.length() > 0) {
-                report.append("\n### Kendte falske flag (fejler ikke kørslen)\n\n").append(knownSeen);
-            }
             if (!problems.isEmpty()) {
                 report.append("\n### Problemer\n\n");
                 for (String p : problems) {
@@ -703,17 +691,6 @@ class LiveHumansTest {
     }
 
     /** The bot's trace: {@code <nr>_<player>-<time>.actrace}, the newest if there are several. */
-    /**
-     * Known false positives on legit bots whose check is claimed in another task: listed in the report, not failing
-     * the run. Only on the named links and frame rates. Remove an entry as soon as its fix is merged.
-     */
-    static String known(String check, String link, int fps) {
-        if (check.equals("BacktrackG") && fps == 20) {
-            return "a frame as long as a tick: the answers' phase drifts slowly, up to 50 ms from calm to fight (#402)";
-        }
-        return null;
-    }
-
     /** Why a bot is not ready to start: it stands elsewhere, or does not see its opponent where that one stands. */
     private static String astray(Human x, List<Human> humans) {
         if (Math.abs(x.bot.p.x - x.x) > 1.0D || Math.abs(x.bot.p.z - x.z) > 1.0D) {

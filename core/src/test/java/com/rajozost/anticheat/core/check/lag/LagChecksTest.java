@@ -928,6 +928,18 @@ class LagChecksTest {
     }
 
     @Test
+    void lostUplinkPacketsBehindARoundTripAreNotBlinkD() {
+        // 60 ms: a lost packet comes again after three later ones and a round trip, 210-260 ms after the last tick,
+        // as often as the line loses one. A Blink longer than that is judged as near the server.
+        Wire lossy = new Wire(30, 30);
+        lossy.holds(lossy.outboundHolds, 2_000, 800, 230, 20, false);
+        assertEquals(0, lossy.run(20_000).failures(CheckType.BLINK_D));
+        Wire blink = new Wire(30, 30);
+        blink.holds(blink.blinks, 2_000, 1_000, 400, 12, false);
+        assertEquals(7, blink.run(16_000).failures(CheckType.BLINK_D));
+    }
+
+    @Test
     void repeatedTimeoutsOnASlowConnectionAreNotBlinkD() {
         // Clumsy lag 150 ms with drops: retransmission timeouts of ~400 ms repeat to a few ms, but the floor is high.
         Wire w = new Wire(90, 90);
