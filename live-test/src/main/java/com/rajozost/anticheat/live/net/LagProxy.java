@@ -32,6 +32,19 @@ public final class LagProxy implements Closeable {
         public final int oneWayMs;
         public final int jitterMs;
         public final double lossPercent;
+        /** Losses are resent as TCP does ({@link #fastRetransmit()}), not always after a timeout. */
+        private boolean fast;
+
+        /**
+         * A lost read is resent once three later reads have reached the other side and their duplicate
+         * acknowledgements have come back (fast retransmit: about one round trip after the third), or at the
+         * retransmission timeout if that is sooner: the round trip plus 200 ms (the server, Linux) or 300 ms (the
+         * client, Windows). Without this every loss waits 200-400 ms, which a busy stream never does.
+         */
+        public Profile fastRetransmit() {
+            fast = true;
+            return this;
+        }
 
         public Profile(String name, int oneWayMs, int jitterMs, double lossPercent) {
             this.name = name;
@@ -99,6 +112,10 @@ public final class LagProxy implements Closeable {
 
     /** One direction: a reader that stamps each read with its release time and a writer that releases in order. */
     private void pump(InputStream in, OutputStream out, Socket a, Socket b, String dir, long seed) {
+        if (profile.fast) {
+            pumpFast(in, out, a, b, dir, new Random(seed));
+            return;
+        }
         Random random = new Random(seed);
         ArrayDeque<Object[]> queue = new ArrayDeque<>();
         Thread reader = new Thread(() -> {
@@ -156,6 +173,91 @@ public final class LagProxy implements Closeable {
                 // closed
             }
             // The other side closed: pass it on, as the kernel would.
+            closeQuietly(a);
+            closeQuietly(b);
+        }, "lag-" + dir + "-write-" + port);
+        reader.setDaemon(true);
+        writer.setDaemon(true);
+        reader.start();
+        writer.start();
+    }
+
+    /** One read on its way: released in order, at {@link #due} at the earliest. */
+    private static final class Segment {
+        long due;
+        byte[] data;
+        /** Reads still missing until a fast retransmit; 0 for a read that was not lost (or was resent). */
+        int missing;
+    }
+
+    /** {@link #pump} with TCP's own loss recovery ({@link Profile#fastRetransmit}). */
+    private void pumpFast(InputStream in, OutputStream out, Socket a, Socket b, String dir, Random random) {
+        ArrayDeque<Segment> queue = new ArrayDeque<>();
+        long oneWay = profile.oneWayMs * 1_000_000L;
+        long timeout = 2 * oneWay + ("up".equals(dir) ? 300_000_000L : 200_000_000L);
+        Thread reader = new Thread(() -> {
+            byte[] buf = new byte[1 << 16];
+            try {
+                int r;
+                while ((r = in.read(buf)) >= 0) {
+                    long now = System.nanoTime();
+                    double jitter = profile.jitterMs * (2.0D * random.nextDouble() - 1.0D) * 1_000_000.0D;
+                    Segment s = new Segment();
+                    s.due = now + Math.max(0L, oneWay + (long) jitter);
+                    s.data = java.util.Arrays.copyOf(buf, r);
+                    if (random.nextDouble() * 100.0D < profile.lossPercent) {
+                        s.due += timeout;
+                        s.missing = 3;
+                        stalls.incrementAndGet();
+                    }
+                    synchronized (queue) {
+                        for (Segment lost : queue) {
+                            if (lost.missing > 0 && --lost.missing == 0) {
+                                // There, the acknowledgement back, and the resent segment there again.
+                                lost.due = Math.min(lost.due, now + 3 * oneWay);
+                            }
+                        }
+                        queue.addLast(s);
+                        queue.notifyAll();
+                    }
+                }
+            } catch (IOException ignored) {
+                // closed
+            }
+            synchronized (queue) {
+                queue.addLast(new Segment());
+                queue.notifyAll();
+            }
+        }, "lag-" + dir + "-read-" + port);
+        Thread writer = new Thread(() -> {
+            try {
+                while (true) {
+                    Segment s;
+                    long wait;
+                    synchronized (queue) {
+                        while ((s = queue.peekFirst()) == null) {
+                            queue.wait();
+                        }
+                        if (s.data == null) {
+                            break;
+                        }
+                        wait = s.due - System.nanoTime();
+                        if (wait > 2_000_000L) {
+                            queue.wait(wait / 1_000_000L - 1L); // a later read may bring the resend forward
+                            continue;
+                        }
+                        queue.pollFirst();
+                    }
+                    while (wait > 0) {
+                        LockSupport.parkNanos(wait);
+                        wait = s.due - System.nanoTime();
+                    }
+                    out.write(s.data);
+                    out.flush();
+                }
+            } catch (IOException | InterruptedException ignored) {
+                // closed
+            }
             closeQuietly(a);
             closeQuietly(b);
         }, "lag-" + dir + "-write-" + port);

@@ -44,8 +44,10 @@ final class GrimTimer {
             started = true;
             knownPlayerClockTime = now - 60_000_000_000L;
             lastMovementPlayerClock = now - 60_000_000_000L;
-            // NegativeTimer's constructor runs before its config is read: drift 0 there.
-            timerBalanceRealTime = kind == Kind.NEGATIVE ? now : 0L;
+            // NegativeTimer's constructor runs before its config is read: drift 0 there. Grim's balance starts at 0, on a
+            // server's nanoTime long past and raised to the clock at the first tick; a trace's own clock can start at 0,
+            // where the same 0 would be a balance with no drift left.
+            timerBalanceRealTime = kind == Kind.NEGATIVE ? now : lastMovementPlayerClock - clockDrift;
         }
     }
 
