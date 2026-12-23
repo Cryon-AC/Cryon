@@ -64,7 +64,7 @@ public final class ClaudeConfig {
         if (reachOrHitbox(type)) {
             return new CheckSettings(true, d.alerts, REACH_THRESHOLD, REACH_DECAY, d.margin);
         }
-        double threshold = Math.abs(d.threshold - CheckConfig.DEFAULT_SETTINGS.threshold) < 1e-9 ? THRESHOLD
+        double threshold = Math.abs(d.threshold - CheckSettings.DEFAULT.threshold) < 1e-9 ? THRESHOLD
                 : d.threshold;
         return new CheckSettings(true, d.alerts, threshold, d.decay * DECAY_FACTOR, d.margin);
     }

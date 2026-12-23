@@ -134,7 +134,7 @@ final class PlayerPages {
             CheckType type = CheckType.byId(id);
             inv.setItem(PLAYER_CHECKS + i, glow(item(type == null ? Material.PAPER : Category.icon(Check.of(type)), 0,
                     (s.confirmed > 0 ? ChatColor.RED : ChatColor.GOLD).toString() + ChatColor.BOLD + Check.labelOf(id),
-                    lore(type == null ? null : MenuTexts.description(type), null,
+                    lore(type == null ? null : type.text(), null,
                             stat("Failed", String.valueOf(s.failed)),
                             stat("Confirmed", String.valueOf(s.confirmed)),
                             stat("Highest VL", "x" + s.maxCount),
