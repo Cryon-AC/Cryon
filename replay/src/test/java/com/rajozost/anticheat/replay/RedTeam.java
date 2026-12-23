@@ -687,15 +687,15 @@ final class RedTeam {
     static final String[] MOVEMENT_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof"};
     /** {@link #MOVEMENT_SCOPE} and PhaseA/B, judged on the trace's blocks: the attacks that go through a wall. */
     static final String[] MOVEMENT_PHASE_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "Phase"};
-    /** Every movement family, for the motion cheats: a hole must pass NoSlowA, SprintA/B too. */
+    /** Every movement family, for the motion cheats: a hole must pass SprintA too. */
     static final String[] MOVEMENT_FULL_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof",
-            "Phase", "NoSlow", "Sprint", "Jump", "FastLadder", "InventoryWalk"};
+            "Phase", "Sprint", "Jump", "InventoryWalk"};
     /**
      * {@link com.rajozost.anticheat.core.sim.BridgeSimulation}: the client's physics, pick, clicks, placements and sends
      * are 1.8.9's; the building checks, the click order and PredictionA with the checks on its prediction.
      */
     static final String[] BUILD_SCOPE = {"Scaffold", "Tower", "FastPlace", "PacketOrder", "Prediction", "Sprint",
-            "GroundSpoof", "Timer", "NoSlow", "Jump"};
+            "GroundSpoof", "Timer", "Jump"};
     /** {@code KillAuraSimulation}: mouse steps, camera, mouse-over and click order are 1.8.9's; its hand is a model. */
     /** Velocity attacks that hold packets: KnockbackDelay judges them too. */
     static final String[] VELOCITY_DELAY_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof", "KnockbackDelay"};
@@ -1172,7 +1172,7 @@ final class RedTeam {
         list.add(network("timer", "Timer, konstant hastighed", "% hurtigere", 20,
                 new Param[]{new Param("speed", 1.0, 1.2, false)}, new double[]{1.0}, new double[]{0.001},
                 x -> (x[0] - 1.0) * 100.0, (c, x) -> c.timerSpeed = x[0]));
-        // The same at 150 ms with jitter: TimerC's round-trip floors and spread allowance at a real distance.
+        // The same at 150 ms with jitter: half the round trip hides the first ticks.
         list.add(network("timer-150ms", "Timer, konstant hastighed", "% hurtigere", 150,
                 new Param[]{new Param("speed", 1.0, 1.2, false)}, new double[]{1.0}, new double[]{0.001},
                 x -> (x[0] - 1.0) * 100.0, (c, x) -> c.timerSpeed = x[0]));
@@ -1462,6 +1462,13 @@ final class RedTeam {
             list.add(blink("blink-rare-" + ping + "ms", "Blink af skiftende længde hvert 20. s", ping, 20_000, 0, false,
                     false));
             list.add(blink("lagswitch-" + ping + "ms", "Lag switch begge veje hvert 1,5 s i kamp", ping, 1_500, 0, true, true));
+        }
+        // AutoBlock (2026-12-22, #426): a block-hit in the client's own packet order whose release reaches the server
+        // together with the next block, so the sword never seems to come down.
+        for (int ping : new int[]{20, 80, 150}) {
+            list.add(autoBlock("autoblock-" + ping + "ms", ping, false));
+            list.add(autoBlock("autoblock-answers-" + ping + "ms", ping, true));
+            list.add(blinkBlock("autoblock-blink-" + ping + "ms", ping));
         }
         list.add(network("pingspoof", "PingSpoof (keep-alives og transactions holdt)", "ms", 20,
                 new Param[]{new Param("holdMs", 0, 1000, true)}, new double[]{0}, new double[]{5}, x -> x[0],
@@ -1869,9 +1876,7 @@ final class RedTeam {
                     sim.velocityHorizontal = x[0];
                 }));
         // Delayed cuts (Vape "Ticks", Drip "Delay", hurt-time modes, 2026-12-21): the knockback tick in full, the motion
-        // cut at the start of the next tick. VelocityC follows only ticks whose move before started in the air, and
-        // nothing followed the height, so on ground hits and vertically this passed every Velocity check at any share
-        // (PredictionA caught it). "-open": the Velocity checks alone, as for a client PredictionA does not judge.
+        // cut at the start of the next tick.
         list.add(velocity("velocity-delay", "Velocity: vandret skåret i ticket efter knockback-ticket (Delay 1)",
                 "% af bevægelsen fjernet", new Param[]{new Param("kept", 0.0, 1.0, false)}, new double[]{1.0},
                 new double[]{0.005}, x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
@@ -1884,20 +1889,6 @@ final class RedTeam {
                     sim.velocityVertical = x[0];
                     sim.velocityDelayTicks = 1;
                 }));
-        list.add(open(velocity("velocity-delay-ground-open", "Velocity uden PredictionA: vandret skåret i ticket efter "
-                        + "et slag på jorden", "% af bevægelsen fjernet", new Param[]{new Param("kept", 0.0, 1.0, false)},
-                new double[]{1.0}, new double[]{0.005}, x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
-                    sim.velocityHorizontal = x[0];
-                    sim.velocityDelayTicks = 1;
-                    sim.velocityGroundOnly = true;
-                })));
-        list.add(open(velocity("velocity-delay-vertical-open", "Velocity uden PredictionA: lodret løft skåret i "
-                        + "ticket efter knockback-ticket", "% af løftet fjernet",
-                new Param[]{new Param("kept", 0.0, 1.0, false)}, new double[]{1.0}, new double[]{0.005},
-                x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
-                    sim.velocityVertical = x[0];
-                    sim.velocityDelayTicks = 1;
-                })));
         // Modern anti-knockback modes (#248, 2026-12-22). Transaction delay: the knockback taken at once, cut, and the
         // transaction answers after it held, so the server cannot place the tick it came in.
         list.add(velocity("velocity-txhold", "Velocity bag tilbageholdte transaction-svar (transaction-mode)",
@@ -1907,13 +1898,6 @@ final class RedTeam {
                     sim.velocityHorizontal = x[0];
                     sim.txHoldMs = x[1];
                 }));
-        list.add(open(velocity("velocity-txhold-open", "Velocity uden PredictionA bag tilbageholdte transaction-svar",
-                "% knockback fjernet", new Param[]{new Param("kept", 0.0, 1.0, false),
-                        new Param("holdMs", 0, 1000, true)}, new double[]{1.0, 0}, new double[]{0.005, 2},
-                x -> (1.0 - x[0]) * 100.0, VELOCITY_TX_SCOPE, (sim, x) -> {
-                    sim.velocityHorizontal = x[0];
-                    sim.txHoldMs = x[1];
-                })));
         // Smooth reduce: a small share off the motion in every tick of the hurt time, from the tick after the knockback.
         list.add(velocity("velocity-smooth", "Velocity: lidt af bevægelsen skåret i hvert tick efter knockback-ticket",
                 "% af bevægelsen fjernet til sidst", new Param[]{new Param("kept", 0.5, 1.0, false),
@@ -1923,15 +1907,6 @@ final class RedTeam {
                     sim.velocityDelayTicks = 1;
                     sim.velocityCutTicks = (int) x[1];
                 }));
-        list.add(open(velocity("velocity-smooth-open", "Velocity uden PredictionA: lidt af bevægelsen skåret i hvert "
-                        + "tick efter knockback-ticket", "% af bevægelsen fjernet til sidst",
-                new Param[]{new Param("kept", 0.5, 1.0, false), new Param("ticks", 1, 10, true)},
-                new double[]{1.0, 1}, new double[]{0.002, 1}, x -> (1.0 - Math.pow(x[0], x[1])) * 100.0,
-                MOVEMENT_SCOPE, (sim, x) -> {
-                    sim.velocityHorizontal = x[0];
-                    sim.velocityDelayTicks = 1;
-                    sim.velocityCutTicks = (int) x[1];
-                })));
         // Strafe and reverse modes: the knockback turned towards the client's own look in the tick after it.
         list.add(velocity("velocity-turn", "Velocity: knockback drejet mod spillerens retning (Strafe/Reverse)",
                 "% af skubbet væk fra slaget fjernet", new Param[]{new Param("deg", 0.0, 180.0, false)},
@@ -1940,13 +1915,6 @@ final class RedTeam {
                     sim.velocityTurn = x[0];
                     sim.velocityDelayTicks = 1;
                 }));
-        list.add(open(velocity("velocity-turn-open", "Velocity uden PredictionA: knockback drejet mod spillerens "
-                        + "retning", "% af skubbet væk fra slaget fjernet",
-                new Param[]{new Param("deg", 0.0, 180.0, false)}, new double[]{0.0}, new double[]{0.25},
-                x -> (1.0 - Math.cos(Math.toRadians(x[0]))) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
-                    sim.velocityTurn = x[0];
-                    sim.velocityDelayTicks = 1;
-                })));
         // Only where a model is least sure: in water or lava, on a ladder, in a web, next to a wall, under a ceiling.
         list.add(velocity("velocity-where", "Velocity kun i vand, på stige, i spind, ved en væg eller under et loft",
                 "% knockback fjernet (de steder)", new Param[]{new Param("kept", 0.0, 1.0, false)},
@@ -1957,16 +1925,6 @@ final class RedTeam {
                             | MovementSimulation.WHERE_WEB | MovementSimulation.WHERE_WALL
                             | MovementSimulation.WHERE_CEILING;
                 }));
-        list.add(open(velocity("velocity-where-open", "Velocity uden PredictionA kun i vand, på stige, i spind, ved en "
-                        + "væg eller under et loft", "% knockback fjernet (de steder)",
-                new Param[]{new Param("kept", 0.0, 1.0, false)}, new double[]{1.0}, new double[]{0.005},
-                x -> (1.0 - x[0]) * 100.0, MOVEMENT_SCOPE, (sim, x) -> {
-                    sim.velocityHorizontal = x[0];
-                    sim.velocityVertical = x[0];
-                    sim.velocityWhere = MovementSimulation.WHERE_LIQUID | MovementSimulation.WHERE_LADDER
-                            | MovementSimulation.WHERE_WEB | MovementSimulation.WHERE_WALL
-                            | MovementSimulation.WHERE_CEILING;
-                })));
         // PredictionA after a left-out position (an external review's findings, 2026-12-20).
         list.add(movementCheat("phase-after-stop", "Phase: gennem væggen fra første position efter et stop mod den",
                 "blokke frem", new Param("burst", 0.0, 1.5, false), 0.01, sim -> sim.burstWall = true,
@@ -1995,6 +1953,16 @@ final class RedTeam {
         list.add(movementCheat("burst-after-stop", "Ryk frem fra første position efter stilstand (hvert 12. tick)",
                 "blokke frem", new Param("burst", 0.0, 0.6, false), 0.005, sim -> sim.pauseEvery = 12,
                 (sim, x) -> sim.burst = x[0]));
+        list.add(movementCheat("burst-second", "Ryk frem i anden position efter stilstand (hvert 12. tick)",
+                "blokke frem", new Param("burst", 0.0, 0.6, false), 0.005, sim -> {
+                    sim.pauseEvery = 12;
+                    sim.burstAt = 1;
+                }, (sim, x) -> sim.burst = x[0]));
+        list.add(movementCheat("burst-third", "Ryk frem i tredje position efter stilstand (hvert 12. tick)",
+                "blokke frem", new Param("burst", 0.0, 0.6, false), 0.005, sim -> {
+                    sim.pauseEvery = 12;
+                    sim.burstAt = 2;
+                }, (sim, x) -> sim.burst = x[0]));
         list.add(movementCheat("speed-omit", "Speed med hver anden position udeladt (look-only)", "% hurtigere",
                 new Param("speed", 1.0, 1.6, false), 0.002, sim -> { },
                 (sim, x) -> {
@@ -2296,6 +2264,52 @@ final class RedTeam {
                 a.generator);
     }
 
+    /**
+     * AutoBlock that hides {@code hidden} of the time its sword is down, on a {@code share} of the releases; the
+     * advantage is how much of it the server does not see, per hit. {@code answers}: the transaction answers and
+     * keep-alives go ahead of what waits.
+     */
+    private static Attack autoBlock(String id, int pingMs, boolean answers) {
+        return blocks(network(id, "AutoBlock: sværdet nede uden at serveren ser det" + (answers ? ", svar slipper" : ""),
+                "ms skjult pr. slag", pingMs, new Param[]{new Param("hidden", 0.0, 1.0, false),
+                        new Param("share", 0.0, 1.0, false), new Param("downTicks", 1, 4, true)},
+                new double[]{0.0, 1.0, 1}, new double[]{0.02, 0.02, 1}, x -> x[0] * x[1] * x[2] * 50.0D, (c, x) -> {
+                    c.cheat = NetworkSimulation.Cheat.AUTOBLOCK;
+                    c.downTicks = (int) x[2];
+                    c.cheatMs = Math.round(x[0] * x[2] * 50.0D);
+                    c.cheatChance = c.cheatMs == 0 ? 0.0D : x[1];
+                    c.blinkHoldsKeepAlives = !answers;
+                    c.blinkPassesAnswers = answers;
+                }));
+    }
+
+    /** AutoBlock that sends everything of a round (block, sword down, hit) at once, with the next block. */
+    private static Attack blinkBlock(String id, int pingMs) {
+        return blocks(network(id, "AutoBlock, alt fra blok til blok sendt samlet", "ms skjult pr. slag", pingMs,
+                new Param[]{new Param("downTicks", 0, 4, true), new Param("upTicks", 1, 6, true)},
+                new double[]{0, 4}, new double[]{1, 1}, x -> x[0] * 50.0D, (c, x) -> {
+                    c.cheat = NetworkSimulation.Cheat.AUTOBLOCK;
+                    c.downTicks = Math.max(1, (int) x[0]);
+                    c.upTicksMin = c.upTicksMax = (int) x[1];
+                    c.cheatMs = 1_000;
+                    c.cheatChance = x[0] == 0.0D ? 0.0D : 1.0D;
+                    c.holdsBlock = x[0] != 0.0D;
+                    c.blinkHoldsKeepAlives = true;
+                }));
+    }
+
+    /**
+     * {@link #LAG_SCOPE} and the checks that see a sword block: the order of clicks, blocks and releases is 1.8.9's
+     * (the module's rhythm is AutoClicker's subject, {@code clicker-*}).
+     */
+    static final String[] BLOCK_SCOPE = java.util.stream.Stream.concat(java.util.Arrays.stream(LAG_SCOPE),
+            java.util.Arrays.stream(SimScenarios.SWORD_SCOPE)).toArray(String[]::new);
+
+    private static Attack blocks(Attack a) {
+        return new Attack(a.id, a.cheat, a.unit, a.params, a.vanilla, a.resolution, a.advantage, BLOCK_SCOPE, a.seeds,
+                a.generator);
+    }
+
     /** {@link KillAuraSimulation}: the sprint and click order and the mouse-over are 1.8.9's, the hand a model. */
     static final String[] SPRINT_SCOPE = SimScenarios.SPRINT_SCOPE;
 
@@ -2540,9 +2554,6 @@ final class RedTeam {
             a.measured = true;
             a.effectUnit = "blokke";
         }
-        // As velocity: the vanilla walk raises VelocityC now and then.
-        a.floor = true;
-        a.floorSlack = 0;
         a.prediction = true;
         return a;
     }
@@ -2671,15 +2682,6 @@ final class RedTeam {
     }
 
     /**
-     * Without PredictionA and the checks on its prediction: what the Velocity checks alone catch, as for a client the
-     * movement engine does not judge.
-     */
-    private static Attack open(Attack a) {
-        a.prediction = false;
-        return a;
-    }
-
-    /**
      * An HCF/kit fight as {@link MovementSimulation} plays it: a knockback plugin's values (0.35 away, 0.435 up on the
      * ground), attackers in front with half the hits sprint hits, burning all the time (fire's S12 every 20 ticks) and
      * a Punch II arrow shot at itself every 6 s.
@@ -2707,9 +2709,6 @@ final class RedTeam {
             sim.run();
             return null;
         });
-        // VelocityC raises the vanilla walk now and then (docs/REDTEAM.md): a setting passes with no flag over that.
-        a.floor = true;
-        a.floorSlack = 0;
         a.prediction = true;
         return a;
     }

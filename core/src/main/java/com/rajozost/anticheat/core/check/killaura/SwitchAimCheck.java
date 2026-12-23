@@ -13,18 +13,7 @@ import java.util.function.Consumer;
 
 /**
  * KillAuraN: smoothed rotation onto a new target. AimH judges the turns towards the player last attacked, so the turn
- * of a smoothed aura from its old target onto the next one is not seen until the first hit on it. Here every tracked
- * player {@value #MIN_DISTANCE}-{@value #MAX_DISTANCE} blocks away other than the current target keeps its own
- * {@link ShareRun}: when {@value #RUN} yaw turns in a row are one share of the angle left to that player (AimH's rule,
- * within one mouse step), slow down as it closes, and the player attacks it within {@value #ATTACK_WINDOW} ticks after
- * the run, the switch fails. Every other switch (an attack on a new target while the last attack on the old one was at
- * most {@value #COMBAT_TICKS} ticks ago) passes. Judged only once the mouse step is known; a server rotation, riding, an
- * unknown look or position resets all runs. At most {@value #SLOTS} candidates at a time. No allocation after
- * construction.
- *
- * <p>With several players around, a hand passes one by at a fitting share now and then, the more often the coarser its
- * mouse step. So a run weighs what AimH's does ({@link AimHeuristics#PROP_FULL_STEP}), and one at a coarse step is only
- * reported once others confirm it (docs/checks/killaura.md, from 2026-12-22).
+ * of a smoothed aura from its old target onto the next one is not seen until the first hit on it.
  */
 final class SwitchAimCheck implements Consumer<TrackedPlayer> {
 

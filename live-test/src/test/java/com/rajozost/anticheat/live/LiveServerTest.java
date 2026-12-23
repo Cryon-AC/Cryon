@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.live;
 
-import com.rajozost.anticheat.live.script.AllRoundAura;
 import com.rajozost.anticheat.live.script.Builder;
 import com.rajozost.anticheat.live.script.ChestUser;
 import com.rajozost.anticheat.live.script.Cheats;
@@ -168,10 +167,10 @@ class LiveServerTest {
                 "ReachA", "ReachB", "HitboxA", "HitboxB"));
         r.add(new Role("ReachDummy", true, 304.5, GROUND, 0.5, 90.0F, new Dummy()));
         r.add(new Role("CheatKeepSprint", false, 300.5, GROUND, 100.5, -90.0F, Cheats.keepSprint("SprintDummy"),
-                "KeepSprintA", "KeepSprintB"));
+                "PredictionA"));
         r.add(new Role("SprintDummy", true, 304.5, GROUND, 100.5, 90.0F, target(304.5, 100.5)));
         r.add(new Role("CheatVelocity", false, 303.5, GROUND, 200.5, 90.0F, Cheats.velocity(),
-                "VelocityA", "VelocityB", "VelocityC", "VelocityF"));
+                "PredictionA"));
         r.add(new Role("VeloHitter", true, 300.5, GROUND, 200.5, -90.0F, new Fighter("CheatVelocity")));
         r.add(new Role("CheatAura", false, 300.5, GROUND, 300.5, 0.0F, Cheats.multiAura("AuraDummyA", "AuraDummyB"),
                 "KillAuraB", "HitboxA", "KillAuraA"));
@@ -203,25 +202,10 @@ class LiveServerTest {
         }
         r.add(wallAura);
         r.add(new Role("WallDummy", true, 603.5, GROUND, 300.5, 90.0F, new Dummy()));
-        // KillAuraK's bait must pass the aura's AntiBot: it wears what the player in front wears. The wall behind that one
-        // keeps it within reach.
-        AllRoundAura allRound = new AllRoundAura("BaitDummy");
-        Role cheat360 = new Role("Cheat360Aura", false, 700.5, GROUND, 300.5, -90.0F, allRound, "KillAuraK");
-        cheat360.activity = "baits hit";
-        cheat360.activityCount = allRound::hit;
-        cheat360.activityMin = 1;
-        cheat360.never = "baits left out by its AntiBot";
-        cheat360.neverCount = () -> allRound.leftOut().size();
-        cheat360.neverWhy = allRound::leftOut;
-        r.add(cheat360);
-        Role baitDummy = new Role("BaitDummy", true, 703.0, GROUND, 300.5, 90.0F, new Dummy());
-        baitDummy.setup.add("fill 704 " + GROUND + " 298 704 " + (GROUND + 2) + " 302 stone");
-        baitDummy.setup.add("replaceitem entity BaitDummy slot.armor.chest iron_chestplate");
-        r.add(baitDummy);
         r.add(new Role("CheatTimer", false, 400.5, GROUND, 0.5, 0.0F, Cheats.timer(400.5, 0.5, 1.05D),
-                "TimerA", "TimerB", "TimerC"));
+                "TimerA", "TimerB"));
         r.add(new Role("CheatNoSlow", false, 400.5, GROUND, 100.5, 0.0F, Cheats.noSlow(400.5, 100.5),
-                "NoSlowA", "PredictionA").give("iron_sword", 1));
+                "PredictionA").give("iron_sword", 1));
         r.add(new Role("CheatBlink", false, 400.5, GROUND, 200.5, 0.0F, Cheats.blink(400.5, 200.5, 50, 120),
                 "BlinkB", "BlinkD", "BlinkE", "BlinkF", "FakeLagA", "FakeLagC"));
         r.add(new Role("CheatFly", false, 400.5, GROUND, 300.5, 0.0F, Cheats.fly(400.5, 300.5),
@@ -381,8 +365,7 @@ class LiveServerTest {
             if (helper != null) {
                 server.helper(Paths.get(helper));
             }
-            // KillAuraK is off by default (its baits show in the tab list); here every fighter gets them.
-            server.start("checks:\n  KillAura:\n    rules:\n      K:\n        enabled: true\n");
+            server.start(null);
             // Every bot is traced from its join (the trace is armed while it is offline).
             for (Role role : roles) {
                 server.command("ac trace " + role.name);

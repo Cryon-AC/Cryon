@@ -47,7 +47,6 @@ public final class SelfState {
     private static final double STEP = 0.2D;
     /** The last flying packet answered a teleport. */
     private boolean answered;
-    private long lastFlyingNanos;
     private float tickYaw;
     private float tickPitch;
 
@@ -111,7 +110,6 @@ public final class SelfState {
         if (!teleportAnswer) {
             tickGround = onGround;
         }
-        this.lastFlyingNanos = nanos;
     }
 
     /**
@@ -483,9 +481,5 @@ public final class SelfState {
     /** True if a sprint action changed the sprint state in the last {@code ticks} ticks. */
     public boolean sprintChangedWithin(int ticks) {
         return sprintChangedTick != Long.MIN_VALUE && tick - sprintChangedTick <= ticks;
-    }
-
-    public long lastFlyingNanos() {
-        return lastFlyingNanos;
     }
 }

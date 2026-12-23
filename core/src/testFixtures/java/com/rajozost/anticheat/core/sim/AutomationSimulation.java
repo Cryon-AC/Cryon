@@ -519,7 +519,6 @@ public final class AutomationSimulation {
     private boolean awaitingRespawn;
     private boolean awaitingTeleport;
     private long tick;
-    private long busyUntilTick;
     private final List<Packet> post = new ArrayList<>();
 
     // Activity state (client).

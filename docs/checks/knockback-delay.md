@@ -1,4 +1,4 @@
-# KnockbackDelay: KnockbackDelayA, KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE
+# KnockbackDelay: KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE
 
 Code: `core/.../check/knockbackdelay/KnockbackDelayChecks`; judged on the network thread from
 `PlayerContext.MotionListener` (own `S12`), `TransactionListener` and `TickListener`.
@@ -7,9 +7,11 @@ Code: `core/.../check/knockbackdelay/KnockbackDelayChecks`; judged on the networ
 
 Knockback Delay (Slinky: Distance on target 2-8, Chance, Max delay 50-1000 ms; only in the air, looking at a player,
 mouse pressed, holding a weapon) keeps the player's old motion for a while after it is hit, so it can keep comboing.
-A client that holds only the `S12` lets the transactions around it through and fails VelocityA/B (the velocity was
+A client that holds only the `S12` lets the transactions around it through and fails PredictionA (the velocity was
 certainly applied once the next transaction was answered, and the move does not show it). To pass those it has to hold
-**every** inbound packet from the `S12` on, transactions too. That is what KnockbackDelayA measures.
+**every** inbound packet from the `S12` on, transactions too. That is what the checks here
+measure. KnockbackDelayA, which judged holds above 21 ms, was removed on 2026-12-23: B judges the same knockbacks from
+8 ms on and C the rare long ones (`docs/checks/removed.md`). The tables below that name A were measured before.
 
 The platform writes a transaction right before and right after every `S12` for the player itself (`OutboundBridge`):
 v goes out in the same flush as the velocity, ahead of it, and v+1 right after, so nothing but the velocity sits
@@ -21,25 +23,24 @@ between them:
 | Knockback Delay | on time (before the `S12`) | when the hold ends | the delay |
 | frame hitch | late | late | small, and the ticks stop too |
 
-A knockback is **held** when its onset is above 21 ms + `margin` while the flying packets kept coming (no gap above
-110 ms since v+1 was sent, and the onset longer than the longest gap by 21 ms beyond one tick). The gaps run up to
+A knockback counts only while the flying packets kept coming (no gap above 110 ms since v+1 was sent, and the onset
+longer than the longest gap by the onset limit beyond one tick). The gaps run up to
 the answer itself, not only to the newest flying (2026-12-21, below).
 
 ## Baseline
 
 The same onset is measured on every other pair of neighbouring answers (about 25 per second), which gives the
-connection's own rate of such holds (decayed over ~3,000 pairs, prior 1 in 200). A held knockback **fails** when at
-least 3 of the last 10 knockbacks were held, that share is at least 2x the connection's rate, and that many are too
-many for chance at that rate (below; since 2026-12-22). A bad connection
+connection's own rate of such holds (decayed over ~3,000 pairs, prior 1 in 200). B compares
+the share of its slowed knockbacks with that rate (below). A bad connection
 holds packets at any time; the cheat holds them exactly when it is hit. A Backtrack hold already running when the
 `S12` arrives delays v too and is not counted (that is BacktrackA's).
 
 ### Too many for chance (2026-12-22, #441)
 
 On a line with jitter 4-6 % of all answer pairs are held. Then 3 of 10 knockbacks are held by chance about once per 100
-windows, and 2x the rate is only one of ten: a long fight on such a line confirmed A or B now and then. So the binomial
+windows, and 2x the rate is only one of ten: a long fight on such a line confirmed B now and then. So the binomial
 tail of the held ones among 10, at the connection's rate, must also be 10^-5 or less (`MOST_CHANCE`, as C and E do over
-100 knockbacks). On a clean line (under 0.4 % held) 3 of 10 still fail, at 2 % it takes 5, at 5 and 8 % 6 and 7.
+100 knockbacks). At 2 % it takes 5 of 10, at 5 and 8 % 6 and 7.
 The limit was 10^-3 at first. CI's live test then confirmed B on a legit 1.20.1 bot (80 ms, ±35 ms, 2 % loss): 5, 6 and 5
 of 10 held on a line that holds 8 %, 10^-3.2 to 10^-4.4. A run has thousands of such windows, and neighbours share nine
 knockbacks, so 10^-3 comes up by chance.
@@ -55,13 +56,13 @@ A hold of a few ms is inside one knockback's jitter, but not in ten: a vanilla o
 held one the delay every time. A knockback is **slowed** when its onset is above 8 ms + `margin` with smooth ticks (the
 onset longer than the longest tick gap by 8 ms beyond one tick). It **fails** when at least 4 of the last 10
 knockbacks were slowed, that share is at least 2x the connection's own rate of such onsets and too many for chance.
-Same buffer rules and defaults as KnockbackDelayA.
+Buffer and defaults below.
 
 ## KnockbackDelayC: rare long holds (2026-12-20)
 
-A and B need 3 (4) of the last 10 knockbacks held, so a cheat that holds a second on one knockback in 25 never fails
-them (red team `velocity-kbdelay`: `holdMs 1000, chance 0.039`, 39 ms per knockback on average, no flag). A knockback
-is **held long** when its onset is above 100 ms with smooth ticks (as A, 21 ms beyond the longest tick gap): beyond
+B needs 4 of the last 10 knockbacks held, so a cheat that holds a second on one knockback in 25 never fails
+it (red team `velocity-kbdelay`: `holdMs 1000, chance 0.039`, 39 ms per knockback on average, no flag). A knockback
+is **held long** when its onset is above 100 ms with smooth ticks (21 ms beyond the longest tick gap): beyond
 the jitter of neighbouring answers, so on a legit line only a stall (a lost segment, Wi-Fi) reaches it. The same
 holds are counted on every other answer pair (decayed over ~3,000 pairs, prior 1 in 200); that rate bounds how often
 lag can hold a knockback's pair, whose two answers go out milliseconds apart (the other pairs ~40 ms apart).
@@ -74,9 +75,8 @@ lag can hold a knockback's pair, whose two answers go out milliseconds apart (th
 
 **Measured:** `KnockbackDelayChecksTest`: 1 s holds on 4 % and 8 % of the knockbacks (5 minutes, 10 seeds each) all
 confirmed; a lossy line (200-1,200 ms stalls every 5-40 s, 20 seeds) and the random-hold line of the other tests: 0
-failures, lowest tail 10^-3 or higher. Traces (175, `ScoreboardTest`): Slinky 200 ms 22 / 21, Slinky 500 ms 23 / 22,
-Vape 200-250 19 / 18, Vape 25-75 1 / 0; 0 on every legit trace. Red team: what is left is a second's hold on about 1
-knockback in 125 (`holdMs 1000, chance 0.008`, 7.7 ms per knockback), which two stalls in five minutes explain.
+failures, lowest tail 10^-3 or higher. Traces (175): Slinky 200 ms 22 / 21, Slinky 500 ms 23 / 22,
+Vape 200-250 19 / 18, Vape 25-75 1 / 0; 0 on every legit trace.
 
 ## KnockbackDelayD: ticks slowed after the knockback (2026-12-20)
 
@@ -101,9 +101,7 @@ inside TimerA's balance of about 50 ms + RTT/2). TimerA's allowance cannot shrin
 
 **Measured:** `KnockbackDelayChecksTest` (duel, `MovementSimulation`): speed 0.73/5 ticks, 0.8/2 and 0.9/2 ticks
 caught on 5 of 5 seeds; 20 legit duels 0 failures, lowest tail above 10^-4. 295 traces (corpus and project): 0 legit
-failures, lowest legit tail 10^-0.83. Red team: 92.6 → 7.8 ms stretched (speed 0.928 for 2 ticks, catch-up 1.285);
-the next step is caught by KnockbackDelayD. What is left is one tick slowed by about 7 %, inside the jitter of a
-tick.
+failures, lowest legit tail 10^-0.83.
 
 **Prior per independent window (2026-12-22, #239).** The references overlap: one starts at every answer, so
 neighbours share 9 of their 10 ticks, and a frame hitch or a stretch at a low frame rate makes a whole run of them
@@ -117,8 +115,7 @@ and no vanilla fuzzer seed of 1,300 flags D. Laplace's rule (+10 in +20) fixes i
 but leaves the rate higher than needed. `KnockbackDelayChecksTest.aFewHitchesInKnockbackWindowsDoNotFailKnockbackDelayD`
 (10 seeds, 140 ms each way, three 300-450 ms hitches in knockback windows) failed before ("3 of the last 4 knockbacks
 this late, 10^-6.5") and now stays above 10^-4.5. Detection: the three timer settings still fail on 5 of 5 seeds, the 20
-legit duels stay above 10^-4. Red team `velocity-timer`: 7.8 → 9.7 ms stretched without a flag (speed 0.838 for one
-tick, caught from 10.1 ms); the setting is seed luck at the edge both before and after (0 of 5 new seeds clean).
+legit duels stay above 10^-4.
 
 ## KnockbackDelayE: holds behind a frozen client (2026-12-20, review)
 
@@ -264,7 +261,7 @@ and v+1 in different frames. Now v goes out in the velocity's own flush. Live te
 
 ## Known false-positive risks
 
-- A connection whose inbound holds happen to line up with knockbacks. The 2x baseline, the 3-of-10 rule and the
+- A connection whose inbound holds happen to line up with knockbacks. The 2x baseline, the 4-of-10 rule and the
   chance limit are the guard; one held knockback alone never fails. Clumsy Lag 75 (vel-legit-lag75) is the closest legit trace: it fails
   one step below the defaults.
 - Server lag right after a hit only delays the server's own writes (v+1 is written later and its round trip starts
@@ -273,15 +270,6 @@ and v+1 in different frames. Now v goes out in the velocity's own flush. Live te
   fight, before the references have seen one. The prior per independent window covers three in a few knockbacks.
 - KnockbackDelayD: a client whose frame rate drops on every hit it takes (a hit sound or particle effect that stalls a
   weak PC) while it does not drop on its own hits. The references come from the same fights; no legit trace has it.
-
-## Not detected
-
-- Holds under ~8 ms (KnockbackDelayB), or short holds (under 100 ms) on fewer than 4 of 10 knockbacks (Chance under
-  ~40 %). Holds of 100 ms and more on a few knockbacks are KnockbackDelayC's, down to about 1 in 100.
-- A client that holds packets all the time (constant delay looks like ping).
-- A timer that slows the ticks after the knockback by less than about 8 ms in all (KnockbackDelayD), or one that
-  slows after every answer, not only after knockbacks (its reference is late too; TimerA bounds the balance).
-- A frozen hold on a connection that freezes about as often on its other answer pairs (KnockbackDelayE's baseline).
 
 ## Still needed
 

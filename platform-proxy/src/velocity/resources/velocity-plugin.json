@@ -1,1 +1,0 @@
-{"id":"cryon-proxy","name":"Cryon-Proxy","version":"${version}","description":"Lets Cryon's BlinkG judge Blink In behind Velocity (reads the proxy's TCP send queue to each client).","authors":["the owner"],"dependencies":[],"main":"com.rajozost.anticheat.proxy.velocity.VelocityProbePlugin"}

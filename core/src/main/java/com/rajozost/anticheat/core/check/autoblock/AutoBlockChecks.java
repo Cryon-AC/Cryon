@@ -14,15 +14,12 @@ import com.rajozost.anticheat.core.version.SwordBlocking;
 import java.util.function.Supplier;
 
 /**
- * AutoBlock: an order of block ({@code C08}) and release ({@code C07}) the client's key handling never gives. Exact; see
- * {@code docs/checks/autoblock.md}.
+ * AutoBlock: an order of block ({@code C08}) and release ({@code C07}) the client's key handling never gives. Exact;
+ * see {@code docs/checks/autoblock.md}.
  * <ul>
  *   <li>A: another {@code C08} while a block or bow draw from an earlier tick surely goes on</li>
  *   <li>B: a release and a {@code C08} in one tick</li>
  * </ul>
- * Hits inside a block are KillAuraE's, entity clicks KillAuraJ's, a release without a use BadPacketsI's. For 1.9+ clients
- * the block is what ViaVersion makes of it ({@link SwordBlocking}): around its own shield packets a block may end without
- * one from the client ({@link #VIA_MARGIN}). O(1) per packet; allocates only when it reports.
  */
 public final class AutoBlockChecks extends CheckFamily implements PlayerContext.FlagListener,
         PlayerContext.ItemUseListener, PlayerContext.PlaceListener, PlayerContext.TickListener,

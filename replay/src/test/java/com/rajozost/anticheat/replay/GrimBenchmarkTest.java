@@ -42,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  *   punishment group reaching its {@code [alert]} threshold), the time from the trace's start to that, and legit traces
  *   with an alert (and with any flag).</li>
  *   <li><b>Red team</b>: {@link RedTeam}'s search with Grim as the judge, for every attack whose families Grim's port
- *   covers; our hole comes from {@code redteam/holes.tsv} (kept current by {@code RedTeamTest}).</li>
+ *   covers; our hole comes from {@code RedTeamTest}'s private baseline, so only with {@code -Dredteam.dir}.</li>
  * </ul>
  * Families: only those where both sides have something to say. Where Grim has no check at all (autoclicker,
  * backtrack, fake lag, blink, shift) Grim's reach model and transaction timeout still run; where Grim has a check that
@@ -50,13 +50,16 @@ import static org.junit.jupiter.api.Assertions.fail;
  * <p>
  * Fails when a family falls behind Grim that was level or ahead in {@code grim/baseline.tsv}, or when our own numbers
  * get worse than the baseline (fewer caught, more false alerts, a larger red-team hole). Opt-in, its own task and CI
- * job: {@code ./gradlew :replay:grimBenchmark [-Dgrim.redteam=false] [-Dgrim.update=true]}.
+ * job: {@code ./gradlew :replay:grimBenchmark [-Dredteam.dir=<folder>] [-Dgrim.update=true]}. The red-team rows are
+ * compared with {@code grim.tsv} in that folder.
  */
 @EnabledIfSystemProperty(named = "grimbench", matches = "true")
 class GrimBenchmarkTest {
 
     private static final String BASELINE = "grim/baseline.tsv";
     private static final File BASELINE_SOURCE = new File("src/test/resources/" + BASELINE);
+    /** The red-team rows of the baseline, in the private folder {@code -Dredteam.dir}. */
+    private static final String HOLES = "grim.tsv";
     private static final File OUT = new File("build/grim-benchmark");
     /** A red-team hole may grow this much (relative) before it fails, as in {@code RedTeamTest}. */
     private static final double GROWTH = 0.05D;
@@ -227,20 +230,24 @@ class GrimBenchmarkTest {
             score(r, scores);
         }
 
-        List<String[]> holes = Boolean.parseBoolean(System.getProperty("grim.redteam", "true"))
+        List<String[]> holes = RedTeamTest.baselineFile(HOLES) != null
                 ? redTeam(cfg, scores) : Collections.emptyList();
         double seconds = (System.nanoTime() - t0) / 1e9;
 
         OUT.mkdirs();
         writeReport(runs, scores, holes, skipped, as17, traceSeconds, seconds);
-        writeTsv(scores, holes, new File(OUT, "baseline.tsv"));
+        writeTsv(scores, new File(OUT, "baseline.tsv"));
+        writeHoles(holes, new File(OUT, HOLES));
         if (Boolean.getBoolean("grim.update")) {
             BASELINE_SOURCE.getParentFile().mkdirs();
-            writeTsv(scores, holes, BASELINE_SOURCE);
+            writeTsv(scores, BASELINE_SOURCE);
+            if (!holes.isEmpty()) {
+                writeHoles(holes, RedTeamTest.baselineFile(HOLES));
+            }
             System.out.println("grim benchmark: baseline rewritten -> " + BASELINE_SOURCE.getAbsolutePath());
             return;
         }
-        List<String> problems = compare(scores, holes, holes.isEmpty());
+        List<String> problems = compare(scores, holes);
         System.out.println(String.format(Locale.ROOT, "grim benchmark: %d traces, %d attacks, %.0f s, %d problems, "
                 + "report %s", runs.size(), holes.size(), seconds, problems.size(),
                 new File(OUT, "report.md").getAbsolutePath()));
@@ -385,20 +392,11 @@ class GrimBenchmarkTest {
     // ---- red team -------------------------------------------------------------------------------------------------
 
     /**
-     * Grim's hole for every comparable attack, next to ours from {@code redteam/holes.tsv}. Rows: attack, family,
+     * Grim's hole for every comparable attack, next to ours from the private {@code holes.tsv}. Rows: attack, family,
      * unit, our advantage, Grim's advantage, Grim's setting, Grim's search range end, open (whole range passed).
      */
     private static List<String[]> redTeam(CheckConfig cfg, Map<String, Score> scores) throws IOException {
-        Map<String, String[]> ours = new TreeMap<>();
-        try (BufferedReader in = reader(CorpusTest.class.getResourceAsStream("/redteam/holes.tsv"))) {
-            String line;
-            while ((line = in.readLine()) != null) {
-                if (!line.isEmpty() && !line.startsWith("#")) {
-                    String[] f = line.split("\t", -1);
-                    ours.put(f[0], f);
-                }
-            }
-        }
+        Map<String, Double> ours = RedTeamTest.readBaseline();
         RedTeam team = new RedTeam(cfg, Integer.getInteger("redteam.budget", 150), (a, trace) -> {
             GrimReference g = new GrimReference(false);
             new TraceReader(new ByteArrayInputStream(trace)).replay(g);
@@ -414,12 +412,12 @@ class GrimBenchmarkTest {
             RedTeam.Hole h = team.search(a);
             double top = a.advantage.applyAsDouble(RedTeam.maxPoint(a));
             String grimAdv = h.best == null ? "FP" : fmt(h.advantage());
-            String[] row = {a.id, fam, a.unit, ours.get(a.id)[1], grimAdv,
+            String[] row = {a.id, fam, a.unit, fmt(ours.get(a.id)), grimAdv,
                     h.best == null ? "-" : a.describe(h.best.x), fmt(top), h.open() ? "open" : "-",
                     a.falsePositive ? "fp" : "cheat"};
             rows.add(row);
             scores.get(fam).holes.add(row);
-            System.out.println("grim red team: " + String.join(" | ", row));
+            System.out.println("grim red team: " + a.id);
         }
         return rows;
     }
@@ -459,7 +457,7 @@ class GrimBenchmarkTest {
 
     // ---- baseline -------------------------------------------------------------------------------------------------
 
-    private static void writeTsv(Map<String, Score> scores, List<String[]> holes, File file) throws IOException {
+    private static void writeTsv(Map<String, Score> scores, File file) throws IOException {
         try (PrintWriter w = new PrintWriter(file, "UTF-8")) {
             w.println("# Grim benchmark baseline (GrimBenchmarkTest). ./gradlew :replay:grimBenchmark -Dgrim.update=true");
             w.println("# family\tcheat\tours caught\tgrim caught\tlegit\tours false alerts\tgrim false alerts");
@@ -469,19 +467,24 @@ class GrimBenchmarkTest {
                         "" + s.legit, "" + s.oursFalseAlerts, "" + s.grimFalseAlerts));
             }
             w.println("# attack\tfamily\tours\tgrim\topen\tkind");
+        }
+    }
+
+    private static void writeHoles(List<String[]> holes, File file) throws IOException {
+        try (PrintWriter w = new PrintWriter(file, "UTF-8")) {
+            w.println("# Red-team rows of the Grim benchmark (GrimBenchmarkTest). Private: which attacks pass.");
             for (String[] h : holes) {
                 w.println(String.join("\t", "attack", h[0], h[1], h[3], h[4], h[7], h[8]));
             }
         }
     }
 
-    private static List<String> compare(Map<String, Score> scores, List<String[]> holes, boolean noRedTeam)
+    private static List<String> compare(Map<String, Score> scores, List<String[]> holes)
             throws IOException {
         List<String> problems = new ArrayList<>();
         InputStream in = GrimBenchmarkTest.class.getResourceAsStream("/" + BASELINE);
         assertNotNull(in, BASELINE + " missing: run with -Dgrim.update=true");
         Map<String, String[]> fam = new TreeMap<>();
-        Map<String, String[]> att = new TreeMap<>();
         try (BufferedReader r = reader(in)) {
             String line;
             while ((line = r.readLine()) != null) {
@@ -489,7 +492,7 @@ class GrimBenchmarkTest {
                     continue;
                 }
                 String[] f = line.split("\t", -1);
-                (f[0].equals("family") ? fam : att).put(f[1], f);
+                fam.put(f[1], f);
             }
         }
         for (Map.Entry<String, Score> e : scores.entrySet()) {
@@ -524,8 +527,15 @@ class GrimBenchmarkTest {
                         + s.grimFalseAlerts);
             }
         }
-        if (noRedTeam) {
+        if (holes.isEmpty()) {
             return problems;
+        }
+        Map<String, String[]> att = new TreeMap<>();
+        for (String line : Files.readAllLines(RedTeamTest.baselineFile(HOLES).toPath(), StandardCharsets.UTF_8)) {
+            if (!line.isEmpty() && !line.startsWith("#")) {
+                String[] f = line.split("\t", -1);
+                att.put(f[1], f);
+            }
         }
         for (String[] h : holes) {
             String[] b = att.get(h[0]);
@@ -540,12 +550,12 @@ class GrimBenchmarkTest {
             boolean fp = h[8].equals("fp");
             // A false-positive attack (server lag): larger is better. A cheat: smaller is better.
             if (!fp && ours > bOurs * (1 + GROWTH) + 1e-9) {
-                problems.add(h[0] + ": our hole grew " + b[3] + " -> " + h[3] + " " + h[2]);
+                problems.add(h[0] + ": we are weaker than the baseline (settings in build/grim-benchmark/open.md)");
             }
             boolean wasLevel = fp ? bOurs >= bGrim : bOurs <= bGrim;
             boolean behind = fp ? ours < grim : ours > grim * (1 + GROWTH) + 1e-9;
             if (wasLevel && behind) {
-                problems.add(h[0] + ": behind Grim now, ours " + h[3] + " vs Grim " + h[4] + " " + h[2]);
+                problems.add(h[0] + ": behind Grim now (settings in build/grim-benchmark/open.md)");
             }
         }
         return problems;
@@ -588,32 +598,33 @@ class GrimBenchmarkTest {
                     .append(s.grimExpFalseAlerts != s.grimFalseAlerts ? " eksp. " + s.grimExpFalseAlerts : "")
                     .append(" | ").append(winner(s)).append(" |\n");
         }
+        StringBuilder open = new StringBuilder();
         if (!holes.isEmpty()) {
-            md.append("\n### Red team: største fordel uden et eneste flag\n\n");
-            md.append("Samme søgning (`RedTeam`) med Grim som dommer; Cryons hul fra `redteam/holes.tsv`. Server-lag-"
+            open.append("\n### Red team: største fordel uden et eneste flag\n\n");
+            open.append("Samme søgning (`RedTeam`) med Grim som dommer; Cryons hul fra `holes.tsv`. Server-lag-"
                     + "angreb (fp) er legit spillere: der er større bedre (mere lag før falsk flag).\n\n");
-            md.append("| Angreb | Familie | Enhed | Cryon | Grim | Grims indstilling | Vinder |\n"
+            open.append("| Angreb | Familie | Enhed | Cryon | Grim | Grims indstilling | Vinder |\n"
                     + "|---|---|---|---|---|---|---|\n");
             for (String[] h : holes) {
                 String grim = h[7].equals("open") ? "≥ " + h[6] + " (hele området)" : h[4];
-                md.append("| ").append(h[0]).append(h[8].equals("fp") ? " (fp)" : "").append(" | ").append(h[1])
+                open.append("| ").append(h[0]).append(h[8].equals("fp") ? " (fp)" : "").append(" | ").append(h[1])
                         .append(" | ").append(h[2]).append(" | ").append(h[3]).append(" | ").append(grim)
                         .append(" | ").append(h[5]).append(" | ").append(holeWinner(h)).append(" |\n");
             }
         }
-        md.append("\n### Kun Grim alerter\n\nTraces (også uden for familierne, fx KeepSprint- eller Wall-cheats) hvor "
+        open.append("\n### Kun Grim alerter\n\nTraces (også uden for familierne, fx KeepSprint- eller Wall-cheats) hvor "
                 + "Grim alerter og Cryon ikke har en bekræftet violation i en sammenlignelig familie. Spor til review: "
                 + "en Grim-falsk på et cheat-trace eller noget, vi overser.\n\n");
         int onlyGrim = 0;
         for (Run r : runs) {
             if (r.grim.firstAlertNanos >= 0 && r.oursConfirmed.isEmpty()) {
                 onlyGrim++;
-                md.append("- `").append(r.name).append("` (").append(r.label).append("): Grim ")
+                open.append("- `").append(r.name).append("` (").append(r.label).append("): Grim ")
                         .append(r.grim.counts).append(r.oursCounts.isEmpty() ? "" : ", Cryon-flag " + r.oursCounts)
                         .append('\n');
             }
         }
-        md.append(onlyGrim == 0 ? "Ingen.\n" : "");
+        open.append(onlyGrim == 0 ? "Ingen.\n" : "");
         md.append("\n<details><summary>Pr. trace</summary>\n\n| Trace | Label | Familie | Cryon | Grim | Grim-flag |\n"
                 + "|---|---|---|---|---|---|\n");
         for (Run r : runs) {
@@ -629,6 +640,8 @@ class GrimBenchmarkTest {
                     .append(" | ").append(r.grim.counts.isEmpty() ? "-" : r.grim.counts.toString()).append(" |\n");
         }
         md.append("\n</details>\n");
+        // Local only: CI shows and uploads report.md.
+        Files.write(new File(OUT, "open.md").toPath(), open.toString().getBytes(StandardCharsets.UTF_8));
         Files.write(new File(OUT, "report.md").toPath(), md.toString().getBytes(StandardCharsets.UTF_8));
     }
 

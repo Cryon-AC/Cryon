@@ -17,53 +17,16 @@ import com.rajozost.anticheat.core.punish.SetbackGovernor;
 import com.rajozost.anticheat.core.punish.SetbackRotation;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
-import com.rajozost.anticheat.core.check.HitValidator;
-import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
-import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
-import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
-import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
-import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
-import com.rajozost.anticheat.core.check.lag.LagChecks;
-import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.core.version.UseRotations;
-import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
-import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
-import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
-import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
-import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
-import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
-import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
-import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
-import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
-import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
-import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
-import com.rajozost.anticheat.core.profile.CombatProfile;
-import com.rajozost.anticheat.core.check.refill.RefillChecks;
-import com.rajozost.anticheat.core.check.nuker.NukerChecks;
-import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
-import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
-import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
-import com.rajozost.anticheat.core.check.tower.TowerChecks;
-import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
-import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
-import com.rajozost.anticheat.core.check.wtap.WTapChecks;
-import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
-import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
-import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
-import com.rajozost.anticheat.core.check.interact.InteractChecks;
-import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.Violation;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
-import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
-import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.PlayerEntities;
 import com.rajozost.anticheat.core.shield.NameTags;
@@ -74,7 +37,6 @@ import org.bukkit.Location;
 import org.bukkit.World;
 
 import io.github.retrooper.packetevents.util.viaversion.ViaVersionUtil;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.ConcurrentHashMap;
@@ -137,8 +99,6 @@ public final class Session {
     /** The attack the inbound bridge just passed to the checks, for the hold to pick up; -1 if none. */
     private long attackToHold = -1;
     private final AtomicInteger cancelledAttacks = new AtomicInteger();
-    /** The guard clone shown to this player right now (KillAuraL), or null. */
-    private volatile GuardCloneService.Clone guardClone;
     /** The player's usual ping in ms from earlier sessions (lag alerts), -1 until known. */
     private volatile long normalPingMillis = -1L;
     private volatile AdaptiveStrictness strictness;
@@ -317,9 +277,6 @@ public final class Session {
     /** Modern servers: which blocks the client sees, or null if they are not followed. */
     private final BlockFeed blocks;
 
-    /** Modern servers: the client's own attributes without their modifiers, by {@code ConnectionEvents.ATTRIBUTE_}. */
-    final double[] attributeBase = {Double.NaN, Double.NaN, Double.NaN, Double.NaN};
-
     BlockFeed blocks() {
         return blocks;
     }
@@ -347,7 +304,7 @@ public final class Session {
 
     // Position-and-look packets that may have been written for a use-item packet (1.17-1.20.6: the client's own,
     // 1.21+: ViaVersion's): held until the client's next packet tells. What the server writes in between is reported
-    // first: it says nothing about the held one, and taken for a tick it made the client a tick too fast (TimerC).
+    // first: it says nothing about the held one, and taken for a tick it made the client a tick too fast.
     // Network thread only.
     private final UseRotations useRotations = new UseRotations();
 
@@ -458,9 +415,6 @@ public final class Session {
     final AtomicBoolean versionGated = new AtomicBoolean();
     // Network thread only.
     long versionPendingSince;
-    boolean versionAsked;
-    long versionNonce;
-    boolean versionSigned;
 
     /** Network thread, before the first packet: wait for the proxy's word on the version. */
     void holdForVersion() {
@@ -514,13 +468,13 @@ public final class Session {
     }
 
     /** {@code /ac net}: PingSpoofE's verdict on the player's game address at the join, or null. */
-    private volatile com.rajozost.anticheat.proxyprobe.PeerGuard.Verdict statusPath;
+    private volatile PeerGuard.Verdict statusPath;
 
-    com.rajozost.anticheat.proxyprobe.PeerGuard.Verdict statusPath() {
+    PeerGuard.Verdict statusPath() {
         return statusPath;
     }
 
-    void setStatusPath(com.rajozost.anticheat.proxyprobe.PeerGuard.Verdict verdict) {
+    void setStatusPath(PeerGuard.Verdict verdict) {
         statusPath = verdict;
     }
 
@@ -534,15 +488,6 @@ public final class Session {
     void setNetPath(String path) {
         netPath = path;
     }
-
-    // BlinkG behind a proxy (ProxyQueueProbe): the question in flight. Network thread only.
-    long proxyNonce;
-    long proxySent;
-    boolean proxyOutstanding;
-    // PingSpoofC's round-trip question in flight (ProxyQueueProbe). Network thread only.
-    long rttNonce;
-    long rttSent;
-    boolean rttOutstanding;
 
     public PlayerContext context() {
         return context;
@@ -781,14 +726,6 @@ public final class Session {
         into.setY(safePlace.y());
         into.setZ(safePlace.z());
         return true;
-    }
-
-    GuardCloneService.Clone guardClone() {
-        return guardClone;
-    }
-
-    void setGuardClone(GuardCloneService.Clone clone) {
-        this.guardClone = clone;
     }
 
     /** This player's adaptive strictness (F9), or null before {@code CheckService.attach}. */

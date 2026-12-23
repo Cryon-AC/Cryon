@@ -12,19 +12,16 @@ import java.util.List;
 import java.util.Random;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Cheap ways for an aim assist to keep AimF and AimP from judging, found in review. Harnesses as in
+ * Cheap ways for an aim assist to keep AimP from judging, found in review. Harnesses as in
  * {@link AimAssistTest} and {@link AimReactionTest}.
  */
 class AimEvasionTest {
 
     /** An entity id nobody has: the server ignores the attack (PlayerConnection: entity == null). */
     private static final int BOGUS = 0x3FFF_FFF0;
-
-    // ---------------------------------------------------------------- AimF
 
     /** AimAssistTest's setup: target 2 blocks east, hitbox half-width 11.3 degrees. */
     private static final class FSim {
@@ -54,31 +51,6 @@ class AimEvasionTest {
         void attack(int id) {
             ctx.clientSwing(t++);
             ctx.clientAttack(t++, id);
-        }
-
-        /**
-         * AimAssistTest.acquire: 20 degrees off, slowly in (slow entry at 11 off), settle 2 off the centre, then on by
-         * {@code past}. {@code bogus}: one swing + attack on an id nobody has, in the tick after the entry.
-         */
-        void acquire(float past, boolean bogus) {
-            attack(TARGET);
-            tick();
-            yaw = -70.0F;
-            tick();
-            for (int i = 0; i < 6; i++) {
-                yaw -= 3.0F;
-                if (bogus && i == 4) {
-                    attack(BOGUS);
-                }
-                tick();
-            }
-            for (float left = past; left > 0.0F; left -= 5.0F) {
-                yaw -= Math.min(5.0F, left);
-                tick();
-            }
-            for (int i = 0; i < 9; i++) {
-                tick();
-            }
         }
     }
 

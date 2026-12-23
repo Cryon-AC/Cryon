@@ -17,50 +17,6 @@ import java.util.function.Supplier;
 /**
  * HitSelectA: the player never clicks while the target cannot take damage, and clicks again exactly when it can. See
  * {@code docs/checks/hitselect.md}.
- *
- * <p>A 1.8 server gives damage and knockback to a hit only when the target's hurt resistance has run down to half
- * ({@code hurtResistantTime <= 10}), so after a landed hit the next 9 ticks of clicks are wasted. A HitSelect module
- * (Slinky Burst, Raven) cancels every click in that span and lets the next one through: the client goes silent for 9
- * ticks after each landed hit, with the target in reach, and the first click after it comes in tick 10-12. A hand that
- * clicks keeps clicking into the span now and then; a hand that times its hits on purpose misses tick 10 by a tick or
- * two, early as often as late.
- *
- * <p>A sample starts at a landed hit: an attack on a target whose last landed hit from this player is 10 or more client
- * ticks old (the module's own prediction). It counts only while the target is certainly within 3 blocks of the eye
- * (every lag branch) through ticks 1-9, so a clicker would have had it to hit. It ends at the first click or attack:
- * <i>early</i> before tick 10, <i>on time</i> in ticks 10-12, late after. When the last {@value #WINDOW} samples have
- * no early one and at least {@code margin} on time, every {@value #FAIL_EVERY}th sample after fails (weight 1;
- * threshold 2.5, decay per sample that does not hold). Measured on all traces (2026-11-23): humans with 20 samples in a
- * row without an early click had at most 16 on time (a deliberate one-hit-per-knockback test); 0 legit failures.
- * Client ticks are counted from tick-ending flying packets, so ping and jitter do not move them. O(lag branches) per
- * tick while a sample is open, no allocation unless it reports.
- *
- * <p>Clicks a module can fake (review 2026-12-20): an attack on an id the client was never sent is no click on a
- * target, and a swing without an attack in ticks 1-9 is no early click when every legitimate look of its tick held
- * the target within 3.0 ({@link PlayerContext#clickPickedProbe}): {@code clickMouse} then sends {@code C02} on it. A
- * swing that may have missed, or with a dig (a block in front), still counts.
- *
- * <p>HitSelectB ("wait for first hit"): the player stood next to another player for {@value #FIRST_SILENT} ticks or
- * more without a click and without using an item when its client processed a hit (own {@code S12}, processed when it
- * answered the transaction after it), and clicked within {@value #FIRST_REACT} ticks of that. A hand that waits reacts to
- * the hit in 3+ ticks (seeing it takes 150 ms+); the module only lifts its block on the hurt, under a clicker or a hand
- * that was clicking all along. A hand that pauses, or hits once per knockback, may click right after a hit as well: its
- * next click was due. So every engagement is weighed against how this player's own silences end ({@link #chance}): how
- * many of the last {@value #SILENCES} that lasted as long ended by a click within the same ticks, hit or not. Above
- * {@value #FIRST_CHANCE} it is not judged. Otherwise a fast one adds the log of {@value #FIRST_SHARE} over that chance to
- * the evidence, a slow one the log of what is left of both (below zero). From {@link #FIRST_EVIDENCE} on each fast one
- * fails; only confirmed failures are reported (docs/checks/hitselect.md). O(players near) per tick,
- * O({@value #SILENCES}) per engagement.
- *
- * <p>1.9+ clients: the 1.8 server's hurt resistance is the same, and with ViaVersion's attack speed 20 (or the default
- * 4) the client's own charge is full within 5 ticks, so it gives no reason to stay silent for 9. A hand that keeps the
- * 12.5 tick rhythm of a 1.9 sword is why on time ends at tick 11 for them. Reach is certain only
- * where every eye of the release has it to the release's pick box, a sneaking target's lower one too ({@link
- * PlayerContext#maxPointDistance}). A client that skips idle ticks may have run more ticks than it sent packets: an age
- * is a range from the packets to the packets plus {@link PlayerContext#skippedSince}. A sample counts only where all of
- * its range is early, on time or late; HitSelectB takes a reaction as fast only at its most and as slow only at its
- * least, and asks for {@value #FIRST_SILENT_MODERN} silent ticks: 10 without a click are the rhythm of every 1.9 sword,
- * and a hit just before the next click is due would look like a reaction to it.
  */
 public final class HitSelectChecks extends CheckFamily implements PlayerContext.TickListener,
         PlayerContext.FlagListener, PlayerContext.MotionListener, PlayerContext.ItemUseListener,
@@ -533,17 +489,5 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
     /** Most on-time samples in a window of {@value #WINDOW} without an early click. */
     public int bestOnTime() {
         return bestOnTime;
-    }
-
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
     }
 }

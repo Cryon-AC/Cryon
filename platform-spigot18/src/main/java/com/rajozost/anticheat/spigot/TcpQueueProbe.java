@@ -5,8 +5,6 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.latency.KernelRto;
-import com.rajozost.anticheat.proxyprobe.PeerGuard;
-import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
 import com.rajozost.anticheat.core.perf.Perf;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -34,8 +32,7 @@ import java.util.Map;
  * client's kernel). A real downlink outage keeps the queue full; a client that holds what it received (Blink In)
  * has acknowledged it.
  *
- * <p>Only for players connected directly: not with {@code bungeecord: true} in spigot.yml (there
- * {@link ProxyQueueProbe} asks the proxy instead, when {@code blinkg-proxy.secret} is set), not from a loopback
+ * <p>Only for players connected directly: not with {@code bungeecord: true} in spigot.yml, not from a loopback
  * address, not when the game address differs from the socket's (IP forwarding by a proxy), and not when
  * {@link PeerGuard} says the peer is not the player's own (a private address, or an IP seen with two accounts now or
  * before: a proxy without forwarding). A proxy acknowledges for the client, which would make lag behind it look like
@@ -43,9 +40,9 @@ import java.util.Map;
  *
  * <p>Async every 100 ms. Reads the table only while some player qualifies; allocation per read is the lines read.
  *
- * <p>PingSpoofC without a proxy: once a second the same table's RTO column of every such player's socket gives an
+ * <p>PingSpoofC: once a second the same table's RTO column of every such player's socket gives an
  * upper bound of the kernel's round trip to the client ({@link KernelRto}), passed to
- * {@link PingSpoofChecks#kernelRtt}. Behind BungeeCord the proxy answers instead ({@link ProxyQueueProbe}).
+ * {@link PingSpoofChecks#kernelRtt}.
  */
 final class TcpQueueProbe {
 
@@ -68,7 +65,6 @@ final class TcpQueueProbe {
     private final SessionRegistry sessions;
     private final CheckService checks;
     private final boolean bungee;
-    private ProxyQueueProbe proxy;
     private BukkitTask sampler;
     private BukkitTask classifier;
     private BukkitTask rttSampler;
@@ -103,16 +99,9 @@ final class TcpQueueProbe {
             return;
         }
         if (bungee) {
-            String secret = plugin.getConfig().getString("blinkg-proxy.secret", "");
-            if (ProbeProtocol.validSecret(secret)) {
-                serverMode = "behind BungeeCord/Velocity: Cryon-Proxy measures";
-                proxy = new ProxyQueueProbe(plugin, sessions, checks, secret.trim());
-                proxy.start();
-            } else {
-                serverMode = "behind BungeeCord/Velocity without blinkg-proxy.secret: not measured";
-                plugin.getLogger().info("BlinkG: bungeecord is on in spigot.yml and blinkg-proxy.secret is not set:"
-                        + " Blink In is not judged. Install Cryon-Proxy on the proxy and copy its secret here.");
-            }
+            serverMode = "behind BungeeCord/Velocity: not measured";
+            plugin.getLogger().info("BlinkG: bungeecord is on in spigot.yml: the proxy acknowledges TCP for the players,"
+                    + " so Blink In is not judged.");
             return;
         }
         guard = guardFile.load();
@@ -134,15 +123,7 @@ final class TcpQueueProbe {
         rttSampler = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::sampleRtt, 20L, 20L);
     }
 
-    /** The proxy probe, or null when this server does not ask a proxy. */
-    ProxyQueueProbe proxy() {
-        return proxy;
-    }
-
     void stop() {
-        if (proxy != null) {
-            proxy.stop();
-        }
         if (sampler != null) {
             sampler.cancel();
         }
@@ -233,7 +214,7 @@ final class TcpQueueProbe {
                     PingSpoofChecks pingSpoof = session.check(PingSpoofChecks.class);
                     if (pingSpoof != null) {
                         ChannelHelper.runInEventLoop(session.user().getChannel(),
-                                () -> pingSpoof.kernelRtt(session.context(), sampled, upper, 0L));
+                                () -> pingSpoof.kernelRtt(session.context(), sampled, upper));
                     }
                 }
             } catch (IOException | RuntimeException e) {

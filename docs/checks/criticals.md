@@ -32,6 +32,10 @@ true. Coming down to exactly (1E-9) the height the player last stood at, within 
 Exception found on a real trace (Drip, a server setback): a teleport sets the motion to 0, so the first tick after it
 stays at the teleport height with `onGround=false`. The tick after a teleport answer is not judged.
 
+A landing that moved less than the send threshold is reported without its position. A player who then sneaks at the foot
+of a ladder is held there in the air, and the next position sent is the ground height, below the last one. That step is
+the reported landing's, so it is no evidence.
+
 ## Attack window
 
 A, B and D each keep their own evidence for up to 8 ticks, inclusive. A burst is dated by its last report. The next
@@ -256,8 +260,9 @@ changes is what a vanilla client of the release sends (`docs/CLIENT-1.9.md`). On
 - **C**: not judged. A fall of a client that skips ticks has no exact length, and its timer is TimerA-C's.
 - **D**: the same frame order (answers at the start of a frame, clicks before the tick's movement). An attack's
   movement packet may belong to a later tick after a skipped one, and an answer may be followed by skipped ticks: a tick
-  is judged only where it is proven adjacent to the one before (`TickGaps`, a fall), and ViaVersion's idle filler is no
-  tick.
+  on the way down is judged only where it is proven adjacent to the one before (`TickGaps`, a fall), and ViaVersion's idle
+  filler is no tick. The ticks it is compared with need no proof: the way up, and the ground while the player slides on
+  from its last sent move (`PlayerContext.slidOn`). One that was skipped after all only raises their share.
 - **E**: PredictionA's movement code of the release (jump, step, cutoffs, climbing) predicts the hop.
 
 Measured: `ModernCriticalsTest` (1.9, 1.12.2, 1.18.1, 1.18.2, 1.20.4, 1.21.1 and 1.21.4, with and without ViaVersion's

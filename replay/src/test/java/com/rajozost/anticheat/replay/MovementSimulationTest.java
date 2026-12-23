@@ -3,7 +3,6 @@ package com.rajozost.anticheat.replay;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
@@ -60,7 +59,7 @@ class MovementSimulationTest {
         expect(Cheat.VELOCITY, CheckType.PREDICTION_A);
         expect(Cheat.TIMER, CheckType.TIMER_A);
         expect(Cheat.NOSLOW, InputRule.ITEM);
-        expect(Cheat.TIMER_SLOW, CheckType.TIMER_C);
+        expect(Cheat.TIMER_SLOW, CheckType.TIMER_A);
         expect(Cheat.NOWEB, CheckType.PREDICTION_A);
         expect(Cheat.GLIDE, CheckType.PREDICTION_A);
         expect(Cheat.AIRJUMP, CheckType.PREDICTION_A);
@@ -118,6 +117,33 @@ class MovementSimulationTest {
             }
             assertTrue(did > 0, mode + ": the mode never applied");
             assertTrue(seen > 0, mode + " not flagged by PredictionA");
+        }
+    }
+
+    /**
+     * A sprint jump's push along the look, without the jump, on the knockbacks that lift the client to a jump's height:
+     * one small miss in the tick that takes such a knockback. The ticks between them do not take it off again
+     * ({@code PredictionChecks.knockbacks}): before, 10 % of these misses were confirmed at the smallest push.
+     */
+    @Test
+    void smallMissesInKnockbackTicksAddUp() {
+        for (long seed = 11; seed <= 13; seed++) {
+            for (double push : new double[] {0.025D, 0.1D}) {
+                MovementSimulation[] ran = new MovementSimulation[1];
+                Flags flags = run(seed, Cheat.NONE, false, sim -> {
+                    ran[0] = sim;
+                    sim.hitMin = 14;
+                    sim.hitRange = 12;
+                    sim.bracketKnockback = true;
+                    sim.kbFromFront = true;
+                    sim.kbSprintShare = 1.0D;
+                    sim.velocityPhantomJump = push;
+                });
+                assertTrue(ran[0].phantomCuts > 20, "the mode never applied");
+                int seen = flags.getOrDefault(CheckType.PREDICTION_A, 0);
+                assertTrue(seen > 20, "seed " + seed + ": " + seen);
+                assertTrue(flags.confirmed >= 0.9D * seen, "seed " + seed + ": " + flags.confirmed + " of " + seen);
+            }
         }
     }
 
@@ -402,6 +428,8 @@ class MovementSimulationTest {
     static final class Flags extends EnumMap<CheckType, Integer> {
         private static final long serialVersionUID = 1L;
         private transient PredictionChecks prediction;
+        /** PredictionA's flags that were confirmed. */
+        private int confirmed;
 
         Flags() {
             super(CheckType.class);
@@ -427,6 +455,7 @@ class MovementSimulationTest {
         List<String> details = new ArrayList<>();
         ViolationSink sink = v -> {
             flags.merge(v.check, 1, Integer::sum);
+            flags.confirmed += v.confirmed && v.check == CheckType.PREDICTION_A ? 1 : 0;
             if (details.size() < 4) {
                 details.add(v.check + " " + v.detail);
             }
@@ -464,8 +493,8 @@ class MovementSimulationTest {
         tweak.accept(sim);
         sim.run();
         System.out.println(String.format((hub ? "HUB " + sim.doubleJumps + " jumps " + sim.flyingTicks + " flying "
-                + sim.allowedSprintTicks + " allowed sprint " : "") + "SIM %-12s seed %3d water %4d ladder %4d block %4d tp %2d judged %6d strict %6d failed %4d noslow %4d ladder judged %4d max %.6f flags %s %s", cheat, seed,
-                sim.waterTicks, sim.ladderTicks, sim.usingTicks, sim.teleports, prediction.judged(), prediction.strict(), prediction.failures(), prediction.judged(InputRule.ITEM), prediction.ladderJudged(), prediction.ladderMaxPassed(),
+                + sim.allowedSprintTicks + " allowed sprint " : "") + "SIM %-12s seed %3d water %4d ladder %4d block %4d tp %2d judged %6d strict %6d failed %4d noslow %4d flags %s %s", cheat, seed,
+                sim.waterTicks, sim.ladderTicks, sim.usingTicks, sim.teleports, prediction.judged(), prediction.strict(), prediction.failures(), prediction.judged(InputRule.ITEM),
                 flags, details));
         return flags;
     }

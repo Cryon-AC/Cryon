@@ -11,7 +11,6 @@ repositories {
 dependencies {
     "implementation"(project(":core"))
     "implementation"(project(":replay"))
-    "implementation"(project(":proxy-protocol"))
     // Non-transitive: its bungeecord-chat 1.8-SNAPSHOT dependency is no longer published, and nothing here uses it.
     "compileOnly"("org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT") { isTransitive = false }
     // Shaded and relocated into the plugin jar (like Grim), so servers need no separate PacketEvents plugin and another

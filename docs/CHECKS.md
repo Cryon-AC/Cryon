@@ -1,6 +1,6 @@
-# The 24 checks
+# The 22 checks
 
-An owner sees 24 checks: in `/ac menu`, `/ac checks`, alerts, bans, `violations.log` and `config.yml`. Each is made of
+An owner sees 22 checks: in `/ac menu`, `/ac checks`, alerts, bans, `violations.log` and `config.yml`. Each is made of
 rules, which look at the same cheat from different sides. A rule judges on its own, with its own buffer and limits, and
 an alert names it in brackets: `Reach (A)`, `Aim (KillAuraD)`. `violations.log` writes the same without the space:
 `Reach(A)`.
@@ -16,23 +16,21 @@ an alert names it in brackets: `Reach (A)`, `Aim (KillAuraD)`. `violations.log` 
 |---|---|---|
 | Reach | Hits or clicks players from further away than vanilla can. | ReachA, ReachB, ReachC, ReachD; AntiFireballA, AntiFireballB; MisplaceA, MisplaceB |
 | Hitbox | Hits that only land because the target's hitbox was made bigger. | HitboxA, HitboxB, HitboxD |
-| KillAura | Attacks in an order, at targets or with turns no real client makes (KillAura, AutoBlock, KnockbackDisplace). | KillAuraA, KillAuraB, KillAuraE, KillAuraF, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraK, KillAuraL, KillAuraM; AnchorAuraA; AutoBlockA, AutoBlockB; AutoToolB; BadPacketsG; CrystalAuraA; KnockbackDisplaceB, KnockbackDisplaceC |
+| KillAura | Attacks in an order, at targets or with turns no real client makes (KillAura, AutoBlock, KnockbackDisplace). | KillAuraA, KillAuraB, KillAuraE, KillAuraF, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraM; AnchorAuraA; AutoBlockA, AutoBlockB; AutoToolB; BadPacketsG; CrystalAuraA; KnockbackDisplaceB, KnockbackDisplaceC |
 | Aim | Rotations made by an aimbot or aim assist instead of a mouse. | AimH, AimM, AimP; KillAuraD, KillAuraN |
 | Wall | Hits through blocks or through another player. | WallA, WallB, WallC, WallD, WallE |
 | AutoClicker | Clicks too fast or too regular for a hand. | AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ |
-| Velocity | Takes less knockback than the server sent, or takes it late. | VelocityA, VelocityB, VelocityC, VelocityE, VelocityF, VelocityG, VelocityH, VelocityI, VelocityJ; KnockbackDelayA, KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE |
-| KeepSprint | Keeps its speed or its sprint after a sprint hit. | KeepSprintA, KeepSprintB; WTapB |
-| HitTiming | Hits, blocks or resets its sprint with a timing no hand keeps (WTap, HitSelect, BlockHit). | BlockHitA; HitSelectA, HitSelectB; WTapA, WTapD, WTapE |
+| Velocity | Takes less knockback than the server sent, or takes it late. | VelocityE, VelocityG, VelocityI; KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE |
+| HitTiming | Hits, blocks or resets its sprint with a timing no hand keeps (WTap, HitSelect, BlockHit). | BlockHitA; HitSelectA, HitSelectB; WTapA, WTapB, WTapD, WTapE |
 | Criticals | Critical hits without a real fall. | CriticalsA, CriticalsB, CriticalsC, CriticalsD, CriticalsE |
-| Movement | Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall, ladders and mounts. | FastLadderA; GroundSpoofA, GroundSpoofB; HorseJumpA; JumpA; PredictionA; SprintA; VehicleA, VehicleB |
-| NoSlow | Is not slowed down while using an item. | NoSlowA |
+| Movement | Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall, NoSlow, KeepSprint, less knockback, ladders and mounts. | GroundSpoofA, GroundSpoofB; HorseJumpA; JumpA; PredictionA; SprintA; VehicleA, VehicleB |
 | Phase | Moves into or through blocks (Phase, NoClip, VClip). | PhaseA, PhaseB, PhaseC, PhaseD |
 | InventoryWalk | Walks, turns or sprints with an inventory open. | InventoryWalkA, InventoryWalkB, InventoryWalkC, InventoryWalkD |
-| Timer | The client runs faster or slower than 20 ticks per second, or saves ticks up (TickBase). | TimerA, TimerB, TimerC; TickBaseA, TickBaseB |
+| Timer | The client runs faster or slower than 20 ticks per second, or saves ticks up (TickBase). | TimerA, TimerB; TickBaseA, TickBaseB |
 | Backtrack | Holds the server's packets back to hit targets where they were. | BacktrackA, BacktrackB, BacktrackC, BacktrackE, BacktrackF, BacktrackG; BlinkG |
 | Blink | Holds its own packets back while the game keeps running (Blink, FakeLag). | BlinkB, BlinkD, BlinkE, BlinkF; FakeLagA, FakeLagC, FakeLagD |
 | PingSpoof | Fakes a ping or answers the server's probes wrongly. | PingSpoofA, PingSpoofB, PingSpoofC, PingSpoofD, PingSpoofE, PingSpoofF, PingSpoofG, PingSpoofH; BadPacketsA, BadPacketsB, BadPacketsQ, BadPacketsY |
-| Scaffold | Places blocks it cannot see, reach or place that fast (Scaffold, Tower, FastPlace). | ScaffoldA, ScaffoldB, ScaffoldC, ScaffoldD, ScaffoldE, ScaffoldF, ScaffoldG, ScaffoldH, ScaffoldI; FastPlaceA, FastPlaceB, FastPlaceC; TowerA |
+| Scaffold | Places blocks it cannot see, reach or place that fast (Scaffold, Tower, FastPlace). | ScaffoldA, ScaffoldB, ScaffoldC, ScaffoldD, ScaffoldE, ScaffoldF, ScaffoldH, ScaffoldI; FastPlaceA, FastPlaceB, FastPlaceC; TowerA |
 | BlockBreak | Digs or uses blocks too fast, too many at once or through walls (FastBreak, Nuker, AutoTool). | AutoToolA; FastBreakA; InteractA, InteractB, InteractC, InteractD, InteractE, InteractF; NukerA, NukerB, NukerC |
 | AutoItem | Uses items and inventories faster than a human (ChestStealer, AutoPot, Refill, AutoFish). | AutoFishA, AutoFishB; AutoPotA, AutoPotB, AutoPotC; AutoTotemA; ChestStealerA, ChestStealerB, ChestStealerC; FastBowB; RefillA, RefillB |
 | BadPackets | Sends packets, or an order of packets, a vanilla client never sends. | BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsH, BadPacketsI, BadPacketsJ, BadPacketsK, BadPacketsL, BadPacketsM, BadPacketsN, BadPacketsO, BadPacketsP, BadPacketsR, BadPacketsS, BadPacketsT, BadPacketsU, BadPacketsV, BadPacketsW, BadPacketsX; PacketOrderA, PacketOrderB, PacketOrderC, PacketOrderD, PacketOrderE; VehicleC |

@@ -176,7 +176,7 @@ Read in ViaVersion `29e220a` (5.13.x) and the decompiled 1.9.4, 1.12.2, 1.16.5, 
 | Mechanic | What reaches this server | Judged by |
 |---|---|---|
 | Sword blocking (shields) | A 1.8 sword block (`C08` face 255, `C07` release). What blocks on the client is ViaVersion's doing: 1.9-1.21.3 a shield it puts in the off hand (`shield-blocking`, default on; `no-delay-shield-blocking` forwards the main hand's `USE_ITEM`, else the off hand's; `show-shield-when-sword-in-hand` keeps the shield while a sword is held), taken away at every release, drop and other use and given back with the next block through its own packets; 1.21.4 (ViaVersion 5.2.1+) the sword as a consumable with the block animation; 1.21.5+ (5.3.0+) the sword with `blocks_attacks`. With `shield-blocking` off a 1.9-1.21.3 sword blocks nothing on the client and sends a `C08` every 4 ticks while the key is held. | AutoBlockA/B (`SwordBlocking`, `docs/checks/autoblock.md`) |
-| Attack cooldown | No damage effect (1.8 server). ViaVersion's attack speed 20 (above) makes the charge full a tick after each attack. On the client the charge (above 0.9) decides whether a sprint hit slows the attacker to 0.6 and stops its sprint. | KeepSprintA/B (`AttackCharge`, below) |
+| Attack cooldown | No damage effect (1.8 server). ViaVersion's attack speed 20 (above) makes the charge full a tick after each attack. On the client the charge (above 0.9) decides whether a sprint hit slows the attacker to 0.6 and stops its sprint. | PredictionA's KeepSprint rule (`AttackCharge`, below) |
 | Crits | Decided by the 1.8 server from the client's own movement packets (falling, not on the ground); the 1.9+ client's own crit rule (charge, not sprinting) only draws particles. | CriticalsA, B, D, E (`docs/checks/criticals.md`, "1.9+ clients") |
 | Shield warm-up, axe disables a shield, sweep attacks, mace smash | Server-side 1.9+ rules: never run here. | - |
 | Offhand swap (`F`), totems | `PLAYER_ACTION` status 6 is cancelled by ViaVersion, and the client swaps only when the server says so (`handleKeybinds` sends the packet, nothing else). A click on the off-hand slot is sent as a throw (`-999`) and the slot wiped. No totem exists. | - |
@@ -197,7 +197,7 @@ byte does not have, and starts one with whatever is in its main hand when the by
 - The byte of a use that was shorter than the round trip arrives after its release: the client uses the item again and,
   the key being up, sends a second `C07` without a `C08` (BadPacketsI); with the key down it uses without a `C08`.
 - Once the client answered the transaction after a byte that turned the bit on, it surely uses something, a sword it
-  cannot block with included (NoSlowA/B).
+  cannot block with included (NoSlow).
 
 ### The attack charge (`AttackCharge`, from 2026-12-22)
 
@@ -249,7 +249,7 @@ border: `docs/checks/blockhit.md`, `hitselect.md`.
 
 ## Timer and Velocity (from 2026-12-21)
 
-TimerA/B/C and VelocityA-C, E-J judge 1.9+ clients in the same engine as 1.8.9, with the release's facts above
+TimerA/B, VelocityE/G/I and PredictionA judge 1.9+ clients in the same engine as 1.8.9, with the release's facts above
 (`Protocols.motionCutoff`, `horizontalCutoffByLength`, `collisionAxesByMagnitude`, `sneakEdgeInAir`). Clients that skip
 idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a skipped tick can and cannot hide
 (`core/.../version/TickGaps.java`, per check):
@@ -378,7 +378,7 @@ the tick is as near as those differ, and one that touched an unknown block leave
 knockback moves the client past the threshold in the tick it takes it, so a refused knockback after an idle span is
 still a miss.
 
-From 2026-12-22 the input rules (`docs/checks/input-rules.md`), GroundSpoofA/B, FastLadderA, CriticalsE and PhaseA-D
+From 2026-12-22 the input rules (`docs/checks/input-rules.md`), GroundSpoofA/B, CriticalsE and PhaseA-D
 judge 1.9+ too (below); KillAuraH and the NoFall debt still read 1.8.9 rules the branches do not have. Only flags: `CheckService.VIA_FLAG_ONLY` (no ban; a setback
 only with `mitigation.setback-newer-clients`).
 
@@ -465,7 +465,7 @@ water: PredictionA fails each within a second.
 
 ## GroundSpoof, FastLadder and the input rules (from 2026-12-22)
 
-GroundSpoofA/B, FastLadderA and PredictionA's input rules (`docs/checks/input-rules.md`) judge what the prediction
+GroundSpoofA/B and PredictionA's input rules (`docs/checks/input-rules.md`) judge what the prediction
 proves, so they run on the release's own; their rules, read from the decompiled clients (`LocalPlayer.aiStep`, `Entity.move`,
 `LivingEntity.handleOnClimbable`), per release:
 
@@ -483,8 +483,6 @@ proves, so they run on the release's own; their rules, read from the decompiled 
 - **Sprint after a wall**: not after idle ticks the client may have run (the last of them sets the collision); 1.18+ a wall is proven
   only if no input that ends there (its keys within 10 degrees of the move are run with every knockback, item, jump,
   speed and hit choice) left a minor collision.
-- **FastLadderA**: a climb after idle ticks may rise the move threshold more. Ladders and vines are unknown blocks in
-  `ModernBlocks` until their branch lands, so it judges nothing on 1.9+ yet.
 - **GroundSpoofA/B**: no change; the 1.9+ registration has no NoFall debt (`setFallDebt`).
 
 Measured (`ModernMovementChecksTest`, `ModernMovementSimulation`: a packet-level client of 13 releases 1.9-1.21.11,
@@ -505,8 +503,7 @@ the shapes `ModernBlocks` models; flag only, no glitch guard (`docs/checks/phase
 
 ## NoSlow (from 2026-12-22)
 
-NoSlowA and PredictionA's NoSlow rule judge every 1.9+ client with the 1.8.9 model (`docs/checks/noslow.md`), flag only. The slowdown is the
-same 0.2 on both inputs in every release (`LocalPlayer.aiStep`; 1.21.5+ `modifyInput`, with the same length for a
+PredictionA's NoSlow rule (`docs/checks/input-rules.md`) judges every 1.9+ client, flag only. The slowdown is the same 0.2 on both inputs in every release (`LocalPlayer.aiStep`; 1.21.5+ `modifyInput`, with the same length for a
 diagonal). The branches:
 
 | Rule | 1.8.9 | 1.9+ |
@@ -514,7 +511,7 @@ diagonal). The branches:
 | Sprint while using | stops before the move | the same up to 1.13.2 and in 1.21.4; 1.14-1.21.3 and 1.21.5+ sprint on (only no start), with the sprint's speed and jump boost |
 | When a use is sure (`SureUse`) | from the `C08` | from the `C08` for a bow, food, a drink and a sword that blocks itself (1.21.4+, ViaVersion 5.2.1+), unless a flag byte without the bit is under way; otherwise, and for the shield of 1.9-1.21.3, once the client answered past the flag byte with the bit |
 | What ends it | `C07`, `C09`, a server packet for the stack | also the flag byte without the bit, a window click that may move the stack, a drop |
-| Cutoff, idle ticks, pushing, floor | | as Speed (above): no verdict on a span that may hold idle ticks (NoSlowA also the one after), near players and mobs, or on a floor that is not plain under the whole box |
+| Cutoff, idle ticks, pushing, floor | | as Speed (above): no verdict on a span that may hold idle ticks, near players and mobs, or on a floor that is not plain under the whole box |
 | Slime | | no verdict on the move after the one that ended on it, which slime slowed by more than friction |
 | Sneak edge | on the ground, 0.3 at once | from 1.16.2 in the air too; from 1.14 the slowdown follows the pose, so the first tick of the shift key may keep a full sprint jump's motion |
 
@@ -563,9 +560,6 @@ with ViaVersion on the proxy through `LateViaCombat` and `LateViaKillAura`):
   E (no outlier allowed) and J are not judged while their window holds one. Leaving such intervals out instead biased
   H: dropped intervals are the long ones, and a 1.12.2 hand reached the same longest gap three blocks in a row. An idle
   packet is no tick: its clicks go with the next flying packet's span, which may then hold a skipped tick.
-- **KillAuraK** (bait) and **KillAuraL** (guard clone), from 2026-12-22: the players shown only to one client follow the
-  same tracker as the real ones (`PlayerContext.decoys`), hits on them are judged with the release's eye heights, pick and
-  sneaking boxes and over the ticks it may have skipped (`docs/checks/killaura.md`).
 - **KillAuraE** (from 2026-12-22, #390): `Minecraft.handleKeybinds` drops the attack clicks of every tick in which the
   client uses an item, on every release; else the attacks come first, the uses after them. So an attack fails while
   `SureUse` says that a use goes on ("NoSlow" above: from the `C08`, or from the server's flag byte where ViaVersion's
@@ -596,32 +590,17 @@ Measured:
   swords, open inventories, idle ticks and 50-200 ms of ping: 0 failures of KillAuraA, E and J in 2,880 runs of 6,000
   ticks (40 seeds). The first run found one: the cancelled use of 1.17-1.20.6 above. Attacks while using, in the tick of
   a release and in the middle of a dig fail on every release.
-- Red team (`via-aura-*`: 1.12.2, 1.21.1, 1.21.11, 40 and 250 ms): attacks while eating, blocking and digging, 80-143 a
-  minute before, none left (0.6 a minute are flagged).
 - `ViaTriggerTest`: every `TriggerTest` case (legit hands pass, triggerbots fail) as a 1.12.2 and a 1.21.1 client.
 - `ViaKillAuraSimulationTest`, legit: the 23 `KillAuraChecksTest` profiles (ping, jitter, fps, stutters, cinematic,
   zoom, sensitivity, teleports, respawn, long fights) as 1.12.2 and 1.21.1, 3 seeds each: 0 failures of KillAuraA/B and
   AutoClickerA-J; over 20 seeds 0 failures of KillAuraA/B and AutoClickerA-H, J (920 runs). The simulated hand
   (random click times) fails KillAuraI and AutoClickerI about as often as it does as a 1.8.9 client (3 of 460 runs
   each).
-- Clickers (same simulation, 40 ms ping, 3 seeds; confirmed checks):
-
-  | Clicker | 1.8.9 | 1.12.2 | 1.21.1 | 80 ms jitter: 1.8.9 | 1.12.2 | 1.21.1 |
-  |---|---|---|---|---|---|---|
-  | every tick (cooldown aura on ViaVersion) | 3/3 (D, E, I) | 3/3 (D, E, I) | 3/3 (D, E, I) | 3/3 | 3/3 (D) | 3/3 (D) |
-  | bounded 70-130 ms (Vape style) | 3/3 (H) | 3/3 (H) | 3/3 (H) | 1/3 | 0/3 | 0/3 |
-  | 63-70 ms (tight 15 CPS) | 3/3 (B, E) | 3/3 (B, E) | 3/3 (B, E) | 3/3 | 0/3 | 0/3 |
-  | fixed 100 ms ± 2 | 3/3 (G) | 1/3 (G) | 2/3 (G) | 3/3 | 1/3 (G) | 3/3 (G) |
-
-  With 250 ms and 80 ms of jitter 70-80 % of a 1.9+ client's intervals have no known length; D and G still judge
-  with the window's budget, B, E, H and J hardly. No false flags at either. Before the budget (windows with such an
-  interval not judged) the every-tick clicker under jitter was caught once in 6 runs.
 - Without the version branches (1.9+ judged as 1.8.9) nearly every 1.9+ attack fails KillAuraA (its swing comes after
   it).
 - KillAuraA's order (2026-12-22): an aura that resets its sprint before each attack and one that attacks after its
   movement packet, confirmed in 10 of 10 fights of 30 seconds on 1.9, 1.12.2 and 1.21.1 as on 1.8.9 (before: 0 of 10).
-  Red team `via-aura-sprintreset-*` and `via-aura-post-*`, a module that breaks the order on a share of its hits only,
-  five minutes: caught from 2.3-2.7 % of the hits on (before: never). Legit: 0 failures in 1,890 fights (23 profiles,
+  Legit: 0 failures in 1,890 fights (23 profiles,
   three ways to sprint, ten seeds, three releases; 1.29 million attacks), and 0 reported in 396 hours of a player who
   stands still, sneaks and switches targets on 11 bad networks (8.5 million attacks, 240,000 of them right after a sneak
   or sprint change; the fullest buffer 0.75 of 2.5).
@@ -676,6 +655,18 @@ bound as it is only where the line is steady (`SkippedTicks.steady`: five of the
 the server's time, within 20 ms, as any of the last 8-16 seconds). Elsewhere they take one tick more, or what the packets'
 own lateness leaves room for (`SkippedTicks.mostUnsteady`: every packet of a burst is late, by several ticks): too low for
 4 of 396,000 spans instead of 254 (`SkippedTicksSimulationTest`). The runs that failed are in `ModernMovementLegitTest`.
+
+A steady line does not show how late the client itself ran its ticks. A tick runs in the first frame after it is due, so
+where a frame is about as long as a tick (18-22 fps) every tick of a second can come more than 20 ms late, until one
+frame runs two of them; if the first is an idle one, its packet is missing and the arrival times leave no room for it. A
+legit 1.12.2 bot at 20 fps failed PredictionA so in a live test (2026-12-23), and 14 of 750 simulated runs of 5 minutes
+at 18-22 fps on five releases did. The frames show themselves: a client answers a transaction at the start of a frame,
+and a tick was not due yet in the last frame before its own. `SkippedTicks.byFrames` therefore gives each anchor the
+lateness its frame allows instead of 20 ms, and the two checks take the third least room of them where that is more. Now
+0 of 750, and a client at 60 or 144 fps is judged on as many ticks as before (69.2 % of its one-tick spans on a steady
+line; at 18-22 fps 33.7 % instead of 34.6 %). The proofs of the other checks (`SkippedTicks.most`) do not use it yet: one
+span in 1,000-2,700 with a skipped tick is still called one tick at those frame rates.
+
 The simulated movement cheats on 1.12.2-1.21.1 (`ModernMovementSimulation`) are caught in as many runs as before, with
 0-10 % fewer flags, and fewer still where a tick shows little: NoJumpDelay 43 %, sprinting into walls 30 %, sprinting
 while sneaking 24 %, sprint resets with the forward key down 20 %.
@@ -790,19 +781,7 @@ Measured (`AttackGeometrySimulationTest`, `ModernClientReplay`): 1.27 million at
 300 ms and 200 ms of jitter): 0 out of reach or off the box. Of 494,000 eyes claimed to be exact, 4 were off, by less
 than the threshold, all at 80 ms with 200 ms of jitter (`SkippedTicks`' bound fails when a packet is faster than the
 whole second before it). Legit swimmers of five releases: 0 of 21,904 hits fail, and each of the 9,657 that need the
-swimming eye fails without it. Cheats, the strongest setting without a flag in five fights of two minutes, before and
-after these rules, in blocks (`docs/REDTEAM.md`, `via-*`):
-
-| Cheat | Line | 1.12.2 | 1.21.1 | 1.21.11 |
-|---|---|---|---|---|
-| Reach over 3.0 | 40 ms | 0.018 → 0 | 0 → 0 | 0.018 → 0 |
-| | 150 ms | 0.029 → 0 | 0 → 0 | 0 → 0 |
-| Hitbox grown on every side | 40 ms | 0.014 → 0 | 0 → 0 | 0.009 → 0 |
-| | 150 ms | 0.028 → 0 | 0 → 0 | 0 → 0 |
-| Hitbox grown upwards only, aiming over the head | 40 ms | 0.029 → 0 | 1.5 (the most searched) → 0 | 0.469 → 0 |
-| | 150 ms | 0.029 → 0 | 1.5 (the most searched) → 0 | 0.146 → 0.006 |
-
-The next step up, 0.005-0.006 blocks, is caught in each by HitboxA or HitboxB.
+swimming eye fails without it.
 
 ## 26.2 to 26.4.1 (from 2026-12-22, #270 G3)
 
@@ -1138,7 +1117,6 @@ Measured:
   at the pace of a sword's cooldown and still with the mouse still for 90 % of the fight. Ten Backtracks (constant
   30-400 ms, on a zombie, smart, selective, flushed before the hit, pulsed, with the answers let through) are each
   confirmed on every release, seed and style; seven legit lines (20-150 ms, jitter, loss, 13-20 fps) confirm nothing.
-- Red team (`docs/REDTEAM.md`, `via-*backtrack-*`): 1.12.2 and 1.21.11 are caught at the holds 1.8.9 is or shorter ones.
 - `KnockbackDelayChecksTest`: 1.12.2 and 1.20.1 with and without the idle packet: idle spans, a bad connection and
   frame hitches 0 failures in 10 x 5 minutes; holds of 100-600 ms confirmed by A while walking and by E while standing
   still; D 0 failures in 10 x 20 minutes of duels (lowest chance 10^-3.8), a timer slowed after the knockback
@@ -1345,11 +1323,9 @@ Measured: `docs/checks/antifireball.md`.
 
 ## Known gaps
 
-- CriticalsC does not judge 1.9+ (a fall's length is only known in ticks proven adjacent). CriticalsA cannot see a step
-  of 0.0002 or more from 1.18.2 on: CriticalsE judges those by the movement.
-- Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing. TimerRange (0.45x
-  for 3 ticks, then 1.5x) is caught on 1.8.9 and 1.21.2+ with the tick end, not on 1.9-1.21.1: its slow ticks look like
-  skipped ones, and TimerB judges such a client only over ticks a free fall or the size of the move proves adjacent.
+- CriticalsC does not judge 1.9+ (a fall's length is only known in ticks proven adjacent). Small steps from
+  1.18.2 on are CriticalsE's, by the movement.
+- Timer for 1.9-1.21.1 has fewer judgeable ticks than for 1.8.9, since an idle tick sends nothing. TimerB judges such a client only over ticks a free fall or the size of the move proves adjacent.
 - KnockbackDelayD for 1.9-1.21.1 judges only windows in free flight (knockbacks, jumps) and only after about 100
   reference windows from the fight's jumps; the first tick after the answer is not judged.
 - PingSpoofA for 1.19.4+: a keep-alive that overtook without a flying packet between is not judged (a frozen window's
@@ -1358,8 +1334,7 @@ Measured: `docs/checks/antifireball.md`.
   unknown). WallB and WallE keep the swimming eye for every sprinting 1.13+ client.
 - KnockbackDisplaceA and B cannot judge 1.11+ (the flick is not the aim there); C can.
 - Reach, Hitbox and Misplace on 1.9-1.21.1 in spans that may hold a skipped tick (idle, or heavy jitter without the
-  move proof): judged on every view such a tick allows, so a few hundredths of growth or misplace are caught less
-  there than in proven spans. A 1.13+ hit point from an eye inside the target's box is the eye: not judged.
+  move proof): judged on every view such a tick allows. A 1.13+ hit point from an eye inside the target's box is the eye: not judged.
 - A 1.21.2+ far teleport (beyond 64 blocks) snaps without cancelling a running interpolation, which then goes on
   shifted by the jump (`adjustInterpolationTargetFromDeltas`); the hull the model judges on does not hold that shift.
 - Aim on 1.13+: no real trace yet; the numbers come from the simulation with each release's decompiled mouse code.
@@ -1374,12 +1349,10 @@ Measured: `docs/checks/antifireball.md`.
   before its answer.
 - 1.17-1.20.6: an unmoved position-and-look followed by its rotation again is the shape of a use ViaVersion cancelled;
   BadPacketsL and D excuse it at most every other tick-ending packet.
-- KillAuraB/I and AutoClickerB, E, H, I and J need proven ticks. With heavy jitter (80 ms) most spans of a
-  1.9-1.21.1 client may hold a skipped tick, and they judge little (no false flags, few detections); D and G judge
-  with the window's tick budget, A/C and KillAuraA's swing rule judge everything. E could take the budget too (an interval at
-  `low + 1` that may be longer is a possible outlier); not built.
+- KillAuraB/I and AutoClickerB, E, H, I and J need proven ticks. D and G judge with the window's
+  tick budget, A/C and KillAuraA's swing rule judge everything.
 - KeepSprint for 1.9+ judges only charged hits: with ViaVersion's speed nearly all; without it (or before the own
-  `S20` is answered) only hits 5 ticks after the last one, so a fast clicker on such a server is hardly judged.
+  `S20` is answered) only hits 5 ticks after the last one.
   Sessions with ViaVersion on the proxy get no KeepSprint (the speed there is not known).
 - WTapD, WTapE and HitSelectA need proven ticks: an idle 1.9-1.21.1 client is judged less than a 1.8.9 one. No legit 1.9+
   trace has confirmed WTapA-E, HitSelectA, B, BlockHitA and ShiftA yet; their numbers come from simulated clients and

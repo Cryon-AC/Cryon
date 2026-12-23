@@ -135,7 +135,7 @@ class CheckFileValuesTest {
         YamlConfiguration file = read("/config.yml");
         assertFalse(CheckFileValues.migrate(file, retired(), s -> { }));
         for (String key : new String[]{CheckService.DISPLACE_OFF_MIGRATION, CheckService.PREDICTION_SETBACK_MIGRATION,
-                CheckService.CLONE_CAP_MIGRATION, CheckService.CANCEL_HITS_MIGRATION,
+                CheckService.CANCEL_HITS_MIGRATION,
                 CheckService.VERSION_KICK_MIGRATION}) {
             assertTrue(file.getBoolean(key), key);
         }

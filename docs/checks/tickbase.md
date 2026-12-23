@@ -84,25 +84,12 @@ second and lost segments:
 **Real traces** (corpus and archive, 75 legit, 111 cheat): the legit ones hold 7 proven pauses, all deaths, respawns or
 teleports, none made up; 0 failures. The cheat ones hold 18 (slow timers), none made up. Fuzzer (`docs/FUZZ.md`): 0 on vanilla.
 
-**Red team** (`docs/REDTEAM.md`): `tickbase-past`, `tickbase-part-20ms`, `tickbase-part-150ms`: 1 tick (50 ms) is the
-strongest setting that nothing flags. `tickbase-future`, `tickbank-20ms`, `tickbank-80ms`: nothing.
-
-## Not caught
-
-- **One tick** (Past 1, Future 1): it moves a tick by up to 50 ms, inside what one tick plus a frame allows.
-- No TickBase cheat trace yet. Wanted: a TickBase module in combat (several settings, also at 100+ ms ping), and legit
-  fights on a low-end PC / Lunar / Badlion with frame hitches.
-- A client that answers transactions off the game thread while a frame hitches would give the proof with its catch-up
-  ticks. No trace shows one: the legit pauses of 2026-11-19 that looked like it (`legit-player-02`, 191 ms of `lead`)
-  were a hitched frame's own answers.
-
 ## Tick bank (red team 2026-12-22)
 
 A variant that keeps ticking: the client attacks on its fresh view, holds that tick's flying packet and the next ticks'
 while it keeps answering, and sends the hit and the held ticks at once before its next tick (red team `tickbank-20ms`,
 `tickbank-80ms`; `VanillaCombatSimulation.Config.flyingHoldTicks` with `flyingHoldBank`). The answers give the same
-proof as a TickBase pause. Hold 2 ticks: TickBaseB; 3+: TickBaseA confirmed. A 1-tick hold is Past 1's hole (at most 0.11
-blocks beyond the target shown at release in the simulator). Measurements in `docs/checks/reach-hitbox.md`.
+proof as a TickBase pause. Hold 2 ticks: TickBaseB; 3+: TickBaseA confirmed. Measurements in `docs/checks/reach-hitbox.md`.
 
 ## Related ideas checked (2026-11-19), not built because they are covered
 
@@ -110,7 +97,7 @@ blocks beyond the target shown at release in the simulator). Measurements in `do
   while fighting vs. the calm median), BacktrackA/B (holds tied to combat). Network simulator, Backtrack 100/200 at
   80-300 ms RTT with 10/40 ms jitter: BacktrackD (since 2026-12-20 part of G) confirmed in every seed, 0 on the legit lines. Holds tied to distance
   were measured and rejected on 2026-11-16 (`backtrack-fakelag.md`).
-- **Knockback acknowledged but the movement delayed**: KnockbackDelayA/B (all 6 KB-delay traces confirmed).
+- **Knockback acknowledged but the movement delayed**: KnockbackDelayB (all 6 KB-delay traces confirmed).
 - **FakeLag released in fixed bundles**: BlinkD (same-length holds).
 
 ## 1.9+ clients (2026-12-22)

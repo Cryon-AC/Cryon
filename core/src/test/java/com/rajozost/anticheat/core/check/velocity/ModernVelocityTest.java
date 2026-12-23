@@ -149,7 +149,7 @@ class ModernVelocityTest {
                 legit(sim, 3);
                 sim.jumpResetChance = 0.6D;
             });
-            assertEquals(0, o.flags(CheckType.VELOCITY_B), r[0] + " seed " + r[1] + " " + o.details);
+            assertEquals(0, o.flags(CheckType.PREDICTION_A), r[0] + " seed " + r[1] + " " + o.details);
         }
     }
 
@@ -239,7 +239,7 @@ class ModernVelocityTest {
 
     @Test
     void refusedKnockbackIsFlaggedOnEveryRelease() {
-        expect("Velocity", sim -> {
+        expect("Prediction", sim -> {
             sim.velocityHorizontal = 0.0D;
             sim.velocityVertical = 0.0D;
         }, "refused");
@@ -247,11 +247,11 @@ class ModernVelocityTest {
 
     @Test
     void partialKnockbackIsFlaggedOnEveryRelease() {
-        expect("Velocity", sim -> sim.velocityHorizontal = 0.8D, "80 % horizontal");
-        expect("Velocity", sim -> sim.velocityVertical = 0.8D, "80 % vertical");
+        expect("Prediction", sim -> sim.velocityHorizontal = 0.8D, "80 % horizontal");
+        expect("Prediction", sim -> sim.velocityVertical = 0.8D, "80 % vertical");
     }
 
-    /** An explosion's push alone: PredictionA follows it (VelocityA-J judge knockback packets). */
+    /** An explosion's push alone. */
     @Test
     void cutExplosionsAreFlaggedOnEveryRelease() {
         expect("Prediction", sim -> {
@@ -264,7 +264,7 @@ class ModernVelocityTest {
 
     @Test
     void delayedCutsAreFlaggedOnEveryRelease() {
-        expect("Velocity", sim -> {
+        expect("Prediction", sim -> {
             sim.velocityHorizontal = 0.8D;
             sim.velocityDelayTicks = 1;
         }, "80 % a tick late");

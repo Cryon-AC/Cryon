@@ -11,14 +11,6 @@ import java.util.UUID;
 /**
  * CriticalsE: a critical hit at the end of a hop that no 1.8.9 input makes (mini jumps, low hops, packet hops). Main
  * thread, fed by {@code PredictionChecks.drain} after each predicted tick. See {@code docs/checks/criticals.md}.
- *
- * <p>The server gives a critical when the last movement packet was in the air with a fall distance above 0 (sum of the
- * downward moves since the last on-ground packet). A hop starts at the first in-the-air packet after an on-ground one.
- * The hop is a mini jump when one of its packets, within {@link #MAX_HOP_TICKS} of the take-off, misses the prediction
- * strictly (state known, tolerance 1E-5) in height: 1.8.9 leaves the ground only by a 0.42 jump (or a step, knockback,
- * a slime bounce, which the prediction has), so a hop of 0.1 or 0.0625 is no client tick. An attack whose server state
- * is that hop falling is a critical bought with the illegal hop. Fails once per hop; other critical attacks take
- * {@code decay} off. Allocation free except on a failure.
  */
 public final class CriticalsHop {
 

@@ -4,24 +4,17 @@ dependencies {
     "testImplementation"(testFixtures(project(":core")))
 }
 
-// Opt-in ScoreboardTest: ./gradlew :replay:test --tests '*ScoreboardTest*' -Dscoreboard=<dir> -Dscoreboard.out=<file>
-// Opt-in PredictionTraceTest folder (-Dprediction.traces=<dir>) and PredictionDebugTest (-Dprediction.debug=<corpus file>).
+// Opt-in PredictionTraceTest folder (-Dprediction.traces=<dir>).
 tasks.named<Test>("test") {
     // MarginAuditTest replays every trace many times on all cores.
     if (System.getProperty("margins.audit") != null) maxHeapSize = "4g"
     listOf(
-        "simulator.update", "traces.pseudonymize", "traces.rename", "simulator.base", "timerheadroom", "scoreboard",
-        "scoreboard.out", "warmup", "warmup.seconds", "prediction.traces", "prediction.debug", "rotdump",
-        "rotdump.out", "aimcorrection", "aimcorrection.out", "aimcorrection.sim",
-        "aimreaction", "aimreaction.out", "hsdump", "hsdump.out", "vgdump",
-        "vgdump.out", "adaptive.off", "margins.audit", "margins.audit.match", "margins.audit.threads",
-        "margins.audit.out", "margins.audit.shard", "simulator.dump", "simulator.dump.match", "load.players",
-        "load.visible", "load.ticks", "load.spread", "load.warmup", "load.drainThreads", "load.modern", "fuzz.world",
-        "fuzz.seed", "fuzz.seeds", "fuzz.offset", "fuzz.ticks", "fuzz.memory.ticks", "fuzz.budget", "bridge.debug",
-        "bridge.bench", "bridge.module", "bridge.seeds", "bridge.sweep", "bridge.seed", "bridge.technique",
-        "phase.traces", "humanfit", "humanfit.iters", "humanfit.refine", "humanclicks", "humanclicks.ms", "humanaim",
-        "humantracks", "humantracks.seeds", "humantracks.each", "humantracks.match", "humantracks.long",
-        "simulator.humanSeeds"
+        "simulator.update", "traces.pseudonymize", "traces.rename", "simulator.base",
+        "prediction.traces", "adaptive.off", "margins.audit",
+        "margins.audit.match", "margins.audit.threads", "margins.audit.out", "margins.audit.shard", "simulator.dump",
+        "simulator.dump.match", "load.players", "load.visible", "load.ticks", "load.spread", "load.warmup", "load.drainThreads", "load.modern", "fuzz.world",
+        "fuzz.seed", "fuzz.seeds", "fuzz.offset", "fuzz.ticks", "fuzz.memory.ticks", "fuzz.budget",
+        "phase.traces", "humanfit", "humanfit.iters", "humanfit.refine", "simulator.humanSeeds"
     ).forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
 }
 
@@ -69,7 +62,7 @@ tasks.register<JavaExec>("thresholds") {
 }
 
 // Automatic red team (docs/REDTEAM.md): searches each cheat's settings for the strongest one no check flags.
-// ./gradlew :replay:redTeam [-Dredteam.match=<regex on the attack id>] [-Dredteam.update=true] [-Dredteam.budget=150] [-Dredteam.threads=<cores>]
+// ./gradlew :replay:redTeam [-Dredteam.dir=<folder of the private baseline>] [-Dredteam.match=<regex on the attack id>] [-Dredteam.update=true] [-Dredteam.budget=150] [-Dredteam.threads=<cores>]
 tasks.register<Test>("redTeam") {
     description = "Writes build/redteam/hulkort.md: the largest undetected advantage per cheat."
     val test = project.the<SourceSetContainer>()["test"]
@@ -77,7 +70,7 @@ tasks.register<Test>("redTeam") {
     classpath = test.runtimeClasspath
     filter { includeTestsMatching("*RedTeamTest") }
     systemProperty("redteam", "true")
-    listOf("checks.off", "redteam.match", "redteam.update", "redteam.budget", "redteam.threads").forEach { k ->
+    listOf("checks.off", "redteam.dir", "redteam.match", "redteam.update", "redteam.budget", "redteam.threads").forEach { k ->
         System.getProperty(k)?.let { systemProperty(k, it) }
     }
     // Not part of the coverage report, and the probes (one shared array per class, written on every branch) make the
@@ -103,7 +96,7 @@ tasks.register<Test>("consolidation") {
 }
 
 // Cryon against GrimAC (docs/GRIM-BENCHMARK.md): the same traces and red-team attacks through our checks and a port of
-// Grim's. ./gradlew :replay:grimBenchmark [-Dgrim.redteam=false] [-Dgrim.match=<regex on the attack id>] [-Dgrim.update=true]
+// Grim's. ./gradlew :replay:grimBenchmark [-Dredteam.dir=<folder of the private baseline>] [-Dgrim.match=<regex on the attack id>] [-Dgrim.update=true]
 tasks.register<Test>("grimBenchmark") {
     description = "Writes build/grim-benchmark/report.md: detection, time to detect and false flags against Grim."
     val test = project.the<SourceSetContainer>()["test"]
@@ -111,7 +104,7 @@ tasks.register<Test>("grimBenchmark") {
     classpath = test.runtimeClasspath
     filter { includeTestsMatching("*GrimBenchmarkTest") }
     systemProperty("grimbench", "true")
-    listOf("grim.redteam", "grim.match", "grim.update", "redteam.budget").forEach { k ->
+    listOf("redteam.dir", "grim.match", "grim.update", "redteam.budget").forEach { k ->
         System.getProperty(k)?.let { systemProperty(k, it) }
     }
     testLogging { showStandardStreams = true }
@@ -139,7 +132,7 @@ tasks.register<JavaExec>("jmh") {
     mainClass.set("com.rajozost.anticheat.replay.BenchMain")
     workingDir = projectDir
 }
-// CI budget (.github/workflows/build.yml, job JMH-budget): the hot paths may not get more than 10 % slower or
+// CI budget (.github/workflows/daily.yml, job JMH-budget): the hot paths may not get more than 10 % slower or
 // allocate more than 10 % more. -Pbudget=update writes new values for the running JDK.
 tasks.register<JavaExec>("jmhBudget") {
     group = "verification"

@@ -18,6 +18,7 @@ import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.player.UserProfile;
 import com.github.retrooper.packetevents.protocol.util.LegacyComponent;
+import com.github.retrooper.packetevents.protocol.util.LegacyComponent;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.adventure.AdventureSerializer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAttachEntity;
@@ -51,22 +52,9 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Anti-ESP / anti-Nametags: rewrites what one viewer is told about other players, so ESP, Nametags and ArmorHUD
- * modules learn nothing useful (see {@code docs/checks/anti-esp.md}). Called by {@link OutboundBridge} for every
- * packet after the bridge has fed the real values to the core, on the viewer's network thread, and touches no
- * Bukkit API.
- *
- * <p>PacketEvents hands every connection its own decoded copy of the packet (it decodes the bytes this connection
- * is about to send), so a rewrite never reaches another viewer, and the server's packet object is never touched.
- * A packet is only re-encoded when something actually changed.
- *
- * <p>Names: every other connected player's profile is sent under one shared name (in a client-only team that hides
- * its nametag), and an invisible marker armor stand that gets every move of the player carries the real name at
- * vanilla's label height ({@link NameTags}); stands use negative entity ids and are sent silently after the packet
- * that needs them.
- *
- * <p>Only other players are shielded: entity ids spawned as players ({@code S0C}) other than the viewer's own. Mobs
- * and the viewer itself (whose health arrives through {@code S06 UpdateHealth}) are never touched.
+ * Anti-ESP / anti-Nametags: rewrites what one viewer is told about other players, so ESP, Nametags and ArmorHUD modules
+ * learn nothing useful (see {@code docs/checks/anti-esp.md}). Called by {@link OutboundBridge} for every packet after
+ * the bridge has fed the real values to the core, on the viewer's network thread, and touches no Bukkit API.
  */
 final class EspShield {
 
@@ -562,7 +550,7 @@ final class EspShield {
      * the fake name over the players (Nametags modules ignore it). Sent after this packet, so after the join.
      */
     private void hideFakeName(PacketSendEvent event, Session session, String fakeName) {
-        WrapperPlayServerTeams.ScoreBoardTeamInfo info = GuardCloneService.teamInfo("", "");
+        WrapperPlayServerTeams.ScoreBoardTeamInfo info = emptyTeam();
         if (info == null) {
             if (!failureLogged) {
                 failureLogged = true;
@@ -573,6 +561,24 @@ final class EspShield {
         User user = session.user();
         event.getTasksAfterSend().add(() -> user.sendPacketSilently(new WrapperPlayServerTeams(HIDE_TEAM,
                 WrapperPlayServerTeams.TeamMode.CREATE, info, Collections.singletonList(fakeName))));
+    }
+
+    /** A team without name, prefix or suffix, its nametags hidden; null if this PacketEvents cannot build one. */
+    private static WrapperPlayServerTeams.ScoreBoardTeamInfo emptyTeam() {
+        try {
+            for (Constructor<?> k : WrapperPlayServerTeams.ScoreBoardTeamInfo.class.getConstructors()) {
+                if (k.getParameterTypes().length == 7 && k.getParameterTypes()[0] == LegacyComponent.class) {
+                    // LegacyComponent's other constructor names Adventure's Component, which is not on the compile path.
+                    LegacyComponent none = LegacyComponent.class.getConstructor(String.class).newInstance("");
+                    return (WrapperPlayServerTeams.ScoreBoardTeamInfo) k.newInstance(none, none, none,
+                            WrapperPlayServerTeams.NameTagVisibility.NEVER, WrapperPlayServerTeams.CollisionRule.ALWAYS,
+                            null, WrapperPlayServerTeams.OptionData.NONE);
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+        return null;
     }
 
     /**

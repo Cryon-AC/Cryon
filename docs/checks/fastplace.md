@@ -48,17 +48,6 @@ one if that makes it long enough. A skipped tick is taken once (`SkipClock`, `do
 left for fails. Before the version branches, a 1.9 client holding the button while standing still
 failed FastPlaceB (two targets "in one tick") and FastPlaceC (a 4-tick cadence counted as 2). Only flags.
 
-## What is not caught (honest limits)
-
-- **FastPlace delay 1-2 in short bursts**: FastPlaceC needs 24 equal 2-tick or 22 equal 3-tick intervals (about
-  2.4 / 3.3 s held). A steady human clicker gives the same cadence for a while: legit left-click runs in the corpus
-  reach 11 (2 ticks) and 9 (3 ticks); a simulated clicker at exactly 10 or 6.67 cps with 25 ms jitter per press
-  reaches 20 (unit test `steadyHumanClickingPassesC`). The server cannot see whether the button is held, so shorter
-  runs stay unjudged. A delay that gives 4 ticks is vanilla.
-- **FastPlace delay 0 with clicking by hand** at under 20 cps looks like normal clicking.
-- **Scaffold that places at most one block per tick** passes FastPlaceB. Rotations, face visibility and place reach
-  are not judged yet (a later Scaffold family).
-
 ## Measured
 
 No FastPlace, Scaffold or legit bridging traces exist yet (TRACE-LISTE B16-B18). Measured on the corpus (2026-11-09):

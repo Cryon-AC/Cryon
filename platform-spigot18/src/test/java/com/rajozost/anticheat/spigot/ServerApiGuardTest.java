@@ -49,7 +49,6 @@ class ServerApiGuardTest {
 
     private static final String LIST = "server-api/legacy-only.tsv";
     private static final File LIST_SOURCE = new File("src/test/resources/" + LIST);
-    private static final String PLUGIN_PACKAGE = "com/rajozost/anticheat/spigot/";
     /** Package of the 1.8.8 engine: never loaded on a modern server, so free to use the 1.8 API. */
     private static final String LEGACY_ENGINE = "com.rajozost.anticheat.spigot.engine.legacy";
     /** Package of the modern engine: loaded on a modern server only, so never a 1.8-only use, listed or not. */

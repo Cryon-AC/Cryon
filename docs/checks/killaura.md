@@ -1,4 +1,4 @@
-# KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraH, KillAuraI, KillAuraJ, KillAuraK, KillAuraL, KillAuraM, KillAuraN
+# KillAuraA, KillAuraB, KillAuraD, KillAuraE, KillAuraF, KillAuraH, KillAuraI, KillAuraJ, KillAuraM, KillAuraN
 
 Kill aura picks targets and attacks them for the player: any player in range or chosen ones, several at once, through
 walls, without looking at them. Hits through walls are WallA's job (`docs/checks/wall.md`). Each check below judges one
@@ -237,8 +237,7 @@ failures.
 were judged. The server ends a meal itself, 32 ticks after it handled the `C08`, and only then writes `S19`, so a client
 that has answered at most 30 transactions written after the `C08` (at least one per server tick) surely still eats, at
 any ping or server lag; the bound NoSlow and PredictionA use. An attack or right click on a player (KillAuraJ) in that
-time fails as during a block. Red team (`aura-eating-40ms/-250ms`): 48-65 attacks a minute passed every check before,
-0 after (`aura-blocking` was 0 already). 0 failures on the corpus and the archive (the fuzzer's client does not eat).
+time fails as during a block. 0 failures on the corpus and the archive (the fuzzer's client does not eat).
 
 **A use that only looks over (2026-12-22, #323).** The server keeps a use going until its own player tick finds another
 stack in hand; what ends it in the model but not there hid every attack that followed:
@@ -259,9 +258,6 @@ stack in hand; what ends it in the model but not there hid every attack that fol
 - *Fewer than half of the meals* flag nobody, but gain nothing either: `mitigation.item-use-fix` ends the server's meal
   at the first hit that lands in it ([Inventory](inventory.md#item-use-fix-mitigationitem-use-fix)).
 
-Red team (`aura-blocking-click`, `aura-eating-click`, `-swap`, `-resync`, 40 and 250 ms), attacks per minute that pass
-every check: 60-114 → 0 with the click, 35-38 → 8-9 with the slot change, 87-95 → 3 with the resent inventory. Those
-rest only pass the checks: with the item use fix (default) no meal with a landed hit in it is ever finished.
 Corpus and archive: 0 failures; only 7 of their meals carry the server's
 flag byte (recorded from 2026-12-19), none looked over early, so this rule still needs traces with eating.
 
@@ -270,8 +266,7 @@ itself (pick block, creative inventory, `C10`), which ends a block without a pac
 while block-hitting ("sword bug").
 
 What it catches: "vanilla" AutoBlock (block and keep attacking), and "packet"/"interact" AutoBlock that releases,
-attacks and blocks again within one tick. An AutoBlock that releases a tick earlier and blocks after the attack is
-what a block-hitting human does and passes; it only looks like blocking.
+attacks and blocks again within one tick.
 
 Measured: all 103 corpus traces and all 136 traces in `/mnt/project-files/traces` (legit block-hitting included:
 570+ attack-then-block ticks, 300+ uses with item records): **0 failures**. No trace with AutoBlock exists yet. Exact,
@@ -379,8 +374,7 @@ median aim error 1.7-2.3 degrees vs 2.9-12 for humans, and up to 17 rotating tic
 per 40 ticks vs at most 7 for humans. Both separations vanish once ticks where the target stands still are left out
 (a human micro-adjusting on a still target looks the same), and the lag of corrections (aim error to next turn) is the
 same as a human's. No AimAssist check is built: none of these separates it from legit play without false flags. More
-AimAssist traces (other clients, Simple/Center modes, moving targets) are needed. The research dump
-`RotationDumpTest` (`-Drotdump=<dir> -Drotdump.out=<dir>`) writes the per-tick look, eye and nearest target.
+AimAssist traces (other clients, Simple/Center modes, moving targets) are needed.
 
 ### Three more aim ideas tested (2026-11-19), none built
 
@@ -435,7 +429,6 @@ gradually.
 
 **Tightened 2026-12-04 (12 -> 9 of 16).** Legit max is 4/16 in the simulator (40 seeds) and 6/16 on all traces, so 9
 is 3 above. Simulator MoveFix: 83 -> 594 failures over 10 seeds. 0 new flags on any trace.
-- An aura that also turns the camera (not silent) has nothing to hide and is not caught here.
 
 **Only in fights (2026-12-11).** Key changes count only within 40 client ticks (2 s) of an attack; outside that the
 keys are treated as unknown. A silent aura's rotations differ from the camera only while it has a target, so this loses
@@ -588,264 +581,6 @@ trace (nothing to judge). Traces now record `C02` INTERACT/INTERACT_AT, so the n
 real traffic. Wanted: a legit trace with lots of block-hitting while the crosshair is on the opponent, and AutoBlock
 traces (Vape, Slinky, Drip, Raven/LiquidBounce-style clients) with the "interact" or "packet" modes.
 
-## KillAuraK: the bait (2026-11-23)
-
-A different kind of check: instead of reading what the client sends, the server asks it a question only an aura
-answers. A 1.8.9 client attacks only what its crosshair is on (`objectMouseOver`, the ray from the eye along the
-look), so a player must first turn the view onto an entity before it can hit it. A 360-degree aura picks targets from
-the world's entity list, turns its packets onto the closest one and hits it, wherever it is.
-
-**The bait.** When a player hits another player and KillAuraK is enabled, at most every 15-30 s (random) and 2-10
-ticks after the hit, the server shows only that player a fake player 2.2 blocks straight behind them
-(`AuraBaitService`): a tab-list entry and a spawn, both removed again after 3 ticks. The packets are written
-silently, so neither this plugin's checks, the trace nor other plugins see them. The server does not know the bait:
-`InboundBridge` drops every attack and right click on it before the checks and the server.
-
-**Looks like a player (2026-12-22).** Most auras have an "AntiBot" that leaves out what no real player looks like. Until
-then the bait had a random entity id above a billion, a name of random characters, no skin, no armor and no move, so
-LiquidBounce legacy's AntiBot left it out on two of its default settings, and no aura behind one hit it. Now it is shown
-as the player being fought would be:
-
-| An AntiBot asks for (default: LiquidBounce legacy's) | The bait |
-|---|---|
-| an entity id a server hands out (default) | the next one of the server's own counter, so no real entity gets it |
-| a move on the ground (default) | appears 0.2 blocks further back and takes one step up to its place |
-| a tab-list entry with the same name (default), a ping | the opponent's ping; a name as players pick them, that nobody online has |
-| armor, an item in the hand | what the opponent wears and holds, as Anti-ESP shows it |
-| an arm swing | one, as it appears |
-| health of at most 20 | 2-8, so an aura that goes for the weakest picks it too |
-| a skin | the opponent's |
-
-Without a fight (`/ac probe`) it wears iron and the tested player's own skin. The live test's `Cheat360Aura` hits
-only what such an AntiBot lets through. It found that none of our fake players had ever worn anything on 1.8.8: the
-conversion of the items failed there without a word (2026-12-23, fixed for KillAuraL's clone too).
-
-**The rule** (`AuraBaitChecks`). Every client tick from the spawn until the attack (or until 2 s after the removal,
-which travels with the ping) records the angle between the look (vanilla look vector) and the direction from the eye
-to the middle of the bait's box; the look the server had when it wrote the spawn counts as the tick before the first.
-An attack that comes before any tick is judged on that look alone: on a ping under 50 ms an aura that takes the bait at
-once hits it before its next flying packet, so that look is still the one of its last tick. Until 2026-12-23 those hits
-were left out for 1.8.9 clients, at the live test's 9 ms nearly all of them. An attack on the bait fails
-
-- **behind** (+1): the angle was at least **90 degrees** on every tick and at least **120 degrees** on the last tick
-  before the attack. The click comes from a frame at most one tick after that tick, so a hand would have to flick
-  100+ degrees in under 50 ms onto a player it never saw. Catches auras without rotations and auras that hit before
-  they send the turn.
-- **snap** (+0.5): at least 90 degrees on every tick but the last and under 90 on the last: the view found the bait in
-  its first tick in view and the hit came in the next tick, under about 100 ms after a player it never saw appeared.
-  Catches auras that send the turn first (most silent auras). Half weight, because a hand that flicks around while
-  clicking can land on it by chance.
-
-A player who has the bait in view on any tick before the last is never judged (turning around, seeing it and hitting
-it is legit). One judgement per bait; each bait shown and not hit takes 0.25 off; threshold 2.5: the third bait hit
-from behind, or the fifth snap, is confirmed. At the fastest cooldown that is 45 s to 75 s of fighting. Alerts only,
-ban-vl 0.
-
-**Off by default** (`KillAuraK.enabled: false`): it sends the client a fake player, which shows for 3 ticks in the
-tab list and may be noticed. Turn it on in `config.yml` or the menu.
-
-**Limits.** An aura with a field-of-view limit (under about 240 degrees), or an "AntiBot" that ignores players for some
-seconds after they spawn, never hits the bait: no failure, only no detection. An aura that turns onto the bait and
-waits a tick before hitting it is not caught here (KillAuraF/G judge that snap). A player looking almost straight down
-has the bait under 90 degrees from the start and is never judged.
-
-**Known false positives:** the hit needs the bait under the crosshair, so none come from rendering. A hand that spins
-120+ degrees in one tick and clicks exactly on the bait fails behind once; one that flicks around (to an opponent
-behind it) while spam-clicking and lands on the bait fails snap at half weight. Three behind or five snaps without
-decay are not plausible for a hand.
-
-**Measured:** unit tests only (`AuraBaitChecksTest`): three hits from behind confirm, five snaps confirm (also a snap in
-the first tick, against the look at the spawn), a hit before any tick fails when the bait stood behind the look at the
-spawn; turning to the bait first, a snap with a tick in view before the hit, a last tick only 100 degrees off, a bait in
-view at the spawn, an unknown look and a disabled check never fail; one judgement per bait, the late window and decay. No
-trace holds a bait (the packets are silent). The live test's `Cheat360Aura` counts the baits it hits and those its
-AntiBot leaves out. Wanted: a live test with Vape/Drip/Raven KillAura (360 FOV) and a legit fight with the bait on.
-
-**1.9+ clients (2026-12-22, only flags).** The same two rules, over every eye height the release and pose allow (sneaking
-1.27 from 1.14, swimming 0.4 from 1.13 while it may sprint): behind and snap count only when all agree. Up to 1.21.1 a
-tick without a move or a turn sends no flying packet: the last reported look still stands then, also when none came since
-the bait appeared (behind is judged as usual), but a snap counts only if no such tick can lie between the turn and the
-click (`PlayerContext.skippedSince`), or the hand had the bait in view for longer.
-
-## KillAuraL: the guard clone (2026-11-29)
-
-Built for Prison servers: prisoners gang up on a guard (often 30 players in one chunk), the last hit gives the guard
-kill, and cheaters run a kill aura with friends set to everyone but the guards, a FOV limit and lowest-health
-targeting. KillAuraK's bait behind the back never gets picked by such an aura (outside the FOV).
-
-**The clone** (`GuardCloneService`). When a player hits a guard (a player with one of
-`guard-clone.guard-permissions`, registered default false so ops are not guards) and KillAuraL is enabled, the server
-shows only that player a packet-only copy of the guard: same armor and held item (stripped like Anti-ESP strips them
-when it is on; on 1.8.8 only from 2026-12-23, it wore nothing before), the guard's sneak, sprint and block flags, and a
-health that follows the guard's as this client is shown it: `health-offset` (1.0) above it (at most 20, equal at 20)
-while the guard's real health is above `low-health` (4.0), so an aura sorting by health keeps the guard;
-`health-offset` below it from `low-health` on (checked on every hit on the guard and every 5 ticks, one metadata packet
-when it crosses), so the aura switches to the clone for the last hit. The clone is shown from the first hit anyway, so it has existed for seconds when it matters (antibots that
-filter entities younger than a few ticks or that appear mid-fight). `low-health: 0` keeps it below the guard always. `spawn-mode: low-health` (default) shows the clone only once the guard is at
-`low-health`, so few players ever see it; the price is age: an aura whose antibot skips entities younger than a few
-seconds ignores it for the last hit. `spawn-mode: early` shows it from the first hit (above the guard until
-`low-health`). Every attacker of a guard gets a clone (a closet cheater with a low rating toggles the aura
-only for the last hit); when `max-clones` (16) is full, the clone whose attacker hit its guard longest ago (over 1 s)
-gives way to the new attacker. Per clone `depth` varies by +-30 % and `health-offset` between 0.5 and 1.5 times (half
-points), so a client cannot learn a fixed distance or health gap. Staff messages and the death summary show how many
-ticks after the clone dropped below the guard the attacker first hit it (vanilla shows other players' health nowhere,
-so going for it at once means the client reads metadata). An aim test (does the look follow the clone instead of the
-guard) is not built: a clone that stays provably hidden may move at most about 0.3 x (s - 1) blocks sideways (0.05 at
-3 blocks and depth 0.5, under two 1/32 position steps), about 1 degree, below every aura's aim randomisation. `GuardCloneChecks.place` puts it `depth` (0.5) blocks behind the guard on the horizontal line from
-the attacker's eye. The guard's box scaled about the eye by `s = (L + depth) / L` (L the horizontal eye-guard distance)
-contains a same-sized box at the scaled centre, so every line from the eye to the clone passes through the guard
-first. With the eye within the guard's height the clone keeps the guard's feet height (still contained); otherwise it
-sits on the scaled centre line. The clone moves on every client tick of the attacker (relative moves with the guard's
-look and ground flag; a teleport past 4 blocks), from what this client was told about the guard and the attacker's own
-reported position, and with every move of the guard written to this client, in the same flush (`guardMoved`, since
-2026-12-20). The client then starts interpolating both in the same tick, and the 3-tick interpolation keeps a point
-`depth` behind the guard on the line from the eye where it is. Before, the clone moved only at the attacker's next tick:
-it trailed a strafing guard by up to a tick and peeked out beside it, where a vanilla client could hit it. The
-attacker's own moves still reach the clone a round trip and two interpolation ticks late, so a fast strafing attacker
-can still see it peek out (the rule below never fails such a hit). A vanilla client's `getMouseOver` always picks the guard; an aura that picks from the entity list
-(lowest health, inside its FOV, not a friend) picks the clone. Hits on it never reach the server: the guard takes no
-damage from them, so the aura also stops killing guards while the clone stands. A hit on the clone that is not proven
-hidden (it peeked out from behind the guard: interpolation, a fast strafe, a steep angle) is one a vanilla client can
-make: it is rewritten to the guard's entity id and goes to the server, so a legit player never loses a hit (the
-checks still do not see it, as their geometry would judge it against the guard's box). Unless every box the clone can
-show is beyond reach from every eye the attacker can have (ReachB's margin, the omitted-position ball): then no vanilla
-client could have made it, and it is dropped (review 2026-12-21: such hits reached the guard unjudged;
-`GuardCloneChecks.beyondReachHits`). Behind-attacker mode always drops them.
-
-**Getting past AntiBots.** Spawned when the fight starts, not when the guard is low (AntiBots often want 20-100 ticks
-of age). Entity id taken from the server's own counter (`Entity.entityCount`), never handed to a real entity. Identity
-in `guard-clone.identities` order:
-
-- `borrow`: a guard online at least `borrow-min-distance` (128) away or in another world, so the attacker's client has
-  its real tab entry (real ping, signed skin, UUID v4) but no entity for it. No new tab line, no duplicate name. The
-  clone ends when that guard comes near, leaves, or its tab entry is removed, and before its real spawn.
-- `fake`: a realistic random name (letters, digits, underscores, 3-16) in the tab list only for the attacker, with the
-  attacked guard's signed skin and real ping.
-- `own`: the guard's own UUID: one tab line and a coinciding name tag, but two entities with one name, which
-  "duplicate" AntiBot filters catch.
-
-With `hide-nametag` the clone's name joins a team only the attacker knows, with the source guard's Bukkit team prefix
-and suffix and the name tag hidden, so nobody sees two names over the guard (not for `own`, where it would hide the
-real guard's tag). The guard's head turns, swings, hurt flashes, equipment and metadata (health lowered) are mirrored
-onto the clone as this client is shown them; a hit on the clone flashes it red at most every 0.5 s. The clone ends
-with the guard's death or removal, a respawn, `keep-seconds` (6) after the attacker's last hit on the guard, or more
-than `max-distance` (8) between them.
-
-**The rule** (`GuardCloneChecks`). The clone's moves go through a `TrackedPlayer`, as every real player's, so a hit on
-it is judged against every position the client may have shown it at (interpolation, ping), with the combat engine's
-geometry. A hit fails (+2) when no vanilla client can make it:
-
-- **hidden** (judged when the hit arrives, the hit is dropped): the guard took every line of sight first, whatever the
-  look. The guard's cover (the part of its box, grown by the collision border, that every candidate position shares,
-  less `NUMERIC_SLACK`) must meet the segment between every corner of the attacker's eye box and every corner of every
-  candidate box of the clone. That is exact for convex sets: for a fixed target point the eyes whose segment to it
-  passes through the cover form a convex set (`t + k (c - t)`, `k >= 1`), and for a fixed eye its shadow of the cover
-  is convex too, so the corners decide for all points. WallB's axis-plane proof is tried as well (another player may
-  cover the clone), but alone it cannot prove a clone seen at an angle, whose box overlaps the guard's.
-- **aimed through** (judged at the flying packet that ends the hit's tick, which brings its look): every ray along
-  every look the tick's mouse-over may have used (yaw of the previous, the hit's own and the last tick-ending packet,
-  each with the three pitches, every trig implementation; the eye box grown for their rounding) that reaches a
-  candidate of the clone within reach crosses the guard's near face (inside it) at least 0.001 before the clone:
-  WallE's proof (`AttackLooks`, `PlayerCovers.hiddenAlong`). The vanilla mouse-over picks the nearest entity along the
-  look, so it held the guard.
-- **no look ray** (same moment): no such ray reaches any candidate of the clone within reach (3.0, 6.0 in creative):
-  the mouse-over never held it. The no-rotation aura and the aura beyond 3 blocks.
-
-Otherwise the hit is **open** (some look ray may reach the clone first: it peeked out from behind the guard): a hit a
-vanilla client can make. It passes (removes `decay`) and goes to the guard. Not judged: eye possibly inside the guard,
-the guard not certainly on the client or unreliable (dying, spectator), riding, spectator mode, a teleport pending or
-answered between the hit and its flying packet, the camera elsewhere, 1.7 clients along the look (they pick before
-they handle a teleport). A clone never hit passes too. Threshold 2.5: the second proven hit is confirmed. Alerts only,
-ban-vl 0.
-
-Before 2026-12-20 only "hidden" existed. In the client simulation below it almost never holds while the guard moves
-(the cover is what every candidate position of the guard shares, the target every candidate of the clone): 3 of
-about 10,000 aura hits. Aimed through and no look ray catch the rest, hit by hit.
-
-**Cross-check with WallB.** Each failure says whether WallB also failed within 1 s (two independent proofs), or not
-("Wall gap": an aura WallB has not caught on real targets). `/ac info` counts both, and clones never hit while WallB
-failed during their life (an aura that ray traces and so hits the guard, or a WallB false positive worth a trace). A
-confirmed KillAuraL failure saves an auto-replay like any confirmed flag; the clone's packets and the hits on it are
-not in it (they are silent).
-
-**Optional mode** `behind-attacker`: the clone stands 2.2 blocks behind the attacker's back, for 360-degree auras that
-prefer distance; a hit fails like KillAuraK's "behind" (at least 90 degrees off the look on each of the last ticks, at
-least 120 on the last).
-
-**Slots.** At most `max-clones` (16; configs with the first default 5 are migrated once) at once. Not chosen by
-suspicion: a closet cheater (autoclicker and aim assist, aura only for the last hit) has no flags. When full, the clone
-whose attacker hit its guard longest ago (over 1 s) gives way to the new attacker, and a clone older than
-`rotate-seconds` (15) that was never hit gives way to an attacker waiting for one.
-
-**Cost.** Main thread: one pass over at most `max-clones` clones every 5 ticks, a few reflective calls when a clone is
-made. Network thread: one move packet per clone and client tick (no allocation in the check itself), one mirrored
-packet per server packet about the guard, 0.18 us and no allocation per move of the guard (`guardMoved`), 64 segment
-tests per candidate box when the clone is hit. A hit on the clone costs about 2.7 us when hidden and 6 us when judged
-along the look (JDK 17, one core; it allocates the candidate boxes, the proof parts and the failure message, 2-5.6 KB).
-Only an attacker of a guard who hits the clone pays it.
-
-**Limits.** An aura that prefers distance or angle picks the guard (0.5 closer, same direction): no detection, no
-failure. One whose range ends between the guard and the clone also hits the guard. An aura that ray traces hits the
-guard. With Anti-ESP `names` on, the clone carries the guard's real name while players are sent under the shared fake
-name, so an aura that compares names can tell the clone from the guard. A tab plugin that sets prefixes with its own packets (not Bukkit teams) loses the
-borrowed guard's prefix for the attacker while the clone stands.
-
-**Known false positives:** none possible from the rule: a vanilla client attacks what its mouse-over holds, the nearest
-entity along the look within 3.0. A failure needs, for every eye point, every position the client may have shown the
-guard and the clone at, and every look the mouse-over may have used, that the ray reaches the guard first or never
-reaches the clone within reach. Rendering does not matter (the click follows the ray, not the picture). Legit hits on a
-clone that peeks out are open: they pass and go to the guard.
-
-**Staff test of KillAuraL (alone).** `/ac probe <player> lasthit [seconds]` (default 20, at most 120) shows only
-the player a fake guard 2.8 blocks ahead (tab line, realistic name, the player's skin, iron armour and sword, 20 health,
-walks 1.5 blocks back and forth) and the KillAuraL clone behind it, built exactly as for a real guard (fake identity, 19
-health, hidden name tag). Hits on them never reach the server. Afterwards five short lines: hits on the dummy, hits on the clone
-and how many were proven (hidden, aimed through the dummy, no look ray on the clone) or open (a legit player can make
-them too), the clone's ping/skin/name tag and at the bottom a conclusion (WORKS, LEGIT HITS ONLY, PARTIAL, NOT CAUGHT or
-NO HITS with a one-line reason). LEGIT HITS ONLY: every hit on the clone was open, so it says nothing about a cheat
-(until 2026-12-20 such a test said "PARTIAL. The cheat picked the clone"). Also works with KillAuraL disabled and gives no violations.
-
-**Messages to staff in a real fight** (`guard-clone.staff-messages`, on by default; staff with `cryon.alerts` and
-the console): when a clone is shown (guard, attacker, the clone's name and health), at the first hit on the clone (hidden
-or aimed through the guard, no look ray on it, or where a legit player could hit it too) and when a guard dies: one conclusion per attacker in the fight (clones shown, hits, proven hidden and a verdict:
-KILLAURA CONFIRMED when KillAuraL flagged, suspicious on proven hits without a flag, no cheat seen, or not tested
-with the reason: KillAuraL disabled, the attacker is a guard itself, all slots taken). A fight is forgotten 2 min after the last
-clone if the guard did not die. Costs only one lookup per death and two numbers per clone hit.
-
-**Measured:** unit tests (`GuardCloneChecksTest`): a hit on the hidden clone fails and the second confirms, a hit on a
-clone peeking out under the crosshair is open, a hit aimed through the guard at a peeking clone fails and the second
-confirms, a hit no look ray reaches fails, a hit before a teleport answer is not judged along the look, the clone moves
-in the guard's flush, the clone follows a sideways step and stays proven at an angle, late hits after the removal count
-for 2 s, a disabled check never fails, behind-attacker mode, and 200,000 random rays (eyes level, above and below,
-depth 0.05-1.5) all enter the guard before the clone. No trace holds a clone (silent packets).
-
-Client simulation (`GuardCloneSimulationTest`, 2026-12-20): the core against a 1.8.9 client model (packets at the start
-of a tick, 3-tick interpolation of the guard and the clone, `getMouseOver` with the previous tick's head yaw and the
-live pitch, 3.0 reach), the guard strafing 0.2 blocks/tick, the attacker strafing 0.2 blocks/tick at 1.6-2.9 blocks:
-
-| Run | Result |
-|---|---|
-| Legit, aiming at the guard (edges included) or at the clone wherever it shows, RTT 0/50/100/200/300 ms, jitter 0/30 ms, 3 seeds, 1,200 ticks each | 36,024 clicks, 623 hits on a peeking clone, all open: 0 failures |
-| Legit, attacker standing, RTT 0-200 ms | 0 hits on the clone with the move in the guard's flush, 94 without |
-| Lowest-health aura on the clone: RTT 20/100/250 ms, rotating to it or not, range 3.0/3.4/4.2, standing or strafing (36 runs, 600 ticks) | all 36 confirmed; per run 102-188 aimed through, 0-107 no look ray, 62-132 open (the look on a peeking clone) |
-
-**1.9+ clients (2026-12-22, only flags).** The clone goes through the same tracker as every real player
-(`PlayerContext.decoys`), so it is ticked with the release's own interpolation, the ticks the client may have skipped
-and the lower box of a sneaking guard. A hit is judged with the release's pick (`PlayerContext.clickFacts`: no border
-around boxes from 1.9, its look formula, every eye height, an eye within the move threshold unless the tick is proven).
-A 1.21.11+ item picks 0.1 beside the box, so the clone's margin always peeks out beside the guard: no hit is dropped as
-hidden there, the look of the tick decides (`docs/CLIENT-1.9.md`, "The 1.21.11+ item pick"). The same simulation with
-each release's tick, pick, sneaking and idle ticks, attacker and guard sneaking now and then, on 1.9, 1.11, 1.12.2,
-1.13.2, 1.14.4, 1.16.5, 1.20.1, 1.21.1, 1.21.4 and 1.21.11:
-
-| Run | Result |
-|---|---|
-| Legit, aiming at the guard or at the clone, RTT 0/100/300 ms, jitter 0/30 ms, 4 seeds, 1,200 ticks each | 287,280 clicks, 4,418 hits on a peeking clone, 3,331 of them judged, all open: 0 failures |
-| Lowest-health aura, RTT 20/100/250 ms, rotating to the clone or not, standing or strafing (12 runs a release, 600 ticks) | all 120 confirmed; failures per run 14-81 up to 1.21.1, 85-156 on 1.21.4, 33-134 on 1.21.11 |
-
-Wanted: a fight with a FOV-limited, friends-filtering aura (Vape/Raven/Drip, lowest health) and a legit fight around a
-guard with the clone on.
-
 ## Alerts, buffer and confirmation
 
 As for the other checks: every failed event is reported (staff alert with `cryon.alerts`, a line in
@@ -930,20 +665,10 @@ fighting.
 
 ## Limitations
 
-- An aura that turns smoothly towards its target looks like a smoothed camera and is dropped by KillAuraD; one that
-  rounds its turns to the player's mouse step passes it by construction. KillAuraF catches one that snaps onto the
-  target in one tick, whatever it rounds to. Neither is caught by any check here unless it
-  also misses the hitbox, reaches too far or hits several targets per tick.
-- An aura that does not rotate and only attacks targets under the crosshair is a legit hit geometrically. A click
-  pattern check would be needed.
 - KillAuraD needs about 24 calm pitch changes (a few seconds of looking around outside fights) before it judges
   anything, and re-learns after a sensitivity change. It judges a fight when plain mouse movement follows it, so its
   first alert comes at the end of a fight (up to 15 s to confirmed in the simulation).
 - KillAuraA catches a post aura only when a transaction answer lands between the attack and the next flying packet.
-  Auras that keep vanilla packet order (swing, attack, inside the tick) pass A by design.
-- KillAuraB needs both attacks in one tick; a switch aura that alternates targets between ticks passes it
-  (KillAuraM catches 3 targets within 10 ticks; a switch between only 2 targets passes both, and KillAuraF and G judge
-  how it turns, `SwitchAuraTest`).
 - KillAuraB skips attacks while the attacker or the target may be riding, like the reach checks;
   KillAuraA and KillAuraD still judge riding players, and no riding trace exists yet.
 - 1.9+ clients (ViaVersion, from 2026-12-21): KillAuraA (the swing directly after the attack, from 2026-12-22 the whole
@@ -989,9 +714,3 @@ Hawk (GPLv3): `FightMulti` (several entities in one tick), `FightSynchronized` (
 occlusion checks. GrimAC (GPLv3): packet-order checks (`PacketOrder`, `Post`; the idea of an attack while using an item for KillAuraE), `MultiInteract` (several entities in one
 tick) and the aim processor's sensitivity estimate from the greatest common divisor of rotation changes, which KillAuraD
 replaces with a fit of the vanilla step formula over calm pitch changes only.
-
-**Staff test of KillAuraK.** `/ac probe <player> killaura` shows the bait (a fake player behind the back for 3 ticks)
-at once, also outside combat and with KillAuraK disabled. The result comes after 2 s: HIT from behind/with a snap (with
-angles), HIT but not judged, or NOT hit. At most one per player every 15 seconds. Outside combat the bait is often
-the only target nearby, so an aura hits it even more surely. `/ac probe <player> velocity` sends one velocity probe
-(small visible jump, needs VelocityA) and reports whether the client took the jump.

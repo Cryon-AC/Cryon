@@ -33,7 +33,7 @@ class JumpTimingTest {
         Random r = new Random(seed);
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
         long[] result = new long[6];
-        VelocityChecks velocity = new VelocityChecks(() -> CONFIG, v -> {
+        JumpResetChecks velocity = new JumpResetChecks(() -> CONFIG, v -> {
             if (v.check == CheckType.VELOCITY_I) {
                 result[0]++;
                 if (v.confirmed) {
@@ -43,11 +43,8 @@ class JumpTimingTest {
                 result[2]++;
             }
         });
-        MotionView open = (a, b, c, d, e, f, acked) -> true;
         ctx.addTickListener(velocity);
         ctx.addMotionListener(velocity);
-        ctx.addAttackListener(velocity);
-        ctx.addTickListener((p, n) -> velocity.drain(open));
         ctx.serverJoinGame(0, SELF);
 
         double x = 0.0D;
@@ -122,7 +119,6 @@ class JumpTimingTest {
             }
             since++;
         }
-        velocity.drain(open);
         result[5] = Math.round(velocity.jumpTimingLowestLog() * 100.0D);
         return result;
     }
@@ -224,7 +220,7 @@ class JumpTimingTest {
     /**
      * A module that resets only a share of the knockbacks: the knockbacks it leaves alone pay no failure back while the
      * window is significant (no pass then). Below about 30 % (or with random jumps) the window is not significant: a
-     * human's anticipation is allowed {@link VelocityChecks#I_PEAK} times the rate of the tick before.
+     * human's anticipation is allowed {@link JumpResetChecks#I_PEAK} times the rate of the tick before.
      */
     @Test
     void lowRateJumpResetModulesAreConfirmed() {

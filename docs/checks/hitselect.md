@@ -27,17 +27,7 @@ of combat). Ticks are counted from flying packets, so ping and jitter do not mov
 **Measured (2026-11-23).** 0 failures on 5,188 samples in all project traces and the corpus. Highest legit: 16 of 20
 (`keepsprint-vape-retain1.0-resetoff`, the owner deliberately hitting once per knockback to measure sprint). Hands that
 click almost always hit the dead time (spam clicking: early in 1-2 ticks); hands that time deliberately hit tick 9 or
-13+ now and then. Simulated HitSelect over a 12 CPS clicker and over a hand at 8 CPS: confirmed. No HitSelect trace yet. 2026-12-20 (margin audit, `docs/research/margin-audit-2026-12-20.md`): margin 18 → 17, one above that legit maximum; at 16 that trace fails once, at 17 nothing on any trace fails.
-
-**Not caught.** The module's "Use server attack time" (waits for the server's S19, so the pause becomes 10 + ping
-ticks) and Criticals mode (waits until falling) give the first click later than tick 12; both are still silent through
-the whole pause. Traces are needed to set a ping-dependent limit without false positives. A fixed band from tick 13
-on (tried 2026-12-21, issue #97, dropped before merge): a hand that hit-selects on what it sees, the target's red flash
-ending (10 ticks, one way of ping, a reaction of about 200 ms with tens of ms spread), clicks just as regularly that
-late, so the first click's timing alone does not tell it from the module; red team row `hitselect-servertime-14` stays
-open. Modules that only drop the
-hit packet and send the swing cannot be judged exactly yet: the server's aim model gave swings without hits in the
-middle of the target (1.5 blocks in) in legit traces.
+13+ now and then. Simulated HitSelect over a 12 CPS clicker and over a hand at 8 CPS: confirmed. No HitSelect trace yet. 2026-12-20 (margin audit): margin 18 → 17, one above that legit maximum; at 16 that trace fails once, at 17 nothing on any trace fails.
 
 **Known false positives (theoretical).** A hand that deliberately hits exactly once per knockback and is never early
 in 20 hits in a row. Alerts only (ban-vl 0).

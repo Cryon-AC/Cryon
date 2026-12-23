@@ -43,9 +43,11 @@ final class CheckFileValues {
     /** Checks taken out of the plugin (the IDs are never reused): {@link #migrate} removes their old values. */
     static final String[] REMOVED_CHECKS = {"BacktrackD", "CombatScoreA", "AimJ", "AimO", "AimA", "AimB", "AimC",
             "AimD", "AimE", "AimF", "AimG", "AimI", "AimK", "AimL", "AimN", "AutoClickerF",
-            "AutoRespawnA", "BlinkA", "BlinkC", "FakeLagB", "FastBowA", "FastEatA", "FlyA", "FlyB", "HitboxC",
-            "KnockbackDisplaceA", "LagScoreA", "NoSlowB", "RegenA", "ShiftA", "SpeedA", "SpeedB", "SpeedC",
-            "SprintB", "SprintC", "StepA", "StepB", "VelocityD", "WTapC"};
+            "AutoRespawnA", "BlinkA", "BlinkC", "FakeLagB", "FastBowA", "FastEatA", "FastLadderA", "FlyA", "FlyB",
+            "HitboxC", "KeepSprint", "KeepSprintA", "KeepSprintB", "KillAuraK", "KillAuraL", "KnockbackDelayA",
+            "KnockbackDisplaceA", "LagScoreA", "NoSlow", "NoSlowA", "NoSlowB", "RegenA", "ScaffoldG", "ShiftA",
+            "SpeedA", "SpeedB", "SpeedC", "SprintB", "SprintC", "StepA", "StepB", "TimerC", "VelocityA", "VelocityB", "VelocityC", "VelocityD", "VelocityF", "VelocityH",
+            "VelocityJ", "WTapC"};
 
     /** Set once a config.yml listing every check with its defaults (before 2026-12-16) has been cut down. */
     static final String SHORT_CONFIG_MIGRATION = "migrations.short-config";
@@ -202,7 +204,7 @@ final class CheckFileValues {
     /** The copy {@link #backupBeforeMerge} leaves beside config.yml. */
     static final String BACKUP = "config-before-merge.yml";
 
-    /** Before the old check IDs' values move under the 24 checks for the first time: a copy of the file as it was. */
+    /** Before the old check IDs' values move under the merged checks for the first time: a copy of the file as it was. */
     static void backupBeforeMerge(ConfigurationSection file, File target, Consumer<String> log) {
         ConfigurationSection old = file.getConfigurationSection("checks");
         File copy = new File(target.getParentFile(), BACKUP);

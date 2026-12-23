@@ -59,28 +59,6 @@ second (default 22) fails that second: weight 1, up to 2 at 5 clicks/s over the 
 This is a rate cap, not proof of a program: drag clicking can pass 22 clicks/s by hand, so the cap is a server
 policy. Raise `margin` if drag clicking is allowed.
 
-## Corpus (2026-10-21)
-
-| Traces | Highest 5 s average |
-|--------|---------------------|
-| Legit (8 traces, incl. light autoclicker use) | 18.6 |
-| Vape KillAura, two targets (two swings per attack tick) | 24.8-26.8 (fails) |
-| `reach-vape-3.25-lag75` (alfa) | 23.0 (fails 3 s) |
-
-The highest 1 s count in a legit trace is 25, which is why the cap is averaged over 5 s.
-
-**Every tick, 3 s, and only while it lasts (2026-12-19).** the owner: a blatant 25 CPS clicker toggled off after a few
-seconds alerted only after the switch, on his own clicking. A needed 4+ s of 25 CPS before the 5 s average passed 22,
-judged it at the next whole second and confirmed it a second later, so a clicker used for 3-5 s was flagged after it
-was off or not at all. Now A is evaluated every tick over the last 5 s and the last 3 s (60 ticks), fails at most every
-10 ticks, and only while the last second is above `margin` too; a pass still counts every 20 ticks. The highest 3 s
-average in a legit trace is 21.3 (`legit-highping-200ms-25min`, the next 18.0), so the cap stays 22 with 0 legit
-failures. Synthetic 25 CPS after 10 CPS by hand: confirmed 2.9 s into the clicker (a 3 s burst is confirmed on its last
-tick), and no flag after the switch except the judgement of the switch tick itself (before: confirmed 5-6 s in, i.e.
-after a 3-5 s burst). Simulator: more A flags on Vape KillAura/Reach traces (`hitbox-vape-lag75` 0 → 3), none on legit.
-The other window checks (B, E, H) can fail for up to ~1.5 s after a switch to even clicking by hand at 13+ CPS: those
-judgements are mostly of the clicker's intervals.
-
 ## AutoClickerB (rhythm)
 
 Click intervals are counted in client ticks (0 = a second click in the same tick, a gap over 20 ticks ends a series).
@@ -97,19 +75,6 @@ threshold 2.5, a passed step removes 0.5.
 Clicking almost only 1-tick gaps (~19-20 clicks/s) gives too few 2-tick gaps to judge; a clicker that randomises
 like a human (Vape Extra/Extra+, most Drip modes) passes. Other anticheats mostly use a CPS cap plus a "too even"
 standard deviation, which flags jitter and butterfly clickers; this check uses only the order of gaps.
-
-### Corpus (2026-10-22)
-
-| Traces | Lowest ratio | Fails/flags |
-|--------|--------------|-------------|
-| hotel, 8 traces (fast human reference) | 0.43 | 0 |
-| delta002, 3 traces | 1.01 | 0 |
-| Charli, 3 traces | 0.21 | 0 |
-| All corpus legit traces (alfa, incl. light autoclicker) | 0.13 | 0 |
-| Vape Normal (`autoclicker-vape/005`) | 0.04 | 6/4 |
-| Vape Normal (`autoclicker-vape/001`, ~19 clicks/s) | not judged | 0 |
-| Vape Extra/Extra+ (002-004, 006, 007) | 0.15-1.02 | 0 |
-| Drip (11 traces) | 0.06 (011), others ≥ 0.40 | 6/4 on 011 only |
 
 ## AutoClickerC (short bursts)
 
@@ -207,8 +172,7 @@ few milliseconds around its delay never does.
 | Vape Extra 002 (alfa's clicker), 003, 004, 006, 007; Slinky butterfly 14 | 0-3 | 0 |
 | alfa's backtrack/fakelag Vape traces (same light clicker) | up to 8 | some fail |
 
-Not caught: Vape Extra/Extra+ and Slinky butterfly add 3+ tick gaps (or several clicks per tick) on purpose; at tick
-resolution they look like a hand. **Known false-positive risk:** a human clicking 12.5+/s for 7 s without one double
+**Known false-positive risk:** a human clicking 12.5+/s for 7 s without one double
 click or pause; the closest legit trace has 4 in a row. Raise `TIGHT_RUN` or `margin` (1) if one shows up.
 
 ## Signals that separate nothing (2026-12-09, 2026-12-17)
@@ -392,10 +356,9 @@ detections, not false flags. That freed H (margin 3). D (`legit-sneak-ceiling-02
 stay until its clicking is known; with it marked too, D could go to about 0.74 (`legit-alfa-standing-downlink-lag`, 73)
 and I to 7. Hand traces at 11-16 CPS are still the missing reference for all of them.
 
-
 ## Red team
 
-The clicker attacks and what each still reaches are in `RedTeam.java` and `docs/REDTEAM.md`. What they changed here:
+What the clicker attacks in `RedTeam.java` changed here:
 
 - **A clicker held only for combos (2026-12-20).** E, G and H started over after every 3 s without a click. G and H now
   keep window, blocks and run until a 30 s pause, like B, D and J. E keeps its window and run too, and a 3 s pause

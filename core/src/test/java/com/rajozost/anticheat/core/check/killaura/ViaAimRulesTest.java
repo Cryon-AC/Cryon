@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The 1.9+ version rules of the aim checks on hand-written ticks: the target stands 2 blocks east (yaw -90 faces it)

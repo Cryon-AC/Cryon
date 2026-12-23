@@ -16,7 +16,7 @@ command is the check (`Reach`), the ban reason names the rule (`Reach (A) 10 VL`
 | `ban-vl` | `20` | Simple mode: confirmed violations (or all flags with `punishment.simple.count-flags`) of the check before a ban. 0 = never. |
 | `ban-weight` | `25`/`15`/`0` | Advanced mode: points per confirmed violation. 25 for exact checks (Reach, HitboxA, KillAuraA/B, CriticalsA/B, PingSpoof, BadPacketsA, FastPlaceB, TimerA), 0 for log-only/no ban (KnockbackDisplace, FastPlaceA, Scaffold), otherwise 15. |
 
-Setback: TimerA, PredictionA, NoSlowA, InventoryWalkA, BlinkB. No mitigation: FastBreakA (the break has
+Setback: TimerA, PredictionA, InventoryWalkA, BlinkB. No mitigation: FastBreakA (the break has
 happened). All others (Reach, Hitbox, KillAura, Wall, Backtrack, FakeLag, TimerB, Velocity, AutoClicker, Criticals,
 KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
 
@@ -79,18 +79,6 @@ more evidence until then. Mitigation (cancelled hits, setback) runs as normal wh
 - `/ac banwave` (queue and next wave), `run` (everyone now), `cancel <player>`, `add <player> [reason]` (manual, runs at
   the next wave), `clear`, `on|off`. Menu: Settings → Ban waves (click on/off, shift-click run now).
 
-## Discord webhook
-
-`discord.enabled` + `discord.webhook-url` (default off). One daemon thread posts; game and network threads only put a
-string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and mentioned).
-
-- Alerts: the same line as the chat alert (after `alerts.cooldown-ms`), batched into one message every `batch-seconds`
-  (10). `confirmed-only` (default on) and `min-player-percent` filter. Rating rises are sent too.
-- Bans: an embed when queued, at every ban (reason, last flag, ban no.) and at every wave (names).
-- Rate limit: at most one post per 2 s; HTTP 429 pauses for `retry_after`. 401/403/404 stop posting until `/ac reload`.
-- `allowed_mentions` is empty: a player name can never ping @everyone. https URLs only.
-- `/ac discord` (status), `test`, `on|off`. Menu: Settings → Discord webhook.
-
 ## Setback
 
 - Safe position: every server tick when the player stands on the ground (the client's onGround), is not flying, not
@@ -125,7 +113,7 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
   from the safe position and set back before it has fallen a block takes nothing.
   Real server (`LiveServerTest`, CheatHover, 14 blocks down by setbacks alone): 0 damage before, now at least 8 half
   hearts, asserted for every time it lands (a setback may keep it on the platform instead).
-- TimerA, InventoryWalkA and NoSlowA judge the time, the window or the item, not the position: confirmed in a real fall,
+- TimerA and InventoryWalkA judge the time or the window, not the position: confirmed in a real fall,
   they do not lift the player to a safe position above it (the ledge it was knocked off); "would lift out of a fall" in
   `/ac info`. On the ground, or asked by a check that judges the position, the setback goes out as before.
 - 1.9-1.21 clients (ViaVersion) are only flagged unless `mitigation.setback-newer-clients` is on

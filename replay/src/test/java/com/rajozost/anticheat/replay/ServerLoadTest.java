@@ -29,14 +29,10 @@ import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
-import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
-import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
-import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
-import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
@@ -49,12 +45,11 @@ import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
-import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
@@ -134,11 +129,6 @@ class ServerLoadTest {
     private static final MotionView PLAIN_OPEN_AIR = new MotionView() {
         @Override
         public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-            return true;
-        }
-
-        @Override
-        public boolean plainFloor(double x, double y, double z, long acked) {
             return true;
         }
     };
@@ -283,9 +273,6 @@ class ServerLoadTest {
         TraceWorld world;
         TraceBlockView wallView;
         MotionView view;
-        VelocityChecks velocity;
-        KeepSprintChecks keepSprint;
-        NoSlowChecks noSlow;
         PhaseChecks phase;
         SprintChecks sprint;
         PredictionChecks prediction;
@@ -520,15 +507,6 @@ class ServerLoadTest {
         }
         p.wallView.at(now);
         long t0 = System.nanoTime();
-        if (p.velocity != null) {
-            p.velocity.drain(p.view);
-        }
-        if (p.keepSprint != null) {
-            p.keepSprint.drain(p.view);
-        }
-        if (p.noSlow != null) {
-            p.noSlow.drain(p.view);
-        }
         if (p.sprint != null) {
             p.sprint.drain(p.view);
         }
@@ -594,7 +572,6 @@ class ServerLoadTest {
         ctx.addListeners(new com.rajozost.anticheat.core.check.lag.BacktrackStepChecks(CFG, sink));
         ctx.addListeners(new com.rajozost.anticheat.core.check.lag.FlushChecks(CFG, sink));
         ctx.addListeners(new KillAuraChecks(CFG, sink, camera));
-        ctx.addListeners(new AuraBaitChecks(CFG, sink));
         ctx.addListeners(new InventoryChecks(CFG, sink));
         ctx.addListeners(new CriticalsChecks(CFG, sink));
         ctx.addListeners(new LagChecks(CFG, sink));
@@ -602,13 +579,7 @@ class ServerLoadTest {
         ctx.addListeners(p.walls);
         EntityWallChecks entityWalls = new EntityWallChecks(CFG, sink, camera, EntityWallChecks.Occluders.PACKETS_ONLY);
         ctx.addListeners(entityWalls);
-        ctx.addListeners(new GuardCloneChecks(CFG, sink, entityWalls, EntityWallChecks.Occluders.PACKETS_ONLY));
-        p.velocity = new VelocityChecks(CFG, sink);
-        ctx.addListeners(p.velocity);
-        p.keepSprint = new KeepSprintChecks(CFG, sink);
-        ctx.addListeners(p.keepSprint);
-        p.noSlow = new NoSlowChecks(CFG, sink);
-        ctx.addListeners(p.noSlow);
+        ctx.addListeners(new JumpResetChecks(CFG, sink));
         ctx.addListeners(new KnockbackDelayChecks(CFG, sink));
         ctx.addListeners(new KnockbackDisplaceChecks(CFG, sink));
         ctx.addListeners(new AutoClickerChecks(CFG, sink));
@@ -652,8 +623,7 @@ class ServerLoadTest {
         ctx.addTickListener(combat);
         TimerChecks timer = new TimerChecks(CFG, sink);
         ctx.addListeners(timer);
-        p.velocity = new VelocityChecks(CFG, sink);
-        ctx.addListeners(p.velocity);
+        ctx.addListeners(new JumpResetChecks(CFG, sink));
         ctx.addListeners(new VelocityHitChecks(CFG, sink));
         ctx.addListeners(new KnockbackDelayChecks(CFG, sink));
         p.phase = new PhaseChecks(CFG, sink);
@@ -661,8 +631,6 @@ class ServerLoadTest {
         p.prediction = new PredictionChecks(CFG, sink);
         p.prediction.setMoveOwner(p.phase);
         ctx.addListeners(p.prediction);
-        p.keepSprint = new KeepSprintChecks(CFG, sink);
-        ctx.addListeners(p.keepSprint);
         ctx.addListeners(new CriticalsChecks(CFG, sink));
         ctx.addAttackListener(combat);
         ctx.addListeners(new KillAuraChecks(CFG, sink, camera));

@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Walks of 5 minutes ({@link MovementSimulation}) for the movement rules that need a fight, a ladder or a thin block:
- * KillAuraH, CriticalsE, FastLadderA and PhaseD, next to the same walk without the cheat.
+ * KillAuraH, CriticalsE, FastLadder and PhaseD, next to the same walk without the cheat.
  */
 class MovementRulesTest {
 
@@ -90,14 +90,14 @@ class MovementRulesTest {
     }
 
     @Test
-    void fastLadderIsFastLadderA() {
+    void fastLadderIsPredictionA() {
         // 1.5x as FastLadder modules default to, and 1.2x.
         assertClimbFails(false, 1.5D);
         assertClimbFails(false, 1.2D);
     }
 
     @Test
-    void fastLadderOnVinesIsFastLadderA() {
+    void fastLadderOnVinesIsPredictionA() {
         assertClimbFails(true, 1.5D);
         assertClimbFails(true, 1.2D);
     }
@@ -118,7 +118,7 @@ class MovementRulesTest {
                 continue; // hardly on the ladder
             }
             climbs++;
-            assertTrue(flags.getOrDefault(CheckType.FASTLADDER_A, 0) > 0, (vines ? "vine " : "ladder ") + speed + "x, seed "
+            assertTrue(flags.getOrDefault(CheckType.PREDICTION_A, 0) > 0, (vines ? "vine " : "ladder ") + speed + "x, seed "
                     + seed + ": " + ran[0].branchTicks + " ticks up, flagged " + flags);
         }
         assertTrue(climbs >= 2, "walks that climb: " + climbs);

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayDeque;
 import java.util.Random;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -34,6 +35,8 @@ class SkippedTicksSimulationTest {
         long stillTooFew;
         /** Of {@link #one}: proven, and the line steady. */
         long steady;
+        /** Of {@link #steady}: still 0 for the checks that fail a single tick. */
+        long spared;
         /** Of {@link #one}: a final bound of 0. */
         long proven;
         /** Ticks the bound allowed beyond those skipped, over all spans. */
@@ -49,14 +52,16 @@ class SkippedTicksSimulationTest {
             more += c.more;
             stillTooFew += c.stillTooFew;
             steady += c.steady;
+            spared += c.spared;
         }
 
         @Override
         public String toString() {
             return String.format(java.util.Locale.ROOT, "%d of %d with a skipped tick called one tick (by arrival times "
                     + "alone %d), %d bounded too low, %d with one more on an unsteady line, %.1f %% of the "
-                    + "others proven, %.1f %% steady, %.2f ticks too many per span", wrong,
+                    + "others proven, %.1f %% steady (%.1f %% by the frames too), %.2f ticks too many per span", wrong,
                     skipped, byArrival, tooFew, stillTooFew, 100.0D * proven / one, 100.0D * steady / one,
+                    100.0D * spared / one,
                     (double) more / (one + skipped));
         }
     }
@@ -67,7 +72,7 @@ class SkippedTicksSimulationTest {
         for (Net net : Net.values()) {
             Count sum = new Count();
             for (double fps : FPS) {
-                sum.add(run(net, fps));
+                sum.add(run(net, fps, 10));
             }
             all.add(sum);
             System.out.println("skipped ticks, " + net + ": " + sum);
@@ -82,7 +87,28 @@ class SkippedTicksSimulationTest {
         assertTrue(all.byArrival > 80 * all.wrong, "the lag is what tells them apart: " + all);
     }
 
-    private static Count run(Net net, double fps) {
+    /**
+     * Where a frame is about as long as a tick, every tick of a second can come more than the slack late until one frame
+     * runs two, the first without a packet. The line itself is steady all the while.
+     */
+    @Test
+    void aFrameAsLongAsATickHidesNone() {
+        for (Net net : new Net[] {Net.STEADY, Net.SERVER_LAG, Net.DOWN_JITTER, Net.DOWN_SPIKES}) {
+            Count sum = new Count();
+            for (double fps : new double[] {18, 19, 20, 20.5, 21, 22}) {
+                sum.add(run(net, fps, 50));
+            }
+            System.out.println("skipped ticks at 18-22 fps, " + net + ": " + sum);
+            assertEquals(0, sum.stillTooFew, net + ": " + sum);
+        }
+        Count fast = new Count();
+        fast.add(run(Net.STEADY, 60, 50));
+        fast.add(run(Net.STEADY, 144, 50));
+        System.out.println("skipped ticks at 60 and 144 fps, STEADY: " + fast);
+        assertTrue(fast.spared >= 0.98D * fast.steady, "short frames show themselves: " + fast);
+    }
+
+    private static Count run(Net net, double fps, int skips) {
         Random r = new Random(net.ordinal() * 31L + (long) fps);
         Uplink up = new Uplink(net, r);
         LatencyTracker latency = new LatencyTracker();
@@ -118,11 +144,13 @@ class SkippedTicksSimulationTest {
             }
             // A frame: the packets that arrived are handled first, then the ticks that are due.
             while (!down.isEmpty() && down.peek()[0] <= now) {
-                latency.onTransactionAck((short) down.poll()[1], nanos(up.send(now, false)));
+                long ack = nanos(up.send(now, false));
+                latency.onTransactionAck((short) down.poll()[1], ack);
+                ticks.frame(ack);
             }
             for (; clientTick <= now; clientTick += 50) {
                 boolean position = ++sincePosition >= 20;
-                if (!position && r.nextDouble() < 0.1) {
+                if (!position && r.nextDouble() * skips < 1.0D) {
                     skipped++;
                     continue;
                 }
@@ -148,6 +176,7 @@ class SkippedTicksSimulationTest {
                         out.one++;
                         out.proven += most == 0 ? 1 : 0;
                         out.steady += most == 0 && steady ? 1 : 0;
+                        out.spared += most == 0 && ticks.mostUnsteady(most, at, answered) == 0 ? 1 : 0;
                     }
                     out.more += Math.max(0, most - skipped);
                 }

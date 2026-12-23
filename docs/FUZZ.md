@@ -4,9 +4,9 @@
 (protocol 47), or a 1.7.10 or 1.9-1.21 client ("Client versions" below), against a modelled server, written through the same `ConnectionEvents` contract the plugin feeds, as an
 `.actrace`. `PacketFuzzTest` replays it through every replayable check exactly as `CorpusTest.run` wires them (trace
 writer and reader included), plus the ones `CorpusTest.run` leaves out (`PacketFuzzTest.Extra`: PredictionA with
-its input rules, GroundSpoof and the rest of `PredictionChecks`, PhaseA-D, Inventory, AuraBait,
-GuardClone, Client), so every check the plugin registers runs on every stream. Everything comes from one `java.util.Random` per seed, so the same seed always writes the
-same bytes (`deterministic()` compares hashes) and every failure reproduces from its seed alone.
+its input rules, GroundSpoof and the rest of `PredictionChecks`, PhaseA-D, Inventory, Client), so
+every check the plugin registers runs on every stream. Everything comes from one `java.util.Random` per seed, so the
+same seed always writes the same bytes (`deterministic()` compares hashes) and every failure reproduces from its seed alone.
 
 ```
 ./gradlew :replay:test --tests '*PacketFuzzTest*'          # 24 seeds per test, part of the normal replay job
@@ -80,7 +80,7 @@ Everything follows `docs/reference/client-1.8.9.md`:
   on a stone floor with the placed blocks; flying packets by M2 (position only when moved > 0.03 or every 20 ticks,
   look only when changed).
 
-**Not modelled** (`PacketFuzzTest.notModelled`): the Aim and CombatScore families, KillAuraF/G and ScaffoldG judge how a
+**Not modelled** (`PacketFuzzTest.notModelled`): the Aim and CombatScore families, and KillAuraF/G judge how a
 hand moves a mouse; the fuzzer's mouse is a controller (vanilla-valid steps, no human), so their flags are not counted.
 
 ## Client versions
@@ -226,7 +226,7 @@ None (2026-12-22, CI's 300 version seeds).
 | WallD hung on a target candidate with a radius of 1.4E17 (seed 4000029): 2^32 x 2^32 cells are 0 in a `long`, below the limit | `Cells.more` compares each side first (WallGeometry, PhaseChecks). The radius itself grows by sqrt(3) per covered tick for a target at rest under a 1.9+ client: fixed in #297 | `WallGeometryTest.aTargetThatMayBeAnywhereCostsBoundedWork`, `CellsTest`; versionsChaos 300 seeds, 0 hangs after |
 | Harness: PredictionA failed on 8 of 28 vanilla seeds while building, and on 6 of 300 while digging out the block it stood on | `PacketFuzzTest.Extra`: the client's own placements and digs reach the world as the plugin's `BlockSync.clientState` has them (`TraceWorld.placement`, new `TraceWorld.dig`), not as plain changes a tick judged later already sees | 0 of 300 seeds after |
 | 1.20.5/1.20.6 servers: every item use of a 1.21+ client counted as its movement (ViaVersion writes a position-and-look packet before each) | `ModernInboundBridge`: held for the use, as an older client's own | `ModernBridgeFuzzTest` |
-| 1.17-1.20.6 clients: TimerC (6 in 60 connections on 1.20.5) when the server wrote anything between a use's rotation and the use | `OutboundBridge`, `ModernOutboundBridge`: only the client's next packet releases a held one | `ModernBridgeFuzzTest` |
+| 1.17-1.20.6 clients: TimerC (removed since; 6 in 60 connections on 1.20.5) when the server wrote anything between a use's rotation and the use | `OutboundBridge`, `ModernOutboundBridge`: only the client's next packet releases a held one | `ModernBridgeFuzzTest` |
 | 1.20.5/1.20.6 servers: the tick after a teleport answer lost when it repeats the answer's position and rotation | `Session.answered` | `ModernBridgeFuzzTest` |
 | Harness: PredictionA hung on positions beyond the `int` range (`blockCollisions`) | `PacketFuzzer.bridgeStops`: such flying packets never reach the context in the plugin | chaos 0 hangs on 1.8.9 after |
 | TickBaseA flagged one hitched frame in a fight (16 of 300 vanilla seeds) | `TickBaseChecks`: the answers that arrive with the burst are its own frame's and prove nothing (since 2026-12-22: the proof needs two frames, `docs/checks/tickbase.md`) | `TickBaseChecksTest.oneHitchedFrameIsNotProof`; 0 of 1,300 seeds after (#143) |

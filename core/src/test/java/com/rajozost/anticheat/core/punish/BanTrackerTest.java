@@ -94,19 +94,19 @@ class BanTrackerTest {
         // Statistical checks are worth 15: alone, six are 90 (no ban) ...
         BanTracker alone = new BanTracker();
         for (int i = 1; i <= 6; i++) {
-            assertNull(alone.record(CheckType.VELOCITY_B, true, i * SEC, rules));
+            assertNull(alone.record(CheckType.KNOCKBACK_DELAY_B, true, i * SEC, rules));
         }
         // ... but from three families the bonus brings five over 100.
         BanTracker mixed = new BanTracker();
         // 15 + 18.75 + 22.5 + 22.5 + 22.5 = 101.25
-        CheckType[] mix = {CheckType.VELOCITY_B, CheckType.KEEPSPRINT_A, CheckType.AUTOCLICKER_B,
-                CheckType.VELOCITY_B};
+        CheckType[] mix = {CheckType.KNOCKBACK_DELAY_B, CheckType.CRITICALS_C, CheckType.AUTOCLICKER_B,
+                CheckType.KNOCKBACK_DELAY_B};
         for (int i = 0; i < mix.length; i++) {
             assertNull(mixed.record(mix[i], true, (i + 1) * MS, rules), "flag " + i);
         }
-        BanTracker.Verdict v = mixed.record(CheckType.KEEPSPRINT_A, true, 5 * MS, rules);
+        BanTracker.Verdict v = mixed.record(CheckType.CRITICALS_C, true, 5 * MS, rules);
         assertNotNull(v);
-        assertTrue(v.summary.contains("Velocity (B)") && v.summary.contains("KeepSprint (A)"), v.summary);
+        assertTrue(v.summary.contains("Velocity (KnockbackDelayB)") && v.summary.contains("Criticals (C)"), v.summary);
     }
 
     @Test

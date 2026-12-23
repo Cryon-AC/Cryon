@@ -52,23 +52,23 @@ backtrack-india-delay100-range2.01-3.25.actrace	cheat	BacktrackA,BacktrackC	live
 blink-vape-outgoing-alfa.actrace	cheat	BlinkB,BlinkF,FakeLagC	Vape v4 Blink, Outgoing only, SendThreshold 0, walking, 9 blinks of 1-7.5 s over 51 s, no attacks; RTT 16 ms
 blink-vape-bidirectional-alfa.actrace	cheat	BlinkB,FakeLagC	Vape v4 Blink, Bi-Directional, SendThreshold 0, walking, 10 blinks of 1.1-9.4 s over 59 s; transactions still handled on time; RTT 24 ms
 lagrange-drip-delay100-alfa.actrace	cheat	AutoClickerD,KnockbackDelayE	Drip Lite LagRange, Delay 100 (its only setting), 1224 hits over 200 s; uplink held ~100 ms and flushed whenever a player is within ~9 blocks, RTT 15 -> 115 ms
-keepsprint-slinky-trace1.actrace	cheat	KeepSprintA	Slinky KeepSprint (2026-10-24, Trace1; Chance 100, Retained 100, Allow reducing NO), 168 hits, 15 ms; 82/82 judged hits keep x1.00
-keepsprint-slinky-trace2.actrace	cheat	KeepSprintA	Slinky KeepSprint (Trace2; Allow reducing YES), 212 hits, 16 ms; 59 of 73 judged hits kept speed
-keepsprint-slinky-trace3.actrace	cheat	KeepSprintA	Slinky KeepSprint (Trace3; Chance 50), 182 hits, 15 ms; 19 of 27 judged hits kept speed
+keepsprint-slinky-trace1.actrace	pending	-	Slinky KeepSprint (2026-10-24, Trace1; Chance 100, Retained 100, Allow reducing NO), 168 hits, 15 ms; 82/82 judged hits keep x1.00; no blocks recorded, so nothing here since only PredictionA judges it (2026-12-23)
+keepsprint-slinky-trace2.actrace	pending	-	Slinky KeepSprint (Trace2; Allow reducing YES), 212 hits, 16 ms; 59 of 73 judged hits kept speed; no blocks recorded, so nothing here since only PredictionA judges it (2026-12-23)
+keepsprint-slinky-trace3.actrace	pending	-	Slinky KeepSprint (Trace3; Chance 50), 182 hits, 15 ms; 19 of 27 judged hits kept speed; no blocks recorded, so nothing here since only PredictionA judges it (2026-12-23)
 keepsprint-slinky-trace4.actrace	pending	-	Slinky KeepSprint Chance 100, Retained 50 (2026-10-24, Trace4), 280 hits, 14 ms; x0.5 was within KeepSprintB's old margin 0.02 (0 failures); at margin 0 (2026-12-20) 1 B failure, unconfirmed: the cheat is on, so the flag is right
-keepsprint-slinky-trace5.actrace	cheat	KeepSprintB	Slinky KeepSprint Chance 100, Retained 0 (Trace5), 235 hits, 16 ms; slows more than vanilla, KeepSprintB 4 of 28 judged hits fail at x0.10
+keepsprint-slinky-trace5.actrace	pending	-	Slinky KeepSprint Chance 100, Retained 0 (Trace5), 235 hits, 16 ms; slows more than vanilla, KeepSprintB 4 of 28 judged hits fail at x0.10; no blocks recorded, so nothing here since only PredictionA judges it (2026-12-23)
 keepsprint-slinky-trace6.actrace	legit	-	legit, sprint key held, no W-tap (Trace6), 239 hits, 15 ms; 72 judged hits, 0 failed
-knockbackdelay-slinky-200ms.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Slinky Knockback Delay, Max delay 200 ms, Chance 100 (Trace1, 2026-10-24), 27 knockbacks, 24 held 182-207 ms; 17 ms
-knockbackdelay-slinky-500ms.actrace	cheat	KnockbackDelayA,KnockbackDelayB,BacktrackB	Slinky Knockback Delay, Max delay 500 ms (Trace2), 35 knockbacks, 25 held ~500 ms (the rest fell inside a running hold); 19 ms
+knockbackdelay-slinky-200ms.actrace	cheat	KnockbackDelayB	Slinky Knockback Delay, Max delay 200 ms, Chance 100 (Trace1, 2026-10-24), 27 knockbacks, 24 held 182-207 ms; 17 ms
+knockbackdelay-slinky-500ms.actrace	cheat	KnockbackDelayB,BacktrackB	Slinky Knockback Delay, Max delay 500 ms (Trace2), 35 knockbacks, 25 held ~500 ms (the rest fell inside a running hold); 19 ms
 knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayB	Slinky Knockback Delay, Max delay 25 ms (Trace3, assumed from the measured onsets of 6-45 ms, median 25), 63 knockbacks; 18 ms
 noslow-bow-switch-legit.actrace	legit	-	legit bow, drawn and switched to another slot without shooting (2026-10-25), 43 uses; NoSlowA before the fix: 22 failed ticks, all switch ticks
 hitflick-vape-angle90.actrace	cheat	KnockbackDisplaceB,KnockbackDisplaceC	Vape v4 HitFlick, Angle 90, Flick delay 0, no randomize/strafe invert/blink (Trace1, 2026-10-25), 39 hits, 22 ms; yaw turned ~88 deg with pitch 0 two ticks before each hit
 hitflick-vape-angle90-delay200.actrace	cheat	KnockbackDisplaceB,KnockbackDisplaceC	Vape v4 HitFlick, Angle 90, Flick delay 200 (Trace2), 38 hits, 16 ms; turned yaw held 3 ticks
 hitflick-vape-angle90-blink.actrace	cheat	KnockbackDisplaceB,KnockbackDisplaceC,BlinkD	Vape v4 HitFlick, Angle 90, Blink on (Trace3), 65 hits, 22 ms; flick packets flushed in one burst with the attack
 hitflick-vape-angle180.actrace	cheat	KnockbackDisplaceB,KnockbackDisplaceC	Vape v4 HitFlick, Angle 180 pull (Trace4), 43 hits, 18 ms; turns on through 360 deg back to the aim
-knockbackdelay-vape-200-250.actrace	cheat	KnockbackDelayA	Vape v4 Knockback Delay, Chance 100, Air/Ground delay 200-250 (Trace5), 46 knockbacks, 21 held 213-294 ms; 21 ms
-knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Vape v4 Knockback Delay, Chance 100, delay 25-75 (Trace6), 35 knockbacks, 30 held 58-120 ms; 15 ms
-knockbackdelay-vape-0-50.actrace	cheat	KnockbackDelayA,KnockbackDelayB	Vape v4 Knockback Delay, Chance 100, delay 0-50 (Trace7), 34 knockbacks, 28 held 12-147 ms; 15 ms
+knockbackdelay-vape-200-250.actrace	cheat	KnockbackDelayB,KnockbackDelayC	Vape v4 Knockback Delay, Chance 100, Air/Ground delay 200-250 (Trace5), 46 knockbacks, 21 held 213-294 ms; 21 ms
+knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayB	Vape v4 Knockback Delay, Chance 100, delay 25-75 (Trace6), 35 knockbacks, 30 held 58-120 ms; 15 ms
+knockbackdelay-vape-0-50.actrace	cheat	KnockbackDelayB	Vape v4 Knockback Delay, Chance 100, delay 0-50 (Trace7), 34 knockbacks, 28 held 12-147 ms; 15 ms
 fastbreak-fastmine-2.0-0ms.actrace	cheat	FastBreakA	FastMine speed 2.0, break delay 0 (Trace1, 2026-10-25), iron pickaxe on stone: 35/35 breaks fail (3-4 ticks, vanilla 8 + 5 delay); 15 ms
 fastbreak-fastmine-1.2-250ms.actrace	cheat	FastBreakA	FastMine speed 1.2, break delay 250 (Trace2): iron pickaxe 7 ticks (vanilla 8), wooden 19 (vanilla 23), 18/18 fail
 fastbreak-fastmine-1.0-0ms.actrace	cheat	FastBreakA	FastMine speed 1.0, break delay 0 (Trace3): 26/30 fail, the delay ticks skipped
@@ -80,15 +80,15 @@ fastbreak-fastmine-1.5-100ms-eff5.actrace	cheat	FastBreakA	FastMine speed 1.5, b
 fastbreak-legit-tools.actrace	legit	-	legit (Trace5 retake): diamond pickaxe on stone, hand and diamond shovel on dirt, diamond axe on planks; 94 breaks, lowest damage 1.000 (dirt by hand, exactly vanilla)
 fastbreak-legit-haste.actrace	legit	-	legit with Haste II switched on and off while mining stone (Trace6 retake): 43 breaks
 fastbreak-legit-clumsy.actrace	legit	-	legit mining stone with Clumsy lag (Trace8 retake): 46 breaks
-keepsprint-vape-retain1.0.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 1.0, Reset sprint ON (2026-10-25, Trace1), 57 hits, ~15 ms; judged hits fit x1.00
-keepsprint-vape-retain0.8.actrace	cheat	KeepSprintA,WTapA	Vape v4 KeepSprint Retain factor 0.8, Reset sprint ON (Trace2), 127 hits; judged hits fit x0.80; WTapA: Vape reset sprint, 14 confirmed
-keepsprint-vape-retain0.7.actrace	cheat	KeepSprintA,WTapA	Vape v4 KeepSprint Retain factor 0.7, Reset sprint ON (Trace3), 205 hits; judged hits fit x0.70; WTapA: Vape reset sprint, 6 confirmed
-keepsprint-vape-retain0.65.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 0.65, Reset sprint ON (Trace4), 135 hits; judged hits fit x0.66
+keepsprint-vape-retain1.0.actrace	pending	-	Vape v4 KeepSprint Retain factor 1.0, Reset sprint ON (2026-10-25, Trace1), 57 hits, ~15 ms; judged hits fit x1.00; no blocks recorded, so nothing here since only PredictionA judges it (2026-12-23)
+keepsprint-vape-retain0.8.actrace	cheat	WTapA	Vape v4 KeepSprint Retain factor 0.8, Reset sprint ON (Trace2), 127 hits; judged hits fit x0.80; WTapA: Vape reset sprint, 14 confirmed
+keepsprint-vape-retain0.7.actrace	cheat	WTapA	Vape v4 KeepSprint Retain factor 0.7, Reset sprint ON (Trace3), 205 hits; judged hits fit x0.70; WTapA: Vape reset sprint, 6 confirmed
+keepsprint-vape-retain0.65.actrace	pending	-	Vape v4 KeepSprint Retain factor 0.65, Reset sprint ON (Trace4), 135 hits; judged hits fit x0.66; no blocks recorded, so nothing here since only PredictionA judges it (2026-12-23)
 keepsprint-vape-retain0.6.actrace	pending	-	Vape v4 KeepSprint Retain factor 0.6 = vanilla (Trace5, control), 71 hits; KeepSprintA/B 0 failures on 31 judged hits (all x0.60); pending only because NoSlowA fails 1 tick
-keepsprint-vape-retain1.0-resetoff.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 1.0, Reset sprint OFF (Trace6), 49 hits; no trace of OFF found
-keepsprint-vape-retain0.7-resetoff.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 0.7, Reset sprint OFF (Trace7), 94 hits; no trace of OFF found
-keepsprint-vape-retain0.65-live2.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 0.65, Reset sprint ON (2026-10-25 retest, Trace1), 54 hits; 18 of 26 judged hits fail (0 with the old margin 0.02)
-keepsprint-vape-retain0.65-resetoff.actrace	cheat	KeepSprintA	Vape v4 KeepSprint Retain factor 0.65, Reset sprint OFF (retest, Trace2), 120 hits; 60 of 61 judged fail; its two-hit ticks slow twice (x0.42 = 0.65^2)
+keepsprint-vape-retain1.0-resetoff.actrace	pending	-	Vape v4 KeepSprint Retain factor 1.0, Reset sprint OFF (Trace6), 49 hits; no trace of OFF found; no blocks recorded, so nothing here since only PredictionA judges it (2026-12-23)
+keepsprint-vape-retain0.7-resetoff.actrace	pending	-	Vape v4 KeepSprint Retain factor 0.7, Reset sprint OFF (Trace7), 94 hits; no trace of OFF found; no blocks recorded, so nothing here since only PredictionA judges it (2026-12-23)
+keepsprint-vape-retain0.65-live2.actrace	cheat	WTapA	Vape v4 KeepSprint Retain factor 0.65, Reset sprint ON (2026-10-25 retest, Trace1), 54 hits; 18 of 26 judged hits fail (0 with the old margin 0.02)
+keepsprint-vape-retain0.65-resetoff.actrace	pending	-	Vape v4 KeepSprint Retain factor 0.65, Reset sprint OFF (retest, Trace2), 120 hits; 60 of 61 judged fail; its two-hit ticks slow twice (x0.42 = 0.65^2); no blocks recorded, so nothing here since only PredictionA judges it (2026-12-23)
 hitbox-vape-0.07.actrace	cheat	HitboxB,!ReachA,!ReachB	Vape v4 Hitboxes 0.07 (2026-10-25), hitting a player standing about 3 blocks away; before HitboxB this was 34 ReachA failures
 wallb-killaura-through-player.actrace	cheat	WallB,AutoClickerD	KillAura hitting a player behind another player, attacker standing still pressed against the player in front (position mostly left out), 15 ms
 legit-hitflick-delta002.actrace	legit	-	delta002 hitflicking by hand (look away, snap onto the target and click in one tick), 9 ms, 2026-10-26; held away 6-8 ticks before the hits
@@ -114,10 +114,10 @@ blink-eat-alfa-03.actrace	cheat	BlinkE,BlinkF	alfa eating (15 uses, some with Q-
 killaura-snap-alfa-01.actrace	cheat	KillAuraF	alfa, filed as autoclicker-held-alfa-01 but holds a rotating aura: snaps of 37-110 deg in one tick that land within 0.09 deg of the target centre and stop, sub-step settles, 180 deg flips with the target inside the player; 125 hits over 17 s, 16 ms
 legit-water-fall-alfa-01.actrace	legit	-	alfa falling and swimming into a stepped column of water sources over a pool, climbing out onto blocks (2026-11-22, blocks recorded); flagged PredictionA 5 times before the updateFallState water push (a fall into flowing water is pushed after the move too)
 velocity-drip-legit-alfa.actrace	cheat	VelocityE	alfa, velocity test 9 of 2026-10-22 (requested Drip Velocity Legit, Chance 100; settings not confirmed), 1023 hits over 149 s; jump reset in the exact knockback tick at 44-46 of 83 knockbacks on the ground, 1 jump early; VelocityA-D see nothing (vanilla motion)
-velocity-drip-h0-alfa.actrace	cheat	VelocityB	alfa, velocity test 8.2 of 2026-10-22 (requested Drip Velocity Standard, Chance 100, Horizontal 0; not confirmed), 598 hits, stood against a block at times; no blocks recorded, replayed as open air
-velocity-drip-h0-delay3-alfa.actrace	cheat	VelocityC	alfa, velocity test 10 of 2026-10-22 (requested Drip Velocity Standard, Chance 100, Horizontal 0, Delay 3 ticks; not confirmed), 1126 hits; no blocks recorded
-velocity-vape-kite-charli.actrace	cheat	VelocityA,VelocityB	Charli, velocity test 7 of 2026-10-22 (requested Vape Velocity Kite on, Kite H 200, V 100, Always kite; not confirmed), running away while hit; no blocks recorded
-velocity-vape-h0-ticks3-charli.actrace	cheat	VelocityC	Charli, velocity test 5 of 2026-10-22 (requested Vape Velocity H 0, V 100, Ticks 3; not confirmed), 22 knockbacks; no blocks recorded
+velocity-drip-h0-alfa.actrace	pending	-	alfa, velocity test 8.2 of 2026-10-22 (requested Drip Velocity Standard, Chance 100, Horizontal 0; not confirmed), 598 hits, stood against a block at times; no blocks recorded, replayed as open air; no blocks recorded, so nothing here since only PredictionA judges it (2026-12-23)
+velocity-drip-h0-delay3-alfa.actrace	pending	-	alfa, velocity test 10 of 2026-10-22 (requested Drip Velocity Standard, Chance 100, Horizontal 0, Delay 3 ticks; not confirmed), 1126 hits; no blocks recorded; no blocks recorded, so nothing here since only PredictionA judges it (2026-12-23)
+velocity-vape-kite-charli.actrace	pending	-	Charli, velocity test 7 of 2026-10-22 (requested Vape Velocity Kite on, Kite H 200, V 100, Always kite; not confirmed), running away while hit; no blocks recorded; no blocks recorded, so nothing here since only PredictionA judges it (2026-12-23)
+velocity-vape-h0-ticks3-charli.actrace	pending	-	Charli, velocity test 5 of 2026-10-22 (requested Vape Velocity H 0, V 100, Ticks 3; not confirmed), 22 knockbacks; no blocks recorded; no blocks recorded, so nothing here since only PredictionA judges it (2026-12-23)
 legit-sneak-ceiling-01.actrace	legit	-	Bravo1 2026-11-23: sneaking under a one-block ceiling, parkour-like moves; flagged Speed before the fix
 legit-sneak-ceiling-02.actrace	legit	-	Bravo1 2026-11-23: same as -01, second recording
 legit-ladder-jump-corner-echo-01.actrace	legit	-	echo 2026-12-20: climbing a ladder, jumping onto it in a corner (the ladder starts a block above the floor) and climbing by pushing into the corner (blocks recorded); flagged PredictionA LowHop live on a build before #91 (fails tick 571 before it)

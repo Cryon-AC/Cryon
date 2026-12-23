@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.client;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -20,36 +21,8 @@ import java.util.function.Supplier;
 /**
  * ClientA-F: what the client says about itself in plugin messages ({@code C17 CustomPayload}). See
  * {@code docs/checks/client.md}.
- *
- * <ul>
- *   <li>ClientA: the brand ({@code MC|Brand}, sent once by {@code NetHandlerPlayClient.handleJoinGame}) contains a
- *       forbidden name.</li>
- *   <li>ClientB: the Forge mod list ({@code FML|HS} ModList, answered to our handshake probe) has a forbidden mod.</li>
- *   <li>ClientC: a forbidden plugin channel was registered ({@code REGISTER}) or used.</li>
- *   <li>ClientD: the brand does not fit the client: {@code vanilla} with Forge's channels registered, {@code fml,forge}
- *       without them, vanilla in another spelling, two brands, unprintable text, a malformed mod list, or no brand at
- *       all from a 1.8 client (vanilla, Forge, OptiFine always send one).</li>
- *   <li>ClientE: the client joined as 1.9+ through ViaVersion, which most checks judge by its own release's rules but
- *       only with alerts, or with an unknown version, which only ReachA/B and HitboxA/B judge (1.8 and, from
- *       2026-12-13, 1.7 through ViaRewind get every check), so staff see every one;
- *       {@code client-version.kick} (on by default from 2026-12-16) keeps them out.</li>
- *   <li>ClientF: the Forge in the mod list belongs to another Minecraft version than the protocol the client joined
- *       with: a 1.8.9 Forge client that a built-in version switcher (ViaMCP) sends in as 1.7 or 1.9+ to escape the
- *       1.8 checks, or a mod list copied from another version.</li>
- *   <li>ClientG: the settings packet ({@code C15}) is not one the 1.8.9 client writes: a locale that is no language
- *       code, a view distance outside the slider (2-32), a skin-part bit 1.8.9 does not have, or no settings at all
- *       ({@code handleJoinGame} always sends them before the brand). A packet-level spoofer gives itself away here.</li>
- *   <li>ClientH: the brand names a client (Lunar) whose own channel never came: a cheat that borrows a legit client's
- *       brand to hide.</li>
- *   <li>ClientI: the tells above together reach {@code client.score-threshold} points; one alert with every reason,
- *       once per session; the platform sends it to Discord also with {@code confirmed-only}.</li>
- * </ul>
- *
- * <p>Everything here is the client's own word: a cheat can send any brand, mod list and channels. A hit is evidence,
- * never proof, so every finding is reported once and none is confirmed alone. Plugin messages are rare (a handful per
- * join); the tick hook costs one branch once the join is settled.
  */
-public final class ClientChecks implements PlayerContext.TickListener {
+public final class ClientChecks extends CheckFamily implements PlayerContext.TickListener {
 
     /** Forge's handshake channel; Forge 1.8.9 registers it at login (NetworkDispatcher). */
     public static final String FML_HANDSHAKE = "FML|HS";
@@ -86,19 +59,17 @@ public final class ClientChecks implements PlayerContext.TickListener {
     static final int POINTS_TAMPERED = 1;
     static final int MAX_REASONS = 8;
 
-    private final Supplier<CheckConfig> config;
     private final Supplier<ClientRules> rules;
-    private final ViolationSink sink;
     private boolean expectBrand;
-    private final SubCheck brandCheck = new SubCheck(CheckType.CLIENT_A);
-    private final SubCheck modCheck = new SubCheck(CheckType.CLIENT_B);
-    private final SubCheck channelCheck = new SubCheck(CheckType.CLIENT_C);
-    private final SubCheck spoofCheck = new SubCheck(CheckType.CLIENT_D);
-    private final SubCheck versionCheck = new SubCheck(CheckType.CLIENT_E);
-    private final SubCheck versionSpoofCheck = new SubCheck(CheckType.CLIENT_F);
-    private final SubCheck settingsCheck = new SubCheck(CheckType.CLIENT_G);
-    private final SubCheck borrowedCheck = new SubCheck(CheckType.CLIENT_H);
-    private final SubCheck scoreCheck = new SubCheck(CheckType.CLIENT_I);
+    private final SubCheck brandCheck = sub(CheckType.CLIENT_A);
+    private final SubCheck modCheck = sub(CheckType.CLIENT_B);
+    private final SubCheck channelCheck = sub(CheckType.CLIENT_C);
+    private final SubCheck spoofCheck = sub(CheckType.CLIENT_D);
+    private final SubCheck versionCheck = sub(CheckType.CLIENT_E);
+    private final SubCheck versionSpoofCheck = sub(CheckType.CLIENT_F);
+    private final SubCheck settingsCheck = sub(CheckType.CLIENT_G);
+    private final SubCheck borrowedCheck = sub(CheckType.CLIENT_H);
+    private final SubCheck scoreCheck = sub(CheckType.CLIENT_I);
     /** The protocol the client joined with (47 = 1.8.x), or -1 when unknown. */
     private int protocol;
     private String versionName;
@@ -142,9 +113,9 @@ public final class ClientChecks implements PlayerContext.TickListener {
      */
     public ClientChecks(Supplier<CheckConfig> config, Supplier<ClientRules> rules, ViolationSink sink,
                         int protocol, String versionName) {
-        this.config = config;
+        super(config, sink, CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
+                CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I);
         this.rules = rules;
-        this.sink = sink;
         this.expectBrand = protocol == PROTOCOL_1_8;
         this.protocol = protocol;
         this.versionName = versionName == null ? Protocols.name(protocol) : versionName;
@@ -517,7 +488,7 @@ public final class ClientChecks implements PlayerContext.TickListener {
         if (threshold <= 0 || score < threshold) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.CLIENT_I);
+        CheckSettings s = settings(CheckType.CLIENT_I);
         if (!s.enabled) {
             return;
         }
@@ -677,36 +648,5 @@ public final class ClientChecks implements PlayerContext.TickListener {
     /** The Forge mod list ("id version"), or null when none arrived. Network thread. */
     public List<String> mods() {
         return mods;
-    }
-
-    public long failures(CheckType type) {
-        return sub(type).failures();
-    }
-
-    public int violations(CheckType type) {
-        return sub(type).violations();
-    }
-
-    private SubCheck sub(CheckType type) {
-        switch (type) {
-            case CLIENT_A:
-                return brandCheck;
-            case CLIENT_B:
-                return modCheck;
-            case CLIENT_C:
-                return channelCheck;
-            case CLIENT_E:
-                return versionCheck;
-            case CLIENT_F:
-                return versionSpoofCheck;
-            case CLIENT_G:
-                return settingsCheck;
-            case CLIENT_H:
-                return borrowedCheck;
-            case CLIENT_I:
-                return scoreCheck;
-            default:
-                return spoofCheck;
-        }
     }
 }

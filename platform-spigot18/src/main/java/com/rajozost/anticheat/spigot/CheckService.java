@@ -18,8 +18,6 @@ import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
-import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
-import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
@@ -29,8 +27,6 @@ import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.strictness.StrictnessPolicy;
 import com.rajozost.anticheat.core.strictness.StrictnessSettings;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
-import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
-import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
@@ -69,7 +65,7 @@ import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -183,7 +179,6 @@ public final class CheckService implements ViolationSink {
     private volatile long[] escalation = new long[0];
     /** Auto-ban counters and score per player, kept across rejoins until idle ({@link BanRules#memoryMinutes}). */
     private final ConcurrentHashMap<UUID, BanTracker> banTrackers = new ConcurrentHashMap<>();
-    private final DiscordWebhook discord;
     private final BanService bans;
     private volatile ShieldSettings shield = ShieldSettings.defaults();
     private final byte[] pseudonymKey;
@@ -235,7 +230,6 @@ public final class CheckService implements ViolationSink {
         this.plugin = plugin;
         this.history = new HistoryService(plugin);
         this.alts = new AltService(plugin, this);
-        this.discord = new DiscordWebhook(plugin.getLogger());
         this.bans = new BanService(plugin, this);
         this.pseudonymKey = loadPseudonymKey(new File(plugin.getDataFolder(), "pseudonym.key"));
     }
@@ -276,8 +270,6 @@ public final class CheckService implements ViolationSink {
     /** Set in config.yml once PredictionA's mitigate (setback) has been switched on (it was off until 2026-12-04). */
     static final String PREDICTION_SETBACK_MIGRATION = "migrations.prediction-a-setback";
 
-    /** Set in config.yml once guard-clone.max-clones 5 (the first default) has become 16. */
-    static final String CLONE_CAP_MIGRATION = "migrations.guard-clone-max-clones";
 
     /** Set in config.yml once both hit-cancelling mitigations have been switched on (off until 2026-12-16). */
     static final String CANCEL_HITS_MIGRATION = "migrations.cancel-hits-on";
@@ -310,8 +302,8 @@ public final class CheckService implements ViolationSink {
             {CheckType.HITBOX_A, "decay", 0.05D},
             {CheckType.HITBOX_B, "threshold", 2.5D},
             {CheckType.HITBOX_B, "decay", 0.05D},
-            {CheckType.KEEPSPRINT_A, "margin", 0.02D},
-            {CheckType.NOSLOW_A, "margin", 0.01D},
+            {"KeepSprintA", "margin", 0.02D},
+            {"NoSlowA", "margin", 0.01D},
             {CheckType.FASTBREAK_A, "threshold", 2.5D},
             {CheckType.FASTBREAK_A, "decay", 0.25D},
             {CheckType.FASTBREAK_A, "margin", 0.05D},
@@ -358,13 +350,13 @@ public final class CheckService implements ViolationSink {
             {CheckType.AUTOCLICKER_D, "mitigate", true},
             {CheckType.BACKTRACK_E, "mitigate", true},
             {CheckType.REACH_C, "mitigate", true},
-            {CheckType.KILLAURA_K, "mitigate", true},
-            {CheckType.KILLAURA_L, "mitigate", true},
+            {"KillAuraK", "mitigate", true},
+            {"KillAuraL", "mitigate", true},
             // KillAuraG 2026-12-20 (review): a return within 5 degrees fails (closest legit return 11.6).
             {CheckType.KILLAURA_G, "margin", 2.0D},
-            // Margin audit 2026-12-20 (docs/research/margin-audit-2026-12-20.md): B like A at the vanilla 0.6; HitSelectA
+            // Margin audit 2026-12-20: B like A at the vanilla 0.6; HitSelectA
             // one above the legit maximum 16.
-            {CheckType.KEEPSPRINT_B, "margin", 0.02D},
+            {"KeepSprintB", "margin", 0.02D},
             {CheckType.HITSELECT_A, "margin", 18.0D},
             // 2026-12-20: AutoFishB (the silent bait) on by default (the owner).
             {CheckType.AUTOFISH_B, "enabled", false},
@@ -389,52 +381,32 @@ public final class CheckService implements ViolationSink {
 
     /**
      * Log only (violations.log and /ac lookup): no alert, no mitigation, no ban. A legit hitflick (snapping onto the
-     * target and clicking in one tick) sends the same yaw pattern as Knockback Displace. Step (no setback, no ban,
-     * alerts from config.yml): new and not live-tested, and pistons can lift a player. ChestStealerC: no legit trace
-     * of the fastest looting yet, and a fast clicker sweeping over a full chest can put every press on a new slot.
+     * target and clicking in one tick) sends the same yaw pattern as Knockback Displace. ChestStealerC: no legit
+     * trace of the fastest looting yet, and a fast clicker sweeping over a full chest can put every press on a new slot.
      */
     private static final Set<CheckType> LOG_ONLY = EnumSet.of(
             CheckType.KNOCKBACK_DISPLACE_B,
             CheckType.CHESTSTEALER_C);
 
-    /**
-     * No ban by default (alerts and violations.log only) until legit traces have measured them: FastPlaceA judges click
-     * timing, which a very steady human clicker could match; Scaffold has not been measured on any trace yet; BlinkD
-     * is new and judges short stalls, where lossy connections live (not live-tested yet); BlinkE, BlinkF and BlinkG are new (not
-     * live-tested yet; BlinkG has no trace at all, its proof is the kernel's TCP table); FakeLagC is new (not
-     * live-tested yet); KnockbackDisplaceC is new (not live-tested yet); KillAuraE and BadPacketsC/D/E are new and
-     * exact, but no cheat trace has them yet and they are not live-tested; Phase is new (traces carry no
-     * blocks, so only live play can measure it; setback stays on); AutoFishA has no fishing trace yet; AutoFishB (the bait) is new; BadPacketsF,
-     * WTapA (NoStop/WTap) is not live-tested; BlockHitA has no trace with the cheat yet; BadPacketsG/H are
-     * new and exact, but no cheat trace has them yet; Interact is new (no cheat traces, InteractA needs a live
-     * test); Client is the client's own word (a brand, mod list or
-     * channel can be spoofed), evidence and never proof; Nuker and ChestStealer are new (no cheat traces, not
-     * live-tested); InventoryWalkB is new and exact, not live-tested; PingSpoofC needs the proxy plugin and a live test;
-     * Tower is new (no tower traces); BadPacketsI and Crasher are new (no cheat traces, not live-tested); BadPacketsJ is new and exact (no NoRotate
-     * trace yet); KillAuraI is new (no triggerbot trace yet); KillAuraM is new (no switch aura trace yet); BadPacketsK is new and exact (no post-event cheat trace yet); HorseJumpA is new and
-     * exact (no trace of it yet); KillAuraJ is new and exact (no trace holds entity right clicks yet); KillAuraK
-     * (the bait) is new and off by default (no bait has been tested live); KillAuraL (the guard clone) is new and off by
-     * default (not tested live); VelocityE is new (one jump-reset trace, no
-     * legit jump-reset trace yet); VelocityF is new (simulated closet anti-knockback only, not live-tested); VelocityG is new (simulated attack-reduce only, no cheat trace yet); VelocityH is new (simulated air shaving, 0 legit on all traces, not live-tested); FastBowB is new and exact (no silent bow aimbot trace yet); WTapB is new and exact (no NoStop trace yet); HitSelectA/B are new (no HitSelect trace yet); PacketOrderA/B are new and exact (no cheat trace yet); AutoBlockA/B are new and exact (no cheat trace yet); BacktrackE is new (simulated Backtrack only, a bad downlink in fights fails it too; its hits are refused either way); BacktrackD shipped ban-vl 0 in config.yml (no ban yet); MisplaceA and HitboxD are new and exact (simulated and live-test block-hits only, no trace holds a right click on a player yet); MisplaceB is new (0 legit on all traces); ReachD is new and exact (simulated box-moving reach only).
-     */
     /** Families whose alerts also show the player's usual ping from earlier sessions. */
     private static final Set<String> LAG_FAMILIES = new java.util.HashSet<>(java.util.Arrays.asList("Backtrack",
             "FakeLag", "Blink", "PingSpoof", "KnockbackDelay"));
 
+    /** No ban by default (alerts and violations.log only): not measured enough on legit play yet, see docs/checks. */
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
-            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_G, CheckType.SCAFFOLD_H, CheckType.SCAFFOLD_I, CheckType.REACH_C, CheckType.BACKTRACK_E, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
+            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_H, CheckType.SCAFFOLD_I, CheckType.REACH_C, CheckType.BACKTRACK_E, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.KILLAURA_F, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
             CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C, CheckType.PHASE_D, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B, CheckType.BADPACKETS_F,
             CheckType.WTAP_A, CheckType.BLOCKHIT_A, CheckType.AUTOTOOL_B, CheckType.HITSELECT_A, CheckType.HITSELECT_B, CheckType.WTAP_D, CheckType.WTAP_E, CheckType.PREDICTION_A,
-            CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.KILLAURA_H, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.CRITICALS_E, CheckType.INVENTORY_WALK_B, CheckType.INVENTORY_WALK_C, CheckType.INVENTORY_WALK_D, CheckType.PINGSPOOF_C, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G, CheckType.PINGSPOOF_H, CheckType.KILLAURA_K, CheckType.KILLAURA_L, CheckType.VELOCITY_E,
+            CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.JUMP_A, CheckType.SPRINT_A, CheckType.KILLAURA_H, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.CRITICALS_E, CheckType.INVENTORY_WALK_B, CheckType.INVENTORY_WALK_C, CheckType.INVENTORY_WALK_D, CheckType.PINGSPOOF_C, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E, CheckType.PINGSPOOF_F, CheckType.PINGSPOOF_G, CheckType.PINGSPOOF_H, CheckType.VELOCITY_E,
             CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C, CheckType.INTERACT_D, CheckType.INTERACT_E,
             CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D, CheckType.CLIENT_E, CheckType.CLIENT_F,
             CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
             CheckType.NUKER_A, CheckType.NUKER_B, CheckType.NUKER_C, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B, CheckType.CHESTSTEALER_C,
             CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTBOW_B, CheckType.TOWER_A, CheckType.TICKBASE_A, CheckType.TICKBASE_B, CheckType.BACKTRACK_F,
-            CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.VELOCITY_J, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E, CheckType.KILLAURA_G,
-            CheckType.ANTIFIREBALL_A, CheckType.ANTIFIREBALL_B, CheckType.AIM_H, CheckType.AIM_M, CheckType.AIM_P, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.BADPACKETS_Y,
+            CheckType.VELOCITY_G, CheckType.VELOCITY_I, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E, CheckType.KILLAURA_G,
+            CheckType.ANTIFIREBALL_A, CheckType.ANTIFIREBALL_B, CheckType.AIM_H, CheckType.AIM_M, CheckType.AIM_P, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.BADPACKETS_Y,
             CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.CRASHER_F, CheckType.VEHICLE_A, CheckType.VEHICLE_B, CheckType.VEHICLE_C, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
             CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
@@ -447,7 +419,7 @@ public final class CheckService implements ViolationSink {
      */
     private static final Set<CheckType> NO_MITIGATE = EnumSet.of(
             CheckType.KILLAURA_H, CheckType.BACKTRACK_F, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
-            CheckType.VELOCITY_E, CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.VELOCITY_J, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E,
+            CheckType.VELOCITY_E, CheckType.VELOCITY_G, CheckType.VELOCITY_I, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E,
             CheckType.CRITICALS_E,
             CheckType.JUMP_A, CheckType.SPRINT_A, 
             CheckType.GROUNDSPOOF_A, CheckType.GROUNDSPOOF_B, CheckType.PINGSPOOF_D, CheckType.PINGSPOOF_E,
@@ -458,21 +430,20 @@ public final class CheckService implements ViolationSink {
             CheckType.WTAP_A,
             CheckType.WTAP_B, CheckType.WTAP_D, CheckType.WTAP_E, CheckType.BLOCKHIT_A,
             CheckType.HITSELECT_A, CheckType.HITSELECT_B,
-            CheckType.AUTOFISH_B, CheckType.NUKER_A, CheckType.NUKER_B, CheckType.NUKER_C, CheckType.SCAFFOLD_G, CheckType.SCAFFOLD_H, CheckType.SCAFFOLD_I, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B,
+            CheckType.AUTOFISH_B, CheckType.NUKER_A, CheckType.NUKER_B, CheckType.NUKER_C, CheckType.SCAFFOLD_H, CheckType.SCAFFOLD_I, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B,
             CheckType.PACKETORDER_C, CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B, CheckType.CHESTSTEALER_A,
             CheckType.CHESTSTEALER_B, CheckType.CHESTSTEALER_C, CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C, CheckType.REFILL_A,
             CheckType.REFILL_B, CheckType.FASTBOW_B,
             CheckType.TOWER_A, CheckType.HORSEJUMP_A, CheckType.ANTIFIREBALL_A, CheckType.ANTIFIREBALL_B, CheckType.TICKBASE_A,
             CheckType.TICKBASE_B, CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
             CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
-            CheckType.AUTOTOOL_A, CheckType.AUTOTOOL_B, CheckType.FASTLADDER_A, CheckType.AUTOCLICKER_J, CheckType.AIM_M, CheckType.AIM_P,
+            CheckType.AUTOTOOL_A, CheckType.AUTOTOOL_B, CheckType.AUTOCLICKER_J, CheckType.AIM_M, CheckType.AIM_P,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
             CheckType.WALL_E, CheckType.INTERACT_E, CheckType.INVENTORY_WALK_D, CheckType.CRASHER_F, CheckType.VEHICLE_A, CheckType.VEHICLE_B, CheckType.VEHICLE_C,
             CheckType.CRYSTALAURA_A, CheckType.ANCHORAURA_A, CheckType.AUTOTOTEM_A, CheckType.INTERACT_F,
-            // Alert/log only (STATUS): aim and click statistics, the baits and ReachC/BacktrackE never cancel hits.
+            // Alert/log only (STATUS): aim and click statistics, the bait and ReachC/BacktrackE never cancel hits.
             CheckType.AIM_H, CheckType.KILLAURA_F,
-            CheckType.AUTOCLICKER_D, CheckType.BACKTRACK_E, CheckType.REACH_C, CheckType.KILLAURA_K,
-            CheckType.KILLAURA_L);
+            CheckType.AUTOCLICKER_D, CheckType.BACKTRACK_E, CheckType.REACH_C);
 
     /** Mitigation unless the check is log only or in {@link #NO_MITIGATE}. */
     static boolean defaultMitigate(CheckType type) {
@@ -532,11 +503,6 @@ public final class CheckService implements ViolationSink {
     private volatile boolean configBroken;
     /** True once a config.yml has been read without errors. */
     private boolean configLoaded;
-
-    /** True while config.yml does not parse (see {@link #load}). */
-    boolean configBroken() {
-        return configBroken;
-    }
 
     /**
      * Reads config.yml and applies it; false if the file does not parse. A broken file is copied to
@@ -613,11 +579,6 @@ public final class CheckService implements ViolationSink {
             migrated = true;
             plugin.getLogger().info("config.yml: punishment.ban-command was the old default, now " + DEFAULT_BAN_COMMAND);
         }
-        if ("AntiCheat".equals(file.getString("discord.username"))) {
-            file.set("discord.username", "Cryon");
-            migrated = true;
-            plugin.getLogger().info("config.yml: discord.username was the old default AntiCheat, now Cryon");
-        }
         // 1.9+ clients were let in (judged by Reach/Hitbox only) until 2026-12-16; once, the old default false becomes
         // true, so an owner who sets it false again afterwards keeps it.
         if (!file.getBoolean(VERSION_KICK_MIGRATION)) {
@@ -659,15 +620,6 @@ public final class CheckService implements ViolationSink {
             file.set(ANTI_ESP_DEFAULTS_MIGRATION, true);
             migrated = true;
         }
-        // KillAuraL's clone cap was 5 (too few for a Prison mob on one guard); once, the old default becomes 16.
-        if (!file.getBoolean(CLONE_CAP_MIGRATION) && file.getConfigurationSection("guard-clone") != null) {
-            if (file.getInt("guard-clone.max-clones", -1) == 5) {
-                file.set("guard-clone.max-clones", 16);
-                plugin.getLogger().info("config.yml: guard-clone.max-clones was the old default 5, now 16");
-            }
-            file.set(CLONE_CAP_MIGRATION, true);
-            migrated = true;
-        }
         if (migrated) {
             save();
         }
@@ -706,7 +658,7 @@ public final class CheckService implements ViolationSink {
         timerDrop = file.getBoolean("mitigation.timer-drop", true);
         velocityProbe = file.getBoolean("velocity-probe.enabled", false);
         velocityProbeIntervalSeconds = Math.max(10L, file.getLong("velocity-probe.interval-seconds", 60L));
-        // VelocityA judges an axis from 0.1 blocks/tick; above 0.42 it would be a full jump.
+        // Below 0.1 blocks/tick it is lost in a step; above 0.42 it would be a full jump.
         velocityProbeVertical = Math.max(0.1D, Math.min(0.42D, file.getDouble("velocity-probe.vertical", 0.15D)));
         clientRules = new ClientRules(
                 file.isList("client.forbidden-brands") ? file.getStringList("client.forbidden-brands")
@@ -750,7 +702,6 @@ public final class CheckService implements ViolationSink {
                 file.getLong("punishment.ban-wave.random-minutes", BanWave.DEFAULT_JITTER_MINUTES),
                 file.getLong("punishment.ban-wave.min-queue-minutes", BanWave.DEFAULT_MIN_QUEUE_MINUTES),
                 System.currentTimeMillis(), java.util.concurrent.ThreadLocalRandom.current().nextDouble());
-        discord.configure(DiscordWebhook.Settings.read(file));
         ShieldSettings nextShield = ShieldSettings.defaults();
         for (ShieldOption option : ShieldOption.values()) {
             nextShield = nextShield.with(option, file.getBoolean("anti-esp." + option.key(), option.defaultValue()));
@@ -767,8 +718,7 @@ public final class CheckService implements ViolationSink {
                 file.getInt("alts.alert-score", AltService.DEFAULT_ALERT_SCORE),
                 file.getInt("alts.strong-score", AltService.DEFAULT_STRONG_SCORE),
                 file.getInt("alts.retention-days", AltService.DEFAULT_RETENTION_DAYS),
-                file.getInt("alts.banned-retention-days", AltService.DEFAULT_BANNED_RETENTION_DAYS),
-                file.getBoolean("alts.discord", true));
+                file.getInt("alts.banned-retention-days", AltService.DEFAULT_BANNED_RETENTION_DAYS));
         warnUnknownChecks(file);
         if (!configBroken) {
             configLoaded = true;
@@ -1241,15 +1191,6 @@ public final class CheckService implements ViolationSink {
         plugin.getLogger().info(actor + " set " + Check.label(type) + " ban-vl " + value);
     }
 
-    /** Advanced mode: points per confirmed violation of {@code type} (0 = never counts). */
-    public void setBanWeight(CheckType type, double value, String actor) {
-        value = Math.max(0.0D, value);
-        CheckFileValues.set(plugin.getConfig(), type, "ban-weight", value);
-        save();
-        banRules = banRules.withWeight(type, value);
-        plugin.getLogger().info(actor + " set " + Check.label(type) + " ban-weight " + value);
-    }
-
     public void setBanMode(BanRules.Mode value, String actor) {
         plugin.getConfig().set("punishment.mode", value.name().toLowerCase(java.util.Locale.ROOT));
         save();
@@ -1510,15 +1451,14 @@ public final class CheckService implements ViolationSink {
             session.register(new BacktrackWaitChecks(cfg, sink));
             session.register(new BacktrackStepChecks(cfg, sink));
             session.register(new FlushChecks(cfg, sink));
-            // Knockback, judged on the main thread like a 1.8 client's (WallService drains every VelocityChecks).
-            session.register(new VelocityChecks(cfg, sink));
+            session.register(new JumpResetChecks(cfg, sink));
             session.register(new VelocityHitChecks(cfg, sink));
             // Held knockbacks by the answers around the S12, as for 1.8; KnockbackDelayD only over ticks the client's
             // motion proves it sent (every tick with the 1.21.2+ tick end).
             session.register(new KnockbackDelayChecks(cfg, sink));
             // PredictionA with the release's movement code (PlayerPhysics version branches, the blocks it
             // models: ModernBlocks; idle ticks the client skipped are tried), drained by WallService, and with it
-            // its input rules (InputRule), GroundSpoofA/B and FastLadderA by the release's rules. Only flags (no NoFall debt).
+            // its input rules (InputRule), GroundSpoofA/B by the release's rules. Only flags (no NoFall debt).
             // The version is the login's here, so this server's ViaVersion translates: its block settings apply.
             // PhaseA-D with the release's lowest box, axis order, move threshold and shapes (no glitch guard), drained
             // first, so a move Phase fails is Phase's alert.
@@ -1531,11 +1471,6 @@ public final class CheckService implements ViolationSink {
             modernPrediction.setVia(viaBlocks);
             modernPrediction.setMoveOwner(modernPhase);
             session.register(modernPrediction);
-            // NoSlowA (PredictionA judges the item use too): an item use counts from the flag byte that proves it.
-            session.register(new NoSlowChecks(cfg, sink, via));
-            // KeepSprint: a hit whose first attack of the tick was surely charged must slow the sprint as for 1.8
-            // (AttackCharge: ViaVersion's attack speed, resets, item changes); judged on the main thread like 1.8.
-            session.register(new KeepSprintChecks(cfg, sink));
             // CriticalsA, B, D: the release's move threshold, the ticks it may skip (CriticalsChecks).
             session.register(new CriticalsChecks(cfg, sink));
             // WTapA, B, D, E by the release's sprint rules (a stop without a reason is PredictionA's); BlockHitA: a hold is a silence of
@@ -1544,18 +1479,14 @@ public final class CheckService implements ViolationSink {
             session.register(new BlockHitChecks(cfg, sink));
             session.register(new HitSelectChecks(cfg, sink));
             session.context().addAttackListener(checks);
-            // KillAuraE and J: an item use counts from the packet that proves it (SureUse), like NoSlowA.
+            // KillAuraE and J: an item use counts from the packet that proves it (SureUse), like PredictionA's.
             session.register(new KillAuraChecks(cfg, sink, session.camera(), via));
             session.register(new LagChecks(cfg, sink));
             // WallA to WallE with the release's eye, look and pick border (AttackResult), its outlines of the blocks that
             // are not full cubes (RayShapes, by WallService's view) and its boxes of sneaking players. Only flags.
             session.register(new WallChecks(cfg, sink, session.camera()));
-            EntityWallChecks modernWalls = session.register(new EntityWallChecks(cfg, sink, session.camera(),
+            session.register(new EntityWallChecks(cfg, sink, session.camera(),
                     obstacles.view(session)));
-            // KillAuraK and L: the bait and the guard clone, shown only to this client and judged with its release's
-            // eye heights, pick and sneaking boxes, over the ticks it may have skipped.
-            session.register(new AuraBaitChecks(cfg, sink));
-            session.register(new GuardCloneChecks(cfg, sink, modernWalls, obstacles.view(session)));
             // KnockbackDisplace: A and B where the release aims with the yaw the server knocks back with (up to 1.10),
             // C on every release's mouse; holds counted in the ticks they may span.
             session.register(new KnockbackDisplaceChecks(cfg, sink));
@@ -1621,7 +1552,6 @@ public final class CheckService implements ViolationSink {
         // than chance; attacks behind the first tick of a frame.
         session.register(new FlushChecks(cfg, sink));
         session.register(new KillAuraChecks(cfg, sink, session.camera()));
-        session.register(new AuraBaitChecks(cfg, sink));
         session.register(new InventoryChecks(cfg, sink));
         // The 1.8.9 position-send rule (1.9+: the release's, above).
         session.register(new CriticalsChecks(cfg, sink));
@@ -1630,16 +1560,9 @@ public final class CheckService implements ViolationSink {
         // Judged on the main thread by WallService, which may read blocks.
         session.register(new WallChecks(cfg, sink, session.camera()));
         // Judged at the attack; WallService tells it which players and entities the server knows more about.
-        EntityWallChecks entityWalls = session.register(new EntityWallChecks(cfg, sink, session.camera(),
+        session.register(new EntityWallChecks(cfg, sink, session.camera(),
                 obstacles.view(session)));
-        // KillAuraL: GuardCloneService shows the clone; hits on it are judged with WallB's cover proof.
-        session.register(new GuardCloneChecks(cfg, sink, entityWalls, obstacles.view(session)));
-        // Judged on the main thread by WallService, which checks the blocks around the player.
-        session.register(new VelocityChecks(cfg, sink));
-        // Judged on the main thread by WallService, which checks the blocks around the player and the floor.
-        session.register(new KeepSprintChecks(cfg, sink));
-        // Judged on the main thread by WallService, which checks the blocks around the player and the floor.
-        session.register(new NoSlowChecks(cfg, sink));
+        session.register(new JumpResetChecks(cfg, sink));
         session.register(new KnockbackDelayChecks(cfg, sink));
         session.register(new KnockbackDisplaceChecks(cfg, sink));
         session.register(new AutoClickerChecks(cfg, sink));
@@ -1882,9 +1805,6 @@ public final class CheckService implements ViolationSink {
                     + (link == null || link == LinkQuality.State.STABLE ? "" : ChatColor.YELLOW + " | net "
                     + link.label);
             broadcast(text);
-            if (discord.wantsAlert(true, percent)) {
-                discord.alert(text);
-            }
         }
         if (!config.get(v.check).alerts) {
             return;
@@ -1932,10 +1852,6 @@ public final class CheckService implements ViolationSink {
                 .append(percent).append('%');
         String text = m.toString();
         broadcast(text);
-        // ClientI is the summed client verdict, raised once per session: Discord gets it even with confirmed-only.
-        if (discord.wantsAlert(v.confirmed || v.check == CheckType.CLIENT_I, percent)) {
-            discord.alert(text);
-        }
     }
 
     /** Any thread: the message goes to staff with alerts on and the console, on the main thread. */
@@ -2050,8 +1966,8 @@ public final class CheckService implements ViolationSink {
     private static final Set<String> VIA_FLAG_ONLY = new java.util.HashSet<>(java.util.Arrays.asList(
             "Timer", "Velocity", "Prediction", "Wall",
             "Backtrack", "FakeLag", "Blink", "TickBase", "PingSpoof", "KnockbackDelay", "KnockbackDisplace",
-            "GroundSpoof", "Jump", "Sprint", "FastLadder", "Phase", "NoSlow",
-            "KillAura", "Aim", "AutoClicker", "AutoBlock", "KeepSprint", "Criticals",
+            "GroundSpoof", "Jump", "Sprint", "Phase",
+            "KillAura", "Aim", "AutoClicker", "AutoBlock", "Criticals",
             "WTap", "BlockHit", "HitSelect",
             "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
             "BadPackets", "PacketOrder",
@@ -2093,10 +2009,9 @@ public final class CheckService implements ViolationSink {
 
     // ---- ban waves (main thread) -------------------------------------------------------------------------------------
 
-    /** Loads the saved ban-wave queue and starts the wave clock and the Discord thread. */
+    /** Loads the saved ban-wave queue and starts the wave clock. */
     void startServices() {
         bans.start();
-        discord.start();
     }
 
     /** See {@link BanService#queueBan}. */
@@ -2140,30 +2055,6 @@ public final class CheckService implements ViolationSink {
         } catch (RejectedExecutionException e) {
             return false;
         }
-    }
-
-    DiscordWebhook discord() {
-        return discord;
-    }
-
-    public void setDiscordEnabled(boolean value, String actor) {
-        plugin.getConfig().set("discord.enabled", value);
-        save();
-        discord.configure(DiscordWebhook.Settings.read(plugin.getConfig()));
-        plugin.getLogger().info(actor + " set discord " + (value ? "on" : "off"));
-    }
-
-    /** Whether Discord is on and has a usable https webhook URL. */
-    public boolean discordActive() {
-        return discord.active();
-    }
-
-    public boolean discordEnabled() {
-        return discord.settings().enabled;
-    }
-
-    public boolean discordHasUrl() {
-        return discord.settings().usable() || !discord.settings().url.isEmpty();
     }
 
     /** Any thread: the line is formatted and written on the writer thread, never on a network thread. */
@@ -2237,7 +2128,6 @@ public final class CheckService implements ViolationSink {
     void close() {
         alts.close();
         bans.stopClock();
-        discord.stop();
         // Every queued line runs first; past 2 s the rest is dropped. The log is closed only by a stopped writer.
         logWriter.shutdown();
         boolean stopped = false;

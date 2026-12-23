@@ -41,12 +41,9 @@ import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.ConnectionEvents;
-import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
-import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
-import com.rajozost.anticheat.proxyprobe.ProbeProtocol;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
 import java.util.ArrayList;
@@ -65,17 +62,10 @@ final class InboundBridge implements PacketListener {
     private final CheckService checks;
     /** The server engine (item lookups, dig targets): one implementation per server, inlined by the JIT. */
     private final ServerEngine engine;
-    /** BlinkG behind a proxy: the proxy's answers arrive as plugin messages on this connection; null otherwise. */
-    private volatile ProxyQueueProbe proxyProbe;
-
     private volatile ClientVersions versions;
 
     void setVersions(ClientVersions versions) {
         this.versions = versions;
-    }
-
-    void setProxyProbe(ProxyQueueProbe probe) {
-        this.proxyProbe = probe;
     }
 
     /**
@@ -136,7 +126,7 @@ final class InboundBridge implements PacketListener {
         }
         Session session = sessions.create(event.getUser());
         // The server writes JOIN_GAME before this event fires, so the session never sees it and would not know the
-        // player's own entity id (VelocityA/B judge only the player's own S12) or game mode (a creative player would be
+        // player's own entity id (PredictionA judges only the player's own S12) or game mode (a creative player would be
         // judged as survival: ScaffoldC/InteractC at 4.5 instead of 5.0). Take both from Bukkit instead. The client
         // applied the join's game mode before any transaction the session sends.
         Object player = event.getPlayer();
@@ -386,51 +376,6 @@ final class InboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
-            AuraBaitChecks bait = session.check(AuraBaitChecks.class);
-            if (bait != null && bait.isBait(interact.getEntityId(), now)) {
-                // The bait exists only on this client: judged here, never seen by the other checks or the server.
-                if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
-                    sink.clientHiddenAttack(now, interact.getEntityId());
-                    bait.baitAttacked(session.context(), now);
-                }
-                event.setCancelled(true);
-                return;
-            }
-            GuardCloneService.Clone test = session.guardClone();
-            if (test != null && test.testGuardId == interact.getEntityId()) {
-                // The staff test's fake guard: only this client has it.
-                if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
-                    sink.clientHiddenAttack(now, interact.getEntityId());
-                    test.onTestGuardHit(now);
-                }
-                event.setCancelled(true);
-                return;
-            }
-            GuardCloneChecks clone = session.check(GuardCloneChecks.class);
-            if (clone != null && clone.isClone(interact.getEntityId(), now)) {
-                // The guard clone exists only on this client: judged here, never seen by the server, so the guard
-                // takes no damage from an aura that targets it.
-                if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
-                    sink.clientHiddenAttack(now, interact.getEntityId());
-                    // The verdict reaches the shown clone through GuardCloneChecks.Writer.hitJudged.
-                    boolean drop = clone.cloneAttacked(session.context(), now);
-                    GuardCloneService.Clone shown = session.guardClone();
-                    int guard = clone.guardId();
-                    if (!drop && guard >= 0 && shown != null && shown.testGuardId < 0) {
-                        // A vanilla client could have had the clone under its crosshair (it peeked out from behind
-                        // the guard): the hit goes to the guard, so a legit player never loses it. The checks still
-                        // never see it (their geometry would judge it against the guard's box).
-                        interact.setEntityId(guard);
-                        event.markForReEncode(true);
-                        return;
-                    }
-                    if (shown != null) {
-                        shown.onHit(now);
-                    }
-                }
-                event.setCancelled(true);
-                return;
-            }
             if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
                 long overflow = session.context().droppedAttacks();
                 sink.clientAttack(now, interact.getEntityId());
@@ -460,8 +405,7 @@ final class InboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.PLUGIN_MESSAGE) {
             WrapperPlayClientPluginMessage msg = new WrapperPlayClientPluginMessage(event);
             String channel = msg.getChannelName();
-            ProxyQueueProbe probe = proxyProbe;
-            if (crasher != null && !(probe != null && ProbeProtocol.CHANNEL.equals(channel))) {
+            if (crasher != null) {
                 boolean book = BookPayloads.isBook(channel);
                 boolean failed = crasher.onPayload(session.context(), now,
                         book ? CrasherChecks.PAYLOAD_BOOK : CrasherChecks.PAYLOAD_OTHER);
@@ -480,10 +424,6 @@ final class InboundBridge implements PacketListener {
             if (v != null && ClientVersions.VIA_DETAILS.equals(channel)) {
                 // The proxy's ViaVersion names the client's own version (not the client's word behind a proxy).
                 v.onViaDetails(session, msg.getData());
-            } else if (probe != null && ProbeProtocol.CHANNEL.equals(channel)) {
-                // The proxy's answer to BlinkG's question; the server has no use for it. Not the client's word.
-                event.setCancelled(true);
-                probe.onMessage(session, msg.getData());
             } else if (client != null) {
                 client.onPluginMessage(session.context(), channel, msg.getData());
                 if (ClientChecks.BRAND.equals(channel) || ClientChecks.FML_HANDSHAKE.equals(channel)) {
@@ -588,7 +528,7 @@ final class InboundBridge implements PacketListener {
             sink.clientRawFields(now, ConnectionEvents.RAW_PLACE, face, rawPos.getX(), rawPos.getY(), rawPos.getZ(),
                     cursorBytes);
             if (face == ConnectionEvents.PLACE_FACE_USE_ITEM) {
-                // Before the server handles it: the held item (AutoPotC) and what it does when used (NoSlowA).
+                // Before the server handles it: the held item (AutoPotC) and what it does when used (SureUse).
                 int used = engine.heldItem(event.getPlayer(), session.heldSlot());
                 sink.traceUsedItem(now, used < 0 ? -1 : used >>> 16, used < 0 ? 0 : used & 0xFFFF);
                 sink.traceItemUse(now, engine.itemUse(event.getPlayer(), session.heldSlot()));

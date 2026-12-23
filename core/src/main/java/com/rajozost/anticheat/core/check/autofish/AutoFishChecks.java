@@ -21,8 +21,6 @@ import java.util.function.Supplier;
  *   <li>B (bait): within {@value #BAIT_WINDOW_TICKS} ticks of a bite nobody can see or hear, sent to this client only
  *       ({@link #baitAllowed()})</li>
  * </ul>
- * A slot change, another item in use or a reel-in before the answer voids the bite. 1.9+ clients send no flying packet
- * while they stand still, so they are judged by time. O(1) per event; allocates only when it reports.
  */
 public final class AutoFishChecks extends CheckFamily implements PlayerContext.FishListener,
         PlayerContext.TransactionListener, PlayerContext.TickListener, PlayerContext.ItemUseListener,
@@ -333,17 +331,5 @@ public final class AutoFishChecks extends CheckFamily implements PlayerContext.F
     /** Reel-ins after a heard bite that were judged. */
     public long judged() {
         return judged;
-    }
-
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
     }
 }

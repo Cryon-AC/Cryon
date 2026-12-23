@@ -191,7 +191,7 @@ final class TraceCommand {
                             ctx.self().pitch(), ctx.self().onGround());
                 }
                 if (session.heldSlot() >= 0) {
-                    // The held slot tells NoSlowA which inventory updates replace the stack in hand.
+                    // The held slot tells SureUse which inventory updates replace the stack in hand.
                     writer.serverHeldItemChange(now, session.heldSlot());
                 }
                 if (ctx.selfEntityId() != -1) {

@@ -8,7 +8,7 @@ is not touched. Code: `core/.../check/ClaudeConfig.java`.
 |---|---|---|
 | ReachA/B, HitboxA/B | threshold 2.01 (2 failed hits), decay 0.01 (a failure is remembered ~100 hits), margin 0 | same (default from 2026-12-04) |
 | Other checks | threshold 2.1, decay 40 % of default, margin = default | 2.5 / default |
-| NoSlowA, FastBreakA | threshold kept (6 / 4 / 2.05), decay 40 % | |
+| FastBreakA | threshold kept (2.05), decay 40 % | |
 | Log-only (KnockbackDisplace) | unchanged | |
 | Auto-ban | advanced: score 100, half-life 15 min, flag factor 0.1, combo 0.25, memory 60 min | simple, ban-vl 20 |
 | Escalation | 1 h, 1 day, 7 days, permanent | 15 min every time |

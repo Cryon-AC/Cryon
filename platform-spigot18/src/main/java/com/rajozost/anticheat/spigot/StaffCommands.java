@@ -30,12 +30,11 @@ final class StaffCommands {
         REPLAYS("replays [player | keep <nr>]", "List or keep automatic replays."),
         VIEW("view <nr> | view trace <nr>", "Create a replay or trace viewer."),
         TEST("test [on | off | list [player] | zip | clear]", "Manage test replay capture and files."),
-        PROBE("probe <player> autofish [variant] | killaura | lasthit [seconds] | velocity",
+        PROBE("probe <player> autofish [variant] | velocity",
                 "Request one staff diagnostic probe."),
         PRESET("preset " + ClaudeConfig.NAME, "Apply the named configuration preset."),
         BANWAVE("banwave [run | cancel <player> | add <player> [reason] | clear | on | off]",
                 "Manage the ban-wave queue."),
-        DISCORD("discord [test | on | off]", "Manage staff webhook delivery."),
         PERF("perf [reset | detail [seconds]]", "Inspect anti-cheat performance."),
         MARGINS("margins [reset]", "Inspect measured check margins."),
         NET("net [player]", "Inspect network measurement status."),
@@ -136,7 +135,6 @@ final class StaffCommands {
             case UPLOAD: options = Collections.singletonList("now"); break;
             case PERF: options = Arrays.asList("reset", "detail"); break;
             case TEST: options = Arrays.asList("on", "off", "list", "zip", "clear"); break;
-            case DISCORD: options = Arrays.asList("test", "on", "off"); break;
             case INFO: case DEBUG: case TRACE: case LOOKUP: case PROFILE: case ALTS:
             case REPLAYS: case VIEW: case PROBE: case NET:
                 return null;

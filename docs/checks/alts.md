@@ -3,7 +3,7 @@
 Not a check: a staff alert. Every account's fingerprint is stored in `plugins/Cryon/alts.dat`, and a new or
 changed account is compared with all banned accounts. When an account is banned, it is compared the other way with all
 accounts that are not banned. A match of `alts.alert-score` points (default 60) gives a message to staff (chat with
-`cryon.alerts`, console, `violations.log` with `ALT`/`ALT-SCAN`, Discord). Nobody is banned for a match.
+`cryon.alerts`, console, `violations.log` with `ALT`/`ALT-SCAN`). Nobody is banned for a match.
 
 ## The fingerprint
 

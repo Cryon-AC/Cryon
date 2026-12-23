@@ -22,8 +22,6 @@ import java.util.function.Supplier;
  *   <li>C: an ABORT or FINISH at another block than the one being dug. The client sets that block's y to -1 when it
  *       breaks, so an ABORT may name it there; unknown after {@value #CANDIDATES} STARTs without either</li>
  * </ul>
- * A client that skips idle ticks may send several ticks' digs at once: each further block takes one of the ticks it can
- * have skipped ({@link SkipClock}). O(1) per packet; allocates only when it reports.
  */
 public final class NukerChecks extends CheckFamily implements PlayerContext.DigListener, PlayerContext.TickListener,
         PlayerContext.PacketFieldListener {
@@ -260,17 +258,5 @@ public final class NukerChecks extends CheckFamily implements PlayerContext.DigL
     /** Ticks with a dig that were judged. */
     public long judgedTicks() {
         return judgedTicks;
-    }
-
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
     }
 }

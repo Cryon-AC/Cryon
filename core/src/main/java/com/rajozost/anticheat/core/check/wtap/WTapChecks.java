@@ -21,9 +21,6 @@ import java.util.function.Supplier;
  *   <li>D: {@code margin} of the last {@value #LOCK_WINDOW} resets stop in the tick of the hit itself</li>
  *   <li>E: {@code margin} resets in a row stop the same number of ticks after the hit</li>
  * </ul>
- * Not judged: resets that a blockhit or the server's sprint echo ({@code S1C}, only for a player without the sprint key)
- * may explain. 1.9+ clients: only hits with a charge above 0.9 stop the sprint ({@link AttackCharge}), 1.14+ not while
- * crouched, and a client that skips idle ticks ({@link PlayerContext#skipsTicks}) only where every tick is proven.
  */
 public final class WTapChecks extends CheckFamily implements PlayerContext.FlagListener, PlayerContext.TickListener,
         PlayerContext.MotionListener, PlayerContext.ItemUseListener {
@@ -558,17 +555,5 @@ public final class WTapChecks extends CheckFamily implements PlayerContext.FlagL
     /** Fast resets among the last {@link #WINDOW}. */
     public int fastInWindow() {
         return fastInWindow;
-    }
-
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
     }
 }

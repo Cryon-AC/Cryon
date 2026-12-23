@@ -1,6 +1,6 @@
 # Inventory: InventoryWalkA-D and the sword block fix
 
-Code: `core/.../check/inventory/InventoryChecks`; window state in `PlayerContext` (`openWindow()`, `windowProven()`);
+Code: `core/.../check/inventory/InventoryChecks`; window state in `PlayerContext` (`openWindow()`);
 sword fix in `platform-spigot18/.../ItemUseFix`.
 
 ## Packets (recorded in traces since 2026-10-22)

@@ -55,7 +55,6 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private ServerEngine engine;
     private String refusal;
     private UploadService upload;
-    private GuardCloneService guardClones;
     private ReportService reports;
 
     /**
@@ -215,11 +214,6 @@ public final class AntiCheatPlugin extends JavaPlugin {
         velocityProbe.start();
         tcpProbe = new TcpQueueProbe(this, sessions, checks);
         tcpProbe.start();
-        inboundBridge.setProxyProbe(tcpProbe.proxy());
-        if (tcpProbe.proxy() != null) {
-            tcpProbe.proxy().setVersions(versions);
-            versions.setProbe(tcpProbe.proxy());
-        }
         versions.logSetup();
         statusProbe = new StatusPingProbe(this, sessions, checks);
         statusProbe.start();
@@ -231,13 +225,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
 
         getServer().getPluginManager().registerEvents(new ItemUseFix(checks, sessions), this);
         getServer().getPluginManager().registerEvents(new FishHooks(sessions), this);
-        AuraBaitService auraBaits = new AuraBaitService(this, sessions, checks);
         FishBaitService fishBaits = new FishBaitService(this, sessions, checks);
-        getServer().getPluginManager().registerEvents(auraBaits, this);
         getServer().getPluginManager().registerEvents(fishBaits, this);
-        guardClones = new GuardCloneService(this, sessions, checks);
-        getServer().getPluginManager().registerEvents(guardClones, this);
-        guardClones.start();
         getServer().getPluginManager().registerEvents(versionGate, this);
 
         File traceDir = new File(getDataFolder(), "traces");
@@ -248,8 +237,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         margins.start();
         diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, margins);
         diagnostics.setTcpProbe(tcpProbe);
-        diagnostics.setDecoys(auraBaits, fishBaits, velocityProbe);
-        diagnostics.setGuardClones(guardClones);
+        diagnostics.setDecoys(fishBaits, velocityProbe);
         diagnostics.setStatusProbe(statusProbe);
         // Telemetry (A3) counts every session from the first join; the uploader (A2) sends finished files to GitHub.
         if (getConfig().getBoolean("telemetry.enabled", true)) {
@@ -299,7 +287,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     /**
      * A server whose engine does not run the whole plugin yet ({@link ServerEngine#fullPlatform()}): the modern packet
      * bridges, one ping per tick, the checks of {@code CheckService.attachModern} with their alerts, log and history, and
-     * traces ({@link ModernCommand}); no probe, bait, clone, anti-ESP or menu.
+     * traces ({@link ModernCommand}); no probe, bait, anti-ESP or menu.
      */
     private void enableModern() {
         checks.load();
@@ -480,9 +468,6 @@ public final class AntiCheatPlugin extends JavaPlugin {
     public void onDisable() {
         if (refusal != null) {
             return;
-        }
-        if (guardClones != null) {
-            guardClones.stop();
         }
         if (mainTick != null) {
             mainTick.stop();

@@ -16,31 +16,6 @@ import java.util.function.Supplier;
  * riding client sends only {@code C05} and {@code C0C}, never a position), so BoatFly and vehicle speed have nothing to
  * move; what the client decides is the jump power it sends with {@code C0B RIDING_JUMP}. See
  * {@code docs/checks/horsejump.md}.
- *
- * <p>The 1.8.9 client ({@code EntityPlayerSP.onLivingUpdate}, on a saddled horse), once per tick:
- * <pre>
- * if (counter &lt; 0) { counter++; if (counter == 0) power = 0; }
- * if (wasJump &amp;&amp; !jump) { counter = -10; send C0B RIDING_JUMP (int) (power * 100); }
- * else if (!wasJump &amp;&amp; jump) { counter = 0; power = 0; }
- * else if (wasJump) { counter++; power = counter &lt; 10 ? counter * 0.1F : 0.8F + 2.0F / (counter - 9) * 0.1F; }
- * </pre>
- * The {@code C0C} sent at the end of every riding tick carries that tick's jump key, so the server replays the
- * counter exactly from the press it saw. Fails, each exact:
- * <ul>
- *   <li>a power no counter gives (only 0, 10-100 in tens, 90, 86, 85, 84, ... down to 80 exist; a negative one, which the
- *   server takes as 0, comes from a key held while mounting again within ten ticks of a jump);</li>
- *   <li>a jump sent in a tick where the key was not released (it was not down the tick before, or is still down);</li>
- *   <li>a power other than the one the key's held ticks charged (a tap that jumps at full power).</li>
- * </ul>
- * The counter is known only after a press seen in the same ride (a ride is a run of ticks with {@code C0C}). Each
- * failure adds 2 (threshold 2.5): the second is confirmed. O(1) per packet, no allocation unless it reports.
- *
- * <p>Every release up to 1.21.11 charges and sends the jump the same way and ends each riding tick with a rotation packet,
- * so none of its riding ticks is skipped. Up to 1.21.1 the client sends its keys every riding tick, as 1.8.9 does. From
- * 1.21.2 it sends them only when one changes, and ViaVersion repeats the last ones after each rotation, starting from
- * "no key" when the player mounts ({@code ClientVehicleStorage}): the keys are the client's own from the first
- * {@code C0C} with one down, and unknown again when the jump key goes up without a jump (the passengers were sent
- * again).
  */
 public final class HorseJumpChecks extends CheckFamily implements PlayerContext.VehicleListener,
         PlayerContext.TickListener {
@@ -208,17 +183,5 @@ public final class HorseJumpChecks extends CheckFamily implements PlayerContext.
     /** Horse jumps judged (sent while the key history was known). */
     public long judged() {
         return judged;
-    }
-
-    public long failures() {
-        return a.failures();
-    }
-
-    public int violations() {
-        return a.violations();
-    }
-
-    public double buffer() {
-        return a.buffer();
     }
 }

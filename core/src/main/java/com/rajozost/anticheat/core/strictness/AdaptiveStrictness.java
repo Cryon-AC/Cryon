@@ -10,22 +10,7 @@ import java.util.function.Supplier;
 
 /**
  * Adaptive strictness of one player (F9): the checks' settings tighten in {@link #STEPS} steps as the player looks more
- * suspicious, and start later for a player with a long clean history. See {@code docs/checks/adaptive.md}.
- *
- * <p>Suspicion of a check family, 0-1: the highest of
- * <ul>
- *   <li>the cheat rating <em>without that family's own flags</em> ({@link CheatRating#withoutEach}): a check is made
- *   stricter by other, independent checks only, never by its own failures;</li>
- *   <li>the stored history: the highest rating of earlier sessions, halved every {@code history-half-life-days}, at
- *   most {@code history-cap}.</li>
- * </ul>
- * Level = (suspicion - start) / (full - start), 0-1, rounded down to a step; {@code start} is raised by
- * {@code clean-bonus} for a clean history. A family at step 0 has exactly the configured settings, so every player
- * the rating calls clean (below 25 %) is judged as before.
- *
- * <p>{@link #config()} is what this player's checks read instead of the server's config: a volatile read and an
- * identity compare, no allocation. {@link #update} recomputes the steps (on each flag and once a second) and builds a
- * new config only when a step changed. Thread-safe.
+ * suspicious, and start later for a player with a long clean history. See {@code docs/checks/adaptive.md}. Thread-safe.
  */
 public final class AdaptiveStrictness {
 

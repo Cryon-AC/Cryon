@@ -2,9 +2,9 @@ package com.rajozost.anticheat.core.check.phase;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.wall.BlockView;
@@ -28,79 +28,13 @@ import java.util.function.Supplier;
 /**
  * PhaseA (moved into a solid block) and PhaseB (moved through one) for one player, and PhaseC/PhaseD, the same two
  * rules over every 1.8.9 collision shape (doors, trapdoors, gates, fences, walls, panes, slabs, stairs, ...). See
- * {@code docs/checks/phase.md}.
- *
- * <h2>Why it is exact</h2>
- * {@code Entity.moveEntity} (1.8.9) moves the box along y, then x, then z. Before each axis it clips the offset against
- * every collision box that overlaps the moving box on the two other axes and lies wholly ahead of it
- * ({@code AxisAlignedBB.calculateYOffset/XOffset/ZOffset}). A box the player already overlaps is never clipped (that
- * is how a player stuck in a block walks out), but a box it does not overlap can never be entered: the client's own
- * movement never makes its box overlap a block it did not overlap at the start of the move. Knockback, explosions,
- * entity pushes and {@code pushOutOfBlocks} only change the motion; the move is still clipped. Only a block appearing
- * where the player already is (placed, fallen, pushed by a piston) puts a player inside one, and then the box overlaps
- * it before the move as well.
- *
- * <p>Both checks only count full cubes that the platform's {@link BlockView} proves were on the client
- * (settled, see {@code BlockSync}). Every other collision box can only make the real move shorter, never longer.
- *
- * <h2>PhaseA: into a block</h2>
- * The box at a sent position overlaps a full cube that the box at the last sent position did not overlap. Positions
- * the client leaves out (within 0.03 of the last one sent) do not matter: every tick in between was clipped as well,
- * so the invariant holds from one sent position to the next. After a failure the last clean position is kept as the
- * reference, so every later tick inside the block fails too, until a teleport (setback) resets it.
- *
- * <h2>PhaseB: through a block</h2>
- * A single tick's path is the y, x, z sequence of axis moves from the last position to this one, or, when a wall
- * stopped it on the ground, the step: up by some lift up to 0.6, x, z, then down to the final height (never below the
- * start, nor up again, but for {@link Protocols#stepFalls}). PhaseB fails when every such path sweeps a full cube that
- * neither end overlaps (a vclip through a floor, an hclip through a wall). Lifts between the candidates tried only add blocks to the sweep, so the candidates cover
- * them. When the tick before left its position out, the real start is within 0.03 of the last one sent: the sweeps
- * are shrunk by 0.03.
- *
- * <h2>PhaseC and PhaseD: every collision shape</h2>
- * The same two rules with the 1.8.9 collision boxes of every block ({@link BlockShapes}, the shapes PredictionA moves
- * the client through) from the platform's {@link PredictionWorld}: a block counts only in a state the client certainly
- * has (not {@link BlockStates#UNKNOWN}, not one of two states, a shape that needs no guess). PhaseC: the box at a sent
- * position overlaps a collision box the box at the last one did not (a cell PhaseA's view counts as a wall is left to
- * PhaseA). PhaseD: every path of one tick sweeps a collision box neither end overlaps, when PhaseB did not fail (an
- * hclip through a door, a pane or a fence). Chests and anvils collide with the shape of the last one the client
- * ray-traced (1.8): only the part every variant shares counts.
- *
- * <h2>1.9+ clients (ViaVersion)</h2>
- * The same rules with the release's box and paths ({@link Protocols}): the box swept and moved into is the lowest pose
- * the client may have ({@link Protocols#lowestBox}: 1.65 sneaking 1.9-1.12.2, 0.6 swimming or crawling from 1.13),
- * while a block either end's standing box touches is still left out (a taller pose only reaches more); 1.14+ also
- * tries z before x ({@code collideBoundingBox}), and up to 1.20.6 a step also ends lower than it began (over a corner
- * and off the edge, {@link Protocols#stepFalls}); the left-out radius is the release's move threshold, and a tick after
- * idle ticks the client may have run counts as one after a left-out position. PhaseC/D read only the shapes
- * {@link ModernBlocks} models for the release. Only flags (no glitch guard).
- *
- * <h2>Modern servers</h2>
- * The same through what the client sees of the server's own blocks ({@code ClientWorld}): full cubes and every other
- * shape as the server itself has them, with the client's scale and step height.
- *
- * <h2>When it does not judge</h2>
- * Until the connection's own entity id is known, while a teleport is unanswered (the answer itself becomes the new
- * reference, and the tick after it is judged from there, so a setback gives no free move), while possibly riding, dead or in spectator mode (no clip), and when the platform says the player is or
- * was just in bed ({@link #drain} with {@code frozen}).
- *
- * <h2>1.19+ clients put back ({@link PutBacks})</h2>
- * A move that fails from the reference is judged once more from the place the client may have been put back to, if
- * that place was itself a reference: a position no rule let through never becomes one this way.
- *
- * <h2>When a failure counts</h2>
- * A plugin or a command may set blocks without an event ({@code /fill}, a cage, a rescue platform): the server's world
- * has them at once, but the server writes them to the client in its next world tick, after a drain that already saw
- * them. So a failure counts only on a later drain, once a mark queued on the network thread behind the packets of that
- * world tick has run ({@link Marks}), and only if the same block still explains it. The moves after it wait with it
- * ({@link Tail}): one that turns out clean is the reference of the next. Every look goes through the same rules, so a
- * move that really is into or through a block fails as before, two drains later.
- *
- * <h2>Threads</h2>
- * The network thread queues each sent position into a fixed ring (no allocation per tick); {@link #drain} judges them
- * on the main thread, in order, through the {@link BlockView}.
+ * {@code docs/checks/phase.md}. <h2>Why it is exact</h2> {@code Entity.moveEntity} (1.8.9) moves the box along y, then
+ * x, then z. So a failure counts only on a later drain, once a mark queued on the network thread behind the packets of
+ * that world tick has run ({@link Marks}), and only if the same block still explains it. <h2>Threads</h2> The network
+ * thread queues each sent position into a fixed ring (no allocation per tick); {@link #drain} judges them on the main
+ * thread, in order, through the {@link BlockView}.
  */
-public final class PhaseChecks implements PlayerContext.TickListener, PredictionChecks.MoveOwner {
+public final class PhaseChecks extends CheckFamily implements PlayerContext.TickListener, PredictionChecks.MoveOwner {
 
     /** {@code EntityPlayer} width 0.6F: the box reaches this far from the position on x and z. */
     static final double HALF_WIDTH = (double) 0.6F / 2.0D;
@@ -189,8 +123,6 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     /** With {@link #START}: the answer to a teleport. */
     private static final int ANSWER = 64;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
     /** The client's protocol (network thread writes, main thread reads). */
     private volatile int protocol = Protocols.V1_8;
 
@@ -234,8 +166,6 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     private volatile UUID uuid;
     private volatile String name;
     private volatile long pingNanos;
-    private final SubCheck[] checks = SubCheck.of(CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C,
-            CheckType.PHASE_D);
     /** The last references of a client that may be put back, and how many there were (main thread); null for others. */
     private static final int STOOD = 64;
     private double[] stood;
@@ -278,8 +208,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     private double hitDepth;
 
     public PhaseChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C, CheckType.PHASE_D);
     }
 
     public static boolean judges(CheckType type) {
@@ -1507,31 +1436,6 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     }
 
     // ---- diagnostics ---------------------------------------------------------------------------------------------
-
-    public double buffer(CheckType type) {
-        return checks[index(type)].buffer();
-    }
-
-    public int violations(CheckType type) {
-        return checks[index(type)].violations();
-    }
-
-    public long failures(CheckType type) {
-        return checks[index(type)].failures();
-    }
-
-    private static int index(CheckType type) {
-        switch (type) {
-            case PHASE_A:
-                return 0;
-            case PHASE_B:
-                return 1;
-            case PHASE_C:
-                return 2;
-            default:
-                return 3;
-        }
-    }
 
     /** Moves judged (main thread). */
     public long judged() {

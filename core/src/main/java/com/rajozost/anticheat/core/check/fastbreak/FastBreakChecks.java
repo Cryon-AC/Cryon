@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.fastbreak;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -16,37 +17,12 @@ import java.util.function.Supplier;
 
 /**
  * FastBreakA: a block finished ({@code C07} FINISH) before the client's ticks since its START could have dealt the
- * block's damage. See {@code docs/checks/fastbreak.md}.
- *
- * <h2>Model (PlayerControllerMP, 1.8.9)</h2>
- * Every tick the attack key is held on a block, {@code onPlayerDamageBlock} first spends {@code blockHitDelay} (5
- * after each break) and otherwise adds the block's relative hardness to {@code curBlockDamageMP}; at 1 it sends
- * FINISH. A fresh click sends START from {@code clickMouse} and damages in the same tick, before the flying packet
- * ends it. The damage of a tick uses {@code onGround} from the move of the tick before, Haste ({@code *(1 + 0.2 *
- * level)}) and the version-specific Mining Fatigue factor.
- *
- * <p>Here each client tick is given the most damage it could have dealt: the platform's {@link BreakSpeed} for the
- * block and the better of the items held at START and FINISH, as on the ground if either of the last two flying
- * packets said so, never in water, with the highest Haste and lowest Mining Fatigue the client may have had (a change
- * counts once a later transaction is acknowledged), the START tick included after a swing in that tick (a fresh click)
- * and the break delay spent on every tick.
- * A break <b>fails</b> when that damage is below {@code 1 / (1 + margin)}, i.e. it was more than {@code 1 + margin}
- * times as fast as vanilla. Creative play is not judged; nor is a block that changed between START and FINISH.
- * An ABORT, and an instant START elsewhere, start the damage over ({@link #restart}). The FINISH item counts only if
- * the slot has not changed since the START's tick: a client that changes its item starts the dig again. A tick with an
- * attack deals no damage (1.8.x): its one mouse-over was the entity, not the block.
- *
- * <h2>1.9+ clients ({@code docs/CLIENT-1.9.md})</h2>
- * Same damage per tick, with the release's tool and hardness rules where they break faster ({@link BreakSpeed}). The
- * order differs: a fresh click sends START, then its swing, then damages and swings again in the same tick; a held
- * click moving to a new block sends START and one swing, without damage in that tick. Every tick spent digging,
- * the break delay included, swings once, after the tick's FINISH. So the ticks dealing damage and spent in the delay
- * since START are at most the swings since START, which bounds them instead of the swing before START. A client that
- * skips idle ticks ({@link PlayerContext#tickGap}) may dig through ticks without a flying packet: the dig and the break
- * delay before it count as many ticks as it can have skipped, each once ({@link SkipClock}) and within the swing bound.
- * Those a break needed are used up for the next one.
+ * block's damage. See {@code docs/checks/fastbreak.md}. <h2>Model (PlayerControllerMP, 1.8.9)</h2> Every tick the
+ * attack key is held on a block, {@code onPlayerDamageBlock} first spends {@code blockHitDelay} (5 after each break)
+ * and otherwise adds the block's relative hardness to {@code curBlockDamageMP}; at 1 it sends FINISH.
  */
-public final class FastBreakChecks implements PlayerContext.DigListener, PlayerContext.TickListener,
+public final class FastBreakChecks extends CheckFamily
+        implements PlayerContext.DigListener, PlayerContext.TickListener,
         PlayerContext.MotionListener {
 
     static final int HASTE = 3;
@@ -58,8 +34,6 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     /** Speed beyond vanilla (x1) at which a failure weighs the full 2. */
     private static final double FULL_WEIGHT_AT = 1.0D;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
 
     private final Effect haste = new Effect();
     private final Effect fatigue = new Effect();
@@ -109,13 +83,12 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     private int spareTicks;
     private static final int SLOT_OPEN = -2;
 
-    private final SubCheck a = new SubCheck(CheckType.FASTBREAK_A);
+    private final SubCheck a = sub(CheckType.FASTBREAK_A);
     private long judged;
     private double maxSpeed;
 
     public FastBreakChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.FASTBREAK_A);
     }
 
     @Override
@@ -445,7 +418,7 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
             int spare = damage > 1.0D ? (int) ((damage - 1.0D) * damageTicks / damage) : 0;
             broken(Math.max(0, delaySkips + digSkips - spareTicks - spare));
         }
-        CheckSettings s = config.get().get(CheckType.FASTBREAK_A);
+        CheckSettings s = settings(CheckType.FASTBREAK_A);
         double speed = damage > 0.0D ? 1.0D / damage : Double.POSITIVE_INFINITY;
         if (!s.enabled) {
             return;
@@ -475,18 +448,6 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     public int hasteLevel(PlayerContext player) {
         haste.settle(player.latency().ackedSequence());
         return haste.max();
-    }
-
-    public double buffer() {
-        return a.buffer();
-    }
-
-    public int violations() {
-        return a.violations();
-    }
-
-    public long failures() {
-        return a.failures();
     }
 
     /** Breaks timed from START to FINISH on a known block. */

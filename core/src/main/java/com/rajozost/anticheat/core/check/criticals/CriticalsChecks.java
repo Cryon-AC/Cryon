@@ -18,32 +18,13 @@ import java.util.function.Supplier;
 
 /**
  * Criticals the player's fall did not earn. The client's rules, the 1.9+ branches and all measurements:
- * {@code docs/checks/criticals.md}. Every flying packet that is not a teleport answer counts as a tick, so packets a cheat
- * inserts count here as they do for the server.
- * <ul>
- *   <li><b>CriticalsA</b>: a position closer to the last one than the client's send threshold, fewer than
- *       {@link #FORCED_SEND_TICKS} ticks after it ({@link #tooSoon} for clients that skip idle ticks).</li>
- *   <li><b>CriticalsB</b>: exactly back at the last ground height ({@link #GROUND_EPSILON}) with
- *       {@code onGround=false}; a client that comes down on a surface reports the ground.</li>
- *   <li><b>CriticalsC</b> (1.7 and 1.8 only): the falls of jumps with an attack run slower than real time, as the median
- *       of the last {@link #PHASES} falls, and slower than the stretches on the ground ({@link #slowness}). Lag slows a
- *       few falls, or the ground too; jitter makes as many falls faster, which gives its size ({@link #noise}).</li>
- *   <li><b>CriticalsD</b>: ticks held back on the way down while their attacks came through. A tick is held when its
- *       flying packet comes {@link #SPLIT_MS} (+ {@code margin}) or more after its attack or behind a transaction
- *       answer, or {@link #SILENT_MS} (+ {@code margin}) or more after an answer that found it due. Packet loss does that
- *       in the air and on the ground alike, so the air's share must be {@link #MIN_AIR_RATE}, {@link #HELD_RATIO} times
- *       the ground's and {@link #HELD_SIGMAS} deviations above it. A client that skips idle ticks is judged only where
- *       the fall proves the ticks adjacent ({@link TickGaps#adjacent}).</li>
- * </ul>
- * A and B fail only within {@link #ATTACK_WINDOW_TICKS} ticks of an attack, once per attack. Nothing is judged around a
- * teleport or while possibly riding.
+ * {@code docs/checks/criticals.md}. Every flying packet that is not a teleport answer counts as a tick, so packets a
+ * cheat inserts count here as they do for the server.
  */
 public final class CriticalsChecks extends CheckFamily implements PlayerContext.TickListener,
         PlayerContext.TransactionListener, AttackListener {
 
     static final double TICK_MS = 50.0D;
-    /** {@code onUpdateWalkingPlayer}: squared distance the position must exceed to be sent. */
-    static final double MIN_SENT_MOVE_SQ = 9.0E-4D;
     /** The client sends its position at least every 20 ticks; one tick of slack for the counter's order. */
     static final int FORCED_SEND_TICKS = 19;
     static final int ATTACK_WINDOW_TICKS = 8;
@@ -158,6 +139,8 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
     private double groundX;
     private double groundY;
     private double groundZ;
+    /** The client reported the ground since the last sent position, without sending where it landed. */
+    private boolean landedUnsent;
     private long unansweredBefore;
     private long answersBefore;
 
@@ -248,11 +231,11 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         boolean unsure = unsure(player);
         boolean skips = player.skipsTicks();
         if (!skips) {
-            lag(player, nanos, unsure, true);
+            lag(player, nanos, unsure, true, true);
         } else if (!player.tickStatusOnly()) {
             // The translator's idle packets come from its own clock: no ticks for D.
             gaps.onTick(true, player.protocol(), player.self(), player.attacksThisTick(), unsure);
-            lag(player, nanos, unsure, gaps.adjacent());
+            lag(player, nanos, unsure, gaps.adjacent(), gaps.adjacentInOpenAir() || player.slidOn());
         }
         packets(player, nanos, attacked, unsure, skips);
         if (!Protocols.newerThan18(player.protocol())) {
@@ -291,8 +274,12 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
 
     // ---- D -----------------------------------------------------------------------------------------------------
 
-    /** {@code adjacent}: this packet came in the tick right after the previous one (always, unless ticks are skipped). */
-    private void lag(PlayerContext player, long nanos, boolean unsure, boolean adjacent) {
+    /**
+     * {@code adjacent}: this packet came in the tick right after the previous one (always, unless ticks are skipped);
+     * {@code likely}: it probably did, enough for the ticks that are no critical (one that did not only raises their
+     * share of held ticks).
+     */
+    private void lag(PlayerContext player, long nanos, boolean unsure, boolean adjacent, boolean likely) {
         long attackNanos = firstAttackNanos;
         long silentNanos = silentAnswerNanos;
         long answerNanos = lastAnswerNanos;
@@ -308,7 +295,7 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
             fell = true;
         }
         falling |= fell;
-        if (unsure || previous == Long.MIN_VALUE || !adjacent) {
+        if (unsure || previous == Long.MIN_VALUE || !(adjacent || likely && !falling)) {
             return;
         }
         double margin = settings(CheckType.CRITICALS_D).margin;
@@ -407,7 +394,8 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
                 double dy = y - sentY;
                 double dz = z - sentZ;
                 double sq = dx * dx + dy * dy + dz * dz;
-                if (sq <= Protocols.movementThresholdSquared(player.protocol()) && (skips ? tooSoon(nanos)
+                double limitSq = Protocols.movementThresholdSquared(player.protocol());
+                if (sq <= limitSq && (skips ? tooSoon(nanos)
                         : ticksSinceSent <= FORCED_SEND_TICKS)) {
                     evidence(A, skips
                             ? String.format("position sent after moving %.2g blocks, %.0f ms after the last",
@@ -416,7 +404,8 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
                                     Math.sqrt(sq), ticksSinceSent));
                 }
                 if (!self.onGround() && groundValid && dy < 0.0D && Math.abs(y - groundY) <= GROUND_EPSILON
-                        && horizontal(x - groundX, z - groundZ) <= GROUND_RADIUS) {
+                        && horizontal(x - groundX, z - groundZ) <= GROUND_RADIUS
+                        && !(landedUnsent && dy * dy <= limitSq)) {
                     evidence(B, String.format("fell %.4f blocks back to the ground height in the air", -dy));
                 }
             }
@@ -428,12 +417,15 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
             LatencyTracker latency = player.latency();
             sentClock = latency.ackedSequence() == 0 ? NO_CLOCK : latency.lastAckNanos() - latency.lastRttNanos();
             ticksSinceSent = 0;
+            landedUnsent = false;
             if (self.onGround()) {
                 groundValid = true;
                 groundX = x;
                 groundY = y;
                 groundZ = z;
             }
+        } else if (self.onGround()) {
+            landedUnsent = true;
         }
         if (attacked) {
             judgeEvidence(player);

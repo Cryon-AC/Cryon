@@ -24,7 +24,7 @@ class CheckTest {
             }
         }
         assertEquals(EnumSet.allOf(CheckType.class), seen);
-        assertEquals(24, Check.values().length);
+        assertEquals(22, Check.values().length);
     }
 
     @Test
@@ -43,7 +43,7 @@ class CheckTest {
         assertEquals("Reach (MisplaceA)", Check.label(CheckType.MISPLACE_A));
         assertEquals("Aim (KillAuraD)", Check.label(CheckType.KILLAURA_D));
         assertSame(Check.KILLAURA, Check.of(CheckType.KILLAURA_A));
-        assertSame(Check.KEEPSPRINT, Check.of(CheckType.WTAP_B));
+        assertSame(Check.HITTIMING, Check.of(CheckType.WTAP_B));
         assertSame(Check.HITTIMING, Check.of(CheckType.WTAP_A));
         assertSame(Check.BACKTRACK, Check.of(CheckType.BLINK_G));
         assertSame(Check.PINGSPOOF, Check.of(CheckType.BADPACKETS_B));

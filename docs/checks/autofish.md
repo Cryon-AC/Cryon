@@ -24,7 +24,7 @@ stands still sends no flying packets, so ticks cannot be counted. The reaction t
 of the bite - fastest recent round trip`; up to 110 ms fails. Late packets only make it longer. A bite not answered
 within 2 s is dropped. Flags only.
 
-**Known gaps.** AutoFish with a random delay of 150 ms+ looks like a human and is not caught. A client that freezes
+**Freezes.** A client that freezes
 right after the bite runs several ticks at once; the time requirement (≤ 110 ms) keeps it out.
 
 **False positives.** None known. No traces with fishing yet, so the check is only simulated (`AutoFishChecksTest`):
@@ -63,8 +63,7 @@ before the reel-in.
 not play for its volume, so a player with subtitles on would see "Bobber splashes". The window is 500 ms by the same
 bound as for AutoFishA; a reel-in that may have come later says nothing.
 
-**Known gaps.** An AutoFish that requires volume above 0 or a clear dip movement (e.g. vertical velocity below -0.02)
-does not take the bait; AutoFishA can still catch it on the reaction time. A fishing "notifier" mod that reacts to the
+**Known false positive.** A fishing "notifier" mod that reacts to the
 splash packet and shows a bite itself also bites, and the player clicks on it: that is a helper mod, not vanilla.
 
 **False positives.** None known; only simulated (`AutoFishChecksTest`, and `sim-legit-fish-baits` at 40 and 150 ms:

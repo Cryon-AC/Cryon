@@ -794,29 +794,6 @@ final class AttackQueue {
         return geometry.eyeHeights(self.sneaking(), self.eyeHeightUncertain(), out);
     }
 
-    /** {@link PlayerContext#clickFacts}, after the entities took the ticks the client may have skipped. */
-    void clickFacts(AttackResult out) {
-        out.reset();
-        pose();
-        geometry.eyeFacts(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(), self.sneaking(),
-                self.eyeHeightUncertain(), out);
-        out.reachLimit = gameMode.possiblyAtPick(GameModeTracker.CREATIVE, owner.legacyClient())
-                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH;
-        out.prevYaw = self.yaw();
-        out.prevPitch = self.pitch();
-        out.tickYaw = self.tickYaw();
-        out.tickPitch = self.tickPitch();
-    }
-
-    /** {@link PlayerContext#clickExcess}. */
-    double clickExcess(TrackedPlayer decoy) {
-        pose();
-        return geometry.minPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
-                self.sneaking(), self.eyeHeightUncertain(), decoy)
-                - (gameMode.possiblyAtPick(GameModeTracker.CREATIVE, owner.legacyClient())
-                ? AttackResult.CREATIVE_REACH : AttackResult.SURVIVAL_REACH);
-    }
-
     /**
      * How far the target is beyond reach from the attacker's eye in any direction, judged when the attack arrives,
      * or NaN when that cannot be judged. Uses only state that is final at arrival (the eye of the previous tick and its

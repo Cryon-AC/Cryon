@@ -429,7 +429,7 @@ class ModernMovementTest {
     /**
      * Facing along an axis the sideways part of the input is about 1E-17: the 1.14+ collision clips a move under
      * 1.0E-7 to 0, which is no wall ({@code horizontalCollision} is {@code Mth.equal}). As a wall it stopped the sprint
-     * of a client on flat ground (WTapC, live bot on 1.16.5).
+     * of a client on flat ground (live bot on 1.16.5).
      */
     @Test
     void walkingAlongAnAxisOnFlatGroundIsNoWall() {

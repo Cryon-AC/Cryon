@@ -1108,7 +1108,9 @@ public class Bot {
         p.sprinting = sprinting;
         p.moveSpeed = moveSpeed();
         p.tick(world, keyForward, keyStrafe, keyJump, slowed);
-        p.crouched = keySneak; // 1.14+ Player.updatePlayerPose at the end of the tick; not read before 1.14
+        // 1.9+: the pose changes at the end of the tick, the box with it (a low ceiling); nothing before.
+        p.crouched = keySneak;
+        p.endPose(world);
         if (sinksUnloaded && !world.loaded(floor(p.x), floor(p.z))) {
             // EntityLivingBase.moveEntityWithHeading: the move found no blocks there; motionY = -0.1 (posY > 0) instead
             // of gravity, then the drag.
@@ -1242,24 +1244,6 @@ public class Bot {
             }
         }
         return null;
-    }
-
-    /**
-     * Why an aura's AntiBot does not take {@code r} for a real player, or null if it does. It asks for what LiquidBounce
-     * legacy's asks for by default, and for its armor and ping options: an entity id a server hands out, a tab-list entry
-     * with a ping, armor, and a move on the ground.
-     */
-    public String notReal(RemotePlayer r) {
-        if (r.entityId < 0 || r.entityId >= 1_000_000_000) {
-            return "entity id " + r.entityId;
-        }
-        if (tabPings.getOrDefault(entityUuids.get(r.entityId), 0) <= 0) {
-            return "no ping in the tab list";
-        }
-        if (!r.armored) {
-            return "no armor";
-        }
-        return r.walked ? null : "no move on the ground";
     }
 
     private final Map<UUID, Integer> tabPings = new HashMap<>();

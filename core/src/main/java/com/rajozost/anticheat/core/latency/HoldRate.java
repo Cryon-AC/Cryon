@@ -3,19 +3,7 @@ package com.rajozost.anticheat.core.latency;
 /**
  * Whether a client begins to hold its answers beyond its window more often in fights than its line does. A lost segment
  * or a Wi-Fi pause holds the answers as a Backtrack does; what differs is when: a line's pauses come at the same rate
- * while the player walks around ({@code docs/checks/backtrack-fakelag.md}).
- *
- * <p>Calm time ({@link CalmJitter#calm}) gives the line's rate, estimated high: {@value #PRIOR_HOLDS} holds in
- * {@value #PRIOR_SECONDS} s on top of what was seen, at least {@value #MIN_RATE} a second. Each hold in a fight adds
- * {@code -ln p - }{@value #DRIFT}, {@code p} being the chance that a line of that rate begins one within the fighting
- * time since the one before. For the line itself {@code -ln p} is 1 on average, so its sum stays at 0; it is
- * {@link #oftenerThanLine()} from {@value #LIMIT}.
- *
- * <p>The last {@value #BEFORE_FIGHT_MS} ms before a fight are neither: a cheat that holds as soon as an opponent is near
- * (LagRange) does so before the first hit too.
- *
- * <p>A flapping line begins several within one pause: only the first in {@value #SAME_PAUSE_MS} ms counts. O(1) per
- * tick, a logarithm per hold, no allocation. One per connection, network thread.
+ * while the player walks around ({@code docs/checks/backtrack-fakelag.md}). One per connection, network thread.
  */
 public final class HoldRate {
 

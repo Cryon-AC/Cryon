@@ -1,7 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.perf.Perf;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * Velocity probe ({@code velocity-probe.enabled}, default off): now and then a player standing in open air, out of
  * combat, gets a small upward velocity ({@code S12} through {@link Player#setVelocity}). It is an ordinary server
- * velocity, so VelocityA judges it exactly like a knockback (the transaction after it, the open-air test, the buffer):
+ * velocity, so PredictionA judges it exactly like a knockback (the transaction after it, the buffer):
  * a 1.8.9 client must rise by it in the tick it applies it. An anti-knockback that drops or scales every own S12
  * fails it outside fights, where nothing else (walls, combos, hits back) blurs the picture. The player sees a hop of
  * about 0.2 blocks.
@@ -95,7 +95,7 @@ final class VelocityProbe implements Listener {
     }
 
     private void tick() {
-        if (!checks.velocityProbe() || !checks.config().get(CheckType.VELOCITY_A).enabled) {
+        if (!checks.velocityProbe() || !checks.config().get(CheckType.PREDICTION_A).enabled) {
             return;
         }
         long now = System.currentTimeMillis();
@@ -119,32 +119,32 @@ final class VelocityProbe implements Listener {
 
     /**
      * Main thread: {@code /ac probe <player> velocity}. One probe now, also with {@code velocity-probe.enabled} off
-     * (VelocityA must be on: it judges it). Returns null when sent (the result follows in 2 s), else why not.
+     * (PredictionA must be on: it judges it). Returns null when sent (the result follows in 2 s), else why not.
      */
     String force(Player player, CommandSender staff) {
-        if (!checks.config().get(CheckType.VELOCITY_A).enabled) {
-            return "VelocityA is disabled, so the probe cannot be judged";
+        if (!checks.config().get(CheckType.PREDICTION_A).enabled) {
+            return "PredictionA is disabled, so the probe cannot be judged";
         }
         Session session = sessions.get(player.getUniqueId());
-        VelocityChecks velocity = session == null ? null : session.check(VelocityChecks.class);
-        if (velocity == null) {
+        PredictionChecks prediction = session == null ? null : session.check(PredictionChecks.class);
+        if (prediction == null) {
             return "only native 1.8 clients can be tested";
         }
         if (!probeable(player, System.currentTimeMillis())) {
             return "the player must stand on the ground in open air (no liquid, ladder or ceiling), not sneak/fly/ride and"
                     + " not have been in combat for the last " + CALM_MS / 1000 + " s; try again";
         }
-        long failuresBefore = velocity.failures(CheckType.VELOCITY_A);
-        long judgedBefore = velocity.judged();
+        long failuresBefore = prediction.failures();
+        long takenBefore = prediction.knockbacksTaken();
         double vertical = checks.velocityProbeVertical();
         player.setVelocity(new Vector(0.0D, vertical, 0.0D));
         sent.incrementAndGet();
         String name = player.getName();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            long failed = velocity.failures(CheckType.VELOCITY_A) - failuresBefore;
-            long judged = velocity.judged() - judgedBefore;
-            String result = failed > 0 ? ChatColor.RED + "FAILED: VelocityA (the client did not take the jump, anti-knockback)"
-                    : judged > 0 ? "passed (the client took the jump)"
+            long failed = prediction.failures() - failuresBefore;
+            long taken = prediction.knockbacksTaken() - takenBefore;
+            String result = failed > 0 ? ChatColor.RED + "FAILED: PredictionA (the client did not take the jump, anti-knockback)"
+                    : taken > 0 ? "passed (the client took the jump)"
                     : "not judged (e.g. lag or a block in the way); try again";
             staff.sendMessage(ChatTheme.PREFIX + "Velocity probe on " + name + ": " + result);
         }, 40L);

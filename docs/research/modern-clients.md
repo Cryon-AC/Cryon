@@ -25,7 +25,7 @@ Nothing was copied; Grim and ViaVersion are named in `CREDITS.md` already.
 1. **ViaVersion on the server.** PacketEvents reads the real protocol at the handshake and sees the packets after
    ViaVersion turned them into 1.8 ones. Everything below in "What reaches the server" applies.
 2. **ViaVersion on a proxy.** The server sees protocol 47; the proxy names the version a moment later
-   (`ClientVersions`: `vv:proxy_details` or Cryon-Proxy's signed answer), and `LateViaCombat` switches the session's
+   (`ClientVersions`: `vv:proxy_details`), and `LateViaCombat` switches the session's
    combat checks to the release's rules. Polar does not support this setup at all ("ViaVersion running on
    BungeeCord/Velocity is not supported").
 3. **Translation inside the client (ViaFabricPlus, ViaProxy).** A 1.21 or 26.x client connects as protocol 47 and

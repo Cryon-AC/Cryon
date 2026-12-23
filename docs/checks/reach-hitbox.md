@@ -54,8 +54,7 @@ failures each (the ambiguous hits before their first nearest-point hit), which b
 confirmed violation; every reach trace still confirms ReachA. Vape KillAura low angle 16 ms (rays up to 3.36, every
 nearest point within 3.0) moves from ReachA 22 to HitboxB 22. Legit corpus: `reachExpansion` is 0 on every attack.
 
-Known limits: a reach cheat whose every hit is ambiguous (only grazing hits, or reach ≤ ~3.05 so the nearest point
-rarely passes 3.0) is reported as HitboxB instead of ReachA; it is still flagged. Reach plus Hitboxes together are
+A reach cheat whose every hit is ambiguous is reported as HitboxB instead of ReachA; it is still flagged. Reach plus Hitboxes together are
 reported as ReachA once a nearest-point hit occurs. HitboxB has the same false-positive exposure as ReachA had for
 these hits (same model, same favourable interpretation), so no new legitimate failures are possible.
 
@@ -168,24 +167,21 @@ variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failur
   position only moves towards its latest position, so it stays in that box. ReachB judges hits on them like a degraded
   target, and a mob gets the full model back with its box once there is room. `MobHullsTest`. The box only grows, so
   a mob that wanders far while outside the full model is judged ever more leniently (never falsely).
-- **Guard clones.** A hit on a guard's clone that was not proven hidden went to the guard without a reach check. It is
-  now dropped when every box the clone can show is beyond reach (KillAuraL, `docs/checks/killaura.md`).
 - Checked and not changed: degradation needs a client that answers no transaction for many ticks (each burst is
   bracketed by two, and compatible branches merge at the cap; `LegitLagBranchesTest` runs a jittering client with
   split bursts against a running target: no loss); the fresh view's unknown window is capped at 1 s, not 2.
 
 ## Red team 2: small reach, interpolation, transaction timing, attack order (2026-12-22)
 
-A second search for 1.8.9 bypasses after the reviews above (riders, mobs over 96, guard clones and game-mode windows
+A second search for 1.8.9 bypasses after the reviews above (riders, mobs over 96 and game-mode windows
 not repeated). Nothing in the hit model changed; one new red-team attack.
 
 - **Small reach and expand** (3.05-3.1 blocks, 0.05-0.1 expand, on every hit or a share of them): the red team's
-  `reach-*` and `hitbox-*` attacks stay at their `holes.tsv` sizes (at most 0.006 blocks).
+  `reach-*` and `hitbox-*` attacks are unchanged.
 - **Interpolation.** The decompiled 1.8.9 client (`NetHandlerPlayClient.handleEntityTeleport`) puts a teleported
   target at `serverPos / 32` with no offset, as the model does; relative moves and the 3-step interpolation match
   `TrackedPlayer`. An interpolation the client skips or slows only shows positions the branches already hold.
-- **Transaction timing.** Answers held while hitting (`ackhold-reach-40ms`, 0.69 blocks at a 173 ms hold, BacktrackE
-  above it) is a ping spoof by construction: the view is legit for the round trip the answers show (PingSpoofC/D
+- **Transaction timing.** Answers held while hitting is a ping spoof by construction: the view is legit for the round trip the answers show (PingSpoofC/D
   judge that round trip). Answers held after a respawn or a teleport (`spawnhold`, `teleporthold`): 0.
 - **Attack after its tick's move** (C02 after the flying packet of its tick): resolved at the next flying packet with
   that tick's position and rotation, so it gains no reach; KillAuraA and BadPacketsK flag the order.
@@ -199,16 +195,9 @@ not repeated). Nothing in the hit model changed; one new red-team attack.
 
   | Hold | Longest hit beyond the target shown at release | Flags (20 / 40 / 80 ms) |
   |---|---|---|
-  | 1 tick | 0-0.11 blocks | single HitboxB/C, MisplaceB (HitboxC confirmed at 20 ms) / same / none |
   | 2 ticks | 0.17-0.31 | TickBaseB confirmed / TickBaseB confirmed / TickBaseB flagged |
   | 3-4 ticks | 0.31-0.57 | TickBaseA confirmed (+ HitboxA from 3) |
 
-  Red team: 0 blocks at both lines (every hold of a tick or more is flagged on at least one of five seeds). The one
-  tick that passes at 80 ms is TickBase Past 1's hole (`docs/checks/tickbase.md`): with a transaction every 50 ms the
-  answers cannot prove one tick of frames without a flying packet, at 40 ms the proof's lead is 0-10 ms. Tried and not
-  kept: judging BacktrackE on the fresh view without the stale branches when answers prove the pause (refuses only from
-  8 ticks: the unknown calm window is 200 ms), and a lower TickBaseB span gated on rotations from several frames in the
-  burst (the lead it needs is not there). A denser proof (a transaction every ~25 ms while fighting) would reach it.
 - **The target's own updates** (red team 3, after the per-release entity view): reach and expand while the target
   turns its head every other server tick (rotation-only packets, which restart 1.8.9's interpolation:
   `reach-headturn-40ms`, `hitbox-headturn-40ms`) or teleports on a quarter of its updates (the near rule:
@@ -273,6 +262,10 @@ GPL, no code copied).
 
 ## Server-side hit validation (`mitigation.validate-hits`, default on, 2026-12-04)
 
+**Not active, requires more testing (#247):** `HitHoldBridge.HOLD` is off and no attack has been held on a server so far.
+The numbers below are replays of traces. What stops hits today: `cancel-impossible-hits` (nearest point beyond
+reach), `cancel-hits` (after a confirmed check) and the wall rule in the damage event.
+
 The server decides every hit itself. A 1.8.9 client sends a tick's attacks (`C02`) before the flying packet that
 carries the tick's rotation, so the ray of an attack is known only when that flying packet arrives. `HitHoldBridge`
 (PacketEvents `MONITOR`, after every other plugin) therefore holds each attack that reached the checks uncancelled,
@@ -296,32 +289,6 @@ KillAura 360 629/708, Vape KillAura through a wall 32/117, two targets 94/144 an
 `cancel-impossible-hits`) the aura and Hitbox 0.07 traces lost 0 hits. Legit: 0 refused in the corpus and on all
 171 project traces. Walls are not judged here: WallA needs the main thread and a second look at the blocks, and has
 no live-tested legit traces with blocks yet.
-
-## Measured on the real corpus (2026-10-20)
-
-PaperSpigot 1.8.8 test server, 8–16 ms ping, default settings. `failed / confirmed` per check; "first confirmed"
-counts evaluated attacks. The first alert comes at the first hit that is measurably beyond reach (attack 1–4 for
-Vape, 13–39 for Drip, whose earlier hits stayed within 3.0).
-
-| Trace | Attacks | ReachA | ReachB | HitboxA | First confirmed |
-|---|---|---|---|---|---|
-| legit PvP, player A | 393 | 0 / 0 | 0 / 0 | 0 / 0 | none |
-| legit PvP, player B | 192 | 0 / 0 | 0 / 0 | 0 / 0 | none |
-| legit at ~200 ms ping (Clumsy), 25 min | 447 | 0 / 0 | 0 / 0 | 0 / 0 | none |
-| legit vs Citizens NPC (not in corpus, recorded before spawn snapshots) | 333 | 0 | 0 | 0 | none |
-| Vape Reach 3.25 (sprint only) | 189 | 19 / 17 | 13 / 11 | 0 / 0 | 16 |
-| Drip Reach 3.36 | 147 | 22 / 21 | 16 / 15 | 2 / 0 | 43 |
-| Vape Reach 4.0 (sprint only) | 239 | 106 / 105 | 97 / 96 | 0 / 0 | 5 |
-| Drip Reach 4.09 | 107 | 24 / 23 | 23 / 22 | 3 / 1 | 14 |
-| Vape KillAura 360°, range 4.2 | 708 | 114 / 113 | 251 / 249 | 513 / 512 | 2 |
-| Vape Hitboxes 2x | 335 | 76 / 75 | 160 / 158 | 247 / 246 | 2 |
-
-Since HitboxB (2026-10-25, same settings): Vape Hitboxes 0.07 (40 attacks, target standing about 3 blocks away)
-ReachA 0 / 0, ReachB 0 / 0, HitboxA 1 / 0, HitboxB 34 / 32, first confirmed at attack 7. The table above predates
-HitboxB; current per-trace numbers are printed by `CorpusTest`.
-
-Legit maxima: favourable ray 2.992, nearest point 2.970, required expansion 0, reach expansion 0 (2026-10-25, all 13 legit corpus traces).
-Since the exact look vectors (2026-11-18): favourable ray 2.9967, nearest point 2.9923, 0 legit failures (14 legit traces with attacks).
 
 ## The aim reading a player's hits narrow to (was HitboxC, removed 2026-12-22; MisplaceB judges on it)
 

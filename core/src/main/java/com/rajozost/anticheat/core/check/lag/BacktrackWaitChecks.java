@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.lag;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -15,52 +16,9 @@ import java.util.function.Supplier;
 /**
  * BacktrackF: the answer to an own transaction waits for the target's <em>next</em> move. See
  * {@code docs/checks/backtrack-fakelag.md}.
- *
- * <p>Smart Backtrack (LiquidBounce/FDPClient) holds every incoming packet after the player's own hits while the target
- * moves away, and lets them all through as soon as a move arrives that shows the target closer. The transactions held
- * with them are answered late when the target kept moving away and early when it turned towards the player: the delay
- * of an answer depends on a packet the server wrote <em>after</em> the transaction. A network cannot do that (TCP
- * delivers in order, a later packet cannot speed up or slow down an earlier one), at any ping and with any jitter.
- *
- * <p>Every transaction written in combat (within 1 s of a hit on the target) is paired with the first move of the
- * last attacked player written after it: farther or closer than its position before, both measured from where the
- * player is now (horizontal distance). That is the comparison the cheat makes (the target's new position against the
- * one it shows, from its own position). Measuring the position before from where the player was then made the
- * player's own uplink part of the direction: while a stall froze its reported position, a target that it chased read
- * as moving away, and the stall's late answers went with it (#176). The move chain is kept for each of the last
- * {@value #TARGETS} attacked players, so hitting two opponents in turn does not restart it (review 2026-12-20: it
- * did on every switch). A move beyond 6 blocks is not paired but keeps the chain's direction: restarting there cost
- * pairs on real traces and cannot make a legit difference anyway.
- * Its answer's delay over the floor (capped at 500 ms) is compared between "next move farther" and "next move closer",
- * separately for the direction of the move before (the target's motion carries on, so the strata keep the current
- * direction out of the comparison). Welch t per stratum, combined (Stouffer), over an exponentially weighted window
- * of about {@value #WINDOW} pairs.
- *
- * <p>Pairs with one cause count as one in the variance: answers that arrive together ({@value #BURST_MS} ms apart or less:
- * a lost packet releasing its backlog, or a client frame answering several at once), and answers whose next move is the
- * same one. A target on a line that loses packets stands still and then makes one long move, the next one of up to 17
- * transactions; taken for independent, a few such moves ran the t up by chance in long fights (#176, #469). For the same
- * reason each side needs {@value #MIN_CAUSES} causes that weigh about the same.
- *
- * <p>Fails at a combined t of {@value #Z_LIMIT} (+ {@code margin}) with a mean difference of at least
- * {@value #MIN_DIFF_MS} ms, from the {@value #WARMUP_PAIRS}th pair on. A failure empties the window, so the one that
- * confirms it is proof of its own: while the buffer holds the first, a t of {@value #REPEAT_Z_LIMIT} from
- * {@value #REPEAT_WARMUP_PAIRS} new pairs fails too. Over one sliding window the second failure was mostly the first
- * one again: a legit fight on a line that loses packets ran up a t of 3.5 by chance and still had it 227 pairs later.
- *
- * <p>The difference must also show in the ticks. A client at 10-20 fps answers up to a frame late, and what it does in
- * a fight ties its frames to the target's steps, so its answers can differ by 20 ms without a hold (#336). But it
- * answers at the start of a frame, before the frame's ticks: whatever its frame rate, no tick comes between the time
- * the packet is there and its answer. A hold lets the ticks through. So the time by which a client tick came after the
- * answer was due (written + floor) and before it must differ between the two as well, by {@value #MIN_SKIPPED_MS} ms
- * (measured: legit at most 3.7, cheats from 10.3).
- *
- * <p>Second rule, for a client that holds only what comes after the other players' moves: {@link SplitHold}, on the same
- * buffer.
- *
- * <p>O(1) per packet, no allocation: a ring of the last {@value #RING} transactions and {@value #TARGETS} targets.
  */
-public final class BacktrackWaitChecks implements PlayerContext.TransactionListener, PlayerContext.EntityMoveListener,
+public final class BacktrackWaitChecks extends CheckFamily
+        implements PlayerContext.TransactionListener, PlayerContext.EntityMoveListener,
         PlayerContext.TickListener, AttackListener {
 
     static final int WINDOW = 600;
@@ -88,9 +46,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     static final long BURST_MS = 5L;
     private static final long BURST_NANOS = BURST_MS * MS;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.BACKTRACK_F);
+    private final SubCheck check = sub(CheckType.BACKTRACK_F);
     private final SplitHold split;
 
     // Per transaction (sequence modulo RING): which sequence the slot holds, its delay over the floor once answered,
@@ -139,8 +95,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     private double maxZ;
 
     public BacktrackWaitChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.BACKTRACK_F);
         this.split = new SplitHold(config, sink, check);
         java.util.Arrays.fill(slotSeq, -1L);
         java.util.Arrays.fill(slotBurst, -1L);
@@ -314,7 +269,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         openN[prev][next] += 1.0D;
         openSum[prev][next] += x;
         pairs++;
-        CheckSettings s = config.get().get(CheckType.BACKTRACK_F);
+        CheckSettings s = settings(CheckType.BACKTRACK_F);
         double tSum = 0.0D;
         double diffSum = 0.0D;
         double skippedDiff = 0.0D;
@@ -413,18 +368,6 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     /** Its highest evidence (for the trace statistics). */
     public int splitEvidence() {
         return split.maxEvidence();
-    }
-
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
     }
 
     public static boolean judges(CheckType type) {

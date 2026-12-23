@@ -9,7 +9,7 @@ or raw trace contents into issues, PRs or example configuration. Keep upload cre
 ## Checks
 
 `checks: {}` is the shipped default. A key left out uses the built-in value in `CheckConfig` and `CheckFileValues`;
-`/ac checks <check>` and `/ac menu` show the values in use. The [24 checks](CHECKS.md) are made of rules, and a value is
+`/ac checks <check>` and `/ac menu` show the values in use. The [22 checks](CHECKS.md) are made of rules, and a value is
 set for a whole check or for one rule:
 
 ```yaml
@@ -40,7 +40,7 @@ How the two levels combine:
 - `ban-vl`, `ban-weight`, `setback-vl`: the rule's own value, else the check's, else the rule's default. A rule that never
   bans by default (0) ignores the check's `ban-vl` and `ban-weight`; only a value of its own makes it ban.
 
-A config.yml from before the 24 checks (`checks.ReachA`) is rewritten at the first start: every rule keeps exactly the
+A config.yml from before the merged checks (`checks.ReachA`) is rewritten at the first start: every rule keeps exactly the
 values it had, a check whose rules were all off gets one `enabled: false`, and the file as it was is kept as
 `config-before-merge.yml`. An old name added later is moved at the next start or `/ac reload`.
 
@@ -105,7 +105,7 @@ must follow the project migration policy.
 
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
-| `mitigation.validate-hits` | `true` | Validate eligible hits server-side; boolean. | `CheckService` |
+| `mitigation.validate-hits` | `true` | Refuse hits through walls; boolean. Refusing hits by reach and aim is not active yet, whatever is set. | `CheckService` |
 | `mitigation.cancel-impossible-hits` | `true` | Reject proven impossible hits; boolean. | `CheckService` |
 | `mitigation.cancel-lagged-hits` | `true` | Reject proven lagged hits; boolean. | `CheckService` |
 | `mitigation.sword-block-fix` | `true` | End stale sword blocks on relevant actions; boolean. | `CheckService` |
@@ -179,35 +179,6 @@ must follow the project migration policy.
 | `anti-esp.names` | `true` | Enable name masking for eligible clients; boolean. Applies on join. | `ShieldSettings` |
 | `anti-esp.fake-name` | `"ANTICHEAT"` | Shared pseudonym; 1–16 characters [A-Za-z0-9_], invalid falls back to default. | `ShieldSettings` |
 
-## `guard-clone`
-
-[KillAura](checks/killaura.md).
-
-| Key | Shipped default | Meaning and range | Runtime reader |
-| --- | --- | --- | --- |
-| `guard-clone.guard-permissions` | `["cryon.lasthit"]` | List of permissions that designate guards; strings. | `GuardCloneService` |
-| `guard-clone.max-clones` | `16` | Maximum simultaneous clones; nonnegative integer. | `GuardCloneService` |
-| `guard-clone.rotate-seconds` | `15` | Nominal clone rotation age; nonnegative seconds recommended. | `GuardCloneService` |
-| `guard-clone.keep-seconds` | `6` | Nominal keep time after last hit; nonnegative seconds recommended. | `GuardCloneService` |
-| `guard-clone.max-distance` | `8.0` | Maximum distance for keeping a clone; nonnegative blocks recommended. | `GuardCloneService` |
-| `guard-clone.mode` | `"behind-guard"` | Placement mode: behind-guard or behind-attacker. | `GuardCloneService` |
-| `guard-clone.depth` | `0.5` | Nominal placement depth; effective depth clamped to 0.05–2 blocks. | `GuardCloneService` |
-| `guard-clone.low-health` | `4.0` | Health threshold for low-health mode; 0–20 health points recommended. | `GuardCloneService` |
-| `guard-clone.spawn-mode` | `"low-health"` | Clone timing: low-health or early. | `GuardCloneService` |
-| `guard-clone.health-offset` | `1.0` | Nominal display-health offset; minimum 0.5 health points. | `GuardCloneService` |
-| `guard-clone.identities` | `["borrow", "fake", "own"]` | Ordered identity strategies: borrow, fake, own; list of strings. | `GuardCloneService` |
-| `guard-clone.borrow-min-distance` | `128.0` | Minimum distance for borrowing identity; nonnegative blocks recommended. | `GuardCloneService` |
-| `guard-clone.hide-nametag` | `true` | Hide clone nametag where supported; boolean. | `GuardCloneService` |
-| `guard-clone.staff-messages` | `true` | Log clone events for staff; boolean. | `GuardCloneService` |
-
-## `blinkg-proxy`
-
-[Network](NETWORK.md).
-
-| Key | Shipped default | Meaning and range | Runtime reader |
-| --- | --- | --- | --- |
-| `blinkg-proxy.secret` | `""` | Shared secret matching the proxy plugin; empty unconfigured. Restart required. | `TcpQueueProbe` |
-
 ## `kernel-tcp`
 
 [Network](NETWORK.md).
@@ -250,7 +221,6 @@ must follow the project migration policy.
 | `alts.strong-score` | `85` | Strong similarity threshold; at least alert-score. | `AltService` |
 | `alts.retention-days` | `90` | Ordinary retention; minimum 1 day. | `AltService` |
 | `alts.banned-retention-days` | `365` | Banned-account retention; at least ordinary configured retention. | `AltService` |
-| `alts.discord` | `true` | Send informational alt alerts to Discord when enabled; boolean. | `AltService` |
 
 ## `punishment`
 
@@ -273,19 +243,6 @@ must follow the project migration policy.
 | `punishment.ban-wave.interval-minutes` | `60` | Wave base spacing; minimum 1 minute. | `BanWave` |
 | `punishment.ban-wave.random-minutes` | `30` | Additional randomized spacing; nonnegative minutes. | `BanWave` |
 | `punishment.ban-wave.min-queue-minutes` | `10` | Minimum queue age for a wave; nonnegative minutes. | `BanWave` |
-
-## `discord`
-
-| Key | Shipped default | Meaning and range | Runtime reader |
-| --- | --- | --- | --- |
-| `discord.enabled` | `false` | Enable webhook posting; boolean. | `DiscordWebhook` |
-| `discord.webhook-url` | `""` | Private HTTPS webhook URL; empty unconfigured. Secret. | `DiscordWebhook` |
-| `discord.username` | `"Cryon"` | Display label for webhook posts; text. | `DiscordWebhook` |
-| `discord.alerts` | `true` | Include alerts in webhook posts; boolean. | `DiscordWebhook` |
-| `discord.confirmed-only` | `true` | Only include confirmed alerts; boolean. | `DiscordWebhook` |
-| `discord.min-player-percent` | `0` | Minimum staff rating for webhook alerts; 0–100 percent. | `DiscordWebhook` |
-| `discord.batch-seconds` | `10` | Batch interval; minimum 2 seconds. | `DiscordWebhook` |
-| `discord.bans` | `true` | Include ban and ban-wave messages; boolean. | `DiscordWebhook` |
 
 ## `telemetry`
 
@@ -323,6 +280,5 @@ must follow the project migration policy.
 | `migrations.client-version-kick` | `true` | Internal version-gate migration marker; boolean, do not edit. | `CheckService` |
 | `migrations.prediction-a-setback` | `true` | Internal setback migration marker; boolean, do not edit. | `CheckService` |
 | `migrations.cancel-hits-on` | `true` | Internal hit cancellation migration marker; boolean, do not edit. | `CheckService` |
-| `migrations.guard-clone-max-clones` | `true` | Internal clone-limit migration marker; boolean, do not edit. | `CheckService` |
 | `migrations.anti-esp-names-on` | `true` | Internal name-shield migration marker; boolean, do not edit. | `CheckService` |
 | `migrations.retired-defaults` | `52` | Internal applied default migration version; nonnegative integer, do not edit. | `CheckFileValues` |

@@ -86,6 +86,7 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 |---|---|---|
 | `VanillaCombatSimulation` (1.8.9 mouse-over, interpolation, send rules) | Reach, Hitbox, Timer, Backtrack, FakeLag, Blink, PingSpoof, Crasher | legit at 40 / 150 (jitter 80) / 300 ms; Reach 3.4 and 4.0 |
 | `NetworkSimulation` (packet timing over the line, strafing target) | as above + AutoClicker | legit: clean, 2 % loss, Wi-Fi power-save bursts, freeze + low fps, 300 ms + 1 % loss; constant 200 ms delay (pending: that is ping); Backtrack 150, Backtrack on hit 300, FakeLag 300, Blink 0.6 (every 4 and 8 s) / 1 / 2 s, Timer 1.03 / 1.1 / 0.8, 20 CPS; legit 80 ms and 150 ms + bursts; bypass modes (below) |
+| `NetworkSimulation` with a sword that goes up between the hits (`blockUpMs`: a hand, by mouse events; `Cheat.AUTOBLOCK`) | BlockHit, AutoBlock, KillAuraE, KillAuraJ | legit: block-hitting at 60 ms + 3 % loss, 40 ms + Wi-Fi stalls, 20 ms + 8 hitches a second, 40 ms + second-long stalls; AutoBlock: the release held until the next block (20 ms; 80 ms, 3 ticks), the same with the answers let through (150 ms + 1 % loss, 3 ticks), everything from block to block at once (80 ms) |
 | `KillAuraSimulation` with `Profile.human` (a hand and clicks fitted to a legit corpus trace, `docs/HUMAN-MODEL.md`; opponents stand still) | Aim, KillAura, Reach, Hitbox, Misplace, AutoClicker | legit only: each of the 14 fitted hands with its trace's clicks (or another player's), 40/80/150 ms, 60-240 fps, 2-12 s fights; `NetworkSimulation.Clicker.HUMAN`: each of the 7 fitted clickers in 6-15 s fights (network scope) |
 | `KillAuraSimulation` with `SprintReset` / `hitSelectWait` (1.8.9 click, sprint and flying order, mouse-over; a 9-12 CPS hand; `reportSelfFlags`: the server's echo of the own flags, as live servers report it) | WTap, HitSelect | legit: hand W-tap (9 and 12 CPS), double-tap sprinter (exact toggle timer), blockhitting hand, two 30-minute stress hands (`resetRepeat`: a rhythm; `handDelays`: the most hit-locked and the most regular delay measured); sprint reset module (perfect, random hold with and without echo reports, fixed delay), HitSelect 10 ticks |
 | `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, ChestStealer, WTap, FastBow, AutoFish, HorseJump, AutoBlock, AntiFireball, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag | legit by hand: pots (40 and 150 ms), soup, refill, a chest (40 and 150 ms), eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms, with and without the AutoFishB baits), deaths (40 and 300 ms), a horse, standing, server teleports, fireballs hit back (40 and 150 ms; also as 1.12.2, 1.21.1, 1.21.4 and 1.21.11 clients, `Config.protocol`) and a blaze's; the player-automation modules below |
@@ -176,20 +177,8 @@ Swept further (3 seeds each, not in the baseline): smart Backtrack at 30-60 / 50
 BacktrackA at 20 ms; TickBase Past 3 ticks (TickBaseA) and Future 2-3 ticks (TimerA) are caught; Timer pulses
 0.95x/1.05x and 0.8x/1.25x are caught by TimerA.
 
-**Holes left open:**
-
-- Random FakeLag at an 80 ms+ floor: BacktrackA-C and FakeLagA abstain above 80 ms (from 2026-12-19 FakeLagD judges
-  it at any floor when it flushes on the player's hit). Smart Backtrack there is
-  BacktrackF's since 2026-12-15: the earlier attempt compared answers while the target *moves* away (confounded in
-  the legit combat simulation); BacktrackF compares them by the target's *next* move, stratified by the current one,
-  which no network can correlate with.
-- TickBase that shifts 1 tick (Past 1, Future 1): the gain is 50 ms, one tick plus a frame, which a rendering
-  client's own tick timing covers. Past 2 is TickBaseB's (2026-12-15; at any ping from 2026-12-22), Future 2 TimerA's.
-- A log-normal "human" clicker: no AutoClicker check fires; telling it from a hand needs per-player
-  statistics, not a fixed rule.
-
 The automatic red team (`docs/REDTEAM.md`) searches these generators' cheat settings for the strongest one no check
-flags and keeps the resulting hole map as its own baseline.
+flags; its baseline guards against a check getting weaker.
 
 ## Player-automation modules (2026-12-22)
 

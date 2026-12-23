@@ -10,14 +10,15 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * A server updated from the time every rule was a check of its own: its config.yml must move to the 24 checks with a
+ * A server updated from the time every rule was a check of its own: its config.yml must move to the merged checks with a
  * copy beside it, and an operator opens every check in {@code /ac menu} and switches one off and on.
  */
 final class MenuTour {
 
-    /** Two of the owner's own values and a check with every rule off, under the names of before. */
+    /** Two of the owner's own values a check with every rule off and a rule deleted since, under the names of before. */
     static final String OLD_CONFIG = "checks:\n  ReachA:\n    alerts: false\n  MisplaceA:\n    ban-vl: 9\n"
-            + "  NoSlowA:\n    enabled: false\n";
+            + "  HitboxA:\n    enabled: false\n  HitboxB:\n    enabled: false\n  HitboxD:\n    enabled: false\n"
+            + "  NoSlowA:\n    alerts: false\n";
 
     /** The categories on the detections page. */
     private static final int[] CATEGORIES = {19, 21, 23, 25};
@@ -89,12 +90,12 @@ final class MenuTour {
             problems.add("config-before-merge.yml is not the old config.yml: " + old);
         }
         for (String part : new String[]{"  Reach:\n    rules:\n      A:\n        alerts: false\n",
-                "      MisplaceA:\n        ban-vl: 9\n", "  NoSlow:\n    enabled: false\n"}) {
+                "      MisplaceA:\n        ban-vl: 9\n", "  Hitbox:\n    enabled: false\n"}) {
             if (!now.contains(part)) {
                 problems.add("config.yml after the move misses\n" + part + "it is\n" + now);
             }
         }
-        if (now.contains("ReachA:") || now.contains("NoSlowA:")) {
+        if (now.contains("ReachA:") || now.contains("HitboxA:") || now.contains("NoSlow")) {
             problems.add("config.yml still has old names:\n" + now);
         }
     }
