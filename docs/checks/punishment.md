@@ -14,7 +14,7 @@ command is the check (`Reach`), the ban reason names the rule (`Reach (A) 10 VL`
 | `mitigate` | `true` | Combat checks: the player's hits are dropped for `mitigation.cancel-hits-ms`. Movement checks: setback. |
 | `setback-vl` | `1` | Setback checks: set back from this confirmed violation of the check (this session) on. |
 | `ban-vl` | `20` | Simple mode: confirmed violations (or all flags with `punishment.simple.count-flags`) of the check before a ban. 0 = never. |
-| `ban-weight` | `25`/`15`/`0` | Advanced mode: points per confirmed violation. 25 for exact checks (Reach, HitboxA, KillAuraA/B, CriticalsA/B, PingSpoof, BadPacketsA, FastPlaceB, TimerA), 0 for log-only/no ban (KnockbackDisplace, FastPlaceA, Scaffold), otherwise 15. |
+| `ban-weight` | `25`/`15`/`0` | Advanced mode: points per confirmed violation. 25 for exact checks (Reach, HitboxA, KillAuraA, CriticalsA/B, PingSpoof, BadPacketsA, FastPlaceB, TimerA), 0 for log-only/no ban (KnockbackDisplace, FastPlaceA, Scaffold), otherwise 15. |
 
 Setback: TimerA, PredictionA, InventoryWalkA, BlinkB. No mitigation: FastBreakA (the break has
 happened). All others (Reach, Hitbox, KillAura, Wall, Backtrack, FakeLag, TimerB, Velocity, AutoClicker, Criticals,
@@ -42,7 +42,7 @@ KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
 | `punishment.memory-minutes` | `30` | Counters and score are kept across rejoins until the player has been without flags this long. |
 | `punishment.ban-minutes` | `15` | An auto-ban lasts this many minutes (Bukkit's ban list with expiry). 0 = permanent via `ban-command`. Used when `escalation` is empty. |
 | `punishment.escalation` | `[]` | Minutes for the 1st, 2nd, 3rd ... auto-ban of the same player; the last value applies to all later ones, 0 = permanent. Earlier bans are counted from the history (otherwise this uptime). E.g. `[60, 1440, 10080, 0]`. |
-| `punishment.ban-command` | `ban {player} [Cryon] Unfair advantage ({check})` | Permanent ban. `{player}`, `{check}`, `{vl}` (count or score), `{detail}` (latest evidence, e.g. `ray 3.412 > 3.0`), `{reason}` (e.g. `score 104: Reach (A) 60, Aim (KillAuraD) 44`). |
+| `punishment.ban-command` | `ban {player} [Cryon] Unfair advantage ({check})` | Permanent ban. `{player}`, `{check}`, `{vl}` (count or score), `{detail}` (latest evidence, e.g. `ray 3.412 > 3.0`), `{reason}` (e.g. `score 104: Reach (A) 60, Aim (P) 44`). |
 
 ## Auto-ban: simple and advanced (`BanTracker`, core)
 
@@ -58,7 +58,7 @@ KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
   flags in `memory-minutes` are removed when someone logs out.
 - Escalation: on a ban, the player's earlier bans are looked up in the history (off the main thread), and the length is
   picked from `escalation`. `cryon.bypass` is checked first.
-- The ban message shows the mode's reason (`Reach (A) 10 VL` or `score 104: Reach (A) 60, Aim (KillAuraD) 44`), number
+- The ban message shows the mode's reason (`Reach (A) 10 VL` or `score 104: Reach (A) 60, Aim (P) 44`), number
   (`2. auto-ban`) and latest evidence. `/ac info <player>` shows score/counters and escalation.
 
 `cryon.bypass` (default nobody): never banned or set back; hits are still cancelled.

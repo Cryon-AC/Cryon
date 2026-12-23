@@ -21,7 +21,7 @@ picked entity or `C08` with the picked block's position, and the held button (`s
 picked block. Nothing re-picks inside a tick. Legit combinations that stay one target: attack and right click on the
 same player (blockhit), dig and block click on the same block (instant break leaves a stale pick), block click and
 `C08` use item (face 255, no target), ABORT naming the old block (not counted). Same-kind pairs are left to their own
-checks: two attacks KillAuraB, two digs NukerA, two block clicks FastPlaceB. Without a `digTarget`/`placeTarget`
+checks: two attacks HitboxA and KillAuraM, two digs NukerA, two block clicks FastPlaceB. Without a `digTarget`/`placeTarget`
 record (older traces) only entity-vs-block is judged.
 
 **B.** `clickMouse` swings (`EntityPlayerSP.swingItem` always sends `C0A`) before `clickBlock` sends START; the held
@@ -172,7 +172,7 @@ Source: GrimAC's PacketOrderA (idea only, no code copied).
 ## 1.9+ clients (from 2026-12-22)
 
 Version branches, flags only (`docs/CLIENT-1.9.md`, "BadPackets and PacketOrder"): a 1.9-1.21.1 client sends nothing in
-an idle tick, so A and C are judged only on spans proven one tick (`TickSpans`, as KillAuraB); B is not judged in a tick
+an idle tick, so A and C are judged only on spans proven one tick (`TickSpans`); B is not judged in a tick
 in which ViaVersion's `cancel-swing-in-inventory` (1.16+) may have dropped the swing (a window the server opened was
 open in its view). `PacketOrderVersionTest`; 300 fuzzer version seeds without a flag.
 

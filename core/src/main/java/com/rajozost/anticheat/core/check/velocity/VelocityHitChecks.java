@@ -357,11 +357,6 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
         return samples;
     }
 
-    /** Of {@link #samples}, those with a hit on a player in the knockback tick. */
-    public long knockbackHits() {
-        return kbHits;
-    }
-
     /** Lowest log10 chance seen over a full window (0 before one). */
     public double lowestLog() {
         return lowestLog;

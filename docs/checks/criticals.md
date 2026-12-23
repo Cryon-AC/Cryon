@@ -42,7 +42,7 @@ A, B and D each keep their own evidence for up to 8 ticks, inclusive. A burst is
 attack in that window takes priority. If none follows, the report may still count for the preceding attack within
 8 ticks. A check can fail only once per attack tick, even with multiple clicks or reports on both sides of the attack.
 Each failure adds 2, so the second critical confirms (threshold 2.5). An attack without evidence for that check removes
-`decay` (0.05). Evidence outside combat is only counted for `/ac info` ("out of combat").
+`decay` (0.05). Evidence outside combat is not judged.
 
 ## CriticalsC: slower ticks on the way down while fighting
 

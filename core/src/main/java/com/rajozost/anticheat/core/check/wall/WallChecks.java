@@ -887,10 +887,6 @@ public final class WallChecks extends CheckFamily implements AttackListener, Pla
 
     // WallC
 
-    public int beamViolations() {
-        return beamCheck.violations();
-    }
-
     public long beamFailures() {
         return beamCheck.failures();
     }
@@ -900,10 +896,6 @@ public final class WallChecks extends CheckFamily implements AttackListener, Pla
     }
 
     // WallD
-
-    public int shapeViolations() {
-        return shapeCheck.violations();
-    }
 
     public long shapeFailures() {
         return shapeCheck.failures();

@@ -50,8 +50,8 @@ class AdaptiveStrictnessTest {
         assertTrue(timer.threshold < configured.threshold && timer.threshold >= StrictnessPolicy.MIN_THRESHOLD);
         assertTrue(timer.decay < configured.decay);
         assertEquals(50.0D + (15.0D - 50.0D) * 0.75D, timer.margin, 1e-9);
-        // A margin with another meaning (AutoClicker's) is not touched.
-        assertEquals(base.get(CheckType.AUTOCLICKER_A).margin, a.get(CheckType.AUTOCLICKER_A).margin, 0.0D);
+        // A margin with another meaning (a mouse turn) is not touched.
+        assertEquals(base.get(CheckType.KILLAURA_G).margin, a.get(CheckType.KILLAURA_G).margin, 0.0D);
         // The config is cached until a step changes.
         assertSame(a.config(), a.config());
     }

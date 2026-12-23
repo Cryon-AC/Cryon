@@ -21,7 +21,7 @@ OptiFine Fast Math tables (`FastMath`, `ModernFastMath`).
 | Vulcan (closed) | Very many small checks (Aim A-Z style rotation statistics, AutoClicker statistics, BadPackets, Inventory), each a simple rule with a buffer | Inventory idea (BadPacketsH). Aim statistics: AimA-J (`docs/checks/aim.md`) |
 | Karhu (closed) | Strong aim/rotation statistics and AutoClicker statistics; leaked source exists but has no license | Nothing (no lawful source; statistics tested below) |
 | Verus, Spartan, Matrix, AGC, Themis | Mostly classic rules (reach, timer balance, CPS + std-dev clickers); Matrix/AGC lean on rotation heuristics; Themis on movement for 1.17+ (not relevant) | Covered by existing checks |
-| Kauri / Anticheat-base (open) | Statistics helpers: std-dev, kurtosis, skewness, outliers, distinct values, GCD of rotations | GCD: KillAuraD/KnockbackDisplaceC. Click statistics: reduced to what separates at tick resolution (AutoClickerD-H, `docs/checks/autoclicker.md`) |
+| Kauri / Anticheat-base (open) | Statistics helpers: std-dev, kurtosis, skewness, outliers, distinct values, GCD of rotations | GCD: `MouseStep` (AimH, AimP, KnockbackDisplaceC). Click statistics: reduced to what separates at tick resolution (AutoClickerD-H, `docs/checks/autoclicker.md`) |
 
 ## Tested and rejected (2026-11-17; later work in the check docs)
 

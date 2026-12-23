@@ -1074,13 +1074,13 @@ final class SimScenarios {
         s.add(aura("sim-aura-post", "KillAuraA,BadPacketsK", "attacks after the flying packet", 362, p -> p.aura = KillAuraSimulation.Aura.POST));
         s.add(aura("sim-aura-sprint-packets", "KillAuraA,BadPacketsF", "sprint stop and start before every hit", 363,
                 p -> p.aura = KillAuraSimulation.Aura.SPRINT_RESET));
-        s.add(aura("sim-aura-multi", "KillAuraB", "hits the players in front and behind in one tick", 364,
+        s.add(aura("sim-aura-multi", "HitboxA", "hits the players in front and behind in one tick", 364,
                 p -> p.aura = KillAuraSimulation.Aura.MULTI));
-        s.add(aura("sim-aura-piercing", "KillAuraB,WallB", "hits both players in one line", 365,
+        s.add(aura("sim-aura-piercing", "WallB", "hits both players in one line", 365,
                 p -> p.aura = KillAuraSimulation.Aura.MULTI_ALIGNED));
-        s.add(aura("sim-aura-visible", "KillAuraD", "camera locked onto the target", 366,
+        s.add(aura("sim-aura-visible", "AimH", "camera locked onto the target", 366,
                 p -> p.aura = KillAuraSimulation.Aura.ROTATE_VISIBLE));
-        s.add(aura("sim-aura-silent", "KillAuraD", "target rotation in the packets only", 367,
+        s.add(aura("sim-aura-silent", "AimH", "target rotation in the packets only", 367,
                 p -> p.aura = KillAuraSimulation.Aura.ROTATE_SILENT));
         s.add(aura("sim-aura-gcd", "AimM", "locked onto the target in whole mouse steps", 368,
                 p -> p.aura = KillAuraSimulation.Aura.ROTATE_GCD));
@@ -1732,7 +1732,7 @@ final class SimScenarios {
      * {@link CrystalSimulation} models a 1.9+ client's clicks, picks and slots tick by tick; its aim is not a human's, so
      * the checks that count what an aim does are out ({@code CrystalPvpTest} has them).
      */
-    static final String[] CRYSTAL_SCOPE = {"CrystalAura", "AnchorAura", "KillAuraA", "KillAuraB", "KillAuraG",
+    static final String[] CRYSTAL_SCOPE = {"CrystalAura", "AnchorAura", "KillAuraA", "KillAuraG",
             "KillAuraI", "AutoClicker", "FastPlace", "FastBreak", "AutoTool", "Nuker", "InteractB", "InteractC", "InteractF",
             "BadPackets", "PacketOrder"};
 

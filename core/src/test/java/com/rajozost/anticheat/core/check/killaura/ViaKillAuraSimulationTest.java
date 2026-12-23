@@ -22,8 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * KillAura and AutoClicker for 1.9+ clients (ViaVersion) against {@link KillAuraSimulation} as a 1.12.2 and a 1.21.1
  * client (attack before its swing, no flying packet for an idle tick): every legitimate profile of
- * {@link KillAuraChecksTest} fails nothing; an aura without swings fails KillAuraA, one that hits two players a tick
- * fails KillAuraB.
+ * {@link KillAuraChecksTest} fails nothing; an aura without swings fails KillAuraA.
  */
 class ViaKillAuraSimulationTest {
 

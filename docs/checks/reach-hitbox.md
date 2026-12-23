@@ -342,8 +342,7 @@ as the box of their server positions (ReachB only, up to 1,024; see the third re
 two-minute fights with a zombie on 1.12.2 and 1.21.11, 10-60 fps and four lines, no Reach, Hitbox or Misplace flag.
 
 **End crystals (2026-12-22, 1.9+ clients only).** The end crystal (`S0E` type 51) is 2 x 2 in every release and never
-moves, so a 1.9+ client's hits on it are judged like a mob's: ReachA/B, HitboxA/B, hit validation, and KillAuraB when
-two are attacked in one tick. One that a plugin moves is forgotten (the client shows it at the new place at once, not
+moves, so a 1.9+ client's hits on it are judged like a mob's: ReachA/B, HitboxA/B and hit validation. One that a plugin moves is forgotten (the client shows it at the new place at once, not
 in steps). For 1.8.9 clients crystals stay unknown targets, as before. On a 1.8 server they stand in the End only;
 `serverSpawnObject` (trace record 84) is also what a modern server will feed.
 

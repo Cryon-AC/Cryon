@@ -7,11 +7,11 @@ config or a violation history that still names one is read without an error. How
 
 | Removed | What it looked at | What catches it now |
 |---|---|---|
-| AimA, AimB, AimC, AimE, AimF | rotation heuristics (easing, tracking, pitch height, crossings) | AimH, M, P, KillAuraD, KillAuraN |
-| AimD | the same turn 6 times in 20 | AimH, M, P, KillAuraD |
-| AimI | hits on one spot of a moving target | AimM, KillAuraD, F, G |
+| AimA, AimB, AimC, AimE, AimF | rotation heuristics (easing, tracking, pitch height, crossings) | AimH, M, P |
+| AimD | the same turn 6 times in 20 | AimH, M, P |
+| AimI | hits on one spot of a moving target | AimM, KillAuraF, G |
 | AimK, AimL | whole mouse steps added once per tick (GCD fix, smoothing) | AimH, M |
-| AimG, AimN | a mouse step of its own in fights; even acceleration | AimH, M, P, KillAuraD (requires more testing) |
+| AimG, AimN | a mouse step of its own in fights; even acceleration | AimH, M, P (requires more testing) |
 | AutoClickerF | tight click windows over all sessions | AutoClickerA-E, G-J |
 | BlinkA, BlinkC | long uplink stalls (log only); holds of one length over 1 s | BlinkB, D, E, F |
 | FakeLagB | own packets held and flushed every few ticks | FakeLagA, C, D; a constant short hold through its bunched clicks (AutoClickerD, I) and the late answers to knockbacks (KnockbackDelayE) |
@@ -32,6 +32,9 @@ config or a violation history that still names one is read without an error. How
 | FlyA, FlyB, SpeedA | gravity in the air, ground claimed over air, speed above the keys' most | PredictionA (every move against the whole of vanilla's physics), GroundSpoofA, B (claimed ground) |
 | AutoRespawnA | a respawn before the death screen's buttons work | nothing: it gives no advantage in a fight |
 | KillAuraK, KillAuraL (2026-12-23) | hits on a fake player behind the view, on a copy behind a guard; both off by default | the other KillAura checks on hits on real players |
+| KillAuraB (2026-12-23) | two players hit in one tick | HitboxA (the look meets only one of them), KillAuraM, WallB |
+| KillAuraD (2026-12-23) | fights with turns that are not whole mouse steps | AimH, M, KillAuraF, G |
+| KillAuraN (2026-12-23) | a smoothed turn onto a new target | AimH (also the first tick of a turn) |
 | ShiftA | a cheat switched on mid-session | the checks on that cheat |
 
 FlyA, FlyB, SpeedA and AutoRespawnA followed on 2026-12-23, when the movement prediction had taken over: of 82 replays

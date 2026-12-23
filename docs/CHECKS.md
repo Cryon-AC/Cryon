@@ -2,7 +2,7 @@
 
 An owner sees 22 checks: in `/ac menu`, `/ac checks`, alerts, bans, `violations.log` and `config.yml`. Each is made of
 rules, which look at the same cheat from different sides. A rule judges on its own, with its own buffer and limits, and
-an alert names it in brackets: `Reach (A)`, `Aim (KillAuraD)`. `violations.log` writes the same without the space:
+an alert names it in brackets: `Reach (A)`, `Backtrack (BlinkG)`. `violations.log` writes the same without the space:
 `Reach(A)`.
 
 - A rule keeps its ID (`ReachA`) in traces, replays, telemetry, the player history and the documents in
@@ -16,8 +16,8 @@ an alert names it in brackets: `Reach (A)`, `Aim (KillAuraD)`. `violations.log` 
 |---|---|---|
 | Reach | Hits or clicks players from further away than vanilla can. | ReachA, ReachB, ReachC, ReachD; AntiFireballA, AntiFireballB; MisplaceA, MisplaceB |
 | Hitbox | Hits that only land because the target's hitbox was made bigger. | HitboxA, HitboxB, HitboxD |
-| KillAura | Attacks in an order, at targets or with turns no real client makes (KillAura, AutoBlock, KnockbackDisplace). | KillAuraA, KillAuraB, KillAuraE, KillAuraF, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraM; AnchorAuraA; AutoBlockA, AutoBlockB; AutoToolB; BadPacketsG; CrystalAuraA; KnockbackDisplaceB, KnockbackDisplaceC |
-| Aim | Rotations made by an aimbot or aim assist instead of a mouse. | AimH, AimM, AimP; KillAuraD, KillAuraN |
+| KillAura | Attacks in an order, at targets or with turns no real client makes (KillAura, AutoBlock, KnockbackDisplace). | KillAuraA, KillAuraE, KillAuraF, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraM; AnchorAuraA; AutoBlockA, AutoBlockB; AutoToolB; BadPacketsG; CrystalAuraA; KnockbackDisplaceB, KnockbackDisplaceC |
+| Aim | Rotations made by an aimbot or aim assist instead of a mouse. | AimH, AimM, AimP |
 | Wall | Hits through blocks or through another player. | WallA, WallB, WallC, WallD, WallE |
 | AutoClicker | Clicks too fast or too regular for a hand. | AutoClickerA, AutoClickerB, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ |
 | Velocity | Takes less knockback than the server sent, or takes it late. | VelocityE, VelocityG, VelocityI; KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE |

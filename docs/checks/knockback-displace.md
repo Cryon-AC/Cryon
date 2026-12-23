@@ -120,7 +120,7 @@ are left.
 
 ### Rule
 
-The mouse step comes from calm pitch changes (no attack in the 10 ticks before) as for KillAuraD (`MouseStep`), then
+The mouse step comes from calm pitch changes (no attack in the 10 ticks before) with `MouseStep`, then
 refined by least squares over every sample since the last sensitivity change (16+ samples needed). A hit **fails** when:
 
 | Condition | Why |

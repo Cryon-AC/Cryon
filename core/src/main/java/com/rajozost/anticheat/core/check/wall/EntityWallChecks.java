@@ -411,8 +411,4 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
     public long aimedFailures() {
         return aimedCheck.failures();
     }
-
-    public int aimedViolations() {
-        return aimedCheck.violations();
-    }
 }
