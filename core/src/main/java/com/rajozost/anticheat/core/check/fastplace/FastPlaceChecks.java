@@ -12,43 +12,17 @@ import com.rajozost.anticheat.core.tracking.SkipClock;
 import java.util.function.Supplier;
 
 /**
- * FastPlaceA, FastPlaceB and FastPlaceC: right clicks a 1.8.9 client cannot send. See {@code docs/checks/fastplace.md}.
- *
- * <p>The client handles right clicks in {@code Minecraft.runTick()}: it picks the block under the crosshair once
- * ({@code getMouseOver(1.0F)}, "pick"), then calls {@code rightClickMouse()} once per mouse press of the tick and, while
- * the button is held, once more when {@code rightClickDelayTimer} is 0. Every call sets the timer to 4 and the timer
- * counts down once per tick, so a held button clicks every 4th tick. With an item in the hand every call sends exactly
- * one {@code C08}: with a face when the pick is a block, face 255 when it is air (and a face-255 {@code C08} right
- * after the block one when the block click did nothing). The flying packet of the tick is sent after the clicks, so
- * the {@code C08}s between two tick-ending flying packets are one tick's clicks.
- *
- * <p>FastPlaceA and C count "click ticks": ticks with a block click, or with a face-255 click of an item that does
- * nothing when used (a block, a snowball: {@link ConnectionEvents#USE_NONE}). Air under the crosshair while bridging
- * therefore does not break a run. Cadence is judged after the tick ends. A second press in one tick (a second block click, or a face-255 click that does not
- * directly follow a block click) ends the run: fast clickers do that, a held button cannot. Clicks of a sword, bow or
- * food end the run too (blocking and eating are judged by other checks).
+ * FastPlace: right clicks the client cannot send. It picks one block per tick and a held button clicks every 4th tick;
+ * see {@code docs/checks/fastplace.md}.
  * <ul>
- *   <li><b>FastPlaceA</b>: click ticks exactly one tick apart, {@value #STREAK} times in a row (FastPlace delay
- *       0).</li>
- *   <li><b>FastPlaceB</b>: two block clicks in one tick at different blocks, faces or cursor points. One tick's clicks
- *       all use the same pick (Scaffold/multi-place). Exact, no timing.</li>
- *   <li><b>FastPlaceC</b>: click ticks exactly 2 ticks apart {@value #STREAK_2} times in a row, or exactly 3 ticks
- *       apart {@value #STREAK_3} times in a row (FastPlace delay 1-2 with the button held, for 1-2 seconds). The
- *       longest equal runs of legit clicking in the corpus are 11 and 9; a simulated steady clicker with 25 ms
- *       jitter per press reaches 20, so the streaks keep room for a practised bridger.</li>
+ *   <li>A: {@value #STREAK} click ticks in a row one tick apart</li>
+ *   <li>B: two block clicks in one tick at different targets. Exact</li>
+ *   <li>C: {@value #STREAK_2} in a row 2 ticks apart, or {@value #STREAK_3} in a row 3 ticks apart</li>
  * </ul>
- * Ticks are counted from flying packets, so lag and packet bursts do not change a cadence. A span in which the client
- * may have looked through another entity (S43, no flying packets) ends every run.
- *
- * <p>1.9+ clients ({@code docs/CLIENT-1.9.md}) click the same way: one pick at the start of the tick, a press per
- * {@code startUseItem()} call, the held repeat after 4 ticks, the flying packet after the clicks. ViaVersion turns the
- * main hand's {@code USE_ITEM_ON} into the block {@code C08}, drops the off hand's, and turns every {@code USE_ITEM}
- * into a face-255 {@code C08}. A client that skips idle ticks ({@link PlayerContext#tickGap}) may send the clicks of
- * several ticks between two flying packets: another target in the same span must come from another tick, so it uses one
- * of the ticks the client can have skipped ({@link SkipClock}), and fails FastPlaceB when none is left. Such a tick
- * counts for the cadence like any other. An interval that may hold another skipped tick uses that tick and does not
- * count; it ends the run unless it may have FastPlaceC's length. Judged as the clicks arrive, so a client that sends no
- * flying packets is judged too. O(1) per packet, no allocation until a report.
+ * A click tick has a block click, or a face-255 click of an item that does nothing
+ * ({@link ConnectionEvents#USE_NONE}: air under a bridge). A second press in a tick, or a sword, bow or food, ends the
+ * run: a held button does not do that. A client that skips idle ticks spends one of those it can have skipped
+ * ({@link SkipClock}) on every further target. O(1) per packet; allocates only when it reports.
  */
 public final class FastPlaceChecks extends CheckFamily implements PlayerContext.PlaceListener,
         PlayerContext.TickListener, PlayerContext.ItemUseListener {
