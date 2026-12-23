@@ -1097,9 +1097,10 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double dy = self.y() - prevY;
         double dz = self.z() - prevZ;
         boolean jumped = prevOnGround && dy >= JUMP_MOTION - slack;
-        // 1.21+: beside the edge of a ceiling (or of a low block) the step takes the lowest height that gets it farther,
-        // also none, instead of the jump's: the client stays low with the sprint jump's push, off the ground.
-        boolean jumpPush = jumped || Protocols.candidateStep(protocol) && prevOnGround && !self.onGround() && dy >= -slack;
+        // Beside the edge of a ceiling (or of a low block) the step gets farther than the jump, and the client ends at the
+        // step's height: the floor's before 1.14, under the ceiling before 1.21, the lowest that gets it farther from
+        // then. Off the ground all the same, with the sprint jump's push.
+        boolean lostJump = !jumped && prevOnGround && !self.onGround() && dy >= -slack;
         boolean jumpExact = prevOnGround && jumpReplaced(dy, slack, jump.max());
         double accel = prevOnGround ? GROUND_ACCEL * ((double) clientSpeed.maxSprint() / SPRINT_ATTRIBUTE) : AIR_ACCEL;
         double jumpTop = JUMP_MOTION + 0.1D * jump.max();
@@ -1168,6 +1169,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 // One axis alone may have stepped and hide the jump.
                 boolean jumpBoth = jumpExact || (jumped && !jumpTooHigh && Math.abs(dy - p.vy) > slack)
                         || (jumpKeepsHigher && Math.abs(dy - p.vy) <= slack);
+                // At the knockback's own height there was no jump to lose.
+                boolean jumpPush = jumped || lostJump && Math.abs(dy - p.vy) > slack;
                 double[] bound = boundMisses;
                 horizontalMisses(p, dx, dz, slack, jumpBoth, jumpPush, accel, sin, cos, attacks, null, null, bound);
                 double miss = bound[0];

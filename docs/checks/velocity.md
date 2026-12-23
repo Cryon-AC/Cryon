@@ -688,9 +688,11 @@ flags (`CheckService.viaFlagOnly`). Facts and sources: `docs/CLIENT-1.9.md`.
 - Motion cutoff 0.003 from 1.9 (0.005 for 1.8), by horizontal length from 1.21.5; the expected knockback and the
   sweep use it (`cut`, `cutH`).
 - 1.14+ moves y, then the larger of x and z first: the box sweep widens the z range by the observed move.
-- 1.21+: a sprint jump beside the edge of a ceiling may stay on the floor (the step takes the lowest height that gets it
-  farther, also 0) and still get its 0.2 along the yaw: an axis a block may have stopped is judged with that push too
-  (`ModernVelocityTest.jumpsLostBesideACeilingFailNothing`: one VelocityB failure in about one fight of 40 before).
+- A sprint jump beside the edge of a ceiling may be lost: the step gets farther than the jump, so the client stays on
+  the floor (before 1.14, 1.8 too), under the ceiling (1.14-1.20) or at the lowest height that gets it farther (1.21+),
+  off the ground and with the jump's 0.2 along the yaw. An axis a block may have stopped is judged with that push too,
+  except at the knockback's own height, where there was no jump
+  (`ModernVelocityTest.jumpsLostBesideACeilingFailNothing`: one VelocityB failure in 10 to 40 fights with jumps before).
 - 1.16.2+ holds a sneaking player at edges in the air too: an air tick with sneak is judged only vertically, and the
   sneak edge exemption in the knockback tick applies in the air.
 - Skipped ticks (1.9-1.21.1): `TickGaps` per check. The knockback tick allows one move threshold more when the tick

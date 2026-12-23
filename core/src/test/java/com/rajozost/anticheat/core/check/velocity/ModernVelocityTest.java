@@ -138,12 +138,13 @@ class ModernVelocityTest {
     }
 
     /**
-     * 1.21+: a jump beside the edge of a ceiling stays on the floor and keeps only its sprint push (the step takes the
-     * lowest height that gets it farther), here in the tick of a knockback.
+     * A jump beside the edge of a ceiling stays on the floor (before 1.14 and from 1.21) or under the ceiling and keeps
+     * only its sprint push, because the step gets farther than the jump, here in the tick of a knockback.
      */
     @Test
     void jumpsLostBesideACeilingFailNothing() {
-        long[][] runs = {{Protocols.V1_21, 1025}, {Protocols.V1_21_11, 1007}, {Protocols.V1_21_11, 1024}};
+        long[][] runs = {{Protocols.V1_9, 1001}, {Protocols.V1_9, 1015}, {Protocols.V1_9, 1016}, {340, 1032},
+                {404, 1027}, {Protocols.V1_21, 1025}, {Protocols.V1_21_11, 1007}, {Protocols.V1_21_11, 1024}};
         for (long[] r : runs) {
             Outcome o = run((int) r[0], r[1], Protocols.sendsTickEnd((int) r[0]), sim -> {
                 legit(sim, 3);
