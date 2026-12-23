@@ -897,9 +897,12 @@ public final class MovementPredictor {
         if (capped) {
             giveUp(t);
         }
+        dig.world = world;
+        dig.either = true;
         heightAlone(world, t, inside | state.inside());
-        height.next(world, t, state.onGround,
+        height.next(dig, t, state.onGround,
                 known && (state.inWeb || state.onLadder || state.bounced || state.inWater || state.inLava));
+        dig.either = false;
     }
 
     /**
@@ -979,9 +982,9 @@ public final class MovementPredictor {
         } else if (t.noJudge) {
             height.calm(2);
         }
-        double miss = height.miss(world, t, EPSILON);
+        double miss = height.miss(dig, t, EPSILON);
         if (miss == 0.0D) {
-            miss = height.climbed(world, t, EPSILON, inside);
+            miss = height.climbed(dig, t, EPSILON, inside);
         }
         if (miss == 0.0D || judged && offset > tolerance) {
             return;
@@ -4902,6 +4905,11 @@ public final class MovementPredictor {
         /** Blocks read since the tick began ({@link #MAX_READS}). */
         int reads;
         boolean air;
+        /**
+         * Such a block is {@link #UNKNOWN} instead, for a rule that plays no state: also where only the shape of a block
+         * next to it is asked for (a pane joined to it).
+         */
+        boolean either;
         int touched;
         /**
          * The bounds the client's chests, trapped chests and anvils have ({@link BlockStates#sharedBounds}): kept from
@@ -4914,7 +4922,7 @@ public final class MovementPredictor {
         @Override
         public int sharedBounds(int id) {
             int g = id == 54 ? 0 : id == 146 ? 1 : id == 145 ? 2 : -1;
-            if (g < 0) {
+            if (g < 0 || either) {
                 return OWN_BOUNDS;
             }
             shared |= 1 << g;
@@ -4976,6 +4984,9 @@ public final class MovementPredictor {
             int s = world.state(x, y, z);
             if (!BlockStates.twoStates(s)) {
                 return s;
+            }
+            if (either) {
+                return UNKNOWN;
             }
             if (touched == 0) {
                 firstX = x;

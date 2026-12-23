@@ -1343,3 +1343,6 @@ Single misses of legit clients, found by the oracle on seeds 7000-8013, the pack
   itself. The client's layer ends two blocks from the clicked one, and the server sends only the first two back: the
   client keeps it instead of the water. `BlockSync.snowClicked` holds that block as either until the server sends it,
   only where a layer would change the movement (a liquid or a vine on top of a block).
+- **A landing on the arm of a pane** that is only there while the block next to it is (`fences-panes-walls others` 7503,
+  bars another player just took): the height rule (`OpenHeight`) read that block as neither there nor gone. For it a
+  block that may be either is now not known, also where only a neighbour's shape asks for it.

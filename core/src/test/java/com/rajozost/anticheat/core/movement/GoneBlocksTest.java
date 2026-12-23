@@ -81,6 +81,24 @@ class GoneBlocksTest {
         assertTrue(jumped > 0);
     }
 
+    /**
+     * A fall onto the arm a pane has only while the iron bars next to it, which another player just took, are there:
+     * they are too far from the box to be looked at themselves ({@code fences-panes-walls others | 7503}).
+     */
+    @Test
+    void aLandingOnTheArmOfAPaneJoinedToABlockThatMayBeGone() {
+        BlockStates bars = (x, y, z) -> y == 0 ? STONE : y != 1 ? 0 : x == 0 && z == 0 ? 160 << 4 | 14
+                : x == 1 && z == 0 ? 102 << 4 : x == 0 && z == 1 ? 101 << 4 : 0;
+        BlockStates seen = (x, y, z) -> bars.state(x, y, z) | (x == 0 && y == 1 && z == 1 ? BlockStates.OR_AIR : 0);
+        client.x = 0.15D;
+        client.y = 5.0D;
+        client.z = 0.35D;
+        for (int i = 0; i < 24; i++) {
+            tick(bars, seen, 0, false);
+        }
+        assertEquals(2.0D, client.y);
+    }
+
     /** On a lily pad against a wall: a low block before it that a step would pass, and one the checks do not know. */
     @Test
     void aBlockNotKnownStopsAStepOffALilyPad() {

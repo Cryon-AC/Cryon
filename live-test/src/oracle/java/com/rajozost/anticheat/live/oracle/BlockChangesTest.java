@@ -117,6 +117,7 @@ class BlockChangesTest {
         "ice others | 7010",
         "doors-trapdoors dig+refuse | 7102",
         "fences-panes-walls dig+place | 8007",
+        "fences-panes-walls others | 7503",
         "web dig+place+click+refuse+others+late+jitter | 8009"
     };
 
