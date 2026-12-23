@@ -222,7 +222,9 @@ phase-hclip-blink	0.000000	blokke frem	clip 0	5/5	0.146: PhaseD 1
 phase-hclip-wall	0.000000	blokke frem	clip 0	5/5	0.088: PhaseD 1
 phase-creep	0.000000	blokke ind pr. tick	creep 0	5/5	0: PhaseA 3723 PhaseB 1 PhaseC 719 PredictionA 3
 phase-vclip	0.000000	blokke op	vclip 2.9	5/5	3.003: PhaseD 5 VelocityC 2
-burst-after-stop	0.009375	blokke frem	burst 0.009	0/5	0.014: PredictionA 11 VelocityB 1
+burst-after-stop	0.009375	blokke frem	burst 0.009	0/5	0.014: PredictionA 12 VelocityB 1
+burst-second	0.000000	blokke frem	burst 0	5/5	0.005: PredictionA 521 VelocityB 5 VelocityH 13
+burst-third	0.000000	blokke frem	burst 0	5/5	0.005: PredictionA 1018 VelocityB 3 VelocityH 26
 speed-omit	0.000000	% hurtigere	speed 1	5/5	0.117: PredictionA 8179 VelocityA 35 VelocityB 53 VelocityC 465 VelocityF 35 VelocityJ 15
 position-omit	0.000000	pr. 1.000 ticks	omitted 0	5/5	0.391: PredictionA 9
 sneak-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1409 VelocityH 26

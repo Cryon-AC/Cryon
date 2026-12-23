@@ -90,8 +90,9 @@ class DugUnderSneakTest {
         player.clientEntityAction(nanos, ConnectionEvents.ACTION_START_SNEAKING);
         for (int tick = 0; tick < 80; tick++) {
             nanos += 50_000_000L;
-            player.serverTransaction(nanos, 0, id, false);
-            player.clientTransaction(nanos, 0, id--, true);
+            // Answered 15 ms before the tick, in a frame of its own: at 20 fps a tick could hide in each (SkippedTicks).
+            player.serverTransaction(nanos - 15_000_000L, 0, id, false);
+            player.clientTransaction(nanos - 15_000_000L, 0, id--, true);
             if (tick % 40 == 0) {
                 double x = silent && tick == 40 ? 0.3D * random.nextDouble() : 0.5D;
                 player.serverPlayerPosLook(nanos, x, 0.0D, 0.5D, 0.0F, 0.0F, 0);

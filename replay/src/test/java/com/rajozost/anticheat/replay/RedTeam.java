@@ -1946,6 +1946,16 @@ final class RedTeam {
         list.add(movementCheat("burst-after-stop", "Ryk frem fra første position efter stilstand (hvert 12. tick)",
                 "blokke frem", new Param("burst", 0.0, 0.6, false), 0.005, sim -> sim.pauseEvery = 12,
                 (sim, x) -> sim.burst = x[0]));
+        list.add(movementCheat("burst-second", "Ryk frem i anden position efter stilstand (hvert 12. tick)",
+                "blokke frem", new Param("burst", 0.0, 0.6, false), 0.005, sim -> {
+                    sim.pauseEvery = 12;
+                    sim.burstAt = 1;
+                }, (sim, x) -> sim.burst = x[0]));
+        list.add(movementCheat("burst-third", "Ryk frem i tredje position efter stilstand (hvert 12. tick)",
+                "blokke frem", new Param("burst", 0.0, 0.6, false), 0.005, sim -> {
+                    sim.pauseEvery = 12;
+                    sim.burstAt = 2;
+                }, (sim, x) -> sim.burst = x[0]));
         list.add(movementCheat("speed-omit", "Speed med hver anden position udeladt (look-only)", "% hurtigere",
                 new Param("speed", 1.0, 1.6, false), 0.002, sim -> { },
                 (sim, x) -> {

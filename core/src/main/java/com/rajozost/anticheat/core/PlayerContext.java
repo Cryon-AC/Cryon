@@ -1956,6 +1956,7 @@ public final class PlayerContext implements ConnectionEvents {
             }
             long ackedBefore = latency.ackedSequence();
             int anomaly = latency.onTransactionAck(actionId, nanos);
+            skippedTicks.frame(nanos);
             if (anomaly != 0) {
                 for (TransactionListener listener : listeners.transaction) {
                     try {

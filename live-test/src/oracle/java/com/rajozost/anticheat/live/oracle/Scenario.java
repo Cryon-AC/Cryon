@@ -2,8 +2,10 @@ package com.rajozost.anticheat.live.oracle;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 /**
  * One oracle scenario: a block layout, where the player starts, its effects and how its keys are pressed. Layouts and
@@ -237,6 +239,8 @@ final class Scenario {
                 scatter(64, 12, 0.45, new int[][]{{85, 0, 0, 2}, {113, 0, 0}, {139, 0, 2}, {102, 0, 0}, {101, 0, 0},
                         {160, 0, 16}, {107, 0, 8}, {188, 0, 0}, {183, 0, 8}}))));
         s.add(new Scenario("doors-trapdoors", 0.5, 65, 0.5, both(floor(1, 0, 63, 12), (b, r) -> {
+            // No trapdoor in place of half a door: a click on it would count as one on the door below.
+            Set<Integer> doors = new HashSet<>();
             for (int i = 0; i < 70; i++) {
                 int x = r.nextInt(25) - 12;
                 int z = r.nextInt(25) - 12;
@@ -245,8 +249,14 @@ final class Scenario {
                 }
                 if (r.nextBoolean()) {
                     door(b, x, 64, z, r.nextBoolean() ? 64 : 71, r.nextInt(8), r.nextInt(4));
+                    doors.add(x * 32 + z);
                 } else {
-                    b.put(x, 64 + r.nextInt(2), z, r.nextBoolean() ? 96 : 167, r.nextInt(16));
+                    int y = 64 + r.nextInt(2);
+                    int id = r.nextBoolean() ? 96 : 167;
+                    int data = r.nextInt(16);
+                    if (!doors.contains(x * 32 + z)) {
+                        b.put(x, y, z, id, data);
+                    }
                 }
             }
         })));

@@ -53,17 +53,7 @@ class PredictionDebugTest {
                 }
             });
             ctx.addTickListener((p, nanos) -> prediction.drain(world));
-            reader.replay(new ConnectionEventsTee(ctx, new NoOpConnectionEvents() {
-                @Override
-                public void traceBlock(long nanos, int x, int y, int z, int state) {
-                    world.block(x, y, z, state);
-                }
-
-                @Override
-                public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
-                    world.chunk(kind, chunkX, chunkZ, ctx.latency().sentSequence());
-                }
-
+            reader.replay(new ConnectionEventsTee(ctx, world.new Records(() -> ctx.latency().sentSequence()) {
                 @Override
                 public void clientHeldItemChange(long nanos, int slot) {
                     System.out.println("DBG slot " + slot + " at tick " + tick[0]);
