@@ -803,4 +803,46 @@ class PhaseChecksTest {
         d.drain();
         assertEquals(0, d.flags.size());
     }
+
+    /** Against a wall, claimed a hair into it (less than counts as inside), and from there on through it. */
+    @Test
+    void aHairIntoAWallIsNoWayIn() {
+        for (double hair : new double[] {0.0D, 1.0E-12D, 1.0E-8D, 9.0E-8D}) {
+            World world = new World();
+            for (int y = 64; y < 66; y++) {
+                world.set(0, y, 5);
+            }
+            Drained d = new Drained(world);
+            for (double z = 5.0D - W + hair; z < 7.0D; z += 0.2D) {
+                d.send(0.5D, 64.0D, z);
+                d.drain();
+            }
+            d.drain();
+            d.drain();
+            assertTrue(d.checks.failures(CheckType.PHASE_A) > 0, "a hair of " + hair);
+        }
+    }
+
+    /** The setback that answers a phase starts a rounding error inside the same wall: the phase before it still counts. */
+    @Test
+    void aSetbackIntoTheWallDoesNotForgiveThePhaseBeforeIt() {
+        World world = new World();
+        for (int y = 64; y < 66; y++) {
+            world.set(0, y, 5);
+        }
+        Drained d = new Drained(world);
+        double z = 5.0D - (double) 0.3F + 4.0E-15D;
+        d.send(0.5D, 64.0D, z);
+        d.drain();
+        d.send(0.5D, 64.0D, 4.9D);
+        d.drain();
+        assertTrue(d.checks.waiting());
+        d.ctx.serverPlayerPosLook(d.now, 0.5D, 64.0D, z, 0.0F, 0.0F, 0);
+        d.send(0.5D, 64.0D, z);
+        d.send(0.5D, 64.0D, 4.8D);
+        for (int i = 0; i < 3; i++) {
+            d.drain();
+        }
+        assertEquals(1, d.checks.failures(CheckType.PHASE_A), d.details().toString());
+    }
 }

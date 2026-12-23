@@ -44,6 +44,8 @@ final class OpenHeight {
     /** The sent position before that one. */
     private double beforeX;
     private double beforeZ;
+    /** The height the tick's move began at: {@link #y}, or where the client was put back to; NaN if not known. */
+    private double from = Double.NaN;
     /** The move up into the last tick, when it and the tick before it held positions; else NaN. */
     private double moved = Double.NaN;
     private boolean lastExact;
@@ -71,37 +73,48 @@ final class OpenHeight {
      * box, a velocity on its way, ticks the client may have left out, or a start whose height was not sent.
      */
     double miss(BlockStates w, MovementPredictor.Tick t, double limit) {
+        from = y;
+        double off = off(t, y, limit);
+        if (t.back && known && !(Math.abs(off) <= limit)) {
+            // Its own block, refused by the server, may have put it back to there first; its motion goes on.
+            double back = t.ghosts > 0 || !lastExact ? Double.NaN : off(t, t.backY, limit);
+            from = Math.abs(back) <= limit ? t.backY : Double.NaN;
+            off = Math.abs(back) > limit ? closer(off, back) : 0.0D;
+        }
         if (!t.exact || t.onGround || !known || !fell || wait > 0 || Protocols.legacy(t.protocol)) {
             return 0.0D;
         }
-        double dy = t.y - y;
+        if (!(Math.abs(off) > limit)) {
+            return 0.0D;
+        }
+        // Knocked up, faster than a jump: a ceiling may be that far away.
+        double rise = Math.max(Math.max(jump(t.jumpBoost), 0.0D), ground ? 0.0D : (moved - GRAVITY) * DRAG);
+        if (ground && t.effectAlt) {
+            rise = Math.max(rise, jump(t.altJumpBoost));
+        }
+        return open(t, w, Math.max(t.y, y + rise)) ? off : 0.0D;
+    }
+
+    /** {@link #miss} for a move from height {@code start}, whatever is around the player; NaN if not known. */
+    private double off(MovementPredictor.Tick t, double start, double limit) {
+        double dy = t.y - start;
         double jump = jump(t.jumpBoost);
-        double rise = Math.max(jump, 0.0D);
-        double off;
         if (ground) {
             if (dy == 0.0D) {
                 return 0.0D;
             }
-            off = closer(dy - jump, dy + GRAVITY * DRAG);
-            if (t.effectAlt) {
-                off = closer(off, dy - jump(t.altJumpBoost));
-                rise = Math.max(rise, jump(t.altJumpBoost));
-            }
-        } else {
-            if (t.ghosts > 0 || Double.isNaN(moved)) {
-                return 0.0D;
-            }
-            double motion = (moved - GRAVITY) * DRAG;
-            // Knocked up, faster than a jump: a ceiling may be that far away.
-            rise = Math.max(rise, motion);
-            if (Math.abs(motion) < (Protocols.newerThan18(t.protocol) ? ZERO_MODERN : ZERO) + limit) {
-                // Taken as 0, or on the edge of it: both.
-                off = closer(dy, dy - motion);
-            } else {
-                off = dy - motion;
-            }
+            double off = closer(dy - jump, dy + GRAVITY * DRAG);
+            return t.effectAlt ? closer(off, dy - jump(t.altJumpBoost)) : off;
         }
-        return Math.abs(off) > limit && open(t, w, Math.max(t.y, y + rise)) ? off : 0.0D;
+        if (t.ghosts > 0) {
+            return Double.NaN;
+        }
+        double motion = (moved - GRAVITY) * DRAG;
+        if (Math.abs(motion) < (Protocols.newerThan18(t.protocol) ? ZERO_MODERN : ZERO) + limit) {
+            // Taken as 0, or on the edge of it: both.
+            return closer(dy, dy - motion);
+        }
+        return dy - motion;
     }
 
     /** After every tick {@link #miss} was asked about. */
@@ -109,7 +122,7 @@ final class OpenHeight {
         wait = Math.max(0, wait - 1);
         if (t.exact) {
             // Ticks left out on the way (the top of a jump): the move is more than one tick's.
-            moved = lastExact && t.ghosts == 0 ? t.y - y : Double.NaN;
+            moved = lastExact && t.ghosts == 0 ? t.y - from : Double.NaN;
             beforeX = known ? x : t.x;
             beforeZ = known ? z : t.z;
             known = true;

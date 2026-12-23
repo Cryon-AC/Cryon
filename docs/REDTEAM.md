@@ -352,6 +352,8 @@ search's resolution on all three releases; the jump reset module and rare long h
 this, a held knockback passed on every release (KnockbackDelay was not registered for 1.9+).
 2026-12-23: `via-velocity-jumpreset-1.21.11` went from 16.9 % to 19.5 % (1.8.9: 19.8 %). What held it lower was one false
 VelocityB: the module only jumps, and a sprint jump that reaches a ceiling only with its boost was taken for a cut.
+With the simulated client in vanilla's pose under low blocks the same five fights give 25 %: VelocityI decides them by
+one or two knockbacks.
 
 ## Scaffold, telly, keep-Y, eagle and tower (2026-12-21, #126)
 

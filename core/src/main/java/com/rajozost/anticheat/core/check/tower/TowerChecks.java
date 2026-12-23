@@ -332,8 +332,8 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
             ticksSinceMotion++;
         }
         SelfState self = player.self();
-        boolean teleported = player.teleportAnswers() != lastTeleportAnswers;
-        lastTeleportAnswers = player.teleportAnswers();
+        boolean teleported = player.placements() != lastTeleportAnswers;
+        lastTeleportAnswers = player.placements();
         if (!self.hasPosition()) {
             hasPrevY = false;
             return;

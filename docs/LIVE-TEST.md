@@ -7,6 +7,7 @@ bots over protocol 47. Module `live-test/`. Runs as its own CI job (`Live-test (
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 45 bots, 60 s
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...          # B4: platform CPU
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lag -Dlive.java=...           # setbacks under lag, 29 bots
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=vialag -Dlive.java17=...      # 1.12.2-1.21.4 bots, lag, setbacks on
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=...  # shaded PacketEvents, /reload
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=pvp -Dlive.java=...           # legit PvP, ping, jitter, low fps
@@ -161,7 +162,7 @@ Fails when:
   where the fighters stand), takes fewer than 10 knockbacks, or is held more than 0.05 higher than its twin;
 - the fixed pair's anti-knockback bot gets a setback for less than half of the pushes, moves less than 90 % of its
   twin's way per push with each of them, is lifted more per push than its twin on average, or is held more than one
-  push's arc (0.961) above its twin's highest point. How many pushes get a setback (62-84 % over 11 runs) and how many
+  push's arc (0.961) above the highest point of all the legit twins on the schedule. How many pushes get a setback (62-84 % over 11 runs) and how many
   land in the air (the twin's own highest point: 6.80-7.38) are the line's luck, so neither the way per push (69-95 % of
   the twin's in the same runs) nor the two highest points compare one to one; the way per setback (106-119 %) and the
   mean rise (0.22-0.31 against 0.41-0.46) do;
@@ -176,6 +177,16 @@ for a false positive, the failures behind it; `LiveLagRulesTest`) are listed und
 #172 (only the fighter pair: each twin is hit by its own fighter, at its own times, so neither its way per knockback nor
 its arcs are the anti-knockback bot's; the fixed pair, with the same pushes at the same ticks, is judged on its setbacks).
 Remove an entry with its fix (#173, the sprint-sized PredictionA failure on a legit fighter, was fixed on 2026-12-21).
+
+### 1.9-1.21 clients (`-Dlive.scenario=vialag`, #370)
+
+The same rules for 1.12.2, 1.16.5, 1.20.1 and 1.21.4 bots through ViaVersion, on the Java 17 server, with
+`mitigation.setback-newer-clients: true` (off by default): 84 bots, per release a legit walker, fighter, target and
+builder at 100, 200 and 300 ms, and Speed, Glide, Timer, Phase and anti-knockback (the fixed pair) each next to its twin.
+Also fails when a bot and the server end more than 0.05 apart (`APART`), when no setback kept a cheat's look, or when a
+teleport reaches the bot with motion or a half relative look (`ModernBot.position21`). Report:
+`live-vialag-report.md`. Three full runs (2026-12-22): every cheat caught and set back on every release, no legit bot set
+back.
 
 ## Human-like legit bots, synthetic legit corpus (`LiveHumansTest`, #275)
 

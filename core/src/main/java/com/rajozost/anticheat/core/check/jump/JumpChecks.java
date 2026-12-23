@@ -80,7 +80,7 @@ public final class JumpChecks implements PlayerContext.TickListener, PlayerConte
         long stillUses = player.stillUseRotations();
         long extra = stillUses - uses;
         uses = stillUses;
-        long answers = player.teleportAnswers();
+        long answers = player.placements();
         int lives = player.respawns();
         boolean moved = answers != teleports || lives != respawns;
         teleports = answers;

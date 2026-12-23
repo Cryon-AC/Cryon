@@ -17,6 +17,7 @@ import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.PutBacks;
 import com.rajozost.anticheat.core.util.Cells;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -51,7 +52,7 @@ import java.util.function.Supplier;
  * <h2>PhaseB: through a block</h2>
  * A single tick's path is the y, x, z sequence of axis moves from the last position to this one, or, when a wall
  * stopped it on the ground, the step: up by some lift up to 0.6, x, z, then down to the final height (never below the
- * start). PhaseB fails when every such path sweeps a full cube that neither end overlaps (a vclip through a floor, an
+ * start, but for {@link Protocols#stepFalls}). PhaseB fails when every such path sweeps a full cube that neither end overlaps (a vclip through a floor, an
  * hclip through a wall). Lifts between the candidates tried only add blocks to the sweep, so the candidates cover
  * them. When the tick before left its position out, the real start is within 0.03 of the last one sent: the sweeps
  * are shrunk by 0.03.
@@ -82,6 +83,10 @@ import java.util.function.Supplier;
  * Until the connection's own entity id is known, while a teleport is unanswered (the answer itself becomes the new
  * reference, and the tick after it is judged from there, so a setback gives no free move), while possibly riding, dead or in spectator mode (no clip), and when the platform says the player is or
  * was just in bed ({@link #drain} with {@code frozen}).
+ *
+ * <h2>1.19+ clients put back ({@link PutBacks})</h2>
+ * A move that fails from the reference is judged once more from the place the client may have been put back to, if
+ * that place was itself a reference: a position no rule let through never becomes one this way.
  *
  * <h2>When a failure counts</h2>
  * A plugin or a command may set blocks without an event ({@code /fill}, a cage, a rescue platform): the server's world
@@ -145,10 +150,17 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         final int[] cellZ = new int[SIZE];
         /** 0 until the drain after the first look. */
         final long[] mark = new long[SIZE];
+        /** Where the client may have been put back before the move ({@link #BACK}). */
+        final double[] backX = new double[SIZE];
+        final double[] backY = new double[SIZE];
+        final double[] backZ = new double[SIZE];
         int size;
 
         void set(int i, double px, double py, double pz, long ack, long at, int f, int failed, int bx, int by, int bz,
-                 long m) {
+                 long m, double bkX, double bkY, double bkZ) {
+            backX[i] = bkX;
+            backY[i] = bkY;
+            backZ[i] = bkZ;
             x[i] = px;
             y[i] = py;
             z[i] = pz;
@@ -172,6 +184,10 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
      * (this one says so). {@code Entity.moveEntity} steps only then ({@code onGround || d1 != y && d1 < 0}).
      */
     private static final int STEP = 16;
+    /** The client may have been put back to {@code backX, backY, backZ} before the move. */
+    private static final int BACK = 32;
+    /** With {@link #START}: the answer to a teleport. */
+    private static final int ANSWER = 64;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -199,6 +215,8 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     private final long[] qAcked = new long[MAX_QUEUED];
     private final long[] qNanos = new long[MAX_QUEUED];
     private final int[] qFlags = new int[MAX_QUEUED];
+    /** With {@link #BACK}; null for a client that is never put back. */
+    private double[] qBack;
     /** A modern server's: the box is scaled, the step another height; null on 1.8.8. */
     private float[] qScale;
     private float[] qStep;
@@ -218,6 +236,10 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     private volatile long pingNanos;
     private final SubCheck[] checks = SubCheck.of(CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C,
             CheckType.PHASE_D);
+    /** The last references of a client that may be put back, and how many there were (main thread); null for others. */
+    private static final int STOOD = 64;
+    private double[] stood;
+    private int stoodCount;
     /** No rule failed. */
     private static final int NONE = -1;
     /** The moves from the first failure that waits for a later drain on; null until a move failed. */
@@ -298,10 +320,11 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
             lastX = player.teleportAnswerX();
             lastY = player.teleportAnswerY();
             lastZ = player.teleportAnswerZ();
-            push(lastX, lastY, lastZ, acked, nanos, START);
+            push(lastX, lastY, lastZ, acked, nanos, START | ANSWER);
             resetSent = false;
             prevExact = true;
         }
+        PutBacks back = teleported || resetSent ? null : player.putBack();
         boolean exact = self.positionExact();
         if (!exact) {
             prevExact = false;
@@ -319,7 +342,11 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
             // threshold of the last position sent, as a left-out one does.
             int flags = (prevExact && player.skippedBeforeTick() == 0 ? CONSECUTIVE : AFTER_OMITTED)
                     | (step ? STEP : 0);
-            push(x, y, z, acked, nanos, flags);
+            if (back == null) {
+                push(x, y, z, acked, nanos, flags);
+            } else {
+                push(x, y, z, acked, nanos, flags | BACK, back.x(), back.y(), back.z());
+            }
         }
         lastX = x;
         lastY = y;
@@ -347,6 +374,11 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     }
 
     private void push(double x, double y, double z, long acked, long nanos, int flags) {
+        push(x, y, z, acked, nanos, flags, 0.0D, 0.0D, 0.0D);
+    }
+
+    private void push(double x, double y, double z, long acked, long nanos, int flags, double backX, double backY,
+                      double backZ) {
         synchronized (lock) {
             if (size == MAX_QUEUED) {
                 // The main thread fell behind: start over from the next position.
@@ -360,6 +392,14 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
             qAcked[i] = acked;
             qNanos[i] = nanos;
             qFlags[i] = overflowed ? flags | RESET : flags;
+            if ((flags & BACK) != 0) {
+                if (qBack == null) {
+                    qBack = new double[3 * MAX_QUEUED];
+                }
+                qBack[3 * i] = backX;
+                qBack[3 * i + 1] = backY;
+                qBack[3 * i + 2] = backZ;
+            }
             if (scale != 1.0F || step != 0.6F || qScale != null) {
                 if (qScale == null) {
                     qScale = new float[MAX_QUEUED];
@@ -426,6 +466,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         boolean tabled = world != null && world.table() != null;
         zFirst = Protocols.collisionAxesByMagnitude(version);
         stepFalls = Protocols.stepFalls(version);
+        walksIn = version < Protocols.V1_13;
         double omitted = modern ? Protocols.movementThreshold(version) : OMITTED;
         PredictionWorld shapeWorld = modern && world != null && !tabled ? modernWorld.of(world, version) : world;
         boolean guarded = guard && !modern;
@@ -446,6 +487,9 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         double keptX = 0.0D;
         double keptY = 0.0D;
         double keptZ = 0.0D;
+        double keptAnswerX = 0.0D;
+        double keptAnswerY = 0.0D;
+        double keptAnswerZ = 0.0D;
         int kept = 0;
         for (int next = 0; ; next++) {
             double x;
@@ -454,6 +498,9 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
             long acked;
             long nanos;
             int flags;
+            double backX = 0.0D;
+            double backY = 0.0D;
+            double backZ = 0.0D;
             int looked = NONE;
             int lookedX = 0;
             int lookedY = 0;
@@ -472,6 +519,9 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
                 lookedY = w.cellY[next];
                 lookedZ = w.cellZ[next];
                 lookedMark = w.mark[next];
+                backX = w.backX[next];
+                backY = w.backY[next];
+                backZ = w.backZ[next];
             } else {
                 if (waits && kept == Tail.SIZE) {
                     // The rest stays queued behind the ones that wait.
@@ -487,6 +537,11 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
                     acked = qAcked[head];
                     nanos = qNanos[head];
                     flags = qFlags[head];
+                    if ((flags & BACK) != 0) {
+                        backX = qBack[3 * head];
+                        backY = qBack[3 * head + 1];
+                        backZ = qBack[3 * head + 2];
+                    }
                     if (qScale != null) {
                         body(version, qScale[head], qStep[head]);
                     }
@@ -516,6 +571,11 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
                     tz = z;
                     failed = judge(view, world, shapeWorld, shapes, a, b, c, dd, x, y, z, acked, nanos, flags,
                             omitted);
+                    if (failed != NONE && (flags & BACK) != 0 && stoodAt(backX, backY, backZ)
+                            && fromBack(view, world, shapeWorld, shapes, a, b, c, dd, x, y, z, acked, nanos, flags,
+                            omitted, backX, backY, backZ)) {
+                        failed = NONE;
+                    }
                 }
             } else {
                 inWorld = false;
@@ -538,13 +598,16 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
                         keptX = ax;
                         keptY = ay;
                         keptZ = az;
+                        keptAnswerX = answerX;
+                        keptAnswerY = answerY;
+                        keptAnswerZ = answerZ;
                     }
                     if (tail == null) {
                         tail = new Tail();
                     }
                     // The mark of the drain after the first look: the block it saw is written to the client in between.
                     tail.set(kept++, x, y, z, acked, nanos, flags, failed, hitX, hitY, hitZ,
-                            !same ? 0L : lookedMark != 0L ? lookedMark : mark);
+                            !same ? 0L : lookedMark != 0L ? lookedMark : mark, backX, backY, backZ);
                     held = true;
                     continue;
                 }
@@ -554,7 +617,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
                 continue;
             }
             if (waits) {
-                tail.set(kept++, x, y, z, acked, nanos, flags, NONE, 0, 0, 0, 0L);
+                tail.set(kept++, x, y, z, acked, nanos, flags, NONE, 0, 0, 0, 0L, backX, backY, backZ);
             } else if (judge) {
                 judged++;
                 pass(0, a);
@@ -569,7 +632,15 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
                 }
             }
             if (inWorld) {
+                if ((flags & ANSWER) != 0) {
+                    answerX = walksIn ? x : Double.NaN;
+                    answerY = walksIn ? y : Double.NaN;
+                    answerZ = walksIn ? z : Double.NaN;
+                }
                 reference(x, y, z);
+                if (!waits && Protocols.putsBack(version)) {
+                    stood(x, y, z);
+                }
             }
         }
         if (tail != null) {
@@ -581,6 +652,9 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
             ax = keptX;
             ay = keptY;
             az = keptZ;
+            answerX = keptAnswerX;
+            answerY = keptAnswerY;
+            answerZ = keptAnswerZ;
         }
     }
 
@@ -612,6 +686,59 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
             }
         }
         return NONE;
+    }
+
+    /**
+     * True if no rule fails the move just judged from {@code backX, backY, backZ} either. Changes nothing but the
+     * scratch fields, and those not if one does: the failure is the one from the reference.
+     */
+    private boolean fromBack(BlockView view, PredictionWorld world, PredictionWorld shapeWorld, boolean shapes,
+                             CheckSettings a, CheckSettings b, CheckSettings c, CheckSettings dd, double x, double y,
+                             double z, long acked, long nanos, int flags, double omitted, double backX, double backY,
+                             double backZ) {
+        double refX = ax;
+        double refY = ay;
+        double refZ = az;
+        boolean wasHeld = held;
+        int blockX = hitX;
+        int blockY = hitY;
+        int blockZ = hitZ;
+        double depth = hitDepth;
+        ax = backX;
+        ay = backY;
+        az = backZ;
+        held = false;
+        boolean clean = judge(view, world, shapeWorld, shapes, a, b, c, dd, x, y, z, acked, nanos,
+                flags & STEP | AFTER_OMITTED, omitted) == NONE;
+        ax = refX;
+        ay = refY;
+        az = refZ;
+        held = wasHeld;
+        hitX = blockX;
+        hitY = blockY;
+        hitZ = blockZ;
+        hitDepth = depth;
+        return clean;
+    }
+
+    private void stood(double x, double y, double z) {
+        if (stood == null) {
+            stood = new double[3 * STOOD];
+        }
+        int i = 3 * (stoodCount++ & STOOD - 1);
+        stood[i] = x;
+        stood[i + 1] = y;
+        stood[i + 2] = z;
+    }
+
+    /** True if {@code x, y, z} was one of the last {@link #STOOD} references. */
+    private boolean stoodAt(double x, double y, double z) {
+        for (int i = 3 * Math.min(stoodCount, STOOD) - 3; i >= 0; i -= 3) {
+            if (stood[i] == x && stood[i + 1] == y && stood[i + 2] == z) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Counts a failure of rule {@code i} for the move just judged; the rules before it passed. */
@@ -701,7 +828,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
 
     /**
      * PhaseA: a full cube the box at {@code x, y, z} overlaps by more than {@code EPSILON + margin} on every axis,
-     * that the reference box does not overlap at all. Only cells outside the reference box are looked up.
+     * that the reference box does not overlap. Only cells outside the reference box are looked up.
      */
     private boolean into(BlockView view, double x, double y, double z, long acked, double margin) {
         double t = EPSILON + Math.max(0.0D, margin);
@@ -977,8 +1104,8 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
 
     /**
      * PhaseC: a collision box of a block the client certainly has that the box at {@code x, y, z} overlaps by more
-     * than {@code EPSILON + margin} on every axis and the reference box does not overlap at all. Cells {@code view}
-     * counts as walls are PhaseA's.
+     * than {@code EPSILON + margin} on every axis and the reference box does not overlap ({@link #opensToReference}).
+     * Cells {@code view} counts as walls are PhaseA's.
      */
     private boolean intoShape(BlockView view, PredictionWorld world, double x, double y, double z, long acked,
                               double margin) {
@@ -1009,7 +1136,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
                         double depth = Math.min(Math.min(span(minX, maxX, boxes.minX(i), boxes.maxX(i)),
                                 span(minY, maxY, boxes.minY(i), boxes.maxY(i))),
                                 span(minZ, maxZ, boxes.minZ(i), boxes.maxZ(i)));
-                        if (depth <= t || touchesReference(i)) {
+                        if (depth <= t || touchesReference(i) || opensToReference(i)) {
                             continue;
                         }
                         if (!found || depth > deepest) {
@@ -1239,11 +1366,58 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         return Math.min(max, bMax) - Math.max(min, bMin);
     }
 
-    /** True if the reference box overlaps box {@code i} of {@link #boxes} at all. */
+    /**
+     * Up to 1.12.2 a client whose box is a rounding error inside a block walks into it: its own collision only stops a
+     * box that is not in yet ({@code AxisAlignedBB.calculateXOffset}). Two ways lead there. A teleport builds the box
+     * from the position: these are the last answer's coordinates. And a move that a block stops ends exactly at its
+     * face, but for the faces under 1 from an axis of the world that are not on it ({@link #ROUNDED}). NaN and false for
+     * a newer client (it forgives 1.0E-7).
+     */
+    private double answerX = Double.NaN;
+    private double answerY = Double.NaN;
+    private double answerZ = Double.NaN;
+    private boolean walksIn;
+    /**
+     * How far the edge of a box around a reported position may be from the client's, which adds its moves to both edges
+     * and reports the middle. Within 1 of an axis; farther out {@link Math#ulp} grows past it.
+     */
+    private static final double ROUNDED = 1.0E-12D;
+
+    /**
+     * On one axis: true if the reference box, from {@code below} under {@code at} to {@code above} over it, reaches into
+     * {@code [bMin, bMax]}, by more than a hair that a cheat could claim, or by the rounding of the last teleport. Not by
+     * a longer hair of the teleport's: a setback goes to a position the client claimed.
+     */
+    private static boolean within(double at, double answer, double below, double above, double bMin, double bMax) {
+        if (span(at - below, at + above, bMin, bMax) > EPSILON) {
+            return true;
+        }
+        double rounding = Math.max(ROUNDED, 4.0D * Math.ulp(at));
+        double in = span(answer - below, answer + above, bMin, bMax);
+        return Math.abs(at - answer) <= rounding && in > 0.0D && in <= rounding;
+    }
+
+    /** On one axis: true if the client may have been stopped at {@code [bMin, bMax]} a rounding error inside it. */
+    private static boolean stoppedInside(double min, double max, double bMin, double bMax) {
+        double face = max - bMin < bMax - min ? bMin : bMax;
+        return face > -1.0D && face < 1.0D && face != 0.0D && Math.abs(span(min, max, bMin, bMax)) <= ROUNDED;
+    }
+
+    /** True if the reference box overlaps box {@code i} of {@link #boxes} ({@link #within}). */
     private boolean touchesReference(int i) {
-        return span(ax - half, ax + half, boxes.minX(i), boxes.maxX(i)) > 0.0D
-                && span(ay, ay + standing, boxes.minY(i), boxes.maxY(i)) > 0.0D
-                && span(az - half, az + half, boxes.minZ(i), boxes.maxZ(i)) > 0.0D;
+        return within(ax, answerX, half, half, boxes.minX(i), boxes.maxX(i))
+                && within(ay, answerY, 0.0D, standing, boxes.minY(i), boxes.maxY(i))
+                && within(az, answerZ, half, half, boxes.minZ(i), boxes.maxZ(i));
+    }
+
+    /** True if a client at the reference may walk into box {@code i} of {@link #boxes}: it is inside, but for rounding. */
+    private boolean opensToReference(int i) {
+        return walksIn
+                && (within(ax, answerX, half, half, boxes.minX(i), boxes.maxX(i))
+                || stoppedInside(ax - half, ax + half, boxes.minX(i), boxes.maxX(i)))
+                && within(ay, answerY, 0.0D, standing, boxes.minY(i), boxes.maxY(i))
+                && (within(az, answerZ, half, half, boxes.minZ(i), boxes.maxZ(i))
+                || stoppedInside(az - half, az + half, boxes.minZ(i), boxes.maxZ(i)));
     }
 
     /** True if the box at the position being judged overlaps box {@code i} of {@link #boxes} at all. */
@@ -1253,10 +1427,14 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
                 && span(tz - half, tz + half, boxes.minZ(i), boxes.maxZ(i)) > 0.0D;
     }
 
-    /** True if the reference box overlaps cell {@code bx, by, bz} at all. */
+    /**
+     * True if the reference box overlaps cell {@code bx, by, bz} ({@link #within}): standing against a wall, even
+     * claimed a hair into it, is no reason to be let through.
+     */
     private boolean inReference(int bx, int by, int bz) {
-        return overlap(ax - half, ax + half, bx) > 0.0D && overlap(ay, ay + standing, by) > 0.0D
-                && overlap(az - half, az + half, bz) > 0.0D;
+        return within(ax, answerX, half, half, bx, bx + 1)
+                && within(ay, answerY, 0.0D, standing, by, by + 1)
+                && within(az, answerZ, half, half, bz, bz + 1);
     }
 
     private double tx;

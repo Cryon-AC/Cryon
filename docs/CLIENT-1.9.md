@@ -277,8 +277,9 @@ idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a ski
 - Velocity: the knockback tick allows one move threshold more per axis when the tick before is not proven adjacent;
   an axis whose knockback can be fully explained by idle drift (below two thresholds after drag) is not judged. The
   ticks after (C, H, J) are judged only over proven-adjacent ticks. VelocityG ignores hits merged with an unproven
-  gap. VelocityD runs inside PredictionA for 1.9+ too (from #212, below).
-- Only flags: `punish()` skips Timer and Velocity for 1.9+ (no setback, no tick dropping, no ban) until a live test.
+  gap. PredictionA judges the knockback for 1.9+ too (from #212, below).
+- Only flags: `punish()` skips Timer and Velocity for 1.9+ (no tick dropping, no ban); a setback only with
+  `mitigation.setback-newer-clients` (off, "Setbacks" below).
 
 - Knockback of 1.21.9+ clients is rounded as their packet rounds it before any check sees it (`LowPrecisionVelocity`,
   `PlayerContext.serverEntityVelocity`).
@@ -302,9 +303,9 @@ ViaVersion on the proxy: the server sees protocol 47 and learns the version from
 From then on the same Reach/Hitbox rules apply (`LateViaCombat`); the proxy's idle task fills skipped ticks less
 evenly than the server's tick, so 1.9-1.21.1 stay behind the gate there too.
 
-## PredictionA and VelocityD (from 2026-12-21, #212)
+## PredictionA (from 2026-12-21, #212)
 
-PredictionA (and VelocityD, which runs inside it) predicts 1.9+ clients with their release's movement code: version
+PredictionA predicts 1.9+ clients with their release's movement code: version
 branches in `PlayerPhysics` (the release from `BlockStates.protocol()`, set by the `ModernBlocks` view), the same
 search and follow in `MovementPredictor`. The facts, per release (`Protocols`; from Grim's version branches, GPL-3.0,
 see CREDITS.md, checked against the decompiled clients where they were at hand):
@@ -377,8 +378,29 @@ still a miss.
 
 From 2026-12-22 the movement checks inside `PredictionChecks` with a version branch (NoSlowB included), and PhaseA-D,
 judge 1.9+ too (below), CriticalsE and WTapC (`docs/checks/criticals.md`, `wtap.md`); InventoryWalkC, KillAuraH and the
-NoFall debt still read 1.8.9 rules the branches do not have. Only flags: `CheckService.VIA_FLAG_ONLY` (no setback target
-is held, no ban).
+NoFall debt still read 1.8.9 rules the branches do not have. Only flags: `CheckService.VIA_FLAG_ONLY` (no ban; a setback
+only with `mitigation.setback-newer-clients`).
+
+Setbacks (#370; `mitigation.setback-newer-clients`, off): with the switch on, the checks that set a 1.8 client back do
+the same to 1.9-1.21 clients; everything else stays flag-only. What differs:
+- The blocks a client holds were only followed on a real server for a session with `WallChecks` (1.8), so PredictionA,
+  Speed, Fly, Phase and the drained Velocity checks never judged a 1.9+ client there: every block was unknown. The
+  offline tests, which hand the blocks over themselves, did not show it. `OutboundBridge.followsBlocks` now also asks for
+  `PredictionChecks`.
+- A target run on along a refused knockback (`docs/checks/prediction.md`) counted packets. A 1.9-1.21.1 client that stands
+  still sends one a second, so an anti-knockback client was lifted a little higher by each hit (12.5 blocks).
+  `PredictionChecks.projectByClock` runs the target on by the clock.
+- 1.17+: the first tick after a teleport equals its answer and looked like the position packet of a use-item
+  (`UseRotations`), so the client still counted as near the place before the teleport: the next failure sent it back
+  there, once through a wall. While the client owes the position after an answer, that packet is its tick.
+- A client that stands still sends a reminder of the same position after ticks that left it out. That was taken for a
+  possible end of a hidden jump and loosened PredictionA by half a block for the next ticks, so one refused knockback
+  could hide the next (once for a whole run). A jump that ends where the client stood hit a ceiling, which cleared its
+  motion.
+- 1.14-1.18.1: our physics called a sideways move under `1.0E-7` (walking almost exactly along an axis) a wall. The live
+  bot, which moves by the same physics, stopped its sprint on flat ground and WTapC flagged it as soon as the blocks
+  were known. The check was right about the stop; no real client makes it. Fixed in the collision flag ("Clip" above).
+- Measured: `LiveLagTest` `vialag` (`docs/LIVE-TEST.md`).
 
 Measured: `ModernMovementTest` moves a client of 13 releases (1.9 to 1.21.11; 1.21.2+ with and without the tick end)
 by its own release's code over blocks the branches model, sending packets as 1.9+ does
@@ -400,6 +422,45 @@ unknown), and a client that walks through chests, doors and trapdoors is caught 
 (93-152 failures per 4 seeds). Shapes per release: `ModernShapesTest`.
 No legit 1.9+ trace with blocks exists yet: until one has been replayed with 0 failures, PredictionA and
 VelocityD only flag 1.9+.
+
+### Liquids, swimming, cobwebs and slime (from 2026-12-22)
+
+Water, lava and cobwebs are played for 1.9-1.12.2 and 1.14+ (`ModernBlocks.liquids`; `PlayerPhysics`, `ModernFluid`),
+slime for every release. 1.13-1.13.2, the first releases that swim, have rules of their own that are not played: a
+tick near a liquid or a cobweb is not judged there. What does not exist on a 1.8 server is not played either: bubble
+columns, honey, powder snow, soul speed, elytra, riptide, wind charges, levitation and slow falling.
+
+| Fact | 1.9-1.12.2 | 1.14+ |
+|---|---|---|
+| Liquid met | 1.8's scan; the way out of a liquid against a wall (`isAnyLiquid`) stops below `ceil` of the box's top, 1.8.9 reads `floor` of it too | the box less 0.001, by the height of each block's fluid (`updateFluidHeightAndDoFluidPushing`) |
+| Push | 0.014 along the flow in water | the mean of the flows met, scaled below 0.4 deep: 0.014 in water; lava from 1.16 (0.0023333333333333335, 0.007 in the Nether) |
+| Falling water pulls down | beside a block with a solid side: 1.12 cubes but ice, leaves, glass, glowstone, beacon, sea lantern | beside a block whose far side is sturdy (`isFaceSturdy`: the collision shape covers it; never leaves or ice; soul sand and eight layers of snow from 1.16) |
+| Swimming | - | sprint with the eyes in water (1.16+: at the end of the last tick; 1.17.1+ also water at the feet), until the sprint or the water ends; the box is 0.6 high, the look pulls the motion up or down |
+| Crouching | the box is 1.65 high while sneaking, from the end of the tick | the box is 1.5 high; under a lower ceiling the player crawls (0.6) and moves at the sneak speed. 1.21.4 also stops its sprint then |
+| Depth Strider | boots, as 1.8.9 | the same; 1.21+ the attribute, which ViaVersion sends with some packets that carry the boots: none and every level worn in the session are tried in each tick |
+| In lava | 1.8's box | 1.14, 1.15: a flag the last move's end left (a teleport keeps it); 1.16+ by the fluid's height |
+| Cobweb met | the box less 0.001 where the move ended | the same up to 1.19.2, less 1.0E-7 from 1.19.3, 1.0E-5 from 1.21.2; 1.21.2+ also on the way there (up to 1.21.4 only for a move of a block, from 1.21.5 axis by axis) |
+| Slime | as 1.8.9 | the block 0.2 under the feet (1.20+: under the supporting block); from 1.21.2 walking on it slows behind the whole tick's friction and gravity, before that within the move |
+| A corner | - | 1.14-1.18.1 stop only z when x and z are both blocked: the kept x motion follows keys the position does not show, so the tick after is loose |
+| Shapes overlapped by at most 1.0E-7 | block | do not (1.16+: a full cube still does) |
+
+A teleport clears the motion but keeps the client's on-ground, keys, pose, swim and the cobweb or lava it touched last.
+Ticks with a teleport on its way are not judged; what they leave is taken from the packets and the blocks at the
+position sent (`PlayerPhysics.skipped`). A swim that may have begun there is tried as a second start.
+
+### Checked against the real clients (from 2026-12-22)
+
+The movement code of eleven releases (1.12.2, 1.14.4, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.4, 1.21.1, 1.21.4, 1.21.5,
+1.21.11) was run itself: Mojang's own player class, headless, on the blocks ViaVersion shows, pressing random keys like
+a player (chasing points, jumping, sprinting, sneaking, drawing a bow, knocked back, teleported), every packet through
+PredictionA, Phase, Speed, Fly, Step, NoSlow, Velocity, KeepSprint, GroundSpoof, Jump, Sprint, Timer and
+BadPackets. The arenas: pillars, slabs, ice, carpet, low ceilings; stairs, fences, walls, panes, doors, chests, ladders,
+vines, snow, soul sand, farmland; pools, flows and waterfalls of water or lava; cobwebs; slime. A vanilla client flags
+nothing, and 65-90 % of its ticks are judged. The clients are not in the repo (Mojang's code); what they sent is:
+`core/src/test/resources/vanilla/<release>.gz`, played back by `VanillaRecordingsTest` in the same arenas
+(`VanillaClientRun`, whose random numbers must not change: a new arena or key means new recordings). The `cheats-`
+files are the same clients on other blocks than they are told (solid or missing liquid, no cobweb) or 5 % faster in
+water: PredictionA fails each within a second.
 
 ## GroundSpoof, Jump, Sprint and FastLadder (from 2026-12-22)
 
@@ -453,6 +514,7 @@ diagonal). The branches:
 | When a use is sure (`SureUse`) | from the `C08` | from the `C08` for a bow, food, a drink and a sword that blocks itself (1.21.4+, ViaVersion 5.2.1+), unless a flag byte without the bit is under way; otherwise, and for the shield of 1.9-1.21.3, once the client answered past the flag byte with the bit |
 | What ends it | `C07`, `C09`, a server packet for the stack | also the flag byte without the bit, a window click that may move the stack, a drop |
 | Cutoff, idle ticks, pushing, floor | | as Speed (above): no verdict on a span that may hold idle ticks (NoSlowA also the one after), near players and mobs, or on a floor that is not plain under the whole box |
+| Slime | | no verdict on the move after the one that ended on it, which slime slowed by more than friction |
 | Sneak edge | on the ground, 0.3 at once | from 1.16.2 in the air too; from 1.14 the slowdown follows the pose, so the first tick of the shift key may keep a full sprint jump's motion |
 
 ## KillAura and AutoClicker (from 2026-12-21)
@@ -822,6 +884,15 @@ Facts (decompiled 1.14.4, 1.15.2, 1.16.1, 1.21.4; ViaVersion source):
 - ViaVersion drops 1.14's `inside` flag (no check reads it). 1.19+ number their block actions, which
   ViaVersion acknowledges itself (on a Bukkit server two ticks later): the client holds the server's block updates for
   the blocks it predicted until then, within `BlockSync`'s 3 s window for its own placements.
+- When that answer ends a prediction and the server's state differs from the client's (`ClientLevel.syncBlockState`), the
+  block takes the server's state, and a player whose box then meets it (`Entity.isColliding`) is moved
+  (`absMoveTo`) to where it stood when it changed the block first: a dig down in a protected area, a gate it opened and
+  walked into. Its motion, on-ground and pose go on, no packet tells of it, and the next move starts there.
+  `tracking.PutBacks` keeps the last 16 blocks a client changed with that place, for 12 answered transactions.
+  PredictionA tries the place as one more start of the tick; NoSlow, KeepSprint, Velocity, Jump, Sprint
+  and Tower take such a tick as after a teleport (`PlayerContext.placements`), only if the move fits it at least as
+  well as going on; Phase starts from the new position. `BlockSync.predicts` holds the client's own door or block
+  until the answer (5 transactions after the server's packet).
 - A 1.9+ jump rises 0.42, 0.7532, 1.0013, 1.1661, 1.2492, 1.2522 (the 0.003 cutoff keeps the apex tick's 0.003 rise
   that 1.8.9 zeroes), then falls 1.1767, 1.0247 and lands: the arc TowerA already counts. Jump Boost adds 0.1 a level
   in every release (1.20.5+ as the `JUMP_STRENGTH` attribute).
@@ -1307,4 +1378,5 @@ Measured: `docs/checks/antifireball.md`.
   box, or a block in the way of a standing one ("The eye of a 1.9+ client"). There a dry sprinter still gets it.
 - A 1.9-1.21.1 client standing still and spamming swings while it digs has its FastBreakA ticks bounded only by the
   clock since its last flying packet (each span counts the ticks it may hold), not by its swings.
+- 1.13-1.13.2: no movement verdict near water, lava or a cobweb.
 - Infested blocks on 1.13-1.16 break at START without FINISH: FastBreakA sees no break to judge.
