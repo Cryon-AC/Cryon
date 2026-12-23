@@ -490,7 +490,7 @@ class PingSpoofChecksTest {
         // 30 ms line with 0-8 ms jitter; transactions wait up to a 20 fps frame; 40 s of a download queueing both.
         playG(200, i -> 30 + random.nextInt(9) + random.nextInt(51) + (i < 800 ? 50 + random.nextInt(250) : 0),
                 i -> 30 + random.nextInt(9) + (i < 800 ? 50 + random.nextInt(250) : 0));
-        assertTrue(checks.gapJudged() > 30, "judged " + checks.gapJudged());
+        assertTrue(checks.gap().compared() > 30, "judged " + checks.gap().compared());
         assertEquals(0, checks.failures(CheckType.PINGSPOOF_G), violations.toString());
     }
 
@@ -502,13 +502,23 @@ class PingSpoofChecksTest {
     }
 
     @Test
+    void oneFastKeepAliveFailsOnceG() {
+        java.util.Random random = new java.util.Random(4);
+        // A line that swings by 160 ms: one keep-alive of 40 is 80 ms faster than every transaction. It stays the
+        // fastest for six judgements, but is one piece of evidence.
+        playG(80, i -> 220 + random.nextInt(160), i -> i == 800 ? 140 : 230 + random.nextInt(140));
+        assertEquals(1, checks.failures(CheckType.PINGSPOOF_G), violations.toString());
+        assertEquals(0, checks.violations(CheckType.PINGSPOOF_G), violations.toString());
+    }
+
+    @Test
     void onlyTransactionAnswersDelayedFailG() {
         java.util.Random random = new java.util.Random(9);
         // FakeLag/Backtrack that holds only C0F 100 ms: keep-alives keep the real 30 ms.
         playG(120, i -> 130 + random.nextInt(51), i -> 30 + random.nextInt(5));
         assertTrue(checks.failures(CheckType.PINGSPOOF_G) > 10);
         assertTrue(checks.violations(CheckType.PINGSPOOF_G) > 0);
-        assertTrue(checks.lastGapNanos() > 90 * MS);
+        assertTrue(checks.gap().nanos() > 90 * MS);
     }
 
     /** {@link NetworkSimulation} without fights (20 ms line unless changed), PingSpoofA-G listening. */
@@ -534,11 +544,11 @@ class PingSpoofChecksTest {
                     c.fps = fps;
                     c.steadyFrames = true;
                 });
-                assertTrue(ping.gapJudged() > 10, fps + " fps: judged " + ping.gapJudged());
+                assertTrue(ping.gap().compared() > 10, fps + " fps: judged " + ping.gap().compared());
                 assertEquals(0, ping.failures(CheckType.PINGSPOOF_G), fps + " fps, seed " + seed + ": " + violations);
                 if (fps == 20) {
                     // The case seen live: the wait is well over the old 20 ms margin.
-                    assertTrue(ping.maxGapNanos() > 30 * MS, "20 fps gap " + ping.maxGapNanos() / 1e6);
+                    assertTrue(ping.gap().maxNanos() > 30 * MS, "20 fps gap " + ping.gap().maxNanos() / 1e6);
                 }
             }
         }
@@ -572,7 +582,7 @@ class PingSpoofChecksTest {
                     c.cheatOnTick = onTick;
                 });
                 assertTrue(ping.violations(CheckType.PINGSPOOF_G) > 0, delay + " ms, on tick " + onTick + ": gap "
-                        + ping.maxGapNanos() / 1e6 + ", skips " + ping.lastSkips() + "/" + ping.lastOvertakes());
+                        + ping.gap().maxNanos() / 1e6 + ", skips " + ping.gap().skips() + "/" + ping.gap().overtakes());
             }
         }
     }
