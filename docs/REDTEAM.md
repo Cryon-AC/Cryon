@@ -313,6 +313,8 @@ reset module, with the 1.8.9 rows' units and scopes (the answer-hold rows withou
 judge 1.8.9 clients only) and the same floor (0 slack). First run (2 threads, 24 attacks, 556 s): every cut at the
 search's resolution on all three releases; the jump reset module and rare long holds below their 1.8.9 rows. Before
 this, a held knockback passed on every release (KnockbackDelay was not registered for 1.9+).
+2026-12-23: `via-velocity-jumpreset-1.21.11` went from 16.9 % to 19.5 % (1.8.9: 19.8 %). What held it lower was one false
+VelocityB: the module only jumps, and a sprint jump that reaches a ceiling only with its boost was taken for a cut.
 
 ## Scaffold, telly, keep-Y, eagle and tower (2026-12-21, #126)
 
