@@ -1710,8 +1710,9 @@ public final class PlayerPhysics {
             return false;
         }
         boolean above = groundAfterFall(w, fallDistance);
-        if (fallSlack > 0.0D && groundAfterFall(w, above ? fallDistance + fallSlack : fallDistance - fallSlack) != above) {
-            uncertain = true;
+        if (fallSlack > 0.0D) {
+            double other = above ? fallDistance + fallSlack : Math.max(0.0D, fallDistance - fallSlack);
+            uncertain |= groundAfterFall(w, other) != above;
         }
         return above;
     }

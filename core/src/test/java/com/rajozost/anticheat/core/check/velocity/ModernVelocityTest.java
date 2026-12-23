@@ -174,7 +174,7 @@ class ModernVelocityTest {
     void whatAnIdleTickHidesFailsNothing() {
         nothingFails(new int[][] {{Protocols.V1_9, 1029, 60}, {Protocols.V1_9, 1035, 60}, {404, 2108, 0}, {754, 2130, 30},
                 {340, 2096, 0}, {340, 1022, 60}, {340, 1042, 30}, {404, 1076, 30}, {754, 2105, 30},
-                {Protocols.V1_9, 3203, 0}, {767, 3017, 0}});
+                {Protocols.V1_9, 3203, 0}, {767, 3017, 0}, {754, 4069, 0}});
     }
 
     /** From a start not exactly known the head met a ceiling's edge or passed beside it. */

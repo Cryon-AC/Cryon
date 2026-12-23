@@ -1192,6 +1192,8 @@ public final class MovementPredictor {
         if (t.ghosts > 0 && t.exact && pistonVariants == 0 && this.bestScore <= enough) {
             // Landed without idle ticks; one may still have run unseen (held at an edge, or at rest with a motion
             // too small to move it past the threshold), leaving another motion than the one followed.
+            // From a start only known to within the slack: the motion that lands may be one the skipped ticks left.
+            ghostSeen = fuzzy && this.bestScore > LANDED && !mayFly;
             boolean air = dig.air;
             for (int a = 0; a < (dig.touched > 0 ? 2 : 1); a++) {
                 // With a block the client may have broken itself there, and gone.
