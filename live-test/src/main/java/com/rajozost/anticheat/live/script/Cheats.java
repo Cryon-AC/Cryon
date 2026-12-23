@@ -465,38 +465,6 @@ public final class Cheats {
         };
     }
 
-    /**
-     * KillAura that hits in every direction without turning, behind an AntiBot ({@link Bot#realPlayer}): the named player
-     * in front of it 3 times a second, and any other player it takes for real at once.
-     */
-    public static Bot.Script allRoundAura(String target) {
-        return new Bot.Script() {
-            private Aim aim;
-            private int t;
-
-            @Override
-            public void start(Bot b) {
-                aim = new Aim(b.random);
-            }
-
-            @Override
-            public void tick(Bot b) {
-                b.forward = 0;
-                b.strafe = 0;
-                RemotePlayer r = b.player(target);
-                if (r == null) {
-                    return;
-                }
-                aim.toward(b, r.x, r.y + 1.2D, r.z);
-                RemotePlayer other = b.realPlayer(4.0D, r);
-                if (other != null || ++t % 7 == 0) {
-                    b.swing();
-                    b.attack(other != null ? other : r);
-                }
-            }
-        };
-    }
-
     /** KillAura: hits both named players in the same tick without turning to either, 3 times a second. */
     public static Bot.Script multiAura(String a, String c) {
         return new Bot.Script() {

@@ -1244,21 +1244,21 @@ public class Bot {
     }
 
     /**
-     * The closest player other than {@code except} within {@code reach} blocks that an aura's AntiBot takes for real, or
-     * null. It asks for what LiquidBounce legacy's asks for by default, and for its armor and ping options: an entity id
-     * a server hands out, a tab-list entry with a ping, armor, and a move on the ground.
+     * Why an aura's AntiBot does not take {@code r} for a real player, or null if it does. It asks for what LiquidBounce
+     * legacy's asks for by default, and for its armor and ping options: an entity id a server hands out, a tab-list entry
+     * with a ping, armor, and a move on the ground.
      */
-    public RemotePlayer realPlayer(double reach, RemotePlayer except) {
-        RemotePlayer best = null;
-        for (RemotePlayer r : players.values()) {
-            double d = Math.sqrt((r.x - p.x) * (r.x - p.x) + (r.z - p.z) * (r.z - p.z));
-            if (r != except && d <= reach && r.entityId >= 0 && r.entityId < 1_000_000_000 && r.armored && r.walked
-                    && tabPings.getOrDefault(entityUuids.get(r.entityId), 0) > 0) {
-                reach = d;
-                best = r;
-            }
+    public String notReal(RemotePlayer r) {
+        if (r.entityId < 0 || r.entityId >= 1_000_000_000) {
+            return "entity id " + r.entityId;
         }
-        return best;
+        if (tabPings.getOrDefault(entityUuids.get(r.entityId), 0) <= 0) {
+            return "no ping in the tab list";
+        }
+        if (!r.armored) {
+            return "no armor";
+        }
+        return r.walked ? null : "no move on the ground";
     }
 
     private final Map<UUID, Integer> tabPings = new HashMap<>();

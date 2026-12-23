@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.live;
 
+import com.rajozost.anticheat.live.script.AllRoundAura;
 import com.rajozost.anticheat.live.script.Builder;
 import com.rajozost.anticheat.live.script.ChestUser;
 import com.rajozost.anticheat.live.script.Cheats;
@@ -67,6 +68,8 @@ class LiveServerTest {
         /** What must not happen to the bot, or null. */
         String never;
         java.util.function.IntSupplier neverCount;
+        /** What is known about each time it did, or null. */
+        java.util.function.Supplier<Object> neverWhy;
         int rejoins;
 
         Role(String name, boolean legit, double x, double y, double z, float yaw, Bot.Script script, String... checks) {
@@ -190,21 +193,29 @@ class LiveServerTest {
         legitEater.activityMin = 4;
         r.add(legitEater);
         r.add(new Role("EaterDummy", true, 703.5, GROUND, 100.5, 90.0F, target(703.5, 100.5)));
-        // Through a wall it keeps clicking and digging at; the dummy stands in a cell, so no hit moves it away.
-        Role wallAura = new Role("CheatWallAura", false, 600.9, GROUND, 200.5, -90.0F, Cheats.wallAura("WallDummy"),
+        // Through a wall it keeps clicking and digging at; the dummy stands in a cell, so no hit moves it away. The wall is
+        // 2 s old when it starts. Not on z 200: CheatScaffold comes by there and stands between the clicks and the wall.
+        Role wallAura = new Role("CheatWallAura", false, 600.9, GROUND, 300.5, -90.0F, Cheats.wallAura("WallDummy"),
                 "WallA");
-        for (String wall : new String[]{"602 %d 198 602 %d 202", "604 %d 198 604 %d 202", "603 %d 199 603 %d 199",
-                "603 %d 201 603 %d 201"}) {
+        for (String wall : new String[]{"602 %d 298 602 %d 302", "604 %d 298 604 %d 302", "603 %d 299 603 %d 299",
+                "603 %d 301 603 %d 301"}) {
             wallAura.setup.add("fill " + String.format(Locale.ROOT, wall, GROUND, GROUND + 3) + " stone");
         }
         r.add(wallAura);
-        r.add(new Role("WallDummy", true, 603.5, GROUND, 200.5, 90.0F, new Dummy()));
+        r.add(new Role("WallDummy", true, 603.5, GROUND, 300.5, 90.0F, new Dummy()));
         // KillAuraK's bait must pass the aura's AntiBot: it wears what the player in front wears. The wall behind that one
         // keeps it within reach.
-        r.add(new Role("Cheat360Aura", false, 700.5, GROUND, 200.5, -90.0F, Cheats.allRoundAura("BaitDummy"),
-                "KillAuraK"));
-        Role baitDummy = new Role("BaitDummy", true, 703.0, GROUND, 200.5, 90.0F, new Dummy());
-        baitDummy.setup.add("fill 704 " + GROUND + " 198 704 " + (GROUND + 2) + " 202 stone");
+        AllRoundAura allRound = new AllRoundAura("BaitDummy");
+        Role cheat360 = new Role("Cheat360Aura", false, 700.5, GROUND, 300.5, -90.0F, allRound, "KillAuraK");
+        cheat360.activity = "baits hit";
+        cheat360.activityCount = allRound::hit;
+        cheat360.activityMin = 1;
+        cheat360.never = "baits left out by its AntiBot";
+        cheat360.neverCount = () -> allRound.leftOut().size();
+        cheat360.neverWhy = allRound::leftOut;
+        r.add(cheat360);
+        Role baitDummy = new Role("BaitDummy", true, 703.0, GROUND, 300.5, 90.0F, new Dummy());
+        baitDummy.setup.add("fill 704 " + GROUND + " 298 704 " + (GROUND + 2) + " 302 stone");
         baitDummy.setup.add("replaceitem entity BaitDummy slot.armor.chest iron_chestplate");
         r.add(baitDummy);
         r.add(new Role("CheatTimer", false, 400.5, GROUND, 0.5, 0.0F, Cheats.timer(400.5, 0.5, 1.05D),
@@ -310,6 +321,14 @@ class LiveServerTest {
         return r;
     }
 
+    private static String teleport(Role role) {
+        return String.format(Locale.ROOT, "tp %s %.2f %.2f %.2f %.1f 0", role.name, role.x, role.y, role.z, role.yaw);
+    }
+
+    private static boolean inGround(Role role) {
+        return role.bot.p.y < GROUND;
+    }
+
     /** Stands still with no input (tabbed out, or a cheat that changes only its packets). */
     private static Bot.Script idle() {
         return b -> {
@@ -355,6 +374,7 @@ class LiveServerTest {
         }
         List<String> problems = new ArrayList<>();
         List<String> known = new ArrayList<>();
+        List<String> sunk = new ArrayList<>();
         StringBuilder report = new StringBuilder();
         try (TestServer server = new TestServer(dir.resolve("server"), cache, java, plugin)) {
             String helper = System.getProperty("live.helper");
@@ -379,19 +399,35 @@ class LiveServerTest {
             }
             waitUntil(() -> roles.stream().allMatch(ro -> ro.bot.spawned || !ro.bot.connected()), 30);
             for (Role role : roles) {
-                server.command(String.format(Locale.ROOT, "tp %s %.2f %.2f %.2f %.1f 0", role.name, role.x, role.y,
-                        role.z, role.yaw));
+                server.command(teleport(role));
                 server.command("effect " + role.name + " 11 100000 255 true");
             }
             // Arenas are built once a bot stands in them (the chunks are loaded), and later than BlockSync's 3 s window
             // after the chunks: only a settled chunk shows a check that is a tick ahead of the client.
             Thread.sleep(3500);
+            // A client sinks 0.1 a tick where its chunk has not arrived. One the server did not stop at the ground (likely
+            // because it was still loading the chunk) stays below it for good: the server only stops a player that comes
+            // from outside the blocks.
+            for (Role role : roles) {
+                if (inGround(role)) {
+                    sunk.add(String.format(Locale.ROOT, "%s (y=%.1f)", role.name, role.bot.p.y));
+                    server.command(teleport(role));
+                }
+            }
+            if (!sunk.isEmpty()) {
+                Thread.sleep(1000);
+            }
             for (Role role : roles) {
                 for (String cmd : role.setup) {
                     server.command(cmd);
                 }
             }
             Thread.sleep(2000);
+            for (Role role : roles) {
+                if (inGround(role)) {
+                    problems.add(role.name + " stood in the ground at the start (y=" + role.bot.p.y + ")");
+                }
+            }
             int from = server.lines();
             for (Role role : roles) {
                 role.bot.go = true;
@@ -482,7 +518,8 @@ class LiveServerTest {
                     int n = role.neverCount.getAsInt();
                     activity += (activity.isEmpty() ? "" : ", ") + n + " " + role.never;
                     if (n > 0) {
-                        problems.add(role.name + ": " + n + " " + role.never);
+                        problems.add(role.name + ": " + n + " " + role.never
+                                + (role.neverWhy == null ? "" : " " + role.neverWhy.get()));
                         result = "FEJL: " + role.never;
                     }
                 }
@@ -499,6 +536,10 @@ class LiveServerTest {
                 for (String k : known) {
                     report.append("- ").append(k.replace("|", "\\|")).append('\n');
                 }
+            }
+            if (!sunk.isEmpty()) {
+                report.append("\nSunket i jorden, før chunken var indlæst, og sat på plads igen før start: ")
+                        .append(String.join(", ", sunk)).append(".\n");
             }
             if (!problems.isEmpty()) {
                 report.append("\n### Problemer\n\n");
