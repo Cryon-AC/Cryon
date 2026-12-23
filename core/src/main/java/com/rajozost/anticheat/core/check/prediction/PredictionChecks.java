@@ -671,6 +671,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
         skips = player.skipsTicks();
         int ghosts = 0;
+        boolean oneTick = true;
         if (player.skipsTicks()) {
             if (player.tickStatusOnly()) {
                 // The translator's idle packet (ViaVersion on a proxy, or with nms-player-ticking off), not a tick of
@@ -679,6 +680,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 return;
             }
             ghosts = Math.min(fillers + player.maySkipBeforeTick(), MovementPredictor.MAX_GHOSTS);
+            oneTick = fillers + player.skippedBeforeTick() == 0;
             fillers = 0;
             // The client sends its sneak and sprint changes in the ticks it skips too: two or more since the last
             // flying packet passed through the other state, which a skipped tick may have run with.
@@ -715,6 +717,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             flags |= RESET | player.teleportAnswerDoubt() << RESET_DOUBT;
             if (player.answersHideTicks()) {
                 ghosts = 1;
+                oneTick = false;
             }
         }
         if (player.maybeTeleportAnswer()) {
@@ -838,7 +841,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         // 1.9+: an item may be in use the server does not see (the off hand, a shield the translator shows): both.
         boolean modern = Protocols.newerThan18(protocol);
         int item = itemPossible || modern ? 2 : 0;
-        if ((itemPossible && !modern || modern && ghosts == 0) && surelyUsing(player, acked)) {
+        if ((itemPossible && !modern || modern && oneTick) && surelyUsing(player, acked)) {
             flags |= ITEM_SURE;
         }
         sureSlot = player.reportedSlot();

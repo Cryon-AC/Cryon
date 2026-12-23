@@ -670,7 +670,7 @@ and 1.16.5, each 12 runs of 5 minutes per stall length; `ModernMovementSimulatio
 
 They judge 0-1.5 % fewer ticks for it.
 
-PredictionA, NoSlowA and Phase fail a single tick, so what is left above still reached them: on a line of 300 ms with
+PredictionA (with NoSlowB) and Phase fail a single tick, so what is left above still reached them: on a line of 300 ms with
 80 ms of jitter that loses 3 % of the packets each way, one skipped tick in 300 arrives as if there were none, and at the
 top of a jump it decides the next tick (21 of 594 legit runs of 5 minutes, and once in the live test). They take the bound
 as it is only where the line is steady (`SkippedTicks.steady`: five of the last twenty packets came as close behind the
