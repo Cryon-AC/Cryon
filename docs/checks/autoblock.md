@@ -11,8 +11,9 @@ Exact rules from `Minecraft.runTick`, judged at each tick-ending flying packet. 
 | AutoBlockB | a `C07` release and a `C08` in the same tick, in either order | aura AutoBlock that unblocks and re-blocks around its hit in one tick, NoSlow "switch" modes |
 
 Related, already in place: an attack while blocking or in a release tick is KillAuraE, an entity right click
-(`C02`) while blocking KillAuraJ, a release without a use BadPacketsI, sprint while blocking BadPacketsG, blocking
-through hits while holding packets BlockHitA.
+(`C02`) while blocking KillAuraJ, a release without a use BadPacketsI, sprint while blocking BadPacketsG. An AutoBlock
+that keeps this order but holds its packets back, so that the block stays up through a hit or the release arrives only
+with the next block, is BlockHitA's (`blockhit.md`).
 
 ## Rules
 
