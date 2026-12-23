@@ -110,7 +110,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int EFFECT_MIX = 1 << 18;
     /** {@link MovementPredictor.Tick#pending}. */
     private static final int TELEPORT_PENDING = 1 << 19;
-    /** What was known of the client before this tick is void: a new player entity, a teleport without its answer. */
+    /**
+     * What was known of the client before this tick is void: a new player entity, a teleport without its answer, or a
+     * proxy that has named its version since: until then its idle packets counted as ticks of a 1.8 client, also those
+     * of one that still loads the world and takes no knockback yet.
+     */
     private static final int FORGET = 1 << 20;
     /** NoSlowB: the client surely uses its item in this tick (see {@link #surelyUsing}). */
     private static final int ITEM_SURE = 1 << 14;
@@ -173,6 +177,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     // ---- network thread ---------------------------------------------------------------------------------------------
     private long lastTeleportAnswers;
     private int lastNewEntities;
+    /** The client's version changed since the last tick given to the predictor. */
+    private boolean renamed;
     private long lastLostTeleports;
     /** The client's movement speed attribute (S20 snapshots, new entities, its own sprint modifier). */
     private final ClientSpeed speed = new ClientSpeed();
@@ -643,7 +649,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         legacy = player.legacyClient();
-        protocol = player.protocol();
+        if (player.protocol() != protocol) {
+            protocol = player.protocol();
+            renamed = true;
+        }
         int ghosts = 0;
         if (player.skipsTicks()) {
             if (player.tickStatusOnly()) {
@@ -697,7 +706,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (player.pendingTeleports() > 0) {
             flags |= TELEPORT_PENDING;
         }
-        if (player.newEntities() != lastNewEntities || player.lostTeleports() != lastLostTeleports) {
+        if (player.newEntities() != lastNewEntities || player.lostTeleports() != lastLostTeleports || renamed) {
+            renamed = false;
             lastNewEntities = player.newEntities();
             lastLostTeleports = player.lostTeleports();
             flags |= FORGET;
