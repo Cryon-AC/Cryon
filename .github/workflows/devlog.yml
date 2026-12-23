@@ -2,9 +2,12 @@ name: Dev log
 run-name: Dev log${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && ' (dry run)' || '' }}
 
 # Daily grouped dev log of merged PRs, and a changelog on each tag. Style: docs/DEVLOG-STYLE.md.
+# GitHub starts scheduled runs hours late, so they are scheduled early and wait for 23:00 Danish time. The second one
+# is a spare: whichever posts first, the script skips the other (nothing within 12 hours of the last post).
 on:
   schedule:
-    - cron: "0 22 * * *"
+    - cron: "23 16 * * *"
+    - cron: "37 18 * * *"
   push:
     tags: ["*"]
   workflow_dispatch:
@@ -30,22 +33,39 @@ permissions:
   pull-requests: read
   actions: read
 
-concurrency:
-  group: devlog
-  cancel-in-progress: false
-
 jobs:
+  wait:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Wait for 23:00 Danish time
+        env:
+          TZ: Europe/Copenhagen
+        run: |
+          # Started after midnight: the evening has passed, post at once.
+          if [ "$(date +%-H)" -ge 12 ]; then
+            left=$(( $(date -d 'today 23:00' +%s) - $(date +%s) ))
+            if [ "$left" -gt 0 ]; then echo "waiting $left s"; sleep "$left"; fi
+          fi
   post:
+    needs: wait
+    if: ${{ !cancelled() && (needs.wait.result == 'success' || needs.wait.result == 'skipped') }}
+    concurrency:
+      group: devlog-${{ github.event_name == 'push' && 'release' || 'daily' }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.event_name == 'push' && 'main' || github.ref }}
           persist-credentials: false
       - name: Post dev log
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEVLOG_AUTOMATIC: ${{ github.event_name == 'schedule' && '1' || '' }}
           DISCORD_DEVLOG_WEBHOOK: ${{ secrets.DISCORD_DEVLOG_WEBHOOK }}
           DISCORD_DEVLOG_ROLE_ID: ${{ secrets.DISCORD_DEVLOG_ROLE_ID }}
           DEVLOG_MODE: ${{ github.event_name == 'push' && 'release' || inputs.mode || 'daily' }}
@@ -54,7 +74,7 @@ jobs:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
         run: python3 .github/scripts/devlog.py
       - name: Mark the window as posted
-        if: hashFiles('devlog-posted.txt') != ''
+        if: ${{ !cancelled() && hashFiles('devlog-posted.txt') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: devlog-posted

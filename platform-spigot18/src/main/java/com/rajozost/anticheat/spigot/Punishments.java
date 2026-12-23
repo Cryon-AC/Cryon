@@ -28,7 +28,7 @@ public final class Punishments {
 
     private static final int CHECKS = CheckType.values().length;
 
-    /** The default {@code checks.<id>.setback-vl}: the first confirmed violation sets back. */
+    /** The default {@code checks.<check>.setback-vl}: the first confirmed violation sets back. */
     public static final int DEFAULT_SETBACK_VL = 1;
 
     private final boolean[] mitigate;
@@ -53,12 +53,8 @@ public final class Punishments {
                 return Kind.FALL_DAMAGE;
             case TIMER_A:
             case SPEED_A:
-            case SPEED_B:
-            case SPEED_C:
             case FLY_A:
             case FLY_B:
-            case STEP_A:
-            case STEP_B:
             case PHASE_A:
             case PHASE_B:
             case PHASE_C:
@@ -66,9 +62,7 @@ public final class Punishments {
             case PREDICTION_A:
             case NOSLOW_A:
             case INVENTORY_WALK_A:
-            case BLINK_A:
             case BLINK_B:
-            case BLINK_C:
             case BLINK_D:
             case BLINK_E:
             case BLINK_F:
@@ -118,10 +112,7 @@ public final class Punishments {
             case AUTOPOT_C:
             case REFILL_A:
             case REFILL_B:
-            case FASTEAT_A:
-            case FASTBOW_A:
             case FASTBOW_B:
-            case REGEN_A:
             case TOWER_A:
             case ANTIFIREBALL_A:
             case ANTIFIREBALL_B:
@@ -134,7 +125,6 @@ public final class Punishments {
             case TICKBASE_B:
             case BACKTRACK_F:
             case BACKTRACK_G:
-            case VELOCITY_D:
             case VELOCITY_E:
             case VELOCITY_F:
             case VELOCITY_G:
@@ -175,7 +165,7 @@ public final class Punishments {
     }
 
     /**
-     * {@code checks.<id>.setback-vl}: the confirmed violation of a {@link Kind#SETBACK} check (counted this session)
+     * {@code checks.<check>.setback-vl}: the confirmed violation of a {@link Kind#SETBACK} check (counted this session)
      * from which each one sets back; 1 = every one. PredictionA with {@code mitigation.setback-first-fail} sets back
      * on every failure while its own value is 1; a higher one replaces first-fail for it.
      */
@@ -199,7 +189,7 @@ public final class Punishments {
 
     /**
      * Whether a Blink failure sends the player back to where its held stall began (mitigation on for the check): on
-     * every failure while the check's {@code setback-vl} is 1 (each one already passed BlinkB's proof or BlinkC/D's
+     * every failure while the check's {@code setback-vl} is 1 (each one already passed BlinkB's proof or BlinkD's
      * repeated length), from its {@code setback-vl}-th confirmed violation otherwise, as {@link #setsBack}.
      */
     public boolean blinkSetsBack(CheckType type, boolean confirmed, int confirmedBefore) {

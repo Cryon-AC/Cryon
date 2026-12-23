@@ -84,7 +84,8 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   detects the method at startup (log line `Client versions: this server's ViaVersion ...`) and reports it per session
   (`ConnectionEvents.clientTickEnd`, trace record 68); a proxy's ViaVersion is never assumed to do it. A teleport
   answer counts as the movement of its tick (`markMovementReceived`): after a teleport to the last sent position the
-  tick has no flying packet of its own. From 5.13.1 (#5178) a dead player's flying packets stop after 20 ticks.
+  tick has no flying packet of its own; PredictionA tries that idle tick once per answer
+  (`PlayerContext.answersHideTicks`). From 5.13.1 (#5178) a dead player's flying packets stop after 20 ticks.
 - **A tick end proves no player tick** (1.21.2+, `PlayerContext.tickEndAlone`). 1.21.4+ `LocalPlayer.tick` runs only
   once `hasClientLoaded`: after every join and respawn the player hangs where the teleport put it, neither falling nor
   taking knockback, until its section is compiled (up to 1.21.8 59 ticks at most, `clientLoadedTimeoutTimer`; from
@@ -95,9 +96,20 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   their `LocalPlayer.tick` has no chunk check (up to 1.21.1 `hasChunkAt`, always true on the client: decompiled
   1.16.5 `ClientLevel.hasChunk`), so a teleport into a missing chunk of the
   same world stops no 1.21.2+ client.
-- **Respawn** (decompiled 1.16.5): `handleRespawn` hands the old player's sneak key and sprint flag to the new one as
-  `wasShiftKeyDown`/`wasSprinting`, so a held key is not sent again and one let go ends with its first tick
-  (`Protocols.respawnKeepsKeys`, taken as 1.16+; 1.8-1.15 start with neither). In a column it has not got, the player
+- **Respawn** (1.16.5, 1.19.3-1.20.2, 1.20.5, 1.21, 1.21.2, 1.21.5, 1.21.6 and 1.21.11 read): `handleRespawn` hands the
+  old player's sneak key and sprint flag to the new one as `wasShiftKeyDown`/`wasSprinting`, so a held key is not sent
+  again and one let go ends with its first tick (`Protocols.respawnKeepsKeys`, taken as 1.16+; 1.8-1.15 start with
+  neither). From 1.20 only if the packet keeps the entity data (bit 2 of `dataToKeep`), which ViaVersion always sets on a
+  1.8.8 server and a vanilla server sets for a world change, not after a death (0, or 1 for the attributes with
+  `keepInventory`). `ModernOutboundBridge` reports it (`serverRespawnKeeps`, trace record 96). What is handed on up to
+  1.21.5 is the old player's pressed key, so none after two respawns without a tick between. From 1.21.6 it is
+  the last sent `PLAYER_INPUT` instead; the last sent keys of 1.21.2-1.21.5 start empty in every new player
+  (`Protocols.respawnKeepsInput`). ViaVersion makes the sneak action of a 1.21.6+ client's shift key only where it
+  differs from its `SneakStorage`, which every respawn packet clears: a key let go after a world change ends with no
+  `C0B`, so the kernel follows the key itself (`SelfState.onShiftKey`), and without the keys (ViaVersion on a proxy) the
+  sneak is open until the next action. The new player has the eye height of scale 1 until its own first tick
+  (`refreshDirtyAttributes`), however long the world loads, and without bit 1 no attribute modifiers: 1.21+ keep the
+  base values, 1.20.5 has the defaults (`OwnAttributes`). In a column it has not got, the player
   falls with gravity (`travel`: `!hasChunkAt` never holds); up to 1.12.2 it sinks at 0.1; 1.13-1.16.3 not read.
 - **1.21+ use-item rotation**: 1.21's `USE_ITEM` carries the rotation and 1.20.5 has none, so with
   `fix-1_21-placement-rotation` (default on, `BlockItemPacketRewriter1_21`) ViaVersion writes a position-and-look packet
@@ -124,8 +136,7 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   turn). A 1.17-1.20.6 use rotation never gives a tick back (`stillUseRotations`, entity optional tick: 1.21+ only).
 - **1.21.2+ keys** (from 2026-12-22): `LocalPlayer.tick` sends `PLAYER_INPUT` (forward, backward, left, right, jump,
   shift, sprint key: `self.InputKeys`) after the tick's movement and before its movement packet, only when the keys
-  differ from the last sent ones; a respawn keeps them (ViaVersion sets "keep entity data" on every 1.8 respawn, and the
-  new player starts from the old one's last sent keys). ViaVersion cancels it on a 1.8 server (a steer packet while
+  differ from the last sent ones; after a respawn see above. ViaVersion cancels it on a 1.8 server (a steer packet while
   riding; from 1.21.6 the shift key becomes the sneak `C0B`). `ViaInputTap`, a Netty handler right in front of
   ViaVersion's `via-decoder` (decompressed frames of the client's own protocol), reads it first: a two-byte frame
   with the id of `Protocols.playerInputPacketId` (0x28 for 1.21.2, 0x29 for 1.21.4-1.21.5, 0x2A for 1.21.6-1.21.11,
@@ -230,8 +241,8 @@ never assumed: those sessions get no KeepSprint.
 | Blindness stops a running sprint | 1.21.9+ |
 | The sprint runs out after 600 ticks | 1.8 only |
 
-BlockHitA, HitSelectA, B and ShiftA have no rule of the client's to follow, only its packets (skipped ticks) and its pick
-border: `docs/checks/blockhit.md`, `hitselect.md`, `shift.md`.
+BlockHitA and HitSelectA, B have no rule of the client's to follow, only its packets (skipped ticks) and its pick
+border: `docs/checks/blockhit.md`, `hitselect.md`.
 
 ## Timer and Velocity (from 2026-12-21)
 
@@ -429,10 +440,9 @@ PhaseA-D judge 1.9+ with the release's lowest box (1.65 sneaking 1.9-1.12.2, 0.6
 horizontal axis orders from 1.14, the release's move threshold as the left-out radius (and after idle ticks), and only
 the shapes `ModernBlocks` models; flag only, no glitch guard (`docs/checks/phase.md`).
 
-## Speed, Fly and Step (from 2026-12-22)
+## Speed and Fly (from 2026-12-22)
 
-SpeedA-C, FlyA/B and StepA/B judge every 1.9+ client with the same model as 1.8.9 (`docs/checks/speed.md`, `fly.md`,
-`step.md`) and these branches; flag only.
+SpeedA and FlyA/B judge every 1.9+ client with the same model as 1.8.9 (`docs/checks/speed.md`, `fly.md`) and these branches; flag only.
 
 | Rule | 1.8.9 | 1.9+ |
 |---|---|---|

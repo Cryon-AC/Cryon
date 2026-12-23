@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.history.PlayerHistory;
 import org.bukkit.ChatColor;
 
@@ -34,7 +35,7 @@ public final class HistoryText {
         }
         out.add(ChatColor.WHITE + " Checks:");
         for (Map.Entry<String, PlayerHistory.CheckStat> e : h.checks()) {
-            out.add("  " + stat(e.getKey(), e.getValue()));
+            out.add("  " + stat(Check.labelOf(e.getKey()), e.getValue()));
         }
         List<PlayerHistory.Entry> recent = h.recent();
         int n = Math.min(entries, recent.size());
@@ -56,7 +57,7 @@ public final class HistoryText {
             return ChatColor.GRAY + date(e.millis) + " " + ChatColor.DARK_RED + "BAN " + ChatColor.WHITE
                     + e.detail;
         }
-        return ChatColor.GRAY + date(e.millis) + " " + (e.confirmed ? ChatColor.RED : ChatColor.GOLD) + e.check
+        return ChatColor.GRAY + date(e.millis) + " " + (e.confirmed ? ChatColor.RED : ChatColor.GOLD) + Check.labelOf(e.check)
                 + ChatColor.WHITE + " x" + e.count + (e.confirmed ? ChatColor.RED + " !" : "") + ChatColor.WHITE
                 + String.format(Locale.ROOT, " +%.3f", e.magnitude) + ChatColor.GRAY + " (" + ChatColor.WHITE + e.detail
                 + ChatColor.GRAY + ") " + ChatColor.WHITE + "ping " + (e.pingMs < 0 ? "-" : e.pingMs + "ms");

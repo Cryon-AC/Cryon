@@ -115,11 +115,6 @@ class PacketFuzzTest {
     /** Open false positives the fuzzer found, by check id (see {@link Known}). */
     static final Map<String, Known> KNOWN = new TreeMap<>();
 
-    static {
-        KNOWN.put("BlinkA", new Known(0, "an uplink TCP stall of about a second; log only by design: cannot be told "
-                + "from TCP retransmission (STATUS.md)"));
-    }
-
     /**
      * A client version: its protocol, for 1.21.2+ whether ViaVersion 5.13+ ends its ticks, for one that skips idle ticks
      * whether ViaVersion on the proxy fills them, and the server it is on; with {@link #teleports}, one the server
@@ -192,7 +187,7 @@ class PacketFuzzTest {
         }
 
         Client withWorldEvents() {
-            Client c = new Client(protocol, tickEnd, fills);
+            Client c = modernServer() ? new Client(protocol, server, tickCommands) : new Client(protocol, tickEnd, fills);
             c.worldEvents = true;
             return c;
         }
@@ -281,15 +276,10 @@ class PacketFuzzTest {
     /** The same for {@link #proxied}. */
     static final Map<String, Known> KNOWN_PROXIED = new TreeMap<>();
 
-    static {
-        KNOWN_PROXIED.put("BlinkA", KNOWN.get("BlinkA"));
-    }
-
     /** Those of {@link #worlds}: {@link #KNOWN_VERSIONS}' and its own. */
     static final Map<String, Known> KNOWN_WORLDS = new TreeMap<>(KNOWN_VERSIONS);
 
     static {
-        KNOWN_WORLDS.put("BlinkA", new Known(1, KNOWN.get("BlinkA").why));
         KNOWN_WORLDS.put("PredictionA", new Known(1, "1.12.2 with the filler: two attacks and a sprint stop between two "
                 + "flying packets of a slow frame, two failures, nothing confirmed; not from a world event"));
     }
@@ -321,6 +311,10 @@ class PacketFuzzTest {
         java.util.List<long[]> conditions = new ArrayList<>();
         int frameRateChanges;
         int serverLagSpikes;
+        /** {@link PacketFuzzer#stateErrors}, {@link PacketFuzzer#stateKnown}. */
+        int stateErrors;
+        String firstStateError;
+        int stateKnown;
         /** Teleports answered wrongly ({@link PacketFuzzer.TeleportAnswer}). */
         int wrongAnswers;
         byte[] trace;
@@ -358,6 +352,9 @@ class PacketFuzzTest {
                 System.arraycopy(f.counts, 0, into.counts, 0, into.counts.length);
                 into.frameRateChanges = f.frameRateChanges;
                 into.serverLagSpikes = f.serverLagSpikes;
+                into.stateErrors = f.stateErrors;
+                into.firstStateError = f.firstStateError;
+                into.stateKnown = f.stateKnown;
                 into.conditions = f.conditions;
                 into.wrongAnswers = f.cheated;
             }
@@ -544,7 +541,7 @@ class PacketFuzzTest {
     /**
      * The checks {@link CorpusTest#run} leaves out, wired as {@code CheckService.attach} and {@code WallService} wire
      * them (WallService drains Phase before PredictionA, which leaves Phase's moves to it): PredictionA (with
-     * GroundSpoof, Jump, Sprint, NoSlowB, VelocityD, ...) and PhaseA-D in the fuzzer's recorded world, Inventory,
+     * GroundSpoof, Jump, Sprint, NoSlowB, ...) and PhaseA-D in the fuzzer's recorded world, Inventory,
      * AuraBait, GuardClone (with a quiet WallB of its own) and Client. ClientChecks reads plugin messages and the
      * settings packet, which traces do not carry: fed here from the seed, at the join, as the 1.8.9 client sends them
      * ({@code C15} then {@code MC|Brand} "vanilla"); under chaos any channel, brand and settings, now and then again.
@@ -711,6 +708,16 @@ class PacketFuzzTest {
     }
 
     /**
+     * {@link #modernServer} with deaths, respawns and world changes: what a respawn keeps, the server says
+     * ({@code ConnectionEvents.serverRespawnKeeps}); on half of the seeds without a death screen.
+     */
+    @Test
+    void modernServerWorlds() {
+        vanillaRuns("Modern server, world changes", "modernServerWorlds", 9_500_001, seed -> modern(seed).withWorldEvents(),
+                KNOWN_MODERN);
+    }
+
+    /**
      * {@link #versions} with ViaVersion on the proxy: its status-only packet for each idle tick ({@code simulate-pt})
      * comes between any two of the client's packets and is none of its ticks.
      */
@@ -796,7 +803,8 @@ class PacketFuzzTest {
     void modernServerTickCommands() {
         vanillaRuns("Modern server, /tick", "modernServerTickCommands", 8_000_001, seed -> {
             Client c = modern(seed);
-            return new Client(c.protocol, c.server, true);
+            c = new Client(c.protocol, c.server, true);
+            return (seed / 5 & 1L) == 0L ? c : c.withWorldEvents();
         }, KNOWN_MODERN);
     }
 
@@ -822,7 +830,11 @@ class PacketFuzzTest {
                 }
                 continue;
             }
-            boolean bad = false;
+            boolean bad = r.stateErrors != 0;
+            if (bad) {
+                problems.add(r.id() + ": the kernel had " + r.stateErrors + " movement packets' keys otherwise, first at "
+                        + r.firstStateError);
+            }
             for (Map.Entry<String, Integer> e : r.flags.entrySet()) {
                 CheckType t = CheckType.byId(e.getKey());
                 if (t != null && (notModelled(t) || byDesign(t, r.client))) {
@@ -902,10 +914,11 @@ class PacketFuzzTest {
                 .withWorldEvents());
     }
 
-    /** {@link #chaos} on a modern server, with what only such a server sends. */
+    /** {@link #chaos} on a modern server, with what only such a server sends; every other seed with world changes. */
     @Test
     void modernServerChaos() {
-        chaosRuns("Modern server chaos", "modernServerChaos", 7_000_001, PacketFuzzTest::modern);
+        chaosRuns("Modern server chaos", "modernServerChaos", 7_000_001,
+                seed -> (seed / 7 & 1L) == 0L ? modern(seed) : modern(seed).withWorldEvents());
     }
 
     private static void chaosRuns(String title, String test, long base, java.util.function.LongFunction<Client> pick) {
@@ -936,7 +949,7 @@ class PacketFuzzTest {
     }
 
     /**
-     * Long chaos runs: the reachable state at 1/4 of the run is the warm-up (every bounded buffer full), from there to
+     * Long chaos runs: the reachable state at 1/3 of the run is the warm-up (every bounded buffer full), from there to
      * the end it may grow by at most 10 % (plus 2,000 units for the entities and windows the run happens to hold).
      */
     @Test
@@ -959,15 +972,15 @@ class PacketFuzzTest {
                         .withWorldEvents());
     }
 
-    /** {@link #memory} for 1.20.5 and 1.21.11 on servers of their own. */
+    /** {@link #memory} for 1.20.5 and 1.21.11 on servers of their own, 1.21.11 with world changes. */
     @Test
     void modernServerMemory() {
         memoryRuns("Modern server memory", new long[]{8_000_001, 8_000_002}, seed ->
-                seed == 8_000_001 ? MODERN[0] : MODERN[6]);
+                seed == 8_000_001 ? MODERN[0] : MODERN[6].withWorldEvents());
     }
 
     private static void memoryRuns(String title, long[] ciSeeds, java.util.function.LongFunction<Client> pick) {
-        int ticks = Integer.getInteger("fuzz.memory.ticks", 24_000);
+        int ticks = Integer.getInteger("fuzz.memory.ticks", 36_000);
         List<String> problems = new ArrayList<>();
         List<Run> runs = new ArrayList<>();
         int[] total = new int[PacketFuzzer.KINDS.length];
@@ -975,7 +988,7 @@ class PacketFuzzTest {
         long[] seeds = one != null ? new long[]{Long.parseLong(one)} : ciSeeds;
         for (long seed : seeds) {
             Run r = run(seed, PacketFuzzer.Mode.CHAOS, pick.apply(seed), ticks,
-                    new int[]{ticks / 4, ticks / 2, ticks * 3 / 4, ticks});
+                    new int[]{ticks / 3, ticks * 2 / 3, ticks});
             runs.add(r);
             if (r.failure != null) {
                 problems.add(r.id() + ": threw " + stack(r.failure));

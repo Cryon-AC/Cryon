@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.live;
 
+import com.rajozost.anticheat.core.check.Check;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -15,13 +16,14 @@ import java.util.regex.Pattern;
 /** The check lines of the plugin's {@code violations.log}, per player and check. */
 public final class Violations {
 
-    /** {@code <date> <time> <player> <uuid> <CheckId> count=<n> ... <detail>}. */
+    /** {@code <date> <time> <player> <uuid> <Check>(<rule>) count=<n> ... <detail>}. */
     private static final Pattern LINE = Pattern.compile(
-            "^\\S+ \\S+ (\\S+) [0-9a-f-]{36} ([A-Z][A-Za-z]+[A-Z]) count=(\\d+) confirmed=(true|false) (.*)$");
+            "^\\S+ \\S+ (\\S+) [0-9a-f-]{36} ([A-Z][A-Za-z]+\\([A-Za-z]+\\)) count=(\\d+) confirmed=(true|false) (.*)$");
 
     /** One violation line. */
     public static final class Entry {
         public final String player;
+        /** The rule's ID ({@code ReachA}). */
         public final String check;
         public final boolean confirmed;
         public final String line;
@@ -44,7 +46,7 @@ public final class Violations {
         for (String line : Files.readAllLines(log, StandardCharsets.UTF_8)) {
             Matcher m = LINE.matcher(line);
             if (m.find()) {
-                v.entries.add(new Entry(m.group(1), m.group(2), m.group(4).equals("true"), line));
+                v.entries.add(new Entry(m.group(1), Check.parseRule(m.group(2)).id(), m.group(4).equals("true"), line));
             }
         }
         return v;

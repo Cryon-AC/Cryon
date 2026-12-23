@@ -4,7 +4,7 @@ A real PaperSpigot 1.8.8 server (build 445, Java 8) with the plugin (PacketEvent
 bots over protocol 47. Module `live-test/`. Runs as its own CI job (`Live-test (rigtig server)`) on every push and PR.
 
 ```
-LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 38 bots, 60 s
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 41 bots, 60 s
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...          # B4: platform CPU
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lag -Dlive.java=...           # setbacks under lag, 29 bots
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=...  # shaded PacketEvents, /reload
@@ -78,6 +78,9 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | CheatTimer | timer 1.05 | TimerA-C |
 | CheatNoSlow | blocks with a sword while sprinting at full speed | NoSlowA/B, PredictionA |
 | CheatBlink | holds every packet 2.5 s out of 6 | Blink/FakeLag |
+| CheatStrafe | every move 20 degrees beside the view, a direction no keys give | PredictionA |
+| CheatStep | up and down full blocks in one tick, without a jump | PredictionA |
+| CheatNoStop | sprints without telling the server | PredictionA |
 | CheatFly | hovers after jumps | FlyA/B, PredictionA, GroundSpoof |
 | CheatPhase | HClip through a 1-block wall | PhaseA/B, PredictionA |
 | CheatAirPlace | C08 against an air block | ScaffoldF |
@@ -139,8 +142,8 @@ own corrections from its console ("<name> moved wrongly!", "moved too quickly!")
 Fails when:
 - a legit bot is set back (before the start or while playing), gets an `S08` while playing that is neither one of our
   setbacks nor a logged server correction, or is flagged by a check that sets back with the default config
-  (`LiveLagTest.SETBACK_CHECKS`: TimerA, SpeedA/B, FlyA/B, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB-F;
-  not SpeedC, GroundSpoofA, which do not mitigate by default, nor the log-only StepA/B, BlinkA);
+  (`LiveLagTest.SETBACK_CHECKS`: TimerA, SpeedA, FlyA/B, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB, D-F;
+  not GroundSpoofA, which does not mitigate by default);
 - a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
   held it more than 0.05 higher than its twin; Phase ends past the wall; the fighter pair's anti-knockback bot is held
   less than 70 % of its twin's horizontal way per knockback taken (`LiveLagTest.PUSH_PER_HIT`; the net way depends on
@@ -204,7 +207,7 @@ release (`Protocols`, `docs/CLIENT-1.9.md`):
   otherwise nothing; 1.21.4 ends every tick with `CLIENT_TICK_END` and sends `PLAYER_INPUT` when the keys change,
   before the sprint/sneak commands.
 - Physics: the core's `PlayerPhysics` with the release's own movement branches (`ClientWorld.protocol`), so PredictionA
-  and VelocityD judge these bots too.
+  judges these bots too.
 - Combat: attack, then swing; the sprint hit's slowdown only with the attack charged above 0.9 (ViaVersion gives the
   attack speed 20, so it always is); the pick without the 0.1 border, with the current yaw, 1.21.4 with the 1.13+ look
   formula.
@@ -252,6 +255,9 @@ standalone's once); no thread may be left behind by the reloads (by name; Bukkit
 come and go on their own). LiveHelper's `livepipe`
 prints each player's netty handler names. Report: `live-packetevents-report.md`.
 
+The first server also starts with a `config.yml` from before the 24 checks (`MenuTour`): its values must have moved with
+`config-before-merge.yml` beside it, and an operator opens every check in `/ac menu` and turns one off and on.
+
 The plugin loads after a standalone PacketEvents (`softdepend`), so the order on every connection is fixed:
 `decompress, pe-decoder-cryon, pe-decoder-packetevents, decoder` and
 `compress, pe-encoder-cryon, pe-encoder-packetevents, encoder`. Inbound we read each packet before every
@@ -268,7 +274,9 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
 - Without `-Dcryon.modernServer=true` the plugin must refuse the server, and a client must still join it.
 - With it, two 1.21.11 clients (`ModernClient`: login, configuration phase, teleports, a circle at 20 ticks per second)
   play 15 s, are teleported (at join, by a spawn plugin, absolute and relative) and sent back to the configuration
-  phase for two seconds (LiveHelper's `livereconfigure`), which ends the session and starts a new one. Every ping and
+  phase for two seconds (LiveHelper's `livereconfigure`), which ends the session and starts a new one. (Each player
+  only once it has answered every keepalive: Paper drops an answer that arrives after it sent the start of that phase,
+  and then kicks the player for answering the next one "out-of-order", with or without this plugin.) Every ping and
   teleport the client answered must be in its sessions (the last five pings may be on their way when it leaves), with
   no latency anomaly, no packet of another phase and no plugin error in the server log. They also play through
   `/tick rate` 10, 40 and 7, a freeze, and a third client joins at rate 10: none of the three may be flagged.

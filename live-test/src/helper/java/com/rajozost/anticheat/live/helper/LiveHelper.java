@@ -17,6 +17,7 @@ import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -241,7 +242,7 @@ public final class LiveHelper extends JavaPlugin implements Listener {
 
     /**
      * Sends every player back to the configuration phase for two seconds (Paper 1.21.7+, by reflection: the helper
-     * compiles against the 1.8.8 API).
+     * compiles against the 1.8.8 API), each as soon as it has answered every keepalive.
      */
     private void reconfigure() {
         try {
@@ -270,12 +271,36 @@ public final class LiveHelper extends JavaPlugin implements Listener {
             java.lang.reflect.Method reenter = Class.forName("io.papermc.paper.connection.PlayerGameConnection")
                     .getMethod("reenterConfiguration");
             for (Player p : getServer().getOnlinePlayers()) {
-                reenter.invoke(Player.class.getMethod("getConnection").invoke(p));
+                reconfigure(p, reenter);
             }
             getLogger().info("LIVERECONFIGURE sent");
         } catch (ReflectiveOperationException e) {
             getLogger().severe("LIVERECONFIGURE " + e);
         }
+    }
+
+    /**
+     * Paper drops every play packet but the acknowledgement once it has sent the start of the configuration, an answer
+     * to a keepalive too, but still waits for that answer afterwards: the next one is then "out-of-order" and the
+     * player, bot or not, is kicked.
+     */
+    private void reconfigure(Player p, java.lang.reflect.Method reenter) throws ReflectiveOperationException {
+        Object handle = p.getClass().getMethod("getHandle").invoke(p);
+        Object listener = handle.getClass().getField("connection").get(handle);
+        java.lang.reflect.Field field = listener.getClass().getSuperclass().getDeclaredField("keepAlive");
+        field.setAccessible(true);
+        Object keepAlive = field.get(listener);
+        if (((Collection<?>) keepAlive.getClass().getField("pendingKeepAlives").get(keepAlive)).isEmpty()) {
+            reenter.invoke(Player.class.getMethod("getConnection").invoke(p));
+            return;
+        }
+        getServer().getScheduler().runTaskLater(this, () -> {
+            try {
+                reconfigure(p, reenter);
+            } catch (ReflectiveOperationException e) {
+                getLogger().severe("LIVERECONFIGURE " + e);
+            }
+        }, 1L);
     }
 
     /**

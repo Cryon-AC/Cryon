@@ -400,6 +400,8 @@ class TraceRoundTripTest {
             writer.serverTeleport(1L, 7, 1.5, 64.0, -2.5, 0.1, -0.2, 0.3, 90.0F, -10.0F, 0x1E0);
             writer.clientTeleportConfirm(2L, 7);
             writer.serverRotation(3L, -45.5F, 12.25F, 0x18);
+            writer.serverRespawnKeeps(4L, ConnectionEvents.RESPAWN_KEEPS_DATA);
+            writer.serverRespawn(4L);
         }
         List<String> seen = new ArrayList<>();
         ConnectionEvents sink = (ConnectionEvents) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
@@ -409,7 +411,8 @@ class TraceRoundTripTest {
                 });
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(sink);
         assertEquals(Arrays.asList("serverTeleport[1, 7, 1.5, 64.0, -2.5, 0.1, -0.2, 0.3, 90.0, -10.0, 480]",
-                "clientTeleportConfirm[2, 7]", "serverRotation[3, -45.5, 12.25, 24]"), seen);
+                "clientTeleportConfirm[2, 7]", "serverRotation[3, -45.5, 12.25, 24]",
+                "serverRespawnKeeps[4, 2]", "serverRespawn[4]"), seen);
     }
 
     /** The contract's events are default methods: one left out of the tee or a recorder would be lost without a word. */
