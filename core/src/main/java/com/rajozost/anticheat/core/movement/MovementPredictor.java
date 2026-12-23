@@ -1970,7 +1970,7 @@ public final class MovementPredictor {
         state.copyFrom(best);
         settle = 0;
         double slack = motionSlack * SLACK_DECAY;
-        if (!pistonsNear && startedAtSent(startSlack) && shownMotion(w, startSlack)) {
+        if (!pistonsNear && startedAtSent(startSlack) && shownMotion(w, t, startSlack)) {
             // Whatever the motion was before: after the tick it is its move times the friction (0 on an axis a block
             // stopped). The client moved from within the slack of the last sent position to within the threshold of
             // it, so that is the start, with no motion but what the move can hide. 1.9+: ticks before it may have
@@ -2038,12 +2038,14 @@ public final class MovementPredictor {
 
     /**
      * True if a tick's move shows the motion behind it: no liquid, ladder, cobweb, slime or flight on either end, and
-     * no block not known.
+     * no block not known. Nor a sneak that may have held it at an edge in the air (1.16.2+): a knockback goes on behind
+     * it.
      */
-    private boolean shownMotion(BlockStates w, double startSlack) {
+    private boolean shownMotion(BlockStates w, Tick t, double startSlack) {
         return !best.uncertain && !best.bounced && !best.flying && !start.flying && !start.inWeb && !best.inWeb
                 && !start.inWater && !start.inLava && !best.inWater && !best.inLava && !best.onLadder
-                && !best.endsOnLadder(w) && !liquidWithin(w, start, startSlack) && !liftsNear(w, startSlack + omit);
+                && !best.endsOnLadder(w) && !liquidWithin(w, start, startSlack) && !liftsNear(w, startSlack + omit)
+                && (best.onGround || !edgeMayHold(w, t));
     }
 
     private static final int SLIME = 165;

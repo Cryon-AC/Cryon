@@ -621,8 +621,10 @@ final class PacketFuzzer {
         if (allowFlying) {
             sink.serverAbilities(t, ALLOW, 0.05F, 0.1F);
         }
-        for (int x = -R - 2; x < R + 2 && !onModern; x++) {
-            for (int z = -R - 2; z < R + 2; z++) {
+        // All of the chunks it loads (chunks): a cell of them left out reads as air, and a knockback carries the client
+        // past R now and then.
+        for (int x = -R - 2 >> 4 << 4; x < ((R + 1 >> 4) + 1) << 4 && !onModern; x++) {
+            for (int z = -R - 2 >> 4 << 4; z < ((R + 1 >> 4) + 1) << 4; z++) {
                 for (int y = 62; y <= 70; y++) {
                     sink.traceBlock(t, x, y, z, world.state(x, y, z));
                 }

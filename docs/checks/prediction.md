@@ -736,8 +736,9 @@ within a slack. No margin changed; the state after a left-out tick is now what t
   times the friction (0 on an axis a block stopped), and the move is at most from one edge of the 0.03 to the other. So
   the next tick starts at the last sent position with no motion, plus 0.03 of position and 0.033 of motion on plain
   ground (0.059 on ice or in the air). Not in liquids, webs, flight or within that 0.03 of a ladder or slime, where the
-  position does not show the motion; a sneak at an edge keeps 0.15 more. 1.9+: at least 0.08 more, because others push
-  the player after its move.
+  position does not show the motion; a sneak at an edge keeps 0.15 more, and one at an edge in the air (1.16.2+) all it
+  had: a knockback is still behind it at the top of the arc, where the client moves too little to send
+  (`KnockedAtEdgeTest`). 1.9+: at least 0.08 more, because others push the player after its move.
 - **What an idle tick hides** (1.9-1.21.1, `whatAnIdleTickHidesFailsNothing`): the client also takes a velocity in a tick
   it does not send, when an explosion stops its fall or the push is under the 0.03. It may stand past the edge of ice
   when the next tick starts, so that tick's friction, and what it keeps of its move, is either block's. SprintA/C,
