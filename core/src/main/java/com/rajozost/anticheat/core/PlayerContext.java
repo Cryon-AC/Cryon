@@ -2186,12 +2186,13 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientInput(long nanos, int flags) {
         inputReported = true;
-        inputUnsure = false;
         if ((flags & InputKeys.STATE) == 0 && respawnPending && respawnInput != INPUT_NEW) {
             // A client sends its keys only when they change: the same ones again are a new player's first. With two
-            // respawns on the way they may be the first one's.
-            respawnInput = respawnsPending == 1 && (flags & InputKeys.ALL) == inputKeys ? INPUT_NEW : INPUT_EITHER;
+            // respawns on the way they may be the first one's, and so they may right after one that left them unsure.
+            respawnInput = respawnsPending == 1 && !inputUnsure && (flags & InputKeys.ALL) == inputKeys ? INPUT_NEW
+                    : INPUT_EITHER;
         }
+        inputUnsure = false;
         inputKeys = flags & InputKeys.ALL;
         if ((flags & InputKeys.STATE) == 0 && protocol >= Protocols.V1_21_6) {
             // ViaVersion makes a sneak action of the key only where it differs from what it holds, and it forgets that
