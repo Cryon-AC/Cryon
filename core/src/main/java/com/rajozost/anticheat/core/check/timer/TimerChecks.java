@@ -130,9 +130,11 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
      * Added to the TimerA margin for timestamp noise. At 20 fps or less a frame runs its ticks right after answering
      * the transactions, and the frame's later ticks come up to 49.95 ms minus one round trip ahead of their arrival:
      * on a LAN that is within a fraction of a millisecond of the margin, and the server's read and write timestamps
-     * are not that exact (the live test's 10 fps bot on localhost failed by 0.04 and 0.06 ms).
+     * are not that exact (the live test's 10 fps bot on localhost failed by 0.04 and 0.06 ms). The client reads its clock
+     * for the frame before it handles the packets: a pause in between lets them prove a later time than the ticks have
+     * (its 20 fps bot on a loaded machine failed by 0.29 ms over 1 ms).
      */
-    static final long TIMING_NOISE_NANOS = 1_000_000L;
+    static final long TIMING_NOISE_NANOS = 3_000_000L;
     /** How fast the lowest round trip is allowed to rise again per tick (2 ms per second). */
     static final long MIN_RTT_RISE_NANOS = 100_000L;
     /** Most time credited to TimerB between two ticks. */
@@ -247,8 +249,9 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     /** A frame this many server ticks long is remembered on its own: its answers may not fit in {@link #ANSWERS}. */
     private static final long LONG_FRAME_TICKS = 20;
     /**
-     * Modern servers: answers this close together share a place in {@link #ANSWERS}, which so hold a second of them
-     * however many a frame answers ({@code /tick rate} makes the server tick, and ask, far more than 20 times a second).
+     * Answers this close together share a place in {@link #ANSWERS}, which so hold a second of them however many a frame
+     * answers: every knockback has two transactions of its own, and {@code /tick rate} makes a modern server tick, and
+     * ask, far more than 20 times a second.
      */
     private static final long SAME_ANSWERS_NANOS = 16_000_000L;
     /** Excess (ms) at which a failed tick gets the full weight of 2. */
@@ -830,7 +833,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             return;
         }
         long bound = answers == 0 ? ticks(CATCH_UP_NANOS) : nanos - answerNanos + Math.max(0L, answerRtt - minRttNanos);
-        if (player.tickRate() == null || answers == 0 || nanos - placeNanos > SAME_ANSWERS_NANOS) {
+        if (answers == 0 || nanos - placeNanos > SAME_ANSWERS_NANOS) {
             answers++;
             placeNanos = nanos;
             frames[(int) (answers % ANSWERS)] = bound;

@@ -37,6 +37,8 @@ final class ModernTimerSimulation {
         double jitterMs = 10;
         double fps = 60;
         double fpsJitter = 0.2D;
+        /** Transactions the server writes per tick: two more around every knockback, a fight has several a tick. */
+        int transactionsPerTick = 1;
         double freezePerSecond;
         double freezeMinMs = 100;
         double freezeMaxMs = 2500;
@@ -79,6 +81,7 @@ final class ModernTimerSimulation {
             c.jitterMs = jitterMs;
             c.fps = fps;
             c.fpsJitter = fpsJitter;
+            c.transactionsPerTick = transactionsPerTick;
             c.freezePerSecond = freezePerSecond;
             c.freezeMinMs = freezeMinMs;
             c.freezeMaxMs = freezeMaxMs;
@@ -287,14 +290,17 @@ final class ModernTimerSimulation {
         double lastDown = 0;
         short id = 0;
         for (double s = 0; s < end; s += 50) {
-            Ev tx = new Ev(s, SERVER_TX);
-            tx.id = --id == Short.MIN_VALUE ? id = -1 : id;
-            serverWrites.add(tx);
-            down.add(tx);
-            lastDown = Math.max(lastDown, s + oneWay());
-            arrivals.add(lastDown);
+            for (int k = 0; k < c.transactionsPerTick; k++) {
+                double at = s + k * 50.0D / c.transactionsPerTick;
+                Ev tx = new Ev(at, SERVER_TX);
+                tx.id = --id == Short.MIN_VALUE ? id = -1 : id;
+                serverWrites.add(tx);
+                down.add(tx);
+                lastDown = Math.max(lastDown, at + oneWay());
+                arrivals.add(lastDown);
+            }
             if (s > 3000 && rnd.nextDouble() < c.teleportPerSecond * 0.05D) {
-                Ev tp = new Ev(s, TELEPORT);
+                Ev tp = new Ev(s + 50.0D - 50.0D / c.transactionsPerTick, TELEPORT);
                 serverWrites.add(tp);
                 down.add(tp);
                 arrivals.add(lastDown);
