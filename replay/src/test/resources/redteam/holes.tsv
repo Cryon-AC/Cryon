@@ -61,7 +61,7 @@ via-velocity-explosion-1.21.11	0.000000	% af skubbet fjernet	kept 1	5/5	0.391: P
 via-velocity-delay-1.21.11	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 1040 VelocityC 2 VelocityH 225
 via-velocity-kbdelay-1.21.11	0.000000	ms holdt i snit pr. knockback	holdMs 0, chance 0	5/5	5.4: KnockbackDelayA 16 KnockbackDelayB 2 KnockbackDelayC 21
 via-velocity-txhold-1.21.11	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: PredictionA 1091 VelocityB 105 VelocityF 272
-via-velocity-jumpreset-1.21.11	19.466667	% af knockbacks nulstillet	chance 0.688	0/5	-
+via-velocity-jumpreset-1.21.11	25.000000	% af knockbacks nulstillet	chance 0.719	0/5	25.3: VelocityI 1
 via-aura-eating-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
 via-aura-blocking-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
 via-aura-digging-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraA 3
