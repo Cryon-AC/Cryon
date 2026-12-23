@@ -278,13 +278,27 @@ BacktrackA needs fighting and a calm baseline, so it is slow (Vape Backtrack: 16
 incoming packets while it is not attacking (Slinky Blink "In", no attacks: 0 failures). BacktrackB judges the share of
 time, not the link to combat. It uses BacktrackA's inbound holds (answers 50 ms+ above the floor, ticks smooth, the
 hold longer than any tick gap in it, floor at most 80 ms) and adds up those of 150 ms or more that began in the last
-10 s. It fails at the end of a hold when they add up to 1250 ms (+ `margin`) in at least 3 holds. A failure adds
-`1 + min(1, hold / 200 ms)`; buffer, decay and threshold as BacktrackA, so the second long hold is confirmed.
+10 s of a fight. It fails at the end of a hold when they are 3 or more, add up to 750 ms (+ `margin`), and the player's
+own line would hold that much by itself less than once in 1,000 times. A failure adds `1 + min(1, hold / 200 ms)`;
+buffer, decay and threshold as BacktrackA, so the second long hold is confirmed.
 
-Why it separates lag from a cheat: a real downlink loses a segment now and then and recovers within a few round
-trips; a cheat holds for its configured delay, again and again. Legit worst case in 10 s: delta002 on bad wifi,
-1036 ms in 4 holds (single holds up to 668 ms); Clumsy Drop 4%: 587 ms. Two 700 ms stalls in 10 s do not fail (3
-holds needed). Outbound holds and frame hitches are not inbound holds (ticks not smooth).
+**What the line does by itself (`HoldChance`, 2026-12-23).** A real downlink loses a segment now and then and holds as
+much while the player walks alone; a cheat holds for its delay, again and again, when a target is near. So the time out
+of combat (at least 20 s, no hit or knockback in 10 s) tells how often this line holds and for how long. Held time is
+divided by the hold that gives the same mean and variance, `sum(x^2) / sum(x)` over the calm holds and the fight's, and
+that count is compared with the negative binomial for the calm rate: Poisson, with the rate itself only known from the
+holds seen. Until 2026-12-23 it was a fixed limit, 1250 ms and 3 times the calm share. An estimate from two or three
+calm holds is often a third of the truth, so lines with jitter and loss failed (a 1.21.4 bot of the live test with 80 ms
+ping, unsteady, 2 % loss: 1526 ms in 8 holds, #469).
+
+| Simulated, 5 minutes | Fixed limit | Chance |
+|---|---|---|
+| Legit fights on 8 lines with jitter and 2-6 % loss: sessions with a failure | 242 of 1,680 | 4 |
+| ... confirmed | 139 | 1 |
+| Vape Backtrack, Latency 100 (real trace) | 53 / 52 | 65 / 64 |
+
+The Backtrack rules together catch the same cheats as before: corpus, simulator and red team are unchanged. Requires
+more testing.
 
 | Trace | Held in worst 10 s | BacktrackB | First confirmed | BacktrackA first |
 |---|---|---|---|---|
@@ -299,11 +313,8 @@ holds needed). Outbound holds and frame hitches are not inbound holds (ticks not
 | Drip Backtrack, Delay 100 (holds 66-110 ms) | 0 | 0 | | BacktrackA catches it |
 | every legit trace (corpus, velocity, autoclicker, fastbreak, noslow) | at most 1036 ms | 0 | | |
 
-Known false-positive risks: a downlink worse than delta002's bad wifi at a low floor. The synthetic bad connection in
-`LagChecksTest` (spikes of 120-310 ms every 1.3 s, ~1.3 s held per 10 s) fails BacktrackB; it is denser than any real
-trace. At 1500 ms it would pass, but Vape Backtrack 1-100 would be caught after 176 s instead of 56 s and LagRange 302
-after 56 s instead of 13 s; the default follows the corpus (strict). Raise `margin` (ms) if bad-wifi players flag.
-Short Backtrack delays (100 ms or less) stay with BacktrackA.
+The table is from the fixed limit. Known false-positive risk: a line that gets worse just as the fight starts. Raise
+`margin` (ms) if bad-wifi players flag. Short Backtrack delays (100 ms or less) stay with BacktrackA.
 
 **Combat only (2026-11-17).** A hold is only counted when the player attacked or got knockback (`S12`) at most 10 s
 before it began, or during it. Live false positives the same day: Charli walking alone (~20 ms ping, 150-400 ms
@@ -1193,7 +1204,7 @@ Run one scenario with `./gradlew :core:test --tests '*LagNetworkSimulationTest*'
   counting), calm needs 10 s (was 5), and the combat count must beat the expected count by 3 standard deviations
   (since 2026-12-23 the Poisson chance itself) unless the holds are steady.
 - **BacktrackB on symmetric bad wifi:** B now has a calm baseline. It needs 20 s of calm (no hit or knockback within
-  10 s) and fails only when held time in combat is 3x the calm share (prior: 200 ms per 10 s).
+  10 s); since 2026-12-23 it fails by the chance that the line holds this much by itself (see BacktrackB).
 
 ### BacktrackD (retired 2026-12-20)
 Retired: BacktrackG does its job (see "BacktrackG: two fights at 60 ms+" below). The ID is never reused; an old
