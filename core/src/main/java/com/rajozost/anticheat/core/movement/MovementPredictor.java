@@ -2230,6 +2230,16 @@ public final class MovementPredictor {
      */
     private boolean search(BlockStates w, Tick t, int striderFrom, int striderTo, boolean otherGround,
             boolean stateGround, boolean mayJump) {
+        if (cutsMoves) {
+            trial.recall();
+        }
+        boolean landed = searchAll(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+        trial.forget();
+        return landed;
+    }
+
+    private boolean searchAll(BlockStates w, Tick t, int striderFrom, int striderTo, boolean otherGround,
+            boolean stateGround, boolean mayJump) {
         // An input that ends farther off than the closest one, than any tolerance the tick may get (looseSlack, and
         // the caller's margin) and than two sine tables differ changes nothing below but how far a move could go.
         boolean cuts = cutsMoves && !start.flying && !trackFlight;

@@ -737,6 +737,13 @@ within a slack. No margin changed; the state after a left-out tick is now what t
   block: a move out of one meets nothing. Flat open ground is recognised first (one pass over the cells), and the played
   moves come from a budget of 4,000, refilled by 40 a tick: a client that provokes them in every tick costs 30 % more
   block reads (`FarPositionTest`).
+- **What one tick may cost.** Every start, pending knockback, unsure item and unsure speed multiplies the inputs, and all
+  of them share one cap: 40,000 block reads (about 2 ms). First come the closest starts with every knockback, then the
+  idle ticks, then the starts around the slack. A tick that reaches the cap is possible, never a miss: any of its
+  knockbacks may have been taken, and the motion is learned again. An input that cannot end near the client is cut before
+  its move, where most of its blocks are read: blocks only shorten a move, so it ends between the start and where its
+  motion leads, or a step higher. `WorstTickTest` fails on the worst single tick, and plays predictors with and without
+  the cut side by side: the same verdict, state and knockback in every tick.
 - A teleport next to the last sent position: 1.8.9 measures its 0.03 from the position it last *sent*, so a tick that
   walks from the teleport back to it is left out however far it went. Its motion stays as unknown as before.
 - A step up from a start not exactly known leaves no vertical motion, a jump to the same height does: the client's
