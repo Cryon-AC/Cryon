@@ -56,7 +56,7 @@ abstract class QueueRows {
         n = mob ? 3 : 2;
     }
 
-    /** Scratch shared by a viewer's entities, held by its {@link TrackedPlayer.Generation}. */
+    /** Scratch shared by a viewer's entities, held by its {@link Generation}. */
     static final class Scratch {
         final double[] next = new double[TrackedPlayer.MAX_BRANCHES * ROW];
         final double[] work = new double[WORK_ROWS * ROW];
@@ -124,7 +124,7 @@ abstract class QueueRows {
     abstract void fromAnywhere(Scratch s, int depth, double x, double y, double z, float ticks);
 
     /** One {@code interpolate()} of work row {@code depth}, whose successors go into {@code next}. */
-    abstract void step(TrackedPlayer p, TrackedPlayer.Generation next, Scratch s, boolean coarse, int depth, long count,
+    abstract void step(TrackedPlayer p, Generation next, Scratch s, boolean coarse, int depth, long count,
                        double clock, boolean optional);
 
     /**
@@ -178,7 +178,7 @@ abstract class QueueRows {
     /**
      * The successors of branch {@code b}, with updates applied up to {@code count}, into {@code next}.
      */
-    void advance(TrackedPlayer p, TrackedPlayer.Generation next, boolean coarse, int b, long applied, long count,
+    void advance(TrackedPlayer p, Generation next, boolean coarse, int b, long applied, long count,
                  double clock, boolean optional) {
         Scratch s = next.steps();
         copy(rows, b * ROW, s.work, 0);
@@ -187,7 +187,7 @@ abstract class QueueRows {
     }
 
     /** Branch {@code b} as it is, into {@code next}: the client may not have ended a tick. */
-    void keep(TrackedPlayer p, TrackedPlayer.Generation next, boolean coarse, int b, long applied, double clock) {
+    void keep(TrackedPlayer p, Generation next, boolean coarse, int b, long applied, double clock) {
         Scratch s = next.steps();
         copy(rows, b * ROW, s.work, 0);
         p.shown(b, s.shown, 0);
@@ -200,7 +200,7 @@ abstract class QueueRows {
      * entity. A running interpolation ignores a packet that also has the last one's rotation, which is not known here:
      * both successors.
      */
-    private void emit(TrackedPlayer p, TrackedPlayer.Generation next, Scratch s, boolean coarse, int depth, long from,
+    private void emit(TrackedPlayer p, Generation next, Scratch s, boolean coarse, int depth, long from,
                       long count, double clock, boolean optional) {
         double[] w = s.work;
         int o = depth * ROW;
@@ -317,7 +317,7 @@ abstract class QueueRows {
      * Adds work row {@code depth} to {@code next}, or merges it into one on the same path ({@link #joined}): while the
      * slack stays within {@link #MERGE_SLACK}, always with {@code coarse}.
      */
-    final void insert(TrackedPlayer p, TrackedPlayer.Generation next, Scratch s, boolean coarse, int depth,
+    final void insert(TrackedPlayer p, Generation next, Scratch s, boolean coarse, int depth,
                         long count, double clock) {
         double[] w = s.work;
         int o = depth * ROW;
@@ -361,7 +361,7 @@ abstract class QueueRows {
      * Merges rows on one path, the nearest in timing first, until {@link #ENOUGH} are left or none can be. The slack
      * that adds shrinks with every tick that more work is left than the type's update interval.
      */
-    void thin(TrackedPlayer.Generation next) {
+    void thin(Generation next) {
         Scratch s = next.steps();
         double[] rows = s.next;
         double most = 4.0D * MERGE_SLACK;
@@ -391,7 +391,7 @@ abstract class QueueRows {
         }
     }
 
-    private void thinInFog(TrackedPlayer.Generation next) {
+    private void thinInFog(Generation next) {
         double[] rows = next.steps().next;
         for (int i = 0; i < next.count; i++) {
             for (int j = next.count - 1; j > i; j--) {
@@ -403,7 +403,7 @@ abstract class QueueRows {
     }
 
     /** Row {@code j} is in row {@code i} now; the last one takes its place. */
-    private static void drop(TrackedPlayer.Generation next, int i, int j) {
+    private static void drop(Generation next, int i, int j) {
         next.include(i, j);
         int last = --next.count;
         if (j != last) {
@@ -434,7 +434,7 @@ abstract class QueueRows {
         double radius = 0.5D * (d + own + r);
         double f = (radius - own) / d;
         ball(ball, ball[0] + (x - ball[0]) * f, ball[1] + (y - ball[1]) * f, ball[2] + (z - ball[2]) * f,
-                radius + TrackedPlayer.ENCLOSE_SLACK);
+                radius + Generation.ENCLOSE_SLACK);
     }
 
     static double squared(double x, double y, double z) {

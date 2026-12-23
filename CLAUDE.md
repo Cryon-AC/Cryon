@@ -237,4 +237,4 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   checks kobles på, aldrig pr. pakke); 1.8.8 bit-identisk og lige så hurtig.
 - Netværksopsætninger (direkte, egen proxy, klassisk TCPShield, Sentry Tunnel) og hvilke lag-checks de bevarer:
   `docs/NETWORK.md`.
-- Øvrige docs: `docs/design/phase0-architecture.md`, `docs/REPLAY.md`, `docs/reference/client-1.8.9.md`, `docs/research/`.
+- Øvrige docs: `docs/REPLAY.md`, `docs/reference/client-1.8.9.md`, `docs/research/`.

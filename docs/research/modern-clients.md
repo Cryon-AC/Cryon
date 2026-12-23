@@ -1,8 +1,8 @@
 # Clients 1.9 to 26.4 on a 1.8.8 server: version mechanics, how others detect them, our coverage (2026-12-22)
 
 What changes per release, what of it still reaches a 1.8.8 server, how other anticheats handle it, what Cryon judges
-today and what is missing. Facts Cryon already uses stay in [`docs/CLIENT-1.9.md`](../CLIENT-1.9.md); combat plan in
-[`1.9-combat.md`](1.9-combat.md); per-family status and order in issue #261. This file adds what the other sources
+today and what is missing. Facts Cryon already uses stay in [`docs/CLIENT-1.9.md`](../CLIENT-1.9.md);
+per-family status and order in issue #261. This file adds what the other sources
 show and the gaps (section 7). Open holes are not described here (`AGENTS.md`, "Privacy and public content").
 
 ## Sources
@@ -118,7 +118,7 @@ motion along the look but is capped by the 3.1 hit point.
   `BadPacketsR/Z`) need the native tick end and input packets, which ViaVersion removes on a 1.8 backend; there Grim
   treats every 1.9+ client as skipping ticks and widens (`canSkipTicks`), including 1.21.2+ clients that Via 5.13 makes
   exact. Its combat on 1.9+ is Reach/Hitbox with that widening and `PacketOrderB`; no click, triggerbot or aim
-  statistics (`1.9-combat.md`).
+  statistics.
 - **Intave** (README): "the only one able to simulate multiple ticks between the currently sent and previous movement --
   necessary for 1.9-1.20.1 simulation", and its matrix marks 1.9.4-1.21.1 and 1.21.2+ clients as fully supported on a
   1.8.8 server. No method beyond that is public to us (code not read, licence above).
@@ -135,7 +135,7 @@ has both), and the families still off for 1.9+ (#261).
 - LiquidBounce nextgen is a 26.x Fabric client. Its combat and movement modules branch on the target version that
   ViaFabricPlus is set to (swing order, criticals, weapon choice, NoFall, sneak, tower, NoSlow): set to 1.8, it joins
   as protocol 47 and sends 1.8 packets in 1.8 order.
-- Cooldown-timed auras (Meteor, Wurst) attack every tick on ViaVersion's attack speed 20 (`1.9-combat.md`).
+- Cooldown-timed auras (Meteor, Wurst) attack every tick on ViaVersion's attack speed 20.
 - Crystal, anchor, totem, elytra, mace and spear modules have no items to act on here (end crystals stand in the End
   only), but the packets they send break the same client rules on every server.
 
