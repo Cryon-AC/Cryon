@@ -37,7 +37,11 @@ Velocities under 0.1 blocks/tick on an axis (up or down) are not judged on that 
 
 A velocity written after transaction s is applied once s is answered at the earliest, and certainly once a later
 transaction is answered (the plugin writes one right before and one right after every `S12` for the player). Every tick in that window is
-tried and the closest one counts. It is settled at the first tick at which it was certainly applied. If a later
+tried and the closest one counts. VelocityB and F keep the eight that may come closest; where more fit into the window
+(an answer lost and sent again), the space of those left out must be clear along the velocity's larger axis and none of
+them may explain it there (since 2026-12-23: the real tick, stopped by a wall on the small axis, was left out for one that
+only fitted that axis, 2 of 2,000 legit runs on a line that loses packets). It is settled at the first tick at which it was
+certainly applied. If a later
 velocity may have replaced it before any tick ran (combos), it is dropped unless it matched on every judged axis.
 A vertical miss needs open air around every tick of the window, not only around the closest one (all versions, since
 2026-12-22: `VelocityOmittedStartTest`, a knockback that leaves a cobweb and is followed by an omitted position).
@@ -47,7 +51,9 @@ A vertical miss needs open air around every tick of the window, not only around 
 For 10 ticks after a knockback, every tick whose move and the move before it started in the air must follow from the
 previous displacement: x/z times 0.91 (friction is chosen from onGround *before* the move), times 0.6 per sprinting
 attack, plus at most one air input of 0.026. Catches cheats that keep the first tick and cut the knockback a few
-ticks later (Vape `Ticks`, Drip `Delay Ticks`). Judged only when the space around both moves is clear.
+ticks later (Vape `Ticks`, Drip `Delay Ticks`). Judged only when the space around both moves is clear: from 1E-6 above
+the feet (`MotionView.INSET`; before 2026-12-23 from 0.001, so a block whose top was 0.0003 over the feet of a player
+falling beside it stopped the move unseen, one legit fight in 150; KeepSprint, NoSlow and Sprint too).
 
 ## A jump in the knockback tick
 
@@ -236,7 +242,7 @@ A real 1.8.9 input has only a few lengths (`Entity.moveFlying`, client float ari
 | Keys | x0.98 (`onLivingUpdate`); straight or diagonal (a diagonal is normalised, a straight key is not: 0.98 vs 1.0 of the friction) |
 | Sneak (`MovementInputFromOptions`) | x0.3, only if the player may sneak in the tick |
 | Item in use (`EntityPlayerSP`: block hit, eating, bow) | x0.2, only while a `C08` use may still be active (as PredictionChecks) |
-| Ground friction | movement speed attribute (`ClientSpeed`: walk, sprint, Speed, plugin walk speeds) x 0.16277136 / (0.6 x 0.91)^3; the sprint modifier only with forward held and no sneak/item (sprinting stops without it) |
+| Ground friction | movement speed attribute (`ClientSpeed`: walk, sprint, Speed, plugin walk speeds) x 0.16277136 / (0.6 x 0.91)^3; the sprint modifier only with forward held and no sneak/item (sprinting stops without it; a 1.14+ client sprints on with both) |
 | Air | 0.02 or 0.026 (`jumpMovementFactor`) |
 
 So a cut of a few percent no longer passes as "half a W": a player facing the attacker who releases the keys (or a
@@ -404,7 +410,9 @@ fights passes it at any reset rate (red team `velocity-jumpreset`: every knockba
 flag). A hand jumps in the knockback tick only by anticipating the hit, and anticipation that hits the tick misses it
 by one about as often; a module adds a spike in exactly the tick the client applies `S12`.
 
-- **Observed** per knockback VelocityE places (same window, usable ticks, exact positions): a jump in the knockback
+- **Observed** per knockback VelocityE places (same window, usable ticks, the height known: positions sent, or left out
+  while the player stands on the floor of the last one; before 2026-12-23 a player hit while it stood still did not
+  count, and `JumpTimingTest`'s module was never seen once its client left positions out as vanilla does): a jump in the knockback
   tick when the player was standing (on the ground after both moves before it), and a jump in the tick before when
   it was standing before that. A held jump key leaves the ground the tick after landing, so bunny hops count in
   neither (with them the share before reached 15-30 % in `MovementSimulation` and hid a module resetting every
@@ -432,8 +440,9 @@ Hands: a near-perfect resetter (60 % / 20 % / 20 %) and one aiming with -3..+3 t
 hops with the key held 10 / 33 / 70 % of the time and a resetter who also hops (100 seeds each): 0 failures, lowest
 tail 10^0 (the test fails below 10^-2). Red team (`velocity-jumpreset`, `MovementSimulation` duel with its random
 walker, inventory and bunny hops): see "Red team" below. Traces (175, `ScoreboardTest`): 0 on every legit trace;
-Drip Lite Legit (`velocity-driplite-legit-c76-zombie`, a jump-reset module, VelocityE 11 / 9) 2 failures, not
-confirmed in its 76 s; Drip Legit (`velocity-drip-legit-alfa`) 0 (VelocityE's).
+Drip Lite Legit (`velocity-driplite-legit-c76-zombie`, a jump-reset module, VelocityE 11 / 9) and Drip Legit
+(`velocity-drip-legit-alfa`) 0 (VelocityE's). Up to 2026-12-23 the first had 2 unconfirmed failures: a knockback the player
+took standing still counted only when it jumped, so its 28 resets of 61 (46 %) looked like 28 of 47 (60 %).
 
 **Known risks:** a module that resets under about 40 % of its knockbacks behind 12 %+ random jumps passes, as does one
 that jumps in the tick before as often as in the knockback tick (which gives up the reset on those knockbacks). Wanted:
@@ -685,6 +694,11 @@ flags (`CheckService.viaFlagOnly`). Facts and sources: `docs/CLIENT-1.9.md`.
 - Motion cutoff 0.003 from 1.9 (0.005 for 1.8), by horizontal length from 1.21.5; the expected knockback and the
   sweep use it (`cut`, `cutH`).
 - 1.14+ moves y, then the larger of x and z first: the box sweep widens the z range by the observed move.
+- A sprint jump beside the edge of a ceiling may be lost: the step gets farther than the jump, so the client stays on
+  the floor (before 1.14, 1.8 too), under the ceiling (1.14-1.20) or at the lowest height that gets it farther (1.21+),
+  off the ground and with the jump's 0.2 along the yaw. An axis a block may have stopped is judged with that push too,
+  except at the knockback's own height, where there was no jump
+  (`ModernVelocityTest.jumpsLostBesideACeilingFailNothing`: one VelocityB failure in 10 to 40 fights with jumps before).
 - 1.16.2+ holds a sneaking player at edges in the air too: an air tick with sneak is judged only vertically, and the
   sneak edge exemption in the knockback tick applies in the air.
 - Skipped ticks (1.9-1.21.1): `TickGaps` per check. The knockback tick allows one move threshold more when the tick

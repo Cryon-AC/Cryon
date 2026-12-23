@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -110,6 +111,112 @@ class ModernVelocityTest {
             }
         }
         assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    /** A player who mostly stands still and is hit, beside blocks and under ceilings, on good lines and poor ones. */
+    @Test
+    void hitWhileStandingStillFailsNothing() {
+        List<String> failures = new ArrayList<>();
+        long hits = 0;
+        for (int protocol : RELEASES) {
+            for (long seed = 11; seed <= 14; seed++) {
+                boolean poor = seed % 2 == 0;
+                Outcome o = run(protocol, seed, Protocols.sendsTickEnd(protocol), sim -> {
+                    legit(sim, 3);
+                    sim.stands = true;
+                    sim.stalls = poor;
+                });
+                hits += o.sim.groundKnockbacks;
+                if (!o.flags.isEmpty()) {
+                    failures.add(protocol + " seed " + seed + " " + o.flags + " " + o.details);
+                }
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+        assertTrue(hits > 5_000, "hits on the ground " + hits);
+    }
+
+    /**
+     * A jump beside the edge of a ceiling stays on the floor (before 1.14 and from 1.21) or under the ceiling and keeps
+     * only its sprint push, because the step gets farther than the jump, here in the tick of a knockback.
+     */
+    @Test
+    void jumpsLostBesideACeilingFailNothing() {
+        long[][] runs = {{Protocols.V1_9, 1001}, {Protocols.V1_9, 1015}, {Protocols.V1_9, 1016}, {340, 1032},
+                {404, 1027}, {Protocols.V1_21, 1025}, {Protocols.V1_21_11, 1007}, {Protocols.V1_21_11, 1024}};
+        for (long[] r : runs) {
+            Outcome o = run((int) r[0], r[1], Protocols.sendsTickEnd((int) r[0]), sim -> {
+                legit(sim, 3);
+                sim.jumpResetChance = 0.6D;
+            });
+            assertEquals(0, o.flags(CheckType.VELOCITY_B), r[0] + " seed " + r[1] + " " + o.details);
+        }
+    }
+
+    /** Legit fights ({@code protocol, seed, share of knockbacks the player jumps in, in percent}) that failed once. */
+    private static void nothingFails(int[][] fights) {
+        for (int[] r : fights) {
+            Outcome o = run(r[0], r[1], Protocols.sendsTickEnd(r[0]), sim -> {
+                legit(sim, 3);
+                sim.jumpResetChance = r[2] / 100.0D;
+            });
+            o.flags.remove(CheckType.VELOCITY_E);
+            o.flags.remove(CheckType.VELOCITY_I);
+            assertTrue(o.flags.isEmpty(), r[0] + " seed " + r[1] + " " + o.flags + " " + o.details);
+        }
+    }
+
+    /**
+     * What an idle tick the client does not send hides: an explosion that stops a fall, one up against a ceiling, the
+     * first of two pushes, the keys, a jump whose rise a step took, the ice or the end of a wall the player slid to.
+     */
+    @Test
+    void whatAnIdleTickHidesFailsNothing() {
+        nothingFails(new int[][] {{Protocols.V1_9, 1029, 60}, {Protocols.V1_9, 1035, 60}, {404, 2108, 0}, {754, 2130, 30},
+                {340, 2096, 0}, {340, 1022, 60}, {340, 1042, 30}, {404, 1076, 30}, {754, 2105, 30},
+                {Protocols.V1_9, 3203, 0}, {767, 3017, 0}, {754, 4069, 0}});
+    }
+
+    /** From a start not exactly known the head met a ceiling's edge or passed beside it. */
+    @Test
+    void aCeilingsEdgeWithinTheSlackFailsNothing() {
+        nothingFails(new int[][] {{Protocols.V1_9, 2078, 0}, {Protocols.V1_9, 2081, 30}});
+    }
+
+    /** A sneaker stood still at an edge with a knockback behind it, and jumped. */
+    @Test
+    void aKnockbackBehindASneakEdgeFailsNothing() {
+        nothingFails(new int[][] {{754, 2189, 30}, {767, 2197, 0}, {754, 2453, 30}, {754, 2471, 0}});
+    }
+
+    /** From a start not exactly known a wall stopped the client on its way, not where it ended. */
+    @Test
+    void aWallPassedOnTheWayFailsNothing() {
+        nothingFails(new int[][] {{498, 3186, 0}});
+    }
+
+    /** 1.13.2: a fall steps onto a carpet and ends above it, a tick not sent sinks to it, and the jump starts there. */
+    @Test
+    void aJumpAfterSinkingToTheFloorFailsNothing() {
+        nothingFails(new int[][] {{404, 3106, 30}});
+    }
+
+    /** 1.14-1.20.6: a knockback under a low ceiling steps past it and rises behind it. */
+    @Test
+    void aKnockbackThatRisesBehindACeilingFailsNothing() {
+        nothingFails(new int[][] {{498, 3092, 0}});
+    }
+
+    /** 1.14+ sprints on while it eats: the input is the sprint's x0.2. */
+    @Test
+    void aKnockbackWhileEatingInASprintFailsNothing() {
+        nothingFails(new int[][] {{774, 2061, 0}});
+    }
+
+    /** The feet end less than 0.001 under the top of a block beside the player, which stops it like any other. */
+    @Test
+    void fallingCloseBesideABlockFailsNothing() {
+        nothingFails(new int[][] {{Protocols.V1_9, 2115, 0}, {340, 2223, 0}, {404, 2024, 0}, {498, 2150, 30}});
     }
 
     /** A cheat of {@link ModernMovementSimulation} and the family that must flag it on every release. */

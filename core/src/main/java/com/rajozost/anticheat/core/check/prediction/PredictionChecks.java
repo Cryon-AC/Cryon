@@ -671,6 +671,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
         skips = player.skipsTicks();
         int ghosts = 0;
+        boolean oneTick = true;
         if (player.skipsTicks()) {
             if (player.tickStatusOnly()) {
                 // The translator's idle packet (ViaVersion on a proxy, or with nms-player-ticking off), not a tick of
@@ -678,7 +679,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 fillers = Math.min(fillers + 1, MovementPredictor.MAX_GHOSTS);
                 return;
             }
-            ghosts = Math.min(fillers + player.skippedBeforeTick(), MovementPredictor.MAX_GHOSTS);
+            ghosts = Math.min(fillers + player.maySkipBeforeTick(), MovementPredictor.MAX_GHOSTS);
+            oneTick = fillers + player.skippedBeforeTick() == 0;
             fillers = 0;
             // The client sends its sneak and sprint changes in the ticks it skips too: two or more since the last
             // flying packet passed through the other state, which a skipped tick may have run with.
@@ -715,6 +717,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             flags |= RESET | player.teleportAnswerDoubt() << RESET_DOUBT;
             if (player.answersHideTicks()) {
                 ghosts = 1;
+                oneTick = false;
             }
         }
         if (player.maybeTeleportAnswer()) {
@@ -838,7 +841,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         // 1.9+: an item may be in use the server does not see (the off hand, a shield the translator shows): both.
         boolean modern = Protocols.newerThan18(protocol);
         int item = itemPossible || modern ? 2 : 0;
-        if ((itemPossible && !modern || modern && ghosts == 0) && surelyUsing(player, acked)) {
+        if ((itemPossible && !modern || modern && oneTick) && surelyUsing(player, acked)) {
             flags |= ITEM_SURE;
         }
         sureSlot = player.reportedSlot();
@@ -1837,6 +1840,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private void offerVelocities(MovementPredictor.Tick t, long acked, long later) {
         t.velocity = 0;
         t.velAlts = 0;
+        t.idleAlts = 0;
         int eligible = -1;
         int forced = -1;
         for (int k = 0; k < pSize && pSerial[k] < later; k++) {
@@ -1930,6 +1934,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
         t.velocity = none ? 1 : 2;
         t.velAlts = count - 1;
+        if (t.ghosts > 0) {
+            offerIdle(t, from);
+        }
         if (overflow) {
             // More distinct prefixes than are tried: followed, not judged.
             t.noJudge = true;
@@ -2092,6 +2099,32 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** Fall damage (half hearts) GroundSpoofA landings owed in total. */
     public long owedDamage() {
         return owedDamage;
+    }
+
+    /**
+     * The prefixes this tick cannot end with, because a later one is certain: a client that skips idle ticks may have
+     * taken them in one ({@code Tick.idleAlts}), and the rest in the tick itself.
+     */
+    private void offerIdle(MovementPredictor.Tick t, int from) {
+        boolean adds = true;
+        double x = 0.0D;
+        double y = 0.0D;
+        double z = 0.0D;
+        int n = t.velAlts;
+        for (int b = 0; b < from && n < MovementPredictor.MAX_VELOCITY_ALTS; b++) {
+            adds &= pAdds[b];
+            x = (pAdds[b] ? x : 0.0D) + pX[b];
+            y = (pAdds[b] ? y : 0.0D) + pY[b];
+            z = (pAdds[b] ? z : 0.0D) + pZ[b];
+            if (!adds || x != 0.0D || y != 0.0D || z != 0.0D) {
+                t.altAdds[n] = adds;
+                t.altX[n] = x;
+                t.altY[n] = y;
+                t.altZ[n] = z;
+                n++;
+            }
+        }
+        t.idleAlts = n - t.velAlts;
     }
 
     /**

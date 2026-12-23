@@ -123,6 +123,7 @@ class WorstTickTest {
         Random r = new Random(7);
         MovementPredictor predictor = new MovementPredictor();
         predictor.readCap = cap;
+        predictor.runCap = cap == Integer.MAX_VALUE ? cap : MovementPredictor.MAX_RUNS;
         MovementPredictor.Tick t = new MovementPredictor.Tick();
         t.protocol = protocol;
         t.exact = true;
@@ -187,7 +188,9 @@ class WorstTickTest {
                 MovementPredictor plays = new MovementPredictor();
                 plays.cutsMoves = false;
                 cuts.readCap = Integer.MAX_VALUE;
+                cuts.runCap = Integer.MAX_VALUE;
                 plays.readCap = Integer.MAX_VALUE;
+                plays.runCap = Integer.MAX_VALUE;
                 Client c = new Client(protocol, r);
                 for (int i = 0; i < 250; i++) {
                     c.next(world);
