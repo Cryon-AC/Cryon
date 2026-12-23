@@ -192,9 +192,9 @@ public final class MovementPredictor {
         public float sprintSpeed = (float) (0.1D * 1.3D);
         /** The attribute may hold the other sprint state (the server's S20 replaced the client's modifiers). */
         public boolean speedEither;
-        /** 1.14+: the client may have handled the server's own flags without the sprint before it, and sprints again. */
+        /** 1.14+: the client may have started it with the other sprint state than it left the last one with (told so). */
         public boolean sprintTold;
-        /** 1.14+: the client may have handled the server's own flags before it that say it swims. */
+        /** 1.14+: the client may have been told right before it that it sprints and swims. */
         public boolean swimTold;
         public int jumpBoost;
         /**
@@ -959,19 +959,21 @@ public final class MovementPredictor {
             landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
             start.body = body;
         }
-        if (!landed && t.sprintTold && start.airSprinting
-                && (start.body & (PlayerPhysics.SWIMS | PlayerPhysics.EYES_WET)) != 0) {
-            // The server's own flags took the sprint before the tick, and the swim with it; the client, whose sprint
-            // key is down, sprints again in the same tick without a word, but swims only from the next one on.
-            start.airSprinting = false;
+        if (!landed && t.sprintTold && (start.body & (PlayerPhysics.SWIMS | PlayerPhysics.EYES_WET)) != 0) {
+            // The server's own flags changed the sprint, which decides whether the client swims, before the tick. In it
+            // the client's keys may change it back, without a word to the server.
+            start.airSprinting = !start.airSprinting;
             landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
-            start.airSprinting = true;
+            start.airSprinting = !start.airSprinting;
         }
-        if (!landed && t.swimTold && start.airSprinting && (start.body & PlayerPhysics.SWIMS) == 0) {
-            // Or they told a client that swims no more that it does: it goes on where it sprints in water.
+        if (!landed && t.swimTold && liquid && (start.body & PlayerPhysics.SWIMS) == 0) {
+            // They told a client that swims no more that it does: it goes on where it sprints in water.
             int body = start.body;
+            boolean sprint = start.airSprinting;
             start.body |= PlayerPhysics.SWIMS;
+            start.airSprinting = true;
             landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+            start.airSprinting = sprint;
             start.body = body;
         }
         if (others != 0 && si == 0 && this.bestScore > looseSlack) {

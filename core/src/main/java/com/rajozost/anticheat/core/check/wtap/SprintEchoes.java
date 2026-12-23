@@ -42,7 +42,7 @@ public final class SprintEchoes {
     private int startHead;
     private int startCount;
 
-    // Reported echoes of a swim (1.13+ servers): the transaction written before each.
+    // Reported echoes of a sprint and a swim (1.13+ servers): the transaction written before each.
     private final long[] swimSeqs = new long[MAX];
     private int swimHead;
     private int swimCount;
@@ -61,7 +61,7 @@ public final class SprintEchoes {
 
     /** A reported {@code S1C} flag byte; {@code seq} is the transaction written before it. */
     public void onSelfFlags(int flags, long seq) {
-        if ((flags & 16) != 0 && (swimCount == 0 || swimSeqs[(swimHead + swimCount - 1) % MAX] != seq)) {
+        if ((flags & 24) == 24 && (swimCount == 0 || swimSeqs[(swimHead + swimCount - 1) % MAX] != seq)) {
             if (swimCount == MAX) {
                 swimHead = (swimHead + 1) % MAX;
                 swimCount--;
@@ -189,7 +189,7 @@ public final class SprintEchoes {
         return false;
     }
 
-    /** As {@link #possibleStart} for one with the swim bit on: the client swims on by it if it sprints in water. */
+    /** As {@link #possibleStart} for one with the sprint and the swim bit on. */
     public boolean possibleSwim(long acked, long prevAcked) {
         for (int i = 0; i < swimCount; i++) {
             long seq = swimSeqs[(swimHead + i) % MAX];

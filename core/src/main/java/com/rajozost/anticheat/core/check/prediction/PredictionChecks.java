@@ -820,8 +820,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (lastSprint && !sprint && stopUnexplained(player, acked, ghosts != 0)) {
             flags |= STOP_FREE;
         }
-        if (sprint && Protocols.modernCollision(protocol)) {
-            if (echoes.possible(player.selfFlagsReported(), acked, prevTickAcked)) {
+        if (player.selfFlagsReported() && Protocols.modernCollision(protocol)) {
+            if (lastSprint ? echoes.possible(true, acked, prevTickAcked)
+                    : echoes.possibleStart(true, acked, prevTickAcked)) {
                 flags |= SPRINT_TOLD;
             }
             if (echoes.possibleSwim(acked, prevTickAcked)) {
