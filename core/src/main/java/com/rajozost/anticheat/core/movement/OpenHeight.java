@@ -68,6 +68,8 @@ final class OpenHeight {
     private boolean ladderNear;
     /** Gravity made the motion after the last tick. */
     private boolean fell;
+    /** The last move was not gravity's, and a block near it may be why (a ceiling), which can be gone by the next tick. */
+    private boolean bent;
     /** Ticks left that are not judged. */
     private int wait = CALM_TICKS;
 
@@ -76,6 +78,7 @@ final class OpenHeight {
         known = false;
         moved = Double.NaN;
         lastExact = false;
+        bent = false;
         wait = CALM_TICKS;
     }
 
@@ -98,10 +101,10 @@ final class OpenHeight {
             from = Math.abs(back) <= limit ? t.backY : Double.NaN;
             off = Math.abs(back) > limit ? closer(off, back) : 0.0D;
         }
-        if (!t.exact || t.onGround || !known || !fell || marked || lifted || wait > 0 || Protocols.legacy(t.protocol)) {
-            return 0.0D;
-        }
-        if (!(Math.abs(off) > limit)) {
+        boolean fromBent = bent && !ground;
+        bent = Math.abs(off) > limit;
+        if (!bent || !t.exact || t.onGround || !known || !fell || marked || lifted || wait > 0
+                || Protocols.legacy(t.protocol)) {
             return 0.0D;
         }
         // Knocked up, faster than a jump: a ceiling may be that far away.
@@ -109,7 +112,8 @@ final class OpenHeight {
         if (ground && t.effectAlt) {
             rise = Math.max(rise, jump(t.altJumpBoost));
         }
-        return open(t, w, Math.max(t.y, y + rise)) ? off : 0.0D;
+        bent = !open(t, w, Math.max(t.y, y + rise));
+        return bent || fromBent ? 0.0D : off;
     }
 
     /** {@link #miss} for a move from height {@code start}, whatever is around the player; NaN if not known. */

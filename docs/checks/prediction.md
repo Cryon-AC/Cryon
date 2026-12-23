@@ -1325,3 +1325,17 @@ stairs and slabs. Cheat side: the branch attacks (`<branch>-speed`) and the moti
 `MovementSimulation`'s world, which has ice, packed ice, soul sand, slime, cobwebs, slabs, stairs, fences, a ladder,
 a pool and head-hitters; all are closed at 0 except the left-out-position slack already listed above. Not covered:
 boats and minecarts (neither simulator spawns entities; ticks touching one stay unjudged by design).
+
+### Round 8: blocks that are gone, and ticks nobody saw (2026-12-23)
+
+Single misses of legit clients, found by the oracle on seeds 7000-8013, the packet fuzzer and 5,967 simulated 1.9+ runs:
+
+- **A miss in a tick without a position** gets the same second look as one with a position (`shiftedStart`): from every
+  start within the slack, with the 0.03 around the last sent position as its end. A box just off a block's edge steps
+  up onto it, one on the edge does not.
+- **A block of the client's own dig** near such a start is tried there and gone (a door dug under the feet).
+- **A cobweb near a position left out** may be gone before the next tick: in it and out of it are both tried.
+- **A ceiling dug right after the bump**: the height rule (`OpenHeight`) computed the next motion from the shortened
+  rise, but the ceiling had set it to 0 and was gone. A move that a block may have bent is not the next one's start.
+- **1.9+, ticks without a packet**: a sprint or a sneak may begin and end in them with a key of its own (`IdleTapTest`),
+  and by a ladder the jump key held climbs without moving yet (1.14+).

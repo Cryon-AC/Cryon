@@ -16,6 +16,8 @@ class GoneBlocksTest {
     private final PlayerPhysics client = new PlayerPhysics();
     private final MovementPredictor predictor = new MovementPredictor();
     private final MovementPredictor.Tick t = new MovementPredictor.Tick();
+    /** A tick that moves less than 0.03 is sent without its position. */
+    private boolean leavesOut;
 
     @Test
     void aJumpInACobwebDugBeforeTheMove() {
@@ -40,6 +42,43 @@ class GoneBlocksTest {
             tick(world, world, 1, false);
         }
         assertTrue(client.y > 2.0D);
+    }
+
+    /** The motion after the bump is the ceiling's, also for the rule that looks at the height alone. */
+    @Test
+    void aCeilingDugRightAfterTheBump() {
+        for (int ceiling : new int[] {STONE, 44 << 4 | 8}) {
+            for (int gone = 9; gone < 16; gone++) {
+                GoneBlocksTest run = new GoneBlocksTest();
+                int from = gone;
+                int[] now = {0};
+                BlockStates world = (x, y, z) -> y == 0 ? STONE : y == 3 && now[0] < from ? ceiling : 0;
+                run.stand(1.0D);
+                for (; now[0] < 24; now[0]++) {
+                    run.tick(world, world, 0, now[0] == 8);
+                }
+            }
+        }
+    }
+
+    /** A cobweb taken away in a tick without a position, which the checks know a tick later only: it jumps out of none. */
+    @Test
+    void aCobwebTakenInATickWithoutAPosition() {
+        int jumped = 0;
+        for (int gone = 10; gone < 22; gone++) {
+            GoneBlocksTest run = new GoneBlocksTest();
+            int from = gone;
+            int[] now = {0};
+            BlockStates world = (x, y, z) -> y == 0 ? STONE : y == 1 && now[0] < from ? WEB : 0;
+            BlockStates seen = (x, y, z) -> y == 1 && now[0] == from ? WEB | BlockStates.OR_AIR : world.state(x, y, z);
+            run.stand(1.0D);
+            run.leavesOut = true;
+            for (; now[0] < 30; now[0]++) {
+                jumped += now[0] == gone + 1 && !run.t.exact ? 1 : 0;
+                run.tick(world, seen, 1, now[0] == gone + 1);
+            }
+        }
+        assertTrue(jumped > 0);
     }
 
     /** On a lily pad against a wall: a low block before it that a step would pass, and one the checks do not know. */
@@ -92,10 +131,15 @@ class GoneBlocksTest {
     private void tick(BlockStates world, BlockStates seen, int forward, boolean jump) {
         client.moveSpeed = 0.1F;
         client.tick(world, forward, 0, jump, false);
-        t.exact = true;
-        t.x = client.x;
-        t.y = client.y;
-        t.z = client.z;
+        double dx = client.x - t.x;
+        double dy = client.y - t.y;
+        double dz = client.z - t.z;
+        t.exact = !leavesOut || dx * dx + dy * dy + dz * dz > 9.0E-4D;
+        if (t.exact) {
+            t.x = client.x;
+            t.y = client.y;
+            t.z = client.z;
+        }
         t.onGround = client.onGround;
         t.walkSpeed = 0.1F;
         t.sprintSpeed = (float) (0.1D * 1.3D);

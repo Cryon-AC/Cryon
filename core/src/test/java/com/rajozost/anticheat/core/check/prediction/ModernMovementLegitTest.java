@@ -164,7 +164,9 @@ class ModernMovementLegitTest {
     void heldJumpKeyOnALadderFailsNothing() {
         List<String> failures = new ArrayList<>();
         int[][] runs = {{498, 1031}, {754, 1019}, {757, 1003}, {758, 1021}, {763, 1038}, {767, 1031}, {768, 1010},
-                {769, 1031}, {774, 1039}};
+                {769, 1031}, {774, 1039},
+                // The key held in a tick without a packet.
+                {498, 1099}, {757, 1063}};
         for (int[] run : runs) {
             int seed = run[1];
             Outcome o = run(run[0], seed, Cheat.NONE, false, ModernClientSimulation.SURFACES
