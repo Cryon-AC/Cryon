@@ -396,7 +396,7 @@ final class BlockFeed implements BlockRay.Cells {
 
     private void act(int kind, int x, int y, int z, int prior, int predicted, int number, long now) {
         LatencyTracker latency = player.latency();
-        client.stands(player.self().x(), player.self().y(), player.self().z());
+        client.stands(player.self().baseX(), player.self().baseY(), player.self().baseZ());
         client.act(kind, x, y, z, prior, predicted, number, now, latency.ackedSequence(), latency.sentSequence());
     }
 }

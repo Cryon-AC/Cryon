@@ -210,6 +210,9 @@ block past the look), threshold 2.5, decay 0.05 per clean click: 2 or 3 such cli
   server knows of the pose; not judged while a new scale is on its way.
 - A piston or a shulker box moves the player after its tick, up to 0.51 along one axis. A click that such a push explains
   weighs 0.25 instead (a push is at least 0.01, so the small misses of a module that turns are not excused).
+- A block that the server refuses and that comes back inside the player puts the client back to where it stood as it
+  changed that block, without a packet that tells it (`ClientBlocks.returns`). A click that fails from the last position
+  is measured from those places too.
 - Marlow's Crystal Optimizer 2 lets a main hand without a crystal meet the crystal it hides and the off hand the block
   behind it: an off hand's click alone passes after a right click on an end crystal in the same tick. Its other clicks use
   the game's own pick.
