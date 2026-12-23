@@ -116,12 +116,6 @@ public final class SessionRegistry {
         return byUuid.get(uuid);
     }
 
-    /** UUID of the connected player with exactly this name, or null. Any thread. */
-    UUID onlineUuid(String name) {
-        Session session = name == null ? null : byName.get(name);
-        return session == null ? null : session.user().getUUID();
-    }
-
     public Collection<Session> all() {
         return byUser.values();
     }

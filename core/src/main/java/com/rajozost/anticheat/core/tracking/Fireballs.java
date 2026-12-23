@@ -488,16 +488,21 @@ public final class Fireballs {
                 if (world.flight == Protocols.FIREBALL_FASTER_THEN_MOVED) {
                     faster(world, b);
                 }
-                x[b] += Math.min(0.0D, Math.min(mx[b], fastX[b]));
-                y[b] += Math.min(0.0D, Math.min(my[b], fastY[b]));
-                z[b] += Math.min(0.0D, Math.min(mz[b], fastZ[b]));
-                toX[b] += Math.max(0.0D, Math.max(mx[b], fastX[b]));
-                toY[b] += Math.max(0.0D, Math.max(my[b], fastY[b]));
-                toZ[b] += Math.max(0.0D, Math.max(mz[b], fastZ[b]));
+                moveOrStop(b);
                 if (world.flight != Protocols.FIREBALL_FASTER_THEN_MOVED) {
                     faster(world, b);
                 }
             }
+        }
+
+        /** Along the motion, or stopped somewhere on it. */
+        private void moveOrStop(int b) {
+            x[b] += Math.min(0.0D, Math.min(mx[b], fastX[b]));
+            y[b] += Math.min(0.0D, Math.min(my[b], fastY[b]));
+            z[b] += Math.min(0.0D, Math.min(mz[b], fastZ[b]));
+            toX[b] += Math.max(0.0D, Math.max(mx[b], fastX[b]));
+            toY[b] += Math.max(0.0D, Math.max(my[b], fastY[b]));
+            toZ[b] += Math.max(0.0D, Math.max(mz[b], fastZ[b]));
         }
 
         private void rememberBefore(int b) {
@@ -664,12 +669,7 @@ public final class Fireballs {
                     // 1.21.2+: faster first, then along the motion, or stopped somewhere on it.
                     slower(world, b);
                     faster(world, b);
-                    x[b] += Math.min(0.0D, Math.min(mx[b], fastX[b]));
-                    y[b] += Math.min(0.0D, Math.min(my[b], fastY[b]));
-                    z[b] += Math.min(0.0D, Math.min(mz[b], fastZ[b]));
-                    toX[b] += Math.max(0.0D, Math.max(mx[b], fastX[b]));
-                    toY[b] += Math.max(0.0D, Math.max(my[b], fastY[b]));
-                    toZ[b] += Math.max(0.0D, Math.max(mz[b], fastZ[b]));
+                    moveOrStop(b);
                     continue;
                 }
                 // EntityFireball.onUpdate: move, then accelerate and slow down (motion factor 0.95F).

@@ -1281,12 +1281,16 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
 
     /**
      * On one axis: true if the reference box, from {@code below} under {@code at} to {@code above} over it, reaches into
-     * {@code [bMin, bMax]}, by more than a hair that a cheat could claim, or because the last teleport put it there.
+     * {@code [bMin, bMax]}, by more than a hair that a cheat could claim, or by the rounding of the last teleport. Not by
+     * a longer hair of the teleport's: a setback goes to a position the client claimed.
      */
     private static boolean within(double at, double answer, double below, double above, double bMin, double bMax) {
-        return span(at - below, at + above, bMin, bMax) > EPSILON
-                || Math.abs(at - answer) <= Math.max(ROUNDED, 4.0D * Math.ulp(at))
-                && span(answer - below, answer + above, bMin, bMax) > 0.0D;
+        if (span(at - below, at + above, bMin, bMax) > EPSILON) {
+            return true;
+        }
+        double rounding = Math.max(ROUNDED, 4.0D * Math.ulp(at));
+        double in = span(answer - below, answer + above, bMin, bMax);
+        return Math.abs(at - answer) <= rounding && in > 0.0D && in <= rounding;
     }
 
     /** On one axis: true if the client may have been stopped at {@code [bMin, bMax]} a rounding error inside it. */

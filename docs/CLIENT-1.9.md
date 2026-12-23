@@ -84,8 +84,9 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   detects the method at startup (log line `Client versions: this server's ViaVersion ...`) and reports it per session
   (`ConnectionEvents.clientTickEnd`, trace record 68); a proxy's ViaVersion is never assumed to do it. A teleport
   answer counts as the movement of its tick (`markMovementReceived`): after a teleport to the last sent position the
-  tick has no flying packet of its own; PredictionA tries that idle tick once per answer
-  (`PlayerContext.answersHideTicks`). From 5.13.1 (#5178) a dead player's flying packets stop after 20 ticks.
+  tick has no flying packet of its own; PredictionA tries that idle tick once per answer, and other players' positions,
+  a hit's aim and every check that counts ticks take one that may have run (`PlayerContext.answersHideTicks`,
+  `tickGap`). From 5.13.1 (#5178) a dead player's flying packets stop after 20 ticks.
 - **A tick end proves no player tick** (1.21.2+, `PlayerContext.tickEndAlone`). 1.21.4+ `LocalPlayer.tick` runs only
   once `hasClientLoaded`: after every join and respawn the player hangs where the teleport put it, neither falling nor
   taking knockback, until its section is compiled (up to 1.21.8 59 ticks at most, `clientLoadedTimeoutTimer`; from
@@ -744,7 +745,8 @@ Decompiled 26.2, 26.3 and 26.4.1 against 26.1, with ViaVersion `29e220a` (`Proto
 |---|---|---|---|
 | Swing packet | 26.3+ | `PUNCH` replaces `SWING`, sent explicitly after an attack, a miss and each dig tick (`LocalPlayer` no longer sends one in `swing`); ViaVersion maps it to a main-hand swing, so `C02` then `C0A` as before. Spectators still attack without one. | `Minecraft.startAttack`, `continueAttack`; `EntityPacketRewriter26_3` |
 | Swing after use, place or interact | 26.3+ | none: `swing(hand, animation, false)` animates locally only, ViaVersion adds no packet. A `C08` comes without its `C0A` (26.2 and older: one right after a successful use). | `Minecraft.startUseItem` |
-| Teleport answer | 26.3+ | `ACCEPT_TELEPORTATION` carries the position and rotation; ViaVersion writes them as the position-and-look packet older clients send right after it (not on the ground): the same `C06` answer. | `ClientPacketListener.handleMovePlayer`; `EntityPacketRewriter26_3` |
+| Dig packets | 26.3+ | on a 26.3+ server `CHANGE_DESTROY_DIRECTION` (the same block through another face) is new between `START_` and `ABORT_DESTROY_BLOCK`, so every later action has another number; it says nothing a check reads | `ServerboundPlayerActionPacket.Action`, `MultiPlayerGameMode.continueDestroyBlock` |
+| Teleport answer | 26.3+ | `ACCEPT_TELEPORTATION` carries the position and rotation; ViaVersion writes them as the position-and-look packet older clients send right after it (not on the ground): the same `C06` answer. A 26.3+ server gets the one packet, which `ModernInboundBridge` hands on as the two. | `ClientPacketListener.handleMovePlayer`; `EntityPacketRewriter26_3` |
 | Entity interpolation | 26.2 | as 26.1: 3 linear steps from the current position (`InterpolationHandler`) | `LivingEntity` |
 | Entity interpolation | 26.3 | `SteppedInterpolationHandler`: every move is queued as a step (ViaVersion: 3 ticks each), the entity walks the whole path of queued positions and only speeds up when it falls behind (`max(remaining / 2, 1)`, eased by half each tick; a player's update interval is 2). With a move every tick it trails about 2 moves, after a burst of moves several more. | `SteppedInterpolationHandler`, `LivingEntity.createInterpolationHandler`; `EntityPacketRewriter26_3` |
 | Entity interpolation | 26.4+ | stepped, but ViaVersion sets `startImmediately` for servers older than 26.3: each move cancels the queue and lerps from the current position over 3 ticks (`Player`: `create(this, 3)`), the same positions as 26.1. | `SteppedInterpolationHandler.startInterpolating`; `EntityPacketRewriter26_4.handleVecDelta` |
@@ -980,6 +982,8 @@ multiplies 1.8's deltas, so the same positions), reached in 3 steps. The rest di
 | Stepped interpolation | 26.4+ | a move or position sync is one step of 3 ticks that starts at once (ViaVersion, `startImmediately`: the server is older than 26.3): fractions `1F / 3F`, a half, then exactly the target | `SteppedInterpolationHandler.advance`, `advanceToNextStep`; ViaVersion `EntityPacketRewriter26_3`/`26_4` |
 | | 26.4+ | a rotation-only packet adds a step at the target weighted with the type's update interval (players 2, mobs 3) and sets 3 ticks again: the entity gets there sooner (players 5/9, 7/9 or 2/3 of the way, then the target; mobs 2/3 or 5/6) | `AbstractInterpolationHandler.interpolateTo` with the running target, `startInterpolating` |
 | Queued steps | 26.3 | an update does not restart anything: a move or position sync adds a step of 3 ticks (ViaVersion), a rotation-only packet one of the type's update interval n (players 2, mobs 3) at the last end; each step is walked in a line from the one before it. A running interpolation ignores an update with the last step's end and rotation (the rotation is not known: both kept). Per tick `speed += 1F / n * (max(work / n, 1F) - speed)`, then `min(speed, work)` ticks of steps are walked (`work`: the ticks left) | `SteppedInterpolationHandler.getNewPositionAndRotation`, `advance`, `setStartingPoint`; `AbstractInterpolationHandler.interpolateTo` |
+| Stated steps | 26.3+ servers, 26.3+ clients | a move and a position sync carry their way as up to several steps with the ticks each took (none: one step of the type's update interval), queued one after the other; a packet of several whose last end is the running one is one step of the interval; nothing starts at once | `VecDelta.Stepped`, `PositionPath.Stepped`; `SteppedInterpolationTracker`; `AbstractInterpolationHandler.interpolateTo` |
+| Weighted queue | 26.4 on a 26.3+ server | the steps' ticks are weights: every update makes 3 ticks left, each tick walks `total / left` of the weights still queued (floats, so a last bit may stay queued until the next tick or update) | `SteppedInterpolationHandler.advance` |
 | Mob boxes | 1.7 / 1.8 / 1.9+ / 26.1+ | 1.7.10: zombie and villager 1.8 high, skeleton (wither) 0.72 by 2.34, silverfish 0.3 by 0.7, snow golem 0.4 wide, cow 1.3; rabbit shown as a chicken, endermite as a squid (not tracked). 1.9+: creeper 1.7, skeleton (wither) 0.7 by 2.4, cow and mooshroom 1.4, wolf 0.85, villager 1.95, iron golem 2.7, horse 1.3964844 wide, rabbit 0.4 by 0.5 (26.1+: 0.49 by 0.6) | 1.7.10, 1.9.4, 1.12.2 `setSize`; 1.14.4-26.4 `EntityType` `sized`; ViaRewind `EntityPacketRewriter1_8` |
 
 `S16` is its own event since 2026-12-22 (`ConnectionEvents.serverEntityRotation`, trace record 75); older traces carry
@@ -1000,6 +1004,13 @@ path the slack stands for (1/256 tick, about 1 mm for a sprinting target, unless
 norm the slack is measured in never grows with a tick (`StepRowsTest`). Judged with the 1.21.9+ rules, 163 of 21,534
 legitimate hits were beyond reach (up to 3.44) and 29 off the box, also without any ping; with the queue 0 and 0. A
 reach of 3.3 is measured as often as on 1.8.9 (87 % of the hits beyond 3.0 over six network profiles).
+
+On a server that states the steps (26.3+, modern engine only) both 26.3 and 26.4 queue them. 26.3 stays `StepRows`,
+with the server's ticks instead of ViaVersion's three. 26.4 is `WeightRows`: a row is its rearmost client's point and the
+weights before it, how much less may be left to its first one, and the least and the most ticks left; without any doubt
+about the timing it is that client's own floats. Both share the rules around the queue (`QueueRows`: what restates an
+end, what a packet of several steps does, merging). `StatedStepsTest` holds them against the client's code
+(`ClientEntityView`) with random paths, `PacketFuzzTest.trackedViewHoldsWhatAModernClientShows` in 3,000 connections.
 
 `everyReleaseShowsTheTargetInsideABranch` checks the view after every client tick, not only at hits: on 10 releases
 (1.7.10 to 26.4, 26.3 among them) the place the client shows is inside a branch to 2E-9 in about 21,500 ticks each.
@@ -1030,8 +1041,11 @@ Rules:
   (`InboundBridge`: `Session.markFlying` only for the client's own packets).
 - FakeLagA: a stall of a client that skips idle ticks counts only when its burst holds at least two ticks (an idle span
   ends with one packet). BacktrackA counts fight and calm time only over spans without a gap above 110 ms.
-- BacktrackG keeps the calm answers that came in a tick gap of a client that skips idle ticks: a stall there can only
-  lift the calm level, which hides a step and never makes one.
+- BacktrackG leaves out answers that a client freeze held back. For a client that skips idle ticks an answer shows that
+  it runs as well as a tick does: it stands still in a fight without a tick for up to a second, but answers in every
+  frame, and a frozen one answers nothing. How long its frames are is read from its ticks' arrival (a gap of two ticks
+  counts only when the next one follows at once, otherwise a tick was left out), and from its answers' when it is too
+  still to send enough of them.
 - PingSpoofA for 1.19.4+: a keep-alive answered after a later transaction counts only when a flying packet came between
   the first transaction answer that overtook it and its own answer; without one it may be a frozen window's deferral.
 - PingSpoofG: an overtake that closed without the skipped-frame proof counts for a client that skips idle ticks only

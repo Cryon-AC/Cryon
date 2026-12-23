@@ -160,14 +160,6 @@ public final class HistoryService {
         run(() -> profiles.add(player, name, now, session));
     }
 
-    /** Any thread: the player's usual ping in ms from its stored profile, -1 if unknown; {@code done} runs on the history thread. */
-    void normalPing(UUID player, java.util.function.LongConsumer done) {
-        run(() -> {
-            ProfileTotals t = profiles.find(player.toString());
-            done.accept(t == null ? -1L : t.normalPingMillis());
-        });
-    }
-
     /** Any thread: a copy of the player's stored profile, or null; {@code done} runs on the history thread. */
     void profile(UUID player, java.util.function.Consumer<ProfileTotals> done) {
         run(() -> {
