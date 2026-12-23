@@ -57,7 +57,7 @@ class LiveLagTest {
      * other check on a legit bot is listed in the table; {@code LiveServerTest} judges those without lag.
      */
     static final Pattern SETBACK_CHECKS = Pattern.compile(
-            "TimerA|SpeedA|Fly[AB]|Phase[A-D]|PredictionA|NoSlowA|InventoryWalkA|Blink[BD-F]");
+            "TimerA|Phase[A-D]|PredictionA|NoSlowA|InventoryWalkA|Blink[BD-F]");
 
     /**
      * Known gaps, each open in its own issue: shown in the report, not failing the run. Remove an entry as soon as its
@@ -213,7 +213,7 @@ class LiveLagTest {
             Runner cheat = new Runner(0);
             cheat.speed = 1.3D;
             lane = course(r, "LagSpeed" + 2 * (i + 1), "LagRunTwin" + 2 * (i + 1), cheat, new Runner(0),
-                    PROFILES[i], seed++, lane, "PredictionA", "SpeedA");
+                    PROFILES[i], seed++, lane, "PredictionA");
         }
         LagProxy.Profile worst = PROFILES[PROFILES.length - 1];
         Runner timer = new Runner(0);
@@ -232,7 +232,7 @@ class LiveLagTest {
         glide.glide = true;
         Runner jumper = new Runner(0);
         jumper.jumpEvery = 15;
-        lane = course(r, "LagGlide6", "LagJumpTwin6", glide, jumper, worst, seed++, lane, "FlyA", "FlyB",
+        lane = course(r, "LagGlide6", "LagJumpTwin6", glide, jumper, worst, seed++, lane,
                 "PredictionA", "GroundSpoofA", "GroundSpoofB");
         for (Lagged l : r) {
             if (l.name.startsWith("LagNoSlow") || l.name.startsWith("LagBlockTwin")) {

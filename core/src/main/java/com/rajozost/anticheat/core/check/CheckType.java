@@ -74,8 +74,11 @@ public enum CheckType {
     FAKELAG_A("FakeLag", "A", "own packets held back while fighting"),
     /** A keep-alive answered ahead of an own transaction written before it, while held ticks kept coming. */
     FAKELAG_C("FakeLag", "C", "keep-alive answered ahead of own packets held back"),
-    /** Own packets held until an own attack and flushed with it, stall after stall (FakeLag flush on attack). */
-    FAKELAG_D("FakeLag", "D", "own packets held until an own attack, then sent with it"),
+    /**
+     * Own packets held, or the whole client stopped, until an own attack or until the target is in reach, stall after
+     * stall (FakeLag flush on attack, LagRange).
+     */
+    FAKELAG_D("FakeLag", "D", "own packets held until the target is in reach or hit"),
     BLINK_B("Blink", "B", "own packets held back while the connection was proven to work"),
     /** Own packets held back for the same fraction of a second again and again, back to back (short fixed Blink). */
     BLINK_D("Blink", "D", "own packets held back for the same short time many times in a row"),
@@ -232,12 +235,6 @@ public enum CheckType {
     INTERACT_C("Interact", "C", "dug a block out of reach"),
     /** A dig of a block no ray along the tick's look enters (Nuker, digging without turning, freecam). */
     INTERACT_D("Interact", "D", "dug a block it was not looking at"),
-    /** A tick's horizontal move needed a longer input than the 1.8.9 keys give, after the motion and friction. */
-    SPEED_A("Speed", "A", "moved faster than its keys allow"),
-    /** A move in the air (or a takeoff or landing) that 1.8.9 gravity and collisions do not explain, in open air. */
-    FLY_A("Fly", "A", "moved up or down against gravity"),
-    /** On the ground according to its flying packet, with nothing under the feet that could hold it. */
-    FLY_B("Fly", "B", "claimed ground with nothing to stand on"),
     /** A keep-alive answered after a transaction the server wrote later than it (keep-alive answers held back). */
     PINGSPOOF_A("PingSpoof", "A", "keep-alive answered after a later transaction"),
     /** A keep-alive answer whose id the server never sent (made up, or answered twice). */
@@ -418,8 +415,6 @@ public enum CheckType {
     ANTIFIREBALL_A("AntiFireball", "A", "hit a fireball out of reach or not under the crosshair"),
     /** Exact: hit on a small fireball or wither skull, which the mouse-over never picks (AntiFireball). */
     ANTIFIREBALL_B("AntiFireball", "B", "hit a small fireball or wither skull no crosshair can pick"),
-    /** Respawn before the death screen's buttons work (AutoRespawn). */
-    AUTORESPAWN_A("AutoRespawn", "A", "respawned before the death screen's buttons work"),
     /** More client packets than a client can send, beyond a burst allowance (packet flood). */
     CRASHER_A("Crasher", "A", "flooded the server with packets"),
     /** Window click with a mode, button or slot the 1.8.9 client never sends. */
@@ -435,7 +430,7 @@ public enum CheckType {
     /** AimAssist: the mouse step (sensitivity) of pitch changes near fights differs from the one outside them. */
     AIM_G("Aim", "G", "mouse sensitivity changed only during fights (aim assist)"),
     /** Aim smoothing: 5 yaw turns in a row are the same share of the angle left to the target, within a mouse step. */
-    AIM_H("Aim", "H", "aim turned a fixed share of the angle left to the target (smoothing)"),
+    AIM_H("Aim", "H", "aim turned by a share of the angle left to the target (smoothing)"),
     /** Aim spread: the aim error on 20 hits barely moved while the direction to the target spread 10+ degrees. */
     AIM_I("Aim", "I", "hit the same spot of a moving target every time (aim error spread under 1 degree)"),
     // AimJ (the turn's correlation with the target's moves peaked at 0-1 ticks) and AimO (the yaw tracked with a frozen

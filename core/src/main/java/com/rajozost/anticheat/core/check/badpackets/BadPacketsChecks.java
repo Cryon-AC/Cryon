@@ -15,162 +15,36 @@ import com.rajozost.anticheat.core.self.GameModeTracker;
 import java.util.function.Supplier;
 
 /**
- * BadPacketsA and BadPacketsB: the answers to the anti-cheat's own transactions are not what a 1.8.9 client gives.
- * BadPacketsC, D and E: movement, slot and attack packets a 1.8.9 client never sends. See
+ * BadPackets: packets, values and orders the client never sends. The client code behind each rule is in
  * {@code docs/checks/badpackets.md}.
- *
- * <p>The 1.8.9 client answers every {@code S32} for window 0 that is not accepted, in a game frame, in the order it
- * read them ({@code NetHandlerPlayClient.handleConfirmTransaction}). So the answers come back one by one, oldest
- * first, and a client that keeps ticking keeps answering. Checks that read transactions (Reach's entity model,
- * Velocity, KnockbackDelay, the lag checks) all trust that.
  * <ul>
- *   <li><b>BadPacketsA</b>: an answer that passes over pending transactions (a cheat that drops answers, or cancels
- *       them while it holds or "disables" the connection) or answers one that is not pending (never sent, answered
- *       twice). Exact protocol facts, no timing: each failure adds 2, every answer in order removes {@code decay}.</li>
- *   <li><b>BadPacketsB</b>: the oldest unanswered transaction is more than {@value #UNANSWERED_MS} ms (+
- *       {@code margin}) older than the fastest recent round trip, while the client's flying packets kept arriving at
- *       least every {@value #SMOOTH_GAP_MS} ms the whole time. The client was running and its uplink worked, but it did
- *       not answer: it cancels or holds transactions (a "transaction disabler" that blinds every check above, or a
- *       Backtrack/Blink-In hold of 10 s or more). Fails once per unanswered transaction; a failure adds
- *       {@code 1 + min(1, excess / 2 s)}, each tick removes {@code decay}.</li>
+ *   <li>A: a transaction answered out of order, twice, or never sent</li>
+ *   <li>B: transactions left unanswered for {@value #UNANSWERED_MS} ms (+ {@code margin}) while ticks keep coming</li>
+ *   <li>C: a value the client cannot hold: pitch, slot, a hit on itself or on an entity it has not spawned</li>
+ *   <li>D: a rotation or slot sent again unchanged</li>
+ *   <li>E: {@value #MAX_NO_POSITION_TICKS}+ ticks in a row without a position</li>
+ *   <li>F: sprint or sneak toggled twice in one tick</li>
+ *   <li>G: sprinting on while blocking with a sword</li>
+ *   <li>H: hits, digs and clicks in the world with a window open</li>
+ *   <li>I: an item released that was not in use</li>
+ *   <li>J: a teleport answered with another rotation than it set</li>
+ *   <li>K: actions between the tick's flying packet and the next answer ("post")</li>
+ *   <li>L: a position within 0.03 of the last one, which the client leaves out</li>
+ *   <li>M: a teleport never answered</li>
+ *   <li>N: actions in the world while dead</li>
+ *   <li>O: flying toggled without the server allowing it</li>
+ *   <li>P: steering no keys give</li>
+ *   <li>Q: an answer to a transaction that asked for none (the canary)</li>
+ *   <li>R: riding packets without riding</li>
+ *   <li>S: a window click whose number is not the last one's + 1</li>
+ *   <li>T: a constant field filled with something else</li>
+ *   <li>U: a hit on an entity the client has removed</li>
+ *   <li>V: a yaw wrapped by whole turns</li>
+ *   <li>W: a spectate outside spectator mode</li>
+ *   <li>X: a dig aborted or finished that was never started</li>
+ *   <li>Y: answers to the server without the movement packets</li>
  * </ul>
- * Not judged after pending transactions had to be dropped ({@link LatencyTracker#hasOverflowed()}).
- *
- * <p>C, D and E are exact rules from {@code EntityPlayerSP.onUpdateWalkingPlayer} and
- * {@code PlayerControllerMP.syncCurrentPlayItem}, judged on tick-ending flying packets (teleport answers are sent
- * from the packet handler and follow none of them):
- * <ul>
- *   <li><b>BadPacketsC</b>, a value the client cannot hold: a pitch beyond +-90 (the mouse clamps it in every frame; only a
- *       server teleport can set one, so the pitch of the last teleport answer is not judged), a {@code C09} slot
- *       outside 0-8, or an attack or right click on its own entity (the mouse-over never returns the camera entity;
- *       not judged while the camera may be another entity or spectator mode is possible). For 1.9+ clients also a
- *       click on an entity id before its first spawn was written, or before the client can have processed it
- *       ({@code UnspawnedTargets}): a crosshair only picks what is in the client's world. Crystal auras that attack
- *       the id the next crystal will get.</li>
- *   <li><b>BadPacketsD</b>, a repeat: a {@code C05}/{@code C06} rotation equal to the last one sent (the client sends
- *       a rotation only when it differs from {@code lastReportedYaw/Pitch}), or a {@code C09} to the slot of the last
- *       {@code C09}. Not judged while riding (a {@code C06} every tick) or in a tick where a teleport or respawn may
- *       have applied (a new player entity reports from 0/0). 1.17+: a rotation repeating one that came in a packet
- *       shaped like a use rotation is not judged ({@link PlayerContext#tickMaybeUse}: a use never moves
- *       {@code yRotLast}, so the tick after a use ViaVersion cancelled reports the same rotation).</li>
- *   <li><b>BadPacketsE</b>, {@value #MAX_NO_POSITION_TICKS}+ tick-ending flying packets in a row without a position:
- *       {@code positionUpdateTicks >= 20} forces one (Freecam and packet modes that send only {@code C03}). Not
- *       judged while riding; a teleport or respawn restarts the count. 1.21.2+: nor in ticks only the tick end
- *       may have sent ({@link PlayerContext#tickEndAlone}).</li>
- * </ul>
- * <p><b>BadPacketsV</b>, a yaw wrapped by whole turns: {@code EntityPlayerSP.setAngles} adds mouse turns to
- * {@code rotationYaw} without bound, and only a teleport sets it to {@code yaw % 360}. A turn of more than
- * {@value #WRAP_MIN_TURN} degrees within {@value #WRAP_RESIDUE} of a whole multiple of 360, from a tick that turned less
- * than {@value #WRAP_RESIDUE} and to a yaw within one turn of 0, is a rotation computed in +-180 ({@code atan2}) and
- * sent without adding it to the client's yaw (auras, silent rotations). The most a hand turned in one tick in 266
- * traces is 178 degrees. Not judged while riding, in a teleport or respawn tick, or while the camera may be elsewhere.
- * <p><b>BadPacketsW</b>, a spectate outside spectator mode: the 1.8.9 client sends {@code C18} only from the spectator
- * menu, which takes input only while the player is a spectator. Exact (a game-mode change in flight keeps spectator
- * possible).
- * <p>G and H are exact rules from {@code EntityPlayerSP.onLivingUpdate} and {@code Minecraft.displayGuiScreen}:
- * <ul>
- *   <li><b>BadPacketsG</b>, sprinting while blocking with a sword: a used item scales {@code moveForward} by 0.2, below
- *       the 0.8 sprinting needs, so the client stops sprinting ({@code C0B STOP_SPRINTING}) in the tick it starts
- *       blocking and cannot start again until it releases. Only a slot change (its {@code C09} is sent at the start of
- *       the next tick), or from 1.9 a click on the slot in hand, ends the block without a packet, so a sprinting
- *       tick-end while blocking fails unless the next tick brings one. Swords only: a bow is only drawn with arrows
- *       the client may not have yet.
- *       Not judged while riding (no 0.2 scaling). One failure per block. Catches NoSlow modes that keep sprint.</li>
- *   <li><b>BadPacketsH</b>, a world action (attack, arm swing, dig start, block or item click) while a window is
- *       proven open (C16 or a click sent after the client processed the last server close): opening a screen
- *       releases every key binding and mouse input goes to the screen. Inventory KillAura, AutoArmor/ChestStealer
- *       that keeps fighting. After a failure the window must be proven again (a screen closed without a packet, such
- *       as by a portal, fails at most once).</li>
- * </ul>
- * <p><b>BadPacketsI</b>, a {@code C07 RELEASE_USE_ITEM} with no {@code C08} item use since the last release: the
- * client releases only from {@code PlayerControllerMP.onStoppedUsingItem}, which runs only while {@code isUsingItem()},
- * and only {@code sendUseItem} starts a use, right after it sends the {@code C08}. Exact. Catches auras that send an
- * unblock before every hit without blocking, and NoSlow modes that spam releases. A 1.9+ client also starts a use by the
- * server's flag byte ({@link PlayerContext.ItemUseListener#onServerUseFlag}): when a tap was shorter than the round trip
- * that byte finds the key up, and the client releases a second time. One release per such byte is not judged.
- * <p><b>BadPacketsJ</b>, a teleport answer with a rotation the teleport did not set: {@code handlePlayerPosLook} sets
- * {@code yaw % 360} and {@code pitch % 360} (a relative axis adds the client's own) and answers at once with a
- * {@code C06} carrying exactly that rotation. NoRotate keeps the client's camera and answers with it. Exact; an axis
- * the S08 sets relatively is not judged, and repeated S08s at one position before an answer accept any of their
- * rotations.
- * <p><b>BadPacketsK</b>, packet order ("post"): an arm swing, dig, block/item click, sprint/sneak action, slot change
- * or window click followed by a transaction or teleport answer before the flying packet that closes its span. The
- * client sends all of them from {@code runTick} or {@code onUpdateWalkingPlayer}, before its tick's flying packet,
- * and answers server packets only at the start of a frame; a cheat that acts in the post-motion event sends them
- * after it (Scaffold, AutoBlock, AutoPot, AutoArmor). Attacks are KillAuraA's. Not judged in a tick where a teleport
- * or respawn may have applied, or while the camera may be on another entity. Exact.
- * <p><b>BadPacketsL</b>, a position the client would have left out: {@code onUpdateWalkingPlayer} includes it only
- * when {@code dx*dx + dy*dy + dz*dz > 9.0E-4} from the last position it sent (the same doubles that go on the wire;
- * {@code y} is the box's {@code minY} in both) or when {@code positionUpdateTicks >= 20}. So a tick-ending
- * {@code C04}/{@code C06} within 0.03 of the last one, fewer than {@value #FORCED_POSITION_TICKS} ticks later, was not
- * made by a 1.8.9 client: NoFall and GroundSpoof modes that resend the position with {@code onGround}, packet
- * Criticals/Step/Phase offsets of 1.0E-5 and the like, and position-spamming Regen. CriticalsA judges the same rule
- * next to attacks; this one judges every tick. A teleport answer does not change the client's last sent position, but
- * the history restarts on a teleport or respawn tick (a respawn makes a new player that reports from 0, 0, 0) and while
- * riding. Exact.
- * <p><b>BadPacketsM</b>, a teleport the client ignored: {@code handlePlayerPosLook} applies every {@code S08} and
- * answers it at once with a {@code C06} at the new position, before it reads the next packet. So once the client
- * answers a transaction written after an {@code S08} without having answered the {@code S08}, it dropped it
- * (AntiSetback/NoTeleport, disablers that cancel {@code S08}, Phase modes that keep moving). Setbacks rely on the
- * client taking the teleport. Exact; judged on the next tick-ending flying packet, one failure per ignored teleport.
- * <p><b>BadPacketsN</b>, a world action while dead: an attack, arm swing, dig start, block/item click or entity right
- * click sent after the client answered a transaction written after its death packet and before it answered the one
- * before its respawn ({@link PlayerContext#certainlyDead()}). The 1.8.9 client opens {@code GuiGameOver} in the first
- * tick after the death, and with a screen open no click reaches the world (KillAura and other modules that keep acting
- * on the death screen). Exact; one failure per tick.
- * <p><b>BadPacketsO</b>, abilities without flight: {@code EntityPlayerSP.sendPlayerAbilities} ({@code C13}) runs only
- * when the client toggles flying (double jump, needs {@code allowFlying}), enters spectator flight, or lands while
- * flying, and the client flies only when the server's {@code S39} allowed or set it. A {@code C13} while every
- * {@code S39} the client may have processed denied both is a Fly module that set {@code isFlying} itself (it sends
- * the packet when it lands or toggles). Exact; judged once an {@code S39} was seen.
- * <p><b>BadPacketsP</b>, steering a client cannot send: while riding, {@code EntityPlayerSP.onUpdate} sends
- * {@code C0C} with {@code moveStrafing} and {@code moveForward}, which {@code MovementInputFromOptions} sets to 0 or
- * ±1 per key pair, {@code (float) (v * 0.3D)} while sneaking, and {@code EntityLivingBase.onLivingUpdate} multiplies
- * by {@code 0.98F} before the packet. Any other value (a speed or vehicle module scaling the input, NaN, ±∞) cannot
- * come from a keyboard. The item-use slowdown ({@code ×0.2F}) is not applied while riding but is allowed too. Exact
- * float comparison; one failure per packet.
- * <p><b>BadPacketsQ</b>, a transaction answer the client never gives: {@code handleConfirmTransaction} answers only an
- * {@code S32} that was not accepted, for window 0 or the open window, and always with {@code accepted = true}. The
- * anti-cheat writes canaries that look like its own pings (window 0, the next id of the same sequence) but are
- * accepted, so a vanilla client reads and ignores them. A client that makes its own answers (disablers, ping spoof,
- * backtrack and blink modes that answer at once to keep lag compensation blind) answers the canary too. Also an
- * answer with {@code accepted = false}, and an answer to a server transaction that was accepted (the server's
- * confirmation of a window click) or never written. Exact: a canary is only judged while the client has not read past
- * it, so an answer to it cannot be a late answer to something else.
- * <p><b>BadPacketsR</b>, riding packets without riding: {@code EntityPlayerSP.onUpdate} sends {@code C0C} only while
- * {@code isRiding()}, and {@code C0B RIDING_JUMP}/{@code OPEN_INVENTORY} only while {@code isRidingHorse()}. The
- * client mounts only when an {@code S1B} names it, so a riding packet once every attach, dismount and respawn
- * written for it has been processed and none left it riding is a disabler or vehicle module sending them itself.
- * Exact.
- * <p><b>BadPacketsS</b>, a window click with an action number the client's counter cannot give:
- * {@code PlayerControllerMP.windowClick} takes it from {@code openContainer.getNextTransactionID} ({@code ++} on a
- * short), and a new container starts at 0. Window 0 is the player's own container, new with every player entity
- * (respawn); every {@code S2D} makes a new one for its window. So each click is the last one in its container + 1,
- * the first one 1. Modules that build their own {@code C0E} (InvManager, ChestStealer, AutoArmor sending packets
- * instead of clicking) do not keep the counter. Until the client has read a respawn or {@code S2D} (a transaction
- * written after it is answered), the old container's next number is allowed too. Not judged while creative is
- * possible ({@code GuiContainerCreative} clicks window 0 with its own container's counter), and the first click
- * after a join or trace start, or after a click CrasherB dropped (the client counted it), only learns the counter.
- * Exact.
- * <p><b>BadPacketsT</b>, a field the 1.8.9 client fills with a constant: a {@code C07} drop or release at
- * {@code BlockPos.ORIGIN} with {@code DOWN}, a {@code C08} item use at -1, -1, -1 with cursor 0, a block click face
- * 0-5 with a cursor of at most 16 sixteenths ({@code (int) (f * 16)} of a hit inside the block), and a {@code C0B}
- * for its own entity with aux 0 (only a riding jump carries a value). Also an item use with the held stack (never
- * without an item) and a {@code C07} ABORT with DOWN or right before a START on its face ({@code clickBlock}).
- * Modules that build these packets themselves (NoSlow, AutoBlock, AutoPot, packet miners, disablers) often fill them
- * differently. Exact.
- * <p><b>BadPacketsU</b>, an attack or right click on a player the client has removed: {@code handleDestroyEntities}
- * removes it from the world before the next tick's mouse-over, and entity ids are never reused, so once a transaction
- * written after the {@code S13} is answered (and no new spawn came) no click can reach it. KillAura with a kept target
- * id, backtrack modes that keep removed entities. Exact.
- * <p><b>BadPacketsX</b>, a dig stopped that was never started: {@code PlayerControllerMP} sends {@code C07 ABORT}
- * ({@code clickBlock} before a new START, {@code resetBlockRemoving}) only while {@code isHittingBlock}, which only a
- * START sets and every ABORT and FINISH clears, in every release. FINISH after an ABORT is vanilla: a held button goes
- * on with the block the crosshair left and came back to, without a new START. FINISH after a FINISH is not, up to
- * 1.13.2 and outside adventure mode. Disablers and packet miners that send ABORT or FINISH on their own (CivBreak-style
- * rebreaks). Learned from the first C07 START, ABORT or FINISH after a join or trace start. Exact.
- * <p>Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
- * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
+ * Netty thread, O(1) per packet; allocates only when it reports.
  */
 public final class BadPacketsChecks extends CheckFamily implements PlayerContext.TransactionListener,
         PlayerContext.TickListener, PlayerContext.FlagListener, PlayerContext.ItemUseListener,

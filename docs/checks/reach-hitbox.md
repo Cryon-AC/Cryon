@@ -78,7 +78,7 @@ to differ from exact trig by up to 3.2e-3 rad (the table truncates toward zero),
 than the old slack covered, so the old model could in principle fail a Fast Math player at an edge; the new one
 cannot.
 
-Measured (`ReachStatsTest`, all 145 project traces + corpus): legit max ray 2.9967 (before 2.9915), still 0 legit
+Measured (all 145 project traces + corpus): legit max ray 2.9967 (before 2.9915), still 0 legit
 failures on all 14 legit traces with attacks (low ping, 75-340 ms lag, packet loss, 25 min at 200 ms). Each trig
 variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failures: Vape Reach 3.25 lag75 ReachA
 27 -> 30, Vape KillAura lowangle 180ms HitboxA 245 -> 255, KillAura 360 HitboxA 513 -> 516, lowangle 16ms 118 -> 121.
@@ -343,7 +343,7 @@ those margins. The block lets a client that changes its interpretation mid-sessi
 two blocks. 1.9+ clients are judged from 2026-12-22 with their release's interpretations: the yaw source and the trig
 implementation up to 1.10, the trig implementation alone from 1.11 (it picks with the current yaw).
 
-Measured (2026-12-08, `HitboxEdgeStatsTest` over the corpus and all 175 traces in the project folder):
+Measured (2026-12-08, over the corpus and all 175 traces in the project folder):
 
 - Legit: 0 edge hits on every trace (34 legit corpus traces, incl. 200-340 ms ping, Clumsy lag 75/150, drop 3-4,
   bad Wi-Fi). On every legit trace one interpretation explains every hit within reach.
@@ -631,7 +631,11 @@ server has no attack cooldown, and the hit is measured the same.
     skipped tick moves on by 50 ms and a delay by the delay. Over the last 20 packets, the most ticks the client can
     have skipped is how far the clock moved on beyond the earliest of them, plus 20 ms slack (measured: simulated
     networks up to 200 ms of jitter fail nothing down to 0). Timing alone cannot tell a skip from a delay that grew,
-    so this is an upper bound.
+    so this is an upper bound, if one of the twenty came in time. From 2026-12-22 (#243) how far behind the server the
+    client was tells that. After an uplink stall of over a second none did: the client's answers bound the ticks
+    instead, and no skip clock (below) limits them. Until then legit fights failed ReachA, ReachB and HitboxB after
+    stalls of 2.5 s, and their hits could be refused (33 of 36 simulated fights, now 0; `docs/CLIENT-1.9.md`, "When a
+    span is proven one tick").
   - **Which views**: the skipped ticks are optional entity ticks over the acknowledged sequences since the last
     packet (each branch both ticked and not), at most 5 one by one; beyond, the branches whose clock allows it become
     the ball around every position and target they can reach. Each branch has a skip clock: it may take a skipped

@@ -26,7 +26,7 @@ class VehicleGoneTest {
 
     private static final int TICKS = 6_000;
     /** The families that skip a riding player. BadPacketsR: steering without a vehicle. */
-    private static final String[] FAMILIES = {"Speed", "Fly", "NoSlow", "KeepSprint", "Criticals", "Tower"};
+    private static final String[] FAMILIES = {"NoSlow", "KeepSprint", "Criticals", "Tower"};
 
     @Test
     void legitRidersFailNothing() throws IOException {
@@ -55,8 +55,6 @@ class VehicleGoneTest {
         predicted(Cheat.NOFALL, CheckType.GROUNDSPOOF_A);
         predicted(Cheat.INVMOVE, CheckType.INVENTORY_WALK_C);
         predicted(Cheat.OMNI_SPRINT, CheckType.SPRINT_A);
-        replayed(Cheat.SPEED, CheckType.SPEED_A);
-        replayed(Cheat.FLY, CheckType.FLY_A);
         replayed(Cheat.NOSLOW, CheckType.NOSLOW_A);
         replayed(Cheat.VELOCITY, CheckType.VELOCITY_A);
     }

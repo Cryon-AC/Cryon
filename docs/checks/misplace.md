@@ -71,7 +71,7 @@ from 0 to 300 ± 120 ms and 80 ± 200 ms jitter):
 - Misplace on attacks only (no right clicks, 6,000 ticks), MisplaceB confirmed / ReachA, HitboxB or HitboxC
   confirmed (fights of 18): 0.03: 18 / 16 (281 of 54,159 hits fail MisplaceB); 0.05: 18 / 18; 0.10: 18 / 18.
 
-Real traces (`MisplaceStatsTest`, 353 corpus, archive and project traces): no trace holds a right click on a player
+Real traces (353 corpus, archive and project traces): no trace holds a right click on a player
 yet, so MisplaceA and HitboxD have no real data. MisplaceB: 0 failures on every legit trace; cheat traces e.g. Vape
 Hitboxes 0.07 34, Reach 3.25 21, Reach 3.25 lag 75 33, Drip Reach 3.36 24, KillAura 360 273, KillAura low angle 16 ms
 17 (simulator baseline updated).

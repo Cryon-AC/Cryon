@@ -82,11 +82,27 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * A cheat holds for its configured delay every time, a bad connection for whatever the loss costs. When the last
      * {@value #STEADY_HOLDS} combat holds of BacktrackA all lasted {@value #STEADY_MIN_ANSWERS}+ answers and their
      * excess differs by at most {@value #STEADY_SPREAD_MS} ms, the baseline only needs {@value #STEADY_RATIO}x.
+     *
+     * <p>Unless a lost packet costs just that. TCP sends it again a round trip after a later one was written: at once if
+     * the same tick wrote more, a tick later if it did not (or if a proxy sends each tick as one packet). So every loss
+     * on a line holds for about the same time, a round trip and up to a tick, and then lets everything go at once. A row
+     * of that length ({@value #RESEND_SLACK_MS} ms over it at most) says nothing by being equal, unless half of its holds
+     * let go bit by bit, and is judged like uneven holds.
+     *
+     * <p>Or unless the line's jitter alone makes holds: the longest of many round trips all lie near the top of its
+     * spread. That is a line where the usual answer comes nearer to a hold than to the floor ({@link #jitterHolds}).
      */
     static final int STEADY_HOLDS = 6;
     static final int STEADY_MIN_ANSWERS = 3;
     static final long STEADY_SPREAD_MS = 15L;
     static final double STEADY_RATIO = 1.5D;
+    static final long RESEND_SLACK_MS = 3L;
+    /** A row of holds let go at once: the answers of each arrive within this (a frame, and what the line splits). */
+    static final long AT_ONCE_MS = 25L;
+    /** Weight of a new answer in {@link #usualExcess}. */
+    private static final double USUAL_WEIGHT = 1.0D / 64.0D;
+    /** Answers {@link #meanExcess} averages over: 9 s of three per tick, so that it does not follow single spikes. */
+    private static final int MEAN_ANSWERS = 512;
     /**
      * BacktrackA and frames (#131). A client answers at the start of a frame, before the frame's ticks, so an answer can
      * wait for a whole frame: up to a tick or more at 20 fps or less, on top of the line's jitter. That wait is no hold.
@@ -97,9 +113,19 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * jitter. The jitter is the player's own calm answers' ({@link PlayerContext#calmAllowanceNanos}), at least
      * {@value #LINE_MIN_MS} ms (what {@link #INBOUND_EXCESS_MS} leaves beyond a frame of half a tick) and at most
      * {@value #LINE_MAX_MS} ms, which is also what it is while the calm answers are not known.
+     *
+     * <p>A flying packet leaves only when its tick has done the work before it, so on a slow PC it does not date its
+     * frame. Two ticks of one frame come up to {@value #SAME_FRAME_MS} ms apart (and half of what the jitter is above its
+     * minimum more), with no answer between them, and the frame began at the first. That first one follows the frame's
+     * answers by up to {@value #FIRST_TICK_MS} ms: for a client that ran two ticks in a frame lately
+     * ({@link #CATCH_UP_NANOS}), only a longer wait between an answer and its flying packet shows a frame without a tick.
      */
     static final long LINE_MIN_MS = 25L;
     static final long LINE_MAX_MS = 50L;
+    static final long FIRST_TICK_MS = 20L;
+    static final long SAME_FRAME_MS = 30L;
+    private static final long CATCH_UP_NANOS = 5_000_000_000L;
+    private static final long LONGEST_FRAME_NANOS = 100_000_000L;
     private static final long SHORT_FRAMES_NANOS = 1_000_000_000L;
     /** Standard deviations the combat holds must lie above the calm rate's expectation (see aboveBaseline). */
     static final double SIGNIFICANCE = 3.0D;
@@ -331,7 +357,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private static final int FLOOR_CAPACITY = 2048;
     private static final int FLYING_CAPACITY = 128;
     private static final int EPISODE_CAPACITY = 64;
-    private static final int RECENT_CAPACITY = 32;
+    private static final int RECENT_CAPACITY = 128;
+    /** Answers of a burst read for its longest round trip. */
+    private static final int BURST_ANSWERS = 32;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -342,19 +370,18 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private int floorHead;
     private int floorSize;
 
-    // Recent answers (the floor deque drops slow ones), to read the round trips of a burst.
+    // Recent answers (the floor deque drops slow ones), to read the round trips of a burst and, for a client that skips
+    // idle ticks (PlayerContext.skipsTicks), as signs that it ran: standing still without turning it sends no tick.
     private final long[] recentNanos = new long[RECENT_CAPACITY];
     private final long[] recentRtts = new long[RECENT_CAPACITY];
     private int recentCount;
 
     // Recent flying packet arrival times, to judge whether the uplink was smooth during an inbound hold.
-    /**
-     * Signs that the client's loop ran: its flying packets, and for a client that skips idle ticks
-     * ({@link PlayerContext#skipsTicks}) its answers too, as it sends no tick while it stands still without turning.
-     */
-    private final long[] runs = new long[FLYING_CAPACITY];
-    private int runCount;
-    private long lastRun = -1;
+    private final long[] flyings = new long[FLYING_CAPACITY];
+    /** Per flying packet: an answer came between the one before and it, so it is from a later frame. */
+    private final boolean[] flyingAfterAnswer = new boolean[FLYING_CAPACITY];
+    private boolean answerSinceFlying;
+    private int flyingCount;
     private long lastFlying = -1;
 
     private long lastAttack = Long.MIN_VALUE;
@@ -366,14 +393,27 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private long inboundStart;
     private long inboundMaxExcess;
     private int inboundAnswers;
-    /** How long after one of the held answers was due a flying packet still arrived before it, at most. */
+    /** Arrival of this hold's first answer, and how long after it the last one came. */
+    private long inboundFirst;
+    private long inboundSpan;
+    /** How long after one of the held answers was due a frame still began before it, at most. */
     private long inboundOverdue;
+    /** The line's jitter in this hold (see {@link #LINE_MIN_MS}). */
+    private long inboundLine;
+    /** The last flying packet that came as close behind another as the ticks of one frame do. */
+    private long lastCatchUp = -1;
     private final AnswerFrames frames = new AnswerFrames();
-    // The last combat inbound holds: excess and answer count, newest at steadyNext - 1.
+    // The last combat inbound holds: excess, answer count and span, newest at steadyNext - 1.
     private final long[] steadyExcess = new long[STEADY_HOLDS];
     private final int[] steadyAnswers = new int[STEADY_HOLDS];
+    private final long[] steadySpan = new long[STEADY_HOLDS];
     private int steadyNext;
     private int steadyCount;
+    /** How far above the floor this player's answers usually come (frames, jitter), without the held ones. */
+    private double usualExcess;
+    /** The same over the last {@link #MEAN_ANSWERS} answers. */
+    private double meanExcess;
+    private int meanCount;
 
     // Outbound stall waiting for the answers of its burst.
     private boolean stall;
@@ -564,10 +604,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (blink) {
             blinkAnswer(nanos, rttNanos);
         }
-        if (player.skipsTicks()) {
-            ran(nanos);
-        }
         frames.onAnswer(nanos);
+        answerSinceFlying = true;
         recentNanos[recentCount % RECENT_CAPACITY] = nanos;
         recentRtts[recentCount % RECENT_CAPACITY] = rttNanos;
         recentCount++;
@@ -586,30 +624,39 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         CheckSettings s = config.get().get(CheckType.BACKTRACK_A);
         long excess = rttNanos - floor;
         boolean held = excess > INBOUND_EXCESS_MS * MS + Math.round(s.margin * MS);
+        boolean skips = player.skipsTicks();
         if (held) {
             if (!inbound) {
                 inbound = true;
                 inboundStart = nanos - rttNanos;
                 inboundMaxExcess = 0;
                 inboundAnswers = 0;
+                inboundFirst = nanos;
                 inboundOverdue = Long.MIN_VALUE;
+                long calm = player.calmAllowanceNanos(nanos, floor);
+                inboundLine = calm < 0 ? LINE_MAX_MS * MS : Math.max(LINE_MIN_MS * MS, Math.min(LINE_MAX_MS * MS, calm));
             }
             inboundMaxExcess = Math.max(inboundMaxExcess, excess);
             inboundAnswers++;
-            long frame = player.skipsTicks() ? earlierFrame(nanos) : lastFlying;
-            if (frame >= 0) {
-                inboundOverdue = Math.max(inboundOverdue, excess - (nanos - frame));
+            inboundSpan = nanos - inboundFirst;
+            if (lastFlying >= 0) {
+                inboundOverdue = Math.max(inboundOverdue, excess - (nanos - frameStart(nanos, skips)));
             }
-        } else if (inbound) {
+            return;
+        }
+        usualExcess += (excess - usualExcess) * USUAL_WEIGHT;
+        meanCount = Math.min(MEAN_ANSWERS, meanCount + 1);
+        meanExcess += (excess - meanExcess) / meanCount;
+        if (inbound) {
             inbound = false;
             // A client that stalls itself (a frame hitch) delays its answers by as much as it delays its next flying
             // packet; only a hold clearly longer than any tick gap since it began was on the way in.
-            long gap = maxGapSince(inboundStart, nanos);
+            long gap = maxGapSince(inboundStart, nanos, skips);
             if (gap >= 0 && gap <= SMOOTH_GAP_MS * MS
                     && inboundMaxExcess > gap - TICK_NANOS + INBOUND_EXCESS_MS * MS) {
                 heldShare(player, inboundStart, inboundMaxExcess, floor);
                 hold(player, s, CheckType.BACKTRACK_A, 0, inboundStart, nanos, inboundMaxExcess,
-                        heldBeyondFrame(player, nanos, floor, gap), String.format(
+                        heldBeyondFrame(nanos, gap, skips), String.format(
                                 "answers held %.0fms above the %.0fms floor with smooth ticks",
                                 inboundMaxExcess / 1e6, floor / 1e6));
             }
@@ -617,18 +664,49 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     }
 
     /** BacktrackA: true if no frame of this client explains the hold that just ended (see {@link #LINE_MIN_MS}). */
-    private boolean heldBeyondFrame(PlayerContext player, long nanos, long floor, long gap) {
-        long calm = player.calmAllowanceNanos(nanos, floor);
-        long line = calm < 0 ? LINE_MAX_MS * MS : Math.max(LINE_MIN_MS * MS, Math.min(LINE_MAX_MS * MS, calm));
-        if (inboundOverdue > line) {
+    private boolean heldBeyondFrame(long nanos, long gap, boolean skips) {
+        if (inboundOverdue > inboundLine) {
             return true;
         }
         // Half the round trip's jitter is one way's.
-        if (inboundMaxExcess <= gap + line - LINE_MIN_MS * MS || !frames.betweenTicks(line / 2, player.skipsTicks())) {
+        long together = inboundLine / 2;
+        if (lastCatchUp >= 0 && nanos - lastCatchUp <= CATCH_UP_NANOS) {
+            together = Math.max(together, FIRST_TICK_MS * MS);
+        }
+        if (inboundMaxExcess <= gap + inboundLine - LINE_MIN_MS * MS || !frames.betweenTicks(together, skips)) {
             return false;
         }
-        long lately = maxGapSince(nanos - SHORT_FRAMES_NANOS, nanos);
-        return lately >= 0 && lately <= TICK_NANOS + line;
+        long lately = maxGapSince(nanos - SHORT_FRAMES_NANOS, nanos, skips);
+        return lately >= 0 && lately <= TICK_NANOS + inboundLine;
+    }
+
+    /**
+     * Arrival of the first flying packet of the last frame that ran a tick (see {@link #LINE_MIN_MS}). For a client that
+     * skips idle ticks ({@code skips}) a later answer shows a frame as well, once the line cannot have split it from the
+     * answer at {@code nanos}.
+     */
+    private long frameStart(long nanos, boolean skips) {
+        long together = SAME_FRAME_MS * MS + (inboundLine - LINE_MIN_MS * MS) / 2;
+        long start = lastFlying;
+        int n = Math.min(flyingCount, FLYING_CAPACITY);
+        for (int k = 1; k < n && !flyingAfterAnswer[(flyingCount - k) % FLYING_CAPACITY]; k++) {
+            long before = flyings[(flyingCount - 1 - k) % FLYING_CAPACITY];
+            if (start - before > together || lastFlying - before > LONGEST_FRAME_NANOS) {
+                break;
+            }
+            start = before;
+        }
+        n = skips ? Math.min(recentCount, RECENT_CAPACITY) : 0;
+        for (int k = 1; k <= n; k++) {
+            long answer = recentNanos[(recentCount - k) % RECENT_CAPACITY];
+            if (answer - start <= 0) {
+                break;
+            }
+            if (nanos - answer > LINE_MAX_MS * MS) {
+                return answer;
+            }
+        }
+        return start;
     }
 
     @Override
@@ -816,8 +894,14 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             }
         }
         frames.onTick(nanos);
+        if (lastFlying >= 0 && nanos - lastFlying <= SAME_FRAME_MS * MS) {
+            lastCatchUp = nanos;
+        }
         lastFlying = nanos;
-        ran(nanos);
+        flyings[flyingCount % FLYING_CAPACITY] = nanos;
+        flyingAfterAnswer[flyingCount % FLYING_CAPACITY] = answerSinceFlying;
+        answerSinceFlying = false;
+        flyingCount++;
         CheckConfig cfg = config.get();
         decay(cfg.get(CheckType.BACKTRACK_A), 0);
         decay(cfg.get(CheckType.FAKELAG_A), 1);
@@ -1181,7 +1265,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 || !tickAttacked || nanos - lastFlying > FLUSH_RELEASE_MS * MS) {
             return;
         }
-        long gap = maxGapSince(sent, nanos);
+        long gap = maxGapSince(sent, nanos, player.skipsTicks());
         if (gap < 0 || gap > SMOOTH_GAP_MS * MS || excess <= gap - TICK_NANOS + FLUSH_SMOOTH_MS * MS) {
             return;
         }
@@ -1245,14 +1329,15 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         if (i == 0) {
             steadyExcess[steadyNext] = excess;
             steadyAnswers[steadyNext] = inboundAnswers;
+            steadySpan[steadyNext] = inboundSpan;
             steadyNext = (steadyNext + 1) % STEADY_HOLDS;
             steadyCount = Math.min(STEADY_HOLDS, steadyCount + 1);
-            steady = steady();
+            steady = steady() && !jitterHolds() && !lostPackets(floor(nanos));
         }
+        combatHolds[i]++;
         if (!proven) {
             return;
         }
-        combatHolds[i]++;
         combatRateHolds[i]++;
         long[] times = episodes[i];
         times[episodeNext[i]] = nanos;
@@ -1280,7 +1365,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      */
     private boolean aboveBaseline(int i, boolean steady) {
         // Steady holds need no calm time of their own: a bad connection never holds 6 times in a row for the same
-        // length, and the prior alone stands in for the calm rate (a player who fights from the first second).
+        // length (but for what lostPackets and jitterHolds excuse), and the prior alone stands in for the calm rate (a
+        // player who fights from the first second).
         if (!steady && calmSeconds < MIN_CALM_SECONDS || combatSeconds <= 0.0D) {
             return false;
         }
@@ -1310,6 +1396,26 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             max = Math.max(max, steadyExcess[k]);
         }
         return max - min <= STEADY_SPREAD_MS * MS;
+    }
+
+    /** True if this line's jitter alone holds answers for as long as a cheat (see {@link #STEADY_HOLDS}). */
+    private boolean jitterHolds() {
+        return 2.0D * meanExcess > INBOUND_EXCESS_MS * MS;
+    }
+
+    /** True if one lost packet per hold explains a row of steady holds (see {@link #STEADY_HOLDS}). */
+    private boolean lostPackets(long floor) {
+        long sum = 0;
+        int atOnce = 0;
+        for (int k = 0; k < STEADY_HOLDS; k++) {
+            sum += steadyExcess[k];
+            atOnce += steadySpan[k] <= AT_ONCE_MS * MS ? 1 : 0;
+        }
+        long mean = sum / STEADY_HOLDS;
+        // The resend took the line's round trip (at least the floor, usually usualExcess more) and up to a tick before
+        // it, and its answer came as late as this player's answers usually do.
+        return 2 * atOnce > STEADY_HOLDS && mean >= floor
+                && mean <= floor + Math.round(2.0D * usualExcess) + TICK_NANOS + RESEND_SLACK_MS * MS;
     }
 
     /** Decays the baselines over {@code gap}; adds it to fighting or calm time if a hold in it could have been seen. */
@@ -1345,38 +1451,33 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         return lastAttack != Long.MIN_VALUE && lastAttack - nanos >= 0;
     }
 
-    private void ran(long nanos) {
-        lastRun = nanos;
-        runs[runCount % FLYING_CAPACITY] = nanos;
-        runCount++;
-    }
-
     /**
-     * The newest sign, for a client that skips idle ticks, that it ran a frame before the one of its answer at
-     * {@code nanos}: its last tick, as a frame's answers come before its ticks, or a run the line cannot have split from
-     * this frame; -1 if there is none.
+     * Largest gap between flying packets since {@code start}, or -1 if the ticks back to it are not remembered. For a
+     * client that skips idle ticks ({@code skips}) the gap is between its answers and flying packets.
      */
-    private long earlierFrame(long nanos) {
-        for (int k = 1; k <= Math.min(runCount, FLYING_CAPACITY); k++) {
-            long t = runs[(runCount - k) % FLYING_CAPACITY];
-            if (t == lastFlying || nanos - t > LINE_MAX_MS * MS) {
-                return t;
-            }
-        }
-        return -1;
-    }
-
-    /** Largest gap between two {@link #runs} since {@code start}, or -1 if the runs back to it are not remembered. */
-    private long maxGapSince(long start, long now) {
-        int n = Math.min(runCount, FLYING_CAPACITY);
+    private long maxGapSince(long start, long now, boolean skips) {
+        int n = Math.min(flyingCount, FLYING_CAPACITY);
+        int answers = skips ? Math.min(recentCount, RECENT_CAPACITY) : 0;
         // The gap still open counts too: a client at a low frame rate answers a frame's transactions just before that
         // frame's ticks, so its held answers end before the next tick arrives (4-15 FPS failed BacktrackA/B).
-        long max = lastRun >= 0 ? Math.max(0L, now - lastRun) : 0;
-        long next = lastRun;
-        for (int k = 1; k < n; k++) {
-            long t = runs[(runCount - 1 - k) % FLYING_CAPACITY];
+        long max = 0;
+        long next = now;
+        int answer = 1;
+        for (int k = 1; k <= n; k++) {
+            long t = flyings[(flyingCount - k) % FLYING_CAPACITY];
+            for (; answer <= answers; answer++) {
+                long a = recentNanos[(recentCount - answer) % RECENT_CAPACITY];
+                if (a - t <= 0) {
+                    break;
+                }
+                max = Math.max(max, next - a);
+                if (a - start < 0) {
+                    return max;
+                }
+                next = a;
+            }
             max = Math.max(max, next - t);
-            if (t - start < 0) {
+            if (k > 1 && t - start < 0) {
                 return max;
             }
             next = t;
@@ -1412,7 +1513,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     /** Largest round trip among the recent answers that arrived at or after {@code since}, or 0. */
     private long recentRtt(long since) {
         long max = 0;
-        int n = Math.min(recentCount, RECENT_CAPACITY);
+        int n = Math.min(recentCount, BURST_ANSWERS);
         for (int k = 1; k <= n; k++) {
             int slot = (recentCount - k) % RECENT_CAPACITY;
             if (recentNanos[slot] - since < 0) {

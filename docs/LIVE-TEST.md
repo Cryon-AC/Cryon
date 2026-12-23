@@ -83,7 +83,7 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | CheatStrafe | every move 20 degrees beside the view, a direction no keys give | PredictionA |
 | CheatStep | up and down full blocks in one tick, without a jump | PredictionA |
 | CheatNoStop | sprints without telling the server | PredictionA |
-| CheatFly | hovers after jumps | FlyA/B, PredictionA, GroundSpoof |
+| CheatFly | hovers after jumps | PredictionA, GroundSpoof |
 | CheatPhase | HClip through a 1-block wall | PhaseA/B, PredictionA |
 | CheatAirPlace | C08 against an air block | ScaffoldF |
 | CheatScaffold | walks backwards placing under itself, no rotation | ScaffoldA-C/E |
@@ -144,7 +144,7 @@ own corrections from its console ("<name> moved wrongly!", "moved too quickly!")
 Fails when:
 - a legit bot is set back (before the start or while playing), gets an `S08` while playing that is neither one of our
   setbacks nor a logged server correction, or is flagged by a check that sets back with the default config
-  (`LiveLagTest.SETBACK_CHECKS`: TimerA, SpeedA, FlyA/B, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB, D-F;
+  (`LiveLagTest.SETBACK_CHECKS`: TimerA, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB, D-F;
   not GroundSpoofA, which does not mitigate by default);
 - a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
   held it more than 0.05 higher than its twin; Phase ends past the wall; the fighter pair's anti-knockback bot is held
@@ -221,10 +221,10 @@ release (`Protocols`, `docs/CLIENT-1.9.md`):
   `minecraft:sprinting`) from the server.
 
 Judged counts (`BlockCheckCounts`): before the bots leave, the test reads `/ac info <bot> verbose` of every moving
-legit bot and fails if PredictionA, SpeedA, FlyA or PhaseA judged less than one tick per second for a version, or
+legit bot and fails if PredictionA or PhaseA judged less than one tick per second for a version, or
 InteractA nothing for a version whose bots build. A check that does not know the client's blocks judges nothing and
-flags nothing, so only the counts show it. With `Session.followsBlocks()` false for 1.9+, PredictionA and SpeedA judge
-0 ticks and the test fails; FlyA, PhaseA and InteractA read the server's world and go on judging.
+flags nothing, so only the counts show it. With `Session.followsBlocks()` false for 1.9+, PredictionA judges
+0 ticks and the test fails; PhaseA and InteractA read the server's world and go on judging.
 
 Worlds (`ModernChunks`): chunk data of each format (1.12 values spanning longs; 1.16 packed per long with heightmap
 NBT and biome array; 1.18+ paletted block and biome containers per section, NBT without root name from 1.20.2), block
@@ -276,8 +276,7 @@ Found by these bots (2026-12-22), all fixed with a regression test:
 | TimerA forgot how long a 1.9+ client's frame was once it answered more than about two transactions a tick | TimerA confirmed after a freeze of 0.3 s in a fight |
 | Adaptive strictness tightened TimerA to 15 ms, under a slow client's frame (`TimerChecks.frameFloor`, #428) | TimerA confirmed for low-fps players another check had flagged |
 
-`LiveHumansTest.known()` lists what may still confirm: BacktrackG at exactly 20 fps (#402) and BacktrackA on the line that
-loses 2 % of the packets (fixed by #433).
+`LiveHumansTest.known()` lists what may still confirm: BacktrackG at exactly 20 fps (#402).
 
 ## Platform CPU (`LivePerfTest`, B4)
 
@@ -356,3 +355,22 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
   (`kill -STOP`, `-CONT`) shows what a freeze does to the checks.
 
 Report: `live-test/build/live/live-modern-report.md`.
+
+### What a client sees, block for block (`LiveModernBlocksTest`)
+
+Two 1.21.11 clients with lag, one in survival and one in creative, dig and build in the same 5x4x5 blocks where four
+chunks meet (`ModernBuilder` on `ModernWorld`: the client's own copy of the world with its predictions), while LiveHelper's
+`liveblocks` sets blocks with and without physics, shows blocks to one of them alone, sends chunks again and cancels 15 %
+of their clicks. LiveHelper writes down what `ClientBlocks` says of every cell for every tick of the clients; the test
+compares it with what they saw. A cell it calls certain and that was not so fails the test; unknown cells may be at most
+40 % in so dense a mess. `-Dlive.blocks.seconds` (60) and `-Dlive.blocks.seed` (1). Report:
+`live-modern-blocks-report.md`.
+
+### Phase (`LiveModernPhaseTest`)
+
+Four 1.21.11 clients with lag run through an arena (`ModernWalker`: the 1.21.11 client's collisions, steps and poses,
+`ModernMover`): one half holds a block of each of some 80 shapes and four doors, the other is dug and built in by the
+clients and by `liveblocks` as above. Their collision boxes are the server's own (`getCollisionShape`), not Cryon's. Two are
+legit and may not be flagged at all; one walks through walls and one falls through floors every five seconds, and both
+must be caught by Phase. What Cryon said of the changing half is compared with what the four saw, as above.
+`-Dlive.phase.seconds` (60) and `-Dlive.phase.seed` (1). Report: `live-modern-phase-report.md`.

@@ -4,12 +4,10 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
-import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
-import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
@@ -22,9 +20,9 @@ import java.util.function.Supplier;
 
 /**
  * The movement checks the plugin registers for a 1.9+ client ({@code CheckService.attach}, the branch without
- * {@code Session.fullChecks}: Timer, Velocity, VelocityHit, KnockbackDelay, Phase, PredictionA, Speed, Fly, BadPackets
+ * {@code Session.fullChecks}: Timer, Velocity, VelocityHit, KnockbackDelay, Phase, PredictionA, BadPackets
  * and PacketOrder, in that order) on one {@link PlayerContext}, drained between client ticks as {@code WallService} drains them (Phase,
- * PredictionA, then Velocity, Speed and Fly) against an {@link Arena}: a {@link ModernMovementSimulation} run end to
+ * PredictionA, then Velocity) against an {@link Arena}: a {@link ModernMovementSimulation} run end to
  * end, or its trace replayed.
  */
 public final class ModernMovementRig {
@@ -35,8 +33,6 @@ public final class ModernMovementRig {
     public final VelocityHitChecks velocityHit;
     public final PhaseChecks phase;
     public final PredictionChecks prediction;
-    public final SpeedChecks speed;
-    public final FlyChecks fly;
     public final KnockbackDelayChecks knockbackDelay;
     private Arena arena;
     private MotionView motion;
@@ -52,8 +48,6 @@ public final class ModernMovementRig {
         prediction = new PredictionChecks(cfg, sink);
         prediction.setVia(via);
         prediction.setMoveOwner(phase);
-        speed = new SpeedChecks(cfg, sink);
-        fly = new FlyChecks(cfg, sink);
         knockbackDelay = new KnockbackDelayChecks(cfg, sink);
         context.addListeners(timer);
         context.addListeners(velocity);
@@ -61,8 +55,6 @@ public final class ModernMovementRig {
         context.addListeners(knockbackDelay);
         context.addListeners(phase);
         context.addListeners(prediction);
-        context.addListeners(speed);
-        context.addListeners(fly);
         context.addListeners(new BadPacketsChecks(cfg, sink));
         context.addListeners(new PacketOrderChecks(cfg, sink));
         // The main thread's drain between two client ticks, in WallService's order.
@@ -73,8 +65,6 @@ public final class ModernMovementRig {
             phase.drain(view, arena, false);
             prediction.drain(arena);
             velocity.drain(motion);
-            speed.drain(motion);
-            fly.drain(motion);
         });
     }
 
@@ -132,11 +122,6 @@ public final class ModernMovementRig {
             }
 
             @Override
-            public boolean calm(double a, double b, double c, double d, double e, double f, long acked) {
-                return !soulSand(a, b, c, d, e, f); // no liquid or cobweb in the arena
-            }
-
-            @Override
             public boolean plainFloor(double x, double y, double z, long acked) {
                 return arena.state(floor(x), floor(y) - 1, floor(z)) >>> 4 != 79;
             }
@@ -145,25 +130,6 @@ public final class ModernMovementRig {
             public boolean soulSandUnder(double x, double y, double z, long acked) {
                 double by = y - 0.5000001D;
                 return soulSand(x - 0.33D, by, z - 0.33D, x + 0.33D, by, z + 0.33D);
-            }
-
-            @Override
-            public boolean stuck(double x, double y, double z, long acked) {
-                int by = floor(y + 0.5D);
-                for (int i = 0; i < 4; i++) {
-                    int bx = floor(x + ((i & 1) == 0 ? -0.21D : 0.21D));
-                    int bz = floor(z + ((i & 2) == 0 ? -0.21D : 0.21D));
-                    if (arena.state(bx, by, bz) != 0 || arena.state(bx, by + 1, bz) != 0) {
-                        return true;
-                    }
-                }
-                return false;
-            }
-
-            @Override
-            public boolean unsupported(double a, double c, double d, double f, double minFeet, double maxFeet,
-                                       long acked) {
-                return air(a, floor(minFeet) - 1, c, d, maxFeet, f);
             }
         };
     }
