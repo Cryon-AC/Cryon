@@ -66,6 +66,12 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     /** Ticks and answers of one frame are written at once. */
     static final int SAME_FRAME_MS = 15;
     static final int QUEUED_MS = 100;
+    /** Packets written at once. */
+    static final int BURST_MS = 5;
+    /** Of a fight's ticks this share (percent) ends such a burst when own packets are flushed every few ticks. */
+    static final int FLUSHED_PERCENT = 14;
+    static final int CALM_FLUSHED_PERCENT = 4;
+    static final int MIN_FLUSHED = 8;
     static final int BLOCK = 24;
     static final int LOW = 3;
     static final int HIGH = 5;
@@ -88,6 +94,8 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     /** Frames about as long as a tick drift against the ticks for seconds, so the blocks of a short fight wait alike. */
     private static final int LONG_FRAME_MS = 40;
     private static final float LONG_FRAMES = 1.4F;
+    /** Nobody fights at under 10 fps. */
+    private static final int LONGEST_FRAME_MS = 100;
     private static final int CLUSTER = 64;
     /** The fight in progress and the last eight. */
     private static final int FIGHT_RING = 9;
@@ -141,6 +149,11 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     private int current;
     private boolean fight;
     private boolean fightKnown;
+    private boolean answeredSinceTick;
+    /** Calm ticks and those of them that ended a burst; halved now and then, so they follow the line. */
+    private int calmTicks;
+    private int calmBursts;
+    private boolean inBurst;
 
     private final float[] scratch = new float[POOL];
     private int judged;
@@ -219,6 +232,8 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
         int calmRuns;
         float step;
         boolean big;
+        int ticks;
+        int bursts;
 
         int size() {
             return Math.min(blocks, FIGHT_BLOCKS);
@@ -290,6 +305,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             return;
         }
         fileTick(nanos, player.skipsTicks());
+        fileBurst(nanos);
         lastTick = nanos;
         ran(nanos);
         if (fight && nanos - lastAttack > FIGHT_CLOSE_NANOS) {
@@ -344,6 +360,34 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
         }
     }
 
+    /**
+     * Counts bursts of ticks with an answer between two of them. A frame that runs several ticks has answered everything
+     * before the first: only packets held on their way, by the line or by a FakeLag, arrive like that.
+     */
+    private void fileBurst(long nanos) {
+        boolean burst = lastTick != Long.MIN_VALUE && nanos - lastTick <= BURST_MS * MS;
+        boolean first = burst && !inBurst && answeredSinceTick;
+        answeredSinceTick = false;
+        inBurst = burst && (inBurst || first);
+        if (lastAttack == Long.MIN_VALUE || nanos - lastAttack > CALM_AFTER_ATTACK_MS * MS) {
+            calmTicks++;
+            calmBursts += first ? 1 : 0;
+            if (calmTicks >= CALM_MAX_AGE_SECONDS * 20) {
+                calmTicks /= 2;
+                calmBursts /= 2;
+            }
+        } else if (fight && nanos - lastAttack <= COMBAT_MS * MS) {
+            fights[current].ticks++;
+            fights[current].bursts += first ? 1 : 0;
+        }
+    }
+
+    /** Own packets are flushed every few ticks in this fight and are not out of it: no slow frames, and no slow line. */
+    private boolean flushed(Fight f) {
+        return f.bursts >= MIN_FLUSHED && 100 * f.bursts >= FLUSHED_PERCENT * f.ticks
+                && 100 * calmBursts <= CALM_FLUSHED_PERCENT * calmTicks;
+    }
+
     /** Files how much the ticks' arrival spread, as calm or as the fight's. */
     private void closeRun() {
         int size = run.size;
@@ -378,6 +422,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             clusterFirst = sent;
         }
         clusterLast = sent;
+        answeredSinceTick = true;
         if (clusterSize < CLUSTER) {
             clusterSent[clusterSize] = sent;
             clusterRtt[clusterSize] = rttNanos;
@@ -386,7 +431,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     }
 
     private void closeCluster() {
-        boolean queued = clusterLast - clusterFirst >= QUEUED_MS * MS;
+        boolean queued = clusterLast - clusterFirst >= QUEUED_MS * MS && !(fight && flushed(fights[current]));
         for (int i = 0; i < clusterSize; i++) {
             if (queued || clusterInGap[i]) {
                 droppedAnswers++;
@@ -422,6 +467,8 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
         Fight f = fights[current];
         f.blocks = 0;
         f.runs = 0;
+        f.ticks = 0;
+        f.bursts = 0;
         int n = recent(calmLevel, calmAt, nanos);
         fightKnown = n >= MIN_CALM_BLOCKS;
         if (!fightKnown) {
@@ -474,6 +521,9 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
      * answers do as well.
      */
     private double frameWait(long nanos, Fight only) {
+        if (flushed(only == null ? fights[(current + FIGHT_RING - 1) % FIGHT_RING] : only)) {
+            return 0;
+        }
         int runs = 0;
         int blocks = 0;
         int calmRuns = 0;
@@ -487,10 +537,8 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
                 calmRunSum += f.calmRuns * (double) f.calmRun;
             }
         }
-        double wait = runs < MIN_RUNS || calmRuns < MIN_RUNS ? 0 : wait(median(runs), calmRunSum / calmRuns, runs);
-        if (runs >= Math.max(MIN_RUNS, 2 * blocks / 3) && calmRuns >= MIN_RUNS) {
-            return wait;
-        }
+        boolean ticks = runs >= MIN_RUNS && calmRuns >= MIN_RUNS;
+        double wait = ticks ? wait(median(runs), calmRunSum / calmRuns, runs) : 0;
         int n = 0;
         double calmSum = 0;
         for (Fight f : fights) {
@@ -500,13 +548,14 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
                 calmSum += f.size() * (double) f.calmSpread;
             }
         }
-        return Math.max(wait, wait(upperQuartile(n), calmSum / n, n));
+        boolean still = !ticks || runs < 2 * blocks / 3;
+        return Math.max(wait, still ? wait(upperQuartile(n), calmSum / n, n) : wait(median(n), 2 * calmSum / n, n));
     }
 
     /** Half a frame of F ms: an arrival that waits for one spreads by a variance of F²/12 more. */
     private static double wait(double spread, double calmSpread, int n) {
         double grown = spread - (1 + SPREAD_NOISE / Math.sqrt(n)) * calmSpread;
-        return grown <= 0 ? 0 : Math.sqrt(12 * grown) / 2;
+        return grown <= 0 ? 0 : Math.min(LONGEST_FRAME_MS, Math.sqrt(12 * grown)) / 2;
     }
 
     /** Standard error of the median of {@code blocks} blocks above the calm level of {@code fights} fights. */

@@ -211,7 +211,7 @@ sim-legit-net-fights-12fps	legit	-
 sim-legit-net-fights-stutter	legit	-
 sim-backtrack-30-long	cheat	BacktrackG=5
 sim-backtrack-50-long	cheat	BacktrackA=1 BacktrackG=5 LagScoreA=3
-sim-backtrack-on-hit-300	cheat	BacktrackA=9 BacktrackB=7 BacktrackE=80 BacktrackG=1 LagScoreA=12
+sim-backtrack-on-hit-300	cheat	BacktrackA=9 BacktrackB=7 BacktrackE=80 LagScoreA=11
 sim-fakelag-300	cheat	BlinkD=184 FakeLagA=194 LagScoreA=12 TimerA=1
 sim-blink-600	cheat	BlinkD=22 BlinkF=25 LagScoreA=12
 sim-blink-600-every-8s	cheat	BlinkD=6 BlinkF=11 LagScoreA=7
