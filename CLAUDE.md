@@ -202,8 +202,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   `Cryon-0.1.0-build<run>-<sha7>.jar`; lokalt
   `0.1.0-SNAPSHOT`), Unit-tests, Corpus og simulator (summary + PR-kommentar med flyttede flag mod `main`),
   Testdækning (`coverage-build<run>`), Belastningstest, Live-test (`live-test-build<run>`: rapporter, server-log,
-  violations.log, traces). Kompilering fra Gradles build-cache; tests kører altid, dog springer en PR uden ændringer i
-  `geometry`/`core`/`replay`/byggefiler Red team og JMH-budget over (`.github/scripts/heavy-needed.sh`); `main` kører alt.
+  violations.log, traces). Kompilering fra Gradles build-cache; tests kører altid. JMH og live-test med
+  1.9+-klienter og moderne server: `daily.yml`, én gang i døgnet og på en branch efter behov (`AGENTS.md`, "Daily checks").
 - Versionen vises i startup-log (`Build: ...`), `/ac version` og menuen. Installationsvejledninger (dansk) nævner
   den præcise fil; ligger i `/mnt/project-files/builds/<emne>/INSTALLATION.md`.
 - Hver ændring: egen branch fra opdateret `main`, egen PR; merges selv, når buildet er grønt.
