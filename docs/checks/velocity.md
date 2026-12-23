@@ -278,6 +278,7 @@ knockbacks), 0.35 and 0.385 in other cases; vanilla's 0.36 shows 146 times.
 ## What PredictionA is slower at
 
 Measured on the red team's attacks and the recorded cheats before the seven were removed (2026-12-23): no attack is lost.
-What takes longer: a sprint jump's 0.2 without a jump on knockbacks of 0.42 and more
-(`velocity-phantomjump`) up to 89 s, some others up to 18 s. A trace without blocks gives PredictionA nothing to
+A sprint jump's 0.2 without a jump on knockbacks of
+0.42 and more (`velocity-phantomjump`) is missed at the first knockback and confirmed after 2.4 to 18 s (VelocityB: 2 to
+153 s); the other attacks are confirmed at most 5 s after the first Velocity check. A trace without blocks gives PredictionA nothing to
 judge, so the old anti-knockback traces are `pending` in the corpus.

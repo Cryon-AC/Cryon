@@ -12,9 +12,9 @@ import org.junit.jupiter.api.Test;
 /**
  * Spider, FastLadder and AntiVoid against PredictionA. A scripted 1.8.9 client
  * climbs a ladder, a vine and a plain wall, and falls into a pit. PredictionA explains every legit tick it judges and
- * sees AntiVoid (a bounce in open air); it never judges a climb (each tick against the wall is a bump it only judges
- * strictly, and climbing and non-climbing keys tie), which is why FastLadderA exists. Spider on a plain wall is
- * PredictionA's: gravity alone decides how high a client in the air gets, whatever its keys do against the wall.
+ * sees AntiVoid (a bounce in open air). A climb straight up is judged by its height alone, since the keys that climb and
+ * those that do not end alike. Spider on a plain wall is too: gravity alone decides how high a client in the air gets,
+ * whatever its keys do against the wall.
  */
 class ClimbAndVoidTest {
 
@@ -194,8 +194,8 @@ class ClimbAndVoidTest {
         System.out.println("PredictionA FastLadder " + fastLadder.failed + "/" + fastLadder.judged + " to " + fastLadder.maxY
                 + ", vine " + fastVine.failed + "/" + fastVine.judged + ", AntiVoid " + antiVoid.failed
                 + "/" + antiVoid.judged + ", Spider " + spider.failed + "/" + spider.judged);
-        assertTrue(fastLadder.failed > 0, "FastLadder");
-        assertTrue(fastVine.failed > 0, "FastLadder on a vine");
+        assertTrue(fastLadder.failed > 20, "FastLadder");
+        assertTrue(fastVine.failed > 20, "FastLadder on a vine");
         assertTrue(spider.failed > 50, "Spider " + spider.failed);
         assertTrue(antiVoid.failed >= 1, "AntiVoid");
         assertTrue(spider.failed >= 30, "Spider failed " + spider.failed + " of 40 ticks");
