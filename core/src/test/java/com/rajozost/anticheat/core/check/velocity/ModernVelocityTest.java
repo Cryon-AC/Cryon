@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -113,6 +114,22 @@ class ModernVelocityTest {
     }
 
     /** A cheat of {@link ModernMovementSimulation} and the family that must flag it on every release. */
+    /**
+     * 1.21+: a jump beside the edge of a ceiling stays on the floor and keeps only its sprint push (the step takes the
+     * lowest height that gets it farther), here in the tick of a knockback.
+     */
+    @Test
+    void jumpsLostBesideACeilingFailNothing() {
+        long[][] runs = {{Protocols.V1_21, 1025}, {Protocols.V1_21_11, 1007}, {Protocols.V1_21_11, 1024}};
+        for (long[] r : runs) {
+            Outcome o = run((int) r[0], r[1], Protocols.sendsTickEnd((int) r[0]), sim -> {
+                legit(sim, 3);
+                sim.jumpResetChance = 0.6D;
+            });
+            assertEquals(0, o.flags(CheckType.VELOCITY_B), r[0] + " seed " + r[1] + " " + o.details);
+        }
+    }
+
     private static void expect(String family, Consumer<ModernMovementSimulation> cheat, String what) {
         List<String> missed = new ArrayList<>();
         for (int protocol : CHEAT_RELEASES) {

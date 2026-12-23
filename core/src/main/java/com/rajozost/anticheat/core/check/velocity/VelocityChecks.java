@@ -250,6 +250,11 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private double prevY;
     private double prevZ;
     private boolean prevExact;
+    /**
+     * The last position sent was on the ground, and so was every tick since: the height is exact, also after ticks that
+     * left the position out (no two floors are that close to each other).
+     */
+    private boolean standing;
     private boolean prevOnGround;
     private boolean prevSneaking;
     private long prevTeleportAnswers;
@@ -318,7 +323,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private long earlyJumps;
     /**
      * VelocityI: this tick and the one before, each -1 (not usable, not standing on the ground for the two moves before
-     * it or a position left out), 0 (standing, no jump) or 1 (an exact jump from standing); and per placed knockback
+     * it or the height not known), 0 (standing, no jump) or 1 (an exact jump from standing); and per placed knockback
      * both.
      */
     private byte jumpObsNow = -1;
@@ -570,6 +575,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         prevY = self.y();
         prevZ = self.z();
         prevExact = self.positionExact();
+        standing = self.onGround() && usable && (prevExact || standing);
         prevOnGround = self.onGround();
         prevSneaking = self.sneaking();
         prevTeleportAnswers = player.teleportAnswers();
@@ -911,17 +917,19 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         tickNo++;
         boolean jumped = false;
         boolean exactJump = false;
+        // A tick that leaves the position out after a known height moved less than a jump does.
+        boolean known = standing || prevExact && self.positionExact();
         if (usable && prevOnGround) {
-            double slack = (prevExact ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
+            double slack = (prevExact || standing ? 0.0D : SelfState.OMITTED_POSITION_RADIUS)
                     + (self.positionExact() ? 0.0D : SelfState.OMITTED_POSITION_RADIUS) + EPSILON;
             double dy = self.y() - prevY;
             jumped = jumpReplaced(dy, slack, jump.max());
-            exactJump = jumped && prevExact && self.positionExact();
+            exactJump = jumped && known;
         }
         jumpObsBefore = jumpObsNow;
         // Standing: on the ground after the last two moves. A held jump key leaves the ground the tick after landing,
         // so bunny hops never count and cannot raise the share before the knockback tick.
-        jumpObsNow = usable && prevUsable && ppOnGround && prevOnGround && prevExact && self.positionExact()
+        jumpObsNow = usable && prevUsable && ppOnGround && prevOnGround && known
                 ? (byte) (exactJump ? 1 : 0) : (byte) -1;
         for (int i = 0; i < resetPending; ) {
             if (!usable) {
@@ -1089,6 +1097,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double dy = self.y() - prevY;
         double dz = self.z() - prevZ;
         boolean jumped = prevOnGround && dy >= JUMP_MOTION - slack;
+        // 1.21+: beside the edge of a ceiling (or of a low block) the step takes the lowest height that gets it farther,
+        // also none, instead of the jump's: the client stays low with the sprint jump's push, off the ground.
+        boolean jumpPush = jumped || Protocols.candidateStep(protocol) && prevOnGround && !self.onGround() && dy >= -slack;
         boolean jumpExact = prevOnGround && jumpReplaced(dy, slack, jump.max());
         double accel = prevOnGround ? GROUND_ACCEL * ((double) clientSpeed.maxSprint() / SPRINT_ATTRIBUTE) : AIR_ACCEL;
         double jumpTop = JUMP_MOTION + 0.1D * jump.max();
@@ -1158,7 +1169,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 boolean jumpBoth = jumpExact || (jumped && !jumpTooHigh && Math.abs(dy - p.vy) > slack)
                         || (jumpKeepsHigher && Math.abs(dy - p.vy) <= slack);
                 double[] bound = boundMisses;
-                horizontalMisses(p, dx, dz, slack, jumpBoth, jumped, accel, sin, cos, attacks, null, null, bound);
+                horizontalMisses(p, dx, dz, slack, jumpBoth, jumpPush, accel, sin, cos, attacks, null, null, bound);
                 double miss = bound[0];
                 double missX = bound[1];
                 double missZ = bound[2];
@@ -1169,7 +1180,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 double exactZ = Double.NaN;
                 if (exactInput) {
                     double[] keys = exactMisses;
-                    horizontalMisses(p, dx, dz, slack, jumpBoth, jumped, accel, sin, cos, attacks, magnitudes,
+                    horizontalMisses(p, dx, dz, slack, jumpBoth, jumpPush, accel, sin, cos, attacks, magnitudes,
                             magnitudeCount, keys);
                     exact = keys[0];
                     exactX = keys[1];
@@ -1179,7 +1190,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 // axis, so the closest tick on both axes need not be the one to judge.
                 double h = Math.sqrt(p.vx * p.vx + p.vz * p.vz);
                 double taken = (dx * p.vx + dz * p.vz) / h;
-                double r = accel + (jumped ? SPRINT_JUMP_BOOST : 0.0D) + slack;
+                double r = accel + (jumpPush ? SPRINT_JUMP_BOOST : 0.0D) + slack;
                 // The y and x moves already happened: their observed size, plus what may be unreported.
                 double unreported = slack - EPSILON;
                 double y0 = prevY + Math.min(0.0D, dy) + inset;
