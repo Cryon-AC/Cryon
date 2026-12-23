@@ -4,18 +4,16 @@ dependencies {
     "testImplementation"(testFixtures(project(":core")))
 }
 
-// Opt-in ScoreboardTest: ./gradlew :replay:test --tests '*ScoreboardTest*' -Dscoreboard=<dir> -Dscoreboard.out=<file>
 // Opt-in PredictionTraceTest folder (-Dprediction.traces=<dir>).
 tasks.named<Test>("test") {
     // MarginAuditTest replays every trace many times on all cores.
     if (System.getProperty("margins.audit") != null) maxHeapSize = "4g"
     listOf(
-        "simulator.update", "traces.pseudonymize", "traces.rename", "simulator.base", "scoreboard",
-        "scoreboard.out", "prediction.traces", "adaptive.off", "margins.audit",
+        "simulator.update", "traces.pseudonymize", "traces.rename", "simulator.base",
+        "prediction.traces", "adaptive.off", "margins.audit",
         "margins.audit.match", "margins.audit.threads", "margins.audit.out", "margins.audit.shard", "simulator.dump",
         "simulator.dump.match", "load.players", "load.visible", "load.ticks", "load.spread", "load.warmup", "load.drainThreads", "load.modern", "fuzz.world",
-        "fuzz.seed", "fuzz.seeds", "fuzz.offset", "fuzz.ticks", "fuzz.memory.ticks", "fuzz.budget", "bridge.debug",
-        "bridge.bench", "bridge.module", "bridge.seeds", "bridge.sweep", "bridge.seed", "bridge.technique",
+        "fuzz.seed", "fuzz.seeds", "fuzz.offset", "fuzz.ticks", "fuzz.memory.ticks", "fuzz.budget",
         "phase.traces", "humanfit", "humanfit.iters", "humanfit.refine", "simulator.humanSeeds"
     ).forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
 }

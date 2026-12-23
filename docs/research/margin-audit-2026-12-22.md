@@ -2,7 +2,8 @@
 
 `MarginAuditTest` on the 16 enabled Aim, KillAura and AutoClicker checks with a non-zero default `margin`, over 415
 traces: corpus, archive, simulator patterns and the 21 fitted human scenarios (`docs/HUMAN-MODEL.md`) at five seeds each
-(`-Dsimulator.humanSeeds=5`). Same method as `margin-audit-2026-12-20.md`; the difference is a legit side that plays
+(`-Dsimulator.humanSeeds=5`). Each margin was moved towards strict alone and
+bisected to its edge, as on 2026-12-20; the difference is a legit side that plays
 with fitted hands and clicks instead of a few traces.
 
 `./gradlew :replay:test --tests '*MarginAuditTest*' -Dmargins.audit=true -Dsimulator.humanSeeds=5

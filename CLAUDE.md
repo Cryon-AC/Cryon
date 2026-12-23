@@ -32,7 +32,7 @@ Repos: `Cryon-AC/Cryon` (offentligt) og `Cryon-AC/Cryon-data` (privat: rå trace
 |---|---|
 | `geometry/` | Vanilla-matematik: sinustabel, look-vektor, AABB, ray-afstand. |
 | `core/` | Platform-uafhængig model + alle checks. Ingen Bukkit. |
-| `replay/` | Trace-format/writer/reader, `ConnectionEventsTee`, `ReplayRecorder`, `TraceReport`, corpus + alle replay-tests. |
+| `replay/` | Trace-format/writer/reader, `ConnectionEventsTee`, `ReplayRecorder`, corpus + alle replay-tests. |
 | `platform-spigot18/` | Bukkit-plugin: PacketEvents-bro, `CheckService`, `/ac`, menu, `config.yml`, viewer. |
 | `live-test/` | Live-test (`docs/LIVE-TEST.md`): protokol-47-bots (`Bot`, `script/`), `TestServer` (Paper 1.8.8), `LiveServerTest`, `LivePerfTest`. |
 

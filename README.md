@@ -189,9 +189,10 @@ Real traces from the test server live in `replay/src/test/resources/corpus/` wit
 `CorpusTest` replays all of them on every build. To inspect one trace:
 
 ```
-java -cp replay/build/classes/java/main:core/build/classes/java/main:geometry/build/classes/java/main \
-  com.rajozost.anticheat.replay.TraceReport <file.actrace> [--attacks]
+./gradlew :replay:traceSummary -Dsummary=<absolute path to the .actrace>
 ```
+
+See [`docs/TRACE-SUMMARY.md`](docs/TRACE-SUMMARY.md).
 
 ## Contributing
 

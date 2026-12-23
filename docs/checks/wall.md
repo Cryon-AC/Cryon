@@ -353,7 +353,7 @@ target it chose. WallB uses the same part-by-part proof as WallA, with another p
 - A part counts as hidden if, on some axis, a plane inside the cover lies between all eye points and the part, at least
   0.001 before the part, and every line from the eye box to the part crosses that plane inside the cover. The ray then
   enters the cover strictly before the target (on equal distances the client's list order decides, so ties never fail).
-- Judged on the network thread at the attack, from packets only: traces replay it (`CorpusTest`, `TraceReport`).
+- Judged on the network thread at the attack, from packets only: traces replay it (`CorpusTest`).
 - Standing still (2026-10-26): a 1.8.9 client leaves its position out while it moved less than 0.03, so the eye gets
   0.03 of slack, and an attacker pressed against the player in front then "may be inside" it and is skipped. If the
   attack fails with the exact last position, it is held until the client sends a position again (at least every 20
