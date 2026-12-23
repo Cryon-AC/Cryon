@@ -38,7 +38,7 @@ class LiveModernPhaseTest {
     static final float DIG_SPEED = 4.0F;
     /** Of the times a cheater cheats: the server puts it back, or the block may have changed. */
     private static final double CAUGHT = 0.6D;
-    private static final String[] SHAPES = {
+    static final String[] SHAPES = {
         "oak_fence[east=true]", "oak_fence[north=true,south=true]", "cobblestone_wall[up=true]",
         "cobblestone_wall[up=false,north=low,south=low]", "cobblestone_wall[up=true,east=tall,west=low]",
         "oak_fence_gate[facing=north,open=false]", "oak_fence_gate[facing=east,open=true]",
