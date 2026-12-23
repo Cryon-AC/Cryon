@@ -262,6 +262,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
             cryon.setExecutor(router);
             cryon.setTabCompleter(router);
         }
+        startApi();
         mainTick.start();
         StringBuilder active = new StringBuilder();
         StringBuilder off = new StringBuilder();
@@ -284,6 +285,12 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 + checks.settings().velocityProbe() + ", auto-replay: " + checks.settings().replayEnabled()
                 + ". Anti-ESP: " + checks.settings().shield() + ". Sword block fix: " + checks.settings().swordBlockFix() + ", item use fix: "
                 + checks.settings().itemUseFix() + ".");
+    }
+
+    /** What other plugins use ({@code com.rajozost.anticheat.api}). */
+    private void startApi() {
+        mainTick.add(Perf.Part.OTHER, checks.apiEvents()::drain);
+        ApiService.register(this, sessions);
     }
 
     /**
@@ -322,6 +329,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (sessions.engine().blocks() != null) {
             new BlockService(this, sessions).start(mainTick);
         }
+        startApi();
         mainTick.start();
         // What the engine is judged by: did the client answer every ping and teleport, and nothing else?
         sessions.onRemove(s -> {

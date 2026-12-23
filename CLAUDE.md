@@ -17,6 +17,7 @@ Læs kun dette kort og filen om det, du arbejder på. Find resten med `rg`, og l
 | tests, simulator, red team, fuzzer, orakler, JMH, live-test | `docs/TESTING.md` |
 | traces | `docs/TRACING.md`, `docs/TRACE-SUMMARY.md` |
 | config, kommandoer | `docs/CONFIG.md`, `docs/COMMANDS.md` |
+| API til andre plugins | `docs/API.md` |
 | ydelse | `docs/PERFORMANCE.md` |
 | lag-checks og proxyer | `docs/NETWORK.md` |
 | release, dev-log | `docs/RELEASING.md`, `docs/DEVLOG-STYLE.md` |
@@ -66,6 +67,8 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
   `RuleSettings` (`checks:` og ban-regler), `ServerSettings` (resten af config.yml), `ConfigFile` (læs/gem),
   `ConfigMigrations` (engangsskift, `RETIRED_DEFAULTS`),
   `HitMitigation` (droppede slag), `Punisher` (setback, slag, auto-ban, `VIA_FLAG_ONLY`), `Alerts`, `ViolationLog`.
+- `com.rajozost.anticheat.api`: det eneste, andre plugins må bruge; navne og betydning ændres aldrig. `P/ApiService` svarer,
+  `P/ApiEvents` kalder events (main-tråd), `C/check/Exemptions` slår en spillers checks fra for en stund.
 - `P/WallService` kører drains; `Setbacks` sætter tilbage, `BlockChangeListener` (blok-events → `RecentChanges`,
   `PistonCells`) og `PlacementListener` (teleport, respawn, join) giver det, pakkerne ikke fortæller.
 - `P/Session` = én forbindelse. Dele: `setback` (`SetbackState`), `penalties` (`SessionPenalties`: bekræftede fejl,

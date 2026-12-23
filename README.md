@@ -154,6 +154,11 @@ Every command needs `cryon.admin` (default: op). Plain `/ac` opens the menu.
 | `cryon.bypass` | false | Never auto-banned or set back (hits are still cancelled). |
 | `cryon.report` | op | `/cryon report [reason]`: sends the last minutes of one's own trace, pseudonymized ([`docs/REPORT.md`](docs/REPORT.md)). |
 
+## API
+
+Other plugins can listen to flags, stop setbacks and bans, and exempt a player for a moment:
+[`docs/API.md`](docs/API.md).
+
 ## Configuration
 
 See the [complete configuration reference](docs/CONFIG.md) for every shipped setting and its range.

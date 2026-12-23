@@ -50,10 +50,10 @@ final class HitMitigation {
         if (!settings.cancelImpossibleHits()) {
             return false;
         }
-        if (lag != null && rules.config().get(CheckType.BLINK_B).enabled && lag.heldHit(now)) {
+        if (lag != null && judges(session, CheckType.BLINK_B) && lag.heldHit(now)) {
             return true;
         }
-        if (lag != null && rules.config().get(CheckType.BLINK_G).enabled
+        if (lag != null && judges(session, CheckType.BLINK_G)
                 && rules.punishments().mitigate(CheckType.BLINK_G) && lag.heldInbound(session.context(), now)) {
             // BlinkG proved that the client sits on the server's packets right now (Blink In): it aims at a world it
             // chose to stop updating. Off by default: BlinkG only flags until real traces have proven it.
@@ -65,7 +65,11 @@ final class HitMitigation {
         }
         CheckSettings reachB = rules.config().get(CheckType.REACH_B);
         double excess = session.context().lastAttackPointExcess();
-        return reachB.enabled && excess > reachB.margin;
+        return judges(session, CheckType.REACH_B) && excess > reachB.margin;
+    }
+
+    private boolean judges(Session session, CheckType rule) {
+        return rules.config().get(rule).enabled && !session.exemptions.covers(rule);
     }
 
     /**
