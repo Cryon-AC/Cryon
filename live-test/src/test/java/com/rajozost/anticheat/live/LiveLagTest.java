@@ -333,7 +333,7 @@ class LiveLagTest {
             Runner timer = new Runner(0);
             timer.timer = 1.05D;
             lane = course(r, "ViaTimer" + tags[k], "ViaTimerTwin" + tags[k], timer, new Runner(0), worst, seed++, lane,
-                    "TimerA", "TimerB", "TimerC");
+                    "TimerA", "TimerB");
             double wallZ = 0.5 + 100.0D * k;
             Lagged phase = new Lagged("ViaPhase" + tags[k], false, 3000.5, wallZ, -90.0F, Cheats.phase(3003, wallZ),
                     worst, "PhaseA", "PhaseB", "PhaseC", "PhaseD", "PredictionA");
@@ -345,7 +345,7 @@ class LiveLagTest {
             phase.seed = seed++;
             r.add(phase);
             Lagged fixed = new Lagged("ViaVelo" + tags[k], false, 3300.5, 300.5 + 200.0D * k, 90.0F, Cheats.velocity(),
-                    worst, "VelocityA", "VelocityB", "VelocityC", "VelocityF", "PredictionA");
+                    worst, "VelocityA", "VelocityB", "VelocityC", "PredictionA");
             fixed.measure = Measure.PUSHED;
             fixed.twin = "ViaVeloTwin" + tags[k];
             fixed.seed = seed;
