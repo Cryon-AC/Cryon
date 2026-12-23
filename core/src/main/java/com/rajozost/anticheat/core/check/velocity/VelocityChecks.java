@@ -1145,21 +1145,21 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                     p.verticalExact = true;
                     miss = Math.min(miss, -slack);
                 }
-                boolean closer = miss < p.verticalMiss;
-                // A cobweb around the tick the velocity did arrive in may leave another one closer to it (its slack), so
-                // a miss needs the space of every tick clear.
-                boolean spread = miss > 0.0D && p.verticalMiss > 0.0D && p.verticalMiss < Double.MAX_VALUE;
-                if (closer || spread) {
-                    double[] space = spread ? columnBox : p.verticalBox;
-                    column(p, jumpTop, prevOnGround ? accel + SPRINT_JUMP_BOOST + 0.05D : -1.0D, slack,
-                            startUnreported, space);
-                    if (spread) {
-                        p.spreadVertical(space);
-                    }
-                }
-                if (closer) {
+                boolean first = p.verticalMiss == Double.MAX_VALUE;
+                boolean closest = miss < p.verticalMiss;
+                if (closest) {
                     p.verticalMiss = miss;
                     p.verticalDy = dy;
+                }
+                // The tick that applied it need not be the closest one: a ceiling may have stopped it there, so the
+                // space of every tick that may be it has to be clear (a ceiling never makes a move up go down).
+                if (closest || p.vy < 0.0D || dy >= -slack) {
+                    double[] box = first ? p.verticalBox : columnBox;
+                    column(p, jumpTop, prevOnGround ? accel + SPRINT_JUMP_BOOST + 0.05D : -1.0D, slack,
+                            startUnreported, box);
+                    if (!first) {
+                        union(p.verticalBox, box);
+                    }
                 }
             }
             if (p.horizontal()) {
@@ -1193,7 +1193,11 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 // axis, so the closest tick on both axes need not be the one to judge.
                 double h = Math.sqrt(p.vx * p.vx + p.vz * p.vz);
                 double taken = (dx * p.vx + dz * p.vz) / h;
-                double r = accel + (jumpPush ? SPRINT_JUMP_BOOST : 0.0D) + slack;
+                // On the ground a height that is neither the jump nor the knockback's own was cut by a ceiling, which a
+                // sprint jump may only have reached with its boost (the step then ducks under it).
+                boolean cutJump = prevOnGround && !jumped && dy >= -slack
+                        && Math.abs(dy - Math.max(0.0D, p.vy)) > slack;
+                double r = accel + (jumpPush || cutJump ? SPRINT_JUMP_BOOST : 0.0D) + slack;
                 // The y and x moves already happened: their observed size, plus what may be unreported.
                 double unreported = slack - EPSILON;
                 double y0 = prevY + Math.min(0.0D, dy) + inset;
@@ -1462,6 +1466,14 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         f = friction / f;
         float c = s * f;
         return diagonal ? Math.sqrt(2.0D * (double) c * (double) c) : (double) c;
+    }
+
+    /** Grows {@code box} to hold {@code add} as well. */
+    private static void union(double[] box, double[] add) {
+        for (int i = 0; i < 3; i++) {
+            box[i] = Math.min(box[i], add[i]);
+            box[i + 3] = Math.max(box[i + 3], add[i + 3]);
+        }
     }
 
     /**
@@ -2130,14 +2142,6 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         }
         /** Share of the horizontal knockback the best-fitting tick moved along it (NaN before one). */
         double taken = Double.NaN;
-
-        /** Widens the space of the y move by another tick the velocity may have arrived in. */
-        void spreadVertical(double[] space) {
-            for (int i = 0; i < 3; i++) {
-                verticalBox[i] = Math.min(verticalBox[i], space[i]);
-                verticalBox[i + 3] = Math.max(verticalBox[i + 3], space[i + 3]);
-            }
-        }
 
         /** Reused for a new velocity: everything judged about the last one is forgotten. */
         void reset(long seq, double vx, double vy, double vz) {

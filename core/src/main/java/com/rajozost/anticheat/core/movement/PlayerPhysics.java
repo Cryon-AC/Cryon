@@ -523,6 +523,11 @@ public final class PlayerPhysics {
     /** Whether an ulp of the client's box decided that lift: {@link #otherMotionY} is as possible as {@link #motionY}. */
     boolean liftEither;
 
+    /** The tick moved in a liquid (a start just reached knows it only from its own tick), lifted at a wall or not. */
+    boolean movedInLiquid() {
+        return otherMotionY == LIFT || motionY == LIFT;
+    }
+
     private void moveWithHeading(BlockStates w, float strafe, float forward) {
         // EntityLivingBase.moveEntityWithHeading: a flying player takes neither liquid branch (isInWater still holds).
         if (Protocols.modernCollision(protocol)) {
@@ -3112,6 +3117,30 @@ public final class PlayerPhysics {
         }
         uncertain = before;
         return touches;
+    }
+
+    /**
+     * True if a move from {@code from} to this position may have met a wall: at its end, or between its two sideways
+     * axes, after which the second one can leave the wall behind.
+     */
+    boolean touchedWall(BlockStates w, PlayerPhysics from) {
+        if (touchesWall(w)) {
+            return true;
+        }
+        double ownX = x;
+        double ownZ = z;
+        z = from.z;
+        boolean touched = touchesWall(w);
+        if (!touched && Protocols.newerThan18(w.protocol())) {
+            // 1.8.9 always moves along x first.
+            x = from.x;
+            z = ownZ;
+            touched = touchesWall(w);
+        }
+        x = ownX;
+        z = ownZ;
+        box();
+        return touched;
     }
 
     /**
