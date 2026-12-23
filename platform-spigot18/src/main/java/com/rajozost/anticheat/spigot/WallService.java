@@ -8,7 +8,6 @@ import java.util.concurrent.atomic.LongAdder;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
-import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
@@ -16,7 +15,6 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.perf.ParallelDrain;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
-import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.ClickEffects;
@@ -256,7 +254,7 @@ final class WallService implements Listener {
                 Player online = tickPlayers[i];
                 tickSessions[i] = null;
                 tickPlayers[i] = null;
-                if (online != null && session.check(SpeedChecks.class) != null) {
+                if (online != null && session.check(PredictionChecks.class) != null) {
                     try {
                         // After the drains: this tick's movement failures are known before the safe position may
                         // move on.
@@ -310,13 +308,11 @@ final class WallService implements Listener {
         VelocityChecks velocity = session.check(VelocityChecks.class);
         KeepSprintChecks keepSprint = session.check(KeepSprintChecks.class);
         NoSlowChecks noSlow = session.check(NoSlowChecks.class);
-        SpeedChecks speed = session.check(SpeedChecks.class);
-        FlyChecks fly = session.check(FlyChecks.class);
         SprintChecks sprint = session.check(SprintChecks.class);
         if ((velocity != null && velocity.hasQueued()) || (keepSprint != null && keepSprint.hasQueued())
-                || (noSlow != null && noSlow.hasQueued()) || (speed != null && speed.hasQueued())
-                || (fly != null && fly.hasQueued()) || (sprint != null && sprint.hasQueued())) {
-            drainMotion(lane.motionView, session, online, velocity, keepSprint, noSlow, speed, fly, sprint, now, perf);
+                || (noSlow != null && noSlow.hasQueued())
+                || (sprint != null && sprint.hasQueued())) {
+            drainMotion(lane.motionView, session, online, velocity, keepSprint, noSlow, sprint, now, perf);
         }
         CombatChecks modernCombat = session.modernCombat();
         if (modernCombat != null && online != null && modernCombat.hasQueued()) {
@@ -419,7 +415,7 @@ final class WallService implements Listener {
     /** {@code player}: the session's online player this tick, or null. */
     private void drainMotion(BukkitMotionView motionView, Session session, Player player, VelocityChecks velocity,
                              KeepSprintChecks keepSprint,
-                             NoSlowChecks noSlow, SpeedChecks speed, FlyChecks fly, SprintChecks sprint, long now,
+                             NoSlowChecks noSlow, SprintChecks sprint, long now,
                              ConcurrentHashMap<Class<?>, LongAdder[]> perf) {
         if (player == null) {
             return;
@@ -438,14 +434,6 @@ final class WallService implements Listener {
         if (noSlow != null) {
             noSlow.drain(motionView);
             t = spent(perf, NoSlowChecks.class, t);
-        }
-        if (speed != null) {
-            speed.drain(motionView);
-            t = spent(perf, SpeedChecks.class, t);
-        }
-        if (fly != null) {
-            fly.drain(motionView);
-            t = spent(perf, FlyChecks.class, t);
         }
         if (sprint != null) {
             // SprintA's 1.21.2+ branch (keys): water in the moved box may explain a sprint without forward.
@@ -538,7 +526,7 @@ final class WallService implements Listener {
      * itself places the player (join, respawn, a teleport with a cause) is safe too ({@link #teleported}). One reused
      * Location per tick; a setback allocates one.
      */
-    @SuppressWarnings("deprecation") // isOnGround is the client's claim; FlyB fails a spoofed one, which holds the position
+    @SuppressWarnings("deprecation") // isOnGround is the client's claim; a spoofed one fails GroundSpoofA, which holds the position
     private void guard(Session session, Player player, long now) {
         if (session.takeBlinkSetback(player.getWorld(), back)) {
             if (!player.isDead() && !player.isInsideVehicle()

@@ -103,7 +103,6 @@ public final class BanRules {
             case KILLAURA_B:
             case CRITICALS_A:
             case CRITICALS_B:
-            case FLY_A:
             case PINGSPOOF_A:
             case PINGSPOOF_B:
             case BADPACKETS_A:
@@ -223,7 +222,6 @@ public final class BanRules {
             case VEHICLE_A:
             case VEHICLE_B:
             case VEHICLE_C:
-            case AUTORESPAWN_A:
             case CRASHER_A:
             case CRASHER_B:
             case CRASHER_C:

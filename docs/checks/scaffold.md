@@ -53,7 +53,7 @@ bridge judged as 1.8.9 fails ScaffoldB about 130 times a run.
 - ScaffoldB is skipped in a tick where the server set the rotation (S08 or respawn).
 - Nothing is judged while riding, in a possible spectator mode, or while the camera may be on another entity (S43).
 - A Scaffold that turns to a real rotation in time and places at most one block per tick on visible faces in reach
-  passes everything here (it looks like a very good bridger). Speed while bridging is the Speed checks' job.
+  passes everything here (it looks like a very good bridger). Speed while bridging is PredictionA's job.
 
 ## Measured
 

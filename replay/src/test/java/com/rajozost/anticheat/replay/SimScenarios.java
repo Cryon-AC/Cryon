@@ -1058,8 +1058,6 @@ final class SimScenarios {
                     c.pingMs = 300;
                     c.jitterMs = 100;
                 }));
-        s.add(automation("sim-autorespawn", "cheat", "AutoRespawnA", "AutoRespawn: respawns in the first tick after the death",
-                323, Activity.DEATHS, Module.AUTORESPAWN, c -> c.durationMs = 300_000));
         s.add(automation("sim-legit-horse", "legit", "-", "riding a horse, jump key held 1-25 ticks", 324,
                 Activity.HORSE, Module.NONE, c -> { }));
         s.add(automation("sim-legit-idle", "legit", "-", "standing on a stone floor, looking around", 329,

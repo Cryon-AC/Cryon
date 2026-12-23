@@ -20,7 +20,7 @@ of the acceleration.
 | Input with an item in use, any direction | 0.0277 x speed on the ground, 0.0055 in the air |
 
 Speed is the client's own movement speed attribute, followed from the `S20`s by transaction (`SpeedFollower`, shared
-with SpeedA/C). It can hold the sprint modifier while the client blocks: an `S20` the server wrote before it saw the
+with PredictionA). It can hold the sprint modifier while the client blocks: an `S20` the server wrote before it saw the
 sprint stop puts the modifier back, and a client that uses an item never calls `setSprinting`, so its input stays x1.3
 until it sprints again. Until the client has processed its first `S20` (a trace started mid-session, or from before
 S20 was recorded) the Speed effect (1 + 0.2 per level) and a factor learned from plain ground moves without an item in

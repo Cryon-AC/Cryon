@@ -4,9 +4,9 @@ Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 
 1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox/Misplace, Wall, Timer, Velocity, KillAura,
 AutoClicker, AutoBlock, KeepSprint, Criticals (A, B, D, E), Aim, PredictionA, lag-familierne (Backtrack,
 FakeLag, Blink, TickBase, PingSpoof, KnockbackDelay), KnockbackDisplace, GroundSpoof/Jump/Sprint/FastLadderA,
-Phase, Speed, Fly, NoSlow, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets, PacketOrder,
+Phase, NoSlow, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets, PacketOrder,
 inventar-familierne (InventoryWalk A/B, ChestStealer, Refill, AutoPot, FastBow), WTap, BlockHit,
-HitSelect, AutoFish, HorseJump, AutoRespawn og AntiFireball (som versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`;
+HitSelect, AutoFish, HorseJump og AntiFireball (som versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`;
 sværdblok: `C/version/SwordBlocking`; attack charge: `C/combat/AttackCharge`; blokvalg: `C/version/BlockPick`;
 blokformer: `C/check/wall/RayShapes`; PredictionA og PhaseC/D kun på blokke `C/movement/ModernBlocks` modellerer;
 `Session.fullChecks()`; Via på proxyen: `C/check/LateViaCombat`, `C/check/LateVersion`), med versionens egen

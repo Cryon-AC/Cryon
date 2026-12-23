@@ -116,7 +116,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Ack-only hold of the answers after the moves alone, reach meanwhile, 40 ms (2026-12-22, #336) | **0.09 blocks** on the longest hit | | BacktrackF |
 | Backtrack in short fights (2 s every 10 s), 20 ms | **8 ms** | | BacktrackG |
 | Backtrack, fighting the whole session (no calm second), 100 / 80 / 20 ms | **489 / 306 / 294 ms** (≥ 500 at 80-100 ms before 2026-12-20) | | BacktrackE |
-| Modern movement modes (2026-12-22, #224): Strafe (the motion turned towards the keys in the air), LowHop, FastFall/ReverseStep, Step 1.0 on a share of the wall contacts | **closed** (0.005° strafe, any lower hop or faster fall, one step caught) | | PredictionA, FlyA |
+| Modern movement modes (2026-12-22, #224): Strafe (the motion turned towards the keys in the air), LowHop, FastFall/ReverseStep, Step 1.0 on a share of the wall contacts | **closed** (0.005° strafe, any lower hop or faster fall, one step caught) | | PredictionA |
 | Lava, vines, ladders down, slime, Jesus (2026-12-22, #224): faster in lava, up or down vines, down a ladder, a higher slime bounce, a lift in lava, Jesus Solid on a share of the surface ticks, a damage boost along the keys for 10 ticks after each hit | **closed** (0.2 % faster, any extra motion, one Jesus tick caught) | | PredictionA, GroundSpoofA |
 | AntiHunger/NoGround: the ground reported as air on a share of the on-ground ticks (2026-12-22, #41) | **closed** (0.2 % of the ground ticks caught) | | GroundSpoofB |
 | Smart NoFall: the ground claimed once per fall over 3 blocks, with a pause between claims, position sent or look-only | **closed** (the first spoofed fall is caught; before #224 GroundSpoofA confirmed only a second failure within about a minute) | | GroundSpoofA, PredictionA |
@@ -164,7 +164,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | VClip up through a ceiling | **closed** (3.003 caught) | | PhaseD |
 | Speed with every other position left out | **closed** (0.12 % faster caught; 2.1 % before 2026-12-22) | | PredictionA |
 | Sneaking at full speed (sneak reported 70 % of the time) | **closed** | | PredictionA |
-| Movement as motion (ai:claude-2, 2026-12-20): NoSlow with an item in use, AirSpeed, bhop boost, sneak speed, glide, HighJump, Spider, lift in water | **0** (the first step up already fails), judged by every movement family | | PredictionA, FlyA, NoSlowB, SpeedA/C |
+| Movement as motion (ai:claude-2, 2026-12-20): NoSlow with an item in use, AirSpeed, bhop boost, sneak speed, glide, HighJump, Spider, lift in water | **0** (the first step up already fails), judged by every movement family | | PredictionA, NoSlowB |
 | Sprint while sneaking (sprint reported and kept while the sneak scales the input) | **2 % of sneak ticks** (caught on 5 new seeds; every sneak tick, 100 %, before SprintC) | share 0.02 | SprintC, NoSlowA |
 | Burst after standing still | **0.009 blocks** (0.014 caught; "0.009 caught" until 2026-12-22 was one false PredictionA failure of the legit part) | | VelocityB |
 | Sprint reset, W up 4-6 ticks after a stop in the hit tick (2026-12-21) | **100 % of hits** (a double tap explains each start) | | - |
@@ -281,9 +281,8 @@ What it means:
 - **Movement as motion** (ai:claude-2, 2026-12-20, `motionCheat`): `MovementSimulation.motionBranch`/`motionScale`,
   `fallSlow`, `jumpExtra`, `wallClimb`, `waterLift`, `sneakSprint` and `itemSprint` change the motion right before the
   move (`PlayerPhysics.corrX/Y/Z`), as a cheat that sets the motion does, so the collisions and the friction after it
-  stay the client's. These attacks count every movement family (`MOVEMENT_FULL_SCOPE`: Fly, Speed, Step, Phase,
-  NoSlow, Sprint, Jump, FastLadder, InventoryWalk besides MOVEMENT_SCOPE), over the vanilla walk's floor (the replay has
-  plain floors, so SpeedA/NoSlowA see the simulator's ice and slime as speed). Every one is closed except the sprint
+  stay the client's. These attacks count every movement family (`MOVEMENT_FULL_SCOPE`: Phase, NoSlow, Sprint, Jump, FastLadder, InventoryWalk besides MOVEMENT_SCOPE), over the vanilla walk's floor (the replay has
+  plain floors, so NoSlowA sees the simulator's ice and slime as speed). Every one is closed except the sprint
   kept while sneaking, which passed every check at any share until SprintC (`docs/checks/sprint.md`).
 - **Movement** (2026-12-20): the movement attacks run PredictionA too (`Attack.prediction`). A Phase through the first
   position after a stop against a wall passed at any length on main (a non-strict tick a block clipped was not
@@ -305,7 +304,7 @@ each `S12` and after each `S27`, one flush), and the cheats `velocityHorizontal`
 `velocityChance` / `velocityGroundOnly`, `velocityExplosions` / `velocityKnockbacks` (what the cut applies to),
 `velocityDelayTicks` / `velocityCutTicks`, `kbHoldMs` / `kbHoldChance`, `txHoldMs` / `txHoldChance` and
 `jumpResetChance`. The trace replays into the movement checks the plugin registers for a 1.9+ client
-(`ModernMovementRig`: Timer, Velocity, VelocityHit, KnockbackDelay, Phase, PredictionA, Speed, Fly, BadPackets,
+(`ModernMovementRig`: Timer, Velocity, VelocityHit, KnockbackDelay, Phase, PredictionA, BadPackets,
 PacketOrder) against the run's arena (`ModernMovementReplay`; `ModernMovementReplayTest`: the replay flags exactly
 what the run flags, a legit fight nothing). Rows `via-velocity-*-<release>` for 1.12.2, 1.21.1 and 1.21.11 (tick end):
 both axes, horizontal only, Chance, explosions only, Delay 1, Knockback Delay, held transaction answers and the jump

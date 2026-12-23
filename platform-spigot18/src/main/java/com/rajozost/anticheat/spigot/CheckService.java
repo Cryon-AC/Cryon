@@ -30,7 +30,6 @@ import com.rajozost.anticheat.core.strictness.StrictnessSettings;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
-import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
@@ -47,7 +46,6 @@ import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
 import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
-import com.rajozost.anticheat.core.check.autorespawn.AutoRespawnChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
@@ -58,7 +56,6 @@ import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
-import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
@@ -410,8 +407,8 @@ public final class CheckService implements ViolationSink {
      * channel can be spoofed), evidence and never proof; Nuker and ChestStealer are new (no cheat traces, not
      * live-tested); InventoryWalkB is new and exact, not live-tested; PingSpoofC needs the proxy plugin and a live test;
      * Tower is new (no tower traces); BadPacketsI and Crasher are new (no cheat traces, not live-tested); BadPacketsJ is new and exact (no NoRotate
-     * trace yet); KillAuraI is new (no triggerbot trace yet); KillAuraM is new (no switch aura trace yet); BadPacketsK is new and exact (no post-event cheat trace yet); HorseJumpA and AutoRespawnA are new and
-     * exact (no traces of them yet); KillAuraJ is new and exact (no trace holds entity right clicks yet); KillAuraK
+     * trace yet); KillAuraI is new (no triggerbot trace yet); KillAuraM is new (no switch aura trace yet); BadPacketsK is new and exact (no post-event cheat trace yet); HorseJumpA is new and
+     * exact (no trace of it yet); KillAuraJ is new and exact (no trace holds entity right clicks yet); KillAuraK
      * (the bait) is new and off by default (no bait has been tested live); KillAuraL (the guard clone) is new and off by
      * default (not tested live); VelocityE is new (one jump-reset trace, no
      * legit jump-reset trace yet); VelocityF is new (simulated closet anti-knockback only, not live-tested); VelocityG is new (simulated attack-reduce only, no cheat trace yet); VelocityH is new (simulated air shaving, 0 legit on all traces, not live-tested); FastBowB is new and exact (no silent bow aimbot trace yet); WTapB is new and exact (no NoStop trace yet); HitSelectA/B are new (no HitSelect trace yet); PacketOrderA/B are new and exact (no cheat trace yet); AutoBlockA/B are new and exact (no cheat trace yet); BacktrackE is new (simulated Backtrack only, a bad downlink in fights fails it too; its hits are refused either way); NoSlowB and BacktrackD shipped ban-vl 0 in config.yml (no ban yet); MisplaceA and HitboxD are new and exact (simulated and live-test block-hits only, no trace holds a right click on a player yet); MisplaceB is new (0 legit on all traces); ReachD is new and exact (simulated box-moving reach only).
@@ -433,7 +430,7 @@ public final class CheckService implements ViolationSink {
             CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C, CheckType.REFILL_A, CheckType.REFILL_B,
             CheckType.FASTBOW_B, CheckType.TOWER_A, CheckType.TICKBASE_A, CheckType.TICKBASE_B, CheckType.BACKTRACK_F,
             CheckType.VELOCITY_F, CheckType.VELOCITY_G, CheckType.VELOCITY_H, CheckType.VELOCITY_I, CheckType.VELOCITY_J, CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E, CheckType.KILLAURA_G, CheckType.AIM_D,
-            CheckType.ANTIFIREBALL_A, CheckType.ANTIFIREBALL_B, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_P, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.AUTORESPAWN_A, CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.BADPACKETS_Y,
+            CheckType.ANTIFIREBALL_A, CheckType.ANTIFIREBALL_B, CheckType.AIM_G, CheckType.AIM_H, CheckType.AIM_I, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_P, CheckType.TIMER_C, CheckType.KILLAURA_N, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J, CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.WTAP_B, CheckType.HORSEJUMP_A, CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.BADPACKETS_Y,
             CheckType.CRASHER_C, CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.CRASHER_F, CheckType.VEHICLE_A, CheckType.VEHICLE_B, CheckType.VEHICLE_C, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C, CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
             CheckType.NOSLOW_B, CheckType.BACKTRACK_G, CheckType.FAKELAG_D,
             CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D, CheckType.REACH_D, CheckType.WALL_D,
@@ -460,7 +457,7 @@ public final class CheckService implements ViolationSink {
             CheckType.PACKETORDER_C, CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B, CheckType.CHESTSTEALER_A,
             CheckType.CHESTSTEALER_B, CheckType.CHESTSTEALER_C, CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C, CheckType.REFILL_A,
             CheckType.REFILL_B, CheckType.FASTBOW_B,
-            CheckType.TOWER_A, CheckType.HORSEJUMP_A, CheckType.ANTIFIREBALL_A, CheckType.ANTIFIREBALL_B, CheckType.AUTORESPAWN_A, CheckType.TICKBASE_A,
+            CheckType.TOWER_A, CheckType.HORSEJUMP_A, CheckType.ANTIFIREBALL_A, CheckType.ANTIFIREBALL_B, CheckType.TICKBASE_A,
             CheckType.TICKBASE_B, CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
             CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
             CheckType.AUTOTOOL_A, CheckType.AUTOTOOL_B, CheckType.FASTLADDER_A, CheckType.AUTOCLICKER_J, CheckType.AIM_K, CheckType.AIM_L, CheckType.AIM_M, CheckType.AIM_N, CheckType.AIM_P,
@@ -1530,11 +1527,6 @@ public final class CheckService implements ViolationSink {
             modernPrediction.setVia(viaBlocks);
             modernPrediction.setMoveOwner(modernPhase);
             session.register(modernPrediction);
-            // SpeedA and FlyA/B with the release's cutoff, accelerations and move threshold; ticks the client
-            // may have skipped are allowed for, and players or mobs it pushes itself from end a tick's judgement.
-            // Drained by WallService like a 1.8 client's (BukkitMotionView: unpushed, plainFloorUnder).
-            session.register(new SpeedChecks(cfg, sink));
-            session.register(new FlyChecks(cfg, sink));
             // NoSlowA (and NoSlowB in PredictionChecks): an item use counts from the flag byte that proves it.
             session.register(new NoSlowChecks(cfg, sink, via));
             // KeepSprint: a hit whose first attack of the tick was surely charged must slow the sprint as for 1.8
@@ -1595,7 +1587,6 @@ public final class CheckService implements ViolationSink {
             // packets), the riding jump by the keys ViaVersion repeats.
             session.register(new AutoFishChecks(cfg, sink));
             session.register(new HorseJumpChecks(cfg, sink));
-            session.register(new AutoRespawnChecks(cfg, sink));
             // The release's fireball flight and pick (Fireballs.setVersion).
             session.register(new AntiFireballChecks(cfg, sink));
             if (Protocols.playerInputPacketId(session.protocol()) >= 0) {
@@ -1644,8 +1635,6 @@ public final class CheckService implements ViolationSink {
         session.register(new KeepSprintChecks(cfg, sink));
         // Judged on the main thread by WallService, which checks the blocks around the player and the floor.
         session.register(new NoSlowChecks(cfg, sink));
-        // Judged on the main thread by WallService, which checks for liquids, flight, and the floor.
-        session.register(new SpeedChecks(cfg, sink));
         session.register(new KnockbackDelayChecks(cfg, sink));
         session.register(new KnockbackDisplaceChecks(cfg, sink));
         session.register(new AutoClickerChecks(cfg, sink));
@@ -1661,8 +1650,6 @@ public final class CheckService implements ViolationSink {
         // InteractB-D judged in the flying packet that ends the interaction's tick; InteractA on the main thread by
         // WallService, which may read blocks.
         session.register(new InteractChecks(cfg, sink, obstacles.view(session)));
-        // Judged on the main thread by WallService, which checks the blocks around and under the player.
-        session.register(new FlyChecks(cfg, sink));
         // Judged on the main thread by WallService, which reads the full cubes the client had settled on.
         PhaseChecks phase = new PhaseChecks(cfg, sink);
         session.register(phase);
@@ -1714,8 +1701,6 @@ public final class CheckService implements ViolationSink {
         // HorseJump: the riding jump power replayed from the C0C jump keys; O(1) per packet.
         session.register(new HorseJumpChecks(cfg, sink));
         session.register(new AntiFireballChecks(cfg, sink));
-        // AutoRespawn: flying packets from the first death packet (S19/S06) to the respawn C16; O(1) per packet.
-        session.register(new AutoRespawnChecks(cfg, sink));
         // Sprint resets after hits: delay and length in client ticks; O(1) per packet.
         session.register(new WTapChecks(cfg, sink));
         // Blocking through hits during an own-packet hold, then release and attack in the burst; O(1) per packet.
@@ -2034,12 +2019,12 @@ public final class CheckService implements ViolationSink {
     private static final Set<String> VIA_FLAG_ONLY = new java.util.HashSet<>(java.util.Arrays.asList(
             "Timer", "Velocity", "Prediction", "Wall",
             "Backtrack", "FakeLag", "Blink", "TickBase", "PingSpoof", "KnockbackDelay", "KnockbackDisplace",
-            "GroundSpoof", "Jump", "Sprint", "FastLadder", "Phase", "Speed", "Fly", "NoSlow",
+            "GroundSpoof", "Jump", "Sprint", "FastLadder", "Phase", "NoSlow",
             "KillAura", "Aim", "AutoClicker", "AutoBlock", "KeepSprint", "Criticals",
             "WTap", "BlockHit", "HitSelect",
             "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
             "BadPackets", "PacketOrder",
-            "AutoFish", "HorseJump", "AutoRespawn", "AntiFireball",
+            "AutoFish", "HorseJump", "AntiFireball",
             "InventoryWalk", "ChestStealer", "Refill", "AutoPot", "FastBow"));
 
     /**

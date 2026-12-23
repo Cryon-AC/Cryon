@@ -24,7 +24,7 @@ an alert names it in brackets: `Reach (A)`, `Aim (KillAuraD)`. `violations.log` 
 | KeepSprint | Keeps its speed or its sprint after a sprint hit. | KeepSprintA, KeepSprintB; WTapB, WTapC |
 | HitTiming | Hits, blocks or resets its sprint with a timing no hand keeps (WTap, HitSelect, BlockHit). | BlockHitA; HitSelectA, HitSelectB; WTapA, WTapD, WTapE |
 | Criticals | Critical hits without a real fall. | CriticalsA, CriticalsB, CriticalsC, CriticalsD, CriticalsE |
-| Movement | Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall, ladders and mounts. | FastLadderA; FlyA, FlyB; GroundSpoofA, GroundSpoofB; HorseJumpA; JumpA; PredictionA; SpeedA; SprintA, SprintB, SprintC; VehicleA, VehicleB |
+| Movement | Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall, ladders and mounts. | FastLadderA; GroundSpoofA, GroundSpoofB; HorseJumpA; JumpA; PredictionA; SprintA, SprintB, SprintC; VehicleA, VehicleB |
 | NoSlow | Is not slowed down while using an item. | NoSlowA, NoSlowB |
 | Phase | Moves into or through blocks (Phase, NoClip, VClip). | PhaseA, PhaseB, PhaseC, PhaseD |
 | InventoryWalk | Walks, turns or sprints with an inventory open. | InventoryWalkA, InventoryWalkB, InventoryWalkC, InventoryWalkD |
@@ -34,7 +34,7 @@ an alert names it in brackets: `Reach (A)`, `Aim (KillAuraD)`. `violations.log` 
 | PingSpoof | Fakes a ping or answers the server's probes wrongly. | PingSpoofA, PingSpoofB, PingSpoofC, PingSpoofD, PingSpoofE, PingSpoofF, PingSpoofG, PingSpoofH; BadPacketsA, BadPacketsB, BadPacketsQ, BadPacketsY |
 | Scaffold | Places blocks it cannot see, reach or place that fast (Scaffold, Tower, FastPlace). | ScaffoldA, ScaffoldB, ScaffoldC, ScaffoldD, ScaffoldE, ScaffoldF, ScaffoldG, ScaffoldH, ScaffoldI; FastPlaceA, FastPlaceB, FastPlaceC; TowerA |
 | BlockBreak | Digs or uses blocks too fast, too many at once or through walls (FastBreak, Nuker, AutoTool). | AutoToolA; FastBreakA; InteractA, InteractB, InteractC, InteractD, InteractE; NukerA, NukerB, NukerC |
-| AutoItem | Uses items and inventories faster than a human (ChestStealer, AutoPot, Refill, AutoFish). | AutoFishA, AutoFishB; AutoPotA, AutoPotB, AutoPotC; AutoRespawnA; ChestStealerA, ChestStealerB, ChestStealerC; FastBowB; RefillA, RefillB |
+| AutoItem | Uses items and inventories faster than a human (ChestStealer, AutoPot, Refill, AutoFish). | AutoFishA, AutoFishB; AutoPotA, AutoPotB, AutoPotC; ChestStealerA, ChestStealerB, ChestStealerC; FastBowB; RefillA, RefillB |
 | BadPackets | Sends packets, or an order of packets, a vanilla client never sends. | BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsH, BadPacketsI, BadPacketsJ, BadPacketsK, BadPacketsL, BadPacketsM, BadPacketsN, BadPacketsO, BadPacketsP, BadPacketsR, BadPacketsS, BadPacketsT, BadPacketsU, BadPacketsV, BadPacketsW, BadPacketsX; PacketOrderA, PacketOrderB, PacketOrderC, PacketOrderD, PacketOrderE; VehicleC |
 | Crasher | Sends packets that only exist to lag or crash the server. | CrasherA, CrasherB, CrasherC, CrasherD, CrasherE, CrasherF |
 | Client | Joined with a forbidden or disguised client. | ClientA, ClientB, ClientC, ClientD, ClientE, ClientF, ClientG, ClientH, ClientI |

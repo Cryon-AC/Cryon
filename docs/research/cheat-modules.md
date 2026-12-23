@@ -56,8 +56,8 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 
 | Module (also called) | Clients | Profile | Caught by | |
 |---|---|---|---|---|
-| Speed (BHop, LowHop, YPort, OnGround, Strafe, NCP, Verus, Vulcan, Hypixel) | all | `air-motion`, `jump-motion`, `speed-omit`, lowhop and strafe (#250) | PredictionA, SpeedA-C | ✅ #224 |
-| Fly, Glide, Jetpack, AirJump, Damage fly | all | `glide-motion`, `highjump-motion` | PredictionA, FlyA/B | ✅ #224 |
+| Speed (BHop, LowHop, YPort, OnGround, Strafe, NCP, Verus, Vulcan, Hypixel) | all | `air-motion`, `jump-motion`, `speed-omit`, lowhop and strafe (#250) | PredictionA | ✅ #224 |
+| Fly, Glide, Jetpack, AirJump, Damage fly | all | `glide-motion`, `highjump-motion` | PredictionA | ✅ #224 |
 | HighJump | LB LBn FDP MT WU | `highjump-motion` | PredictionA | ✅ |
 | LongJump | LB LBn FDP MT | none | PredictionA | ⏳ #224 |
 | Step, ReverseStep, FastFall | all | step and fastfall (#250) | StepA/B, PredictionA | ✅ #224 |
@@ -95,7 +95,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | Regen, Zoot | LB FDP | `sim-regen-100`, `sim-regen-10` | RegenA, TimerA, BadPacketsE | ✅ |
 | PotionSaver | LB | none public | Timer, Blink | 🔒 #241 |
 | AutoFish | LB LBn FDP MT WU | `sim-autofish`, `sim-autofish-baits` | AutoFishA, AutoFishB | ✅ |
-| AutoRespawn | LB LBn FDP MT WU | `sim-autorespawn` | AutoRespawnA | ✅ |
+| AutoRespawn | LB LBn FDP MT WU | – | – | no advantage, check removed |
 | NoRotate (NoRotateSet) | LB LBn FDP MT | `sim-norotate` | BadPacketsJ | ✅ |
 | Derp, HeadRoll, Spinbot | LB FDP WU | `sim-derp` (toggled) | BadPacketsC | 🔒 #223 |
 | AutoTool | all | unit | AutoToolA | ⏳ #225 |

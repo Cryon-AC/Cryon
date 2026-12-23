@@ -31,7 +31,7 @@ public enum Check {
     CRITICALS("Criticals", "Critical hits without a real fall.", "Criticals"),
 
     MOVEMENT("Movement", "Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall,"
-            + " ladders and mounts.", "Prediction", "Speed", "Fly", "FastLadder", "Jump", "Sprint", "GroundSpoof",
+            + " ladders and mounts.", "Prediction", "FastLadder", "Jump", "Sprint", "GroundSpoof",
             "HorseJump", "Vehicle"),
     NOSLOW("NoSlow", "Is not slowed down while using an item.", "NoSlow"),
     PHASE("Phase", "Moves into or through blocks (Phase, NoClip, VClip).", "Phase"),
@@ -52,7 +52,7 @@ public enum Check {
     BLOCKBREAK("BlockBreak", "Digs or uses blocks too fast, too many at once or through walls (FastBreak,"
             + " Nuker, AutoTool).", "FastBreak", "Nuker", "Interact", "AutoTool"),
     AUTOITEM("AutoItem", "Uses items and inventories faster than a human (ChestStealer, AutoPot, Refill,"
-            + " AutoFish).", "ChestStealer", "Refill", "AutoPot", "FastBow", "AutoFish", "AutoRespawn"),
+            + " AutoFish).", "ChestStealer", "Refill", "AutoPot", "FastBow", "AutoFish"),
     BADPACKETS("BadPackets", "Sends packets, or an order of packets, a vanilla client never sends.",
             "BadPackets", "PacketOrder", "VehicleC"),
     CRASHER("Crasher", "Sends packets that only exist to lag or crash the server.", "Crasher"),

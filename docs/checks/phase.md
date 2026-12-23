@@ -86,7 +86,7 @@ PredictionA, and PredictionA judges three ticks behind, so the position is alway
 ## Setback
 
 A failure adds 2.5 to the buffer and the threshold is 2.5, so every failure is confirmed and (with `mitigation.setback`)
-sets the player back to the last safe position (the same setback as Speed/Fly). The tick after a teleport is judged
+sets the player back to the last safe position (the same setback as PredictionA). The tick after a teleport is judged
 from the teleport position, so a setback gives no free move.
 
 ## Glitch phase (setback, no alert)

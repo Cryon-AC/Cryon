@@ -288,12 +288,6 @@ public final class CheckConfig {
     public static final CheckSettings VELOCITY_J_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
 
     /**
-     * SpeedA judges every calm client tick: decay is per passed tick, margin is the blocks beyond the vanilla
-     * input that still pass. See {@code docs/checks/speed.md}.
-     */
-    public static final CheckSettings SPEED_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.05D, 0.0D);
-
-    /**
      * AutoFishA: a reel-in within a tick of the bite adds 1, a slower one removes {@code decay}; the third fast one in
      * a row is confirmed. See {@code docs/checks/autofish.md}.
      */
@@ -422,8 +416,6 @@ public final class CheckConfig {
     public static final CheckSettings VEHICLE_SETTINGS = new CheckSettings(true, true, 5.0D, 0.02D, 0.001D);
     /** VehicleC: exact packet rules; a failure weighs 2, the second is confirmed. */
     public static final CheckSettings VEHICLE_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.01D, 0.0D);
-    /** AutoRespawnA: exact button delay; margin = ticks of slack below 20; the second early respawn is confirmed. */
-    public static final CheckSettings AUTORESPAWN_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.5D, 0.0D);
     /** ScaffoldD: +1 per snapped click, decay per click with a calm look; margin = degrees added to the snap. */
     public static final CheckSettings SCAFFOLD_D_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
     /** ScaffoldE: +1 per click on the same cell from the second repeat in a row, decay per click that moved its aim to a
@@ -655,8 +647,6 @@ public final class CheckConfig {
                 return VELOCITY_J_SETTINGS;
             case FASTBREAK_A:
                 return FASTBREAK_A_SETTINGS;
-            case SPEED_A:
-                return SPEED_A_SETTINGS;
             case AUTOFISH_A:
                 return AUTOFISH_A_SETTINGS;
             case AUTOFISH_B:
@@ -746,8 +736,6 @@ public final class CheckConfig {
                 return VEHICLE_SETTINGS;
             case VEHICLE_C:
                 return VEHICLE_C_SETTINGS;
-            case AUTORESPAWN_A:
-                return AUTORESPAWN_A_SETTINGS;
             case TICKBASE_A:
                 return TICKBASE_A_SETTINGS;
             case TICKBASE_B:

@@ -174,7 +174,7 @@ slower and the job fails. The budget has to allow for a faster context first.
 
 ## Parallel drains (`drain-threads`, 2026-12-13)
 
-The main-thread drains (PredictionA, Velocity/KeepSprint/NoSlow/Speed/Fly, Phase, WallA, InteractA) run once per
+The main-thread drains (PredictionA, Velocity/KeepSprint/NoSlow, Phase, WallA, InteractA) run once per
 server tick on a small pool (`ParallelDrain`): the main thread hands out the players, takes its own share and waits
 until all are done. While it waits the server does nothing else, so the world does not change and every drain reads
 exactly what it read on the main thread alone; each player is still drained by one thread at a time. What happens
