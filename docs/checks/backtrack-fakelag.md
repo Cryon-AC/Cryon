@@ -391,6 +391,13 @@ segments. `window` is the player's own:
   line (legit Clumsy Drop 4 %, delta002: one 185 ms retransmission hold in a fight). Only attacks on something the
   client was sent (a spawned player or mob) make a second a fighting one (2026-12-20): a C02 on an id the server never
   spawned is ignored by the server and no longer keeps the baseline unknown.
+  Not while every answer is late (2026-12-23, #536, `LatencyTracker.stepped`): when in 3 of the last 6 s even the
+  fastest answer came 60 ms or more after the floor, after a step and not a slow climb, no lost segment explains it, and
+  the window is the one of a line without jitter. On a floor above 80 ms only seconds whose answers were about equally
+  late count (heavy loss delays the fastest answer too, but not equally). Measured on about 800 simulated legit lines
+  (loss, wifi bursts, low frame rates, a ping that drifts), every recording and the packet fuzzer: no legit hit more
+  refused than before. A real step in the ping (a new route) counts as the answers it gives until the floor follows,
+  at most 30 s, as it does with a known calm jitter.
 
 **Fails when** the hit connects on the client's view (ray within reach) but on every position of the fresh view the
 look misses or enters beyond reach (+ `margin`, blocks). On a floor above 80 ms (slow line, see below) only with the

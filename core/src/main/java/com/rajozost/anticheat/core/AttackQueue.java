@@ -159,7 +159,7 @@ final class AttackQueue {
         boolean paused = false;
         // Most ticks end here: nothing has waited longer than the smallest window.
         if (floor >= 0 && latency.oldestPendingAgeNanos(nanos) > floor + FreshWindow.freshToleranceNanos) {
-            long window = window(nanos, floor);
+            long window = FreshWindow.nanos(latency, calmJitter, nanos, floor);
             long dated = tickDated;
             if (dated < nanos && latency.oldestPendingAgeNanos(dated) > floor + window) {
                 dated = nanos;
@@ -178,21 +178,6 @@ final class AttackQueue {
         pausedTick = paused;
         heldTick = held;
         return fresh;
-    }
-
-    /** How far beyond its floor round trip this client may answer now (see {@link #freshView}). */
-    private long window(long nanos, long floor) {
-        long calm = calmJitter.allowanceNanos(nanos, floor);
-        long window = Math.max(FreshWindow.freshToleranceNanos, calm < 0
-                ? FreshWindow.unknownWindowNanos : Math.min(FreshWindow.maxCalmAllowanceNanos, calm));
-        if (floor > FreshWindow.highFloorNanos) {
-            // A slow line: holds grow with the round trip, and more so while its own calm jitter is unknown.
-            window = Math.max(window, calm < 0 ? Math.min(FreshWindow.maxCalmAllowanceNanos,
-                    FreshWindow.unknownWindowNanos + (long) ((floor - FreshWindow.highFloorNanos)
-                            * FreshWindow.highFloorUnknownWindowPerFloor))
-                    : (long) (floor * FreshWindow.highFloorWindowPerFloor));
-        }
-        return window;
     }
 
     /** A keep-alive answer arrived: the uplink is not silent. */
@@ -285,7 +270,7 @@ final class AttackQueue {
             pendingHeld[slot] = -1;
             return nanos;
         }
-        long window = window(nanos, floor);
+        long window = FreshWindow.nanos(latency, calmJitter, nanos, floor);
         if (dated < nanos && latency.oldestPendingAgeNanos(dated) > floor + window) {
             dated = nanos;
         }

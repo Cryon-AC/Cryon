@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.latency.CalmJitter;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
 
 /** How late a client may show server packets before its view counts as held back (BacktrackE's fresh view). */
 final class FreshWindow {
@@ -20,7 +21,8 @@ final class FreshWindow {
     /**
      * The window beyond the floor while the player's calm jitter is not known yet (fewer than 10 calm seconds in the
      * last minute, e.g. fighting right after joining): the benefit of the doubt for a lossy line (legit Clumsy Drop 4
-     * %, delta002: a 185 ms retransmission hold in a fight).
+     * %, delta002: a 185 ms retransmission hold in a fight). Not while every answer is late ({@link
+     * LatencyTracker#stepped}): that is no lost segment, and the window is as for a line without jitter.
      */
     static final long unknownWindowNanos = 200_000_000L;
     /**
@@ -48,5 +50,18 @@ final class FreshWindow {
     static final long interpolationNanos = 100_000_000L;
 
     private FreshWindow() {
+    }
+
+    /** How far beyond its floor round trip {@code floor} this client may answer {@code now}. */
+    static long nanos(LatencyTracker latency, CalmJitter calmJitter, long now, long floor) {
+        boolean slowLine = floor > highFloorNanos;
+        long calm = calmJitter.allowanceNanos(now, floor);
+        if (calm < 0 && !latency.stepped(now, floor, slowLine)) {
+            // Holds grow with the round trip, and more so while the line's own jitter is unknown.
+            return slowLine ? Math.min(maxCalmAllowanceNanos, unknownWindowNanos
+                    + (long) ((floor - highFloorNanos) * highFloorUnknownWindowPerFloor)) : unknownWindowNanos;
+        }
+        long window = Math.max(freshToleranceNanos, Math.min(maxCalmAllowanceNanos, calm));
+        return slowLine ? Math.max(window, (long) (floor * highFloorWindowPerFloor)) : window;
     }
 }

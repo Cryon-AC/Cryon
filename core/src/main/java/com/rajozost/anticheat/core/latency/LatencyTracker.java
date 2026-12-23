@@ -41,6 +41,7 @@ public final class LatencyTracker {
     private final long[] rttSorted = new long[RTT_WINDOW];
     private int rttIndex;
     private long lastRttNanos = -1;
+    private final RoundTripSeconds roundTrips = new RoundTripSeconds();
 
     private long anomalyCount;
     private boolean overflowed;
@@ -187,63 +188,36 @@ public final class LatencyTracker {
         lastRttNanos = nanos - sent;
         pushRtt(lastRttNanos);
         updateLink(lastRttNanos, nanos);
-        updateFloor(lastRttNanos, nanos);
+        roundTrips.add(lastRttNanos, nanos);
         return skipped;
     }
 
-    // Floor: the fastest round trip of the last FLOOR_SECONDS, as one minimum per second (O(1) per answer).
-    static final int FLOOR_SECONDS = 30;
-    private static final long SECOND = 1_000_000_000L;
-    private final long[] floorMin = new long[FLOOR_SECONDS];
-    private final long[] floorSecond = new long[FLOOR_SECONDS];
-    {
-        java.util.Arrays.fill(floorSecond, Long.MIN_VALUE);
-    }
-
-    private void updateFloor(long rtt, long nanos) {
-        long second = Math.floorDiv(nanos, SECOND);
-        int slot = (int) Math.floorMod(second, (long) FLOOR_SECONDS);
-        if (floorSecond[slot] != second) {
-            floorSecond[slot] = second;
-            floorMin[slot] = rtt;
-        } else if (rtt < floorMin[slot]) {
-            floorMin[slot] = rtt;
-        }
-    }
-
     /**
-     * The fastest transaction round trip answered in the last {@value #FLOOR_SECONDS} s: what the connection can do
-     * when nothing holds packets back. -1 without an answer in that time. O(30), no allocation.
+     * The fastest transaction round trip answered in the last {@value RoundTripSeconds#SECONDS} s: what the connection can
+     * do when nothing holds packets back. -1 without an answer in that time. O(30), no allocation.
      */
     public long floorNanos(long now) {
-        long second = Math.floorDiv(now, SECOND);
-        long min = -1;
-        for (int i = 0; i < FLOOR_SECONDS; i++) {
-            long s = floorSecond[i];
-            if (s != Long.MIN_VALUE && second - s < FLOOR_SECONDS && second >= s && (min < 0 || floorMin[i] < min)) {
-                min = floorMin[i];
-            }
-        }
-        return min;
+        return roundTrips.floorNanos(now);
     }
 
     /**
      * How far each second's fastest round trip lay above {@code floorNanos} ({@link #floorNanos} at {@code now}), on
-     * average over the same {@value #FLOOR_SECONDS} s: how close the floor comes to what the line can do. Under 3 ms on
-     * a steady line, 10-20 ms with strong jitter or at a low frame rate. O(30), no allocation.
+     * average over the same {@value RoundTripSeconds#SECONDS} s: how close the floor comes to what the line can do. Under
+     * 3 ms on a steady line, 10-20 ms with strong jitter or at a low frame rate. O(30), no allocation.
      */
     public long floorSpreadNanos(long now, long floorNanos) {
-        long second = Math.floorDiv(now, SECOND);
-        long sum = 0;
-        int seconds = 0;
-        for (int i = 0; i < FLOOR_SECONDS; i++) {
-            long s = floorSecond[i];
-            if (s != Long.MIN_VALUE && second - s < FLOOR_SECONDS && second >= s) {
-                sum += floorMin[i] - floorNanos;
-                seconds++;
-            }
-        }
-        return seconds == 0 ? 0 : sum / seconds;
+        return roundTrips.floorSpreadNanos(now, floorNanos);
+    }
+
+    /**
+     * Whether the round trips rose above {@code floorNanos} ({@link #floorNanos} at {@code now}) all at once and stay up:
+     * in several of the last seconds not even the fastest answer came on time. A line that jitters, loses segments or
+     * pauses still brings some answers in time almost every second; a client that holds what it is sent does not.
+     * {@code steady}: only seconds whose answers were about equally late (a slow line that loses segments may bring none in
+     * time either). O(30), no allocation.
+     */
+    public boolean stepped(long now, long floorNanos, boolean steady) {
+        return roundTrips.stepped(now, floorNanos, steady);
     }
 
     /**

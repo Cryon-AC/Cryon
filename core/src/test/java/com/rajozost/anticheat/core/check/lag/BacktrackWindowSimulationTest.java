@@ -241,6 +241,37 @@ class BacktrackWindowSimulationTest {
         }
     }
 
+    /**
+     * A fight without a pause (#536): the calm jitter never gets known. Every answer of a constant Backtrack is late, which
+     * a line that jitters or loses segments does not do.
+     */
+    @Test
+    void backtrackInAFightWithoutAPauseIsRefused() {
+        for (long hold : new long[]{0, 200, 300}) {
+            for (double loss : new double[]{0, 0.03}) {
+                Config c = new Config();
+                c.durationMs = 34_000; // while the floor remembers the line before the fight
+                c.fights = new long[][]{{5_000, c.durationMs}};
+                c.down.loss = loss;
+                c.up.loss = loss;
+                c.down.tcp = true;
+                c.up.tcp = true;
+                if (hold > 0) {
+                    c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                    c.cheatMs = hold;
+                }
+                long[] r = run(c);
+                String name = "hold " + hold + " ms, loss " + loss + ": " + r[1] + "/" + r[0];
+                assertTrue(r[0] > 150, name);
+                if (hold > 0) {
+                    assertTrue(r[1] * 2 > r[0], name);
+                } else {
+                    assertEquals(0, r[1] + r[2], name);
+                }
+            }
+        }
+    }
+
     /** Prints every scenario: ./gradlew :core:test --tests '*BacktrackWindowSimulationTest*' -Dsim.debug=window -i. */
     @Test
     void report() {
