@@ -18,6 +18,7 @@ import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.self.StaleUse;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
+import com.rajozost.anticheat.core.tracking.Generation;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
@@ -89,7 +90,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final LatencyTracker latency = new LatencyTracker();
     private final SelfState self = new SelfState();
     /** Both trackers are ticked one after the other on the connection thread, so they build branches in one place. */
-    private final TrackedPlayer.Generation branchScratch = new TrackedPlayer.Generation();
+    private final Generation branchScratch = new Generation();
     private final EntityTracker entities = new EntityTracker(branchScratch);
     /** Mobs of a {@link MobSizes#tracked} type, for Reach/Hitbox on mobs (players stay in {@link #entities}). */
     private final EntityTracker mobs = new EntityTracker(branchScratch);
@@ -112,7 +113,6 @@ public final class PlayerContext implements ConnectionEvents {
     static final int MAX_MOBS = 96;
     /** Mobs beyond {@link #MAX_MOBS} kept as a box each; beyond this, the rest of a mob farm is not judged. */
     static final int MAX_MOB_HULLS = 1024;
-    private boolean trackMobs = true;
     private final GameModeTracker gameMode = new GameModeTracker();
     /** The world border as the client has it at each tick (S44), for the prediction world. */
     private final ClientBorder border = new ClientBorder();
@@ -2588,7 +2588,7 @@ public final class PlayerContext implements ConnectionEvents {
         mobs.forget(entityId);
         mobHulls.forget(entityId);
         entitySpawned(entityId, nanos);
-        if (!trackMobs && type != MobSizes.ENDER_CRYSTAL || !MobSizes.tracked(type, protocol())) {
+        if (!MobSizes.tracked(type, protocol())) {
             return;
         }
         if (mobs.size() >= MAX_MOBS) {
@@ -3697,18 +3697,6 @@ public final class PlayerContext implements ConnectionEvents {
     /** Mobs this client knows about (see {@link MobSizes}); separate from the players in {@link #entities()}. */
     public EntityTracker mobs() {
         return mobs;
-    }
-
-    /**
-     * Whether mobs are tracked and attacks on them judged. Off for clients translated by Via: other versions give the
-     * same mob other sizes.
-     */
-    public void setTrackMobs(boolean track) {
-        trackMobs = track;
-        if (!track) {
-            mobs.clear();
-            mobHulls.clear();
-        }
     }
 
     public GameModeTracker gameMode() {

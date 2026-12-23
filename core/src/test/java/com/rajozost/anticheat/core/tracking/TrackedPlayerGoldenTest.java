@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Pins the entity model bit for bit: random spawns, moves, near and far teleports, lag, frozen downlinks (degraded
- * tracking), coarse ticks and destroys are fed to several entities sharing one {@link TrackedPlayer.Generation}, and
+ * tracking), coarse ticks and destroys are fed to several entities sharing one {@link Generation}, and
  * every value a check can read (branches, radii, flags, fresh views) is folded into one fingerprint. A pure
  * performance change must keep it; a deliberate change of the model writes the new value here.
  */
@@ -36,7 +36,7 @@ class TrackedPlayerGoldenTest {
             Random r = new Random(scenario * 7919L + 13L);
             int entities = 1 + r.nextInt(4);
             TrackedPlayer[] players = new TrackedPlayer[entities];
-            TrackedPlayer.Generation shared = new TrackedPlayer.Generation();
+            Generation shared = new Generation();
             boolean useShared = r.nextBoolean();
             long seq = r.nextInt(5);
             int[] fx = new int[entities];

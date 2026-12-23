@@ -375,7 +375,8 @@ ocelot, iron golem, horse, rabbit, villager. Not tracked: slime and magma cube (
 dragon (parts), and mobs with client-side movement (ghast, bat, squid, guardian, wither). Armor stands are objects
 (`S0E`). At most 96 mobs per player get the full model (`PlayerContext.MAX_MOBS`); beyond that new ones are kept
 as the box of their server positions (ReachB only, up to 1,024; see the third review above).
-Via clients (1.7, 1.9+) do not track mobs: 1.9+ gives some mobs other boxes (villager 1.95 high).
+1.7 and 1.9+ clients track them with their own release's boxes (`MobSizes`; 1.9+ since 2026-12-22, #376): 4,608
+two-minute fights with a zombie on 1.12.2 and 1.21.11, 10-60 fps and four lines, no Reach, Hitbox or Misplace flag.
 
 **End crystals (2026-12-22, 1.9+ clients only).** The end crystal (`S0E` type 51) is 2 x 2 in every release and never
 moves, so a 1.9+ client's hits on it are judged like a mob's: ReachA/B, HitboxA/B, hit validation, and KillAuraB when

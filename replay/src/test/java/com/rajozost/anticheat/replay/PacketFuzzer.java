@@ -621,10 +621,16 @@ final class PacketFuzzer {
         if (allowFlying) {
             sink.serverAbilities(t, ALLOW, 0.05F, 0.1F);
         }
-        for (int x = -R - 2; x < R + 2 && !onModern; x++) {
-            for (int z = -R - 2; z < R + 2; z++) {
+        // All of the chunks it loads (chunks), as a knockback carries the client past R now and then: a cell of them
+        // left out reads as air, so past R + 2 only the blocks are named.
+        for (int x = -R - 2 >> 4 << 4; x < ((R + 1 >> 4) + 1) << 4 && !onModern; x++) {
+            for (int z = -R - 2 >> 4 << 4; z < ((R + 1 >> 4) + 1) << 4; z++) {
+                boolean near = x >= -R - 2 && x < R + 2 && z >= -R - 2 && z < R + 2;
                 for (int y = 62; y <= 70; y++) {
-                    sink.traceBlock(t, x, y, z, world.state(x, y, z));
+                    int state = world.state(x, y, z);
+                    if (near || state != 0) {
+                        sink.traceBlock(t, x, y, z, state);
+                    }
                 }
             }
         }
