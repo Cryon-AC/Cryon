@@ -296,4 +296,31 @@ class HandOnItsWayTest {
         ctx.serverHeldItemChange(++now, 1);
         assertFalse(events.contains("may-go-on"), events.toString());
     }
+
+    /**
+     * A client that has reported no slot yet: the one its key goes back to after the echo of the S09 may be any, also
+     * the one it eats from (physics oracle, mixed blocks with items, seed 22216).
+     */
+    @Test
+    void theFirstReportMayGoBackToAnySlot() {
+        ctx.serverHeldItemChange(++now, 1);
+        transaction();
+        answerAll();
+        ctx.clientHeldItemChange(++now, 1);
+        tick();
+        events.clear();
+        ctx.clientHeldItemChange(++now, 5);
+        assertTrue(events.contains("may-go-on"), events.toString());
+        // From then on its slot is known.
+        tick();
+        tick();
+        ctx.serverHeldItemChange(++now, 2);
+        transaction();
+        answerAll();
+        ctx.clientHeldItemChange(++now, 2);
+        tick();
+        events.clear();
+        ctx.clientHeldItemChange(++now, 7);
+        assertFalse(events.contains("may-go-on"), events.toString());
+    }
 }

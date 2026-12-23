@@ -80,6 +80,8 @@ final class TeleportQueue {
      */
     private long answeredSeq = -1;
     private int answeredFlags;
+    /** Its relative axes; not 0 only if it left the client where it was. */
+    private int answeredRelative;
     private double answeredX;
     private double answeredY;
     private double answeredZ;
@@ -153,14 +155,16 @@ final class TeleportQueue {
                 && !(atHead && rotationMatches(yaw, pitch))) {
             teleportAnswer = true;
             answeredSeq = -1;
-            answerKeeps = 0;
+            answerKeeps &= answeredRelative;
         } else if (atHead && !(acted && self.hasPosition() && self.x() == x && self.y() == y && self.z() == z)) {
-            if (!seatConfirmed && !rotationMatches(yaw, pitch)) {
+            boolean passes = acted && self.hasPosition() && self.x() == x && self.z() == z;
+            if (!seatConfirmed && (passes || !rotationMatches(yaw, pitch))) {
                 // A tick may end at the teleport's place by itself, in the client's own rotation, between the frame
                 // that processed the transaction before the S08 and the frame that processes the S08: one with no
                 // movement and no ground (the first tick after its chunk loads at join), or a jump on the spot, which
-                // passes the same heights every time, set back to one of them. The answer follows; judge this one
-                // only if none does before the next transaction.
+                // passes the same heights every time, set back to one of them. An S08 that leaves the rotation alone
+                // tells the two apart only behind an action of the tick. The answer follows; judge this one only if
+                // none does before the next transaction.
                 if (!answerDeferred) {
                     answerDeferred = true;
                     deferredAnswerNanos = nanos;
@@ -182,8 +186,11 @@ final class TeleportQueue {
                     repeats[0]--;
                     headAnswered = true;
                 } else {
-                    // Relative to where the client was: no second answer can be told from a move.
-                    answeredSeq = relative[0] != 0 ? -1L : lastSeqs[0];
+                    // Relative to where the client was: a second answer cannot be told from a move, unless there is
+                    // none (/tp ~ ~ ~).
+                    answeredSeq = relative[0] != 0 && !(self.hasPosition() && self.x() == x && self.y() == y
+                            && self.z() == z) ? -1L : lastSeqs[0];
+                    answeredRelative = relative[0];
                     answeredFlags = rotationFlags[0];
                     answeredX = x;
                     answeredY = y;
@@ -203,7 +210,8 @@ final class TeleportQueue {
             answerY = y;
             answerZ = z;
             laterAnswers++;
-        } else if (answerShape && !seatConfirmed && !acted && laterAnswers > 0 && atAnswered(x, y, z)
+        } else if (answerShape && !seatConfirmed && !acted && laterAnswers > 0 && answeredRelative == 0
+                && atAnswered(x, y, z)
                 && ((answeredFlags & PlayerContext.RELATIVE_YAW) != 0 || yaw == answeredYaw)
                 && ((answeredFlags & PlayerContext.RELATIVE_PITCH) != 0 || pitch == answeredPitch)) {
             maybeAnswer = true;
@@ -517,14 +525,22 @@ final class TeleportQueue {
      * after that teleport: the real answer to it, late. The C06 matched before was the client's
      * first tick after the answer to an earlier teleport to the same place (the S08 zeroed the motion, so that tick
      * does not move, and the handler's C06 left lastReportedPos behind, so it is sent; replay #26 on mc-test). An axis
-     * the S08 leaves alone (a setback) keeps what the client last reported, however it turned since that tick.
+     * the S08 leaves alone (a setback) keeps what the client last reported, however it turned since that tick. One that
+     * moved nobody ({@code /tp ~ ~ ~}) is answered from where the client is by then: no tick sends the place and the
+     * rotation it sent before.
      */
     private boolean lateAnswer(double x, double y, double z, float yaw, float pitch) {
-        return atAnswered(x, y, z)
-                && yaw == ((answeredFlags & PlayerContext.RELATIVE_YAW) != 0 ? self.yaw() : answeredYaw)
-                && pitch == ((answeredFlags & PlayerContext.RELATIVE_PITCH) != 0 ? self.pitch() : answeredPitch)
-                && self.hasPosition() && (self.x() != x || self.y() != y || self.z() != z
-                || self.reported(yaw, pitch));
+        if (!self.hasPosition()
+                || yaw != ((answeredFlags & PlayerContext.RELATIVE_YAW) != 0 ? self.yaw() : answeredYaw)
+                || pitch != ((answeredFlags & PlayerContext.RELATIVE_PITCH) != 0 ? self.pitch() : answeredPitch)) {
+            return false;
+        }
+        boolean stays = self.x() == x && self.y() == y && self.z() == z;
+        if (answeredRelative == 0) {
+            return (!stays || self.reported(yaw, pitch)) && atAnswered(x, y, z);
+        }
+        return stays && self.positionExact() && atAnswered((answeredRelative & 1) != 0 ? answeredX : x,
+                (answeredRelative & 2) != 0 ? answeredY : y, (answeredRelative & 4) != 0 ? answeredZ : z);
     }
 
     /** At the last answered teleport's place, before the transaction written after that teleport. */
