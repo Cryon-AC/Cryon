@@ -509,9 +509,10 @@ public final class AttackGeometry {
     /**
      * HitboxD: how far a right click's hit point (relative to the target's position on the client) lies outside a
      * player's vanilla box ({@code half} and {@code height}: {@code TrackedPlayer.halfWidth} and {@code height}, the
-     * crouching one for a 1.14+ viewer, scaled by a 1.20.5+ server's {@code scale} attribute) grown by the pick border ({@link #border()}), the box {@code getMouseOver} intersects. The hit point is on that box's surface
-     * (the exit face when the eye is inside it), or inside it when the client shows a smaller box (a dead or sleeping
-     * player), never outside. Rounded to the float the packet carries, less {@link #HIT_POINT_SLACK}; never below 0;
+     * crouching one for a 1.14+ viewer, scaled by a 1.20.5+ server's {@code scale} attribute) grown by the pick border
+     * ({@link #border()}), the box {@code getMouseOver} intersects. The hit point is on that box's surface (the exit face
+     * when the eye is inside it), or inside it when the client shows a smaller box (a dead or sleeping player), never
+     * outside. Rounded to the float the packet carries, less {@link #HIT_POINT_SLACK}; never below 0;
      * infinite for a hit point that is not a finite number.
      */
     public static double hitPointOutsidePlayerBox(float hitX, float hitY, float hitZ, double border, double half,
@@ -549,6 +550,24 @@ public final class AttackGeometry {
         }
         return !onSurface(hitX, hitY, hitZ, half + border, -border, height + border)
                 && !onSurface(hitX, hitY, hitZ, DEAD_HALF_WIDTH + border, -border, DEAD_HEIGHT + border);
+    }
+
+    /**
+     * As {@link #hitPointMadeUp(float, float, float, double, double)} for a target whose pose and scale the server tells
+     * ({@link TrackedPlayer#sized}): inside the box of those, only on its surface, and anywhere in the larger box while
+     * the client may show either. {@code near}: {@link #eyeMayBeInMovedBox}.
+     */
+    public static boolean hitPointMadeUp(float hitX, float hitY, float hitZ, TrackedPlayer target, boolean near) {
+        if (!(Float.isFinite(hitX) && Float.isFinite(hitY) && Float.isFinite(hitZ))) {
+            return true;
+        }
+        double half = target.halfWidth();
+        double height = target.height();
+        double out = Math.max(Math.max(Math.abs(hitX), Math.abs(hitZ)) - half, Math.max(hitY - height, -hitY));
+        if (out > HIT_POINT_SLACK) {
+            return out - HIT_POINT_SLACK > MAX_MOVE;
+        }
+        return !near && !target.sizeChanging() && !onSurface(hitX, hitY, hitZ, half, 0.0D, height);
     }
 
     /**

@@ -254,6 +254,20 @@ public interface ConnectionEvents {
     default void serverTickSteps(long nanos, int steps) {
     }
 
+    /** {@link #serverRespawnKeeps}: the new player entity has the old one's attribute modifiers. */
+    int RESPAWN_KEEPS_ATTRIBUTES = 1;
+    /** {@link #serverRespawnKeeps}: it has the old one's data, last sent keys and sprint flag. */
+    int RESPAWN_KEEPS_DATA = 2;
+
+    /**
+     * Right before {@link #serverRespawn} on a 1.19.3+ server: what that packet lets the client keep, the
+     * {@code RESPAWN_KEEPS} bits of {@code ClientboundRespawnPacket.dataToKeep} (from 2026-12-22). A vanilla server keeps
+     * the data in a world change and not after a death. Without it the release alone decides
+     * ({@code Protocols.respawnKeepsKeys}).
+     */
+    default void serverRespawnKeeps(long nanos, int kept) {
+    }
+
     /** {@code S07 Respawn} (death respawn or world change). */
     void serverRespawn(long nanos);
 

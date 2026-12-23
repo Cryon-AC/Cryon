@@ -37,6 +37,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSp
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingState;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingStep;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateHealth;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -55,6 +56,8 @@ final class ModernOutboundBridge implements PacketListener {
     private static final double DELTA_STEPS = 4096.0D;
     /** {@code Entity.DATA_POSE}. */
     private static final int POSE_INDEX = 6;
+    /** {@code LivingEntity.DATA_HEALTH_ID}. */
+    private static final int HEALTH_INDEX = 9;
     /** The pose ids since 1.17, which {@link ConnectionEvents#serverEntityPose} uses. */
     private static final ClientVersion POSE_IDS = ClientVersion.V_1_20_5;
     private static final int RELATIVE_X = 1;
@@ -145,9 +148,23 @@ final class ModernOutboundBridge implements PacketListener {
                 break;
             case RESPAWN:
                 session.riders().clear();
+                WrapperPlayServerRespawn respawn = new WrapperPlayServerRespawn(event);
+                sink.serverRespawnKeeps(now, respawn.getKeptData());
                 sink.serverRespawn(now);
-                sink.serverGameMode(now, new WrapperPlayServerRespawn(event).getGameMode().getId());
+                sink.serverGameMode(now, respawn.getGameMode().getId());
+                if ((respawn.getKeptData() & ConnectionEvents.RESPAWN_KEEPS_ATTRIBUTES) == 0
+                        && session.ownAttributes.newPlayer(sink, now, session.context().selfEntityId(), session.protocol())) {
+                    OutboundBridge.schedulePostTransaction(event, session);
+                }
                 break;
+            case UPDATE_HEALTH: {
+                WrapperPlayServerUpdateHealth health = new WrapperPlayServerUpdateHealth(event);
+                sink.serverHealth(now, health.getHealth(), health.getFood());
+                if (health.getHealth() <= 0.0F) {
+                    died(event, session, now);
+                }
+                break;
+            }
             case CHANGE_GAME_STATE: {
                 WrapperPlayServerChangeGameState state = new WrapperPlayServerChangeGameState(event);
                 if (state.getReason() == WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE) {
@@ -258,7 +275,7 @@ final class ModernOutboundBridge implements PacketListener {
             }
             case ENTITY_METADATA:
                 if (follows(event, session)) {
-                    pose(event, session, now);
+                    metadata(event, session, now);
                 }
                 break;
             case UPDATE_ATTRIBUTES:
@@ -282,6 +299,7 @@ final class ModernOutboundBridge implements PacketListener {
             case TICKING_STATE:
             case TICKING_STEP:
             case RESPAWN:
+            case UPDATE_HEALTH:
             case CHANGE_GAME_STATE:
             case PLAYER_ABILITIES:
             case CAMERA:
@@ -393,15 +411,23 @@ final class ModernOutboundBridge implements PacketListener {
         OutboundBridge.schedulePostTransaction(event, session);
     }
 
-    private static void pose(PacketSendEvent event, Session session, long now) {
+    private static void metadata(PacketSendEvent event, Session session, long now) {
         WrapperPlayServerEntityMetadata metadata = new WrapperPlayServerEntityMetadata(event);
         for (EntityData<?> data : metadata.getEntityMetadata()) {
             if (data.getIndex() == POSE_INDEX && data.getValue() instanceof EntityPose) {
                 session.sink().serverEntityPose(now, metadata.getEntityId(), ((EntityPose) data.getValue()).getId(POSE_IDS));
                 OutboundBridge.schedulePostTransaction(event, session);
-                return;
+            } else if (data.getIndex() == HEALTH_INDEX && data.getValue() instanceof Float
+                    && (Float) data.getValue() <= 0.0F && metadata.getEntityId() == session.context().selfEntityId()) {
+                died(event, session, now);
             }
         }
+    }
+
+    /** The client's own health is 0: it is dead from there on ({@code LivingEntity.isDeadOrDying}). */
+    private static void died(PacketSendEvent event, Session session, long now) {
+        session.sink().serverSelfDeath(now);
+        OutboundBridge.schedulePostTransaction(event, session);
     }
 
     private static void attributes(PacketSendEvent event, Session session, long now) {
@@ -413,6 +439,9 @@ final class ModernOutboundBridge implements PacketListener {
                     : self && a == Attributes.ENTITY_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_ENTITY_RANGE
                     : self && a == Attributes.BLOCK_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_BLOCK_RANGE : -1;
             if (attribute != -1) {
+                if (self) {
+                    session.ownAttributes.set(attribute, p.calcValue(), p.getValue());
+                }
                 session.sink().serverEntityAttribute(now, attributes.getEntityId(), attribute, p.calcValue());
                 OutboundBridge.schedulePostTransaction(event, session);
             }

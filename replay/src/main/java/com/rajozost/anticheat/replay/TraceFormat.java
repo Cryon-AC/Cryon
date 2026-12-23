@@ -264,6 +264,9 @@ public final class TraceFormat {
      */
     public static final byte SERVER_ROTATION = 91;
 
+    /** {@code byte kept}: what the next respawn keeps (from 2026-12-22). See {@code ConnectionEvents.serverRespawnKeeps}. */
+    public static final byte SERVER_RESPAWN_KEEPS = 96;
+
     /**
      * {@code boolean offHand, int x, y, z, byte face, float cursorX, cursorY, cursorZ}: the exact point of a right click
      * on a block (from 2026-12-22). See {@code ConnectionEvents.clientClickPoint}.

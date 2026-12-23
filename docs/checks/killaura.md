@@ -515,9 +515,10 @@ before the `C08` block, so the server sees an entity right click, but they build
    (3.0). A point outside the box on some box's surface is a ray-traced bigger box (HitboxD) or a box moved closer
    (Reach module, ReachD), judged there: a reach cheat with block-hits raised KillAuraJ on every block-hit (build 147).
    An interior point is not made up either while the attacker's eye may be inside a box moved towards it (its ray
-   leaves through the far face, inside the vanilla box). A 1.20.5+ server's `scale` attribute scales the box: the point
-   is held against the size the client shows the player with, and inside the larger of two sizes while the new one is
-   on its way it proves nothing (2026-12-22, found by the fuzzer: a right click on a player scaled below 1 failed).
+   leaves through the far face, inside the vanilla box).
+   On a modern server the box is the target's own, from the pose and scale the server stated: inside it, a point must
+   lie on that box's surface. While a change of either is in flight only a point outside every box is made up
+   (2026-12-22, found by the fuzzer: a right click on a player scaled below 1 failed).
 3. `rightClickMouse` is not called while an item is in use, nor in a tick that releases one (the same rule as
    KillAuraE for attacks). Two right clicks in one tick after a `C08` are vanilla (two presses of the use key).
 

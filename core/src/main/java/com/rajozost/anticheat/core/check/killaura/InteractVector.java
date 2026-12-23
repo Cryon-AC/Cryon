@@ -81,19 +81,12 @@ final class InteractVector {
     }
 
     /**
-     * As {@link #madeUp(int, float, float, float, boolean)} for the box the client shows {@code target} with: a 1.20.5+
-     * server scales players ({@code scale} attribute). While the client may still show the box before the last one, a
-     * point inside the larger of the two proves nothing.
+     * As above on {@code target}: a modern server tells its pose and scale, so its box is known. Only for clients that
+     * apply them: one before 1.20.5 has no scale and shows an unscaled box, so KillAura must not judge its points on a
+     * scaled target (it is not attached for them, {@code CheckService.attachModern}).
      */
-    static boolean madeUp(int protocol, float x, float y, float z, boolean near, TrackedPlayer target) {
-        double half = target.halfWidth();
-        if (half == Aabb.PLAYER_HALF_WIDTH && !target.resizing()) {
-            return madeUp(protocol, x, y, z, near);
-        }
-        double border = Protocols.pickBorder(protocol);
-        double height = target.height();
-        return AttackGeometry.hitPointMadeUp(x, y, z, border, half, height) && (!near && !target.resizing()
-                || AttackGeometry.hitPointOutsidePlayerBox(x, y, z, border, half, height) > 0.0D);
+    static boolean madeUp(int protocol, TrackedPlayer target, float x, float y, float z, boolean near) {
+        return target.sized() ? AttackGeometry.hitPointMadeUp(x, y, z, target, near) : madeUp(protocol, x, y, z, near);
     }
 
     /** Heights of another 1.9+ player's box when it does not stand. */

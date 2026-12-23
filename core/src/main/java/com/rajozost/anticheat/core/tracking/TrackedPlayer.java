@@ -338,11 +338,6 @@ public final class TrackedPlayer implements PickTarget {
         sizeSeq = Math.max(seqBefore, 0L);
     }
 
-    /** A modern server's pose or scale is on its way: the client may still show the box before it. */
-    public boolean resizing() {
-        return sizeSeq >= 0L;
-    }
-
     /** The client shows the last pose and scale: exactly their box. */
     private void settleSize() {
         sizeSeq = -1L;
@@ -2009,6 +2004,16 @@ public final class TrackedPlayer implements PickTarget {
     /** Height of the box. */
     public double height() {
         return height;
+    }
+
+    /** Whether a modern server told this player's pose or scale: {@link #halfWidth} and {@link #height} are of those. */
+    public boolean sized() {
+        return lowHeight != 0.0D;
+    }
+
+    /** Whether the client may still show an earlier pose or scale: the box is the larger of them. */
+    public boolean sizeChanging() {
+        return sizeSeq >= 0L;
     }
 
     /** Number of candidate client-side states for the current tick. */

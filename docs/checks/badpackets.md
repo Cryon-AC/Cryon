@@ -465,6 +465,9 @@ container's next number is also allowed. The counter wraps at 32767 as in the cl
 
 **Not judged.**
 - The first click after a join or a trace start. It just teaches the counter.
+- A click until the client has read a respawn (or a window opened again under the same id) whose number fits both
+  containers (2026-12-22): the next click teaches the counter. Before, a player's first inventory click ever, sent while
+  a respawn was on its way, made the next one a false flag.
 - The click after one CrasherB dropped (2026-12-20): the client counted the dropped click in a window not known here, so
   the next click teaches the counter again (before this a CrasherB flag was always followed by a false BadPacketsS).
 - A window whose `S2D` was not seen.

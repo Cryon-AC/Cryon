@@ -312,10 +312,11 @@ final class ModernInboundBridge implements PacketListener {
                 | (input.isLeft() ? InputKeys.LEFT : 0) | (input.isRight() ? InputKeys.RIGHT : 0)
                 | (input.isJump() ? InputKeys.JUMP : 0) | (input.isShift() ? InputKeys.SHIFT : 0)
                 | (input.isSprint() ? InputKeys.SPRINT : 0);
+        boolean sneaks = session.context().self().sneaking();
         if (Protocols.sendsTickEnd(session.protocol())) {
             session.sink().clientInput(now, keys); // an older client's are ViaBackwards' guess from its movement
         }
-        if (session.engine().protocol() >= Protocols.V1_21_6 && input.isShift() != session.context().self().sneaking()) {
+        if (session.engine().protocol() >= Protocols.V1_21_6 && input.isShift() != sneaks) {
             session.sink().clientEntityAction(now, input.isShift() ? ConnectionEvents.ACTION_START_SNEAKING
                     : ConnectionEvents.ACTION_STOP_SNEAKING);
         }

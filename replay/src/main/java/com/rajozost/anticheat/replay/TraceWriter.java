@@ -399,6 +399,16 @@ public final class TraceWriter implements ConnectionEvents, Closeable {
     }
 
     @Override
+    public void serverRespawnKeeps(long nanos, int kept) {
+        try {
+            head(TraceFormat.SERVER_RESPAWN_KEEPS, nanos);
+            out.writeByte(kept);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
     public void serverRespawn(long nanos) {
         try {
             head(TraceFormat.SERVER_RESPAWN, nanos);

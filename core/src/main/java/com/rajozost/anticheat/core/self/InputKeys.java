@@ -4,8 +4,9 @@ package com.rajozost.anticheat.core.self;
  * The keys of a 1.21.2+ client's {@code PLAYER_INPUT} packet ({@code ConnectionEvents.clientInput}), one bit each in
  * the packet's order. The client sends it in {@code LocalPlayer.tick} after the tick's movement and before its
  * movement packet, only when the keys differ from the last ones sent, so the keys hold for every tick until the next
- * one. A respawn keeps them (ViaVersion sets "keep entity data" on every 1.8 respawn, and the new player starts from
- * the old one's last sent keys); a new connection starts with none.
+ * one. A respawn that keeps the player's data keeps them (ViaVersion sets that on every 1.8 respawn, and the new player
+ * starts from the old one's last sent keys); one that does not (a death on a modern server) and a new connection start
+ * with none.
  */
 public final class InputKeys {
 

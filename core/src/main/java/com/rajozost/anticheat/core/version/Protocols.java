@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.version;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.geometry.LookVector;
 
 import java.util.Arrays;
@@ -474,6 +475,24 @@ public final class Protocols {
      */
     public static boolean respawnKeepsKeys(int protocol) {
         return protocol >= V1_16;
+    }
+
+    /**
+     * {@link #respawnKeepsKeys(int)} for a respawn packet that says what it keeps
+     * ({@code ConnectionEvents.serverRespawnKeeps}): 1.20+ carry the keys over only with the player's data
+     * ({@code shouldKeep(KEEP_ENTITY_DATA)}; 1.19.3-1.20.2, 1.20.5, 1.21, 1.21.2, 1.21.5, 1.21.6 and 1.21.11 read).
+     */
+    public static boolean respawnKeepsKeys(int protocol, int kept) {
+        return protocol >= V1_16 && (protocol < V1_20 || (kept & ConnectionEvents.RESPAWN_KEEPS_DATA) != 0);
+    }
+
+    /**
+     * The new player of a respawn has the old one's last sent {@code PLAYER_INPUT}: 1.21.6+ hand it over with the
+     * player's data ({@code getLastSentInput}); 1.21.2-1.21.5 start from no keys every time (1.21.2, 1.21.5 and 1.21.6
+     * read).
+     */
+    public static boolean respawnKeepsInput(int protocol, int kept) {
+        return protocol >= V1_21_6 && (kept & ConnectionEvents.RESPAWN_KEEPS_DATA) != 0;
     }
 
     /** 1.21.9+: blindness stops a running sprint ({@code isMobilityRestricted}); before, it only kept one from starting. */
