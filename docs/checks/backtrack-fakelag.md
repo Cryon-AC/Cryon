@@ -8,10 +8,10 @@ attack. Only native 1.8.x clients are checked.
 
 | Check | Cheats it targets | Fails when |
 |---|---|---|
-| BacktrackA | Backtrack (client sits on the server's packets, so it sees and hits the target at an old position) | the 3rd *inbound* combat hold within 20 s, at 4x the player's calm hold rate |
+| BacktrackA | Backtrack (client sits on the server's packets, so it sees and hits the target at an old position) | the 3rd *inbound* combat hold within 20 s, beyond what 3x the player's calm hold rate gives by chance |
 | BacktrackF | Smart Backtrack; Backtrack or an ack-only hold that delays only what comes after the other players' moves | the answers wait for the target's next move: later when it goes away than when it comes closer (t 3.5, 12 ms+); or the answer to the transaction written right after a tick's moves comes 28 ms+ later than the one written right before them, on more than two thirds of the ticks of a fight |
 | BacktrackG | Backtrack with a constant delay that is only on while fighting, from 10 ms up | a fight's fast answers stand 9 ms+ above the calm level before it, block of 24 answers against block of 24, in 3 fights (and half of all judged fights) within 5 min, and by more than the line's own spread and slower frames explain; or 60 ms+ in 2 fights within 5 min (BacktrackD's rule, retired into G 2026-12-20) |
-| FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, at 3x the player's calm hold rate |
+| FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, beyond what 2.5x the player's calm hold rate gives by chance |
 | FakeLagD | FakeLag/Blink that flushes on an own attack (LiquidBounce, Vape, Drip LagRange, HitFlick + Blink); LagRange, holding packets or putting the client to sleep; an aura in a client that froze | stall after stall ends in a burst whose only attack is in its last tick, far more often than the player's own clicking explains (Poisson tail ≤ 1e-5 over the last 16 stalls); or the target comes into reach during the stalls, far more often than during as many ticks of the fight at any other time (chance ≤ 1e-4 over the last 64); or an attack is proven to be behind the first tick of its frame |
 
 ## Model
@@ -168,8 +168,8 @@ costs". A lost packet costs the same every time: TCP sends it again a round trip
 one follows at once, or in the next tick if the lost one was the last of its tick, as every packet is behind a proxy that
 sends each tick as one. So a row of 6 holds is no longer steady when the mean of their excess lies between the floor and
 the floor + 50 ms + twice the player's usual excess (+ 3 ms), and more than half of them let go at once (all answers
-within 25 ms, as everything behind a resent packet does). Such holds need 4x the calm rate, 3 standard deviations and
-10 s of calm time again, as uneven ones. 4,447 rows of steady holds from legit lossy lines: the longest is 2.5 ms over
+within 25 ms, as everything behind a resent packet does). Such holds are judged like uneven ones again (3x the
+calm rate beyond chance, 10 s of calm time). 4,447 rows of steady holds from legit lossy lines: the longest is 2.5 ms over
 the bound without the 3 ms.
 
 **Jitter alone.** When a line's ping jumps far enough, that alone brings answers more than 50 ms above the floor. The
@@ -242,8 +242,34 @@ on clean lines and more often on lossy ones, where a freeze in calm play no long
 A LagRange that puts the client to sleep (`sim-bypass-lagrange-sleep`, `-aura`) is judged by FakeLagD, with as many
 flags as before.
 
-Left: a line that loses 1-4 % of its packets stalls the uplink a few times early in a fight by chance, in 1 of 400
-sessions. Requires more testing.
+## The chance of a few holds (2026-12-23, #469)
+
+A line that loses 1-4 % of its packets stalls the uplink a few times early in a fight by chance, and FakeLagA failed. The
+combat holds had to beat `ratio x calm rate` by 3 standard deviations, which says little where less than one hold is
+expected: three where 0.6 are usual passed, and chance gives those one time in 43. BacktrackA and FakeLagA now take the
+Poisson chance itself: fail when a connection that holds `ratio` times as often as in calm play would hold this many
+times in the same time with a chance under 0.5 %. The test is stricter for few holds and looser for many, so the ratios
+came down (BacktrackA 4 to 3, FakeLagA 3 to 2.5), and the prior for the calm rate counts as 5 s instead of 10. The rule
+for steady holds stays (1.5x, 10 s): a Wi-Fi scan pauses a line for the same time again and again, in and out of combat
+alike, and at 1x half of its fights would fail.
+
+Five-minute sessions with seven fights, seeds not used to choose the numbers, failed / confirmed:
+
+| FakeLagA | Before | Now |
+|---|---|---|
+| Legit, 64 lossy lines (0.5-4 %, 1.8.9 and 1.16.5) | 51 / 31 of 17,280 | 28 / 20 |
+| Legit, jitter 5-60 ms, 0-3 % loss, 20-240 fps | 29 / 8 of 13,500 | 10 / 4 |
+| Legit, hitches of 100-600 ms | 7 / 1 of 19,200 | 3 / 0 |
+| FakeLag, Blink, LagRange and Backtrack, 0-2 % loss: confirmed | 4,906 | 4,925 |
+
+| BacktrackA | Before | Now |
+|---|---|---|
+| The same legit lines | 4 / 0 of 16,920 | 0 |
+| Backtrack on hit and in pulses, 0-2 % loss: confirmed | 581 | 597 |
+| Legit, equal pauses of 160-300 ms every 1-8 s | 66 / 37 of 1,296 | the same |
+
+Every real cheat trace is still caught. Left: 1 of 600 legit sessions on lossy lines still fails FakeLagA. Requires more
+testing.
 
 ## BacktrackB
 
@@ -1164,7 +1190,7 @@ Run one scenario with `./gradlew :core:test --tests '*LagNetworkSimulationTest*'
   `maxGapSince` now includes the open gap.
 - **Early-fight noise (A, FakeLagA):** a hold is now combat or calm by when it *started* (same rule as the time
   counting), calm needs 10 s (was 5), and the combat count must beat the expected count by 3 standard deviations
-  (Poisson) unless the holds are steady.
+  (since 2026-12-23 the Poisson chance itself) unless the holds are steady.
 - **BacktrackB on symmetric bad wifi:** B now has a calm baseline. It needs 20 s of calm (no hit or knockback within
   10 s) and fails only when held time in combat is 3x the calm share (prior: 200 ms per 10 s).
 

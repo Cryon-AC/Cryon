@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -358,6 +359,50 @@ class LagNetworkSimulationTest {
                 }
             }
         }
+    }
+
+    /** A line that loses packets both ways stalls a few times early in a fight by chance (#469). */
+    @Test
+    void lossyLinesAreNoFakeLag() {
+        for (int[] line : new int[][]{{20, 35, 2, 1}, {10, 3, 1, 0}}) {
+            Config c = new Config();
+            c.seed = 39;
+            longFights(c);
+            c.down.baseMs = c.up.baseMs = line[0];
+            c.down.jitterMs = c.up.jitterMs = line[1];
+            c.down.loss = c.up.loss = line[2] / 100.0D;
+            c.down.tcp = c.up.tcp = line[3] == 1;
+            assertNull(run(c).get(CheckType.FAKELAG_A), line[0] + " ms, loss " + line[2] + " %");
+        }
+    }
+
+    /** A line that pauses for the same time every six seconds (a Wi-Fi scan) does so in and out of fights (#509). */
+    @Test
+    void equalPausesAreNoBacktrack() {
+        long[][] pauses = new long[50][];
+        for (int i = 0; i < pauses.length; i++) {
+            pauses[i] = new long[]{1_000 + i * 6_000L, 1_015 + i * 6_000L};
+        }
+        for (int pauseMs : new int[]{160, 220, 300}) {
+            for (int seed = 1; seed <= 12; seed++) {
+                Config c = new Config();
+                c.seed = seed;
+                longFights(c);
+                c.down.baseMs = c.up.baseMs = 20;
+                c.down.burstsPerSecond = 300;
+                c.down.burstMinMs = c.down.burstMaxMs = pauseMs;
+                c.down.burstWindows = pauses;
+                assertNull(run(c).get(CheckType.BACKTRACK_A), pauseMs + " ms, seed " + seed);
+            }
+        }
+    }
+
+    @Test
+    void chanceOfHoldsIsThePoissonTail() {
+        assertEquals(1.0D, LagChecks.chanceOf(0, 0.6D), 1e-12);
+        assertEquals(1.0D - Math.exp(-0.6D), LagChecks.chanceOf(1, 0.6D), 1e-12);
+        assertEquals(0.0231D, LagChecks.chanceOf(3, 0.6D), 1e-4);
+        assertEquals(0.0318D, LagChecks.chanceOf(10, 5.0D), 1e-4);
     }
 
     /**
