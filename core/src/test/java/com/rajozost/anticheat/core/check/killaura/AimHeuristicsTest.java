@@ -14,7 +14,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** AimA-E on hand-written combat rotations; the target stands 2 blocks east of the player. */
+/** AimD on hand-written combat rotations; the target stands 2 blocks east of the player. */
 class AimHeuristicsTest {
 
     private static final int TARGET = 7;
@@ -55,27 +55,6 @@ class AimHeuristicsTest {
     }
 
     @Test
-    void linearEasingFailsAimA() {
-        attackTick(0.0F);
-        float[] turns = {10.0F, 8.5F, 7.0F, 5.5F, 4.0F, 2.5F};
-        for (float d : turns) {
-            tick(-d);
-        }
-        assertTrue(failures(CheckType.AIM_A) >= 1, raised.toString());
-    }
-
-    @Test
-    void exponentialEasingFailsAimB() {
-        attackTick(0.0F);
-        float d = 30.0F;
-        for (int i = 0; i < 7; i++) {
-            tick(-d);
-            d *= 0.6F;
-        }
-        assertTrue(failures(CheckType.AIM_B) >= 1, raised.toString());
-    }
-
-    @Test
     void repeatedTurnsFailAimD() {
         attackTick(0.0F);
         for (int i = 0; i < 14; i++) {
@@ -96,9 +75,6 @@ class AimHeuristicsTest {
             int counts = (int) Math.round(random.nextGaussian() * 40.0D);
             tick((float) (counts * step));
         }
-        for (CheckType type : new CheckType[]{CheckType.AIM_A, CheckType.AIM_B, CheckType.AIM_C, CheckType.AIM_D,
-                CheckType.AIM_E}) {
-            assertEquals(0, failures(type), type.id() + " " + raised);
-        }
+        assertEquals(0, failures(CheckType.AIM_D), raised.toString());
     }
 }

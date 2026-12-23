@@ -1,6 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
-import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Check;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.junit.jupiter.api.Test;
@@ -55,10 +55,12 @@ class StaffCommandsTest {
         assertEquals(Collections.emptyList(), StaffCommands.fixed(new String[]{"preset", "invalid"}, true));
         assertEquals(Collections.emptyList(), StaffCommands.fixed(new String[]{"version", ""}, true));
         assertEquals(Collections.emptyList(), StaffCommands.fixed(new String[]{"unknown", ""}, true));
-        List<String> types = Arrays.stream(CheckType.values()).map(CheckType::id).collect(Collectors.toList());
+        List<String> types = Arrays.stream(Check.values()).map(Check::label).collect(Collectors.toList());
         assertEquals(types, StaffCommands.fixed(new String[]{"toggle", ""}, true));
         assertTrue(StaffCommands.fixed(new String[]{"toggle", "ReAcH"}, true).stream()
                 .allMatch(id -> id.startsWith("Reach")));
+        assertTrue(StaffCommands.fixed(new String[]{"toggle", "Reach"}, true).containsAll(Arrays.asList("Reach", "ReachA")));
+        assertEquals(Collections.singletonList("Reach"), StaffCommands.fixed(new String[]{"checks", "Reach"}, true));
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.profile.OutcomeScore;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -13,7 +14,6 @@ import com.rajozost.anticheat.core.profile.CombatProfile;
 import com.rajozost.anticheat.core.profile.ProfileStore;
 import com.rajozost.anticheat.core.profile.ProfileTotals;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
-import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
@@ -241,7 +241,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     }
 
     /**
-     * The player's usual ping (lag alerts) and fast click windows (AutoClickerF) from earlier sessions; read off the
+     * The player's usual ping (lag alerts) and its heals (AutoPotC) from earlier sessions; read off the
      * network thread.
      */
     private void loadProfile(Session session) {
@@ -250,7 +250,6 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             checks.history().profile(id, t -> {
                 if (t != null) {
                     session.setNormalPingMillis(t.normalPingMillis());
-                    session.setLongTermClicks(t.fastClickWindows, t.nearTightClickWindows);
                     session.setLongTermHeals(t.heals, t.reflexHeals);
                 }
                 long sessions = t == null ? 0L : t.sessions;
@@ -285,11 +284,6 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         if (rtt >= 0 && session.context().latency().ackedSequence() >= MIN_PING_ANSWERS) {
             t.pingSessions = 1;
             t.pingMillisSum = Math.round(rtt / 1e6);
-        }
-        AutoClickerChecks clicker = session.check(AutoClickerChecks.class);
-        if (clicker != null) {
-            t.fastClickWindows = clicker.fastWindows();
-            t.nearTightClickWindows = clicker.nearTightWindows();
         }
         AutoPotChecks pot = session.check(AutoPotChecks.class);
         if (pot != null) {
@@ -448,7 +442,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 showHelp(sender, args.length > 1 ? args[1] : null);
                 return true;
             case "checks":
-                listChecks(sender);
+                listChecks(sender, args);
                 return true;
             case "toggle":
                 toggleCheck(sender, args);
@@ -821,7 +815,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                         + ".");
                 return;
             }
-            for (String line : profileLines(view, checks.config().get(CheckType.AUTOCLICKER_F).margin)) {
+            for (String line : profileLines(view)) {
                 to.sendMessage(line);
             }
         });
@@ -832,8 +826,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             + " gives up to 99 %)";
     static final String PROFILE_KNOCKBACK_NOTE = "(legit in our traces 60-73 %, standing still ~100 %; velocity cheats 1-28 %)";
 
-    /** {@code clickMargin}: AutoClickerF's configured margin, to colour the click share. */
-    static List<String> profileLines(HistoryService.ProfileView view, double clickMargin) {
+    static List<String> profileLines(HistoryService.ProfileView view) {
         ProfileTotals t = view.totals;
         List<String> lines = new ArrayList<>();
         lines.add(ChatTheme.PREFIX + "Combat profile " + ChatColor.AQUA + t.name + ChatColor.WHITE + " (" + t.sessions
@@ -883,15 +876,6 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             lines.add(ChatColor.WHITE + String.format(Locale.ROOT, " Clicks in combat: %s%.1f CPS%s%s", shareColor(view.cps), t.combatCps(),
                     ChatColor.WHITE, rankText(view.cps, "CPS")));
             lines.add(ChatColor.GRAY + " (legit in our traces 9-12.5 CPS; autoclickers 14-24)");
-        }
-        if (t.fastClickWindows > 0) {
-            double share = t.nearTightShare();
-            ChatColor c = t.fastClickWindows < AutoClickerChecks.LONG_TERM_MIN_WINDOWS ? ChatColor.AQUA
-                    : share > clickMargin ? ChatColor.RED : share > clickMargin / 2.0D ? ChatColor.GOLD : ChatColor.AQUA;
-            lines.add(ChatColor.WHITE + String.format(Locale.ROOT, " Even fast clicks: %s%.0f%%%s of %d click windows at 12.5+ CPS"
-                    + " (AutoClickerF judges from %d, limit %.0f%%)", c, 100.0D * share, ChatColor.WHITE,
-                    t.fastClickWindows, AutoClickerChecks.LONG_TERM_MIN_WINDOWS, 100.0D * clickMargin));
-            lines.add(ChatColor.GRAY + " (hands in our traces 2-3 %; Vape Extra at ~15 CPS 16-41 %)");
         }
         if (t.knockbacks > 0) {
             int p = view.knockback.percentile();
@@ -1014,29 +998,60 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
     }
 
-    private void listChecks(CommandSender sender) {
+    /** {@code /ac checks}: the 24 checks; {@code /ac checks <check>}: that check's rules. */
+    private void listChecks(CommandSender sender, String[] args) {
         CheckConfig cfg = checks.config();
-        for (CheckType type : CheckType.values()) {
-            CheckSettings s = cfg.get(type);
-            sender.sendMessage((s.enabled ? ChatColor.GREEN + "ON  " : ChatColor.RED + "OFF ") + ChatColor.AQUA
-                    + type.id() + ChatColor.WHITE + " - " + type.description() + ChatColor.GRAY + " (" + s + ")");
-        }
-    }
-
-    private void toggleCheck(CommandSender sender, String[] args) {
-        CheckType type = args.length < 2 ? null : CheckType.byId(args[1]);
-        if (type == null) {
-            sender.sendMessage(ChatColor.RED + "Unknown check. Checks: " + checkIds());
+        if (args.length > 1) {
+            Check check = Check.byName(args[1]);
+            if (check == null) {
+                sender.sendMessage(ChatColor.RED + "Unknown check. Checks: " + checkNames());
+                return;
+            }
+            sender.sendMessage(ChatColor.AQUA + check.label() + ChatColor.WHITE + " - " + check.text());
+            for (CheckType rule : check.rules()) {
+                CheckSettings s = cfg.get(rule);
+                sender.sendMessage((s.enabled ? ChatColor.GREEN + "ON  " : ChatColor.RED + "OFF ") + ChatColor.AQUA
+                        + Check.rule(rule) + ChatColor.WHITE + " - " + rule.description() + ChatColor.GRAY + " (" + s
+                        + ")");
+            }
             return;
         }
-        boolean on = checks.toggle(type);
-        sender.sendMessage(ChatColor.WHITE + type.id() + " is now " + (on ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF"));
+        for (Check check : Check.values()) {
+            int on = 0;
+            for (CheckType rule : check.rules()) {
+                on += cfg.get(rule).enabled ? 1 : 0;
+            }
+            sender.sendMessage((on > 0 ? ChatColor.GREEN + "ON  " : ChatColor.RED + "OFF ") + ChatColor.AQUA
+                    + check.label() + ChatColor.WHITE + " - " + check.text() + ChatColor.GRAY + " (" + on + "/"
+                    + check.rules().size() + " rules on)");
+        }
+        sender.sendMessage(ChatColor.GRAY + "The rules of one check: /ac checks <check>");
     }
 
-    private static String checkIds() {
+    /** {@code /ac toggle Reach} for a check, {@code /ac toggle ReachA} (or {@code Reach (A)}) for one rule. */
+    private void toggleCheck(CommandSender sender, String[] args) {
+        String name = args.length < 2 ? "" : String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
+        Check check = Check.byName(name);
+        CheckType rule = check != null ? null : Check.parseRule(name);
+        if (check == null && rule == null) {
+            sender.sendMessage(ChatColor.RED + "Unknown check. Checks: " + checkNames());
+            return;
+        }
+        boolean on;
+        if (check != null) {
+            on = !checks.enabled(check);
+            checks.setCheck(check, "enabled", on, "command");
+        } else {
+            on = checks.toggle(rule);
+        }
+        sender.sendMessage(ChatColor.WHITE + (check != null ? check.label() : Check.label(rule)) + " is now "
+                + (on ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF"));
+    }
+
+    private static String checkNames() {
         StringBuilder b = new StringBuilder();
-        for (CheckType type : CheckType.values()) {
-            b.append(b.length() == 0 ? "" : ", ").append(type.id());
+        for (Check check : Check.values()) {
+            b.append(b.length() == 0 ? "" : ", ").append(check.label());
         }
         return b.toString();
     }

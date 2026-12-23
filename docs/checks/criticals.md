@@ -73,6 +73,33 @@ a failure at 22 fps 37 before, 0 after; 28 fps 26 and 0; 34 fps 14 and 0; 0 at e
 0.8x is confirmed at every rate, 0.9x from 23 fps, 0.95x from 60 fps in every session (below that a fall of 0.95x is
 within a frame of real time).
 
+**Frame rate on a shaky line (2026-12-22).** Jitter near the frame time runs the two heaps into one, and a legit player at
+22-45 fps with 18-25 ms of jitter was judged without the frame rule (packet fuzzer, vanilla seed 5000404, 32 fps). Three
+facts are left when the heaps are not: two heaps `f` apart deviate by at most `f / 2`, so the frame is at least twice the
+deviation of the 24 intervals; jitter is even to both sides, so a long tail (skewness 0.8 or more) is the odd tick of two
+frames where most took one: a frame just under 50 ms; and a short tail (-0.8 or less) is the odd frame with two ticks: a
+frame of `50 + deviation^2 / 50`. The fall may then be late by that frame. Below 11 ms of deviation (high frame rates up
+to about 25 ms of jitter) and above 110 ms of frame nothing changes, and the margin is the same.
+Simulated as above, 40 sessions a rate, sessions with a confirmed flag before and after:
+
+| Jitter | 22 fps | 28 fps | 32 fps | 34 fps | 36 fps | 45 fps | after, every rate |
+|---|---|---|---|---|---|---|---|
+| 12 ms or less | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 18 ms | 1 | 2 | 2 | 0 | 0 | 4 | 0 |
+| 25 ms | 9 | 14 | 20 | 3 | 6 | 4 | 0 |
+
+At most 1 of 40 sessions still has a single failure. The cost, share of 60 s fights confirmed before and after (40 a rate;
+22, 28, 32, 36 and 45 fps, and 60, 100, 144 and 240 fps; boost 250 ms):
+
+| Line | Legit | 0.95x | 0.9x | 0.8x |
+|---|---|---|---|---|
+| 22-45 fps, 12-25 ms | 7 % and 0 | 64 and 26 % | 99 and 97 % | 100 % |
+| 22-45 fps, 35-50 ms | 50 and 6 % (nearly all at 22 fps) | 100 and 68 % | 100 % | 100 % |
+| 60 fps and up, 5-25 ms | 0.2 % and 0 | 100 % | 100 % | 100 % |
+| 60 fps and up, 35-50 ms | 25 and 1 % | 99 and 78 % | 100 % | 100 % |
+
+`sim-criticals-timer-0.8` keeps its 56 flags. On such a line 0.95x (16 ms a fall) is mostly within a frame of real time.
+
 ## CriticalsD: attacks let through while the movement is held
 
 Slinky's own documentation (docs.slinky.gg, Criticals) says the Packets mode does not change movement and is "entirely
@@ -93,9 +120,10 @@ A frozen client answers in the frame that runs its late ticks, and a stalled upl
 behind it together. Lost packets do not: TCP holds everything after a lost segment until it is resent, which splits
 ticks too (legit Clumsy Drop 4 %: 15 failures; delta002 bad wifi: 20 failures with a per-tick rule). So CriticalsD
 compares: a tick in the air with a split or silent answer is "held"; the last 40 judged ticks in the air and the last
-40 on the ground are kept (the ground starts from 1 in 10). A held tick in the air next to an attack (8 ticks, as A and
+120 on the ground are kept (the ground starts from 1 in 10). A held tick in the air next to an attack (8 ticks, as A and
 B) fails when at least 20 % of the air ticks were held, that is at least 1.5x the ground's share `g`, and the held ticks
-are at least `n g + 3 sqrt(n g (1 - g))` of the `n` in the air. Packet loss holds in the air and on the ground alike; a
+are at least `n g + 3.5 n sqrt(g (1 - g) (1/n + 1/m))` of the `n` in the air (`m` on the ground), and, under 45 % held,
+4 deviations at the share of all ticks together (below). Packet loss holds in the air and on the ground alike; a
 lag critical only in the air. Not judged around teleports or riding. Attack evidence weight 2, threshold 2.5; an
 attack without evidence removes `decay` (0.05).
 
@@ -114,6 +142,22 @@ legit fighter (the live test's human bots; a loss per packet here splits a tick 
 share keeps the holds of 100 ms of the simulated cheat. Lag cheats without criticals (below), flags before and after:
 Vape FakeLag Dynamic 300 18 and 20, Latency 300 11 and 1, Drip FakeLag Static 200 with Flush 6 and 1, LagRange 300 2
 and 3; the other lag checks name them as before (`simulator/baseline.tsv`).
+
+**The ground's share is a sample too (2026-12-22).** The deviations took `g` as the line's exact rate, from at most 40
+ticks. On an unsteady line (the live test's PvP bots on `jitter` and `300ms`) it read 6-10 % by chance while the air read
+28-35 %. The deviation is now that of the difference of two samples, 3.5 of them, over 120 ground ticks, and at
+least 6 held ticks in the air. 297 legit bot traces on those lines, sessions with a failure: 6, none confirmed (before,
+on 222 of them: 20, 7 confirmed). Simulated Slinky Packets, 100
+fights each: holding everything for 100 ms with 3 % stalls is caught in 88 (before 90); 200 ms, and 100-300 ms by a 1.9
+client, in all 100 as before.
+With the way up counted as ground (above) a legit bot was confirmed again, twice in 340 traces: the ground read 7-9 %, the
+fall 28-30 %. A ground share that is low by chance makes its own deviation too small as well. So a share under 45 % must
+also be 4 deviations up at the rate of all ticks together (`LINE_SIGMAS`). The 297 traces: 0 failures, the highest 3.9
+at 30 %. From 45 % on the first rule is enough: a 1.9+ client that holds every fall reaches 45-90 % but has hardly any
+judged tick on the ground, so the second one missed all of its 100 ms holds. Simulated (400 runs of 60 s), confirmed
+before and after: legit with 5, 8 and 12 % losses behind the attack 0.25, 1.5 and 2 %, now 0, 0 and 0.25; half the falls
+held for 100 ms with the answers 63 and 58 %, with 3 % stalls 55 and 51 %, a third of the falls 100 ms 80 and 75 %; every
+fall held, 1.9-1.21 clients included: as before.
 
 Measured (2026-10-28):
 - **Legit traces:** 0 failures. Closest: Clumsy Drop 4 % (alfa) fails at 20 % / 3x, delta002 bad wifi at 20 % / 2x.

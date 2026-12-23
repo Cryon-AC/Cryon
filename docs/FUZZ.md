@@ -4,7 +4,7 @@
 (protocol 47), or a 1.7.10 or 1.9-1.21 client ("Client versions" below), against a modelled server, written through the same `ConnectionEvents` contract the plugin feeds, as an
 `.actrace`. `PacketFuzzTest` replays it through every replayable check exactly as `CorpusTest.run` wires them (trace
 writer and reader included), plus the ones `CorpusTest.run` leaves out (`PacketFuzzTest.Extra`: PredictionA with
-GroundSpoof, Jump, Sprint, NoSlowB, VelocityD and the rest of `PredictionChecks`, PhaseA-D, Inventory, AuraBait,
+GroundSpoof, Jump, Sprint, NoSlowB and the rest of `PredictionChecks`, PhaseA-D, Inventory, AuraBait,
 GuardClone, Client), so every check the plugin registers runs on every stream. Everything comes from one `java.util.Random` per seed, so the same seed always writes the
 same bytes (`deterministic()` compares hashes) and every failure reproduces from its seed alone.
 
@@ -13,8 +13,8 @@ same bytes (`deterministic()` compares hashes) and every failure reproduces from
 ./gradlew :replay:fuzz                                     # CI job "Pakke-fuzzer": 300 seeds each, known caps checked
 ./gradlew :replay:fuzz --tests '*PacketFuzzTest.vanilla' -Dfuzz.seed=51     # one seed (reproduces a failure)
 ./gradlew :replay:fuzz --tests '*PacketFuzzTest.versions' -Dfuzz.seed=3000036   # a version seed (the version is the seed's)
-   [-Dfuzz.seeds=N] [-Dfuzz.offset=K] [-Dfuzz.ticks=2400] [-Dfuzz.memory.ticks=24000] [-Dfuzz.budget=60]
-./gradlew :replay:traceSummary -Dsummary=$PWD/replay/build/fuzz/fuzz-vanilla-51.actrace -Dsummary.check=CriticalsC
+   [-Dfuzz.seeds=N] [-Dfuzz.offset=K] [-Dfuzz.ticks=2400] [-Dfuzz.memory.ticks=36000] [-Dfuzz.budget=60]
+./gradlew :replay:traceSummary -Dsummary=$PWD/replay/build/fuzz/fuzz-vanilla-51.actrace -Dsummary.check=CriticalsD
 ```
 
 `-Dfuzz.offset=K` explores seeds beyond CI's (vanilla `1+K ...`, chaos `1000001+K ...`); the known caps only apply to
@@ -28,7 +28,7 @@ CI's run. Output: `replay/build/fuzz-report.md` (CI step summary), the traces of
 | `vanilla` | 1, 2, ... | No violation from any check the model covers (see "Not modelled"), except the capped known false positives; no exception; every requested packet type was sent. |
 | `trackedViewHoldsWhatTheClientShows` | 1, 2, ... | At the end of every tick the position the client shows the other player at lies in one of the tracked view's branches (`TrackedPlayer`), within 1e-9: Reach, Hitbox, Misplace and Backtrack are exact only while it does. 1,300 seeds, 3.06 million ticks: 0 misses. |
 | `chaos` | 1000001, ... | Protocol-valid noise and a broken stream: nothing throws, nothing hangs (`fuzz.budget` s per seed; the stack of a hang is reported). Flags are expected. |
-| `memory` | 2000001, 2000002 | Chaos for `fuzz.memory.ticks`: the state reachable from the `PlayerContext` (its parts, listeners, checks; counted in elements, `ReachableState`) at the end is at most 10 % + 2,000 above its value at 1/4 of the run. |
+| `memory` | 2000001, 2000002 | Chaos for `fuzz.memory.ticks`: the state reachable from the `PlayerContext` (its parts, listeners, checks; counted in elements, `ReachableState`) at the end is at most 10 % + 2,000 above its value at 1/3 of the run (12,000 ticks). At 6,000 ticks the buffers are not full yet: a 1.7.10 client with world events (11000002) holds 73,288 units there, then 82,689, 81,443, 82,333 and 82,717 at 24,000, 48,000, 72,000 and 96,000. |
 | `versions` | 3000001, ... | As `vanilla`, one client version per seed (`PacketFuzzTest.VERSIONS`, in turn); only the checks the plugin registers for that version count (`KNOWN_VERSIONS` capped); ClientE's report of every 1.9+ client is by design. |
 | `filled` | 6000001, ... | As `versions` for the releases that skip idle ticks (1.9-1.21.1), with ViaVersion on the proxy: its status-only packet for each idle tick (`simulate-pt`). |
 | `proxied` | 7000001, ... | As `versions` for every 1.9+ client whose version a proxy with ViaVersion names 0.1-2 s after the join: attached as 1.8, idle ticks filled as in `filled`. From a second after the naming only the checks in `LateVersion` count (`KNOWN_PROXIED` capped). |
@@ -104,8 +104,13 @@ client and server from 1.20.5 to 26.4) as `ModernInboundBridge` and `ModernOutbo
 the version's client: teleports with ids, confirmation and answer in one flush; `/rotate` and look-at; poses, `scale` and
 `entity_interaction_range` of both players; shields and swords in either hand; drops; blocks that break at once; double
 clicks; entity positions in 1/4096. `modernServer` (0 flags but `KNOWN_MODERN`), `modernServerChaos` (every field any
-value, also teleport, rotation and attribute ones) and `modernServerMemory` run in `:replay:test` and `:replay:fuzz`. Only
-the checks `CheckService.attachModern` registers count.
+value, also teleport, rotation and attribute ones) and `modernServerMemory` run in `:replay:test` and `:replay:fuzz`.
+`modernServerWorlds` adds the world events, with what each respawn keeps, half of them without a death screen. Only the
+checks `CheckService.attachModern` registers count.
+
+**The kernel's keys.** In the runs on a modern server and in `worlds` every movement packet carries what the client had
+sent of sneak, sprint and keys, and a second kernel on the same stream must agree wherever it calls them known
+(`PacketFuzzer.compareState`): a wrong state fails the run although no check reads it yet.
 
 2,000 seeds (2026-12-22, about 66 hours of play): BacktrackE on 40 (TCP stalls, #132 and #261; capped at 11 of 300),
 nothing else.
@@ -136,7 +141,8 @@ also written as packets: `ModernEncoder` turns each event into the bytes a vanil
 `ModernOutboundBridge`, and the core's events are compared with the sent ones, times included. Runs in
 `:platform-spigot18:test` (5 seeds for each of the 16 client and server pairs, six of them a newer client on an older modern server); `-Dbridge.fuzz.seeds=60` for a sweep.
 
-- **Legit**: every event arrives as it was sent, and no check flags (but BacktrackE, capped by `modernServer`).
+- **Legit**: every event arrives as it was sent, and no check flags (but BacktrackE, capped by `modernServer`). On half of
+  the connections the player dies, respawns and changes worlds.
 - **Hostile**: between a chaos client's packets, one packet in eight is of edge numbers (NaN, infinite, any id or slot),
   cut short, or random bytes. PacketEvents may throw while it reads one (vanilla kicks for it); the bridges and the core
   never do, and no position outside the world and no slot outside the hotbar reaches the core.
@@ -156,7 +162,6 @@ of 2026-12-21; CI seeds 1-300, and 1,300 seeds for the rate.
 
 | Check | Cause | Cap (of 300) | 1,300 seeds | Issue |
 |---|---|---|---|---|
-| BlinkA | An uplink TCP stall of about a second. Log only by design (STATUS.md: cannot be told from TCP retransmission). | 0 | 1 | - |
 
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)
 
@@ -187,6 +192,9 @@ None (2026-12-22, CI's 300 version seeds).
 | WallChecks held the last attack's look proofs (up to 32 candidates times 64 parts, about 70 kB) until the next one (versions memory, seed 5000003) | `WallChecks.dropBeams` (#323) | `versionsMemory`: 57,934 → 71,708 units before, within the limit after |
 | BadPacketsX and AutoClickerI/D flagged a held attack button that leaves a block and comes back: ABORT keeps `currentBlock`, so the client digs on without a START, swings every tick and sends the FINISH (37 of 100 vanilla seeds) | `PlayerContext.strayDig`, `ResumedDig` (#319) | `BadPacketsChecksTest`, `AutoClickerChecksTest`; 0 of 600 seeds after |
 | 1.9 and 1.12.2-1.14.4: TimerB behind skipped idle ticks, PredictionA along a just-placed block (3 of 300 version seeds) | `TickGaps.adjacentInFreeFall` (#306); the ties kept from skipped ticks (#310) | 0 of 300 version seeds after |
+| 1.21.2-1.21.5 clients after a world change, also on 1.8.8: the kernel kept keys the new player never sent | `PlayerContext.respawnProcessed`, `Protocols.respawnKeepsInput`; SprintA leaves out a world that loads | `RespawnKeysTest`; `worlds` and `modernServerWorlds` compare the keys, 0 of 1,000 and 1,500 seeds after |
+| 1.21.6+ clients through ViaVersion: sneaking for good after a world change with shift held, as ViaVersion sends no stop | `SelfState.onShiftKey`, `newEntityMayStand` | as above |
+| Modern servers: HitboxA on a first hit after a world change when the player's own `scale` had changed while it loaded | `ModernSelf.newPlayer`; no scale is taken in a tick without the player | `SyncedValueTest.startsOver`; 0 of 1,500 seeds after |
 | ClientChecks threw a NullPointerException on the network thread for a second `MC|Brand` whose bytes are no string | `ClientChecks.clean` (#266) | `ClientChecksTest.unreadableSecondBrandIsASecondBrand` |
 | A 26.4 client was judged as 26.3 (false HitboxA/B on legit hits): PacketEvents names every release newer than it knows as its newest | `Session.clientProtocol`: ViaVersion's own number | `ClientProtocolTest`, `ModernBridgeFuzzTest` |
 | KillAuraI flagged legit 1.9+ clients that click on blocks around their target: the START comes before the swing and was no missed click | `KillAuraChecks.digStarted`, `TriggerCheck` | `TriggerTest.humanWhoseMissesClickOnABlockPasses`; 0 of 2,000 modern-server seeds after |
@@ -214,4 +222,4 @@ None (2026-12-22, CI's 300 version seeds).
 
 Test code only; nothing runs in the plugin. Per seed of 2,400 ticks (2 min of play) about 0.05 s: vanilla 300 seeds
 15.9 s (9.3 µs per packet generated, written, read and replayed through every check), chaos 300 seeds 22.0 s
-(3.7 µs per packet), memory 2 × 24,000 ticks 3.0 s, on a 4-core CI-class machine.
+(3.7 µs per packet), memory 2 × 36,000 ticks 4.5 s, on a 4-core CI-class machine.

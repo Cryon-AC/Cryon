@@ -149,6 +149,8 @@ public class Bot {
     private int sentHeldSlot;
     public int openWindow;
     public int[][] windowSlots;
+    /** The last opened window's title (chat JSON). */
+    public volatile String windowTitle = "";
     public int windowSize;
     private short nextAction;
     /** A screen is open (inventory or a container): keys are up. */
@@ -209,7 +211,7 @@ public class Bot {
      * chunk under the player is loaded first, 1.21.4: until the level is loaded).
      */
     protected boolean tickBeforeSpawn = true;
-    /** 1.9+: no player tick (and no movement packet) while the chunk under the player is not loaded. */
+    /** 1.9-1.16.3, and 1.21.4+ until it has loaded: no player tick while the chunk under the player is not there. */
     protected boolean skipUnloaded;
     /** Without its chunk the player sinks at 0.1 a tick; from 1.16.4 (ClientLevel.hasChunk is always true) it falls. */
     protected boolean sinksUnloaded = true;
@@ -235,6 +237,12 @@ public class Bot {
     public float sensitivity = 0.5F;
     public int fps = 60;
     /**
+     * Chance per second of a frame hitch (garbage collection, a background program): the next frame comes 60 to
+     * {@link #hitchMaxMs} ms late.
+     */
+    public double hitchPerSecond;
+    public int hitchMaxMs = 350;
+    /**
      * Frames on a fixed schedule ({@code Display.sync}: an FPS cap, e.g. an unfocused limit while tabbed out) instead of
      * the frame time varying by +-15 %. At 20 or 10 fps the frames lock to the server's ticks.
      */
@@ -255,6 +263,8 @@ public class Bot {
     public boolean noSlow;
     /** No slowdown and no sprint stop on a sprint hit (KeepSprint). */
     public boolean keepSprint;
+    /** Sprint without telling the server: it hears no START_SPRINTING (NoStop, silent sprint). */
+    public boolean silentSprint;
     /**
      * Answer the server's transactions ({@code C0F}) only this long after the frame that read them, at the start of a
      * later frame; keep-alives and everything else as usual (a ping spoof that delays only transactions).
@@ -408,6 +418,11 @@ public class Bot {
 
     // ---- frame loop ---------------------------------------------------------------------------------------------
 
+    /** Whether a frame also handles the packets that arrive while it empties its queue (1.14+). */
+    protected boolean drainsArrivals() {
+        return false;
+    }
+
     private void loop() {
         long nextTick = Long.MIN_VALUE;
         long nextFrame = Long.MIN_VALUE;
@@ -456,15 +471,24 @@ public class Bot {
                 frame += (long) ((random.nextDouble() - 0.5D) * frame * 0.3D);
                 wait = frameStart + frame - System.nanoTime();
             }
+            if (hitchPerSecond > 0.0D && random.nextDouble() < hitchPerSecond / fps) {
+                wait = Math.max(wait, 0L) + (60 + random.nextInt(Math.max(1, hitchMaxMs - 60))) * 1_000_000L;
+            }
             if (wait > 0) {
                 LockSupport.parkNanos(wait);
             }
         }
     }
 
+    /**
+     * The packets queued when the frame started. Up to 1.13 the frame holds the lock on {@code scheduledTasks} while it
+     * empties it, so what arrives meanwhile waits for the next frame; from 1.14 ({@code BlockableEventLoop.runAllTasks})
+     * it is handled too, in a frame whose due ticks are already counted.
+     */
     private void processInbox() {
+        int left = drainsArrivals() ? Integer.MAX_VALUE : inbox.size();
         ArrayList<Object[]> read;
-        while ((read = inbox.poll()) != null) {
+        while (left-- > 0 && (read = inbox.poll()) != null) {
             for (Object[] e : read) {
                 handle((Integer) e[0], (Buf) e[1]);
             }
@@ -504,11 +528,32 @@ public class Bot {
         return h != 0 ? h : v;
     }
 
+    /** The yaw once the counts not yet drawn have turned the view: where the hand is. */
+    public float handYaw() {
+        return (float) (yaw + pendingYawCounts * mouseStep());
+    }
+
+    /** As {@link #handYaw}; mouse up lowers the pitch. */
+    public float handPitch() {
+        return (float) (pitch - pendingPitchCounts * mouseStep());
+    }
+
     /** Degrees per mouse count at this sensitivity. */
     public double mouseStep() {
         float f = sensitivity * 0.6F + 0.2F;
         float f1 = f * f * f * 8.0F;
         return (double) f1 * 0.15D;
+    }
+
+    /** Whether {@code LocalPlayer.tick} runs this tick: see {@link #skipUnloaded}. */
+    protected boolean playerTicks() {
+        boolean loaded = !skipUnloaded || world.loaded(floor(p.x), floor(p.z));
+        if (worldLoadTicks > 0) {
+            // 1.21.4+ LocalPlayer.hasClientLoaded: once true it stays so until the next join or respawn.
+            loadingTicks = loaded ? worldLoadTicks : loadingTicks + 1;
+            return loadingTicks >= worldLoadTicks;
+        }
+        return loaded;
     }
 
     // ---- Minecraft.runTick --------------------------------------------------------------------------------------
@@ -581,14 +626,8 @@ public class Bot {
             // sendClickBlockToController(false): the attack key is up again, so a miss locks only this tick's clicks.
             leftClickCounter = 0;
         }
-        boolean unloaded = skipUnloaded && !world.loaded(floor(p.x), floor(p.z));
-        if (worldLoadTicks > 0) {
-            // 1.21.4+ LocalPlayer.hasClientLoaded: once true it stays so until the next join or respawn.
-            loadingTicks = unloaded ? loadingTicks + 1 : worldLoadTicks;
-            unloaded = loadingTicks < worldLoadTicks;
-        }
-        if (unloaded) {
-            // 1.9+: LocalPlayer.tick only runs (and sends) where the chunk under the player is loaded.
+        if (!playerTicks()) {
+            // 1.9+: LocalPlayer.tick returns early (and sends nothing).
         } else if (health > 0.0F) {
             playerUpdate();
         } else if (deathTime < 20) {
@@ -1055,10 +1094,11 @@ public class Bot {
         ticksSinceLastSwing++;
         beforeMovementPackets(keyForward, keyStrafe, keyJump, keySneak, keySprint);
         // onUpdateWalkingPlayer
-        if (sprinting != serverSprintState) {
+        boolean shownSprint = sprinting && !silentSprint;
+        if (shownSprint != serverSprintState) {
             send(C_ENTITY_ACTION, new Buf().writeVarInt(entityId)
-                    .writeVarInt(sprinting ? ACTION_START_SPRINTING : ACTION_STOP_SPRINTING).writeVarInt(0));
-            serverSprintState = sprinting;
+                    .writeVarInt(shownSprint ? ACTION_START_SPRINTING : ACTION_STOP_SPRINTING).writeVarInt(0));
+            serverSprintState = shownSprint;
         }
         if (keySneak != serverSneakState) {
             send(C_ENTITY_ACTION, new Buf().writeVarInt(entityId)
@@ -1146,6 +1186,19 @@ public class Bot {
                 }
             }
         }
+    }
+
+    /** A plain left (button 0) or right (button 1) click on a slot of the open window. */
+    public void click(int slot, int button) {
+        int[] item = windowSlots[slot];
+        nextAction++;
+        Buf b = new Buf().writeByte(openWindow).writeShort(slot).writeByte(button).writeShort(nextAction).writeByte(0);
+        if (item == null) {
+            b.writeShort(-1);
+        } else {
+            b.writeItem(item[0], item[1], item[2]);
+        }
+        send(C_CLICK_WINDOW, b);
     }
 
     // ---- packets ------------------------------------------------------------------------------------------------
@@ -1355,7 +1408,7 @@ public class Bot {
             case 0x2D: { // Open Window
                 openWindow = in.readUnsignedByte();
                 in.readString();
-                in.readString();
+                windowTitle = in.readString();
                 windowSize = in.readUnsignedByte();
                 windowSlots = new int[windowSize + 36][];
                 for (int i = 0; i < 36; i++) {

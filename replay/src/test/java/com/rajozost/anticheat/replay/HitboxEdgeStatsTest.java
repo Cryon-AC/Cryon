@@ -16,7 +16,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Opt-in research tool for HitboxC: per trace, the hits each look interpretation (yaw source x trig) explains within
+ * Opt-in research tool for the look interpretations: per trace, the hits each look interpretation (yaw source x trig) explains within
  * reach, and how many hits the player's best interpretation leaves out.
  * Run: ./gradlew :replay:test --tests '*HitboxEdgeStatsTest*' -Dedgestats=<dirs> -Dedgestats.out=<file>.
  */

@@ -17,7 +17,7 @@ timer-vape-slow-to-10.actrace	cheat	TimerA,TimerB	Vape v4 Timer from ~0.3 up thr
 killaura-vape-wall.actrace	cheat	HitboxA	Vape v4 KillAura hitting a player behind a wall, creative mode, 190 ms; traces carry no blocks, so WallA cannot judge it offline
 killaura-vape-2targets-angle90-360.actrace	cheat	HitboxA,KillAuraB	Vape v4 KillAura angle 90 then 360, two targets behind a wall, 185 ms; starts mid-fight (4 attacks before the attacker's first look packet)
 killaura-vape-2targets.actrace	cheat	HitboxA,KillAuraB	Vape v4 KillAura, two targets, 180 ms
-killaura-vape-lowangle-180ms.actrace	cheat	HitboxA,HitboxC	Vape v4 KillAura with a small angle, 180 ms; never turns the camera
+killaura-vape-lowangle-180ms.actrace	cheat	HitboxA	Vape v4 KillAura with a small angle, 180 ms; never turns the camera
 killaura-vape-lowangle-16ms.actrace	cheat	HitboxA,HitboxB	Vape v4 KillAura with a small angle, 16 ms; never turns the camera; rays up to 3.36 blocks, but every nearest point within 3.0, so the long rays are HitboxB (2026-10-25; was ReachA)
 legit-player-lag-340ms.actrace	legit	~AutoClicker	vs a real player, Clumsy Lag 50 (measured ~340 ms RTT), 230 hits; autoclicker
 legit-player-02.actrace	legit	~AutoClicker	vs a real player, labelled Lag 75 but measured ~18 ms RTT (Clumsy apparently off), 256 hits; autoclicker
@@ -34,7 +34,7 @@ timer-drip-5.0-steps-200ms.actrace	cheat	TimerA,TimerB	Drip Lite Timer at ~200 m
 legit-player-lag75-190ms.actrace	legit	~AutoClicker,?AimP	vs a real player, Clumsy Lag 75 (measured ~190 ms RTT), 294 hits; autoclicker
 legit-player-lag75-drop3.actrace	legit	~AutoClicker	vs a real player, Clumsy Lag 75 + Drop 3% (RTT 205-1272 ms, many stalls), 414 hits; autoclicker
 legit-player-lag150-330ms.actrace	legit	~AutoClicker,?AimP	vs a real player, Clumsy Lag 150 (measured ~330 ms RTT), 485 hits; autoclicker
-reach-vape-3.25-lag75.actrace	cheat	ReachA,ReachB,-HitboxA,-HitboxB,-HitboxC,-MisplaceB	Vape v4 Reach 3.25 with Clumsy Lag 75 (~200 ms), 605 hits over 3 min
+reach-vape-3.25-lag75.actrace	cheat	ReachA,ReachB,-HitboxA,-HitboxB,-MisplaceB	Vape v4 Reach 3.25 with Clumsy Lag 75 (~200 ms), 605 hits over 3 min
 hitbox-vape-lag75.actrace	cheat	HitboxA	Vape v4 Hitboxes with Clumsy Lag 75 (~215 ms), 336 hits
 timer-vape-1.01-200ms.actrace	cheat	TimerA	Vape v4 Timer 1.01 for about a minute at ~190 ms; no attacks
 killaura-aimassist-lag75.actrace	cheat	HitboxA,AutoClickerD	Vape v4 KillAura with Aim Assist (test 8 of the 21:50 batch) at ~180 ms, 303 hits; KillAuraD has no rotations to judge
@@ -51,7 +51,7 @@ backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA	same as -03 with 
 backtrack-india-delay100-range2.01-3.25.actrace	cheat	BacktrackA,BacktrackC	live cheater india (recorded by delta002, 2026-11-09), Backtrack Delay 100, range 2.01-3.25, 289 hits over 63 s; holds of 40-105 ms on an 8 ms floor that start right after a hit and end on the next
 blink-vape-outgoing-alfa.actrace	cheat	BlinkB,BlinkF,FakeLagC	Vape v4 Blink, Outgoing only, SendThreshold 0, walking, 9 blinks of 1-7.5 s over 51 s, no attacks; RTT 16 ms
 blink-vape-bidirectional-alfa.actrace	cheat	BlinkB,FakeLagC	Vape v4 Blink, Bi-Directional, SendThreshold 0, walking, 10 blinks of 1.1-9.4 s over 59 s; transactions still handled on time; RTT 24 ms
-lagrange-drip-delay100-alfa.actrace	cheat	FakeLagB	Drip Lite LagRange, Delay 100 (its only setting), 1224 hits over 200 s; uplink held ~100 ms and flushed whenever a player is within ~9 blocks, RTT 15 -> 115 ms
+lagrange-drip-delay100-alfa.actrace	cheat	AutoClickerD,KnockbackDelayE	Drip Lite LagRange, Delay 100 (its only setting), 1224 hits over 200 s; uplink held ~100 ms and flushed whenever a player is within ~9 blocks, RTT 15 -> 115 ms
 keepsprint-slinky-trace1.actrace	cheat	KeepSprintA	Slinky KeepSprint (2026-10-24, Trace1; Chance 100, Retained 100, Allow reducing NO), 168 hits, 15 ms; 82/82 judged hits keep x1.00
 keepsprint-slinky-trace2.actrace	cheat	KeepSprintA	Slinky KeepSprint (Trace2; Allow reducing YES), 212 hits, 16 ms; 59 of 73 judged hits kept speed
 keepsprint-slinky-trace3.actrace	cheat	KeepSprintA	Slinky KeepSprint (Trace3; Chance 50), 182 hits, 15 ms; 19 of 27 judged hits kept speed
@@ -94,8 +94,8 @@ wallb-killaura-through-player.actrace	cheat	WallB,AutoClickerD	KillAura hitting 
 legit-hitflick-delta002.actrace	legit	-	delta002 hitflicking by hand (look away, snap onto the target and click in one tick), 9 ms, 2026-10-26; held away 6-8 ticks before the hits
 blink-slinky-in-0.5s.actrace	pending	-	Slinky Blink, Direction In, Maximum duration 0.5 s, all Disable on OFF (2026-10-26), walking, 20 s; incoming packets held 390-500 ms about once a second, ticks smooth; no hits or knockback, so BacktrackB (combat only since 2026-11-17) does not judge it
 blink-slinky-in-2.0s.actrace	cheat	BacktrackB	Slinky Blink, Direction In, Maximum duration 2.0 s (2026-10-26), walking, 27 s; incoming packets held 1.8-1.9 s every ~2.4 s, ticks smooth
-blink-slinky-both-2.95s.actrace	cheat	BlinkC	Slinky Blink, Direction Both, Maximum duration 2.95 s (2026-10-26), walking; 7 holds of 2.80-2.96 s, six of them within 6 ms of each other; server packets held too
-blink-slinky-out-1.95s.actrace	cheat	BlinkC,BlinkF	Slinky Blink, Direction Out, Maximum duration 1.95 s (2026-10-26), walking; 14 holds of 1.3-2.6 s, eight of them 1.95-1.97 s
+blink-slinky-both-2.95s.actrace	cheat	BlinkF	Slinky Blink, Direction Both, Maximum duration 2.95 s (2026-10-26), walking; 7 holds of 2.80-2.96 s, six of them within 6 ms of each other; server packets held too
+blink-slinky-out-1.95s.actrace	cheat	BlinkF	Slinky Blink, Direction Out, Maximum duration 1.95 s (2026-10-26), walking; 14 holds of 1.3-2.6 s, eight of them 1.95-1.97 s
 blink-slinky-out-0.5s.actrace	cheat	BlinkD	Slinky Blink, Direction Out, Maximum duration 0.5 s (2026-10-26), walking; 29 holds of 497-514 ms, back to back; floor 6 ms; no keep-alive passes
 blink-slinky-out-0.25s-disable-attack.actrace	cheat	BlinkD	Slinky Blink, Direction Out, Maximum duration 0.25 s, Disable on attack (2026-10-26); 13 holds of 200-261 ms, most 246-261 ms; floor 8 ms
 blink-slinky-both-0.5s.actrace	cheat	BlinkD	Slinky Blink, Direction Both, Maximum duration 0.5 s (2026-10-26), walking; 14 holds of 496-523 ms; floor 9-12 ms; server packets held too

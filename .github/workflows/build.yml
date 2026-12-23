@@ -176,8 +176,8 @@ jobs:
           { echo '### Belastningstest (ServerLoadTest)'; echo '```'; cat replay/build/server-load.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
 
   # JMH budget (docs/PERFORMANCE.md, "JMH"): the hot paths (packet path, PredictionA, reach/hitbox, backtrack and lag
-  # history, WallA/C, KillAura, entity tracking) may not get more than 10 % slower relative to the bare context, or
-  # allocate more than 10 % more, than the base commit measured on the same runner (without one: allocation against
+  # history, WallA/C, KillAura, entity tracking) may not get more than 10 % slower, or allocate
+  # more than 10 % more, than the base commit measured on the same runner (without one: allocation against
   # replay/src/jmh/resources/jmh-budget.properties).
   jmh:
     name: JMH-budget
@@ -198,7 +198,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         if: steps.heavy.outputs.run == 'true'
-      # Time ratios and allocation differ between machines and JDK builds (docs/PERFORMANCE.md), so the base commit is
+      # Times and allocation differ between machines and JDK builds (docs/PERFORMANCE.md), so the base commit is
       # measured first on this runner and the head is checked against it. A base without the benchmarks (or a manual
       # run) is checked against the committed file, allocation only.
       - name: JMH base
@@ -213,8 +213,6 @@ jobs:
             (cd "$RUNNER_TEMP/base" && ./gradlew :replay:jmhBudget --no-daemon -Pbudget=update \
               -Pbudget.file="$RUNNER_TEMP/jmh-base.properties")
             echo "args=-Pbudget.file=$RUNNER_TEMP/jmh-base.properties" >> "$GITHUB_OUTPUT"
-          else
-            echo "args=-Pbudget.time=report" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.heavy.outputs.run == 'true'
         run: ./gradlew :replay:jmhBudget --no-daemon ${{ steps.base.outputs.args }}
@@ -342,6 +340,16 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=via -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java17=$JAVA_HOME_17_X64/bin/java
+      - name: Legit PvP med 1.8.9-bots (combo, knockback, blockhit, bro-kamp; 0-300 ms, jitter, 12-144 fps; 46 bots, 100 s)
+        if: always()
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=pvp -Dlive.humans.seconds=100 -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
+      - name: Legit PvP med 1.12.2-, 1.16.5-, 1.20.1- og 1.21.4-bots gennem ViaVersion (88 bots, 100 s)
+        if: always()
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=viapvp -Dlive.humans.seconds=100 -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java17=$JAVA_HOME_17_X64/bin/java
       - name: Live-test af indbygget PacketEvents (alene, med standalone PacketEvents, 3x /reload)
         if: ${{ !cancelled() }}
         env:
@@ -370,7 +378,7 @@ jobs:
         run: cat live-test/build/live/live-lag-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Live-rapport, menneskelige bots
         if: always()
-        run: cat live-test/build/live/live-humans-report.md live-test/build/live/live-via-report.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat live-test/build/live/live-humans-report.md live-test/build/live/live-pvp-report.md live-test/build/live/live-via-report.md live-test/build/live/live-viapvp-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: Live-rapport, 1.7-orakel
         if: always()
         run: cat live-test/build/oracle/physics-oracle-1.7-report.md >> "$GITHUB_STEP_SUMMARY" || true
@@ -397,4 +405,10 @@ jobs:
             live-test/build/live/via/corpus/
             live-test/build/live/via/server/console.log
             live-test/build/live/via/server/plugins/Cryon/violations.log
+            live-test/build/live/pvp/corpus/
+            live-test/build/live/pvp/server/console.log
+            live-test/build/live/pvp/server/plugins/Cryon/violations.log
+            live-test/build/live/viapvp/corpus/
+            live-test/build/live/viapvp/server/console.log
+            live-test/build/live/viapvp/server/plugins/Cryon/violations.log
           if-no-files-found: ignore

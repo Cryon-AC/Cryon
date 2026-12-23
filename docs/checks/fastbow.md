@@ -1,18 +1,5 @@
 # FastBow
 
-## FastBowA: bow drawn with ticks beyond real time
-
-**Why timer.** The 1.8 server takes the bow's draw from its own use counter (`ItemBow.onPlayerStoppedUsing`: 72000
-minus the remainder), which counts down once per flying packet. FastBow on 1.8 sends extra flying packets between `C08`
-and `C07 RELEASE_USE_ITEM` to shoot a fully drawn arrow at once: a timer burst.
-
-**Rule.** A bow release (`USE_BOW`) fails if at least one tick during the draw failed TimerA (plus `margin`). Requires
-TimerA. `mitigation.timer-drop` drops the extra ticks, so the arrow gets vanilla power.
-
-**Buffer.** Like FastEatA: a failure weighs 2, a clean release −0.5, threshold 3.5. Ban-vl 0.
-
-**False positives.** 0 failures on 37 shots in all project traces. No FastBow traces; simulated in `FastBowChecksTest`.
-
 ## FastBowB: silent bow aimbot
 
 **Why it is exact.** In 1.8.9, `Minecraft.runTick` sends `C07 RELEASE_USE_ITEM` before the tick's flying packet. The

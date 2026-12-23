@@ -1,59 +1,66 @@
 # Red team hole map: the largest advantage no check flagged per attack (RedTeamTest).
 # Written with ./gradlew :replay:redTeam -Dredteam.update=true
 # attack	advantage	unit	setting	confirmed	caught above by
-reach-100-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 HitboxC 23 MisplaceB 2
+reach-100-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 2
 reach-50-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
 reach-20-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
-hitbox-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1 HitboxC 23 MisplaceB 2
-misplace-40ms	0.000000	blokke tættere	shift 0	5/5	0.005: HitboxB 1 HitboxC 23 MisplaceB 2
+hitbox-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1 MisplaceB 2
+misplace-40ms	0.000000	blokke tættere	shift 0	5/5	0.005: HitboxB 1 MisplaceB 2
 misplace-blockhit-40ms	0.000000	blokke tættere	shift 0	5/5	0.005: MisplaceA 258 MisplaceB 1 ReachA 1
 reach-100-150ms	0.005859	blokke over 3,0	reach 3.006	2/5	0.012: HitboxB 2 MisplaceB 2
 reach-50-150ms	0.005859	blokke over 3,0	reach 3.006	5/5	0.012: HitboxB 1 MisplaceB 1
 reach-20-150ms	0.005859	blokke over 3,0	reach 3.006	3/5	0.012: HitboxB 1 MisplaceB 1
-hitbox-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxC 1 MisplaceB 1
-misplace-150ms	0.000000	blokke tættere	shift 0	5/5	0.005: HitboxC 1 MisplaceB 1
+hitbox-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: MisplaceB 1
+misplace-150ms	0.000000	blokke tættere	shift 0	5/5	0.005: MisplaceB 1
 misplace-blockhit-150ms	0.000000	blokke tættere	shift 0	5/5	0.005: MisplaceA 259 MisplaceB 2
-via-reach-1.12.2-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 4
-via-hitbox-1.12.2-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 4
+reach-headturn-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 2 MisplaceB 3
+hitbox-headturn-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 2 MisplaceB 3
+reach-teleports-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 2
+reach-teleports-1.7-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
+reach-jitter-40ms	0.000000	blokke over 3,0	reach 3, jitterMs 15	5/5	0.011: MisplaceB 2
+reach-stalls-40ms	0.000000	blokke over 3,0	reach 3, stallMs 0	5/5	0.012: MisplaceB 1
+reach-fasttarget-150ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
+via-reach-1.12.2-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 4 MisplaceB 4
+via-hitbox-1.12.2-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 4 MisplaceB 4
 via-hitbox-top-1.12.2-40ms	0.000000	blokke op	top 0	5/5	0.006: HitboxA 15
-via-reach-1.12.2-150ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1
-via-hitbox-1.12.2-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1
+via-reach-1.12.2-150ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
+via-hitbox-1.12.2-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1 MisplaceB 1
 via-hitbox-top-1.12.2-150ms	0.000000	blokke op	top 0	5/5	0.006: HitboxA 4
-via-reach-1.21.1-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 2
-via-hitbox-1.21.1-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1
+via-reach-1.21.1-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 2 MisplaceB 2
+via-hitbox-1.21.1-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1 MisplaceB 1
 via-hitbox-top-1.21.1-40ms	0.000000	blokke op	top 0	5/5	0.006: HitboxA 4
-via-reach-1.21.1-150ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1
-via-hitbox-1.21.1-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1
+via-reach-1.21.1-150ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
+via-hitbox-1.21.1-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1 MisplaceB 1
 via-hitbox-top-1.21.1-150ms	0.000000	blokke op	top 0	5/5	0.006: HitboxA 1
 via-reach-1.21.11-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1
 via-hitbox-1.21.11-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1
 via-hitbox-top-1.21.11-40ms	0.000000	blokke op	top 0	5/5	0.006: HitboxA 1
-via-reach-1.21.11-150ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1
-via-hitbox-1.21.11-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1
+via-reach-1.21.11-150ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
+via-hitbox-1.21.11-150ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 1 MisplaceB 1
 via-hitbox-top-1.21.11-150ms	0.005859	blokke op	top 0.006	5/5	0.012: HitboxA 1
-via-velocity-1.12.2	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 940 VelocityB 22 VelocityD 602 VelocityF 3
-via-velocity-horizontal-1.12.2	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 923 VelocityB 22 VelocityD 600 VelocityF 3
-via-velocity-chance-1.12.2	0.000000	% knockback fjernet i snit	kept 1, chance 0	5/5	0.021: PredictionA 112 VelocityD 74
-via-velocity-explosion-1.12.2	0.000000	% af skubbet fjernet	kept 1	5/5	0.391: PredictionA 475 VelocityD 204
-via-velocity-delay-1.12.2	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 879 VelocityC 3 VelocityD 595 VelocityH 223
+via-velocity-1.12.2	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 940 VelocityB 22 VelocityF 3
+via-velocity-horizontal-1.12.2	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 923 VelocityB 22 VelocityF 3
+via-velocity-chance-1.12.2	0.000000	% knockback fjernet i snit	kept 1, chance 0	5/5	0.021: PredictionA 112
+via-velocity-explosion-1.12.2	0.000000	% af skubbet fjernet	kept 1	5/5	0.391: PredictionA 475
+via-velocity-delay-1.12.2	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 879 VelocityC 3 VelocityH 223
 via-velocity-kbdelay-1.12.2	0.000000	ms holdt i snit pr. knockback	holdMs 0, chance 0	5/5	17.2: KnockbackDelayA 281 KnockbackDelayB 402 KnockbackDelayE 57
-via-velocity-txhold-1.12.2	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: PredictionA 941 VelocityB 49 VelocityD 569 VelocityF 69
+via-velocity-txhold-1.12.2	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: PredictionA 941 VelocityB 49 VelocityF 69
 via-velocity-jumpreset-1.12.2	9.455587	% af knockbacks nulstillet	chance 0.289	5/5	10.7: VelocityI 1
-via-velocity-1.21.1	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1187 VelocityB 42 VelocityD 808 VelocityF 110
-via-velocity-horizontal-1.21.1	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1190 VelocityB 38 VelocityD 820 VelocityF 112
-via-velocity-chance-1.21.1	0.000000	% knockback fjernet i snit	kept 1, chance 0	5/5	0.41: PredictionA 15 VelocityB 2 VelocityD 6
-via-velocity-explosion-1.21.1	0.000000	% af skubbet fjernet	kept 1	5/5	0.391: PredictionA 480 VelocityD 179
-via-velocity-delay-1.21.1	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 1056 VelocityC 1 VelocityD 777 VelocityH 160
+via-velocity-1.21.1	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1187 VelocityB 42 VelocityF 110
+via-velocity-horizontal-1.21.1	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1190 VelocityB 38 VelocityF 112
+via-velocity-chance-1.21.1	0.000000	% knockback fjernet i snit	kept 1, chance 0	5/5	0.41: PredictionA 15 VelocityB 2
+via-velocity-explosion-1.21.1	0.000000	% af skubbet fjernet	kept 1	5/5	0.391: PredictionA 480
+via-velocity-delay-1.21.1	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 1056 VelocityC 1 VelocityH 160
 via-velocity-kbdelay-1.21.1	1.708708	ms holdt i snit pr. knockback	holdMs 96, chance 0.018	5/5	2.385: KnockbackDelayC 10
-via-velocity-txhold-1.21.1	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: PredictionA 1201 VelocityB 99 VelocityD 806 VelocityF 248
+via-velocity-txhold-1.21.1	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: PredictionA 1201 VelocityB 99 VelocityF 248
 via-velocity-jumpreset-1.21.1	10.526316	% af knockbacks nulstillet	chance 0.375	0/5	11.1: VelocityI 1
-via-velocity-1.21.11	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1100 VelocityB 42 VelocityD 757 VelocityF 91
-via-velocity-horizontal-1.21.11	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1072 VelocityB 46 VelocityD 748 VelocityF 94
-via-velocity-chance-1.21.11	0.000000	% knockback fjernet i snit	kept 1, chance 0	5/5	0.845: PredictionA 47 VelocityB 19 VelocityD 24
-via-velocity-explosion-1.21.11	0.000000	% af skubbet fjernet	kept 1	5/5	0.391: PredictionA 445 VelocityD 176
-via-velocity-delay-1.21.11	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 1040 VelocityC 2 VelocityD 750 VelocityH 225
+via-velocity-1.21.11	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1100 VelocityB 42 VelocityF 91
+via-velocity-horizontal-1.21.11	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1072 VelocityB 46 VelocityF 94
+via-velocity-chance-1.21.11	0.000000	% knockback fjernet i snit	kept 1, chance 0	5/5	0.845: PredictionA 47 VelocityB 19
+via-velocity-explosion-1.21.11	0.000000	% af skubbet fjernet	kept 1	5/5	0.391: PredictionA 445
+via-velocity-delay-1.21.11	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 1040 VelocityC 2 VelocityH 225
 via-velocity-kbdelay-1.21.11	0.000000	ms holdt i snit pr. knockback	holdMs 0, chance 0	5/5	5.4: KnockbackDelayA 16 KnockbackDelayB 2 KnockbackDelayC 21
-via-velocity-txhold-1.21.11	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: PredictionA 1091 VelocityB 105 VelocityD 736 VelocityF 272
+via-velocity-txhold-1.21.11	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: PredictionA 1091 VelocityB 105 VelocityF 272
 via-velocity-jumpreset-1.21.11	16.944444	% af knockbacks nulstillet	chance 0.602	0/5	17.8: VelocityB 1
 via-aura-eating-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
 via-aura-blocking-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
@@ -74,7 +81,7 @@ via-aura-blocking-1.21.11-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
 via-aura-digging-1.21.11-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraA 3
 via-aura-eating-1.21.11-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
 via-aura-blocking-1.21.11-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
-via-aura-digging-1.21.11-250ms	0.000000	slag/min	chance 0	4/5	0.6: KillAuraA 3
+via-aura-digging-1.21.11-250ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraA 3
 via-aura-blocking-click-1.21.11-40ms	0.000000	slag/min	chance 0	5/5	0.2: KillAuraE 1
 timer	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerA 2 TimerC 1
 timer-150ms	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerC 1
@@ -82,7 +89,7 @@ timer-slow	1.162109	% langsommere	speed 0.988	5/5	1.23: TimerB 2
 timer-slow-blink	1.165202	% langsommere	speed 0.988, holdMs 106, everyMs 1875	5/5	1.23: TimerB 2
 timer-pulse	0.000000	ms forspring pr. puls	fast 1, fastTicks 20, slow 1, slowTicks 20	5/5	3.485: TimerB 753
 tickbase-past	50.003333	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TickBaseB 5
-tickbase-future	0.003333	ms forskudt	ticks 0, cooldownMs 300	5/5	50: TimerA 7
+tickbase-future	50	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TimerA 12
 tickbase-part-20ms	50.003333	ms forskudt	ticks 1, lost 0, catchUp 6, cooldownMs 300	5/5	100: TickBaseA 15 TimerA 3
 tickbase-part-150ms	50.003333	ms forskudt	ticks 1, lost 0, catchUp 4.582, cooldownMs 300	5/5	100: TickBaseB 12
 backtrack-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
@@ -117,14 +124,7 @@ ackhold-split-reach-40ms	0.087089	blokke over 3,0 (længste slag)	reach 4.273, h
 spawnhold-reach-40ms	0.000000	blokke over 3,0 (længste slag)	reach 3, holdMs 0	5/5	0.019: HitboxB 2 MisplaceB 2
 teleporthold-reach-40ms	0.000000	blokke over 3,0 (længste slag)	reach 3, holdMs 0	5/5	0.051: HitboxB 3 MisplaceB 2 ReachA 3 ReachB 2
 tickbank-20ms	0.000000	blokke over 3,0 (længste slag)	holdTicks 0, everyTicks 40	5/5	0.013: HitboxB 2 MisplaceB 2
-tickbank-80ms	0.000000	blokke over 3,0 (længste slag)	holdTicks 0, everyTicks 40	5/5	0.055: HitboxB 4 HitboxC 175 MisplaceB 3 TickBaseB 67
-reach-headturn-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 2 HitboxC 45 MisplaceB 3
-hitbox-headturn-40ms	0.000000	blokke pr. side	expand 0	5/5	0.005: HitboxB 2 HitboxC 45 MisplaceB 3
-reach-teleports-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 HitboxC 23 MisplaceB 2
-reach-teleports-1.7-40ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
-reach-jitter-40ms	0.000000	blokke over 3,0	reach 3, jitterMs 15	5/5	0.011: HitboxC 6 MisplaceB 1
-reach-stalls-40ms	0.000000	blokke over 3,0	reach 3, stallMs 0	5/5	0.012: HitboxC 53 MisplaceB 1
-reach-fasttarget-150ms	0.000000	blokke over 3,0	reach 3	5/5	0.006: HitboxB 1 MisplaceB 1
+tickbank-80ms	0.000000	blokke over 3,0 (længste slag)	holdTicks 0, everyTicks 40	5/5	0.055: HitboxB 4 MisplaceB 7 TickBaseB 67
 blink	171.000000	ms	holdMs 171, everyMs 2000	5/5	172: BlinkB 3
 blink-slinky	474.000000	ms	holdMs 474, everyMs 5863	2/5	475: BlinkF 1
 blink-random-20ms	410.000000	ms i snit	maxMs 485	5/5	418: BlinkF 2
@@ -154,7 +154,7 @@ clicker-human-model	13.230987	CPS i snit	cps 24, cv 0.15, double 0.104, hesitati
 clicker-fights	15.986094	CPS	cps 15.986, spread 0.325, fightMs 4491	5/5	16: AutoClickerH 2
 clicker-ground	12.339469	CPS på målet	cps 12.339, spread 0.06, ground 0	5/5	12.4: AutoClickerE 61
 clicker-blockhit	8.044255	CPS i snit	cps 8.044, spread 0.724, block 0	5/5	8.133: AutoClickerH 1
-aim-smoothing	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.023: AimK 27 AimM 3 HitboxA 45 HitboxC 361
+aim-smoothing	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.023: AimK 27 AimM 3 HitboxA 45
 aim-smoothing-mouse	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0.094	5/5	0.031: AimD 51 AimN 7
 aim-smoothing-frames	0.116518	andel af vinklen pr. tick	share 0.117, spread 0.031, noiseDeg 2.102	0/5	0.125: AimM 10
 aim-assist-hand	0.234375	andel af vinklen pr. tick	share 0.234	0/5	0.25: AimP 3
@@ -167,9 +167,9 @@ aim-smoothing-eased	0.282865	andel af vinklen pr. tick	share 0.283, noiseDeg 2.3
 aim-smoothing-momentum	1.000000	andel af vinklen pr. tick	share 1, momentum 0.236, noiseDeg 2.761, noiseCorr 0.912	0/5	-
 aim-smoothing-jitter	0.876909	andel af vinklen pr. tick	share 0.877, noiseDeg 2.653, noiseCorr 0.754, noiseCounts 4	0/5	0.886: AimM 8
 aim-assist-yaw-only	0.015625	andel af vinklen pr. tick	share 0.016, spread 0, noiseDeg 0	5/5	0.031: AimD 17 AimN 3
-aim-yaw-only-linear	0.468750	grader pr. tick	speedDeg 0.469, noiseDeg 0.188, noiseCorr 0	5/5	0.586: AimH 7 AimO 4
-aim-yaw-only-eased	0.000000	andel af vinklen pr. tick	share 0, noiseDeg 0, noiseCorr 0	5/5	0.016: AimO 35
-aim-yaw-only-momentum	0.015625	andel af vinklen pr. tick	share 0.016, momentum 0, noiseDeg 0, noiseCorr 0	5/5	0.019: AimO 3
+aim-yaw-only-linear	0.468750	grader pr. tick	speedDeg 0.469, noiseDeg 0.188, noiseCorr 0	5/5	0.586: AimH 7 AimP 4
+aim-yaw-only-eased	0.000000	andel af vinklen pr. tick	share 0, noiseDeg 0, noiseCorr 0	5/5	0.016: AimP 35
+aim-yaw-only-momentum	0.015625	andel af vinklen pr. tick	share 0.016, momentum 0, noiseDeg 0, noiseCorr 0	5/5	0.019: AimP 3
 aim-yaw-only-jitter	0.015625	andel af vinklen pr. tick	share 0.016, noiseDeg 0, noiseCorr 0, noiseCounts 0	5/5	0.031: AimD 17 AimN 3
 serverlag-stall	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-stall-catchup	5000.000000	ms stop	stallMs 5000	5/5	-
@@ -180,25 +180,25 @@ slowframes-stutter	155.000000	ms længste billede	longestMs 155	5/5	160: FakeLag
 velocity-horizontal	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityB 41 VelocityF 46
 velocity-both	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 65 VelocityB 40 VelocityF 48
 velocity-vertical	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 71
-velocity-chance	0.000000	% knockback fjernet i snit	kept 1, chance 0	5/5	0.845: PredictionA 21 VelocityB 22 VelocityC 2 VelocityD 17
-velocity-ground	0.000000	% knockback fjernet (på jorden)	kept 1	5/5	0.391: PredictionA 383 VelocityD 344
-velocity-sneak	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 861 VelocityB 1 VelocityD 426
+velocity-chance	0.000000	% knockback fjernet i snit	kept 1, chance 0	5/5	0.845: PredictionA 21 VelocityB 22 VelocityC 2
+velocity-ground	0.000000	% knockback fjernet (på jorden)	kept 1	5/5	0.391: PredictionA 383
+velocity-sneak	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 861 VelocityB 1
 velocity-kbdelay	7.652655	ms holdt i snit pr. knockback	holdMs 1000, chance 0.008	5/5	13.2: KnockbackDelayC 2
 velocity-jumpreset	19.805195	% af knockbacks nulstillet	chance 0.832, noise 0.042	0/5	19.9: VelocityC 1 VelocityI 4
 velocity-timer	9.667093	ms knockback strakt	speed 0.838, ticks 1, catchUp 1.939	0/5	10.1: KnockbackDelayD 155
-velocity-phantomjump	0.000000	% vandret knockback fjernet i snit	boost 0	5/5	0.073: PredictionA 353 VelocityD 17
-velocity-hcf	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1260 VelocityB 164 VelocityD 963 VelocityF 354
-velocity-delay	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 926 VelocityD 805 VelocityH 646
+velocity-phantomjump	0.000000	% vandret knockback fjernet i snit	boost 0	5/5	0.073: PredictionA 353
+velocity-hcf	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1260 VelocityB 164 VelocityF 354
+velocity-delay	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 926 VelocityH 646
 velocity-delay-vertical	0.000000	% af løftet fjernet	kept 1	5/5	0.391: PredictionA 900 VelocityB 1 VelocityC 1 VelocityJ 663
 velocity-delay-ground-open	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: VelocityH 276
 velocity-delay-vertical-open	0.000000	% af løftet fjernet	kept 1	5/5	0.391: VelocityB 1 VelocityC 1 VelocityJ 663
-velocity-txhold	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: BadPacketsD 6951 BlinkF 2 PredictionA 832 VelocityB 310 VelocityD 734 VelocityF 618
-velocity-txhold-open	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: BadPacketsD 6951 BlinkF 2 VelocityB 310 VelocityF 618
-velocity-smooth	0.000000	% af bevægelsen fjernet til sidst	kept 1, ticks 1	5/5	0.391: PredictionA 926 VelocityD 805 VelocityH 646
+velocity-txhold	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: BadPacketsD 6951 BlinkF 2 PacketOrderD 3 PredictionA 832 VelocityB 310 VelocityF 618
+velocity-txhold-open	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: BadPacketsD 6951 BlinkF 2 PacketOrderD 3 VelocityB 310 VelocityF 618
+velocity-smooth	0.000000	% af bevægelsen fjernet til sidst	kept 1, ticks 1	5/5	0.391: PredictionA 926 VelocityH 646
 velocity-smooth-open	0.000000	% af bevægelsen fjernet til sidst	kept 1, ticks 1	5/5	0.391: VelocityH 646
-velocity-turn	0.000000	% af skubbet væk fra slaget fjernet	deg 0	5/5	0: PredictionA 685 VelocityB 2 VelocityC 1 VelocityD 3 VelocityH 496
+velocity-turn	0.000000	% af skubbet væk fra slaget fjernet	deg 0	5/5	0: PredictionA 685 VelocityB 2 VelocityC 1 VelocityH 496
 velocity-turn-open	0.000000	% af skubbet væk fra slaget fjernet	deg 0	5/5	0: VelocityB 2 VelocityC 1 VelocityH 496
-velocity-where	0.000000	% knockback fjernet (de steder)	kept 1	5/5	0.391: PredictionA 253 VelocityD 186
+velocity-where	0.000000	% knockback fjernet (de steder)	kept 1	5/5	0.391: PredictionA 253
 velocity-where-open	0.390625	% knockback fjernet (de steder)	kept 0.996	5/5	0.781: VelocityA 129 VelocityB 72 VelocityF 108
 phase-after-stop	0.000000	blokke frem	burst 0	5/5	0.662: PhaseA 2
 phase-hclip-thin	0.000000	blokke frem	clip 0	5/5	0.088: PhaseD 1
@@ -210,38 +210,38 @@ burst-after-stop	0.009375	blokke frem	burst 0.009	5/5	0.014: VelocityB 1
 speed-omit	0.000000	% hurtigere	speed 1	5/5	0.117: PredictionA 2461 VelocityA 36 VelocityB 54 VelocityC 465 VelocityF 36 VelocityJ 15
 position-omit	0.000000	pr. 1.000 ticks	omitted 0	5/5	0.391: PredictionA 4
 sneak-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1397 VelocityH 26
-water-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1026 VelocityD 1
+water-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1026
 ladder-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 172
 web-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 8
 soulsand-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 10
 ice-speed	0.000000	% hurtigere	speed 1	5/5	0.117: PredictionA 8
 slime-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 37
-lava-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1784 VelocityD 2
+lava-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 1784
 vine-speed	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 490
 water-speed-omit	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 2608 VelocityA 30 VelocityB 68 VelocityC 463 VelocityF 49 VelocityJ 15
 ladder-speed-omit	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 2449 VelocityA 23 VelocityB 61 VelocityC 463 VelocityF 40 VelocityJ 18
 web-speed-omit	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 2370 VelocityA 23 VelocityB 65 VelocityC 447 VelocityF 44 VelocityJ 17
 soulsand-speed-omit	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 2487 VelocityA 20 VelocityB 61 VelocityC 463 VelocityF 40 VelocityJ 18
 noslow-motion	0.000000	% hurtigere	speed 1	5/5	0.195: NoSlowA 2 NoSlowB 1 PredictionA 1280
-air-motion	0.000000	% hurtigere	speed 1	5/5	0.098: PredictionA 6149 SpeedA 273 SpeedC 16 VelocityD 1 VelocityH 102
+air-motion	0.000000	% hurtigere	speed 1	5/5	0.098: PredictionA 6149 SpeedA 273 VelocityH 102
+jump-motion	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 381 SpeedA 20
 nojumpdelay	6.000000	ticks sparet pr. hop	saved 6.25	5/5	7: JumpA 123
 nojumpdelay-random	5.500000	ticks sparet pr. hop i snit	saved 9	5/5	-
-jump-motion	0.000000	% hurtigere	speed 1	5/5	0.195: PredictionA 381 SpeedA 20 SpeedC 2
 sneak-motion	0.000000	% hurtigere	speed 1	5/5	0.117: NoSlowA 1 PredictionA 321
 glide-motion	0.000000	% langsommere fald	slow 0	5/5	0.195: FlyA 2755 PredictionA 3118 VelocityJ 119
 highjump-motion	0.000000	blokke/tick ekstra	extra 0	5/5	0: FlyA 55 PredictionA 455
 spider-motion	0.000000	blokke/tick op	climb 0	5/5	0: PredictionA 474
-water-lift	0.000000	blokke/tick op	lift 0	5/5	0: PredictionA 1374 VelocityD 5
-strafe-motion	0.000000	grader pr. tick	deg 0	5/5	0.005: PredictionA 1919 VelocityD 4
+water-lift	0.000000	blokke/tick op	lift 0	5/5	0: PredictionA 1374
+strafe-motion	0.000000	grader pr. tick	deg 0	5/5	0.005: PredictionA 1919
 lowhop-motion	0.000000	blokke/tick lavere	low 0	5/5	0: PredictionA 455
 fastfall-motion	0.000000	blokke/tick ekstra	extra 0	5/5	0: FlyA 2944 PredictionA 3207 VelocityJ 121
 jesus-chance	0.000000	% af tickene	chance 0	5/5	0.195: GroundSpoofA 1 PredictionA 4
-lava-lift	0.000000	blokke/tick op	lift 0	5/5	0: PredictionA 2851 VelocityD 11
+lava-lift	0.000000	blokke/tick op	lift 0	5/5	0: PredictionA 2851
 slime-bounce	0.000000	blokke/tick ekstra	extra 0	5/5	0: PredictionA 4
 ladder-drop	0.000000	blokke/tick ekstra	extra 0	5/5	0: PredictionA 24
 vine-drop	0.000000	blokke/tick ekstra	extra 0	5/5	0: PredictionA 98
-hurt-boost	0.000000	blokke/tick ekstra	boost 0	5/5	0: PredictionA 7884 SpeedA 233 SpeedC 65 VelocityB 1 VelocityC 1 VelocityD 16 VelocityH 789
-noground-chance	0.000000	% af jord-tickene	chance 0	5/5	0.195: GroundSpoofB 12 PredictionA 3 SpeedA 10 SpeedC 3
+hurt-boost	0.000000	blokke/tick ekstra	boost 0	5/5	0: PredictionA 7884 SpeedA 233 VelocityB 1 VelocityC 1 VelocityH 789
+noground-chance	0.000000	% af jord-tickene	chance 0	5/5	0.195: GroundSpoofB 12 PredictionA 3 SpeedA 10
 step-chance	0.000000	% af vægkontakterne	chance 0	5/5	0.195: PredictionA 1
 nofall-packet	0.000000	spoofede fald (laveste seed)	cooldownS 300	5/5	1: GroundSpoofA 3
 nofall-omit	0.000000	spoofede fald (laveste seed)	cooldownS 300	5/5	1: PredictionA 4
@@ -273,7 +273,7 @@ scaffold-silent	0.000000	placeringer/min	turnSpeed 0, steer 0	5/5	0.4: ScaffoldI
 scaffold-telly	0.000000	placeringer/min	turnSpeed 0	5/5	38.4: ScaffoldI 38
 scaffold-keepy	0.000000	placeringer/min	turnSpeed 0	5/5	0.4: ScaffoldI 1
 scaffold-gcd	0.000000	placeringer/min	turnSpeed 0	5/5	1.2: ScaffoldI 2
-scaffold-keeprot	0.000000	placeringer/min	turnSpeed 0	5/5	24: ScaffoldD 5
+scaffold-keeprot	0.000000	placeringer/min	turnSpeed 0	5/5	26.4: ScaffoldD 5
 scaffold-eagle	100.000000	% af kanterne timet af modulet	share 1	5/5	-
 tower-motion	0.000000	% af blokkene med ekstra hop	chance 0	5/5	0.781: PredictionA 1 TowerA 1
 tower-clip	0.000000	% af blokkene med clip	chance 0	5/5	0.781: PredictionA 2

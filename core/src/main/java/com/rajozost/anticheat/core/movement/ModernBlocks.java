@@ -5,8 +5,8 @@ import com.rajozost.anticheat.core.version.Protocols;
 /**
  * The blocks a 1.9+ client (ViaVersion) moves against, as far as {@link PlayerPhysics} plays them for its release:
  * only blocks whose box and effect on movement {@link PlayerPhysics} and {@link BlockShapes} know for that release are
- * passed on, every other block is {@link #UNKNOWN}, so a tick that touches it is uncertain and not judged (PredictionA,
- * VelocityD). Passed on: air, full cubes, blocks without a box, slabs, carpet, ice and packed ice, barrier, ladders,
+ * passed on, every other block is {@link #UNKNOWN}, so a tick that touches it is uncertain and not judged
+ * (PredictionA). Passed on: air, full cubes, blocks without a box, slabs, carpet, ice and packed ice, barrier, ladders,
  * vines, snow layers, soul sand, fences, walls, panes and iron bars, stairs, chests, ender chests, doors, trapdoors and
  * farmland; 1.13+ shapes that ViaVersion computes from the neighbours are judged by {@link BlockShapes} only where
  * they are known ({@link #VIA_JOINS}). Moving pistons are unknown too.
