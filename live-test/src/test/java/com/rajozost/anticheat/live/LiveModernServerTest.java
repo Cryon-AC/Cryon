@@ -73,6 +73,21 @@ class LiveModernServerTest {
         return CHANCE.stream().anyMatch(failure::contains);
     }
 
+    /**
+     * The checks that move the player as a client does ({@link LiveModernMoveTest}), off where the test's clients go from
+     * place to place without a client's physics.
+     */
+    static final String NO_PHYSICS;
+
+    static {
+        StringBuilder off = new StringBuilder("checks:\n");
+        for (String id : new String[]{"PredictionA", "JumpA", "GroundSpoofA", "GroundSpoofB", "SprintA", "SprintB",
+                "SprintC", "WTapC", "FastLadderA", "CriticalsE", "NoSlowB"}) {
+            off.append("  ").append(id).append(":\n    enabled: false\n");
+        }
+        NO_PHYSICS = off.toString();
+    }
+
     static final Pattern PLUGIN_ERROR = Pattern.compile("at com\\.rajozost\\.|\\[Cryon\\].*(Exception|Error)"
             + "|(ERROR|SEVERE)\\]: \\[Cryon\\]|Could not pass event .* to Cryon|packetevents.*(Exception|ERROR)");
 
@@ -104,7 +119,7 @@ class LiveModernServerTest {
             if (helper != null) {
                 server.helper(Paths.get(helper));
             }
-            server.start(null);
+            server.start(NO_PHYSICS);
             run(server, problems, report);
             server.close();
             trace(server, problems, report);
