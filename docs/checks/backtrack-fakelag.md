@@ -1429,6 +1429,15 @@ cheat switching on and off.
   grew by from calm to the fight gives the frame, and half of it (at most 50 ms) is added to the limit. The answers' own
   spread counts instead for a client too still to send ticks, and beside them only where both more than doubled: a
   Backtrack that lets everything pass now and then spreads the answers, never the ticks.
+- *A line that moves.* A ping that wanders over some seconds lifts every block of a fight alike, so the blocks are not
+  independent and their number proves less than it seems. The calm play after a fight shows where the line went: when
+  the next fight starts, the last one is measured from the middle between the calm level before and after it, and
+  0.2 times the move squared, divided by the number of fights, is added to the squared standard error. A rise is read
+  from the lower quartile of the calm blocks since the fight and is at most 4 standard deviations of the calm blocks,
+  so a Backtrack that holds on after the fight does not pass as a line that moved.
+- *Frames as long as a tick.* At about 20 fps the answers of a whole fight can wait alike for their frame, and the calm
+  blocks may happen to stray less. From 3 blocks beyond the first of each fight, the blocks' own spread within the
+  fights counts where it is wider than the calm one.
 - *FakeLag* flushes its own packets every few ticks, which spreads ticks and answers alike. It shows by ticks that
   arrive together with an answer between them (a slow frame answers everything before its first tick) in 14 %+ of the
   fight's ticks and at most 4 % of the calm ones; such a fight gets no allowance for frames or lost segments.
@@ -1438,6 +1447,12 @@ cheat switching on and off.
   calm level.
 
 O(1) per answer and tick, a sort of 24 per block and of at most 144 per fight, no allocation.
+
+| Simulator, 2026-12-23, sessions with a failure | before | with the moving line and the fights' own spread |
+|---|---|---|
+| Legit, ping that moves 10-40 ms each way over 2-40 s, 2,880 sessions of 300 s | 190 | 13 |
+| Legit, always 18-22 fps, fights of some seconds, 10,800 sessions of 130 s | 11 | 3 |
+| Backtrack 10-100 ms, pulsed and on hit, 6 lines, 864 sessions | 659 | 662 |
 
 | Simulator (300 s; 8 lines of 20-200 ms with jitter 3-30 ms, clean and 1 % loss) | per-second rule | blocks |
 |---|---|---|
