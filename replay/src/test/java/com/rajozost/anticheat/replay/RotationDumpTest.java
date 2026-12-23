@@ -1,7 +1,6 @@
 package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 

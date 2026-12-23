@@ -12,19 +12,16 @@ import java.util.List;
 import java.util.Random;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Cheap ways for an aim assist to keep AimF and AimP from judging, found in review. Harnesses as in
+ * Cheap ways for an aim assist to keep AimP from judging, found in review. Harnesses as in
  * {@link AimAssistTest} and {@link AimReactionTest}.
  */
 class AimEvasionTest {
 
     /** An entity id nobody has: the server ignores the attack (PlayerConnection: entity == null). */
     private static final int BOGUS = 0x3FFF_FFF0;
-
-    // ---------------------------------------------------------------- AimF
 
     /** AimAssistTest's setup: target 2 blocks east, hitbox half-width 11.3 degrees. */
     private static final class FSim {

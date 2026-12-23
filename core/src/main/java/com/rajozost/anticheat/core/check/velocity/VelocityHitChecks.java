@@ -371,16 +371,4 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
     public double lowestLog() {
         return lowestLog;
     }
-
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
-    }
 }

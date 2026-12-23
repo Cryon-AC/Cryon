@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.tower;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -46,7 +47,8 @@ import java.util.function.Supplier;
  * of the run's placements with the most ticks it can have skipped since, each once ({@link SkipClock}). O(1) per
  * packet, no allocation unless it reports.
  */
-public final class TowerChecks implements PlayerContext.PlaceListener, PlayerContext.TickListener,
+public final class TowerChecks extends CheckFamily
+        implements PlayerContext.PlaceListener, PlayerContext.TickListener,
         PlayerContext.MotionListener {
 
     /** Fewest ticks between two placements of a run (late in one jump, early in the next). */
@@ -69,9 +71,7 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
     private static final double[] RISE = arc(0);
     private static final double[] RISE_BOOST = arc(1);
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.TOWER_A);
+    private final SubCheck check = sub(CheckType.TOWER_A);
 
     private long tick;
     private int pendingFace = -1;
@@ -116,8 +116,7 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
     private long placeNanos;
 
     public TowerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.TOWER_A);
     }
 
     @Override
@@ -234,7 +233,7 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
     }
 
     private void judge(PlayerContext player) {
-        CheckSettings s = config.get().get(CheckType.TOWER_A);
+        CheckSettings s = settings(CheckType.TOWER_A);
         if (!s.enabled) {
             return;
         }
@@ -403,17 +402,5 @@ public final class TowerChecks implements PlayerContext.PlaceListener, PlayerCon
     /** Tower placements (2nd or later of a run) that were judged. */
     public long placementsJudged() {
         return placementsJudged;
-    }
-
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
     }
 }

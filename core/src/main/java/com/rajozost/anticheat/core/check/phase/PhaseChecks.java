@@ -2,9 +2,9 @@ package com.rajozost.anticheat.core.check.phase;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.wall.BlockView;
@@ -100,7 +100,7 @@ import java.util.function.Supplier;
  * The network thread queues each sent position into a fixed ring (no allocation per tick); {@link #drain} judges them
  * on the main thread, in order, through the {@link BlockView}.
  */
-public final class PhaseChecks implements PlayerContext.TickListener, PredictionChecks.MoveOwner {
+public final class PhaseChecks extends CheckFamily implements PlayerContext.TickListener, PredictionChecks.MoveOwner {
 
     /** {@code EntityPlayer} width 0.6F: the box reaches this far from the position on x and z. */
     static final double HALF_WIDTH = (double) 0.6F / 2.0D;
@@ -189,8 +189,6 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     /** With {@link #START}: the answer to a teleport. */
     private static final int ANSWER = 64;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
     /** The client's protocol (network thread writes, main thread reads). */
     private volatile int protocol = Protocols.V1_8;
 
@@ -234,8 +232,6 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     private volatile UUID uuid;
     private volatile String name;
     private volatile long pingNanos;
-    private final SubCheck[] checks = SubCheck.of(CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C,
-            CheckType.PHASE_D);
     /** The last references of a client that may be put back, and how many there were (main thread); null for others. */
     private static final int STOOD = 64;
     private double[] stood;
@@ -278,8 +274,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     private double hitDepth;
 
     public PhaseChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C, CheckType.PHASE_D);
     }
 
     public static boolean judges(CheckType type) {
@@ -1507,31 +1502,6 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     }
 
     // ---- diagnostics ---------------------------------------------------------------------------------------------
-
-    public double buffer(CheckType type) {
-        return checks[index(type)].buffer();
-    }
-
-    public int violations(CheckType type) {
-        return checks[index(type)].violations();
-    }
-
-    public long failures(CheckType type) {
-        return checks[index(type)].failures();
-    }
-
-    private static int index(CheckType type) {
-        switch (type) {
-            case PHASE_A:
-                return 0;
-            case PHASE_B:
-                return 1;
-            case PHASE_C:
-                return 2;
-            default:
-                return 3;
-        }
-    }
 
     /** Moves judged (main thread). */
     public long judged() {

@@ -87,16 +87,4 @@ public final class InventoryWalkChecks extends CheckFamily implements PlayerCont
     public long keyTicks() {
         return keyTicks;
     }
-
-    public long failures() {
-        return walkC.failures();
-    }
-
-    public int violations() {
-        return walkC.violations();
-    }
-
-    public double buffer() {
-        return walkC.buffer();
-    }
 }

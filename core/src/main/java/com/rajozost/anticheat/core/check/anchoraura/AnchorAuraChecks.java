@@ -333,11 +333,6 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
         return judged;
     }
 
-    /** Slot changes without a click of their tick that followed one on an anchor, since they last spoke for a hand. */
-    public int slotChanges() {
-        return readiedOf;
-    }
-
     /** Reported from {@link Evidence#FIRST} on. */
     public double evidence() {
         return evidence.value();

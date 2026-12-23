@@ -208,7 +208,6 @@ final class BlockService implements Listener {
         Player player = tickPlayers[i];
         BlockFeed feed = session.blocks();
         boolean whole = feed.line != null && feed.line.isCrossed() && feed.lineWorld == player.getWorld();
-        feed.whole = whole;
         lane.world.enter(player);
         feed.client().settle(lane.world, session.context().latency().ackedSequence(), handled, whole);
         PhaseChecks phase = session.check(PhaseChecks.class);

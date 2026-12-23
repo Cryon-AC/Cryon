@@ -9,7 +9,7 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 /**
  * AimP's sign of an aim assist that turns the yaw only, with the hand off the mouse: the yaw follows the attacked player
- * tick after tick while the pitch does not move at all (AimO until 2026-12-22). Its turns can be whole mouse steps, so the GCD checks see a mouse;
+ * tick after tick while the pitch does not move at all. Its turns can be whole mouse steps, so the GCD checks see a mouse;
  * but a hand that tracks a player across the screen moves the mouse along a slanted, wobbling line, and the 1.8.9
  * client applies every vertical count to the pitch ({@code EntityRenderer.updateCameraAndRender},
  * {@code Entity.setAngles}).
