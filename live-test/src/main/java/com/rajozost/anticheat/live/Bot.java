@@ -102,6 +102,8 @@ public class Bot {
     private boolean inWorld;
     /** The script was started (the first tick in a loaded chunk after the first S08). */
     private boolean started;
+    /** The client has the chunk it stands in, as of the last frame: for other threads, {@link #world} is not. */
+    public volatile boolean onChunk;
     public float yaw;
     public float pitch;
     /** {@code rotationYawHead}: the yaw of the last tick's update, which the pick at the start of a tick uses (T6). */
@@ -443,7 +445,8 @@ public class Bot {
                 // 1.8.9 ticks from JoinGame on, also while the terrain downloads and where its chunk has not arrived
                 // (ChunkProviderClient.chunkExists is always true): the player falls at 0.098 a tick there.
                 if (inWorld && (spawned || tickBeforeSpawn)) {
-                    if (!started && spawned && world.loaded(floor(p.x), floor(p.z))) {
+                    onChunk = world.loaded(floor(p.x), floor(p.z));
+                    if (!started && spawned && onChunk) {
                         started = true;
                         script.start(this);
                     }
