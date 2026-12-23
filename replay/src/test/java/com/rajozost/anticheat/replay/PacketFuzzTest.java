@@ -953,7 +953,10 @@ class PacketFuzzTest {
     @Test
     void modernServerChaos() {
         chaosRuns("Modern server chaos", "modernServerChaos", 7_000_001,
-                seed -> (seed / 7 & 1L) == 0L ? modern(seed) : modern(seed).withWorldEvents());
+                seed -> {
+                    Client c = seed % 5L == 0L ? older(seed / 5L) : modern(seed);
+                    return (seed / 7 & 1L) == 0L ? c : c.withWorldEvents();
+                });
     }
 
     private static void chaosRuns(String title, String test, long base, java.util.function.LongFunction<Client> pick) {
