@@ -101,6 +101,12 @@ final class SimScenarios {
             "PingSpoof", "AutoClicker", "Crasher", "TickBase",
             "BadPacketsA", "BadPacketsB", "BadPacketsM"};
 
+    /**
+     * {@link NetworkSimulation} with a sword that goes up between the hits, where the order of clicks, blocks and releases
+     * is 1.8.9's: the checks that see a sword block. The lines are far worse than those of the lag checks' patterns.
+     */
+    static final String[] SWORD_SCOPE = {"BlockHit", "AutoBlock", "KillAuraE", "KillAuraJ"};
+
     /** {@code scope} names families, or single checks by ID. */
     static boolean inScope(CheckType t, String[] scope) {
         for (String name : scope) {
@@ -495,6 +501,72 @@ final class SimScenarios {
         s.add(network("sim-disabler-keepalive-drop", "cheat", "PingSpoofA",
                 "no C00 at all from 10 s on, transactions answered on time", 155, c ->
                 c.cheat = NetworkSimulation.Cheat.KEEPALIVE_DROP));
+        // AutoBlock: the sword's release reaches the server with the next block. A hand that block-hits does not hide it,
+        // whatever the line and the frames do.
+        s.add(blocks("sim-legit-blockhit-net-loss", "legit", "-", "block-hits by hand, 60 ms, 3 % loss", 171, c -> {
+            hand(c, 110, 130, 0.35);
+            c.down.baseMs = c.up.baseMs = 30;
+            c.down.jitterMs = c.up.jitterMs = 10;
+            c.down.loss = c.up.loss = 0.03;
+        }));
+        s.add(blocks("sim-legit-blockhit-net-wifi", "legit", "-",
+                "block-hits fast by hand, 40 ms, Wi-Fi stalls of 30-120 ms 3/s each way", 172, c -> {
+                    hand(c, 50, 50, 0.25);
+                    c.down.baseMs = c.up.baseMs = 20;
+                    c.down.jitterMs = c.up.jitterMs = 8;
+                    c.down.burstsPerSecond = c.up.burstsPerSecond = 3;
+                    c.down.burstMinMs = c.up.burstMinMs = 30;
+                    c.down.burstMaxMs = c.up.burstMaxMs = 120;
+                }));
+        s.add(blocks("sim-legit-blockhit-net-stutter", "legit", "-",
+                "block-hits by hand, 20 ms, a frame of 40-120 ms 8 times a second", 173, c -> {
+                    hand(c, 120, 60, 0.15);
+                    c.longFramesPerSecond = 8;
+                    c.longFrameMinMs = 40;
+                    c.longFrameMaxMs = 120;
+                }));
+        s.add(blocks("sim-legit-blockhit-net-stalls", "legit", "-",
+                "block-hits by hand, 40 ms, the line stands still for 0.4-1.2 s every 3 s", 174, c -> {
+                    hand(c, 80, 130, 0.3);
+                    c.down.baseMs = c.up.baseMs = 20;
+                    c.down.burstsPerSecond = c.up.burstsPerSecond = 0.3;
+                    c.down.burstMinMs = c.up.burstMinMs = 400;
+                    c.down.burstMaxMs = c.up.burstMaxMs = 1200;
+                }));
+        s.add(blocks("sim-autoblock-20ms", "cheat", "BlockHitA",
+                "AutoBlock: the release and everything after it wait for the next block, 1 tick", 175, c -> {
+                    c.cheat = NetworkSimulation.Cheat.AUTOBLOCK;
+                    c.cheatMs = 50;
+                    c.blinkHoldsKeepAlives = true;
+                }));
+        s.add(blocks("sim-autoblock-80ms", "cheat", "BlockHitA",
+                "the same for 3 ticks, 80 ms, jitter 15", 176, c -> {
+                    c.down.baseMs = c.up.baseMs = 40;
+                    c.down.jitterMs = c.up.jitterMs = 15;
+                    c.cheat = NetworkSimulation.Cheat.AUTOBLOCK;
+                    c.cheatMs = 150;
+                    c.downTicks = 3;
+                    c.blinkHoldsKeepAlives = true;
+                }));
+        s.add(blocks("sim-autoblock-answers-150ms", "cheat", "BlockHitA",
+                "the same for 3 ticks, transaction answers go ahead, 150 ms, jitter 40, 1 % loss", 177, c -> {
+                    c.down.baseMs = c.up.baseMs = 75;
+                    c.down.jitterMs = c.up.jitterMs = 40;
+                    c.down.loss = c.up.loss = 0.01;
+                    c.cheat = NetworkSimulation.Cheat.AUTOBLOCK;
+                    c.cheatMs = 150;
+                    c.downTicks = 3;
+                    c.blinkPassesAnswers = true;
+                }));
+        s.add(blocks("sim-autoblock-blink-80ms", "cheat", "BlockHitA",
+                "AutoBlock that sends everything from block to block at once, 80 ms, jitter 15", 178, c -> {
+                    c.down.baseMs = c.up.baseMs = 40;
+                    c.down.jitterMs = c.up.jitterMs = 15;
+                    c.cheat = NetworkSimulation.Cheat.AUTOBLOCK;
+                    c.cheatMs = 1_000;
+                    c.holdsBlock = true;
+                    c.blinkHoldsKeepAlives = true;
+                }));
         s.add(network("sim-bypass-timer-pulse", "cheat", "TimerA,TimerB", "Timer Pulse: 20 ticks 0.5x, 20 ticks 2x", 45, c ->
                 c.cheat = NetworkSimulation.Cheat.TIMER_PULSE));
         s.add(network("sim-bypass-timer-pulse-balanced", "cheat", "TimerA,TimerB",
@@ -1739,6 +1811,26 @@ final class SimScenarios {
     private static Scenario network(String name, String label, String expected, String notes, long seed,
                                     Consumer<NetworkSimulation.Config> tweak) {
         return network(name, label, expected, "-", notes, seed, tweak);
+    }
+
+    /** Seven fights in 300 s with a sword that goes up between the hits. */
+    private static Scenario blocks(String name, String label, String expected, String notes, long seed,
+                                   Consumer<NetworkSimulation.Config> tweak) {
+        return new Scenario(name, label, expected, "-", notes, SWORD_SCOPE, sink -> {
+            NetworkSimulation.Config c = new NetworkSimulation.Config();
+            c.seed = seed;
+            c.movingTarget = true;
+            longFights(c);
+            tweak.accept(c);
+            new NetworkSimulation(c, sink).run();
+        });
+    }
+
+    /** Block-hits by hand: ms the sword is up and down, and their spread. */
+    private static void hand(NetworkSimulation.Config c, double upMs, double downMs, double sigma) {
+        c.blockUpMs = upMs;
+        c.blockDownMs = downMs;
+        c.blockSigma = sigma;
     }
 
     private static Scenario network(String name, String label, String expected, String known, String notes, long seed,

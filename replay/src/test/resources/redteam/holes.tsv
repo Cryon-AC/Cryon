@@ -149,6 +149,15 @@ blink-mixed-150ms	594.000000	ms i snit	maxMs 829	5/5	602: BlinkF 3
 blink-both-150ms	808.000000	ms i snit	maxMs 883	5/5	816: BlinkF 1
 blink-rare-150ms	629.000000	ms i snit	maxMs 704	4/5	637: BlinkF 2
 lagswitch-150ms	160.000000	ms i snit	maxMs 235	4/5	168: BacktrackE 1
+autoblock-20ms	60.673443	ms skjult pr. slag	hidden 0.702, share 0.432, downTicks 4	3/5	62.2: BlockHitA 1
+autoblock-answers-20ms	23.940929	ms skjult pr. slag	hidden 0.479, share 1, downTicks 1	5/5	24.7: BlockHitA 1
+autoblock-blink-20ms	0.000000	ms skjult pr. slag	downTicks 0, upTicks 4	5/5	50: BlinkD 159 BlockHitA 3 FakeLagA 195
+autoblock-80ms	86.834450	ms skjult pr. slag	hidden 0.676, share 0.642, downTicks 4	2/5	86.8: BlockHitA 1
+autoblock-answers-80ms	33.839510	ms skjult pr. slag	hidden 0.338, share 1, downTicks 2	5/5	34.1: TickBaseB 22
+autoblock-blink-80ms	0.000000	ms skjult pr. slag	downTicks 0, upTicks 4	5/5	50: BlockHitA 12 TimerC 1
+autoblock-150ms	80.877804	ms skjult pr. slag	hidden 0.68, share 0.595, downTicks 4	4/5	81.2: BlockHitA 2
+autoblock-answers-150ms	26.524627	ms skjult pr. slag	hidden 0.218, share 0.607, downTicks 4	2/5	26.6: BlockHitA 2
+autoblock-blink-150ms	0.000000	ms skjult pr. slag	downTicks 0, upTicks 4	5/5	50: BlockHitA 6
 pingspoof	0.000000	ms	holdMs 0	5/5	4: PingSpoofH 16
 pingspoof-keepalive	44.000000	ms	holdMs 44	5/5	48: PingSpoofA 1
 pingspoof-transaction	0.000000	ms	holdMs 0	5/5	4: PingSpoofH 14

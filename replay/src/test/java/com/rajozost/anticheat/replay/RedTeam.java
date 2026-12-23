@@ -1456,6 +1456,13 @@ final class RedTeam {
                     false));
             list.add(blink("lagswitch-" + ping + "ms", "Lag switch begge veje hvert 1,5 s i kamp", ping, 1_500, 0, true, true));
         }
+        // AutoBlock (2026-12-22, #426): a block-hit in the client's own packet order whose release reaches the server
+        // together with the next block, so the sword never seems to come down.
+        for (int ping : new int[]{20, 80, 150}) {
+            list.add(autoBlock("autoblock-" + ping + "ms", ping, false));
+            list.add(autoBlock("autoblock-answers-" + ping + "ms", ping, true));
+            list.add(blinkBlock("autoblock-blink-" + ping + "ms", ping));
+        }
         list.add(network("pingspoof", "PingSpoof (keep-alives og transactions holdt)", "ms", 20,
                 new Param[]{new Param("holdMs", 0, 1000, true)}, new double[]{0}, new double[]{5}, x -> x[0],
                 (c, x) -> {
@@ -2285,6 +2292,52 @@ final class RedTeam {
     /** The attack with {@link #LAG_SCOPE}. */
     private static Attack lag(Attack a) {
         return new Attack(a.id, a.cheat, a.unit, a.params, a.vanilla, a.resolution, a.advantage, LAG_SCOPE, a.seeds,
+                a.generator);
+    }
+
+    /**
+     * AutoBlock that hides {@code hidden} of the time its sword is down, on a {@code share} of the releases; the
+     * advantage is how much of it the server does not see, per hit. {@code answers}: the transaction answers and
+     * keep-alives go ahead of what waits.
+     */
+    private static Attack autoBlock(String id, int pingMs, boolean answers) {
+        return blocks(network(id, "AutoBlock: sværdet nede uden at serveren ser det" + (answers ? ", svar slipper" : ""),
+                "ms skjult pr. slag", pingMs, new Param[]{new Param("hidden", 0.0, 1.0, false),
+                        new Param("share", 0.0, 1.0, false), new Param("downTicks", 1, 4, true)},
+                new double[]{0.0, 1.0, 1}, new double[]{0.02, 0.02, 1}, x -> x[0] * x[1] * x[2] * 50.0D, (c, x) -> {
+                    c.cheat = NetworkSimulation.Cheat.AUTOBLOCK;
+                    c.downTicks = (int) x[2];
+                    c.cheatMs = Math.round(x[0] * x[2] * 50.0D);
+                    c.cheatChance = c.cheatMs == 0 ? 0.0D : x[1];
+                    c.blinkHoldsKeepAlives = !answers;
+                    c.blinkPassesAnswers = answers;
+                }));
+    }
+
+    /** AutoBlock that sends everything of a round (block, sword down, hit) at once, with the next block. */
+    private static Attack blinkBlock(String id, int pingMs) {
+        return blocks(network(id, "AutoBlock, alt fra blok til blok sendt samlet", "ms skjult pr. slag", pingMs,
+                new Param[]{new Param("downTicks", 0, 4, true), new Param("upTicks", 1, 6, true)},
+                new double[]{0, 4}, new double[]{1, 1}, x -> x[0] * 50.0D, (c, x) -> {
+                    c.cheat = NetworkSimulation.Cheat.AUTOBLOCK;
+                    c.downTicks = Math.max(1, (int) x[0]);
+                    c.upTicksMin = c.upTicksMax = (int) x[1];
+                    c.cheatMs = 1_000;
+                    c.cheatChance = x[0] == 0.0D ? 0.0D : 1.0D;
+                    c.holdsBlock = x[0] != 0.0D;
+                    c.blinkHoldsKeepAlives = true;
+                }));
+    }
+
+    /**
+     * {@link #LAG_SCOPE} and the checks that see a sword block: the order of clicks, blocks and releases is 1.8.9's
+     * (the module's rhythm is AutoClicker's subject, {@code clicker-*}).
+     */
+    static final String[] BLOCK_SCOPE = java.util.stream.Stream.concat(java.util.Arrays.stream(LAG_SCOPE),
+            java.util.Arrays.stream(SimScenarios.SWORD_SCOPE)).toArray(String[]::new);
+
+    private static Attack blocks(Attack a) {
+        return new Attack(a.id, a.cheat, a.unit, a.params, a.vanilla, a.resolution, a.advantage, BLOCK_SCOPE, a.seeds,
                 a.generator);
     }
 

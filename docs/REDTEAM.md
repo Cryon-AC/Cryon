@@ -32,7 +32,10 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
   `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`/`smoothFrames`), the clickers
   `NetworkSimulation.Clicker.HUMANIZED`, `PLAYBACK` (recorded hand clicks, `HandClicks`), `BUTTERFLY`, `DRAG`, `BURST`
   and `TICKS` (whole tick gaps, optional CPS limiter), `NetworkSimulation.groundShare` and `blockShare` (clicks that hit
-  the ground, a tick of sword block after a click; 2026-12-22, #326), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag),
+  the ground, a tick of sword block after a click; 2026-12-22, #326), the cheat `NetworkSimulation.Cheat.AUTOBLOCK` with
+  `upTicksMin`/`upTicksMax`, `downTicks` and `holdsBlock`, and `blockUpMs`/`blockDownMs`/`blockSigma` (a hand that
+  block-hits, by mouse events) with `hitFrameMs` (a client whose frame takes longer at every hit; 2026-12-23, #426),
+  `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag),
   `fightFps` / `longFramesPerSecond` / `longFrameMaxMs` / `tickCostMs` (a client whose frame rate falls, that stutters,
   or that works long on every tick in fights), `Link.tcp` / `Link.oneSegment` (lost packets sent again as TCP does, one
   by one or a tick at a time) and `cheatOnTick` for Smart Backtrack too (2026-12-22, #131), the Backtracks
@@ -179,6 +182,9 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Burst after standing still | **0.009 blocks** (0.014 caught; "0.009 caught" until 2026-12-22 was one false PredictionA failure of the legit part) | | VelocityB |
 | Sprint reset, W up 4-6 ticks after a stop in the hit tick (2026-12-21) | **100 % of hits** (a double tap explains each start) | | - |
 | Blockhit after the hit (sword blocked 0-1 tick after it for 1-2 ticks) | **100 % of hits** (hands block the same way) | | - |
+| AutoBlock that holds its release back until the next block, 20 / 80 / 150 ms line (2026-12-23, #426) | **61 / 87 / 81 ms hidden per hit** (139 / 177 / 170 before) | | BlockHitA |
+| ... and lets its transaction answers pass | **24 / 34 / 27 ms per hit** (45 / 71 / 61 before) | | BlockHitA, TickBaseB |
+| ... or sends everything from block to block at once | **closed** (at 80 and 150 ms any number of ticks passed) | | BlockHitA, BlinkD |
 | HitSelect on the server's hurt time, 14 ticks (2026-12-21) | **100 % of hits** (a hand hit-selecting on the red flash clicks as late, as regularly) | | - |
 | Sprint reset 0-2 ticks after the hit, W up 1-2 | **100 % of hits** (34 % before 2026-12-21: WTapA's old 6 of 10 also failed long sessions of W-tapping hands, #171; a sixth of these resets are fast, a hand's stress model 13.5 %) | | - |
 | Sprint reset at a fixed 3-tick delay, W up 1-3 | **86 % of hits** (100 % before WTapE) | | WTapE |
@@ -286,6 +292,12 @@ What it means:
   (`docs/checks/wtap.md`), which leaves a module room on a share of its hits. What stays open is what a hand does too: a
   blockhit after the hit, a stop in the hit tick with a start late enough for a double tap (no sprint key) to explain
   it (the sprint is back 4+ ticks after the hit), and HitSelect on the server's hurt time.
+- **AutoBlock behind held packets** (2026-12-23, #426): a module that block-hits in a hand's packet order and holds the
+  release back until the next block is ready keeps its sword up on the server for nearly the whole fight. Each hold is a
+  few ticks, so the lag checks saw little of it. BlockHitA now compares the time from a release to the next block with
+  all other spans of as many ticks around it: no line knows when the sword is down, so for an honest player it is short
+  as often as any other (`docs/checks/blockhit.md`). What is left hides less than the whole time with the sword down, or
+  only some of the releases.
 - **Aura while the player eats, blocks or digs** (2026-12-22, #323): `KillAuraSimulation.Busy` (a golden apple, a
   2-second sword block or a 23-tick dig every 5 s of a fight) and `Hide` (how the aura makes the use look over), scope
   KillAura, PacketOrder, FastBreak and AutoBlock. Before, 48-65 attacks a minute passed while eating, 75 while digging
