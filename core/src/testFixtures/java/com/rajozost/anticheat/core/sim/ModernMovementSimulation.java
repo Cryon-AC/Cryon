@@ -678,10 +678,6 @@ public final class ModernMovementSimulation {
                 if (client.y - yBefore > 0.41D) {
                     jumpResets++;
                 }
-                forward = keptForward;
-                strafe = keptStrafe;
-                jump = keptJump;
-                sprintKey = keptSprintKey;
             }
             if (cheat == Cheat.STEP && grounded && client.collidedHorizontally) {
                 step(client, bx, bz);
@@ -699,6 +695,13 @@ public final class ModernMovementSimulation {
             }
             minorLast = client.collidedHorizontally
                     && minor(yaw, strafe, forward, client.x - bx, client.z - bz);
+            if (resetNow) {
+                // Only now: the wall is minor or not by the keys of the move it took.
+                forward = keptForward;
+                strafe = keptStrafe;
+                jump = keptJump;
+                sprintKey = keptSprintKey;
+            }
             prevSneak = sneak;
             prevSprint = sprint;
             ticks++;
