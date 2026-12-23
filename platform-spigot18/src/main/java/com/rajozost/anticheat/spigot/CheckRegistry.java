@@ -88,7 +88,7 @@ final class CheckRegistry {
         this.settings = service.settings();
     }
 
-    /** Players WallB may not count as cover right now; shared with {@link WallService}, which keeps it current. */
+    /** Players WallB may not count as cover right now; shared with {@link PlacementListener}, which keeps it current. */
     PlayerObstacles obstacles() {
         return obstacles;
     }
@@ -155,7 +155,7 @@ final class CheckRegistry {
         // The 1.8.9 position-send rule (1.9+: the release's, above).
         session.register(new CriticalsChecks(cfg, sink));
         session.register(new LagChecks(cfg, sink));
-        session.context().addTickListener(session::trackTick);
+        session.context().addTickListener(session.setback::trackTick);
         // Judged on the main thread by WallService, which may read blocks.
         session.register(new WallChecks(cfg, sink, session.camera()));
         // Judged at the attack; WallService tells it which players and entities the server knows more about.

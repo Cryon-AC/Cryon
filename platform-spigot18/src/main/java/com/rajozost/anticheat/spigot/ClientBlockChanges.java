@@ -72,7 +72,7 @@ final class ClientBlockChanges {
             }
             if (held == packetItem && ClickEffects.simplePlace(held)) {
                 // One block of a fixed shape, into the clicked block if replaceable or next to it
-                // (WallService.onPlace confirms where).
+                // (BlockChangeListener.onPlace confirms where).
                 int ex = x + (face == 4 ? -1 : face == 5 ? 1 : 0);
                 int ey = y + (face == 0 ? -1 : face == 1 ? 1 : 0);
                 int ez = z + (face == 2 ? -1 : face == 3 ? 1 : 0);

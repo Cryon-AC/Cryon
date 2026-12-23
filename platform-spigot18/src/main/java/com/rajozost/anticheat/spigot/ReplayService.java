@@ -133,14 +133,14 @@ final class ReplayService {
         ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
             ReplaySettings s = checks.settings().replaySettings();
             boolean on = s.recording();
-            ReplayRecorder current = session.replay();
+            ReplayRecorder current = session.recorders.replay();
             if (on && current == null) {
-                session.setReplay(recorder(session));
+                session.recorders.setReplay(recorder(session));
             } else if (on) {
                 current.setCooldown(TimeUnit.SECONDS.toNanos(s.activeCooldownSeconds()), System.nanoTime());
             } else if (current != null) {
                 current.close(System.nanoTime());
-                session.setReplay(null);
+                session.recorders.setReplay(null);
             }
         });
     }
@@ -148,12 +148,12 @@ final class ReplayService {
     /** New session, before its first play packet (same network thread). */
     private void attach(Session session) {
         if (checks.settings().replaySettings().recording()) {
-            session.setReplay(recorder(session));
+            session.recorders.setReplay(recorder(session));
         }
     }
 
     private void detach(Session session) {
-        ReplayRecorder r = session.replay();
+        ReplayRecorder r = session.recorders.replay();
         if (r != null) {
             ChannelHelper.runInEventLoop(session.user().getChannel(), () -> r.close(System.nanoTime()));
         }
@@ -179,7 +179,7 @@ final class ReplayService {
      */
     void onViolation(Session session, Violation v, int percent, long now) {
         ReplaySettings s = checks.settings().replaySettings();
-        ReplayRecorder r = session.replay();
+        ReplayRecorder r = session.recorders.replay();
         if (r == null || !s.testMode && (!s.enabled || !v.confirmed || percent < s.minRating)) {
             return;
         }
@@ -195,7 +195,7 @@ final class ReplayService {
         if (++ticks % 20 == 0) {
             long now = System.nanoTime();
             for (Session s : sessions.all()) {
-                ReplayRecorder r = s.replay();
+                ReplayRecorder r = s.recorders.replay();
                 if (r != null && r.capturing()) {
                     ChannelHelper.runInEventLoop(s.user().getChannel(), () -> r.poll(System.nanoTime()));
                 }
@@ -213,13 +213,13 @@ final class ReplayService {
         Iterator<Map.Entry<UUID, TraceBlocks>> it = blocks.entrySet().iterator();
         while (it.hasNext()) {
             Session s = sessions.get(it.next().getKey());
-            if (s == null || s.replay() == null || !warm(s, now, test)) {
+            if (s == null || s.recorders.replay() == null || !warm(s, now, test)) {
                 it.remove();
             }
         }
         int n = 0;
         for (Session s : sessions.all()) {
-            ReplayRecorder r = s.replay();
+            ReplayRecorder r = s.recorders.replay();
             if (r == null || !warm(s, now, test)) {
                 continue;
             }
@@ -253,12 +253,12 @@ final class ReplayService {
     private void scanItem(int lane, int i) {
         Session s = scanSessions[i];
         ReplayRecorder r = scanRecorders[i];
-        scanBlocks[i].write(s, () -> s.replay() == r, r);
+        scanBlocks[i].write(s, () -> s.recorders.replay() == r, r);
     }
 
     private static boolean warm(Session s, long now, boolean test) {
-        ReplayRecorder r = s.replay();
-        return r != null && (test || r.capturing() || Stamps.within(s.lastFlagNanos(), now, WARM_NANOS));
+        ReplayRecorder r = s.recorders.replay();
+        return r != null && (test || r.capturing() || Stamps.within(s.recorders.lastFlagNanos(), now, WARM_NANOS));
     }
 
     /** Network thread: a capture is done; the file is written on the background thread. */

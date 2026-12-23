@@ -23,7 +23,7 @@ class ModernSpearTest {
         PacketEventsForTests.install();
         ModernWire wire = new ModernWire(Protocols.V1_21_11, Protocols.V1_21_11, 1, violation -> { });
         List<String> got = new ArrayList<>();
-        wire.session.setTraceSink(new NoOpConnectionEvents() {
+        wire.session.recorders.setTraceSink(new NoOpConnectionEvents() {
             @Override
             public void traceUsedItem(long nanos, int itemId, int data) {
                 got.add("item " + itemId);

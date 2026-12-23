@@ -169,7 +169,7 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
             return false;
         }
         boolean want = settings.enabled && player.hasPermission(PERMISSION);
-        ReplayRecorder have = s.report();
+        ReplayRecorder have = s.recorders.report();
         Integer gen = recorderGeneration.get(player.getUniqueId());
         int now = generation;
         if (want == (have != null) && (!want || gen != null && gen == now)) {
@@ -179,15 +179,15 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
             reporters++;
         }
         ChannelHelper.runInEventLoop(s.user().getChannel(), () -> {
-            ReplayRecorder old = s.report();
+            ReplayRecorder old = s.recorders.report();
             if (old != null) {
                 old.close(System.nanoTime());
             }
             if (want) {
-                s.setReport(recorder(s));
+                s.recorders.setReport(recorder(s));
                 recorderGeneration.put(player.getUniqueId(), now);
             } else {
-                s.setReport(null);
+                s.recorders.setReport(null);
                 recorderGeneration.remove(player.getUniqueId());
             }
         });
@@ -208,7 +208,7 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
     }
 
     private void detach(Session session) {
-        ReplayRecorder r = session.report();
+        ReplayRecorder r = session.recorders.report();
         UUID id = session.context().uuid();
         if (id != null) {
             recorderGeneration.remove(id);
@@ -228,13 +228,13 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
         Iterator<Map.Entry<UUID, TraceBlocks>> it = blocks.entrySet().iterator();
         while (it.hasNext()) {
             Session s = sessions.get(it.next().getKey());
-            if (s == null || s.report() == null) {
+            if (s == null || s.recorders.report() == null) {
                 it.remove();
             }
         }
         int sampled = 0;
         for (Session s : sessions.all()) {
-            ReplayRecorder r = s.report();
+            ReplayRecorder r = s.recorders.report();
             if (r == null) {
                 continue;
             }
@@ -249,7 +249,7 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
             TraceBlocks b = TraceBlocks.of(blocks, id, r);
             player.getLocation(at);
             b.prepare(player.getWorld(), at.getX(), at.getY(), at.getZ());
-            b.write(s, () -> s.report() == r, r);
+            b.write(s, () -> s.recorders.report() == r, r);
         }
         at.setWorld(null);
     }
@@ -297,7 +297,7 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
             return "Wait " + Math.max(1L, TimeUnit.NANOSECONDS.toSeconds(until - now)) + " s before the next report.";
         }
         Session session = sessions.get(id);
-        ReplayRecorder r = session == null ? null : session.report();
+        ReplayRecorder r = session == null ? null : session.recorders.report();
         if (r == null) {
             // Permission just granted: start now; the next report has something in it.
             update(player);
@@ -315,7 +315,7 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
         }
         cooldownUntil.put(id, now + TimeUnit.SECONDS.toNanos(s.cooldownSeconds));
         ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
-            if (session.report() != r || !r.snapshot(System.nanoTime(), "report")) {
+            if (session.recorders.report() != r || !r.snapshot(System.nanoTime(), "report")) {
                 pending.remove(id);
                 tell(id, "Nothing recorded yet; try again in a moment.");
                 clearCooldown(id);

@@ -165,7 +165,7 @@ class BlockChangesTest {
                 sum[6], sum[7], sum[8]));
     }
 
-    /** {@code WallService.RecentChanges}: the last change of a block by a block event. */
+    /** {@code RecentChanges}: the last change of a block by a block event. */
     private static final class Change {
         final int by;
         final long nanos;
@@ -728,7 +728,7 @@ class BlockChangesTest {
             send(n, next);
         }
 
-        /** {@code WallService.onInteract}: false if the event denied the click. */
+        /** {@code BlockChangeListener.onInteract}: false if the event denied the click. */
         private boolean interactEvent(long n, BlockPosition p, int item, boolean deny) {
             int s = state(server, p);
             int id = s >>> 4;
@@ -752,7 +752,7 @@ class BlockChangesTest {
             return !deny;
         }
 
-        /** {@code BlockPlaceEvent} after the block is set, taken back if cancelled ({@code WallService.onPlace}). */
+        /** {@code BlockPlaceEvent} after the block is set, taken back if cancelled ({@code BlockChangeListener.onPlace}). */
         private void placeEvent(long n, Map<BlockPosition, Integer> before, boolean cancel, int by) {
             BlockPosition placed = null;
             for (Map.Entry<BlockPosition, Integer> e : before.entrySet()) {

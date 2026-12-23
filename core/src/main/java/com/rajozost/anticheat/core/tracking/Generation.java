@@ -27,7 +27,7 @@ public final class Generation {
     static final int CLOCK = 7;
     /**
      * A branch's key: the number of updates it applied, shifted by this, or'd with its steps left. Steps left are 0-3,
-     * and on 26.4+ ({@link UpdateRules#stepped}) also {@code TrackedPlayer.STEPPED_B}, C and D.
+     * and on 26.4+ ({@link UpdateRules#stepped}) also {@code EntityInterpolation.STEPPED_B}, C and D.
      */
     static final int INC_BITS = 3;
     static final long INC_MASK = (1L << INC_BITS) - 1L;

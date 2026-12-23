@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-/** {@link SafePlace} as {@code WallService.guard} drives it: one client tick per server tick, judged three late. */
+/** {@link SafePlace} as {@code Setbacks.guard} drives it: one client tick per server tick, judged three late. */
 class SafePlaceTest {
 
     private static final Object WORLD = new Object();

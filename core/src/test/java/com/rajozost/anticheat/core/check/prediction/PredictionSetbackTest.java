@@ -315,7 +315,7 @@ class PredictionSetbackTest {
 
     /**
      * #340: another setback check (FlyA) asks for a setback a tick after each gliding tick, also those the client sent
-     * while a setback was on its way (PredictionA does not judge them): to the ground, as {@code WallService.guard}
+     * while a setback was on its way (PredictionA does not judge them): to the ground, as {@code Setbacks.guard}
      * does while PredictionA, which judges a few ticks late, holds no target yet; else to PredictionA's target.
      */
     boolean groundSetbacks;

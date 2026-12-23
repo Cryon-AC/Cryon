@@ -425,7 +425,7 @@ final class WeightRows extends QueueRows {
         for (long v = u; v <= last; v++) {
             float ticks = ticks(p, v);
             total += ticks;
-            append(s, depth, p.updateX(v), p.updateY(v), p.updateZ(v),
+            append(s, depth, p.queue.updateX(v), p.queue.updateY(v), p.queue.updateZ(v),
                     v == last ? ticks + Math.max(0.0F, n - total) : ticks);
             loose(w, o);
         }
@@ -469,7 +469,7 @@ final class WeightRows extends QueueRows {
         w[o + SX] = x;
         w[o + SY] = y;
         w[o + SZ] = z;
-        w[o + SR] = TrackedPlayer.PUT_OFF_RADIUS;
+        w[o + SR] = UpdateQueue.PUT_OFF_RADIUS;
         w[o + COUNT] = 0.0D;
         w[o + ERROR] = 0.0D;
         w[o + HOLDS] = 0.0D;

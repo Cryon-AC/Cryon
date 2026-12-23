@@ -289,8 +289,8 @@ public final class CheckService implements ViolationSink {
         history.record(v, note, percent);
         ReplayService r = replays;
         if (session != null) {
-            session.markFlag(now);
-            session.recordFlag(v, now);
+            session.recorders.markFlag(now);
+            session.recorders.recordFlag(v, now);
             if (r != null) {
                 r.onViolation(session, v, percent, now);
             }

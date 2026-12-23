@@ -89,7 +89,7 @@ final class TraceCommand {
         }
         String fileName = openFiles.get(id);
         ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
-            session.setTraceSink(null);
+            session.recorders.setTraceSink(null);
             try {
                 running.close();
             } catch (IOException e) {
@@ -113,7 +113,7 @@ final class TraceCommand {
             String fileName = openFiles.get(id);
             // Swap back and close on the network thread so no event is written after close.
             ChannelHelper.runInEventLoop(channel, () -> {
-                session.setTraceSink(null);
+                session.recorders.setTraceSink(null);
                 try {
                     running.close();
                 } catch (IOException e) {
@@ -237,7 +237,7 @@ final class TraceCommand {
                 }
                 // The chunk columns as BlockSync follows them (the join's new world is written before this starts).
                 session.blockSync().traceColumns(writer, now, ctx.latency().ackedSequence());
-                session.setTraceSink(new ConnectionEventsTee(writer, counts));
+                session.recorders.setTraceSink(new ConnectionEventsTee(writer, counts));
             });
             if (Bukkit.isPrimaryThread()) {
                 startBlockTask();

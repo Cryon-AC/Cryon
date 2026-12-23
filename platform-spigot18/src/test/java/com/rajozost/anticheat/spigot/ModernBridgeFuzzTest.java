@@ -102,7 +102,7 @@ class ModernBridgeFuzzTest {
             String at = "seed " + seed + ", client " + pair[0] + " on " + pair[1] + ": ";
             ModernWire wire = new ModernWire(pair[0], pair[1], SimulatedClient.SELF, v -> {
             });
-            wire.session.setTraceSink(guard(at, problems));
+            wire.session.recorders.setTraceSink(guard(at, problems));
             ModernEncoder encoder = new ModernEncoder(wire, pair[0], seed, false);
             Random r = new Random(seed);
             int[] sent = {0};

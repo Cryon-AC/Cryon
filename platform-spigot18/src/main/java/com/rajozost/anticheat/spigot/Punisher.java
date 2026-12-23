@@ -41,7 +41,7 @@ public final class Punisher {
         }
         long now = System.nanoTime();
         if (kind == Punishments.Kind.SETBACK && v.setsBack || kind == Punishments.Kind.FALL_DAMAGE) {
-            session.markMoveFail(now);
+            session.setback.markMoveFail(now);
         }
         Punishments p = rules.punishments();
         // Blink: every failure (each one already passed BlinkB's proof or BlinkD's repeated length) sends the player
@@ -51,23 +51,23 @@ public final class Punisher {
         // BlinkG (Blink In) holds the server's packets, not the player's movement: nothing to set back; its confirmed
         // violations cancel hits instead.
         boolean blink = settings.blinkSetback() && v.check.family().equals("Blink") && v.check != CheckType.BLINK_G;
-        boolean blinkBack = blink && p.blinkSetsBack(v.check, v.confirmed, session.confirmed(v.check));
+        boolean blinkBack = blink && p.blinkSetsBack(v.check, v.confirmed, session.penalties.confirmed(v.check));
         if (blinkBack) {
-            session.requestBlinkSetback();
+            session.setback.requestBlink();
         }
         // PredictionA is exact (a legit tick lands within 1E-5; unsure ticks are not judged), so with
         // setback-first-fail every failure sets back, before the cheat gains a second tick, unless the owner gave it
         // a setback-vl of its own. Otherwise from the check's setback-vl-th confirmed violation this session (1 =
         // every one; this one is counted below). A Blink check below its setback-vl sets back neither way.
         if (kind == Punishments.Kind.SETBACK && settings.setback() && !blink && v.setsBack
-                && p.setsBack(v.check, v.confirmed, session.confirmed(v.check), settings.setbackFirstFail())) {
-            session.requestSetback(SetbackRules.judgesPlace(v.check));
+                && p.setsBack(v.check, v.confirmed, session.penalties.confirmed(v.check), settings.setbackFirstFail())) {
+            session.setback.request(SetbackRules.judgesPlace(v.check));
         }
         if (v.confirmed) {
             if (p.mitigate(v.check) && kind == Punishments.Kind.HITS && settings.cancelHits()) {
-                session.cancelHitsUntil(now + settings.cancelHitsNanos());
+                session.penalties.cancelHitsUntil(now + settings.cancelHitsNanos());
             }
-            session.addConfirmed(v.check);
+            session.penalties.addConfirmed(v.check);
         }
         if (!settings.autoBan() || flagOnly) {
             return;

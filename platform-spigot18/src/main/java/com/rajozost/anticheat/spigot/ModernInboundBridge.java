@@ -233,8 +233,8 @@ final class ModernInboundBridge implements PacketListener {
         if (session.context().selfEntityId() == -1 && event.getPlayer() instanceof org.bukkit.entity.Player) {
             session.sink().serverJoinGame(now, ((org.bukkit.entity.Player) event.getPlayer()).getEntityId());
         }
-        session.markInWorld();
-        session.markFlying(now);
+        session.packets.markInWorld();
+        session.packets.markFlying(now);
     }
 
     /**

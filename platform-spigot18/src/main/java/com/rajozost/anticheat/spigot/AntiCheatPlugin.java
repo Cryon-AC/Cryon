@@ -237,9 +237,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         margins = new MarginService(this, sessions, checks, new File(getDataFolder(), "margins.properties"));
         margins.start();
         diagnostics = new Diagnostics(this, sessions, checks, menu, traceDir, replays, margins);
-        diagnostics.setTcpProbe(tcpProbe);
-        diagnostics.setDecoys(fishBaits, velocityProbe);
-        diagnostics.setStatusProbe(statusProbe);
+        diagnostics.net().setTcpProbe(tcpProbe);
+        diagnostics.probes().setDecoys(fishBaits, velocityProbe);
+        diagnostics.net().setStatusProbe(statusProbe);
         // Telemetry (A3) counts every session from the first join; the uploader (A2) sends finished files to GitHub.
         if (getConfig().getBoolean("telemetry.enabled", true)) {
             telemetry = new TelemetryService(this, sessions, new File(getDataFolder(), "telemetry"));
@@ -248,9 +248,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
             checks.setTelemetry(telemetry);
             margins.setTelemetry(telemetry);
         }
-        upload = new UploadService(this, getDataFolder(), diagnostics.traceCommand(), replays, telemetry);
+        upload = new UploadService(this, getDataFolder(), diagnostics.traces(), replays, telemetry);
         upload.start();
-        diagnostics.setTelemetry(telemetry, upload);
+        diagnostics.telemetry().services(telemetry, upload);
         // /cryon report: testers send the last minutes of their own trace (pseudonymized).
         reports = new ReportService(this, sessions, checks.pseudonymKey(), new File(getDataFolder(), "reports"));
         checks.setReports(reports);
@@ -527,7 +527,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (diagnostics != null) {
             // Sessions still online keep their combat counters (the history thread writes them on close).
             for (Session session : sessions.all()) {
-                diagnostics.keepProfile(session);
+                diagnostics.profiles().keep(session);
             }
         }
         for (Session session : sessions.all()) {

@@ -110,7 +110,7 @@ Corpus and simulator baseline unchanged.
 
 ## Compact branch store (2026-12-19)
 
-`TrackedPlayer.emit` was 71 % of all packet CPU in the load test with 199 visible players (JFR). Three changes, none
+`TrackedPlayer.emit` (now `EntityInterpolation`) was 71 % of all packet CPU in the load test with 199 visible players (JFR). Three changes, none
 of which changes a single bit a check reads:
 - Branches live in one `double[]` (7 per branch: position, target, radius) and one `long[]` (updates applied and
   interpolation steps left) instead of 18 arrays. The next generation is built in one `Generation` per

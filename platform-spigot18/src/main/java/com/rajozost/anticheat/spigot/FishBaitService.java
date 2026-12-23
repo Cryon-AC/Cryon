@@ -537,7 +537,7 @@ final class FishBaitService implements Listener {
                         tell(staff, name, label(variant, pulse, ticks) + " " + result(r));
                         levelResult(id, name, r);
                     }), !variant.visible && variant != Variant.PULSE);
-            session.sendTransaction();
+            session.packets.sendTransaction();
             if (variant == Variant.PULSE || variant == Variant.SILENT) {
                 // The dip again each server tick it is held, then the nudge: about that many client ticks saw it.
                 double dip = variant == Variant.SILENT ? SILENT_PULSE : pulse;

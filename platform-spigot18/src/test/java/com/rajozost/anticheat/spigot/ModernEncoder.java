@@ -94,7 +94,7 @@ final class ModernEncoder implements InvocationHandler {
         this.offset = System.nanoTime();
         this.tickEnds = clientProtocol >= Protocols.V1_21_2 && wire.serverProtocol >= Protocols.V1_21_2;
         if (record) {
-            wire.session.setTraceSink(events((proxy, method, args) -> {
+            wire.session.recorders.setTraceSink(events((proxy, method, args) -> {
                 note(got, method, args, 0L);
                 return null;
             }));

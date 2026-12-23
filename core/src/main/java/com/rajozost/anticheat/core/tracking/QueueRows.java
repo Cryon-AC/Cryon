@@ -195,7 +195,7 @@ abstract class QueueRows {
     }
 
     /**
-     * {@code interpolateTo} for each packet: a step of its ticks ({@link TrackedPlayer#updateTicks}) towards every end it
+     * {@code interpolateTo} for each packet: a step of its ticks ({@link UpdateQueue#updateTicks}) towards every end it
      * states, or one of n ticks where the last of them is the handler's own position or the packet only turns the
      * entity. A running interpolation ignores a packet that also has the last one's rotation, which is not known here:
      * both successors.
@@ -205,23 +205,23 @@ abstract class QueueRows {
         double[] w = s.work;
         int o = depth * ROW;
         for (long u = from; u < count; u++) {
-            if (p.turnsOnly(u)) {
+            if (p.queue.turnsOnly(u)) {
                 turn(s, depth);
                 continue;
             }
-            long last = p.lastOfPacket(u);
-            double x = p.updateX(last);
-            double y = p.updateY(last);
-            double z = p.updateZ(last);
-            boolean placed = p.placedAgain(u);
+            long last = p.queue.lastOfPacket(u);
+            double x = p.queue.updateX(last);
+            double y = p.queue.updateY(last);
+            double z = p.queue.updateZ(last);
+            boolean placed = p.queue.placedAgain(u);
             if (placed || x != target(w, o, 0) || y != target(w, o, 1) || z != target(w, o, 2)
                     || ((int) w[o + FLAGS] & FRESH) != 0) {
                 if (placed) {
-                    fromAnywhere(s, depth, p.updateX(u), p.updateY(u), p.updateZ(u), ticks(p, u));
+                    fromAnywhere(s, depth, p.queue.updateX(u), p.queue.updateY(u), p.queue.updateZ(u), ticks(p, u));
                     u++;
                 }
                 for (; u <= last; u++) {
-                    append(s, depth, p.updateX(u), p.updateY(u), p.updateZ(u), ticks(p, u));
+                    append(s, depth, p.queue.updateX(u), p.queue.updateY(u), p.queue.updateZ(u), ticks(p, u));
                 }
                 u = last;
                 continue;
@@ -235,7 +235,7 @@ abstract class QueueRows {
                 }
                 split(s, depth);
                 for (long v = u; v <= last; v++) {
-                    append(s, depth + 1, p.updateX(v), p.updateY(v), p.updateZ(v), ticks(p, v));
+                    append(s, depth + 1, p.queue.updateX(v), p.queue.updateY(v), p.queue.updateZ(v), ticks(p, v));
                 }
                 emit(p, next, s, coarse, depth + 1, last + 1, count, clock, optional);
                 follow = next.count < FEW;
@@ -264,7 +264,7 @@ abstract class QueueRows {
 
     /** The ticks update {@code u} is walked in. */
     final float ticks(TrackedPlayer p, long u) {
-        float ticks = p.updateTicks(u);
+        float ticks = p.queue.updateTicks(u);
         return ticks == 0.0F ? n : ticks;
     }
 
