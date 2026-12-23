@@ -26,6 +26,9 @@ class AttackResultTest {
             value++;
             if (f.getType().getName().endsWith("$Distances")) {
                 for (Field d : f.getType().getDeclaredFields()) {
+                    if (Modifier.isStatic(d.getModifiers())) {
+                        continue;
+                    }
                     d.setAccessible(true);
                     d.setDouble(f.get(from), ++value);
                 }
@@ -59,6 +62,9 @@ class AttackResultTest {
                 assertArrayEquals((double[]) f.get(from), (double[]) f.get(to), f.getName());
             } else if (f.getType().getName().endsWith("$Distances")) {
                 for (Field d : f.getType().getDeclaredFields()) {
+                    if (Modifier.isStatic(d.getModifiers())) {
+                        continue;
+                    }
                     d.setAccessible(true);
                     assertEquals(d.get(f.get(from)), d.get(f.get(to)), f.getName() + "." + d.getName());
                 }
