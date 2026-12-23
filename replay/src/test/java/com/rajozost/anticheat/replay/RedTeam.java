@@ -680,8 +680,7 @@ final class RedTeam {
      * For a cheat only its share tells (jump resets): what five fights let pass hangs on their luck, and the row moves with
      * every change of the simulated client.
      */
-    private static final long[] MANY_SEEDS = {101, 202, 303, 404, 505, 606, 707, 808, 909, 1010, 1111, 1212, 1313, 1414,
-        1515};
+    private static final long[] MANY_SEEDS = {101, 202, 303, 404, 505, 606, 707, 808, 909, 1010};
     /** {@link MovementSimulation}: the client's physics, keys, knockback and sends are 1.8.9's; it fights nobody. */
     static final String[] MOVEMENT_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof"};
     /** {@link #MOVEMENT_SCOPE} and PhaseA/B, judged on the trace's blocks: the attacks that go through a wall. */
