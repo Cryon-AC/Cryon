@@ -66,18 +66,12 @@ class AdaptiveStrictnessTest {
     }
 
     @Test
-    void historyAndShiftRaiseEveryFamily() {
+    void historyRaisesEveryFamily() {
         AdaptiveStrictness a = strictness(StrictnessSettings.DEFAULTS);
         a.setHistory(90, 0.0D, false);
         a.update(new CheatRating(), 0L, HALF_LIFE);
         // History capped at 0.6: (0.6 - 0.25) / 0.55 = 0.64 -> step 2.
         assertEquals(2, a.step(CheckType.REACH_A));
-        AdaptiveStrictness b = strictness(StrictnessSettings.DEFAULTS);
-        b.shift(0L);
-        b.update(new CheatRating(), 0L, HALF_LIFE);
-        assertEquals(2, b.step(CheckType.AUTOCLICKER_A));
-        b.update(new CheatRating(), 4 * HALF_LIFE, HALF_LIFE);
-        assertEquals(0, b.step(CheckType.AUTOCLICKER_A), "a ShiftA boost fades like the rating");
     }
 
     @Test
@@ -108,16 +102,14 @@ class AdaptiveStrictnessTest {
     void notANumberIsRefused() {
         double nan = Double.NaN;
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                () -> new StrictnessSettings(true, 0.25D, 0.8D, 0.15D, 20, nan, 0.5D, 0.5D, 7D, 0.5D));
+                () -> new StrictnessSettings(true, 0.25D, 0.8D, 0.15D, 20, nan, 0.5D, 0.5D, 7D));
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                () -> new StrictnessSettings(true, 0.25D, 0.8D, 0.15D, 20, 1D, nan, 0.5D, 7D, 0.5D));
+                () -> new StrictnessSettings(true, 0.25D, 0.8D, 0.15D, 20, 1D, nan, 0.5D, 7D));
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                () -> new StrictnessSettings(true, 0.25D, 0.8D, nan, 20, 1D, 0.5D, 0.5D, 7D, 0.5D));
+                () -> new StrictnessSettings(true, 0.25D, 0.8D, nan, 20, 1D, 0.5D, 0.5D, 7D));
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                () -> new StrictnessSettings(true, 0.25D, 0.8D, 0.15D, 20, 1D, 0.5D, nan, 7D, 0.5D));
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                () -> new StrictnessSettings(true, 0.25D, 0.8D, 0.15D, 20, 1D, 0.5D, 0.5D, 7D, nan));
+                () -> new StrictnessSettings(true, 0.25D, 0.8D, 0.15D, 20, 1D, 0.5D, nan, 7D));
         org.junit.jupiter.api.Assertions.assertDoesNotThrow(
-                () -> new StrictnessSettings(true, 0.25D, 0.8D, 0.15D, 20, 1D, 1D, 1D, 7D, 1D));
+                () -> new StrictnessSettings(true, 0.25D, 0.8D, 0.15D, 20, 1D, 1D, 1D, 7D));
     }
 }

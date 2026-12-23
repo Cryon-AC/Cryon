@@ -142,7 +142,7 @@ class CheatRatingTest {
             now += 50_000_000L;
         }
         assertEquals(LinkQuality.State.STABLE, LinkQuality.state(lat, now));
-        assertEquals(1.0D, LinkQuality.factor(CheckType.BLINK_A, lat, now));
+        assertEquals(1.0D, LinkQuality.factor(CheckType.FAKELAG_A, lat, now));
         // Three separate 400 ms spikes, seconds apart.
         for (int k = 0; k < 3; k++) {
             now += 5 * S;
@@ -158,7 +158,7 @@ class CheatRatingTest {
         }
         assertEquals(LinkQuality.State.LAGGING, LinkQuality.state(lat, now));
         assertTrue(lat.recentSpikes(now) > 2.5D);
-        assertEquals(0.5D, LinkQuality.factor(CheckType.BLINK_A, lat, now));
+        assertEquals(0.5D, LinkQuality.factor(CheckType.FAKELAG_A, lat, now));
         assertEquals(1.0D, LinkQuality.factor(CheckType.REACH_A, lat, now));
         now += 10 * S;
         assertEquals(LinkQuality.State.UNSTABLE, LinkQuality.state(lat, now));

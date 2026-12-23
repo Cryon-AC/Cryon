@@ -110,6 +110,24 @@ class CheckFileValuesTest {
         assertFalse(CheckFileValues.migrate(file, retired(), log::add));
     }
 
+    /** An owner's config.yml with every removed check in it, some with values of their own: all go, nothing breaks. */
+    @Test
+    void everyRemovedCheckLeavesAnOldConfig() throws Exception {
+        YamlConfiguration file = new YamlConfiguration();
+        for (String id : CheckFileValues.REMOVED_CHECKS) {
+            assertNull(CheckType.byId(id), id);
+            file.set("checks." + id + ".enabled", true);
+            file.set("checks." + id + ".margin", 0.5D);
+        }
+        file.set("checks.ReachA.enabled", false);
+        List<String> log = new ArrayList<>();
+        assertTrue(CheckFileValues.migrate(file, retired(), log::add));
+        assertEquals(java.util.Collections.singleton("ReachA"), file.getConfigurationSection("checks").getKeys(false));
+        for (String id : CheckFileValues.REMOVED_CHECKS) {
+            assertTrue(log.contains("config.yml: checks." + id + " removed, that check no longer exists (STATUS.md)"), id);
+        }
+    }
+
     /** The shipped config.yml has every migration applied, so a fresh install never rewrites (and strips) it. */
     @Test
     void shippedConfigNeedsNoMigration() throws Exception {
@@ -130,8 +148,8 @@ class CheckFileValuesTest {
         CheckFileValues.set(file, CheckType.REACH_A, "alerts", true);
         assertNull(file.get("checks.ReachA"));
         // 0 and 0.0 are the same default.
-        CheckFileValues.set(file, CheckType.BLINK_A, "ban-weight", 0);
-        assertNull(file.get("checks.BlinkA"));
+        CheckFileValues.set(file, CheckType.BLINK_D, "ban-weight", 0);
+        assertNull(file.get("checks.BlinkD"));
     }
 
     @Test

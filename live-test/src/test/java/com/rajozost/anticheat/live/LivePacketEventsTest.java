@@ -158,7 +158,7 @@ class LivePacketEventsTest {
     }
 
     private static boolean caught(Map<String, Integer> flags) {
-        for (String c : Arrays.asList("ReachA", "ReachB", "HitboxA", "HitboxB", "HitboxC")) {
+        for (String c : Arrays.asList("ReachA", "ReachB", "HitboxA", "HitboxB")) {
             if (flags.containsKey(c)) {
                 return true;
             }

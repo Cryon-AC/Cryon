@@ -39,6 +39,9 @@ import static org.junit.jupiter.api.Assertions.fail;
 class LiveServerTest {
 
     /** One bot: where it starts, what it holds, what it does and which checks must (or must not) flag it. */
+    /** {@link Role#rounds}: seconds from one to the next. */
+    static final int ROUND_SECONDS = 2;
+
     static final class Role {
         final String name;
         final boolean legit;
@@ -49,6 +52,9 @@ class LiveServerTest {
         final Bot.Script script;
         final Set<String> expected = new LinkedHashSet<>();
         final List<String> setup = new ArrayList<>();
+        /** Commands sent while the bots play, one entry (its lines in one server tick) every {@link #ROUND_SECONDS}. */
+        final List<String> rounds = new ArrayList<>();
+        int round;
         /** Frame rate (0: {@code live.fps}), on a fixed schedule; transaction answers delayed (ms, a cheat). */
         int fps;
         boolean steadyFrames;
@@ -156,13 +162,13 @@ class LiveServerTest {
         r.add(new Role("LegitTabbedOut10", true, 3.5, GROUND, 60.5, 0.0F, idle()).frameCap(10));
         // ---- cheats, each in its own arena (100 blocks apart: out of each other's tracking range) ----
         r.add(new Role("CheatReach", false, 300.5, GROUND, 0.5, -90.0F, Cheats.reach("ReachDummy"),
-                "ReachA", "ReachB", "HitboxA", "HitboxB", "HitboxC"));
+                "ReachA", "ReachB", "HitboxA", "HitboxB"));
         r.add(new Role("ReachDummy", true, 304.5, GROUND, 0.5, 90.0F, new Dummy()));
         r.add(new Role("CheatKeepSprint", false, 300.5, GROUND, 100.5, -90.0F, Cheats.keepSprint("SprintDummy"),
                 "KeepSprintA", "KeepSprintB"));
         r.add(new Role("SprintDummy", true, 304.5, GROUND, 100.5, 90.0F, target(304.5, 100.5)));
         r.add(new Role("CheatVelocity", false, 303.5, GROUND, 200.5, 90.0F, Cheats.velocity(),
-                "VelocityA", "VelocityB", "VelocityC", "VelocityD", "VelocityF"));
+                "VelocityA", "VelocityB", "VelocityC", "VelocityF"));
         r.add(new Role("VeloHitter", true, 300.5, GROUND, 200.5, -90.0F, new Fighter("CheatVelocity")));
         r.add(new Role("CheatAura", false, 300.5, GROUND, 300.5, 0.0F, Cheats.multiAura("AuraDummyA", "AuraDummyB"),
                 "KillAuraB", "HitboxA", "KillAuraA"));
@@ -189,9 +195,19 @@ class LiveServerTest {
         r.add(new Role("CheatNoSlow", false, 400.5, GROUND, 100.5, 0.0F, Cheats.noSlow(400.5, 100.5),
                 "NoSlowA", "NoSlowB", "PredictionA").give("iron_sword", 1));
         r.add(new Role("CheatBlink", false, 400.5, GROUND, 200.5, 0.0F, Cheats.blink(400.5, 200.5, 50, 120),
-                "BlinkA", "BlinkB", "BlinkC", "BlinkD", "BlinkE", "BlinkF", "FakeLagA", "FakeLagB", "FakeLagC"));
+                "BlinkB", "BlinkD", "BlinkE", "BlinkF", "FakeLagA", "FakeLagC"));
         r.add(new Role("CheatFly", false, 400.5, GROUND, 300.5, 0.0F, Cheats.fly(400.5, 300.5),
                 "FlyA", "FlyB", "PredictionA", "GroundSpoofA", "GroundSpoofB"));
+        // Strafe, Step and NoStop: SpeedB, SpeedC, StepA and StepB judged them until 2026-12-22, PredictionA does now.
+        r.add(new Role("CheatStrafe", false, 800.5, GROUND, 0.5, 0.0F, Cheats.strafe(800.5, 0.5), "PredictionA"));
+        Role step = new Role("CheatStep", false, 800.5, GROUND, 100.5, 0.0F, Cheats.step(800.5, 100.5, GROUND),
+                "PredictionA");
+        for (int x = 792; x <= 810; x += 6) {
+            step.setup.add("fill " + x + " " + GROUND + " 88 " + (x + 2) + " " + GROUND + " 112 stone");
+        }
+        r.add(step);
+        r.add(new Role("CheatNoStop", false, 800.5, GROUND, 200.5, 0.0F, Cheats.silentSprint(800.5, 200.5),
+                "PredictionA"));
         // Brought down 14 blocks by setbacks alone: they must count as its fall (11 half hearts, #334).
         Role hover = new Role("CheatHover", false, 400.5, GROUND, 400.5, -90.0F, Cheats.hover(402.0), "PredictionA",
                 "FlyA");
@@ -215,6 +231,18 @@ class LiveServerTest {
         late.never = "setbacks out of its fall";
         late.neverCount = () -> lateHover.lifts;
         r.add(late);
+        // Blocks a command sets are in the server's world before the client is sent them: a teleport and the platform under
+        // it in one server tick (a rescue platform). The bot falls into it for a tick (#422). 19 fps, so its ticks sweep
+        // through the server's. Taken down again before the platform goes.
+        Role platform = new Role("LegitPlatform", true, 460.5, GROUND, 400.5, -90.0F, idle()).frameCap(19);
+        String floor = "fill 459 " + (GROUND + 9) + " 399 461 " + (GROUND + 9) + " 401 ";
+        platform.rounds.add("tp LegitPlatform 460.5 " + (GROUND + 10) + " 400.5 -90 0\n" + floor + "stone");
+        platform.rounds.add("tp LegitPlatform 460.5 " + GROUND + " 400.5 -90 0");
+        platform.rounds.add(floor + "air");
+        platform.activity = "teleports and platforms";
+        platform.activityCount = () -> platform.round;
+        platform.activityMin = 12;
+        r.add(platform);
         Role phase = new Role("CheatPhase", false, 500.5, GROUND, 0.5, -90.0F, Cheats.phase(503, 0.5),
                 "PhaseA", "PhaseB", "PredictionA");
         phase.setup.add("fill 503 " + GROUND + " -3 503 " + (GROUND + 2) + " 4 stone");
@@ -339,8 +367,9 @@ class LiveServerTest {
                         role.z, role.yaw));
                 server.command("effect " + role.name + " 11 100000 255 true");
             }
-            // Arenas are built once a bot stands in them (the chunks are loaded).
-            Thread.sleep(3000);
+            // Arenas are built once a bot stands in them (the chunks are loaded), and later than BlockSync's 3 s window
+            // after the chunks: only a settled chunk shows a check that is a tick ahead of the client.
+            Thread.sleep(3500);
             for (Role role : roles) {
                 for (String cmd : role.setup) {
                     server.command(cmd);
@@ -359,6 +388,13 @@ class LiveServerTest {
             while (System.nanoTime() < end) {
                 Thread.sleep(250);
                 long at = (System.nanoTime() - begin) / 1_000_000_000L;
+                for (Role role : roles) {
+                    if (!role.rounds.isEmpty() && at >= (long) ROUND_SECONDS * (role.round + 1)) {
+                        for (String cmd : role.rounds.get(role.round++ % role.rounds.size()).split("\n")) {
+                            server.command(cmd);
+                        }
+                    }
+                }
                 if (next < events.length && at >= 10L * (next + 1) && at + 8 < seconds) {
                     if (events[next].equals("kill")) {
                         if (find(roles, "LegitRespawn") != null) {

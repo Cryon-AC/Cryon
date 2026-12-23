@@ -13,8 +13,6 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.speed.SpeedChecks;
-import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 
 import org.junit.jupiter.api.Test;
@@ -26,7 +24,7 @@ import org.junit.jupiter.api.Test;
  * {@code setSprinting}, its S20 replaces the modifiers; with jitter the two can be processed in different frames. A
  * fighter that stopped its sprint with a hit and does not hold the sprint key is started again by an S1C with the sprint
  * bit on and moves one tick without the modifier; one that holds the key can be stopped by an S1C with the bit off and
- * move with it. PredictionA and SpeedC explain every tick; a client that keeps the sprint modifier while it reports the
+ * move with it. PredictionA explains every tick; a client that keeps the sprint modifier while it reports the
  * stop after its hits is still caught.
  */
 class SprintEchoLagTest {
@@ -36,18 +34,6 @@ class SprintEchoLagTest {
     private static final int TARGET = 2;
     private static final float SPRINT =
             (float) (ClientAttributeLagTest.BASE * (1.0D + ClientAttributeLagTest.SPRINT_AMOUNT));
-    private static final MotionView OPEN = new MotionView() {
-        @Override
-        public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-            return true;
-        }
-
-        @Override
-        public boolean plainFloor(double x, double y, double z, long acked) {
-            return true;
-        }
-    };
-
     /** The 1.8.9 client: sprint flag (DataWatcher), attribute, the state its C0B last sent. */
     private static final class Client {
         final PlayerPhysics p = new PlayerPhysics();
@@ -75,11 +61,6 @@ class SprintEchoLagTest {
         private final List<String> failures = new ArrayList<>();
         private final PredictionChecks prediction = new PredictionChecks(CheckConfig::defaults, v -> {
             if (v.check == CheckType.PREDICTION_A) {
-                failures.add(v.check.id() + " " + v.detail);
-            }
-        });
-        private final SpeedChecks speed = new SpeedChecks(CheckConfig::defaults, v -> {
-            if (v.check == CheckType.SPEED_C) {
                 failures.add(v.check.id() + " " + v.detail);
             }
         });
@@ -114,11 +95,8 @@ class SprintEchoLagTest {
             ctx.addItemUseListener(prediction);
             ctx.addHealthListener(prediction);
             ctx.addFlagListener(prediction);
-            ctx.addTickListener(speed);
-            ctx.addMotionListener(speed);
             ctx.addTickListener((pc, n) -> {
                 prediction.drain(world);
-                speed.drain(OPEN);
             });
             // The stream reports the server's flag echoes (live since 2026-12-19).
             ctx.serverSelfFlags(0L, -1);
@@ -254,7 +232,6 @@ class SprintEchoLagTest {
                     String what = "delay " + delay + " jitter " + jitter + " seed " + seed;
                     assertEquals(0, t.failures.size(), what + ": " + t.failures);
                     assertTrue(t.prediction.judged() > 600, what + " judged " + t.prediction.judged());
-                    assertTrue(t.speed.walked() > 50, what + " SpeedC judged " + t.speed.walked());
                     mismatches += t.mismatched;
                 }
             }
@@ -270,9 +247,7 @@ class SprintEchoLagTest {
             t.keepModifier = true;
             t.run(800, 5 + delay);
             long prediction = t.failures.stream().filter(f -> f.startsWith("PredictionA")).count();
-            long speedC = t.failures.stream().filter(f -> f.startsWith("SpeedC")).count();
             assertTrue(prediction > 20, "delay " + delay + ": PredictionA " + prediction);
-            assertTrue(speedC > 20, "delay " + delay + ": SpeedC " + speedC);
         }
     }
 }

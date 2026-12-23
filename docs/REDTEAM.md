@@ -29,7 +29,8 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
   `hitboxTop` with `aimHeight` (a box grown upwards only) and `farHitChance`, `NetworkSimulation.clickSigma` and `holds()` (what a lag cheat actually held),
   `KillAuraSimulation.Aura.SMOOTH` (`smoothMin`/`smoothMax`/`smoothNoiseDeg`/`smoothMouseCounts`/`smoothFrames`), the clickers
   `NetworkSimulation.Clicker.HUMANIZED`, `PLAYBACK` (recorded hand clicks, `HandClicks`), `BUTTERFLY`, `DRAG`, `BURST`
-  and `TICKS` (whole tick gaps, optional CPS limiter), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag),
+  and `TICKS` (whole tick gaps, optional CPS limiter), `NetworkSimulation.groundShare` and `blockShare` (clicks that hit
+  the ground, a tick of sword block after a click; 2026-12-22, #326), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag),
   `fightFps` / `longFramesPerSecond` / `longFrameMaxMs` / `tickCostMs` (a client whose frame rate falls, that stutters,
   or that works long on every tick in fights), `Link.tcp` / `Link.oneSegment` (lost packets sent again as TCP does, one
   by one or a tick at a time) and `cheatOnTick` for Smart Backtrack too (2026-12-22, #131), the Backtracks
@@ -63,6 +64,9 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
   a few times; a setting passes when no check raises more than 2 above the vanilla profile on the same seeds
   (summed). The vanilla `MovementSimulation` walk raises VelocityC once in 5 seeds (on main after #328),
   so velocity uses the same floor with 0 slack.
+  PredictionA has no floor: any PredictionA flag on a vanilla setting is a false flag and fails the run. The `*-omit`
+  attacks therefore leave positions out only with the cheat on (before 2026-12-22 the omission was in the vanilla
+  setting too, and PredictionA's catches disappeared in the floor), and `position-omit` tries the omission alone.
 
 ## Baseline
 
@@ -93,7 +97,10 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Butterfly emulation (two-finger pairs) | **13.9 CPS** | second press 16 ms after the first, sigma 0.4 | AutoClickerH |
 | Drag-click emulation | **12.6 CPS** over the fight | drags of 0.23 s at 56 CPS, 0.8 s apart | AutoClickerA |
 | Recorded hand clicks (delta002) played faster | **12.5 CPS** (x1.17; 3 of 5 new seeds) | | AutoClickerH |
+| Autoclicker in fights of 3-8 s with 35 s between them, 60 s of clicking (2026-12-22, #326) | **16.0 CPS** (17.3 before; closes with time) | 63 ms ± 33 %, 4.5 s | AutoClickerH |
+| Autoclicker, part of its clicks on the ground (2026-12-22, #326) | **12.3 CPS** on the target (14.1 before) | none on the ground: the fixed delay below | AutoClickerE |
 | Autoclicker, fixed delay | **12.3 CPS** | 81 ms ± 10.8 ms | AutoClickerE |
+| Autoclicker with a tick of sword block after part of its clicks (2026-12-22, #326) | **8.0 CPS** | no block: the uniform delay below | AutoClickerH |
 | Autoclicker, uniform delay | **7.2 CPS** (12.2 before 2026-12-20) | 63-213 ms | AutoClickerH |
 | Smart Backtrack, 80 ms line | **33 ms** per hit (47 before 2026-12-22) | after 7 % of the hits, 500 ms | BacktrackF |
 | Smart Backtrack, released in the client's tick, 80 / 20 ms line (2026-12-22, #131) | **55 ms** per hit / **closed** (42 before 2026-12-22, by the rule that also confirmed lossy legit lines) | after 11 % of the hits, 500 ms | BacktrackF / BacktrackA |
@@ -115,7 +122,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Lava, vines, ladders down, slime, Jesus (2026-12-22, #224): faster in lava, up or down vines, down a ladder, a higher slime bounce, a lift in lava, Jesus Solid on a share of the surface ticks, a damage boost along the keys for 10 ticks after each hit | **closed** (0.2 % faster, any extra motion, one Jesus tick caught) | | PredictionA, GroundSpoofA |
 | AntiHunger/NoGround: the ground reported as air on a share of the on-ground ticks (2026-12-22, #41) | **closed** (0.2 % of the ground ticks caught) | | GroundSpoofB |
 | Smart NoFall: the ground claimed once per fall over 3 blocks, with a pause between claims, position sent or look-only | **closed** (the first spoofed fall is caught; before #224 GroundSpoofA confirmed only a second failure within about a minute) | | GroundSpoofA, PredictionA |
-| Movement branches (2026-12-20): faster in water, up a ladder, in a cobweb, on soul sand, ice or slime | **0 %** (0.2 % faster fails; with every other position left out 3-32 %, none holding on new seeds, `docs/checks/prediction.md`) | | PredictionA |
+| Movement branches (2026-12-20): faster in water, up a ladder, in a cobweb, on soul sand, ice or slime | **0 %** (0.2 % faster fails, also with every other position left out: 4-32 % before 2026-12-22, `docs/checks/prediction.md`) | | PredictionA |
 | Backtrack on a mob (zombie), fighting the whole session, 80 / 20 ms | **306 / 294 ms** (≥ 500 before 2026-12-20) | | BacktrackE |
 | Backtrack with filler attacks on a never-spawned id, 80 / 20 ms | **12 / 8 ms** (294 at 80 ms before 2026-12-20) | | BacktrackG |
 | Backtrack, 100 ms line | **12 ms** (4 before 2026-12-22, 60 before G judged floors over 80 ms) | | BacktrackG |
@@ -157,11 +164,11 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | HClip through full and thin blocks | **closed** | | PhaseB, PhaseD |
 | NoClip creep into the block that stopped the move (micro-steps) | **closed** (any creep caught) | | PhaseA, PhaseC |
 | VClip up through a ceiling | **closed** (3.003 caught) | | PhaseD |
-| Speed with every other position left out | **2.1 %** | speed 1.021 | VelocityB, VelocityF |
+| Speed with every other position left out | **closed** (0.12 % faster caught; 2.1 % before 2026-12-22) | | PredictionA |
 | Sneaking at full speed (sneak reported 70 % of the time) | **closed** | | PredictionA |
 | Movement as motion (ai:claude-2, 2026-12-20): NoSlow with an item in use, AirSpeed, bhop boost, sneak speed, glide, HighJump, Spider, lift in water | **0** (the first step up already fails), judged by every movement family | | PredictionA, FlyA, NoSlowB, SpeedA/C |
 | Sprint while sneaking (sprint reported and kept while the sneak scales the input) | **2 % of sneak ticks** (caught on 5 new seeds; every sneak tick, 100 %, before SprintC) | share 0.02 | SprintC, NoSlowA |
-| Burst after standing still | **closed** (0.009 caught) | | PredictionA |
+| Burst after standing still | **0.009 blocks** (0.014 caught; "0.009 caught" until 2026-12-22 was one false PredictionA failure of the legit part) | | VelocityB |
 | Sprint reset, W up 4-6 ticks after a stop in the hit tick (2026-12-21) | **100 % of hits** (a double tap explains each start) | | - |
 | Blockhit after the hit (sword blocked 0-1 tick after it for 1-2 ticks) | **100 % of hits** (hands block the same way) | | - |
 | HitSelect on the server's hurt time, 14 ticks (2026-12-21) | **100 % of hits** (a hand hit-selecting on the red flash clicks as late, as regularly) | | - |
@@ -238,6 +245,9 @@ What it means:
   12.5 CPS. At tick resolution a program
   that draws a hand's gaps is a hand: as `SIMULATOR.md` says, going further needs per-player statistics and hand
   references at 15-20 CPS.
+  Since 2026-12-22 (#326) the clicks around a dig or a sword block count, and the windows outlast breaks of 30 s: over
+  one a failure needs several times the evidence, since a hand comes rested to every fight. Fixed and narrow delays are
+  caught in a few such fights; `clicker-fights` is what 60 s of clicking leaves.
 - **PingSpoof** (2026-12-20): the 94 ms hole (the 60 ms before it was AutoClickerH on the simulator's hand clicks,
   not a PingSpoof check) is closed by PingSpoofH: a tick that moved by a knockback before the answer to the
   transaction written ahead of the `S12` (`docs/checks/pingspoof.md`). The attacks now move by their knockback
@@ -367,7 +377,7 @@ still arrive and are judged on the Netty thread, as on a real server. The run fa
 | Short stalls every second (lag spikes) | **≥ 0.9 s** (whole range) | - |
 | Low TPS the whole time | **≥ 15 TPS below 20** (5 TPS, whole range) | - |
 
-No lag check (Backtrack, FakeLag, Blink, PingSpoof, Timer, TickBase, LagScore) raises anything on a legit player
+No lag check (Backtrack, FakeLag, Blink, PingSpoof, Timer, TickBase) raises anything on a legit player
 under server lag, even at 5 s stalls every 10 s. The one false flag was AutoClickerH after a stall: the target freezes
 and jumps on the client, and the clicks around it lined up the bounds of a few 50-interval blocks. Since #333 a block
 during which the server paused (own transactions 150+ ms apart) is not judged. KnockbackDelayB, the case #328 fixed on a busy server, is outside this

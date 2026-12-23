@@ -27,8 +27,6 @@ import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
-import com.rajozost.anticheat.core.check.fasteat.FastEatChecks;
-import com.rajozost.anticheat.core.check.regen.RegenChecks;
 import com.rajozost.anticheat.core.check.tower.TowerChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackStepChecks;
@@ -50,14 +48,12 @@ import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
-import com.rajozost.anticheat.core.check.shift.ShiftChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.strictness.StrictnessPolicy;
 import com.rajozost.anticheat.core.strictness.StrictnessSettings;
-import com.rajozost.anticheat.core.check.lagscore.LagScoreChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
@@ -101,8 +97,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * family's cheat on (an autoclicker in a legit fight): that family may fail it, every other may not. One listing
  * {@code ?ID} is unclear for that check: it may fail the trace, but not confirm it. Only the timer traces used a
  * timer, so no other trace may fail a timer check. WallA and WallC (and the hit gate of server-side hit validation) replay only traces with blocks (from
- * 2026-11-17, {@link TraceBlockView}): legit ones may not fail or refuse a single attack. SpeedB is not replayed; WallB
- * is, with every other player counting as cover (traces carry no deaths, game modes or mobs). Traces labelled
+ * 2026-11-17, {@link TraceBlockView}): legit ones may not fail or refuse a single attack. WallB
+ * is replayed with every other player counting as cover (traces carry no deaths, game modes or mobs). Traces labelled
  * {@code pending} use a cheat no check can judge (FakeLag with a constant delay looks like real ping): they must
  * replay cleanly and may not fail a timer check, but other failures are allowed as the cheat may explain them.
  */
@@ -118,10 +114,9 @@ class CorpusTest {
         return corpus("", () -> defaults);
     }
 
-    /** KnockbackDisplaceA/B are off by default (until they work live) but still measured on the corpus. */
+    /** KnockbackDisplaceB is off by default (until it works live) but still measured on the corpus. */
     static CheckConfig withDisplace(CheckConfig c) {
-        for (CheckType t : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_A, CheckType.KNOCKBACK_DISPLACE_B,
-                CheckType.KNOCKBACK_DISPLACE_C}) {
+        for (CheckType t : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_B, CheckType.KNOCKBACK_DISPLACE_C}) {
             c = c.with(t, c.get(t).withEnabled(true));
         }
         for (String id : System.getProperty("checks.off", "").split(",")) {
@@ -319,7 +314,6 @@ class CorpusTest {
             case "Phase":
             case "Speed":
             case "Fly":
-            case "Step":
             case "NoSlow":
             case "Aim":
             case "AutoClicker":
@@ -339,9 +333,8 @@ class CorpusTest {
             case "ChestStealer":
             case "Refill":
             case "AutoPot":
-            case "FastEat":
             case "FastBow":
-            case "Regen":
+            case "AntiFireball":
             case "Wall":
             case "Backtrack":
             case "FakeLag":
@@ -349,10 +342,8 @@ class CorpusTest {
             case "TickBase":
             case "PingSpoof":
             case "KnockbackDelay":
-            case "LagScore":
             case "KnockbackDisplace":
             case "HitSelect":
-            case "Shift":
             case "AutoFish":
             case "HorseJump":
             case "AutoRespawn":
@@ -382,7 +373,6 @@ class CorpusTest {
         int[] peak = new int[1];
         double[] maxTrust = new double[1];
         double[] fastest = {1.0D, 1.0D};
-        LagScoreChecks[] lagScoreHolder = new LagScoreChecks[1];
         boolean via = probe != null && Protocols.newerThan18(probe.protocol());
         ViolationSink rate = v -> {
             if (via && !registeredForVia(v.check)) {
@@ -402,14 +392,8 @@ class CorpusTest {
                     v.confirmed, link);
             maxTrust[0] = Math.max(maxTrust[0], trust);
             peak[0] = Math.max(peak[0], rating.record(v.check, v.confirmed, trust, now, halfLife));
-            if (v.check == CheckType.SHIFT_A && v.confirmed) {
-                adaptive.shift(now);
-            }
             adaptive.update(rating, now, halfLife);
             maxStep[0] = Math.max(maxStep[0], adaptive.maxStep());
-            if (lagScoreHolder[0] != null && LagScoreChecks.counts(v.check)) {
-                lagScoreHolder[0].onViolation(v);
-            }
         };
         CombatChecks[] holder = new CombatChecks[1];
         int[] combatReports = new int[CheckType.values().length];
@@ -449,8 +433,7 @@ class CorpusTest {
             }
         };
         SpeedChecks speed = new SpeedChecks(cfg, rate);
-        // SpeedA lets blocks only slow a move, so it replays without them; SpeedB judges only where the box is
-        // certainly free of blocks, which traces cannot tell, so it is not replayed.
+        // SpeedA lets blocks only slow a move, so it replays without them.
         MotionView calmNoBlocks = new MotionView() {
             @Override
             public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
@@ -490,9 +473,7 @@ class CorpusTest {
         ChestStealerChecks stealer = new ChestStealerChecks(cfg, rate);
         AutoPotChecks autoPot = new AutoPotChecks(cfg, rate);
         RefillChecks refill = new RefillChecks(cfg, rate);
-        FastEatChecks fastEat = new FastEatChecks(cfg, rate, timer);
-        FastBowChecks fastBow = new FastBowChecks(cfg, rate, timer);
-        RegenChecks regen = new RegenChecks(cfg, rate, timer);
+        FastBowChecks fastBow = new FastBowChecks(cfg, rate);
         TowerChecks tower = new TowerChecks(cfg, rate);
         TickBaseChecks tickBase = new TickBaseChecks(cfg, rate);
         BacktrackWaitChecks backtrackWait = new BacktrackWaitChecks(cfg, rate);
@@ -502,7 +483,6 @@ class CorpusTest {
         WTapChecks wtap = new WTapChecks(cfg, rate);
         HitSelectChecks hitSelect = new HitSelectChecks(cfg, rate);
         VelocityHitChecks velocityHit = new VelocityHitChecks(cfg, rate);
-        ShiftChecks shift = new ShiftChecks(cfg, rate);
         // The 1.21.2+ branches of JumpA, InventoryWalkC, SprintA and RefillA/B (keys read before ViaVersion); a trace
         // without keys gives them nothing.
         JumpChecks keyedJump = new JumpChecks(cfg, rate);
@@ -530,8 +510,6 @@ class CorpusTest {
                 // Other versions give mobs other boxes: their hits on mobs are not judged (CheckService.attach).
                 ctx.setTrackMobs(false);
             }
-            lagScoreHolder[0] = new LagScoreChecks(cfg, rate, ctx);
-            ctx.addTickListener(lagScoreHolder[0]);
             if (probe != null) {
                 probe.attach(ctx);
             }
@@ -723,13 +701,9 @@ class CorpusTest {
             ctx.addHealthListener(autoPot);
             ctx.addWindowListener(refill);
             ctx.addTickListener(refill);
-            ctx.addItemUseListener(fastEat);
-            ctx.addTickListener(fastEat);
             ctx.addItemUseListener(fastBow);
             ctx.addTickListener(fastBow);
             ctx.addFlagListener(fastBow);
-            ctx.addHealthListener(regen);
-            ctx.addTickListener(regen);
             ctx.addPlaceListener(tower);
             ctx.addTickListener(tower);
             ctx.addMotionListener(tower);
@@ -754,8 +728,6 @@ class CorpusTest {
             ctx.addTickListener(blockHit);
             ctx.addMotionListener(fly);
             ctx.addTickListener((p, nanos) -> fly.drain(flyView));
-            ctx.addAttackListener(shift);
-            ctx.addTickListener(shift);
             ctx.addListeners(keyedJump);
             ctx.addListeners(keyedWalk);
             ctx.addListeners(modernRefill);
@@ -869,12 +841,12 @@ class CorpusTest {
                         noSlow.attacksWhileUsing()));
             } else if (SpeedChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d judged, max %+.4f)", t.id(), speed.failures(t),
-                        speed.violations(t), t == CheckType.SPEED_A ? speed.judged() : t == CheckType.SPEED_C ? speed.walked() : speed.directed(),
+                        speed.violations(t), speed.judged(),
                         speed.maxSeen(t)));
             } else if (KnockbackDelayChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d knockbacks, %d held, %d held 15ms+, longest %.0fms)",
+                summary.append(String.format(" %s %d/%d (%d knockbacks, %d held, longest %.0fms)",
                         t.id(), knockbackDelay.failures(t), knockbackDelay.violations(t), knockbackDelay.judged(),
-                        knockbackDelay.delayed(), knockbackDelay.slowed(), knockbackDelay.maxOnsetMs()));
+                        knockbackDelay.delayed(), knockbackDelay.maxOnsetMs()));
             } else if (KnockbackDisplaceChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d hits, max flick %.1f, missed %.1f, added angles %d, step %.5f)",
                         t.id(), knockbackDisplace.failures(t), knockbackDisplace.violations(t),
@@ -914,12 +886,6 @@ class CorpusTest {
             } else if (PingSpoofChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d keep-alives)", t.id(), pingSpoof.failures(t),
                         pingSpoof.violations(t), pingSpoof.judged()));
-            } else if (ShiftChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (max %d shifted, %s)", t.id(), shift.check().failures(),
-                        shift.check().violations(), shift.maxGroups(), shift.summary()));
-            } else if (LagScoreChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (max %.2f)", t.id(), lagScoreHolder[0].failures(),
-                        lagScoreHolder[0].violations(), lagScoreHolder[0].maxScore()));
             } else if (BadPacketsChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d answers, max unanswered %.0fms)", t.id(),
                         badPackets.failures(t), badPackets.violations(t), badPackets.judged(),
@@ -979,12 +945,9 @@ class CorpusTest {
             } else if (RefillChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d clicks, %d opens)", t.id(), refill.failures(t),
                         refill.violations(t), refill.clicksJudged(), refill.opensJudged()));
-            } else if (FastEatChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d eats)", t.id(), fastEat.failures(), fastEat.violations(),
-                        fastEat.judged()));
             } else if (FastBowChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d shots, %d judged releases)", t.id(), fastBow.failures(t),
-                        fastBow.violations(t), fastBow.judged(), fastBow.releasesJudged()));
+                summary.append(String.format(" %s %d/%d (%d judged releases)", t.id(), fastBow.failures(t),
+                        fastBow.violations(t), fastBow.releasesJudged()));
             } else if (CrasherChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d packets, %d clicks)", t.id(), crasher.failures(t),
                         crasher.violations(t), crasher.packets(), crasher.clicksJudged()));
@@ -1010,12 +973,6 @@ class CorpusTest {
             } else if (TowerChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d placements)", t.id(), tower.failures(), tower.violations(),
                         tower.placementsJudged()));
-            } else if (RegenChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d heals)", t.id(), regen.failures(), regen.violations(),
-                        regen.judged()));
-            } else if (FlyChecks.judgesStep(t)) {
-                summary.append(String.format(" %s %d/%d (%d ground moves, %+.4f..%+.4f)", t.id(),
-                        fly.stepFailures(t), fly.stepViolations(t), fly.stepJudged(), fly.minStep(), fly.maxStep()));
             } else if (FlyChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d judged, max miss %.4f)", t.id(), fly.failures(t),
                         fly.violations(t), fly.judged(), fly.maxMiss()));
@@ -1044,7 +1001,6 @@ class CorpusTest {
                         + "%.2fx..%.2fx", peak[0], rating.percent(clock[0], halfLife), rating.breakdown(clock[0], halfLife),
                 maxTrust[0] * 100.0D, fastest[1], fastest[0]));
         summary.append("; strictness step max ").append(maxStep[0]).append('/').append(AdaptiveStrictness.STEPS);
-        summary.append("; shift streams ").append(shift.summary());
         if (probe != null) {
             probe.summary(summary.toString());
             return;
@@ -1059,9 +1015,6 @@ class CorpusTest {
         assertEquals(0, criticals.failures(CheckType.CRITICALS_B), "CriticalsB failed a trace without criticals");
         // No trace in the corpus used fly, and FlyA is exact (gravity to rounding).
         assertEquals(0, fly.failures(CheckType.FLY_A), "FlyA failed a trace without fly");
-        // No trace used Step; a ground-to-ground move cannot rise over 0.6 or sink faster than 0.0784.
-        assertEquals(0, fly.stepFailures(CheckType.STEP_A), "StepA failed a trace without step");
-        assertEquals(0, fly.stepFailures(CheckType.STEP_B), "StepB failed a trace without step");
         // No trace used ping spoof, and the keep-alive order is exact (TCP order, no timing).
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_A), "PingSpoofA failed a trace without ping spoof");
         assertEquals(0, pingSpoof.failures(CheckType.PINGSPOOF_B), "PingSpoofB failed a trace without ping spoof");
@@ -1170,11 +1123,6 @@ class CorpusTest {
                 CheckType.CRASHER_D, CheckType.CRASHER_E, CheckType.CRASHER_F}) {
             assertEquals(0, crasher.failures(t), t.id() + " failed a trace");
         }
-        if (!expected.contains("Timer")) {
-            assertEquals(0, fastEat.failures(), "FastEatA failed a trace without timer");
-            assertEquals(0, fastBow.failures(), "FastBowA failed a trace without timer");
-            assertEquals(0, regen.failures(), "RegenA failed a trace without timer");
-        }
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_F), "BadPacketsF failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_G), "BadPacketsG failed a trace");
         assertEquals(0, badPackets.failures(CheckType.BADPACKETS_H), "BadPacketsH failed a trace");
@@ -1246,11 +1194,9 @@ class CorpusTest {
                         : FastPlaceChecks.judges(t) ? fastPlace.failures(t)
                         : ScaffoldChecks.judges(t) ? scaffold.failures(t)
                         : InteractChecks.judges(t) ? interact.failures(t)
-                        : FlyChecks.judgesStep(t) ? fly.stepFailures(t)
                         : FlyChecks.judges(t) ? fly.failures(t)
                         : KnockbackOrderChecks.judges(t) ? knockbackOrder.failures()
                         : PingSpoofChecks.judges(t) ? pingSpoof.failures(t)
-                        : LagScoreChecks.judges(t) ? lagScoreHolder[0].failures()
                         : BadPacketsChecks.judges(t) ? badPackets.failures(t)
                         : AntiFireballChecks.judges(t) ? fireball.failures(t)
                         : HorseJumpChecks.judges(t) ? horseJump.failures()
@@ -1263,9 +1209,7 @@ class CorpusTest {
                         : ChestStealerChecks.judges(t) ? stealer.failures(t)
                         : AutoPotChecks.judges(t) ? autoPot.failures(t)
                         : RefillChecks.judges(t) ? refill.failures(t)
-                        : FastEatChecks.judges(t) ? fastEat.failures()
                         : FastBowChecks.judges(t) ? fastBow.failures(t)
-                        : RegenChecks.judges(t) ? regen.failures()
                         : TowerChecks.judges(t) ? tower.failures()
                         : BacktrackWaitChecks.judges(t) ? backtrackWait.failures()
                         : BacktrackStepChecks.judges(t) ? backtrackStep.failures()
@@ -1318,11 +1262,9 @@ class CorpusTest {
                         : FastPlaceChecks.judges(t) ? fastPlace.violations(t)
                         : ScaffoldChecks.judges(t) ? scaffold.violations(t)
                         : InteractChecks.judges(t) ? interact.violations(t)
-                        : FlyChecks.judgesStep(t) ? fly.stepViolations(t)
                         : FlyChecks.judges(t) ? fly.violations(t)
                         : KnockbackOrderChecks.judges(t) ? knockbackOrder.violations()
                         : PingSpoofChecks.judges(t) ? pingSpoof.violations(t)
-                        : LagScoreChecks.judges(t) ? lagScoreHolder[0].violations()
                         : BadPacketsChecks.judges(t) ? badPackets.violations(t)
                         : AntiFireballChecks.judges(t) ? fireball.violations(t)
                         : HorseJumpChecks.judges(t) ? horseJump.violations()
@@ -1335,9 +1277,7 @@ class CorpusTest {
                         : ChestStealerChecks.judges(t) ? stealer.violations(t)
                         : AutoPotChecks.judges(t) ? autoPot.violations(t)
                         : RefillChecks.judges(t) ? refill.violations(t)
-                        : FastEatChecks.judges(t) ? fastEat.violations()
                         : FastBowChecks.judges(t) ? fastBow.violations(t)
-                        : RegenChecks.judges(t) ? regen.violations()
                         : TowerChecks.judges(t) ? tower.violations()
                         : BacktrackWaitChecks.judges(t) ? backtrackWait.violations()
                         : BacktrackStepChecks.judges(t) ? backtrackStep.violations()

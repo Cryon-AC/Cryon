@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -22,7 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * B4: the platform layer's cost on a real server (PacketEvents decoding, Bukkit block lookups, Anti-ESP, alerts), which
  * {@code ServerLoadTest} does not cover. The same bot load runs twice, on plain Paper and on Paper with PacketEvents and
  * the plugin; the server's CPU per thread group comes from {@code /proc/<pid>/task}. Runs with
- * {@code -Dlive.scenario=perf} (docs/LIVE-TEST.md).
+ * {@code -Dlive.scenario=perf} (docs/LIVE-TEST.md). {@code -Dlive.perf.clients=340,754,763,769} gives the pairs those
+ * protocols in turn, through ViaVersion on {@code live.java17}; {@code -Dlive.perf.via=true} the same server for 1.8.9
+ * bots alone, to compare them with.
  */
 class LivePerfTest {
 
@@ -135,14 +138,22 @@ class LivePerfTest {
         Path plugin = Paths.get(System.getProperty("live.plugin"));
         int bots = Integer.getInteger("live.perf.bots", 40);
         int seconds = Integer.getInteger("live.perf.seconds", 30);
+        int[] clients = Arrays.stream(System.getProperty("live.perf.clients", "47").split(","))
+                .mapToInt(Integer::parseInt).toArray();
+        boolean via = Boolean.getBoolean("live.perf.via") || Arrays.stream(clients).anyMatch(c -> c != 47);
+        if (via) {
+            java = Paths.get(System.getProperty("live.java17",
+                    Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
+        }
 
         // -Dlive.perf.baseline=false skips the plain-Paper run (profiling the plugin only).
         Run off = Boolean.parseBoolean(System.getProperty("live.perf.baseline", "true"))
-                ? run(new TestServer(dir.resolve("perf-off"), cache, java, null), bots, seconds, false) : new Run();
-        Run on = run(new TestServer(dir.resolve("perf-on"), cache, java, plugin), bots, seconds, true);
+                ? run(server(dir.resolve("perf-off"), cache, java, null, via), bots, clients, seconds, false) : new Run();
+        Run on = run(server(dir.resolve("perf-on"), cache, java, plugin, via), bots, clients, seconds, true);
 
         StringBuilder r = new StringBuilder();
-        r.append(String.format(Locale.ROOT, "## Live-ydelse (B4): %d bots i kamp, %d s målt%n%n", bots, seconds));
+        r.append(String.format(Locale.ROOT, "## Live-ydelse (B4): %d bots i kamp (protokol %s), %d s målt%n%n", bots,
+                Arrays.toString(clients), seconds));
         if (on.cpu.isEmpty()) {
             r.append("Ingen /proc her: kun `/ac perf` nedenfor.\n");
         } else {
@@ -206,8 +217,17 @@ class LivePerfTest {
         }
     }
 
+    private static TestServer server(Path dir, Path cache, Path java, Path plugin, boolean via) throws Exception {
+        TestServer server = new TestServer(dir, cache, java, plugin);
+        return via ? server.via(cache) : server;
+    }
+
+    private static Bot bot(String name, long seed, Bot.Script script, int protocol) {
+        return protocol == 47 ? new Bot(name, seed, script) : new ModernBot(name, seed, script, protocol);
+    }
+
     /** Fighter/target pairs 16 blocks apart (most see each other: tracking, Anti-ESP), then a measured window. */
-    private static Run run(TestServer server, int bots, int seconds, boolean plugin) throws Exception {
+    private static Run run(TestServer server, int bots, int[] clients, int seconds, boolean plugin) throws Exception {
         Run run = new Run();
         List<Bot> list = new ArrayList<>();
         try {
@@ -219,11 +239,16 @@ class LivePerfTest {
                 String t = "PerfTarget" + i;
                 double x = (i % 6) * 16 + 0.5;
                 double z = (i / 6) * 16 + 0.5;
-                Bot fb = new Bot(a, seed++, new Fighter(t));
+                int client = clients[i % clients.length];
+                Bot fb = bot(a, seed++, new Fighter(t), client);
                 Walker w = new Walker(x + 3.0D, z, 3);
                 w.inventory = false;
-                Bot tb = new Bot(t, seed++, w);
+                Bot tb = bot(t, seed++, w, client);
                 for (Bot b : new Bot[] {fb, tb}) {
+                    for (int k = 0; k < pairs; k++) {
+                        b.knowPlayer("PerfFighter" + k);
+                        b.knowPlayer("PerfTarget" + k);
+                    }
                     b.connect("127.0.0.1", server.port);
                     list.add(b);
                     Thread.sleep(60);
