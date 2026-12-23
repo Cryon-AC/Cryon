@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -172,6 +173,14 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
      * doubled timeout, ~4 x floor + 1100 ms. The minimum stays between the two at every floor, as 700 ms does at 80.
      */
     static final int BLINKF_STALL_PER_FLOOR = 3;
+    /**
+     * BlinkF, the first two of a series: what a segment lost three times stalls, {@value #BLINKF_THRICE_PER_FLOOR} x the
+     * floor + this many ms. Two shorter ones may be one bad moment of a line (a Wi-Fi outage of half a second holds the
+     * uplink as long; the packet fuzzer's lines do it twice in 30 s once in 156 hours), so they fail but are not reported
+     * before a third or another Blink failure says the same.
+     */
+    static final int BLINKF_THRICE_MS = 1100;
+    static final int BLINKF_THRICE_PER_FLOOR = 4;
     /**
      * BlinkF, steady blinks: a stall of the floor + this many ms is longer than one lost segment makes it (legit
      * traces at floors of 160-340 ms: at most the floor + 407 ms). With the server's packets handled on time all through
@@ -400,6 +409,12 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     /** BlinkF: start of the last qualifying stall (or -1). */
     private long longStallStart = -1L;
     private long prevLongStall = -1L;
+    /** BlinkF: the last qualifying stall was longer than three losses make it. */
+    private boolean longStallSure;
+    /** BlinkF: a Blink check has failed a stall since the last qualifying one began. */
+    private boolean failedSinceLong;
+    /** BlinkF: the failure of a series' first two stalls, reported with the next Blink failure (or null). */
+    private Violation firstPair;
     // BlinkF: start of the recent full-burst stalls, newest at stallNext - 1, and which were long (steady blinks) or over
     // the minimum.
     private final long[] stallStarts = new long[BLINKF_RING];
@@ -866,6 +881,7 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         // BlinkF: judged after B and E, so one stall gives one Blink failure.
         boolean repeatedLong = false;
         boolean steadyBlinks = false;
+        boolean onlyPair = false;
         if (blinkFloorKnown && blinkTicks >= FULL_BURST_SHARE * (stalled / TICK_NANOS)) {
             boolean over = own >= BLINKF_MIN_STALL_MS * MS
                     + BLINKF_STALL_PER_FLOOR * Math.max(0L, blinkFloor - MAX_FLOOR_MS * MS);
@@ -876,9 +892,17 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
                 repeatedLong = longStallStart >= 0
                         && blinkStart - longStallStart <= BLINKF_WINDOW_SECONDS * 1_000_000_000L
                         && (blinkFloorLow || overBeyondChance());
+                boolean sure = own >= BLINKF_THRICE_MS * MS + BLINKF_THRICE_PER_FLOOR * blinkFloor;
+                onlyPair = firstPair == null && !(sure && longStallSure) && !failedSinceLong;
+                if (!repeatedLong) {
+                    firstPair = null;
+                }
                 longStallStart = blinkStart;
+                longStallSure = sure;
+                failedSinceLong = false;
             }
             steadyBlinks = steady && steadyStalls >= BLINKF_STEADY_NEED[steadyOf];
+            onlyPair &= !steadyBlinks;
         }
         if (paused < TICK_NANOS) {
             repeatedShortStall(player, stalled);
@@ -913,10 +937,14 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
             return;
         }
         if (repeatedLong) {
-            blinkFailure(player, CheckType.BLINK_F, 7, stalled, String.format(
-                    "%.0fms without ticks, then %d ticks at once, %.1fs after another such stall (%d of %d"
-                            + " transactions on time)%s", stalled / 1e6, blinkTicks,
-                    (blinkStart - prevLongStall) / 1e9, blinkOnTime, blinkAnswers, pausedNote(paused)));
+            String detail = String.format("%.0fms without ticks, then %d ticks at once, %.1fs after another such stall"
+                            + " (%d of %d transactions on time)%s", stalled / 1e6, blinkTicks,
+                    (blinkStart - prevLongStall) / 1e9, blinkOnTime, blinkAnswers, pausedNote(paused));
+            if (onlyPair) {
+                deferPair(player, stalled, detail);
+            } else {
+                blinkFailure(player, CheckType.BLINK_F, 7, stalled, detail);
+            }
             return;
         }
         if (steadyBlinks) {
@@ -1041,11 +1069,37 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     private void blinkFailure(PlayerContext player, CheckType type, int i, long stalled, String detail) {
         CheckSettings s = config.get().get(type);
         combatHolds[i]++;
+        failedSinceLong = true;
+        if (firstPair != null) {
+            if (lastFlying - longStallStart <= BLINKF_WINDOW_SECONDS * 1_000_000_000L
+                    && config.get().get(CheckType.BLINK_F).enabled) {
+                checks[7].report(sink, firstPair);
+            }
+            firstPair = null;
+        }
         if (!s.enabled) {
             return;
         }
-        double weight = 1.0D + Math.min(1.0D, stalled / 1e6 / BLINK_FULL_WEIGHT_MS);
-        checks[i].failWeighted(player, s, sink, weight, stalled / 1e6, detail);
+        checks[i].failWeighted(player, s, sink, blinkWeight(stalled), stalled / 1e6, detail);
+    }
+
+    private static double blinkWeight(long stalled) {
+        return 1.0D + Math.min(1.0D, stalled / 1e6 / BLINK_FULL_WEIGHT_MS);
+    }
+
+    /** BlinkF's first two stalls of a series: a failure as any other, but its report waits ({@link #firstPair}). */
+    private void deferPair(PlayerContext player, long stalled, String detail) {
+        CheckSettings s = config.get().get(CheckType.BLINK_F);
+        combatHolds[7]++;
+        if (!s.enabled) {
+            return;
+        }
+        Violation v = checks[7].failDeferred(player, s, blinkWeight(stalled), stalled / 1e6, detail);
+        if (v.confirmed) {
+            checks[7].report(sink, v);
+        } else {
+            firstPair = v;
+        }
     }
 
     /** BacktrackB: an inbound hold has ended; fails if the recent long holds add up to a large share of the time. */

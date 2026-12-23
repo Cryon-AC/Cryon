@@ -12,7 +12,6 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.proxyprobe.PeerGuard;
 import com.rajozost.anticheat.core.perf.Perf;
 import org.bukkit.Bukkit;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -21,16 +20,11 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.io.File;
-import java.io.IOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -70,7 +64,7 @@ final class StatusPingProbe implements PacketListener, Listener {
     private final SessionRegistry sessions;
     private final CheckService checks;
     private final boolean bungee;
-    private final File guardFile;
+    private final GuardFile guardFile;
     private PeerGuard guard;
     private BukkitTask classifier;
     private volatile boolean addressBroken;
@@ -95,14 +89,8 @@ final class StatusPingProbe implements PacketListener, Listener {
         this.plugin = plugin;
         this.sessions = sessions;
         this.checks = checks;
-        boolean b;
-        try {
-            b = YamlConfiguration.loadConfiguration(new File("spigot.yml")).getBoolean("settings.bungeecord", false);
-        } catch (RuntimeException e) {
-            b = false;
-        }
-        this.bungee = b;
-        this.guardFile = new File(plugin.getDataFolder(), "shared-game-addresses.txt");
+        this.bungee = GuardFile.behindBungee();
+        this.guardFile = new GuardFile(plugin, "shared-game-addresses.txt");
     }
 
     /** False behind BungeeCord/Velocity: the proxy answers the server list, not this server. */
@@ -116,15 +104,7 @@ final class StatusPingProbe implements PacketListener, Listener {
                     + " not judged");
             return;
         }
-        List<String> saved = null;
-        try {
-            if (guardFile.isFile()) {
-                saved = Files.readAllLines(guardFile.toPath(), StandardCharsets.US_ASCII);
-            }
-        } catch (IOException | RuntimeException e) {
-            plugin.getLogger().warning("Cannot read " + guardFile + " (" + e + "), starting without it");
-        }
-        guard = new PeerGuard(saved);
+        guard = guardFile.load();
         if (plugin.getConfig().getBoolean("local-network-test", false)) {
             guard.setTestLocal(true);
             plugin.getLogger().warning("PingSpoofE/PingSpoofF: local-network-test is on: private addresses are"
@@ -138,7 +118,9 @@ final class StatusPingProbe implements PacketListener, Listener {
         if (classifier != null) {
             classifier.cancel();
         }
-        save(false);
+        if (guard != null) {
+            guardFile.saveNow(guard);
+        }
     }
 
     @Override
@@ -264,29 +246,9 @@ final class StatusPingProbe implements PacketListener, Listener {
         joinDone.values().removeIf(d -> now - d[1] > JOIN_KEEP_NANOS);
         joinOwn.values().removeIf(at -> now - at > JOIN_KEEP_NANOS);
         samples.expire(now);
-        save(true);
+        guardFile.save(guard);
     }
 
-    private void save(boolean async) {
-        PeerGuard g = guard;
-        if (g == null || !g.takeDirty()) {
-            return;
-        }
-        List<String> lines = g.save();
-        Runnable write = () -> {
-            try {
-                Files.createDirectories(guardFile.getParentFile().toPath());
-                Files.write(guardFile.toPath(), lines, StandardCharsets.US_ASCII);
-            } catch (IOException | RuntimeException e) {
-                plugin.getLogger().warning("Cannot write " + guardFile + " (" + e + ")");
-            }
-        };
-        if (async) {
-            Bukkit.getScheduler().runTaskAsynchronously(plugin, write);
-        } else {
-            write.run();
-        }
-    }
 
     /**
      * The address the server sees for this connection: the vanilla {@code NetworkManager}'s, which TCPShield's plugin

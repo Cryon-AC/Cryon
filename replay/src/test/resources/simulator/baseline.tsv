@@ -221,7 +221,7 @@ sim-legit-net-fights-12fps	legit	-
 sim-legit-net-fights-stutter	legit	-
 sim-backtrack-30-long	cheat	BacktrackG=5
 sim-backtrack-50-long	cheat	BacktrackA=1 BacktrackG=5
-sim-backtrack-on-hit-300	cheat	BacktrackA=9 BacktrackB=7 BacktrackE=80 BacktrackG=1
+sim-backtrack-on-hit-300	cheat	BacktrackA=9 BacktrackB=7 BacktrackE=80
 sim-fakelag-300	cheat	BlinkD=184 FakeLagA=194
 sim-blink-600	cheat	BlinkD=22 BlinkF=25
 sim-blink-600-every-8s	cheat	BlinkD=6 BlinkF=11
@@ -236,7 +236,7 @@ sim-timer-1.1	cheat	TimerA=238
 sim-timer-0.8	cheat	TimerB=436
 sim-autoclicker-20cps	cheat	AutoClickerA=105 AutoClickerD=108 AutoClickerE=104 AutoClickerI=58
 sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=3 BacktrackF=5
-sim-bypass-smart-backtrack-always	cheat	BacktrackA=200 BacktrackE=7 BacktrackF=5
+sim-bypass-smart-backtrack-always	cheat	BacktrackA=200 BacktrackE=7 BacktrackF=5 BacktrackG=1
 sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=108 BacktrackB=3 BacktrackE=1 BacktrackF=3
 sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=5
 sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=3

@@ -65,6 +65,24 @@ class TimerModernClientTest {
         }
     }
 
+    /** A frame of 0.3 s in a fight answers dozens of transactions: its catch-up ticks still fit in it. */
+    @Test
+    void aFreezeUnderManyTransactionsFailsNothing() {
+        for (int[] kind : CLIENTS) {
+            for (int perTick : new int[]{3, 6, 10}) {
+                Config c = client(kind);
+                c.transactionsPerTick = perTick;
+                c.freezePerSecond = 0.3D;
+                c.freezeMinMs = 200;
+                c.freezeMaxMs = 900;
+                for (long seed = 1; seed <= 3; seed++) {
+                    Result r = ModernTimerSimulation.run(c, seed);
+                    assertEquals(0L, r.failed(), perTick + " a tick, " + c + ": " + r);
+                }
+            }
+        }
+    }
+
     private static void caught(String cheat, double withinSeconds, Consumer<Config> with) {
         for (int[] kind : CLIENTS) {
             Config c = client(kind);
@@ -123,6 +141,11 @@ class TimerModernClientTest {
         caught("10 ticks at once after standing still", 60, c -> {
             c.burst = 10;
             c.modes = new Mode[]{Mode.IDLE, Mode.SPRINT, Mode.SPRINT_JUMP};
+        });
+        caught("10 ticks at once after standing still, 6 transactions a tick", 60, c -> {
+            c.burst = 10;
+            c.modes = new Mode[]{Mode.IDLE, Mode.SPRINT, Mode.SPRINT_JUMP};
+            c.transactionsPerTick = 6;
         });
     }
 

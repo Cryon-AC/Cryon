@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.vehicle;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -35,7 +36,8 @@ import java.util.function.Supplier;
  * <p>The network thread copies each move into a ring of {@value #QUEUE} (made with the first ride); VehicleA and B are
  * judged in {@link #drain}. No allocation unless something is reported.
  */
-public final class VehicleChecks implements PlayerContext.VehicleListener, PlayerContext.TickListener {
+public final class VehicleChecks extends CheckFamily implements PlayerContext.VehicleListener,
+        PlayerContext.TickListener {
 
     static final int QUEUE = 64;
     /** Server motions not certainly handled yet; with more the next moves are not judged. */
@@ -83,11 +85,9 @@ public final class VehicleChecks implements PlayerContext.VehicleListener, Playe
         PlayerContext player;
     }
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck a = new SubCheck(CheckType.VEHICLE_A);
-    private final SubCheck b = new SubCheck(CheckType.VEHICLE_B);
-    private final SubCheck c = new SubCheck(CheckType.VEHICLE_C);
+    private final SubCheck a = sub(CheckType.VEHICLE_A);
+    private final SubCheck b = sub(CheckType.VEHICLE_B);
+    private final SubCheck c = sub(CheckType.VEHICLE_C);
 
     // Network thread: the vehicle the server let the client steer.
     private int vehicle = -1;
@@ -157,8 +157,7 @@ public final class VehicleChecks implements PlayerContext.VehicleListener, Playe
     private long judgedAir;
 
     public VehicleChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.VEHICLE_A, CheckType.VEHICLE_B, CheckType.VEHICLE_C);
     }
 
     public static boolean judges(CheckType type) {
@@ -291,7 +290,7 @@ public final class VehicleChecks implements PlayerContext.VehicleListener, Playe
             forget();
             return;
         }
-        CheckSettings s = config.get().get(CheckType.VEHICLE_C);
+        CheckSettings s = settings(CheckType.VEHICLE_C);
         if (s.enabled) {
             judgePackets(player, s, acked);
         }
@@ -606,17 +605,5 @@ public final class VehicleChecks implements PlayerContext.VehicleListener, Playe
 
     private SubCheck of(CheckType type) {
         return type == CheckType.VEHICLE_A ? a : type == CheckType.VEHICLE_B ? b : c;
-    }
-
-    public long failures(CheckType type) {
-        return of(type).failures();
-    }
-
-    public int violations(CheckType type) {
-        return of(type).violations();
-    }
-
-    public double buffer(CheckType type) {
-        return of(type).buffer();
     }
 }
