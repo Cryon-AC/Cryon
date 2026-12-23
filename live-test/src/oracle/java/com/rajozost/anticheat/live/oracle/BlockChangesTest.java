@@ -118,7 +118,10 @@ class BlockChangesTest {
         "doors-trapdoors dig+refuse | 7102",
         "fences-panes-walls dig+place | 8007",
         "fences-panes-walls others | 7503",
-        "web dig+place+click+refuse+others+late+jitter | 8009"
+        "web dig+place+click+refuse+others+late+jitter | 8009",
+        "stone dig+place+click+refuse+others+late+jitter | 13068",
+        "terrain place+refuse | 13015",
+        "doors-trapdoors place | 13040"
     };
 
     @TestFactory
