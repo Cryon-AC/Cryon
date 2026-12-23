@@ -191,7 +191,9 @@ while the mean excess of the last 512 answers that were not held (9 s at three p
 
 Ticks of 25 ms are tolerated too as long as the flying packet leaves in the first third of the tick (the player is the
 first entity the client updates). At 30 ms a tick BacktrackA fails again. Not modelled: a sender that only resends after
-three later packets and gets one per tick from such a proxy, which holds for up to two ticks more.
+three later packets and gets one per tick from such a proxy, which holds for up to two ticks more. Linux is no such
+sender (measured on 6.18, `docs/LIVE-TEST.md`); the live test's line was one until 2026-12-23. 576 more runs at 200 to
+350 ms round trip, where Linux waits a quarter round trip instead of a tick: 0 failures.
 
 Cheats: of 504 simulated Smart Backtracks of 40-150 ms 492 are caught (496 before; every one of 50 ms and up as before),
 and no hole of the red team's lag attacks moves. Real traces, failures / confirmed:
@@ -931,6 +933,21 @@ makes them on any legit trace (at most the floor + 407 ms), so what `legit-playe
 Always without the chain (5 earlier ones within 8 ms in 60 s), and the equal stalls must be more than random loss
 gives among all recent full-burst stalls (BlinkF's table below, at least half of them): a packet lost twice repeats its
 length as well when the round trip is steady, on simulated lines from 10 % loss on.
+
+**A lost packet at 20-80 ms (2026-12-23, #455).** The live test confirmed a legit 1.12.2 player (80 ms, ±35 ms, 2 % loss):
+seven stalls of 211-223 ms in a row. A sender without RACK sends a lost packet again once three later
+ones have arrived, so each loss stalls the client up to a tick, three ticks and a round trip: under 200 ms next to the
+server, the same 210-280 ms every time at a floor of 20-80 ms. There a stall must now last the floor + 200 ms
+(`BLINKD_ABOVE_FLOOR_MS`); up to a 20 ms floor nothing changes.
+
+| 30 min per line, 20-90 ms, 3-40 ms jitter, 1-5 % loss | Lines with BlinkD | BlinkD before | Now |
+|---|---|---|---|
+| Older loss model (#455) | 21 of 42 | 571 | 0 |
+| Only three later packets send a lost one again | 21 of 63 | 495 | 0 |
+| The same, one packet per tick | 22 of 63 | 972 | 0 |
+| Senders with RACK | 0 of 84 | 0 | 0 |
+
+Every Blink in the corpus keeps its flags (HitFlick 5, Slinky 24 / 6 / 4).
 
 Not caught: Slinky Blink In (BacktrackB takes it), and blinks of a random duration (BlinkF judges those).
 
