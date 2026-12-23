@@ -85,6 +85,9 @@ public final class CrystalSimulation {
         /** The same for placing after the crystal is gone; -1: it places again in the tick of the hit. */
         public int placeDelayMin;
         public int placeDelayMax;
+        /** The module's own pace: least ticks from one of its hits to the next, and from one of its places to the next. */
+        public int hitEvery;
+        public int placeEvery;
         /** Share of the ticks in which a hand on its block leaves the mouse still. */
         public double still = 0.2D;
         /** The module turns the view to its target (silently, for the packet); else the hand aims. */
@@ -218,6 +221,8 @@ public final class CrystalSimulation {
     private long decoyAt = Long.MAX_VALUE;
     private int lastSeenId = 99;
     private final long[] placeAt = new long[BASES.length];
+    private long moduleHit = Long.MIN_VALUE / 2L;
+    private long modulePlaced = Long.MIN_VALUE / 2L;
 
     /** Hits on crystals, clicks that placed one, left clicks before the crystal was there. */
     public int hits;
@@ -838,10 +843,11 @@ public final class CrystalSimulation {
         for (Iterator<Map.Entry<Integer, Crystal>> i = crystals.entrySet().iterator(); i.hasNext(); ) {
             Map.Entry<Integer, Crystal> e = i.next();
             Crystal c = e.getValue();
-            if (c.hit || clientTick < c.seen + c.delay || !cfg.rotate && hitCrystal != e.getKey()) {
+            if (c.hit || clientTick < c.seen + c.delay || clientTick < moduleHit + cfg.hitEvery || !cfg.rotate && hitCrystal != e.getKey()) {
                 continue;
             }
             c.hit = true;
+            moduleHit = clientTick;
             face(c.base, 65D);
             attack(e.getKey());
             swing();
@@ -860,7 +866,7 @@ public final class CrystalSimulation {
         if (!cfg.rotate && (hitBlock == null || !same(hitBlock, BASES[b]))) {
             return;
         }
-        if (placeAt[b] <= clientTick && free(BASES[b])) {
+        if (placeAt[b] <= clientTick && free(BASES[b]) && clientTick >= modulePlaced + cfg.placeEvery) {
             modulePlace(b);
             // Not there after a second: again.
             placeAt[b] = clientTick + (cfg.repeat ? 1 : 20);
@@ -879,6 +885,7 @@ public final class CrystalSimulation {
     }
 
     private void modulePlace(int b) {
+        modulePlaced = clientTick;
         face(BASES[b], 64D);
         if (cfg.rotate) {
             // It sends the point its own look meets.
