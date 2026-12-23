@@ -1341,6 +1341,47 @@ class BlockSyncTest {
         assertFalse(sync.held(3, 64, 5, STONE_ID, 20, LATER + 9 * S));
     }
 
+    /**
+     * A snow layer against a block in water ends two blocks from it on the client ({@code ItemSnow.onItemUse}). A server
+     * that refuses it sends the first two back only: the client keeps the layer until that block is sent.
+     */
+    @Test
+    void aRefusedSnowLayerStaysTwoBlocksFromTheClickedOne() {
+        int water = 9 << 4;
+        int layer = 78 << 4;
+        BlockSync.WorldStates pool = (x, y, z) -> y < 64 || x == 3 ? STONE : water;
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.snowClicked(3, 64, 5, 5, 7, LATER, 2);
+        sync.reconcile(pool);
+        assertEquals(water, sync.clientState(5, 64, 5, water, 7, LATER + 1, LATER - 1));
+        for (long at : new long[] {1, S, 60 * S}) {
+            assertEquals(BlockStates.either(layer, water), sync.clientState(5, 64, 5, water, 99, LATER + at, LATER + at));
+        }
+        sync.blockSent(5, 64, 5, water, 100, LATER + 60 * S, 99);
+        assertEquals(water, sync.clientState(5, 64, 5, water, 101, LATER + 64 * S, LATER + 64 * S));
+    }
+
+    /** Where vanilla puts no layer two blocks on, or one that changes no movement, nothing outlasts the click. */
+    @Test
+    void aSnowLayerIsNotKeptWhereTheClientHasNoneOrItChangesNothing() {
+        int water = 9 << 4;
+        int grass = 31 << 4 | 1;
+        sync.chunkLoaded(0, 0, 1, 0);
+        // The block next to the face takes it, there is nothing to stand on, or it is over air.
+        BlockSync.WorldStates[] worlds = {
+            (x, y, z) -> y < 64 || x == 3 ? STONE : x == 4 ? grass : water,
+            (x, y, z) -> x == 3 ? STONE : x == 4 ? water : y < 64 ? 0 : water,
+            (x, y, z) -> y < 64 || x == 3 ? STONE : x == 4 ? water : 0,
+        };
+        for (int i = 0; i < worlds.length; i++) {
+            int z = 5 + i;
+            sync.snowClicked(3, 64, z, 5, 7, LATER, 2);
+            sync.reconcile(worlds[i]);
+            int world = worlds[i].state(5, 64, z);
+            assertEquals(world, sync.clientState(5, 64, z, world, 99, LATER + 3 * S, LATER + 3 * S), "world " + i);
+        }
+    }
+
     /** {@link BlockSync#clientState} (PredictionA) answers as before whichever way the dig was reported. */
     @Test
     void theHarmlessMarkDoesNotChangeWhatPredictionSees() {

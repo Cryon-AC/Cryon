@@ -86,6 +86,17 @@ public final class ClickEffects {
                 || blockId == 32 || blockId == 51 || blockId == 78 || blockId == 106 || blockId == 175;
     }
 
+    /**
+     * {@code Block.isReplaceable}: a block clicked at {@code state} ({@code id << 4 | data}) takes the placement itself
+     * (air, tall grass, dead bush, vine, one snow layer, double grass and fern). Not a liquid: a placement next to it
+     * goes into it by its material ({@link #replaceable}).
+     */
+    static boolean takesPlacement(int state) {
+        int id = state >> 4;
+        return state >= 0 && (id == 0 || id == 31 || id == 32 || id == 106 || id == 78 && (state & 7) == 0
+                || id == 175 && ((state & 15) == 2 || (state & 15) == 3));
+    }
+
     /** True if right-clicking block {@code blockId} may change its collision on the client (door, cake, ...). */
     public static boolean activatable(int blockId) {
         return blockId < 0 || blockId >= ACTIVATABLE.length || ACTIVATABLE[blockId];

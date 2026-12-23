@@ -235,14 +235,24 @@ public final class BlockSync {
     /**
      * {@link #UNANSWERED} on a wooden door's lower half ({@link #reconcile}): the client flipped it, and a server that
      * does not handle the click (spawn protection, a teleport not answered yet) sends only the clicked upper half
-     * back. The client keeps it flipped until a block change for it, however long that takes.
+     * back. The client keeps it flipped until a block change for it, however long that takes. Also with
+     * {@link #SNOW_LAYER}.
      */
     private static final long DOOR_HALF = 8192;
-    /** {@link #ACTIVATE_BELOW} clicks waiting for {@link #reconcile}. */
+    /**
+     * The client may have put a snow layer here, two blocks from the one it clicked ({@link #snowClicked}). A server
+     * that refuses it sends only the clicked block and the one next to it back: {@link #DOOR_HALF} holds here too.
+     */
+    private static final long SNOW_LAYER = 16384;
+    private static final int SNOW = 78;
+    /** {@link #ACTIVATE_BELOW} and {@link #snowClicked} clicks waiting for {@link #reconcile}. */
     private static final int DOOR_CLICKS = 16;
     private final long[] doorClicks = new long[DOOR_CLICKS];
+    /** The face of a {@link #snowClicked} one (| 8: what the client held next to it was not known), -1 for a door. */
+    private final int[] doorFaces = new int[DOOR_CLICKS];
     private int doorClickCount;
     private final long[] drainedDoors = new long[DOOR_CLICKS];
+    private final int[] drainedFaces = new int[DOOR_CLICKS];
 
     /**
      * {@link #blockClicked}'s {@code activation}: not known whether the click ran {@code onBlockActivated} here (a
@@ -438,7 +448,7 @@ public final class BlockSync {
         if (b[FIRST_SENT] < 0) {
             b[FIRST_SENT] = sequence;
         }
-        b[FLAGS] &= ~(UNANSWERED | DOOR_HALF);
+        b[FLAGS] &= ~(UNANSWERED | DOOR_HALF | SNOW_LAYER);
         b[LAST_STATE] = state;
         b[SENT_LAST] = 1;
         if (state >>> 4 == 36) {
@@ -638,7 +648,7 @@ public final class BlockSync {
         }
         if (fresh || (b[FLAGS] & CLICK_ONLY) != 0) {
             // An earlier click that set nothing changed nothing.
-            b[FLAGS] = PLACE_ONLY | (b[FLAGS] & (CLICKED | ACT_ONLY | UNANSWERED | DOOR_HALF));
+            b[FLAGS] = PLACE_ONLY | (b[FLAGS] & (CLICKED | ACT_ONLY | UNANSWERED | DOOR_HALF | SNOW_LAYER));
             b[FIRST_DIG] = nanos;
             b[PLACE_STATE] = state;
         } else {
@@ -722,12 +732,39 @@ public final class BlockSync {
         clicked(b, fresh, activation, nanos);
         if (activation == ACTIVATE_BELOW) {
             b[FLAGS] |= UNANSWERED;
-            if (doorClickCount < DOOR_CLICKS) {
-                doorClicks[doorClickCount++] = blockKey(x, y, z);
-            }
+            queueDoor(blockKey(x, y, z), -1);
         }
         b[FLAGS] |= CLICKED;
         b[LAST_CLICK] = nanos;
+    }
+
+    private void queueDoor(long key, int face) {
+        if (doorClickCount < DOOR_CLICKS) {
+            doorClicks[doorClickCount] = key;
+            doorFaces[doorClickCount++] = face;
+        }
+    }
+
+    /**
+     * The client clicked {@code face} (0-5) of the block with a snow layer, before that marks the block next to it.
+     * {@code ItemSnow.onItemUse} goes on to that one if the clicked block does not take the layer itself
+     * ({@link ClickEffects#takesPlacement}), and {@code ItemBlock.onItemUse} goes on once more from there if that one
+     * does not either (a liquid does not): the layer ends two blocks from the clicked one.
+     */
+    public synchronized void snowClicked(int x, int y, int z, int face, long sequence, long nanos, long ackedNow) {
+        int dx = face == 4 ? -1 : face == 5 ? 1 : 0;
+        int dy = face == 0 ? -1 : face == 1 ? 1 : 0;
+        int dz = face == 2 ? -1 : face == 3 ? 1 : 0;
+        long[] next = blocks.get(blockKey(x + dx, y + dy, z + dz));
+        // The client may hold a block of its own there, which the server has not answered.
+        boolean own = next != null && !settled(next, ackedNow, nanos);
+        x += 2 * dx;
+        y += 2 * dy;
+        z += 2 * dz;
+        blockPlaced(x, y, z, SNOW << 4, sequence, nanos, ackedNow);
+        long key = blockKey(x, y, z);
+        blocks.get(key)[FLAGS] |= UNANSWERED | SNOW_LAYER;
+        queueDoor(key, own ? face | 8 : face);
     }
 
     /**
@@ -1371,7 +1408,10 @@ public final class BlockSync {
         }
     }
 
-    /** Main thread: which of the blocks under an activating click are a wooden door's lower half ({@link #DOOR_HALF}). */
+    /**
+     * Main thread: which of the blocks under an activating click are a wooden door's lower half, and where a snow layer
+     * may stay on the client ({@link #DOOR_HALF}).
+     */
     private void doorHalves(WorldStates world) {
         int n;
         synchronized (this) {
@@ -1380,6 +1420,7 @@ public final class BlockSync {
                 return;
             }
             System.arraycopy(doorClicks, 0, drainedDoors, 0, n);
+            System.arraycopy(doorFaces, 0, drainedFaces, 0, n);
             doorClickCount = 0;
         }
         for (int i = 0; i < n; i++) {
@@ -1388,17 +1429,33 @@ public final class BlockSync {
             int y = (int) (key << 26 >> 52);
             int z = (int) (key << 38 >> 38);
             int lower = world.state(x, y, z);
-            if (lower <= 0 || ClickEffects.activation(lower, false, true) != ClickEffects.TOGGLES
+            int face = drainedFaces[i];
+            if (face >= 0 ? !snowMayStay(world, x, y, z, lower, face) : lower <= 0 || ClickEffects.activation(lower, false, true) != ClickEffects.TOGGLES
                     || world.state(x, y + 1, z) >>> 4 != lower >>> 4) {
                 continue;
             }
             synchronized (this) {
                 long[] b = blocks.get(key);
-                if (b != null && (b[FLAGS] & UNANSWERED) != 0) {
+                if (b != null && (b[FLAGS] & UNANSWERED) != 0 && (face < 0 || (b[FLAGS] & SNOW_LAYER) != 0)) {
                     b[FLAGS] |= DOOR_HALF;
                 }
             }
         }
+    }
+
+    /**
+     * True if a snow layer the client put at {@code x, y, z} ({@code state}) by the way of {@link #snowClicked} changes
+     * how it moves: in place of a liquid or a vine, on a block, past one that does not take it.
+     */
+    private static boolean snowMayStay(WorldStates world, int x, int y, int z, int state, int face) {
+        int id = state >>> 4;
+        if (state <= 0 || (id < 8 || id > 11) && id != 106 || world.state(x, y - 1, z) == 0) {
+            return false;
+        }
+        int f = face & 7;
+        int next = world.state(x - (f == 4 ? -1 : f == 5 ? 1 : 0), y - (f == 0 ? -1 : f == 1 ? 1 : 0),
+                z - (f == 2 ? -1 : f == 3 ? 1 : 0));
+        return (face & 8) != 0 || !ClickEffects.takesPlacement(next);
     }
 
     // Main thread only: 16-block sections whose ghosts are not known (value 1; 0 once chunk data replaced them).
@@ -1740,6 +1797,10 @@ public final class BlockSync {
      * have placed there either (not replaceable); else not known.
      */
     private int placedState(long[] b, long flags, int world, long ackedSequence, long tickNanos) {
+        if ((flags & (SNOW_LAYER | PLACED)) == SNOW_LAYER && b[PLACE_STATE] == SNOW << 4
+                && ClickEffects.replaceable(world >>> 4)) {
+            return tickNanos - b[FIRST_DIG] < 0 ? world : BlockStates.either(SNOW << 4, world);
+        }
         if ((flags & PLACED) == 0 && b[PLACE_STATE] > 0 && ClickEffects.airLike(world >>> 4)
                 && (flags & SENT_MIXED) == 0 && ((flags & SENT_SOLID) == 0 || b[SENT_STATE] == world)
                 && ((flags & SENT_AIR) == 0 || world == 0)) {
@@ -1807,7 +1868,7 @@ public final class BlockSync {
         long flags = b[FLAGS];
         if (b[NANOS] - changeNanos < 0) {
             // Only clicks that set nothing or their echoes before the change: the client held the old state.
-            if ((flags & ~(CLICK_ONLY | CLICKED | ACT_ONLY | UNANSWERED | DOOR_HALF | SENT_AIR | SENT_SOLID)) != 0) {
+            if ((flags & ~(CLICK_ONLY | CLICKED | ACT_ONLY | UNANSWERED | DOOR_HALF | SNOW_LAYER | SENT_AIR | SENT_SOLID)) != 0) {
                 return -1;
             }
             if (b[ACT_HERE] == 0 && b[ACT_ABOVE] == 0) {

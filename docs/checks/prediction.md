@@ -1338,3 +1338,8 @@ Single misses of legit clients, found by the oracle on seeds 7000-8013, the pack
   rise, but the ceiling had set it to 0 and was gone. A move that a block may have bent is not the next one's start.
 - **1.9+, ticks without a packet**: a sprint or a sneak may begin and end in them with a key of its own (`IdleTapTest`),
   and by a ladder the jump key held climbs without moving yet (1.14+).
+- **A snow layer the server refuses, in water** (`water place+refuse` 7312): `ItemSnow.onItemUse` goes on to the block
+  next to the clicked one, and `ItemBlock.onItemUse` once more from there, since a liquid does not take a placement
+  itself. The client's layer ends two blocks from the clicked one, and the server sends only the first two back: the
+  client keeps it instead of the water. `BlockSync.snowClicked` holds that block as either until the server sends it,
+  only where a layer would change the movement (a liquid or a vine on top of a block).
