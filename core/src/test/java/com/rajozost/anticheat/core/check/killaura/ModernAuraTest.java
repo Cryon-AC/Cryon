@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
@@ -14,11 +15,12 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The 1.9+ branches of KillAura and AutoClicker (ViaVersion): a 1.9+ attack is followed directly by its swing, two
- * players attacked in a span that may hold skipped ticks are not one tick, and clicks of such a span are spread over
- * its ticks.
+ * The 1.9+ branches of KillAura and AutoClicker (ViaVersion): a 1.9+ attack is followed directly by its swing and comes
+ * before its tick's sprint and sneak changes, two players attacked in a span that may hold skipped ticks are not one
+ * tick, and clicks of such a span are spread over its ticks.
  */
 class ModernAuraTest {
 
@@ -34,6 +36,9 @@ class ModernAuraTest {
             v -> failed.merge(v.check, 1, Integer::sum));
     private long now = 1_000_000_000L;
     private short nextTx = -1;
+    private double x;
+    private double y = 64;
+    private boolean turn;
 
     private void start(int protocol) {
         ctx.clientVersion(0, protocol);
@@ -57,7 +62,28 @@ class ModernAuraTest {
     /** A flying packet one tick after the last one (with a turn, so a 1.9+ client sends it). */
     private void tick() {
         now += TICK;
-        ctx.clientFlying(now, true, 0, 64, 0, true, -90F + (now / TICK % 2) * 0.1F, 0F, true);
+        flying(now);
+    }
+
+    /** {@link #tick} at full sprint, falling: the move alone proves that the client left no tick out before it. */
+    private void run() {
+        x -= 0.28D;
+        y -= 0.1D;
+        tick();
+    }
+
+    private void flying(long nanos) {
+        turn = !turn;
+        ctx.clientFlying(nanos, true, x, y, 0, true, turn ? -90F : -89.9F, 0F, true);
+    }
+
+    private void attack(int id) {
+        ctx.clientAttack(now + 3, id);
+        ctx.clientSwing(now + 4);
+    }
+
+    private int failed(CheckType type) {
+        return failed.getOrDefault(type, 0);
     }
 
     private long noSwing() {
@@ -168,6 +194,11 @@ class ModernAuraTest {
         assertEquals(0L, clicker.clicks());
     }
 
+    private void bothTargets() {
+        attack(A);
+        attack(B);
+    }
+
     /** From 26.3 a use swings on the client's own screen only: a swing after it is a click. */
     @Test
     void aSwingAfterAUseIsAClickFrom263() {
@@ -185,13 +216,145 @@ class ModernAuraTest {
     @Test
     void twoTargetsInOneTickFailB() {
         start(340);
-        ctx.clientAttack(now + 1, A);
-        ctx.clientSwing(now + 2);
-        ctx.clientAttack(now + 3, B);
-        ctx.clientSwing(now + 4);
+        bothTargets();
+        run();
+        assertEquals(0, ctx.skippedBeforeTick());
+        assertEquals(1, failed(CheckType.KILLAURA_B));
+    }
+
+    /** Standing still, only the packets' timing says that the span was one tick: a lone failure stays unreported. */
+    @Test
+    void twoTargetsInTicksProvenByTimingFailBTogether() {
+        start(340);
+        bothTargets();
         tick();
         assertEquals(0, ctx.skippedBeforeTick());
-        assertEquals(1, failed.getOrDefault(CheckType.KILLAURA_B, 0));
+        assertEquals(0, failed(CheckType.KILLAURA_B));
+        bothTargets();
+        tick();
+        assertEquals(1, failed(CheckType.KILLAURA_B));
+        assertEquals(1, aura.violations(CheckType.KILLAURA_B));
+    }
+
+    /**
+     * An uplink stall of 2 s: all its packets arrive at once, and after a second of them no packet sent before the
+     * stall is left in {@link SkippedTicks}' window. The client hits A in a tick it stands still in (no flying packet)
+     * and B in the next: two ticks, and KillAuraB took them for one until 2026-12-22 (every packet of the burst came
+     * earlier than the ones before it allowed, which read as no tick to spare).
+     */
+    @Test
+    void burstAfterALongStallProvesNoTick() {
+        start(340);
+        long stall = now;
+        short first = nextTx;
+        for (int i = 1; i < 40; i++) {
+            ctx.serverTransaction(stall + i * TICK, 0, nextTx--, false);
+        }
+        long burst = stall + 40 * TICK;
+        for (int i = 1; i < 40; i++) {
+            now = burst + 10 * i;
+            ctx.clientTransaction(now, 0, (short) (first - i + 1), true);
+            if (i == 30) {
+                attack(A);
+                continue;
+            }
+            if (i == 31) {
+                attack(B);
+            }
+            flying(now + 5);
+            assertTrue(ctx.skippedBeforeTick() > 0, "packet " + i + " of the burst");
+        }
+        assertEquals(0, failed(CheckType.KILLAURA_B));
+        // Its last packets were sent as the stall ended, and the next ones in time: they bound the spans as before.
+        for (int i = 0; i < 3; i++) {
+            sync();
+            tick();
+        }
+        assertEquals(0, ctx.skippedBeforeTick());
+    }
+
+    /** One sprint change before the attack of the same tick, as a sprint-reset aura sends them. */
+    private void sprintReset() {
+        ctx.clientEntityAction(now + 1, ConnectionEvents.ACTION_STOP_SPRINTING);
+        ctx.clientEntityAction(now + 2, ConnectionEvents.ACTION_START_SPRINTING);
+    }
+
+    /** Vanilla attacks before its tick's sprint and sneak changes, on every release. */
+    @Test
+    void sprintResetBeforeTheAttackFailsA() {
+        for (int protocol : new int[]{340, 767, Protocols.V1_21_11}) {
+            ModernAuraTest t = new ModernAuraTest();
+            t.start(protocol);
+            for (int i = 0; i < 5; i++) {
+                t.sprintReset();
+                t.attack(A);
+                t.run();
+                assertTrue(t.ctx.tickCertain());
+            }
+            assertEquals(5, t.failed(CheckType.KILLAURA_A), "protocol " + protocol);
+            assertEquals(4, t.aura.violations(CheckType.KILLAURA_A), "each certain tick is a full failure");
+        }
+    }
+
+    @Test
+    void sprintChangeAfterTheAttackPassesA() {
+        start(340);
+        for (int i = 0; i < 20; i++) {
+            attack(A);
+            ctx.clientEntityAction(now + 5, i % 2 == 0 ? ConnectionEvents.ACTION_STOP_SPRINTING
+                    : ConnectionEvents.ACTION_START_SPRINTING);
+            run();
+        }
+        assertEquals(0, failed(CheckType.KILLAURA_A));
+        assertEquals(20L, aura.judged(CheckType.KILLAURA_A));
+    }
+
+    /** The client answers transactions before a frame's ticks, so none comes between an attack and its flying packet. */
+    @Test
+    void attackAfterItsMovementPacketFailsA() {
+        start(340);
+        ctx.clientEntityAction(now + 1, ConnectionEvents.ACTION_START_SPRINTING);
+        run();
+        for (int i = 0; i < 5; i++) {
+            attack(A);
+            sync();
+            run();
+        }
+        assertEquals(5, failed(CheckType.KILLAURA_A));
+        assertEquals(4, aura.violations(CheckType.KILLAURA_A));
+    }
+
+    /** The same standing still, where only the packets' timing proves the ticks: reported once ten confirm. */
+    @Test
+    void orderProvenByTimingAloneNeedsARun() {
+        start(340);
+        for (int i = 0; i < 9; i++) {
+            sprintReset();
+            attack(A);
+            tick();
+        }
+        assertEquals(9L, aura.failures(CheckType.KILLAURA_A));
+        assertEquals(0, failed(CheckType.KILLAURA_A));
+        sprintReset();
+        attack(A);
+        tick();
+        assertEquals(1, failed(CheckType.KILLAURA_A));
+        assertEquals(1, aura.violations(CheckType.KILLAURA_A));
+    }
+
+    /** A player standing still sneaks in a tick without a flying packet and attacks in the next one. */
+    @Test
+    void changeInASkippedTickBeforeTheAttackSaysNothing() {
+        start(340);
+        for (int i = 0; i < 40; i++) {
+            ctx.clientEntityAction(now + 1, i % 2 == 0 ? ConnectionEvents.ACTION_START_SNEAKING
+                    : ConnectionEvents.ACTION_STOP_SNEAKING);
+            now += TICK;
+            attack(A);
+            tick();
+            tick();
+        }
+        assertEquals(0, failed(CheckType.KILLAURA_A));
     }
 
     /** A mod that removes a crystal at the hit picks again: the next hit meets who stands behind it. */
@@ -204,14 +367,14 @@ class ModernAuraTest {
         ctx.clientSwing(now + 2);
         ctx.clientAttack(now + 3, B);
         ctx.clientSwing(now + 4);
-        tick();
+        run();
         assertEquals(0, ctx.skippedBeforeTick());
         assertEquals(0, failed.getOrDefault(CheckType.KILLAURA_B, 0));
         ctx.clientAttack(now + 1, B);
         ctx.clientSwing(now + 2);
         ctx.clientAttack(now + 3, 70);
         ctx.clientSwing(now + 4);
-        tick();
+        run();
         assertEquals(1, failed.getOrDefault(CheckType.KILLAURA_B, 0));
     }
 
@@ -292,17 +455,19 @@ class ModernAuraTest {
         assertEquals(0L, noSwing());
     }
 
-    /** An idle packet, the translator's or its own, does not split a tick. */
+    /** An idle packet, the translator's or its own, does not split a tick (proven by timing: the second is reported). */
     @Test
     void twoTargetsInOneTickAroundAnIdlePacketFail() {
         start(340);
-        ctx.clientAttack(now + 1, A);
-        ctx.clientSwing(now + 2);
-        idlePacket();
-        ctx.clientAttack(now + 4, B);
-        ctx.clientSwing(now + 5);
-        tick();
-        assertEquals(1, failed.getOrDefault(CheckType.KILLAURA_B, 0));
+        for (int i = 0; i < 2; i++) {
+            ctx.clientAttack(now + 1, A);
+            ctx.clientSwing(now + 2);
+            idlePacket();
+            ctx.clientAttack(now + 4, B);
+            ctx.clientSwing(now + 5);
+            tick();
+            assertEquals(i, failed.getOrDefault(CheckType.KILLAURA_B, 0));
+        }
         assertEquals(0L, noSwing());
     }
 

@@ -200,18 +200,15 @@ check whose rule differs gets its variant chosen in its constructor. The 1.8.8 p
 **Canonical states.** The core keeps one `int` per block. On 1.8.8 it is `id << 4 | data`, as now. A modern engine
 maps each server state (its global id) to the state the client in question collides with:
 
-1. a state whose shapes and movement effects equal a 1.8 state's for that client's release maps to that 1.8 state
-   (stone, wool, slabs, most cubes, plants, rails, carpets, ...), so every 1.8 table (`BlockShapes`, `RayShapes`,
-   `BlockHardness`) keeps working;
-2. anything else is `UNKNOWN` until phase 4 gives modern shapes their own range above the 1.8 states (a shape id per
-   distinct collision shape: 26.x has tens of thousands of states but far fewer shapes), widening the packed `either` states
-   from 12 to 14 bits. The 1.8 states stay below 4096 and their path does not change.
-
-Tables are `int[]` indexed by global state id, one per client family (1.8 through ViaRewind, 1.9-1.12, 1.13-1.20.x,
-1.21+, as far as their shapes differ), built once at engine start from PacketEvents' state data. Each player points
-at its family's table: one array read per block. For clients older than the server, the table follows ViaVersion's
-own mapping data when ViaVersion is installed, so the state is the one the client was actually sent; Grim
-models this with client-version branches in its collision data.
+- **Clients of the server's own release or newer** (built, phase 3): the server itself knows its blocks. `ServerBlocks` asks
+  each of its some 30,000 block states once at startup for everything the checks read (collision boxes, outline,
+  friction, speed and jump factors, fluid, climbing, stuck-in-block, ...) and gives equal ones the same state of a
+  `BlockTable`: some 1,500, numbered from 4096 up, above the 1.8 states, whose path does not change. No table to write by
+  hand or to keep up to date: a new release's blocks are right the day it comes out, also those that a datapack or a fork
+  adds. A shape that depends on more than the state (a moving piston, a shulker box, bamboo's offset) is `UNSURE`: never
+  judged.
+- **Clients older than the server** (phase 6): a table that follows ViaVersion's own mapping data, so the state is the one
+  the client was actually sent. Until then the checks that need the world leave them out.
 
 **Reading the world.** Bukkit's `getBlockData` allocates a wrapper per call. The modern reader binds
 `MethodHandle`s once at startup to the vanilla level (`ServerLevel.getChunkSource().getChunkNow`, the chunk sections,
@@ -221,8 +218,25 @@ from 26.1, so one reader covers Paper 1.20.5+ and all 26.x servers. Spigot befor
 1.17-1.20.4 (Spigot names) get name tables per release in a later phase. Where no reader binds, the world checks are
 not judged; the rest still runs.
 
-`BlockSync` (the blocks the client may hold differently) stays: Cryon follows the differences instead of keeping a
-copy of every chunk per player, which is where Grim spends its memory.
+**What the client sees.** The differences are followed instead of a copy of every chunk per player, which is where Grim
+spends its memory. On 1.8.8 that is `BlockSync`; on a modern server `ClientBlocks` (core), one per connection, fed by the
+network thread:
+
+- what the server sent (`sent`, `chunk`, `unload`), each with the transaction before it: once the client has answered a
+  later one it has it for certain, and between the two it has the old or the new state (`BlockStates.either`);
+- what the client did itself (`BlockFeed` resolves its digs and clicks as the client does, `act`): from 1.19 a client keeps
+  its own prediction until the server's answer (`ClientboundBlockChangedAckPacket`), then shows what the server had sent
+  meanwhile (`BlockStatePredictionHandler`). A click is about the block the client saw: the world may already hold one
+  that is sent a moment later, so what a check last read in the cell comes before it, and where nobody had read it the
+  drain settles it once all is told (`LATE`);
+- what the server shows to one player alone, and blocks its own packets are late for.
+
+The world is read once per tick, before the server changes any block, by `BlockService` in the drain lanes: a cell without
+a pending change is the server's own. The network threads write what the main thread sent a moment later, so at the end of
+each tick a line is drawn on every event loop, and a session is judged only if its loop has crossed it; otherwise its ticks
+wait for the next drain. `ClientBlocks` may say that it does not know a cell; it may never rule out what the client saw.
+That is what its tests hold it to, tick by tick and cell by cell: a simulation of both sides, and two clients on a real
+Paper 1.21.11 (`LiveModernBlocksTest`).
 
 ### 3.6 Entities
 
@@ -300,7 +314,8 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 | 1 | `serverVersion` in the contract and traces; `ServerEngine` with `LegacyEngine`; startup selection | Corpus, simulator, JMH unchanged |
 | 2 | 2a: engine seam, `modern` source set, sessions and pings behind the flag, live test on Paper 1.21.11. 2b: contract additions (§3.3), entity tracking; combat checks, Timer and the packet checks on native 1.20.5-26.x clients; world checks not judged; live test on modern Paper with modern-protocol bots | A legit bot gives 0 flags and every cheat bot is caught on Paper 1.21.x |
 | | Built (2026-12-22, #309, #358): sessions, pings, `/tick`, teleports, rotations, entities with poses and attributes, clicks with both hands, windows, crystals. Judged on 1.20.5+ clients: ReachA/B, HitboxA/B, BacktrackE, KillAuraA, B, D, F, G, I, M, N, AimA-O, AutoClicker, PacketOrderA-C, TimerA-C, BadPacketsA, B, M, InteractF (from 1.11) | Live test on Paper 1.21.11: 0 flags on legit clients, 11 of 11 cheats caught; 2,000 fuzzed connections |
-| 3 | Modern world: allocation-free reader, mapping tables; PredictionA, Wall, Phase, Interact, Scaffold on the mapped blocks | The oracle passes on a modern server's blocks |
+| 3 | Modern world: allocation-free reader, block table; PredictionA, Wall, Phase, Interact, Scaffold on the server's blocks | The oracle passes on a modern server's blocks |
+| | Built (2026-12-22): the block table, the reader, `ClientBlocks`, PhaseA-D on them | 72,000 simulated games without a wrong block; live test on Paper 1.21.11: no wrong block, PhaseA-D 0 flags on legit walkers, both phasers caught |
 | 4 | Modern movement and blocks: every collision shape (Grim's `CollisionData` as the base, proven by the oracle), water/lava flow, swimming, crawling, elytra, riptide, powder snow, honey, bubble columns, scaffolding | PredictionA judges every block of 26.x |
 | 5 | Modern combat: attack cooldown, sweep, crits, shields, crystals, totems, mace, spears; interaction-range attributes | Red team holes for each mechanic tracked |
 | 6 | Older and newer clients on modern servers (ViaBackwards, ViaRewind, 1.8.9 included), with Via's mapping chain | 1.8.9 bots through ViaRewind: 0 flags legit |

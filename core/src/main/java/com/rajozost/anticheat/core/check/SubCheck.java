@@ -56,6 +56,10 @@ public final class SubCheck {
         }
     }
 
+    /** A pass that proves less than a whole one: the buffer loses {@code weight} (0-1) of the decay. */
+    public void passWeighted(CheckSettings s, double weight) {
+        buffer = Math.max(0.0D, buffer - s.decay * weight);
+    }
 
     public void fail(PlayerContext player, CheckSettings s, ViolationSink sink, double magnitude, String detail) {
         fail(player.uuid(), player.name(), player.latency().medianRttNanos(), s, sink, magnitude, detail);

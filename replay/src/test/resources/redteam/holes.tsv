@@ -61,7 +61,7 @@ via-velocity-explosion-1.21.11	0.000000	% af skubbet fjernet	kept 1	5/5	0.391: P
 via-velocity-delay-1.21.11	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 1040 VelocityC 2 VelocityH 225
 via-velocity-kbdelay-1.21.11	0.000000	ms holdt i snit pr. knockback	holdMs 0, chance 0	5/5	5.4: KnockbackDelayA 16 KnockbackDelayB 2 KnockbackDelayC 21
 via-velocity-txhold-1.21.11	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: PredictionA 1091 VelocityB 105 VelocityF 272
-via-velocity-jumpreset-1.21.11	16.944444	% af knockbacks nulstillet	chance 0.602	0/5	17.8: VelocityB 1
+via-velocity-jumpreset-1.21.11	19.466667	% af knockbacks nulstillet	chance 0.688	0/5	-
 via-aura-eating-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 2
 via-aura-blocking-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraE 3
 via-aura-digging-1.12.2-40ms	0.000000	slag/min	chance 0	5/5	0.6: KillAuraA 3
@@ -88,10 +88,10 @@ timer-150ms	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerC 1
 timer-slow	1.162109	% langsommere	speed 0.988	5/5	1.23: TimerB 2
 timer-slow-blink	1.165202	% langsommere	speed 0.988, holdMs 106, everyMs 1875	5/5	1.23: TimerB 2
 timer-pulse	0.000000	ms forspring pr. puls	fast 1, fastTicks 20, slow 1, slowTicks 20	5/5	3.485: TimerB 753
-tickbase-past	50.003333	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TickBaseB 5
+tickbase-past	50.003333	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TickBaseB 6
 tickbase-future	50	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TimerA 12
-tickbase-part-20ms	50.003333	ms forskudt	ticks 1, lost 0, catchUp 6, cooldownMs 300	5/5	100: TickBaseA 15 TimerA 3
-tickbase-part-150ms	50.003333	ms forskudt	ticks 1, lost 0, catchUp 4.582, cooldownMs 300	5/5	100: TickBaseB 12
+tickbase-part-20ms	50.003333	ms forskudt	ticks 1, lost 0, catchUp 6, cooldownMs 300	5/5	100: FakeLagD 2 TickBaseA 15 TimerA 4
+tickbase-part-150ms	50.003333	ms forskudt	ticks 1, lost 0, catchUp 4.582, cooldownMs 300	5/5	100: FakeLagD 5 TickBaseB 12
 backtrack-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
 smart-backtrack-20ms	31.000000	ms i snit pr. slag	maxMs 31, minShare 1, chance 1	5/5	32: BacktrackA 1
 smart-backtrack-tick-20ms	0.000000	ms i snit pr. slag	maxMs 0, minShare 1, chance 1	5/5	0.794: BacktrackA 17
@@ -102,6 +102,12 @@ smart-backtrack-80ms	33.433109	ms i snit pr. slag	maxMs 500, minShare 1, chance 
 smart-backtrack-tick-80ms	54.883114	ms i snit pr. slag	maxMs 500, minShare 1, chance 0.11	5/5	55.6: BacktrackF 5
 selective-backtrack-80ms	48.000000	ms	holdMs 48	5/5	52: HitboxB 1 MisplaceB 1
 fakelag-80ms	253.000000	ms længste faktiske hold	maxMs 681, minShare 0.785, recoilMs 485	5/5	304: FakeLagD 3
+lagrange-hold-20ms	64.000000	ms længste faktiske hold	maxMs 50, minShare 0.633, pauseMs 1690	5/5	65: FakeLagD 1
+lagrange-sleep-20ms	72.000000	ms længste faktiske hold	maxMs 72, minShare 1, pauseMs 500	5/5	116: FakeLagD 1
+lagrange-hold-80ms	62.000000	ms længste faktiske hold	maxMs 47, minShare 1, pauseMs 500	5/5	105: FakeLagD 3
+lagrange-sleep-80ms	72.000000	ms længste faktiske hold	maxMs 72, minShare 1, pauseMs 500	5/5	113: FakeLagD 2
+lagrange-hold-150ms	63.000000	ms længste faktiske hold	maxMs 25, minShare 0.928, pauseMs 303	5/5	105: FakeLagD 4
+lagrange-sleep-150ms	99.000000	ms længste faktiske hold	maxMs 99, minShare 0.848, pauseMs 1704	4/5	100: FakeLagD 1
 backtrack-filler-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
 backtrack-mob-20ms	294.000000	ms	holdMs 294	4/5	298: BacktrackE 4
 backtrack-continuous-20ms	294.000000	ms	holdMs 294	5/5	298: BacktrackE 4
@@ -171,12 +177,22 @@ aim-yaw-only-linear	0.468750	grader pr. tick	speedDeg 0.469, noiseDeg 0.188, noi
 aim-yaw-only-eased	0.000000	andel af vinklen pr. tick	share 0, noiseDeg 0, noiseCorr 0	5/5	0.016: AimP 35
 aim-yaw-only-momentum	0.015625	andel af vinklen pr. tick	share 0.016, momentum 0, noiseDeg 0, noiseCorr 0	5/5	0.019: AimP 3
 aim-yaw-only-jitter	0.015625	andel af vinklen pr. tick	share 0.016, noiseDeg 0, noiseCorr 0, noiseCounts 0	5/5	0.031: AimD 17 AimN 3
+aura-random-share	0.276920	andel af vinklen pr. tick	share 0.277, spread 0.494, wander 0.277	0/5	0.303: AimH 46
+aura-sprintreset-1.8.9	0.000000	% af slagene	share 0	5/5	0.391: KillAuraA 24
+aura-post-1.8.9	0.000000	% af slagene	share 0	5/5	0.391: KillAuraA 21
+via-aura-sprintreset-1.12.2	1.953125	% af slagene	share 0.02	0/5	2.344: KillAuraA 6
+via-aura-post-1.12.2	2.343750	% af slagene	share 0.023	0/5	2.734: KillAuraA 3
+via-aura-sprintreset-1.21.1	1.953125	% af slagene	share 0.02	5/5	2.344: KillAuraA 9
+via-aura-post-1.21.1	2.343750	% af slagene	share 0.023	5/5	2.734: KillAuraA 18
 serverlag-stall	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-stall-catchup	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-tps	15.000000	TPS under 20	tps 5	5/5	-
 serverlag-spikes	900.000000	ms stop	stallMs 900	5/5	-
 slowframes-fights	52.421875	fps under 60	fps 7.578	3/5	52.9: FakeLagA 16
 slowframes-stutter	155.000000	ms længste billede	longestMs 155	5/5	160: FakeLagA 5
+slowframes-heavy-ticks	29.000000	ms pr. tick	tickMs 29	3/5	30: BacktrackA 56
+lossy-line	4.843750	% tab	loss 4.844	5/5	4.922: BacktrackB 2
+lossy-line-proxy	10.000000	% tab	loss 10	5/5	-
 velocity-horizontal	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityB 41 VelocityF 46
 velocity-both	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 65 VelocityB 40 VelocityF 48
 velocity-vertical	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 71

@@ -218,6 +218,25 @@ class VelocityWindowTest {
         }
     };
 
+    /** {@code n} knockbacks and pushes in one server tick, all different (a fight in a crowd, TNT going off). */
+    static Script crowd(int n) {
+        return (t, i) -> {
+            if (i % 80 != 40) {
+                return;
+            }
+            Random r = new Random(i * 31L + n);
+            for (int k = 0; k < n; k++) {
+                double x = 0.8D * r.nextDouble() - 0.4D;
+                double z = 0.8D * r.nextDouble() - 0.4D;
+                if (k % 5 == 1 || k % 5 == 4) {
+                    t.explosion((float) x, 0.2F + 0.4F * r.nextFloat(), (float) z);
+                } else {
+                    t.velocity(x, 0.3D + 0.1D * r.nextDouble(), z);
+                }
+            }
+        };
+    }
+
     static VelocityWindowTest play(int delay, int jitter, boolean antiKb, long seed, Script script) {
         VelocityWindowTest t = new VelocityWindowTest();
         t.jitterRandom = new Random(seed * 31L + 7L);
@@ -265,6 +284,31 @@ class VelocityWindowTest {
                 assertEquals(0, t.failures.size(), what + ": " + t.failures);
                 assertEquals(0, t.velocityFailures.size(), what + ": " + t.velocityFailures);
             }
+        }
+    }
+
+    /**
+     * More knockbacks at once than one tick tries results for: until 2026-12-23 the closest wrong one counted as taken,
+     * and the one the client took a tick later failed.
+     */
+    @Test
+    void legitPassesACrowd() {
+        for (int n = 4; n <= 12; n += 2) {
+            for (int d = 0; d <= 6; d++) {
+                for (int j = 0; j <= 2; j++) {
+                    VelocityWindowTest t = play(d, j, false, 7000 + n * 100 + d * 7 + j, crowd(n));
+                    assertEquals(0, t.failures.size(), n + " at once, delay " + d + " jitter " + j + ": " + t.failures);
+                }
+            }
+        }
+    }
+
+    @Test
+    void ignoredCrowdFailsInTheWindow() {
+        for (int d = 0; d <= 6; d++) {
+            VelocityWindowTest t = play(d, 0, true, 8000 + d, crowd(7));
+            // 15 crowds.
+            assertTrue(t.windowFailures >= 15, "delay " + d + " window failures " + t.windowFailures);
         }
     }
 

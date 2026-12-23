@@ -222,4 +222,78 @@ class HandOnItsWayTest {
         answerAll();
         assertFalse(ctx.handItemMayDiffer());
     }
+
+    /**
+     * The client's own switch was on its way when the server wrote its S09: the client reports the server's slot after
+     * that switch, and its key takes it back in the same tick (physics oracle, stone with items, seed 161).
+     */
+    @Test
+    void theEchoOfAServerSlotIsKnownBehindASwitchOnItsWay() {
+        held(4);
+        ctx.serverHeldItemChange(++now, 1);
+        transaction();
+        ctx.clientHeldItemChange(++now, 3);
+        tick();
+        answerAll();
+        ctx.clientHeldItemChange(++now, 1);
+        tick();
+        events.clear();
+        ctx.clientHeldItemChange(++now, 3);
+        assertTrue(events.contains("may-go-on"), events.toString());
+        tick();
+        // The client's own switches, there and back, a tick apart: no use goes on through them.
+        ctx.clientHeldItemChange(++now, 1);
+        tick();
+        events.clear();
+        ctx.clientHeldItemChange(++now, 3);
+        assertFalse(events.contains("may-go-on"), events.toString());
+    }
+
+    /**
+     * The client's own switch to the very slot of the S09 was on its way: it is not the echo, which follows once the
+     * client has the S09 (physics oracle, slime with items, seed 275).
+     */
+    @Test
+    void theClientsOwnSwitchToTheServersSlotIsNoEcho() {
+        held(4);
+        transaction();
+        ctx.serverHeldItemChange(++now, 2);
+        transaction();
+        ctx.clientHeldItemChange(++now, 2);
+        tick();
+        ctx.clientHeldItemChange(++now, 0);
+        assertFalse(events.contains("may-go-on"), events.toString());
+        tick();
+        answerAll();
+        ctx.clientHeldItemChange(++now, 2);
+        tick();
+        events.clear();
+        ctx.clientHeldItemChange(++now, 0);
+        assertTrue(events.contains("may-go-on"), events.toString());
+    }
+
+    /**
+     * Two S09s, to another slot and back, may reach the client before one tick: the stack in use never left its hand
+     * (physics oracle, Speed and Jump Boost with jitter and items, seed 301).
+     */
+    @Test
+    void aUseMayGoOnThroughTwoServerSlotsThatCancelOut() {
+        held(1);
+        ctx.serverHeldItemChange(++now, 4);
+        transaction();
+        assertFalse(events.contains("may-go-on"), events.toString());
+        ctx.serverHeldItemChange(++now, 1);
+        assertTrue(events.contains("may-go-on"), events.toString());
+        transaction();
+        answerAll();
+        tick();
+        // The client had the first before the second was written: the use is over.
+        events.clear();
+        ctx.serverHeldItemChange(++now, 4);
+        transaction();
+        answerAll();
+        tick();
+        ctx.serverHeldItemChange(++now, 1);
+        assertFalse(events.contains("may-go-on"), events.toString());
+    }
 }

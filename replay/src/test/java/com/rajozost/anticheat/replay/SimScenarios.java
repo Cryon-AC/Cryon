@@ -271,6 +271,26 @@ final class SimScenarios {
                     c.longFramesPerSecond = 6;
                     c.down.jitterMs = c.up.jitterMs = 8;
                 }));
+        // A weak PC: every tick takes 20 ms, so a frame's flying packets follow its answers late and one after another.
+        s.add(network("sim-legit-net-fights-heavy-ticks", "legit", "-",
+                "300 s, seven fights at 12 fps with ticks of 20 ms, 60 fps between them, 20 ms, jitter 8", 94, c -> {
+                    longFights(c);
+                    c.fightFps = 12;
+                    c.tickCostMs = 20;
+                    c.down.jitterMs = c.up.jitterMs = 8;
+                }));
+        // Packets lost and sent again as TCP does: every loss on a line holds the answers for about the same time.
+        s.add(network("sim-legit-net-tcp-loss", "legit", "-",
+                "300 s, seven fights, 40 ms, jitter 5, 2 % loss sent again by TCP", 96, c -> {
+                    longFights(c);
+                    tcpLoss(c, 20, 0.02);
+                }));
+        s.add(network("sim-legit-net-tcp-loss-proxy", "legit", "-",
+                "300 s, seven fights, 40 ms, jitter 5, 1 % loss, a proxy that sends each tick as one packet", 95, c -> {
+                    longFights(c);
+                    tcpLoss(c, 20, 0.01);
+                    c.down.oneSegment = c.up.oneSegment = true;
+                }));
         s.add(network("sim-backtrack-30-long", "cheat", "BacktrackG",
                 "holds incoming packets 30 ms while fighting, 300 s with seven fights", 28, c -> {
                     longFights(c);
@@ -405,6 +425,41 @@ final class SimScenarios {
                     c.cheat = NetworkSimulation.Cheat.RANDOM_FAKELAG;
                     c.cheatMinMs = 300;
                     c.cheatMs = 600;
+                }));
+        // LagRange 2026-12-22: the packets held, or the whole client asleep, while the target walks up.
+        s.add(network("sim-bypass-lagrange-hold", "cheat", "FakeLagD",
+                "LagRange: own packets held 140-200 ms while the target walks into reach, 300 s on an 80 ms line", 164,
+                c -> {
+                    lagRange(c, 200);
+                    c.down.baseMs = c.up.baseMs = 40;
+                }));
+        s.add(network("sim-bypass-lagrange-sleep", "cheat", "FakeLagD",
+                "LagRange: the client sleeps 140-200 ms while the target walks into reach, 300 s", 165, c -> {
+                    lagRange(c, 200);
+                    c.lagRangeFreezes = true;
+                }));
+        s.add(network("sim-bypass-lagrange-sleep-150ms", "cheat", "FakeLagD",
+                "as sim-bypass-lagrange-sleep with 210-300 ms on a 150 ms line", 166, c -> {
+                    lagRange(c, 300);
+                    c.lagRangeFreezes = true;
+                    c.down.baseMs = c.up.baseMs = 75;
+                }));
+        s.add(network("sim-bypass-lagrange-aura", "cheat", "FakeLagD",
+                "as sim-bypass-lagrange-sleep with an aura that hits in the tick the target is in reach: behind the "
+                        + "first tick of its frame", 167, c -> {
+                    lagRange(c, 200);
+                    c.lagRangeFreezes = true;
+                    c.lagRangeHits = true;
+                }));
+        s.add(network("sim-legit-net-strafing-stalls", "legit", "-",
+                "300 s, seven fights with a target that strafes in and out of reach, 2 % loss both ways and a frame of "
+                        + "110-300 ms every ten seconds", 168, c -> {
+                    longFights(c);
+                    c.strafeHalfWidth = 4.0D;
+                    c.down.loss = c.up.loss = 0.02D;
+                    c.longFramesPerSecond = 0.1D;
+                    c.longFrameMinMs = 110;
+                    c.longFrameMaxMs = 300;
                 }));
         s.add(network("sim-bypass-pingspoof-500", "cheat", "HitboxA",
                 "PingSpoof: keep-alives and transactions held 500 ms", 43, c -> {
@@ -1236,6 +1291,8 @@ final class SimScenarios {
             c.hotbar = true;
         }));
 
+        s.addAll(CoverageScenarios.all());
+
         // 1.7.10 clients through ViaRewind (protocol 5, no INTERACT_AT): every check judges them.
         List<Scenario> legacy = new ArrayList<>();
         for (Scenario base : s) {
@@ -1364,7 +1421,16 @@ final class SimScenarios {
         });
     }
 
-    private static void longFights(NetworkSimulation.Config c) {
+    private static void lagRange(NetworkSimulation.Config c, long ms) {
+        longFights(c);
+        c.cheat = NetworkSimulation.Cheat.LAG_RANGE;
+        c.cheatMs = ms;
+        c.cheatMinMs = ms * 7 / 10;
+        c.recoilMs = 500;
+        c.strafeHalfWidth = 4.0D;
+    }
+
+    static void longFights(NetworkSimulation.Config c) {
         c.durationMs = 300_000;
         c.fights = new long[][]{{20_000, 45_000}, {65_000, 90_000}, {105_000, 115_000}, {140_000, 170_000},
                 {190_000, 205_000}, {230_000, 260_000}, {275_000, 290_000}};
@@ -1540,8 +1606,8 @@ final class SimScenarios {
         });
     }
 
-    private static Scenario bridge(String name, String label, String expected, String known, String notes, long seed,
-                                   BridgeSimulation.Technique technique, Consumer<BridgeSimulation> tweak) {
+    static Scenario bridge(String name, String label, String expected, String known, String notes, long seed,
+                           BridgeSimulation.Technique technique, Consumer<BridgeSimulation> tweak) {
         return new Scenario(name, label, expected, known, notes, RedTeam.BUILD_SCOPE, sink -> {
             BridgeSimulation sim = new BridgeSimulation(seed, 6_000, technique, sink);
             tweak.accept(sim);
@@ -1624,6 +1690,15 @@ final class SimScenarios {
         tweak.accept(config);
         return new Scenario(name, label, expected, "-", notes, TOTEM_SCOPE, config.protocol,
                 sink -> new TotemSimulation(config, sink).run());
+    }
+
+    /** Lost packets come again when TCP sends them again; the server writes three transactions a tick, as the plugin. */
+    private static void tcpLoss(NetworkSimulation.Config c, int oneWayMs, double loss) {
+        c.down.baseMs = c.up.baseMs = oneWayMs;
+        c.down.jitterMs = c.up.jitterMs = 5;
+        c.down.tcp = c.up.tcp = true;
+        c.down.loss = loss;
+        c.transactions = 3;
     }
 
     private static Scenario network(String name, String label, String expected, String notes, long seed,

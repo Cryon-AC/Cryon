@@ -35,6 +35,14 @@ public interface PredictionWorld extends BlockStates {
     }
 
     /**
+     * Where the client may have put its player back to since its last tick without a teleport of the server's
+     * ({@code ClientBlocks.returns}): three numbers each into {@code out}; returns how many.
+     */
+    default int returns(double[] out) {
+        return 0;
+    }
+
+    /**
      * True if the player rides or sleeps: the prediction does not follow then. Flight is not part of it: the client's
      * {@code isFlying} comes from its own packets ({@link ClientFlight}) and PredictionA predicts and judges it.
      */

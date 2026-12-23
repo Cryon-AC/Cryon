@@ -133,14 +133,32 @@ class ModernMovementChecksTest {
      */
     @Test
     void heldJumpKeyOnALadderFailsNothing() {
+        failNothing(true, new int[][] {{498, 1031}, {754, 1019}, {757, 1003}, {758, 1021}, {763, 1038}, {767, 1031},
+                {768, 1010}, {769, 1031}, {774, 1039}});
+    }
+
+    /**
+     * Knockbacks that 1 of 300 random runs met: a jump in the same tick that hides it (PredictionA, VelocityD), a step
+     * under a ceiling only a sprint jump reached (VelocityB), a ceiling that stopped another tick of its window than the
+     * closest (VelocityA), taken while the motion was still learned (PredictionA), a start 0.03 off that a sneak held
+     * back over an edge (PredictionA) or that was off the vine (107), a wall the client just did not reach (498).
+     */
+    @Test
+    void rareLegitKnockbacksFailNothing() {
+        failNothing(false, new int[][] {{754, 142}, {757, 38}, {757, 82}, {757, 106}, {763, 162}, {768, 115},
+                {774, 153}, {498, 2009}});
+        failNothing(true, new int[][] {{107, 1052}, {757, 5012}});
+    }
+
+    /** Legit runs of {release, seed}; the seed decides the jump key, the ceiling and the shapes. */
+    private static void failNothing(boolean surfaces, int[][] runs) {
         List<String> failures = new ArrayList<>();
-        int[][] runs = {{498, 1031}, {754, 1019}, {757, 1003}, {758, 1021}, {763, 1038}, {767, 1031}, {768, 1010},
-                {769, 1031}, {774, 1039}};
         for (int[] run : runs) {
             int seed = run[1];
-            Outcome o = run(run[0], seed, Cheat.NONE, false, ModernClientSimulation.SURFACES
-                            | ModernClientSimulation.JOINS | (seed % 2 == 0 ? ModernClientSimulation.SHAPES : 0),
-                    ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES, sim -> {
+            int features = !surfaces ? 0 : ModernClientSimulation.SURFACES | ModernClientSimulation.JOINS
+                    | (seed % 2 == 0 ? ModernClientSimulation.SHAPES : 0);
+            Outcome o = run(run[0], seed, Cheat.NONE, false, features,
+                    surfaces ? ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES : 0, sim -> {
                         sim.holdJump = seed % 4 >= 2;
                         sim.ceilingAll = seed % 4 == 3;
                     });
@@ -173,7 +191,8 @@ class ModernMovementChecksTest {
 
     @Test
     void sneakSprintIsSprintC() {
-        expect(Cheat.SNEAK_SPRINT, CheckType.SPRINT_C);
+        // 1.14-1.18.1 are judged on some four ticks of a run only, and fail a third of them: up to four runs.
+        expect(Cheat.SNEAK_SPRINT, CheckType.SPRINT_C, 4, sim -> { });
     }
 
     @Test
@@ -231,12 +250,17 @@ class ModernMovementChecksTest {
     }
 
     static void expect(Cheat cheat, CheckType type, Consumer<ModernMovementSimulation> tweak) {
+        expect(cheat, type, 2, tweak);
+    }
+
+    /** Flagged on every release, in the first two runs or else in one of the first {@code seeds}. */
+    private static void expect(Cheat cheat, CheckType type, int seeds, Consumer<ModernMovementSimulation> tweak) {
         List<String> missed = new ArrayList<>();
         for (int protocol : RELEASES) {
             int flags = 0;
             // Two seeds, more only where the client found no chance to cheat in them (few edges for FAST_FALL).
             long cheated = 0;
-            for (long seed = 1; seed <= 2 || cheated == 0 && seed <= 8; seed++) {
+            for (long seed = 1; seed <= 2 || flags == 0 && seed <= seeds || cheated == 0 && seed <= 8; seed++) {
                 Outcome o = run(protocol, seed, cheat, false, tweak);
                 flags += o.flags(type);
                 cheated += o.sim.cheatTicks;
