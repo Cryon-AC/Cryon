@@ -315,6 +315,14 @@ simulator's synthetic patterns flag exactly as before. Unit test `SnapTest.snapO
 **End crystals (2026-12-22).** For 1.9+ clients an end crystal counts like a player: a turn of 15+ degrees in one tick
 onto its centre, then the attack on it. `SnapTest.snapOntoAnEndCrystalFailsFor19Only`.
 
+**Weight on jittery lines (2026-12-23).** The closest of the target's candidate positions counts, and on a line with
+jitter or loss they lie apart, so their windows together cover degrees instead of 0.3. Over 53,650 judged turns of the
+synthetic legit fights the share that ends in a window grows with the angle covered: 0.3 % at one or two windows, 1.1 %
+at 6-8, 2.1 % at 12-20, 3.2 % at 20-40. A 1.8.9 bot (80 ms, 35 ms jitter, 2 % loss) had two such failures within ten
+turns, both right after a burst: confirmed. A failure now weighs `2 * min(1, 4 / windows covered)`: with up to 4 windows
+(two candidates from two eye positions) nothing changes, beyond that an aura needs a few more snaps, and it keeps
+snapping. `SnapTest.snapOntoOneOfManyCandidatesWeighsLess`.
+
 **What it does not catch.** An aura that turns over several ticks (smoothing), aims at a random point of the hitbox,
 or never rotates (Vape KillAura as recorded here; HitboxA catches its misses).
 
