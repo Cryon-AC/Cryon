@@ -38,8 +38,9 @@ Judged as version branches of the same model, only flags (`docs/CLIENT-1.9.md`, 
 `version.BlockPick` gives the release's eye heights (1.27 crouching from 1.14, 0.4 swimming from 1.13), look formula,
 pick yaw (head yaw up to 1.10, the current yaw from 1.11, from 1.21.11 also the previous one: the item pick) and move
 threshold; a client that skips idle ticks never has an exact eye and may have picked with the previous tick's rotation,
-once per tick it skipped (`SkipClock`). A click of a sprinting 1.13+ client that only the swimming eye explains is judged
-without it unless the main thread finds water or a low ceiling around the player (`SwimClicks`). E judges a sprinting
+once per tick it skipped (`SkipClock`). A click only the eye of a lower pose explains (a sprinting 1.13+ client's that may
+swim; from 1.14 also one that crouches or lies by itself for want of room, without shift or sprint) is judged without
+that eye unless the main thread finds water or a low ceiling around the player (`PoseClicks`). E judges a sprinting
 1.13+ client's clicks where the upright eye hits, and takes a skipped tick for a look that only grazes the clicked cell's
 cube; D counts the skipped ticks a turn may have been held; G compares the turns whose click cannot have come from the
 look before. H accepts the 1.14+ hit at the eye inside the clicked block, F accepts fire from 1.16. The bridging

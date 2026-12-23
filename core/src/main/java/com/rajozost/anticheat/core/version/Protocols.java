@@ -131,6 +131,14 @@ public final class Protocols {
         return protocol >= V1_13;
     }
 
+    /**
+     * 1.14+ ({@code Player.updatePlayerPose}): without room for the box of its pose the client crouches, or lies down where
+     * the crouching box has none either, whatever its shift key.
+     */
+    public static boolean crouchesUnderBlocks(int protocol) {
+        return protocol >= V1_14;
+    }
+
     /** 1.14+: shift while flying keeps the standing pose ({@code isShiftKeyDown() && !abilities.flying}). */
     public static boolean flyingShiftStands(int protocol) {
         return protocol >= V1_14;

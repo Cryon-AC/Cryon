@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.MouseStep;
+import com.rajozost.anticheat.core.check.PoseClicks;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
@@ -13,12 +14,14 @@ import com.rajozost.anticheat.core.check.wall.BlockCache;
 import com.rajozost.anticheat.core.check.wall.BlockView;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.LineOfSight;
+import com.rajozost.anticheat.core.check.wall.LowPose;
 import com.rajozost.anticheat.core.check.wall.PlayerCovers;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.BlockPick;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwimPose;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -64,7 +67,9 @@ import java.util.function.Supplier;
  * threshold as slack on the eye, always for a client that skips idle ticks; InteractB with the release's pick border (0
  * from 1.9) and the crouching box of a sneaking player for a 1.14+ viewer, only where the span up to the interaction is
  * certainly one tick (the others' interpolation may have run on through skipped ticks). A pick from inside the dug
- * block hits it in every release. ViaVersion drops off-hand block clicks and turns a click without a block into a
+ * block hits it in every release. A judgement only the eye of a lower pose passes (a 1.13+ swimmer's; a 1.14+ client's
+ * that crouches or lies by itself where a block leaves no room) waits for the main thread to look at the blocks around
+ * the player ({@link PoseClicks}), so no such eye counts in the open. ViaVersion drops off-hand block clicks and turns a click without a block into a
  * face-255 {@code C08}, which is not judged; the cursor keeps the 1/16 quantisation.
  *
  * <p><b>InteractE</b>: a dug face (START or FINISH) whose plane every possible eye point is behind. The pick's ray
@@ -107,12 +112,19 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         final int x;
         final int y;
         final int z;
-        final double[] eye;
+        /** The eyes of the poses the client's packets say; with the lower one's too once {@link #lower} let it in. */
+        double[] eye;
         final double[] target;
         final long ackedSequence;
         final UUID player;
         final String name;
         final long pingNanos;
+        /** 1.13+: how low {@link #eye} goes in the crouching and the swimming pose (NaN: not one of the release's). */
+        double crouchedEye = Double.NaN;
+        double lyingEye = Double.NaN;
+        double feetY;
+        double slack;
+        boolean maySwim;
         LineOfSight.Proof proof;
         /**
          * A dig: the client's own look rays to the block ({@link #RAY} doubles each: origin, unit direction, distance at which it
@@ -201,6 +213,18 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     /** The eye heights of interaction i's pick from {@code i * BlockPick.MAX_EYES}, {@link #eyeCount} of them. */
     private final double[] eyeHeights = new double[MAX_PENDING * BlockPick.MAX_EYES];
     private final int[] eyeCount = new int[MAX_PENDING];
+    /** The eyes looked from: those of {@link #ownEyes}, or the one of {@link #lowerEye}. */
+    private double[] heights = eyeHeights;
+    private int eyeFrom;
+    private int eyeTo;
+    private final double[] oneEye = new double[1];
+    /** The client may have been sprinting, so swimming; {@link #lowers}: the world tells which lower poses it can have had. */
+    private final boolean[] maySwim = new boolean[MAX_PENDING];
+    private final boolean[] lowers = new boolean[MAX_PENDING];
+    /** InteractB: the lower pose from whose eye the player or crystal does not cover the target ({@link SwimPose#OWN}: none). */
+    private final int[] coverPose = new int[MAX_PENDING];
+    /** Judgements only a lower pose's eye passes; null until the first. */
+    private volatile PoseClicks poseClicks;
     private final double[] slack = new double[MAX_PENDING];
     private final float[] prevYaw = new float[MAX_PENDING];
     private final float[] prevPitch = new float[MAX_PENDING];
@@ -329,7 +353,10 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         targets[i] = target;
         pick.follow(player);
         int o = i * BlockPick.MAX_EYES;
-        eyeCount[i] = pick.eyes(player, eyeHeights, o);
+        // A 1.8 server's world tells whether the client can have swum or had no room for its pose (PoseClicks).
+        lowers[i] = pick.modern() && player.modernSelf() == null;
+        maySwim[i] = pick.maySwim(player);
+        eyeCount[i] = lowers[i] ? pick.uprightEyes(player, eyeHeights, o) : pick.eyes(player, eyeHeights, o);
         eyeX[i] = self.baseX();
         eyeBaseY[i] = self.baseY();
         eyeZ[i] = self.baseZ();
@@ -359,6 +386,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             covers.setCrystalsOnly(player.tickGapAt(pendingNanos) != 0);
             coverOutcome[i] = covers.hiddenBehind(player, -1, eyes[i], oneTarget, occluders, false);
             coverCrystal[i] = coverOutcome[i] >= 0 && covers.crystal(coverOutcome[i]);
+            coverPose[i] = coverOutcome[i] >= 0 ? uncovered(player, i) : SwimPose.OWN;
         } else {
             coverOutcome[i] = PlayerCovers.SKIP;
         }
@@ -376,6 +404,9 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         pendingDig = -1;
         boolean dug = dugThisTick;
         dugThisTick = false;
+        if (poseClicks != null) {
+            judgeAnswered(player);
+        }
         judgeReturn(player, dug);
         judgeFaces(player, n, forced);
         if (n == 0 || player.cameraAwayThisTick()) {
@@ -405,6 +436,13 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
                 Query q = new Query(arrival[i], dig, blockX[i], blockY[i], blockZ[i], eyes[i], targets[i], acked[i],
                         player.uuid(), player.name(), player.latency().medianRttNanos());
                 q.rays = dig && !forced ? lookRays(i) : null;
+                if (lowers[i]) {
+                    q.feetY = eyeBaseY[i];
+                    q.slack = unreported(i);
+                    q.maySwim = maySwim[i];
+                    q.crouchedEye = eyeBaseY[i] + pick.lowerEye(SwimPose.CROUCHED, maySwim[i]) - q.slack - EYE_SLACK;
+                    q.lyingEye = eyeBaseY[i] + pick.lowerEye(SwimPose.LYING, maySwim[i]) - q.slack - EYE_SLACK;
+                }
                 queue.add(q);
                 queued.incrementAndGet();
             }
@@ -446,11 +484,16 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             double behind = behind(face, x, y, z, minX, maxX, minY, maxY, minZ, maxZ);
             if (behind <= 0.0D) {
                 faceCheck.pass(s);
-            } else {
-                faceCheck.fail(player, s, sink, behind, String.format(
-                        "dug %d,%d,%d on its %s face from %.2f blocks behind that face", x, y, z, FACE_NAMES[face],
-                        behind));
+                continue;
             }
+            int pose = SwimPose.OWN;
+            for (int p = SwimPose.CROUCHED; p <= SwimPose.LYING && face == 0 && pose == SwimPose.OWN; p++) {
+                if (lowerEye(i, p) && eyeBaseY[i] + oneEye[0] - pad <= y) {
+                    pose = p;
+                }
+            }
+            fail(player, i, faceCheck, s, pose, behind, String.format(
+                    "dug %d,%d,%d on its %s face from %.2f blocks behind that face", x, y, z, FACE_NAMES[face], behind));
         }
     }
 
@@ -583,7 +626,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             playerCheck.pass(s);
             return;
         }
-        playerCheck.fail(player, s, sink, 1.0D, String.format(
+        fail(player, i, playerCheck, s, coverPose[i], 1.0D, String.format(
                 "%s %d,%d,%d through %s #%d: every line of sight enters that %s box first",
                 dig ? "dug" : "clicked", blockX[i], blockY[i], blockZ[i], coverCrystal[i] ? "end crystal" : "player",
                 outcome, coverCrystal[i] ? "crystal's" : "player's"));
@@ -594,14 +637,11 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
      * the client's own and a ray enters, else the block's nearest point from both eye heights.
      */
     private void judgeReach(PlayerContext player, int i, CheckSettings s, boolean lookKnown) {
+        ownEyes(i);
         double distance = lookKnown ? entry(i) : Intersections.MISS;
         if (distance == Intersections.MISS) {
             // No candidate look enters the block (InteractD judges that) or the look is the server's: the nearest point.
-            for (int e = 0; e < eyeCount[i]; e++) {
-                distance = Math.min(distance, Intersections.pointDistance(eyeX[i],
-                        eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES + e], eyeZ[i], cell));
-            }
-            distance -= unreported(i);
+            distance = nearest(i);
         }
         double excess = distance - reach[i] - NUMERIC_SLACK - s.margin;
         if (!s.enabled) {
@@ -611,8 +651,24 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             reachCheck.pass(s);
             return;
         }
-        reachCheck.fail(player, s, sink, excess, String.format("dug %d,%d,%d from %.2f blocks (reach %.1f)",
+        int pose = SwimPose.OWN;
+        for (int p = SwimPose.CROUCHED; p <= SwimPose.LYING && pose == SwimPose.OWN; p++) {
+            // Along its own look, if the look is known: InteractD's eye must be the same one.
+            if (lowerEye(i, p) && (lookKnown ? entry(i) : nearest(i)) <= reach[i] + NUMERIC_SLACK + s.margin) {
+                pose = p;
+            }
+        }
+        fail(player, i, reachCheck, s, pose, excess, String.format("dug %d,%d,%d from %.2f blocks (reach %.1f)",
                 blockX[i], blockY[i], blockZ[i], distance, reach[i]));
+    }
+
+    /** The block's nearest point from the eyes looked from. */
+    private double nearest(int i) {
+        double distance = Intersections.MISS;
+        for (int e = eyeFrom; e < eyeTo; e++) {
+            distance = Math.min(distance, Intersections.pointDistance(eyeX[i], eyeBaseY[i] + heights[e], eyeZ[i], cell));
+        }
+        return distance - unreported(i);
     }
 
     /** How far dig {@code i}'s eye may be from the last sent position: 0, or 0.03 when the client left its move out. */
@@ -631,8 +687,8 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         scratch.copyFrom(cell).expand(unreported(i));
         double best = Intersections.MISS;
         int formula = pick.lookFormula();
-        for (int e = 0; e < eyeCount[i]; e++) {
-            double ey = eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES + e];
+        for (int e = eyeFrom; e < eyeTo; e++) {
+            double ey = eyeBaseY[i] + heights[e];
             for (int r = 0; r < rotations; r++) {
                 for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
                     LookVector.variant(formula, trig, yaws[r], pitches[r], look);
@@ -650,12 +706,19 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             return;
         }
         scratch.copyFrom(cell).expand(slack[i] + s.margin);
+        ownEyes(i);
         if (rays(i, false) == 0.0D) {
             lookCheck.pass(s);
             return;
         }
         double miss = rays(i, true);
-        lookCheck.fail(player, s, sink, miss, String.format(
+        int pose = SwimPose.OWN;
+        for (int p = SwimPose.CROUCHED; p <= SwimPose.LYING && pose == SwimPose.OWN; p++) {
+            if (lowerEye(i, p) && rays(i, false) == 0.0D) {
+                pose = p;
+            }
+        }
+        fail(player, i, lookCheck, s, pose, miss, String.format(
                 "dug %d,%d,%d, the look missed the block by %.2f (yaw %.1f, pitch %.1f)",
                 blockX[i], blockY[i], blockZ[i], miss, curYaw, curPitch));
     }
@@ -668,8 +731,8 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         double best = MAX_EXPANSION;
         Aabb grown = scratch;
         int formula = pick.lookFormula();
-        for (int e = 0; e < eyeCount[i]; e++) {
-            double ey = eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES + e];
+        for (int e = eyeFrom; e < eyeTo; e++) {
+            double ey = eyeBaseY[i] + heights[e];
             for (int r = 0; r < rotations; r++) {
                 // Vanilla table, OptiFine Fast Math (up to 3.2E-3 rad off) and accurate sine, each exact.
                 for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
@@ -689,6 +752,85 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         return best;
     }
 
+    // ---- 1.13+: what only the eye of a lower pose explains -----------------------------------------------------------
+
+    /** Looks from the eyes of the poses the client's packets say. */
+    private void ownEyes(int i) {
+        heights = eyeHeights;
+        eyeFrom = i * BlockPick.MAX_EYES;
+        eyeTo = eyeFrom + eyeCount[i];
+    }
+
+    /** Looks from the eye of {@code pose} instead. False if the client has no such pose below those. */
+    private boolean lowerEye(int i, int pose) {
+        double height = lowers[i] ? pick.lowerEye(pose, maySwim[i]) : Double.NaN;
+        if (!(height < eyeHeights[i * BlockPick.MAX_EYES])) {
+            return false;
+        }
+        oneEye[0] = height;
+        heights = oneEye;
+        eyeFrom = 0;
+        eyeTo = 1;
+        return true;
+    }
+
+    /** InteractB: the first lower pose from whose eye interaction {@code i}'s target is not covered. At the arrival. */
+    private int uncovered(PlayerContext player, int i) {
+        for (int p = SwimPose.CROUCHED; p <= SwimPose.LYING; p++) {
+            if (!lowerEye(i, p)) {
+                continue;
+            }
+            double[] eye = eyes[i].clone();
+            eye[1] = eyeBaseY[i] + oneEye[0] - unreported(i) - EYE_SLACK;
+            if (covers.hiddenBehind(player, -1, eye, oneTarget, occluders, false) < 0) {
+                return p;
+            }
+        }
+        return SwimPose.OWN;
+    }
+
+    /**
+     * A failed judgement of interaction {@code i}. With a {@code pose} whose eye passes it, the world is asked first
+     * whether the client can have had it ({@link #drain}, at most a tick later).
+     */
+    private void fail(PlayerContext player, int i, SubCheck check, CheckSettings s, int pose, double magnitude,
+                      String detail) {
+        if (pose == SwimPose.OWN) {
+            check.fail(player, s, sink, magnitude, detail);
+            return;
+        }
+        PoseClicks clicks = poseClicks;
+        if (clicks == null) {
+            poseClicks = clicks = new PoseClicks();
+        }
+        int slot = clicks.add(eyeX[i], eyeBaseY[i], eyeZ[i], unreported(i), pick.poseNeeded(pose), maySwim[i], acked[i]);
+        if (slot < 0) {
+            check.pass(s);
+            return;
+        }
+        clicks.check[slot] = check.type.ordinal();
+        clicks.miss[slot] = magnitude;
+        clicks.detail[slot] = detail;
+        clicks.ask(slot);
+    }
+
+    /** The judgements {@link #drain} has answered, in order. */
+    private void judgeAnswered(PlayerContext player) {
+        PoseClicks clicks = poseClicks;
+        for (int k = clicks.take(); k >= 0; k = clicks.take()) {
+            SubCheck check = sub(TYPES[clicks.check[k]]);
+            CheckSettings s = config.get().get(check.type);
+            if (clicks.possible(k) || !s.enabled) {
+                check.pass(s);
+            } else {
+                check.fail(player, s, sink, clicks.miss[k], clicks.detail[k] + ", with room to stand");
+            }
+            clicks.detail[k] = null;
+        }
+    }
+
+    private static final CheckType[] TYPES = CheckType.values();
+
     // ---- InteractA by the client's own lines -------------------------------------------------------------------------
 
     /** Doubles per ray in {@link Query#rays}. */
@@ -704,6 +846,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
      * are shrunk by it: the ray from the real eye is this one shifted by at most the slack.
      */
     private double[] lookRays(int i) {
+        ownEyes(i);
         // Sized by the candidates seen so far: most digs have one eye and a few rotations, and a player who never digs
         // needs none (MAX_EYES x MAX_ROTATIONS would be 7 KB for every player).
         int most = eyeCount[i] * rotations * LookVector.TRIG_VARIANTS * RAY;
@@ -715,8 +858,8 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         reachCell.set(cell.minX - slack[i], cell.minY - slack[i], cell.minZ - slack[i], cell.maxX + slack[i],
                 cell.maxY + slack[i], cell.maxZ + slack[i]);
         int formula = pick.lookFormula();
-        for (int e = 0; e < eyeCount[i]; e++) {
-            double ey = eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES + e];
+        for (int e = eyeFrom; e < eyeTo; e++) {
+            double ey = eyeBaseY[i] + heights[e];
             for (int r = 0; r < rotations; r++) {
                 for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
                     LookVector.variant(formula, trig, yaws[r], pitches[r], look);
@@ -810,6 +953,10 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
      * (same marks, same teleport grace). Call from the thread that may read {@code blocks}, once per server tick.
      */
     public void drain(BlockView blocks, long now, long serverTeleportNanos, long mark, long markDone) {
+        PoseClicks clicks = poseClicks;
+        if (clicks != null && clicks.waiting()) {
+            clicks.answer((x, y, z, swims, off, acked) -> LowPose.lowest(blocks, x, y, z, swims, off, acked));
+        }
         CheckSettings s = config.get().get(CheckType.INTERACT_A);
         for (Iterator<Query> it = proven.iterator(); it.hasNext(); ) {
             Query q = it.next();
@@ -835,13 +982,40 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             }
             BlockView view = view(blocks, q);
             q.proof = sight.hiddenByBlocks(q.eye, q.target, view, q.ackedSequence);
-            if (q.proof == null && !raysBlocked(q, view)) {
+            if (q.proof == null && !raysBlocked(q, view) || seenLower(q, blocks, view)) {
                 wallJudged++;
                 wallCheck.pass(s);
             } else if (proven.size() < MAX_QUEUED) {
                 proven.add(q);
             }
         }
+    }
+
+    /**
+     * True if the client can have had a lower pose there and sees the target from its eye. {@code q} goes on with that eye,
+     * and without its look rays, which are the upright eyes'.
+     */
+    private boolean seenLower(Query q, BlockView blocks, BlockView view) {
+        double bottom = q.lyingEye;
+        if (!(bottom < q.eye[1])) {
+            return false;
+        }
+        int pose = LowPose.lowest(blocks, (q.eye[0] + q.eye[3]) * 0.5D, q.feetY, (q.eye[2] + q.eye[5]) * 0.5D, q.maySwim,
+                q.slack, q.ackedSequence);
+        if (pose == SwimPose.OWN) {
+            return false;
+        }
+        if (pose == SwimPose.CROUCHED && q.crouchedEye == q.crouchedEye) {
+            bottom = q.crouchedEye;
+        }
+        if (!(bottom < q.eye[1])) {
+            return false;
+        }
+        q.eye = q.eye.clone();
+        q.eye[1] = bottom;
+        q.rays = null;
+        q.proof = sight.hiddenByBlocks(q.eye, q.target, view, q.ackedSequence);
+        return q.proof == null;
     }
 
     private BlockView view(BlockView blocks, Query q) {
@@ -855,6 +1029,10 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private void confirm(CheckSettings s, Query q, BlockView blocks) {
         wallJudged++;
         BlockView view = view(blocks, q);
+        if (seenLower(q, blocks, view)) {
+            wallCheck.pass(s);
+            return;
+        }
         if (q.proof != null && LineOfSight.holds(q.eye, q.proof, view, q.ackedSequence)) {
             wallCheck.fail(q.player, q.name, q.pingNanos, s, sink, 1.0D, String.format(
                     "%s %d,%d,%d through a solid wall: every line of sight crosses the full blocks at %s",
@@ -872,7 +1050,8 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
 
     /** True if interactions wait for {@link #drain}. Main thread only. */
     public boolean hasQueued() {
-        return queued.get() > 0 || !proven.isEmpty();
+        PoseClicks clicks = poseClicks;
+        return queued.get() > 0 || !proven.isEmpty() || clicks != null && clicks.waiting();
     }
 
     /** Drops interactions not judged yet (world change, quit). Main thread only. */
@@ -881,6 +1060,10 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             queued.decrementAndGet();
         }
         proven.clear();
+        PoseClicks clicks = poseClicks;
+        if (clicks != null) {
+            clicks.answer(null);
+        }
     }
 
     private static boolean near(long nanos, long event) {

@@ -287,14 +287,6 @@ class PacketFuzzTest {
     /** Those of {@link #teleports}. */
     static final Map<String, Known> KNOWN_TELEPORTS = new TreeMap<>();
 
-    static {
-        // A 1.14+ client teleported under a low block crawls. The checks try the eye at 0.4 only while it sprints: its
-        // packets do not tell the pose.
-        for (String check : new String[]{"InteractA", "InteractD", "ScaffoldB"}) {
-            KNOWN_TELEPORTS.put(check, new Known(1, "1.14.4: digs while it crawls under a block, picked from an eye at 0.4"));
-        }
-    }
-
     /**
      * True for a flag a version run expects by design: ClientE reports every 1.9+ client once at the join ("joined as
      * 1.12.2 through ViaVersion").

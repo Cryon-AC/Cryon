@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.MouseStep;
+import com.rajozost.anticheat.core.check.PoseClicks;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
@@ -14,6 +15,7 @@ import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.SkipClock;
 import com.rajozost.anticheat.core.version.BlockPick;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwimPose;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -144,10 +146,16 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private final float[] yaws = new float[BlockPick.MAX_ROTATIONS];
     private final float[] pitches = new float[BlockPick.MAX_ROTATIONS];
     private int rotations;
-    /** 1.13+ clicks only a swimmer's eye explains, waiting for the main thread; made with the first one. */
-    private volatile SwimClicks swimClicks;
-    /** The lowest eye {@link #rays} tries: 1 leaves the swimming one out. */
-    private int lowestEye;
+    /** 1.13+ clicks only a lower pose's eye explains, waiting for the main thread; made with the first one. */
+    private volatile PoseClicks poseClicks;
+    /** The eyes looked from: those of {@link #ownEyes}, or the one of {@link #lowerEye}. */
+    private double[] heights = new double[0];
+    private int eyeFrom;
+    private int eyeTo;
+    private final double[] oneEye = new double[1];
+    /** The client may have been sprinting, so swimming; {@link #lowers}: the world tells which lower poses it can have had. */
+    private final boolean[] maySwim = new boolean[MAX_PENDING];
+    private final boolean[] lowers = new boolean[MAX_PENDING];
     /** A click of this span was picked with the previous flying packet's look (1.11+): in a skipped tick. */
     private boolean pickedIdle;
 
@@ -288,12 +296,17 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         eyeBaseY[i] = self.baseY();
         eyeZ[i] = self.baseZ();
         pick.follow(player);
-        int eyes = pick.eyes(player, eyeHeights, i * BlockPick.MAX_EYES);
+        // A 1.8 server's world tells whether the client can have swum or had no room for its pose (PoseClicks).
+        lowers[i] = pick.modern() && player.modernSelf() == null;
+        maySwim[i] = pick.maySwim(player);
+        int eyes = lowers[i] ? pick.uprightEyes(player, eyeHeights, i * BlockPick.MAX_EYES)
+                : pick.eyes(player, eyeHeights, i * BlockPick.MAX_EYES);
         eyeCount[i] = eyes;
         eyeLow[i] = eyeHeights[i * BlockPick.MAX_EYES];
         eyeHigh[i] = eyeHeights[i * BlockPick.MAX_EYES + eyes - 1];
         slack[i] = pick.positionSlack(self) + NUMERIC_SLACK;
-        if (pick.insideHits() && eyeInBlock(i, slack[i])) {
+        double lying = lowers[i] ? pick.lowerEye(SwimPose.LYING, maySwim[i]) : Double.NaN;
+        if (pick.insideHits() && eyeInBlock(i, slack[i], lying < eyeLow[i] ? lying : eyeLow[i])) {
             // 1.14+: a pick that starts inside the block hits it there (VoxelShape.clip, "inside"), off every face.
             insideClicks.set(insideNext, blockKey(x, y, z));
             insideNext = (insideNext + 1) & (INSIDE_KEPT - 1);
@@ -340,7 +353,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             mouse.sample(now, ringYaw[prev], ringPitch[prev], now >= 2 && !ringBlind[prev], ringYaw[slot],
                     ringPitch[slot]);
         }
-        if (swimClicks != null) {
+        if (poseClicks != null) {
             judgeAnswered(player);
         }
         if (snapCount > 0 && snapTicks[0] + SNAP_WAIT <= now) {
@@ -617,10 +630,11 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         for (int i = 0; i < clicks; i++) {
             yaws[0] = prevYaw[i];
             pitches[0] = prevPitch[i];
-            if (!eyeInBlock(i, slack[i])) {
+            if (!eyeInBlock(i, slack[i], eyeLow[i])) {
                 setCube(i);
                 grown.copyFrom(cube).expand(slack[i]);
-                if (rays(i, false) != 0.0D) {
+                ownEyes(i);
+                if (rays(i, false) != 0.0D && lowerPose(i, slack[i]) == SwimPose.OWN) {
                     return true;
                 }
             }
@@ -697,9 +711,9 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     }
 
     /**
-     * The eye height of the ray ScaffoldB found is the only one the client can have had, or the upright one of a
-     * sprinting 1.13+ client: a swimmer's own ray (eye at 0.4) meets the face elsewhere, so its points computed from the
-     * upright eye repeat no more than chance.
+     * The eye height of the ray ScaffoldB found is the only one the client's packets allow, or the upright one of a
+     * sprinting 1.13+ client. A swimmer's or a crawling client's own ray (eye at 0.4) meets the face elsewhere, so its
+     * points computed from the upright eye repeat no more than chance.
      */
     private boolean eyeKnown(int i) {
         return eyeCount[i] == 1
@@ -798,18 +812,18 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         return k > 0.0D;
     }
 
-    /** The eye (either height) may be inside the clicked block's cube, {@code sl} grown. */
-    private boolean eyeInBlock(int i, double sl) {
+    /** The eye ({@code low} to the highest one above the feet) may be inside the clicked block's cube, {@code sl} grown. */
+    private boolean eyeInBlock(int i, double sl, double low) {
         return eyeX[i] > blockX[i] - sl && eyeX[i] < blockX[i] + 1 + sl
                 && eyeZ[i] > blockZ[i] - sl && eyeZ[i] < blockZ[i] + 1 + sl
-                && eyeBaseY[i] + eyeHigh[i] > blockY[i] - sl && eyeBaseY[i] + eyeLow[i] < blockY[i] + 1 + sl;
+                && eyeBaseY[i] + eyeHigh[i] > blockY[i] - sl && eyeBaseY[i] + low < blockY[i] + 1 + sl;
     }
 
     /** ScaffoldA: how far the eye is behind the clicked face's plane, or 0. */
     private void judgeFace(PlayerContext player, int i, CheckSettings s) {
         double high = eyeBaseY[i] + eyeHigh[i];
         double sl = slack[i] + s.margin;
-        if (eyeInBlock(i, sl)) {
+        if (eyeInBlock(i, sl, eyeLow[i])) {
             // The eye may be inside the clicked block: the ray then starts inside it and leaves through any face.
             pass(0, s);
             return;
@@ -818,10 +832,6 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         switch (faces[i]) {
             case 0: // down: the ray comes from below
                 behind = eyeBaseY[i] + eyeLow[i] - cube.maxY;
-                double upright = eyeBaseY[i] + uprightEye(i) - cube.maxY - sl;
-                if (behind <= sl && upright > 0.0D && s.enabled && askSwim(player, i, 0, upright)) {
-                    return;
-                }
                 break;
             case 1: // up
                 behind = cube.minY - high;
@@ -844,6 +854,13 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             pass(0, s);
             return;
         }
+        for (int p = SwimPose.CROUCHED; p <= SwimPose.LYING; p++) {
+            double eye = lowerEye(i, p) ? oneEye[0] : Double.NaN;
+            if (eyeInBlock(i, sl, eye) || faces[i] == 0 && eyeBaseY[i] + eye - cube.maxY <= sl) {
+                ask(player, i, 0, p, behind);
+                return;
+            }
+        }
         failFace(player, s, behind, faceName(faces[i]), blockX[i], blockY[i], blockZ[i], behind + sl);
     }
 
@@ -856,7 +873,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     /** ScaffoldB: no candidate ray passes through the hit point. */
     private boolean judgeRay(PlayerContext player, int i, float curYaw, float curPitch, boolean idlePossible,
                              CheckSettings s) {
-        if (eyeInBlock(i, slack[i] + s.margin)) {
+        if (eyeInBlock(i, slack[i] + s.margin, eyeLow[i])) {
             // Head inside the clicked block (suffocating, glitched into a wall): the pick starts inside it, where a
             // position off by the omitted-move radius moves the exit point along the face. Not judged.
             return false;
@@ -864,19 +881,12 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         grown.copyFrom(cube).expand(slack[i] + s.margin);
         rotations = pick.rotations(prevYaw[i], prevPitch[i], curYaw, curPitch, tickYaw[i], tickPitch[i],
                 idlePossible, yaws, pitches);
+        ownEyes(i);
         if (rays(i, false) == 0.0D) {
             // From 1.11 only a tick without a flying packet picks with the look before this packet's.
             // From 1.21.11 its yaw alone goes with every pick.
             pickedIdle |= idlePossible && !pick.headYaw()
                     && (hitPitch != curPitch || hitYaw != curYaw && !pick.itemPick());
-            if (hitEye == 0 && maySwim(i) && s.enabled) {
-                lowestEye = 1;
-                double upright = rays(i, true);
-                lowestEye = 0;
-                if (askSwim(player, i, 1, upright)) {
-                    return true;
-                }
-            }
             pass(1, s);
             return true;
         }
@@ -884,81 +894,111 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
             pass(1, s);
         } else {
             double miss = rays(i, true);
+            int pose = lowerPose(i, slack[i] + s.margin);
+            if (pose != SwimPose.OWN) {
+                ask(player, i, 1, pose, miss);
+                return false;
+            }
             fail(player, 1, s, miss, weight(1, miss), String.format("look missed the clicked point of %d,%d,%d by %.2f "
                     + "(yaw %.1f, pitch %.1f)", blockX[i], blockY[i], blockZ[i], miss, curYaw, curPitch));
         }
         return false;
     }
 
-    // ---- ScaffoldA-C: clicks only a swimmer's eye explains -------------------------------------------------------
+    // ---- ScaffoldA-C, 1.13+: clicks only the eye of a lower pose explains ---------------------------------------------
 
-    /** The lowest of the click's eyes is the swimming one (1.13+ and it may sprint). */
-    private boolean maySwim(int i) {
-        return eyeCount[i] > 1 && eyeLow[i] == BlockPick.SWIM_EYE_HEIGHT;
+    /** Looks from the eyes of the poses the client's packets say. */
+    private void ownEyes(int i) {
+        heights = eyeHeights;
+        eyeFrom = i * BlockPick.MAX_EYES;
+        eyeTo = eyeFrom + eyeCount[i];
     }
 
-    /** The click's lowest eye height but the swimming one. */
-    private double uprightEye(int i) {
-        return eyeHeights[i * BlockPick.MAX_EYES + (maySwim(i) ? 1 : 0)];
+    /** Looks from the eye of {@code pose} instead. False if the client has no such pose below those. */
+    private boolean lowerEye(int i, int pose) {
+        double height = lowers[i] ? pick.lowerEye(pose, maySwim[i]) : Double.NaN;
+        if (!(height < eyeLow[i])) {
+            return false;
+        }
+        oneEye[0] = height;
+        heights = oneEye;
+        eyeFrom = 0;
+        eyeTo = 1;
+        return true;
     }
 
     /**
-     * Click {@code i} passes {@code check} (0-2: A, B, C) with the swimming eye and is {@code miss} off without: the main
-     * thread looks for water. False if too many already wait.
+     * The first lower pose from whose eye a candidate ray enters {@link #grown}, or whose eye may be inside the clicked
+     * block, {@code sl} grown; {@link SwimPose#OWN} if there is none.
      */
-    private boolean askSwim(PlayerContext player, int i, int check, double miss) {
-        SwimClicks clicks = swimClicks;
-        if (clicks == null) {
-            swimClicks = clicks = new SwimClicks();
+    private int lowerPose(int i, double sl) {
+        for (int p = SwimPose.CROUCHED; p <= SwimPose.LYING; p++) {
+            if (lowerEye(i, p) && (eyeInBlock(i, sl, oneEye[0]) || rays(i, false) == 0.0D)) {
+                return p;
+            }
         }
-        int slot = clicks.add(eyeX[i], eyeBaseY[i], eyeZ[i], player.latency().ackedSequence());
+        return SwimPose.OWN;
+    }
+
+    /**
+     * Click {@code i} passes {@code check} (0-2: A, B, C) from the eye of {@code pose} and is {@code miss} off without: the
+     * main thread looks whether the client can have had that pose. It passes if too many already wait.
+     */
+    private void ask(PlayerContext player, int i, int check, int pose, double miss) {
+        PoseClicks clicks = poseClicks;
+        if (clicks == null) {
+            poseClicks = clicks = new PoseClicks();
+        }
+        int slot = clicks.add(eyeX[i], eyeBaseY[i], eyeZ[i], slack[i] - NUMERIC_SLACK, pick.poseNeeded(pose), maySwim[i],
+                player.latency().ackedSequence());
         if (slot < 0) {
-            return false;
+            pass(check, config.get().get(TYPES[check]));
+            return;
         }
         clicks.check[slot] = check;
         clicks.miss[slot] = miss;
         clicks.blockX[slot] = blockX[i];
         clicks.blockY[slot] = blockY[i];
         clicks.blockZ[slot] = blockZ[i];
+        clicks.face[slot] = faces[i];
         clicks.ask(slot);
-        return true;
     }
 
     /** Whether clicks wait for {@link #drain}. Any thread. */
     public boolean hasQueued() {
-        SwimClicks clicks = swimClicks;
+        PoseClicks clicks = poseClicks;
         return clicks != null && clicks.waiting();
     }
 
     /**
-     * Main thread: whether the player can have been swimming at the clicks only a swimmer's eye explains. They are judged
-     * on its next tick, on its network thread.
+     * Main thread: whether the player can have had the lower pose at the clicks only its eye explains. They are judged on
+     * its next tick, on its network thread.
      */
     public void drain(MotionView world) {
-        SwimClicks clicks = swimClicks;
-        if (clicks != null) {
-            clicks.answer(world);
+        PoseClicks clicks = poseClicks;
+        if (clicks != null && clicks.waiting()) {
+            clicks.answer(world::lowestPose);
         }
     }
 
     /** Judges the clicks {@link #drain} has answered, in order. */
     private void judgeAnswered(PlayerContext player) {
-        SwimClicks clicks = swimClicks;
+        PoseClicks clicks = poseClicks;
         for (int k = clicks.take(); k >= 0; k = clicks.take()) {
             int check = clicks.check[k];
             CheckSettings s = config.get().get(TYPES[check]);
             double miss = clicks.miss[k];
-            if (!clicks.upright(k) || !s.enabled) {
+            if (clicks.possible(k) || !s.enabled) {
                 pass(check, s);
             } else if (check == 0) {
-                failFace(player, s, miss, "down", clicks.blockX[k], clicks.blockY[k], clicks.blockZ[k], miss);
+                failFace(player, s, miss, faceName(clicks.face[k]), clicks.blockX[k], clicks.blockY[k], clicks.blockZ[k], miss);
             } else if (check == 1) {
                 fail(player, 1, s, miss, weight(1, miss), String.format("look missed the clicked point of %d,%d,%d by "
-                        + "%.2f from a standing eye, with no water around", clicks.blockX[k], clicks.blockY[k],
+                        + "%.2f, with room to stand and no water around", clicks.blockX[k], clicks.blockY[k],
                         clicks.blockZ[k], miss));
             } else {
                 fail(player, 2, s, miss, weight(2, miss), String.format("clicked %d,%d,%d from %.2f blocks over the "
-                        + "reach of a standing eye, with no water around", clicks.blockX[k], clicks.blockY[k],
+                        + "reach, with room to stand and no water around", clicks.blockX[k], clicks.blockY[k],
                         clicks.blockZ[k], miss));
             }
         }
@@ -971,9 +1011,9 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private double rays(int i, boolean measure) {
         double best = MAX_EXPANSION;
         int formula = pick.lookFormula();
-        // The upright eye first: ScaffoldE goes on with the one found.
-        for (int e = eyeCount[i] - 1; e >= lowestEye; e--) {
-            double ey = eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES + e];
+        // The highest eye first: ScaffoldE goes on with the one found.
+        for (int e = eyeTo - 1; e >= eyeFrom; e--) {
+            double ey = eyeBaseY[i] + heights[e];
             for (int r = 0; r < rotations; r++) {
                 // Vanilla table, OptiFine Fast Math (up to 3.2E-3 rad off) and accurate sine, each exact.
                 for (int trig = 0; trig < LookVector.TRIG_VARIANTS; trig++) {
@@ -984,7 +1024,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
                             hitYaw = yaws[r];
                             hitPitch = pitches[r];
                             hitTrig = trig;
-                            hitEye = e;
+                            hitEye = e - eyeFrom;
                             return 0.0D;
                         }
                     } else {
@@ -1001,23 +1041,26 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
     private void judgeReach(PlayerContext player, int i, CheckSettings s) {
         double nearest = Double.POSITIVE_INFINITY;
         for (int e = eyeCount[i] - 1; e >= 0; e--) {
-            double upright = nearest;
-            nearest = Math.min(nearest, Intersections.pointDistance(eyeX[i],
-                    eyeBaseY[i] + eyeHeights[i * BlockPick.MAX_EYES + e], eyeZ[i], cube));
-            if (e == 0 && maySwim(i) && s.enabled && nearest <= reach[i] + slack[i] + s.margin) {
-                upright -= reach[i] + slack[i] + s.margin;
-                if (upright > 0.0D && askSwim(player, i, 2, upright)) {
-                    return;
-                }
-            }
+            nearest = Math.min(nearest, eyeDistance(i, eyeHeights[i * BlockPick.MAX_EYES + e]));
         }
         double excess = nearest - reach[i] - slack[i] - s.margin;
         if (excess <= 0.0D || !s.enabled) {
             pass(2, s);
             return;
         }
+        for (int p = SwimPose.CROUCHED; p <= SwimPose.LYING; p++) {
+            if (lowerEye(i, p) && eyeDistance(i, oneEye[0]) <= reach[i] + slack[i] + s.margin) {
+                ask(player, i, 2, p, excess);
+                return;
+            }
+        }
         fail(player, 2, s, excess, weight(2, excess), String.format("clicked %d,%d,%d from %.2f blocks (reach %.1f)", blockX[i],
                 blockY[i], blockZ[i], nearest, reach[i]));
+    }
+
+    /** From an eye {@code height} above the feet of click {@code i} to the nearest point of its 1/16 cell. */
+    private double eyeDistance(int i, double height) {
+        return Intersections.pointDistance(eyeX[i], eyeBaseY[i] + height, eyeZ[i], cube);
     }
 
     private static String faceName(int face) {

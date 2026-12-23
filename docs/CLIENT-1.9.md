@@ -866,9 +866,10 @@ catch-up allowed). A check judges as soon as no tick is left, and otherwise take
   yaw: 1.8.9's combinations of previous, current and tick-end rotation; 1.11+ the current rotation, and the previous one
   as well while a skipped tick is left for the click; 1.21.11+ also the previous yaw with the current pitch, the item
   pick), and the eye grown by the move threshold whenever the position may lie behind (a skipping client never has an
-  exact eye). A, B and C take every eye and rotation; a click only the 0.4 eye explains waits (`SwimClicks`, 16 at most)
+  exact eye). A, B and C take every eye and rotation; a click only the eye of a lower pose explains (0.4 swimming; from
+  1.14 also 0.4 and 1.27 where the client has no room and lies or crouches by itself) waits (`PoseClicks`, 16 at most)
   until the main thread has looked for water or a low ceiling around the player, as Reach and Hitbox do (`SwimPose`), and
-  is judged without that eye if there was none. E judges clicks with one certain eye, and those of a sprinting 1.13+
+  is judged without that eye if there was none. InteractA-E do the same. E judges clicks with one certain eye, and those of a sprinting 1.13+
   client that the upright eye hits; a look that only grazes the clicked cell's cube uses a skipped tick, where another
   look clicked. D counts the ticks a turn to the block may have been held, skipped ones included; G compares a turn after
   a possible gap when the click cannot have come from the look before it. H accepts the 1.14+ hit at the eye inside the
@@ -1308,9 +1309,9 @@ Measured: `docs/checks/antifireball.md`.
   1.8 traces replayed as 1.9+.
 - Entity pushing: ViaVersion's `prevent-collision` (default on) turns the 1.9+ collision rule off for players; with
   it off, the 1.9+ push rules are not modelled separately from 1.8's.
-- A 1.14+ player under a ceiling 1.74 to 1.8 above its feet stays crouched (eye 1.27) without the shift key; the server
-  does not know the world here, so such a hit is judged with the standing eye. Rare; it can only fail a hit on a
-  target lower than the eye.
+- A 1.14+ player under a ceiling 1.5 to 1.8 above its feet stays crouched (eye 1.27) without the shift key; such a hit
+  is judged with the standing eye (block clicks and digs with the right one: `PoseClicks`). Rare; it can only fail a hit
+  on a target lower than the eye.
 - The swimming eye (0.4) is allowed only where a 1.13+ client that may sprint can have swum: water within a block of its
   box, or a block in the way of a standing one ("The eye of a 1.9+ client"). There a dry sprinter still gets it.
 - A 1.9-1.21.1 client standing still and spamming swings while it digs has its FastBreakA ticks bounded only by the
