@@ -1608,6 +1608,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.BACKTRACK_E, "Hits only land where the opponent stood longer ago than the player's "
                 + "ping explains. The hit is rejected (no damage, no knockback). Log only.");
         CHECK_TEXT.put(CheckType.FAKELAG_A, "Own packets held back during combat.");
+        CHECK_TEXT.put(CheckType.FAKELAG_C, "Keep-alive sent past own packets that were held back.");
         CHECK_TEXT.put(CheckType.FAKELAG_D, "Own packets held until the player attacks, then sent with the attack,"
                 + " stall after stall (FakeLag with flush on attack), at any ping.");
         CHECK_TEXT.put(CheckType.BLINK_B, "Ticks held back while the connection provably worked.");

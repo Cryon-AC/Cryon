@@ -30,7 +30,7 @@ an alert names it in brackets: `Reach (A)`, `Aim (KillAuraD)`. `violations.log` 
 | InventoryWalk | Walks, turns or sprints with an inventory open. | InventoryWalkA, InventoryWalkB, InventoryWalkC, InventoryWalkD |
 | Timer | The client runs faster or slower than 20 ticks per second, or saves ticks up (TickBase). | TimerA, TimerB, TimerC; TickBaseA, TickBaseB |
 | Backtrack | Holds the server's packets back to hit targets where they were. | BacktrackA, BacktrackB, BacktrackC, BacktrackE, BacktrackF, BacktrackG; BlinkG |
-| Blink | Holds its own packets back while the game keeps running (Blink, FakeLag). | BlinkB, BlinkD, BlinkE, BlinkF; FakeLagA, FakeLagD |
+| Blink | Holds its own packets back while the game keeps running (Blink, FakeLag). | BlinkB, BlinkD, BlinkE, BlinkF; FakeLagA, FakeLagC, FakeLagD |
 | PingSpoof | Fakes a ping or answers the server's probes wrongly. | PingSpoofA, PingSpoofB, PingSpoofC, PingSpoofD, PingSpoofE, PingSpoofF, PingSpoofG, PingSpoofH; BadPacketsA, BadPacketsB, BadPacketsQ, BadPacketsY |
 | Scaffold | Places blocks it cannot see, reach or place that fast (Scaffold, Tower, FastPlace). | ScaffoldA, ScaffoldB, ScaffoldC, ScaffoldD, ScaffoldE, ScaffoldF, ScaffoldH, ScaffoldI; FastPlaceA, FastPlaceB, FastPlaceC; TowerA |
 | BlockBreak | Digs or uses blocks too fast, too many at once or through walls (FastBreak, Nuker, AutoTool). | AutoToolA; FastBreakA; InteractA, InteractB, InteractC, InteractD, InteractE; NukerA, NukerB, NukerC |

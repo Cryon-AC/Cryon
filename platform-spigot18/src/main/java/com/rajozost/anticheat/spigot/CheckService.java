@@ -397,7 +397,8 @@ public final class CheckService implements ViolationSink {
      * No ban by default (alerts and violations.log only) until legit traces have measured them: FastPlaceA judges click
      * timing, which a very steady human clicker could match; Scaffold has not been measured on any trace yet; BlinkD
      * is new and judges short stalls, where lossy connections live (not live-tested yet); BlinkE, BlinkF and BlinkG are new (not
-     * live-tested yet; BlinkG has no trace at all, its proof is the kernel's TCP table); KnockbackDisplaceC is new (not live-tested yet); KillAuraE and BadPacketsC/D/E are new and
+     * live-tested yet; BlinkG has no trace at all, its proof is the kernel's TCP table); FakeLagC is new (not
+     * live-tested yet); KnockbackDisplaceC is new (not live-tested yet); KillAuraE and BadPacketsC/D/E are new and
      * exact, but no cheat trace has them yet and they are not live-tested; Phase is new (traces carry no
      * blocks, so only live play can measure it; setback stays on); AutoFishA has no fishing trace yet; AutoFishB (the bait) is new; BadPacketsF,
      * WTapA (NoStop/WTap) is not live-tested; BlockHitA has no trace with the cheat yet; BadPacketsG/H are
@@ -417,7 +418,7 @@ public final class CheckService implements ViolationSink {
             "FakeLag", "Blink", "PingSpoof", "KnockbackDelay"));
 
     private static final Set<CheckType> NO_BAN = EnumSet.of(CheckType.FASTPLACE_A, CheckType.FASTPLACE_C, CheckType.SCAFFOLD_A,
-            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_H, CheckType.SCAFFOLD_I, CheckType.REACH_C, CheckType.BACKTRACK_E, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G,
+            CheckType.SCAFFOLD_B, CheckType.SCAFFOLD_C, CheckType.SCAFFOLD_D, CheckType.SCAFFOLD_E, CheckType.SCAFFOLD_F, CheckType.SCAFFOLD_H, CheckType.SCAFFOLD_I, CheckType.REACH_C, CheckType.BACKTRACK_E, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.FAKELAG_C,
             CheckType.KNOCKBACK_DISPLACE_C, CheckType.KILLAURA_E, CheckType.KILLAURA_F, CheckType.BADPACKETS_C, CheckType.BADPACKETS_D,
             CheckType.BADPACKETS_E, CheckType.PHASE_A, CheckType.PHASE_B, CheckType.PHASE_C, CheckType.PHASE_D, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B, CheckType.BADPACKETS_F,
             CheckType.WTAP_A, CheckType.WTAP_C, CheckType.BLOCKHIT_A, CheckType.AUTOTOOL_B, CheckType.HITSELECT_A, CheckType.HITSELECT_B, CheckType.WTAP_D, CheckType.WTAP_E, CheckType.PREDICTION_A,

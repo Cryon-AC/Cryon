@@ -317,6 +317,7 @@ class LagNetworkSimulationTest {
                 lanTabbedOut(c, fps);
                 Map<CheckType, Integer> failed = run(c);
                 assertNull(failed.get(CheckType.FAKELAG_A), fps + " fps, seed " + seed);
+                assertNull(failed.get(CheckType.FAKELAG_C), fps + " fps, seed " + seed);
             }
         }
         for (int seed = 1; seed <= SEEDS; seed++) {

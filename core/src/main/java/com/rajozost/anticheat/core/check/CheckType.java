@@ -72,6 +72,8 @@ public enum CheckType {
     BACKTRACK_G("Backtrack", "G", "fastest answer slower in fight after fight"),
     /** Outbound packets held back and released in bursts again and again while attacking. */
     FAKELAG_A("FakeLag", "A", "own packets held back while fighting"),
+    /** A keep-alive answered ahead of an own transaction written before it, while held ticks kept coming. */
+    FAKELAG_C("FakeLag", "C", "keep-alive answered ahead of own packets held back"),
     /** Own packets held until an own attack and flushed with it, stall after stall (FakeLag flush on attack). */
     FAKELAG_D("FakeLag", "D", "own packets held until an own attack, then sent with it"),
     BLINK_B("Blink", "B", "own packets held back while the connection was proven to work"),

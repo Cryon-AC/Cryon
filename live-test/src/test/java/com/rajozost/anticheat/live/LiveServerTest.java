@@ -195,7 +195,7 @@ class LiveServerTest {
         r.add(new Role("CheatNoSlow", false, 400.5, GROUND, 100.5, 0.0F, Cheats.noSlow(400.5, 100.5),
                 "NoSlowA", "NoSlowB", "PredictionA").give("iron_sword", 1));
         r.add(new Role("CheatBlink", false, 400.5, GROUND, 200.5, 0.0F, Cheats.blink(400.5, 200.5, 50, 120),
-                "BlinkB", "BlinkD", "BlinkE", "BlinkF", "FakeLagA"));
+                "BlinkB", "BlinkD", "BlinkE", "BlinkF", "FakeLagA", "FakeLagC"));
         r.add(new Role("CheatFly", false, 400.5, GROUND, 300.5, 0.0F, Cheats.fly(400.5, 300.5),
                 "PredictionA", "GroundSpoofA", "GroundSpoofB"));
         // Strafe, Step and NoStop: SpeedB, SpeedC, StepA and StepB judged them until 2026-12-22, PredictionA does now.

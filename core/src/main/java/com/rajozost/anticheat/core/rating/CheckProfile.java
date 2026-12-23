@@ -45,7 +45,7 @@ public final class CheckProfile {
         clear(200.0D, CheckType.BACKTRACK_A, CheckType.BACKTRACK_B, CheckType.BACKTRACK_C, CheckType.FAKELAG_A,
                 CheckType.KNOCKBACK_DELAY_A, CheckType.KNOCKBACK_DELAY_B);
         clear(2000.0D, CheckType.BLINK_B, CheckType.BADPACKETS_B);
-        clear(20.0D, CheckType.PINGSPOOF_A);
+        clear(20.0D, CheckType.FAKELAG_C, CheckType.PINGSPOOF_A);
         clear(50.0D, CheckType.BACKTRACK_G);
         clear(500.0D, CheckType.FAKELAG_D);
         clear(0.2D, CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C,
@@ -80,7 +80,7 @@ public final class CheckProfile {
                 CheckType.KILLAURA_A, CheckType.KILLAURA_B, CheckType.TIMER_A, CheckType.PINGSPOOF_A,
                 CheckType.PINGSPOOF_B, CheckType.BADPACKETS_A);
         tier(Tier.VALIDATED, CheckType.KILLAURA_D, CheckType.TIMER_B, CheckType.BACKTRACK_A, CheckType.BACKTRACK_B,
-                CheckType.BACKTRACK_C, CheckType.FAKELAG_A,
+                CheckType.BACKTRACK_C, CheckType.FAKELAG_A, CheckType.FAKELAG_C,
                 CheckType.BLINK_B, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.VELOCITY_A, CheckType.VELOCITY_B,
                 CheckType.VELOCITY_C, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_C,
                 CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B, CheckType.KNOCKBACK_DELAY_A,

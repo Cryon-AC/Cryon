@@ -849,6 +849,44 @@ class LagChecksTest {
         assertEquals(0, w.run(52_000).failures(CheckType.BLINK_D));
     }
 
+    // ---- FakeLagC --------------------------------------------------------------------------------------------------
+
+    @Test
+    void holdsThatLetKeepAlivesThroughFailFakeLagC() {
+        // Vape FakeLag/Blink: game packets wait, keep-alive answers pass. The server's keep-alive every 2 s overtakes
+        // the transaction written just before it, and the 20 ticks held since 1 s before arrive before its answer.
+        for (long ping : new long[]{8, 60, 150}) {
+            Wire w = new Wire(ping, ping);
+            w.keepAliveMs = 2_000;
+            w.answersFirst = true;
+            w.holds(w.blinks, 1_000, 2_000, 1_600, 10, false);
+            LagChecks checks = w.run(22_000);
+            assertEquals(10, checks.failures(CheckType.FAKELAG_C), "ping " + ping);
+            assertTrue(checks.violations(CheckType.FAKELAG_C) > 0);
+        }
+    }
+
+    @Test
+    void lostPacketsHitchesAndInboundHoldsAreNotFakeLagC() {
+        // TCP keeps order (a keep-alive answer cannot overtake what was written before it); a frozen game answers the
+        // transaction before its catch-up ticks; an inbound hold delays the keep-alive as much as the transaction.
+        for (long ping : new long[]{8, 60, 150}) {
+            for (boolean answersFirst : new boolean[]{true, false}) {
+                Wire up = new Wire(ping, ping);
+                up.keepAliveMs = 100;
+                up.answersFirst = answersFirst;
+                up.holds(up.outboundHolds, 2_000, 1_500, 600, 15, false);
+                up.holds(up.inboundHolds, 2_700, 1_500, 300, 15, false);
+                assertEquals(0, up.run(30_000).failures(CheckType.FAKELAG_C), "ping " + ping);
+                Wire hitch = new Wire(ping, ping);
+                hitch.keepAliveMs = 100;
+                hitch.answersFirst = answersFirst;
+                hitch.holds(hitch.hitches, 2_000, 1_500, 480, 15, false);
+                assertEquals(0, hitch.run(30_000).failures(CheckType.FAKELAG_C), "ping " + ping);
+            }
+        }
+    }
+
     /**
      * A vanilla 1.8.9 game that freezes (window dragged on Windows, tabbed out to something heavy, a GC pause) or is
      * minimized for a while: its network thread still answers keep-alives, the transactions wait for the next frame and
@@ -874,7 +912,7 @@ class LagChecksTest {
     @Test
     void tabbingOutOrFreezingIsNotBlink() {
         CheckType[] blinks = {CheckType.BLINK_B, CheckType.BLINK_D,
-            CheckType.BLINK_E, CheckType.BLINK_F};
+            CheckType.BLINK_E, CheckType.BLINK_F, CheckType.FAKELAG_C};
         long[][] cases = {
             {300}, {520}, {800}, {1_500}, {3_000}, {8_000}, {20_000},
             {240, 310, 420, 275, 505, 360, 290, 450}, // short hitches back to back (chunk loading, bad PC)
@@ -887,6 +925,10 @@ class LagChecksTest {
                     Wire w = frozen(ping, answersFirst, 2_000, every, lengths, 8);
                     LagChecks checks = w.run(2_000 + 8 * every + 3_000);
                     for (CheckType t : blinks) {
+                        if (t == CheckType.FAKELAG_C && !answersFirst) {
+                            // FakeLagC relies on the vanilla order (a frame answers before its ticks).
+                            continue;
+                        }
                         assertEquals(0, checks.failures(t), t.id() + " ping " + ping + " freeze " + lengths[0]
                                 + " ms" + (lengths.length > 1 ? " (varied)" : ""));
                     }
@@ -903,7 +945,7 @@ class LagChecksTest {
             for (long frameMs : new long[]{210, 250, 333, 500, 900}) {
                 Wire w = frozen(ping, true, 2_000, frameMs, new long[]{frameMs}, (int) (20_000 / frameMs));
                 LagChecks checks = w.run(25_000);
-                for (CheckType t : new CheckType[]{CheckType.BLINK_B, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F}) {
+                for (CheckType t : new CheckType[]{CheckType.BLINK_B, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.FAKELAG_C}) {
                     assertEquals(0, checks.failures(t), t.id() + " ping " + ping + " frame " + frameMs + " ms");
                 }
             }

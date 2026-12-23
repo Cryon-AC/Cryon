@@ -72,7 +72,7 @@ lag-sensitive because bad Wi-Fi holds the server's packets in the same way (legi
 ## Known limitations
 
 - A blink that holds packets repeatedly itself counts as lag spikes, so FakeLagA is weighted down after a few
-  repeats. BlinkB/D carry the rating in those cases.
+  repeats. BlinkB/C/D and FakeLagC carry the rating in those cases.
 - The rating only knows this session (and rejoins before it has decayed); `/ac lookup` shows the latest and highest
   saved rating for offline players.
 - Live false flags from situations the corpus does not have (e.g. KillAuraE in creative with the sword bug) are kept
