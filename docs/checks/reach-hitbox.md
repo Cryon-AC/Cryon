@@ -586,7 +586,8 @@ with 1.12.2, 1.21.1 and 1.21.11 clients (`docs/REDTEAM.md`, `via-*`) and closed:
   searched) passed with the crosshair in the air above the target, on 1.21.11 one grown 0.47. Now such a hit waits, a
   tick at most, until the main thread has looked for water or a low block around the attacker (`SwimHits`, `SwimPose`,
   `BukkitMotionView.upright`). From 2026-12-23 a client under a low block is asked about in the same way: it crouches,
-  lies or stays low there without a packet ("No room" in `docs/CLIENT-1.9.md`).
+  lies or stays low there without a packet ("No room" in `docs/CLIENT-1.9.md`). With 1.5 blocks of room a 1.14+ client
+  crouches, so its hits get the crouching eye there and not the lying one, 0.87 lower.
 - **An eye never exact, and the previous rotation always allowed** (ReachA, HitboxA/B), for 1.9-1.21.1: up to 0.029
   blocks of reach or box on 1.12.2, and a rotation a tick old. Now only for spans that may hold a skipped tick
   (`AttackGeometry.setSpan`).
