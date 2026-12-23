@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.live.script;
 
+import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.live.Bot;
 import com.rajozost.anticheat.live.RemotePlayer;
 
@@ -47,6 +48,16 @@ public class Fighter implements Bot.Script {
     /** Chance per tick of a jump while it closes in on the ground (jump approach, crit attempts); 0 = none. */
     public double jumpChance;
 
+    /** A corpus player's hand instead of {@link Aim} (null = Aim). Its sensitivity becomes the bot's. */
+    public HumanHand.Skill skill;
+    private HumanHand hand;
+    private double homeCps;
+    private final int[] counts = new int[2];
+    private float lastDirYaw;
+    private float lastDirPitch;
+    private boolean lastDirKnown;
+    private static final int HAND_FRAMES = 5;
+
     public Fighter(String targetName) {
         this.targetName = targetName;
     }
@@ -59,7 +70,44 @@ public class Fighter implements Bot.Script {
         if (!Double.isNaN(tremor)) {
             aim.tremor = tremor;
         }
+        homeCps = cps;
         nextClickMs = gap(b);
+        if (skill != null) {
+            hand = new HumanHand(skill, b.random);
+            b.sensitivity = skill.sensitivity;
+        }
+    }
+
+    /**
+     * The hand follows the target's direction over this tick in {@value #HAND_FRAMES} frames (between ticks the client
+     * draws the target on its way) and turns in whole counts. Reaction and aim point are the hand's own.
+     */
+    private void handTowards(Bot b, float yaw, float pitch) {
+        if (!lastDirKnown) {
+            lastDirYaw = yaw;
+            lastDirPitch = pitch;
+            lastDirKnown = true;
+        }
+        double step = b.mouseStep();
+        float fromYaw = b.handYaw();
+        float fromPitch = b.handPitch();
+        double turn = Bot.wrap(yaw - lastDirYaw);
+        double dt = 50.0D / HAND_FRAMES;
+        int right = 0;
+        int up = 0;
+        for (int k = 1; k <= HAND_FRAMES; k++) {
+            double part = (double) k / HAND_FRAMES;
+            float vy = (float) (fromYaw + right * step);
+            double ty = vy + Bot.wrap((float) (lastDirYaw + turn * part - vy));
+            hand.frame(b.ticks * 50.0D + (k - 1) * dt, dt, ty, lastDirPitch + (pitch - lastDirPitch) * part, vy,
+                    (float) (fromPitch - up * step), step, counts);
+            right += counts[0];
+            up += counts[1];
+        }
+        lastDirYaw = yaw;
+        lastDirPitch = pitch;
+        b.turnYaw = (float) (right * step);
+        b.turnPitch = (float) (-up * step);
     }
 
     private double gap(Bot b) {
@@ -68,6 +116,11 @@ public class Fighter implements Bot.Script {
             g += 200 + b.random.nextInt(400);
         }
         return Math.max(45.0D, g);
+    }
+
+    /** The player it fights. */
+    public String targetName() {
+        return targetName;
     }
 
     protected RemotePlayer target(Bot b) {
@@ -83,10 +136,16 @@ public class Fighter implements Bot.Script {
             b.strafe = 0;
             b.sprintKey = false;
             hn = 0;
+            if (hand != null) {
+                hand.reset();
+                lastDirKnown = false;
+            }
             return;
         }
         if (cpsDrift > 0.0D && b.ticks % 20 == 0) {
-            cps = Math.max(cpsMin, Math.min(cpsMax, cps + (b.random.nextDouble() * 2.0D - 1.0D) * cpsDrift));
+            // Around its own rate: a walk without a home went from 5 to 12 within a minute, a change of player (ShiftA).
+            cps = Math.max(cpsMin, Math.min(cpsMax, cps + (b.random.nextDouble() * 2.0D - 1.0D) * cpsDrift
+                    + (homeCps - cps) * 0.2D));
         }
         hx[hn % HISTORY] = t.x;
         hy[hn % HISTORY] = t.y;
@@ -112,7 +171,12 @@ public class Fighter implements Bot.Script {
         az += dx / Math.max(dist, 0.1D) * aimSide;
         float[] rot = b.rotationTo(ax, ay, az);
         // Never look so far down that the ground is picked instead of the player.
-        aim.toward(b, rot[0], Math.min(rot[1], 16.0F));
+        if (hand != null) {
+            float[] now = b.rotationTo(t.x, t.y + 1.2D, t.z);
+            handTowards(b, now[0], Math.min(now[1], 14.0F));
+        } else {
+            aim.toward(b, rot[0], Math.min(rot[1], 16.0F));
+        }
         // Movement: close in, strafe, W-tap.
         if (wtap > 0) {
             wtap--;
