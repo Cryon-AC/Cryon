@@ -151,7 +151,7 @@ The false flags on the server came from legit hitflicks, which only A and B judg
 on all 178 traces (corpus + archive, ping up to 340 ms, loss) the float of every turn lies within 14 ulps of one
 frame of whole steps, under C's tolerance (16 ulps plus the fit error, at least 0.001 deg).
 The simulator (251 traces and patterns, 62 legit) has C flags only on the four Vape HitFlick traces. Alerts on,
-mitigate on, ban-vl 0. A HitFlick with GCD fix still passes C.
+mitigate on, ban-vl 0.
 
 ### The learnt step's own rounding (2026-12-22)
 
@@ -171,15 +171,6 @@ keep their flags.
 
 - A legit flick of 40+ deg away and back within two ticks around a hit while the flicked ray misses (the closest seen
   is 37.7 deg, under 330 ms Clumsy lag). Single hits never confirm.
-
-## Not detected
-
-- Angles under `margin` (Slinky's minimum is 45; Vape Angle under ~40 or near 360).
-- A flick held more than 5 ticks before the hit.
-- A legit hitflick that looks away only 2-5 ticks before snapping back onto the target by 38+ deg and clicking in
-  the same tick (delta002 held 6-8 ticks).
-- A displaced yaw whose ray still hits the target (very close targets with small angles); its knockback barely
-  changes.
 
 ## Still needed
 

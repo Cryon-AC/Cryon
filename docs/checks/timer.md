@@ -186,11 +186,9 @@ the red team:
 - 30 s of full TimerB margin after join (§2): needed. The 1.8.9 timer runs slow after the loading frame
   (`timeSyncAdjustment`); with the full margin for 10 or 20 s instead, or the calm margin at once, legit simulator
   clients fail TimerB (150 ± 80 ms, 30 fps with freezes, ideal). Cost: a slow timer switched on at join is caught
-  after 12 s at −10 % (3 s after a calm minute). New red team attack `timer-slow` (from join, 120 s): 1.16 % slower is
-  the strongest unflagged setting, 1.23 % is caught.
-- Dip escalation by repeated gaps (§3): a gap counts only over 800 ms, and a hold that long is caught by BlinkB (red
-  team `blink`: 171 ms every 2 s is the largest unflagged hold). New attack `timer-slow-blink` (a slow timer behind
-  holds of any length and period): 1.17 %, the same as without holds. A pause in which the frames stop loses its ticks
+  after 12 s at −10 % (3 s after a calm minute).
+- Dip escalation by repeated gaps (§3): a gap counts only over 800 ms, and a hold that long is caught by BlinkB. New attack `timer-slow-blink` (a slow timer behind
+  holds of any length and period): the same as without holds. A pause in which the frames stop loses its ticks
   in vanilla as well, so it is credited at most 150 ms whatever the dip.
 - Spread margin (§4): by design, a margin on the lead (not per tick) of at most 60 ms, bought with that much jitter.
 - High frame rates (§5): the room is an upper bound from answer-to-tick gaps. A fast client whose ticks are
@@ -275,7 +273,6 @@ gives about 20 alerts per second). In 2-second windows:
 | ~1.01 - 1.02 for ~15 s (Drip, `timer-drip-mixed-pulses`) | 15 ms | 2 alerts, not confirmed until the setting rose to ~1.04 |
 | ~1.01 for ~8 s (Vape, `timer-vape-slow-to-10`) | 15 ms | no alert yet (a 1% timer gains one extra tick per ~6 s) |
 | 0.95 | 15 ms | TimerB: 1-2 alerts per 2 s |
-| 0.99 | 15 ms | not detected: TimerB tolerates up to 1% slow by design |
 | 0.3 - 0.9 | 15 / 190 ms | TimerB confirmed |
 | ~0.1 (Drip, `timer-drip-5.0-steps-200ms`) | 190 ms | TimerB confirmed |
 
@@ -676,7 +673,7 @@ joining at rate 10; 1.1x gives TimerA and TimerC, 0.8x TimerB.
 ## Limitations
 
 - Detection time is roughly `(ping / 2 + margin) / (speed-up − 0.1%)`: a 1% timer needs 15–70 s, more at high ping or low
-  frame rate; below ~0.2% it is never detected (clock drift allowance). Each freeze or death screen also hands out up
+  frame rate. Each freeze or death screen also hands out up
   to 550 ms of catch-up allowance, which slows detection on clients that freeze often.
 - A client that withholds transaction answers keeps `clock` old and can bank that much time; withheld answers show up
   as transaction RTT spikes and are BacktrackB / FakeLag evidence (Phases 4 and 10), not handled here.

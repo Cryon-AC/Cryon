@@ -186,7 +186,7 @@ of combat for 5 s (no damage dealt or taken), not sneaking, flying, allowed to f
 adventure, gets `setVelocity(0, vertical, 0)` (0.15, a hop of about 0.2 blocks). It is an ordinary own S12, so the
 transaction after it and VelocityA's whole model apply unchanged; nothing in the check knows it is a probe. An
 anti-knockback that drops or scales every own velocity packet fails VelocityA outside fights, where no wall, combo or
-hit back blurs it. A cheat that only cancels velocity while hurt (hurt time > 0) is not caught by it. Toggle in
+hit back blurs it. Toggle in
 `/ac menu` > Indstillinger. Native 1.8 clients only, never players with `cryon.bypass`. Requires more testing with
 an AntiKB at vertical 0 and with legit players.
 
@@ -322,7 +322,7 @@ humans hit the knockback tick in 49.5 % of them against 50.4 % of the ticks arou
 holds). Worst trace 10^-1.0 (Vape Chance 50 test 6: 66 of 106 against 50 %); 0 failures. `CorpusTest`: 0 on every
 trace.
 
-Simulation (`VelocityHitChecksTest`, opponent hitting every 10-14 ticks, 2400 ticks): 
+Simulation (`VelocityHitChecksTest`, opponent hitting every 10-14 ticks, 2400 ticks):
 
 | Module hits the knockback tick (when the hand would not) | 6 cps | 9 cps | 12 cps | 15 cps |
 |---|---|---|---|---|
@@ -351,9 +351,6 @@ the same as with 40 alone. `CorpusTest`, `SimulatorTest` and the packet fuzzer u
 the repository hold few long fights (2 with 200+ placed knockbacks, worst 10^-1.0); the 169-trace set above is the
 one to rerun when it is at hand. Each window is the same test at the same
 margin, so three windows at most triple the chance of a false flag per knockback (10^-6 each).
-
-**Not caught**: a module over a clicker hitting 75 %+ of all ticks (the knockback tick is then hit anyway; the gain
-is small), and a module on a small share of the knockbacks, which needs a long fight to show.
 
 **Known risks**: none seen. A hand whose hits are locked to the opponent's hits within one tick (not possible within
 50 ms) would fail. No attack-reduce trace and no live test yet. Wanted: `velocity-reduce-<client>` (an attack-reduce
@@ -395,10 +392,6 @@ first tick in full, then the motion kept per air tick):
 
 Legit in the simulator (4 networks x 30 seeds, jump resets, released keys, FFA bursts): 0 failures, 0 cut knockbacks.
 
-**Not caught**: a shave that happens to equal an air key input in that tick's key direction (the cheat would have to
-press the opposite key for the client: then it is that key and vanilla), shaving only while VelocityC already cannot
-judge (walls, water), and ticks with an omitted position. Requires more testing with an AntiKB "smooth"/AACPush mode.
-
 From 2026-12-21 VelocityH also judges the first air tick after a knockback that found the player on the ground (see
 VelocityJ): the move before it started on the floor, so its motion carries the floor's friction (0.546) instead of
 0.91, and the floor must be plain (not ice, packed ice or slime) where that move began.
@@ -406,8 +399,7 @@ VelocityJ): the move before it started on the floor, so its motion carries the f
 ## VelocityI: a jump in the knockback tick far more often than in the tick before (2026-12-20)
 
 VelocityE is silenced by one early jump in its 50-knockback window, so a jump-reset module that also jumps at random in
-fights passes it at any reset rate (red team `velocity-jumpreset`: every knockback reset, 9.6 % random jumps, no
-flag). A hand jumps in the knockback tick only by anticipating the hit, and anticipation that hits the tick misses it
+fights passes it at any reset rate. A hand jumps in the knockback tick only by anticipating the hit, and anticipation that hits the tick misses it
 by one about as often; a module adds a spike in exactly the tick the client applies `S12`.
 
 - **Observed** per knockback VelocityE places (same window, usable ticks, the height known: positions sent, or left out
@@ -439,7 +431,7 @@ every knockback it gets on the ground and jumps at random in the ticks between):
 Hands: a near-perfect resetter (60 % / 20 % / 20 %) and one aiming with -3..+3 ticks of error (300 seeds each), bunny
 hops with the key held 10 / 33 / 70 % of the time and a resetter who also hops (100 seeds each): 0 failures, lowest
 tail 10^0 (the test fails below 10^-2). Red team (`velocity-jumpreset`, `MovementSimulation` duel with its random
-walker, inventory and bunny hops): see "Red team" below. Traces (175, `ScoreboardTest`): 0 on every legit trace;
+walker, inventory and bunny hops). Traces (175, `ScoreboardTest`): 0 on every legit trace;
 Drip Lite Legit (`velocity-driplite-legit-c76-zombie`, a jump-reset module, VelocityE 11 / 9) and Drip Legit
 (`velocity-drip-legit-alfa`) 0 (VelocityE's). Up to 2026-12-23 the first had 2 unconfirmed failures: a knockback the player
 took standing still counted only when it jumped, so its 28 resets of 61 (46 %) looked like 28 of 47 (60 %).
@@ -523,24 +515,6 @@ gave 2 false flags on the vanilla duel before).
 **Not judged:** ticks VelocityC cannot judge either (walls, ceilings, water, boats, a position left out); there
 PredictionA and VelocityD judge. Requires more testing with a delayed AntiKB (Vape "Ticks",
 Drip "Delay") on both a vertical and a horizontal setting.
-
-## Red team (2026-12-20)
-
-Attacks built from these checks (`docs/REDTEAM.md`, `MovementSimulation` duel, PredictionA and VelocityD judging
-too), and what passes now:
-
-| Attack | Before | Now | Caught by |
-|---|---|---|---|
-| Cut on part of the hits (Chance) | 0 (caught by PredictionA/B/D) | 0 % | PredictionA, VelocityB/D |
-| Cut only when hit on the ground | 0 | 0 % | PredictionA, VelocityB/D |
-| Cut behind a sneak tap in the knockback tick | without PredictionA: no flag from A/B/C/F | 0 % | PredictionA, VelocityD; B/F on a full floor |
-| Jump reset with random jumps | every knockback reset | 20 % of knockbacks reset | VelocityI |
-| Knockback Delay, rare long holds | 1 s on 4 % (39 ms per knockback) | 1 s on 0.8 % (7.7 ms) | KnockbackDelayC |
-| Timer slow after the hit | 97 ms stretched | 9.7 ms (7.8 ms before #239; 93 ms before KnockbackDelayD) | KnockbackDelayD, TimerA |
-| Sprint jump's 0.2 without a jump on high knockbacks | 7.3 % of the horizontal knockback (PredictionA caught it, B did not) | 0 % | PredictionA, VelocityB/F/D |
-| Cut on HCF knockback, burning, self-punch | - | 0 % | PredictionA, VelocityB/D/F |
-| Cut one or more ticks after the knockback tick, horizontal (2026-12-21) | without PredictionA: passed on ground hits (VelocityC skips the first air tick after the ground) | 0 % | PredictionA, VelocityD; VelocityH/J/C without it |
-| Same, vertical (2026-12-21) | without PredictionA: passed (nothing followed the height) | 0 % | PredictionA; VelocityJ without it |
 
 ## Knockback the server really sends (2026-12-20)
 

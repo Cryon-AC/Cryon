@@ -259,9 +259,6 @@ stack in hand; what ends it in the model but not there hid every attack that fol
 - *Fewer than half of the meals* flag nobody, but gain nothing either: `mitigation.item-use-fix` ends the server's meal
   at the first hit that lands in it ([Inventory](inventory.md#item-use-fix-mitigationitem-use-fix)).
 
-Red team (`aura-blocking-click`, `aura-eating-click`, `-swap`, `-resync`, 40 and 250 ms), attacks per minute that pass
-every check: 60-114 → 0 with the click, 35-38 → 8-9 with the slot change, 87-95 → 3 with the resent inventory. Those
-rest only pass the checks: with the item use fix (default) no meal with a landed hit in it is ever finished.
 Corpus and archive: 0 failures; only 7 of their meals carry the server's
 flag byte (recorded from 2026-12-19), none looked over early, so this rule still needs traces with eating.
 
@@ -270,8 +267,7 @@ itself (pick block, creative inventory, `C10`), which ends a block without a pac
 while block-hitting ("sword bug").
 
 What it catches: "vanilla" AutoBlock (block and keep attacking), and "packet"/"interact" AutoBlock that releases,
-attacks and blocks again within one tick. An AutoBlock that releases a tick earlier and blocks after the attack is
-what a block-hitting human does and passes; it only looks like blocking.
+attacks and blocks again within one tick.
 
 Measured: all 103 corpus traces and all 136 traces in `/mnt/project-files/traces` (legit block-hitting included:
 570+ attack-then-block ticks, 300+ uses with item records): **0 failures**. No trace with AutoBlock exists yet. Exact,
@@ -434,7 +430,6 @@ gradually.
 
 **Tightened 2026-12-04 (12 -> 9 of 16).** Legit max is 4/16 in the simulator (40 seeds) and 6/16 on all traces, so 9
 is 3 above. Simulator MoveFix: 83 -> 594 failures over 10 seeds. 0 new flags on any trace.
-- An aura that also turns the camera (not silent) has nothing to hide and is not caught here.
 
 **Only in fights (2026-12-11).** Key changes count only within 40 client ticks (2 s) of an attack; outside that the
 keys are treated as unknown. A silent aura's rotations differ from the camera only while it has a target, so this loses
@@ -643,9 +638,7 @@ ban-vl 0.
 **Off by default** (`KillAuraK.enabled: false`): it sends the client a fake player, which shows for 3 ticks in the
 tab list and may be noticed. Turn it on in `config.yml` or the menu.
 
-**Limits.** An aura with a field-of-view limit (under about 240 degrees), or an "AntiBot" that ignores players for some
-seconds after they spawn, never hits the bait: no failure, only no detection. An aura that turns onto the bait and
-waits a tick before hitting it is not caught here (KillAuraF/G judge that snap). A player looking almost straight down
+**Limits.** A player looking almost straight down
 has the bait under 90 degrees from the start and is never judged.
 
 **Known false positives:** the hit needs the bait under the crosshair, so none come from rendering. A hand that spins
@@ -929,20 +922,10 @@ fighting.
 
 ## Limitations
 
-- An aura that turns smoothly towards its target looks like a smoothed camera and is dropped by KillAuraD; one that
-  rounds its turns to the player's mouse step passes it by construction. KillAuraF catches one that snaps onto the
-  target in one tick, whatever it rounds to. Neither is caught by any check here unless it
-  also misses the hitbox, reaches too far or hits several targets per tick.
-- An aura that does not rotate and only attacks targets under the crosshair is a legit hit geometrically. A click
-  pattern check would be needed.
 - KillAuraD needs about 24 calm pitch changes (a few seconds of looking around outside fights) before it judges
   anything, and re-learns after a sensitivity change. It judges a fight when plain mouse movement follows it, so its
   first alert comes at the end of a fight (up to 15 s to confirmed in the simulation).
 - KillAuraA catches a post aura only when a transaction answer lands between the attack and the next flying packet.
-  Auras that keep vanilla packet order (swing, attack, inside the tick) pass A by design.
-- KillAuraB needs both attacks in one tick; a switch aura that alternates targets between ticks passes it
-  (KillAuraM catches 3 targets within 10 ticks; a switch between only 2 targets passes both, and KillAuraF and G judge
-  how it turns, `SwitchAuraTest`).
 - KillAuraB skips attacks while the attacker or the target may be riding, like the reach checks;
   KillAuraA and KillAuraD still judge riding players, and no riding trace exists yet.
 - 1.9+ clients (ViaVersion, from 2026-12-21): KillAuraA (the swing directly after the attack, from 2026-12-22 the whole

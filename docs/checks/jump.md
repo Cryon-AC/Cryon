@@ -33,11 +33,3 @@ Measured (`JumpChecksTest`, a client running 1.21.11's rule): held key under a c
 jumps never early; releasing the key a tick (also in a use-rotation tick) allows the early jump; consecutive
 use-rotation ticks while waiting count; a cut rise and a teleport are never judged. Needs a real 1.21.x trace with
 keys.
-
-## Red team (`nojumpdelay`, `nojumpdelay-random`, scope: Jump)
-
-- Fixed delay: caught at 7 ticks saved and more (the cap at 0-3: every jump right at landing under a 2-block ceiling).
-  The hole is a delay of 4 (6 ticks saved): the jump then waits a tick on the ground, which is what a hand that
-  re-presses a tick late does (`legit-jumpspam-ceiling-01`: 19 of 76 jumps 4-5 ticks after the last).
-- Random delay drawn from 0-9 per jump: not caught. At most a few jumps in a row come at landing before one waits, the
-  same pattern as a fast hand. Open by design: the advantage is what a hand mashing space gets too.
