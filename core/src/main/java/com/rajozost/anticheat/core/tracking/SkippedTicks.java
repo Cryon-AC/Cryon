@@ -61,9 +61,19 @@ public final class SkippedTicks {
     private static final int STEADY = 5;
     private static final int SPAN = 160;
 
+    /** {@link #frame}: packets closer than this may come from one frame, spread by the client's work or the line. */
+    private static final long SAME_FRAME_NANOS = 4_000_000L;
+    /** {@link #byFrames}: how much later than its frame shows an anchor's tick may have come: the line's jitter. */
+    private static final long FRAME_MARGIN_NANOS = 5_000_000L;
+
     private final long[] arrivals = new long[WINDOW];
     /** The server time the client had answered by each arrival. */
     private final long[] answers = new long[WINDOW];
+    /** How long after its tick was due each packet was sent at most: {@link #frame}. */
+    private final long[] late = new long[WINDOW];
+    /** When packets of the client's last frame that sent any came, and of the last one before it: {@link #frame}. */
+    private long frame = Long.MIN_VALUE / 2;
+    private long frameBefore = Long.MIN_VALUE / 2;
     private long recorded;
     /** How many of them came before the client's first answer; all of them until {@link #answers()}. */
     private long unanswered = Long.MAX_VALUE;
@@ -140,11 +150,12 @@ public final class SkippedTicks {
      * Most ticks the client can have run without a packet before one that arrives at {@code nanos}, whatever the delay did
      * each way, for checks that fail a single tick: {@code bound} on a {@link #steady} line. Elsewhere one more, or as many
      * as the anchor that leaves the least room does: it was sent no later than the server time answered by it plus the
-     * least any packet came behind. The packets of a burst all come late, by several ticks.
+     * least any packet came behind. The packets of a burst all come late, by several ticks. A steady line does not show
+     * how late the client ran its ticks: at least as many as its frames leave room for ({@link #byFrames}).
      */
     public int mostUnsteady(int bound, long nanos, long answered) {
         if (steady(nanos, answered)) {
-            return bound;
+            return Math.max(bound, byFrames(nanos));
         }
         long least = Math.min(nanos - answered, Math.min(leastBehind, leastBehindBefore)) - SLACK_NANOS;
         int anchors = (int) Math.min(Math.max(0L, recorded - unanswered), WINDOW);
@@ -173,6 +184,52 @@ public final class SkippedTicks {
             }
         }
         return missing == 0;
+    }
+
+    /**
+     * The most ticks without a packet before one that arrives at {@code nanos}, by how late each anchor's tick can have
+     * been: a tick runs in the first frame after it is due, so later than that by a frame at most. Where a frame is about
+     * as long as a tick (18-22 fps), every tick of a second can come more than {@link #SLACK_NANOS} late, until one frame
+     * runs two of them and the first, an idle one, has no packet: the {@link #bound} is 0 there. No anchor leaves less room
+     * than there was, so the least of them would do; the third least, as jitter can make a frame look shorter.
+     */
+    int byFrames(long nanos) {
+        int anchors = (int) Math.min(recorded, WINDOW);
+        long least = Long.MAX_VALUE;
+        long second = Long.MAX_VALUE;
+        long third = Long.MAX_VALUE;
+        for (int back = 1; back <= anchors; back++) {
+            int anchor = (int) ((recorded - back) % WINDOW);
+            long room = nanos - arrivals[anchor] + late[anchor] + FRAME_MARGIN_NANOS - TICK_NANOS * back;
+            if (room < least) {
+                third = second;
+                second = least;
+                least = room;
+            } else if (room < second) {
+                third = second;
+                second = room;
+            } else if (room < third) {
+                third = room;
+            }
+        }
+        return third == Long.MAX_VALUE ? 0 : (int) Math.max(0L, third / TICK_NANOS);
+    }
+
+    /**
+     * The client sent a packet at {@code nanos} that shows a frame of its: a flying packet, or the answer to a transaction,
+     * which it handles at the start of a frame. A frame runs every tick that is due, so a tick was not due yet in the last
+     * frame before its own: its packet is late by no more than the time since. The frame after it tells how long the
+     * frames are as well (measured, not proven).
+     */
+    public void frame(long nanos) {
+        if (nanos - frame > SAME_FRAME_NANOS) {
+            frameBefore = frame;
+            if (recorded > 0) {
+                int last = (int) ((recorded - 1) % WINDOW);
+                late[last] = Math.min(late[last], nanos - arrivals[last]);
+            }
+        }
+        frame = nanos;
     }
 
     /** The client has answered a transaction: how far behind packets come is known from here on. */
@@ -225,6 +282,8 @@ public final class SkippedTicks {
         }
         counted = true;
         now = clock(nanos);
+        frame(nanos);
+        late[(int) (recorded % WINDOW)] = Math.min(nanos - frameBefore, WINDOW * TICK_NANOS);
         arrivals[(int) (recorded % WINDOW)] = nanos;
         answers[(int) (recorded % WINDOW)] = answered;
         if (recorded % SPAN == 0) {

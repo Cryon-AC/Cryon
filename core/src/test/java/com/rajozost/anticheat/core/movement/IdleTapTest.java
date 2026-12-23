@@ -1,0 +1,117 @@
+package com.rajozost.anticheat.core.movement;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.rajozost.anticheat.core.version.Protocols;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 1.9+: a key tapped with a sprint or a sneak that began and ended in ticks without a packet, then nothing held until
+ * the position a client sends every 20 ticks. The sprint and the sneak have packets of their own.
+ */
+class IdleTapTest {
+
+    private static final BlockStates FLOOR = new BlockStates() {
+        @Override
+        public int state(int x, int y, int z) {
+            return y == 0 ? 1 << 4 : 0;
+        }
+
+        @Override
+        public int protocol() {
+            return Protocols.V1_14_4;
+        }
+    };
+
+    private final PlayerPhysics client = new PlayerPhysics();
+    private final MovementPredictor predictor = new MovementPredictor();
+    private final MovementPredictor.Tick t = new MovementPredictor.Tick();
+
+    private void move(int forward, int strafe, boolean sprint, boolean sneak) {
+        client.airSprinting = client.sprinting;
+        client.crouched = client.sneaking;
+        client.sprinting = sprint;
+        client.sneaking = sneak;
+        client.moveSpeed = sprint ? (float) (0.1D * 1.3D) : 0.1F;
+        client.tick(FLOOR, forward, strafe, false, false);
+        client.endPose(FLOOR);
+    }
+
+    private void sent(int hidden) {
+        t.protocol = Protocols.V1_14_4;
+        t.exact = true;
+        t.ghosts = hidden;
+        t.x = client.x;
+        t.y = client.y;
+        t.z = client.z;
+        t.onGround = client.onGround;
+        t.walkSpeed = 0.1F;
+        t.sprintSpeed = (float) (0.1D * 1.3D);
+        predictor.tick(FLOOR, t);
+    }
+
+    private boolean near() {
+        double dx = client.x - t.x;
+        double dz = client.z - t.z;
+        return dx * dx + dz * dz < 9.0E-4D;
+    }
+
+    /**
+     * Walks for {@code walked} ticks, holds other keys for {@code held} ticks, stands for {@code still} ticks. False if
+     * a tick before the last one went so far that the client sent it.
+     */
+    private boolean tap(int walked, boolean sprint, boolean sneak, int keys, int held, int still) {
+        client.x = 0.5D;
+        client.y = 1.0D;
+        client.z = 0.5D;
+        client.onGround = true;
+        for (int i = 0; i < walked; i++) {
+            move(-1, 1, false, false);
+            sent(0);
+        }
+        assertTrue(predictor.strict());
+        for (int i = 0; i < held + still; i++) {
+            if (i > 0 && !near()) {
+                return false;
+            }
+            move(i < held ? keys / 3 - 1 : 0, i < held ? keys % 3 - 1 : 0, i < held && sprint, i < held && sneak);
+        }
+        t.ghostSprintEither = sprint;
+        t.ghostSneakEither = sneak;
+        sent(held + still - 1);
+        assertTrue(predictor.judged());
+        assertEquals(0.0D, predictor.offset(), predictor.tolerance(), "walked " + walked + " keys " + keys + " held "
+                + held + " still " + still + (sprint ? " sprint" : "") + (sneak ? " sneak" : ""));
+        return true;
+    }
+
+    private static int taps(boolean sprint, boolean sneak) {
+        int hidden = 0;
+        for (int walked = 4; walked < 16; walked++) {
+            for (int keys = sprint ? 6 : 0; keys < 9; keys++) {
+                for (int held = 1; held < 4; held++) {
+                    for (int still = 1; still < 19; still += 5) {
+                        hidden += new IdleTapTest().tap(walked, sprint, sneak, keys, held, still) ? 1 : 0;
+                    }
+                }
+            }
+        }
+        return hidden;
+    }
+
+    @Test
+    void aSprintTappedBetweenTwoPackets() {
+        assertTrue(taps(true, false) > 20);
+    }
+
+    @Test
+    void aSneakTappedBetweenTwoPackets() {
+        assertTrue(taps(false, true) > 20);
+    }
+
+    @Test
+    void aKeyTappedBetweenTwoPackets() {
+        assertTrue(taps(false, false) > 20);
+    }
+}

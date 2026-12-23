@@ -573,7 +573,7 @@ class VanillaClientTest {
         "water | setback+knockback+explosion+hits+effects+hunger+jitter | 29",
         "ladders | hunger | 32",
         "steps | effects | 71",
-        "steps | relative | 104",
+        "steps | relative | 104 7000",
         "steps | setback+knockback+explosion+jitter+relative | 101",
         "steps | setback+knockback+explosion+hits+effects+hunger+jitter | 79",
         "stone | setback | 111",

@@ -121,6 +121,33 @@ class MovementSimulationTest {
     }
 
     /**
+     * A sprint jump's push along the look, without the jump, on the knockbacks that lift the client to a jump's height:
+     * one small miss in the tick that takes such a knockback. The ticks between them do not take it off again
+     * ({@code PredictionChecks.knockbacks}): before, 10 % of these misses were confirmed at the smallest push.
+     */
+    @Test
+    void smallMissesInKnockbackTicksAddUp() {
+        for (long seed = 11; seed <= 13; seed++) {
+            for (double push : new double[] {0.025D, 0.1D}) {
+                MovementSimulation[] ran = new MovementSimulation[1];
+                Flags flags = run(seed, Cheat.NONE, false, sim -> {
+                    ran[0] = sim;
+                    sim.hitMin = 14;
+                    sim.hitRange = 12;
+                    sim.bracketKnockback = true;
+                    sim.kbFromFront = true;
+                    sim.kbSprintShare = 1.0D;
+                    sim.velocityPhantomJump = push;
+                });
+                assertTrue(ran[0].phantomCuts > 20, "the mode never applied");
+                int seen = flags.getOrDefault(CheckType.PREDICTION_A, 0);
+                assertTrue(seen > 20, "seed " + seed + ": " + seen);
+                assertTrue(flags.confirmed >= 0.9D * seen, "seed " + seed + ": " + flags.confirmed + " of " + seen);
+            }
+        }
+    }
+
+    /**
      * NoJumpDelay over head-hitters (2-block ceilings 2 wide with 6 open blocks between, the jump key held): the
      * vanilla key waits 10 ticks between jumps and is never flagged; a module that jumps at the first tick on the ground
      * (delay 0-3) is caught on every seed, its run kept over the open-ground jump between stripes. A delay of 4 or more
@@ -401,6 +428,8 @@ class MovementSimulationTest {
     static final class Flags extends EnumMap<CheckType, Integer> {
         private static final long serialVersionUID = 1L;
         private transient PredictionChecks prediction;
+        /** PredictionA's flags that were confirmed. */
+        private int confirmed;
 
         Flags() {
             super(CheckType.class);
@@ -426,6 +455,7 @@ class MovementSimulationTest {
         List<String> details = new ArrayList<>();
         ViolationSink sink = v -> {
             flags.merge(v.check, 1, Integer::sum);
+            flags.confirmed += v.confirmed && v.check == CheckType.PREDICTION_A ? 1 : 0;
             if (details.size() < 4) {
                 details.add(v.check + " " + v.detail);
             }

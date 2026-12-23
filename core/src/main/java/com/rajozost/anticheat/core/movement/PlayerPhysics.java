@@ -3294,12 +3294,12 @@ public final class PlayerPhysics {
 
     /**
      * Where a block, whatever it is, could have stopped the client at this position: the sides of its box, its feet and
-     * its head that are on the grid of 1/16 every block's faces lie on.
+     * its head that are on the grid of 1/16 every block's faces lie on; the top of a lily pad is on one of 1/64.
      */
     int faces(double x, double y, double z) {
         int faces = face(x - HALF_WIDTH) || face(x + HALF_WIDTH) ? FACE_X : 0;
         faces |= face(z - HALF_WIDTH) || face(z + HALF_WIDTH) ? FACE_Z : 0;
-        faces |= face(y) ? FACE_FEET : 0;
+        faces |= face(4.0D * y) ? FACE_FEET : 0;
         return faces | (face(y + HEIGHT)
                 || protocol >= Protocols.V1_9 && (face(y + (double) 1.65F) || face(y + (double) 1.5F)) ? FACE_HEAD : 0);
     }

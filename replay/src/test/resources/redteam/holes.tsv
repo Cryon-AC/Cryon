@@ -237,6 +237,8 @@ phase-hclip-wall	0.000000
 phase-creep	0.000000
 phase-vclip	0.000000
 burst-after-stop	0.009375
+burst-second	0.000000
+burst-third	0.000000
 speed-omit	0.000000
 position-omit	0.000000
 sneak-speed	0.000000
