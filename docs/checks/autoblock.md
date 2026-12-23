@@ -104,7 +104,7 @@ which sends the byte and starts and stops the use by it.
 | Set | A judged clicks | A failures | B judged release ticks | B failures |
 |---|---|---|---|---|
 | Corpus (`CorpusTest`) | 3,206 | 0 | 2,258 | 0 |
-| `/mnt/project-files/traces` (175 traces, `AutoBlockStatsTest`) | 2,660 | 0 | 1,670 | 0 |
+| `/mnt/project-files/traces` (175 traces) | 2,660 | 0 | 1,670 | 0 |
 
 The traces cover legit blockhitting under ping, jitter and packet loss (corpus) and the aura traces (Vape, Slinky,
 others); none of the auras in them uses an AutoBlock mode that sends these packets, so the cheat side is unit tests

@@ -14,37 +14,15 @@ import com.rajozost.anticheat.core.version.SwordBlocking;
 import java.util.function.Supplier;
 
 /**
- * AutoBlockA and AutoBlockB: the order of block ({@code C08}) and unblock ({@code C07 RELEASE_USE_ITEM}) packets a
- * 1.8.9 client can send. See {@code docs/checks/autoblock.md}.
- *
- * <p>{@code Minecraft.runTick} handles the use key once per tick, before the tick's flying packet: while an item is in
- * use it may only release it ({@code onStoppedUsingItem}, only when the use key is up) and drops every click of the
- * tick; otherwise it runs the attack clicks and then {@code rightClickMouse}, which sends the {@code C08}s (a block
- * click, then the item use that starts the block). The held-key repeat also calls {@code rightClickMouse} only while no
- * item is in use. So:
+ * AutoBlock: an order of block ({@code C08}) and release ({@code C07}) the client's key handling never gives. Exact; see
+ * {@code docs/checks/autoblock.md}.
  * <ul>
- *   <li><b>AutoBlockA</b>: a {@code C08} (item use or block click) while a sword block or bow draw started in an
- *       earlier tick surely still goes on: no release, slot change, click on the slot in hand (from 1.9; before, the
- *       release comes first), death or server packet that may have replaced the stack in hand since (the client then
- *       ends the use without a packet). Auras that re-send the
- *       block every tick or after every hit without unblocking ("packet"/"fake" AutoBlock).</li>
- *   <li><b>AutoBlockB</b>: a release and a {@code C08} in the same tick, in either order. After a release the use key
- *       is up, so nothing right-clicks in that tick; a {@code C08} starts the use only after the release point of
- *       the tick. Auras that unblock and re-block around their hit in one tick, NoSlow "switch" modes.</li>
+ *   <li>A: another {@code C08} while a block or bow draw from an earlier tick surely goes on</li>
+ *   <li>B: a release and a {@code C08} in one tick</li>
  * </ul>
- * Attacks inside a block are KillAuraE's, entity right clicks KillAuraJ's, a release without a use BadPacketsI's.
- * Exact: no margin. Not judged in a tick the camera may have been on another entity (several client ticks between
- * two flying packets) or spectator mode is possible; A not in creative (the client swaps the stack in hand itself).
- * O(1) per packet, no allocation unless it reports.
- *
- * <p>1.9+ clients (ViaVersion), as a version branch: the key handling is the same ({@code Minecraft.handleKeybinds}:
- * no click while an item is in use, the held-key repeat only while none is), but the sword block is what ViaVersion
- * gives the client ({@link SwordBlocking}). With the shield patch the client blocks with a shield ViaVersion takes away
- * at every release, drop and other use and gives back with the next block, through packets of its own: until the
- * client answered a transaction written after such a moment ({@link #VIA_MARGIN}), its block may end without a
- * packet, or (no-delay mode) not have started. With the shield patch off a sword {@code C08} starts nothing, and is
- * not tracked. A 1.9+ client predicts drops and window clicks itself, so either may end its use. Spans that may hold
- * skipped ticks are not one tick for B.
+ * Hits inside a block are KillAuraE's, entity clicks KillAuraJ's, a release without a use BadPacketsI's. For 1.9+ clients
+ * the block is what ViaVersion makes of it ({@link SwordBlocking}): around its own shield packets a block may end without
+ * one from the client ({@link #VIA_MARGIN}). O(1) per packet; allocates only when it reports.
  */
 public final class AutoBlockChecks extends CheckFamily implements PlayerContext.FlagListener,
         PlayerContext.ItemUseListener, PlayerContext.PlaceListener, PlayerContext.TickListener,
