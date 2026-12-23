@@ -35,6 +35,11 @@ public final class PlayerPhysics {
     public double motionY;
     public double motionZ;
     public boolean onGround;
+    /**
+     * The on-ground the client reported for the tick about to run (1, or -1 in the air), 0 not known: decides where the
+     * client's own is a matter of the last bit. Not copied.
+     */
+    int toldGround;
     public boolean collidedHorizontally;
     /** With {@link #collidedHorizontally}: how much of the wanted horizontal move a wall took (largest axis). */
     public double clipH;
@@ -2061,14 +2066,14 @@ public final class PlayerPhysics {
             ceilingHeld = true;
         }
         boolean collidedVertically = oy != ry;
+        if (stepped && toldGround != 0 && oy < 0.0D && Math.abs(oy - ry) < 1.0E-9D && protocol < Protocols.V1_21) {
+            // Stepped off an edge and all the way down again: whether that sum is the fall it wanted to the last bit
+            // decides the on-ground, and a motion followed from positions is not known to that bit.
+            collidedVertically = toldGround > 0;
+        }
         onGround = collidedVertically && oy < 0.0D;
         if (Math.abs(oy) < 1.0E-7D && (inWater || inLava)) {
             // The jump key against the sinking of a liquid leaves a rest (or none) whose sign decides the on-ground.
-            uncertain = true;
-        }
-        if (stepped && oy < 0.0D && Math.abs(oy - ry) < 1.0E-9D && protocol < Protocols.V1_21) {
-            // Stepped off the edge it was landing on and all the way down again: whether that sum is the fall it wanted
-            // to the last bit decides the on-ground, and a motion followed from positions is not known to that bit.
             uncertain = true;
         }
         if (!inWater && protocol != Protocols.V1_21_4

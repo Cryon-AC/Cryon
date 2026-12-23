@@ -65,6 +65,8 @@ public final class SkippedTicks {
     /** The server time the client had answered by each arrival. */
     private final long[] answers = new long[WINDOW];
     private long recorded;
+    /** How many of them came before the client's first answer; all of them until {@link #answers()}. */
+    private long unanswered = Long.MAX_VALUE;
     /** How far behind the server's time the packets came at least, in the current {@link #SPAN} and the one before. */
     private long leastBehind = Long.MAX_VALUE;
     private long leastBehindBefore = Long.MAX_VALUE;
@@ -145,15 +147,12 @@ public final class SkippedTicks {
             return bound;
         }
         long least = Math.min(nanos - answered, Math.min(leastBehind, leastBehindBefore)) - SLACK_NANOS;
-        int anchors = (int) Math.min(recorded, WINDOW);
-        long most = Integer.MAX_VALUE;
+        int anchors = (int) Math.min(Math.max(0L, recorded - unanswered), WINDOW);
+        long most = anchors == 0 ? 0L : Integer.MAX_VALUE;
         for (int back = 1; back <= anchors; back++) {
-            int anchor = (int) ((recorded - back) % WINDOW);
-            if (arrivals[anchor] > answers[anchor]) {
-                most = Math.min(most, (nanos - least - answers[anchor]) / TICK_NANOS - back);
-            }
+            most = Math.min(most, (nanos - least - answers[(int) ((recorded - back) % WINDOW)]) / TICK_NANOS - back);
         }
-        return (int) Math.max(bound + 1L, most == Integer.MAX_VALUE ? 0L : most);
+        return (int) Math.max(bound + 1L, most);
     }
 
     /**
@@ -161,20 +160,24 @@ public final class SkippedTicks {
      * {@link #STEADY} anchors came about as close behind the server as any packet of the last 8-16 seconds. How far
      * behind a packet comes is what it took down and up again: where the way up got faster just as the way down got
      * slower, this packet is no further behind than the anchors, and only the least there was tells that all of them
-     * came late. A packet from before the client's first answer, 0 behind, tells nothing.
+     * came late. Packets from before the client's first answer ({@link #answers()}) tell nothing.
      */
     boolean steady(long nanos, long answered) {
         long behind = nanos - answered;
         long most = Math.min(behind, Math.min(leastBehind, leastBehindBefore)) + SLACK_NANOS;
         int missing = STEADY;
-        for (int back = (int) Math.min(recorded, WINDOW); back >= 1 && missing > 0; back--) {
+        for (int back = (int) Math.min(Math.max(0L, recorded - unanswered), WINDOW); back >= 1 && missing > 0; back--) {
             int anchor = (int) ((recorded - back) % WINDOW);
-            long came = arrivals[anchor] - answers[anchor];
-            if (came > 0L && came <= most) {
+            if (arrivals[anchor] - answers[anchor] <= most) {
                 missing--;
             }
         }
         return missing == 0;
+    }
+
+    /** The client has answered a transaction: how far behind packets come is known from here on. */
+    public void answers() {
+        unanswered = Math.min(unanswered, recorded);
     }
 
     /**
@@ -228,7 +231,7 @@ public final class SkippedTicks {
             leastBehindBefore = leastBehind;
             leastBehind = Long.MAX_VALUE;
         }
-        if (nanos > answered) {
+        if (recorded >= unanswered) {
             leastBehind = Math.min(leastBehind, nanos - answered);
         }
         recorded++;

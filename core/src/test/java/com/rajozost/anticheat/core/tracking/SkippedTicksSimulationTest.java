@@ -131,6 +131,9 @@ class SkippedTicksSimulationTest {
                 }
                 long at = nanos(up.send(now, true));
                 long answered = latency.answeredNanos(at);
+                if (latency.ackedSequence() != 0) {
+                    ticks.answers();
+                }
                 if (++packets > SkippedTicks.WINDOW) {
                     int bound = ticks.bound(at);
                     int most = ticks.most(bound, at, answered);

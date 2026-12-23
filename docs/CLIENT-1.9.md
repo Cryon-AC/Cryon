@@ -682,7 +682,8 @@ The simulated movement cheats on 1.12.2-1.21.1 (`ModernMovementSimulation`) are 
 while sneaking 24 %, sprint resets with the forward key down 20 %.
 
 From 1.14 to 1.20.6 a client that steps off the edge it was landing on goes up 0.6 and all the way down again, and is on
-the ground if that sum is not the fall it wanted to the last bit. Such a tick is not judged.
+the ground if that sum is not the fall it wanted to the last bit. There the reported on-ground is taken as it is
+(`PlayerPhysics.toldGround`); the position is judged as always.
 
 The entity model behind Reach and Hitbox takes the same bound for the ticks the client's view of an entity may have
 advanced unseen, and where no packet came in time no skip clock limits them (`SkippedTicks.allowance`). A legit fighter
