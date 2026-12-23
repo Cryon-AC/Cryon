@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.inventory;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -54,7 +55,8 @@ import java.util.function.Supplier;
  * update), nor riding, nor 1.13+ clients (they keep a sprint without input while swimming along the ground). Exact;
  * each failure adds 2.
  */
-public final class InventoryChecks implements PlayerContext.TickListener, PlayerContext.WindowListener {
+public final class InventoryChecks extends CheckFamily implements PlayerContext.TickListener,
+        PlayerContext.WindowListener {
 
     /** Blocks per tick: sneaking is 0.065, a push from water or another player stays below about 0.1. */
     static final double MIN_SPEED = 0.15D;
@@ -66,9 +68,6 @@ public final class InventoryChecks implements PlayerContext.TickListener, Player
     static final double CURRENT = 0.015D;
     static final int MOTION_GRACE_TICKS = 20;
     static final int REPEAT_TICKS = 10;
-
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
 
     private boolean hasPrevious;
     private double previousX;
@@ -82,7 +81,7 @@ public final class InventoryChecks implements PlayerContext.TickListener, Player
     private long windowsJudged;
     private int maxWalkingTicks;
 
-    private final SubCheck a = new SubCheck(CheckType.INVENTORY_WALK_A);
+    private final SubCheck a = sub(CheckType.INVENTORY_WALK_A);
     private final TickSpans spans = new TickSpans();
     /** A client close ({@code C0D}) arrived since the previous flying packet. */
     private boolean closedThisTick;
@@ -92,9 +91,9 @@ public final class InventoryChecks implements PlayerContext.TickListener, Player
     private boolean rotationKnown;
     private float lastYaw;
     private float lastPitch;
-    private final SubCheck b = new SubCheck(CheckType.INVENTORY_WALK_B);
+    private final SubCheck b = sub(CheckType.INVENTORY_WALK_B);
     private long turnTicksJudged;
-    private final SubCheck d = new SubCheck(CheckType.INVENTORY_WALK_D);
+    private final SubCheck d = sub(CheckType.INVENTORY_WALK_D);
     private long sprintClicksJudged;
     /**
      * The window was certainly open at the last tick-ending flying packet and no server window was written since (a
@@ -103,8 +102,7 @@ public final class InventoryChecks implements PlayerContext.TickListener, Player
     private boolean sprintArmed;
 
     public InventoryChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.INVENTORY_WALK_A, CheckType.INVENTORY_WALK_B, CheckType.INVENTORY_WALK_D);
     }
 
     @Override
@@ -174,7 +172,7 @@ public final class InventoryChecks implements PlayerContext.TickListener, Player
         if (!sprintArmed || player.selfPossiblyRiding() || Protocols.swims(player.protocol())) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.INVENTORY_WALK_D);
+        CheckSettings s = settings(CheckType.INVENTORY_WALK_D);
         if (!s.enabled) {
             return;
         }
@@ -204,7 +202,7 @@ public final class InventoryChecks implements PlayerContext.TickListener, Player
             turnTicksJudged++;
             float dYaw = Math.abs(yaw - lastYaw);
             float dPitch = Math.abs(pitch - lastPitch);
-            CheckSettings s = config.get().get(CheckType.INVENTORY_WALK_B);
+            CheckSettings s = settings(CheckType.INVENTORY_WALK_B);
             if (s.enabled && (dYaw > s.margin || dPitch > s.margin)) {
                 turnArmed = false;
                 b.failWeighted(player, s, sink, 2.0D, Math.max(dYaw, dPitch), String.format(
@@ -213,7 +211,7 @@ public final class InventoryChecks implements PlayerContext.TickListener, Player
             }
         }
         if (!open && openLastTick) {
-            CheckSettings s = config.get().get(CheckType.INVENTORY_WALK_B);
+            CheckSettings s = settings(CheckType.INVENTORY_WALK_B);
             b.pass(s);
         }
         openLastTick = open;
@@ -224,7 +222,7 @@ public final class InventoryChecks implements PlayerContext.TickListener, Player
     }
 
     private void judge(PlayerContext player, double speed) {
-        CheckSettings s = config.get().get(CheckType.INVENTORY_WALK_A);
+        CheckSettings s = settings(CheckType.INVENTORY_WALK_A);
         if (!s.enabled || walkingTicks < Math.max(1, (int) s.margin) || walkingTicks < nextFailAt) {
             return;
         }
@@ -239,7 +237,7 @@ public final class InventoryChecks implements PlayerContext.TickListener, Player
         if (window >= 0) {
             windowsJudged++;
             if (!windowFailed) {
-                CheckSettings s = config.get().get(CheckType.INVENTORY_WALK_A);
+                CheckSettings s = settings(CheckType.INVENTORY_WALK_A);
                 a.pass(s);
             }
         }

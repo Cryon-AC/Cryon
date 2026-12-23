@@ -174,6 +174,14 @@ public interface ConnectionEvents {
                                       boolean onGround) {
     }
 
+    /**
+     * The entity's next {@link #serverEntityDelta} or {@link #serverEntityPosition} is a step of {@code ticks} ticks, as
+     * a 26.3+ server states every move ({@code VecDelta.Stepped}, {@code PositionPath.Stepped}; from 2026-12-22).
+     * {@code more}: the step after it is of the same packet. Without this event the packet states no ticks.
+     */
+    default void serverEntityStep(long nanos, int entityId, int ticks, boolean more) {
+    }
+
     /** {@link #serverEntityPose}: the {@code net.minecraft.world.entity.Pose} ids that change a player's box. */
     int POSE_STANDING = 0;
     int POSE_FALL_FLYING = 1;

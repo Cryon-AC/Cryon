@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.fastbow;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -26,14 +27,12 @@ import java.util.function.Supplier;
  * ({@link PlayerContext#skipsTicks}, 1.9-1.21.1) may send no flying packet for a tick: FastBowB judges a release only
  * when its span and the jump's span are proven one tick ({@link TickSpans}), as AutoPotB.
  */
-public final class FastBowChecks implements PlayerContext.ItemUseListener, PlayerContext.TickListener,
-        PlayerContext.FlagListener {
+public final class FastBowChecks extends CheckFamily implements PlayerContext.ItemUseListener,
+        PlayerContext.TickListener, PlayerContext.FlagListener {
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
     static final float MIN_JUMP_DEGREES = 20.0F;
 
-    private final SubCheck aim = new SubCheck(CheckType.FASTBOW_B);
+    private final SubCheck aim = sub(CheckType.FASTBOW_B);
 
     private boolean drawing;
 
@@ -52,8 +51,7 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
     private long releasesJudged;
 
     public FastBowChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.FASTBOW_B);
     }
 
     @Override
@@ -77,7 +75,7 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
                 && !player.cameraAwayThisTick()
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)) {
-            CheckSettings s = config.get().get(CheckType.FASTBOW_B);
+            CheckSettings s = settings(CheckType.FASTBOW_B);
             if (s.enabled) {
                 releasesJudged++;
                 float jump = AutoPotChecks.distance(yaw1, pitch1, yaw0, pitch0);
@@ -128,17 +126,5 @@ public final class FastBowChecks implements PlayerContext.ItemUseListener, Playe
     /** Bow releases judged by FastBowB. */
     public long releasesJudged() {
         return releasesJudged;
-    }
-
-    public long failures(CheckType type) {
-        return aim.failures();
-    }
-
-    public int violations(CheckType type) {
-        return aim.violations();
-    }
-
-    public double buffer(CheckType type) {
-        return aim.buffer();
     }
 }
