@@ -64,6 +64,14 @@ public final class ModernSelf {
         scale.onAcked(ackedSeq);
     }
 
+    /**
+     * The client has a new player entity: it has the eye height of scale 1 until its own first tick ends, also with the
+     * old one's attributes ({@code handleRespawn}: they are given to it after its dimensions).
+     */
+    public void newPlayer() {
+        scale.restart(1.0D);
+    }
+
     /** The farthest it may reach, having processed what was written before transaction {@code processedSeq} (or -1). */
     public double entityRange(long processedSeq) {
         return entityRange.high(processedSeq);

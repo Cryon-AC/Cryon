@@ -17,9 +17,11 @@ flagging legitimate players.
 
 Design: [`docs/design/phase0-architecture.md`](docs/design/phase0-architecture.md) ·
 Client facts: [`docs/reference/client-1.8.9.md`](docs/reference/client-1.8.9.md) ·
-Progress: [`STATUS.md`](STATUS.md) · Checks: [`docs/checks/`](docs/checks/)
+Progress: [`STATUS.md`](STATUS.md) · The 24 checks: [`docs/CHECKS.md`](docs/CHECKS.md) · Measurements: [`docs/checks/`](docs/checks/)
 
 ## What it detects
+
+24 checks, each made of rules that look at one kind of cheat from different sides ([`docs/CHECKS.md`](docs/CHECKS.md)):
 
 - **Combat:** Reach, Hitbox, KillAura (packet order, multi-target, rotations, triggerbot, AutoBlock, bait/clone
   probes), Aim, Wall, AutoClicker, Criticals, KeepSprint, WTap, BlockHit, HitSelect, Velocity, Knockback delay and
@@ -32,6 +34,9 @@ Progress: [`STATUS.md`](STATUS.md) · Checks: [`docs/checks/`](docs/checks/)
 - **Anti-ESP:** hides other players' health, effects, gear details and (optionally) names from cheat clients.
 
 ## Project status
+
+Developed with the help of AI. Every change is tested against recorded fights, simulated cheats and bots on a real
+Paper 1.8.8 test server.
 
 Cryon is not yet proven on a live server with real players. Read this before you rely on it:
 
@@ -129,8 +134,8 @@ Every command needs `cryon.admin` (default: op). Plain `/ac` opens the menu.
 | Command | What it does |
 |---|---|
 | `/ac menu` | Chest menu with every check by category (Combat, Movement, Lag, Players), toggles and settings. |
-| `/ac checks` | Lists every check with its settings. |
-| `/ac toggle <check>` | Turns one check on or off (saved to `config.yml`). |
+| `/ac checks [check]` | Lists the 24 checks, or the rules of one with their settings. |
+| `/ac toggle <check>` | Turns a check (`Reach`) or one of its rules (`ReachA`) on or off (saved to `config.yml`). |
 | `/ac alerts` | Turns your own chat alerts on or off (receiving alerts needs `cryon.alerts`). |
 | `/ac reload` | Reloads `config.yml`. |
 | `/ac version` | Shows the build (also in the startup log). |
@@ -173,7 +178,7 @@ main sections:
 
 | Section | Purpose |
 |---|---|
-| `checks.<Check>` | Only what you change, per check: `enabled`, `alerts`, `threshold` (buffer for a confirmed violation), `decay`, `margin` (extra tolerance beyond vanilla, default 0), `mitigate` (cancel hits or set back), `ban-vl`, `ban-weight`. `/ac checks` lists every check with its current values. |
+| `checks.<Check>` | Only what you change. For one of the [24 checks](docs/CHECKS.md): `enabled`, `alerts`, `mitigate` (cancel hits or set back), `ban-vl`, `ban-weight`, `setback-vl`. For one of its rules (`checks.Reach.rules.A`) also `threshold` (buffer for a confirmed violation), `decay` and `margin` (extra tolerance beyond vanilla, default 0). `/ac checks <check>` lists the rules with their current values. |
 | `client`, `client-version` | Forbidden brands, Forge mods and channels; what to do with non-1.8 clients joining through ViaVersion. |
 | `alerts`, `rating` | Alert cooldown in chat; the cheat rating (0-100 %) shown to staff. |
 | `mitigation` | Server-side hit validation, hit cancelling, Timer packet dropping, CPS cap. |

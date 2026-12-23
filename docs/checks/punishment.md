@@ -4,7 +4,10 @@ Only **confirmed** violations (buffer ≥ threshold) are punished. The code is i
 O(1), no allocation before a ban), `WallService.guard` (setback on the main thread) and `Punishments` (settings per
 check).
 
-## Per check (`checks.<id>`)
+## Per check or rule (`checks.<check>` or `checks.<check>.rules.<rule>`)
+
+Counted per rule; how a check's value and a rule's own combine: [CONFIG.md](../CONFIG.md#checks). `{check}` in the ban
+command is the check (`Reach`), the ban reason names the rule (`Reach (A) 10 VL`).
 
 | Key | Default | Effect |
 |---|---|---|
@@ -39,7 +42,7 @@ KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
 | `punishment.memory-minutes` | `30` | Counters and score are kept across rejoins until the player has been without flags this long. |
 | `punishment.ban-minutes` | `15` | An auto-ban lasts this many minutes (Bukkit's ban list with expiry). 0 = permanent via `ban-command`. Used when `escalation` is empty. |
 | `punishment.escalation` | `[]` | Minutes for the 1st, 2nd, 3rd ... auto-ban of the same player; the last value applies to all later ones, 0 = permanent. Earlier bans are counted from the history (otherwise this uptime). E.g. `[60, 1440, 10080, 0]`. |
-| `punishment.ban-command` | `ban {player} [Cryon] Unfair advantage ({check})` | Permanent ban. `{player}`, `{check}`, `{vl}` (count or score), `{detail}` (latest evidence, e.g. `ray 3.412 > 3.0`), `{reason}` (e.g. `score 104: ReachA 60, KillAuraD 44`). |
+| `punishment.ban-command` | `ban {player} [Cryon] Unfair advantage ({check})` | Permanent ban. `{player}`, `{check}`, `{vl}` (count or score), `{detail}` (latest evidence, e.g. `ray 3.412 > 3.0`), `{reason}` (e.g. `score 104: Reach (A) 60, Aim (KillAuraD) 44`). |
 
 ## Auto-ban: simple and advanced (`BanTracker`, core)
 
@@ -55,7 +58,7 @@ KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
   flags in `memory-minutes` are removed when someone logs out.
 - Escalation: on a ban, the player's earlier bans are looked up in the history (off the main thread), and the length is
   picked from `escalation`. `cryon.bypass` is checked first.
-- The ban message shows the mode's reason (`ReachA 10 VL` or `score 104: ReachA 60, KillAuraD 44`), number
+- The ban message shows the mode's reason (`Reach (A) 10 VL` or `score 104: Reach (A) 60, Aim (KillAuraD) 44`), number
   (`2. auto-ban`) and latest evidence. `/ac info <player>` shows score/counters and escalation.
 
 `cryon.bypass` (default nobody): never banned or set back; hits are still cancelled.
@@ -132,7 +135,7 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
   CheatLateHover). Where PredictionA does not judge, the 10th ask in the fall (`SetbackRules.FALL_ASKS`) goes to the safe
   position with the fall distance kept, so the damage comes there.
 - One reused `Location` per tick; a setback allocates one.
-- `checks.<id>.setback-vl` (default `1`): a setback check sets back from its n-th confirmed violation this session on;
+- `checks.<check>.setback-vl` (default `1`): a setback check sets back from its n-th confirmed violation this session on;
   1 = every confirmed one (as before). PredictionA with `mitigation.setback-first-fail` sets back on every failure
   while its own `setback-vl` is 1; a higher value replaces first-fail for PredictionA. Blink (A-F, with
   `mitigation.blink-setback`) sends back to the stall's start on every failure while its `setback-vl` is 1, and from

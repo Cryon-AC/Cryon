@@ -16,8 +16,8 @@ and `cryon.report` (default: operators). The names from before the rename (`anti
 | --- | --- |
 | `/ac help [command]` | Command guide. |
 | `/ac menu` | Open settings and check menu. |
-| `/ac checks` | List checks and effective settings. |
-| `/ac toggle <check>` | Toggle a check and persist its setting. |
+| `/ac checks [check]` | List the [24 checks](CHECKS.md), or one check's rules with their settings. |
+| `/ac toggle <check>` | Toggle a check (`Reach`) or one of its rules (`ReachA`) and persist it. |
 | `/ac alerts` | Toggle your own chat alerts. |
 | `/ac reload` | Reload configuration; a failed reload retains current settings. |
 | `/ac version` | Show installed build. |

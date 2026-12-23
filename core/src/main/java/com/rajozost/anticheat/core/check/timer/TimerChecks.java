@@ -42,9 +42,15 @@ import java.util.function.Supplier;
  * <h2>TimerB</h2>
  * {@code slowBalance} gains the progress of {@code clock} between two ticks and loses 50 ms per tick, plus a small
  * leak ({@link #SLOW_LEAK_NANOS}) for clock drift and ticks the vanilla timer really drops. A client that keeps
- * processing transactions while sending fewer ticks accumulates it. Progress counts at most
- * {@link #SLOW_CREDIT_NANOS} per tick, so a gap without any tick (death screen, world loading, a frozen window) adds
- * at most two ticks' worth; low frame rates below ~7 fps are therefore judged leniently. The balance starts at its
+ * processing transactions while sending fewer ticks accumulates it. The time between two ticks counts at most
+ * {@link #SLOW_CREDIT_NANOS}, so a gap without any tick (death screen, world loading, a frozen window) adds at most two
+ * ticks' worth; low frame rates below ~7 fps are therefore judged leniently. Ticks held up on the way get the rest of
+ * their gap back when they come in one read with their answers between them.
+ *
+ * <p>Answers waiting on the line (a downlink queue or stall, server lag) hold {@code clock} back: the balance falls by
+ * what waits and rises again by exactly that when the queue empties, over however many ticks. {@code waiting} is the
+ * most that can be: how much later than ever before on this connection the tick came after {@code clock}. The balance's
+ * floor lies that much deeper, so only what the client really lost can take it above zero. The balance starts at its
  * floor, and the check judges its lowest value over the last {@link #SLOW_WINDOW_NANOS}: a jump of the clock that the
  * ticks run meanwhile cancel in the same moment is not a slow client. Outside the freeze allowance's lifetime the
  * margin is cut to {@link #CALM_MARGIN_SHARE} of the setting.
@@ -129,12 +135,15 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     static final long TIMING_NOISE_NANOS = 1_000_000L;
     /** How fast the lowest round trip is allowed to rise again per tick (2 ms per second). */
     static final long MIN_RTT_RISE_NANOS = 100_000L;
-    /** Most clock progress credited to TimerB between two ticks. */
+    /** Most time credited to TimerB between two ticks. */
     static final long SLOW_CREDIT_NANOS = 150_000_000L;
     /** TimerB balance removed per tick: tolerates a client up to 1% slow. */
     static final long SLOW_LEAK_NANOS = 500_000L;
-    /** Lowest slow balance; lets jitter average out without banking more than a few ticks. */
-    static final long SLOW_FLOOR_NANOS = -250_000_000L;
+    /**
+     * Lowest slow balance on a line without a queue (see {@code slowFloor()}). A frame of a client at 5 to 7 fps moves
+     * the balance by 150 ms: with a floor of 100 ms it failed the calm margin.
+     */
+    static final long SLOW_FLOOR_NANOS = -150_000_000L;
     /** Tick gap (arrival time) treated as a possible client freeze over 1 s; lower than 1 s for uplink jitter. */
     static final long FREEZE_GAP_NANOS = 800_000_000L;
     /** Upper bound of the time a vanilla client loses to timeSyncAdjustment after one freeze. */
@@ -278,6 +287,17 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     /** {@code PlayerContext.stillUseRotations} already given back to TimerB. */
     private long seenUseTicks;
     private long slowBalance;
+    /** The least a tick arrived behind the client's clock on this connection: the line without a queue. */
+    private long lowestLag;
+    /**
+     * How much more than {@link #lowestLag} the last tick was behind: the most that answers waiting on the line took
+     * from {@code slowBalance}, and what it gets back when they come.
+     */
+    private long waiting;
+    /** Time before the last read's first tick that was over the credit and may still prove to be an uplink stall. */
+    private long uncredited;
+    /** The part of {@code waiting} that came with the last tick: it may have been late itself, not only the answers. */
+    private long late;
     /** Sliding minimum of {@code slowBalance} over {@link #SLOW_WINDOW_NANOS} (monotonic queue, ring buffer). */
     private final long[] windowNanos = new long[WINDOW_SIZE];
     private final long[] windowValues = new long[WINDOW_SIZE];
@@ -379,7 +399,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         if (player.skipsTicks()) {
             flyingSeen(player.latency());
         } else if (player.tickEndReported() && player.serverProtocol() == Protocols.V1_8) {
-            slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance - TICK_NANOS);
+            slowBalance = Math.max(slowFloor(), slowBalance - TICK_NANOS);
         }
     }
 
@@ -398,7 +418,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         long uses = player.stillUseRotations();
         if (uses != seenUseTicks) {
             if (!skips && !player.movedEveryTick()) {
-                slowBalance = Math.max(SLOW_FLOOR_NANOS, slowBalance - (uses - seenUseTicks) * TICK_NANOS);
+                slowBalance = Math.max(slowFloor(), slowBalance - (uses - seenUseTicks) * TICK_NANOS);
             }
             seenUseTicks = uses;
         }
@@ -427,7 +447,8 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             steady = player.serverProtocol() != Protocols.V1_8 && Protocols.steadyTimer(player.protocol());
             tickTime = clock;
             lastClock = clock;
-            slowBalance = ticks(SLOW_FLOOR_NANOS);
+            lowestLag = nanos - clock;
+            slowBalance = slowFloor();
             // Joining is a stall like any other; the first frame may catch up, and the freeze may slow the timer.
             grant(nanos, ticks(CATCH_UP_NANOS));
             grantSequence = latency.ackedSequence();
@@ -441,11 +462,12 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         if (via) {
             lags.add(nanos, nanos - clock);
         }
-        if (gap > FREEZE_GAP_NANOS) {
+        long returned = Math.min(late, Math.max(0L, waiting - Math.max(0L, nanos - clock - lowestLag)));
+        if (gap + returned > FREEZE_GAP_NANOS) {
             grantFreezeAllowance(player, nanos);
         }
         fast(player, cfg, nanos, clock, latency.ackedSequence());
-        slow(player, cfg, nanos, gap, clock);
+        slow(player, cfg, nanos, gap, returned, clock);
         skew(player, cfg, nanos, gap, rtt, ack);
     }
 
@@ -938,28 +960,56 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         }
     }
 
-    private void slow(PlayerContext player, CheckConfig cfg, long nanos, long gap, long clock) {
+    /** {@code returned}: how much of the last tick's own lateness this one no longer has: time the client spent too. */
+    private void slow(PlayerContext player, CheckConfig cfg, long nanos, long gap, long returned, long clock) {
         CheckSettings s = cfg.get(CheckType.TIMER_B);
+        long waited = waiting;
+        lowestLag = Math.min(lowestLag, nanos - clock);
         if (player.skipsTicks() && !player.movedEveryTick() && !gaps.adjacentInFreeFall()) {
             // Ticks may have been skipped since the previous packet (idle: nothing to send): the time before this tick
             // proves nothing. What the proven stretches before it lost stays, and the next one starts from the latest
             // the client's clock can have been here, so a stretch never counts time from before it.
             lastClock = Math.max(lastClock, Math.max(clock, nanos - lags.min(nanos)));
-            slowBalance = Math.max(ticks(SLOW_FLOOR_NANOS), slowBalance - ticks(SLOW_LEAK_NANOS));
+            waiting = Math.max(0L, nanos - lastClock - lowestLag);
+            uncredited = 0;
+            late = 0;
+            slowBalance = Math.max(slowFloor(), slowBalance - ticks(SLOW_LEAK_NANOS));
             windowMin(nanos, slowBalance);
             if (s.enabled) {
                 decay(s, 1);
             }
             return;
         }
-        long progress = Math.min(ticks(SLOW_CREDIT_NANOS), Math.max(0L, clock - lastClock));
+        long progress = Math.max(0L, clock - lastClock);
+        lastClock = player.skipsTicks() ? Math.max(lastClock, clock) : clock;
+        waiting = Math.max(0L, nanos - lastClock - lowestLag);
+        // The clock's progress is the time since the last tick, less what waits on the line more than before. Only the
+        // time is limited: answers that waited come back in full, however many ticks they take.
+        long credit = gap;
+        if (gap > SAME_FRAME_NANOS) {
+            credit = Math.min(gap, ticks(SLOW_CREDIT_NANOS));
+            // The last tick was late on the way, so the client stood still longer than between the two arrivals: the
+            // limit holds for both together. What it kept back before the last tick is proven to be the way's now.
+            long over = credit + returned - ticks(SLOW_CREDIT_NANOS) - uncredited;
+            uncredited = Math.min(gap - credit, waiting);
+            credit -= Math.max(0L, over);
+            late = Math.max(0L, waiting - waited);
+        } else {
+            // Ticks in one read with their own answers between them were late on the way: the client did not stand still.
+            long proven = Math.min(uncredited, progress);
+            uncredited -= proven;
+            credit += Math.min(proven, ticks(SLOW_CREDIT_NANOS));
+            late -= returned;
+        }
         if (player.cameraAwayThisTick()) {
             // The camera may have been on another entity (S43) since the previous tick, and then the client ran its
             // ticks without sending them (client reference M1): only this tick is proven, not the time before it.
-            progress = Math.min(progress, tickLong);
+            credit = Math.min(credit, tickLong);
+            uncredited = 0;
+            late = 0;
         }
-        lastClock = player.skipsTicks() ? Math.max(lastClock, clock) : clock;
-        slowBalance = Math.max(ticks(SLOW_FLOOR_NANOS), slowBalance + progress - tickLong - ticks(SLOW_LEAK_NANOS));
+        slowBalance = Math.max(slowFloor(),
+                slowBalance + credit + waited - waiting - tickLong - ticks(SLOW_LEAK_NANOS));
         long marginNanos = Math.round(s.margin * 1e6);
         if (freezeAllowance > 0 && nanos - freezeAllowanceUntil > 0) {
             freezeAllowance = 0;
@@ -969,14 +1019,16 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         } else if (Protocols.steadyTimer(player.protocol())) {
             marginNanos = Math.round(marginNanos * NO_DIP_MARGIN_SHARE);
         }
-        if (slowBalance > 0 && freezeAllowance > 0 && gap < DIP_TICK_GAP_NANOS) {
+        // Behind a queue the loss shows first when its answers come, and the allowance may have ended by then.
+        long lost = waiting > ticks(SLOW_CREDIT_NANOS) ? slowBalance + waiting : slowBalance;
+        if (lost > 0 && freezeAllowance > 0 && gap < DIP_TICK_GAP_NANOS) {
             // Time a vanilla timer may lose after a long freeze; see the class comment. Absorbed down to zero, not
             // just to the margin, so a later freeze does not start from a balance already at the margin.
             // At most what a client running that much slow loses per tick, so a slow timer right after a freeze
             // is not hidden by the whole allowance at once.
             double q = Math.min(DIP_MAX, dipNow(nanos));
             long rate = Math.round(TICK_NANOS * DIP_RATE_FACTOR * q / (1.0D - q));
-            long use = Math.min(Math.min(freezeAllowance, rate), slowBalance);
+            long use = Math.min(Math.min(freezeAllowance, rate), lost);
             slowBalance -= use;
             freezeAllowance -= use;
         }
@@ -997,6 +1049,14 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         } else {
             decay(s, 1);
         }
+    }
+
+    /**
+     * The lowest {@code slowBalance} may be now. What waits on the line comes back into it, so it is no slack: a floor
+     * that cuts it off turns the queue's end into a slow client.
+     */
+    private long slowFloor() {
+        return ticks(SLOW_FLOOR_NANOS) - waiting - uncredited;
     }
 
     /** Adds a value to the sliding window and returns the window's minimum. */

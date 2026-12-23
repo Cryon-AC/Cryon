@@ -129,7 +129,8 @@ public final class SprintChecks implements PlayerContext.TickListener, PlayerCon
         teleports = answers;
         respawns = lives;
         SelfState self = player.self();
-        if (moved || !self.hasPosition() || player.pendingTeleports() > 0
+        // A player whose world still loads has the old one's sprint and does not tick, so it does not end it either.
+        if (moved || !self.hasPosition() || player.pendingTeleports() > 0 || player.loadingWorld()
                 || player.riding().riding(player.selfEntityId())) {
             prevKnown = false;
             return;

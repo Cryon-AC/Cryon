@@ -980,6 +980,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         int last = UNKNOWN;
         int old = UNKNOWN;
         long resetSeq = Long.MIN_VALUE;
+        /** The replaced container has the same window id, so a click until the reset is read may be on it. */
+        boolean sameId;
 
         void forget() {
             last = UNKNOWN;
@@ -988,7 +990,8 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         }
 
         /** A new container from 0, written after own transaction {@code seq}. */
-        void reset(long seq) {
+        void reset(long seq, boolean sameId) {
+            this.sameId = sameId;
             old = resetSeq == Long.MIN_VALUE ? last : UNKNOWN;
             last = 0;
             resetSeq = seq;
@@ -998,11 +1001,12 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     @Override
     public void onServerOpenWindow(PlayerContext player, int windowId, long nanos) {
         syncRespawns(player);
-        if (windowId != winId) {
+        boolean sameId = windowId == winId;
+        if (!sameId) {
             windowCounter.forget();
             winId = windowId;
         }
-        windowCounter.reset(player.latency().sentSequence());
+        windowCounter.reset(player.latency().sentSequence(), sameId);
     }
 
     @Override
@@ -1052,11 +1056,18 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
             c.old = UNKNOWN;
         }
         if (c.last == UNKNOWN) {
-            c.last = action;
+            if (c.resetSeq == Long.MIN_VALUE) {
+                c.last = action;
+            } // else the click may be on the container that is on its way out
             return;
         }
         int expected = (short) (c.last + 1);
         if (action == expected) {
+            if (c.resetSeq != Long.MIN_VALUE && c.sameId && (c.old == UNKNOWN || action == (short) (c.old + 1))) {
+                // The first click on the new container or the first on the old one.
+                c.last = UNKNOWN;
+                return;
+            }
             c.last = action;
             c.resetSeq = Long.MIN_VALUE;
             c.old = UNKNOWN;
@@ -1100,8 +1111,11 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
         windowCounter.forget();
         if (joins > 0 || respawnsOnly > 1) {
             inventoryCounter.forget();
+            if (respawnsOnly > 0) {
+                inventoryCounter.resetSeq = player.lastRespawnSeq();
+            }
         } else {
-            inventoryCounter.reset(player.lastRespawnSeq());
+            inventoryCounter.reset(player.lastRespawnSeq(), true);
         }
     }
 

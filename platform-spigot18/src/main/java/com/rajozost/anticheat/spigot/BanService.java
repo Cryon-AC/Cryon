@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.notify.DiscordPayload;
 import com.rajozost.anticheat.core.punish.BanTracker;
@@ -65,9 +66,9 @@ final class BanService {
      * ban waves on the ban is queued for the next wave ({@link #runBanWave}), otherwise it runs now ({@link #enforce}).
      */
     void ban(Violation v, BanTracker.Verdict verdict, int bansThisUptime) {
-        String last = v.check.id() + ": " + v.detail + ", ping " + (v.pingNanos < 0 ? "-"
+        String last = Check.label(v.check) + ": " + v.detail + ", ping " + (v.pingNanos < 0 ? "-"
                 : Math.round(v.pingNanos / 1e6) + "ms");
-        BanWave.Entry entry = new BanWave.Entry(v.player, v.playerName, verdict.trigger.id(), verdict.vl,
+        BanWave.Entry entry = new BanWave.Entry(v.player, v.playerName, Check.of(verdict.trigger).label(), verdict.vl,
                 verdict.summary, v.detail, last, Math.max(0, bansThisUptime - 1), System.currentTimeMillis(),
                 "Cryon");
         if (!plugin.isEnabled()) {

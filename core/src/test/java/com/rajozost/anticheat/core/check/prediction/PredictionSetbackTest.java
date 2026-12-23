@@ -36,7 +36,13 @@ class PredictionSetbackTest {
         void apply(PlayerPhysics c);
     }
 
-    private final ClientHasteTest.World world = new ClientHasteTest.World();
+    private int protocol = Protocols.V1_8;
+    private final ClientHasteTest.World world = new ClientHasteTest.World() {
+        @Override
+        public int protocol() {
+            return protocol;
+        }
+    };
     /**
      * Ticks a setback leaves the 3x3x3 cells around its target unknown to the prediction (not to the client): what a
      * block resync written as plain block changes would do ({@code BlockSync} keeps a sent block unknown until the
@@ -57,6 +63,11 @@ class PredictionSetbackTest {
                 return BlockStates.UNKNOWN;
             }
             return world.state(x, y, z);
+        }
+
+        @Override
+        public int protocol() {
+            return protocol;
         }
 
         @Override
@@ -140,6 +151,11 @@ class PredictionSetbackTest {
             drainNanos += ALLOC.getCurrentThreadCpuTime() - t0;
             drainAlloc += ALLOC.getThreadAllocatedBytes(Thread.currentThread().getId()) - a0;
             drains++;
+            if (!setbackAsked) {
+                legalX = pc.self().x();
+                legalY = pc.self().y();
+                legalZ = pc.self().z();
+            }
         });
         ctx.serverJoinGame(0L, 1);
         client.x = 0.5;
@@ -147,6 +163,23 @@ class PredictionSetbackTest {
         client.z = 0.5;
         client.onGround = true;
     }
+
+    /** 1.21.2+ through ViaVersion on the server, which ends its ticks. */
+    void modern(int protocol) {
+        ctx.clientVersion(0L, protocol);
+        ctx.clientTickEnd(0L);
+        this.protocol = protocol;
+        client.protocol = protocol;
+    }
+
+    /** Where the client was at its last tick without a failure: the target for a client PredictionA holds none for. */
+    private double legalX = 0.5D;
+    private double legalY;
+    private double legalZ = 0.5D;
+
+    /** The client leaves out the flying packet of its first tick after each answer, as if it had hidden the tick. */
+    boolean hidesTicks;
+    private boolean answered;
 
     /**
      * #172: extra ticks a packet sent in a tick may wait on top of {@link #delay}, each way (0 to the value, by a hash
@@ -261,6 +294,7 @@ class PredictionSetbackTest {
             c.motionX = 0.0D;
             c.motionY = 0.0D;
             c.motionZ = 0.0D;
+            answered = true;
             float yaw = c.yaw;
             up(() -> {
                 ctx.clientFlying(nanos, true, x, y, z, true, yaw, 0.0F, false);
@@ -307,6 +341,10 @@ class PredictionSetbackTest {
         glideSeen = false;
         if (setbackAsked || fly) {
             setbackAsked = false;
+            if (protocol != Protocols.V1_8 && ctx.pendingTeleports() == 0) {
+                setbackCount++;
+                teleport(legalX, legalY, legalZ);
+            }
             boolean stale = flight.inFlight() || checks.setbackStale();
             if (setbacks && !stale && checks.takeSetbackTarget(target)) {
                 setbackCount++;
@@ -434,8 +472,10 @@ class PredictionSetbackTest {
             }
             boolean skipped = !position && !look && fg == reportedGround;
             reportedGround = fg;
+            boolean hidden = hidesTicks && answered;
+            answered = false;
             up(() -> {
-                if (skipped) {
+                if (skipped || hidden) {
                     return;
                 }
                 ctx.clientFlying(nanos, position, fx, fy, fz, look, fyaw, 0.0F, fg);
@@ -516,6 +556,43 @@ class PredictionSetbackTest {
                 assertTrue(cheat.client.y < 1.3D, c + " delay " + d + " y " + cheat.client.y);
             }
         }
+    }
+
+    /**
+     * A 1.21.2+ client whose tick ViaVersion hides behind a teleport's answer ({@link PlayerContext#answersHideTicks})
+     * may have ended that tick only where it last said it was: neither a cheat that leaves out a packet after every
+     * setback nor one that sends them all gets far.
+     */
+    @ParameterizedTest(name = "transaction first: {0}")
+    @ValueSource(booleans = {false, true})
+    void aTickHiddenAfterEverySetbackGainsNothing(boolean pingerFirst) {
+        for (int d = 0; d <= 4; d++) {
+            PredictionSetbackTest legit = hiding(null, d, pingerFirst, false);
+            assertEquals(0, legit.failures, "legit, delay " + d);
+            for (Cheat c : new Cheat[]{Cheat.FLY, Cheat.SPEED, Cheat.SPEED_SMALL}) {
+                for (boolean hides : new boolean[]{false, true}) {
+                    PredictionSetbackTest cheat = hiding(c, d, pingerFirst, hides);
+                    String at = c + ", delay " + d + ", hides " + hides;
+                    assertTrue(cheat.failures >= 100, at + ": failures " + cheat.failures);
+                    assertTrue(cheat.distance() < 0.6D * legit.distance(),
+                            at + ": " + cheat.distance() + " of " + legit.distance());
+                }
+            }
+        }
+    }
+
+    private static PredictionSetbackTest hiding(Cheat c, int delay, boolean pingerFirst, boolean hides) {
+        PredictionSetbackTest t = new PredictionSetbackTest();
+        t.modern(Protocols.V1_21_11);
+        t.delay = delay;
+        t.pingerFirst = pingerFirst;
+        t.hidesTicks = hides;
+        if (c != null) {
+            t.cheat = c;
+            t.cheatFrom = 40;
+        }
+        t.run(600, 1100 + delay, 0, false);
+        return t;
     }
 
     /** #340: a target from before a setback to the ground is not sent once the client stands there: it jumped from it. */

@@ -266,6 +266,9 @@ standalone's once); no thread may be left behind by the reloads (by name; Bukkit
 come and go on their own). LiveHelper's `livepipe`
 prints each player's netty handler names. Report: `live-packetevents-report.md`.
 
+The first server also starts with a `config.yml` from before the 24 checks (`MenuTour`): its values must have moved with
+`config-before-merge.yml` beside it, and an operator opens every check in `/ac menu` and turns one off and on.
+
 The plugin loads after a standalone PacketEvents (`softdepend`), so the order on every connection is fixed:
 `decompress, pe-decoder-cryon, pe-decoder-packetevents, decoder` and
 `compress, pe-encoder-cryon, pe-encoder-packetevents, encoder`. Inbound we read each packet before every
@@ -282,7 +285,9 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
 - Without `-Dcryon.modernServer=true` the plugin must refuse the server, and a client must still join it.
 - With it, two 1.21.11 clients (`ModernClient`: login, configuration phase, teleports, a circle at 20 ticks per second)
   play 15 s, are teleported (at join, by a spawn plugin, absolute and relative) and sent back to the configuration
-  phase for two seconds (LiveHelper's `livereconfigure`), which ends the session and starts a new one. Every ping and
+  phase for two seconds (LiveHelper's `livereconfigure`), which ends the session and starts a new one. (Each player
+  only once it has answered every keepalive: Paper drops an answer that arrives after it sent the start of that phase,
+  and then kicks the player for answering the next one "out-of-order", with or without this plugin.) Every ping and
   teleport the client answered must be in its sessions (the last five pings may be on their way when it leaves), with
   no latency anomaly, no packet of another phase and no plugin error in the server log. They also play through
   `/tick rate` 10, 40 and 7, a freeze, and a third client joins at rate 10: none of the three may be flagged.
