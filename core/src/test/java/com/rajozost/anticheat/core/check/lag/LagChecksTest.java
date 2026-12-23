@@ -189,8 +189,7 @@ class LagChecksTest {
         w.holds(w.inboundHolds, 15_000, 3_000, 150, 6, true);
         LagChecks checks = w.run(40_000);
         assertEquals(6, checks.combatHolds(CheckType.BACKTRACK_A));
-        // After only 15 s of calm a line may still hold three times by chance (2 %), not four.
-        assertEquals(3, checks.failures(CheckType.BACKTRACK_A));
+        assertEquals(4, checks.failures(CheckType.BACKTRACK_A));
         assertTrue(checks.violations(CheckType.BACKTRACK_A) > 0);
         assertEquals(0, checks.failures(CheckType.FAKELAG_A));
     }

@@ -8,7 +8,7 @@ attack. Only native 1.8.x clients are checked.
 
 | Check | Cheats it targets | Fails when |
 |---|---|---|
-| BacktrackA | Backtrack (client sits on the server's packets, so it sees and hits the target at an old position) | the 3rd *inbound* combat hold within 20 s, beyond what 3.5x the player's calm hold rate gives by chance |
+| BacktrackA | Backtrack (client sits on the server's packets, so it sees and hits the target at an old position) | the 3rd *inbound* combat hold within 20 s, beyond what 3x the player's calm hold rate gives by chance |
 | BacktrackF | Smart Backtrack; Backtrack or an ack-only hold that delays only what comes after the other players' moves | the answers wait for the target's next move: later when it goes away than when it comes closer (t 3.5, 12 ms+); or the answer to the transaction written right after a tick's moves comes 28 ms+ later than the one written right before them, on more than two thirds of the ticks of a fight |
 | BacktrackG | Backtrack with a constant delay that is only on while fighting, from 10 ms up | a fight's fast answers stand 9 ms+ above the calm level before it, block of 24 answers against block of 24, in 3 fights (and half of all judged fights) within 5 min, and by more than the line's own spread and slower frames explain; or 60 ms+ in 2 fights within 5 min (BacktrackD's rule, retired into G 2026-12-20) |
 | FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, beyond what 2.5x the player's calm hold rate gives by chance |
@@ -170,7 +170,7 @@ costs". A lost packet costs the same every time: TCP sends it again a round trip
 one follows at once, or in the next tick if the lost one was the last of its tick, as every packet is behind a proxy that
 sends each tick as one. So a row of 6 holds is no longer steady when the mean of their excess lies between the floor and
 the floor + 50 ms + twice the player's usual excess (+ 3 ms), and more than half of them let go at once (all answers
-within 25 ms, as everything behind a resent packet does). Such holds are judged like uneven ones again (3.5x the
+within 25 ms, as everything behind a resent packet does). Such holds are judged like uneven ones again (3x the
 calm rate beyond chance, 10 s of calm time). 4,447 rows of steady holds from legit lossy lines: the longest is 2.5 ms over
 the bound without the 3 ms.
 
@@ -252,19 +252,26 @@ combat holds had to beat `ratio x calm rate` by 3 standard deviations, which say
 expected: three where 0.6 are usual passed, and chance gives those one time in 43. BacktrackA and FakeLagA now take the
 Poisson chance itself: fail when a connection that holds `ratio` times as often as in calm play would hold this many
 times in the same time with a chance under 0.5 %. The test is stricter for few holds and looser for many, so the ratios
-came down (BacktrackA 4 to 3.5, FakeLagA 3 to 2.5, steady holds 1.5 to 1.25), and the prior for the calm rate counts
-as 5 s instead of 10.
+came down (BacktrackA 4 to 3, FakeLagA 3 to 2.5), and the prior for the calm rate counts as 5 s instead of 10. BacktrackA's
+steady holds only have to come as often as in calm play (was 1.5x), which with the new prior is about as much as before for
+a player who fights from the first second.
 
 Five-minute sessions with seven fights, seeds not used to choose the numbers, failed / confirmed:
 
-| Sessions | FakeLagA before | FakeLagA now | BacktrackA before | BacktrackA now |
-|---|---|---|---|---|
-| Legit, 64 lossy lines (0.5-4 %, 1.8.9 and 1.16.5) | 8 / 4 of 3,840 | 2 / 2 | 1 / 1 of 3,840 | 1 / 0 |
-| Legit, jitter 5-60 ms, 0-3 % loss, 20-240 fps | 13 / 4 of 5,400 | 3 / 3 | 0 of 5,400 | 0 |
-| Legit, hitches of 100-600 ms | 4 / 0 of 7,680 | 2 / 0 | 2 / 1 of 7,680 | 0 |
-| FakeLag, Blink, LagRange, Backtrack on hit and in pulses, 0-2 % loss, confirmed | 2,513 | 2,533 | 565 | 575 |
+| FakeLagA | Before | Now |
+|---|---|---|
+| Legit, 64 lossy lines (0.5-4 %, 1.8.9 and 1.16.5) | 51 / 31 of 17,280 | 28 / 20 |
+| Legit, jitter 5-60 ms, 0-3 % loss, 20-240 fps | 29 / 8 of 13,500 | 10 / 4 |
+| Legit, hitches of 100-600 ms | 7 / 1 of 19,200 | 3 / 0 |
+| FakeLag, Blink, LagRange and Backtrack, 0-2 % loss: confirmed | 4,906 | 4,925 |
 
-After a short calm (15 s) the 4th hold in a row fails instead of the 3rd.
+| BacktrackA | Before | Now |
+|---|---|---|
+| The same legit lines | 4 / 0 of 16,920 | 0 |
+| Backtrack on hit and in pulses, 0-2 % loss: confirmed | 581 | 617 |
+
+Every real cheat trace is still caught. Left: 1 of 600 legit sessions on lossy lines still fails FakeLagA, by holds the
+test cannot tell from a cheat's without giving up detection.
 
 ## BacktrackB
 
