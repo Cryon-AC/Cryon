@@ -2904,12 +2904,32 @@ public final class MovementPredictor {
         return (d <= omit * omit ? 0.0D : Math.sqrt(d) - omit) + tie;
     }
 
-    /** Eight points around the unit circle, one above and one below: x at {@code d}, y and z in the same row. */
-    private static final double[] AROUND_X = {1.0D, 0.7071067811865476D, 0.0D, -0.7071067811865476D, -1.0D,
-        -0.7071067811865476D, 0.0D, 0.7071067811865476D, 0.0D, 0.0D};
-    private static final double[] AROUND_Y = {0.0D, 0.0D, 0.0D, 0.0D, 0.0D, 0.0D, 0.0D, 0.0D, 1.0D, -1.0D};
-    private static final double[] AROUND_Z = {0.0D, 0.7071067811865476D, 1.0D, 0.7071067811865476D, 0.0D,
-        -0.7071067811865476D, -1.0D, -0.7071067811865476D, 0.0D, 0.0D};
+    /**
+     * Points on the unit sphere: eight around, one above and one below, then the eight halfway up and the eight halfway
+     * down. x at {@code d}, y and z in the same row.
+     */
+    private static final double[] AROUND_X = new double[26];
+    private static final double[] AROUND_Y = new double[26];
+    private static final double[] AROUND_Z = new double[26];
+    private static final int ABOVE = 8;
+    private static final int BELOW = 9;
+    private static final int HALFWAY = 10;
+
+    static {
+        double half = Math.sqrt(0.5D);
+        double[] circle = {1.0D, half, 0.0D, -half, -1.0D, -half, 0.0D, half};
+        for (int a = 0; a < 8; a++) {
+            for (int up = 0; up < 3; up++) {
+                int d = up == 0 ? a : HALFWAY + a + 8 * (up - 1);
+                double flat = up == 0 ? 1.0D : half;
+                AROUND_X[d] = flat * circle[a];
+                AROUND_Y[d] = up == 0 ? 0.0D : up == 1 ? half : -half;
+                AROUND_Z[d] = flat * circle[(a + 6) % 8];
+            }
+        }
+        AROUND_Y[ABOVE] = 1.0D;
+        AROUND_Y[BELOW] = -1.0D;
+    }
 
     /**
      * True if every start within the slack meets the same blocks on its way to {@link #best} or to the client's
@@ -2971,7 +2991,8 @@ public final class MovementPredictor {
      * (a wall, a step, a floor edge under a sneak, ice, a ladder, a cobweb, a block that pushes the player out): from
      * each of ten starts around the edge of the slack, without and with the motion that way, the input is played, and
      * where it moves otherwise than from the middle, played again from the start that its miss asks for. No start inside
-     * a block the closest one is outside of: the client was never there, and a move out of a block meets nothing.
+     * a block the closest one is outside of: the client was never there, and a move out of a block meets nothing. Beside
+     * such a block the starts halfway up and down count too: over its edge, or under it.
      */
     private boolean shiftedStart(BlockStates w, Tick t, double mx, double my, double mz, int striderFrom, int striderTo,
             boolean otherGround, boolean stateGround, boolean mayJump) {
@@ -2992,6 +3013,10 @@ public final class MovementPredictor {
         shiftWeb = start.webNear(w, posSlack + LANDED);
         shiftSides = 0;
         for (int a = 0; a < AROUND_X.length; a++) {
+            if (a >= HALFWAY && (shiftSides & 1 << (a - HALFWAY & 7)) != 0
+                    && (shiftSides & 1 << (a < HALFWAY + 8 ? ABOVE : BELOW)) != 0) {
+                continue; // no block's edge between the two it lies between
+            }
             place(w, posSlack * AROUND_X[a], posSlack * AROUND_Y[a], posSlack * AROUND_Z[a], 0.0D, 0.0D, 0.0D);
             if (shiftInBlock || boxFree(w)) {
                 shiftSides |= 1 << a;
