@@ -42,7 +42,9 @@ class VanillaRecordingsTest {
             }
         }
         assertTrue(runs >= 4, "runs " + runs);
-        assertTrue(judged >= ticks * 0.5D, "judged " + judged + " of " + ticks);
+        // From 1.20 on the block that held it up is known, so also beside slime: 0.62 to 0.74 before, 0.70 to 0.77 now.
+        double share = release.startsWith("1.2") ? 0.68D : 0.5D;
+        assertTrue(judged >= ticks * share, "judged " + judged + " of " + ticks);
         assertTrue(liquidJudged >= liquid * 0.6D, "judged " + liquidJudged + " of " + liquid + " in liquid");
     }
 
@@ -51,7 +53,7 @@ class VanillaRecordingsTest {
      * it dug each time a block comes back around it. Each of these runs failed a check once.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"1.19.4", "1.21.1", "1.21.11"})
+    @ValueSource(strings = {"1.19.4", "1.21.1", "1.21.5", "1.21.11"})
     void refusedDigsFlagNothing(String release) throws IOException {
         int runs = 0;
         long judged = 0;
@@ -64,7 +66,7 @@ class VanillaRecordingsTest {
                 judged += run.judged();
             }
         }
-        assertTrue(runs == 6 && judged >= 2000, "runs " + runs + " judged " + judged);
+        assertTrue(runs == ("1.21.5".equals(release) ? 7 : 6) && judged >= 2000, "runs " + runs + " judged " + judged);
     }
 
     @ParameterizedTest

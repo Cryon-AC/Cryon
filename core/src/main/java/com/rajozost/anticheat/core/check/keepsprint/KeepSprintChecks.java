@@ -488,7 +488,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         double margin = HALF_WIDTH + 0.05D;
         double[] box = {
                 Math.min(ppX, Math.min(prevX, self.x())) - margin, Math.min(ppY, Math.min(prevY, self.y()))
-                        + Protocols.insideMargin(protocol),
+                        + MotionView.INSET,
                 Math.min(ppZ, Math.min(prevZ, self.z())) - margin,
                 Math.max(ppX, Math.max(prevX, self.x())) + margin,
                 Math.max(ppY, Math.max(prevY, self.y())) + PLAYER_HEIGHT + 0.05D,

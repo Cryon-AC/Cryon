@@ -127,8 +127,11 @@ second time (confirmation needs five in a row).
 
 The same server, plugin and bots, but every bot plays through its own `net/LagProxy`: a TCP relay on 127.0.0.1 that
 holds each read for the one-way delay plus jitter, and 2 % of reads for a retransmission on top (200-400 ms, the Linux
-minimum RTO and up). TCP stays in order: a held read holds everything behind it, so a loss is a stall and then a burst,
-never a reorder or a drop. Profiles: 100 ms (50 +-10 each way), 200 ms (100 +-20), 300 ms (150 +-30), all 2 % loss.
+minimum RTO and up). Reads within 25 ms of each other share the jitter, as packets that leave together do. Drawn for
+each read (until 2026-12-23), a tick of many packets arrived later than one of few, so the line got slower in every
+fight and BacktrackG took legit bots for a lag switch (#478). TCP stays in order: a held read holds everything behind
+it, so a loss is a stall and then a burst, never a reorder or a drop. Profiles: 100 ms (50 +-10 each way), 200 ms
+(100 +-20), 300 ms (150 +-30), all 2 % loss.
 Checked with an echo client at 300 ms, 400 messages: 0 out of order, RTT min 247, median 310, p95 576, max 729 ms.
 
 Bots (31), seeded per role:

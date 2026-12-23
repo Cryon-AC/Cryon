@@ -90,7 +90,8 @@ too: a jump next to a fence let a clip over its top pass.
 
 The step ends at most as low as it began, except on 1.14-1.20.6 clients: they come down by the lift plus the fall, so a
 step over a corner and off its edge ends lower. Both checks try it for a move down there (from 2026-12-22; PhaseD had
-failed 2 such steps on snow layers in 104 simulated runs).
+failed 2 such steps on snow layers in 104 simulated runs). A jump or knockback goes on by its own rise after the
+step the same way: under a low ceiling first, then up behind it (from 2026-12-23).
 
 ## One cheat, one alert
 
