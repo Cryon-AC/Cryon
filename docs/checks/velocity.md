@@ -404,7 +404,9 @@ fights passes it at any reset rate (red team `velocity-jumpreset`: every knockba
 flag). A hand jumps in the knockback tick only by anticipating the hit, and anticipation that hits the tick misses it
 by one about as often; a module adds a spike in exactly the tick the client applies `S12`.
 
-- **Observed** per knockback VelocityE places (same window, usable ticks, exact positions): a jump in the knockback
+- **Observed** per knockback VelocityE places (same window, usable ticks, the height known: positions sent, or left out
+  while the player stands on the floor of the last one; before 2026-12-23 a player hit while it stood still did not
+  count, and `JumpTimingTest`'s module was never seen once its client left positions out as vanilla does): a jump in the knockback
   tick when the player was standing (on the ground after both moves before it), and a jump in the tick before when
   it was standing before that. A held jump key leaves the ground the tick after landing, so bunny hops count in
   neither (with them the share before reached 15-30 % in `MovementSimulation` and hid a module resetting every
@@ -685,6 +687,9 @@ flags (`CheckService.viaFlagOnly`). Facts and sources: `docs/CLIENT-1.9.md`.
 - Motion cutoff 0.003 from 1.9 (0.005 for 1.8), by horizontal length from 1.21.5; the expected knockback and the
   sweep use it (`cut`, `cutH`).
 - 1.14+ moves y, then the larger of x and z first: the box sweep widens the z range by the observed move.
+- 1.21+: a sprint jump beside the edge of a ceiling may stay on the floor (the step takes the lowest height that gets it
+  farther, also 0) and still get its 0.2 along the yaw: an axis a block may have stopped is judged with that push too
+  (`ModernVelocityTest.jumpsLostBesideACeilingFailNothing`: one VelocityB failure in about one fight of 40 before).
 - 1.16.2+ holds a sneaking player at edges in the air too: an air tick with sneak is judged only vertically, and the
   sneak edge exemption in the knockback tick applies in the air.
 - Skipped ticks (1.9-1.21.1): `TickGaps` per check. The knockback tick allows one move threshold more when the tick
