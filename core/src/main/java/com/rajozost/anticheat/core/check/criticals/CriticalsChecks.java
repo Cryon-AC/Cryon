@@ -27,7 +27,7 @@ import java.util.function.Supplier;
  *       {@code onGround=false}; a client that comes down on a surface reports the ground.</li>
  *   <li><b>CriticalsC</b> (1.7 and 1.8 only): the falls of jumps with an attack run slower than real time, as the median
  *       of the last {@link #PHASES} falls, and slower than the stretches on the ground ({@link #slowness}). Lag slows a
- *       few falls, or the ground too.</li>
+ *       few falls, or the ground too; jitter makes as many falls faster, which gives its size ({@link #noise}).</li>
  *   <li><b>CriticalsD</b>: ticks held back on the way down while their attacks came through. A tick is held when its
  *       flying packet comes {@link #SPLIT_MS} (+ {@code margin}) or more after its attack or behind a transaction
  *       answer, or {@link #SILENT_MS} (+ {@code margin}) or more after an answer that found it due. Packet loss does that
@@ -50,8 +50,16 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
     static final double GROUND_EPSILON = 1.0E-9D;
     /** Horizontal distance (blocks) from the last ground position within which CriticalsB judges. */
     static final double GROUND_RADIUS = 1.0D;
-    /** Air phases and ground stretches kept for CriticalsC. */
+    /** CriticalsC: the last falls and ground stretches whose medians are compared. */
     static final int PHASES = 10;
+    /** CriticalsC: falls the line's noise is read from, the oldest dropped. */
+    static final int NOISE_PHASES = 40;
+    /** CriticalsC: with fewer falls than this, the ways up of the last jumps are read too. */
+    static final int NOISE_LEAST = 16;
+    /** CriticalsC: the share of a jittery line's falls that lie one deviation or more below real time. */
+    static final double NOISE_SHARE = 0.16D;
+    /** CriticalsC: how many times one fall's noise the median of {@link #PHASES} must be off: about five deviations. */
+    static final double NOISE_FACTOR = 2.0D;
     /** Fewest ticks in a phase for CriticalsC: shorter ones are mostly clock quantization. */
     static final int MIN_PHASE_TICKS = 5;
     /** A jump is about 12 ticks; longer air phases are falls, not criticals. */
@@ -192,10 +200,13 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
     private int phaseTicks;
     private boolean phaseAttacked;
     private boolean phaseUsable;
-    private final double[] sorted = new double[PHASES];
-    private final double[] air = new double[PHASES];
+    private final double[] sorted = new double[NOISE_PHASES];
+    private final double[] air = new double[NOISE_PHASES];
     private int airCount;
     private int airNext;
+    private final double[] rises = new double[NOISE_LEAST - PHASES];
+    private int riseCount;
+    private int riseNext;
     private final double[] ground = new double[PHASES];
     private int groundCount;
     private int groundNext;
@@ -575,30 +586,37 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         if (ticks > MAX_AIR_TICKS || !phaseAttacked || fallStartClock == NO_FALL || falling < MIN_FALL_TICKS) {
             return;
         }
+        if (ticks > falling) {
+            rises[riseNext] = slowness(fallStartClock - phaseStartClock, fallStartNanos - phaseStartNanos,
+                    ticks - falling);
+            riseNext = (riseNext + 1) % rises.length;
+            riseCount = Math.min(rises.length, riseCount + 1);
+        }
         ratio = slowness(clock - fallStartClock, nanos - fallStartNanos, falling);
         if (ratio > 1.0D && frameExplains(fallRise)) {
             // Ticks on time that waited for the client's next frame look like this too.
             ratio = 1.0D;
         }
         air[airNext] = ratio;
-        airNext = (airNext + 1) % PHASES;
-        airCount = Math.min(PHASES, airCount + 1);
+        airNext = (airNext + 1) % NOISE_PHASES;
+        airCount = Math.min(NOISE_PHASES, airCount + 1);
         airPhases++;
         if (airCount < PHASES) {
             return;
         }
-        double airMedian = median(air, airCount);
-        double groundMedian = groundCount >= MIN_GROUND_PHASES ? median(ground, groundCount) : 1.0D;
+        double airMedian = median(air, airNext, PHASES);
+        double groundMedian = groundCount >= MIN_GROUND_PHASES ? median(ground, groundNext, groundCount) : 1.0D;
         lastAirMedian = airMedian;
         lastGroundMedian = groundMedian;
         CheckSettings s = settings(CheckType.CRITICALS_C);
         double excess = Math.min(airMedian - 1.0D, airMedian - groundMedian);
         maxExcess = Double.isNaN(maxExcess) ? excess : Math.max(maxExcess, excess);
-        if (excess >= s.margin) {
-            double weight = 1.0D + Math.min(1.0D, (excess - s.margin) / Math.max(0.05D, s.margin));
+        double least = excess < s.margin ? s.margin : Math.max(s.margin, NOISE_FACTOR * noise());
+        if (excess >= least) {
+            double weight = 1.0D + Math.min(1.0D, (excess - least) / Math.max(0.05D, s.margin));
             judge(player, C, weight, excess * 100.0D, String.format(
                     "ticks on the way down %.0f%% slower (median of %d jumps), ground %.0f%%",
-                    (airMedian - 1.0D) * 100.0D, airCount, (groundMedian - 1.0D) * 100.0D));
+                    (airMedian - 1.0D) * 100.0D, PHASES, (groundMedian - 1.0D) * 100.0D));
         } else {
             decay(C);
         }
@@ -673,8 +691,26 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         return Math.min(MAX_RATIO, Math.max(0.0D, ms / (ticks * TICK_MS)));
     }
 
-    private double median(double[] values, int count) {
-        System.arraycopy(values, 0, sorted, 0, count);
+    /**
+     * How much the line's jitter moves one fall (share of its time). A fall of 6 ticks is timed by its first and last
+     * packet, so 20 ms of jitter moves it by 7 %. It makes as many falls faster than real time as slower; a slow timer
+     * makes none faster, however few falls it slows. So the falls below real time measure the line alone.
+     */
+    private double noise() {
+        int count = airCount;
+        System.arraycopy(air, 0, sorted, 0, count);
+        for (int i = 1; i <= riseCount && count < NOISE_LEAST; i++) {
+            sorted[count++] = rises[(riseNext - i + rises.length) % rises.length];
+        }
+        Arrays.sort(sorted, 0, count);
+        return Math.max(0.0D, 1.0D - sorted[(int) (NOISE_SHARE * count)]);
+    }
+
+    /** The median of the last {@code count} values of a ring whose next slot is {@code next}. */
+    private double median(double[] ring, int next, int count) {
+        for (int i = 0; i < count; i++) {
+            sorted[i] = ring[(next - 1 - i + ring.length) % ring.length];
+        }
         Arrays.sort(sorted, 0, count);
         return count % 2 == 1 ? sorted[count / 2] : (sorted[count / 2 - 1] + sorted[count / 2]) / 2.0D;
     }
