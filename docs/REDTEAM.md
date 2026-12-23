@@ -153,7 +153,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | KillAura that turns a new random share of the angle every tick, towards a wandering point on strafing opponents, ten minutes of fights (2026-12-22, #243) | **0.28 of the angle per tick** (caught on the 5 new seeds; 0.49 before AimH's second rule) | share 0.03-0.52 | AimH |
 | KillAura that resets its sprint in the tick of the hit / hits after its movement packet, on a share of the hits (2026-12-22, #243) | **closed** (0.4 % of the hits caught) | | KillAuraA |
 | Same as a 1.12.2 or 1.21.1 client | **2.0 / 2.3 % of the hits** (100 % before 2026-12-22) | | KillAuraA |
-| TickBase Future | **closed** (1 tick caught) | | TimerA |
+| TickBase Future | **1 tick** (50 ms; what a frame gives a legit client, whom the tightened TimerA flagged for it until 2026-12-22; 2 ticks caught) | ticks 1 | TimerA |
 | Reach and Hitbox, 40 ms line | **closed** (3.006 / +0.005 caught) | | HitboxB, HitboxC |
 | Reach and Hitbox as a 1.12.2, 1.21.1 or 1.21.11 client, 40/150 ms (2026-12-22, #236) | **closed** (0.006 caught; up to 0.029 before) | | HitboxB |
 | A box grown upwards only, aiming over the head, as the same clients (2026-12-22, #236) | **closed** (0.006 caught, on 1.21.11 at 150 ms 0.012; before, 1.21.1 1.5, the most searched, 1.21.11 0.47, 1.12.2 0.029) | | HitboxA |
@@ -286,7 +286,7 @@ What it means:
   KillAura, PacketOrder, FastBreak and AutoBlock. Before, 48-65 attacks a minute passed while eating, 75 while digging
   and up to 114 behind an inventory click; KillAuraA/E close all of them but an aura that hits through fewer than half
   of its meals after a slot flick (8-9 a minute) or a resent inventory (3) (`docs/checks/killaura.md`).
-- **Reach, Hitbox, Misplace, Timer, Timer Pulse, TickBase Future, Velocity, GCD-fixed aim, once-per-tick aim in
+- **Reach, Hitbox, Misplace, Timer, Timer Pulse, Velocity, GCD-fixed aim, once-per-tick aim in
   mouse counts** are closed to rounding.
 - **TickBase** (2026-12-22, issue #241): `tickbase-part-20ms` and `tickbase-part-150ms` add what real modules do beside
   the pure burst: ticks skipped and never made up (`tickShiftLost`, LiquidBounce's PauseAfterTick) and ticks made up at a

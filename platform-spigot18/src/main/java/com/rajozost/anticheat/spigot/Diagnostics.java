@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.profile.OutcomeScore;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -441,7 +442,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 showHelp(sender, args.length > 1 ? args[1] : null);
                 return true;
             case "checks":
-                listChecks(sender);
+                listChecks(sender, args);
                 return true;
             case "toggle":
                 toggleCheck(sender, args);
@@ -997,29 +998,60 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
     }
 
-    private void listChecks(CommandSender sender) {
+    /** {@code /ac checks}: the 24 checks; {@code /ac checks <check>}: that check's rules. */
+    private void listChecks(CommandSender sender, String[] args) {
         CheckConfig cfg = checks.config();
-        for (CheckType type : CheckType.values()) {
-            CheckSettings s = cfg.get(type);
-            sender.sendMessage((s.enabled ? ChatColor.GREEN + "ON  " : ChatColor.RED + "OFF ") + ChatColor.AQUA
-                    + type.id() + ChatColor.WHITE + " - " + type.description() + ChatColor.GRAY + " (" + s + ")");
-        }
-    }
-
-    private void toggleCheck(CommandSender sender, String[] args) {
-        CheckType type = args.length < 2 ? null : CheckType.byId(args[1]);
-        if (type == null) {
-            sender.sendMessage(ChatColor.RED + "Unknown check. Checks: " + checkIds());
+        if (args.length > 1) {
+            Check check = Check.byName(args[1]);
+            if (check == null) {
+                sender.sendMessage(ChatColor.RED + "Unknown check. Checks: " + checkNames());
+                return;
+            }
+            sender.sendMessage(ChatColor.AQUA + check.label() + ChatColor.WHITE + " - " + check.text());
+            for (CheckType rule : check.rules()) {
+                CheckSettings s = cfg.get(rule);
+                sender.sendMessage((s.enabled ? ChatColor.GREEN + "ON  " : ChatColor.RED + "OFF ") + ChatColor.AQUA
+                        + Check.rule(rule) + ChatColor.WHITE + " - " + rule.description() + ChatColor.GRAY + " (" + s
+                        + ")");
+            }
             return;
         }
-        boolean on = checks.toggle(type);
-        sender.sendMessage(ChatColor.WHITE + type.id() + " is now " + (on ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF"));
+        for (Check check : Check.values()) {
+            int on = 0;
+            for (CheckType rule : check.rules()) {
+                on += cfg.get(rule).enabled ? 1 : 0;
+            }
+            sender.sendMessage((on > 0 ? ChatColor.GREEN + "ON  " : ChatColor.RED + "OFF ") + ChatColor.AQUA
+                    + check.label() + ChatColor.WHITE + " - " + check.text() + ChatColor.GRAY + " (" + on + "/"
+                    + check.rules().size() + " rules on)");
+        }
+        sender.sendMessage(ChatColor.GRAY + "The rules of one check: /ac checks <check>");
     }
 
-    private static String checkIds() {
+    /** {@code /ac toggle Reach} for a check, {@code /ac toggle ReachA} (or {@code Reach (A)}) for one rule. */
+    private void toggleCheck(CommandSender sender, String[] args) {
+        String name = args.length < 2 ? "" : String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
+        Check check = Check.byName(name);
+        CheckType rule = check != null ? null : Check.parseRule(name);
+        if (check == null && rule == null) {
+            sender.sendMessage(ChatColor.RED + "Unknown check. Checks: " + checkNames());
+            return;
+        }
+        boolean on;
+        if (check != null) {
+            on = !checks.enabled(check);
+            checks.setCheck(check, "enabled", on, "command");
+        } else {
+            on = checks.toggle(rule);
+        }
+        sender.sendMessage(ChatColor.WHITE + (check != null ? check.label() : Check.label(rule)) + " is now "
+                + (on ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF"));
+    }
+
+    private static String checkNames() {
         StringBuilder b = new StringBuilder();
-        for (CheckType type : CheckType.values()) {
-            b.append(b.length() == 0 ? "" : ", ").append(type.id());
+        for (Check check : Check.values()) {
+            b.append(b.length() == 0 ? "" : ", ").append(check.label());
         }
         return b.toString();
     }

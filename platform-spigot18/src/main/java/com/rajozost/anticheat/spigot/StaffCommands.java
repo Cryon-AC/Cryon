@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
 
@@ -15,8 +16,8 @@ final class StaffCommands {
     enum Entry {
         HELP("help [command]", "Show this guide or help for one command."),
         MENU("menu", "Open the check and settings menu (in game).", true),
-        CHECKS("checks", "List checks and their current settings."),
-        TOGGLE("toggle <check>", "Toggle one check and save its setting."),
+        CHECKS("checks [check]", "List the checks, or one check's rules and settings."),
+        TOGGLE("toggle <check>", "Toggle a check (Reach) or one of its rules (ReachA) and save it."),
         ALERTS("alerts", "Toggle your own chat alerts (in game).", true),
         RELOAD("reload", "Reload configuration."),
         VERSION("version", "Show the installed build."),
@@ -116,10 +117,17 @@ final class StaffCommands {
         List<String> options;
         switch (entry) {
             case HELP: return roots(args[1], player);
+            case CHECKS:
             case TOGGLE:
                 options = new ArrayList<>();
-                for (CheckType type : CheckType.values()) {
-                    options.add(type.id());
+                for (Check check : Check.values()) {
+                    options.add(check.label());
+                }
+                if (entry == Entry.TOGGLE && !args[1].isEmpty()) {
+                    // The rules only once something is typed, so the list starts with the checks.
+                    for (CheckType type : CheckType.values()) {
+                        options.add(type.id());
+                    }
                 }
                 break;
             case PRESET: options = Collections.singletonList(ClaudeConfig.NAME); break;

@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 class ClientHasteTest {
 
     /** Stone below y=0, air above; records the Haste bound of every drained tick. */
-    static final class World implements PredictionWorld {
+    static class World implements PredictionWorld {
         final List<Integer> haste = new ArrayList<>();
 
         @Override

@@ -510,6 +510,8 @@ before the `C08` block, so the server sees an entity right click, but they build
    (Reach module, ReachD), judged there: a reach cheat with block-hits raised KillAuraJ on every block-hit (build 147).
    An interior point is not made up either while the attacker's eye may be inside a box moved towards it (its ray
    leaves through the far face, inside the vanilla box).
+   On a modern server the box is the target's own, from the pose and scale the server stated: inside it, a point must
+   lie on that box's surface. While a change of either is in flight only a point outside every box is made up.
 3. `rightClickMouse` is not called while an item is in use, nor in a tick that releases one (the same rule as
    KillAuraE for attacks). Two right clicks in one tick after a `C08` are vanilla (two presses of the use key).
 

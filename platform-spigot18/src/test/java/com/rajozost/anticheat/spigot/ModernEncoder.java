@@ -44,8 +44,7 @@ final class ModernEncoder implements InvocationHandler {
 
     /** Facts of the connection and events that no packet the bridges read carries. */
     private static final Set<String> NOT_ON_THE_WIRE = new HashSet<>(Arrays.asList("serverVersion", "clientVersion",
-            "clientTickEnd", "serverJoinGame", "serverSelfFlags", "traceBlock", "traceChunk", "serverHealth",
-            "serverSelfDeath", "serverEntityVelocity", "serverExplosion", "serverEntityEffect",
+            "clientTickEnd", "serverJoinGame", "serverSelfFlags", "traceBlock", "traceChunk", "serverEntityVelocity", "serverExplosion", "serverEntityEffect",
             "serverRemoveEntityEffect", "clientAbilities", "clientSteerVehicle", "clientRidingJump", "clientRawFields",
             "serverSpawnPlayer", "serverSpawnMob", "serverSpawnObject", "serverEntityRelativeMove",
             "serverEntityTeleport", "serverPlayerPosLook", "serverFishSignal", "serverSlotItem"));
@@ -66,6 +65,11 @@ final class ModernEncoder implements InvocationHandler {
     private boolean diggingPending;
     private int digAction;
     private int placeFace = Integer.MIN_VALUE;
+    /** What the next respawn packet keeps; it names the game mode too, so the event right after it is none of its own. */
+    private int respawnKeeps;
+    private boolean respawned;
+    /** The last health packet said 0: the death that follows is its. */
+    private boolean healthGone;
     long packets;
     /** Runs between two packets, never inside a pair that belongs together; null = nothing. */
     LongConsumer between;
@@ -271,11 +275,39 @@ final class ModernEncoder implements InvocationHandler {
                 wire.send(new WrapperPlayServerTickingStep((int) a[1]), t);
                 break;
             case "serverGameMode":
+                if (respawned) {
+                    respawned = false;
+                    break;
+                }
                 wire.send(new WrapperPlayServerChangeGameState(
                         WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE, (int) a[1]), t);
                 break;
+            case "serverRespawnKeeps":
+                respawnKeeps = (int) a[1];
+                break;
             case "serverRespawn":
                 respawn(t, 0);
+                respawned = true;
+                break;
+            case "serverHealth":
+                healthGone = (float) a[1] <= 0.0F;
+                wire.send(PacketType.Play.Server.UPDATE_HEALTH, t, b -> {
+                    b.writeFloat((float) a[1]);
+                    varInt(b, (int) a[2]);
+                    b.writeFloat(5.0F);
+                }, null);
+                break;
+            case "serverSelfDeath":
+                if (!healthGone) {
+                    wire.send(PacketType.Play.Server.ENTITY_METADATA, t, b -> {
+                        varInt(b, SimSelf.ID);
+                        b.writeByte(9); // LivingEntity.DATA_HEALTH_ID
+                        varInt(b, 3); // a float
+                        b.writeFloat(0.0F);
+                        b.writeByte(0xFF);
+                    }, null);
+                }
+                healthGone = false;
                 break;
             case "serverAbilities": {
                 int f = (int) a[1];
@@ -533,7 +565,7 @@ final class ModernEncoder implements InvocationHandler {
             if (wire.serverProtocol >= Protocols.V1_21_2) {
                 varInt(b, 63);
             }
-            b.writeByte(0);
+            b.writeByte(respawnKeeps);
         }, null);
     }
 

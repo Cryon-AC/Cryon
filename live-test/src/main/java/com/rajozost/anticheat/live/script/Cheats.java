@@ -117,6 +117,17 @@ public final class Cheats {
         return w;
     }
 
+    /** Speed: keeps 5 % more motion than the client's friction leaves, every tick. */
+    public static Walker speed(double x, double z) {
+        return new Walker(x, z, 6.0D) {
+            @Override
+            public void afterMove(Bot b) {
+                b.p.motionX *= 1.05D;
+                b.p.motionZ *= 1.05D;
+            }
+        };
+    }
+
     /** Strafe: every move goes 20 degrees beside the view, a direction no keys give, also in the air. */
     public static Walker strafe(double x, double z) {
         Walker w = new Walker(x, z, 10) {
