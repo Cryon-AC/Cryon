@@ -42,6 +42,20 @@ for everyone. `OpenHeight` follows the height alone where the rest is not known.
 of another release, `BlockTable` on a modern server. A block that may be one of two is read through `DigView`, which
 answers with one of them at a time. The shapes are in `BlockShapes`, what a block is made of in `Materials`.
 
+## The check around it
+
+`PredictionChecks` (`core/.../check/prediction/`) listens on the network thread, notes what each tick may have been and
+hands it to the main thread, where `drain` judges it:
+
+| Class | What it does |
+|---|---|
+| `TickQueue` | The ring between the two threads, and what the flags of a tick mean. |
+| `VelocityQueue` | The server's velocities: in which ticks each may have arrived, and when it must have. |
+| `TickReader` | Fills the `ClientTick` from the ring and the server's world (boots, vehicles, a Knockback item). |
+| `RuleJudge`, `JumpRun` | Which `InputRule` a tick broke, and its failure. |
+| `SetbackTarget`, `TargetRun`, `Target` | Where a failed move is set back to; after a knockback the target is run on to where the client will be. |
+| `GroundTicks` | GroundSpoofA/B and the fall damage a tick owes, from the predicted on-ground. |
+
 ## Where a change goes
 
 - A fact of the client's code (friction, a shape, an order): the class of the second table. Add a scenario to the physics

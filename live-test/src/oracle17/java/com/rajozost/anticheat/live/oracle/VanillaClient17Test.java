@@ -51,7 +51,7 @@ class VanillaClient17Test {
     static final int FIRST = Integer.getInteger("oracle.seed", 0);
     static final int TICKS = Integer.getInteger("oracle.ticks", 600);
     static final String ONLY = System.getProperty("oracle.only", "");
-    /** {@code PredictionChecks.LOOKAHEAD}: ticks sent after the scenario's so that its last ones are judged too. */
+    /** {@code TickQueue.LOOKAHEAD}: ticks sent after the scenario's so that its last ones are judged too. */
     static final int FLUSH = 3;
     static final boolean DEBUG = Boolean.getBoolean("oracle.debug");
     static final long TICK = 50_000_000L;

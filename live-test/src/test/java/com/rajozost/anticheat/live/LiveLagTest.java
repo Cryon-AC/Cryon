@@ -52,7 +52,7 @@ class LiveLagTest {
         new LagProxy.Profile("300 ms", 150, 30, 2.0D),
     };
 
-    /** An answer takes longer than {@code PredictionChecks.SETBACK_HOLD_TICKS} (2 s). */
+    /** An answer takes longer than {@code SetbackTarget.SETBACK_HOLD_TICKS} (2 s). */
     static final LagProxy.Profile SLOW = new LagProxy.Profile("3 s", 1500, 100, 2.0D);
     private static final int SLOW_WALLS = 3;
 

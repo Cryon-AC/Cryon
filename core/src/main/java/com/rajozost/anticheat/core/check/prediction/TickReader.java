@@ -1,0 +1,224 @@
+package com.rajozost.anticheat.core.check.prediction;
+
+import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.movement.ClientFlight;
+import com.rajozost.anticheat.core.movement.ClientTick;
+import com.rajozost.anticheat.core.movement.LegacyBlocks;
+import com.rajozost.anticheat.core.movement.ModernBlocks;
+import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.movement.ServerBlocks;
+import com.rajozost.anticheat.core.version.Protocols;
+
+/** Fills the engine's {@link ClientTick} from the next queued tick. */
+final class TickReader {
+
+    private final PredictionChecks checks;
+    private final RuleJudge rules;
+    private final SetbackTarget setback;
+    private final TickQueue ring;
+    private final VelocityQueue velocities;
+
+    /** {@link #heldBy}; null until a client was put back after a click. */
+    private ServerBlocks serverBlocks;
+    final LegacyBlocks legacyWorld = new LegacyBlocks();
+    final ModernBlocks modernWorld = new ModernBlocks();
+    /** The last sent position drained (NaN none): the start of the box {@link PredictionWorld#alone} is asked for. */
+    private double lastX = Double.NaN;
+    private double lastY;
+    private double lastZ;
+
+    /** Sideways reach of a boat or minecart: its push (0.2) plus a left-out position's 0.03 and rounding. */
+    static final double VEHICLE_REACH = 0.25D;
+    /** Above and below: standing on one or hitting it from below (a left-out position's 0.03 and rounding). */
+    static final double VEHICLE_CONTACT = 0.05D;
+
+    /** Ticks after a Depth Strider change on the server in which the client may still have the other armor. */
+    static final int STRIDER_SETTLE = 40;
+    /** Ticks a Knockback item seen on the hotbar still allows every attack of a tick to slow the player. */
+    static final int KNOCKBACK_SETTLE = 200;
+    /** The tick a Knockback item was last seen (from the start: as if just seen). */
+    private long knockbackSeen;
+    private int lastStrider = -1;
+    /** The Depth Strider levels worn in this session, one bit each; none always. */
+    private int striderWorn = 1;
+    /** The last tick the server had the player in each Depth Strider level. */
+    private final long[] striderAt = {Long.MIN_VALUE / 2, Long.MIN_VALUE / 2, Long.MIN_VALUE / 2, Long.MIN_VALUE / 2};
+    private long striderChanged = Long.MIN_VALUE / 2;
+    /** The transaction the client must have answered past to hold the server's Depth Strider level. */
+    private long striderSeq;
+
+    TickReader(PredictionChecks checks, RuleJudge rules, SetbackTarget setback, TickQueue ring,
+            VelocityQueue velocities) {
+        this.checks = checks;
+        this.rules = rules;
+        this.setback = setback;
+        this.ring = ring;
+        this.velocities = velocities;
+    }
+
+    /**
+     * The client clicked a block and was then inside one the server holds: only that one can have come back around it.
+     */
+    private boolean heldBy(PredictionWorld world, int i, int flags) {
+        if (serverBlocks == null) {
+            serverBlocks = new ServerBlocks();
+        }
+        return serverBlocks.around(world, ring.resetSlackX[i], ring.resetSlackY[i], ring.resetSlackZ[i],
+                (flags & TickQueue.PUT_BACK_LOOSE) != 0 ? Protocols.movementThreshold(world.protocol()) : 0.0D);
+    }
+
+    /** Fills {@link PredictionChecks#tick} from the ring entry at {@link TickQueue#read} (lock held). */
+    void load(PredictionWorld world) {
+        int i = (int) (ring.read % TickQueue.MAX_QUEUED);
+        int flags = ring.flags[i];
+        ClientTick t = checks.tick;
+        long acked = ring.acked[i];
+        world.clientHaste(ring.haste[i] - 1);
+        world.at(acked, ring.nanos[i]);
+        t.unknown = (flags & TickQueue.UNKNOWN) != 0 || world.flying();
+        t.pending = (flags & TickQueue.TELEPORT_PENDING) != 0;
+        if ((flags & TickQueue.FORGET) != 0) {
+            checks.predictor.forget();
+        }
+        t.protocol = world.protocol();
+        t.ghosts = ring.ghosts[i] & 0xFF;
+        t.ghostSneakEither = (ring.ghosts[i] & TickQueue.GHOST_SNEAK_EITHER) != 0;
+        t.ghostSprintEither = (ring.ghosts[i] & TickQueue.GHOST_SPRINT_EITHER) != 0;
+        rules.hungry = (flags & TickQueue.HUNGRY) != 0;
+        checks.fight = (flags & TickQueue.FIGHT) != 0;
+        rules.blindStart = (flags & TickQueue.BLIND_START) != 0;
+        t.reset = (flags & TickQueue.RESET) != 0;
+        t.resetKeeps = ring.keeps[i];
+        t.resetDoubt = flags >> TickQueue.RESET_DOUBT & 3;
+        t.maybeAnswer = (flags & TickQueue.MAYBE_ANSWER) != 0;
+        t.resetX = ring.resetX[i];
+        t.resetY = ring.resetY[i];
+        t.resetZ = ring.resetZ[i];
+        t.back = (flags & TickQueue.PUT_BACK) != 0
+                && ((flags & TickQueue.PUT_BACK_CLICKED) == 0 || heldBy(world, i, flags));
+        t.backLikely = (flags & TickQueue.PUT_BACK_LIKELY) != 0;
+        t.backX = ring.resetX[i];
+        t.backY = ring.resetY[i];
+        t.backZ = ring.resetZ[i];
+        t.resetSentX = ring.resetSlackX[i];
+        t.resetSentY = ring.resetSlackY[i];
+        t.resetSentZ = ring.resetSlackZ[i];
+        t.exact = (flags & TickQueue.EXACT) != 0;
+        t.x = ring.x[i];
+        t.y = ring.y[i];
+        t.z = ring.z[i];
+        t.yaw = ring.yaw[i];
+        t.pitch = ring.pitch[i];
+        t.onGround = (flags & TickQueue.GROUND) != 0;
+        t.sprinting = (flags & TickQueue.SPRINT) != 0;
+        t.sneaking = (flags & TickQueue.SNEAK) != 0;
+        t.itemUse = ring.item[i];
+        t.itemSure = (flags & TickQueue.ITEM_SURE) != 0;
+        // 1.9+: no window proofs yet.
+        t.windowSure = (flags & TickQueue.WINDOW_SURE) != 0 && !Protocols.newerThan18(t.protocol);
+        t.sneakStops = rules.sneakStops();
+        t.hitSure = (flags & TickQueue.HIT_SURE) != 0;
+        t.stopJudged = (flags & TickQueue.STOP_FREE) != 0;
+        // The next tick is always queued here (drain keeps LOOKAHEAD ticks back).
+        t.nextStop = (ring.flags[(int) ((ring.read + 1) % TickQueue.MAX_QUEUED)] & TickQueue.STOP_FREE) != 0;
+        t.attacks = ring.attacks[i];
+        if (t.attacks > 0) {
+            // Every attack of the tick slows only with a Knockback item; else the first (which stops the sprint).
+            // Seen on the hotbar at any attack, it counts for KNOCKBACK_SETTLE ticks (the client may have dropped or
+            // moved it after the attack, before the server read its hotbar).
+            if (world.knockbackItem()) {
+                knockbackSeen = ring.read;
+            }
+            if (t.attacks > 1 && ring.read - knockbackSeen >= KNOCKBACK_SETTLE) {
+                t.attacks = 1;
+            }
+        }
+        t.walkSpeed = ring.walk[i];
+        t.sprintSpeed = ring.sprint[i];
+        t.speedEither = (flags & TickQueue.SPEED_EITHER) != 0;
+        t.jumpBoost = ring.jump[i];
+        t.effectAlt = (flags & TickQueue.EFFECT_ALT) != 0;
+        t.effectMix = (flags & TickQueue.EFFECT_MIX) != 0;
+        t.altWalkSpeed = ring.altWalk[i];
+        t.altSprintSpeed = ring.altSprint[i];
+        t.altJumpBoost = ring.altJump[i];
+        t.fly = ring.fly[i];
+        t.flySpeed = ring.flySpeed[i];
+        t.flyToggle = ring.flyToggle[i];
+        checks.mayFly = ClientFlight.mayFly(t.fly);
+        boots(t, world.depthStrider(), acked);
+        boolean answer = setback.answers(t);
+        t.noJudge = (flags & (TickQueue.EFFECT_UNSURE | TickQueue.FLY_SPEED_UNSURE)) != 0;
+        meets(t, world);
+        velocities.receive();
+        if (t.reset) {
+            velocities.clear(i, answer);
+        }
+        velocities.offer(t, acked, ring.later[i]);
+    }
+
+    /** The Depth Strider levels the client's boots may have, the server's now being {@code strider}. */
+    private void boots(ClientTick t, int strider, long acked) {
+        // The server's armor now; the client's changes at its own time (an equip it did itself, an S2F it processes):
+        // the levels it had lately are tried for a while after a change.
+        // A change the client made itself (an equip) it had before the server read it; one the server made reaches it
+        // with the packets written before the next transaction: so not known until the client answered past the one
+        // written after the change was seen (+1: the tick's transaction may still be on its way to the network
+        // thread), and at most STRIDER_SETTLE ticks.
+        if (strider != lastStrider) {
+            striderChanged = lastStrider >= 0 ? ring.read : Long.MIN_VALUE / 2;
+            LatencyTracker l = checks.latency;
+            striderSeq = l == null ? Long.MAX_VALUE : l.sentSequence() + 1;
+            lastStrider = strider;
+        }
+        int level = Math.max(0, Math.min(3, strider));
+        striderWorn |= 1 << level;
+        striderAt[level] = ring.read;
+        // 1.21+ has it as an attribute, which ViaVersion sends only with some packets that carry the boots: after boots
+        // with it, the client may have it or not whatever it wears now.
+        boolean attribute = t.protocol >= Protocols.V1_21;
+        t.striders = attribute ? striderWorn : 0;
+        for (int l = 0; l <= 3 && !attribute; l++) {
+            if (ring.read - striderAt[l] <= STRIDER_SETTLE) {
+                t.striders |= 1 << l;
+            }
+        }
+        t.depthStrider = ring.read - striderChanged < STRIDER_SETTLE && acked <= striderSeq
+                || attribute && striderWorn != 1 ? -1 : strider;
+    }
+
+    /** A move beside a vehicle, or (1.9+) through a player or a mob, is not judged: they push it. */
+    private void meets(ClientTick t, PredictionWorld world) {
+        if (!t.unknown && t.exact) {
+            // A boat or minecart the move may have touched: the box swept from the last sent position to this one
+            // (the platform grows each entity's box by how far the client's copy of it may be). Its box only matters
+            // where the player's box meets it, and its push (EntityLivingBase.collideWithNearbyEntities) within 0.2
+            // sideways of it; plus the 0.03 a left-out position may have strayed.
+            double h = PlayerPhysics.HALF_WIDTH + VEHICLE_REACH;
+            double v = VEHICLE_CONTACT;
+            double px = Double.isNaN(lastX) ? t.x : lastX;
+            double py = Double.isNaN(lastX) ? t.y : lastY;
+            double pz = Double.isNaN(lastX) ? t.z : lastZ;
+            if (!world.alone(Math.min(px, t.x) - h, Math.min(py, t.y) - v, Math.min(pz, t.z) - h,
+                    Math.max(px, t.x) + h, Math.max(py, t.y) + PlayerPhysics.HEIGHT + v, Math.max(pz, t.z) + h)) {
+                t.noJudge = true;
+            }
+            // 1.9+ pushes itself away from the players and mobs its box meets (LivingEntity.pushEntities), within
+            // the threshold a left-out position may have strayed by.
+            double m = PlayerPhysics.HALF_WIDTH + Protocols.movementThreshold(t.protocol);
+            if (Protocols.newerThan18(t.protocol) && !world.pushFree(Math.min(px, t.x) - m, Math.min(py, t.y) - m,
+                    Math.min(pz, t.z) - m, Math.max(px, t.x) + m, Math.max(py, t.y) + PlayerPhysics.HEIGHT + m,
+                    Math.max(pz, t.z) + m)) {
+                t.noJudge = true;
+            }
+        }
+        if (t.exact) {
+            lastX = t.x;
+            lastY = t.y;
+            lastZ = t.z;
+        } else if (t.unknown) {
+            lastX = Double.NaN;
+        }
+    }
+}
