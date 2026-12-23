@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Cheat;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Config;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -327,6 +328,35 @@ class LagNetworkSimulationTest {
             Map<CheckType, Integer> confirmed = new EnumMap<>(CheckType.class);
             run(c, confirmed);
             assertFalse(confirmed.isEmpty(), "FakeLag 300 ms passing keep-alives, seed " + seed);
+        }
+    }
+
+    /** Five minutes with seven fights. */
+    private static void longFights(Config c) {
+        c.durationMs = 300_000;
+        c.fights = new long[][]{{30_000, 50_000}, {65_000, 90_000}, {105_000, 125_000}, {145_000, 170_000},
+                {185_000, 205_000}, {225_000, 250_000}, {265_000, 290_000}};
+    }
+
+    /** A PC that freezes for 110-300 ms every two seconds, but only in fights, does not hold its packets (#456). */
+    @Test
+    void frameHitchesInFightsAreNoFakeLag() {
+        for (int protocol : new int[]{Protocols.V1_8, 754}) {
+            for (int[] line : new int[][]{{10, 3}, {30, 10}, {10, 20}}) {
+                for (int seed = 1; seed <= SEEDS; seed++) {
+                    Config c = new Config();
+                    c.seed = seed;
+                    longFights(c);
+                    c.protocol = protocol;
+                    c.stepping = protocol != Protocols.V1_8;
+                    c.down.baseMs = c.up.baseMs = line[0];
+                    c.down.jitterMs = c.up.jitterMs = line[1];
+                    c.longFramesPerSecond = 0.5D;
+                    c.longFrameMinMs = 110;
+                    c.longFrameMaxMs = 300;
+                    assertNull(run(c).get(CheckType.FAKELAG_A), protocol + ", " + line[0] + " ms, seed " + seed);
+                }
+            }
         }
     }
 

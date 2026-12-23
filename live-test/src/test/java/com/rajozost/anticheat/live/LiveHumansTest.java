@@ -118,6 +118,9 @@ class LiveHumansTest {
                     : protocol == ModernBot.V1_20_1 ? "1.20.1" : protocol == ModernBot.V1_21_4 ? "1.21.4" : "1.8.9";
         }
 
+        /** Killed every {@link #KILL_SECONDS} s while playing, and respawned where it started. */
+        boolean killed;
+
         /** Stacks the server gives ({@code give}); a newer client holds them from the start (no slot decoding). */
         int dirtStacks;
 
@@ -131,6 +134,8 @@ class LiveHumansTest {
 
     /** Ground blocks' top (a player on the ground stands at 4). */
     private static final int GROUND = 4;
+
+    private static final int KILL_SECONDS = 15;
 
     static List<Human> humans() {
         List<Human> h = new ArrayList<>();
@@ -379,6 +384,17 @@ class LiveHumansTest {
                     hw.activity("ticks", 600, () -> (int) hw.bot.ticks);
                     h.add(hw);
                 }
+                // Players who die: a new player entity, its first packets and (1.21.2+) ViaVersion's own teleport.
+                for (int k = 0; k < MODERN.length; k++) {
+                    int z = row + 140 + k * 25;
+                    Walker w = new Walker(-60.5, z + 0.5, 8);
+                    Human hd = new Human("VDie" + tag(MODERN[k]) + t, "walk-die", l, seed++, -60.5, GROUND, z + 0.5,
+                            0.0F, w).client(MODERN[k]);
+                    hd.killed = true;
+                    hd.activity("respawn packets", 4, () -> hd.bot.respawns);
+                    hd.setup.add(String.format(Locale.ROOT, "spawnpoint %s %d %d %d", hd.name, -61, GROUND, z));
+                    h.add(hd);
+                }
                 // Swimming: 1.12.2 (water physics as 1.8 up to 1.12).
                 int poolZ = row + 260;
                 Swimmer swimmer = new Swimmer(-70, poolZ, -61, poolZ + 5);
@@ -534,6 +550,13 @@ class LiveHumansTest {
             boolean debug = Boolean.getBoolean("live.humans.debug");
             for (long s = 0; s < seconds; s++) {
                 Thread.sleep(1000L);
+                if (s % KILL_SECONDS == KILL_SECONDS - 1 && s + 8 < seconds) {
+                    for (Human x : humans) {
+                        if (x.killed) {
+                            server.command("kill " + x.name);
+                        }
+                    }
+                }
                 if (debug && s % 5 == 0) {
                     for (Human x : humans) {
                         System.out.printf(Locale.ROOT, "[%3ds] %s %.2f %.2f %.2f ground=%s water=%s %s=%d%n", s, x.name,
