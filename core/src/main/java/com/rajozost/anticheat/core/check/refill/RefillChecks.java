@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.refill;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -41,7 +42,8 @@ import java.util.function.Supplier;
  * armour or an armour slot (5-8) is AutoArmor, a potion or soup is Refill, anything else InvManager.
  * O(1) per packet, no allocation unless it reports.
  */
-public final class RefillChecks implements PlayerContext.WindowListener, PlayerContext.TickListener {
+public final class RefillChecks extends CheckFamily implements PlayerContext.WindowListener,
+        PlayerContext.TickListener {
 
     static final int FAST_TICKS = 1;
     static final int FAST_MS = 110;
@@ -50,10 +52,8 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
     static final int SPAN_TICKS = 20;
     private static final int OWN_INVENTORY = 0;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck unopened = new SubCheck(CheckType.REFILL_A);
-    private final SubCheck reaction = new SubCheck(CheckType.REFILL_B);
+    private final SubCheck unopened = sub(CheckType.REFILL_A);
+    private final SubCheck reaction = sub(CheckType.REFILL_B);
 
     /** The state of window 0 is known (a C16 or a close was seen). */
     private boolean known;
@@ -74,8 +74,7 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
     private long opensJudged;
 
     public RefillChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.REFILL_A, CheckType.REFILL_B);
     }
 
     @Override
@@ -121,7 +120,7 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
             if (serverCloseSeq >= 0 && player.latency().ackedSequence() <= serverCloseSeq) {
                 return;
             }
-            CheckSettings s = config.get().get(CheckType.REFILL_A);
+            CheckSettings s = settings(CheckType.REFILL_A);
             if (s.enabled && ticksSinceFailure < 0) {
                 ticksSinceFailure = 0;
                 unopened.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, describe(player.clickedItem(), slot, mode)
@@ -132,7 +131,7 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
         if (ticksSinceOpen >= 0) {
             int ticks = ticksSinceOpen;
             ticksSinceOpen = -1;
-            CheckSettings s = config.get().get(CheckType.REFILL_B);
+            CheckSettings s = settings(CheckType.REFILL_B);
             if (!s.enabled) {
                 return;
             }
@@ -229,21 +228,5 @@ public final class RefillChecks implements PlayerContext.WindowListener, PlayerC
 
     public long opensJudged() {
         return opensJudged;
-    }
-
-    public long failures(CheckType type) {
-        return sub(type).failures();
-    }
-
-    public int violations(CheckType type) {
-        return sub(type).violations();
-    }
-
-    public double buffer(CheckType type) {
-        return sub(type).buffer();
-    }
-
-    private SubCheck sub(CheckType type) {
-        return type == CheckType.REFILL_A ? unopened : reaction;
     }
 }
