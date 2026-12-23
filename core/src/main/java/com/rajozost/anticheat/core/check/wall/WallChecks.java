@@ -881,19 +881,6 @@ public final class WallChecks extends CheckFamily implements AttackListener, Pla
 
     // ---- counters (main thread) -------------------------------------------------------------------------------------
 
-    public double buffer() {
-        return check.buffer();
-    }
-
-    /** Failures that left the buffer at or above the threshold (confirmed violations). */
-    public int violations() {
-        return check.violations();
-    }
-
-    public long failures() {
-        return check.failures();
-    }
-
     public long judged() {
         return judged;
     }

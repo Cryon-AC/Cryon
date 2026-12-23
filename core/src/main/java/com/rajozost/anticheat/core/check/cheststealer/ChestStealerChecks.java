@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.cheststealer;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -74,7 +75,8 @@ import java.util.function.Supplier;
  * <p>At most {@value #TICK_CLICKS} steps per click, and {@value #TICK_CLICKS}^2/2 at the end of a tick with a burst; no
  * allocation unless it reports.
  */
-public final class ChestStealerChecks implements PlayerContext.WindowListener, PlayerContext.TransactionListener,
+public final class ChestStealerChecks extends CheckFamily
+        implements PlayerContext.WindowListener, PlayerContext.TransactionListener,
         PlayerContext.TickListener, PlayerContext.PlaceListener {
 
     static final int FAST_TICKS = 1;
@@ -107,11 +109,9 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     /** {@link #releaseItem}: no release in the tick. */
     private static final int NO_ITEM_RELEASE = Integer.MIN_VALUE + 2;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck reaction = new SubCheck(CheckType.CHESTSTEALER_A);
-    private final SubCheck burst = new SubCheck(CheckType.CHESTSTEALER_B);
-    private final SubCheck rate = new SubCheck(CheckType.CHESTSTEALER_C);
+    private final SubCheck reaction = sub(CheckType.CHESTSTEALER_A);
+    private final SubCheck burst = sub(CheckType.CHESTSTEALER_B);
+    private final SubCheck rate = sub(CheckType.CHESTSTEALER_C);
     private final TickSpans spans = new TickSpans();
 
     // ChestStealerA
@@ -160,8 +160,7 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     private long rightFirst;
 
     public ChestStealerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B, CheckType.CHESTSTEALER_C);
     }
 
     @Override
@@ -323,7 +322,7 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     /** ChestStealerC: the window the counted clicks were in is done. */
     private void endRateWindow() {
         if (rateWindowClicks >= RATE_PASS_CLICKS && !rateFailed) {
-            CheckSettings s = config.get().get(CheckType.CHESTSTEALER_C);
+            CheckSettings s = settings(CheckType.CHESTSTEALER_C);
             if (s.enabled) {
                 rateWindowsJudged++;
                 rate.pass(s);
@@ -357,7 +356,7 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
         if (rateSum > maxRateSum) {
             maxRateSum = rateSum;
         }
-        CheckSettings s = config.get().get(CheckType.CHESTSTEALER_C);
+        CheckSettings s = settings(CheckType.CHESTSTEALER_C);
         int limit = RATE_LIMIT + (int) s.margin;
         if (!s.enabled || rateSum <= limit) {
             return;
@@ -369,7 +368,7 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     }
 
     private void judgeReaction(PlayerContext player, int ticks, long elapsedNanos) {
-        CheckSettings s = config.get().get(CheckType.CHESTSTEALER_A);
+        CheckSettings s = settings(CheckType.CHESTSTEALER_A);
         if (!s.enabled) {
             return;
         }
@@ -396,7 +395,7 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
         if (bound > PRE_ANSWER_FAST_MS * MS) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.CHESTSTEALER_A);
+        CheckSettings s = settings(CheckType.CHESTSTEALER_A);
         if (!s.enabled) {
             return;
         }
@@ -455,7 +454,7 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
         if (count == 0 || player.cameraAwayThisTick() || !oneTick) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.CHESTSTEALER_B);
+        CheckSettings s = settings(CheckType.CHESTSTEALER_B);
         if (!s.enabled || count < 2) {
             return;
         }
@@ -503,21 +502,5 @@ public final class ChestStealerChecks implements PlayerContext.WindowListener, P
     /** ChestStealerC: windows with a failure or with enough counted clicks to pass. */
     public long rateWindowsJudged() {
         return rateWindowsJudged;
-    }
-
-    public long failures(CheckType type) {
-        return sub(type).failures();
-    }
-
-    public int violations(CheckType type) {
-        return sub(type).violations();
-    }
-
-    public double buffer(CheckType type) {
-        return sub(type).buffer();
-    }
-
-    private SubCheck sub(CheckType type) {
-        return type == CheckType.CHESTSTEALER_A ? reaction : type == CheckType.CHESTSTEALER_B ? burst : rate;
     }
 }

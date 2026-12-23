@@ -40,4 +40,17 @@ public abstract class CheckFamily {
     public final double buffer(CheckType type) {
         return sub(type).buffer();
     }
+
+    /** Of the family's first rule, for the many families that have only one. */
+    public final long failures() {
+        return checks[0].failures();
+    }
+
+    public final int violations() {
+        return checks[0].violations();
+    }
+
+    public final double buffer() {
+        return checks[0].buffer();
+    }
 }

@@ -249,10 +249,6 @@ public final class AuraBaitChecks extends CheckFamily implements PlayerContext.T
         return hits;
     }
 
-    public long failures() {
-        return k.failures();
-    }
-
     /** Failures with the bait behind the view on the tick before the hit. */
     public long behindFailures() {
         return behindFailures;
@@ -261,13 +257,5 @@ public final class AuraBaitChecks extends CheckFamily implements PlayerContext.T
     /** Failures that turned onto the bait in one tick and hit it in the next. */
     public long snapFailures() {
         return snapFailures;
-    }
-
-    public int violations() {
-        return k.violations();
-    }
-
-    public double buffer() {
-        return k.buffer();
     }
 }

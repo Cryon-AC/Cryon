@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.lag;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -55,7 +56,8 @@ import java.util.function.Supplier;
  * <p>Works at any floor (the signs are the order of packets and the target's place, not delays). O(1) per tick, O(20)
  * per attack, O(64) per stall, no allocation unless it reports.
  */
-public final class FlushChecks implements PlayerContext.TickListener, PlayerContext.TransactionListener,
+public final class FlushChecks extends CheckFamily
+        implements PlayerContext.TickListener, PlayerContext.TransactionListener,
         AttackListener {
 
     /** A stall: no flying packet for this long. */
@@ -93,9 +95,7 @@ public final class FlushChecks implements PlayerContext.TickListener, PlayerCont
     private static final long MS = 1_000_000L;
     private static final long TICK_NANOS = 50L * MS;
 
-    private final Supplier<CheckConfig> config;
-    private final SubCheck check = new SubCheck(CheckType.FAKELAG_D);
-    private final ViolationSink sink;
+    private final SubCheck check = sub(CheckType.FAKELAG_D);
 
     private boolean attackInTick;
     private long lastFlying = Long.MIN_VALUE;
@@ -148,8 +148,7 @@ public final class FlushChecks implements PlayerContext.TickListener, PlayerCont
     private long lateAttacks;
 
     public FlushChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.FAKELAG_D);
     }
 
     @Override
@@ -277,7 +276,7 @@ public final class FlushChecks implements PlayerContext.TickListener, PlayerCont
         }
         burstLateAttack = true;
         lateAttacks++;
-        CheckSettings s = config.get().get(CheckType.FAKELAG_D);
+        CheckSettings s = settings(CheckType.FAKELAG_D);
         if (s.enabled) {
             fail(player, s, String.format("attack in tick %d of a frame that began %.0fms after the last tick; a click is"
                     + " always in the first", ticksSinceAnswer + 1, proven / 1e6));
@@ -292,7 +291,7 @@ public final class FlushChecks implements PlayerContext.TickListener, PlayerCont
     /** Second sign: the target came into reach during this stall, as during too many of the last ones. */
     private void judgeReach(PlayerContext player) {
         double log = reach.stallEnded(burstTicks);
-        CheckSettings s = config.get().get(CheckType.FAKELAG_D);
+        CheckSettings s = settings(CheckType.FAKELAG_D);
         if (log > -REACH_LOG - s.margin || !s.enabled) {
             return;
         }
@@ -318,7 +317,7 @@ public final class FlushChecks implements PlayerContext.TickListener, PlayerCont
         ringNext = (ringNext + 1) % WINDOW;
         ringCount = Math.min(WINDOW, ringCount + 1);
         judged++;
-        CheckSettings s = config.get().get(CheckType.FAKELAG_D);
+        CheckSettings s = settings(CheckType.FAKELAG_D);
         if (!hit) {
             check.pass(s);
             return;
@@ -369,18 +368,6 @@ public final class FlushChecks implements PlayerContext.TickListener, PlayerCont
     /** Stalls with an attack proven to be behind the first tick of a frame. */
     public long lateAttacks() {
         return lateAttacks;
-    }
-
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
     }
 
     public static boolean judges(CheckType type) {

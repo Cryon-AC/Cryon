@@ -534,16 +534,4 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
     public int bestOnTime() {
         return bestOnTime;
     }
-
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
-    }
 }

@@ -205,11 +205,10 @@ public final class PlayerContext implements ConnectionEvents {
     private int abilityFlags;
     private int abilityFlagsBefore;
     private long abilitySeq = -1;
-    /** PingSpoofE: the server-list ping before the join, and when it was measured; -1 when unknown. */
+    /** PingSpoofE: the server-list ping before the join; -1 when unknown. */
     private long statusRttNanos = -1L;
     /** PingSpoofF: the keep-alive round trip before JoinGame; -1 when unknown. */
     private long joinRttNanos = -1L;
-    private long statusAtNanos;
     private int cameraEntityId = -1;
     private boolean cameraAwayThisTick;
 
@@ -784,10 +783,6 @@ public final class PlayerContext implements ConnectionEvents {
         void onIdlePacket(PlayerContext player, long nanos);
     }
 
-    public void addIdlePacketListener(IdlePacketListener listener) {
-        listeners.idlePacket.add(listener);
-    }
-
     /**
      * Receives container windows the server opens and closes and the player's window clicks, on the network thread.
      * For {@link #onServerOpenWindow} {@code latency().sentSequence()} is the transaction written before the
@@ -830,10 +825,6 @@ public final class PlayerContext implements ConnectionEvents {
         void onSelfDeath(PlayerContext player, long nanos);
     }
 
-    public void addDeathListener(DeathListener listener) {
-        listeners.death.add(listener);
-    }
-
     /**
      * Receives every {@code C06} that answers an {@code S08} on the network thread, before the teleport leaves the
      * queue. {@code judged}: the S08 set at least one axis absolutely and its rotations are known; {@code matched}: the
@@ -851,10 +842,6 @@ public final class PlayerContext implements ConnectionEvents {
     /** Receives every {@code C16 ClientStatus} action on the network thread, after the context applied it. */
     public interface StatusListener {
         void onClientStatus(PlayerContext player, long nanos, int action);
-    }
-
-    public void addStatusListener(StatusListener listener) {
-        listeners.status.add(listener);
     }
 
     /**
@@ -884,10 +871,6 @@ public final class PlayerContext implements ConnectionEvents {
         void onSwingClick(PlayerContext player, long nanos);
     }
 
-    public void addLeftClickListener(LeftClickListener listener) {
-        listeners.leftClick.add(listener);
-    }
-
     private void leftClick(int attacked, boolean attack, long nanos) {
         for (LeftClickListener listener : listeners.leftClick) {
             try {
@@ -910,10 +893,6 @@ public final class PlayerContext implements ConnectionEvents {
         void onCrystalSpawn(PlayerContext player, int entityId, int fixedX, int fixedY, int fixedZ);
 
         void onCrystalDestroy(PlayerContext player, int entityId);
-    }
-
-    public void addCrystalListener(CrystalListener listener) {
-        listeners.crystal.add(listener);
     }
 
     /** Receives the exact right clicks on blocks and the numbers of the block predictions, on a modern server. */
@@ -1019,11 +998,6 @@ public final class PlayerContext implements ConnectionEvents {
     private final RemovedPlayers removed = new RemovedPlayers();
     /** Clicks of a 1.9+ client on entities it was never sent (crystal auras that guess the next entity id). */
     private final UnspawnedTargets unspawned = new UnspawnedTargets();
-
-    /** True if the client has certainly removed player {@code id} from its world. */
-    public boolean certainlyRemoved(int id) {
-        return removed.certainlyRemoved(id, latency.ackedSequence());
-    }
 
     /** A first-time spawn of {@code id} is being written. */
     private void entitySpawned(int id, long nanos) {
@@ -3761,11 +3735,6 @@ public final class PlayerContext implements ConnectionEvents {
         return window.openWindow();
     }
 
-    /** True when the open window is certainly open on the client (it sent C16 for it, or clicked in it). */
-    public boolean windowProven() {
-        return window.proven();
-    }
-
     /** Valid during {@link TickListener} callbacks: C0E clicks of this tick. */
     /**
      * World actions (attack, arm swing, dig start, block or item click) that arrived this tick while a window was
@@ -3784,10 +3753,6 @@ public final class PlayerContext implements ConnectionEvents {
     /** C16 and window clicks that arrived this tick. */
     public int windowProofsThisTick() {
         return window.proofsThisTick();
-    }
-
-    public int windowClicksThisTick() {
-        return window.clicksThisTick();
     }
 
     /**
@@ -4239,7 +4204,6 @@ public final class PlayerContext implements ConnectionEvents {
     public void statusPing(long nanos, long rttNanos, long ageNanos) {
         if (rttNanos > 0) {
             statusRttNanos = rttNanos;
-            statusAtNanos = nanos - Math.max(0L, ageNanos);
         }
     }
 
@@ -4258,11 +4222,6 @@ public final class PlayerContext implements ConnectionEvents {
     /** PingSpoofE: the server-list round trip measured before the join, or -1. */
     public long statusRttNanos() {
         return statusRttNanos;
-    }
-
-    /** PingSpoofE: when {@link #statusRttNanos()} was measured. */
-    public long statusAtNanos() {
-        return statusAtNanos;
     }
 
     @Override

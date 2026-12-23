@@ -390,18 +390,6 @@ public final class EntityWallChecks extends CheckFamily implements AttackListene
         return lastFailureNanos;
     }
 
-    public double buffer() {
-        return check.buffer();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public long failures() {
-        return check.failures();
-    }
-
     /** Attacks with another player that might have stood in the way. */
     public long judged() {
         return judged;

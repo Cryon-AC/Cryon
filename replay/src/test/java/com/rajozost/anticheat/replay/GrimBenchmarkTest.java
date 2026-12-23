@@ -419,7 +419,7 @@ class GrimBenchmarkTest {
                     a.falsePositive ? "fp" : "cheat"};
             rows.add(row);
             scores.get(fam).holes.add(row);
-            System.out.println("grim red team: " + String.join(" | ", row));
+            System.out.println("grim red team: " + a.id);
         }
         return rows;
     }
@@ -540,12 +540,12 @@ class GrimBenchmarkTest {
             boolean fp = h[8].equals("fp");
             // A false-positive attack (server lag): larger is better. A cheat: smaller is better.
             if (!fp && ours > bOurs * (1 + GROWTH) + 1e-9) {
-                problems.add(h[0] + ": our hole grew " + b[3] + " -> " + h[3] + " " + h[2]);
+                problems.add(h[0] + ": we are weaker than the baseline (settings in build/grim-benchmark/open.md)");
             }
             boolean wasLevel = fp ? bOurs >= bGrim : bOurs <= bGrim;
             boolean behind = fp ? ours < grim : ours > grim * (1 + GROWTH) + 1e-9;
             if (wasLevel && behind) {
-                problems.add(h[0] + ": behind Grim now, ours " + h[3] + " vs Grim " + h[4] + " " + h[2]);
+                problems.add(h[0] + ": behind Grim now (settings in build/grim-benchmark/open.md)");
             }
         }
         return problems;
@@ -588,32 +588,33 @@ class GrimBenchmarkTest {
                     .append(s.grimExpFalseAlerts != s.grimFalseAlerts ? " eksp. " + s.grimExpFalseAlerts : "")
                     .append(" | ").append(winner(s)).append(" |\n");
         }
+        StringBuilder open = new StringBuilder();
         if (!holes.isEmpty()) {
-            md.append("\n### Red team: største fordel uden et eneste flag\n\n");
-            md.append("Samme søgning (`RedTeam`) med Grim som dommer; Cryons hul fra `redteam/holes.tsv`. Server-lag-"
+            open.append("\n### Red team: største fordel uden et eneste flag\n\n");
+            open.append("Samme søgning (`RedTeam`) med Grim som dommer; Cryons hul fra `redteam/holes.tsv`. Server-lag-"
                     + "angreb (fp) er legit spillere: der er større bedre (mere lag før falsk flag).\n\n");
-            md.append("| Angreb | Familie | Enhed | Cryon | Grim | Grims indstilling | Vinder |\n"
+            open.append("| Angreb | Familie | Enhed | Cryon | Grim | Grims indstilling | Vinder |\n"
                     + "|---|---|---|---|---|---|---|\n");
             for (String[] h : holes) {
                 String grim = h[7].equals("open") ? "≥ " + h[6] + " (hele området)" : h[4];
-                md.append("| ").append(h[0]).append(h[8].equals("fp") ? " (fp)" : "").append(" | ").append(h[1])
+                open.append("| ").append(h[0]).append(h[8].equals("fp") ? " (fp)" : "").append(" | ").append(h[1])
                         .append(" | ").append(h[2]).append(" | ").append(h[3]).append(" | ").append(grim)
                         .append(" | ").append(h[5]).append(" | ").append(holeWinner(h)).append(" |\n");
             }
         }
-        md.append("\n### Kun Grim alerter\n\nTraces (også uden for familierne, fx KeepSprint- eller Wall-cheats) hvor "
+        open.append("\n### Kun Grim alerter\n\nTraces (også uden for familierne, fx KeepSprint- eller Wall-cheats) hvor "
                 + "Grim alerter og Cryon ikke har en bekræftet violation i en sammenlignelig familie. Spor til review: "
                 + "en Grim-falsk på et cheat-trace eller noget, vi overser.\n\n");
         int onlyGrim = 0;
         for (Run r : runs) {
             if (r.grim.firstAlertNanos >= 0 && r.oursConfirmed.isEmpty()) {
                 onlyGrim++;
-                md.append("- `").append(r.name).append("` (").append(r.label).append("): Grim ")
+                open.append("- `").append(r.name).append("` (").append(r.label).append("): Grim ")
                         .append(r.grim.counts).append(r.oursCounts.isEmpty() ? "" : ", Cryon-flag " + r.oursCounts)
                         .append('\n');
             }
         }
-        md.append(onlyGrim == 0 ? "Ingen.\n" : "");
+        open.append(onlyGrim == 0 ? "Ingen.\n" : "");
         md.append("\n<details><summary>Pr. trace</summary>\n\n| Trace | Label | Familie | Cryon | Grim | Grim-flag |\n"
                 + "|---|---|---|---|---|---|\n");
         for (Run r : runs) {
@@ -629,6 +630,8 @@ class GrimBenchmarkTest {
                     .append(" | ").append(r.grim.counts.isEmpty() ? "-" : r.grim.counts.toString()).append(" |\n");
         }
         md.append("\n</details>\n");
+        // Local only: CI shows and uploads report.md.
+        Files.write(new File(OUT, "open.md").toPath(), open.toString().getBytes(StandardCharsets.UTF_8));
         Files.write(new File(OUT, "report.md").toPath(), md.toString().getBytes(StandardCharsets.UTF_8));
     }
 

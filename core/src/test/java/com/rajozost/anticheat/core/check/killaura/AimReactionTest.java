@@ -108,8 +108,8 @@ class AimReactionTest {
 
     @Test
     void slowAssistReactingAtOnceFails() {
-        // Closes only 20-50 % of the angle per tick, towards an aim point that wanders smoothly (#43): AimJ, which
-        // compared correlations, and AimM passed it.
+        // Closes only 20-50 % of the angle per tick, towards an aim point that wanders smoothly (#43): AimM
+        // passes it.
         for (double gain : new double[]{0.2, 0.3, 0.5}) {
             AimReactionTest x = new AimReactionTest();
             x.fight(new Random(7), 0, gain, 0.3D, 3.0D, 0.9D, 2000);
