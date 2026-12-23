@@ -33,6 +33,9 @@ final class SentMove {
     long acked;
     long nanos;
     int flags;
+    /** The client's in that tick (a modern server's attributes). */
+    float scale = 1.0F;
+    float step = 0.6F;
     /** The rule it failed at its last look while it waits ({@link WaitingMoves}), and the block. */
     int rule = NONE;
     int cellX;
@@ -76,6 +79,8 @@ final class SentMove {
         acked = other.acked;
         nanos = other.nanos;
         flags = other.flags;
+        scale = other.scale;
+        step = other.step;
         rule = other.rule;
         cellX = other.cellX;
         cellY = other.cellY;

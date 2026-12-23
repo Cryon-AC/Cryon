@@ -59,8 +59,8 @@ final class MoveQueue {
         size++;
     }
 
-    /** Main thread: the oldest position, into {@code move}, and its size into {@code box}; false if there is none. */
-    synchronized boolean take(SentMove move, PlayerBox box) {
+    /** Main thread: the oldest position, into {@code move}; false if there is none. */
+    synchronized boolean take(SentMove move) {
         if (size == 0) {
             return false;
         }
@@ -75,7 +75,8 @@ final class MoveQueue {
             move.backZ = qBack[3 * head + 2];
         }
         if (qScale != null) {
-            box.size(qScale[head], qStep[head]);
+            move.scale = qScale[head];
+            move.step = qStep[head];
         }
         head = (head + 1) % MAX_QUEUED;
         size--;

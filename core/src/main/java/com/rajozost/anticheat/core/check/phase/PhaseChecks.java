@@ -156,12 +156,13 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
         for (int next = 0; ; next++) {
             if (next < before) {
                 move.set(waiting.get(next));
-            } else if (waiting.full() || !queue.take(move, box)) {
+            } else if (waiting.full() || !queue.take(move)) {
                 break;
             }
             if (frozen) {
                 reference.forget();
             } else {
+                box.size(move.scale, move.step);
                 look();
             }
         }

@@ -101,9 +101,12 @@ final class Reference {
         if (Sweep.span(at - below, at + above, bMin, bMax) > Sweep.EPSILON) {
             return true;
         }
-        double rounding = Math.max(ROUNDED, 4.0D * Math.ulp(at));
         double in = Sweep.span(answer - below, answer + above, bMin, bMax);
-        return Math.abs(at - answer) <= rounding && in > 0.0D && in <= rounding;
+        if (!(in > 0.0D)) {
+            return false;
+        }
+        double rounding = Math.max(ROUNDED, 4.0D * Math.ulp(at));
+        return in <= rounding && Math.abs(at - answer) <= rounding;
     }
 
     /** On one axis: true if the client may have been stopped at {@code [bMin, bMax]} a rounding error inside it. */

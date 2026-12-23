@@ -24,21 +24,27 @@ final class PlayerBox {
     /** 1.14-1.20.6: a step may end lower than it began, or higher than it lifted ({@link Protocols#stepFalls}). */
     private boolean stepFalls;
     private int version;
+    private float scale = 1.0F;
 
     void version(int protocol) {
         version = protocol;
         zFirst = Protocols.collisionAxesByMagnitude(protocol);
         stepFalls = Protocols.stepFalls(protocol);
         walksIn = protocol < Protocols.V1_13;
+        scale = Float.NaN;
         size(1.0F, 0.6F);
     }
 
     /** The boxes {@code EntityDimensions.scale} makes of the player's: in float, as the client. */
-    void size(float scale, float step) {
-        height = scale == 1.0F ? Protocols.lowestBox(version) : (float) Protocols.lowestBox(version) * scale;
-        half = scale == 1.0F ? HALF_WIDTH : 0.6F * scale / 2.0F;
-        standing = scale == 1.0F ? HEIGHT : 1.8F * scale;
+    void size(float s, float step) {
         maxStep = step;
+        if (s == scale) {
+            return;
+        }
+        scale = s;
+        height = s == 1.0F ? Protocols.lowestBox(version) : (float) Protocols.lowestBox(version) * s;
+        half = s == 1.0F ? HALF_WIDTH : 0.6F * s / 2.0F;
+        standing = s == 1.0F ? HEIGHT : 1.8F * s;
     }
 
     /**
