@@ -279,7 +279,7 @@ wait for the main thread). Transactions are answered at the start of the next fr
 right before a frame, so the fastest transaction answer and the fastest keep-alive answer over 30 s are the same round
 trip. Queues, loss and Wi-Fi hit both.
 
-**Rule.** Every 5 seconds: the fastest transaction answer in the last 30 s minus the fastest keep-alive answer in the
+**Rule** (code: `core/.../check/pingspoof/AnswerGap`). Every 5 seconds: the fastest transaction answer in the last 30 s minus the fastest keep-alive answer in the
 same 30 s (at least 200 transactions and keep-alives in at least 5 seconds). Above `margin` (20 ms) fails. Weight 1-2
 (2 at 120 ms), threshold 2.5, a passed verdict subtracts 1, so three failures in a row (15 s) confirm. O(30) every 5 s,
 no allocation unless it reports.
@@ -333,6 +333,19 @@ caught for many players; at most 50 ms (+ `margin`) can pass. PingSpoofC/D see i
 positive risk: a frame-locked client (tabbed out) on a line whose uplink delays one tick by more than 15 ms behind the
 packet before it in 10 % of overtakes, at a phase where keep-alives arrive while the frame runs its tick (the gap is
 then close to a whole frame); not seen.
+
+**One fast keep-alive counts once (2026-12-23).** The live test confirmed G on a legit 1.12.2 client at 12 fps on a
+300 ms line with 40 ms jitter each way: the fastest of 877 transaction answers took 314 ms, one keep-alive 242 ms. On
+such a line a keep-alive now and then beats every transaction of the window by more than a frame, and it stayed the
+fastest for 30 s, so the same keep-alive failed three times in 10 s. A failure now needs a keep-alive of its own, one
+answered since the last failure; in between, G neither fails nor passes. A client that holds its transaction answers
+shows the gap on every keep-alive.
+
+| Simulated, G confirmed | Before | Now |
+|---|---|---|
+| Legit at 12, 20 and 60 fps, 5 min, 60-300 ms with 40-80 ms swing each way, 2-3 % loss | 0 of 540 | 0 of 540 |
+| Legit at 12, 20 and 60 fps, 5 min, 160-200 ms swing each way, 3-4 % loss | 36 of 360 | 1 of 360 |
+| `C0F` held 40-150 ms, 20 and 60 fps, 2 min, 40-300 ms lines, up to 3 % loss | 720 of 720 | 720 of 720 |
 
 ## PingSpoofH: a knockback moved the player before the transaction written ahead of it was answered (2026-12-20)
 

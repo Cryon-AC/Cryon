@@ -502,6 +502,16 @@ class PingSpoofChecksTest {
     }
 
     @Test
+    void oneFastKeepAliveFailsOnceG() {
+        java.util.Random random = new java.util.Random(4);
+        // A line that swings by 160 ms: one keep-alive of 40 is 80 ms faster than every transaction. It stays the
+        // fastest for six judgements, but is one piece of evidence.
+        playG(80, i -> 220 + random.nextInt(160), i -> i == 800 ? 140 : 230 + random.nextInt(140));
+        assertEquals(1, checks.failures(CheckType.PINGSPOOF_G), violations.toString());
+        assertEquals(0, checks.violations(CheckType.PINGSPOOF_G), violations.toString());
+    }
+
+    @Test
     void onlyTransactionAnswersDelayedFailG() {
         java.util.Random random = new java.util.Random(9);
         // FakeLag/Backtrack that holds only C0F 100 ms: keep-alives keep the real 30 ms.

@@ -65,10 +65,13 @@ final class AnswerGap {
     private long lastCompared = Long.MIN_VALUE;
     /** The last second scanned (the minimums may not be met yet; one scan a second at most). */
     private long lastScan = Long.MIN_VALUE;
+    /** The second of the last failure ({@link #failed}). */
+    private long lastFailed = Long.MIN_VALUE;
 
     // The last comparison.
     private long fastestTransaction;
     private long fastestKeepAlive;
+    private long newestKeepAlive;
     private int transactions;
     private int windowOvertakes;
     private int windowSkips;
@@ -159,6 +162,7 @@ final class AnswerGap {
     private boolean compare(long second) {
         long transaction = Long.MAX_VALUE;
         long keepAlive = Long.MAX_VALUE;
+        long newest = Long.MAX_VALUE;
         int count = 0;
         int keepAliveSeconds = 0;
         int overtaking = 0;
@@ -175,6 +179,9 @@ final class AnswerGap {
             if (keepAliveMin[i] != Long.MAX_VALUE) {
                 keepAliveSeconds++;
                 keepAlive = Math.min(keepAlive, keepAliveMin[i]);
+                if (at > lastFailed) {
+                    newest = Math.min(newest, keepAliveMin[i]);
+                }
             }
         }
         if (count < MIN_TRANSACTIONS || keepAliveSeconds < MIN_KEEPALIVE_SECONDS) {
@@ -184,6 +191,7 @@ final class AnswerGap {
         compared++;
         fastestTransaction = transaction;
         fastestKeepAlive = keepAlive;
+        newestKeepAlive = newest;
         transactions = count;
         windowOvertakes = overtaking;
         windowSkips = skipped;
@@ -194,6 +202,20 @@ final class AnswerGap {
     /** The fastest transaction answer minus the fastest keep-alive answer. */
     long nanos() {
         return fastestTransaction - fastestKeepAlive;
+    }
+
+    /**
+     * {@link #nanos} by the keep-alives answered since the last failure only, {@code Long.MIN_VALUE} without any. On a
+     * line that swings a lot one keep-alive now and then is much faster than every transaction of the window; it stays
+     * the fastest for {@value #SECONDS} s, but proves a held answer once.
+     */
+    long newestNanos() {
+        return newestKeepAlive == Long.MAX_VALUE ? Long.MIN_VALUE : fastestTransaction - newestKeepAlive;
+    }
+
+    /** The last comparison was a failure: the next one needs a keep-alive of its own. */
+    void failed() {
+        lastFailed = lastCompared;
     }
 
     /** What a frame-locked client may wait: a server tick, or the window's mean spacing on a slower server. */

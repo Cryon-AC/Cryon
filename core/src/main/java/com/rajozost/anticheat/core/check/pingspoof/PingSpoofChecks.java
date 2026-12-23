@@ -103,7 +103,10 @@ public final class PingSpoofChecks extends CheckFamily implements PlayerContext.
             pass(6, s);
             return;
         }
-        fail(player, 6, s, 1.0D + Math.min(1.0D, (gapMs - limitMs) / G_FULL_WEIGHT_MS), gapMs, gap.toString());
+        if (gap.newestNanos() / 1e6 > limitMs) {
+            fail(player, 6, s, 1.0D + Math.min(1.0D, (gapMs - limitMs) / G_FULL_WEIGHT_MS), gapMs, gap.toString());
+            gap.failed();
+        }
     }
 
     @Override
