@@ -676,8 +676,10 @@ the top of a jump it decides the next tick (21 of 594 legit runs of 5 minutes, a
 bound as it is only where the line is steady (`SkippedTicks.steady`: five of the last twenty packets came as close behind
 the server's time, within 20 ms, as any of the last 8-16 seconds). Elsewhere they take one tick more, or what the packets'
 own lateness leaves room for (`SkippedTicks.mostUnsteady`: every packet of a burst is late, by several ticks): too low for
-4 of 396,000 spans instead of 254 (`SkippedTicksSimulationTest`), and RESULT. The simulated movement cheats on
-1.12.2-1.21.1 (`ModernMovementSimulation`) are caught in as many runs as before, with FLAGS.
+4 of 396,000 spans instead of 254 (`SkippedTicksSimulationTest`). The runs that failed are in `ModernMovementLegitTest`.
+The simulated movement cheats on 1.12.2-1.21.1 (`ModernMovementSimulation`) are caught in as many runs as before, with
+0-10 % fewer flags, and fewer still where a tick shows little: NoJumpDelay 43 %, sprinting into walls 30 %, sprinting
+while sneaking 24 %, sprint resets with the forward key down 20 %.
 
 From 1.14 to 1.20.6 a client that steps off the edge it was landing on goes up 0.6 and all the way down again, and is on
 the ground if that sum is not the fall it wanted to the last bit. Such a tick is not judged.
