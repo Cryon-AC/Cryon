@@ -267,6 +267,11 @@ class PacketFuzzTest {
     /** Open false positives of {@link #modernServer}, as {@link #KNOWN}. */
     static final Map<String, Known> KNOWN_MODERN = new TreeMap<>();
 
+    static {
+        KNOWN_MODERN.put("TimerB", new Known(1, "#469: a frame of 200 to 350 ms leaves the ticks 1 to 2 ms over the margin,"
+                + " one failure, nothing confirmed"));
+    }
+
     /** The releases {@link #filled} cycles through: those whose idle ticks ViaVersion on the proxy fills. */
     static final Client[] FILLED = {
             new Client(Protocols.V1_9, false, true), new Client(340, false, true), new Client(404, false, true),

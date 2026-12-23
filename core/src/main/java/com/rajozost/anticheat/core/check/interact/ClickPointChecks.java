@@ -258,7 +258,7 @@ public final class ClickPointChecks extends CheckFamily implements PlayerContext
         boolean creative = player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, false);
         aimed[i] = face >= 0 && face <= DIG && self.hasPosition() && self.hasLook() && !player.selfPossiblyRiding()
                 && !player.gameMode().possiblyAtPick(GameModeTracker.SPECTATOR, false)
-                && (modern == null || modern.scale().latest() == modern.scale().applied());
+                && (modern == null || modern.scale().sure());
         if (!aimed[i]) {
             return i;
         }

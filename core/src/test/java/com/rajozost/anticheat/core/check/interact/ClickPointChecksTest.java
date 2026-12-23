@@ -209,6 +209,35 @@ class ClickPointChecksTest {
         }
     }
 
+    /** A new scale and the old one again, both on their way: the client has had the first by now, or not. */
+    @Test
+    void aScaleThatIsTakenBack() {
+        for (int version : new int[] {Protocols.V1_20_5, Protocols.V1_21_11}) {
+            join(version);
+            int judged = 0;
+            for (int i = 0; i < 100; i++) {
+                ctx.serverTransaction(now, 0, (short) -10, false);
+                ctx.serverEntityAttribute(now, 1, ConnectionEvents.ATTRIBUTE_SCALE, 1.3D);
+                ctx.serverEntityAttribute(now, 1, ConnectionEvents.ATTRIBUTE_SCALE, 1D);
+                ctx.serverTransaction(now, 0, (short) -11, false);
+                eye = i % 2 == 0 ? 1.62F * 1.3F : 1.62F;
+                turnAndPick();
+                click(false);
+                tick();
+                assertEquals(judged, check.judged());
+                ctx.clientTransaction(now, 0, (short) -10, true);
+                ctx.clientTransaction(now, 0, (short) -11, true);
+                tick();
+                eye = 1.62F;
+                turnAndPick();
+                click(false);
+                tick();
+                assertEquals(++judged, check.judged());
+            }
+            assertEquals(0, raised.size(), () -> version + ": " + raised.get(0).detail);
+        }
+    }
+
     @Test
     void aPointPastTheLookFails() {
         for (int version : VERSIONS) {

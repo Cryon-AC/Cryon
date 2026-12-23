@@ -97,7 +97,7 @@ public final class ModernSelf {
      * What its eye height is multiplied by, or NaN while that is not sure: a new scale on its way, or a low pose.
      */
     public double eyeScale(long sentSeq) {
-        return lowPosePossible(sentSeq) || scale.latest() != scale.applied() ? Double.NaN : scale.applied();
+        return lowPosePossible(sentSeq) || !scale.sure() ? Double.NaN : scale.applied();
     }
 
     public SyncedValue scale() {
