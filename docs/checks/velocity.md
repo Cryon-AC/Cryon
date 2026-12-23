@@ -161,7 +161,7 @@ ceilings), 10 seeds x 3000 ticks, 464 knockbacks per cheat:
 
 Legit: 40 seeds x 3000 ticks with knockback, 0 found (it only runs on ticks PredictionA fails, which a legit client
 never does). Real traces with blocks: 0 legit failures; traces carry few knockbacks the engine can judge (most are
-without blocks or without the player's own entity id). No anti-knockback trace exists yet. Needs a live test with an
+without blocks or without the player's own entity id). No anti-knockback trace exists yet. Requires more testing with an
 AntiKB at a wall and in water.
 
 Known false positive (fixed 2026-11-29): a client whose sine table PredictionA does not know misses every tick by a
@@ -179,7 +179,7 @@ adventure, gets `setVelocity(0, vertical, 0)` (0.15, a hop of about 0.2 blocks).
 transaction after it and VelocityA's whole model apply unchanged; nothing in the check knows it is a probe. An
 anti-knockback that drops or scales every own velocity packet fails VelocityA outside fights, where no wall, combo or
 hit back blurs it. A cheat that only cancels velocity while hurt (hurt time > 0) is not caught by it. Toggle in
-`/ac menu` > Indstillinger. Native 1.8 clients only, never players with `cryon.bypass`. Needs a live test with
+`/ac menu` > Indstillinger. Native 1.8 clients only, never players with `cryon.bypass`. Requires more testing with
 an AntiKB at vertical 0 and with legit players.
 
 ## VelocityE: jump reset modules (2026-11-23)
@@ -389,7 +389,7 @@ Legit in the simulator (4 networks x 30 seeds, jump resets, released keys, FFA b
 
 **Not caught**: a shave that happens to equal an air key input in that tick's key direction (the cheat would have to
 press the opposite key for the client: then it is that key and vanilla), shaving only while VelocityC already cannot
-judge (walls, water), and ticks with an omitted position. Needs a live test with an AntiKB "smooth"/AACPush mode.
+judge (walls, water), and ticks with an omitted position. Requires more testing with an AntiKB "smooth"/AACPush mode.
 
 From 2026-12-21 VelocityH also judges the first air tick after a knockback that found the player on the ground (see
 VelocityJ): the move before it started on the floor, so its motion carries the floor's friction (0.546) instead of
@@ -510,7 +510,7 @@ replay's `plainFloor` now also reads recorded ice, packed ice and slime, as `Buk
 gave 2 false flags on the vanilla duel before).
 
 **Not judged:** ticks VelocityC cannot judge either (walls, ceilings, water, boats, a position left out); there
-PredictionA and VelocityD judge. Needs a live test with a delayed AntiKB (Vape "Ticks",
+PredictionA and VelocityD judge. Requires more testing with a delayed AntiKB (Vape "Ticks",
 Drip "Delay") on both a vertical and a horizontal setting.
 
 ## Red team (2026-12-20)
