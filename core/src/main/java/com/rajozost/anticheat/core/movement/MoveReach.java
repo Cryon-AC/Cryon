@@ -154,8 +154,9 @@ final class MoveReach {
      * True if no other input can end where {@link InputSearch#trial} just landed and leave another state: a known
      * start on open flat ground ({@link Surroundings#PLAIN_FLOOR}), its floor under every cell any input reaches and
      * nothing at body height there. The floor then only takes the fall, the same for every input without a jump; a
-     * jump leaves the floor by 0.2 at least; and no wall, step or edge hides a difference between two horizontal
-     * moves. Not with a velocity that may have been taken (whether it was is asked for too), a dug block or a piston.
+     * jump leaves the floor by 0.2 at least (one a Jump Boost over 127 turns down stays on it and leaves no motion
+     * either); and no wall, step or edge hides a difference between two horizontal moves. Not with a velocity that may
+     * have been taken (whether it was is asked for too), a dug block or a piston.
      */
     boolean floorDecides(BlockStates w, ClientTick t) {
         if (search.everyInput || !search.trial.floorOnly || search.trial.flying || !start.onGround || start.inWeb
