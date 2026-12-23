@@ -160,7 +160,7 @@ class RedTeamTest {
                                  double seconds) {
         StringBuilder md = new StringBuilder("## Red team: hulkort\n\n");
         md.append(String.format(Locale.ROOT, "%d angreb, %.0f s. Hvert hul er den stærkeste indstilling, ingen check "
-                + "flagger på %d seeds; \"nye seeds\" er en kontrol på 5 andre. ", holes.size(), seconds, RedTeam.SEED_COUNT));
+                + "flagger på %d seeds (jump reset: 15); \"nye seeds\" er en kontrol på 5 andre. ", holes.size(), seconds, RedTeam.SEED_COUNT));
         md.append(problems.isEmpty() ? "**Ingen huller voksede.**\n\n" : "**" + problems.size() + " problemer:**\n\n");
         for (String p : problems) {
             md.append("- ").append(p).append('\n');

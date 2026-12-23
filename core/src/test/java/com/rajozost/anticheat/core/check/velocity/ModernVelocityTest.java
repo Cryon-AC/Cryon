@@ -114,6 +114,29 @@ class ModernVelocityTest {
     }
 
     /** A cheat of {@link ModernMovementSimulation} and the family that must flag it on every release. */
+    /** A player who mostly stands still and is hit, beside blocks and under ceilings, on good lines and poor ones. */
+    @Test
+    void hitWhileStandingStillFailsNothing() {
+        List<String> failures = new ArrayList<>();
+        long hits = 0;
+        for (int protocol : RELEASES) {
+            for (long seed = 11; seed <= 14; seed++) {
+                boolean poor = seed % 2 == 0;
+                Outcome o = run(protocol, seed, Protocols.sendsTickEnd(protocol), sim -> {
+                    legit(sim, 3);
+                    sim.stands = true;
+                    sim.stalls = poor;
+                });
+                hits += o.sim.groundKnockbacks;
+                if (!o.flags.isEmpty()) {
+                    failures.add(protocol + " seed " + seed + " " + o.flags + " " + o.details);
+                }
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+        assertTrue(hits > 5_000, "hits on the ground " + hits);
+    }
+
     /**
      * 1.21+: a jump beside the edge of a ceiling stays on the floor and keeps only its sprint push (the step takes the
      * lowest height that gets it farther), here in the tick of a knockback.

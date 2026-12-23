@@ -71,7 +71,7 @@ final class RedTeam {
         final double[] vanilla;
         final ToDoubleFunction<double[]> advantage;
         final String[] scope;
-        final long[] seeds;
+        long[] seeds;
         /** Writes the trace of a setting with a seed. */
         final Generator generator;
         /** Smallest step of the search, per parameter (the hole's precision). */
@@ -676,6 +676,12 @@ final class RedTeam {
 
     private static final long[] SEEDS = {101, 202, 303, 404, 505};
     static final int SEED_COUNT = SEEDS.length;
+    /**
+     * For a cheat only its share tells (jump resets): what five fights let pass hangs on their luck, and the row moves with
+     * every change of the simulated client.
+     */
+    private static final long[] MANY_SEEDS = {101, 202, 303, 404, 505, 606, 707, 808, 909, 1010, 1111, 1212, 1313, 1414,
+        1515};
     /** {@link MovementSimulation}: the client's physics, keys, knockback and sends are 1.8.9's; it fights nobody. */
     static final String[] MOVEMENT_SCOPE = {"Prediction", "Velocity", "Timer", "GroundSpoof"};
     /** {@link #MOVEMENT_SCOPE} and PhaseA/B, judged on the trace's blocks: the attacks that go through a wall. */
@@ -948,6 +954,7 @@ final class RedTeam {
                     x -> x[0] * 100.0, MOVEMENT_SCOPE, (sim, x) -> sim.jumpResetChance = x[0],
                     sim -> 100.0D * sim.jumpResets / Math.max(1, sim.knockbacksTaken - sim.explosionsTaken));
             jumpReset.effectUnit = "%";
+            jumpReset.seeds = MANY_SEEDS;
             list.add(measured(jumpReset));
         }
     }
@@ -1684,6 +1691,7 @@ final class RedTeam {
                     sim.jumpNoise = x[1];
                 }, sim -> 100.0D * sim.jumpResets / Math.max(1, sim.knockbacksTaken));
         jumpReset.effectUnit = "%";
+        jumpReset.seeds = MANY_SEEDS;
         list.add(measured(jumpReset));
         list.add(velocity("velocity-timer", "Timer omkring knockback (langsom efter slaget, indhentet bagefter)",
                 "ms knockback strakt", new Param[]{new Param("speed", 0.2, 1.0, false),
