@@ -25,7 +25,8 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * The automatic red team ({@link RedTeam}, docs/REDTEAM.md): searches every cheat's settings for the strongest one no
- * check flags and writes the hole map, {@code build/redteam/hulkort.md} and {@code build/redteam/holes.tsv}.
+ * check flags and writes the hole map, {@code build/redteam/hulkort.md} and {@code build/redteam/holes.tsv}. The settings
+ * stay in those local files: the output, which CI shows, and the committed baseline carry none.
  * Compared with {@code redteam/holes.tsv}: a hole that grew (a check got weaker) or a vanilla setting that is flagged
  * fails the run. Opt-in, its own task and CI step:
  * {@code ./gradlew :replay:redTeam [-Dredteam.match=<regex on the id>] [-Dredteam.update=true]}.
@@ -54,7 +55,7 @@ class RedTeamTest {
                 fail("-Dredteam.update=true needs every attack (no -Dredteam.match)");
             }
             BASELINE_SOURCE.getParentFile().mkdirs();
-            Files.write(BASELINE_SOURCE.toPath(), tsv(holes).getBytes(StandardCharsets.UTF_8));
+            Files.write(BASELINE_SOURCE.toPath(), baselineTsv(holes).getBytes(StandardCharsets.UTF_8));
         }
         Map<String, Double> baseline = readBaseline();
         List<String> problems = new ArrayList<>();
@@ -65,11 +66,11 @@ class RedTeamTest {
             }
             Double was = baseline.get(h.attack.id);
             if (was != null && h.attack.falsePositive && h.advantage() < was * (1 - GROWTH) - 1e-6) {
-                problems.add(String.format(Locale.ROOT, "%s: legit tåler mindre: %s → %s %s (nyt falsk flag)",
-                        h.attack.id, num(was), num(h.advantage()), h.attack.unit));
+                problems.add(String.format(Locale.ROOT, "%s: legit tåler %s mindre (nyt falsk flag)",
+                        h.attack.id, change(was, h)));
             } else if (was != null && !h.attack.falsePositive && h.advantage() > was * (1 + GROWTH) + 1e-6) {
-                problems.add(String.format(Locale.ROOT, "%s: hullet voksede %s → %s %s (et check blev svagere)",
-                        h.attack.id, num(was), num(h.advantage()), h.attack.unit));
+                problems.add(String.format(Locale.ROOT, "%s: hullet voksede %s (et check blev svagere)",
+                        h.attack.id, change(was, h)));
             }
         }
         Files.write(new File(OUT, "hulkort.md").toPath(), report(holes, baseline, problems, seconds)
@@ -99,7 +100,8 @@ class RedTeamTest {
                 searches.add(pool.submit(() -> {
                     RedTeam.Hole h = new RedTeam(cfg, budget).search(a);
                     System.out.println(String.format(Locale.ROOT, "redteam %-28s %s  (%d evalueringer, %.1f s)", a.id,
-                            line(h), h.evaluations, h.seconds));
+                            h.vanilla.passed() ? "ok" : "VANILLA FLAGGER " + RedTeam.flags(h.vanilla.flags),
+                            h.evaluations, h.seconds));
                     return h;
                 }));
             }
@@ -118,26 +120,23 @@ class RedTeamTest {
         }
     }
 
-    private static String line(RedTeam.Hole h) {
-        if (!h.vanilla.passed()) {
-            return "VANILLA FLAGGER " + RedTeam.flags(h.vanilla.flags);
-        }
-        StringBuilder b = new StringBuilder();
-        b.append(h.open() ? "≥ " : "").append(num(h.advantage())).append(' ').append(h.attack.unit)
-                .append(" uden flag [").append(h.attack.describe(h.best.x)).append("], ")
-                .append(h.confirmPassed).append('/').append(h.confirmSeeds).append(" nye seeds rene");
-        if (!h.best.effect().equals("-")) {
-            b.append("; faktisk ").append(h.best.effect());
-        }
-        if (h.caughtAbove != null) {
-            b.append("; over: ").append(num(h.caughtAbove.advantage)).append(" fanges af ")
-                    .append(RedTeam.flags(h.caughtAbove.flags));
-        }
-        return b.toString();
-    }
-
     static String num(double v) {
         return RedTeam.trim(String.format(Locale.ROOT, Math.abs(v) >= 10 ? "%.1f" : "%.3f", v));
+    }
+
+    /** How far a hole is from the baseline, without its size. */
+    private static String change(double was, RedTeam.Hole h) {
+        return was == 0 ? "fra 0" : String.format(Locale.ROOT, "%.0f %%", 100 * Math.abs(h.advantage() / was - 1));
+    }
+
+    /** The committed baseline: only what the comparison needs. */
+    private static String baselineTsv(List<RedTeam.Hole> holes) {
+        StringBuilder b = new StringBuilder("# Red team baseline (RedTeamTest), written with "
+                + "./gradlew :replay:redTeam -Dredteam.update=true\n# attack\tlimit\n");
+        for (RedTeam.Hole h : holes) {
+            b.append(h.attack.id).append('\t').append(String.format(Locale.ROOT, "%.6f", h.advantage())).append('\n');
+        }
+        return b.toString();
     }
 
     private static String tsv(List<RedTeam.Hole> holes) {

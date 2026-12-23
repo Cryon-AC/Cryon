@@ -77,7 +77,7 @@ final class ModernHand {
 
     /**
      * How far a hand that follows nobody turns in one tick, in degrees. Not one of a few values: the second after a fight
-     * is still judged, and with 8 of them one in five had 6 equal turns in 20 (AimD).
+     * is still judged, and with 8 of them one in five had 6 equal turns in 20.
      */
     float wander() {
         return (3 + random.nextInt(40)) * DEGREES_PER_COUNT;

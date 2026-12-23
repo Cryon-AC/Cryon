@@ -559,16 +559,4 @@ public final class WTapChecks extends CheckFamily implements PlayerContext.FlagL
     public int fastInWindow() {
         return fastInWindow;
     }
-
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
-    }
 }

@@ -1241,7 +1241,6 @@ trace's blocks).
 Legit: corpus, `SimulatorTest`, `PredictionTraceTest`, `MovementSimulationTest` (16 legit seeds, hub) and the core
 movement tests unchanged, 0 new failures.
 
-
 ## Grim's 1.8 edge cases as a checklist (2026-12-20)
 
 GrimAC (GPL-3.0) was gone through for every branch where its prediction treats 1.7/1.8 clients differently

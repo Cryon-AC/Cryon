@@ -33,7 +33,7 @@ default.
 
 ## Hours of human clicking
 
-`HumanSessionsTest` (`-Dhumanclicks=true`): the seven fitted clickers through the AutoClicker checks at their
+The seven fitted clickers through the AutoClicker checks at their
 defaults, 24 sessions of 5,000 clicks each (fights of 4-16 s, 1-7 s between them). The clickers are fitted to minutes,
 so hours are an extrapolation.
 
@@ -50,7 +50,7 @@ so hours are an extrapolation.
 AutoClickerG confirms the steadiest hand about 160 times an hour, I the fastest about three times. Both checks are log and
 alert only; whether real hands do it needs the long traces below. No margin was loosened for it: no legit trace fails.
 
-The same hands sped up to 60 ms (`-Dhumanclicks.ms=60`, not a player anyone recorded): the two steadiest reach B ratios
+The same hands sped up to 60 ms (not a player anyone recorded): the two steadiest reach B ratios
 of 0.00-0.03 (B fails), and a hand with a spread of 40 % has runs of ten one-tick clicks (I fails) and at most 14
 clicks in 10 ticks.
 
@@ -59,7 +59,7 @@ hands; for the 40 % hand 3 when it hesitates half as often and 7 when it never d
 
 ## Hours of human aim, 1.8.9 and 1.9+
 
-`HumanSessionsTest` (`-Dhumanaim=<protocols>`): the 14 fitted hands, four 4-minute sessions each with fights of 2-12 s
+The 14 fitted hands, four 4-minute sessions each with fights of 2-12 s
 (3.7 hours per version), at 40-150 ms and 60-240 fps. Failures / confirmed at the defaults, every Aim, KillAura and
 AutoClicker check not named is at 0:
 

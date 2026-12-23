@@ -76,8 +76,7 @@ lag can hold a knockback's pair, whose two answers go out milliseconds apart (th
 **Measured:** `KnockbackDelayChecksTest`: 1 s holds on 4 % and 8 % of the knockbacks (5 minutes, 10 seeds each) all
 confirmed; a lossy line (200-1,200 ms stalls every 5-40 s, 20 seeds) and the random-hold line of the other tests: 0
 failures, lowest tail 10^-3 or higher. Traces (175, `ScoreboardTest`): Slinky 200 ms 22 / 21, Slinky 500 ms 23 / 22,
-Vape 200-250 19 / 18, Vape 25-75 1 / 0; 0 on every legit trace. Red team: what is left is a second's hold on about 1
-knockback in 125 (`holdMs 1000, chance 0.008`, 7.7 ms per knockback), which two stalls in five minutes explain.
+Vape 200-250 19 / 18, Vape 25-75 1 / 0; 0 on every legit trace.
 
 ## KnockbackDelayD: ticks slowed after the knockback (2026-12-20)
 
@@ -102,9 +101,7 @@ inside TimerA's balance of about 50 ms + RTT/2). TimerA's allowance cannot shrin
 
 **Measured:** `KnockbackDelayChecksTest` (duel, `MovementSimulation`): speed 0.73/5 ticks, 0.8/2 and 0.9/2 ticks
 caught on 5 of 5 seeds; 20 legit duels 0 failures, lowest tail above 10^-4. 295 traces (corpus and project): 0 legit
-failures, lowest legit tail 10^-0.83. Red team: 92.6 → 7.8 ms stretched (speed 0.928 for 2 ticks, catch-up 1.285);
-the next step is caught by KnockbackDelayD. What is left is one tick slowed by about 7 %, inside the jitter of a
-tick.
+failures, lowest legit tail 10^-0.83.
 
 **Prior per independent window (2026-12-22, #239).** The references overlap: one starts at every answer, so
 neighbours share 9 of their 10 ticks, and a frame hitch or a stretch at a low frame rate makes a whole run of them
@@ -118,8 +115,7 @@ and no vanilla fuzzer seed of 1,300 flags D. Laplace's rule (+10 in +20) fixes i
 but leaves the rate higher than needed. `KnockbackDelayChecksTest.aFewHitchesInKnockbackWindowsDoNotFailKnockbackDelayD`
 (10 seeds, 140 ms each way, three 300-450 ms hitches in knockback windows) failed before ("3 of the last 4 knockbacks
 this late, 10^-6.5") and now stays above 10^-4.5. Detection: the three timer settings still fail on 5 of 5 seeds, the 20
-legit duels stay above 10^-4. Red team `velocity-timer`: 7.8 → 9.7 ms stretched without a flag (speed 0.838 for one
-tick, caught from 10.1 ms); the setting is seed luck at the edge both before and after (0 of 5 new seeds clean).
+legit duels stay above 10^-4.
 
 ## KnockbackDelayE: holds behind a frozen client (2026-12-20, review)
 
@@ -274,15 +270,6 @@ and v+1 in different frames. Now v goes out in the velocity's own flush. Live te
   fight, before the references have seen one. The prior per independent window covers three in a few knockbacks.
 - KnockbackDelayD: a client whose frame rate drops on every hit it takes (a hit sound or particle effect that stalls a
   weak PC) while it does not drop on its own hits. The references come from the same fights; no legit trace has it.
-
-## Not detected
-
-- Holds under ~8 ms (KnockbackDelayB), or short holds (under 100 ms) on fewer than 4 of 10 knockbacks (Chance under
-  ~40 %). Holds of 100 ms and more on a few knockbacks are KnockbackDelayC's, down to about 1 in 100.
-- A client that holds packets all the time (constant delay looks like ping).
-- A timer that slows the ticks after the knockback by less than about 8 ms in all (KnockbackDelayD), or one that
-  slows after every answer, not only after knockbacks (its reference is late too; TimerA bounds the balance).
-- A frozen hold on a connection that freezes about as often on its other answer pairs (KnockbackDelayE's baseline).
 
 ## Still needed
 

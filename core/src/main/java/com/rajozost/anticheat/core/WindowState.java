@@ -12,7 +12,6 @@ final class WindowState {
     private int serverWindow = -1;
     /** The open window is proven open on the client: it sent C16 for it or clicked in it. */
     private boolean proven;
-    private int clicksThisTick;
     /** Clicks this tick that may have moved the stack in hand ({@link #click}'s {@code hand}). */
     private int handClicksThisTick;
     /** The 1.8 item id the current {@code C0E} carries (-1 empty), {@link PlayerContext#NO_ITEM} when none was sent. */
@@ -49,7 +48,6 @@ final class WindowState {
         proven = true;
         proofAcked = acked;
         proofsThisTick++;
-        clicksThisTick++;
     }
 
     /** After the click's listeners ran: the next click carries its own item and action records. */
@@ -114,7 +112,6 @@ final class WindowState {
 
     /** After the tick listeners ran. */
     void endTick() {
-        clicksThisTick = 0;
         handClicksThisTick = 0;
         worldActionsThisTick = 0;
         proofsThisTick = 0;
@@ -126,14 +123,6 @@ final class WindowState {
 
     int serverWindow() {
         return serverWindow;
-    }
-
-    boolean proven() {
-        return openWindow >= 0 && proven;
-    }
-
-    int clicksThisTick() {
-        return clicksThisTick;
     }
 
     int handClicksThisTick() {

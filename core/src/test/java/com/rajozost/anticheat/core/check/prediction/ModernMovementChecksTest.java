@@ -130,7 +130,7 @@ class ModernMovementChecksTest {
     }
 
     /**
-     * Knockbacks that 1 of 300 random runs met: a jump in the same tick that hides it (PredictionA, VelocityD), a step
+     * Knockbacks that 1 of 300 random runs met: a jump in the same tick that hides it (PredictionA), a step
      * under a ceiling only a sprint jump reached (VelocityB), a ceiling that stopped another tick of its window than the
      * closest (VelocityA), taken while the motion was still learned (PredictionA), a start 0.03 off that a sneak held
      * back over an edge (PredictionA) or that was off the vine (107), a wall the client just did not reach (498).

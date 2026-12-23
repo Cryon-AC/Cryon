@@ -57,9 +57,6 @@ traces): AutoPotA 0 failures on 18,368 ticks with use, block click or attack; Au
 **Missing:** cheat traces with AutoPot/AutoSoup (Vape, Drip, Slinky) with and without "silent rotation", and a legit
 trace with fast manual pot PvP (scroll + right-click as fast as possible).
 
-**Known gaps.** An AutoPot that spreads switch, use and switch back over three ticks and turns visibly (or not at all)
-looks like a fast player and is not caught by A or B. AutoPotC (below) judges its timing over many sessions.
-
 ## AutoPotC: heals faster than a human reacts, over all sessions (2026-12-19)
 
 **Measure.** The first heal after each health drop: a healing potion (id 373 with potion type 5, splash or drinkable)
@@ -81,5 +78,5 @@ and damage value as the server saw it when the `C08` arrived. Older traces have 
 **Measured.** No trace with the record exists yet: 0 heals counted on 352 trace files. Unit tests:
 `AutoPotChecksTest` (reflex heals over sessions fail, heals 4-6 ticks after the hit pass, only the first heal after a
 hit counts, other items and old traces are ignored). **Known false-positive risk:** none measured; a human who pots
-mid-combo by chance gets ~30 %. **Not caught:** an AutoPot with a human delay of 150 ms or more. **Needs** traces with
+mid-combo by chance gets ~30 %. **Needs** traces with
 the new jar: legit pot PvP and soup PvP (several minutes each), and AutoPot/AutoSoup with and without delay.

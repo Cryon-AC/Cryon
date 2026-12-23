@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Reach/Hitbox for 1.9+ clients that skip idle ticks against Grim's 1.9+ rules ({@link GrimReference#modelModern}),

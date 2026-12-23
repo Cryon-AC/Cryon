@@ -89,12 +89,12 @@ ticks right around it. A module hits it far more often than its own rhythm allow
   terms (binomial coefficients from a table of ln i!), and a long window at or below its expected count is skipped:
   0.2 µs per knockback for the 40 window alone, 1.1-1.8 µs when all three are judged.
 
-**Measured** on all 169 traces in `/mnt/project-files/traces` (`VelocityHitDumpTest`, 1233 knockbacks in fights):
+**Measured** on all 169 traces in `/mnt/project-files/traces` (1233 knockbacks in fights):
 humans hit the knockback tick in 49.5 % of them against 50.4 % of the ticks around (no reaction spike, the model
 holds). Worst trace 10^-1.0 (Vape Chance 50 test 6: 66 of 106 against 50 %); 0 failures. `CorpusTest`: 0 on every
 trace.
 
-Simulation (`VelocityHitChecksTest`, opponent hitting every 10-14 ticks, 2400 ticks): 
+Simulation (`VelocityHitChecksTest`, opponent hitting every 10-14 ticks, 2400 ticks):
 
 | Module hits the knockback tick (when the hand would not) | 6 cps | 9 cps | 12 cps | 15 cps |
 |---|---|---|---|---|
@@ -121,11 +121,8 @@ out of 10 (`VelocityHitChecksTest` hand, module share of the knockback ticks the
 Hands over long fights (300 sessions of 10 min, about 1000 knockbacks each, 5-17 cps): 0 failures, worst 10^-3.55,
 the same as with 40 alone. `CorpusTest`, `SimulatorTest` and the packet fuzzer unchanged (see the PR). The traces in
 the repository hold few long fights (2 with 200+ placed knockbacks, worst 10^-1.0); the 169-trace set above is the
-one to rerun (`VelocityHitDumpTest -Dvgdump=<dirs>`) when it is at hand. Each window is the same test at the same
+one to rerun when it is at hand. Each window is the same test at the same
 margin, so three windows at most triple the chance of a false flag per knockback (10^-6 each).
-
-**Not caught**: a module over a clicker hitting 75 %+ of all ticks (the knockback tick is then hit anyway; the gain
-is small), and a module on a small share of the knockbacks, which needs a long fight to show.
 
 **Known risks**: none seen. A hand whose hits are locked to the opponent's hits within one tick (not possible within
 50 ms) would fail. No attack-reduce trace and no live test yet. Wanted: `velocity-reduce-<client>` (an attack-reduce
@@ -134,9 +131,8 @@ or "hit" velocity mode in a 2-minute duel) and a legit high-CPS duel.
 ## VelocityI: a jump in the knockback tick far more often than in the tick before (2026-12-20)
 
 VelocityE is silenced by one early jump in its 50-knockback window, so a jump-reset module that also jumps at random in
-fights passes it at any reset rate (red team `velocity-jumpreset`: every knockback reset, 9.6 % random jumps, no
-flag). A hand jumps in the knockback tick only by anticipating the hit, and anticipation that hits the tick misses it
-by one about as often; a module adds a spike in exactly the tick the client applies `S12`.
+fights passes it at any reset rate. A hand jumps in the knockback tick only by anticipating the hit, and anticipation
+that hits the tick misses it by one about as often; a module adds a spike in exactly the tick the client applies `S12`.
 
 - **Observed** per knockback VelocityE places (same window, usable ticks, the height known: positions sent, or left out
   while the player stands on the floor of the last one; before 2026-12-23 a player hit while it stood still did not
@@ -167,7 +163,7 @@ every knockback it gets on the ground and jumps at random in the ticks between):
 Hands: a near-perfect resetter (60 % / 20 % / 20 %) and one aiming with -3..+3 ticks of error (300 seeds each), bunny
 hops with the key held 10 / 33 / 70 % of the time and a resetter who also hops (100 seeds each): 0 failures, lowest
 tail 10^0 (the test fails below 10^-2). Red team (`velocity-jumpreset`, `MovementSimulation` duel with its random
-walker, inventory and bunny hops): see "Red team" below. Traces (175, `ScoreboardTest`): 0 on every legit trace;
+walker, inventory and bunny hops). Traces (175, `ScoreboardTest`): 0 on every legit trace;
 Drip Lite Legit (`velocity-driplite-legit-c76-zombie`, a jump-reset module, VelocityE 11 / 9) and Drip Legit
 (`velocity-drip-legit-alfa`) 0 (VelocityE's). Up to 2026-12-23 the first had 2 unconfirmed failures: a knockback the player
 took standing still counted only when it jumped, so its 28 resets of 61 (46 %) looked like 28 of 47 (60 %).
@@ -249,7 +245,7 @@ of combat for 5 s (no damage dealt or taken), not sneaking, flying, allowed to f
 adventure, gets `setVelocity(0, vertical, 0)` (0.15, a hop of about 0.2 blocks). It is an ordinary own S12, so the
 transaction after it and PredictionA's whole model apply unchanged; nothing in the check knows it is a probe. An
 anti-knockback that drops or scales every own velocity packet fails PredictionA outside fights, where no wall, combo or
-hit back blurs it. A cheat that only cancels velocity while hurt (hurt time > 0) is not caught by it. Toggle in
+hit back blurs it. Toggle in
 `/ac menu` > Indstillinger. Native 1.8 clients only, never players with `cryon.bypass`. Requires more testing with
 an AntiKB at vertical 0 and with legit players.
 

@@ -9,7 +9,7 @@ target are KillAuraF; jump-to-target-and-back is KillAuraG (`docs/checks/killaur
 
 ## AimAssist ideas tested 2026-11-30, not built
 
-Measured on the same traces with `RotationDumpTest` dumps (combat = an attack within 10 ticks):
+Measured on the same traces (combat = an attack within 10 ticks):
 
 - **Pitch held still while the yaw moves** (assists that only pull horizontally): Vape 1.2-1.5 % of combat yaw turns,
   legit 1.4-33 %. No separation.
@@ -68,9 +68,6 @@ kinds: AimH confirms 77 instead of 97, some aim check 342 instead of 353. No red
 A wider scan since (420 such fights over 140 sensitivities from 28 to 200 %): 4 confirmed, all of one hand
 (`legit-player-lag75-190ms`) at 100-139 %.
 
-**Not caught by this rule:** smoothing with a share that varies more than a mouse step's worth per tick (the second rule
-below), or a capped constant turn speed.
-
 ### Second rule: a turn onto a player at full speed from its first tick (2026-12-22, #243)
 
 Code: `TurnStartCheck` (own buffer, same `AimH` settings), run by `KillAuraChecks`; unit tests `TurnStartTest`;
@@ -112,9 +109,6 @@ confirms 0.003 failures per 1,000 judged turns, at 12 % 0.03; ten minutes of ste
 The simulated hand follows the corpus: movement time by turn size (25 degrees 3 ticks, 52 degrees 6, 95 degrees 9),
 landing error (median 5 degrees), reaction time.
 
-Red team `aura-random-share` (new, ten minutes of fights): 0.28 of the angle per tick is the most the search finds without
-a flag, 0.49 without this rule; none of five new seeds passes either.
-
 **Wanted:** a legit fight at about 30 FPS, and a real aura or aim assist with a random share.
 
 ## AimJ and AimO: now part of AimP (2026-12-22)
@@ -144,8 +138,7 @@ rotation distribution alone cannot judge without a per-player baseline. Only mea
 
 ## AimM: a share of the angle closed each tick, without a hand's momentum (2026-12-20)
 
-Code: `CorrectionCheck`, run by `KillAuraChecks`; unit tests `CorrectionTest`; research tool `AimCorrectionStatsTest`
-(`-Daimcorrection=<dirs>`, `-Daimcorrection.sim=true` adds the simulated assist at a grid of shares and noise).
+Code: `CorrectionCheck`, run by `KillAuraChecks`; unit tests `CorrectionTest`.
 
 **Idea.** The red team's last open aim hole (2026-12-20): a smoothing assist that plans each tick's turn from the angle
 left to the target (a share of it plus noise) and plays its whole mouse counts out over the frames of the next tick
@@ -184,20 +177,13 @@ or a target change breaks the run; the fit keeps its sums. Alerts only, ban-vl 0
 | Same, once per tick and with a GCD fix (share 0.5) | | confirmed in 5/5 |
 
 The share the fit finds is about 0.83 of the assist's own (the counts not yet played out when the next tick starts are
-dropped), so the limit of 0.15 sits at a share of about 0.15-0.2 per tick. Red team: `aim-smoothing-frames` 1.0 ->
-0.117 of the angle per tick (that setting is caught on the 5 new seeds; the next step, 0.125, is caught by AimM).
+dropped), so the limit of 0.15 sits at a share of about 0.15-0.2 per tick.
 
 **Tried and dropped.** The share alone (no momentum term): legit up to 0.48 in 200-tick windows (`legit-player-lag75-
 drop3`, alfa's lagrange test), so the limit would sit at a share of about 0.6. Lag-1 autocorrelation of the turns or of
 the error: legit windows come down to 0.02, the assist at full noise to -0.2 (no separation). Merging a tick without a
 turn into the next turn instead of starting over: catches an assist that holds still every third tick, but a hand at
 12-15 FPS (one frame covering 1-2 ticks) failed every window.
-
-**Not caught:** an assist that keeps the hand's momentum, either because the player keeps moving the mouse and the
-assist adds its pull on top (Vape AimAssist as recorded: -0.22) or because it carries part of its last turn over or
-draws its noise smoothly; an assist that holds still every third tick (at tick level a client at 15 FPS, which is
-judged almost never); shares under about 0.12 per tick; an assist that pulls towards a point that wanders slowly over
-the hitbox instead of the centre (its error to the centre is not what it corrects).
 
 **Known risk:** a player whose hand has no momentum in fights at all and corrects fast (none of 51 traces comes within
 0.35 of the limit); clients under 20 FPS are judged only in stretches with a frame before every tick (the simulated
@@ -208,8 +194,7 @@ hand at 15-18 FPS stays under 0.06).
 One check for aim that tracks without a hand: an aura, an aim assist alone, or one on top of the player's own hand. Two
 signs fail into one buffer: the turn answers a move before a hand can have seen it, or the yaw tracks while the pitch
 stays frozen. It replaces AimJ and AimO. Code: `ReflexCheck` and `FrozenPitchCheck`; tests `AimReflexTest`,
-`AimReactionTest`, `AimEvasionTest`, `FrozenPitchCheckTest`; research harness `HumanTracksTest` (`-Dhumantracks=true`),
-real traces `AimReactionStatsTest` (`-Daimreaction=<dirs>`).
+`AimReactionTest`, `AimEvasionTest`, `FrozenPitchCheckTest`.
 
 ### Reflexes
 

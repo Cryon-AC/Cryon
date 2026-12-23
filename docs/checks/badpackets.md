@@ -240,7 +240,6 @@ their actions in the pre event). Wanted: a post-event cheat trace (Scaffold/Auto
 Raven/Rise-style clients) to confirm it on real traffic. Several ticks in one frame (low FPS catching up) pass: no
 answer falls between them.
 
-
 **Memory (2026-12-22).** K passed on every tick with `decay` 0.05, so a failure was forgotten in two seconds. A client
 that answers transactions itself on its network thread leaves an answer inside a tick only now and then (the gap between a
 click and its flying packet is about a millisecond of every 50). `decay` is now 0.0005: two within about 150 s confirm.

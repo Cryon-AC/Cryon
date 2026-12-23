@@ -238,18 +238,6 @@ public final class KnockbackOrderChecks extends CheckFamily implements PlayerCon
         return ahead;
     }
 
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
-    }
-
     public static boolean judges(CheckType type) {
         return type == CheckType.PINGSPOOF_H;
     }

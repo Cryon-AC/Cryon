@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.fastbreak;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -46,7 +47,8 @@ import java.util.function.Supplier;
  * delay before it count as many ticks as it can have skipped, each once ({@link SkipClock}) and within the swing bound.
  * Those a break needed are used up for the next one.
  */
-public final class FastBreakChecks implements PlayerContext.DigListener, PlayerContext.TickListener,
+public final class FastBreakChecks extends CheckFamily
+        implements PlayerContext.DigListener, PlayerContext.TickListener,
         PlayerContext.MotionListener {
 
     static final int HASTE = 3;
@@ -58,8 +60,6 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     /** Speed beyond vanilla (x1) at which a failure weighs the full 2. */
     private static final double FULL_WEIGHT_AT = 1.0D;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
 
     private final Effect haste = new Effect();
     private final Effect fatigue = new Effect();
@@ -109,13 +109,12 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     private int spareTicks;
     private static final int SLOT_OPEN = -2;
 
-    private final SubCheck a = new SubCheck(CheckType.FASTBREAK_A);
+    private final SubCheck a = sub(CheckType.FASTBREAK_A);
     private long judged;
     private double maxSpeed;
 
     public FastBreakChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.FASTBREAK_A);
     }
 
     @Override
@@ -445,7 +444,7 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
             int spare = damage > 1.0D ? (int) ((damage - 1.0D) * damageTicks / damage) : 0;
             broken(Math.max(0, delaySkips + digSkips - spareTicks - spare));
         }
-        CheckSettings s = config.get().get(CheckType.FASTBREAK_A);
+        CheckSettings s = settings(CheckType.FASTBREAK_A);
         double speed = damage > 0.0D ? 1.0D / damage : Double.POSITIVE_INFINITY;
         if (!s.enabled) {
             return;
@@ -475,18 +474,6 @@ public final class FastBreakChecks implements PlayerContext.DigListener, PlayerC
     public int hasteLevel(PlayerContext player) {
         haste.settle(player.latency().ackedSequence());
         return haste.max();
-    }
-
-    public double buffer() {
-        return a.buffer();
-    }
-
-    public int violations() {
-        return a.violations();
-    }
-
-    public long failures() {
-        return a.failures();
     }
 
     /** Breaks timed from START to FINISH on a known block. */

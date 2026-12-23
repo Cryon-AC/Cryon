@@ -17,50 +17,16 @@ import com.rajozost.anticheat.core.punish.SetbackGovernor;
 import com.rajozost.anticheat.core.punish.SetbackRotation;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
-import com.rajozost.anticheat.core.check.HitValidator;
-import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
-import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
-import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
-import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
-import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
-import com.rajozost.anticheat.core.check.lag.LagChecks;
-import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.core.version.UseRotations;
-import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
-import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
-import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
-import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
-import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
-import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
-import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
-import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
-import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
-import com.rajozost.anticheat.core.profile.CombatProfile;
-import com.rajozost.anticheat.core.check.refill.RefillChecks;
-import com.rajozost.anticheat.core.check.nuker.NukerChecks;
-import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
-import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
-import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
-import com.rajozost.anticheat.core.check.tower.TowerChecks;
-import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
-import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
-import com.rajozost.anticheat.core.check.wtap.WTapChecks;
-import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
-import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
-import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
-import com.rajozost.anticheat.core.check.interact.InteractChecks;
-import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.Violation;
-import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
-import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.shield.PlayerEntities;
 import com.rajozost.anticheat.core.shield.NameTags;
@@ -71,7 +37,6 @@ import org.bukkit.Location;
 import org.bukkit.World;
 
 import io.github.retrooper.packetevents.util.viaversion.ViaVersionUtil;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.ConcurrentHashMap;
@@ -313,9 +278,6 @@ public final class Session {
     private boolean startedLate;
     /** Modern servers: which blocks the client sees, or null if they are not followed. */
     private final BlockFeed blocks;
-
-    /** Modern servers: the client's own attributes without their modifiers, by {@code ConnectionEvents.ATTRIBUTE_}. */
-    final double[] attributeBase = {Double.NaN, Double.NaN, Double.NaN, Double.NaN};
 
     BlockFeed blocks() {
         return blocks;
