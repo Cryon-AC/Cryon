@@ -128,7 +128,7 @@ Traces carry no blocks, so WallA cannot be replayed on them (`TraceReport` leave
 only (`WallGeometryTest`, `WallChecksTest`, `BlockSyncTest`): walls, gaps, corners, sneaking, creative distance, a block
 the client may not have had yet, a wall a plugin set just before the check looked, chunk unloads, overflow, a camera on
 another entity, and leaving spectator mode. In the Vape v4 wall tests (tests 1 and 2 in `killaura.md`) HitboxA caught
-the attacks whose look ray missed the target (32 of 117 and 248 of 472). WallA still needs a live test on the server.
+the attacks whose look ray missed the target (32 of 117 and 248 of 472). WallA requires more testing.
 
 ## Live test
 

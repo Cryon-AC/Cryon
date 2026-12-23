@@ -99,7 +99,7 @@ cannot be rewritten it is sent unchanged and the error is logged once.
   diamond chestplate must be sent as one.
 - Damage values of non-damageable items are kept: a held potion still shows its type (needed for rendering).
 - Equipment is only rewritten for players; armor stands holding gear are untouched.
-- Clients joining through ViaVersion get the same rewrite (the shield works on the 1.8 packet). Not yet tested live.
+- Clients joining through ViaVersion get the same rewrite (the shield works on the 1.8 packet). Requires more testing.
 
 ## Fixed after the first live test (2026-10-21)
 

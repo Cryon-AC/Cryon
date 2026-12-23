@@ -28,29 +28,28 @@ Progress: [`STATUS.md`](STATUS.md) · The 24 checks: [`docs/CHECKS.md`](docs/CHE
   displacement.
 - **Lag abuse:** Backtrack, FakeLag, Blink (optional proxy plugin for BungeeCord/Velocity), PingSpoof, Timer, TickBase.
 - **Movement:** full 1.8.9 movement prediction (PredictionA) with setbacks, Speed, Fly, Step, Phase, Jump, NoSlow,
-  GroundSpoof, Sprint, HorseJump. Vehicle flight and speed for modern servers are built, not yet active.
+  GroundSpoof, Sprint, HorseJump. Experimental, not active yet: vehicle flight and speed for modern servers.
 - **Player/world:** InventoryWalk, ChestStealer, AutoPot, Refill, FastBreak, FastPlace, Nuker, Scaffold,
   Tower, FastBow, AutoFish, AutoRespawn, Interact, BadPackets, Crasher, client brand checks.
 - **Anti-ESP:** hides other players' health, effects, gear details and (optionally) names from cheat clients.
 
 ## Project status
 
+Cryon is in active development and testing.
+
 Developed with the help of AI. Every change is tested against recorded fights, simulated cheats and bots on a real
 Paper 1.8.8 test server.
 
-Cryon is not yet proven on a live server with real players. Read this before you rely on it:
-
-- **Alerts only by default.** Every check alerts and writes `violations.log`; automatic bans are off
-  (`punishment.auto-ban: false`, and new checks have `ban-vl: 0`). A confirmed violation (several failures in a row,
-  usually a few failures, but setback checks such as PredictionA and the Blink checks can act on one) cancels the
-  player's hits or sets them back; checks STATUS lists as alert/log only never mitigate.
-- **What is tested.** 44 rows of [`STATUS.md`](STATUS.md) catch real cheat traces with 0 failures on every legit
-  trace (about 180 traces from a handful of players, replayed by `SimulatorTest` on every build). 95 are tested on unit tests and the
-  replay simulator only and wait for cheat traces; 22 need a live test (they depend on the live server's world or
-  network); 11 cannot be measured on traces at all. Live tested so far: Anti-ESP, the menu and AutoFishB.
-- **Where false positives may still show up.** Every check document in [`docs/checks/`](docs/checks/) lists its known
-  false-positive risks and the legit traces it has been run on (ping, jitter, packet loss). [`STATUS.md`](STATUS.md)
-  has one row per check.
+- **Tested on every build of `main`:** all recorded legit and cheat traces are replayed and must give no new false flag
+  and lose no detection. Simulated cheats, a red team search and a packet fuzzer look for gaps, and bots, legit and
+  cheating, play on a real Paper 1.8.8 server.
+- **Per check:** [`STATUS.md`](STATUS.md) marks each check *Tested* (catches real cheat traces, 0 failures on legit
+  ones) or *Requires more testing*. Measurements are in [`docs/checks/`](docs/checks/).
+- **What it does by default:** every check alerts and writes `violations.log`. A confirmed violation cancels the
+  player's hits or sets them back; checks marked alert/log only never do. Automatic bans are off
+  (`punishment.auto-ban: false`).
+- **Before you turn on bans:** Cryon requires more testing with real players on live servers. Watch the alerts on your
+  own server first, and read [the ban notes](STATUS.md#before-you-turn-on-automatic-bans).
 
 If a legit player flags: with `cryon.report` (default: op; give it to trusted testers) the player runs
 `/cryon report <reason>` right after the false flag, which saves their own last minutes pseudonymized in
