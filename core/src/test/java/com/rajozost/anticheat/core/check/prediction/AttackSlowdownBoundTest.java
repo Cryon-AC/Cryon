@@ -60,8 +60,8 @@ class AttackSlowdownBoundTest {
         ctx.serverJoinGame(0L, 1);
         long nanos = 1_000_000_000L;
         double x = 0.5;
-        for (int i = 0; i < PredictionChecks.KNOCKBACK_SETTLE + 100; i++) {
-            if (i > PredictionChecks.KNOCKBACK_SETTLE + 10) {
+        for (int i = 0; i < TickReader.KNOCKBACK_SETTLE + 100; i++) {
+            if (i > TickReader.KNOCKBACK_SETTLE + 10) {
                 for (int a = 0; a < 8; a++) {
                     ctx.clientAttack(nanos, 2);
                 }
