@@ -69,7 +69,8 @@ import java.util.function.Supplier;
  * certainly one tick (the others' interpolation may have run on through skipped ticks). A pick from inside the dug
  * block hits it in every release. A judgement only the eye of a lower pose passes (a 1.13+ swimmer's; a 1.14+ client's
  * that crouches or lies by itself where a block leaves no room) waits for the main thread to look at the blocks around
- * the player ({@link PoseClicks}), so no such eye counts in the open. ViaVersion drops off-hand block clicks and turns a click without a block into a
+ * the player ({@link PoseClicks}), so no such eye counts in the open. ViaVersion drops off-hand block clicks and turns a
+ * click without a block into a
  * face-255 {@code C08}, which is not judged; the cursor keeps the 1/16 quantisation.
  *
  * <p><b>InteractE</b>: a dug face (START or FINISH) whose plane every possible eye point is behind. The pick's ray
@@ -112,7 +113,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         final int x;
         final int y;
         final int z;
-        /** The eyes of the poses the client's packets say; with the lower one's too once {@link #lower} let it in. */
+        /** The eyes of the poses the client's packets say; with a lower one's too once {@link #seenLower} let it in. */
         double[] eye;
         final double[] target;
         final long ackedSequence;
@@ -218,10 +219,10 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     private int eyeFrom;
     private int eyeTo;
     private final double[] oneEye = new double[1];
-    /** The client may have been sprinting, so swimming; {@link #lowers}: the world tells which lower poses it can have had. */
+    /** It may have been sprinting, so swimming; {@link #lowers}: the world tells which lower poses it can have had. */
     private final boolean[] maySwim = new boolean[MAX_PENDING];
     private final boolean[] lowers = new boolean[MAX_PENDING];
-    /** InteractB: the lower pose from whose eye the player or crystal does not cover the target ({@link SwimPose#OWN}: none). */
+    /** InteractB: the lower pose from whose eye nothing covers the target ({@link SwimPose#OWN}: none). */
     private final int[] coverPose = new int[MAX_PENDING];
     /** Judgements only a lower pose's eye passes; null until the first. */
     private volatile PoseClicks poseClicks;
@@ -805,8 +806,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         }
         int slot = clicks.add(eyeX[i], eyeBaseY[i], eyeZ[i], unreported(i), pick.poseNeeded(pose), maySwim[i], acked[i]);
         if (slot < 0) {
-            check.pass(s);
-            return;
+            return; // too many wait: neither a pass nor a failure
         }
         clicks.check[slot] = check.type.ordinal();
         clicks.miss[slot] = magnitude;
@@ -823,7 +823,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             if (clicks.possible(k) || !s.enabled) {
                 check.pass(s);
             } else {
-                check.fail(player, s, sink, clicks.miss[k], clicks.detail[k] + ", with room to stand");
+                check.fail(player, s, sink, clicks.miss[k], clicks.detail[k] + ", with room to stand and no water around");
             }
             clicks.detail[k] = null;
         }

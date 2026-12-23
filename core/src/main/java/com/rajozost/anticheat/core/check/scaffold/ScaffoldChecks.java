@@ -942,7 +942,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
 
     /**
      * Click {@code i} passes {@code check} (0-2: A, B, C) from the eye of {@code pose} and is {@code miss} off without: the
-     * main thread looks whether the client can have had that pose. It passes if too many already wait.
+     * main thread looks whether the client can have had that pose. Neither a pass nor a failure if too many already wait.
      */
     private void ask(PlayerContext player, int i, int check, int pose, double miss) {
         PoseClicks clicks = poseClicks;
@@ -952,7 +952,6 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         int slot = clicks.add(eyeX[i], eyeBaseY[i], eyeZ[i], slack[i] - NUMERIC_SLACK, pick.poseNeeded(pose), maySwim[i],
                 player.latency().ackedSequence());
         if (slot < 0) {
-            pass(check, config.get().get(TYPES[check]));
             return;
         }
         clicks.check[slot] = check;

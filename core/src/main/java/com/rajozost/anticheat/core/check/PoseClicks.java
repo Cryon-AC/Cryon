@@ -23,7 +23,7 @@ public final class PoseClicks {
         int lowestPose(double x, double y, double z, boolean maySwim, double slack, long ackedSequence);
     }
 
-    /** Clicks waiting at once; one more counts as made from the lower pose (no detection, never a false flag). */
+    /** Clicks waiting at once; one more is not judged (no detection, never a false flag). */
     public static final int SIZE = 16;
     private static final int FREE = 0;
     private static final int ASKED = 1;
