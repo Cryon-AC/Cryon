@@ -170,6 +170,11 @@ class EntityWallChecksTest {
         t.tick();
         t.ctx.clientEntityAction(t.now += MS, 4);
         t.tick();
+        // Answers in every tick: a client that may leave ticks out is then known to have left out none.
+        for (int i = 0; i < 5; i++) {
+            t.roundTrip();
+            t.tick();
+        }
         return t;
     }
 
