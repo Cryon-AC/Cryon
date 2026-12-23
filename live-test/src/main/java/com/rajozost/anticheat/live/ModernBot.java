@@ -440,6 +440,22 @@ public final class ModernBot extends Bot {
         deliver(0x1C, new Buf().writeVarInt(eid).writeByte(0).writeByte(flags).writeByte(0x7F));
     }
 
+    /** 1.21.4 tells the server once per join and respawn that its world is there. */
+    @Override
+    protected boolean playerTicks() {
+        boolean ticks = super.playerTicks();
+        if (v21 && ticks && !loadedSent) {
+            sendRaw(out[S_LOADED], new Buf());
+        }
+        loadedSent = ticks;
+        return ticks;
+    }
+
+    @Override
+    protected boolean drainsArrivals() {
+        return pos14;
+    }
+
     @Override
     protected void handle(int id, Buf b) {
         if (id == 0x101) {
@@ -501,11 +517,6 @@ public final class ModernBot extends Bot {
                 Buf o = new Buf().writeDouble(in.readDouble()).writeDouble(in.readDouble())
                         .writeDouble(in.readDouble()).writeFloat(in.readFloat()).writeFloat(in.readFloat());
                 sendRaw(out[S_POS_ROT], v21 ? o.writeByte(0) : o.writeBoolean(false));
-                if (v21 && !loadedSent) {
-                    // LevelLoadStatusManager: the level counts as loaded once the position is known.
-                    loadedSent = true;
-                    sendRaw(out[S_LOADED], new Buf());
-                }
                 return;
             }
             case C_DIGGING: {
