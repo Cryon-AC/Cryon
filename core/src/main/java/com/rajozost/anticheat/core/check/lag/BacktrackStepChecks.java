@@ -45,6 +45,10 @@ public final class BacktrackStepChecks extends CheckFamily
     /** Blocks the fights of the window must have together, and one fight for the big step. */
     static final int MIN_BLOCKS = 6;
     static final int MIN_BIG_BLOCKS = 2;
+    /** The fights' own spread counts from this many blocks beyond the first of each. */
+    static final int MIN_FREE_BLOCKS = 3;
+    /** A line that moved over a fight was not in the middle all through it: what is left of the move, squared. */
+    static final double MOVED_LEFT = 0.2D;
     /** The fewest runs of ticks, calm and in the fights, that say something. */
     static final int MIN_RUNS = 4;
     /** One run's or block's spread strays from the next by half of it: 1.6 standard errors of their median, times √n. */
@@ -96,6 +100,8 @@ public final class BacktrackStepChecks extends CheckFamily
     private int current;
     private boolean fight;
     private boolean fightKnown;
+    /** The last judged fight still waits for the calm play after it ({@link CalmLine#moved}). */
+    private boolean unsettled;
     private boolean answeredSinceTick;
     /** Calm ticks and those of them that ended a burst; halved now and then, so they follow the line. */
     private int calmTicks;
@@ -138,6 +144,7 @@ public final class BacktrackStepChecks extends CheckFamily
             if (fight) {
                 endFight(player, nanos);
             }
+            settle();
             fight = true;
             fighting.clear();
             calm.clear();
@@ -148,6 +155,19 @@ public final class BacktrackStepChecks extends CheckFamily
         attacks[attackNext] = nanos;
         attackNext = (attackNext + 1) % ATTACK_RING;
         attackStored = Math.min(attackStored + 1, ATTACK_RING);
+    }
+
+    /** The next fight starts: the calm play since the last one tells whether the line itself had moved. */
+    private void settle() {
+        if (!unsettled) {
+            return;
+        }
+        unsettled = false;
+        StepFight f = fights[(current + FIGHT_RING - 1) % FIGHT_RING];
+        float moved = calmLine.moved(f, lastAttack + CALM_AFTER_ATTACK_MS * MS);
+        if (!Float.isNaN(moved)) {
+            f.calmMoved(moved);
+        }
     }
 
     /**
@@ -350,6 +370,7 @@ public final class BacktrackStepChecks extends CheckFamily
         System.arraycopy(f.lift, 0, scratch, 0, size);
         f.step = CalmLine.median(scratch, size);
         f.end = nanos;
+        unsettled = true;
         double bigLimit = Math.max(BIG_STEP_MS + s.margin, SIGMAS * standardError(f.calmVariance, size, 1));
         f.big = size >= MIN_BIG_BLOCKS && f.step >= bigLimit && f.step >= bigLimit + frameWait(nanos, f);
         current = (current + 1) % FIGHT_RING;
@@ -367,35 +388,25 @@ public final class BacktrackStepChecks extends CheckFamily
         int recentBig = 0;
         float min = Float.MAX_VALUE;
         float max = 0;
-        double variance = 0;
-        int n = 0;
+        int blocks = 0;
         for (StepFight g : fights) {
             if (!inWindow(g, nanos)) {
                 continue;
             }
             recent++;
             recentBig += g.big ? 1 : 0;
-            variance += g.calmVariance;
-            n += g.size();
+            blocks += g.size();
             if (g.step >= limit) {
                 recentStepped++;
                 min = Math.min(min, g.step);
                 max = Math.max(max, g.step);
             }
         }
-        boolean several = recentStepped >= FIGHTS && 2 * recentStepped >= recent && n >= MIN_BLOCKS;
+        boolean several = recentStepped >= FIGHTS && 2 * recentStepped >= recent && blocks >= MIN_BLOCKS;
         double lift = f.step;
         if (several) {
-            double error = standardError(variance / recent, n, recent);
-            limit = Math.max(limit + STEP_SIGMAS * error, SIGMAS * error) + frameWait(nanos, null);
-            n = 0;
-            for (StepFight g : fights) {
-                if (inWindow(g, nanos)) {
-                    System.arraycopy(g.lift, 0, scratch, n, g.size());
-                    n += g.size();
-                }
-            }
-            lift = CalmLine.median(scratch, n);
+            limit = windowLimit(nanos, limit);
+            lift = windowLift(nanos);
             several = lift >= limit;
         }
         if (!s.enabled) {
@@ -411,6 +422,51 @@ public final class BacktrackStepChecks extends CheckFamily
                     "answers while fighting %.0fms above the calm %.0fms, %d fights in %ds over %.0fms", f.step,
                     f.calmLevel, recentBig, WINDOW_SECONDS, bigLimit));
         }
+    }
+
+    /** The middle of all blocks of the window's fights. */
+    private double windowLift(long nanos) {
+        int n = 0;
+        for (StepFight f : fights) {
+            if (inWindow(f, nanos)) {
+                System.arraycopy(f.lift, 0, scratch, n, f.size());
+                n += f.size();
+            }
+        }
+        return CalmLine.median(scratch, n);
+    }
+
+    /** The least {@link #windowLift} that neither the line nor the client's frames explain. */
+    private double windowLimit(long nanos, double stepLimit) {
+        int recent = 0;
+        int blocks = 0;
+        int settled = 0;
+        double calmVariance = 0;
+        double strayed = 0;
+        double moved = 0;
+        for (StepFight f : fights) {
+            if (inWindow(f, nanos)) {
+                recent++;
+                blocks += f.size();
+                calmVariance += f.calmVariance;
+                strayed += f.strayed();
+                if (!Float.isNaN(f.moved)) {
+                    settled++;
+                    moved += f.moved * f.moved;
+                }
+            }
+        }
+        // Frames about as long as a tick wait alike for seconds: the calm blocks may stray less than the fights' own.
+        double variance = calmVariance / recent;
+        if (blocks - recent >= MIN_FREE_BLOCKS) {
+            variance = Math.max(variance, strayed / (blocks - recent));
+        }
+        double error = standardError(variance, blocks, recent);
+        if (settled > 0) {
+            // Blocks of one fight move together: the error falls with the fights, not with their blocks.
+            error = Math.sqrt(error * error + MOVED_LEFT * moved / settled / recent);
+        }
+        return Math.max(stepLimit + STEP_SIGMAS * error, SIGMAS * error) + frameWait(nanos, null);
     }
 
     /** Fights with a calm level and at least one block of answers. */

@@ -20,6 +20,8 @@ final class CalmLine {
     /** Frames about as long as a tick drift against the ticks for seconds, so the blocks of a short fight wait alike. */
     private static final int LONG_FRAME_MS = 40;
     private static final float LONG_FRAMES = 1.4F;
+    /** Standard deviations of the calm blocks a line moves over a fight at most. */
+    private static final int MOST_MOVED = 4;
     private static final long MAX_AGE_NANOS = MAX_AGE_SECONDS * 1_000_000_000L;
 
     private final long[] at = new long[BLOCKS];
@@ -68,6 +70,27 @@ final class CalmLine {
         }
         f.calmVariance = sigma * sigma;
         return true;
+    }
+
+    /**
+     * How far the level moved over the fight {@code f}: the blocks sent after {@code since} against the level before it;
+     * {@code NaN} without any. A Backtrack that holds on for a while after the fight lifts the first of them, so a rise
+     * is read from their lower quartile, and only as far as a line that strays like this one moves.
+     */
+    float moved(StepFight f, long since) {
+        int n = 0;
+        for (int i = 0; i < BLOCKS; i++) {
+            if (at[i] != Long.MIN_VALUE && at[i] - since > 0) {
+                scratch[n++] = level[i];
+            }
+        }
+        if (n == 0) {
+            return Float.NaN;
+        }
+        float middle = median(scratch, n) - f.calmLevel;
+        float low = scratch[(n - 1) / 4] - f.calmLevel;
+        float most = MOST_MOVED * (float) Math.sqrt(f.calmVariance);
+        return Math.max(-most, Math.min(most, low > 0 ? low : Math.min(0, middle)));
     }
 
     /** Copies the values not older than {@link #MAX_AGE_SECONDS} to {@link #scratch}. */
