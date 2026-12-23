@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.movement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Random;
 
@@ -93,5 +94,51 @@ class FarPositionTest {
             caught |= i == jump && predictor.judged() && predictor.offset() > predictor.tolerance();
         }
         return caught;
+    }
+
+    /**
+     * A client that stands beside steps, walls and ice (its positions left out) and then moves farther than it can, over
+     * and over: the starts tried around its slack are played from a budget, whatever it does.
+     */
+    @Test
+    void stepsBesideBlocksOverAndOverStayCheap() {
+        int[] ids = {0, 0, 44, 1, 79, 0, 53, 85, 0, 30};
+        BlockStates rough = (x, y, z) -> {
+            reads++;
+            return y <= 0 ? 1 << 4 : y == 1 ? ids[Math.floorMod(x * 7 + z * 3, ids.length)] << 4 : 0;
+        };
+        long worst = 0;
+        for (int protocol : PROTOCOLS) {
+            for (int seed = 0; seed < 4; seed++) {
+                Random r = new Random(seed);
+                MovementPredictor predictor = new MovementPredictor();
+                MovementPredictor.Tick t = new MovementPredictor.Tick();
+                t.protocol = protocol;
+                double x = 11.5 + 0.2 * r.nextGaussian();
+                double z = 12.5 + 0.2 * r.nextGaussian();
+                long all = 0;
+                int ticks = 500;
+                for (int i = 0; i < ticks; i++) {
+                    t.exact = i % 3 == 0;
+                    if (t.exact) {
+                        x += (r.nextBoolean() ? 1 : -1) * (0.15 + 0.2 * r.nextDouble());
+                        z += (r.nextBoolean() ? 1 : -1) * (0.15 + 0.2 * r.nextDouble());
+                        t.x = x;
+                        t.y = 1.0;
+                        t.z = z;
+                    }
+                    t.itemUse = 2;
+                    t.speedEither = true;
+                    t.onGround = true;
+                    t.walkSpeed = 0.1F;
+                    t.sprintSpeed = (float) (0.1D * 1.3D);
+                    reads = 0;
+                    predictor.tick(rough, t);
+                    all += reads;
+                }
+                worst = Math.max(worst, all / ticks);
+            }
+        }
+        assertTrue(worst < 12_000, worst + " block reads a tick");
     }
 }
