@@ -590,7 +590,7 @@ class VanillaClientTest {
         "mixed | knockback+hits+jitter | 105",
         "speed-jump-boost | explosion | 82",
         "speed-jump-boost | effects | 96",
-        "speed-jump-boost | relative | 98",
+        "speed-jump-boost | relative | 98 7409",
         "speed-jump-boost | setback+knockback+explosion+hits+effects+hunger+jitter | 21",
         "room | relative | 20270",
         "room | setback+knockback+explosion+hits+effects+hunger+jitter | 20146",
