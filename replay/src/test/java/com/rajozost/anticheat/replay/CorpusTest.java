@@ -100,8 +100,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * timer, so no other trace may fail a timer check. WallA and WallC (and the hit gate of server-side hit validation) replay only traces with blocks (from
  * 2026-11-17, {@link TraceBlockView}): legit ones may not fail or refuse a single attack. WallB
  * is replayed with every other player counting as cover (traces carry no deaths, game modes or mobs). Traces labelled
- * {@code pending} use a cheat no check can judge (FakeLag with a constant delay looks like real ping): they must
- * replay cleanly and may not fail a timer check, but other failures are allowed as the cheat may explain them.
+ * {@code pending} use a cheat no check can judge here (FakeLag with a constant delay looks like real ping; KeepSprint
+ * and Velocity are PredictionA's, which judges nothing in a trace without blocks): they must replay cleanly and may not
+ * fail a timer check, but other failures are allowed as the cheat may explain them.
  */
 class CorpusTest {
 

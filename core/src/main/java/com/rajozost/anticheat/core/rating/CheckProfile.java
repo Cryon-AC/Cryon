@@ -60,11 +60,9 @@ public final class CheckProfile {
         clear(100.0D, CheckType.PINGSPOOF_H);
         // A connection that stalls or bursts can make these fail without a cheat; the rest either do not depend on
         // timing or prove the connection worked while the packets were held (BlinkB/D, FakeLagC, BacktrackA/C).
-        lagSensitive(CheckType.TIMER_B, CheckType.FAKELAG_A, CheckType.BACKTRACK_B,
-                CheckType.KNOCKBACK_DELAY_B,
-                CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E, 
-                CheckType.BADPACKETS_B,
-                CheckType.CRITICALS_C, CheckType.CRITICALS_D, 
+        lagSensitive(CheckType.TIMER_B, CheckType.FAKELAG_A, CheckType.BACKTRACK_B, CheckType.KNOCKBACK_DELAY_B,
+                CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E,
+                CheckType.BADPACKETS_B, CheckType.CRITICALS_C, CheckType.CRITICALS_D,
                 // Incoming holds: a bad downlink (Wi-Fi) holds them too (legit-charli/alfa 2026-11-17).
                 CheckType.BACKTRACK_A, CheckType.BACKTRACK_C, CheckType.BACKTRACK_E,
                 // A ping that rises only in fights can also be a line that gets worse under load.
@@ -77,9 +75,8 @@ public final class CheckProfile {
                 CheckType.PINGSPOOF_B, CheckType.BADPACKETS_A);
         tier(Tier.VALIDATED, CheckType.KILLAURA_D, CheckType.TIMER_B, CheckType.BACKTRACK_A, CheckType.BACKTRACK_B,
                 CheckType.BACKTRACK_C, CheckType.FAKELAG_A, CheckType.FAKELAG_C,
-                CheckType.BLINK_B, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, 
+                CheckType.BLINK_B, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G,
                 CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_C,
-                
                 CheckType.KNOCKBACK_DELAY_B, CheckType.FASTBREAK_A);
     }
 
