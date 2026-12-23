@@ -849,6 +849,7 @@ public final class MovementPredictor {
         shiftRuns = Math.min(SHIFT_RUNS, shiftRuns + SHIFT_RUNS_PER_TICK);
         capped = false;
         dig.reads = 0;
+        ranBefore = simulations;
         run(world, t);
         if (capped) {
             giveUp(t);
@@ -865,12 +866,22 @@ public final class MovementPredictor {
     static final int MAX_READS = 40_000;
     /** {@link #MAX_READS}; tests play every input with more. */
     int readCap = MAX_READS;
-    /** The tick reached {@link #MAX_READS}: the likeliest inputs were tried, not all. */
+    /**
+     * Most inputs one tick may play (about 2 ms), where they read hardly a block: in open water, after ticks the client
+     * may have left out, each of them with every Depth Strider level and every one of eight hits. A legit fight there
+     * plays some thousands.
+     */
+    static final int MAX_RUNS = 20_000;
+    /** {@link #MAX_RUNS}; tests play every input with more. */
+    int runCap = MAX_RUNS;
+    /** {@link #simulations} before this tick. */
+    private long ranBefore;
+    /** The tick reached {@link #MAX_READS} or {@link #MAX_RUNS}: the likeliest inputs were tried, not all. */
     private boolean capped;
 
     /** Whether no more inputs are played in this tick; the first one always is, and the chosen one's follow-up. */
     private boolean spent() {
-        if (dig.reads < readCap || !found) {
+        if (dig.reads < readCap && simulations - ranBefore < runCap || !found) {
             return false;
         }
         capped = true;
@@ -878,7 +889,7 @@ public final class MovementPredictor {
     }
 
     /**
-     * After a tick that reached {@link #MAX_READS}: nothing was proved, any of its knockbacks may have been taken, and
+     * After a {@link #capped} tick: nothing was proved, any of its knockbacks may have been taken, and
      * the client's motion is learned from its next moves.
      */
     private void giveUp(Tick t) {
@@ -906,7 +917,7 @@ public final class MovementPredictor {
         }
     }
 
-    /** Whether the last tick reached {@link #MAX_READS}. */
+    /** Whether the last tick reached {@link #MAX_READS} or {@link #MAX_RUNS}. */
     public boolean capped() {
         return capped;
     }
@@ -1789,9 +1800,10 @@ public final class MovementPredictor {
             motionSlack = Math.max(motionSlack * SLACK_DECAY, start.inWater && Protocols.swims(t.protocol)
                     ? SWIM_EDGE_SLACK * Math.max(1.0D, t.sprintSpeed / 0.13D) : EDGE_SLACK);
             if (offset > LANDED) {
-                // The closest tick stayed clear of the edge: its motion may go on behind it, a knockback's too.
-                double hiddenX = best.motionX - trial.motionX;
-                double hiddenZ = best.motionZ - trial.motionZ;
+                // The closest tick stayed clear of the edge: its motion may go on behind it, a knockback's too. An edge
+                // only holds back: nothing is hidden where the client went farther than that tick.
+                double hiddenX = heldBack(t.x - start.x, best.x - start.x) ? best.motionX - trial.motionX : 0.0D;
+                double hiddenZ = heldBack(t.z - start.z, best.z - start.z) ? best.motionZ - trial.motionZ : 0.0D;
                 motionSlack = Math.min(MAX_SLACK,
                         Math.max(motionSlack, Math.sqrt(hiddenX * hiddenX + hiddenZ * hiddenZ) + EDGE_SLACK));
             }
@@ -2664,12 +2676,23 @@ public final class MovementPredictor {
         tieEnds[tieEndCount++].copyFrom(p);
     }
 
+    /** Whether a move of {@code by} along one axis is one of {@code wanted} that an edge stopped short. */
+    private static boolean heldBack(double by, double wanted) {
+        return wanted > 0.0D ? by < wanted : by > wanted;
+    }
+
     /**
      * A tick without a position ended on the ground where one does not get there (or the other way round), and the client
-     * may have run another one before it without a packet: two may.
+     * may have run another one before it without a packet: two may, where the closest tick is one the client leaves out
+     * (a knockback's is not).
      */
     private boolean landedUnseen(Tick t) {
-        return !t.exact && t.ghosts > 0 && best.onGround != t.onGround;
+        if (t.exact || t.ghosts == 0 || best.onGround == t.onGround) {
+            return false;
+        }
+        // After a teleport the first of them may have sent its position, taken for the answer: it is the start's.
+        return reach(best, sentX, sentY, sentZ, PlayerPhysics.ALL_FACES) <= omit
+                || t.reset && reach(best, start.x, start.y, start.z, PlayerPhysics.ALL_FACES) <= omit;
     }
 
     /** {@link #search} from {@link #start} after a tick with {@code sprint} and the shift key {@code crouched}, if it had others. */
