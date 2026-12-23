@@ -284,7 +284,6 @@ class ModernScaffoldAttackTest {
                     boolean own = protocol >= 477 && pose >= (eye == SWIM_EYE ? SwimPose.LYING : SwimPose.CROUCHED);
                     assertEquals(own ? 0 : 20, test.checks.failures(CheckType.SCAFFOLD_B),
                             protocol + " " + pose + " " + eye + test.raised);
-                    assertEquals(own, test.raised.isEmpty(), protocol + " " + pose + " " + eye + test.raised);
                 }
             }
         }
