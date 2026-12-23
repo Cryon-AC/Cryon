@@ -11,16 +11,8 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 /**
  * KillAuraM (multi aura over several ticks): {@code 3 + margin} different players attacked within {@link #WINDOW}
- * ticks, every attack with its own arm swing and on a player the client knew, by a player who turns between its hits for
- * longer than a hand keeps it up. KillAuraB catches two targets in one tick.
- *
- * <p>Every hit says where the crosshair was: on that player's box, so within an interval of yaws seen from the eye. The
- * shortest way through the intervals in the order of the hits is the least a hand turned. Each of its swings (a stretch
- * one way of {@value #SWING_MIN}+ degrees) takes {@value #SWING_TICKS} ticks, to stop and turn back, and every
- * {@value #DEGREES_PER_TICK} degrees one more. {@link #owed} adds up what that takes beyond {@link #TURNING_SHARE} of the
- * time, and time with less turning pays it back; at {@value #OWED_LIMIT} ticks no hand made the hits (measured:
- * docs/checks/killaura.md). Ticks with a camera on another entity, spectator mode or a forced rotation clear the window.
- * O(window) per attack, no allocation.
+ * ticks, every attack with its own arm swing and on a player the client knew, by a player who turns between its hits
+ * for longer than a hand keeps it up. KillAuraB catches two targets in one tick.
  */
 final class MultiTargetCheck {
 

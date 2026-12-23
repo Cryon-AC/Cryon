@@ -86,8 +86,7 @@ def render(version, prs, prev):
              "Released %s. %s." % (dt.date.today().isoformat(),
                                    "Changes since %s" % prev if prev else "First release"), "",
              "## Download", "",
-             "- `Cryon-%s.jar`: the server plugin (PaperSpigot/Spigot 1.8.8, Java 8+). PacketEvents is built in." % version,
-             "- `Cryon-Proxy-%s.jar`: optional, for BlinkG behind BungeeCord/Velocity." % version, "",
+             "- `Cryon-%s.jar`: the server plugin (PaperSpigot/Spigot 1.8.8, Java 8+). PacketEvents is built in." % version, "",
              "Install: drop the plugin jar into `plugins/` and restart (not `/reload`). Every check alerts and logs; "
              "automatic bans are off until you turn on `punishment.auto-ban`. See the README for the first week on a "
              "server.", "",

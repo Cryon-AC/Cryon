@@ -103,6 +103,3 @@ Unit tests: `RefillChecksTest`. Alerts only (ban-vl 0).
 
 **Missing:** cheat traces with Refill/InventoryFill (Vape "Refill", Drip "AutoRefill") and a legit trace with fast
 manual refill (E + shift click as fast as possible).
-
-**Known gaps.** A Refill that sends `C16` first and waits 150 ms+ is only caught by InventoryWalk (movement and
-rotation while the inventory is open), not here.

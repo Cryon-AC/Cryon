@@ -83,7 +83,7 @@ client-version:
   # Kick clients whose version PacketEvents does not know (a snapshot, a number it has no entry for): no rules fit
   # them. false = let them in (ClientE reports each; only ReachA/B and HitboxA/B judge them).
   # With ViaVersion on the proxy instead of here, the proxy names the version a moment after the join (ViaVersion's
-  # player details on Velocity, or Cryon-Proxy with blinkg-proxy.secret); the kick follows then. The startup log
+  # player details on Velocity); the kick follows then. The startup log
   # says which setup was found.
   kick-unknown: true
   # Shown to the kicked player. & = colour code, \n = new line, %version% = the version they joined with.
@@ -278,61 +278,6 @@ anti-esp:
   # The shared name: 1-16 letters, digits or _.
   fake-name: ANTICHEAT
 
-guard-clone:
-  # KillAuraL's copy of a guard (checks.KillAura.rules.L.enabled turns it on). Prison: prisoners gang up on guards and set
-  # their aura's friends to everyone but the guards. Guards are players with any of these permissions (LuckPerms,
-  # PEX, ...). Registered as default false, so ops are not guards unless given one. Guards never get a copy.
-  guard-permissions:
-    - cryon.lasthit
-  # Copies shown at once (each is a few packets per tick to one player). Every attacker of a guard gets one, closet
-  # cheaters too; when full, the copy whose attacker hit its guard longest ago (over 1 s) takes the new attacker's
-  # place, and a copy older than rotate-seconds that was never hit gives way too.
-  max-clones: 16
-  rotate-seconds: 15
-  # The copy ends this long after the attacker's last hit on the guard, or when they are more than max-distance apart.
-  keep-seconds: 6
-  max-distance: 8.0
-  # behind-guard: depth blocks behind the guard on the line from the attacker's eye, hidden by the guard's box (an
-  # aura with range 3.0 needs the guard within 3.0 - depth). behind-attacker: 2.2 blocks behind the attacker's back
-  # (catches 360-degree auras that prefer distance; judged like KillAuraK).
-  mode: behind-guard
-  depth: 0.5
-  # Until the guard's real health is at or below low-health, the copy shows health-offset more than the guard (at most
-  # 20; equal at 20), so an aura sorting by health keeps hitting the guard. At low-health the copy drops to the guard's
-  # health (as this client is shown it) minus health-offset, so the aura switches to it for the last hit. The copy is
-  # still shown from the first hit, so it has existed for a while when it matters. 0: always below the guard.
-  low-health: 4.0
-  # low-health: the copy only appears once the guard is at low-health, so few players ever see it (but it is new at
-  # that moment, so an aura whose antibot skips entities younger than a few seconds may ignore it). early: shown from
-  # the first hit on the guard (at or above the guard's health until low-health), so it has age when it matters.
-  spawn-mode: low-health
-  health-offset: 1.0
-  # Who the copy is, first that works: borrow (a guard online far away: its real tab line, UUID, skin and ping, no
-  # new tab line, no duplicate name), fake (a realistic random name added to the tab list only for the attacker,
-  # with a real guard's skin and ping), own (the guard's own UUID and name: no new tab line, but two entities with
-  # one name, which AntiBot "duplicate" filters catch).
-  identities:
-    - borrow
-    - fake
-    - own
-  # borrow only uses guards at least this far away (or in another world), beyond your entity-tracking-range.
-  borrow-min-distance: 128.0
-  # Hide the copy's name tag (a team only the attacker knows, with the source guard's prefix and suffix), so nobody
-  # sees two names over the guard. Not used for own (it would hide the real guard's name too).
-  hide-nametag: true
-  # Tell staff with alerts on (and the console) when a copy is shown, when it is first hit (hidden behind the guard or
-  # not proven hidden), and when a guard dies a conclusion per attacker of the fight (copies, hits, proven hidden and
-  # a verdict). Off on a busy server if the lines get too many.
-  staff-messages: true
-
-# BlinkG behind BungeeCord/Velocity (bungeecord: true in spigot.yml): the proxy owns the client's TCP connection, so
-# this server asks the proxy plugin Cryon-Proxy whether the client's machine has acknowledged the held
-# packets. Paste the secret from the proxy's config.properties (plugins/Cryon-Proxy/ on
-# BungeeCord, plugins/cryon-proxy/ on Velocity) here and restart. Empty:
-# BlinkG does not judge behind a proxy. Linux proxies only; not behind TCPShield/HAProxy. Read at startup.
-blinkg-proxy:
-  secret: ""
-
 # BlinkG and PingSpoofC/D read the kernel's TCP data for the player's connection (send queue, network ping). auto:
 # only for connections that are the player's own. Players behind a proxy or a host's DDoS proxy in front of this server
 # are found automatically and not judged: IP forwarding (classic TCPShield/HAProxy), private addresses, one IP used by two
@@ -367,7 +312,7 @@ alts:
   # Alt linking: every account's fingerprint (client brand, Forge mods, language, view distance, skin parts, chat
   # settings, mouse sensitivity from its rotations, ping, and keyed hashes of its IP and /24 network) is kept in
   # alts.dat. A new account that looks like a banned one (auto-ban or the server's ban list), or a ban whose account
-  # looks like players already seen, tells staff (chat, console, violations.log, Discord). Information only: nobody is
+  # looks like players already seen, tells staff (chat, console, violations.log). Information only: nobody is
   # banned for a match. IPs are never stored: only HMAC hashes with the random key in alts.key (keep it; a new key
   # makes the old hashes useless). /ac alts <player> lists the accounts most like a player.
   enabled: true
@@ -379,8 +324,6 @@ alts:
   # Accounts not seen for this many days are forgotten; banned accounts after banned-retention-days.
   retention-days: 90
   banned-retention-days: 365
-  # Also post alt alerts to the Discord webhook (discord.enabled must be on).
-  discord: true
 
 punishment:
   # Ban automatically (see `mode`). Players with cryon.bypass are never banned.
@@ -425,22 +368,6 @@ punishment:
     # A ban queued less than this before a wave waits for the next one.
     min-queue-minutes: 10
 
-# Discord webhook: alerts and bans posted to a Discord channel (Server settings -> Integrations -> Webhooks -> New
-# webhook -> Copy webhook URL). Posted from its own thread, never from the server or network threads: at most one post
-# every 2 s (Discord allows about 30 a minute), and alerts are collected into one message every batch-seconds.
-# Test with /ac discord test. Keep the URL secret: anyone with it can post in the channel.
-discord:
-  enabled: false
-  webhook-url: ""
-  username: "Cryon"
-  # Alerts (same as the chat alerts, after alerts.cooldown-ms). confirmed-only: only confirmed violations (red "!").
-  alerts: true
-  confirmed-only: true
-  # Only alerts for players rated at least this cheat rating (0-100 %).
-  min-player-percent: 0
-  batch-seconds: 10
-  # Auto-bans, ban-wave queueing and each ban wave.
-  bans: true
 # Telemetry: per check and day the failures, flags, flags per 1,000 player minutes, the share of sessions flagged and
 # the highest values from sessions that were never flagged (plus each session's highest legit value of every
 # /ac margins metric). One small file per day in plugins/Cryon/telemetry/<yyyy-MM-dd>.tsv, saved every 5 minutes;
@@ -476,7 +403,6 @@ migrations:
   client-version-kick: true
   prediction-a-setback: true
   cancel-hits-on: true
-  guard-clone-max-clones: true
   anti-esp-names-on: true
   merged-checks: true
   retired-defaults: 64

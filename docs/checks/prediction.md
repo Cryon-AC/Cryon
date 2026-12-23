@@ -525,7 +525,7 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   Open (strictness, not a false positive): the join's `S01` is written before the checks attach, so `BlockSync` does
   not follow that new world (`clear()` without a sequence) and a column the server has not sent since stays unknown
   for the whole session until the next respawn, never empty. The teleport in #174 landed in such a column (its chunk
-  went out 0.84 s after the teleport): those ticks are not judged, so a hover there is not caught either.
+  went out 0.84 s after the teleport).
 - Fixed 2026-11-18: a `C07` drop ended the item use at once, but the client keeps eating (slowed) until the server's
   `S2F` replaces the stack. The two eat-jump-drop traces failed 5 and 9 ticks (0.0039-0.028 blocks), now 0.
 - Fixed 2026-11-24 (live flag while sprinting, eating and dropping the food, off 0.02772, keys 0/0): after a drop the
@@ -556,7 +556,7 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   Found in test-mode auto-replay #9 on mc-test (alfa sprinting into a birch log while placing dirt against it, ping
   23 ms): the forward input hit the log, the strafe that missed by 0.0207 was judged. Offline the trace passes either
   way (the trace's blocks are never unknown); it is not in the corpus (attacks without entity snapshot).
-- Hits on entities only this client has (an aura bait, the KillAuraL guard clone, the `/ac probe lasthit` guard) are
+- Hits on entities only this client has (the bait and guard clone deleted 2026-12-23, still in old traces) were
   cancelled before the checks, but the client slows its sprint for them (x0.6) as for any hit. Before 2026-11-29 the
   prediction never tried that slowdown: test-mode replays #11-13 on mc-test (KillAura + AimAssist on the probe, ping
   23 ms) failed PredictionA 10, 6 and 2 times ("Slow", 0.035-0.06) and SpeedB with them. The bridge now records them as

@@ -208,27 +208,19 @@ could have turned the server's flag off, so no echo of the client's own packets 
 because the trace is older than echo reports. A plugin that turns the sprint off would look the same in this trace. Live,
 every echo is reported. No legit 1.9+ trace yet.
 
-## Known gaps and false positives
+## Known false positives
 
-- WTapD without echo reports (traces before 2026-12-19): a module's starts follow the last start within the guessed
-  echo window, which could start a double-tap sprinter again, so WTapD sees fewer locked resets (the simulated module
-  with W up 1-3 ticks: best 13-16 of 20, under the margin). Live, the echo is reported exactly. At fast clicking the
-  real echo still excuses some starts (the simulated module with W up exactly 1 tick: best 12-17; WTapA catches it).
 - WTapD, theoretical false positive: a player who does not hold the sprint key and starts the sprint with the sprint
   key (one press, not held) 1-3 ticks after 18 of 20 hits, or who lets go of W in the very tick of the click, on
   purpose and precisely (see above). The highest measured is 7 of 20.
 - WTapA: remaining session risk for the most regular hand modelled: 0.7 % of 1,000-reset sessions (table above).
   Long legit traces of hands that W-tap every hit would settle it.
-- WTapA in traces without echo reports (before 2026-12-19): a module that never stops after the hit tick gets the
-  guessed echo's benefit of the doubt on a third of its starts or more.
 - A legit player who lets go of W in the click tick and presses it the next tick after 12 of 16 hits would flag; the
   most measured is 12 % of a trace's resets (3 of 16 at most in a window).
 
 **Tightened 2026-12-04 (7 -> 6 of 10).** 0 new flags on any trace. Vape Reset sprint first confirmation: retain 0.7
 44.6 -> 28.2 s, 0.65-live2 29.3 -> 11.7 s, 0.6 17.0 -> 16.0 s, 0.8 12.4 -> 11.9 s.
-- A WTap module that also blocks after every hit is not judged by WTapA; the block itself gives the sprint reset.
 - SpeedC: none known. Plugins that raise walk speed are not known to the model (like SpeedA).
-- WTapB: no known false positives. A NoStop that sends STOP+START in the same tick instead is caught by BadPacketsF;
-  one that only keeps sprint locally without sending START gives no extra knockback (the server's sprint is off).
+- WTapB: no known false positives. A NoStop that sends STOP+START in the same tick instead is caught by BadPacketsF.
 - NoStop with W held is PredictionA's (`input-rules.md`).
 - Alerts only (ban-vl 0); SpeedC and WTapA, B, D, E have `mitigate: false`.

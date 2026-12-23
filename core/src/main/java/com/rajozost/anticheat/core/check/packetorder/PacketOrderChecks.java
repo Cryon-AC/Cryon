@@ -15,72 +15,7 @@ import com.rajozost.anticheat.core.version.TickSpans;
 
 import java.util.function.Supplier;
 
-/**
- * PacketOrderA-E: what one 1.8.9 client tick can contain. See {@code docs/checks/packetorder.md}.
- *
- * <p>{@code Minecraft.runTick} picks what the crosshair is on once ({@code objectMouseOver}) and every click of the
- * tick uses that pick: {@code clickMouse} attacks the picked entity or digs the picked block, {@code rightClickMouse}
- * right-clicks the picked entity ({@code C02} INTERACT) or block ({@code C08} with its position), and the held button
- * ({@code sendClickBlockToController}) keeps digging the picked block.
- * <ul>
- *   <li><b>PacketOrderA</b>: one tick names two different things: an entity and a block (attack or entity right click
- *       next to a dig START/FINISH or a block click), two different entities across attack and right click, or two
- *       different blocks across dig and block click. Two attacks are KillAuraB's, two digs NukerA's, two block clicks
- *       FastPlaceB's. Multi-aura, Nuker with aura, Scaffold or AutoBlock that click a block while the aura hits.</li>
- *   <li><b>PacketOrderB</b>: a dig START or FINISH in a tick without an arm swing ({@code C0A}). {@code clickMouse}
- *       swings before {@code clickBlock} sends START; the held button sends START or FINISH from
- *       {@code onPlayerDamageBlock}, which returns true and swings right after; {@code EntityPlayerSP.swingItem} always
- *       sends {@code C0A}. Packet Nuker/FastBreak/GhostHand that send digs without the click.</li>
- *   <li><b>PacketOrderC</b>: a {@code C09} slot change that {@code syncCurrentPlayItem} cannot send. It sends only from
- *       {@code updateController} at the start of {@code runTick} (before any other action of the tick) and directly
- *       before the action that called it ({@code C02} attack/right click, {@code C07} release/dig, {@code C08}); the
- *       one exception is {@code onPlayerDamageBlock} while the attack button is held on a block, and it syncs before it
- *       digs, last of all in the tick: never after that tick's FINISH (AutoTool switching back), and in the 5 ticks on
- *       a block after a break, whenever they come, with a swing directly after it and no dig. NoSlow and AutoBlock
- *       "switch" modes that send {@code C09} to another slot and straight back keep the server's item use and
- *       bypass the slowdown.</li>
- *   <li><b>PacketOrderD</b>: the inventory key, the drop key and the clicks in the wrong order. {@code runTick} lets
- *       an open screen handle all mouse and keyboard events first ({@code C0E}/{@code C0D}), then handles the
- *       inventory key ({@code C16} and the screen), the drop key ({@code C07} drop), and only then releases, attacks,
- *       uses and digs (with their {@code C0A}); a screen opened in the tick takes input from the next tick. So a
- *       {@code C16} after a swing, attack, right click, {@code C08}, release, dig, drop or window click/close of its
- *       tick, a drop after a swing, attack, right click, {@code C08}, release, dig or window click/close, and a window
- *       click or close after the tick's {@code C16}, swing, attack, right click, {@code C08}, release or dig are
- *       impossible (1.8.9 and 1.7.10 {@code runTick}). So is an attack, swing, right click, {@code C08} or dig after a
- *       {@code C0D}: {@code GuiScreen.handleInput} empties the mouse and keyboard queues into the closing screen, and
- *       the frame fills them again only after its ticks. A mod that takes away the click delay changes nothing about
- *       that. (A release or {@code ABORT} may follow: {@code runTick} catches up on them once the screen is gone.)
- *       AutoArmor, InventoryCleaner, AutoPot and ChestStealer modules that open the inventory and click at once, drop
- *       and open around their own clicks, or fight on in the tick they close it.</li>
- *   <li><b>PacketOrderE</b>: a pickup ({@code C0E} mode 0 on a slot, or the double click's mode 6) and a shift-click
- *       (mode 1) in one tick. {@code GuiContainer.mouseClicked}/{@code mouseReleased} send mode 1 with shift down and
- *       mode 0 or 6 without, reading {@code Keyboard.isKeyDown}, which only changes when the frame polls the keyboard;
- *       an open screen handles every queued mouse event in one {@code handleInput}, so all clicks of a tick see the
- *       same shift state. A held stack dropped outside the window (slot -999) is mode 0 with either state and does not
- *       count. AutoArmor, InventoryCleaner, Refill and ChestStealer modules that mix both. Not judged in creative (its
- *       inventory screen makes up its own clicks).</li>
- * </ul>
- * Exact: no margin. A hit on an end crystal names no target for A: widely used mods remove it at once and pick again
- * ({@link HitCrystals}). Not judged in a tick the camera may have been on another entity or spectator mode is possible.
- * 1.9+ (version branches, {@code docs/CLIENT-1.9.md}): a span between two flying packets may hold several ticks of a
- * client that skips idle ticks, each with its own pick and its own {@code updateController}, so A and C are judged only
- * on spans of one tick ({@link TickSpans}); B is not judged in a tick ViaVersion may have dropped the swing in
- * ({@link PlayerContext#swingMayBeDroppedInTick}). C also fails a slot change between two clicks of one tick, on every
- * version: {@code Minecraft.runTick} (1.9+ {@code handleKeybinds}) reads the hotbar keys and the wheel, then every
- * attack click, then every use click, and a use sets {@code rightClickDelay}, so no held use follows it in that tick.
- * Only a pick block, after all of them, could change the slot before the held use, on the server from 1.21.4. Anchor
- * auras that charge and set off in one tick, attribute and mace swaps around a second hit. For the same reason C fails a
- * slot change at the start of the tick after a click, on clients that read the wheel inside the tick (up to 1.12.2,
- * {@link Protocols#wheelInTick}): the click synced the slot, a key or notch of its own tick came before it, and one of the
- * next tick is only sent by that tick's own click or a tick later. A slot change with no click, dig or swing behind it in
- * the tick after an attack or a use is a module that puts its item back: AutoPot, AutoSoup, AutoTool, attribute swaps.
- * (Pick block comes after the clicks; no survival tick picks a block and hits an entity, and a use and a middle click
- * inside 50 ms are rare.) D judges one rule on 1.9+,
- * an attack in the tick its client closed a window: up to 1.12.2 as on 1.8.9; from 1.13 the keys come between the ticks
- * and only {@code Minecraft.missTime} stops the click, which mods for 1.8 fights take away, so the tick must hold a
- * window click too (slot, inventory key and attack inside 50 ms are no hand's). O(1) per packet, no allocation unless it
- * reports.
- */
+/** PacketOrderA-E: what one 1.8.9 client tick can contain. See {@code docs/checks/packetorder.md}. */
 public final class PacketOrderChecks extends CheckFamily implements PlayerContext.DigListener,
         PlayerContext.PlaceListener, PlayerContext.InteractListener, PlayerContext.FlagListener,
         PlayerContext.TickListener, PlayerContext.WindowListener {

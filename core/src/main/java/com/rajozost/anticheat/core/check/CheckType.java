@@ -329,10 +329,8 @@ public enum CheckType {
     KILLAURA_H("KillAura", "H", "turned its keys against every rotation (silent aura Movement fix)"),
     /** Entity right click (C02 INTERACT/INTERACT_AT) that Minecraft.rightClickMouse cannot send (aura AutoBlock). */
     KILLAURA_J("KillAura", "J", "right-clicked a player with packets a vanilla click cannot send (aura AutoBlock)"),
-    /** Attacked a fake player shown only to it, behind its view, without turning to it (360-degree aura). */
-    KILLAURA_K("KillAura", "K", "attacked a bait shown only to it, behind its view"),
-    /** Attacked a clone of a guard shown only to it, hidden behind the guard on every line of sight (Prison aura). */
-    KILLAURA_L("KillAura", "L", "attacked a guard clone hidden behind the guard"),
+    // KillAuraK (fake player behind the view) and KillAuraL (copy of a guard) were deleted 2026-12-23
+    // (docs/checks/removed.md). The IDs are never reused.
     /** Three different players attacked within 10 ticks, each with its own swing, by turns no hand keeps up (switch aura). */
     KILLAURA_M("KillAura", "M", "attacked three different players, turning between them faster than a hand keeps up"),
     /** Smoothed turn onto a new target: 5 smaller and smaller yaw turns, each the same share of the angle left to it. */

@@ -19,10 +19,6 @@ import java.util.function.Supplier;
  *   <li>B: two block clicks in one tick at different targets. Exact</li>
  *   <li>C: {@value #STREAK_2} in a row 2 ticks apart, or {@value #STREAK_3} in a row 3 ticks apart</li>
  * </ul>
- * A click tick has a block click, or a face-255 click of an item that does nothing
- * ({@link ConnectionEvents#USE_NONE}: air under a bridge). A second press in a tick, or a sword, bow or food, ends the
- * run: a held button does not do that. A client that skips idle ticks spends one of those it can have skipped
- * ({@link SkipClock}) on every further target. O(1) per packet; allocates only when it reports.
  */
 public final class FastPlaceChecks extends CheckFamily implements PlayerContext.PlaceListener,
         PlayerContext.TickListener, PlayerContext.ItemUseListener {

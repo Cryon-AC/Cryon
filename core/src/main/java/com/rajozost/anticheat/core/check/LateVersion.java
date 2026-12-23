@@ -31,8 +31,7 @@ public final class LateVersion {
 
     /** Whether {@code check}'s reports count for a 1.9+ client whose version was named after the join. */
     public static boolean judged(CheckType check) {
-        // KillAuraK and L (bait, guard clone) are classes of their own; BacktrackE is judged with the hits.
-        return check != CheckType.BACKTRACK_E && FAMILIES.contains(check.family())
-                || check == CheckType.KILLAURA_K || check == CheckType.KILLAURA_L;
+        // BacktrackE is judged with the hits.
+        return check != CheckType.BACKTRACK_E && FAMILIES.contains(check.family());
     }
 }

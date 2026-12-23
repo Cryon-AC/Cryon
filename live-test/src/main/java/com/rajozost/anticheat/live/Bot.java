@@ -1246,24 +1246,6 @@ public class Bot {
         return null;
     }
 
-    /**
-     * Why an aura's AntiBot does not take {@code r} for a real player, or null if it does. It asks for what LiquidBounce
-     * legacy's asks for by default, and for its armor and ping options: an entity id a server hands out, a tab-list entry
-     * with a ping, armor, and a move on the ground.
-     */
-    public String notReal(RemotePlayer r) {
-        if (r.entityId < 0 || r.entityId >= 1_000_000_000) {
-            return "entity id " + r.entityId;
-        }
-        if (tabPings.getOrDefault(entityUuids.get(r.entityId), 0) <= 0) {
-            return "no ping in the tab list";
-        }
-        if (!r.armored) {
-            return "no armor";
-        }
-        return r.walked ? null : "no move on the ground";
-    }
-
     private final Map<UUID, Integer> tabPings = new HashMap<>();
     private final Map<UUID, String> tabNames = new HashMap<>();
     private static final java.util.regex.Pattern TEXT = java.util.regex.Pattern.compile("\"text\":\"((?:[^\"\\\\]|\\\\.)*)\"");

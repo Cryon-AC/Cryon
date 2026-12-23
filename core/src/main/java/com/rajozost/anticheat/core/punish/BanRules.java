@@ -204,7 +204,6 @@ public final class BanRules {
             case PINGSPOOF_F:
             case PINGSPOOF_G:
             case PINGSPOOF_H:
-            case KILLAURA_K:
             case AUTOFISH_B:
             case VELOCITY_E:
             case VELOCITY_G:

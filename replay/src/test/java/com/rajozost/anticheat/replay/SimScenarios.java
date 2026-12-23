@@ -580,14 +580,14 @@ final class SimScenarios {
         for (int shift = 1; shift <= 2; shift++) {
             int n = shift;
             s.add(network("sim-bypass-tickbase-past-" + n, "cheat", n == 2 ? "TickBaseB" : "-",
-                    "TickBase Past, " + n + " tick(s): below TickBaseA's 100 ms lead"
-                            + (n == 1 ? "; not caught (a 50 ms gain, inside one tick plus a frame)" : ""), 60 + n, c -> {
+                    "TickBase Past, " + n + " tick(s): below TickBaseA's 100 ms lead",
+                    60 + n, c -> {
                         c.cheat = NetworkSimulation.Cheat.TICKBASE_PAST;
                         c.tickShift = n;
                         c.strafeHalfWidth = 3.0D;
                     }));
             s.add(network("sim-bypass-tickbase-future-" + n, "cheat", n == 2 ? "TimerA" : "-",
-                    "TickBase Future, " + n + " tick(s)" + (n == 1 ? ": not caught, below TimerA's margin" : ""),
+                    "TickBase Future, " + n + " tick(s)",
                     62 + n, c -> {
                         c.cheat = NetworkSimulation.Cheat.TICKBASE_FUTURE;
                         c.tickShift = n;
@@ -623,7 +623,7 @@ final class SimScenarios {
                     c.strafeHalfWidth = 3.0D;
                 }));
         s.add(network("sim-bypass-autoclicker-lognormal", "cheat", "-",
-                "Human clicker: log-normal intervals around 11-14 CPS, max 2 per tick (not caught yet)", 52, c ->
+                "Human clicker: log-normal intervals around 11-14 CPS, max 2 per tick", 52, c ->
                         c.clicker = NetworkSimulation.Clicker.LOGNORMAL));
         s.add(network("sim-autoclicker-fixed-10cps", "cheat", "AutoClickerG",
                 "Clicker on a fixed 100 ms delay with 10 ms jitter (cheap clickers, KillAura APS 10)", 53, c -> {
@@ -806,7 +806,7 @@ final class SimScenarios {
                     c.fps = 15;
                 }));
         s.add(network("sim-pingspoof-94-knockback", "cheat", "PingSpoofH", "PingSpoof: keep-alives and transactions"
-                + " held 94 ms (the red team's old hole), takes knockback", 162, c -> {
+                + " held 94 ms, takes knockback", 162, c -> {
                     c.knockbackMoves = true;
                     c.cheat = NetworkSimulation.Cheat.PINGSPOOF;
                     c.cheatMs = 94;

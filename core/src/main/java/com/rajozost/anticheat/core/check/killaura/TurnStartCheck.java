@@ -13,23 +13,8 @@ import java.util.function.Consumer;
 /**
  * AimH, second rule: how a turn onto a player starts. The first rule needs one fixed share of the angle left, so
  * smoothing that draws a new share every tick, or aims at a wandering point, passes it. Such smoothing still closes a
- * share of the whole angle in its very first tick, which is therefore its fastest. A hand starts somewhere inside a tick
- * and has to speed up first.
- *
- * <p>A move is a row of ticks whose yaw turns at least {@value #STILL} degree the same way, after a tick that did not. It
- * is judged when it turned {@value #MIN_ANGLE}+ degrees, {@value #MIN_LARGEST}+ of them in one tick, ended on a player
- * {@value #MIN_DISTANCE}-{@value #MAX_DISTANCE} blocks away and that player is attacked during it or within
- * {@value #ATTACK_WINDOW} ticks. It started at full speed if its first tick is its largest turn and covered at least the
- * share of the move that the second covers of the rest; it started as a hand's if the largest turn came up to
- * {@value #LATE_START} ticks later. Anything else says nothing: a hand's quick flick with a correction behind it, or a
- * flick over in two ticks (real ones cover up to 97 % in the first). The check fails while {@value #LIMIT} of the last
- * {@value #WINDOW} judged moves started at full speed.
- *
- * <p>Measured 2026-12-22 (docs/checks/aim.md): traces without an aim cheat 1 of 204 moves, simulated hands up to 13 %,
- * smoothing by a random share 53-87 %. A move with two flying packets under {@value #MIN_GAP_MILLIS} ms apart is not
- * judged: below about 40 frames per second a tick gets the mouse of one frame or of two. A server rotation, riding or an
- * unknown look drops the move, not the window. No allocation after construction; the players are scanned once per move
- * that turned far enough.
+ * share of the whole angle in its very first tick, which is therefore its fastest. A hand starts somewhere inside a
+ * tick and has to speed up first.
  */
 final class TurnStartCheck implements Consumer<TrackedPlayer> {
 

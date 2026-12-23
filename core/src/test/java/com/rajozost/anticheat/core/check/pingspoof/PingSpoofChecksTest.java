@@ -202,11 +202,6 @@ class PingSpoofChecksTest {
      * plus {@code held} ms the client holds it, and one kernel sample a second reading {@code kernel} ms.
      */
     private long play(long t, int seconds, long network, long held, long kernel) {
-        return play(t, seconds, network, held, kernel, 0);
-    }
-
-    /** The same behind a proxy: {@code kernel} is its ping to the client, {@code backend} the server's to the proxy. */
-    private long play(long t, int seconds, long network, long held, long kernel, long backend) {
         java.util.Random random = new java.util.Random(7);
         for (int s = 0; s < seconds; s++) {
             for (int i = 0; i < 20; i++) {
@@ -214,7 +209,7 @@ class PingSpoofChecksTest {
                 answerTransaction(t + (network + held + random.nextInt(17)) * MS);
                 t += 50 * MS;
             }
-            checks.kernelRtt(player, t, kernel * MS, backend * MS);
+            checks.kernelRtt(player, t, kernel * MS);
         }
         return t;
     }
@@ -228,16 +223,6 @@ class PingSpoofChecksTest {
         assertTrue(checks.failures(CheckType.PINGSPOOF_C) >= 2);
         assertTrue(checks.violations(CheckType.PINGSPOOF_C) > 0);
         assertTrue(checks.maxExcessNanos() > 190 * MS);
-    }
-
-    /** Behind a proxy 90 ms away: the hop to it is network, a hold of 100 ms on top is not. */
-    @Test
-    void aHoldBehindADistantProxyFailsPingSpoofC() {
-        long t = play(0, 60, 110, 0, 20, 90);
-        assertEquals(0, checks.failures(CheckType.PINGSPOOF_C), violations.toString());
-        play(t, 40, 110, 100, 20, 90);
-        assertTrue(checks.failures(CheckType.PINGSPOOF_C) >= 2, "failures " + checks.failures(CheckType.PINGSPOOF_C));
-        assertTrue(violations.get(0).detail.contains("network ping 110 ms"), violations.get(0).detail);
     }
 
     @Test

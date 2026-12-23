@@ -9,7 +9,6 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.proxyprobe.PeerGuard;
 import com.rajozost.anticheat.core.perf.Perf;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;

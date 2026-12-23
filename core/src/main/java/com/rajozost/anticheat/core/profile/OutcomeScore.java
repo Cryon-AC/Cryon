@@ -7,20 +7,6 @@ import java.util.UUID;
  * Outcome score (F7): how much the player's fights give it compared with the server's players at a similar ping,
  * whatever the method. Staff information for {@code /ac profile}, never a check or a ban reason on its own. See
  * {@code docs/checks/profile.md}.
- *
- * <p>Three numbers, each normalised by the player's own close, slow or narrow hit rate (its level) and ranked
- * against the population:
- * <ul>
- *   <li>far ratio: hit rate at 3.2+ blocks over its own at under 2.5 (a hand loses accuracy with distance);</li>
- *   <li>fast ratio: hit rate on a fast opponent over its own on a slow one;</li>
- *   <li>wide ratio: hit rate 10+ degrees off the crosshair over its own within 10.</li>
- * </ul>
- * All three are hit rates per click on the player the click was aimed at, so they mean the same in a duel and in a
- * crowded FFA (no "who hit first" or combo numbers: in FFA knockback does not say who dealt it).
- * Each is ranked against the other stored players in the same ping band (under 60, 60-120, 120+ ms; all players
- * when the band has fewer than {@value #MIN_PLAYERS}); the score is the mean percentile of the ranked numbers, shown
- * when at least {@value #MIN_METRICS} are ranked. A strong legit player is high in one, a cheat that wins by its
- * method (reach, aura) in all of them at once.
  */
 public final class OutcomeScore {
 

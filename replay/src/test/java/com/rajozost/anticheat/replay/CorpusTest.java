@@ -351,7 +351,6 @@ class CorpusTest {
         JumpResetChecks velocity = new JumpResetChecks(cfg, rate);
         AutoClickerChecks clicker = new AutoClickerChecks(cfg, rate);
         CriticalsChecks criticals = new CriticalsChecks(cfg, rate);
-        MotionView openAir = (a, b, c, d, e, f, acked) -> true;
         // 1.9+: sword blocks as a server with ViaVersion's default settings gives them.
         int swords = via ? SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM : 0;
         // The test server's floors are plain blocks (no ice or slime).
@@ -841,8 +840,7 @@ class CorpusTest {
             } else if (t == CheckType.WALL_E) {
                 summary.append(String.format(" %s %d/%d (%d judged)", t.id(), entityWalls.aimedFailures(),
                         entityWalls.aimedViolations(), entityWalls.aimedJudged()));
-            } else if (t != CheckType.WALL_A && t != CheckType.WALL_D // in the walls summary below
-                    && t != CheckType.KILLAURA_K && t != CheckType.KILLAURA_L) { // K/L: no trace holds a bait or clone
+            } else if (t != CheckType.WALL_A && t != CheckType.WALL_D) { // in the walls summary below
                 summary.append(String.format(" %s %d/%d", t.id(), checks.failedAttacks(t), checks.violations(t)));
             }
         }

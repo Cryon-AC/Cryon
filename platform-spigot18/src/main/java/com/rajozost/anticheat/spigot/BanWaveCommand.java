@@ -9,7 +9,7 @@ import org.bukkit.plugin.Plugin;
 import java.util.List;
 import java.util.Locale;
 
-/** {@code /ac banwave} and {@code /ac discord}: the ban wave queue and the Discord webhook. */
+/** {@code /ac banwave}: the ban wave queue. */
 final class BanWaveCommand {
 
     private final Plugin plugin;
@@ -112,29 +112,5 @@ final class BanWaveCommand {
                     + ")" + ChatColor.GRAY + " queued " + BanWave.duration(now - e.queuedAt) + ", by " + e.by);
         }
         sender.sendMessage(ChatColor.GRAY + "/ac banwave run|cancel <player>|add <player> [reason]|clear|on|off");
-    }
-
-
-    /** {@code /ac discord}: status; {@code test} posts a test message; {@code on}/{@code off}. */
-    void discord(CommandSender sender, String[] args) {
-        String sub = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "";
-        String p = ChatTheme.PREFIX + ChatColor.WHITE;
-        if (sub.equals("on") || sub.equals("off")) {
-            checks.setDiscordEnabled(sub.equals("on"), sender.getName());
-        } else if (sub.equals("test")) {
-            boolean ok = checks.discord().test("Test message from " + sender.getName() + " on "
-                    + Bukkit.getServerName() + ".");
-            sender.sendMessage(ok ? p + "Test message sent to Discord (arrives within a few seconds)."
-                    : ChatColor.RED + "Discord is not active: set discord.enabled: true and discord.webhook-url in"
-                    + " config.yml, and run /ac reload.");
-            return;
-        }
-        DiscordWebhook.Settings s = checks.discord().settings();
-        sender.sendMessage(p + "Discord " + (s.enabled ? ChatColor.GREEN + "on" : ChatColor.RED + "off")
-                + ChatColor.WHITE + ", webhook " + (s.usable() ? (checks.discordActive() ? "ok" : ChatColor.RED
-                + "rejected by Discord" + ChatColor.WHITE) : s.url.isEmpty() ? ChatColor.RED + "missing" + ChatColor.WHITE
-                : ChatColor.RED + "invalid (must start with https://)" + ChatColor.WHITE) + ". Alerts "
-                + (s.alerts ? (s.confirmedOnly ? "confirmed only" : "all") : "off") + ", bans "
-                + (s.bans ? "on" : "off") + ".");
     }
 }

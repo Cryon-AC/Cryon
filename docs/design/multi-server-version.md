@@ -47,12 +47,9 @@ because only a 1.8.8 server loads them. On 2026-12-22, 110 uses in 13 classes:
 | `ItemUseKinds`, `ClientBlockChanges`, `DigTargets` | `ItemStack.getTypeId`, 1.8 item names, `Enchantment.DIG_SPEED` | Canonical item ids (§3.7) |
 | `BukkitPredictionWorld` | `PotionEffectType.FAST_DIGGING` | Canonical effects (§3.7) |
 | `VelocityProbe`, `FishBaitService`, `FishHooks` | `STATIONARY_WATER`, `WEB`, `PlayerFishEvent.getHook` returning `Fish` | Engine method |
-| `menu.CheckMenu` | 24 1.8 material names for icons, `InventoryView` as a class | Engine icon table |
-| `BanWaveCommand` | `Bukkit.getServerName` | A config value |
+| `menu.CheckMenu` | 23 1.8 material names for icons, `InventoryView` as a class | Engine icon table |
 
-Reflection into the server, which the test cannot see: `GuardCloneService.nextEntityId` reads
-`net.minecraft.server.<v1_8_R3>.Entity.entityCount` (an `AtomicInteger` named `ENTITY_COUNTER` on modern servers),
-`PistonBlocks` reads CraftBukkit 1.8's anonymous `val$moved` list, `EspShield` reflects the tab name's Adventure type,
+Reflection into the server, which the test cannot see: `PistonBlocks` reads CraftBukkit 1.8's anonymous `val$moved` list, `EspShield` reflects the tab name's Adventure type,
 `AntiCheatPlugin.viaTickEnd` probes a ViaVersion class. All have fallbacks; the modern engine gets its own.
 
 `plugin.yml` has no `api-version`, so a 1.13+ server would load Cryon as a legacy plugin (Bukkit's

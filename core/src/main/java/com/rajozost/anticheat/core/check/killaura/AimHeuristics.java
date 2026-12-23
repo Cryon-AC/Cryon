@@ -10,17 +10,15 @@ import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 /**
- * AimH: aim smoothing. A rotation is judged while the player attacked within the last {@value #COMBAT_TICKS} ticks. Each
- * limit sits just above the most any human did in the corpus and the project traces (2026-11-22: 145 traces). See
+ * AimH: aim smoothing. A rotation is judged while the player attacked within the last {@value #COMBAT_TICKS} ticks.
+ * Each limit sits just above the most any human did in the corpus and the project traces (2026-11-22: 145 traces). See
  * {@code docs/checks/aim.md}.
- *
  * <ul>
  *   <li>AimH: {@value #PROP_RUN} yaw turns in a row are one share {@code k} of the angle left to the attacked player's
  *       centre (each within one mouse step, angle at least {@value #PROP_MIN_ERROR} degrees, k between
  *       {@value #PROP_MIN_SHARE} and {@value #PROP_MAX_SHARE}): smoothing that moves k % of the remaining angle per
  *       tick, also against a moving target and with turns rounded to mouse steps.</li>
  * </ul>
- * GCD (rotations that are not whole mouse steps) is KillAuraD; snaps are KillAuraF.
  */
 final class AimHeuristics {
 

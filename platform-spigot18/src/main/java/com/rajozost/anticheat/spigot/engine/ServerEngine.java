@@ -22,7 +22,7 @@ public interface ServerEngine {
 
     /**
      * True if the whole plugin runs on this server: the world services ({@code WallService} and the checks it drains),
-     * the probes, baits and clones, anti-ESP, the menu, the commands and every check. False runs only the packet
+     * the probes and baits, anti-ESP, the menu, the commands and every check. False runs only the packet
      * bridges and the pings (sessions and latency, no check), while the engine is being built (phase 2).
      */
     boolean fullPlatform();

@@ -39,24 +39,6 @@ import java.util.function.Supplier;
  * Block clicks and digs the client could not have made from where it stood. They come from one pick: a ray from the eye
  * of the previous tick along the look, up to the block reach, that stops at the first block or entity it enters. Model,
  * measurements and limits: {@code docs/checks/interact.md}.
- * <ul>
- *   <li><b>InteractA</b>: every line from every possible eye to the clicked point or the dug block crosses a layer of
- *       full blocks first ({@link LineOfSight}), or every look ray that reaches a dug block does. Judged on the main
- *       thread ({@link #drain}), and confirmed on a later drain only if the wall still stands.</li>
- *   <li><b>InteractB</b>: every such line enters another player's box first ({@link PlayerCovers}), or, on 1.9+, that of
- *       an end crystal the player has not hit. Not while the eye may be inside a player.</li>
- *   <li><b>InteractC</b>: the dug block is beyond the block reach.</li>
- *   <li><b>InteractD</b>: no ray along any candidate rotation enters the dug block. Not in a tick where the server set
- *       the rotation.</li>
- *   <li><b>InteractE</b>: a dug face every possible eye is behind. Full cubes only.</li>
- * </ul>
- * Block clicks out of reach or off the look are ScaffoldC's and ScaffoldB's. 1.9+ clients are judged by their own
- * release's pick ({@link BlockPick}); InteractB only where the span is certainly one tick. A click only the eye of a
- * lower pose explains waits for the blocks around the player ({@link PoseClicks}). Nothing is judged while the player may
- * ride, spectate or look through another entity.
- *
- * <p>Network thread: fixed arrays for at most {@value #MAX_PENDING} interactions per tick; a query for the main thread
- * is allocated per interaction (a few per second at most), at most {@value #MAX_QUEUED} wait.
  */
 public final class InteractChecks extends CheckFamily
         implements PlayerContext.PlaceListener, PlayerContext.DigListener,

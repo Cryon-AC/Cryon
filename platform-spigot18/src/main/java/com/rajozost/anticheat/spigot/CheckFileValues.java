@@ -44,9 +44,9 @@ final class CheckFileValues {
     static final String[] REMOVED_CHECKS = {"BacktrackD", "CombatScoreA", "AimJ", "AimO", "AimA", "AimB", "AimC",
             "AimD", "AimE", "AimF", "AimG", "AimI", "AimK", "AimL", "AimN", "AutoClickerF",
             "AutoRespawnA", "BlinkA", "BlinkC", "FakeLagB", "FastBowA", "FastEatA", "FastLadderA", "FlyA", "FlyB",
-            "HitboxC", "KeepSprint", "KeepSprintA", "KeepSprintB", "KnockbackDelayA", "KnockbackDisplaceA", "LagScoreA", "NoSlow",
-            "NoSlowA", "NoSlowB", "RegenA", "ScaffoldG", "ShiftA", "SpeedA", "SpeedB", "SpeedC", "SprintB", "SprintC",
-            "StepA", "StepB", "TimerC", "VelocityA", "VelocityB", "VelocityC", "VelocityD", "VelocityF", "VelocityH",
+            "HitboxC", "KeepSprint", "KeepSprintA", "KeepSprintB", "KillAuraK", "KillAuraL", "KnockbackDelayA",
+            "KnockbackDisplaceA", "LagScoreA", "NoSlow", "NoSlowA", "NoSlowB", "RegenA", "ScaffoldG", "ShiftA",
+            "SpeedA", "SpeedB", "SpeedC", "SprintB", "SprintC", "StepA", "StepB", "TimerC", "VelocityA", "VelocityB", "VelocityC", "VelocityD", "VelocityF", "VelocityH",
             "VelocityJ", "WTapC"};
 
     /** Set once a config.yml listing every check with its defaults (before 2026-12-16) has been cut down. */
