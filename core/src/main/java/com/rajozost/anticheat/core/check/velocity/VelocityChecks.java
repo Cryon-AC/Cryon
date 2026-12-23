@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.velocity;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.check.CheckConfig;
@@ -76,6 +77,12 @@ import java.util.function.Supplier;
  * {@link #I_PEAK} (the sharpest anticipation allowed) and two standard errors; a reset fails when the binomial tail is
  * below {@code 10^-margin}.
  *
+ * <h2>VelocityF: a cut hidden behind an input no key gives</h2>
+ * VelocityB accepts one input of any length up to the strongest key, so a cut of a few percent passes as "half a W".
+ * The client's input has only a few lengths ({@link #magnitudes}: keys, sneak, item, sprint, straight or diagonal), so
+ * each knockback in the air or on a plain floor is judged again with only those; {@link #MIN_CUTS} cut ones among the
+ * last {@link #CUT_WINDOW} fail.
+ *
  * <h2>1.9+ clients (ViaVersion): version branches</h2>
  * The same rules with the client release's own facts ({@link Protocols}, {@code docs/CLIENT-1.9.md}): motion under
  * 0.003 is zeroed from 1.9 (0.005 before), from 1.21.5 the horizontal motion as a whole by its length; from 1.14 z
@@ -85,7 +92,7 @@ import java.util.function.Supplier;
  * move threshold: the tick before a packet may then be any number of ticks back ({@link TickGaps}). A knockback tick is
  * judged from a start up to the threshold away unless the fall proves no tick was skipped; a knockback the client may
  * have taken in a skipped tick (every judged axis small enough after input, a jump and the attacks to stay under the
- * threshold) is neither passed nor failed; the ticks after (VelocityC, J) are followed only where the motion before
+ * threshold) is neither passed nor failed; the ticks after (VelocityC, H, J) are followed only where the motion before
  * them proves the packet came in the next tick.
  *
  * <h2>Threads</h2>
@@ -94,7 +101,7 @@ import java.util.function.Supplier;
  * back through two lock-free rings, so a knockback allocates nothing once the pool holds what was in flight at once.
  */
 public final class VelocityChecks implements PlayerContext.TickListener, PlayerContext.MotionListener,
-        AttackListener {
+        AttackListener, PlayerContext.ItemUseListener {
 
     /** Velocities smaller than this (blocks per tick, up or down) are not judged on that axis. */
     static final double MIN_VERTICAL = 0.1D;
@@ -121,7 +128,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     static final double HALF_WIDTH = 0.3D;
     /** Ticks a velocity may have arrived in that VelocityB keeps for the main thread (the window is the ping). */
     static final int MAX_CANDIDATES = 8;
-    static final int CAND_VALUES = 3;
+    static final int CAND_VALUES = 6;
     static final double PLAYER_HEIGHT = 1.8D;
     static final double STEP_HEIGHT = 0.5D;
     /**
@@ -143,6 +150,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     static final byte OUTCOME_NONE = 0;
     static final byte OUTCOME_RESET = 1;
     static final byte OUTCOME_EARLY = 2;
+    /** VelocityF: knockbacks remembered, and how many of them must be cut beyond the keys to fail. */
+    static final int CUT_WINDOW = 20;
     /** VelocityI: placed knockbacks kept, ground ticks needed in the knockback tick and in the tick before. */
     static final int I_WINDOW = 100;
     static final int I_MIN_TICKS = 20;
@@ -153,9 +162,18 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
      * smallest whole step above it.
      */
     static final double I_PEAK = 4.0D;
+    static final int MIN_CUTS = 5;
+    /**
+     * VelocityH: blocks an air tick after a knockback may be off the exact 1.8.9 move (friction, attack slowdowns and one
+     * key input of a length the keys give) with all three positions sent. Client float error is under 1e-6 and a
+     * Fast Math sine table moves the input under 5e-5.
+     */
+    static final double AFTER_EPSILON = 1.0e-4D;
+    /** Most distinct input lengths per key class ({@link #magnitudes}). */
+    static final int MAX_MAGNITUDES = 24;
     /**
      * {@code EntityLivingBase.moveEntityWithHeading} on a plain floor: {@code slipperiness * 0.91F} as a float, applied
-     * after a move that started on the ground (VelocityJ).
+     * after a move that started on the ground (VelocityJ, VelocityH).
      */
     static final double GROUND_FRICTION = (double) (0.6F * 0.91F);
     /** {@code moveEntityWithHeading}: {@code motionY -= 0.08D; motionY *= 0.9800000190734863D} after every move. */
@@ -172,6 +190,18 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
      */
     static final double UNLOADED_MOTION = -0.1D * DRAG;
     static final int UNLOADED_TICKS = 200;
+    /** {@code EntityLivingBase.moveEntityWithHeading}: 0.16277136 / (0.6 * 0.91)^3 on a plain floor, as floats. */
+    static final float PLAIN_FLOOR_FACTOR;
+
+    static {
+        float f4 = 0.6F * 0.91F;
+        PLAIN_FLOOR_FACTOR = 0.16277136F / (f4 * f4 * f4);
+    }
+
+    /** {@code EntityLivingBase.jumpMovementFactor}: speedInAir, and speedInAir * 1.3 after a sprinting tick. */
+    static final float AIR_FACTOR = 0.02F;
+    static final float AIR_FACTOR_SPRINT = (float) ((double) 0.02F + (double) 0.02F * 0.3D);
+
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
 
@@ -189,7 +219,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     /** This tick's key directions ({@link #directions}) and the misses of one velocity (network thread). */
     private final double[] dirX = new double[8];
     private final double[] dirZ = new double[8];
+    private final int[] dirClass = new int[8];
     private final double[] boundMisses = new double[3];
+    private final double[] exactMisses = new double[3];
     private final double[] sweepBoxX = new double[6];
     private final double[] sweepBoxZ = new double[6];
     private final double[] afterBox = new double[6];
@@ -301,13 +333,38 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private int iBeforeJumps;
     /** Lowest log10 chance seen (0 before one), for diagnostics. */
     private double iLowestLog;
-    /** VelocityJ (network thread): counts the knockbacks followed, the last one is the one being followed. */
-    private long knockbackNo;
+    // VelocityB's exact input: an item that may be in use (block hit, eating, bow) and the input lengths of this tick
+    // per key class (bit 0: diagonal, bit 1: forward held).
+    private boolean itemPossible;
+    private boolean itemEnded;
+    private long itemEndSeq = -1;
+    private boolean itemThisTick;
+    private final double[][] magnitudes = new double[4][MAX_MAGNITUDES];
+    private final int[] magnitudeCount = new int[4];
+    // VelocityF (main thread): the last judged knockbacks, whether each was cut beyond the keys.
+    private final boolean[] cutRing = new boolean[CUT_WINDOW];
+    private int cutNext;
+    private int cutCount;
+    private int cutRecent;
+    private long cutJudged;
+    private long cutsTotal;
 
     // Main thread.
+    // VelocityH (main thread): knockbacks whose ticks after were judged, whether each had a cut tick.
+    private final boolean[] afterRing = new boolean[CUT_WINDOW];
+    private int afterNext;
+    private int afterCount;
+    private int afterRecent;
+    private long afterKb = -1;
+    private boolean afterKbJudged;
+    private boolean afterKbDone;
+    private long afterJudged;
+    private long afterCuts;
+    /** VelocityH (network thread): knockbacks followed into the air so far, the id of the one being followed. */
+    private long knockbackNo;
     private final Buffer[] buffers = {new Buffer(CheckType.VELOCITY_A), new Buffer(CheckType.VELOCITY_B),
-            new Buffer(CheckType.VELOCITY_C), new Buffer(CheckType.VELOCITY_E), new Buffer(CheckType.VELOCITY_I),
-            new Buffer(CheckType.VELOCITY_J)};
+            new Buffer(CheckType.VELOCITY_C), new Buffer(CheckType.VELOCITY_E), new Buffer(CheckType.VELOCITY_F),
+            new Buffer(CheckType.VELOCITY_H), new Buffer(CheckType.VELOCITY_I), new Buffer(CheckType.VELOCITY_J)};
     private long judged;
     // /ac profile: settled horizontal knockbacks and the summed share of each the client moved.
     private long knockbacks;
@@ -397,6 +454,33 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     }
 
     @Override
+    public void onItemUse(PlayerContext player, int kind) {
+        // Kept possible until the client certainly stopped (as PredictionChecks): the input is then x0.2.
+        itemPossible = true;
+        itemEnded = false;
+        itemEndSeq = -1;
+    }
+
+    @Override
+    public void onItemUseEnd(PlayerContext player, boolean fromServer) {
+        if (fromServer) {
+            itemEndSeq = Math.max(itemEndSeq, player.latency().sentSequence());
+        } else {
+            itemEnded = true;
+        }
+    }
+
+    @Override
+    public void onServerUseFlag(PlayerContext player, boolean using) {
+        // The byte starts a use on the client without a C08 (after a tap shorter than the round trip), or ends one.
+        if (using) {
+            onItemUse(player, ConnectionEvents.USE_UNCLEAR);
+        } else {
+            onItemUseEnd(player, true);
+        }
+    }
+
+    @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (player.skipsTicks() && player.tickStatusOnly()) {
             // A translator's packet for a tick the client skipped (it moved nothing): the next packet is the tick.
@@ -404,6 +488,15 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         }
         SelfState self = player.self();
         long acked = player.latency().ackedSequence();
+        itemThisTick = itemPossible;
+        if (itemEndSeq >= 0 && acked > itemEndSeq) {
+            itemEndSeq = -1;
+            itemEnded = true;
+        }
+        if (itemEnded && itemEndSeq < 0) {
+            itemPossible = false;
+            itemEnded = false;
+        }
         respawned(player);
         clientSpeed.tick(acked, self.sprinting());
         int attacks = attacksThisTick;
@@ -514,7 +607,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     }
 
     /**
-     * VelocityC: this airborne tick's displacement must follow from the previous one; VelocityJ: so must
+     * VelocityC and VelocityH: this airborne tick's displacement must follow from the previous one; VelocityJ: so must
      * its height.
      */
     private void follow(PlayerContext player, SelfState self, long acked, int attacks) {
@@ -554,10 +647,14 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         c.i1 = attacks;
         carriedFrom(c);
         offer(c);
+        if (unreported > 0.0D) {
+            return;
+        }
+        offerExact(player, self, acked, attacks, AIR_FRICTION, box, ticksAfter, false);
     }
 
     /**
-     * VelocityJ: an air tick whose previous move started on the ground (the first one after a knockback
+     * VelocityJ and VelocityH: an air tick whose previous move started on the ground (the first one after a knockback
      * that found the player standing, or after a jump in the ticks after). That move's motion was multiplied by the
      * floor's friction (0.546 on a plain floor, {@code moveEntityWithHeading} picks it from onGround before the move),
      * not the air's 0.91, so VelocityC leaves the tick out; and every tick after it follows from it, so a cut in exactly
@@ -610,6 +707,10 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double hMiss = best - AIR_ACCEL - unreported - EPSILON;
         offerJ(player, acked, hMiss, vMiss, box, ticksAfter, attacks, true, Math.sqrt(dx * dx + dz * dz),
                 h * GROUND_FRICTION, stepRise);
+        if (unreported > 0.0D) {
+            return;
+        }
+        offerExact(player, self, acked, attacks, GROUND_FRICTION, box, ticksAfter, true);
     }
 
     /**
@@ -640,6 +741,41 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         box[5] = Math.max(ppZ, Math.max(prevZ, self.z())) + margin;
         self.addWebReach(protocol, box, margin, 0.0D, PLAYER_HEIGHT);
         return box;
+    }
+
+    /**
+     * VelocityH: the tick with only the air input lengths the keys give, all three positions sent; {@code friction}
+     * is the one the previous move used ({@code ground}: a plain floor, checked on the main thread).
+     */
+    private void offerExact(PlayerContext player, SelfState self, long acked, int attacks, double friction,
+                            double[] box, int ticksAfter, boolean ground) {
+        double px = prevX - ppX;
+        double pz = prevZ - ppZ;
+        double dx = self.x() - prevX;
+        double dz = self.z() - prevZ;
+        magnitudes(false, self.sneaking() || prevSneaking);
+        float yawRad = self.yaw() * (float) Math.PI / 180.0F;
+        float sin = VanillaMath.sin(yawRad);
+        float cos = VanillaMath.cos(yawRad);
+        double exact = Double.MAX_VALUE;
+        double scale = friction;
+        for (int k = 0; k <= Math.min(attacks, MAX_ATTACK_SLOWDOWNS); k++, scale *= 0.6D) {
+            exact = Math.min(exact, inputMiss(dx - cutH(px * scale, pz * scale), dz - cutH(pz * scale, px * scale), sin, cos,
+                    magnitudes, magnitudeCount));
+        }
+        Judgement h = judgement(player, CheckType.VELOCITY_H, exact - AFTER_EPSILON, acked);
+        h.box(box);
+        if (ground) {
+            groundFloor(h, box);
+        }
+        h.knockback = knockbackNo;
+        h.d0 = Math.sqrt(dx * dx + dz * dz);
+        h.d1 = Math.sqrt(px * px + pz * pz) * friction;
+        h.d2 = exact;
+        h.i0 = ticksAfter;
+        h.i1 = attacks;
+        carriedFrom(h);
+        offer(h);
     }
 
     /** 1.15+: the motion this tick carries was slowed by soul sand under the last sent position, if any was there. */
@@ -734,6 +870,36 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         j.i1 = attacks;
         carriedFrom(j);
         offer(j);
+    }
+
+    /**
+     * VelocityH: distance from the residual move {@code rx, rz} (the move minus the motion carried over) to no input or
+     * to one key input of a length in {@code mags}, along one of the eight key directions turned by the yaw
+     * ({@code Entity.moveFlying}).
+     */
+    static double inputMiss(double rx, double rz, float sin, float cos, double[][] mags, int[] magCount) {
+        // Squared distances, one root at the end.
+        double best = rx * rx + rz * rz;
+        for (int strafe = -1; strafe <= 1; strafe++) {
+            for (int forward = -1; forward <= 1; forward++) {
+                if (strafe == 0 && forward == 0) {
+                    continue;
+                }
+                double ux = strafe * cos - forward * sin;
+                double uz = forward * cos + strafe * sin;
+                double len = Math.sqrt(ux * ux + uz * uz);
+                ux /= len;
+                uz /= len;
+                int cls = (strafe != 0 && forward != 0 ? 1 : 0) | (forward == 1 ? 2 : 0);
+                double[] m = mags[cls];
+                for (int q = 0; q < magCount[cls]; q++) {
+                    double ex = rx - m[q] * ux;
+                    double ez = rz - m[q] * uz;
+                    best = Math.min(best, ex * ex + ez * ez);
+                }
+            }
+        }
+        return Math.sqrt(best);
     }
 
     /**
@@ -939,6 +1105,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         boolean edgeSneak = (prevOnGround || sneakInAir) && (prevSneaking || self.sneaking());
         // ... and only between two sent positions: a left-out one may hide where the edge stopped it.
         boolean sneakJudgeable = edgeSneak && prevOnGround && prevExact && self.positionExact();
+        boolean exactInput = magnitudes(prevOnGround, self.sneaking() || prevSneaking);
 
         Pending last = null;
         for (int n = 0; n < pendingSize; n++) {
@@ -991,10 +1158,23 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 boolean jumpBoth = jumpExact || (jumped && !jumpTooHigh && Math.abs(dy - p.vy) > slack)
                         || (jumpKeepsHigher && Math.abs(dy - p.vy) <= slack);
                 double[] bound = boundMisses;
-                horizontalMisses(p, dx, dz, slack, jumpBoth, jumped, accel, sin, cos, attacks, bound);
+                horizontalMisses(p, dx, dz, slack, jumpBoth, jumped, accel, sin, cos, attacks, null, null, bound);
                 double miss = bound[0];
                 double missX = bound[1];
                 double missZ = bound[2];
+                // VelocityF: the same with only the input lengths the keys, sneak, item and sprint allow (NaN
+                // when the attribute is not known).
+                double exact = Double.NaN;
+                double exactX = Double.NaN;
+                double exactZ = Double.NaN;
+                if (exactInput) {
+                    double[] keys = exactMisses;
+                    horizontalMisses(p, dx, dz, slack, jumpBoth, jumped, accel, sin, cos, attacks, magnitudes,
+                            magnitudeCount, keys);
+                    exact = keys[0];
+                    exactX = keys[1];
+                    exactZ = keys[2];
+                }
                 // Every tick in the window is kept: in the tick the client applied it a wall may have blocked one
                 // axis, so the closest tick on both axes need not be the one to judge.
                 double h = Math.sqrt(p.vx * p.vx + p.vz * p.vz);
@@ -1046,7 +1226,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                     idleX = Math.abs(p.vx) * slowest(attacks) - off <= needed;
                     idleZ = Math.abs(p.vz) * slowest(attacks) - off <= needed;
                 }
-                p.candidate(miss, missX, missZ, boxX, boxZ, prevY, edgeSneak, sneakJudgeable, idleX, idleZ);
+                p.candidate(miss, missX, missZ, exact, exactX, exactZ, boxX, boxZ, prevOnGround, prevX,
+                        prevY, prevZ, edgeSneak, sneakJudgeable, idleX, idleZ);
             }
         }
         if (last == null) {
@@ -1093,7 +1274,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         }
     }
 
-    /** The eight key directions of this tick's yaw ({@code Entity.moveFlying}), unit length. */
+
+    /** The eight key directions of this tick's yaw ({@code Entity.moveFlying}), unit length, and their key class. */
     private void directions(float sin, float cos) {
         int d = 0;
         for (int strafe = -1; strafe <= 1; strafe++) {
@@ -1107,6 +1289,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 double len = Math.sqrt(ux * ux + uz * uz);
                 dirX[d] = ux / len;
                 dirZ[d] = uz / len;
+                dirClass[d] = (strafe != 0 && forward != 0 ? 1 : 0) | (forward == 1 ? 2 : 0);
                 d++;
             }
         }
@@ -1116,11 +1299,12 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
      * Distance from the displacement to the nearest one a vanilla client could have made with this velocity, minus
      * the slack, on both axes ({@code out[0]}) and on x or z alone ({@code out[1]}, {@code out[2]}: the other axis may
      * have hit a block): positive means no input explains it. A sprint jump counts on both axes only with
-     * {@code jumpBoth} and on one axis with {@code jumpAxis}. The input is any length up to
-     * {@code accel}. Uses this tick's {@link #directions}; squared distances, one root per result.
+     * {@code jumpBoth} and on one axis with {@code jumpAxis}. {@code mags}: only these input lengths (VelocityF),
+     * otherwise any up to {@code accel}. Uses this tick's {@link #directions}; squared distances, one root per result.
      */
     private void horizontalMisses(Pending p, double dx, double dz, double slack, boolean jumpBoth, boolean jumpAxis,
-                                  double accel, float sin, float cos, int attacks, double[] out) {
+                                  double accel, float sin, float cos, int attacks, double[][] mags, int[] magCount,
+                                  double[] out) {
         double both = Double.MAX_VALUE;
         double onX = Double.MAX_VALUE;
         double onZ = Double.MAX_VALUE;
@@ -1149,6 +1333,26 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                     double nz = uz * uz;
                     boolean alongX = nx >= 1.0e-9D;
                     boolean alongZ = nz >= 1.0e-9D;
+                    if (mags != null) {
+                        int cls = dirClass[d];
+                        double[] m = mags[cls];
+                        for (int q = 0; q < magCount[cls]; q++) {
+                            double ex = rx - m[q] * ux;
+                            double ez = rz - m[q] * uz;
+                            double exx = ex * ex;
+                            double ezz = ez * ez;
+                            if (onBoth) {
+                                both = Math.min(both, exx + ezz);
+                            }
+                            if (alongX) {
+                                onX = Math.min(onX, exx);
+                            }
+                            if (alongZ) {
+                                onZ = Math.min(onZ, ezz);
+                            }
+                        }
+                        continue;
+                    }
                     // The input length that best explains the judged axes (both: the projection).
                     if (onBoth) {
                         double t = Math.max(0.0D, Math.min(accel, (rx * ux + rz * uz) / (nx + nz)));
@@ -1173,8 +1377,84 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     }
 
     /**
-     * Grows {@code box} to hold {@code add} as well.
+     * The input lengths {@code Entity.moveFlying} can add in this tick, per key class (bit 0: diagonal, bit 1: forward
+     * held), computed in the client's float arithmetic: keys x0.3 sneaking ({@code MovementInputFromOptions}), x0.2
+     * with an item in use ({@code EntityPlayerSP}), x0.98 ({@code EntityLivingBase.onLivingUpdate}), normalised to at
+     * least 1 and scaled by the friction: on the ground the movement speed attribute x {@link #PLAIN_FLOOR_FACTOR}
+     * (only the attributes the client may hold; the sprint modifier only with forward held, since sprinting stops
+     * without it, unless the server's modifier is still on), in the air {@link #AIR_FACTOR} or
+     * {@link #AIR_FACTOR_SPRINT}. False when the attribute is not known (a speed snapshot that may or may not have
+     * been processed): then only the bound is used.
      */
+    private boolean magnitudes(boolean ground, boolean sneak) {
+        if (ground && clientSpeed.unsure()) {
+            return false;
+        }
+        for (int c = 0; c < 4; c++) {
+            magnitudeCount[c] = 0;
+        }
+        float sneakKey = (float) (1.0F * 0.3D);
+        boolean serverSprint = clientSpeed.sprintEither(false);
+        for (int mi = 0; mi < 4; mi++) {
+            boolean sneaking = (mi & 1) != 0;
+            boolean item = (mi & 2) != 0;
+            if ((sneaking && !sneak) || (item && !itemThisTick)) {
+                continue;
+            }
+            float key = sneaking ? sneakKey : 1.0F;
+            if (item) {
+                key *= 0.2F;
+            }
+            for (int c = 0; c < 4; c++) {
+                boolean diagonal = (c & 1) != 0;
+                boolean forward = (c & 2) != 0;
+                if (ground) {
+                    // Sprinting needs forward held without sneak or item (EntityPlayerSP.onLivingUpdate).
+                    boolean sprint = (forward && mi == 0) || serverSprint;
+                    addMagnitude(c, clientSpeed.walk() * PLAIN_FLOOR_FACTOR, key, diagonal);
+                    addMagnitude(c, clientSpeed.maxWalk() * PLAIN_FLOOR_FACTOR, key, diagonal);
+                    if (sprint) {
+                        addMagnitude(c, clientSpeed.sprint() * PLAIN_FLOOR_FACTOR, key, diagonal);
+                        addMagnitude(c, clientSpeed.maxSprint() * PLAIN_FLOOR_FACTOR, key, diagonal);
+                    }
+                } else {
+                    addMagnitude(c, AIR_FACTOR, key, diagonal);
+                    addMagnitude(c, AIR_FACTOR_SPRINT, key, diagonal);
+                }
+            }
+        }
+        return true;
+    }
+
+    private void addMagnitude(int c, float friction, float key, boolean diagonal) {
+        double m = inputLength(friction, key, diagonal);
+        double[] list = magnitudes[c];
+        int n = magnitudeCount[c];
+        for (int i = 0; i < n; i++) {
+            if (Math.abs(list[i] - m) < 1.0e-9D) {
+                return;
+            }
+        }
+        if (n < MAX_MAGNITUDES) {
+            list[n] = m;
+            magnitudeCount[c] = n + 1;
+        }
+    }
+
+    /** {@code Entity.moveFlying}: the length of the input one key class adds, in float arithmetic. */
+    static double inputLength(float friction, float key, boolean diagonal) {
+        float s = key * 0.98F;
+        float f = diagonal ? s * s + s * s : s * s;
+        f = (float) Math.sqrt(f);
+        if (f < 1.0F) {
+            f = 1.0F;
+        }
+        f = friction / f;
+        float c = s * f;
+        return diagonal ? Math.sqrt(2.0D * (double) c * (double) c) : (double) c;
+    }
+
+    /** Grows {@code box} to hold {@code add} as well. */
     private static void union(double[] box, double[] add) {
         for (int i = 0; i < 3; i++) {
             box[i] = Math.min(box[i], add[i]);
@@ -1365,10 +1645,22 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private void judgeQueued(MotionView view, CheckConfig cfg, Judgement j) {
         CheckSettings s = cfg.get(j.type);
         Buffer b = buffers[index(j.type)];
+        if (j.axes != null) {
+            // VelocityF first: a cut VelocityB's bound lets pass is what it looks for.
+            cuts(view, j, cfg);
+            if (j.axes.sneakUnknown) {
+                // An edge may have stopped a sneaking tick: no pass either, so it cannot wear a buffer down.
+                return;
+            }
+        }
         if (!s.enabled) {
             return;
         }
         judged++;
+        if (j.type == CheckType.VELOCITY_H) {
+            afterCut(view, j, s);
+            return;
+        }
         if (j.type == CheckType.VELOCITY_J) {
             afterJ(view, j, s, b);
             return;
@@ -1393,12 +1685,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             // VelocityB: each tick the velocity may have arrived in, judged on the axes whose sweep was clear
             // (a blocked axis may have been stopped by the block); the closest tick counts, and a tick with
             // both axes blocked explains anything.
-            sweeps(view, j);
             Pending p = j.axes;
-            if (p.sneakUnknown) {
-                // An edge may have stopped a sneaking tick.
-                return;
-            }
             double m = Double.MAX_VALUE;
             boolean unknown = false;
             for (int i = 0; i < p.candidates && !unknown; i++) {
@@ -1429,11 +1716,15 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     }
 
     /**
-     * VelocityB: settles which of the velocity's ticks had a clear sweep along x and z ({@link Pending#clearX}), and
-     * whether an edge may have stopped a sneaking one.
+     * VelocityF: the knockback's closest tick judged with only the input lengths the keys allow ({@link #magnitudes}),
+     * on the axes whose sweep was clear, where every tick it may have arrived in started in the air or on a plain
+     * floor. Records whether that left a cut; fails when {@link #MIN_CUTS} of the last {@link #CUT_WINDOW} judged
+     * knockbacks were cut. Also settles the sweeps VelocityB then reads.
      */
-    private static void sweeps(MotionView view, Judgement j) {
+    private void cuts(MotionView view, Judgement j, CheckConfig cfg) {
         Pending p = j.axes;
+        boolean known = p.candidates > 0;
+        double e = Double.MAX_VALUE;
         p.sneakUnknown = false;
         for (int i = 0; i < p.candidates; i++) {
             boolean x = clear(view, p.candBoxes, i * 12, j);
@@ -1454,6 +1745,76 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             }
             p.clearX[i] = x;
             p.clearZ[i] = z;
+            if (!known) {
+                continue;
+            }
+            if (!x && !z) {
+                known = false;
+                continue;
+            }
+            double ex = p.candMiss[i * CAND_VALUES + 3 + (x && z ? 0 : x ? 1 : 2)];
+            // The exact lengths hold in the air and on a floor with the default slipperiness (not ice or slime).
+            if (Double.isNaN(ex) || (p.candGround[i] && !view.plainFloorFor(j.protocol, p.candFloor[i * 3],
+                    p.candFloor[i * 3 + 1], p.candFloor[i * 3 + 2], j.acked))) {
+                known = false;
+            } else {
+                e = Math.min(e, Math.max(0.0D, ex));
+            }
+        }
+        CheckSettings fs = cfg.get(CheckType.VELOCITY_F);
+        if (!known || !fs.enabled) {
+            return;
+        }
+        boolean cut = e > fs.margin;
+        if (!cut && p.anySneak) {
+            // As VelocityB: a sneaking knockback only counts when cut.
+            return;
+        }
+        cutJudged++;
+        if (cutCount == CUT_WINDOW) {
+            cutCount--;
+            if (cutRing[cutNext]) {
+                cutRecent--;
+            }
+        }
+        cutRing[cutNext] = cut;
+        cutNext = (cutNext + 1) % CUT_WINDOW;
+        cutCount++;
+        Buffer b = buffers[index(CheckType.VELOCITY_F)];
+        if (!cut) {
+            b.pass(fs);
+            return;
+        }
+        cutRecent++;
+        cutsTotal++;
+        if (cutRecent >= MIN_CUTS) {
+            String detail = String.format("%s; %d of the last %d knockbacks need an input no key gives (%.3f off)",
+                    j.detail(), cutRecent, cutCount, e);
+            b.fail(j.player, j.name, j.pingNanos, e, fs, sink, detail);
+        }
+    }
+
+    /**
+     * VelocityH: a knockback whose air ticks after it were judged counts once, cut at its first tick off every key
+     * input; fails while {@link #MIN_CUTS} of the last {@link #CUT_WINDOW} such knockbacks were cut.
+     */
+    private void afterCut(MotionView view, Judgement j, CheckSettings s) {
+        if (j.knockback != afterKb) {
+            if (afterKbJudged && !afterKbDone) {
+                recordAfter(false, null, 0.0D, s);
+            }
+            afterKb = j.knockback;
+            afterKbJudged = false;
+            afterKbDone = false;
+        }
+        if (afterKbDone || !clearBox(view, j) || j.slowed(view)
+                || !view.alone(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5]) || !j.plainFloor(view)) {
+            return;
+        }
+        afterKbJudged = true;
+        if (!j.passed && j.magnitude > s.margin) {
+            afterKbDone = true;
+            recordAfter(true, j, j.magnitude, s);
         }
     }
 
@@ -1501,13 +1862,38 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         }
     }
 
+    private void recordAfter(boolean cut, Judgement j, double off, CheckSettings s) {
+        afterJudged++;
+        if (afterCount == CUT_WINDOW) {
+            afterCount--;
+            if (afterRing[afterNext]) {
+                afterRecent--;
+            }
+        }
+        afterRing[afterNext] = cut;
+        afterNext = (afterNext + 1) % CUT_WINDOW;
+        afterCount++;
+        Buffer b = buffers[index(CheckType.VELOCITY_H)];
+        if (!cut) {
+            b.pass(s);
+            return;
+        }
+        afterRecent++;
+        afterCuts++;
+        if (afterRecent >= MIN_CUTS) {
+            String detail = String.format("%s; %d of the last %d knockbacks cut in the air", j.detail(), afterRecent,
+                    afterCount);
+            b.fail(j.player, j.name, j.pingNanos, off, s, sink, detail);
+        }
+    }
+
     /** A sneaking candidate: the floor under both sweeps (every place the box may have ended) is full. */
     private static boolean sneakFloor(MotionView view, Pending p, int i, long acked) {
         double[] b = p.candBoxes;
         int x = i * 12;
         int z = x + 6;
         return view.solidFloor(Math.min(b[x], b[z]), Math.min(b[x + 2], b[z + 2]), Math.max(b[x + 3], b[z + 3]),
-                Math.max(b[x + 5], b[z + 5]), p.candFloorY[i], acked);
+                Math.max(b[x + 5], b[z + 5]), p.candFloor[i * 3 + 1], acked);
     }
 
     private static boolean clear(MotionView view, double[] box, int at, Judgement j) {
@@ -1515,7 +1901,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     }
 
     /**
-     * {@link #clear} for a judgement's own box, asked once per drain: VelocityC and J judge the same tick with the
+     * {@link #clear} for a judgement's own box, asked once per drain: VelocityC, H and J judge the same tick with the
      * same box, and the blocks do not change while the main thread drains. Main thread.
      */
     private boolean clearBox(MotionView view, Judgement j) {
@@ -1564,6 +1950,24 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         return judged;
     }
 
+    /** VelocityF: knockbacks judged with the exact input lengths, and those cut beyond them. */
+    public long cutJudged() {
+        return cutJudged;
+    }
+
+    public long cuts() {
+        return cutsTotal;
+    }
+
+    /** VelocityH: knockbacks whose air ticks after were judged with the exact inputs, and those cut there. */
+    public long afterJudged() {
+        return afterJudged;
+    }
+
+    public long afterCuts() {
+        return afterCuts;
+    }
+
     /** VelocityJ: air ticks after a knockback whose height was followed, and first air ticks after a ground start. */
     public long verticalJudged() {
         return verticalJudged;
@@ -1581,7 +1985,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     /** The Velocity checks. */
     public static boolean judges(CheckType type) {
         return type == CheckType.VELOCITY_A || type == CheckType.VELOCITY_B || type == CheckType.VELOCITY_C
-                || type == CheckType.VELOCITY_E
+                || type == CheckType.VELOCITY_E || type == CheckType.VELOCITY_F || type == CheckType.VELOCITY_H
                 || type == CheckType.VELOCITY_I || type == CheckType.VELOCITY_J;
     }
 
@@ -1616,11 +2020,17 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         if (type == CheckType.VELOCITY_E) {
             return 3;
         }
-        if (type == CheckType.VELOCITY_I) {
+        if (type == CheckType.VELOCITY_F) {
             return 4;
         }
-        if (type == CheckType.VELOCITY_J) {
+        if (type == CheckType.VELOCITY_H) {
             return 5;
+        }
+        if (type == CheckType.VELOCITY_I) {
+            return 6;
+        }
+        if (type == CheckType.VELOCITY_J) {
+            return 7;
         }
         throw new IllegalArgumentException(type.id() + " is not a velocity check");
     }
@@ -1646,24 +2056,26 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
 
         /** Every tick the velocity may have arrived in: miss on both axes, on x, on z, and the two sweeps. */
         int candidates;
-        /** Per candidate: miss on both axes, x, z (any input up to the bound). */
+        /** Per candidate: miss on both axes, x, z (any input up to the bound), then the exact ones (VelocityF). */
         final double[] candMiss = new double[MAX_CANDIDATES * CAND_VALUES];
         /** Per candidate: the x sweep's box, then the z sweep's (6 values each). */
         final double[] candBoxes = new double[MAX_CANDIDATES * 12];
+        /** The candidate started on the ground, standing at the floor position (the exact input needs its block). */
+        final boolean[] candGround = new boolean[MAX_CANDIDATES];
         /** The candidate started sneaking on the ground: judged only on a full floor ({@link MotionView#solidFloor}). */
         final boolean[] candSneak = new boolean[MAX_CANDIDATES];
         /** The sneaking candidate's positions were both sent. */
         final boolean[] candSneakJudgeable = new boolean[MAX_CANDIDATES];
         /**
          * A client that skips idle ticks may have taken the velocity in a tick it did not send, and that axis alone
-         * would not have moved it past the move threshold: it cannot prove the tick (see {@code sweeps}).
+         * would not have moved it past the move threshold: it cannot prove the tick (see {@code cuts}).
          */
         final boolean[] candIdleX = new boolean[MAX_CANDIDATES];
         final boolean[] candIdleZ = new boolean[MAX_CANDIDATES];
         /** Network thread: a candidate started sneaking on the ground. Main thread: one of them had no full floor. */
         boolean anySneak;
         boolean sneakUnknown;
-        final double[] candFloorY = new double[MAX_CANDIDATES];
+        final double[] candFloor = new double[MAX_CANDIDATES * 3];
         /** Main thread: whether each candidate's x and z sweeps were clear. */
         final boolean[] clearX = new boolean[MAX_CANDIDATES];
         final boolean[] clearZ = new boolean[MAX_CANDIDATES];
@@ -1672,7 +2084,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             return Math.min(candMiss[i * CAND_VALUES + 1], candMiss[i * CAND_VALUES + 2]);
         }
 
-        void candidate(double both, double x, double z, double[] boxX, double[] boxZ, double floorY,
+        void candidate(double both, double x, double z, double exactBoth, double exactX, double exactZ,
+                       double[] boxX, double[] boxZ, boolean ground, double fx, double fy, double fz,
                        boolean sneak, boolean sneakJudgeable, boolean idleX, boolean idleZ) {
             int i = candidates;
             if (i == MAX_CANDIDATES) {
@@ -1698,16 +2111,21 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             candMiss[k] = both;
             candMiss[k + 1] = x;
             candMiss[k + 2] = z;
+            candMiss[k + 3] = exactBoth;
+            candMiss[k + 4] = exactX;
+            candMiss[k + 5] = exactZ;
             System.arraycopy(boxX, 0, candBoxes, i * 12, 6);
             System.arraycopy(boxZ, 0, candBoxes, i * 12 + 6, 6);
+            candGround[i] = ground;
             candSneak[i] = sneak;
             candSneakJudgeable[i] = sneakJudgeable;
             candIdleX[i] = idleX;
             candIdleZ[i] = idleZ;
             anySneak |= sneak;
-            candFloorY[i] = floorY;
+            candFloor[i * 3] = fx;
+            candFloor[i * 3 + 1] = fy;
+            candFloor[i * 3 + 2] = fz;
         }
-
         /** Share of the horizontal knockback the best-fitting tick moved along it (NaN before one). */
         double taken = Double.NaN;
 
@@ -1782,7 +2200,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         long pingNanos;
         /** VelocityB only: the velocity whose per-axis misses and sweeps are judged. */
         Pending axes;
-        /** VelocityJ: the knockback whose ticks after this one belongs to. */
+        /** VelocityH: the knockback whose ticks after this one belongs to. */
         long knockback;
         double d0;
         double d1;
@@ -1794,17 +2212,17 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         /** VelocityJ: the horizontal and vertical parts (NaN: not judged). */
         double hMiss;
         double vMiss;
-        /** VelocityJ: where the floor's friction was read (NaN: the move began in the air). */
+        /** VelocityH/J: where the floor's friction was read (NaN: the move began in the air). */
         double floorX;
         double floorY;
         double floorZ;
         /** VelocityJ: how far the real position may lie from {@code floorX, floorZ} (a left-out position). */
         double floorSlack;
-        /** VelocityC/J on 1.15+: where the move this tick follows from ended (NaN: nothing below slows it). */
+        /** VelocityC/H/J on 1.15+: where the move this tick follows from ended (NaN: nothing below slows it). */
         double carriedX;
         double carriedY;
         double carriedZ;
-        /** VelocityJ: the move from the floor was sneaking, so no edge may lie under where the box went. */
+        /** VelocityH/J: the move from the floor was sneaking, so no edge may lie under where the box went. */
         boolean sneakFloor;
         /** VelocityJ: a rise from the ground that was not a launch, followed only over a proven full floor. */
         boolean stepFloor;
@@ -1863,6 +2281,10 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             if (type == CheckType.VELOCITY_C) {
                 return String.format("moved %.3f in the air where %.3f follows (%.0f%%, %d ticks after knockback, "
                         + "%d attacks)", d0, d1, 100.0D * d0 / d1, i0, i1);
+            }
+            if (type == CheckType.VELOCITY_H) {
+                return String.format("moved %.4f in the air where %.4f follows, %.4f off every key input (%d ticks "
+                        + "after knockback, %d attacks)", d0, d1, d2, i0, i1);
             }
             if (type == CheckType.VELOCITY_J) {
                 if (!Double.isNaN(vMiss) && (Double.isNaN(hMiss) || vMiss >= hMiss)) {

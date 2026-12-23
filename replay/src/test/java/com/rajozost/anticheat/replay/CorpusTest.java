@@ -572,6 +572,7 @@ class CorpusTest {
             ctx.addAttackListener(velocity);
             ctx.addTickListener(velocity);
             ctx.addMotionListener(velocity);
+            ctx.addItemUseListener(velocity);
             ctx.addTickListener((p, nanos) -> velocity.drain(velocityView));
             ctx.addTickListener(clicker);
             ctx.addTickListener(criticals);
@@ -749,7 +750,10 @@ class CorpusTest {
         StringBuilder summary = new StringBuilder(prefix + String.format("%-28s %-5s %4d attacks (%d not evaluated):",
                 file, label, checks.evaluatedAttacks(), notOk[0]));
         for (CheckType t : CheckType.values()) {
-            if (VelocityChecks.judges(t)) {
+            if (t == CheckType.VELOCITY_H) {
+                summary.append(String.format(" %s %d/%d (%d of %d cut)", t.id(), velocity.failures(t),
+                        velocity.violations(t), velocity.afterCuts(), velocity.afterJudged()));
+            } else if (VelocityChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d", t.id(), velocity.failures(t), velocity.violations(t)));
             } else if (t.family().equals("Timer")) {
                 summary.append(String.format(" %s %d/%d", t.id(), timer.failedTicks(t), timer.violations(t)));
@@ -789,7 +793,7 @@ class CorpusTest {
             } else if (KnockbackDelayChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d knockbacks, %d held, longest %.0fms)",
                         t.id(), knockbackDelay.failures(t), knockbackDelay.violations(t), knockbackDelay.judged(),
-                        knockbackDelay.slowed(), knockbackDelay.maxOnsetMs()));
+                        knockbackDelay.delayed(), knockbackDelay.maxOnsetMs()));
             } else if (KnockbackDisplaceChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d hits, max flick %.1f, missed %.1f, added angles %d, step %.5f)",
                         t.id(), knockbackDisplace.failures(t), knockbackDisplace.violations(t),
@@ -807,8 +811,8 @@ class CorpusTest {
                         fastPlace.failures(t), fastPlace.violations(t), fastPlace.judged(), fastPlace.longestRun(1),
                         fastPlace.longestRun(2), fastPlace.longestRun(3), fastPlace.sameTickClicks()));
             } else if (ScaffoldChecks.judges(t)) {
-                summary.append(String.format(" %s %d/%d (%d clicks)", t.id(), scaffold.failures(t),
-                        scaffold.violations(t), scaffold.judged()));
+                summary.append(String.format(" %s %d/%d (%d clicks, %d turns)", t.id(), scaffold.failures(t),
+                        scaffold.violations(t), scaffold.judged(), scaffold.turnsJudged()));
             } else if (InteractChecks.judges(t)) {
                 if (t != CheckType.INTERACT_A) {
                     summary.append(String.format(" %s %d/%d (%d digs, %d with a player near)", t.id(),
@@ -1057,6 +1061,10 @@ class CorpusTest {
         if (!expected.contains("Timer")) {
             assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
             assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
+        }
+        if (label.equals("legit")) {
+            // Lag cheats (FakeLag holding ticks at an epoch start) may fail TimerC; legit play never.
+            assertEquals(0, timer.failedTicks(CheckType.TIMER_C), "TimerC failed a legit trace");
         }
         assertTrue(cancelled[0] <= checks.failedAttacks(CheckType.REACH_B),
                 "an attack cancelled at arrival must also fail ReachB");

@@ -49,6 +49,7 @@ public enum CheckType {
      * Over many seconds the client's ticks arrive ever earlier against their schedule (lowest arrival offset falls),
      * while the round trip does not: a slow timer (1-5%) that TimerA's per-tick lead does not reach yet.
      */
+    TIMER_C("Timer", "C", "client ticks slightly faster over a long time"),
     /** Inbound packets (transactions too) held back again and again while attacking, with the client's ticks smooth. */
     BACKTRACK_A("Backtrack", "A", "incoming packets held back while fighting"),
     /** Inbound packets held back for a large share of 10 s, with the client's ticks smooth; fighting or not. */
@@ -99,10 +100,20 @@ public enum CheckType {
      */
     VELOCITY_E("Velocity", "E", "jump reset exactly on every knockback (jump-reset module)"),
     /**
+     * Knockbacks cut by less than an input could add, hidden behind an input length no key gives ("half a W"), again
+     * and again: closet anti-knockback that VelocityB's bound lets pass, also inside a jump reset.
+     */
+    VELOCITY_F("Velocity", "F", "took a little less knockback again and again (input no key gives)"),
+    /**
      * A hit on a player in the very tick the client applies its knockback (x/z x0.6) far more often than the player's
      * own hit rate in the ticks before allows: attack-reduce velocity modules.
      */
     VELOCITY_G("Velocity", "G", "hit exactly in the knockback tick again and again (attack-reduce velocity)"),
+    /**
+     * In the air ticks after a knockback, a move that no key input of a 1.8.9 length explains (friction, attack
+     * slowdowns and one key exact), again and again: anti-knockback that shaves the motion a little every tick.
+     */
+    VELOCITY_H("Velocity", "H", "shaved its knockback a little in the air again and again (input no key gives)"),
     /**
      * Jumps from the ground in the very tick the client applies its knockback far more often than in the tick before
      * it: a jump-reset module, also one that jumps at random in fights so that VelocityE sees early jumps.
@@ -164,6 +175,8 @@ public enum CheckType {
     /** While using an item (sword block, bow, food, potion) the input moved the player further than 0.2x allows. */
     NOSLOW_A("NoSlow", "A", "not slowed while using an item"),
     NOSLOW_B("NoSlow", "B", "moved where only an input without the item-use slowdown leads (prediction)"),
+    /** Inbound packets held from the moment the player's own knockback arrived, again and again, with smooth ticks. */
+    KNOCKBACK_DELAY_A("KnockbackDelay", "A", "held its own knockback back"),
     /** Inbound packets held 15+ ms from the own knockback on, on nearly every knockback (short Knockback Delay). */
     KNOCKBACK_DELAY_B("KnockbackDelay", "B", "held its own knockback back a little, every time"),
     /**
@@ -206,6 +219,8 @@ public enum CheckType {
     SCAFFOLD_E("Scaffold", "E", "aimed at the same point of every new block"),
     /** A block click on air, a liquid or fire as the client held it: the look ray never stops there. */
     SCAFFOLD_F("Scaffold", "F", "clicked air or a liquid (no block there to click)"),
+    /** Block clicks in a row whose ticks turned the look by the same yaw and pitch change, 2+ degrees each (rotations). */
+    SCAFFOLD_G("Scaffold", "G", "turned by the same angle for every block click"),
     SCAFFOLD_H("Scaffold", "H", "clicked a point that is not on the face it named"),
     /**
      * The look came back bit for bit to the one it had before turning 30+ degrees (yaw) and 10+ (pitch) away for a

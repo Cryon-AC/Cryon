@@ -27,9 +27,9 @@ attack	reach-jitter-40ms	Reach	0.000000	0.000000	-	cheat
 attack	reach-stalls-40ms	Reach	0.000000	0.000000	-	cheat
 attack	reach-fasttarget-150ms	Reach	0.000000	0.011719	-	cheat
 attack	timer	Timer	0.078125	0.078125	-	cheat
-attack	timer-150ms	Timer	0.156250	0.234375	-	cheat
-attack	timer-slow	Timer	1.093750	70.000000	open	cheat
-attack	timer-slow-blink	Timer	1.093750	70.000000	open	cheat
+attack	timer-150ms	Timer	0.078125	0.234375	-	cheat
+attack	timer-slow	Timer	1.162109	70.000000	open	cheat
+attack	timer-slow-blink	Timer	1.165202	70.000000	open	cheat
 attack	timer-pulse	Timer	0.000000	144.997440	-	cheat
 attack	tickbase-past	Timer	50.003333	400.003333	open	cheat
 attack	tickbase-future	Timer	50	150.000302	-	cheat

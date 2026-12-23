@@ -156,7 +156,8 @@ class TimerSkippedTicksTest {
                 ctx.clientFlying(nanos, e[3] == 1, e[4], e[5], e[6], false, 0F, 0F, e[7] == 1);
             }
         }
-        return new long[]{timer.failedTicks(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B)};
+        return new long[]{timer.failedTicks(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B),
+                timer.failedTicks(CheckType.TIMER_C)};
     }
 
     /**
@@ -197,8 +198,8 @@ class TimerSkippedTicksTest {
             for (double[] net : nets) {
                 for (long seed = 1; seed <= 3; seed++) {
                     long[] f = run(seed, 300, net[0], net[1], 1.0D, filler, EVERYTHING);
-                    assertEquals(0L, f[0] + f[1], String.format("%.0f +- %.0f ms, filler %b, seed %d: A %d B %d",
-                            net[0], net[1], filler, seed, f[0], f[1]));
+                    assertEquals(0L, f[0] + f[1] + f[2], String.format("%.0f +- %.0f ms, filler %b, seed %d: A %d B %d"
+                            + " C %d", net[0], net[1], filler, seed, f[0], f[1], f[2]));
                 }
             }
         }
@@ -211,8 +212,8 @@ class TimerSkippedTicksTest {
         for (int mode : new int[]{HOVER, SINK}) {
             for (long seed = 1; seed <= 3; seed++) {
                 long[] f = run(seed, 300, 80, 40, 1.0D, false, new int[]{IDLE, mode});
-                assertEquals(0L, f[0] + f[1], String.format("mode %d, seed %d: A %d B %d", mode, seed,
-                        f[0], f[1]));
+                assertEquals(0L, f[0] + f[1] + f[2], String.format("mode %d, seed %d: A %d B %d C %d", mode, seed,
+                        f[0], f[1], f[2]));
             }
         }
     }
@@ -221,15 +222,15 @@ class TimerSkippedTicksTest {
     void fastTimerIsCaughtWhileMoving() {
         for (boolean filler : new boolean[]{false, true}) {
             long[] f = run(7, 120, 80, 40, 1.05D, filler, new int[]{WALK, JUMP});
-            System.out.printf("1.9+ client, timer 1.05, filler %b: A %d B %d%n", filler, f[0], f[1]);
-            assertTrue(f[0] >= 20, "a 5% timer while moving fails TimerA: " + f[0]);
+            System.out.printf("1.9+ client, timer 1.05, filler %b: A %d B %d C %d%n", filler, f[0], f[1], f[2]);
+            assertTrue(f[0] + f[2] >= 20, "a 5% timer while moving fails TimerA/C: " + f[0] + " + " + f[2]);
         }
     }
 
     @Test
     void slowTimerIsCaughtWhileFalling() {
         long[] f = run(11, 300, 80, 40, 0.6D, false, new int[]{FALL});
-        System.out.printf("1.9+ client, timer 0.6 falling from towers: A %d B %d%n", f[0], f[1]);
+        System.out.printf("1.9+ client, timer 0.6 falling from towers: A %d B %d C %d%n", f[0], f[1], f[2]);
         assertTrue(f[1] > 0, "TimerB judges the falls");
     }
 }

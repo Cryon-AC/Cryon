@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * KnockbackDelay against a small wire model: the server writes a transaction every 50 ms and one right after each
+ * KnockbackDelayA against a small wire model: the server writes a transaction every 50 ms and one right after each
  * knockback ({@code S12} for the player itself), the client ticks every 50 ms and answers each transaction when it
  * processes it. The client can hold every inbound packet from a knockback on (Knockback Delay), suffer inbound holds at
  * random times (a bad connection) or freeze entirely when hit (a frame hitch).
@@ -167,13 +167,13 @@ class KnockbackDelayChecksTest {
             }
             List<String> failures = new ArrayList<>();
             KnockbackDelayChecks checks = w.run(40_000, failures);
-            assertTrue(checks.violations(CheckType.KNOCKBACK_DELAY_B) > 0, delay + " ms: " + checks.slowed() + " held of " + checks.judged());
-            assertTrue(checks.slowed() >= checks.judged() - 1, "every knockback held at " + delay + " ms");
+            assertTrue(checks.violations() > 0, delay + " ms: " + checks.delayed() + " held of " + checks.judged());
+            assertTrue(checks.delayed() >= checks.judged() - 1, "every knockback held at " + delay + " ms");
         }
     }
 
     @Test
-    void shortHoldsFailKnockbackDelayB() {
+    void shortHoldsFailOnlyKnockbackDelayB() {
         for (long delay : new long[]{12, 18}) {
             Random rnd = new Random(delay);
             Wire w = new Wire(20, 20);
@@ -184,6 +184,7 @@ class KnockbackDelayChecksTest {
             }
             List<String> failures = new ArrayList<>();
             KnockbackDelayChecks checks = w.run(40_000, failures);
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_A), delay + " ms");
             assertTrue(checks.violations(CheckType.KNOCKBACK_DELAY_B) > 0,
                     delay + " ms: " + checks.slowed() + " slowed of " + checks.judged());
         }
@@ -202,7 +203,7 @@ class KnockbackDelayChecksTest {
         }
         List<String> failures = new ArrayList<>();
         KnockbackDelayChecks checks = w.run(60_000, failures);
-        assertTrue(checks.violations(CheckType.KNOCKBACK_DELAY_B) > 0, failures.toString());
+        assertTrue(checks.violations() > 0, failures.toString());
     }
 
     /** Jitter that holds one pair of answers in 20 or 12, knockbacks as often as the others: 3 of 10 come by chance (#441). */
@@ -226,8 +227,9 @@ class KnockbackDelayChecksTest {
             }
             List<String> failures = new ArrayList<>();
             KnockbackDelayChecks checks = w.run(300_000, failures);
+            assertEquals(0, checks.violations(), "seed " + seed + ": " + failures);
             assertEquals(0, checks.violations(CheckType.KNOCKBACK_DELAY_B), "seed " + seed + ": " + failures);
-            failed += checks.failures(CheckType.KNOCKBACK_DELAY_B);
+            failed += checks.failures(CheckType.KNOCKBACK_DELAY_A) + checks.failures(CheckType.KNOCKBACK_DELAY_B);
         }
         assertTrue(failed <= 2, failed + " single failures");
     }
@@ -244,6 +246,7 @@ class KnockbackDelayChecksTest {
             }
             List<String> failures = new ArrayList<>();
             KnockbackDelayChecks checks = w.run(120_000, failures);
+            assertEquals(0, checks.failures(), "seed " + seed + ": " + failures);
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_B), "seed " + seed + ": " + failures);
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_C), "seed " + seed + ": " + failures);
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_E), "seed " + seed + ": " + failures);
@@ -346,7 +349,7 @@ class KnockbackDelayChecksTest {
                 List<String> failures = new ArrayList<>();
                 KnockbackDelayChecks checks = w.run(300_000, failures);
                 assertTrue(checks.violations(CheckType.KNOCKBACK_DELAY_C) > 0, "chance " + chance + " seed " + seed
-                        + ": " + checks.slowed() + " held of " + checks.judged());
+                        + ": " + checks.delayed() + " held of " + checks.judged());
             }
         }
     }
@@ -382,6 +385,7 @@ class KnockbackDelayChecksTest {
         }
         List<String> failures = new ArrayList<>();
         KnockbackDelayChecks checks = w.run(40_000, failures);
+        assertEquals(0, checks.failures(), failures.toString());
         assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_B), failures.toString());
         assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_E), failures.toString());
         assertTrue(checks.judged() > 40);
@@ -437,7 +441,7 @@ class KnockbackDelayChecksTest {
         }
         List<String> failures = new ArrayList<>();
         KnockbackDelayChecks checks = w.run(60_000, failures);
-        assertTrue(checks.violations(CheckType.KNOCKBACK_DELAY_B) > 0, checks.slowed() + " held of " + checks.judged());
+        assertTrue(checks.violations() > 0, checks.delayed() + " held of " + checks.judged());
     }
 
     @Test
@@ -457,7 +461,7 @@ class KnockbackDelayChecksTest {
             List<String> failures = new ArrayList<>();
             KnockbackDelayChecks checks = w.run(300_000, failures);
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_E), "seed " + seed + ": " + failures);
-            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_B), "seed " + seed + ": " + failures);
+            assertEquals(0, checks.failures(), "seed " + seed + ": " + failures);
             assertTrue(checks.lowestFrozenLog() > -3.0D, "seed " + seed + ": 10^" + checks.lowestFrozenLog());
         }
     }
@@ -469,7 +473,7 @@ class KnockbackDelayChecksTest {
         knockbacks(w, 30_000, rnd);
         List<String> failures = new ArrayList<>();
         KnockbackDelayChecks checks = w.run(30_000, failures);
-        assertEquals(0, checks.slowed());
+        assertEquals(0, checks.delayed());
         assertEquals(0, checks.slowed());
         assertEquals(0, checks.longHeld());
         assertTrue(checks.judged() > 30);
@@ -534,8 +538,8 @@ class KnockbackDelayChecksTest {
                 }
                 List<String> failures = new ArrayList<>();
                 KnockbackDelayChecks checks = w.run(60_000, failures);
-                CheckType check = still ? CheckType.KNOCKBACK_DELAY_E : CheckType.KNOCKBACK_DELAY_B;
-                assertTrue(checks.violations(check) > 0, delay + " ms, still " + still + ": " + checks.slowed()
+                CheckType check = still ? CheckType.KNOCKBACK_DELAY_E : CheckType.KNOCKBACK_DELAY_A;
+                assertTrue(checks.violations(check) > 0, delay + " ms, still " + still + ": " + checks.delayed()
                         + " held, " + checks.frozenHeld() + " frozen of " + checks.judged());
             }
         }

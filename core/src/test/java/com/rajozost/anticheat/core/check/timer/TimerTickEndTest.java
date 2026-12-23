@@ -108,6 +108,6 @@ class TimerTickEndTest {
             }
         }
         long b = timer.failedTicks(CheckType.TIMER_B);
-        return new long[]{timer.failedTicks(CheckType.TIMER_A) + b, b};
+        return new long[]{timer.failedTicks(CheckType.TIMER_A) + b + timer.failedTicks(CheckType.TIMER_C), b};
     }
 }

@@ -1,4 +1,4 @@
-# ScaffoldA-ScaffoldF, ScaffoldH, ScaffoldI
+# ScaffoldA-ScaffoldI
 
 Code: `core/.../check/scaffold/ScaffoldChecks` (`PlayerContext.PlaceListener`, `TickListener`). Native 1.8.x clients
 only. Uses the platform's `placeTarget` record (block position and cursor bytes of every `C08` with a face, added with
@@ -183,6 +183,38 @@ have no scan box and are not judged). +2 per failure, `decay` 0.05 per click on 
 real block, threshold 2.5: the second within 30 clicks is confirmed. Alerts, ban-vl 0. Cost: the click and one map
 lookup on the network thread, one block read per click on the main thread; fixed arrays (16 clicks per tick).
 
+## ScaffoldG: the same turn for every click (2026-12-19)
+
+**Rule.** For each tick with a block click, the turn of that tick (its look minus the previous tick's look, as floats)
+is compared with the turn of the last click tick, if both are 2° or more (yaw or pitch, `margin` adds to it) and lie at
+most 20 ticks apart. The same yaw and pitch change within 0.0001° (plus the float spacing at the yaw's size) fails: a
+rotation computed to the block each time (Scaffold with rotations, "keep rotation" snapping) turns by the same angle
+while the player walks straight; a hand moves the mouse by another number of steps in at least one axis. Supplements
+ScaffoldD (turn and return) and ScaffoldE (same 1/16 cell). Grim's `DuplicateRotPlace` compares yaw only; ours needs
+both axes equal, which keeps a hand that happens to repeat a yaw count from failing.
+
+**Buffer.** A repeat weighs 1, a different turn removes 0.5, threshold 2.5. Not judged across teleports, camera on
+another entity or riding.
+
+**Changed 2026-12-21 (#146, external review, bridging simulator in #39): only repeats a hand rarely makes.** A hand
+turns by whole mouse steps (`0.15 * (0.6 * sensitivity + 0.2)^3 * 8` degrees, 0.0096 to 1.2), so a turn of few steps
+repeats often: the simulator's telly bridge repeated 8 and 3 counts at a step of 0.363 deg (16 flags on 12 of 40
+seeds), the live `LegitBuilder` flagged once, and a player turning steadily with the pitch held still repeats the yaw
+count with a pitch change of 0 on both ticks (13 failures in 15 clicks in the unit test). A repeat now counts only if
+a hand repeats it by chance at most 1 in 32 times: per axis that turned, about `2 / steps` (a hand's turn per tick
+varies by some 15 %), an axis that stayed still counts 1. The step is bounded by the smallest single-axis look change
+of the last 30-60 s (a hand moves by whole steps; pitch at the 90 deg clamp and yaw beyond 3,600 deg left out), and is
+1.2 deg while none is seen. A repeat below the bar is neither a pass nor a failure. Off the mouse grid (a module that
+also moves the look by arbitrary small amounts) the bound is tiny and every repeat of 2 deg+ counts as before; a
+module that only snaps keeps the 1.2 deg bound, so its snaps count from about 14 deg on both axes, or 77 deg on one
+axis. Unit tests: `steadyTurnWithLevelPitchPassesScaffoldG`, `smallMouseCountRepeatsPassScaffoldG`,
+`computedTurnsOffTheMouseGridFailScaffoldG`, `sameTurnForEveryClickFailsScaffoldG` (40/-15 deg snaps).
+
+**Measured.** 352 trace files: only 20 click ticks with a turn of 2°+ after another such click (the corpus has little
+bridging), 0 failures. Unit tests: `ScaffoldChecksTest` (same turn fails, same yaw with another pitch passes, small
+turns not judged). **Needs** Scaffold cheat traces and legit bridging traces (god bridge, speed bridge with mouse
+movement) to confirm.
+
 ## ScaffoldH: the hit point is not on the named face (2026-12-20, #47)
 
 **Rule.** `Block.collisionRayTrace` returns the face the pick's ray entered and a hit point on that face of the block's
@@ -233,7 +265,7 @@ the turn in and out to be one tick each; ScaffoldI does not care how fast the mo
 **Buffer.** An exact return weighs 1, once per excursion; a click that no return covered within the window removes
 0.25. Threshold 4.5: about five returns with no more than a few uncovered clicks between them. Alerts and
 `violations.log` only, ban-vl 0, nothing cancelled. From 2026-12-22 (#325) the first return of a coarse mouse is held:
-if a hand with the player's mouse step (`MouseStep`: at most the smallest single-axis look change of the last 30-60 s) makes it more often than 2e-5, it is no failure
+if a hand with the player's mouse step (ScaffoldG's bound, `MouseStep`) makes it more often than 2e-5, it is no failure
 alone, and the next return within a minute counts for both. A module returns after every click, so it is confirmed at
 the same return as before.
 

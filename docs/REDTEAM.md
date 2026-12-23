@@ -140,12 +140,12 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Timer, slow behind short Blink holds | 1.17 % slower (holds over 800 ms, which TimerB forgives as freezes, are caught) | speed 0.988, hold 106 ms every 1.9 s | TimerB, BlinkB |
 | Velocity (horizontal, vertical or both) | 0.4 % knockback removed | | VelocityA/B/F |
 | Timer around knockback (slow after the hit, caught up after) | **9.7 ms** of knockback stretched (caught on 5 new seeds; 7.8 ms before the reference prior counted independent windows, #239; 93 ms before KnockbackDelayD, 2026-12-20) | speed 0.838 for 1 tick, catch-up 1.94 | KnockbackDelayD |
-| Sprint jump's 0.2 without a jump on knockbacks 0.42+ up (sprint hits, KB plugins) | **closed** (7.3 % of the horizontal knockback; PredictionA caught it, VelocityB did not) | | PredictionA, VelocityB/D |
-| Velocity on HCF knockback, burning, Punch II at itself | **closed** (0.4 % caught) | | PredictionA, VelocityB/D |
+| Sprint jump's 0.2 without a jump on knockbacks 0.42+ up (sprint hits, KB plugins) | **closed** (7.3 % of the horizontal knockback; PredictionA caught it, VelocityB did not) | | PredictionA, VelocityB/D/F |
+| Velocity on HCF knockback, burning, Punch II at itself | **closed** (0.4 % caught) | | PredictionA, VelocityB/D/F |
 | Jump reset module with random jumps in fights | **20 % of knockbacks reset** (caught on 5 new seeds; every knockback before VelocityI) | chance 0.83, 4 % random jumps | VelocityI |
 | Knockback Delay, rare long holds | **7.7 ms** per knockback (1 s on 0.8 % of them; 39 ms, 1 s on 4 %, before KnockbackDelayC) | holdMs 1000, chance 0.008 | KnockbackDelayC |
-| Velocity on part of the hits (Chance), only on the ground, behind a sneak tap in the knockback tick | **closed** (0.4-0.8 % caught) | | PredictionA, VelocityB/D |
-| Velocity cut one or more ticks after the knockback tick, horizontal or vertical, with and without PredictionA (2026-12-21) | **closed** (0.4 % caught) | | PredictionA, VelocityD; VelocityC/J without PredictionA |
+| Velocity on part of the hits (Chance), only on the ground, behind a sneak tap in the knockback tick | **closed** (0.4-0.8 % caught) | | PredictionA, VelocityB/D/F |
+| Velocity cut one or more ticks after the knockback tick, horizontal or vertical, with and without PredictionA (2026-12-21) | **closed** (0.4 % caught) | | PredictionA, VelocityD; VelocityC/H/J without PredictionA |
 | Aim smoothing through whole mouse counts spread over every frame (AimAssist style) | **0.136 of the angle per tick** (caught on the 5 new seeds; any share, 100 %, before AimM) | share 0.10-0.13, 2.1° noise | AimM |
 | Aim smoothing at a constant speed (linear), over the frames | **5.5 degrees per tick** (AimM confirms it in 18 of 20 10-minute sessions) | 5.47°/tick, smooth noise | AimM |
 | Aim smoothing along an eased (Bezier) path, over the frames | **0.28 of the angle per tick** (a 4-tick path; 4 of 20 10-minute sessions caught) | | AimM |
@@ -206,8 +206,8 @@ What it means:
   the knockback tick), strafe and reverse (the knockback turned towards the look by up to 180 degrees) and a cut only
   where a model is least sure (water, ladder, web, next to a wall, under a ceiling) are caught at the first step with
   PredictionA (0.39 % for the places, as a plain cut); without it the Velocity checks alone catch them the same
-  (VelocityB, C and J, and VelocityA/B for the places; a smooth reduce up to 0.78 % per tick). Eight attacks keep it
-  that way (`velocity-txhold`, `velocity-smooth`, `velocity-turn`, `velocity-where` and each `-open`). The attack-reduce mode (a hit sent in the
+  (VelocityB/F, VelocityH, and VelocityA/B/F for the places). Eight attacks keep it that way (`velocity-txhold`,
+  `velocity-smooth`, `velocity-turn`, `velocity-where` and each `-open`). The attack-reduce mode (a hit sent in the
   knockback tick: vanilla x0.6) passed VelocityG's 40 knockbacks on part of the knockbacks or over a fast hand; its
   windows of 120 and 300 knockbacks catch it in a longer fight (`docs/checks/velocity.md`, VelocityG).
 - **Every partial knockback setting** (2026-12-21, `docs/checks/velocity.md` VelocityJ): horizontal only at 1-99 %

@@ -58,7 +58,7 @@ class MovementSimulationTest {
         expect(Cheat.VELOCITY, CheckType.PREDICTION_A);
         expect(Cheat.TIMER, CheckType.TIMER_A);
         expect(Cheat.NOSLOW, CheckType.NOSLOW_B);
-        expect(Cheat.TIMER_SLOW, CheckType.TIMER_A);
+        expect(Cheat.TIMER_SLOW, CheckType.TIMER_C);
         expect(Cheat.NOWEB, CheckType.PREDICTION_A);
         expect(Cheat.GLIDE, CheckType.PREDICTION_A);
         expect(Cheat.AIRJUMP, CheckType.PREDICTION_A);

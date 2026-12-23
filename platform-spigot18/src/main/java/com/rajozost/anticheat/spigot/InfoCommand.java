@@ -241,11 +241,14 @@ final class InfoCommand {
         if (timer != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT,
                     " %d ticks checked: TimerA %d failed / %d flags (buffer %.2f); TimerB %d failed / %d flags"
-                            + " (buffer %.2f)",
+                            + " (buffer %.2f); TimerC %d failed / %d flags (buffer %.2f, lead %.0fms, max %.0fms)",
                     timer.evaluatedTicks(),
                     timer.failedTicks(CheckType.TIMER_A), timer.violations(CheckType.TIMER_A),
                     timer.buffer(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B),
-                    timer.violations(CheckType.TIMER_B), timer.buffer(CheckType.TIMER_B)));
+                    timer.violations(CheckType.TIMER_B), timer.buffer(CheckType.TIMER_B),
+                    timer.failedTicks(CheckType.TIMER_C), timer.violations(CheckType.TIMER_C),
+                    timer.buffer(CheckType.TIMER_C), timer.skewLeadNanos() / 1e6,
+                    Math.max(0L, timer.maxSkewLeadNanos()) / 1e6));
             sender.sendMessage(ChatColor.WHITE + " timer mitigation " + (checks.timerDrop() ? "on" : "off")
                     + ": " + session.droppedTicks() + " movement packets dropped (ticks beyond real time)");
         }
@@ -377,6 +380,14 @@ final class InfoCommand {
                             + " %d failed / %d flags (buffer %.2f)", velocity.jumpResets(), velocity.earlyJumps(),
                     velocity.failures(CheckType.VELOCITY_E), velocity.violations(CheckType.VELOCITY_E),
                     velocity.buffer(CheckType.VELOCITY_E)));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " VelocityF %d knockbacks judged exactly, %d cut beyond the"
+                            + " keys; %d failed / %d flags (buffer %.2f)", velocity.cutJudged(), velocity.cuts(),
+                    velocity.failures(CheckType.VELOCITY_F), velocity.violations(CheckType.VELOCITY_F),
+                    velocity.buffer(CheckType.VELOCITY_F)));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " VelocityH %d knockbacks followed exactly in the air, %d"
+                            + " shaved; %d failed / %d flags (buffer %.2f)", velocity.afterJudged(), velocity.afterCuts(),
+                    velocity.failures(CheckType.VELOCITY_H), velocity.violations(CheckType.VELOCITY_H),
+                    velocity.buffer(CheckType.VELOCITY_H)));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " VelocityI %d ground ticks in the window, lowest chance "
                             + "10^%.1f; %d failed / %d flags (buffer %.2f)", velocity.jumpTimingTicks(),
                     velocity.jumpTimingLowestLog(), velocity.failures(CheckType.VELOCITY_I),
@@ -396,10 +407,14 @@ final class InfoCommand {
         }
         KnockbackDelayChecks knockbackDelay = session.check(KnockbackDelayChecks.class);
         if (knockbackDelay != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayB %d knockbacks judged, %d held 8+ ms "
-                            + "(longest %.0f ms), connection otherwise %.1f%%; %d failed / %d flags (buffer %.2f)",
-                    knockbackDelay.judged(), knockbackDelay.slowed(), knockbackDelay.maxOnsetMs(),
-                    100.0D * knockbackDelay.baselineShare(), knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_B),
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayA %d knockbacks judged, %d held (longest "
+                            + "%.0f ms), connection otherwise %.1f%%; %d failed / %d flags (buffer %.2f)",
+                    knockbackDelay.judged(), knockbackDelay.delayed(), knockbackDelay.maxOnsetMs(),
+                    100.0D * knockbackDelay.baselineShare(), knockbackDelay.failures(), knockbackDelay.violations(),
+                    knockbackDelay.buffer()));
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayB %d held 15+ ms; %d failed / %d flags "
+                            + "(buffer %.2f)", knockbackDelay.slowed(),
+                    knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_B),
                     knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_B),
                     knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_B)));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayC %d of the last 100 held, lowest chance "
@@ -498,7 +513,7 @@ final class InfoCommand {
                     + scaffold.snapsJudged() + " with calm looks around, " + scaffold.anchorsJudged()
                     + " with moved aim, " + scaffold.clicksJudged() + " with the block known on the client, "
                     + scaffold.facesJudged() + " on a full cube judged for their hit point, "
-                    + scaffold.returnsJudged()
+                    + scaffold.turnsJudged() + " turns compared, " + scaffold.returnsJudged()
                     + " clicks checked for an exact look back):");
             for (CheckType type : CheckType.values()) {
                 if (ScaffoldChecks.judges(type)) {

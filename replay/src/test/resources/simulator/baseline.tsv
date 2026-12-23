@@ -14,7 +14,7 @@ legit-highping-200ms-25min.actrace	legit	-
 timer-vape-2.0-to-slow.actrace	cheat	TimerA=452 TimerB=65
 timer-drip-5.0-to-slow-200ms.actrace	cheat	TimerA=2312 TimerB=46
 timer-drip-mixed-pulses.actrace	cheat	TimerA=479 TimerB=40
-timer-vape-slow-to-10.actrace	cheat	AutoClickerI=1 TimerA=1037 TimerB=166
+timer-vape-slow-to-10.actrace	cheat	AutoClickerI=1 TimerA=1037 TimerB=166 TimerC=2
 killaura-vape-wall.actrace	cheat	HitboxA=33 KillAuraI=5
 killaura-vape-2targets-angle90-360.actrace	cheat	AutoClickerA=31 AutoClickerH=3 HitboxA=250 KillAuraB=230 KillAuraI=3 WallE=9
 killaura-vape-2targets.actrace	cheat	AutoClickerA=31 HitboxA=94 KillAuraB=24
@@ -28,16 +28,16 @@ backtrack-drip-delay100.actrace	cheat	AutoClickerH=1 AutoClickerJ=2
 backtrack-drip-delay250.actrace	cheat	AimP=1 AutoClickerJ=7
 lagrange-drip-delay300-crashed.actrace	cheat	AutoClickerH=1 BacktrackE=9
 fakelag-vape-latency300.actrace	pending	AutoClickerH=1
-fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 AutoClickerH=3 AutoClickerI=2 CriticalsC=9 CriticalsD=7 FakeLagC=32
+fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 AutoClickerH=3 AutoClickerI=2 CriticalsC=9 CriticalsD=7 FakeLagC=32 TimerC=4
 fakelag-drip-static200.actrace	pending	AutoClickerH=1
 fakelag-drip-static200-legit-flush.actrace	cheat	AimP=1 CriticalsC=4
-timer-drip-5.0-steps-200ms.actrace	cheat	TimerA=4713 TimerB=200
+timer-drip-5.0-steps-200ms.actrace	cheat	TimerA=4713 TimerB=200 TimerC=4
 legit-player-lag75-190ms.actrace	legit	AimP=1
 legit-player-lag75-drop3.actrace	legit	AutoClickerH=1
 legit-player-lag150-330ms.actrace	legit	AimP=1 AutoClickerH=1
 reach-vape-3.25-lag75.actrace	cheat	AimP=3 AutoClickerA=10 ReachA=32 ReachB=24
 hitbox-vape-lag75.actrace	cheat	AutoClickerA=3 HitboxA=173 KillAuraI=3 ReachA=103 ReachB=161
-timer-vape-1.01-200ms.actrace	cheat	TimerA=11
+timer-vape-1.01-200ms.actrace	cheat	TimerA=11 TimerC=3
 killaura-aimassist-lag75.actrace	cheat	AutoClickerD=24 AutoClickerI=10 HitboxA=26 KillAuraI=5
 backtrack-vape-latency0-100.actrace	cheat	BacktrackA=1 BacktrackF=6
 lagrange-drip-delay302.actrace	cheat	BacktrackA=2 CriticalsC=8 FakeLagA=5
@@ -59,17 +59,17 @@ keepsprint-slinky-trace3.actrace	cheat	KeepSprintA=20
 keepsprint-slinky-trace4.actrace	pending	KeepSprintB=1
 keepsprint-slinky-trace5.actrace	cheat	KeepSprintB=5
 keepsprint-slinky-trace6.actrace	legit	-
-knockbackdelay-slinky-200ms.actrace	cheat	KnockbackDelayB=21 KnockbackDelayC=22
-knockbackdelay-slinky-500ms.actrace	cheat	KnockbackDelayB=22 KnockbackDelayC=23
-knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayB=59 KnockbackDelayE=9
+knockbackdelay-slinky-200ms.actrace	cheat	KnockbackDelayA=22 KnockbackDelayB=21 KnockbackDelayC=22
+knockbackdelay-slinky-500ms.actrace	cheat	KnockbackDelayA=23 KnockbackDelayB=22 KnockbackDelayC=23
+knockbackdelay-slinky-25ms.actrace	cheat	KnockbackDelayA=38 KnockbackDelayB=59 KnockbackDelayE=9
 noslow-bow-switch-legit.actrace	legit	-
 hitflick-vape-angle90.actrace	cheat	KnockbackDisplaceB=33 KnockbackDisplaceC=29
 hitflick-vape-angle90-delay200.actrace	cheat	KnockbackDisplaceB=36 KnockbackDisplaceC=36
 hitflick-vape-angle90-blink.actrace	cheat	BlinkD=5 FakeLagD=40 KnockbackDisplaceB=50 KnockbackDisplaceC=16
 hitflick-vape-angle180.actrace	cheat	KnockbackDisplaceB=28 KnockbackDisplaceC=25
-knockbackdelay-vape-200-250.actrace	cheat	KnockbackDelayB=15 KnockbackDelayC=19
-knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayB=27 KnockbackDelayC=1
-knockbackdelay-vape-0-50.actrace	cheat	KnockbackDelayB=26
+knockbackdelay-vape-200-250.actrace	cheat	KnockbackDelayA=17 KnockbackDelayB=15 KnockbackDelayC=19
+knockbackdelay-vape-25-75.actrace	cheat	KnockbackDelayA=28 KnockbackDelayB=27 KnockbackDelayC=1
+knockbackdelay-vape-0-50.actrace	cheat	KnockbackDelayA=21 KnockbackDelayB=26
 fastbreak-fastmine-2.0-0ms.actrace	cheat	FastBreakA=35
 fastbreak-fastmine-1.2-250ms.actrace	cheat	FastBreakA=18
 fastbreak-fastmine-1.0-0ms.actrace	cheat	FastBreakA=26
@@ -115,10 +115,10 @@ blink-eat-alfa-03.actrace	cheat	BlinkE=3 BlinkF=13
 killaura-snap-alfa-01.actrace	cheat	AutoClickerD=3 AutoClickerI=3 KillAuraF=3
 legit-water-fall-alfa-01.actrace	legit	-
 velocity-drip-legit-alfa.actrace	cheat	AutoClickerH=4 VelocityE=21
-velocity-drip-h0-alfa.actrace	cheat	VelocityB=88
-velocity-drip-h0-delay3-alfa.actrace	cheat	VelocityC=63
-velocity-vape-kite-charli.actrace	cheat	VelocityA=8 VelocityB=75
-velocity-vape-h0-ticks3-charli.actrace	cheat	VelocityC=8
+velocity-drip-h0-alfa.actrace	cheat	VelocityB=88 VelocityF=101
+velocity-drip-h0-delay3-alfa.actrace	cheat	VelocityC=63 VelocityH=59
+velocity-vape-kite-charli.actrace	cheat	VelocityA=8 VelocityB=75 VelocityF=74
+velocity-vape-h0-ticks3-charli.actrace	cheat	VelocityC=8 VelocityH=4
 legit-sneak-ceiling-01.actrace	legit	-
 legit-sneak-ceiling-02.actrace	legit	-
 legit-ladder-jump-corner-echo-01.actrace	legit	-
@@ -170,12 +170,12 @@ archive/oracle-lag-001_alfa-20261128-162056_legit_oracle-micro.actrace	legit	-
 archive/suspects-echoplayer-20261028-clean.actrace	pending	-
 archive/velocity-LEGITCPS029_delta002-20261022-161227.actrace	legit	-
 archive/velocity-LEGITCPS034_Charli-20261022-162548.actrace	legit	-
-archive/velocity-Test6033_Charli-20261022-162233.actrace	cheat	VelocityB=68
+archive/velocity-Test6033_Charli-20261022-162233.actrace	cheat	VelocityB=68 VelocityF=64
 archive/velocity-test1_Charli-20261022-154108.actrace	pending	KeepSprintA=1
 archive/velocity-test2_Bravo1-20261022-154111.actrace	pending	-
-archive/velocity-test3022_Charli-20261022-155511.actrace	cheat	AutoClickerH=4 BadPacketsY=1 VelocityB=86
+archive/velocity-test3022_Charli-20261022-155511.actrace	cheat	AutoClickerH=4 BadPacketsY=1 VelocityB=86 VelocityF=84
 archive/velocity-test4026_Charli-20261022-160624.actrace	cheat	-
-archive/velocity-test8.1023_alfa-20261022-155517.actrace	cheat	VelocityB=102
+archive/velocity-test8.1023_alfa-20261022-155517.actrace	cheat	VelocityB=102 VelocityF=102
 archive/velocity-velocity-driplite-legit-c100-zombie.actrace	cheat	-
 archive/velocity-velocity-driplite-legit-c40-zombie.actrace	cheat	-
 archive/velocity-velocity-driplite-legit-c76-zombie.actrace	cheat	VelocityE=11 VelocityI=2
@@ -256,7 +256,7 @@ sim-disabler-keepalive-drop	cheat	PingSpoofA=432
 sim-bypass-timer-pulse	cheat	TickBaseB=2 TimerA=408 TimerB=622
 sim-bypass-timer-pulse-balanced	cheat	TickBaseB=2 TimerA=741 TimerB=512
 sim-bypass-timer-pulse-mild	cheat	TimerA=73 TimerB=15
-sim-bypass-tickbase-charge	cheat	TimerA=24
+sim-bypass-tickbase-charge	cheat	TimerA=24 TimerC=1
 sim-bypass-tickbase-past	cheat	TickBaseA=51
 sim-bypass-tickbase-future	cheat	TimerA=163
 sim-bypass-tickbase-past-1	cheat	-
@@ -371,14 +371,14 @@ sim-refill-no-open	cheat	RefillA=12
 sim-refill-simulated	cheat	PacketOrderD=69 RefillB=69
 sim-legit-eat	legit	-
 sim-legit-eat-300ms	legit	-
-sim-fastuse-instant	cheat	BadPacketsE=26 TimerA=450
-sim-fastuse-ncp	cheat	BadPacketsE=12 TimerA=235
-sim-fastuse-timer	cheat	TimerA=64
+sim-fastuse-instant	cheat	BadPacketsE=26 TimerA=450 TimerC=1
+sim-fastuse-ncp	cheat	BadPacketsE=12 TimerA=235 TimerC=1
+sim-fastuse-timer	cheat	TimerA=64 TimerC=2
 sim-legit-regen	legit	-
-sim-regen-100	cheat	BadPacketsE=149 TimerA=2995
-sim-regen-10	cheat	BadPacketsE=131 TimerA=2575
+sim-regen-100	cheat	BadPacketsE=149 TimerA=2995 TimerC=1
+sim-regen-10	cheat	BadPacketsE=131 TimerA=2575 TimerC=1
 sim-legit-bow	legit	-
-sim-fastbow	cheat	AutoBlockA=27 BadPacketsD=6700 BadPacketsE=335 BadPacketsI=27 TimerA=6695
+sim-fastbow	cheat	AutoBlockA=27 BadPacketsD=6700 BadPacketsE=335 BadPacketsI=27 TimerA=6695 TimerC=1
 sim-bowaimbot-silent	cheat	FastBowB=21
 sim-legit-fish	legit	-
 sim-legit-fish-150ms	legit	-
@@ -414,7 +414,7 @@ sim-noslow-keep-sprint	cheat	BadPacketsG=58
 sim-antisetback	cheat	BadPacketsM=10
 sim-crasher-flood	cheat	CrasherA=7
 sim-crasher-click	cheat	CrasherB=59 InventoryWalkB=22
-sim-crasher-nan	cheat	BadPacketsL=109 CrasherD=59 TimerA=56
+sim-crasher-nan	cheat	BadPacketsL=109 CrasherD=59 TimerA=56 TimerC=1
 sim-aura-three-targets	cheat	KillAuraM=97
 sim-autotool	cheat	AutoToolA=28
 sim-autoweapon	cheat	AutoToolB=106
@@ -456,7 +456,7 @@ sim-legit-deaths-300ms	legit	-
 sim-legit-horse	legit	-
 sim-legit-idle	legit	-
 sim-legit-teleports	legit	-
-sim-norotate	cheat	BadPacketsJ=16 TimerA=9
+sim-norotate	cheat	BadPacketsJ=16 TimerA=9 TimerC=2
 sim-derp	cheat	BadPacketsC=2000
 sim-perfect-horse-jump	cheat	HorseJumpA=61
 sim19-legit-crystal-rhythm	legit	-
@@ -509,7 +509,7 @@ sim-autosoup-while-dead	cheat	AutoPotA=36 BadPacketsN=36 PacketOrderC=36 PacketO
 sim-fly-toggled	cheat	BadPacketsO=24
 sim-disabler-input	cheat	BadPacketsP=3599 HorseJumpA=67
 sim-spectator-teleport	cheat	BadPacketsW=25
-sim-crasher-far	cheat	CrasherD=120 TimerA=115
+sim-crasher-far	cheat	CrasherD=120 TimerA=115 TimerC=1
 sim-invmanager-compact	cheat	PacketOrderE=21
 sim-antifireball-small-no-rotate	cheat	AntiFireballB=65
 sim-legit-status-ping	legit	-
@@ -524,7 +524,7 @@ sim-knockback-timer-0.8	cheat	KnockbackDelayD=144
 sim-scaffold-expand-3	cheat	ScaffoldA=2010 ScaffoldD=9 ScaffoldE=21 ScaffoldI=169
 sim-scaffold-expand-6	cheat	FastPlaceA=218 ScaffoldA=2375 ScaffoldC=1622 ScaffoldD=6 ScaffoldE=393 ScaffoldI=132
 sim-scaffold-expand-6-keepy	cheat	FastPlaceA=8 ScaffoldA=2159 ScaffoldB=5 ScaffoldC=2137 ScaffoldE=1286 ScaffoldI=4
-sim-scaffold-airplace	cheat	ScaffoldD=1512 ScaffoldF=1716 ScaffoldI=420
+sim-scaffold-airplace	cheat	ScaffoldD=1512 ScaffoldF=1716 ScaffoldG=774 ScaffoldI=420
 sim-scaffold-airplace-expand	cheat	ScaffoldB=144 ScaffoldF=2084 ScaffoldI=136
 sim-fastplace-delay-3	cheat	FastPlaceC=1978
 sim-hitselect-first-hit	cheat	HitSelectB=9

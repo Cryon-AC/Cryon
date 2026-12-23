@@ -237,7 +237,8 @@ class LiveLagTest {
         LagProxy.Profile worst = PROFILES[PROFILES.length - 1];
         Runner timer = new Runner(0);
         timer.timer = 1.05D;
-        lane = course(r, "LagTimer6", "LagTimerTwin6", timer, new Runner(0), worst, seed++, lane, "TimerA", "TimerB");
+        lane = course(r, "LagTimer6", "LagTimerTwin6", timer, new Runner(0), worst, seed++, lane, "TimerA", "TimerB",
+                "TimerC");
         Runner noSlow = new Runner(0);
         noSlow.block = true;
         noSlow.noSlow = true;
@@ -267,7 +268,7 @@ class LiveLagTest {
         r.add(phase);
         // ---- anti-knockback at 300 ms against a legit target with the same hitter ----
         Lagged velo = new Lagged("LagVelocity6", false, 3103.5, 0.5, 90.0F, Cheats.velocity(), worst,
-                "VelocityA", "VelocityB", "VelocityC", "PredictionA");
+                "VelocityA", "VelocityB", "VelocityC", "VelocityF", "PredictionA");
         velo.measure = Measure.PUSHED;
         velo.twin = "LagVeloTwin6";
         velo.seed = seed;
@@ -285,7 +286,7 @@ class LiveLagTest {
         // ---- the same at 300 ms, but the server sends both the same velocity on a fixed schedule (#235): hit the
         // same way, whatever a hitter would do, so the push and the height compare one to one ----
         Lagged fixed = new Lagged("LagVeloFixed6", false, 3300.5, 300.5, 90.0F, Cheats.velocity(), worst,
-                "VelocityA", "VelocityB", "VelocityC", "PredictionA");
+                "VelocityA", "VelocityB", "VelocityC", "VelocityF", "PredictionA");
         fixed.measure = Measure.PUSHED;
         fixed.twin = "LagFixedTwin6";
         fixed.seed = seed + 2;
@@ -339,7 +340,7 @@ class LiveLagTest {
             Runner timer = new Runner(0);
             timer.timer = 1.05D;
             lane = course(r, "ViaTimer" + tags[k], "ViaTimerTwin" + tags[k], timer, new Runner(0), worst, seed++, lane,
-                    "TimerA", "TimerB");
+                    "TimerA", "TimerB", "TimerC");
             double wallZ = 0.5 + 100.0D * k;
             Lagged phase = new Lagged("ViaPhase" + tags[k], false, 3000.5, wallZ, -90.0F, Cheats.phase(3003, wallZ),
                     worst, "PhaseA", "PhaseB", "PhaseC", "PhaseD", "PredictionA");
@@ -351,7 +352,7 @@ class LiveLagTest {
             phase.seed = seed++;
             r.add(phase);
             Lagged fixed = new Lagged("ViaVelo" + tags[k], false, 3300.5, 300.5 + 200.0D * k, 90.0F, Cheats.velocity(),
-                    worst, "VelocityA", "VelocityB", "VelocityC", "PredictionA");
+                    worst, "VelocityA", "VelocityB", "VelocityC", "VelocityF", "PredictionA");
             fixed.measure = Measure.PUSHED;
             fixed.twin = "ViaVeloTwin" + tags[k];
             fixed.seed = seed;

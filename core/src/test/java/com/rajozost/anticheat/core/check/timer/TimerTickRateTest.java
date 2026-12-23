@@ -30,7 +30,8 @@ class TimerTickRateTest {
         ctx.addTickListener(timer);
         profile.modern = true;
         new TimerSimulation(profile, seed).run(5 * MINUTE, speed, MINUTE, ctx);
-        return new long[]{timer.failedTicks(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B)};
+        return new long[]{timer.failedTicks(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B),
+                timer.failedTicks(CheckType.TIMER_C)};
     }
 
     /** Rate changes both ways, a freeze with steps at a slow rate, a sprint, and the slowest rate there is. */
@@ -59,9 +60,9 @@ class TimerTickRateTest {
                 for (TimerSimulation.Profile p : networks()) {
                     p.tickRates = scripted == 0 ? new double[0][] : script();
                     long[] f = run(p, seed, 1.0D);
-                    if (f[0] + f[1] > 0) {
+                    if (f[0] + f[1] + f[2] > 0) {
                         failed.add((scripted == 0 ? "" : "/tick, ") + p + " seed " + seed + ": A " + f[0] + ", B "
-                                + f[1]);
+                                + f[1] + ", C " + f[2]);
                     }
                 }
             }
@@ -75,7 +76,7 @@ class TimerTickRateTest {
             TimerSimulation.Profile p = new TimerSimulation.Profile();
             p.tickRates = new double[][]{{5_000, rate, 0, 0}};
             long[] fast = run(p, 1, 1.05D);
-            assertTrue(fast[0] > 0, rate + " ticks per second, 5% faster: A " + fast[0]);
+            assertTrue(fast[0] + fast[2] > 0, rate + " ticks per second, 5% faster: A " + fast[0] + ", C " + fast[2]);
             long[] slow = run(p, 1, 0.9D);
             assertTrue(slow[1] > 0, rate + " ticks per second, 10% slower: B " + slow[1]);
         }

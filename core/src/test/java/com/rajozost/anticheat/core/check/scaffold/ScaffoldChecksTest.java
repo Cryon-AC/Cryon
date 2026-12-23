@@ -440,6 +440,90 @@ class ScaffoldChecksTest {
         assertEquals(3, checks.clicksJudged());
     }
 
+    // ---- ScaffoldG -------------------------------------------------------------------------------------------------
+
+    /** Turns by (dy, dp) in the click's tick, then back over three ticks; yaw grows so the floats differ each time. */
+    private void turnAndClick(float base, float dy, float dp) {
+        flying(base, 70.0F);
+        click(0, 63, 1, 1, 0.5, 64.0, 1.5);
+        flying(base + dy, 70.0F + dp);
+        flying(base + dy * 0.5F, 70.0F + dp * 0.5F);
+        flying(base + dy * 0.2F, 70.0F + dp * 0.2F);
+    }
+
+    @Test
+    void sameTurnForEveryClickFailsScaffoldG() {
+        // A snap to the block: 40 deg yaw and -15 deg pitch are many mouse steps even at the largest step.
+        for (int i = 0; i < 6; i++) {
+            turnAndClick(10.0F * i, 40.0F, -15.0F);
+        }
+        assertEquals(5, checks.turnsJudged());
+        assertEquals(5, checks.failures(CheckType.SCAFFOLD_G));
+        assertTrue(checks.violations(CheckType.SCAFFOLD_G) > 0);
+    }
+
+    @Test
+    void handTurnsPassScaffoldG() {
+        // Same yaw count of mouse steps but another pitch, then varying turns, then turns under 2 degrees.
+        float[] dys = {7.5F, 7.5F, 6.9F, 8.25F, 5.1F, 1.5F, 1.5F};
+        float[] dps = {-3.25F, -2.4F, -3.0F, -3.25F, 0.0F, 0.0F, 0.0F};
+        for (int i = 0; i < dys.length; i++) {
+            turnAndClick(10.0F * i, dys[i], dps[i]);
+        }
+        assertEquals(4, checks.turnsJudged());
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_G));
+    }
+
+    @Test
+    void steadyTurnWithLevelPitchPassesScaffoldG() {
+        // External review: holding right click (a click every 4 ticks) while turning steadily by 20 mouse steps of
+        // 0.15 deg per tick, pitch held still: the yaw change repeats and the pitch change is 0 both times.
+        float step = 0.15F;
+        float yaw = 0.0F;
+        for (int k = 0; k < 60; k++) {
+            if (k % 4 == 0) {
+                click(0, 63, 1, 1, 0.5, 64.0, 1.5);
+            }
+            yaw += 20 * step;
+            flying(yaw, 0.0F);
+        }
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_G));
+    }
+
+    @Test
+    void smallMouseCountRepeatsPassScaffoldG() {
+        // #39 (bridging simulator, telly bridge): a hand at a step of 0.363 deg repeats 8 and 3 mouse counts, with
+        // single-count corrections in between.
+        float step = 0.363F;
+        float yaw = 0.0F;
+        float pitch = 70.0F;
+        for (int i = 0; i < 12; i++) {
+            pitch += step;
+            flying(yaw, pitch);
+            pitch -= step;
+            flying(yaw, pitch);
+            click(0, 63, 1, 1, 0.5, 64.0, 1.5);
+            yaw += 8 * step;
+            pitch -= 3 * step;
+            flying(yaw, pitch);
+            pitch += 3 * step;
+            flying(yaw, pitch);
+        }
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_G));
+    }
+
+    @Test
+    void computedTurnsOffTheMouseGridFailScaffoldG() {
+        // A module that turns 7.5/-3.25 deg to the block each time and otherwise moves the look by arbitrary small
+        // floats: changes no hand could make with a step this small, so a moderate turn is already evidence.
+        for (int i = 0; i < 6; i++) {
+            flying(10.0F * i + 0.0137F, 70.0F);
+            turnAndClick(10.0F * i, 7.5F, -3.25F);
+        }
+        assertTrue(checks.failures(CheckType.SCAFFOLD_G) > 0);
+        assertTrue(checks.violations(CheckType.SCAFFOLD_G) > 0);
+    }
+
     // ---- ScaffoldI -------------------------------------------------------------------------------------------------
 
     /**
