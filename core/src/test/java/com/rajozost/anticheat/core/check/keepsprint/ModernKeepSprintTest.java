@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.VanillaMath;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.PriorityQueue;
@@ -23,7 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * KeepSprintA/B against a simulated 1.9+ client (through ViaVersion) that chases and hits a player while sprinting:
  * the attack charge of the decompiled client (ticker, ViaVersion's attack speed once the own {@code S20} is processed,
  * resets on attacks, misses and item switches; two clicks in one tick), {@code C02} before {@code C0A}, sword
- * durability {@code S2F}s from the server after hits, and the release's motion cutoff. Only charged sprint hits slow a
+ * durability {@code S2F}s from the server after hits, the server's echo of the sprint flag, late from a busy one, and
+ * the release's motion cutoff. Only charged sprint hits slow a
  * vanilla client; legitimate clients must never fail, clients that keep their speed must be confirmed.
  */
 class ModernKeepSprintTest {
@@ -71,6 +73,7 @@ class ModernKeepSprintTest {
         int hits;
         int chargedSprintHits;
         int unchargedSprintHits;
+        int idleTicks;
         long judged;
         long failed;
         int confirmed;
@@ -194,17 +197,18 @@ class ModernKeepSprintTest {
             ctx.serverWindowItems(now[0], 0);
             // The own S20 (movement speed), into which ViaVersion writes the attack speed.
             ctx.serverMovementSpeed(now[0], 0.1D, new long[0], new long[0], new double[0], new int[0]);
+            ctx.serverSelfFlags(now[0], -1);
             ctx.serverSpawnPlayer(now[0], TARGET, 3200, (int) (GROUND * 32), 3200);
         }));
         long end = seconds * 1000L * MS;
-        for (long t = MS; t < end; t += 50 * MS) {
-            long sent = t;
-            short id = txId--;
-            wire.add(new Event(sent, order[0]++, () -> ctx.serverTransaction(sent, 0, id, false)));
-            long arrive = Math.max(lastDown, sent + (downMs + rnd.nextInt(jitterMs + 1)) * MS);
-            lastDown = arrive;
-            downlink.add(new long[]{arrive, id});
-        }
+        long serverTick = MS;
+        // {arrival, kind}: 0 start, 1 stop, 2 attack.
+        ArrayDeque<long[]> uplink = new ArrayDeque<>();
+        long hurtUntil = 0;
+        boolean serverSprints = false;
+        boolean echoed = false;
+        int echoWait = 0;
+        Random busy = new Random(seed * 31);
 
         boolean modernCutoff = Protocols.horizontalCutoffByLength(protocol);
         double cutoff = Protocols.motionCutoff(protocol);
@@ -219,11 +223,13 @@ class ModernKeepSprintTest {
         double lastY = y;
         double lastZ = z;
         int sinceSent = 0;
+        boolean sentGround = true;
         float yaw = 0;
         int next = 0;
         boolean sprinting = false;
         boolean serverSprint = false;
         int tapCooldown = 0;
+        int backTicks = 0;
         // The client's attack charge.
         float speed = 4.0F;
         int ticker = 0;
@@ -233,13 +239,46 @@ class ModernKeepSprintTest {
         int noClicks = 0;
         int[] silent = {0};
         for (long ct = 17 * MS; ct < end; ct += 50 * MS) {
+            for (; serverTick < ct; serverTick += 50 * MS) {
+                // The tick's transaction, the packets that arrived, then the echo of a changed sprint: from a busy
+                // server some transactions after the packet that changed it.
+                long sent = serverTick;
+                long arrive = Math.max(lastDown, sent + (downMs + rnd.nextInt(jitterMs + 1)) * MS);
+                lastDown = arrive;
+                short id = txId--;
+                wire.add(new Event(sent, order[0]++, () -> ctx.serverTransaction(sent, 0, id, false)));
+                downlink.add(new long[]{arrive, id});
+                while (!uplink.isEmpty() && uplink.peek()[0] <= sent) {
+                    long kind = uplink.poll()[1];
+                    if (kind < 2) {
+                        serverSprints = kind == 0;
+                    } else if (sent >= hurtUntil) {
+                        hurtUntil = sent + 500 * MS;
+                        serverSprints = false;
+                    }
+                }
+                if (serverSprints == echoed) {
+                    echoWait = busy.nextInt(3) == 0 ? busy.nextInt(6) : 0;
+                } else if (echoWait-- <= 0) {
+                    echoed = serverSprints;
+                    int flags = serverSprints ? 8 : 0;
+                    wire.add(new Event(sent, order[0]++, () -> ctx.serverSelfFlags(sent, flags)));
+                    downlink.add(new long[]{arrive, 0, flags});
+                }
+            }
             List<Runnable> out = new ArrayList<>();
+            List<long[]> sentUp = new ArrayList<>();
             while (next < downlink.size() && downlink.get(next)[0] <= ct) {
                 // The own S20 came before the first transaction: processed just before that answer at the latest.
                 if (next == 0 && viaSpeed > 0.0F) {
                     speed = viaSpeed;
                 }
-                short id = (short) downlink.get(next++)[1];
+                long[] packet = downlink.get(next++);
+                if (packet[1] == 0) {
+                    sprinting = packet[2] != 0;
+                    continue;
+                }
+                short id = (short) packet[1];
                 out.add(() -> ctx.clientTransaction(now[0], 0, id, true));
             }
             // gameMode.tick: a slot chosen in the previous tick's keys is sent now.
@@ -263,7 +302,10 @@ class ModernKeepSprintTest {
                     pendingSlot = true;
                 }
             }
-            yaw += (float) (rnd.nextGaussian() * 15);
+            boolean turned = rnd.nextInt(3) != 0;
+            if (turned) {
+                yaw += (float) (rnd.nextGaussian() * 15);
+            }
             int forward = rnd.nextInt(10) == 0 ? 0 : 1;
             int strafe = rnd.nextInt(3) - 1;
             if (noClicks > 0) {
@@ -311,6 +353,10 @@ class ModernKeepSprintTest {
                         }
                     });
                     out.add(() -> ctx.clientSwing(now[0]));
+                    sentUp.add(new long[]{0, 2});
+                    if (rnd.nextInt(4) == 0) {
+                        backTicks = 1 + rnd.nextInt(3);
+                    }
                     ticker = 0;
                     r.hits++;
                     if (sprinting) {
@@ -328,6 +374,12 @@ class ModernKeepSprintTest {
                         }
                     }
                 }
+            }
+            if (backTicks > 0) {
+                // An S-tap from the hit's tick on.
+                backTicks--;
+                forward = -1;
+                strafe = 0;
             }
             // aiStep: the cutoff, sprint, jump, move.
             if (tapCooldown > 0) {
@@ -403,8 +455,10 @@ class ModernKeepSprintTest {
                 serverSprint = sprinting;
                 int action = sprinting ? PlayerContext.ACTION_START_SPRINTING : PlayerContext.ACTION_STOP_SPRINTING;
                 out.add(() -> ctx.clientEntityAction(now[0], action));
+                sentUp.add(new long[]{0, sprinting ? 0 : 1});
             }
-            boolean moved = (x - lastX) * (x - lastX) + (y - lastY) * (y - lastY) + (z - lastZ) * (z - lastZ) > 4.0E-8D
+            boolean moved = (x - lastX) * (x - lastX) + (y - lastY) * (y - lastY) + (z - lastZ) * (z - lastZ)
+                    > Protocols.movementThresholdSquared(protocol)
                     || ++sinceSent >= 20;
             if (moved) {
                 lastX = x;
@@ -417,12 +471,25 @@ class ModernKeepSprintTest {
             double fz = z;
             float fyaw = yaw;
             boolean g = onGround;
-            out.add(() -> ctx.clientFlying(now[0], moved, fx, fy, fz, true, fyaw, 0, g));
+            // A tick without a move, a turn or a landing sends nothing; from 1.21.2 its end is sent (1.21.4+: all of them).
+            if (moved || turned || g != sentGround) {
+                out.add(() -> ctx.clientFlying(now[0], moved, fx, fy, fz, turned, fyaw, 0, g));
+                sentGround = g;
+            } else {
+                r.idleTicks++;
+            }
+            if (Protocols.sendsTickEnd(protocol)) {
+                out.add(() -> ctx.clientTickEnd(now[0]));
+            }
             if (spoof == Spoof.AXE_USE) {
                 out.add(out.size() - 1, () -> ctx.clientBlockPlace(now[0], 1));
             }
             long arrive = Math.max(lastUp, ct + (downMs + (late ? 40 : 0) + rnd.nextInt(jitterMs + 1)) * MS);
             lastUp = arrive;
+            for (long[] packet : sentUp) {
+                packet[0] = arrive;
+                uplink.add(packet);
+            }
             for (Runnable action : out) {
                 wire.add(new Event(arrive, order[0]++, action));
             }
@@ -450,7 +517,7 @@ class ModernKeepSprintTest {
         int[][] networks = {{10, 0}, {40, 30}, {100, 120}, {150, 250}};
         for (int protocol : PROTOCOLS) {
             for (float via : new float[]{20.0F, 15.9F, 0.0F}) {
-                long[] sums = new long[3];
+                long[] sums = new long[4];
                 for (int[] n : networks) {
                     for (long seed = 1; seed <= 6; seed++) {
                         for (boolean key : new boolean[]{true, false}) {
@@ -464,11 +531,14 @@ class ModernKeepSprintTest {
                             sums[0] += r.judged;
                             sums[1] += r.chargedSprintHits;
                             sums[2] += r.unchargedSprintHits;
+                            sums[3] += r.idleTicks;
                         }
                     }
                 }
-                System.out.printf("protocol %d speed %.1f legit: %d judged, %d charged and %d uncharged sprint hits%n",
-                        protocol, via, sums[0], sums[1], sums[2]);
+                System.out.printf("protocol %d speed %.1f legit: %d judged, %d charged and %d uncharged sprint hits,"
+                        + " %d ticks sent nothing%n", protocol, via, sums[0], sums[1], sums[2], sums[3]);
+                assertTrue(sums[3] > 100 || Protocols.movementThreshold(protocol) < 0.03D,
+                        "protocol " + protocol + ": too few ticks without a packet: " + sums[3]);
             }
         }
     }

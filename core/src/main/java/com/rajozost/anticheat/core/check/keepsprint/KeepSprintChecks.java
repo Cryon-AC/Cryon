@@ -57,9 +57,9 @@ import java.util.function.Supplier;
  * hit is therefore not judged while an echo with the sprint bit off may have been processed right before the hit's
  * tick ({@link SprintEchoes}): exactly the tick that answered the transaction before the echo and not yet the one after
  * it, where the stream reports the echoes; guessed from the packets that may have changed the server's flags in older
- * traces and for 1.9+ clients. After a catch-up burst of transactions (a frozen client) the order of echo and hit is
- * unknown and the hit is not judged either. An echo only ever leaves a hit unslowed, never slowed more, so KeepSprintB
- * judges hits inside echo windows too.
+ * traces. After a catch-up burst of transactions (a frozen client) the order of echo and hit is unknown and the hit is
+ * not judged either. An echo only ever leaves a hit unslowed, never slowed more, so KeepSprintB judges hits inside echo
+ * windows too.
  *
  * <h2>1.9+ clients (ViaVersion)</h2>
  * {@code Player.attack} counts sprinting as knockback only when the attack charge was above 0.9 (decompiled 1.21.11
@@ -71,7 +71,8 @@ import java.util.function.Supplier;
  * charge, so later player hits only slow with the enchantment, which the factors already allow. The rest is the 1.8
  * model: {@code RemotePlayer.hurtClient} returns true and mobs never slow the attacker, the attack runs before the
  * move, friction, input and sprint jump are the same; the release's motion cutoff ({@link Protocols#motionCutoff},
- * by length from 1.21.5) and its sneak rule (held back at edges in the air from 1.16.2) apply.
+ * by length from 1.21.5) and its sneak rule (held back at edges in the air from 1.16.2) apply. A tick it sent nothing for
+ * may hide a hit's move: such a tick is not judged ({@link #fromRest}).
  *
  * <h2>Threads</h2>
  * Judgements are made on the network thread and queued; {@link #drain} runs them through the {@link MotionView} and
@@ -108,6 +109,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     static final int WEAKNESS = 18;
     static final double HALF_WIDTH = 0.3D;
     static final double PLAYER_HEIGHT = 1.8D;
+    /** The moves of ticks the client sent nothing for, together at most its threshold, and what the next one carries on. */
+    static final double SKIPPED_MOVE = 0.03D * (1.0D + 2.0D * GROUND_FRICTION) + EPSILON;
     /** Magnitude (blocks) at which a failure gets the full weight of 2. */
     static final double FULL_WEIGHT_AT = 0.1D;
 
@@ -137,6 +140,8 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     private double cutoff = 0.005D;
     private boolean cutByLength;
     private boolean sneakInAir;
+    /** A move the client leaves out is long enough to count (1.9-1.18.1). */
+    private boolean maySkip;
     /** 1.21+: the client no longer counts a Knockback enchantment, so only the tick's first (charged) hit slows. */
     private boolean oneSlowdown;
     private long ackedAtAttack = -1;
@@ -311,12 +316,14 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         // The client caught up on many server ticks at once (a freeze, a burst after packet loss): it may have run
         // several ticks in one frame right after the packets, so the order of echo and hit is not known.
         boolean burst = acked - prevAcked > MAX_ACK_STEP || prevAcked - ppAcked > MAX_ACK_STEP;
-        if (usable && prevUsable && hits > 0 && !unclear && !burst && prevSprinting && weakness.max() == 0) {
+        boolean skipped = usable && maySkip && prevOnGround && player.tickGap() > 0 && fromRest(self);
+        if (usable && prevUsable && hits > 0 && !unclear && !burst && !skipped && prevSprinting
+                && weakness.max() == 0) {
             sprintHits++;
             judge(player, self, acked, hits,
-                    echoes.possible(!modern && player.selfFlagsReported(), hitAcked, prevAcked));
+                    echoes.possible(player.selfFlagsReported(), hitAcked, prevAcked));
         }
-        prevFree = usable && prevUsable && !unclear && freeMove(self, hits);
+        prevFree = usable && prevUsable && !unclear && !skipped && freeMove(self, hits);
         echoes.tickEnd(self.sprinting(), acked);
 
         prevUsable = usable;
@@ -519,6 +526,20 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
     }
 
     /**
+     * Whether the move since the last position may be two ticks': one the client sent nothing for, as the hit and a key
+     * against the motion left less than its move threshold (up to 1.18.1), and one from that near standstill. In the air
+     * no key stops a judged motion that far.
+     */
+    private boolean fromRest(SelfState self) {
+        float yawRad = self.yaw() * (float) Math.PI / 180.0F;
+        float sin = VanillaMath.sin(yawRad);
+        float cos = VanillaMath.cos(yawRad);
+        directions(sin, cos);
+        return miss(0.0D, 0.0D, 1.0D, self.x() - prevX, self.z() - prevZ, self.y() - prevY > EPSILON, groundAccel(),
+                sin, cos) <= SKIPPED_MOVE;
+    }
+
+    /**
      * True if this tick's move follows from the previous one with vanilla friction, input and at most one 0.6 per
      * hit: nothing (a wall corner, a step, a player) cut it or zeroed its motion.
      */
@@ -673,6 +694,7 @@ public final class KeepSprintChecks implements PlayerContext.TickListener, Playe
         cutoff = Protocols.motionCutoff(now);
         cutByLength = Protocols.horizontalCutoffByLength(now);
         sneakInAir = Protocols.sneakEdgeInAir(now);
+        maySkip = modern && Protocols.movementThreshold(now) > EPSILON;
         oneSlowdown = now >= Protocols.V1_21;
     }
 
