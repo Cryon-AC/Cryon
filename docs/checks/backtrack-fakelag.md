@@ -191,7 +191,9 @@ while the mean excess of the last 512 answers that were not held (9 s at three p
 
 Ticks of 25 ms are tolerated too as long as the flying packet leaves in the first third of the tick (the player is the
 first entity the client updates). At 30 ms a tick BacktrackA fails again. Not modelled: a sender that only resends after
-three later packets and gets one per tick from such a proxy, which holds for up to two ticks more.
+three later packets and gets one per tick from such a proxy, which holds for up to two ticks more. Linux is no such
+sender (measured on 6.18, `docs/LIVE-TEST.md`); the live test's line was one until 2026-12-23. 576 more runs at 200 to
+350 ms round trip, where Linux waits a quarter round trip instead of a tick: 0 failures.
 
 Cheats: of 504 simulated Smart Backtracks of 40-150 ms 492 are caught (496 before; every one of 50 ms and up as before),
 and no hole of the red team's lag attacks moves. Real traces, failures / confirmed:
