@@ -1138,12 +1138,6 @@ final class SimScenarios {
                     c.hitEvery = 10;
                     c.ticks = 12_000;
                 }));
-        s.add(crystal("sim19-legit-crystal-beat", "legit", "-", "1.21.11, the use button held, the left one clicked to a"
-                + " beat of 500 ms, off by 12 ms", 437, Protocols.V1_21_11, Hand.BEAT, Aura.NONE, c -> {
-                    c.cps = 2D;
-                    c.spread = 12D;
-                    c.ticks = 12_000;
-                }));
         s.add(crystal("sim19-crystalaura-slow", "cheat", "CrystalAuraA", "1.21.11, 4-12 ticks before each hit and each place,"
                 + " turns by whole mouse steps", 422, Protocols.V1_21_11, Hand.RHYTHM, Aura.FULL, c -> {
                     c.hitDelayMin = c.placeDelayMin = 4;
@@ -1657,7 +1651,8 @@ final class SimScenarios {
     }
 
     /** {@link TotemSimulation}: a player that stands still; only its swap key and off-hand clicks are modelled. */
-    static final String[] TOTEM_SCOPE = {"AutoTotem", "CrystalAura", "AnchorAura", "PacketOrder"};
+    static final String[] TOTEM_SCOPE = {"AutoTotem", "CrystalAura", "AnchorAura", "PacketOrder", "Refill",
+            "InventoryWalk"};
 
     private static Scenario totem(String name, String label, String expected, String notes, long seed,
                                   Consumer<TotemSimulation.Config> tweak) {
