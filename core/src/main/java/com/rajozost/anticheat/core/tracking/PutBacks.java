@@ -24,8 +24,10 @@ public final class PutBacks {
     private static final double HEIGHT = 1.8D;
     /** How far the client may be from the last position it sent (one left out is within its move threshold). */
     private static final double LEFT_OUT = 2.0E-4D;
-    /** The client changes no block further (squared) from its feet to the block's centre: 5 from its eyes, and room. */
-    private static final double REACH = 81.0D;
+    /** The client changes no block further (squared) from its eyes, 0.4 to 1.62 up, than 5, and room for a left-out move. */
+    private static final double REACH = 5.1D * 5.1D;
+    private static final double LOWEST_EYE = 0.4D;
+    private static final double EYE = 1.62D;
     /**
      * How far (squared) the tick after it may lead from there, beyond the motion so far: a jump (Jump Boost too) and a
      * sprinting step; with a knockback, whatever that is.
@@ -83,9 +85,9 @@ public final class PutBacks {
         if (!self.hasPosition()) {
             return;
         }
-        double dx = cx + 0.5D - self.x();
-        double dy = cy + 0.5D - self.y();
-        double dz = cz + 0.5D - self.z();
+        double dx = Math.max(Math.abs(cx + 0.5D - self.x()) - 0.5D, 0.0D);
+        double dy = Math.max(Math.max(cy - self.y() - EYE, self.y() + LOWEST_EYE - cy - 1.0D), 0.0D);
+        double dz = Math.max(Math.abs(cz + 0.5D - self.z()) - 0.5D, 0.0D);
         if (!(dx * dx + dy * dy + dz * dz <= REACH)) {
             return;
         }

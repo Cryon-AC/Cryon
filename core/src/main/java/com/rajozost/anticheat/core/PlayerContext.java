@@ -1596,7 +1596,7 @@ public final class PlayerContext implements ConnectionEvents {
                 digging = diggingBeforeStart;
             }
         }
-        if (putBacks != null && !BlockShapes.passable(blockId) && teleports.pending() == 0) {
+        if (putBacks != null && !BlockShapes.passable(blockId)) {
             putBacks.changed(x, y, z, isDoor(blockId) ? 1 : 0, reachesUp(blockId) ? 1.5D : 1.0D, true, self,
                     latency.sentSequence());
         }
@@ -1621,7 +1621,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
-        if (putBacks != null && teleports.pending() == 0) {
+        if (putBacks != null) {
             // A door, gate or trapdoor it may have opened; a door changes both halves.
             putBacks.changed(x, y, z, 1, 1.5D, false, self, latency.sentSequence());
         }

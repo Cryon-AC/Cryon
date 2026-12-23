@@ -128,22 +128,14 @@ class PutBacksTest {
     }
 
     @Test
-    void notByAClickOutOfReachNorBeforeATeleportIsAnswered() {
+    void notByAClickOutOfReach() {
         PlayerContext player = client(Protocols.V1_21);
         tick(player, 0.5D, 4.0D);
-        player.placeTarget(nanos, 12, 4, 0, 8, 8, 8);
-        for (double x = 0.5D; x < 11.5D; x += 1.0D) {
+        player.placeTarget(nanos, 6, 4, 0, 8, 8, 8);
+        for (double x = 0.5D; x < 6.0D; x += 1.0D) {
             tick(player, x, 4.0D);
         }
         tick(player, 0.5D, 4.0D);
-        assertEquals(Double.NaN, backY);
-        player = client(Protocols.V1_21);
-        tick(player, 0.5D, 4.0D);
-        player.serverPlayerPosLook(nanos, 2.5D, 4.0D, 0.5D, 0.0F, 0.0F, 0);
-        dig(player, 1, 4, 0, STONE);
-        player.clientFlying(nanos, true, 2.5D, 4.0D, 0.5D, true, 0.0F, 0.0F, false);
-        tick(player, 2.2D, 4.0D);
-        tick(player, 0.7D, 4.0D);
         assertEquals(Double.NaN, backY);
     }
 
@@ -162,6 +154,21 @@ class PutBacksTest {
         tick(player, 0.86D, 4.0D);
         tick(player, 0.7D, 4.0D);
         assertEquals(4.0D, backY);
+        assertEquals(2L, player.placements());
+    }
+
+    /** It digs while a teleport is on its way, answers it, and is put back to where it dug. */
+    @Test
+    void whileATeleportIsOnItsWay() {
+        PlayerContext player = client(Protocols.V1_21);
+        tick(player, 0.5D, 4.0D);
+        player.serverPlayerPosLook(nanos, 2.5D, 4.0D, 0.5D, 0.0F, 0.0F, 0);
+        dig(player, 2, 4, 0, STONE);
+        player.clientFlying(nanos, true, 2.5D, 4.0D, 0.5D, true, 0.0F, 0.0F, false);
+        tick(player, 2.45D, 4.0D);
+        tick(player, 0.45D, 4.0D);
+        assertEquals(4.0D, backY);
+        // The answer and the way back.
         assertEquals(2L, player.placements());
     }
 }
