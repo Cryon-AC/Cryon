@@ -466,7 +466,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
             judgeReachC(player, r.arrivalReachExcess, true, r.targetId);
             return;
         }
-        if (AttackGeometry.hitPointMadeUp(r.hitX, r.hitY, r.hitZ, r.border, r.height)) {
+        if (AttackGeometry.hitPointMadeUp(r.hitX, r.hitY, r.hitZ, r.border, r.halfWidth, r.height)) {
             return; // KillAuraJ
         }
         judgedHitPoints++;
@@ -477,7 +477,7 @@ public final class CombatChecks implements AttackListener, PlayerContext.Interac
         // Outside the box: grown or moved (CombatAttribution.outsidePoint). Off every ray the line to the hit point is
         // not the client's, so no move explains it.
         int box = outside ? attribution.outsidePoint(r.outsideBox, AttackGeometry.outsideAxis(r.hitX, r.hitY, r.hitZ,
-                r.border, r.height), !offRay && r.movedBox != Double.POSITIVE_INFINITY)
+                r.border, r.halfWidth, r.height), !offRay && r.movedBox != Double.POSITIVE_INFINITY)
                 : CombatAttribution.NONE;
         judgeHitPoint(player, cfg, CheckType.HITBOX_D, box != CombatAttribution.REACH ? r.outsideBox : 0.0D,
                 box == CombatAttribution.NONE, r, String.format(

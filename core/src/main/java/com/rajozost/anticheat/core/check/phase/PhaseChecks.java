@@ -418,6 +418,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         height = Protocols.lowestBox(version);
         zFirst = Protocols.collisionAxesByMagnitude(version);
         stepFalls = Protocols.stepFalls(version);
+        walksIn = version < Protocols.V1_13;
         double omitted = modern ? Protocols.movementThreshold(version) : OMITTED;
         PredictionWorld shapeWorld = modern && world != null ? modernWorld.of(world, version) : world;
         boolean guarded = guard && !modern;
@@ -437,6 +438,9 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
         double keptX = 0.0D;
         double keptY = 0.0D;
         double keptZ = 0.0D;
+        double keptAnswerX = 0.0D;
+        double keptAnswerY = 0.0D;
+        double keptAnswerZ = 0.0D;
         int kept = 0;
         for (int next = 0; ; next++) {
             double x;
@@ -538,6 +542,9 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
                         keptX = ax;
                         keptY = ay;
                         keptZ = az;
+                        keptAnswerX = answerX;
+                        keptAnswerY = answerY;
+                        keptAnswerZ = answerZ;
                     }
                     if (tail == null) {
                         tail = new Tail();
@@ -570,7 +577,6 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
             }
             if (inWorld) {
                 if ((flags & ANSWER) != 0) {
-                    boolean walksIn = version < Protocols.V1_13;
                     answerX = walksIn ? x : Double.NaN;
                     answerY = walksIn ? y : Double.NaN;
                     answerZ = walksIn ? z : Double.NaN;
@@ -590,6 +596,9 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
             ax = keptX;
             ay = keptY;
             az = keptZ;
+            answerX = keptAnswerX;
+            answerY = keptAnswerY;
+            answerZ = keptAnswerZ;
         }
     }
 
@@ -991,8 +1000,8 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
 
     /**
      * PhaseC: a collision box of a block the client certainly has that the box at {@code x, y, z} overlaps by more
-     * than {@code EPSILON + margin} on every axis and the reference box does not overlap. Cells {@code view}
-     * counts as walls are PhaseA's.
+     * than {@code EPSILON + margin} on every axis and the reference box does not overlap ({@link #opensToReference}).
+     * Cells {@code view} counts as walls are PhaseA's.
      */
     private boolean intoShape(BlockView view, PredictionWorld world, double x, double y, double z, long acked,
                               double margin) {
@@ -1023,7 +1032,7 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
                         double depth = Math.min(Math.min(span(minX, maxX, boxes.minX(i), boxes.maxX(i)),
                                 span(minY, maxY, boxes.minY(i), boxes.maxY(i))),
                                 span(minZ, maxZ, boxes.minZ(i), boxes.maxZ(i)));
-                        if (depth <= t || touchesReference(i)) {
+                        if (depth <= t || touchesReference(i) || opensToReference(i)) {
                             continue;
                         }
                         if (!found || depth > deepest) {
@@ -1254,25 +1263,53 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
     }
 
     /**
-     * Up to 1.12.2 a teleport builds the client's box from the position: against a wall it may end a rounding error
-     * inside, and the client's own collision then lets it walk in ({@code AxisAlignedBB.calculateXOffset}). The last
-     * answer's coordinates, NaN for a newer client (it forgives 1.0E-7).
+     * Up to 1.12.2 a client whose box is a rounding error inside a block walks into it: its own collision only stops a
+     * box that is not in yet ({@code AxisAlignedBB.calculateXOffset}). Two ways lead there. A teleport builds the box
+     * from the position: these are the last answer's coordinates. And a move that a block stops ends exactly at its
+     * face, but for the faces under 1 from an axis of the world that are not on it ({@link #ROUNDED}). NaN and false for
+     * a newer client (it forgives 1.0E-7).
      */
     private double answerX = Double.NaN;
     private double answerY = Double.NaN;
     private double answerZ = Double.NaN;
+    private boolean walksIn;
+    /**
+     * How far the edge of a box around a reported position may be from the client's, which adds its moves to both edges
+     * and reports the middle. Within 1 of an axis; farther out {@link Math#ulp} grows past it.
+     */
+    private static final double ROUNDED = 1.0E-12D;
 
-    /** An overlap of the reference box is more than rounding, or the rounding of a teleport to {@code at} itself. */
-    private static boolean within(double overlap, double at, double answer) {
-        double rounding = 4.0D * Math.ulp(at);
-        return overlap > EPSILON || overlap > 0.0D && overlap <= rounding && Math.abs(at - answer) <= rounding;
+    /**
+     * On one axis: true if the reference box, from {@code below} under {@code at} to {@code above} over it, reaches into
+     * {@code [bMin, bMax]}, by more than a hair that a cheat could claim, or because the last teleport put it there.
+     */
+    private static boolean within(double at, double answer, double below, double above, double bMin, double bMax) {
+        return span(at - below, at + above, bMin, bMax) > EPSILON
+                || Math.abs(at - answer) <= Math.max(ROUNDED, 4.0D * Math.ulp(at))
+                && span(answer - below, answer + above, bMin, bMax) > 0.0D;
+    }
+
+    /** On one axis: true if the client may have been stopped at {@code [bMin, bMax]} a rounding error inside it. */
+    private static boolean stoppedInside(double min, double max, double bMin, double bMax) {
+        double face = max - bMin < bMax - min ? bMin : bMax;
+        return face > -1.0D && face < 1.0D && face != 0.0D && Math.abs(span(min, max, bMin, bMax)) <= ROUNDED;
     }
 
     /** True if the reference box overlaps box {@code i} of {@link #boxes} ({@link #within}). */
     private boolean touchesReference(int i) {
-        return within(span(ax - HALF_WIDTH, ax + HALF_WIDTH, boxes.minX(i), boxes.maxX(i)), ax, answerX)
-                && within(span(ay, ay + HEIGHT, boxes.minY(i), boxes.maxY(i)), ay, answerY)
-                && within(span(az - HALF_WIDTH, az + HALF_WIDTH, boxes.minZ(i), boxes.maxZ(i)), az, answerZ);
+        return within(ax, answerX, HALF_WIDTH, HALF_WIDTH, boxes.minX(i), boxes.maxX(i))
+                && within(ay, answerY, 0.0D, HEIGHT, boxes.minY(i), boxes.maxY(i))
+                && within(az, answerZ, HALF_WIDTH, HALF_WIDTH, boxes.minZ(i), boxes.maxZ(i));
+    }
+
+    /** True if a client at the reference may walk into box {@code i} of {@link #boxes}: it is inside, but for rounding. */
+    private boolean opensToReference(int i) {
+        return walksIn
+                && (within(ax, answerX, HALF_WIDTH, HALF_WIDTH, boxes.minX(i), boxes.maxX(i))
+                || stoppedInside(ax - HALF_WIDTH, ax + HALF_WIDTH, boxes.minX(i), boxes.maxX(i)))
+                && within(ay, answerY, 0.0D, HEIGHT, boxes.minY(i), boxes.maxY(i))
+                && (within(az, answerZ, HALF_WIDTH, HALF_WIDTH, boxes.minZ(i), boxes.maxZ(i))
+                || stoppedInside(az - HALF_WIDTH, az + HALF_WIDTH, boxes.minZ(i), boxes.maxZ(i)));
     }
 
     /** True if the box at the position being judged overlaps box {@code i} of {@link #boxes} at all. */
@@ -1287,9 +1324,9 @@ public final class PhaseChecks implements PlayerContext.TickListener, Prediction
      * claimed a hair into it, is no reason to be let through.
      */
     private boolean inReference(int bx, int by, int bz) {
-        return within(overlap(ax - HALF_WIDTH, ax + HALF_WIDTH, bx), ax, answerX)
-                && within(overlap(ay, ay + HEIGHT, by), ay, answerY)
-                && within(overlap(az - HALF_WIDTH, az + HALF_WIDTH, bz), az, answerZ);
+        return within(ax, answerX, HALF_WIDTH, HALF_WIDTH, bx, bx + 1)
+                && within(ay, answerY, 0.0D, HEIGHT, by, by + 1)
+                && within(az, answerZ, HALF_WIDTH, HALF_WIDTH, bz, bz + 1);
     }
 
     private double tx;

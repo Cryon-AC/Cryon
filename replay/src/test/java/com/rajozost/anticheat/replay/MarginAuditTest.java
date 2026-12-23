@@ -3,6 +3,7 @@ package com.rajozost.anticheat.replay;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
@@ -293,6 +294,9 @@ class MarginAuditTest {
             out.add(new Trace("archive/" + f[0], f[1], "-", "-", null, bytes("/archive/" + f[0])));
         }
         for (SimScenarios.Scenario s : SimScenarios.all()) {
+            if (s.protocol != Protocols.V1_8) {
+                continue; // replayed as a 1.8 client here
+            }
             out.add(new Trace(s.name, s.label, s.expected, s.known, s.scope, s.trace()));
         }
         return out;

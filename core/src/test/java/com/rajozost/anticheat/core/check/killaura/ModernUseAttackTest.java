@@ -152,6 +152,43 @@ class ModernUseAttackTest {
         }
     }
 
+    /** A 1.20.5+ server's {@code scale} attribute: the hit point is on the box of that size, on no other. */
+    @Test
+    void aScaledPlayersHitPointsAreOnItsOwnBox() {
+        for (int protocol : new int[]{Protocols.V1_21_5, Protocols.V1_21_11}) {
+            assertEquals(0, clickOnScaled(protocol, 0.5, true, 0.15F, 0.7F, 0.1F), "a side of the half box");
+            assertEquals(0, clickOnScaled(protocol, 0.5, true, 0.1F, 0.9F, 0.1F), "its top");
+            assertEquals(0, clickOnScaled(protocol, 2.0, true, 0.6F, 2.5F, 0.1F), "a side of the double box");
+            assertEquals(1, clickOnScaled(protocol, 2.0, true, 0.3F, 1.0F, 0.1F), "the usual side is inside it");
+            assertEquals(1, clickOnScaled(protocol, 0.5, true, 0F, 0.4F, 0F), "the middle of the half box");
+            assertEquals(1, clickOnScaled(protocol, 0.5, false, Float.NaN, 0.4F, 0F), "no number");
+            assertEquals(0, clickOnScaled(protocol, 0.5, false, 0.3F, 1.0F, 0.1F), "the box before the attribute");
+            assertEquals(0, clickOnScaled(protocol, 0.5, false, 0.15F, 0.7F, 0.1F), "the box after it");
+        }
+    }
+
+    /** One right click at the point on a player whose scale the client has ({@code processed}) or may not have yet. */
+    private static int clickOnScaled(int protocol, double scale, boolean processed, float x, float y, float z) {
+        int[] flags = new int[1];
+        PlayerContext ctx = new PlayerContext(new UUID(protocol, 1), "t");
+        ctx.serverVersion(0, protocol);
+        ctx.addListeners(new KillAuraChecks(CheckConfig::defaults,
+                v -> flags[0] += v.check == CheckType.KILLAURA_J ? 1 : 0));
+        ctx.clientVersion(0, protocol);
+        ctx.serverEntitySpawn(1, 2, -1, 5, 64, 0);
+        ctx.serverEntityAttribute(2, 2, ConnectionEvents.ATTRIBUTE_SCALE, scale);
+        ctx.serverTransaction(3, 0, (short) -1, false);
+        if (processed) {
+            ctx.clientTransaction(40_000_000L, 0, (short) -1, true);
+        }
+        ctx.clientFlying(50_000_000L, true, 0, 64, 0, true, 0F, 0F, true);
+        ctx.clientFlying(100_000_000L, true, 0.2, 64, 0, false, 0F, 0F, true);
+        ctx.clientInteractEntity(140_000_000L, 2, true, x, y, z);
+        ctx.clientInteractEntity(140_000_000L, 2, false, Float.NaN, Float.NaN, Float.NaN);
+        ctx.clientFlying(150_000_000L, true, 0.4, 64, 0, false, 0F, 0F, true);
+        return flags[0];
+    }
+
     private static int rightClick(int protocol, boolean at, float x, float y, float z, boolean interact) {
         int[] flags = new int[1];
         PlayerContext ctx = new PlayerContext(new UUID(protocol, 1), "t");

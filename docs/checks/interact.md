@@ -1,10 +1,11 @@
-# InteractA, InteractB, InteractC, InteractD, InteractE
+# InteractA, InteractB, InteractC, InteractD, InteractE, InteractF
 
 Block interactions the 1.8.9 client could not have made from where it stood: opening chests or pressing buttons
 through walls (ChestAura, GhostHand), through other players, digging out of reach or without looking (Nuker), and
 anything done from a freecam position. Code: `core/.../check/interact/InteractChecks` (`PlaceListener`, `DigListener`,
-`TickListener`), InteractA's main-thread half in `platform-spigot18/.../WallService`. Native 1.8.x clients only. New
-checks: alert and `violations.log` only, `ban-vl: 0`, nothing cancelled.
+`TickListener`), InteractA's main-thread half in `platform-spigot18/.../WallService`. Native 1.8.x clients only;
+InteractF (`ClickPointChecks`) is for modern servers. New checks: alert and `violations.log` only, `ban-vl: 0`, nothing
+cancelled.
 
 | Check | Fails | Targets |
 |---|---|---|
@@ -13,6 +14,7 @@ checks: alert and `violations.log` only, `ban-vl: 0`, nothing cancelled.
 | InteractC | the dug block (`C07` START/FINISH) is farther than 4.5 (5.0 creative) from both eye heights | Nuker, BlockReach on digging, freecam far away |
 | InteractD | no ray along the tick's candidate rotations enters the dug block | Nuker, digging without turning (silent rotations), freecam |
 | InteractE | the dug face (`C07` START/FINISH) of a full cube faces away from every possible eye point | Nuker, packet miners and FastBreak packets that name a fixed face |
+| InteractF | modern servers: the clicked point, the hand, the packet's number or the dug block is one the game never sends | AutoCrystal, AutoAnchor, Surround, AutoTrap, Scaffold and packet mining, with or without rotations |
 
 Block *clicks* out of reach or without looking are ScaffoldC/ScaffoldB (they judge every `C08` with a face, chests
 included); Interact adds the same for digging, and line of sight (walls, players) for both.
@@ -173,3 +175,60 @@ Source: GrimAC's PositionBreakA (idea only, no code copied; Grim compares the fa
 and grows the eye by the movement threshold). Unit tests: `InteractFaceTest` (every visible face passes, a face
 behind the eye fails on every axis, slabs and unloaded blocks are not judged, eye inside the block, ABORT). Weight
 `1 + min(1, distance behind / 0.25)`, threshold 2.5, decay 0.05. Alerts only.
+
+## InteractF: clicks the game never sends (modern servers, 2026-12-22, #335)
+
+On a modern server the click on a block (`USE_ITEM_ON`) carries its hit point as three floats, where a 1.8.8 server gets
+sixteenths of a block. That makes the click exact enough to be judged without knowing the blocks. One check with one
+buffer: every module that places or mines from its own packets breaks one of these, and a module that sends the game's own
+clicks breaks none. Code: `ClickPointChecks`, records `CLIENT_CLICK_POINT` (93) and `CLIENT_BLOCK_SEQUENCE` (95).
+
+**What the game does** (decompiled 1.11-26.4.1):
+
+- **The point.** `GameRenderer.pick(1.0F)` runs at the start of the tick, from the position the last movement packet told,
+  along the rotation this tick's packet will tell. The point is `eye + t * look`, sent as `(float) (point - block)`. So it
+  lies on that ray, no further than the block reach (4.5, creative 5.0; from 1.20.5 the attribute
+  `block_interaction_range`), on a face whose outer side the eye is on.
+- **The sine.** The look comes from a table of 65,536 sines, up to 1.0E-4 rad off (some mods use another). A client keeps
+  to one of them.
+- **The hand.** `startUseItem` tries the main hand and then the off hand on the same hit. From 1.14 the main hand's click
+  is always sent (1.13 and older: not when its block does not fit there), so an off hand's click follows a main hand's
+  with the same block, face and point in the same tick.
+- **The number.** From 1.19 `startPrediction` counts up by one for each dig START and FINISH, click on a block and item
+  use, from 1 in a new world (a respawn in the same world counts on).
+- **Digs** (START and FINISH) come from the same pick, so one of its rays enters the block's cell.
+
+**What fails**, each click at most once: a point past every ray (by more than 1.0E-5, plus the move threshold when the
+last position was left out), out of reach or on a face turned away; a point that fits another sine than the clicks before
+it; the exact middle of a face (both floats within 1.0E-4 of 0.5) while the look is not straight at it, once per block and
+look; an off hand's click alone; a wrong number; a dig whose block no ray enters. Weight 1 to 2 (2 from a quarter of a
+block past the look), threshold 2.5, decay 0.05 per clean click: 2 or 3 such clicks.
+
+**What is left out.**
+
+- Every eye height counts (standing, sneaking, 0.4 for swimming, crawling and gliding), times the scale, whatever the
+  server knows of the pose; not judged while a new scale is on its way.
+- A piston or a shulker box moves the player after its tick, up to 0.51 along one axis. A click that such a push explains
+  weighs 0.25 instead (a push is at least 0.01, so the small misses of a module that turns are not excused).
+- Marlow's Crystal Optimizer 2 lets a main hand without a crystal meet the crystal it hides and the off hand the block
+  behind it: an off hand's click alone passes after a right click on an end crystal in the same tick. Its other clicks use
+  the game's own pick.
+- Riding, spectator mode, a camera on another entity, a rotation set by the server in that tick.
+- Clients before 1.11 (cursor in sixteenths). ViaVersion makes up the numbers of clients before 1.19, which are not read.
+
+**Known limits.** Mods that change where the game picks from fail by design: "accurate" or "flexible" block placement
+(Tweakeroo, Litematica's easy place) and over-the-shoulder cameras that aim from the camera. Bedrock players (Geyser) are
+not told apart yet and would fail; the modern engine does not support them.
+
+**Measured.**
+
+| | Clicks and digs | Failures |
+|---|---|---|
+| Unit test, 12 releases from 1.11 to 26.1, positions up to 30 million blocks out | 440,000 | 0 |
+| Packet fuzzer (`modernServer`), 1,600 seeds, 16 releases, frame drops, ping, TCP stalls, teleports, scale and reach changes | 429,000 | 0 |
+| `CrystalSimulation`, five kinds of hands | 18,000 | 0 |
+| Paper 1.21.11 (`LiveModernServerTest`), legit bots that build, dig and fight | | 0 |
+| The same server, a bot that clicks the middle of a block without turning | 110 | 110, confirmed at the second |
+
+`ClickPointChecksTest` has the cheats one by one (wrong block, middle of the block, better sine, out of reach, face turned
+away, off hand alone, number 0, packet mining) and the pushes, resizes and mods that must pass.
