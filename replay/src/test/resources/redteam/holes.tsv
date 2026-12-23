@@ -212,16 +212,10 @@ velocity-phantomjump	0.000000	% vandret knockback fjernet i snit	boost 0	5/5	0.0
 velocity-hcf	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 1307 VelocityB 164 VelocityF 354
 velocity-delay	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: PredictionA 1001 VelocityH 646
 velocity-delay-vertical	0.000000	% af løftet fjernet	kept 1	5/5	0.391: PredictionA 968 VelocityC 1 VelocityJ 663
-velocity-delay-ground-open	0.000000	% af bevægelsen fjernet	kept 1	5/5	0.391: VelocityH 276
-velocity-delay-vertical-open	0.000000	% af løftet fjernet	kept 1	5/5	0.391: VelocityC 1 VelocityJ 663
 velocity-txhold	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: BadPacketsD 6951 PacketOrderD 3 PredictionA 909 VelocityB 310 VelocityF 618
-velocity-txhold-open	0.000000	% knockback fjernet	kept 1, holdMs 0	5/5	0.781: BadPacketsD 6951 PacketOrderD 3 VelocityB 310 VelocityF 618
 velocity-smooth	0.000000	% af bevægelsen fjernet til sidst	kept 1, ticks 1	5/5	0.391: PredictionA 1001 VelocityH 646
-velocity-smooth-open	0.000000	% af bevægelsen fjernet til sidst	kept 1, ticks 1	5/5	0.391: VelocityH 646
 velocity-turn	0.000000	% af skubbet væk fra slaget fjernet	deg 0	5/5	0: PredictionA 826 VelocityB 1 VelocityC 1 VelocityH 496
-velocity-turn-open	0.000000	% af skubbet væk fra slaget fjernet	deg 0	5/5	0: VelocityB 1 VelocityC 1 VelocityH 496
 velocity-where	0.000000	% knockback fjernet (de steder)	kept 1	5/5	0.391: PredictionA 346
-velocity-where-open	0.390625	% knockback fjernet (de steder)	kept 0.996	5/5	0.781: VelocityA 129 VelocityB 64 VelocityF 81
 phase-after-stop	0.000000	blokke frem	burst 0	5/5	0.662: PhaseA 2
 phase-hclip-thin	0.000000	blokke frem	clip 0	5/5	0.088: PhaseD 1
 phase-hclip-blink	0.000000	blokke frem	clip 0	5/5	0.146: PhaseD 1
