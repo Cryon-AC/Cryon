@@ -42,7 +42,9 @@ public final class MovementPredictor {
     private final InputJudge inputs = new InputJudge(chosen, client, search, verdict, from);
     private final KnockbackShare knockback = new KnockbackShare(chosen, client, search, verdict, from.options);
     private final TickFollower follower =
-            new TickFollower(dig, chosen, client, search, shifts, teleports, verdict, from);
+            new TickFollower(dig, chosen, client, search, shifts, verdict, from);
+    private final LeftOutFollower leftOut =
+            new LeftOutFollower(dig, chosen, client, search, teleports, verdict, from);
 
     /** Ticks after an applied velocity in which a cut motion is still traced back to the knockback. */
     public static final int KNOCKBACK_TICKS = 10;
@@ -183,7 +185,7 @@ public final class MovementPredictor {
             }
             besideIce(dig, t);
         } else {
-            follower.followLeftOut(dig, t);
+            leftOut.follow(dig, t);
             // The client may have ended in a cobweb this near, which can be gone before its next tick, or out of it.
             client.webUnsure |= client.state.inside.webNear(dig, client.posSlack + Margins.LANDED);
         }

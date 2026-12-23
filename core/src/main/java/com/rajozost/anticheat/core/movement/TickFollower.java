@@ -10,16 +10,12 @@ final class TickFollower {
     private final ClientState client;
     private final InputSearch search;
     private final ShiftedStart shifts;
-    private final TeleportStart teleports;
     private final Verdict verdict;
     private final TickStart from;
+    private final VerticalRetry retry;
 
-    /** The vertical motions a player standing still on a floor starts a tick with: none, or one tick of gravity. */
-    private static final double[] GROUND_PHASES = {0.0D, -0.0784000015258789D};
-    /** How much farther a fall is followed to see whether a floor stops it on the sent position. */
-    private static final double INTO_FLOOR = 0.001D;
     /** The most of a move that is left as motion after it: the drag up and down, more than any friction. */
-    private static final double DRAG = 0.98D;
+    static final double DRAG = 0.98D;
     /** The friction on a floor of plain blocks, 0.6 x 0.91. */
     static final double PLAIN_FRICTION = 0.6D * 0.91D;
     /** 0.91 - 0.6 x 0.91: how much a wrong on-ground changes the friction of a move. */
@@ -58,15 +54,15 @@ final class TickFollower {
     private double clipZ;
 
     TickFollower(DigView dig, Choice chosen, ClientState client, InputSearch search, ShiftedStart shifts,
-            TeleportStart teleports, Verdict verdict, TickStart from) {
+            Verdict verdict, TickStart from) {
         this.dig = dig;
         this.chosen = chosen;
         this.client = client;
         this.search = search;
         this.shifts = shifts;
-        this.teleports = teleports;
         this.verdict = verdict;
         this.from = from;
+        retry = new VerticalRetry(chosen, search);
     }
 
     void begin() {
@@ -268,18 +264,18 @@ final class TickFollower {
             // Still learning, and the followed tick ends with the other on-ground than the client's: its
             // vertical motion may be the wrong one of two that end alike (on slime the client is on the
             // ground every other tick, after a bounce of 0.0784 or after none).
-            groundPhase(w, t);
+            retry.standing(w, t);
             if (t.onGround && !search.trial.onGround) {
                 if (t.y < search.start.y) {
-                    landing(w, t);
+                    retry.landing(w, t);
                 } else if (t.y > search.start.y) {
-                    stepUp(w, t);
+                    retry.stepUp(w, t);
                 }
             }
         }
         if (client.settle < Margins.SETTLED && !pinned && search.trial.corrY > 0.0D && t.y > search.start.y
                 && !chosen.end.flying) {
-            underCeiling(w, t);
+            retry.underCeiling(w, t);
         }
         // Slime turns a fall around with its whole speed, of which the sent position hides what the floor took
         // (and slows the walk by the speed): not known unless the tick before was followed as well.
@@ -541,127 +537,6 @@ final class TickFollower {
     }
 
     /**
-     * After a tick whose position the client left out: {@link ClientState#state} becomes the chosen tick, within {@link
-     * ClientState#posSlack}.
-     */
-    void followLeftOut(BlockStates w, ClientTick t) {
-        double startSlack = from.posSlack;
-        // Judged as how far beyond the 0.03 sphere around the last sent position the closest tick ends.
-        verdict.offset = Math.max(0.0D, verdict.score - (chosen.end.onGround == t.onGround ? 0.0D : search.groundTie));
-        verdict.groundMismatch = chosen.end.onGround != t.onGround;
-        client.state.copyFrom(chosen.end);
-        client.settle = 0;
-        double unsure = 0.0D;
-        if (client.answerGap > 0.0D) {
-            // The position this one is near is the one it was left out after; near the last sent one, a client whose
-            // tick passed the teleport's place may still have been there.
-            if (InputSearch.within(chosen.end.x - client.sentX, chosen.end.y - client.sentY, chosen.end.z
-                    - client.sentZ, client.omit)) {
-                unsure = teleports.passingCount > 0 ? client.answerGap : 0.0D;
-            } else if (client.toAnswer(chosen.end.x, chosen.end.y, chosen.end.z) <= client.omit * client.omit) {
-                client.sentX = client.answerX;
-                client.sentY = client.answerY;
-                client.sentZ = client.answerZ;
-            }
-        }
-        double slack = client.motionSlack * Margins.SLACK_DECAY;
-        if (from.pistons == 0 && startedAtSent(startSlack) && shownMotion(w, t, startSlack)) {
-            // Whatever the motion was before: after the tick it is its move times the friction (0 on an axis a block
-            // stopped). The client moved from within the slack of the last sent position to within the threshold of
-            // it, so that is the start, with no motion but what the move can hide. 1.9+: ticks before it may have
-            // been left out too, and others push the player after the move.
-            client.state.x = client.sentX;
-            client.state.y = client.sentY;
-            client.state.z = client.sentZ;
-            client.state.motionX = 0.0D;
-            client.state.motionY = -0.08D * DRAG;
-            client.state.motionZ = 0.0D;
-            client.posSlack = client.omit + unsure;
-            boolean pushed = Protocols.newerThan18(t.protocol);
-            double longest = client.omit + unsure + (t.ghosts > 0 ? Math.max(startSlack, client.omit) : startSlack);
-            // A sneak that holds the player at an edge keeps the motion behind it. The floor is looked at now: a block
-            // placed before the next position hides the edge (bridging), and a block that may be dug is one or none.
-            boolean atEdge = (t.sneaking || search.start.sneaking) && (!client.plainFloorUnder(w) || dig.touched > 0);
-            double edge = chosen.end.onGround && atEdge ? Margins.EDGE_SLACK : 0.0D;
-            if (edge > 0.0D && chosen.end.edged) {
-                // A knockback behind it is far more than the keys' motion.
-                client.state.motionX = chosen.end.motionX;
-                client.state.motionZ = chosen.end.motionZ;
-            }
-            client.motionSlack = DRAG * longest + edge;
-            if (t.velocity != 0 && chosen.startGround && atEdge) {
-                // A knockback or explosion it may have taken in this very tick is held there whole.
-                client.motionSlack = Margins.MAX_SLACK;
-            }
-            if (pushed) {
-                client.motionSlack = Math.max(client.motionSlack, 2.0D * client.omit + 0.08D);
-            }
-            // The friction is that of the ground before the tick, the bound is used where it is still the same floor.
-            client.leftOutMove = chosen.startGround && chosen.end.onGround && !pushed && edge == 0.0D ? longest : -1.0D;
-            client.addFallSlack(client.posSlack);
-            return;
-        }
-        double mx = chosen.end.x - search.start.x;
-        double my = chosen.end.y - search.start.y;
-        double mz = chosen.end.z - search.start.z;
-        if (verdict.offset > 0.0D) {
-            // No legit tick ends where the client must be: continue from the last sent position.
-            client.state.x = client.sentX;
-            client.state.y = client.sentY;
-            client.state.z = client.sentZ;
-        }
-        double dx = client.state.x - client.sentX;
-        double dy = client.state.y - client.sentY;
-        double dz = client.state.z - client.sentZ;
-        client.posSlack = client.omit + unsure + Math.sqrt(dx * dx + dy * dy + dz * dz);
-        client.addFallSlack(client.posSlack);
-        client.motionSlack =
-                Math.max(slack, 2.0D * client.omit + unsure + 0.08D + Math.sqrt(mx * mx + my * my + mz * mz));
-        if (search.start.inWater || search.start.inLava || Surroundings.liquidWithin(w, search.start, startSlack)) {
-            // In a liquid an input against a wall climbs out (0.3 up after the move), one that stays clear does
-            // not: within the 0.03 the client may have done either. Only from a start that may have been in one
-            // (EntityLivingBase.moveEntityWithHeading tests isInWater before the move), not merely beside one.
-            client.otherStart = ClientState.OTHER_LIFT;
-            client.liftedY = search.start.inWater || search.start.inLava ? chosen.end.otherMotionY : PlayerPhysics.LIFT;
-        } else if ((chosen.end.onLadder || chosen.end.around.endsOnLadder(w))
-                && !search.start.walls.sweepFree(w, chosen.end.x, chosen.end.y, chosen.end.z, startSlack
-                        + 2.0D * client.omit)) {
-            // On a ladder too: a wall within reach of the inputs that stay within the 0.03 climbs, or not.
-            client.otherStart = ClientState.OTHER_LIFT;
-            client.liftedY = chosen.end.otherMotionY;
-        }
-        if (chosen.end.flying && search.start.inWeb) {
-            // Flying in a cobweb a position shows 0.05 of the vertical motion, which outlives the web: up to the
-            // whole fly lift (flySpeed x 3 / 0.4) is hidden in the 0.03 a position may be left out for.
-            client.motionSlack = Math.max(client.motionSlack, 7.5D * t.flySpeed + 2.0D * client.omit);
-        }
-    }
-
-    /**
-     * True unless a teleport moved the client since the last position it sent: 1.8.9 measures the 0.03 from that
-     * position, so a tick that walked back from the teleport to it is left out too, however far it went.
-     */
-    private boolean startedAtSent(double startSlack) {
-        return InputSearch.within(search.start.x - client.sentX, search.start.y - client.sentY, search.start.z
-                - client.sentZ, startSlack + Margins.LANDED);
-    }
-
-    /**
-     * True if a tick's move shows the motion behind it: no liquid, ladder, cobweb, slime or flight on either end, and
-     * no block not known. Nor a sneak that may have held it at an edge in the air (1.16.2+): a knockback goes on behind
-     * it.
-     */
-    private boolean shownMotion(BlockStates w, ClientTick t, double startSlack) {
-        return !chosen.end.uncertain && !chosen.end.bounced && !chosen.end.flying && !search.start.flying
-                && !search.start.inWeb && !chosen.end.inWeb
-                && !search.start.inWater && !search.start.inLava && !chosen.end.inWater && !chosen.end.inLava
-                        && !chosen.end.onLadder
-                && !chosen.end.around.endsOnLadder(w) && !Surroundings.liquidWithin(w, search.start, startSlack)
-                        && !liftsNear(w, startSlack + client.omit)
-                && (chosen.end.onGround || !search.edgeMayHold(w, t));
-    }
-
-    /**
      * True if the move of a tick with a position shows the motion behind it, whatever it was before: the move times the
      * friction of its start, which is known ({@link #groundShown}). {@link InputSearch#trial} ends there, and nothing
      * but the floor stopped it or may have stopped the client on its way from within {@link ClientState#posSlack} of
@@ -676,7 +551,7 @@ final class TickFollower {
                         || search.trial.inWater || search.trial.inLava
                 || search.trial.onLadder || search.trial.around.endsOnLadder(w)
                         || Surroundings.liquidWithin(w, search.start, client.posSlack)
-                || liftsNear(w, client.posSlack) || search.trial.walls.wallsAhead(w, search.start) != 0
+                || client.liftsNear(w, client.posSlack) || search.trial.walls.wallsAhead(w, search.start) != 0
                 || search.start.sneaking
                         && (search.edgeMayHold(w, t) || client.posSlack > 0.0D && !shifts.openFloor(w))) {
             return false;
@@ -685,121 +560,8 @@ final class TickFollower {
                 && search.start.walls.sweepFree(w, search.trial.x, search.trial.y, search.trial.z, client.posSlack);
     }
 
-    private static final int SLIME = 165;
-
-    /**
-     * A ladder or vine at the feet, or slime under them, within {@code margin} of the last sent position: a client that
-     * reached it climbs or bounces, and the closest tick, which did not, does not show that motion.
-     */
-    private boolean liftsNear(BlockStates w, double margin) {
-        int x1 = PlayerPhysics.floor(client.sentX + margin);
-        int y1 = PlayerPhysics.floor(client.sentY + margin);
-        int z1 = PlayerPhysics.floor(client.sentZ + margin);
-        for (int x = PlayerPhysics.floor(client.sentX - margin); x <= x1; x++) {
-            for (int z = PlayerPhysics.floor(client.sentZ - margin); z <= z1; z++) {
-                for (int y = PlayerPhysics.floor(client.sentY - 0.2D - margin); y <= y1; y++) {
-                    int s = w.state(x, y, z);
-                    // Also a block the client may not have, or have as another one.
-                    if (s >>> 12 != 0 || Materials.ladder(s >>> 4) || s >>> 4 == SLIME) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
     /** Whether a move of {@code by} along one axis is one of {@code wanted} that an edge stopped short. */
     private static boolean heldBack(double by, double wanted) {
         return wanted > 0.0D ? by < wanted : by > wanted;
-    }
-
-    /**
-     * The chosen tick from a start with the other vertical motion a standing player can have (none, or one tick of
-     * gravity): if it lands on the client's position with the client's on-ground, it replaces {@link
-     * InputSearch#trial}.
-     */
-    private void groundPhase(BlockStates w, ClientTick t) {
-        double motionY = search.start.motionY;
-        for (int i = 0; i < GROUND_PHASES.length; i++) {
-            if (GROUND_PHASES[i] == motionY) {
-                continue;
-            }
-            search.start.motionY = GROUND_PHASES[i];
-            search.phase.corrX = 0.0D;
-            search.phase.corrY = 0.0D;
-            search.phase.corrZ = 0.0D;
-            search.runChosen(w, t, search.phase);
-            search.phase.corrX = t.x - search.phase.x;
-            search.phase.corrY = t.y - search.phase.y;
-            search.phase.corrZ = t.z - search.phase.z;
-            search.runChosen(w, t, search.phase);
-            double ex = t.x - search.phase.x;
-            double ey = t.y - search.phase.y;
-            double ez = t.z - search.phase.z;
-            if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= Margins.LANDED && search.phase.onGround == t.onGround
-                    && !search.phase.uncertain) {
-                search.trial.copyFrom(search.phase);
-                break;
-            }
-        }
-        search.start.motionY = motionY;
-    }
-
-    /**
-     * The followed tick ends on the client's position in the air, but the client landed there: its fall went on into
-     * the floor, which took the rest. The same tick a little faster, if the floor stops it on that position, replaces
-     * {@link InputSearch#trial} (the vertical motion after it is the floor's, not the move's).
-     */
-    private void landing(BlockStates w, ClientTick t) {
-        search.phase.corrX = search.trial.corrX;
-        search.phase.corrY = search.trial.corrY - INTO_FLOOR;
-        search.phase.corrZ = search.trial.corrZ;
-        search.runChosen(w, t, search.phase);
-        if (InputSearch.distance(t, search.phase) <= Margins.LANDED && search.phase.onGround
-                && !search.phase.uncertain) {
-            search.trial.copyFrom(search.phase);
-        }
-    }
-
-    /**
-     * The followed tick rises to just under a ceiling, from a vertical motion not known (a wall in a liquid lifted the
-     * client in a position it left out): the ceiling, over where the tick began, took the rest of it, as
-     * {@link #landing} for the floor.
-     */
-    private void underCeiling(BlockStates w, ClientTick t) {
-        search.phase.corrX = search.trial.corrX;
-        search.phase.corrY = search.trial.corrY + INTO_FLOOR;
-        search.phase.corrZ = search.trial.corrZ;
-        search.runChosen(w, t, search.phase);
-        if (InputSearch.distance(t, search.phase) <= Margins.LANDED && search.phase.onGround == search.trial.onGround
-                && !search.phase.uncertain) {
-            search.trial.copyFrom(search.phase);
-        }
-    }
-
-    /**
-     * The followed tick rose to the client's position through the air, but the client is on the ground there: it walked
-     * up a step (or a slab, a stair), which leaves no vertical motion. The same keys without a jump, with the
-     * horizontal motion that reaches it, replace {@link InputSearch#trial} if the step ends on that position.
-     */
-    private void stepUp(BlockStates w, ClientTick t) {
-        double motionY = search.start.motionY;
-        search.velCand = chosen.usedCand;
-        search.effCombo = chosen.effects;
-        search.start.motionY = Math.min(motionY, -0.08D * DRAG);
-        for (int i = 0; i < 2; i++) {
-            double cx = i == 0 ? 0.0D : t.x - search.start.x - search.phase.wantedX;
-            double cz = i == 0 ? 0.0D : t.z - search.start.z - search.phase.wantedZ;
-            search.run(w, t, search.phase, chosen.usedVelocity, chosen.slowdowns, chosen.end.trig, chosen.sprintSpeed,
-                    chosen.playedItem, InputSearch.NO_JUMP, chosen.keys, cx,
-                    0.0D, cz);
-        }
-        search.velCand = 0;
-        search.start.motionY = motionY;
-        if (InputSearch.distance(t, search.phase) <= Margins.LANDED && search.phase.onGround
-                && !search.phase.uncertain) {
-            search.trial.copyFrom(search.phase);
-        }
     }
 }
