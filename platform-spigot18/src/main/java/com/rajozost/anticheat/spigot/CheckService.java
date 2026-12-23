@@ -1619,7 +1619,8 @@ public final class CheckService implements ViolationSink {
         session.register(new BacktrackWaitChecks(cfg, sink));
         // BacktrackG: the fastest answer per second while fighting against the calm level, over several fights.
         session.register(new BacktrackStepChecks(cfg, sink));
-        // FakeLagD: stalls whose burst ends with the player's only attack, against the player's own clicking.
+        // FakeLagD: stalls that end with the player's only attack, or during which the target comes into reach, more often
+        // than chance; attacks behind the first tick of a frame.
         session.register(new FlushChecks(cfg, sink));
         session.register(new KillAuraChecks(cfg, sink, session.camera()));
         session.register(new AuraBaitChecks(cfg, sink));
@@ -1720,8 +1721,8 @@ public final class CheckService implements ViolationSink {
 
     /** What {@link #attachModern} registers, for the server log. */
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, KillAuraA, B, D, F, G, I, M and N, Aim,"
-            + " AutoClicker, PacketOrderA-C, TimerA-C, BadPacketsA, B and M, CrystalAuraA, AnchorAuraA, AutoTotemA,"
-            + " InteractF, RefillA/B and InventoryWalkC";
+            + " AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA, B and M, CrystalAuraA, AnchorAuraA,"
+            + " AutoTotemA, InteractF, RefillA/B and InventoryWalkC";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -1744,6 +1745,10 @@ public final class CheckService implements ViolationSink {
             // The 1.9+ branches of KillAura and Aim, on the server's own poses, scales, reach and rotations.
             session.register(new KillAuraChecks(cfg, sink, session.camera()));
         }
+        if (session.blocks() != null && !session.startedLate()) {
+            // Judged by BlockService against the blocks the client sees.
+            session.register(new PhaseChecks(cfg, sink));
+        }
         // Clicks need no position: right clicks, digs and drops that swing are told apart by their packets.
         session.register(new AutoClickerChecks(cfg, sink));
         // One crosshair pick per tick, the swing of every dig, the slot changes of a tick (D and E are 1.8's).
@@ -1760,7 +1765,7 @@ public final class CheckService implements ViolationSink {
         }
         // Clicks on blocks by their exact point, hand and prediction number; O(1) per click.
         if (session.protocol() >= Protocols.V1_11) {
-            session.register(new ClickPointChecks(cfg, sink));
+            session.register(new ClickPointChecks(cfg, sink, session.blocks() == null ? null : session.blocks().client()));
         }
         // The own inventory clicked without its screen (AutoTotem, AutoArmor, Refill), however long the module waits: by
         // the keys only a 1.21.2+ client on a server of its age sends, and by its last world action.

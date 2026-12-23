@@ -399,6 +399,11 @@ final class PacketFuzzer {
     private int rightDelay;
     private int nextClick;
     private float clickMean;
+    /**
+     * The mouse is read once per frame (LWJGL fills its buffer in {@code Display.update}, GLFW in its poll), so a fresh
+     * click is handled in the first tick of a frame, never in the ones that catch up behind it.
+     */
+    private boolean firstOfFrame = true;
     private boolean using;
     private int useLeft;
     private boolean digging;
@@ -566,6 +571,7 @@ final class PacketFuzzer {
             int due = (int) behind;
             for (int k = 0; k < due && done < ticks; k++) {
                 tickTimer.tick();
+                firstOfFrame = k == 0;
                 clientTick(frameAt, done++);
             }
             // A frame now and then takes far longer (a chunk loads, the GC): the ticks behind catch up in one frame.
@@ -1706,7 +1712,7 @@ final class PacketFuzzer {
         if (!screen && !using && !releasedUse) {
             // 1.7 and 1.11+ pick along the current look; 1.8-1.10 with the head yaw of the tick before (MC-67665).
             mouseOver(ex, ey, ez, legacy || !Protocols.picksWithHeadYaw(protocol) ? yaw : headYaw, pitch);
-            if (intent == I_FIGHT && slot == 0 && --nextClick <= 0) {
+            if (intent == I_FIGHT && slot == 0 && --nextClick <= 0 && firstOfFrame) {
                 nextClick = Math.max(1, Math.round(clickMean + (float) r.nextGaussian() * clickMean * 0.35F));
                 if (leftLock <= 0) {
                     // clickMouse: the swing, then the attack (T4) after the slot sync. 1.9+ (startAttack): the
@@ -2107,7 +2113,7 @@ final class PacketFuzzer {
     private void digTick(long at) {
         boolean fresh = false;
         if (!digKey) {
-            if (leftLock > 0 || r.nextInt(4) != 0 || hit.type != Hit.BLOCK) {
+            if (leftLock > 0 || !firstOfFrame || r.nextInt(4) != 0 || hit.type != Hit.BLOCK) {
                 return; // the key not pressed yet
             }
             digKey = true;
@@ -2115,7 +2121,7 @@ final class PacketFuzzer {
         } else if (r.nextInt(80) == 0) {
             releaseDigKey(at);
             return;
-        } else if (hit.type == Hit.ENTITY && leftLock <= 0 && digRandom.nextInt(3) == 0) {
+        } else if (hit.type == Hit.ENTITY && leftLock <= 0 && firstOfFrame && digRandom.nextInt(3) == 0) {
             // The key let go and pressed again on the player in front of the block (clickMouse), then held on: back on
             // the block the client digs on without a START.
             if (!modern) {
@@ -3520,17 +3526,17 @@ final class PacketFuzzer {
                 }
                 sink.clientTeleportConfirm(t, k.b);
                 return true;
+            case Pk.HELD:
+                sink.traceUsedItem(t, k.b == 0 ? SWORD : k.b == 1 ? DIRT_ID : k.b == 2 ? ConnectionEvents.ITEM_TOTEM : 0, 0);
+                sink.clientHeldItemChange(t, k.b);
+                count(K_HELD);
+                return true;
             case Pk.FLY:
                 if (confirms) {
                     confirms = false;
                     sink.clientTeleportConfirm(t, confirmed);
                 }
                 return false;
-            case Pk.HELD:
-                sink.traceUsedItem(t, k.b == 0 ? SWORD : k.b == 1 ? DIRT_ID : k.b == 2 ? ConnectionEvents.ITEM_TOTEM : 0, 0);
-                sink.clientHeldItemChange(t, k.b);
-                count(K_HELD);
-                return true;
             case Pk.OFFHAND:
                 if (k.b == ConnectionEvents.OFFHAND_USE_ON && protocol >= Protocols.V1_11) {
                     sink.clientClickPoint(t, true, k.d, k.g, k.blockId, k.e, k.f1, k.f2, k.f3);

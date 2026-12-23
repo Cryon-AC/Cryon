@@ -330,7 +330,10 @@ class LagNetworkSimulationTest {
         }
     }
 
-    /** Slow frames while fighting: the frame rate drops, or six frames a second take 45-100 ms (300 s, seven fights). */
+    /**
+     * Slow frames while fighting: the frame rate drops (also with ticks that take 20 ms each), or six frames a second
+     * take 45-100 ms (300 s, seven fights).
+     */
     static List<Scenario> slowFights() {
         List<Scenario> list = new ArrayList<>();
         for (int fps : new int[]{25, 20, 16, 12, 10}) {
@@ -342,6 +345,16 @@ class LagNetworkSimulationTest {
                         c.down.jitterMs = c.up.jitterMs = jitter;
                     }));
                 }
+            }
+        }
+        for (int fps : new int[]{16, 12, 10}) {
+            for (int down : new int[]{5, 25, 45}) {
+                list.add(new Scenario("fights at " + fps + " fps with 20 ms ticks, " + down + " ms down", c -> {
+                    c.fightFps = fps;
+                    c.tickCostMs = 20;
+                    c.down.baseMs = down;
+                    c.down.jitterMs = c.up.jitterMs = 8;
+                }));
             }
         }
         for (int longest : new int[]{65, 100}) {
@@ -373,6 +386,72 @@ class LagNetworkSimulationTest {
                 Integer failures = run(s.config(seed)).get(CheckType.BACKTRACK_A);
                 if (failures != null) {
                     problems.add(s.name + ", seed " + seed + ": " + failures + " failures");
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), problems.size() + " legit runs failed BacktrackA: " + problems);
+    }
+
+    /**
+     * BacktrackA and lost packets: TCP sends one again a round trip after a later one was written, so on a line that
+     * loses packets every loss holds the answers for the same time. That is no Backtrack with a fixed delay, whether the
+     * server's packets leave one by one or a proxy sends each tick as one.
+     */
+    @Test
+    void backtrackATellsLostPacketsFromHeldPackets() {
+        List<String> problems = new ArrayList<>();
+        for (boolean perTick : new boolean[]{false, true}) {
+            for (int oneWay : new int[]{5, 15, 30}) {
+                for (double loss : new double[]{0.01, 0.02}) {
+                    for (int seed = 1; seed <= 4; seed++) {
+                        Config c = new Config();
+                        c.seed = seed;
+                        c.fps = 144;
+                        c.transactions = 3;
+                        c.down.baseMs = c.up.baseMs = oneWay;
+                        c.down.jitterMs = c.up.jitterMs = seed % 2 == 0 ? 3 : 8;
+                        c.down.tcp = c.up.tcp = true;
+                        c.down.oneSegment = c.up.oneSegment = perTick;
+                        c.down.loss = loss;
+                        Integer failures = run(c).get(CheckType.BACKTRACK_A);
+                        if (failures != null) {
+                            problems.add(2 * oneWay + " ms, " + 100 * loss + " % loss" + (perTick ? " per tick" : "")
+                                    + ", seed " + seed + ": " + failures + " failures");
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), problems.size() + " legit runs failed BacktrackA: " + problems);
+    }
+
+    /**
+     * BacktrackA and a line whose ping only jumps, without a lost packet: when that alone holds answers for as long as a
+     * cheat, the longest ones all lie near the top of the jitter and six in a row are often equally long. The first line
+     * is the live test's "jitter" link (80 ms, +-35 ms each way), the others jump in one direction only.
+     */
+    @Test
+    void backtrackATellsJitterFromHeldPackets() {
+        List<String> problems = new ArrayList<>();
+        for (int[] line : new int[][]{{5, 70, 70}, {20, 140, 3}, {20, 3, 140}}) {
+            for (int fps : new int[]{60, 240}) {
+                for (int seed = 1; seed <= 3; seed++) {
+                    Config c = new Config();
+                    c.seed = seed;
+                    c.fps = fps;
+                    c.fightFps = fps;
+                    c.transactions = 3;
+                    c.movingTarget = true;
+                    c.down.baseMs = c.up.baseMs = line[0];
+                    c.down.jitterMs = line[1];
+                    c.up.jitterMs = line[2];
+                    c.durationMs = 130_000;
+                    c.fights = new long[][]{{10_000, 130_000}};
+                    Integer failures = run(c).get(CheckType.BACKTRACK_A);
+                    if (failures != null) {
+                        problems.add("jitter " + line[1] + " / " + line[2] + " ms, " + fps + " fps, seed " + seed + ": "
+                                + failures + " failures");
+                    }
                 }
             }
         }

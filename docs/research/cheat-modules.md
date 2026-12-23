@@ -30,7 +30,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | Reach | all | `sim-reach-*`, `reach-*`, `misplace-*` | ReachA-D, HitboxB, MisplaceA/B | ✅ |
 | HitBox (Hitboxes, Expand) | LB LBn FDP RV MT | `hitbox-*`, `sim-hitbox-0.1-blockhit` | HitboxB-D | ✅ |
 | Backtrack (smart, legacy, on hit) | LB LBn FDP RV VS | `sim-backtrack-*`, `sim-bypass-smart-backtrack*`, `backtrack-*` | BacktrackA-G, HitboxB | ✅ |
-| FakeLag (LagRange) | LBn FDP RV VS | `sim-fakelag-300`, `sim-bypass-random-fakelag`, `fakelag-*` | FakeLagA-D, BlinkD | ✅ |
+| FakeLag (LagRange) | LBn FDP RV VS | `sim-fakelag-300`, `sim-bypass-random-fakelag`, `sim-bypass-lagrange-*`, `fakelag-*`, `lagrange-*` | FakeLagA-D, BlinkD | ✅ |
 | TickBase | LBn FDP | `sim-bypass-tickbase-*`, `tickbase-*`, `tickbank-*` (#264) | TickBaseA/B, TimerA | ✅ |
 | TimerRange | LBn FDP | `sim-bypass-timerrange` | TimerB | ✅ |
 | Criticals (Packet, NoGround, Jump, LowJump, Hop, Visual) | all | unit (`CriticalsHopTest`) | CriticalsA-E, GroundSpoofB | ⏳ #82 |

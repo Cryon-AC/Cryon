@@ -278,6 +278,42 @@ class CrasherChecksTest {
         assertTrue(checks.violations(CheckType.CRASHER_E) > 0);
     }
 
+    /** Spam without a burst: 4 messages a second go on for ever, 12 a second use the burst up within 3 s. */
+    @Test
+    void steadyChatSpamFailsCrasherE() {
+        long now = 0L;
+        for (int i = 0; i < 2_400; i++) {
+            now += 250 * MS;
+            assertFalse(checks.onChat(player, now, CrasherChecks.CHAT_MESSAGE));
+        }
+        long start = now;
+        while (checks.failures(CheckType.CRASHER_E) == 0) {
+            now += 83 * MS;
+            checks.onChat(player, now, CrasherChecks.CHAT_MESSAGE);
+            assertTrue(now - start <= 3_000 * MS, "12 a second for 3 s without a failure");
+        }
+        assertTrue(violations.get(0).detail.contains("chat"), violations.get(0).detail);
+    }
+
+    /** Tab completions and chat have a budget each; both are full again after a pause. */
+    @Test
+    void aTabFloodLeavesTheChatItsOwnBudgetCrasherE() {
+        long now = 1_000 * MS;
+        for (int i = 0; i < 300; i++) {
+            assertEquals(i >= (int) CrasherChecks.TAB_BURST, checks.onChat(player, now, CrasherChecks.CHAT_TAB), "tab " + i);
+        }
+        assertEquals(1, checks.failures(CheckType.CRASHER_E), "one report a second");
+        assertTrue(violations.get(0).detail.contains("tab-complete"), violations.get(0).detail);
+        for (int i = 0; i < (int) CrasherChecks.CHAT_BURST; i++) {
+            assertFalse(checks.onChat(player, now, CrasherChecks.CHAT_COMMAND), "command " + i);
+        }
+        now += 10_000 * MS;
+        for (int i = 0; i < (int) CrasherChecks.TAB_BURST; i++) {
+            assertFalse(checks.onChat(player, now, CrasherChecks.CHAT_TAB), "tab " + i + " after a pause");
+        }
+        assertEquals(1, checks.failures(CheckType.CRASHER_E));
+    }
+
     @Test
     void creativeActionOutsideCreativeFailsF() {
         assertFalse(checks.onCreativeAction(player, true));

@@ -71,4 +71,9 @@ public interface ServerEngine {
      * thread.
      */
     int digTarget(ConnectionEvents sink, long now, Player player, int wireSlot, Vector3i p);
+
+    /** The server's own blocks for the packets about them, or null: then no client's blocks are followed. */
+    default PacketBlocks blocks() {
+        return null;
+    }
 }

@@ -53,12 +53,24 @@ class AntiFireballVersionTest {
         player.clientTransaction(t, 0, nextTransaction--, true);
     }
 
-    /** Steps from side to side, so every tick has a packet, and looks only when it turned (1.17+: another is a use's). */
+    /**
+     * Steps from side to side, so every tick has a packet, and looks only when it turned (1.17+: another is a use's). The
+     * server's transaction of the tick is answered in it.
+     */
     private void tick() {
+        exchange();
         x = -x;
         player.clientFlying(t, true, 0.5D + x, 64.0D, 0.5D, !looked, 0.0F, 0.0F, true);
         looked = true;
         t += 50 * MS;
+    }
+
+    /** Ticks without a flying packet; the server's transactions are still answered. */
+    private void still(int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            exchange();
+            t += 50 * MS;
+        }
     }
 
     private void spawn(int id, int type, double z, int speedZ) {
@@ -111,14 +123,14 @@ class AntiFireballVersionTest {
         join(Protocols.V1_12);
         spawn(10, Fireballs.LARGE, 9.0D, -800);
         tick();
-        // Ten ticks standing still: 4.95 closer by then, though the last packet it answered with is old.
-        t += 10 * 50 * MS;
+        // Ten ticks standing still: 4.95 closer by then.
+        still(10);
         hit(10);
         assertEquals(1, checks.judged());
         assertEquals(0, checks.failures(CheckType.ANTIFIREBALL_A));
         spawn(11, Fireballs.LARGE, 20.0D, -800);
         tick();
-        t += 5 * 50 * MS;
+        still(5);
         hit(11);
         assertEquals(1, checks.failures(CheckType.ANTIFIREBALL_A), "five ticks do not bring it that far");
     }
