@@ -274,7 +274,8 @@ tick. `CorpusBench` and `PerfGuardTest` wire 25 of the 55 check classes `CheckSe
 InteractA, ClientChecks, CrasherA, PacketOrder, ...; PredictionA only in `PerfGuardTest`), so they did not see the largest allocation
 below.
 
-**CI budget** (`./gradlew :replay:jmhBudget`, job `JMH-budget`): the packet path as the plugin wires it (`all`),
+**CI budget** (`./gradlew :replay:jmhBudget`, job `JMH-budget` in `daily.yml`, once a day on `main` and by hand on a
+branch): the packet path as the plugin wires it (`all`),
 PredictionA's tick (`Prediction`), reach and hitbox (`Combat`, `HitValidator`), the backtrack and lag history
 (`BacktrackWait`, `BacktrackStep`, `Lag`), `Wall`, `KillAura`, `TrackedPlayerBench` and `ModernMovementBench`
 (`protocol=340,767 client=legit,worst`) against
@@ -297,9 +298,9 @@ code it shares with 1.8 is held to 10 % by `ReplayBench family=Prediction`).
 Only one machine's times are comparable. Between two GitHub runners even the ratios between the same code's rows differed
 by up to 39 % (`TrackedPlayerBench lag=0` 0.019 and 0.027 of `none`, `KillAura` 1.49 and 1.79), and the runner's JDK 17
 allocated about 50 B per tick more in `family=all` than this container's (546.7 and 497.4; `none` and every single family
-matched to 1 B). So the CI job first measures the base commit (the PR's base, or the previous `main`) on its own runner
+matched to 1 B). So the CI job first measures the base commit (the last build of `main` that passed, or where the branch left `main`) on its own runner
 (`-Pbudget=update -Pbudget.file=<file>`) and checks the head against that (`-Pbudget.file=<file>`), time and
-allocation. Where the base has no benchmarks, or on a manual run, it checks against the committed file, which holds no
+allocation. Where the base has no benchmarks, it checks against the committed file, which holds no
 times: allocation only, time shown. The committed JDK 17 values come from a CI run, JDK 21 from a container. The job takes
 about twice as long (two measurements).
 

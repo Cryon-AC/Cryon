@@ -169,7 +169,7 @@ main sections:
 | `checks.<Check>` | Only what you change. For one of the [22 checks](docs/CHECKS.md): `enabled`, `alerts`, `mitigate` (cancel hits or set back), `ban-vl`, `ban-weight`, `setback-vl`. For one of its rules (`checks.Reach.rules.A`) also `threshold` (buffer for a confirmed violation), `decay` and `margin` (extra tolerance beyond vanilla, default 0). `/ac checks <check>` lists the rules with their current values. |
 | `client`, `client-version` | Forbidden brands, Forge mods and channels; what to do with non-1.8 clients joining through ViaVersion. |
 | `alerts`, `rating` | Alert cooldown in chat; the cheat rating (0-100 %) shown to staff. |
-| `mitigation` | Server-side hit validation, hit cancelling, Timer packet dropping, CPS cap. |
+| `mitigation` | Hit cancelling (server-side hit validation judges only walls so far, the rest is not active), Timer packet dropping, CPS cap. |
 | `anti-esp` | Hides other players' health, effects, gear details and (optionally) names from cheat clients. |
 | `velocity-probe` | Decoy probe for Velocity. |
 | `kernel-tcp` | Kernel TCP reading for BlinkG and PingSpoofC/D. |

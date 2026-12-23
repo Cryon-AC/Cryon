@@ -6,7 +6,7 @@ settings, mode names) of LiquidBounce legacy (1.8.9) and nextgen (1.20+), FDPCli
 Tenacity (1.8.9), Meteor, Wurst and Thunderhack (1.20+). Research only: no cheat code was read or taken.
 
 Profiles: `sim-*` is a `SimScenarios` pattern (`docs/SIMULATOR.md`, replayed on every build), a plain id is a `RedTeam`
-attack (`docs/REDTEAM.md`, `holes.tsv`), "unit" means the check's own core tests only. The red team keeps how much
+attack (`docs/REDTEAM.md`), "unit" means the check's own core tests only. The red team keeps how much
 of each cheat still passes; this map only says whether a module is played at all and what flags it.
 
 | Mark | Meaning |

@@ -81,7 +81,8 @@ final class InfoCommand {
                 + ", game mode " + ctx.gameMode().latest()
                 + ", impossible hits cancelled " + session.cancelledAttacks());
         HitHold hold = session.hitHold();
-        sender.sendMessage(ChatColor.WHITE + " hit validation " + (checks.validateHits() ? "on" : "off")
+        sender.sendMessage(ChatColor.WHITE + " hit validation "
+                + (!checks.validateHits() ? "off" : HitHoldBridge.HOLD ? "on" : "walls only (holding hits is not active)")
                 + ": hits passed " + hold.passed + ", refused reach " + hold.refusedReach + ", hitbox "
                 + hold.refusedHitbox + ", backtrack " + hold.refusedBacktrack + ", wall " + hold.refusedWall + ", aimed through a wall " + hold.refusedAim
                 + ", no tick end " + hold.refusedOverflow);

@@ -1505,7 +1505,7 @@ the 10 ms rule keeps because it follows the cheat's holds best) filed no fightin
 | Replay simulator `sim-backtrack-150` (also `sim17-`) | D 2, E 151, G 1 | E 151, G 2 |
 | Corpus and archive after the 40 s warm-up | D only on pending `fakelag-drip-static200` | G on pending `fakelag-drip-static200` (step 201 ms) and `fakelag-vape-latency300` (301 ms) |
 | Legit corpus and archive after the warm-up, 29 fights | 0 | 0; largest step 26 ms (limit 60) |
-| Red team (all backtrack, fakelag, blink, ackhold attacks) and Grim benchmark | holes as `holes.tsv` | unchanged |
+| Red team (all backtrack, fakelag, blink, ackhold attacks) and Grim benchmark | unchanged | unchanged |
 
 **Above 80 ms (2026-12-20, external review).** G did not judge floors above 80 ms, so a constant delay that lifted the
 floor over it (or a slow line) hid every Backtrack from it. Dropping the gate alone failed a legit simulator line
