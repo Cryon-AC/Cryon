@@ -512,6 +512,29 @@ was measured and left out: when a download turns into an upload the lag stays wh
 answers, and a legit client was confirmed in every session with queues of 400 ms or more
 (`aDownloadThatTurnsIntoAnUploadIsNotASlowTimer`).
 
+**A hitch soon after lost ticks (2026-12-23, TimerB).** Found by the packet fuzzer (`modernServerWorlds`, one failure,
+not confirmed). A world change costs a client two or three ticks. That puts the balance 100 ms above its floor, and the
+leak needs 10 s to bring it back. If the client hitches before that, the gap adds 100 ms more at the first tick after
+it, and the ticks that catch up take them off in the same moment. That is why the check judges the lowest balance of the
+last 150 ms, but after a gap longer than that the first tick stood alone in the window: 32.6 ms behind, 30 allowed. The
+balance holds until the next tick, so the value from before the gap now counts too (`windowMin`). Simulated legit
+sessions of 5 minutes with a failure, of 60 per row:
+
+| Line | World changes, time lost | Hitches | Before | Now |
+|---|---|---|---|---|
+| 20 ± 2 ms, 144 fps | every 67 s, 100-400 ms | every 5 s, 160-480 ms | 14 | 1 |
+| 75 ± 5 ms, 225 fps | every 67 s, 100-400 ms | every 10 s, 160-400 ms | 19 | 1 |
+| 60 ± 10 ms, 60 fps | every 100 s, 200-600 ms | every 10 s, 160-480 ms | 6 | 1 |
+| 150 ± 20 ms, 60 fps | every 67 s, 100-400 ms | every 5 s, 160-480 ms | 14 | 1 |
+
+One session per row was confirmed before, none is now. The four that are left lost ticks to two or more world changes
+within 10 s, so the client really is that far behind.
+
+What it costs: a slow timer on a clean line is confirmed 0.1 s later (5 % slower: 6.24 s instead of 6.19), one at a
+fifth of the speed after 1.1 s instead of 0.8. With a hitch every 10 s at 150 ± 40 ms the old rule counted the hitches'
+first ticks as well: there a 5 % slower client is confirmed after 8.5 s instead of 7.7 and a 2 % slower one after 113 s
+instead of 56 (medians).
+
 ## Mitigation: dropping extra ticks (`mitigation.timer-drop`, default on)
 
 Intave-style: every tick that fails TimerA (one tick more than the client's real time allows; the tick TimerA already
