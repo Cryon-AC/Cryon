@@ -208,7 +208,7 @@ class FlightPredictionTest {
                         client.x, client.y, client.z, client.motionX, client.motionY, client.motionZ, client.onGround,
                         forward, strafe, jump, sneak, sprint, exact, predictor.judged(), predictor.offset(),
                         predictor.tolerance(), client.bumped, client.inWeb, client.inWater);
-                System.out.printf("    ceil=%b pred %.5f %.5f %.5f pm=%.5f %.5f %.5f%n", client.touchesCeiling(w), predictor.predictedX(),
+                System.out.printf("    ceil=%b pred %.5f %.5f %.5f pm=%.5f %.5f %.5f%n", client.walls.touchesCeiling(w), predictor.predictedX(),
                         predictor.predictedY(), predictor.predictedZ(), predictor.predictedMotionX(),
                         predictor.predictedMotionY(), predictor.predictedMotionZ());
             }

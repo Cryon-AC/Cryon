@@ -1,0 +1,260 @@
+package com.rajozost.anticheat.core.movement;
+
+import com.rajozost.anticheat.core.version.Protocols;
+
+/**
+ * What the blocks do to the player where its tick starts, before its move: looked up once for all the inputs of one
+ * start.
+ */
+final class StartScan {
+
+    private final PlayerPhysics p;
+    private final BoxClip clip;
+    private final Footing footing;
+    private final PlayerBox box;
+    private final WaterFlow flowing;
+
+    private boolean recalls;
+    boolean recalled;
+    private boolean water;
+    private boolean lava;
+    private boolean unsure;
+    private boolean flows;
+    private double flowX;
+    private double flowY;
+    private double flowZ;
+    /** The motion {@link #pushOut} set, NaN: none. */
+    private double outX;
+    private double outZ;
+    /** NaN and -1: not looked up yet. */
+    private float slip = Float.NaN;
+    private boolean slipUnsure;
+    private int ladder = -1;
+    private boolean ladderUnsure;
+
+    /** {@code (double) this.width * 0.35D}. */
+    private static final double PUSH_OFFSET = (double) 0.6F * 0.35D;
+
+    StartScan(PlayerPhysics p, BoxClip clip, Footing footing, PlayerBox box, WaterFlow flowing) {
+        this.p = p;
+        this.clip = clip;
+        this.footing = footing;
+        this.box = box;
+        this.flowing = flowing;
+    }
+
+    /** Water (and its push along the flow), lava and the push out of blocks where the tick starts. */
+    void lookAround(BlockStates w, boolean modern, boolean pushed) {
+        p.inWater = flowing.handleWater(w, pushed);
+        outX = Double.NaN;
+        outZ = Double.NaN;
+        if (recalls) {
+            flows = flowing.flows;
+            flowX = flowing.flowedX;
+            flowY = flowing.flowedY;
+            flowZ = flowing.flowedZ;
+        }
+        if (modern) {
+            // 1.9+ push out with their own rules (1.14: moveTowardsClosestSpace): not played, a push is uncertain.
+            pushOutModern(w);
+        } else {
+            // EntityPlayerSP.onLivingUpdate pushes the player out of normal cubes at four points.
+            pushOut(w, p.x - PUSH_OFFSET, p.z + PUSH_OFFSET);
+            pushOut(w, p.x - PUSH_OFFSET, p.z - PUSH_OFFSET);
+            pushOut(w, p.x + PUSH_OFFSET, p.z - PUSH_OFFSET);
+            pushOut(w, p.x + PUSH_OFFSET, p.z + PUSH_OFFSET);
+        }
+        if (recalls) {
+            water = p.inWater;
+            lava = p.inLava;
+            unsure = p.uncertain;
+            recalled = true;
+        }
+    }
+
+    /** {@link #lookAround} of another input from the same start. */
+    void again() {
+        p.inWater = water;
+        p.inLava = lava;
+        p.uncertain = unsure;
+        if (flows) {
+            p.motionX += flowX;
+            p.motionY += flowY;
+            p.motionZ += flowZ;
+        }
+        if (!Double.isNaN(outX)) {
+            p.motionX = outX;
+        }
+        if (!Double.isNaN(outZ)) {
+            p.motionZ = outZ;
+        }
+    }
+
+    /**
+     * The next ticks all start in the same place among the same blocks (only their motion, keys and flags differ): what
+     * the blocks there do before the move is looked up once. Until {@link #forget}.
+     */
+    void recall() {
+        forget();
+        recalls = true;
+    }
+
+    void forget() {
+        recalls = false;
+        recalled = false;
+        slip = Float.NaN;
+        ladder = -1;
+    }
+
+    /** {@link Footing#slipperiness(BlockStates)} where the tick starts. */
+    float startSlip(BlockStates w) {
+        if (slip == slip) {
+            p.uncertain |= slipUnsure;
+            return slip;
+        }
+        boolean before = p.uncertain;
+        p.uncertain = false;
+        float slip = footing.slipperiness(w);
+        if (recalls) {
+            this.slip = slip;
+            slipUnsure = p.uncertain;
+        }
+        p.uncertain |= before;
+        return slip;
+    }
+
+    /** {@link PlayerPhysics#onLadder(BlockStates)} where the tick starts. */
+    boolean startLadder(BlockStates w) {
+        if (ladder >= 0) {
+            p.uncertain |= ladderUnsure;
+            return ladder == 1;
+        }
+        boolean before = p.uncertain;
+        p.uncertain = false;
+        boolean ladder = onLadder(w);
+        if (recalls) {
+            this.ladder = ladder ? 1 : 0;
+            ladderUnsure = p.uncertain;
+        }
+        p.uncertain |= before;
+        return ladder;
+    }
+
+    /**
+     * {@code EntityPlayerSP.pushOutOfBlocks} at one point (feet + 0.5): if the cell or the one above holds a normal
+     * cube, the motion towards the nearest open neighbour (west, east, north, south) becomes 0.1.
+     */
+    private void pushOut(BlockStates w, double px, double pz) {
+        int bx = PlayerPhysics.floor(px);
+        int by = PlayerPhysics.floor(p.y + 0.5D);
+        int bz = PlayerPhysics.floor(pz);
+        int open = openSpace(w, bx, by, bz);
+        if (open != 0) {
+            return; // open, or not known (uncertain is set)
+        }
+        double d0 = px - (double) bx;
+        double d1 = pz - (double) bz;
+        int side = -1;
+        double d2 = 9999.0D;
+        // Each neighbour is looked at only if the earlier tests did not already rule it out by distance; vanilla
+        // evaluates isOpenBlockSpace first, so a neighbour that is not known makes the push unknown.
+        int o = openSpace(w, bx - 1, by, bz);
+        if (o == 1 && d0 < d2) {
+            d2 = d0;
+            side = 0;
+        }
+        o = openSpace(w, bx + 1, by, bz);
+        if (o == 1 && 1.0D - d0 < d2) {
+            d2 = 1.0D - d0;
+            side = 1;
+        }
+        o = openSpace(w, bx, by, bz - 1);
+        if (o == 1 && d1 < d2) {
+            d2 = d1;
+            side = 4;
+        }
+        o = openSpace(w, bx, by, bz + 1);
+        if (o == 1 && 1.0D - d1 < d2) {
+            side = 5;
+        }
+        float f = 0.1F;
+        if (side == 0) {
+            p.motionX = outX = (double) (-f);
+        } else if (side == 1) {
+            p.motionX = outX = (double) f;
+        } else if (side == 4) {
+            p.motionZ = outZ = (double) (-f);
+        } else if (side == 5) {
+            p.motionZ = outZ = (double) f;
+        }
+    }
+
+    /**
+     * {@code EntityPlayerSP.isOpenBlockSpace}: 1 if neither the cell nor the one above is a normal cube, 0 if one is,
+     * -1 if not known (and the tick is uncertain).
+     */
+    private int openSpace(BlockStates w, int bx, int by, int bz) {
+        int s = w.state(bx, by, bz);
+        int a = w.state(bx, by + 1, bz);
+        if (s == BlockStates.UNKNOWN || a == BlockStates.UNKNOWN || !Materials.openKnown(s >>> 4)
+                || !Materials.openKnown(a >>> 4)) {
+            p.uncertain = true;
+            return -1;
+        }
+        return s >>> 4 != 36 && BlockShapes.normalCube(s >>> 4) || a >>> 4 != 36 && BlockShapes.normalCube(a >>> 4) ? 0
+                : 1;
+    }
+
+    /**
+     * 1.9+ push out of blocks (not played): at the four points of {@link #pushOut}, a cell whose boxes reach into the
+     * box's height there would push. Only a box already inside a block meets one (a 1.14+ crouching or crawling pose
+     * under a low ceiling); the tick is then uncertain.
+     */
+    void pushOutModern(BlockStates w) {
+        // The four points are the corners of a rectangle, so their cells are every cell from (x0, z0) to (x1, z1):
+        // one collect over them, then each box against the cell it lies in (the query of one point).
+        int x0 = PlayerPhysics.floor(p.x - PUSH_OFFSET);
+        int x1 = PlayerPhysics.floor(p.x + PUSH_OFFSET);
+        int z0 = PlayerPhysics.floor(p.z - PUSH_OFFSET);
+        int z1 = PlayerPhysics.floor(p.z + PUSH_OFFSET);
+        // LocalPlayer.blocked took the box's own height up to 1.15.2: a hair into the floor (a lava's lift) counts.
+        double hair = p.protocol >= Protocols.V1_16 ? 1.0E-7D : 0.0D;
+        double minY = p.y + hair;
+        double maxY = p.y + box.height() - hair;
+        clip.collide(w, x0 + 1.0E-7D, minY, z0 + 1.0E-7D, x1 + 1.0D - 1.0E-7D, maxY, z1 + 1.0D - 1.0E-7D);
+        if (p.uncertain) {
+            return;
+        }
+        for (int i = 0; i < clip.boxes.size(); i++) {
+            for (int cx = x0; cx <= x1; cx++) {
+                for (int cz = z0; cz <= z1; cz++) {
+                    if (clip.boxes.maxX(i) > cx + 1.0E-7D && clip.boxes.minX(i) < cx + 1.0D - 1.0E-7D
+                            && clip.boxes.maxY(i) > minY && clip.boxes.minY(i) < maxY
+                            && clip.boxes.maxZ(i) > cz + 1.0E-7D && clip.boxes.minZ(i) < cz + 1.0D - 1.0E-7D) {
+                        p.uncertain = true;
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    /** {@code EntityLivingBase.isOnLadder}: a ladder or vine in the cell of the feet. */
+    boolean onLadder(BlockStates w) {
+        int s = w.state(PlayerPhysics.floor(p.x), PlayerPhysics.floor(p.y), PlayerPhysics.floor(p.z));
+        if (s == BlockStates.UNKNOWN) {
+            p.uncertain = true;
+            return false;
+        }
+        return Materials.ladder(s >>> 4);
+    }
+
+    /**
+     * {@code isOnLadder} where the move ended: with {@code isCollidedHorizontally} it lifts the player (0.2) after the
+     * move, also when the move started off the ladder. A block not known is none (as at the start).
+     */
+    boolean endsOnLadder(BlockStates w) {
+        return Materials.ladder(w.state(PlayerPhysics.floor(p.x), PlayerPhysics.floor(p.y),
+                PlayerPhysics.floor(p.z)) >> 4);
+    }
+}

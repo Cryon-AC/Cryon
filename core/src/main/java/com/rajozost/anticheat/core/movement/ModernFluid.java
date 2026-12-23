@@ -118,7 +118,7 @@ final class ModernFluid {
     }
 
     private boolean kind(int s) {
-        return lava ? PlayerPhysics.lava(s >>> 4) : PlayerPhysics.water(s >>> 4);
+        return lava ? Materials.lava(s >>> 4) : Materials.water(s >>> 4);
     }
 
     /** {@code FluidState.getHeight}: full with the same liquid above. */
@@ -192,7 +192,7 @@ final class ModernFluid {
 
     private static boolean anyLiquid(int s) {
         int id = BlockStates.first(s) >>> 4;
-        return PlayerPhysics.water(id) || PlayerPhysics.lava(id);
+        return Materials.water(id) || Materials.lava(id);
     }
 
     private boolean blocksMotion(int s) {
@@ -217,7 +217,7 @@ final class ModernFluid {
             uncertain = true;
             return false;
         }
-        if (id == 0 || id == 79 || PlayerPhysics.water(id) || PlayerPhysics.lava(id)) {
+        if (id == 0 || id == 79 || Materials.water(id) || Materials.lava(id)) {
             return false;
         }
         boxes.clear();

@@ -213,9 +213,9 @@ final class ShiftedStart {
         middleMotionX = mx;
         middleMotionY = my;
         middleMotionZ = mz;
-        middle.recall();
+        middle.around.recall();
         inBlock = !boxFree(w);
-        nearWeb = search.start.webNear(w, client.posSlack + Margins.LANDED);
+        nearWeb = search.start.inside.webNear(w, client.posSlack + Margins.LANDED);
         sides = 0;
         walls = 0;
         for (int a = 0; a < AROUND_X.length; a++) {
@@ -223,7 +223,7 @@ final class ShiftedStart {
                     0.0D, 0.0D);
             if (a >= HALFWAY && (sides & 1 << (a - HALFWAY & 7)) != 0
                     && (sides & 1 << (a < HALFWAY + 8 ? ABOVE : BELOW)) != 0
-                    && search.start.sweepFree(w, search.start.x, search.start.y
+                    && search.start.walls.sweepFree(w, search.start.x, search.start.y
                             + (a < HALFWAY + 8 ? Math.max(0.0D, my + client.motionSlack)
                             : Math.min(0.0D, my - client.motionSlack)), search.start.z, -Margins.LANDED)) {
                 continue; // no block's edge between the two it lies between, nor a floor or ceiling it moves to
@@ -233,7 +233,7 @@ final class ShiftedStart {
             } else if (a < ABOVE) {
                 search.start.x = middleX;
                 search.start.z = middleZ;
-                search.start.slide(w, client.posSlack * AROUND_X[a], client.posSlack * AROUND_Z[a]);
+                search.start.walls.slide(w, client.posSlack * AROUND_X[a], client.posSlack * AROUND_Z[a]);
                 boolean known = boxFree(w);
                 walls |= 1 << (known ? a : a + ABOVE);
                 wallX[a] = known ? search.start.x - middleX : 0.0D;
@@ -297,14 +297,14 @@ final class ShiftedStart {
         search.start.motionY = middleMotionY + ky;
         search.start.motionZ = middleMotionZ + kz;
         if (nearWeb) {
-            int web = search.start.webAt(w);
+            int web = search.start.inside.webAt(w);
             search.start.inWeb = web < 0 ? search.start.inWeb : web == 1;
         }
     }
 
     /** No block within the box at {@link InputSearch#start} (one it only touches does not count). */
     private boolean boxFree(BlockStates w) {
-        return search.start.sweepFree(w, search.start.x, search.start.y, search.start.z, -Margins.LANDED);
+        return search.start.walls.sweepFree(w, search.start.x, search.start.y, search.start.z, -Margins.LANDED);
     }
 
     /** The start and input that explained the tick ({@link #find}) become the chosen ones. */
@@ -403,8 +403,8 @@ final class ShiftedStart {
         search.aim(middle, t, search.cutsMoves && !nearWeb && !inBlock
                 ? 2.0D * (client.posSlack + client.motionSlack) + verdict.tolerance + SHIFT_LONGER : Double.MAX_VALUE);
         search.run(w, t, middle, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
-        middle.aimReach = Double.MAX_VALUE;
-        if (middle.cut) {
+        middle.limit.aimReach = Double.MAX_VALUE;
+        if (middle.limit.cut) {
             if (!middle.onLadder) {
                 return false;
             }
@@ -465,8 +465,8 @@ final class ShiftedStart {
                 search.aim(search.trial, t, client.posSlack + hidden + verdict.tolerance + Margins.LANDED);
                 search.run(w, t, search.trial, vel, k, client.preferTrig, sprintSpeed, item, j, keys);
             }
-            search.trial.aimReach = Double.MAX_VALUE;
-            if (search.trial.cut) {
+            search.trial.limit.aimReach = Double.MAX_VALUE;
+            if (search.trial.limit.cut) {
                 continue;
             }
             metUnknown |= search.trial.uncertain;

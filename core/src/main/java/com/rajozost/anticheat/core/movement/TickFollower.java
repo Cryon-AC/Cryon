@@ -136,7 +136,7 @@ final class TickFollower {
                 && (search.start.onGround || search.edgeMayHold(w, t));
         if (Math.sqrt(ex * ex + ey * ey + ez * ez) <= Margins.LANDED
                 && (search.trial.ceilingHeld || search.trial.flying
-                        && (search.trial.touchesCeiling(w) || search.start.touchesCeiling(w)))) {
+                        && (search.trial.walls.touchesCeiling(w) || search.start.walls.touchesCeiling(w)))) {
             // Flying against a ceiling (at the start: the vertical move comes first; or at the end): the vertical
             // motion goes on behind a position that does not show it.
             client.state.copyFrom(search.trial);
@@ -222,7 +222,7 @@ final class TickFollower {
                         || !verdict.strict && leaps && Math.abs(dy) > Margins.LANDED
                                 && verdict.offset <= verdict.tolerance) ? Margins.MAX_SLACK : 0.08D;
                 if (verdict.offset > Margins.LANDED && Protocols.newerThan18(w.protocol())
-                        && (search.trial.onLadder || search.trial.endsOnLadder(w))) {
+                        && (search.trial.onLadder || search.trial.around.endsOnLadder(w))) {
                     // 1.9+ on a ladder or vine (idle ticks before made the start loose): the lift after the move
                     // replaced the corrected vertical motion, so it is still not known.
                     vertical = Math.max(vertical, Margins.CLIMB_SLACK);
@@ -271,8 +271,8 @@ final class TickFollower {
                 client.motionSlack = Margins.MAX_SLACK;
             }
             if (!verdict.strict && !pinned
-                    && (chosen.end.movedInLiquid() || chosen.end.onLadder || chosen.end.endsOnLadder(w))
-                    && chosen.end.touchedWall(w, search.start)) {
+                    && (chosen.end.movedInLiquid() || chosen.end.onLadder || chosen.end.around.endsOnLadder(w))
+                    && chosen.end.walls.touchedWall(w, search.start)) {
                 // The closest input was lifted at a wall, or was not: the client may have done the other.
                 client.otherStart = ClientState.OTHER_LIFT;
                 client.liftedY = chosen.end.otherMotionY;
@@ -285,19 +285,19 @@ final class TickFollower {
                 && search.uncertainScore <= Margins.LANDED + slack) {
             client.groundUnsure = true;
         }
-        int sides = search.faces & (PlayerPhysics.FACE_X | PlayerPhysics.FACE_Z);
+        int sides = search.faces & (WallProbe.FACE_X | WallProbe.FACE_Z);
         if (plainLanded && !chosen.end.uncertain && sides != 0) {
             if (search.uncertainScore <= Margins.LANDED + slack) {
                 // Another input may have been stopped here by a block not known: without its motion that way, and
                 // lifted by it in a liquid or on a ladder.
                 client.otherStart = sides;
                 if (search.start.inWater || search.start.inLava || chosen.end.movedInLiquid() || chosen.end.onLadder
-                        || chosen.end.endsOnLadder(w)) {
+                        || chosen.end.around.endsOnLadder(w)) {
                     client.otherStart |= ClientState.OTHER_LIFT;
                     client.liftedY = chosen.end.otherMotionY;
                 }
             }
-            int graze = chosen.end.grazes(w, search.start.x, search.start.z) & sides;
+            int graze = chosen.end.walls.grazes(w, search.start.x, search.start.z) & sides;
             for (int g = 1; g <= graze; g++) {
                 if ((g & ~graze) != 0) {
                     continue;
@@ -365,27 +365,27 @@ final class TickFollower {
         client.state.z = t.z;
         if (missed) {
             // The client's own move ended at the sent position, which decides its cobweb for the next tick.
-            int web = client.state.webAt(w);
+            int web = client.state.inside.webAt(w);
             if (web >= 0) {
                 client.state.inWeb = web == 1;
             }
         }
         if (dig.touched > 0 && client.altStartCount == 0) {
             dig.air = !chosen.air;
-            int other = client.state.webAt(w);
+            int other = client.state.inside.webAt(w);
             dig.air = chosen.air;
             client.webUnsure = other >= 0 && (other == 1) != client.state.inWeb;
         }
         if (dig.touched > 0 && t.protocol >= Protocols.V1_20 && client.state.onGround) {
-            client.state.splitSupport(w, dig);
+            client.state.footing.splitSupport(w, dig);
             for (int i = 0; i < client.altStartCount; i++) {
-                client.altStart(i).splitSupport(w, dig);
+                client.altStart(i).footing.splitSupport(w, dig);
             }
         }
         if (t.eitherFlight()) {
             // A cobweb does not catch a flying player (EntityPlayer.setInWeb), and whether it flew is not known.
             client.state.flying = false;
-            client.webUnsure |= client.state.webAt(w) != 0;
+            client.webUnsure |= client.state.inside.webAt(w) != 0;
             client.state.flying = chosen.end.flying;
         }
         client.posSlack = 0.0D;
@@ -445,10 +445,10 @@ final class TickFollower {
      * position, one lifted and one not.
      */
     private void wallUnsure(BlockStates w) {
-        client.otherStart = search.trial.wallsAhead(w, search.start);
+        client.otherStart = search.trial.walls.wallsAhead(w, search.start);
         if ((search.start.inWater || search.start.inLava || search.trial.movedInLiquid() || search.trial.onLadder
-                || search.trial.endsOnLadder(w))
-                && search.trial.touchedWall(w, search.start)) {
+                || search.trial.around.endsOnLadder(w))
+                && search.trial.walls.touchedWall(w, search.start)) {
             client.otherStart |= ClientState.OTHER_LIFT;
             client.liftedY = search.trial.otherMotionY;
         }
@@ -464,8 +464,8 @@ final class TickFollower {
         if (rise <= 0.0D || beside == 0.0D || chosen.end.flying || search.start.flying || search.start.inWeb
                 || chosen.end.inWeb || search.start.inWater
                 || search.start.inLava || chosen.end.inWater || chosen.end.inLava || chosen.end.onLadder
-                        || chosen.end.endsOnLadder(w)
-                || !search.start.ceilingEdge(w, rise, beside + Margins.LANDED)) {
+                        || chosen.end.around.endsOnLadder(w)
+                || !search.start.walls.ceilingEdge(w, rise, beside + Margins.LANDED)) {
             return;
         }
         client.otherStart |= ClientState.OTHER_LIFT;
@@ -555,8 +555,8 @@ final class TickFollower {
             // (EntityLivingBase.moveEntityWithHeading tests isInWater before the move), not merely beside one.
             client.otherStart = ClientState.OTHER_LIFT;
             client.liftedY = search.start.inWater || search.start.inLava ? chosen.end.otherMotionY : PlayerPhysics.LIFT;
-        } else if ((chosen.end.onLadder || chosen.end.endsOnLadder(w))
-                && !search.start.sweepFree(w, chosen.end.x, chosen.end.y, chosen.end.z, startSlack
+        } else if ((chosen.end.onLadder || chosen.end.around.endsOnLadder(w))
+                && !search.start.walls.sweepFree(w, chosen.end.x, chosen.end.y, chosen.end.z, startSlack
                         + 2.0D * client.omit)) {
             // On a ladder too: a wall within reach of the inputs that stay within the 0.03 climbs, or not.
             client.otherStart = ClientState.OTHER_LIFT;
@@ -588,7 +588,7 @@ final class TickFollower {
                 && !search.start.inWeb && !chosen.end.inWeb
                 && !search.start.inWater && !search.start.inLava && !chosen.end.inWater && !chosen.end.inLava
                         && !chosen.end.onLadder
-                && !chosen.end.endsOnLadder(w) && !Surroundings.liquidWithin(w, search.start, startSlack)
+                && !chosen.end.around.endsOnLadder(w) && !Surroundings.liquidWithin(w, search.start, startSlack)
                         && !liftsNear(w, startSlack + client.omit)
                 && (chosen.end.onGround || !search.edgeMayHold(w, t));
     }
@@ -606,15 +606,15 @@ final class TickFollower {
                         || search.trial.flying || search.start.flying
                 || search.start.inWeb || search.trial.inWeb || search.start.inWater || search.start.inLava
                         || search.trial.inWater || search.trial.inLava
-                || search.trial.onLadder || search.trial.endsOnLadder(w)
+                || search.trial.onLadder || search.trial.around.endsOnLadder(w)
                         || Surroundings.liquidWithin(w, search.start, client.posSlack)
-                || liftsNear(w, client.posSlack) || search.trial.wallsAhead(w, search.start) != 0
+                || liftsNear(w, client.posSlack) || search.trial.walls.wallsAhead(w, search.start) != 0
                 || search.start.sneaking
                         && (search.edgeMayHold(w, t) || client.posSlack > 0.0D && !shifts.openFloor(w))) {
             return false;
         }
-        return (search.trial.wantedY <= 0.0D || !search.trial.touchesCeiling(w))
-                && search.start.sweepFree(w, search.trial.x, search.trial.y, search.trial.z, client.posSlack);
+        return (search.trial.wantedY <= 0.0D || !search.trial.walls.touchesCeiling(w))
+                && search.start.walls.sweepFree(w, search.trial.x, search.trial.y, search.trial.z, client.posSlack);
     }
 
     private static final int SLIME = 165;
@@ -632,7 +632,7 @@ final class TickFollower {
                 for (int y = PlayerPhysics.floor(client.sentY - 0.2D - margin); y <= y1; y++) {
                     int s = w.state(x, y, z);
                     // Also a block the client may not have, or have as another one.
-                    if (s >>> 12 != 0 || PlayerPhysics.ladder(s >>> 4) || s >>> 4 == SLIME) {
+                    if (s >>> 12 != 0 || Materials.ladder(s >>> 4) || s >>> 4 == SLIME) {
                         return true;
                     }
                 }

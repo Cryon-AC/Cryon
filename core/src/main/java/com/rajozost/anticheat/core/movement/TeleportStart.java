@@ -47,7 +47,7 @@ final class TeleportStart {
         client.sentZ = t.resetSentZ;
         if (client.known && t.resetKeeps != 0 && client.posSlack > 0.0D) {
             // Kept from a position the client left out, which may have been in a cobweb that near or out of it.
-            client.webUnsure |= client.state.webNear(w, client.posSlack + Margins.LANDED);
+            client.webUnsure |= client.state.inside.webNear(w, client.posSlack + Margins.LANDED);
         }
         client.posSlack = 0.0D;
         if (!client.known) {
@@ -239,7 +239,7 @@ final class TeleportStart {
 
     /** Two states a teleport that cleared the motion leaves alike. */
     private static boolean sameKept(PlayerPhysics a, PlayerPhysics b) {
-        return a.onGround == b.onGround && a.inWeb == b.inWeb && PlayerPhysics.sameBody(a.body, b.body);
+        return a.onGround == b.onGround && a.inWeb == b.inWeb && Body.same(a.body, b.body);
     }
 
     private static void place(PlayerPhysics s, ClientTick t) {

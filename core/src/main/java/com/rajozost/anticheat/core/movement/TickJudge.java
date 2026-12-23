@@ -56,7 +56,8 @@ final class TickJudge {
         unjudged = t.noJudge || client.resetUnsure;
         // The chosen variant's moves could not be modelled exactly (a moved block with its own shared bounds near the
         // player, more moving blocks than the capacity), or the moves could not be followed in this tick.
-        pistonUnknown = from.pistons < 0 || from.pistons > 0 && chosen.variant >= 0 && pistons.uncertain(chosen.variant);
+        pistonUnknown = from.pistons < 0 || from.pistons > 0 && chosen.variant >= 0
+                && pistons.uncertain(chosen.variant);
         boolean known = !unjudged && !end.uncertain && client.motionSlack < Margins.MAX_SLACK;
         verdict.judged = !unjudged && !end.uncertain && !pistonUnknown && !landedUnseen(t)
                 && (from.pinned || client.motionSlack < Margins.MAX_SLACK && (verdict.strict || !end.bumped))
@@ -82,11 +83,11 @@ final class TickJudge {
             return false;
         }
         // After a teleport the first of them may have sent its position, taken for the answer: it is the start's.
-        return search.reach(chosen.end, client.sentX, client.sentY, client.sentZ, PlayerPhysics.ALL_FACES)
+        return search.reach(chosen.end, client.sentX, client.sentY, client.sentZ, WallProbe.ALL_FACES)
                 <= client.omit
                 || t.reset
                         && search.reach(chosen.end, search.start.x, search.start.y, search.start.z,
-                        PlayerPhysics.ALL_FACES) <= client.omit;
+                        WallProbe.ALL_FACES) <= client.omit;
     }
 
     /**
@@ -134,7 +135,7 @@ final class TickJudge {
             closePistons();
         }
         if (search.uncertainScore <= verdict.tolerance && !chosen.end.uncertain && verdict.offset > Margins.LANDED
-                && (search.unsureInput || search.faces != PlayerPhysics.FACE_FEET || !chosen.end.onGround
+                && (search.unsureInput || search.faces != WallProbe.FACE_FEET || !chosen.end.onGround
                         || verdict.offset > verdict.tolerance)) {
             // The closest input missed (or only came near, from a start not exactly known), but another touched a
             // block not known (taken as air) that may have stopped it on the sent position (a wall the server just
@@ -174,7 +175,7 @@ final class TickJudge {
     /** What makes a miss no proof. */
     private boolean doubted(BlockStates w, ClientTick t) {
         boolean loose = !verdict.strict && !from.pinned;
-        if (loose && t.exact && search.start.ceilingEdge(w, Math.max(t.y, chosen.end.y) - search.start.y,
+        if (loose && t.exact && search.start.walls.ceilingEdge(w, Math.max(t.y, chosen.end.y) - search.start.y,
                 from.posSlack + Margins.LANDED)) {
             // The start is only known to within the slack, and a ceiling ends inside it: the client's head may have
             // missed the ceiling the closest tick hit, or hit the one it missed (a jump of 0.42 against 0.2). Only a

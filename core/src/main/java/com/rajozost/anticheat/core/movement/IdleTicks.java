@@ -126,7 +126,7 @@ final class IdleTicks {
             InputSearch.push(p, t, c, 1.0D, 1.0D);
             // Less than 0.003 is no motion (LivingEntity.aiStep).
             double hidden = Math.max(client.omit, 0.003D);
-            if (p.motionY > hidden && !p.touchesCeiling(w) || p.motionY < -hidden && !p.onGround) {
+            if (p.motionY > hidden && !p.walls.touchesCeiling(w) || p.motionY < -hidden && !p.onGround) {
                 continue;
             }
             if (c <= t.velAlts) {
@@ -273,7 +273,7 @@ final class IdleTicks {
         boolean wet = from.inWater || from.inLava || Surroundings.nearLiquid(w, from);
         boolean climbs = Surroundings.climbJump(w, from, t);
         // A swimmer on the bottom (or with the shift key) keeps its sprint without the forward key.
-        boolean swims = (from.body & PlayerPhysics.SWIMS) != 0;
+        boolean swims = (from.body & Body.SWIMS) != 0;
         for (int sn = 0; sn <= (client.lastSneaking != t.sneaking || t.ghostSneakEither ? 1 : 0); sn++) {
             boolean sneak = sn == 0 ? client.lastSneaking : !client.lastSneaking;
             for (int sp = 0; sp <= (client.lastSprinting != t.sprinting || t.ghostSprintEither ? 1 : 0); sp++) {
@@ -335,7 +335,7 @@ final class IdleTicks {
                             search.idleNow.endPose(w);
                             search.simulations++;
                             if (search.idleNow.uncertain) {
-                                if (search.reachSent(search.idleNow, PlayerPhysics.ALL_FACES) <= client.omit) {
+                                if (search.reachSent(search.idleNow, WallProbe.ALL_FACES) <= client.omit) {
                                     // An idle tick that may have been: what it left is not known.
                                     search.uncertainScore = 0.0D;
                                 }
@@ -408,7 +408,7 @@ final class IdleTicks {
         boolean itemEither = t.itemUse == 2;
         boolean wet = from.inWater || from.inLava || Surroundings.nearLiquid(w, from);
         // A swimmer on the bottom (or with the shift key) keeps its sprint without the forward key.
-        boolean swims = (from.body & PlayerPhysics.SWIMS) != 0;
+        boolean swims = (from.body & Body.SWIMS) != 0;
         for (int sn = 0; sn <= (client.lastSneaking != t.sneaking || t.ghostSneakEither ? 1 : 0); sn++) {
             boolean sneak = sn == 0 ? client.lastSneaking : !client.lastSneaking;
             for (int sp = 0; sp <= (client.lastSprinting != t.sprinting || t.ghostSprintEither ? 1 : 0); sp++) {

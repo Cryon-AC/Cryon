@@ -168,7 +168,7 @@ final class OpenHeight {
      * one), 0 if it did not or the rule does not hold here. Neither its keys nor where in the slack it is matter: a
      * block only ever shortens a move, except by a step up, and a step or a jump takes a floor within the tick's fall.
      * On a ladder or vine the wall may have lifted it as well, whichever keys it held: by {@link #CLIMB}.
-     * {@code inside}: {@link PlayerPhysics#inside()} before the tick or after it.
+     * {@code inside}: {@link PlayerBox#overlaps()} before the tick or after it.
      */
     double climbed(BlockStates w, ClientTick t, double limit, int inside) {
         if (!t.exact || !known || !fell || stood || marked || wait > 0 || t.ghosts > 0 || Double.isNaN(moved)
@@ -302,7 +302,7 @@ final class OpenHeight {
                     if (state < 0 || state >>> 12 != 0) {
                         return true;
                     }
-                    if (PlayerPhysics.ladder(state >>> 4)) {
+                    if (Materials.ladder(state >>> 4)) {
                         ladderNear = true;
                     } else if (MOVES[state >>> 4]) {
                         return true;

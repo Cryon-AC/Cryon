@@ -1,6 +1,6 @@
 # PredictionA
 
-Code: `core/.../movement/` (the engine: `PlayerPhysics`, `BlockShapes`, `MovementPredictor`, `MoveSpeed`, `FastMath`)
+Code: `core/.../movement/` (the engine: `PlayerPhysics`, `BlockShapes`, `MovementPredictor`, `ClientSpeed`, `FastMath`)
 and `core/.../check/prediction/PredictionChecks` (the check: ticks recorded on the network thread, predicted on the
 main thread by `WallService` against `BukkitPredictionWorld`). 1.8.x and 1.7 clients; 1.9+ clients (ViaVersion) from
 2026-12-21 with their release's movement code as version branches, flag only (`docs/CLIENT-1.9.md`, "PredictionA and
@@ -85,7 +85,7 @@ client's motion whatever the input was: each tick is judged from where the clien
 **Uncertainty.** The state is *settled* after three sent positions in a row the prediction landed on (position, then
 motion, then the on-ground the motion's friction came from). Settled ticks are judged at 1E-5. Before that a tick is
 judged loosely (tolerance 0.01 + the slack) and not at all if its move touched a block, or if it misses at a ceiling's
-edge inside the slack (`PlayerPhysics.ceilingEdge`: the head may hit there or not, 0.2 against 0.42; until 2026-12-22 a
+edge inside the slack (`WallProbe.ceilingEdge`: the head may hit there or not, 0.2 against 0.42; until 2026-12-22 a
 legit jump failed there once in 159,377 judged ticks of `OmittedStartTest`, now 0 in 1.48 million). The slack comes from:
 
 | Source | Slack |
@@ -170,7 +170,7 @@ the packet arrives until the server's answer has been processed, whatever checks
 - 1.9+ clients send nothing for a tick that stays where it was, which a sneaking one does at the edge of a block it
   dug. Such idle ticks are tried with the block there and gone; if that decides where they end or with what motion, the
   tick after them is tried both ways too (the block came back, or was dug only then). `DugUnderSneakTest`.
-- 1.20+: friction, slime and soul sand come from the block that held the client up (`PlayerPhysics.supportCell`,
+- 1.20+: friction, slime and soul sand come from the block that held the client up (`Footing.supportCell`,
   `Entity.checkSupportingBlock`), found with a block it dug since still there or gone. Ticks over the edge of ice or
   slime were not judged before; in the recordings of the real clients 70-77 % of all ticks are judged now, 62-74 %
   before (`VanillaRecordingsTest`).
@@ -381,7 +381,7 @@ stood still and starts walking lost three ticks that way every time, and the flo
 the floor sets `bumped`. Now such a tick is judged when only the floor stopped the fall (`PlayerPhysics.floorOnly`: no
 wall, no step tried, no edge) and the swept box, grown by the slack on each side, stands on plain full cubes (default
 slipperiness: not ice, packed ice or slime) with only air or plants without a box above, up to the head
-(`MovementPredictor.openFloor`). Every start within the slack then lands on the same floor, which only clips.
+(`ShiftedStart.openFloor`). Every start within the slack then lands on the same floor, which only clips.
 `MovementPredictorTest`: 90,144 → 94,439 judged legit ticks, 0 failed. `autoclicker-held-alfa-01` 129 → 307 judged,
 `legit-alfa-after-autoclicker-off` 195 → 244, 0 failed.
 
@@ -400,7 +400,7 @@ alternatives:
 |---|---|---|---|
 | Two or more velocities pending (#86) | followed, not judged while more than one was eligible | each prefix in write order (above); once the transaction after the newest is answered only the full prefix | at most 4 velocity candidates + none (`MAX_VELOCITY_ALTS` 3); more: followed, not judged |
 | An `S20` and an `S1D` both maybe handled | not judged | the 4 combinations of attribute and Jump Boost (`Tick.effectMix`); combinations that differ only in Jump Boost are run only with the jump key | 4 (2 with one of them unsure) |
-| Two inputs ending alike with different states (a jump and a step onto a slab, keys against a wall in water, a knockback a wall took) | 3 ticks of learning: tolerance 0.01 + their difference, not judged when the on-ground differed | from a settled start, every such state is kept (`MovementPredictor.altStarts`) and the next tick searched from each and judged at 1E-5; strict again after it if it landed | at most 3 starts (`MAX_TIE_STARTS` 2 + the followed one); more, or the search stopped early: as before |
+| Two inputs ending alike with different states (a jump and a step onto a slab, keys against a wall in water, a knockback a wall took) | 3 ticks of learning: tolerance 0.01 + their difference, not judged when the on-ground differed | from a settled start, every such state is kept (`ClientState.altStarts`) and the next tick searched from each and judged at 1E-5; strict again after it if it landed | at most 3 starts (`MAX_TIE_STARTS` 2 + the followed one); more, or the search stopped early: as before |
 | Piston pushes | not judged | judged (#88, below) | every way each move's `S24`, echo and end may have fallen, per kept hypothesis (`PistonHypotheses`: at most 32 variants, 16 kept, 4 moves within 20 blocks); more: followed, not judged until the moves end |
 
 Measured (simulated 1.8.9 client, setbacks off):
@@ -623,7 +623,7 @@ from `NetHandlerPlayClient`, each with a unit test (`TeleportMotionTest`: all fi
    is slowed by the web the last move ended in, and jumps from the ground it had.
 6. **The box a teleport rebuilds** is also compared exactly against floors and ceilings (61.20000004768372 + 1.8F is
    63.00000000000001: the head is an ulp inside the block, which the client then ignores), and for as long as the player
-   stands there, not for one tick (`PlayerPhysics.exactX/Y/Z`). 1.13+ clips within 1E-7 and is left alone.
+   stands there, not for one tick (`PlayerBox.exactX/Y/Z`). 1.13+ clips within 1E-7 and is left alone.
 
 7. **An answer and a tick that look alike** (the fuzzer's teleport runs, off 0.0784): two `S08`s to one place, a tick
    apart. The tick after the first answer ends there too, with no motion, and in 1.8.9's packet for it nothing says
@@ -656,9 +656,9 @@ Physics:
 2. **Feet and head** are compared within 1E-11 instead of 1E-9 (the sent y is the box's bottom itself): a jump key in
    water and its sink leave a player 8.9E-10 below the floor (`0.04F - 0.02`), who then runs into its edge.
 3. **Near coordinate 0** the client's clip (`box + (face - box)`) can round an ulp past the face, and the next tick goes
-   through that wall (`PlayerPhysics.slips`). Tried only after such a rounding.
+   through that wall (`PlayerBox.slips`). Tried only after such a rounding.
 4. **A wall reached with the last ulp of a move** (a ladder's 0.15 there and back): stopped by it or just ending there is
-   decided by the client's own box. Both go on (`PlayerPhysics.grazes`).
+   decided by the client's own box. Both go on (`WallProbe.grazes`).
 
 Blocks not known or with two states:
 
@@ -666,7 +666,7 @@ Blocks not known or with two states:
    the same place with another motion or on-ground, so both go on (`otherBlock`, `webUnsure`).
 6. **An input that touched an unknown block** may have been stopped anywhere on its way, not where it ends as if the block
    were air. It says nothing about a miss, but only where a block could have stopped the client at all: a side of its box,
-   its feet or its head on the grid of 1/16 every block's faces lie on (`PlayerPhysics.faces`). Anywhere else the tick is
+   its feet or its head on the grid of 1/16 every block's faces lie on (`WallProbe.faces`). Anywhere else the tick is
    judged, which it was not before. Stopped on the position itself, it may have lost its motion that way, been lifted by
    the wall, or have the other on-ground (a jump under a ceiling): tried in the next tick.
 7. **A wooden door clicked on its upper half and refused** (spawn protection, a teleport not answered yet): the server
@@ -1248,7 +1248,7 @@ stays ours; Grim was only a list of cases to compare against the 1.8.9 client so
 | Water: 0.8 / 0.02, Depth Strider, 0.04 jump, climb out 0.3, flow push 0.014 (`PredictionEngineWaterLegacy`, `PlayerBaseTick`) | Same (E1, E2), plus the push after the move out of water |
 | Lava: 0.5, 0.04 jump, no flow push for 1.8 | Same |
 | Ladders and vines: 0.15 clamp, -0.15, sneak stop, 0.2 against a wall; ladder 2 px thick in 1.8; trapdoors not ladders before 1.9 | Same (E4, `BlockShapes.ladder` 0.125) |
-| Slime: bounce unless sneaking, walk slow, the block under a carpet (`floor(posY - 0.2)`) | Same (E5, `PlayerPhysics.move`), with the fence/wall/gate one below |
+| Slime: bounce unless sneaking, walk slow, the block under a carpet (`floor(posY - 0.2)`) | Same (E5, `LegacyMove.move`), with the fence/wall/gate one below |
 | Soul sand 0.875 and x0.4, ice/packed ice 0.98 from `floor(minY) - 1` (ice under soul sand counts) | Same |
 | Cobweb (stuck speed) | Same, plus a start that may be in or out of it |
 | Sneaking at edges (0.05 steps, 1.8 `-1.0`) | Same |
@@ -1309,7 +1309,7 @@ fixed the other).
 
 1.14+ clients on ladders and vines under a low ceiling with the jump key held: 38 of 680 runs failed. Within 10 ticks of
 the last jump the key does not jump (`noJumpDelay`) but still climbs, which no input tried on the ground. It is a third
-jump input there now (`MovementPredictor.HELD`); 1 of 2,040 runs fails since
+jump input there now (`InputSearch.HELD`); 1 of 2,040 runs fails since
 (`ModernMovementChecksTest.heldJumpKeyOnALadderFailsNothing`).
 
 ## Movement audit edge cases (ai:claude-2, 2026-12-20, #41)

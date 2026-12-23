@@ -57,8 +57,8 @@ final class Choice {
         start.motionX = startMotionX;
         start.motionY = startMotionY;
         start.motionZ = startMotionZ;
-        start.pastX = startPastX;
-        start.pastZ = startPastZ;
+        start.box.pastX = startPastX;
+        start.box.pastZ = startPastZ;
         start.depthStrider = strider;
         start.flying = end.flying;
     }

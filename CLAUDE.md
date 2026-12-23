@@ -105,8 +105,8 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
   Status, Interact, PacketField, EntityMove.
 - `legacyClient()` = 1.7-klient. Pakkeorden-fakta (C0A før C02, C0B senere i ticket, svar kun i starten af en
   frame) står i `docs/reference/client-1.8.9.md`; de er fakta til checks, ikke domme.
-- Øvrige kernepakker: `C/movement/` (1.8.9-fysik: `PlayerPhysics`, `BlockShapes`, `MovementPredictor`, bruges af
-  PredictionA; `InputRule`: de input, klienten selv aldrig laver (NoSlow, inventar, sprint, spring, KeepSprint), også
+- Øvrige kernepakker: `C/movement/` (motoren bag PredictionA: `MovementPredictor` er tickets trin, `PlayerPhysics` ét input;
+  hvilken klasse der gør hvad, og hvor en ændring hører til: `docs/ENGINE.md`; `InputRule`: de input, klienten selv aldrig laver (NoSlow, inventar, sprint, spring, KeepSprint), også
   PredictionA, `docs/checks/input-rules.md`), `C/rating/` (CheatRating, Severity), `C/profile/` (CombatProfile, MarginBoard), `C/punish/`
   (BanRules, Escalation, BanWave), `C/shield/` (Anti-ESP: Pseudonyms, Equipment/MetadataSpoof), `C/history/`,
   `C/alt/`, `C/perf/` (`ParallelDrain`, `Perf`), `C/util/IntObjectMap`, `C/util/LongIntMap`.

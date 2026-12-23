@@ -226,7 +226,7 @@ class FlightPhysicsTest {
         p.tick(w, 0, 0, false, false);
         assertFalse(p.inWeb);
         assertEquals(0.6, p.x, 1.0E-15);
-        assertEquals(0, p.webAt(w));
+        assertEquals(0, p.inside.webAt(w));
         p.tick(w, 0, 0, false, false);
         assertEquals(0.6 + 0.1 * 0.91F, p.x, 1.0E-15);
         // Walking, the same move is caught: the next one is a quarter.
@@ -235,6 +235,6 @@ class FlightPhysicsTest {
         q.motionX = 0.1;
         q.tick(w, 0, 0, false, false);
         assertTrue(q.inWeb);
-        assertEquals(1, q.webAt(w));
+        assertEquals(1, q.inside.webAt(w));
     }
 }

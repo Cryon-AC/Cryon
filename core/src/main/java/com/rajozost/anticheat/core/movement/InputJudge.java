@@ -87,7 +87,7 @@ final class InputJudge {
         // 1.13+ in water the sprint follows other rules (a swim keeps it without the forward key, and against a wall),
         // and so it does in the tick that leaves it (the client goes by the eyes of the tick before).
         swimRules = Protocols.modernCollision(t.protocol)
-                && (chosen.end.inWater || (chosen.startBody & (PlayerPhysics.SWIMS | PlayerPhysics.EYES_WET)) != 0);
+                && (chosen.end.inWater || (chosen.startBody & (Body.SWIMS | Body.EYES_WET)) != 0);
         if (from.idleSeen || from.pistons != 0) {
             // After idle ticks that may have run, their unknown keys and this tick's can make up for each other. Beside
             // a moving piston only the chosen of its places would be tried again.
@@ -130,7 +130,7 @@ final class InputJudge {
         // 1.9+ ticks always try both item states; the caller asks only where the client surely uses none.
         if (t.stopJudged && freeBefore && (t.itemUse == 0 || Protocols.newerThan18(t.protocol) && !chosen.item)
                 && !t.sneaking && !mayFly && !swimRules
-                && !(t.protocol == Protocols.V1_21_4 && PlayerPhysics.slowPose(chosen.startBody))
+                && !(t.protocol == Protocols.V1_21_4 && Body.slow(chosen.startBody))
                         && !chosen.end.uncertain
                 && !chosen.end.inWater && !chosen.end.inLava && !chosen.end.onLadder && !from.mixedBlocks) {
             // The sprint stops only when moveForward < 0.8, the last move hit a wall, or the food is 6 or less. With
@@ -179,7 +179,7 @@ final class InputJudge {
         boolean sprinting = search.start.sprinting;
         boolean airSprinting = search.start.airSprinting;
         search.start.sprinting = sprinting && !walk;
-        search.trial.recall();
+        search.trial.around.recall();
         search:
         for (int ds = open.striderFrom; ds <= open.striderTo; ds++) {
             if (InputSearch.otherStrider(t, ds)) {
@@ -234,7 +234,7 @@ final class InputJudge {
                 }
             }
         }
-        search.trial.forget();
+        search.trial.around.forget();
         search.start.onGround = ground;
         search.start.depthStrider = strider;
         search.start.sprinting = sprinting;
@@ -274,7 +274,7 @@ final class InputJudge {
             // input ends flush against a block inside the box swept from the start to where it ends (y, then x, then
             // z, each monotone; a step is only tried after a clip), so with no block there no input that ends here hit
             // one.
-            wallFree = search.start.sweepFree(w, t.x, t.y, t.z, WALL_MARGIN + from.posSlack + verdict.tolerance);
+            wallFree = search.start.walls.sweepFree(w, t.x, t.y, t.z, WALL_MARGIN + from.posSlack + verdict.tolerance);
         }
     }
 

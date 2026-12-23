@@ -88,7 +88,7 @@ final class InputSearch {
     boolean found;
     /** An input tried for this tick touched a block not known ({@link PlayerPhysics#uncertain}). */
     boolean anyUncertain;
-    /** An input was left out as too far off ({@link PlayerPhysics#cut}): what it would have touched is not known. */
+    /** An input was left out as too far off ({@link MoveLimit#cut}): what it would have touched is not known. */
     boolean cutAny;
     /** Tests play every input to its end with false. */
     boolean cutsMoves = true;
@@ -105,7 +105,7 @@ final class InputSearch {
     /** An input's motion depends on a block not known ({@link PlayerPhysics#unsureMotion}). */
     boolean unsureInput;
     /**
-     * Where a block, whatever it is, may have stopped the client on the sent position ({@link PlayerPhysics#faces}).
+     * Where a block, whatever it is, may have stopped the client on the sent position ({@link WallProbe#faces}).
      */
     int faces;
     /** The closest any input came since {@link IdleTicks#searchIdle} began ({@link #uncertainScore} counts as well). */
@@ -141,7 +141,7 @@ final class InputSearch {
         // While the start is only known to within the slack, the client's on-ground decides between ticks that end
         // within that slack of each other (a step and a jump onto the same slab).
         groundTie = from.fuzzy ? Math.max(Margins.GROUND_TIE, client.posSlack) : Margins.GROUND_TIE;
-        faces = t.exact ? start.faces(t.x, t.y, t.z) : PlayerPhysics.ALL_FACES;
+        faces = t.exact ? start.walls.faces(t.x, t.y, t.z) : WallProbe.ALL_FACES;
         Arrays.fill(velScores, Double.MAX_VALUE);
         curVariant = -1;
         velCand = 0;
@@ -274,8 +274,8 @@ final class InputSearch {
         start.flying = flyFirst;
         start.flyToggle = t.flyToggle;
         start.jumpTicks = 0;
-        start.pastX = false;
-        start.pastZ = false;
+        start.box.pastX = false;
+        start.box.pastZ = false;
         start.corrX = 0.0D;
         start.corrY = 0.0D;
         start.corrZ = 0.0D;
@@ -334,7 +334,7 @@ final class InputSearch {
 
     /** How different two ticks that ended in the same place leave the player: motion, or everything if on-ground. */
     static double divergence(PlayerPhysics a, PlayerPhysics b) {
-        if (a.onGround != b.onGround || a.inWeb != b.inWeb || !PlayerPhysics.sameBody(a.body, b.body)) {
+        if (a.onGround != b.onGround || a.inWeb != b.inWeb || !Body.same(a.body, b.body)) {
             return Margins.MAX_SLACK;
         }
         double dx = a.motionX - b.motionX;
@@ -361,10 +361,10 @@ final class InputSearch {
      */
     boolean search(BlockStates w, ClientTick t, StartOptions open) {
         if (cutsMoves) {
-            trial.recall();
+            trial.around.recall();
         }
         boolean landed = searchAll(w, t, open);
-        trial.forget();
+        trial.around.forget();
         return landed;
     }
 
@@ -375,9 +375,9 @@ final class InputSearch {
         boolean cuts = cutsMoves && !start.flying && !trackFlight;
         double told = Math.max(looseSlack, Margins.TRIG_GAP) + CUT_MARGIN;
         double left = t.exact ? 0.0D : client.omit + client.answerGap;
-        trial.aimX = t.exact ? t.x : client.sentX;
-        trial.aimY = t.exact ? t.y : client.sentY;
-        trial.aimZ = t.exact ? t.z : client.sentZ;
+        trial.limit.aimX = t.exact ? t.x : client.sentX;
+        trial.limit.aimY = t.exact ? t.y : client.sentY;
+        trial.limit.aimZ = t.exact ? t.z : client.sentZ;
         for (int ds = open.striderFrom; ds <= open.striderTo; ds++) {
         if (otherStrider(t, ds)) {
             continue;
@@ -412,11 +412,12 @@ final class InputSearch {
                                         velCand = 0;
                                         return false;
                                     }
-                                    trial.aimReach = cuts ? Math.max(bestScore + 2.0D * Margins.LANDED, told) + left
+                                    trial.limit.aimReach = cuts ? Math.max(bestScore + 2.0D * Margins.LANDED, told)
+                                            + left
                                             : Double.MAX_VALUE;
                                     run(w, t, trial, vel, k, trig, sprintSpeed, item, j, keys);
-                                    trial.aimReach = Double.MAX_VALUE;
-                                    if (trial.cut) {
+                                    trial.limit.aimReach = Double.MAX_VALUE;
+                                    if (trial.limit.cut) {
                                         cutAny = true;
                                         maxFreeH = Math.max(maxFreeH, trial.freeH);
                                         continue;
@@ -526,8 +527,8 @@ final class InputSearch {
                                         chosen.startMotionX = start.motionX;
                                         chosen.startMotionY = start.motionY;
                                         chosen.startMotionZ = start.motionZ;
-                                        chosen.startPastX = start.pastX;
-                                        chosen.startPastZ = start.pastZ;
+                                        chosen.startPastX = start.box.pastX;
+                                        chosen.startPastZ = start.box.pastZ;
                                         chosen.strider = start.depthStrider;
                                         chosen.air = dig.air;
                                         chosen.shared = dig.pack();
@@ -541,7 +542,7 @@ final class InputSearch {
                                         if ((t.exact ? score <= Margins.LANDED
                                                 && (!trial.bumped || !open.eitherGround && floorDecides(w, t))
                                                 && !trial.inWater
-                                                && !trial.inLava && !trial.onLadder && !trial.endsOnLadder(w)
+                                                && !trial.inLava && !trial.onLadder && !trial.around.endsOnLadder(w)
                                                 && !edgeMayHold(w, t)
                                                 && !cornerMayKeep(w, t)
                                                 : score == 0.0D)
@@ -578,7 +579,7 @@ final class InputSearch {
 
     /** 1.14-1.18.1: whether {@link #start} stands against a wall, where a corner may keep the x motion of the keys. */
     private boolean cornerMayKeep(BlockStates w, ClientTick t) {
-        return Protocols.cornerKeepsX(t.protocol) && !start.sweepFree(w, start.x, start.y, start.z, 1.0E-6D);
+        return Protocols.cornerKeepsX(t.protocol) && !start.walls.sweepFree(w, start.x, start.y, start.z, 1.0E-6D);
     }
 
     /**
@@ -624,9 +625,9 @@ final class InputSearch {
         int picks = phase.uncertain ? 2 : 0;
         for (int pick = Math.min(picks, 1); pick <= picks; pick++) {
             if (pick > 0) {
-                start.frictionPick = pick;
+                start.footing.frictionPick = pick;
                 run(w, t, phase, vel, slowdowns, trig, sprintSpeed, item, jump, keys);
-                phase.frictionPick = 0;
+                phase.footing.frictionPick = 0;
             }
             if (Math.abs(score(t, phase) - bestScore) <= Margins.LANDED) {
                 otherUncertain |= phase.uncertain;
@@ -637,7 +638,7 @@ final class InputSearch {
                 }
             }
         }
-        start.frictionPick = 0;
+        start.footing.frictionPick = 0;
         dig.air = false;
     }
 
@@ -734,13 +735,13 @@ final class InputSearch {
             double toX = start.x + p.wantedX;
             double toY = start.y + p.wantedY;
             double toZ = start.z + p.wantedZ;
-            dx = (faces & PlayerPhysics.FACE_X) != 0 ? outside(x, start.x, p.x, toX) : Math.min(dx, Math.abs(x - toX));
-            dz = (faces & PlayerPhysics.FACE_Z) != 0 ? outside(z, start.z, p.z, toZ) : Math.min(dz, Math.abs(z - toZ));
-            if ((faces & (PlayerPhysics.FACE_FEET | PlayerPhysics.FACE_HEAD)) == 0) {
+            dx = (faces & WallProbe.FACE_X) != 0 ? outside(x, start.x, p.x, toX) : Math.min(dx, Math.abs(x - toX));
+            dz = (faces & WallProbe.FACE_Z) != 0 ? outside(z, start.z, p.z, toZ) : Math.min(dz, Math.abs(z - toZ));
+            if ((faces & (WallProbe.FACE_FEET | WallProbe.FACE_HEAD)) == 0) {
                 dy = Math.min(dy, Math.abs(y - toY));
             } else {
                 dy = outside(y, start.y, p.y, toY);
-                if ((faces & PlayerPhysics.FACE_FEET) != 0) {
+                if ((faces & WallProbe.FACE_FEET) != 0) {
                     dy = Math.min(dy, outside(y, start.y, p.y, start.y + PlayerPhysics.STEP_HEIGHT));
                 }
             }
@@ -793,8 +794,8 @@ final class InputSearch {
                                     aim(trial, t, reach);
                                     run(w, t, trial, v > 0, k, client.preferTrig, (s == 0) == t.sprinting, item, j,
                                             keys);
-                                    trial.aimReach = Double.MAX_VALUE;
-                                    if (trial.uncertain && !trial.cut) {
+                                    trial.limit.aimReach = Double.MAX_VALUE;
+                                    if (trial.uncertain && !trial.limit.cut) {
                                         return true;
                                     }
                                 }
@@ -876,10 +877,10 @@ final class InputSearch {
 
     /** The next tick of {@code p} matters only if it ends within {@code reach} of where the client may be. */
     void aim(PlayerPhysics p, ClientTick t, double reach) {
-        p.aimX = t.exact ? t.x : client.sentX;
-        p.aimY = t.exact ? t.y : client.sentY;
-        p.aimZ = t.exact ? t.z : client.sentZ;
-        p.aimReach = t.exact ? reach : reach + client.omit + client.answerGap;
+        p.limit.aimX = t.exact ? t.x : client.sentX;
+        p.limit.aimY = t.exact ? t.y : client.sentY;
+        p.limit.aimZ = t.exact ? t.z : client.sentZ;
+        p.limit.aimReach = t.exact ? reach : reach + client.omit + client.answerGap;
     }
 
     static double distance(ClientTick t, PlayerPhysics p) {
@@ -920,7 +921,7 @@ final class InputSearch {
             p.copyFrom(start);
             p.x = FAR;
             p.uncertain = false;
-            p.cut = false;
+            p.limit.cut = false;
             return;
         }
         run(w, t, p, vel, slowdowns, trig, sprintSpeed, item, jump, keys, 0.0D, 0.0D, 0.0D);
@@ -929,7 +930,7 @@ final class InputSearch {
     void run(BlockStates w, ClientTick t, PlayerPhysics p, boolean vel, int slowdowns, int trig,
                      boolean sprintSpeed, boolean item, int jump, int keys, double cx, double cy, double cz) {
         if (start.start == null && Protocols.modernCollision(t.protocol)) {
-            start.begin(w);
+            start.fluids.begin(w);
         }
         p.copyFrom(start);
         p.trig = trig;

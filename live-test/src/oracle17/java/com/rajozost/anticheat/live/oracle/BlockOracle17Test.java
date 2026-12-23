@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.movement.Materials;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockFence;
 import net.minecraft.block.BlockFenceGate;
@@ -181,15 +182,15 @@ class BlockOracle17Test {
                 check(failures, id, "isNormalCube (pushOutOfBlocks)", BlockShapes.normalCube(id), b.isNormalCube());
             }
             check(failures, id, "Material.blocksMovement", BlockShapes.blocksMovement(id), m.blocksMovement());
-            check(failures, id, "Material.isSolid", PlayerPhysics.solidMaterial(id), m.isSolid());
-            check(failures, id, "Material.water", PlayerPhysics.water(id), m == Material.water);
-            check(failures, id, "Material.lava", PlayerPhysics.lava(id), m == Material.lava);
+            check(failures, id, "Material.isSolid", Materials.solidMaterial(id), m.isSolid());
+            check(failures, id, "Material.water", Materials.water(id), m == Material.water);
+            check(failures, id, "Material.lava", Materials.lava(id), m == Material.lava);
             check(failures, id, "Material.air", id == 0, m == Material.air);
-            check(failures, id, "isOnLadder", PlayerPhysics.ladder(id), b == Blocks.ladder || b == Blocks.vine);
-            check(failures, id, "landing block below", PlayerPhysics.fenceLike(id),
+            check(failures, id, "isOnLadder", Materials.ladder(id), b == Blocks.ladder || b == Blocks.vine);
+            check(failures, id, "landing block below", Materials.fenceLike(id),
                     b instanceof BlockFence || b instanceof BlockWall || b instanceof BlockFenceGate);
-            if (PlayerPhysics.slipperiness(id) != b.slipperiness) {
-                failures.add(id + " slipperiness: model " + PlayerPhysics.slipperiness(id) + ", vanilla "
+            if (Materials.slipperiness(id) != b.slipperiness) {
+                failures.add(id + " slipperiness: model " + Materials.slipperiness(id) + ", vanilla "
                         + b.slipperiness);
             }
         }

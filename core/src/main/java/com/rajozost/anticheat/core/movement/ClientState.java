@@ -128,10 +128,10 @@ final class ClientState {
             dig.air = !dig.air;
             int other = p.body;
             p.body = body;
-            if (!PlayerPhysics.sameBody(body, other)) {
+            if (!Body.same(body, other)) {
                 boolean exact = settle >= Margins.SETTLED || altStartCount > 0 && !altLearning;
                 if (!exact && settle == 0 || altStartCount == altStarts.length) {
-                    p.body |= PlayerPhysics.BODY_UNSURE;
+                    p.body |= Body.UNSURE;
                 } else {
                     PlayerPhysics a = altStart(altStartCount++);
                     a.copyFrom(p);
@@ -199,7 +199,7 @@ final class ClientState {
         known = true;
         if (Protocols.newerThan18(t.protocol)) {
             // The pose it may have, the cobweb or lava it touched, a swim that may have begun.
-            state.skipped(w, t.x, t.y, t.z, t.sneaking, t.sprinting);
+            state.poses.skipped(w, t.x, t.y, t.z, t.sneaking, t.sprinting);
         }
         lastReportedGround = t.onGround;
         lastSprinting = t.sprinting;
