@@ -374,7 +374,7 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
             if (!p.onLadder && box.minX < p.x + 0.3D && box.maxX > p.x - 0.3D && box.minZ < p.z + 0.3D
                     && box.maxZ > p.z - 0.3D && box.minY < p.y + player.height() && box.maxY > p.y) {
                 player.pushedBy((box.minX + box.maxX) / 2.0D - p.x, (box.minZ + box.maxZ) / 2.0D - p.z);
-                note("pushed");
+                note("pushed by " + (box.minX + box.maxX) / 2.0D + " " + box.minY + " " + (box.minZ + box.maxZ) / 2.0D);
             }
         }
         beside.clear();
