@@ -40,6 +40,8 @@ class LagChecksTest {
         final List<long[]> serverPauses = new ArrayList<>();
         final List<Long> attacks = new ArrayList<>();
         long keepAliveMs;
+        /** BlinkF's failures that reached the sink. */
+        int reportedBlinkF;
         /** The real client order: a frame answers what it received before it runs its ticks. */
         boolean answersFirst;
 
@@ -139,7 +141,11 @@ class LagChecksTest {
                     .thenComparingLong(e -> e[2] == 3 || e[2] == 4 ? -1 : e[1]));
 
             PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
-            LagChecks checks = new LagChecks(CheckConfig::defaults, v -> { });
+            LagChecks checks = new LagChecks(CheckConfig::defaults, v -> {
+                if (v.check == CheckType.BLINK_F) {
+                    reportedBlinkF++;
+                }
+            });
             ctx.addAttackListener(checks);
             ctx.addTickListener(checks);
             ctx.addTransactionListener(checks);
@@ -416,6 +422,33 @@ class LagChecksTest {
         Wire w = probed(8, 8);
         w.varying(w.outboundHolds, 2_000, 3_000, new long[]{730, 760, 960, 1_160, 1_700}, 5);
         assertEquals(4, w.run(20_000).failures(CheckType.BLINK_F));
+    }
+
+    @Test
+    void aFirstPairOfShortStallsWaitsForMore() {
+        // Two uplink outages of 0.7-0.8 s within 30 s are one bad moment of a line (packet fuzzer, seed 9005404 of
+        // `worlds`): the failure counts, but nothing is reported.
+        Wire pair = probed(8, 8);
+        pair.varying(pair.outboundHolds, 2_000, 10_000, new long[]{730, 790}, 2);
+        assertEquals(1, pair.run(60_000).failures(CheckType.BLINK_F));
+        assertEquals(0, pair.reportedBlinkF);
+        // A third one within 30 s of them: both failures are reported.
+        Wire series = probed(8, 8);
+        series.varying(series.outboundHolds, 2_000, 10_000, new long[]{730, 790, 760}, 3);
+        assertEquals(2, series.run(60_000).failures(CheckType.BLINK_F));
+        assertEquals(2, series.reportedBlinkF);
+        // Two pairs a minute apart stay two pairs.
+        Wire apart = probed(8, 8);
+        apart.varying(apart.outboundHolds, 2_000, 10_000, new long[]{730, 790}, 2);
+        apart.varying(apart.outboundHolds, 72_000, 10_000, new long[]{750, 720}, 2);
+        assertEquals(2, apart.run(120_000).failures(CheckType.BLINK_F));
+        assertEquals(0, apart.reportedBlinkF);
+        // Longer than a segment lost three times: reported at once.
+        Wire longer = probed(8, 8);
+        longer.varying(longer.outboundHolds, 2_000, 10_000, new long[]{1_300, 1_450}, 2);
+        longer.varying(longer.inboundHolds, 2_000, 10_000, new long[]{1_300, 1_450}, 2);
+        assertEquals(1, longer.run(60_000).failures(CheckType.BLINK_F));
+        assertEquals(1, longer.reportedBlinkF);
     }
 
     @Test
