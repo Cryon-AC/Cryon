@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.combat;
 
+import com.rajozost.anticheat.core.version.SwimPose;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
@@ -23,7 +24,12 @@ class AttackResultTest {
             }
             f.setAccessible(true);
             value++;
-            if (f.getType() == double.class) {
+            if (f.getType().getName().endsWith("$Distances")) {
+                for (Field d : f.getType().getDeclaredFields()) {
+                    d.setAccessible(true);
+                    d.setDouble(f.get(from), ++value);
+                }
+            } else if (f.getType() == double.class) {
                 f.setDouble(from, value);
             } else if (f.getType() == float.class) {
                 f.setFloat(from, value);
@@ -51,6 +57,11 @@ class AttackResultTest {
             f.setAccessible(true);
             if (f.getType() == double[].class) {
                 assertArrayEquals((double[]) f.get(from), (double[]) f.get(to), f.getName());
+            } else if (f.getType().getName().endsWith("$Distances")) {
+                for (Field d : f.getType().getDeclaredFields()) {
+                    d.setAccessible(true);
+                    assertEquals(d.get(f.get(from)), d.get(f.get(to)), f.getName() + "." + d.getName());
+                }
             } else {
                 assertEquals(f.get(from), f.get(to), f.getName());
             }
@@ -67,17 +78,35 @@ class AttackResultTest {
         r.requiredExpansion = 0.4D;
         r.reachExpansion = 0.4D;
         r.keepUpright();
+        r.minRayDistance = 3.2D;
+        r.minPointDistance = 2.5D;
+        r.requiredExpansion = 0.1D;
+        r.keepCrouched();
         r.minRayDistance = 2.4D;
         r.minPointDistance = 2.2D;
         r.requiredExpansion = 0.0D;
         r.reachExpansion = 0.0D;
         r.markSwimEye();
-        r.setFresh(Double.POSITIVE_INFINITY, 2.7D, 2.5D, 2.3D);
+        r.setFresh(Double.POSITIVE_INFINITY, 2.7D, 3.3D, 2.6D, 2.5D, 2.3D);
         assertTrue(r.swimEye);
         assertEquals(2.4D, r.minRayDistance);
         assertEquals(2.5D, r.freshRayDistance);
+        AttackResult crouched = new AttackResult();
+        crouched.copyFrom(r);
 
-        r.standUp();
+        r.standUp(SwimPose.LYING);
+        assertTrue(r.swimEye, "it lay");
+        assertEquals(2.4D, r.minRayDistance);
+
+        crouched.standUp(SwimPose.CROUCHED);
+        assertFalse(crouched.swimEye);
+        assertEquals(3.2D, crouched.minRayDistance);
+        assertEquals(2.5D, crouched.minPointDistance);
+        assertEquals(0.1D, crouched.requiredExpansion);
+        assertEquals(3.3D, crouched.freshRayDistance);
+        assertEquals(2.6D, crouched.freshPointDistance);
+
+        r.standUp(SwimPose.OWN);
         assertFalse(r.swimEye);
         assertEquals(Double.POSITIVE_INFINITY, r.minRayDistance);
         assertEquals(2.6D, r.minPointDistance);
@@ -86,7 +115,7 @@ class AttackResultTest {
         assertEquals(Double.POSITIVE_INFINITY, r.freshRayDistance);
         assertEquals(2.7D, r.freshPointDistance);
 
-        r.standUp();
+        r.standUp(SwimPose.OWN);
         assertEquals(2.6D, r.minPointDistance, "nothing left to take back");
     }
 
@@ -97,17 +126,17 @@ class AttackResultTest {
         r.reset();
         r.minRayDistance = 2.8D;
         r.minPointDistance = 2.7D;
-        r.setFresh(3.4D, 3.3D, 2.9D, 2.8D);
+        r.setFresh(3.4D, 3.3D, 3.4D, 3.3D, 2.9D, 2.8D);
         assertTrue(r.swimEye);
         assertFalse(r.heldAdvantage());
-        r.standUp();
+        r.standUp(SwimPose.OWN);
         assertEquals(2.8D, r.minRayDistance);
         assertEquals(3.4D, r.freshRayDistance);
         assertTrue(r.heldAdvantage());
 
         r.reset();
         r.minRayDistance = 2.8D;
-        r.setFresh(2.9D, 2.8D, 2.9D, 2.8D);
+        r.setFresh(2.9D, 2.8D, 2.9D, 2.8D, 2.9D, 2.8D);
         assertFalse(r.swimEye);
         assertEquals(2.9D, r.freshRayDistance);
     }

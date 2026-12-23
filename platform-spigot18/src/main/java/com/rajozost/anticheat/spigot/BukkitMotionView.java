@@ -275,7 +275,11 @@ final class BukkitMotionView implements MotionView, SwimPose.Cells {
         if (WATER.contains(block)) {
             return SwimPose.WATER;
         }
-        return PASSABLE.contains(block) || COVERS.contains(block) ? SwimPose.OPEN : SwimPose.SOLID;
+        if (PASSABLE.contains(block) || COVERS.contains(block)) {
+            return SwimPose.OPEN;
+        }
+        // Farmland is lower on a 1.10+ client.
+        return block != Material.SOIL && BukkitBlockView.fullCube(block.getId()) ? SwimPose.FULL : SwimPose.SOLID;
     }
 
     /**

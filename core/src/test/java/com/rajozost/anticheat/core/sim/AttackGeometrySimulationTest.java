@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwimPose;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -616,7 +617,7 @@ class AttackGeometrySimulationTest {
                         if (r.status != AttackResult.Status.OK) {
                             continue;
                         }
-                        r.standUp();
+                        r.standUp(SwimPose.OWN);
                         judged++;
                         assertTrue(r.minRayDistance <= 3.0, protocol + " legit ray " + r.minRayDistance);
                         assertEquals(0.0, r.requiredExpansion, protocol + " legit expansion");
@@ -664,7 +665,7 @@ class AttackGeometrySimulationTest {
                     assertEquals(0.0, r.requiredExpansion, protocol + " legit expansion");
                     if (r.swimEye) {
                         asked++;
-                        r.standUp();
+                        r.standUp(SwimPose.OWN);
                         if (r.requiredExpansion > 0.0 || r.minRayDistance > 3.0) {
                             failed++;
                         }

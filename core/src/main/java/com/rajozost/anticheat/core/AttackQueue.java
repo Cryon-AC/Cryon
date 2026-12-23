@@ -19,6 +19,7 @@ import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwimPose;
 
 /**
  * Attacks of one {@link PlayerContext} waiting for the flying packet that ends their tick, with their packet order
@@ -538,13 +539,19 @@ final class AttackQueue {
         double point = freshPoint(i, fresh, sneaking, sneakUncertain, target);
         geometry.setPose(maySprint(), mayFly);
         if (geometry.lowPossible() && ray > r.reachLimit) {
-            geometry.lowEyes(true);
+            // Without the swimming pose only the crouching eye of a client without room to stand comes in.
+            geometry.setPose(false, mayFly);
+            geometry.lowEyes(SwimPose.CROUCHED);
+            double crouchedRay = freshRay(i, fresh, sneaking, sneakUncertain, curYaw, curPitch, target);
+            double crouchedPoint = freshPoint(i, fresh, sneaking, sneakUncertain, target);
+            geometry.setPose(maySprint(), mayFly);
+            geometry.lowEyes(SwimPose.LYING);
             double lowRay = freshRay(i, fresh, sneaking, sneakUncertain, curYaw, curPitch, target);
             double lowPoint = freshPoint(i, fresh, sneaking, sneakUncertain, target);
-            geometry.lowEyes(false);
-            r.setFresh(ray, point, lowRay, lowPoint);
+            geometry.lowEyes(SwimPose.OWN);
+            r.setFresh(ray, point, crouchedRay, crouchedPoint, lowRay, lowPoint);
         } else {
-            r.setFresh(ray, point, ray, point);
+            r.setFresh(ray, point, ray, point, ray, point);
         }
     }
 
