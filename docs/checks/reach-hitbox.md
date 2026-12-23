@@ -553,7 +553,7 @@ clients are judged by the same model, fed by the server's own packets instead of
   item changes), as it had it when it attacked; while a change is on its way the larger value counts.
 - **Box and eye**: other players' pose comes from the server (standing 1.8, crouching 1.5, gliding, swimming, crawling
   and a riptide spin 0.6, sleeping and dying 0.2), their `scale` counts from their next tick; the own eye follows the
-  own scale and pose, and an elytra start at once.
+  own scale and pose, and an elytra start at once. While two own scales are possible, each pose is measured at both.
 - **The way in steps**: a 26.3+ server says in every move how the entity got there, in steps with their ticks, and
   26.3 and 26.4 clients walk that queue, each in its own way (`StepRows`, `WeightRows`). The model walks it with them.
 - **No item pick**: ViaVersion's 1.8 `attack_range` component (0.1 more box) does not exist here, so nothing is added.

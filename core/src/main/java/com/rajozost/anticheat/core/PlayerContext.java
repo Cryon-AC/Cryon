@@ -2449,7 +2449,7 @@ public final class PlayerContext implements ConnectionEvents {
         return attacks.clickExcess(decoy);
     }
 
-    /** The eye heights the client may have now by its release and pose, into {@code out} (3 or longer); how many. */
+    /** The eye heights the client may have now by its release and pose, into {@code out} ({@link AttackGeometry#MAX_EYES} long); how many. */
     public int eyeHeights(double[] out) {
         return attacks.eyeHeights(out);
     }
