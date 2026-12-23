@@ -1284,7 +1284,7 @@ O(1) per answer and tick, a sort of 24 per block and of at most 144 per fight, n
 |---|---|---|
 | Legit fights with few hits, 1.8.9, 1.12.2, 1.21.11, steady and dropping frame rates: sessions with a flag | 38 of 1,080 | 2 of 1,080 |
 | Legit fights at 10-30 fps, 173 fps while calm | 16 of 5,040 | 3 of 5,040 |
-| Legit fights at 10-20 fps on a jittery line (12-30 ms each way; measured by team-3 with ticks that take time) | 106 of 192 | 0 of 192 |
+| Legit fights at 10-20 fps on a jittery line (12-30 ms each way; measured by team-3 with ticks that take time, before the FakeLag rule) | 106 of 192 | 0 of 192 |
 | Smart Backtrack 30-300 ms, sessions caught by BacktrackG | 0 of 60 | 60 of 60 |
 | Backtrack that lets everything pass right before the hit, 30-300 ms | 0 of 60 | 60 of 60 |
 | Backtrack in pulses, 30-300 ms | 34 of 60 | 60 of 60 |
