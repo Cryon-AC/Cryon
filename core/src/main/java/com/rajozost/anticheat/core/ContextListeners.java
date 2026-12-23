@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core;
 
+import com.rajozost.anticheat.core.PlayerContext.CrystalListener;
 import com.rajozost.anticheat.core.PlayerContext.DeathListener;
 import com.rajozost.anticheat.core.PlayerContext.DigListener;
 import com.rajozost.anticheat.core.PlayerContext.EntityMoveListener;
@@ -10,9 +11,12 @@ import com.rajozost.anticheat.core.PlayerContext.IdlePacketListener;
 import com.rajozost.anticheat.core.PlayerContext.InteractListener;
 import com.rajozost.anticheat.core.PlayerContext.ItemUseListener;
 import com.rajozost.anticheat.core.PlayerContext.KeepAliveListener;
+import com.rajozost.anticheat.core.PlayerContext.BlockClickListener;
+import com.rajozost.anticheat.core.PlayerContext.LeftClickListener;
 import com.rajozost.anticheat.core.PlayerContext.MotionListener;
 import com.rajozost.anticheat.core.PlayerContext.PacketFieldListener;
 import com.rajozost.anticheat.core.PlayerContext.PlaceListener;
+import com.rajozost.anticheat.core.PlayerContext.OffhandListener;
 import com.rajozost.anticheat.core.PlayerContext.StatusListener;
 import com.rajozost.anticheat.core.PlayerContext.TeleportAnswerListener;
 import com.rajozost.anticheat.core.PlayerContext.TickListener;
@@ -48,6 +52,10 @@ final class ContextListeners {
     final CopyOnWriteArrayList<InteractListener> interact = new CopyOnWriteArrayList<>();
     final CopyOnWriteArrayList<PacketFieldListener> packetField = new CopyOnWriteArrayList<>();
     final CopyOnWriteArrayList<EntityMoveListener> entityMove = new CopyOnWriteArrayList<>();
+    final CopyOnWriteArrayList<CrystalListener> crystal = new CopyOnWriteArrayList<>();
+    final CopyOnWriteArrayList<OffhandListener> offhand = new CopyOnWriteArrayList<>();
+    final CopyOnWriteArrayList<LeftClickListener> leftClick = new CopyOnWriteArrayList<>();
+    final CopyOnWriteArrayList<BlockClickListener> blockClick = new CopyOnWriteArrayList<>();
 
     /** Adds {@code listener} to the list of every listener interface it implements. */
     void addAll(Object listener) {
@@ -110,6 +118,18 @@ final class ContextListeners {
         }
         if (listener instanceof EntityMoveListener) {
             entityMove.add((EntityMoveListener) listener);
+        }
+        if (listener instanceof OffhandListener) {
+            offhand.add((OffhandListener) listener);
+        }
+        if (listener instanceof CrystalListener) {
+            crystal.add((CrystalListener) listener);
+        }
+        if (listener instanceof LeftClickListener) {
+            leftClick.add((LeftClickListener) listener);
+        }
+        if (listener instanceof BlockClickListener) {
+            blockClick.add((BlockClickListener) listener);
         }
         if (listener instanceof VehicleListener) {
             vehicle.add((VehicleListener) listener);
