@@ -540,7 +540,6 @@ class PacketFuzzTest {
                                     long[] clock, int[] samples) throws IOException {
         TraceReader reader = new TraceReader(new ByteArrayInputStream(run.trace));
         PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
-        ctx.setTrackMobs(false);
         ctx.addTickListener((p, nanos) -> clock[0] = nanos);
         ctx.addListeners(new TimerChecks(cfg, sink));
         new BadPacketsChecks(cfg, sink).addAnswerListeners(ctx);

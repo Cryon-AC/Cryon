@@ -21,6 +21,7 @@ final class AnswerFrames {
      */
     static final int MIN_BETWEEN = 2;
     private static final long MS = 1_000_000L;
+    private static final long TICK_MS = 50L;
 
     /** Per answered tick: whole ms from the last answer to the flying packet after it, one byte each, newest lowest. */
     private long delays;
@@ -42,13 +43,17 @@ final class AnswerFrames {
     /**
      * True if the client's last answers show frames that ran no tick: its frames are shorter than a tick now, so none of
      * them kept an answer waiting for a whole tick. {@code jitterNanos}: how far the line may split two packets the
-     * client wrote together.
+     * client wrote together. {@code skips}: the client sends no tick while it idles
+     * ({@link com.rajozost.anticheat.core.PlayerContext#skipsTicks}), so only a tick less than one after the answer
+     * shows that the answer's frame ran none.
      */
-    boolean betweenTicks(long jitterNanos) {
+    boolean betweenTicks(long jitterNanos, boolean skips) {
         long jitter = jitterNanos / MS;
+        long most = skips ? TICK_MS - jitter : Long.MAX_VALUE;
         int between = 0;
         for (long d = delays; d != 0L; d >>>= 8) {
-            between += (d & 0xFFL) > jitter ? 1 : 0;
+            long delay = d & 0xFFL;
+            between += delay > jitter && delay < most ? 1 : 0;
         }
         return between >= MIN_BETWEEN;
     }

@@ -23,21 +23,21 @@ class AnswerFramesTest {
 
     @Test
     void aClientThatAnswersInItsTicksShowsNone() {
-        assertFalse(frames.betweenTicks(JITTER), "nothing seen yet");
+        assertFalse(frames.betweenTicks(JITTER, false), "nothing seen yet");
         for (int i = 0; i < 40; i++) {
             tick(i % 3);
-            assertFalse(frames.betweenTicks(JITTER));
+            assertFalse(frames.betweenTicks(JITTER, false));
         }
     }
 
     @Test
     void oneSplitPairIsJitterTwoAreFrames() {
         tick(33);
-        assertFalse(frames.betweenTicks(JITTER));
+        assertFalse(frames.betweenTicks(JITTER, false));
         tick(0);
         tick(13);
-        assertTrue(frames.betweenTicks(JITTER));
-        assertFalse(frames.betweenTicks(13 * MS), "a line that splits packets by 13 ms");
+        assertTrue(frames.betweenTicks(JITTER, false));
+        assertFalse(frames.betweenTicks(13 * MS, false), "a line that splits packets by 13 ms");
     }
 
     @Test
@@ -46,10 +46,10 @@ class AnswerFramesTest {
         tick(30);
         for (int i = 0; i < AnswerFrames.TICKS - 2; i++) {
             tick(0);
-            assertTrue(frames.betweenTicks(JITTER));
+            assertTrue(frames.betweenTicks(JITTER, false));
         }
         tick(0);
-        assertFalse(frames.betweenTicks(JITTER));
+        assertFalse(frames.betweenTicks(JITTER, false));
     }
 
     @Test
@@ -60,7 +60,7 @@ class AnswerFramesTest {
             now += 50 * MS;
             frames.onTick(now);
         }
-        assertTrue(frames.betweenTicks(JITTER));
+        assertTrue(frames.betweenTicks(JITTER, false));
     }
 
     @Test
@@ -69,10 +69,28 @@ class AnswerFramesTest {
         frames.onAnswer(now);
         now += 60_000 * MS;
         frames.onTick(now);
-        assertFalse(frames.betweenTicks(JITTER));
+        assertFalse(frames.betweenTicks(JITTER, false));
         for (int i = 0; i < AnswerFrames.TICKS; i++) {
             tick(0);
         }
-        assertFalse(frames.betweenTicks(0));
+        assertFalse(frames.betweenTicks(0, false));
+    }
+
+    /**
+     * 1.9-1.21.1: an idle tick sends nothing, so at 10 fps an answer's next flying packet can come a frame or more
+     * later although the answer's own frame ran a tick.
+     */
+    @Test
+    void aSkippedTickIsNoFrameWithoutOne() {
+        for (int i = 0; i < AnswerFrames.TICKS; i++) {
+            now += 200 * MS;
+            frames.onAnswer(now - 100 * MS);
+            frames.onTick(now);
+        }
+        assertTrue(frames.betweenTicks(JITTER, false));
+        assertFalse(frames.betweenTicks(JITTER, true));
+        tick(30);
+        tick(30);
+        assertTrue(frames.betweenTicks(JITTER, true));
     }
 }
