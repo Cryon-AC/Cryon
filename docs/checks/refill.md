@@ -71,6 +71,12 @@ in a fight, delays of 20-80 ms and stalls up to 400 ms): 0 failures; without the
 Silent swaps in a fight fail 11-19 times in 20 there and are confirmed on every release. No 1.21.2+ trace with keys
 exists yet: wanted are a legit one with much inventory use in and between fights, and one with AutoTotem or AutoArmor.
 
+**Modern servers (2026-12-23).** 1.21.2+ clients on a 1.21.2+ server are judged the same way: their keys and tick ends
+arrive untranslated. `AutoTotemInventoryTest` (`TotemSimulation`): an AutoTotem that clicks the totem over without its
+inventory open is caught in 24 of 24 fights of 3 minutes, whether it waits 0, 1-3, 3-6 or 5-30 ticks after the pop, by
+RefillA if it closes the window again, by InventoryWalkC if it does not, and by RefillB when it stands still; hands that open
+the inventory: 0 flags. 1,000 fuzzed clients on modern servers: 0 flags. Requires more testing.
+
 ## Name in the alert (AutoArmor, Refill, InvManager)
 
 From 2026-11-23 the bridge sends the item `C0E` carries (in 1.8 the stack in the clicked slot) as the 1.8 item id

@@ -4,7 +4,10 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.BlockTable;
 import com.rajozost.anticheat.core.sim.CrystalSimulation;
+import com.rajozost.anticheat.core.tracking.ClientBlocks;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
@@ -30,6 +33,8 @@ class ClickPointChecksTest {
     private final Random r = new Random(7);
     private PlayerContext ctx;
     private ClickPointChecks check;
+    /** What the client sees; null: not followed. */
+    private ClientBlocks seen;
     private int protocol;
     private long now;
     private int number;
@@ -56,7 +61,7 @@ class ClickPointChecksTest {
         number = 0;
         eye = 1.62F;
         ctx = new PlayerContext(UUID.randomUUID(), "t");
-        check = new ClickPointChecks(CheckConfig::defaults, raised::add);
+        check = new ClickPointChecks(CheckConfig::defaults, raised::add, seen);
         ctx.serverVersion(now, Protocols.V1_21_11);
         ctx.clientVersion(now, protocol);
         if (protocol >= Protocols.V1_21_2) {
@@ -175,6 +180,99 @@ class ClickPointChecksTest {
             }
             assertEquals(0, raised.size(), () -> version + ": " + raised.get(0).detail);
             assertEquals(20_000 + 6_667 + 10_000, check.judged());
+        }
+    }
+
+    /** Set back, the client walks to where it stood: it measures from the last position a tick sent, and sends none. */
+    @Test
+    void backWhereItStoodBeforeASetback() {
+        for (int version : VERSIONS) {
+            join(version);
+            for (int i = 1; i <= 500; i++) {
+                double back = x;
+                x += 0.02D + 0.08D * r.nextDouble();
+                tick();
+                now += 10_000_000L;
+                ctx.serverTeleport(now, i, back, y, z, 0D, 0D, 0D, yaw, pitch, 0);
+                ctx.serverTransaction(now, 0, (short) -i, false);
+                now += 20_000_000L;
+                ctx.clientTeleportConfirm(now, i);
+                ctx.clientFlying(now, true, back, y, z, true, yaw, pitch, false);
+                ctx.clientTransaction(now, 0, (short) -i, true);
+                now += 20_000_000L;
+                yaw += 1F;
+                ctx.clientFlying(now, false, 0D, 0D, 0D, true, yaw, pitch, true);
+                if (version >= Protocols.V1_21_2) {
+                    ctx.clientTickEnd(now);
+                }
+                turnAndPick();
+                click(false);
+                tick();
+            }
+            assertEquals(0, raised.size(), () -> version + ": " + raised.get(0).detail);
+            assertEquals(500, check.judged());
+        }
+    }
+
+    /** The server refuses a dig, and the block that is back stands in the player: the client puts it back by itself. */
+    @Test
+    void whereItStoodAsItDugABlockThatIsBack() {
+        BlockTable.Builder stone = new BlockTable.Builder();
+        double[] cube = {0, 0, 0, 1, 1, 1};
+        stone.add(cube, cube, 0.6F, 1F, 1F, 0, 0);
+        for (boolean known : new boolean[] {false, true}) {
+            ClientBlocks blocks = new ClientBlocks(stone.build(), true);
+            seen = known ? blocks : null;
+            join(Protocols.V1_21_11);
+            for (int i = 1; i <= 100; i++) {
+                double stood = x;
+                blocks.stands(x, y, z);
+                blocks.act(ClientBlocks.GONE, 1, 64, 0, BlockTable.FIRST, BlockStates.UNKNOWN, i, now,
+                        ctx.latency().ackedSequence(), ctx.latency().sentSequence());
+                x += 0.3D + 0.4D * r.nextDouble();
+                tick();
+                blocks.answered(i, ctx.latency().sentSequence());
+                ctx.serverTransaction(now, 0, (short) -i, false);
+                ctx.clientTransaction(now, 0, (short) -i, true);
+                x = stood;
+                turnAndPick();
+                click(false);
+                tick();
+            }
+            if (known) {
+                assertEquals(0, raised.size(), () -> raised.get(0).detail);
+            } else {
+                assertTrue(raised.size() > 50, "" + raised.size());
+            }
+        }
+    }
+
+    /** A new scale and the old one again, both on their way: the client has had the first by now, or not. */
+    @Test
+    void aScaleThatIsTakenBack() {
+        for (int version : new int[] {Protocols.V1_20_5, Protocols.V1_21_11}) {
+            join(version);
+            int judged = 0;
+            for (int i = 0; i < 100; i++) {
+                ctx.serverTransaction(now, 0, (short) -10, false);
+                ctx.serverEntityAttribute(now, 1, ConnectionEvents.ATTRIBUTE_SCALE, 1.3D);
+                ctx.serverEntityAttribute(now, 1, ConnectionEvents.ATTRIBUTE_SCALE, 1D);
+                ctx.serverTransaction(now, 0, (short) -11, false);
+                eye = i % 2 == 0 ? 1.62F * 1.3F : 1.62F;
+                turnAndPick();
+                click(false);
+                tick();
+                assertEquals(judged, check.judged());
+                ctx.clientTransaction(now, 0, (short) -10, true);
+                ctx.clientTransaction(now, 0, (short) -11, true);
+                tick();
+                eye = 1.62F;
+                turnAndPick();
+                click(false);
+                tick();
+                assertEquals(++judged, check.judged());
+            }
+            assertEquals(0, raised.size(), () -> version + ": " + raised.get(0).detail);
         }
     }
 
