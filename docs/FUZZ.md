@@ -51,9 +51,10 @@ downlink TCP stall, server lag), e.g. `first at 62.83 s during 32 fps: ...`.
 Everything follows `docs/reference/client-1.8.9.md`:
 - **Frames and ticks:** 30-240 fps (±5 % per frame); now and then the rate changes for 2-20 s (another scene, or the
   window in the background: 10-30 fps, the 1.8.9 slider's floor is 10) and comes back; 1 in 3,000 frames hitches
-  100-500 ms. Packets from the server are processed at the start of a frame (P1), keep-alives on the netty thread as
-  they arrive; then the due ticks run (at most 10, the rest dropped, T-rules). The first tick runs only after the join
-  teleport arrived.
+  100-500 ms. A fresh click is handled in the first tick of a frame, never in one that catches up behind it (the mouse is
+  read once per frame). Packets from the server are processed at the start of a frame (P1), keep-alives on the netty
+  thread as they arrive; then the due ticks run (at most 10, the rest dropped, T-rules). The first tick runs only after
+  the join teleport arrived.
 - **Network (TCP):** uplink and downlink base latency 5-145 ms, jitter 0-25 ms. Within a direction nothing is ever
   dropped, duplicated or reordered (the uplink counts queued against written packets and throws if they differ).
   What varies is what TCP allows: the interleaving of the two directions, keep-alive answers from the netty thread

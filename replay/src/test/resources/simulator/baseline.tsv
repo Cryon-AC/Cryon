@@ -237,7 +237,7 @@ sim-timer-0.8	cheat	TimerB=435
 sim-autoclicker-20cps	cheat	AutoClickerA=105 AutoClickerD=108 AutoClickerE=104 AutoClickerI=58
 sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=3 BacktrackF=5
 sim-bypass-smart-backtrack-always	cheat	BacktrackA=200 BacktrackE=7 BacktrackF=5
-sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=108 BacktrackB=3 BacktrackE=1 BacktrackF=3
+sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=107 BacktrackB=6 BacktrackE=2 BacktrackF=5
 sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=5
 sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=3
 sim-bypass-random-fakelag	cheat	FakeLagA=12 FakeLagD=6

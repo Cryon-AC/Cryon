@@ -87,7 +87,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | FakeLag (random holds, pause after hits), 80 ms line | **253 ms hold** (516 before FakeLagD) | hold 534-681 ms, recoil 485 ms, 1 % held | FakeLagD |
 | FakeLag, 20 ms line | **253 ms hold** (2 of 5 new seeds; 350 before FakeLagD) | hold 56-598 ms, recoil 314 ms, 2 % held | FakeLagD |
 | Blink that lets the keep-alive answers through (Vape) | **171 ms** every 2 s (165 before 2026-12-20, 461 before the simulator fix) | | BlinkB |
-| LagRange, the whole client asleep while the target walks into reach, 20 / 80 / 150 ms line (2026-12-22) | **117 / 72 / 97 ms hold** (159 / 1,000 / 1,000 before) | | FakeLagD |
+| LagRange, the whole client asleep while the target walks into reach, 20 / 80 / 150 ms line (2026-12-22) | **72 / 72 / 99 ms hold** (161 / 1,000 / 1,000 before) | | FakeLagD |
 | LagRange, own packets held while the target walks into reach, 20 / 80 / 150 ms line (2026-12-22) | **64 / 62 / 63 ms hold** (364 / 305 / 358 before) | | FakeLagD |
 | Autoclicker in combos (on 2-10 s, off 0.5-6 s) | **12.5 CPS** (3 of 5 new seeds; 16.0 before issue #37, 17.4 before 2026-12-20) | 80 ms ± 10 %, on 2.25 s, off 6 s | AutoClickerE |
 | Autoclicker drawing whole tick gaps like a hand (in the client) | **15.6 CPS** | 6 % double, 12 % 2-tick, 7 % 3+ | AutoClickerA |

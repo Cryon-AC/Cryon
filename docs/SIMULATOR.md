@@ -92,6 +92,8 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 Knobs added for the Reach/Backtrack review (2026-12-20, used by the red team and `BacktrackWindowSimulationTest`, no
 pattern of their own yet):
 
+- The clicks of a frame are all in its first tick (2026-12-22, `clickTicks`), as LWJGL reads the mouse once per frame:
+  the ticks a frame catches up after a hitch or at a low frame rate have none of their own.
 - `NetworkSimulation.Config.mobType`: the target is a mob of that `S0F` type instead of a player.
 - `NetworkSimulation.Config.fillerAttackMs`: a `C02` on an id the server never spawned whenever the client has sent no
   attack for that long (keeps every second "fighting").
@@ -135,8 +137,8 @@ their own generator, so the older scenarios replay unchanged. NetworkSimulation'
 | `smart-backtrack-80ms` | same on an 80 ms line | BacktrackF 5 (nothing before 2026-12-15) |
 | `smart-backtrack-150ms` | same on a 150 ms line, jitter 25 | BacktrackF 3 |
 | `random-fakelag` | FakeLag: 300-600 ms holds, flush + 250 ms pause on own hits, answers held too | FakeLagA 12/11 (0-7 on other seeds; nothing at 80 ms); from 2026-12-19 also FakeLagD 6, at any floor |
-| `lagrange-hold`, `-sleep`, `-sleep-150ms` (2026-12-22) | LagRange (`LAG_RANGE`): own packets held on an 80 ms line, or the whole client asleep (`lagRangeFreezes`), 140-300 ms while the target walks up, let go in the tick that shows it in reach, 300 s with seven fights | FakeLagD 19 / 16 / 14 (3 / 0 / 0 before) |
-| `lagrange-aura` (2026-12-22) | The same with an aura that hits in that tick (`lagRangeHits`), behind the first tick of its frame | FakeLagD 53 (0 before) |
+| `lagrange-hold`, `-sleep`, `-sleep-150ms` (2026-12-22) | LagRange (`LAG_RANGE`): own packets held on an 80 ms line, or the whole client asleep (`lagRangeFreezes`), 140-300 ms while the target walks up, let go in the tick that shows it in reach, 300 s with seven fights | FakeLagD 19 / 17 / 14 (3 / 0 / 0 before) |
+| `lagrange-aura` (2026-12-22) | The same with an aura that hits in that tick (`lagRangeHits`), behind the first tick of its frame | FakeLagD 55 (0 before) |
 | `legit-net-strafing-stalls` (2026-12-22) | The same fights with 2 % loss both ways and a frame of 110-300 ms every ten seconds | 0 |
 | `pingspoof-500` | PingSpoof: keep-alives and transactions held 500 ms | HitboxA 310/309 (hits on positions the server thinks the client has not seen) |
 | `pingspoof-keepalive-500` | PingSpoof PingOnly | PingSpoofA 478/477 |

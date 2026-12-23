@@ -88,10 +88,10 @@ timer-150ms	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerC 1
 timer-slow	1.162109	% langsommere	speed 0.988	5/5	1.23: TimerB 2
 timer-slow-blink	1.165202	% langsommere	speed 0.988, holdMs 106, everyMs 1875	5/5	1.23: TimerB 2
 timer-pulse	0.000000	ms forspring pr. puls	fast 1, fastTicks 20, slow 1, slowTicks 20	5/5	3.485: TimerB 753
-tickbase-past	50.003333	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TickBaseB 5
+tickbase-past	50.003333	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TickBaseB 6
 tickbase-future	0.003333	ms forskudt	ticks 0, cooldownMs 300	5/5	50: TimerA 7
-tickbase-part-20ms	50.003333	ms forskudt	ticks 1, lost 0, catchUp 6, cooldownMs 300	5/5	100: FakeLagD 6 TickBaseA 15 TimerA 3
-tickbase-part-150ms	50.003333	ms forskudt	ticks 1, lost 0, catchUp 4.582, cooldownMs 300	5/5	100: FakeLagD 4 TickBaseB 12
+tickbase-part-20ms	50.003333	ms forskudt	ticks 1, lost 0, catchUp 6, cooldownMs 300	5/5	100: FakeLagD 2 TickBaseA 15 TimerA 4
+tickbase-part-150ms	50.003333	ms forskudt	ticks 1, lost 0, catchUp 4.582, cooldownMs 300	5/5	100: FakeLagD 5 TickBaseB 12
 backtrack-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
 smart-backtrack-20ms	31.000000	ms i snit pr. slag	maxMs 31, minShare 1, chance 1	5/5	32: BacktrackA 1
 smart-backtrack-tick-20ms	0.000000	ms i snit pr. slag	maxMs 0, minShare 1, chance 1	5/5	0.794: BacktrackA 17
@@ -103,11 +103,11 @@ smart-backtrack-tick-80ms	54.883114	ms i snit pr. slag	maxMs 500, minShare 1, ch
 selective-backtrack-80ms	48.000000	ms	holdMs 48	5/5	52: HitboxB 1 MisplaceB 1
 fakelag-80ms	253.000000	ms længste faktiske hold	maxMs 681, minShare 0.785, recoilMs 485	5/5	304: FakeLagD 3
 lagrange-hold-20ms	64.000000	ms længste faktiske hold	maxMs 50, minShare 0.633, pauseMs 1690	5/5	65: FakeLagD 1
-lagrange-sleep-20ms	117.000000	ms længste faktiske hold	maxMs 117, minShare 0.296, pauseMs 629	4/5	125: FakeLagD 1
+lagrange-sleep-20ms	72.000000	ms længste faktiske hold	maxMs 72, minShare 1, pauseMs 500	5/5	116: FakeLagD 1
 lagrange-hold-80ms	62.000000	ms længste faktiske hold	maxMs 47, minShare 1, pauseMs 500	5/5	105: FakeLagD 3
-lagrange-sleep-80ms	72.000000	ms længste faktiske hold	maxMs 72, minShare 1, pauseMs 500	5/5	113: FakeLagD 1
+lagrange-sleep-80ms	72.000000	ms længste faktiske hold	maxMs 72, minShare 1, pauseMs 500	5/5	113: FakeLagD 2
 lagrange-hold-150ms	63.000000	ms længste faktiske hold	maxMs 25, minShare 0.928, pauseMs 303	5/5	105: FakeLagD 4
-lagrange-sleep-150ms	97.000000	ms længste faktiske hold	maxMs 97, minShare 0.848, pauseMs 1704	5/5	98: FakeLagD 1
+lagrange-sleep-150ms	99.000000	ms længste faktiske hold	maxMs 99, minShare 0.848, pauseMs 1704	4/5	100: FakeLagD 1
 backtrack-filler-20ms	8.000000	ms	holdMs 8	5/5	12: BacktrackG 1
 backtrack-mob-20ms	294.000000	ms	holdMs 294	4/5	298: BacktrackE 4
 backtrack-continuous-20ms	294.000000	ms	holdMs 294	5/5	298: BacktrackE 4
@@ -181,8 +181,8 @@ serverlag-stall	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-stall-catchup	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-tps	15.000000	TPS under 20	tps 5	5/5	-
 serverlag-spikes	900.000000	ms stop	stallMs 900	5/5	-
-slowframes-fights	52.421875	fps under 60	fps 7.578	3/5	52.9: FakeLagA 16
-slowframes-stutter	155.000000	ms længste billede	longestMs 155	5/5	160: FakeLagA 5
+slowframes-fights	51.992188	fps under 60	fps 8.008	5/5	52.4: FakeLagA 1
+slowframes-stutter	160.000000	ms længste billede	longestMs 160	4/5	165: FakeLagA 3
 velocity-horizontal	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityB 41 VelocityF 46
 velocity-both	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 65 VelocityB 40 VelocityF 48
 velocity-vertical	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 71

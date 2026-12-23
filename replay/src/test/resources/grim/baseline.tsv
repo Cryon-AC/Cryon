@@ -1,11 +1,11 @@
 # Grim benchmark baseline (GrimBenchmarkTest). ./gradlew :replay:grimBenchmark -Dgrim.update=true
 # family	cheat	ours caught	grim caught	legit	ours false alerts	grim false alerts
-family	Reach	16	16	15	144	0	0
-family	Hitbox	13	13	11	144	0	0
-family	Timer	29	28	13	144	0	0
-family	Lag	46	42	10	144	0	0
-family	PingSpoof	6	6	1	144	0	0
-family	AutoClicker	29	27	0	144	0	0
+family	Reach	16	16	15	149	0	0
+family	Hitbox	14	14	12	149	0	2
+family	Timer	29	28	13	149	0	0
+family	Lag	49	45	10	149	0	1
+family	PingSpoof	7	7	2	149	0	0
+family	AutoClicker	30	28	0	149	0	0
 # attack	family	ours	grim	open	kind
 attack	reach-100-40ms	Reach	0.000000	0.000000	-	cheat
 attack	reach-50-40ms	Reach	0.000000	0.000000	-	cheat
@@ -45,6 +45,12 @@ attack	smart-backtrack-80ms	Lag	33.433109	500.000000	open	cheat
 attack	smart-backtrack-tick-80ms	Lag	54.883114	500.000000	open	cheat
 attack	selective-backtrack-80ms	Lag	48.000000	145.000000	-	cheat
 attack	fakelag-80ms	Lag	253.000000	649.000000	-	cheat
+attack	lagrange-hold-20ms	Lag	64.000000	413.000000	-	cheat
+attack	lagrange-sleep-20ms	Lag	72.000000	1000.000000	-	cheat
+attack	lagrange-hold-80ms	Lag	62.000000	410.000000	-	cheat
+attack	lagrange-sleep-80ms	Lag	72.000000	1000.000000	-	cheat
+attack	lagrange-hold-150ms	Lag	63.000000	411.000000	-	cheat
+attack	lagrange-sleep-150ms	Lag	99.000000	1000.000000	-	cheat
 attack	backtrack-filler-20ms	Lag	8.000000	500.000000	open	cheat
 attack	backtrack-mob-20ms	Lag	294.000000	500.000000	open	cheat
 attack	backtrack-continuous-20ms	Lag	294.000000	500.000000	open	cheat

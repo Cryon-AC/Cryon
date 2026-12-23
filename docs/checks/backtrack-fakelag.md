@@ -586,7 +586,7 @@ O(1) per tick, O(20) per attack, no allocation. New: alerts only, no ban or miti
 A LagRange does not wait for a click. It holds the own packets, or puts the whole client to sleep, while a target walks
 up, and lets go in the tick that shows the target in reach: on the opponent's screen the player stands still out of
 reach and then hits. With a player's own clicks the attack comes a few ticks later, so the first sign misses it. The
-red team held 305-364 ms that way without a flag, and slept 159 ms (20 ms line) and 1,000 ms (80 and 150 ms lines).
+red team held 305-364 ms that way without a flag, and slept 161 ms (20 ms line) and 1,000 ms (80 and 150 ms lines).
 
 **Second sign** (`ReachStalls`). Loss, Wi-Fi and frame hitches come at any moment of a fight; a LagRange's stalls all
 hold the moment the target comes into reach. The null hypothesis is the fight itself: a stall whose burst brought `N`
@@ -616,15 +616,15 @@ reference M6). Only 1.8 clients: 1.7 answers inside its ticks, and 1.9+ is not v
 
 | Traces / simulation | Stalls | Result |
 |---|---|---|
-| All 186 legit and pending traces (75 real, the rest simulated) | 2,850 judged by reach | 0 failures, 0 late attacks |
+| All 195 legit and pending traces (75 real, the rest simulated) | 3,012 judged by reach | 0 failures, 0 late attacks |
 | The 75 real legit traces: is the moment independent of the stall? | 813 | held it in 79, expected 86.3 |
 | Random stalls laid over 30 real fights (about 57,000 h of fighting) | 88 million | 3 single failures, never two together (no flag) |
-| Late attack, closest real legit attack (1,624 bursts, 350 attacks behind a burst's first tick) | | 62 ms short of the proof |
-| Same, simulated legit clients (5,675 bursts, 179 attacks) | | 50 ms short |
+| Late attack, closest attack in those 75 (1,624 bursts, 350 attacks behind a burst's first tick) | | 62 ms short of the proof |
+| Same, simulated legit clients (5,445 bursts, 166 attacks) | | 48 ms short |
 | LagRange laid over the same 30 real fights: 100 / 150 / 200 / 300 / 400 ms | flag after 12 / 13 / 14 / 15 / 20 | 26 / 25 / 26 / 23 / 19 of 30 fights, after 38 / 47 / 54 / 70 / 75 s of fighting |
 | Vape HitFlick 90 + Blink; all other real cheat traces | | 40 / 39 as before; unchanged |
 | Red team, packets held, 20 / 80 / 150 ms line | | longest hold that passes 364 → 64, 305 → 62, 358 → 63 ms |
-| Red team, client asleep, 20 / 80 / 150 ms line | | 159 → 117, 1,000 → 72, 1,000 → 97 ms |
+| Red team, client asleep, 20 / 80 / 150 ms line | | 161 → 72, 1,000 → 72, 1,000 → 99 ms |
 
 Limits: stalls under 100 ms or with a single tick are not judged; holds that do not wait for the target are FakeLagA's
 and the Blink checks'. Known false-positive risks: none measured. In theory a client whose frame rate drops just as an
