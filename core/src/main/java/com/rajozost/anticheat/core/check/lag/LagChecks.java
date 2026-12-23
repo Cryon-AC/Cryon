@@ -26,11 +26,11 @@ import java.util.function.Supplier;
  * the last {@value #FLOOR_WINDOW_SECONDS} s). One late answer proves nothing: networks have spikes. What a network does
  * not do is hold packets again and again exactly while the player attacks, on a connection that otherwise answers
  * fast. So a check only fails when its {@value #EPISODES_TO_FAIL}th <em>combat hold</em> arrives within
- * {@value #EPISODE_WINDOW_SECONDS} s, <em>and</em> the player holds packets at least {@value #BACKTRACK_RATIO}
+ * {@value #EPISODE_WINDOW_SECONDS} s, <em>and</em> the player holds packets more than {@value #BACKTRACK_RATIO}
  * (BacktrackA) or {@value #FAKELAG_RATIO} (FakeLagA) times as often per second of fighting as per second out of
- * combat (the player's own baseline, decayed over
- * {@value #BASELINE_TAU_SECONDS} s, known after {@value #MIN_CALM_SECONDS} s out of combat). A player with a bad
- * connection spikes in and out of combat alike; a cheat holds packets when it helps.
+ * combat, beyond chance (the player's own baseline, decayed over {@value #BASELINE_TAU_SECONDS} s, known after
+ * {@value #MIN_CALM_SECONDS} s out of combat). A player with a bad connection spikes in and out of combat alike; a
+ * cheat holds packets when it helps.
  * <ul>
  *   <li><b>BacktrackA</b> (inbound hold, Backtrack): a run of answers more than {@value #INBOUND_EXCESS_MS} ms above
  *       the floor while the client's flying packets kept arriving at least every {@value #SMOOTH_GAP_MS} ms, and the
@@ -76,14 +76,16 @@ public final class LagChecks implements RuleSource, PlayerContext.TickListener, 
      * can be used after a short calm.
      */
     static final double CALM_PRIOR_HOLDS = 1.0D;
-    static final double CALM_PRIOR_SECONDS = 10.0D;
+    static final double CALM_PRIOR_SECONDS = 5.0D;
     /** How many times more often than out of combat a player must hold packets while fighting. */
-    static final double BACKTRACK_RATIO = 4.0D;
-    static final double FAKELAG_RATIO = 3.0D;
+    static final double BACKTRACK_RATIO = 3.0D;
+    static final double FAKELAG_RATIO = 2.5D;
     /**
      * A cheat holds for its configured delay every time, a bad connection for whatever the loss costs. When the last
      * {@value #STEADY_HOLDS} combat holds of BacktrackA all lasted {@value #STEADY_MIN_ANSWERS}+ answers and their
-     * excess differs by at most {@value #STEADY_SPREAD_MS} ms, the baseline only needs {@value #STEADY_RATIO}x.
+     * excess differs by at most {@value #STEADY_SPREAD_MS} ms, the baseline only needs {@value #STEADY_RATIO}x, and its
+     * prior counts as {@value #STEADY_PRIOR_SECONDS} s: a line that pauses for the same time again and again (a Wi-Fi
+     * scan) holds in and out of combat alike.
      *
      * <p>Unless a lost packet costs just that. TCP sends it again a round trip after a later one was written: at once if
      * the same tick wrote more, a tick later if it did not (or if a proxy sends each tick as one packet). So every loss
@@ -98,6 +100,7 @@ public final class LagChecks implements RuleSource, PlayerContext.TickListener, 
     static final int STEADY_MIN_ANSWERS = 3;
     static final long STEADY_SPREAD_MS = 15L;
     static final double STEADY_RATIO = 1.5D;
+    static final double STEADY_PRIOR_SECONDS = 10.0D;
     static final long RESEND_SLACK_MS = 3L;
     /** A row of holds let go at once: the answers of each arrive within this (a frame, and what the line splits). */
     static final long AT_ONCE_MS = 25L;
@@ -140,8 +143,8 @@ public final class LagChecks implements RuleSource, PlayerContext.TickListener, 
     static final int HELD_ROWS = 2;
     /** How long after a stall its late answers are read, at most: a flush may reach the server in several parts. */
     static final long LATE_READ_NANOS = 250_000_000L;
-    /** Standard deviations the combat holds must lie above the calm rate's expectation (see aboveBaseline). */
-    static final double SIGNIFICANCE = 3.0D;
+    /** The most likely a connection may be to hold this often in combat by chance (see aboveBaseline). */
+    static final double CHANCE = 0.005D;
     /** BlinkE needs this many answers to transactions sent during the stall, ... */
     static final int BLINK_MIN_ANSWERS = 8;
     /** ... and this share of them processed on time, between the client ticks they belong to. */
@@ -1418,15 +1421,25 @@ public final class LagChecks implements RuleSource, PlayerContext.TickListener, 
         if (!steady && calmSeconds < MIN_CALM_SECONDS || combatSeconds <= 0.0D) {
             return false;
         }
-        double calmRate = (calmRateHolds[i] + CALM_PRIOR_HOLDS) / (calmSeconds + CALM_PRIOR_SECONDS);
-        double ratio = steady ? STEADY_RATIO : i == 0 ? BACKTRACK_RATIO : FAKELAG_RATIO;
-        // Both rates are estimates from a few holds. Besides the ratio, the combat holds must stand out from what
-        // ratio x the calm rate gives over the same time by SIGNIFICANCE standard deviations (Poisson): a bad
-        // connection that holds about once a second in and out of combat reached 4x by chance in the first seconds
-        // of a fight (simulated bad wifi, Charli-style downlink holds, 3% loss: BacktrackA and FakeLagA failed).
-        double expected = ratio * calmRate * combatSeconds;
-        return combatRateHolds[i] / combatSeconds >= ratio * calmRate
-                && (steady || combatRateHolds[i] >= expected + SIGNIFICANCE * Math.sqrt(expected));
+        // Both rates are estimates from a few holds: a line that loses packets stalls two or three times in the first
+        // seconds of a fight now and then. So even a connection that held ratio times as often as in calm play would
+        // hardly ever hold this many times in the same time by chance (Poisson).
+        double calmRate = (calmRateHolds[i] + CALM_PRIOR_HOLDS)
+                / (calmSeconds + (steady ? STEADY_PRIOR_SECONDS : CALM_PRIOR_SECONDS));
+        double usual = calmRate * combatSeconds;
+        return steady ? combatRateHolds[i] >= STEADY_RATIO * usual
+                : chanceOf(Math.round(combatRateHolds[i]), (i == 0 ? BACKTRACK_RATIO : FAKELAG_RATIO) * usual) < CHANCE;
+    }
+
+    /** The chance of {@code holds} or more where {@code expected} are usual (Poisson). */
+    static double chanceOf(long holds, double expected) {
+        double term = Math.exp(-expected);
+        double fewer = 0.0D;
+        for (int n = 0; n < holds; n++) {
+            fewer += term;
+            term *= expected / (n + 1);
+        }
+        return 1.0D - fewer;
     }
 
     /** True if the last {@link #STEADY_HOLDS} combat inbound holds were long and all of about the same excess. */
