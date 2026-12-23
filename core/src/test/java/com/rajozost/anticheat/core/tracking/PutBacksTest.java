@@ -20,21 +20,32 @@ class PutBacksTest {
     private short transaction = -1;
     /** What the last tick's listeners saw. */
     private double backY = Double.NaN;
+    private double backX = Double.NaN;
+    private int skipped;
 
     private PlayerContext client(int protocol) {
         PlayerContext player = new PlayerContext(new UUID(0, 1), "t");
         player.clientVersion(0L, protocol);
         player.serverJoinGame(0L, 1);
-        player.addTickListener((p, n) -> backY = p.putBack() == null ? Double.NaN : p.putBack().y());
+        player.addTickListener((p, n) -> {
+            backX = p.putBack() == null ? Double.NaN : p.putBack().x();
+            backY = p.putBack() == null ? Double.NaN : p.putBack().y();
+            skipped = p.skippedBeforeTick();
+        });
         return player;
     }
 
     private void tick(PlayerContext player, double x, double y) {
+        silentTick(player);
+        player.clientFlying(nanos, true, x, y, 0.5D, false, 0.0F, 0.0F, false);
+    }
+
+    /** Without a packet of its own: the client stood still. */
+    private void silentTick(PlayerContext player) {
         short id = transaction--;
         player.serverTransaction(nanos, 0, id, false);
         player.clientTransaction(nanos + 1, 0, id, true);
         nanos += 50_000_000L;
-        player.clientFlying(nanos, true, x, y, 0.5D, false, 0.0F, 0.0F, false);
     }
 
     private void dig(PlayerContext player, int x, int y, int z, int blockId) {
@@ -170,5 +181,32 @@ class PutBacksTest {
         assertEquals(4.0D, backY);
         // The answer and the way back.
         assertEquals(2L, player.placements());
+    }
+
+    /**
+     * It stands still in a block it dug, digs the next one and is put back: the way back is no proof that it sent every
+     * tick, and it dug the next one from where it stood, before.
+     */
+    @Test
+    void fromWhereItStoodStill() {
+        PlayerContext player = client(Protocols.V1_21);
+        for (int i = 0; i < 25; i++) {
+            tick(player, 0.45D + 0.05D * (i & 1), 4.0D);
+        }
+        tick(player, 0.5D, 4.0D);
+        dig(player, 1, 4, 0, STONE);
+        tick(player, 0.9D, 4.0D);
+        tick(player, 1.3D, 4.0D);
+        silentTick(player);
+        dig(player, 2, 4, 0, STONE);
+        silentTick(player);
+        tick(player, 0.5D, 4.0D);
+        assertEquals(0.5D, backX);
+        assertEquals(2, skipped);
+        tick(player, 0.9D, 4.0D);
+        tick(player, 1.3D, 4.0D);
+        tick(player, 1.75D, 4.0D);
+        tick(player, 1.3D, 4.0D);
+        assertEquals(1.3D, backX);
     }
 }

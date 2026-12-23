@@ -2122,13 +2122,15 @@ public final class PlayerContext implements ConnectionEvents {
      * True if this tick's position is farther from the last sent one than a tick after a skipped tick can move
      * ({@link IdleSkips}): the client sent a flying packet for every tick since. Only while nothing but its own
      * movement moved it: certainly not riding or allowed to fly, and every server move of the player (velocity,
-     * explosion, teleport, death, respawn) processed before the last position it sent. Never on a modern server, where
+     * explosion, teleport, death, respawn) processed before the last position it sent, and not where it may be put back
+     * out of a block it changed ({@link PutBacks}), which moves one that stood still. Never on a modern server, where
      * more moves a player (riptide, wind charges, elytra, its attributes) than is followed yet.
      */
     private boolean movedTooFarForSkip(double x, double y, double z) {
         if (serverProtocol != Protocols.V1_8 || !self.hasPosition() || !selfCertainlyNotRiding() || selfPossiblyRiding()
                 || possiblyMayFly()
-                || serverMotionSeq >= ackedAtLastPosition) {
+                || serverMotionSeq >= ackedAtLastPosition
+                || putBacks != null && putBacks.mayLeave(self.x(), self.y(), self.z())) {
             return false;
         }
         double dx = x - self.x();

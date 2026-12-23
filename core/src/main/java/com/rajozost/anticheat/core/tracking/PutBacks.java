@@ -103,6 +103,11 @@ public final class PutBacks {
         if (size == SIZE) {
             remove(0);
         }
+        add(cx, cy, cz, reach, height, dug, self.x(), self.y(), self.z(), sentSequence);
+    }
+
+    private void add(int cx, int cy, int cz, int reach, double height, boolean dug, double x, double y, double z,
+            long sentSequence) {
         cellX[size] = cx;
         cellY[size] = cy;
         cellZ[size] = cz;
@@ -110,9 +115,9 @@ public final class PutBacks {
         this.height[size] = height;
         this.dug[size] = dug;
         fresh[size] = true;
-        atX[size] = self.x();
-        atY[size] = self.y();
-        atZ[size] = self.z();
+        atX[size] = x;
+        atY[size] = y;
+        atZ[size] = z;
         sent[size++] = sentSequence;
     }
 
@@ -143,15 +148,33 @@ public final class PutBacks {
         possible = false;
         closer = false;
         judge(self, hasPos, px, py, pz, acked, answered, hit, loose);
-        for (int i = 0; i < size; i++) {
-            if (fresh[i] && closer) {
+        for (int i = 0, n = size; i < n && closer; i++) {
+            if (!fresh[i]) {
+                continue;
+            }
+            if (loose && size < SIZE) {
+                // It may have changed it in a tick it did not send, before it was put back: from either.
+                add(cellX[i], cellY[i], cellZ[i], reach[i], height[i], dug[i], x, y, z, sent[i]);
+            } else {
                 // Put back first, then the next change: it stood there already.
                 atX[i] = x;
                 atY[i] = y;
                 atZ[i] = z;
             }
+        }
+        for (int i = 0; i < size; i++) {
             fresh[i] = false;
         }
+    }
+
+    /** From {@code px, py, pz}, the last position it sent, the client may be put back. */
+    public boolean mayLeave(double px, double py, double pz) {
+        for (int i = 0; i < size; i++) {
+            if (inside(i, px, py, pz, LEFT_OUT) && (atX[i] != px || atY[i] != py || atZ[i] != pz)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void judge(SelfState self, boolean hasPos, double px, double py, double pz, long acked, boolean answered,
