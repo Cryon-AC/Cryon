@@ -29,6 +29,7 @@ final class ClientBlockChanges {
     private static final int WATER_BUCKET = 326;
     private static final int LAVA_BUCKET = 327;
     private static final int LILY_PAD = 111;
+    private static final int SNOW_LAYER = 78;
     /** {@code Item.getMovingObjectPositionFromPlayer}: the reach of a bucket. */
     private static final double BUCKET_REACH = 5.0D;
     /** Sampling step along the look ray; the cells it may skip at a corner are covered by marking both neighbours. */
@@ -81,6 +82,9 @@ final class ClientBlockChanges {
                 sync.blockPlaced(x, y, z, held << 4, here, sent, now, acked);
                 sync.blockPlaced(ex, ey, ez, held << 4, sent, now, acked);
                 return;
+            }
+            if (held == SNOW_LAYER) {
+                sync.snowClicked(x, y, z, face, sent, now, acked);
             }
             // The clicked block (the item may change it) and its upper or lower half (doors). A door, trapdoor, gate
             // or cake that takes the click is still followed (BlockSync.clientState): the client skips the item then.

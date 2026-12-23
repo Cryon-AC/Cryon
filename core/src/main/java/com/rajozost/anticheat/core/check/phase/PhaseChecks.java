@@ -120,6 +120,11 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
     private static final int STEP = 16;
     /** The client may have been put back to {@code backX, backY, backZ} before the move. */
     private static final int BACK = 32;
+    /**
+     * The client left out a position after the answer to a teleport. It measures the threshold from the last position it
+     * sent as a move, not from the answer, so it had gone back there ({@link #qBack}).
+     */
+    private static final int SENT = 128;
     /** With {@link #START}: the answer to a teleport. */
     private static final int ANSWER = 64;
 
@@ -135,6 +140,13 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
     private double lastX;
     private double lastY;
     private double lastZ;
+    /** The last position sent as a move (NaN before the first), which a teleport answer does not change. */
+    private double sentX = Double.NaN;
+    private double sentY;
+    private double sentZ;
+    /** A teleport answered since then, and a position left out since that. */
+    private boolean answered;
+    private boolean leftOut;
     /** The client's scale and step height in the last tick. */
     private float scale = 1.0F;
     private float step = 0.6F;
@@ -236,15 +248,19 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
                 && !player.possiblyDead(acked) && sameBody(player.modernSelf());
         boolean step = groundBefore || self.onGround();
         groundBefore = !steady || teleported || self.onGround();
+        boolean exact = self.positionExact();
         if (!steady) {
             if (!resetSent) {
                 push(0, 0, 0, acked, nanos, RESET);
                 resetSent = true;
             }
             prevExact = false;
+            sent(self, exact);
             return;
         }
         if (teleported) {
+            answered = true;
+            leftOut = false;
             // The teleport answer is the server's own position: the new reference, and this tick moved from there.
             lastX = player.teleportAnswerX();
             lastY = player.teleportAnswerY();
@@ -254,9 +270,9 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
             prevExact = true;
         }
         PutBacks back = teleported || resetSent ? null : player.putBack();
-        boolean exact = self.positionExact();
         if (!exact) {
             prevExact = false;
+            leftOut |= answered;
             return;
         }
         double x = self.x();
@@ -271,16 +287,30 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
             // threshold of the last position sent, as a left-out one does.
             int flags = (prevExact && player.maySkipBeforeTick() == 0 ? CONSECUTIVE : AFTER_OMITTED)
                     | (step ? STEP : 0);
-            if (back == null) {
-                push(x, y, z, acked, nanos, flags);
-            } else {
+            if (back != null) {
                 push(x, y, z, acked, nanos, flags | BACK, back.x(), back.y(), back.z());
+            } else if (leftOut && !Double.isNaN(sentX)) {
+                push(x, y, z, acked, nanos, flags | SENT, sentX, sentY, sentZ);
+            } else {
+                push(x, y, z, acked, nanos, flags);
             }
         }
+        sent(self, true);
         lastX = x;
         lastY = y;
         lastZ = z;
         prevExact = true;
+    }
+
+    /** A flying packet of the client's own, with a position if {@code exact}. */
+    private void sent(SelfState self, boolean exact) {
+        if (exact) {
+            sentX = self.x();
+            sentY = self.y();
+            sentZ = self.z();
+            answered = false;
+            leftOut = false;
+        }
     }
 
     /**
@@ -321,7 +351,7 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
             qAcked[i] = acked;
             qNanos[i] = nanos;
             qFlags[i] = overflowed ? flags | RESET : flags;
-            if ((flags & BACK) != 0) {
+            if ((flags & (BACK | SENT)) != 0) {
                 if (qBack == null) {
                     qBack = new double[3 * MAX_QUEUED];
                 }
@@ -466,7 +496,7 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
                     acked = qAcked[head];
                     nanos = qNanos[head];
                     flags = qFlags[head];
-                    if ((flags & BACK) != 0) {
+                    if ((flags & (BACK | SENT)) != 0) {
                         backX = qBack[3 * head];
                         backY = qBack[3 * head + 1];
                         backZ = qBack[3 * head + 2];
@@ -503,6 +533,10 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
                     if (failed != NONE && (flags & BACK) != 0 && stoodAt(backX, backY, backZ)
                             && fromBack(view, world, shapeWorld, shapes, a, b, c, dd, x, y, z, acked, nanos, flags,
                             omitted, backX, backY, backZ)) {
+                        failed = NONE;
+                    }
+                    if (failed != NONE && (flags & SENT) != 0 && fromSent(view, world, shapeWorld, shapes, a, b, c, dd, x,
+                            y, z, acked, nanos, flags, omitted, backX, backY, backZ)) {
                         failed = NONE;
                     }
                 }
@@ -648,6 +682,34 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
         hitZ = blockZ;
         hitDepth = depth;
         return clean;
+    }
+
+    /** As {@link #fromBack} from the last position sent as a move ({@link #SENT}), if the way there passes them too. */
+    private boolean fromSent(BlockView view, PredictionWorld world, PredictionWorld shapeWorld, boolean shapes,
+                             CheckSettings a, CheckSettings b, CheckSettings c, CheckSettings dd, double x, double y,
+                             double z, long acked, long nanos, int flags, double omitted, double sentX, double sentY,
+                             double sentZ) {
+        if (held) {
+            return false;
+        }
+        int blockX = hitX;
+        int blockY = hitY;
+        int blockZ = hitZ;
+        double depth = hitDepth;
+        tx = sentX;
+        ty = sentY;
+        tz = sentZ;
+        boolean reached = judge(view, world, shapeWorld, shapes, a, b, c, dd, sentX, sentY, sentZ, acked, nanos,
+                STEP | AFTER_OMITTED, omitted) == NONE;
+        tx = x;
+        ty = y;
+        tz = z;
+        hitX = blockX;
+        hitY = blockY;
+        hitZ = blockZ;
+        hitDepth = depth;
+        return reached && fromBack(view, world, shapeWorld, shapes, a, b, c, dd, x, y, z, acked, nanos, flags, omitted,
+                sentX, sentY, sentZ);
     }
 
     private void stood(double x, double y, double z) {

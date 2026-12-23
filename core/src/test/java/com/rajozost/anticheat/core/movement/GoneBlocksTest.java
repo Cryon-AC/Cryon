@@ -81,6 +81,95 @@ class GoneBlocksTest {
         assertTrue(jumped > 0);
     }
 
+    /**
+     * A fall into a cobweb that is taken the tick after: the move out of it leaves no motion, also for the rule that
+     * looks at the height alone ({@code stone dig+place+click+refuse+others+late+jitter | 13068}).
+     */
+    @Test
+    void aCobwebTakenInAFall() {
+        for (int gone = 1; gone < 14; gone++) {
+            GoneBlocksTest run = new GoneBlocksTest();
+            int from = gone;
+            int[] now = {0};
+            BlockStates world = (x, y, z) -> y == 0 ? STONE : y == 4 && now[0] < from ? WEB : 0;
+            run.stand(1.0D);
+            run.client.y = 7.0D;
+            run.client.onGround = false;
+            run.t.y = 7.0D;
+            for (; now[0] < 24; now[0]++) {
+                run.tick(world, world, 0, false);
+            }
+        }
+    }
+
+    /** A step up, from a place the client left out, beside a stair the checks do not know. */
+    @Test
+    void aStepFromAPlaceLeftOutBesideABlockNotKnown() {
+        for (boolean told : new boolean[] {true, false}) {
+            for (int far = 0; far < 60; far++) {
+                GoneBlocksTest run = new GoneBlocksTest();
+                BlockStates known = (x, y, z) -> y == 0 ? STONE : y == 1 && z == 2 ? 44 << 4 : 0;
+                BlockStates seen = (x, y, z) -> !told && y == 1 && z == 2 ? BlockStates.UNKNOWN : known.state(x, y, z);
+                run.stand(1.0D);
+                run.client.z = 1.55D + 0.0025D * far;
+                run.t.z = run.client.z;
+                run.leavesOut = true;
+                for (int i = 0; i < 24; i++) {
+                    run.tick(known, seen, i >= 6 && i < 6 + 1 + far % 3 ? 1 : 0, false);
+                }
+            }
+        }
+    }
+
+    /**
+     * A fall onto the arm a pane has only while the iron bars next to it, which another player just took, are there:
+     * they are too far from the box to be looked at themselves ({@code fences-panes-walls others | 7503}).
+     */
+    @Test
+    void aLandingOnTheArmOfAPaneJoinedToABlockThatMayBeGone() {
+        BlockStates bars = (x, y, z) -> y == 0 ? STONE : y != 1 ? 0 : x == 0 && z == 0 ? 160 << 4 | 14
+                : x == 1 && z == 0 ? 102 << 4 : x == 0 && z == 1 ? 101 << 4 : 0;
+        BlockStates seen = (x, y, z) -> bars.state(x, y, z) | (x == 0 && y == 1 && z == 1 ? BlockStates.OR_AIR : 0);
+        client.x = 0.15D;
+        client.y = 5.0D;
+        client.z = 0.35D;
+        for (int i = 0; i < 24; i++) {
+            tick(bars, seen, 0, false);
+        }
+        assertEquals(2.0D, client.y);
+    }
+
+    /**
+     * A landing against a trapdoor the checks do not know: the client's step goes where the fall began, and another key,
+     * whose move meets no such block, ends nearer to that ({@code doors-trapdoors place | 13040}).
+     */
+    @Test
+    void aStepAtABlockNotKnownWhereAnotherKeyEndsNearer() {
+        int stepped = 0;
+        for (int i = 0; i < 300; i++) {
+            GoneBlocksTest run = new GoneBlocksTest();
+            BlockStates known = (x, y, z) -> y == 0 ? STONE
+                    : x == 1 && (y == 1 && z == 2 || y == 2 && z == 1) ? 167 << 4 | 8 : 0;
+            BlockStates seen = (x, y, z) -> x == 1 && y == 1 ? BlockStates.UNKNOWN : known.state(x, y, z);
+            run.stand(1.0D);
+            run.client.x = 1.0D - PlayerPhysics.HALF_WIDTH;
+            run.client.y = 1.6D + 0.01D * (i % 30);
+            run.client.z = 1.5D + 0.02D * (i / 30);
+            run.client.onGround = false;
+            run.client.yaw = -71.0F;
+            run.t.x = run.client.x;
+            run.t.y = run.client.y;
+            run.t.z = run.client.z;
+            run.t.yaw = -71.0F;
+            for (int n = 0; n < 12; n++) {
+                double from = run.client.y;
+                run.tick(known, seen, 1, false);
+                stepped += run.client.onGround && run.client.y == from && from > 1.0D ? 1 : 0;
+            }
+        }
+        assertTrue(stepped > 0);
+    }
+
     /** On a lily pad against a wall: a low block before it that a step would pass, and one the checks do not know. */
     @Test
     void aBlockNotKnownStopsAStepOffALilyPad() {

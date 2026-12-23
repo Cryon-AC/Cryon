@@ -28,6 +28,7 @@ counts the part every shared-bounds variant holds.
 | P4 | Knockback, explosions, entity pushes and `pushOutOfBlocks` only change the motion; the move is still P1 | `EntityLivingBase`, `EntityPlayerSP` |
 | P5 | Box: width 0.6F (half 0.30000001192), height 1.8F; the position sent is the box's centre on x/z and its bottom on y | `EntityPlayer`, `onUpdateWalkingPlayer` |
 | P6 | A position is left out while within 0.03 of the last one sent | `onUpdateWalkingPlayer` |
+| P7 | The answer to a teleport is not the last one sent (P6): a position left out right after it is within 0.03 of the one sent before the teleport | `handlePlayerPosLook`, `onUpdateWalkingPlayer` |
 
 From P1/P2: the client's own movement can never make its box overlap a full cube it did not overlap at the start of
 the move. That holds tick by tick, so it also holds from one sent position to the next across left-out ones (P6).
@@ -68,6 +69,11 @@ sweep is shrunk by 0.03). Paths tried: P1 (y to the final height, x, z) and P3 (
 at the lift that clears the cell layer at the feet (the lifts in between only sweep more cells). A full cube in a sweep
 fails the path unless the box at either end overlaps it. All paths blocked: fail. Moves sweeping more than 4096 cells
 are not judged (no 1.8 move is that long).
+
+After a teleport's answer and a tick without a position (P7) the move is also judged from the position sent before the
+teleport, but only if the way there from the answer passes the same checks: a cheat that got through a block and was set
+back cannot leave a position out to be on the far side again (`aPositionLeftOutAfterASetbackIsNoWayThroughABlock`).
+Found by the oracle (`speed-jump-boost | relative | 7409`).
 
 ## PhaseC and PhaseD
 

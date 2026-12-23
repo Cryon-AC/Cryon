@@ -298,6 +298,35 @@ class HandOnItsWayTest {
     }
 
     /**
+     * The same two S09s, a tick apart at the client, whose key took the first one back in its tick: it reports that slot
+     * after the server wrote the second one, and the use goes on (physics oracle, water with items, seed 11000).
+     */
+    @Test
+    void theEchoOfAServerSlotIsKnownBehindTheNextServerSlot() {
+        held(1);
+        ctx.clientHeldItemChange(++now, 1);
+        tick();
+        ctx.serverHeldItemChange(++now, 3);
+        transaction();
+        ctx.serverHeldItemChange(++now, 1);
+        transaction();
+        ctx.clientTransaction(++now, 0, (short) -++answered, true);
+        ctx.clientHeldItemChange(++now, 3);
+        tick();
+        events.clear();
+        answerAll();
+        ctx.clientHeldItemChange(++now, 1);
+        assertTrue(events.contains("may-go-on"), events.toString());
+        // Its own switches after both have arrived are no echo.
+        tick();
+        ctx.clientHeldItemChange(++now, 3);
+        tick();
+        events.clear();
+        ctx.clientHeldItemChange(++now, 1);
+        assertFalse(events.contains("may-go-on"), events.toString());
+    }
+
+    /**
      * A client that has reported no slot yet: the one its key goes back to after the echo of the S09 may be any, also
      * the one it eats from (physics oracle, mixed blocks with items, seed 22216).
      */

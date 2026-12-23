@@ -106,7 +106,7 @@ class BlockChangesTest {
     /** Runs that flagged once and lie beyond the seeds CI plays: scenario and events, seed. */
     private static final String[] RARE = {
         "water others | 21",
-        "water place+refuse | 26",
+        "water place+refuse | 26 7312",
         "ice dig+place+click+refuse+others+late+jitter | 39",
         "shapes place+refuse | 101",
         "web dig+late | 111",
@@ -117,7 +117,11 @@ class BlockChangesTest {
         "ice others | 7010",
         "doors-trapdoors dig+refuse | 7102",
         "fences-panes-walls dig+place | 8007",
-        "web dig+place+click+refuse+others+late+jitter | 8009"
+        "fences-panes-walls others | 7503",
+        "web dig+place+click+refuse+others+late+jitter | 8009",
+        "stone dig+place+click+refuse+others+late+jitter | 13068",
+        "terrain place+refuse | 13015",
+        "doors-trapdoors place | 13040"
     };
 
     @TestFactory
@@ -678,6 +682,9 @@ class BlockChangesTest {
                 sync.blockPlaced(x, y, z, held << 4, here, sent, now, acked);
                 sync.blockPlaced(ex, ey, ez, held << 4, sent, now, acked);
             } else {
+                if (held == 78) {
+                    sync.snowClicked(x, y, z, face, sent, now, acked);
+                }
                 sync.blockClicked(x, y - 1, z, below, sent, now, acked);
                 sync.blockChanged(x, y, z, here, sent, now, acked);
                 sync.blockClicked(x, y + 1, z, BlockSync.ACTIVATE_NONE, sent, now, acked);
