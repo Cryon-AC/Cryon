@@ -1346,3 +1346,5 @@ Single misses of legit clients, found by the oracle on seeds 7000-8013, the pack
 - **A landing on the arm of a pane** that is only there while the block next to it is (`fences-panes-walls others` 7503,
   bars another player just took): the height rule (`OpenHeight`) read that block as neither there nor gone. For it a
   block that may be either is now not known, also where only a neighbour's shape asks for it.
+- **Two S09s on their way** (`water hits+jitter+items` 11000): the client reports the first one's slot after the server
+  wrote the second one. If a key took it back before the tick looked at the stack in use, the use goes on.

@@ -607,7 +607,7 @@ class VanillaClientTest {
         "mixed | items | 22216 22246",
         "mixed | hits+jitter+items | 22269",
         "terrain-sneak | relative | 23114",
-        "water | hits+jitter+items | 23110"
+        "water | hits+jitter+items | 11000 23110"
     };
 
     /** The seeds of {@code name} in a table of {@code "name | seed seed"} that {@link #SEEDS} does not play already. */

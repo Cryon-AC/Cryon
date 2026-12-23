@@ -349,6 +349,9 @@ public final class PlayerContext implements ConnectionEvents {
     private int slotBefore = -1;
     /** The slot of the last S09 until the client reports it (a C09 already on its way overwrites {@link #heldSlot}). */
     private int serverSlot = -1;
+    /** The slot and the sequence of the S09 before that one, while neither has certainly arrived. */
+    private int olderServerSlot = -1;
+    private long olderServerSlotSeq = -1;
     private long echoTick = -2L;
     /**
      * The hotbar slots of the {@code S2F}s the client has not certainly processed, oldest first, each with the
@@ -3220,12 +3223,14 @@ public final class PlayerContext implements ConnectionEvents {
         boolean back = (slot == echoFrom || echoFrom < 0) && tick - echoTick == 1L;
         long acked = latency.ackedSequence();
         // A report sent before the S09 can have reached the client is its own, not the echo.
-        if ((!changed || slot == serverSlot) && slot != lastSlotPacket && acked >= serverSlotSeq) {
+        if (slot != lastSlotPacket && ((!changed || slot == serverSlot) && acked >= serverSlotSeq
+                || slot == olderServerSlot && acked >= olderServerSlotSeq)) {
             echoFrom = lastSlotPacket;
             echoTick = tick;
         }
         if (acked > serverSlotSeq) {
             serverSlot = -1;
+            olderServerSlot = -1;
         }
         // syncCurrentPlayItem sends C09 only when the slot differs from the last one it sent.
         slotRepeated = lastSlotPacket >= 0 && slot == lastSlotPacket;
@@ -3397,6 +3402,10 @@ public final class PlayerContext implements ConnectionEvents {
         }
         if (latency.ackedSequence() > serverSlotSeq) {
             slotBefore = heldSlot;
+            olderServerSlot = -1;
+        } else {
+            olderServerSlot = serverSlot;
+            olderServerSlotSeq = serverSlotSeq;
         }
         serverSlotSeq = latency.sentSequence();
         serverSlot = slot;
