@@ -92,7 +92,7 @@ via-selective-backtrack-1.21.11-20ms	0.000000	ms	holdMs 0	5/5	4: HitboxB 1 Mispl
 timer	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerA 2 TimerC 1
 timer-150ms	0.078125	% hurtigere	speed 1.001	5/5	0.156: TimerC 1
 timer-slow	1.162109	% langsommere	speed 0.988	5/5	1.23: TimerB 2
-timer-slow-blink	1.165202	% langsommere	speed 0.988, holdMs 106, everyMs 1875	5/5	1.23: TimerB 2
+timer-slow-blink	1.093750	% langsommere	speed 0.989, holdMs 0, everyMs 4000	5/5	1.165: TimerB 1
 timer-pulse	0.000000	ms forspring pr. puls	fast 1, fastTicks 20, slow 1, slowTicks 20	5/5	3.485: TimerB 753
 tickbase-past	50.003333	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TickBaseB 6
 tickbase-future	50	ms forskudt	ticks 1, cooldownMs 300	5/5	100: TimerA 12
@@ -140,13 +140,13 @@ tickbank-80ms	0.000000	blokke over 3,0 (længste slag)	holdTicks 0, everyTicks 4
 blink	171.000000	ms	holdMs 171, everyMs 2000	5/5	172: BlinkB 3
 blink-slinky	474.000000	ms	holdMs 474, everyMs 5863	2/5	475: BlinkF 1
 blink-random-20ms	410.000000	ms i snit	maxMs 485	5/5	418: BlinkF 2
-blink-mixed-20ms	446.000000	ms i snit	maxMs 681	3/5	453: BlinkF 1
+blink-mixed-20ms	461.000000	ms i snit	maxMs 696	4/5	469: BlinkF 2
 blink-both-20ms	402.000000	ms i snit	maxMs 477	5/5	410: BlinkD 1
 blink-rare-20ms	504.000000	ms i snit	maxMs 579	5/5	512: BlinkF 1
 lagswitch-20ms	90.000000	ms i snit	maxMs 165	4/5	98: BacktrackE 1
 blink-random-150ms	543.000000	ms i snit	maxMs 618	5/5	550: BlinkF 3
 blink-mixed-150ms	594.000000	ms i snit	maxMs 829	5/5	602: BlinkF 3
-blink-both-150ms	808.000000	ms i snit	maxMs 883	5/5	816: BlinkF 1
+blink-both-150ms	816.000000	ms i snit	maxMs 891	5/5	824: BlinkF 3
 blink-rare-150ms	629.000000	ms i snit	maxMs 704	4/5	637: BlinkF 2
 lagswitch-150ms	160.000000	ms i snit	maxMs 235	4/5	168: BacktrackE 1
 pingspoof	0.000000	ms	holdMs 0	5/5	4: PingSpoofH 16
@@ -194,9 +194,9 @@ serverlag-stall	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-stall-catchup	5000.000000	ms stop	stallMs 5000	5/5	-
 serverlag-tps	15.000000	TPS under 20	tps 5	5/5	-
 serverlag-spikes	900.000000	ms stop	stallMs 900	5/5	-
-slowframes-fights	52.421875	fps under 60	fps 7.578	3/5	52.9: FakeLagA 16
-slowframes-stutter	155.000000	ms længste billede	longestMs 155	5/5	160: FakeLagA 5
-slowframes-heavy-ticks	29.000000	ms pr. tick	tickMs 29	3/5	30: BacktrackA 56
+slowframes-fights	55.000000	fps under 60	fps 5	5/5	-
+slowframes-stutter	300.000000	ms længste billede	longestMs 300	5/5	-
+slowframes-heavy-ticks	29.000000	ms pr. tick	tickMs 29	5/5	30: BacktrackA 19
 lossy-line	4.843750	% tab	loss 4.844	5/5	4.922: BacktrackB 2
 lossy-line-proxy	10.000000	% tab	loss 10	5/5	-
 velocity-horizontal	0.000000	% knockback fjernet	kept 1	5/5	0.391: PredictionA 103
