@@ -68,7 +68,7 @@ public final class SessionRegistry {
     Session create(User user) {
         Session session = new Session(user, viaTickEnd, viaSettings, viaAttackSpeed, engine);
         session.startedLate(user.getUUID() != null && online.remove(user.getUUID()));
-        checks.attach(session);
+        checks.registry().attach(session);
         for (Consumer<Session> l : createListeners) {
             l.accept(session);
         }

@@ -95,12 +95,12 @@ final class VelocityProbe implements Listener {
     }
 
     private void tick() {
-        if (!checks.velocityProbe() || !checks.config().get(CheckType.PREDICTION_A).enabled) {
+        if (!checks.settings().velocityProbe() || !checks.rules().config().get(CheckType.PREDICTION_A).enabled) {
             return;
         }
         long now = System.currentTimeMillis();
-        long interval = Math.max(10L, checks.velocityProbeIntervalSeconds()) * 1000L;
-        double vertical = checks.velocityProbeVertical();
+        long interval = Math.max(10L, checks.settings().velocityProbeIntervalSeconds()) * 1000L;
+        double vertical = checks.settings().velocityProbeVertical();
         for (Player player : Bukkit.getOnlinePlayers()) {
             UUID id = player.getUniqueId();
             Long next = nextProbe.get(id);
@@ -122,7 +122,7 @@ final class VelocityProbe implements Listener {
      * (PredictionA must be on: it judges it). Returns null when sent (the result follows in 2 s), else why not.
      */
     String force(Player player, CommandSender staff) {
-        if (!checks.config().get(CheckType.PREDICTION_A).enabled) {
+        if (!checks.rules().config().get(CheckType.PREDICTION_A).enabled) {
             return "PredictionA is disabled, so the probe cannot be judged";
         }
         Session session = sessions.get(player.getUniqueId());
@@ -136,7 +136,7 @@ final class VelocityProbe implements Listener {
         }
         long failuresBefore = prediction.failures();
         long takenBefore = prediction.knockbacksTaken();
-        double vertical = checks.velocityProbeVertical();
+        double vertical = checks.settings().velocityProbeVertical();
         player.setVelocity(new Vector(0.0D, vertical, 0.0D));
         sent.incrementAndGet();
         String name = player.getName();

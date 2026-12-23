@@ -48,7 +48,7 @@ final class SimScenarios {
         final String notes;
         /** Check families the generator models faithfully; violations of other checks are not counted. */
         final String[] scope;
-        /** The client's protocol: 1.9+ ones are wired as {@code CheckService.attach} wires them. */
+        /** The client's protocol: 1.9+ ones are wired as {@code CheckRegistry.attach} wires them. */
         final int protocol;
         private final Consumer<ConnectionEvents> generator;
         private byte[] bytes;

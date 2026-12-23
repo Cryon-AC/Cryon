@@ -59,7 +59,7 @@ skipped; the translator's idle filler between them is not taken for a tick.
   each rotation, starting from "no key" when the player mounts or the passengers are sent again. So the keys count
   from the first `C0C` of the ride with one down, and are forgotten when the jump key goes up without a jump packet.
 
-Flags only (`CheckService.VIA_FLAG_ONLY`).
+Flags only (`Punisher.VIA_FLAG_ONLY`).
 
 ## Results
 

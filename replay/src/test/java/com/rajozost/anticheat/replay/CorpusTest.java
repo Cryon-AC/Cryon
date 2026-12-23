@@ -250,7 +250,7 @@ class CorpusTest {
         void summary(String line);
 
         /**
-         * The client's protocol. A 1.9+ client (ViaVersion) is wired as {@code CheckService.attach} wires one: its
+         * The client's protocol. A 1.9+ client (ViaVersion) is wired as {@code CheckRegistry.attach} wires one: its
          * combat without the edge interpretations and without mobs, and only the checks registered for it count
          * ({@link #registeredForVia}); the others still run, and their violations go to {@link #unregistered}.
          */
@@ -264,8 +264,8 @@ class CorpusTest {
     }
 
     /**
-     * The checks {@code CheckService.attach} registers for a 1.9+ client (ViaVersion): its version branches
-     * ({@code CheckService.VIA_FLAG_ONLY}) next to Reach, Hitbox, Misplace, Client and Crasher. Keep in step with that
+     * The checks {@code CheckRegistry.attach} registers for a 1.9+ client (ViaVersion): its version branches
+     * ({@code Punisher.VIA_FLAG_ONLY}) next to Reach, Hitbox, Misplace, Client and Crasher. Keep in step with that
      * method; what a class does not judge for the version (CriticalsC, InventoryWalkD from 1.13) it leaves out itself.
      */
     static boolean registeredForVia(CheckType t) {

@@ -82,7 +82,7 @@ final class InfoCommand {
                 + ", impossible hits cancelled " + session.cancelledAttacks());
         HitHold hold = session.hitHold();
         sender.sendMessage(ChatColor.WHITE + " hit validation "
-                + (!checks.validateHits() ? "off" : HitHoldBridge.HOLD ? "on" : "walls only (holding hits is not active)")
+                + (!checks.settings().validateHits() ? "off" : HitHoldBridge.HOLD ? "on" : "walls only (holding hits is not active)")
                 + ": hits passed " + hold.passed + ", refused reach " + hold.refusedReach + ", hitbox "
                 + hold.refusedHitbox + ", backtrack " + hold.refusedBacktrack + ", wall " + hold.refusedWall + ", aimed through a wall " + hold.refusedAim
                 + ", no tick end " + hold.refusedOverflow);
@@ -91,16 +91,16 @@ final class InfoCommand {
             int n = session.confirmed(type);
             if (n > 0) {
                 vl.append(vl.length() == 0 ? "" : ", ").append(Check.label(type)).append(' ').append(n).append('/')
-                        .append(checks.banRules().banVl(type));
+                        .append(checks.rules().banRules().banVl(type));
             }
         }
         sender.sendMessage(ChatColor.WHITE + " punishment: VL this session (confirmed/ban-vl) "
                 + (vl.length() == 0 ? "none" : vl) + "; hits cancelled after a confirmed combat check "
                 + session.mitigatedAttacks() + ", by the CPS cap " + session.cpsCappedAttacks() + ", setbacks "
                 + session.setbacks() + " (" + session.setbackOutcomes() + ")");
-        BanRules rules = checks.banRules();
-        BanTracker tracker = checks.banTracker(ctx.uuid());
-        StringBuilder ban = new StringBuilder(" auto-ban " + (checks.autoBan() ? "on" : "off") + ", "
+        BanRules rules = checks.rules().banRules();
+        BanTracker tracker = checks.punisher().banTracker(ctx.uuid());
+        StringBuilder ban = new StringBuilder(" auto-ban " + (checks.settings().autoBan() ? "on" : "off") + ", "
                 + rules.mode.name().toLowerCase(Locale.ROOT));
         if (rules.mode == BanRules.Mode.ADVANCED) {
             ban.append(String.format(Locale.ROOT, ": score %.1f/%.0f", tracker == null ? 0.0D
@@ -114,8 +114,8 @@ final class InfoCommand {
                 }
             }
         }
-        long[] steps = checks.escalation();
-        ban.append(steps.length == 0 ? "; ban " + checks.banMinutes() + " min" : "; escalation "
+        long[] steps = checks.settings().escalation();
+        ban.append(steps.length == 0 ? "; ban " + checks.settings().banMinutes() + " min" : "; escalation "
                 + java.util.Arrays.toString(steps) + " min");
         sender.sendMessage(ChatColor.WHITE + ban.toString());
         if (!verbose) {
@@ -123,7 +123,7 @@ final class InfoCommand {
                     + " shows every check's counters.");
             return;
         }
-        sender.sendMessage(ChatColor.WHITE + " timer mitigation " + (checks.timerDrop() ? "on" : "off")
+        sender.sendMessage(ChatColor.WHITE + " timer mitigation " + (checks.settings().timerDrop() ? "on" : "off")
                 + ": " + session.droppedTicks() + " movement packets dropped (ticks beyond real time)");
         AdaptiveStrictness adaptive = session.strictness();
         if (adaptive != null) {
@@ -180,10 +180,10 @@ final class InfoCommand {
     String ratingLine(UUID player) {
         CheatRating r = checks.cheatRating(player);
         long now = System.nanoTime();
-        long halfLife = checks.ratingHalfLifeNanos();
+        long halfLife = checks.settings().ratingHalfLifeNanos();
         int p = r == null ? 0 : r.percent(now, halfLife);
         String reasons = r == null ? "" : r.breakdown(now, halfLife);
-        return ChatColor.WHITE + " Cheat rating now: " + CheckService.ratingColor(p) + p + "% " + ChatColor.WHITE + "("
+        return ChatColor.WHITE + " Cheat rating now: " + Alerts.ratingColor(p) + p + "% " + ChatColor.WHITE + "("
                 + CheatRating.verdict(p) + ")" + (reasons.isEmpty() ? "" : ": " + ChatColor.AQUA + reasons)
                 + (r == null || r.peak() <= p ? "" : ChatColor.GRAY + ", peak " + r.peak() + "%");
     }

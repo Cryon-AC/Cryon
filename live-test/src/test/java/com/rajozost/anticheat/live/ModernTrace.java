@@ -115,7 +115,7 @@ final class ModernTrace {
                 flags.add(failure + " " + v.detail);
             }
         };
-        // CheckService.attachModern
+        // CheckRegistry.attachModern
         player.addListeners(new TimerChecks(CheckConfig::defaults, sink));
         new BadPacketsChecks(CheckConfig::defaults, sink).addAnswerListeners(player);
         CombatChecks combat = new CombatChecks(CheckConfig::defaults, sink);

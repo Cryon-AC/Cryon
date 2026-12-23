@@ -30,4 +30,4 @@ above). No silent bow traces yet; simulated in `FastBowAimTest`.
 
 A reads TimerA's extra ticks, which judges every 1.9+ client. B judges a release only when its span and the jump's span
 are proven one tick for a client that skips idle ticks (1.9-1.21.1), as AutoPotB.
-Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).
+Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`Punisher.viaFlagOnly`).

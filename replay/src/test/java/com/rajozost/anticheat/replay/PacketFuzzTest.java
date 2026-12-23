@@ -68,7 +68,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  *   <li>{@link #proxied}: the 1.9-1.21 releases with ViaVersion on a proxy, which names the version after the join; the
  *       checks {@link LateVersion} counts then.</li>
  *   <li>{@link #modernServer}, {@link #modernServerChaos}, {@link #modernServerMemory}: the same for a modern server
- *       and its 1.20.5+ clients ({@link #MODERN}), with the checks {@code CheckService.attachModern} registers.</li>
+ *       and its 1.20.5+ clients ({@link #MODERN}), with the checks {@code CheckRegistry.attachModern} registers.</li>
  * </ul>
  * Besides {@link CorpusTest#run}'s checks, every run carries the ones it leaves out ({@link #EXTRA}): PredictionA and
  * its relatives, Phase, Inventory and Client.
@@ -531,7 +531,7 @@ class PacketFuzzTest {
         });
     }
 
-    /** The trace through the checks of a modern server, wired as {@code CheckService.attachModern} wires them. */
+    /** The trace through the checks of a modern server, wired as {@code CheckRegistry.attachModern} wires them. */
     private static void judgeModern(Run run, java.util.function.Supplier<CheckConfig> cfg, ViolationSink sink,
                                     boolean tickEnd, long[] clock, int[] samples) throws IOException {
         TraceReader reader = new TraceReader(new ByteArrayInputStream(run.trace));
@@ -560,7 +560,7 @@ class PacketFuzzTest {
     }
 
     /**
-     * The checks {@link CorpusTest#run} leaves out, wired as {@code CheckService.attach} and {@code WallService} wire
+     * The checks {@link CorpusTest#run} leaves out, wired as {@code CheckRegistry.attach} and {@code WallService} wire
      * them (WallService drains Phase before PredictionA, which leaves Phase's moves to it): PredictionA (with
      * its input rules, GroundSpoof, ...) and PhaseA-D in the fuzzer's recorded world, Inventory
      * and Client. ClientChecks reads plugin messages and the

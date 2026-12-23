@@ -330,7 +330,7 @@ by 0.02 is caught for 812 of 812 states.
 | decay (per pass) | 0.05 |
 | margin | not used |
 
-Flag and log only: in `NO_BAN` and `NO_MITIGATE`; the hit gate does not use WallD.
+Flag and log only (not in `CheckDefaults`); the hit gate does not use WallD.
 
 ## Live test
 
@@ -431,7 +431,7 @@ WallE judges the look, as WallC does for walls (`PlayerCovers.hiddenAlong`, in `
 | decay (per pass) | 0.05 |
 | margin | not used |
 
-Flag and log only (`NO_BAN`, `NO_MITIGATE`).
+Flag and log only.
 
 ## Live test
 
@@ -443,7 +443,7 @@ Flag and log only (`NO_BAN`, `NO_MITIGATE`).
 
 # 1.9+ clients (2026-12-22, #261)
 
-WallA to WallE judge every 1.9+ client as version branches of the same proofs, only flags (`CheckService.viaFlagOnly`).
+WallA to WallE judge every 1.9+ client as version branches of the same proofs, only flags (`Punisher.viaFlagOnly`).
 A 1.9+ client picks by the same rule: the block trace first, then the nearest entity before it. What differs, per
 release (decompiled clients; `RayShapes.*(..., protocol)`, `AttackResult`, `Protocols`):
 

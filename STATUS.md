@@ -212,7 +212,7 @@ false flag and lose no detection; a red team searches each cheat's settings for 
 **1.7 clients (ViaRewind, protocol 4/5):** from 2026-12-13 every check, with the 1.7.10 movement and packet rules
 (`docs/CLIENT-1.7.md`). 11 synthetic 1.7 patterns in the simulator (0 false flags in scope). Requires more testing.
 
-**1.9+ clients (ViaVersion):** get most checks as version branches, alerts only (`CheckService.VIA_FLAG_ONLY`), and require more testing with real players. Foxtrotplayer
+**1.9+ clients (ViaVersion):** get most checks as version branches, alerts only (`Punisher.VIA_FLAG_ONLY`), and require more testing with real players. Foxtrotplayer
 trace (1.9+, 2026-10-26): ReachA 213 flags. From 2026-12-20 the version is also known with
 ViaVersion on the proxy (`docs/checks/client.md`), and Reach/Hitbox use each release's own geometry (border, eye
 heights per pose, look formula and rotation, move threshold; read from the decompiled clients, `docs/CLIENT-1.9.md`);

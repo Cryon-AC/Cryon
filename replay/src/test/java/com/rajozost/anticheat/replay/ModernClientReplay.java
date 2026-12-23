@@ -24,7 +24,7 @@ import java.util.TreeMap;
 
 /**
  * Replays the trace of a 1.9+ client (it carries the client's version) into the checks the plugin registers for one
- * ({@code CheckService.attach}, the branch without {@code Session.fullChecks}): {@link SimulatorTest} and
+ * ({@code CheckRegistry.attach}, the branch without {@code Session.fullChecks}): {@link SimulatorTest} and
  * {@link CorpusTest} wire every trace as a 1.8.9 client's. Velocity is left out: it needs a world.
  */
 final class ModernClientReplay {

@@ -19,7 +19,7 @@ import com.rajozost.anticheat.core.sim.ModernClientSimulation.Arena;
 import java.util.function.Supplier;
 
 /**
- * The movement checks the plugin registers for a 1.9+ client ({@code CheckService.attach}, the branch without
+ * The movement checks the plugin registers for a 1.9+ client ({@code CheckRegistry.attach}, the branch without
  * {@code Session.fullChecks}: Timer, Velocity, VelocityHit, KnockbackDelay, Phase, PredictionA, BadPackets
  * and PacketOrder, in that order) on one {@link PlayerContext}, drained between client ticks as {@code WallService} drains them (Phase,
  * then PredictionA) against an {@link Arena}: a {@link ModernMovementSimulation} run end to

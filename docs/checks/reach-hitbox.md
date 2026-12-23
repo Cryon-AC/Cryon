@@ -245,7 +245,7 @@ defaults were 2.5 / 0.05 (only ClaudeConfig used 2.01 / 0.01). The model is exac
 so a single failure is already strong evidence: small reach (3.03-3.1) that measures beyond 3.0 only now and then is
 now confirmed too. Effect on all traces: Drip 3.36 HitboxA confirmed for the first time, Vape 3.25 lag75 ReachA 23 ->
 27 and ReachB 18 -> 22 confirmed, Vape 3.25 first confirmed 9.0 -> 8.0 s; 0 legit confirmations (no legit failures).
-Old `config.yml` values are migrated (`CheckService.RETIRED_DEFAULTS`). Only confirmed violations will count towards punishment (Phase 6).
+Old `config.yml` values are migrated (`ConfigMigrations.RETIRED_DEFAULTS`). Only confirmed violations will count towards punishment (Phase 6).
 `alerts.cooldown-ms` (default 0) can thin out chat alerts; the log always gets every one.
 
 ## Hit cancellation

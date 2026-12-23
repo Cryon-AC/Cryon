@@ -16,7 +16,7 @@ import java.util.logging.Level;
 /**
  * Paper 1.20.5-26.x ({@code docs/design/multi-server-version.md}), compiled against the Spigot API 1.17.1 for Java
  * 17 and loaded only on such a server ({@code ServerEngines}), behind {@code -Dcryon.modernServer=true}. A check runs on
- * it once the engine and its bridges have the server's facts that it judges by ({@code CheckService.attachModern}).
+ * it once the engine and its bridges have the server's facts that it judges by ({@code CheckRegistry.attachModern}).
  */
 public final class ModernEngine implements ServerEngine {
 

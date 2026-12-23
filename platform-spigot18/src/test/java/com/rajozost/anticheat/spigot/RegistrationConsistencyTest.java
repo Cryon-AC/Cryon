@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.spigot.menu.CheckMenu;
 import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
@@ -25,7 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
 
 /**
- * Every place a check is registered (CheckType, config.yml, CheckService's migrations, the menu) agrees. Each test
+ * Every place a check is registered (CheckType, config.yml, ConfigMigrations, the menu) agrees. Each test
  * lists every mismatch at once.
  */
 class RegistrationConsistencyTest {
@@ -48,7 +47,7 @@ class RegistrationConsistencyTest {
 
     @Test
     void configShipsNoCheckValues() {
-        // Defaults live in code only (CheckConfig.defaultSettings, CheckService NO_BAN/LOG_ONLY, BanRules); config.yml
+        // Defaults live in code only (CheckConfig.defaultSettings, CheckDefaults, BanRules); config.yml
         // holds the owner's own changes (CheckFileValues), so a later default change reaches every server.
         List<String> problems = new ArrayList<>();
         for (Map.Entry<String, Object> e : checks.entrySet()) {
@@ -59,7 +58,7 @@ class RegistrationConsistencyTest {
 
     @Test
     void retiredDefaultsDifferFromCurrentDefaults() throws Exception {
-        Object[][] retired = staticField(CheckService.class, "RETIRED_DEFAULTS");
+        Object[][] retired = ConfigMigrations.RETIRED_DEFAULTS;
         List<String> problems = new ArrayList<>();
         List<String> removed = java.util.Arrays.asList(CheckFileValues.REMOVED_CHECKS);
         for (Object[] r : retired) {
@@ -83,12 +82,12 @@ class RegistrationConsistencyTest {
     @Test
     void everyCheckHasOneMenuTileAndEveryRuleAText() throws Exception {
         List<Object> tiles = new ArrayList<>();
-        for (Object category : this.<List<?>>staticField(CheckMenu.class, "CATEGORIES")) {
+        for (Object category : this.<List<?>>staticField(menuClass("Category"), "CATEGORIES")) {
             for (Object tile : ((Map<?, ?>) field(category, "tiles")).values()) {
                 tiles.add(field(tile, "check"));
             }
         }
-        Map<CheckType, String> ruleText = staticField(CheckMenu.class, "CHECK_TEXT");
+        Map<CheckType, String> ruleText = staticField(menuClass("MenuTexts"), "CHECK_TEXT");
         List<String> problems = new ArrayList<>();
         for (Check check : Check.values()) {
             if (java.util.Collections.frequency(tiles, check) != 1) {
@@ -187,6 +186,10 @@ class RegistrationConsistencyTest {
             }
         }
         none("docs/checks missing check IDs", problems);
+    }
+
+    private static Class<?> menuClass(String name) throws ClassNotFoundException {
+        return Class.forName("com.rajozost.anticheat.spigot.menu." + name);
     }
 
     @SuppressWarnings("unchecked")

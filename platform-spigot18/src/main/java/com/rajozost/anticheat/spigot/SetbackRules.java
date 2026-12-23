@@ -33,7 +33,7 @@ final class SetbackRules {
     final boolean keepRotation;
     /**
      * The movement checks set 1.9+ clients back too ({@code mitigation.setback-newer-clients}). Off: they only flag
-     * them, as every check that judges a newer client ({@link CheckService#viaFlagOnly(String)}).
+     * them, as every check that judges a newer client ({@link Punisher#viaFlagOnly(String)}).
      */
     final boolean newerClients;
 

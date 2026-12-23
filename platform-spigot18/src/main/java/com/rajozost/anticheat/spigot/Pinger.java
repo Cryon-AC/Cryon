@@ -37,9 +37,9 @@ final class Pinger implements Runnable {
     @Override
     public void run() {
         long now = System.nanoTime();
-        boolean silent = checks.config().get(CheckType.BLINK_B).enabled;
-        boolean steady = checks.config().get(CheckType.FAKELAG_C).enabled;
-        boolean canary = checks.config().get(CheckType.BADPACKETS_Q).enabled;
+        boolean silent = checks.rules().config().get(CheckType.BLINK_B).enabled;
+        boolean steady = checks.rules().config().get(CheckType.FAKELAG_C).enabled;
+        boolean canary = checks.rules().config().get(CheckType.BADPACKETS_Q).enabled;
         for (Session session : sessions.all()) {
             PacketWrapper<?> transaction = session.transactionPacket();
             PacketWrapper<?> canaryPacket = canary ? session.canaryPacket() : null;

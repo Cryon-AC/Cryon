@@ -109,4 +109,4 @@ Reading the report:
 - Fewer than 11 values give no fit (`too few sessions`).
 
 Changing a default from the report follows the normal rules: corpus and `SimulatorTest` first, then
-`CheckService.RETIRED_DEFAULTS` for a released default.
+`ConfigMigrations.RETIRED_DEFAULTS` for a released default.

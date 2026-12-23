@@ -181,7 +181,7 @@ final class FishBaitService implements Listener {
             schedule(id, event.getHook(), delay, TRIES, forced.staff, forced.variant, forced.pulse);
             return;
         }
-        if (!checks.config().get(CheckType.AUTOFISH_B).enabled) {
+        if (!checks.rules().config().get(CheckType.AUTOFISH_B).enabled) {
             return;
         }
         Long next = nextBait.get(id);
@@ -479,7 +479,7 @@ final class FishBaitService implements Listener {
             }
             return;
         }
-        if (staff == null && !checks.config().get(CheckType.AUTOFISH_B).enabled) {
+        if (staff == null && !checks.rules().config().get(CheckType.AUTOFISH_B).enabled) {
             return;
         }
         ItemStack held = player.getItemInHand();

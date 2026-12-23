@@ -37,12 +37,11 @@ import java.lang.reflect.Proxy;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 import org.bukkit.entity.Player;
 
 /**
  * One connection to a modern server from the bytes up: packets as PacketEvents hands them to the two modern bridges, a
- * session with the checks of {@code CheckService.attachModern}, at times the test chooses.
+ * session with the checks of {@code CheckRegistry.attachModern}, at times the test chooses.
  */
 final class ModernWire {
 
@@ -89,11 +88,8 @@ final class ModernWire {
         SessionRegistry sessions = new SessionRegistry(null);
         sessions.engine(engine);
         try {
-            Method attach = CheckService.class.getDeclaredMethod("attachModern", Session.class, Supplier.class,
-                    ViolationSink.class);
-            attach.setAccessible(true);
             CheckConfig config = CheckConfig.defaults();
-            attach.invoke(null, session, (Supplier<CheckConfig>) () -> config, sink);
+            CheckRegistry.attachModern(session, () -> config, sink);
             Field byUser = SessionRegistry.class.getDeclaredField("byUser");
             byUser.setAccessible(true);
             @SuppressWarnings("unchecked")
