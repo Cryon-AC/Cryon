@@ -860,6 +860,11 @@ counted as air before the dig (the plugin's `BlockSync` does not know it then, a
   buffer down again: a cheat that cuts every eighth failed 13 to 37 times without a flag. Now only knockbacks taken whole
   take it down, each as much as 5 ticks. PredictionA alone (every Velocity check off) closes `velocity-horizontal`, `-both`,
   `-vertical` (0.4 % cut caught, before 0.8 % by VelocityA, B and F) and `-chance`.
+  Every miss in the tick that takes a knockback counts there, not only a share of it: a sprint jump's push without the
+  jump (`velocity-phantomjump`, 0.025 to 0.2 blocks, 20 runs) was seen at the first knockback, 1.4-2.2 s in, but confirmed
+  after 2-179 s; now after 2-18 s (VelocityB: 2-153 s). Over the other knockback rows PredictionA confirms at most 5 s
+  after the first Velocity check, except the jump reset, which is no movement a client cannot make (VelocityI)
+  (`smallMissesInKnockbackTicksAddUp`).
 
 - **Two sine tables at a wall** (fuzzer `versions` 3064109): an input with an item in use stopped short of the wall by less
   than 1.0E-5 with one table, which keeps its motion (1.18.2+), and was stopped with the other. The best input was then
@@ -879,6 +884,25 @@ counted as air before the dig (the plugin's `BlockSync` does not know it then, a
     longer owed (`shapes-sneak` 21098). A client that ignores the knockback in the open still owes it. Such a tick
     is explained either way, so this search has a quarter of a tick's reads (`MAX_READS`): with all of them it ran into
     the cap so often that a cheat in a crowded tick kept 155 of 187 misses, now 178 (`WorstTickTest`).
+- **After a stop the motion is known two positions earlier.** The first position after one that was left out hides up to
+  0.03 of its move. But from a position that was sent, the next one shows the whole move, and the motion after it is that
+  move times the friction, whatever it was before (`movedFreely`). So the third position is judged to 1.0E-5, before the
+  fifth, and the second within 0.04, before 0.18. Only with a known on-ground, no wall, liquid, ladder, cobweb, slime or
+  sneak edge within the slack and nothing dug. And a tick that ended on the ground was no jump, which left the tick after
+  it unjudged (`jumpHidden`). Fuzzer, 1.8.9: positions sent and not judged 4.6 % of all ticks to 3.5 %, judged loosely
+  5.9 % to 4.9 %. Red team, 0.005 blocks added to the second or third position after a stop (`burst-second`, `-third`):
+  1 and 393 PredictionA flags to 521 and 1,018 (`ShownMotionTest`).
+- **What the last move met may be gone.** A cobweb slows and a ladder lifts the move after the one that touched it, and a
+  sneak held at an edge keeps the motion behind it, also when the client digs the block in between. The height rules and the
+  bound on a left-out move looked only at the blocks of the tick itself. And a lily pad (1/64 high) is a floor off the grid
+  of 1/16 that tells where a block not known may have stopped a player. A sneak held beside a block not known is no proof
+  either. `GoneBlocksTest`; `BlockChangesTest`, 77 new seeds of every scenario: 0 failures, 6 before, now fixed runs.
+- **A miss that proves nothing leaves the motion unknown.** Beside a block not known, or with the server's answer on its
+  way, a move that nothing explains is not judged. The motion was then kept from the closest guess as if it were right.
+  Now it is unknown until the moves show it again.
+- **1.9+ at 18-22 fps** a frame can run two ticks at once, and the first one, an idle one, has no packet, although the
+  packets come as evenly as ever. The number of ticks tried now follows the frames (`docs/CLIENT-1.9.md`, "When a span
+  is proven one tick"): 0 of 750 simulated legit runs fail, 14 before.
 - **1.9+: a key tapped in the first of two idle ticks** (fuzzer, filled 6040152: walked back, tapped forward, let go).
   Two idle ticks were tried with one input for both, or with none or the last keys in the first. A miss near enough now
   tries every key there (`IdleKeysTest.aTapInTheFirstIdleTickIsFollowed`).
@@ -1301,3 +1325,17 @@ stairs and slabs. Cheat side: the branch attacks (`<branch>-speed`) and the moti
 `MovementSimulation`'s world, which has ice, packed ice, soul sand, slime, cobwebs, slabs, stairs, fences, a ladder,
 a pool and head-hitters; all are closed at 0 except the left-out-position slack already listed above. Not covered:
 boats and minecarts (neither simulator spawns entities; ticks touching one stay unjudged by design).
+
+### Round 8: blocks that are gone, and ticks nobody saw (2026-12-23)
+
+Single misses of legit clients, found by the oracle on seeds 7000-8013, the packet fuzzer and 5,967 simulated 1.9+ runs:
+
+- **A miss in a tick without a position** gets the same second look as one with a position (`shiftedStart`): from every
+  start within the slack, with the 0.03 around the last sent position as its end. A box just off a block's edge steps
+  up onto it, one on the edge does not.
+- **A block of the client's own dig** near such a start is tried there and gone (a door dug under the feet).
+- **A cobweb near a position left out** may be gone before the next tick: in it and out of it are both tried.
+- **A ceiling dug right after the bump**: the height rule (`OpenHeight`) computed the next motion from the shortened
+  rise, but the ceiling had set it to 0 and was gone. A move that a block may have bent is not the next one's start.
+- **1.9+, ticks without a packet**: a sprint or a sneak may begin and end in them with a key of its own (`IdleTapTest`),
+  and by a ladder the jump key held climbs without moving yet (1.14+).

@@ -133,6 +133,29 @@ class ModernMovementLegitTest {
     }
 
     /**
+     * At 18-22 fps a frame takes about as long as a tick: every tick of a second may come late, until one frame runs two
+     * of them and the first, an idle one, has no packet. The arrival times say no tick was skipped there. Each of these
+     * runs failed PredictionA before the frames were followed ({@code SkippedTicks.frame}; 14 of 750).
+     */
+    @Test
+    void legitClientAtALowFrameRateFailsNothing() {
+        List<String> failures = new ArrayList<>();
+        int[][] runs = {{107, 41, 19}, {107, 141, 19}, {340, 11, 19}, {340, 47, 20}, {340, 52, 20}, {340, 102, 20},
+                {498, 62, 20}, {498, 102, 20}, {754, 77, 20}, {754, 137, 20}};
+        for (int[] run : runs) {
+            Outcome o = run(run[0], run[1], Cheat.NONE, false, sim -> {
+                sim.frameNanos = 1_000_000_000L / run[2];
+                sim.holdJump = run[1] % 4 == 0;
+            });
+            assertTrue(o.prediction.judged() > TICKS / 4, run[0] + " judged " + o.prediction.judged());
+            if (!o.flags.isEmpty()) {
+                failures.add(run[0] + " seed " + run[1] + " " + o.flags + " " + o.details);
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    /**
      * 1.14+ on ladders and vines under a low ceiling with the jump key held: within 10 ticks of the last jump it does
      * not jump, but still climbs ({@code (horizontalCollision || jumping) && onClimbable()}). Each run failed
      * PredictionA before that was tried (38 of 680 such runs).
@@ -141,7 +164,9 @@ class ModernMovementLegitTest {
     void heldJumpKeyOnALadderFailsNothing() {
         List<String> failures = new ArrayList<>();
         int[][] runs = {{498, 1031}, {754, 1019}, {757, 1003}, {758, 1021}, {763, 1038}, {767, 1031}, {768, 1010},
-                {769, 1031}, {774, 1039}};
+                {769, 1031}, {774, 1039},
+                // The key held in a tick without a packet.
+                {498, 1099}, {757, 1063}};
         for (int[] run : runs) {
             int seed = run[1];
             Outcome o = run(run[0], seed, Cheat.NONE, false, ModernClientSimulation.SURFACES

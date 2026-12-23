@@ -1108,7 +1108,9 @@ public class Bot {
         p.sprinting = sprinting;
         p.moveSpeed = moveSpeed();
         p.tick(world, keyForward, keyStrafe, keyJump, slowed);
-        p.crouched = keySneak; // 1.14+ Player.updatePlayerPose at the end of the tick; not read before 1.14
+        // 1.9+: the pose changes at the end of the tick, the box with it (a low ceiling); nothing before.
+        p.crouched = keySneak;
+        p.endPose(world);
         if (sinksUnloaded && !world.loaded(floor(p.x), floor(p.z))) {
             // EntityLivingBase.moveEntityWithHeading: the move found no blocks there; motionY = -0.1 (posY > 0) instead
             // of gravity, then the drag.

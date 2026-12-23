@@ -274,8 +274,8 @@ public enum CheckType {
     WTAP_D("WTap", "D", "sprint reset locked to the tick of the hit"),
     /** Stopped sprinting the same number of ticks after its hits, too regularly for a hand. */
     WTAP_E("WTap", "E", "sprint reset at a fixed delay after the hit"),
-    /** Blocked through incoming hits while holding its own packets, then released and attacked in the burst. */
-    BLOCKHIT_A("BlockHit", "A", "held its packets while blocking through hits, then released and attacked"),
+    /** Held its own packets so that its sword block stayed up on the server: through a hit, or between its own hits. */
+    BLOCKHIT_A("BlockHit", "A", "held its packets so that its sword block stayed up (AutoBlock)"),
     /** Silent through every hurt-resistance span after its hits, then clicked exactly when the target could be hurt again. */
     HITSELECT_A("HitSelect", "A", "clicked only when the target could take damage (HitSelect)"),
     /** Silent next to a player until hit, then a click within a tick of the hit, again and again (wait for first hit). */

@@ -658,6 +658,18 @@ bound as it is only where the line is steady (`SkippedTicks.steady`: five of the
 the server's time, within 20 ms, as any of the last 8-16 seconds). Elsewhere they take one tick more, or what the packets'
 own lateness leaves room for (`SkippedTicks.mostUnsteady`: every packet of a burst is late, by several ticks): too low for
 4 of 396,000 spans instead of 254 (`SkippedTicksSimulationTest`). The runs that failed are in `ModernMovementLegitTest`.
+
+A steady line does not show how late the client itself ran its ticks. A tick runs in the first frame after it is due, so
+where a frame is about as long as a tick (18-22 fps) every tick of a second can come more than 20 ms late, until one
+frame runs two of them; if the first is an idle one, its packet is missing and the arrival times leave no room for it. A
+legit 1.12.2 bot at 20 fps failed PredictionA so in a live test (2026-12-23), and 14 of 750 simulated runs of 5 minutes
+at 18-22 fps on five releases did. The frames show themselves: a client answers a transaction at the start of a frame,
+and a tick was not due yet in the last frame before its own. `SkippedTicks.byFrames` therefore gives each anchor the
+lateness its frame allows instead of 20 ms, and the two checks take the third least room of them where that is more. Now
+0 of 750, and a client at 60 or 144 fps is judged on as many ticks as before (69.2 % of its one-tick spans on a steady
+line; at 18-22 fps 33.7 % instead of 34.6 %). The proofs of the other checks (`SkippedTicks.most`) do not use it yet: one
+span in 1,000-2,700 with a skipped tick is still called one tick at those frame rates.
+
 The simulated movement cheats on 1.12.2-1.21.1 (`ModernMovementSimulation`) are caught in as many runs as before, with
 0-10 % fewer flags, and fewer still where a tick shows little: NoJumpDelay 43 %, sprinting into walls 30 %, sprinting
 while sneaking 24 %, sprint resets with the forward key down 20 %.

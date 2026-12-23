@@ -279,6 +279,34 @@ class CriticalsChecksTest {
         assertEquals(0, checks.failures(CheckType.CRITICALS_B));
     }
 
+    /**
+     * A landing that moved less than the send threshold has no position; sneaking on the ladder it landed beside, the
+     * client is then held on that height in the air. Coming back to the ground height without a landing still fails.
+     */
+    @Test
+    void landingWithoutItsPositionPassesB() {
+        walk(20);
+        for (int i = 0; i < 5; i++) {
+            x += 0.2D;
+            flying(true, 64.02D, false);
+            flying(false, 64, true);
+            attack();
+            x += 0.2D;
+            flying(true, 64, false);
+            walk(10);
+        }
+        assertEquals(0, checks.failures(CheckType.CRITICALS_B));
+        for (int i = 0; i < 3; i++) {
+            x += 0.2D;
+            flying(true, 64.02D, false);
+            attack();
+            x += 0.2D;
+            flying(true, 64, false);
+            walk(10);
+        }
+        assertEquals(3, checks.failures(CheckType.CRITICALS_B));
+    }
+
     // ---- CriticalsC ----------------------------------------------------------------------------------------------
 
     @Test

@@ -139,6 +139,8 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
     private double groundX;
     private double groundY;
     private double groundZ;
+    /** The client reported the ground since the last sent position, without sending where it landed. */
+    private boolean landedUnsent;
     private long unansweredBefore;
     private long answersBefore;
 
@@ -229,11 +231,11 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         boolean unsure = unsure(player);
         boolean skips = player.skipsTicks();
         if (!skips) {
-            lag(player, nanos, unsure, true);
+            lag(player, nanos, unsure, true, true);
         } else if (!player.tickStatusOnly()) {
             // The translator's idle packets come from its own clock: no ticks for D.
             gaps.onTick(true, player.protocol(), player.self(), player.attacksThisTick(), unsure);
-            lag(player, nanos, unsure, gaps.adjacent());
+            lag(player, nanos, unsure, gaps.adjacent(), gaps.adjacentInOpenAir() || player.slidOn());
         }
         packets(player, nanos, attacked, unsure, skips);
         if (!Protocols.newerThan18(player.protocol())) {
@@ -272,8 +274,12 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
 
     // ---- D -----------------------------------------------------------------------------------------------------
 
-    /** {@code adjacent}: this packet came in the tick right after the previous one (always, unless ticks are skipped). */
-    private void lag(PlayerContext player, long nanos, boolean unsure, boolean adjacent) {
+    /**
+     * {@code adjacent}: this packet came in the tick right after the previous one (always, unless ticks are skipped);
+     * {@code likely}: it probably did, enough for the ticks that are no critical (one that did not only raises their
+     * share of held ticks).
+     */
+    private void lag(PlayerContext player, long nanos, boolean unsure, boolean adjacent, boolean likely) {
         long attackNanos = firstAttackNanos;
         long silentNanos = silentAnswerNanos;
         long answerNanos = lastAnswerNanos;
@@ -289,7 +295,7 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
             fell = true;
         }
         falling |= fell;
-        if (unsure || previous == Long.MIN_VALUE || !adjacent) {
+        if (unsure || previous == Long.MIN_VALUE || !(adjacent || likely && !falling)) {
             return;
         }
         double margin = settings(CheckType.CRITICALS_D).margin;
@@ -388,7 +394,8 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
                 double dy = y - sentY;
                 double dz = z - sentZ;
                 double sq = dx * dx + dy * dy + dz * dz;
-                if (sq <= Protocols.movementThresholdSquared(player.protocol()) && (skips ? tooSoon(nanos)
+                double limitSq = Protocols.movementThresholdSquared(player.protocol());
+                if (sq <= limitSq && (skips ? tooSoon(nanos)
                         : ticksSinceSent <= FORCED_SEND_TICKS)) {
                     evidence(A, skips
                             ? String.format("position sent after moving %.2g blocks, %.0f ms after the last",
@@ -397,7 +404,8 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
                                     Math.sqrt(sq), ticksSinceSent));
                 }
                 if (!self.onGround() && groundValid && dy < 0.0D && Math.abs(y - groundY) <= GROUND_EPSILON
-                        && horizontal(x - groundX, z - groundZ) <= GROUND_RADIUS) {
+                        && horizontal(x - groundX, z - groundZ) <= GROUND_RADIUS
+                        && !(landedUnsent && dy * dy <= limitSq)) {
                     evidence(B, String.format("fell %.4f blocks back to the ground height in the air", -dy));
                 }
             }
@@ -409,12 +417,15 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
             LatencyTracker latency = player.latency();
             sentClock = latency.ackedSequence() == 0 ? NO_CLOCK : latency.lastAckNanos() - latency.lastRttNanos();
             ticksSinceSent = 0;
+            landedUnsent = false;
             if (self.onGround()) {
                 groundValid = true;
                 groundX = x;
                 groundY = y;
                 groundZ = z;
             }
+        } else if (self.onGround()) {
+            landedUnsent = true;
         }
         if (attacked) {
             judgeEvidence(player);
