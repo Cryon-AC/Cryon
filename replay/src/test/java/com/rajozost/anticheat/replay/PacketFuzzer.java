@@ -1609,6 +1609,8 @@ final class PacketFuzzer {
                     }
                     break;
                 case D_SLOT:
+                    // EntityPlayer.onUpdate: the item in use is not the one held any more.
+                    using &= slot == (int) a;
                     slot = (int) a;
                     break;
                 case D_VELOCITY:

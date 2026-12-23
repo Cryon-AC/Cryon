@@ -291,9 +291,6 @@ class PacketFuzzTest {
     /** Those of {@link #filled}: {@link #KNOWN_VERSIONS}' and its own. */
     static final Map<String, Known> KNOWN_FILLED = new TreeMap<>(KNOWN_VERSIONS);
 
-    static {
-    }
-
     /** The same for {@link #proxied}. */
     static final Map<String, Known> KNOWN_PROXIED = new TreeMap<>();
 
