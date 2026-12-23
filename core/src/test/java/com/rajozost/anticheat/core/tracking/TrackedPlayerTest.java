@@ -354,7 +354,7 @@ class TrackedPlayerTest {
         assertEquals(TrackedPlayer.CROUCHING_HEIGHT, p.fresh().height(), 0);
         p.onFlags(0, 3); // stands up while the client holds its answers
         p.tick(2);
-        p.tickFresh(4, true, new TrackedPlayer.Generation());
+        p.tickFresh(4, true, new Generation());
         assertEquals(Aabb.PLAYER_HEIGHT, p.height(), 0);
         assertEquals(Aabb.PLAYER_HEIGHT, p.fresh().height(), 0);
     }
