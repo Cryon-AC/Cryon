@@ -86,6 +86,12 @@ client must have handled the first of them; before that it may still have held s
 through a wall of wool, 5 hits a second for 20 s, a click, a dig or both on the wall every 0.5, 1 or 3 s: at least 95 of
 100 hits proven, none before. Live test: `CheatWallAura`.
 
+**A wall that did change settles all the same (2026-12-23).** A block that was built, broken or sent as another one is
+unsure for 3 s, and nothing the client does to it meanwhile puts that off. At first every click did, so an aura was never
+judged through a wall it had begun to click less than 3 s after it was built: the live test showed it. Now 96 of 100 such
+hits are proven, none before (`ClickedWallTest.aWallBuiltJustBeforeIsJudgedOnceItSettled`; what is missing lies in the
+first second).
+
 Vanilla 1.8.9 stops the look ray on more than this: on slabs and stairs, and on blocks without collision that the
 crosshair can still select, such as tall grass and flowers. WallA and WallC leave those out; WallD counts them (see
 "WallD" below).

@@ -77,8 +77,8 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | CheatAura | swings at two players at once | KillAuraA/B, HitboxA |
 | CheatGhostEater | eats golden apples, flicks the slot out and back, hits meanwhile | KillAuraE, and no meal with a landed hit finished (`item-use-fix`) |
 | LegitEater | a Fighter that eats a golden apple between two exchanges | 0 flags, 4+ apples eaten |
-| CheatWallAura | hits a dummy in a stone cell through the wall, and clicks the wall and starts and cancels digs at it in between (`Bot.dig`) | WallA |
-| Cheat360Aura | hits a dummy in front of it and, without turning, any other player its AntiBot takes for real (`Bot.realPlayer`: entity id, tab-list ping, armor, a move on the ground) | KillAuraK (switched on for this test) |
+| CheatWallAura | hits a dummy in a stone cell through the wall (2 s old at the start), and clicks the wall and starts and cancels digs at it in between (`Bot.dig`) | WallA |
+| Cheat360Aura | `AllRoundAura`: hits a dummy in front of it and, without turning, any other player its AntiBot takes for real (`Bot.notReal`: entity id, tab-list ping, armor, a move on the ground) | KillAuraK (switched on for this test), 1+ bait hit, none left out by the AntiBot |
 | CheatTimer | timer 1.05 | TimerA-C |
 | CheatNoSlow | blocks with a sword while sprinting at full speed | NoSlowA/B, PredictionA |
 | CheatBlink | holds every packet 2.5 s out of 6 | Blink/FakeLag |
@@ -95,8 +95,15 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | LegitRespawn | `Dummy`, killed at 10 s and 30 s | 0 flags, 2+ respawns |
 | LegitPlatform | no input, steady 19 fps; every 6 s a teleport and the platform under it in one server tick, then down again and the platform taken away | 0 flags, 12+ commands (#422) |
 
-Dummies (ReachDummy, SprintDummy, VeloHitter, AuraDummyA/B, WallDummy, BaitDummy) are legit and must stay at 0 too. A creeping phase (0.05 a
-tick into the wall) is no test: vanilla's own check already pulls any box deeper than 0.0625 back.
+Dummies (ReachDummy, SprintDummy, VeloHitter, AuraDummyA/B, WallDummy, BaitDummy) are legit and must stay at 0 too. A
+creeping phase (0.05 a tick into the wall) is no test: vanilla's own check already pulls any box deeper than 0.0625 back.
+
+**Sunken bots.** After its teleport a bot sinks until its chunk arrives, and the server puts it back. Now and then one
+stays down: it ends up on the bedrock and does nothing (LegitFighter on `main`, LegitBuilder on a PR, both on
+2026-12-23). The likely reason, not measured: while the server is still loading the chunk itself it finds no blocks to
+collide with and accepts the move, and a player that already stands in blocks is never put back. So 3.5 s after the
+teleports every bot below the ground is teleported again and listed in the report; one that is still there at the start
+fails the run.
 
 The test fails on a legit flag, a cheat not caught, too little activity, a lost connection, or a plugin exception in
 the server log. Flags on legit bots that do not fail it (listed under "Flag på legit-bots, der ikke fejler testen"):

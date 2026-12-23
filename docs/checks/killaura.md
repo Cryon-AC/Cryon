@@ -615,7 +615,9 @@ only what such an AntiBot lets through.
 **The rule** (`AuraBaitChecks`). Every client tick from the spawn until the attack (or until 2 s after the removal,
 which travels with the ping) records the angle between the look (vanilla look vector) and the direction from the eye
 to the middle of the bait's box; the look the server had when it wrote the spawn counts as the tick before the first.
-An attack on the bait fails
+An attack that comes before any tick is judged on that look alone: on a ping under 50 ms an aura that takes the bait at
+once hits it before its next flying packet, so that look is still the one of its last tick. Until 2026-12-23 those hits
+were left out for 1.8.9 clients, at the live test's 9 ms nearly all of them. An attack on the bait fails
 
 - **behind** (+1): the angle was at least **90 degrees** on every tick and at least **120 degrees** on the last tick
   before the attack. The click comes from a frame at most one tick after that tick, so a hand would have to flick
@@ -645,10 +647,11 @@ behind it) while spam-clicking and lands on the bait fails snap at half weight. 
 decay are not plausible for a hand.
 
 **Measured:** unit tests only (`AuraBaitChecksTest`): three hits from behind confirm, five snaps confirm (also a snap in
-the first tick, against the look at the spawn), turning to the bait first, a snap with a tick in view before the hit,
-a last tick only 100 degrees off, no tick since the spawn and a disabled check never fail, one judgement per bait, the
-late window and decay. No trace holds a bait (the packets are silent). Wanted: a live test with Vape/Drip/Raven
-KillAura (360 FOV) and a legit fight with the bait on.
+the first tick, against the look at the spawn), a hit before any tick fails when the bait stood behind the look at the
+spawn; turning to the bait first, a snap with a tick in view before the hit, a last tick only 100 degrees off, a bait in
+view at the spawn, an unknown look and a disabled check never fail; one judgement per bait, the late window and decay. No
+trace holds a bait (the packets are silent). The live test's `Cheat360Aura` counts the baits it hits and those its
+AntiBot leaves out. Wanted: a live test with Vape/Drip/Raven KillAura (360 FOV) and a legit fight with the bait on.
 
 **1.9+ clients (2026-12-22, only flags).** The same two rules, over every eye height the release and pose allow (sneaking
 1.27 from 1.14, swimming 0.4 from 1.13 while it may sprint): behind and snap count only when all agree. Up to 1.21.1 a

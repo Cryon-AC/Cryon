@@ -240,14 +240,15 @@ What it means:
   Now it judges the rest where a span is proven one tick, and counts a proof by timing alone an eighth
   (`docs/CLIENT-1.9.md`), which is what leaves the last 2 % of the hits.
 - **Aura through a wall, with an AntiBot, on several players** (2026-12-22, #244; not searched, a regression test each):
-  an aura that also clicked or dug at the wall it hit through was never judged by the Wall checks; now at least 95 of 100
-  hits are (`ClickedWallTest`, live test `CheatWallAura`). An aura with LiquidBounce legacy's AntiBot never hit
-  KillAuraK's bait, which now looks like the player being fought (live test `Cheat360Aura`). A switch aura that
-  takes the next of three players every 1 to 4 ticks is KillAuraM's, which no longer counts a hand in a crowd: it asks how
-  long the player keeps turning (`CrowdFightTest`, `MultiTargetTest`). One that smooths its turns (0.1-0.5 of the angle
-  per tick, fixed or drawn anew, at 50-200 % sensitivity, the next player after 10 or 20 ticks) is confirmed in all of
-  192 fights of 5 minutes, before in 175, by AimH or KillAuraN; one that snaps between two players is KillAuraF's or
-  KillAuraG's (`SwitchAuraTest`).
+  an aura that also clicked or dug at the wall it hit through was never judged by the Wall checks; now at least 95 of
+  100 hits are, also when the wall was built just before the first click (`ClickedWallTest`, live test `CheatWallAura`).
+  An aura with LiquidBounce legacy's AntiBot never hit KillAuraK's bait, which now looks like the player being fought,
+  and one that hit it at once on a ping under 50 ms was not judged (`AuraBaitChecksTest`, live test `Cheat360Aura`). A
+  switch aura that takes the next of three players every 1 to 4 ticks is KillAuraM's, which no longer counts a hand in a
+  crowd: it asks how long the player keeps turning (`CrowdFightTest`, `MultiTargetTest`). One that smooths its turns
+  (0.1-0.5 of the angle per tick, fixed or drawn anew, at 50-200 % sensitivity, the next player after 10 or 20 ticks) is
+  confirmed in all of 192 fights of 5 minutes, before in 175, by AimH or KillAuraN; one that snaps between two players
+  is KillAuraF's or KillAuraG's (`SwitchAuraTest`).
 - **FakeLag** that flushes on the player's hit is FakeLagD's (2026-12-19, any floor): the burst after the stall has
   its only attack in its last tick far more often than the player's clicking explains. What passes holds only 1-2 %
   of the time, so a 2-minute session has too few stalls to count: the same settings are caught in 10 of 10 runs
