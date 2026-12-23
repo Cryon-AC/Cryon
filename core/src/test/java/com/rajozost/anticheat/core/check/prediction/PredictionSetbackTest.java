@@ -551,7 +551,7 @@ class PredictionSetbackTest {
     }
 
     /**
-     * #486: an answer that takes longer than {@link PredictionChecks#SETBACK_HOLD_TICKS}. The client cheats on where the
+     * #486: an answer that takes longer than {@link SetbackTarget#SETBACK_HOLD_TICKS}. The client cheats on where the
      * server takes no move of it, so a target from there would hand it the way: through a wall, the wall.
      */
     @ParameterizedTest(name = "answer after {0} ticks")
@@ -565,7 +565,7 @@ class PredictionSetbackTest {
         assertTrue(t.setbackCount > 1, "setbacks " + t.setbackCount);
         // It is judged up to four ticks late, so it may lie behind.
         assertTrue(t.farthestTarget < 1.6D, "a target " + t.farthestTarget + " from where the server has it");
-        assertEquals(delay > PredictionChecks.SETBACK_HOLD_TICKS, t.beyond > 0, "to the safe position " + t.beyond);
+        assertEquals(delay > SetbackTarget.SETBACK_HOLD_TICKS, t.beyond > 0, "to the safe position " + t.beyond);
     }
 
     @ParameterizedTest(name = "transaction first: {0}")

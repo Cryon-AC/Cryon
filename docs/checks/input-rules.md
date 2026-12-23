@@ -1,6 +1,6 @@
 # PredictionA: the client's own input rules
 
-Code: `core/.../movement/InputRule`, `InputJudge`, `PredictionChecks.brokenRule`.
+Code: `core/.../movement/InputRule`, `InputJudge`, `RuleJudge.brokenRule`.
 
 PredictionA looks for any input that ends where the client says it is. An input the client's own code never makes in that
 tick is no input, however well it fits. So a tick some input explains is held to the rules below, and where the best
