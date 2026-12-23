@@ -305,7 +305,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         eyeLow[i] = eyeHeights[i * BlockPick.MAX_EYES];
         eyeHigh[i] = eyeHeights[i * BlockPick.MAX_EYES + eyes - 1];
         slack[i] = pick.positionSlack(self) + NUMERIC_SLACK;
-        double lying = lowers[i] ? pick.lowerEye(SwimPose.LYING, maySwim[i]) : Double.NaN;
+        double lying = lowers[i] ? pick.lowerEye(SwimPose.LYING) : Double.NaN;
         if (pick.insideHits() && eyeInBlock(i, slack[i], lying < eyeLow[i] ? lying : eyeLow[i])) {
             // 1.14+: a pick that starts inside the block hits it there (VoxelShape.clip, "inside"), off every face.
             insideClicks.set(insideNext, blockKey(x, y, z));
@@ -905,7 +905,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
         return false;
     }
 
-    // ---- ScaffoldA-C, 1.13+: clicks only the eye of a lower pose explains ---------------------------------------------
+    // ---- ScaffoldA-C, 1.9+: clicks only the eye of a lower pose explains ----------------------------------------------
 
     /** Looks from the eyes of the poses the client's packets say. */
     private void ownEyes(int i) {
@@ -916,7 +916,7 @@ public final class ScaffoldChecks implements PlayerContext.PlaceListener, Player
 
     /** Looks from the eye of {@code pose} instead. False if the client has no such pose below those. */
     private boolean lowerEye(int i, int pose) {
-        double height = lowers[i] ? pick.lowerEye(pose, maySwim[i]) : Double.NaN;
+        double height = lowers[i] ? pick.lowerEye(pose) : Double.NaN;
         if (!(height < eyeLow[i])) {
             return false;
         }

@@ -30,6 +30,7 @@ class SwimHitsTest {
     private final CombatChecks checks = new CombatChecks(CheckConfig::defaults, flags::add);
     private short nextTx = -1;
     private long now = 1;
+    private float pitch = -20F;
 
     /** Tells the blocks around the attacker: {@code true} is dry ground with room to stand. */
     private static MotionView world(boolean upright, List<double[]> asked) {
@@ -69,7 +70,7 @@ class SwimHitsTest {
     }
 
     private void tick() {
-        ctx.clientFlying(now++, true, 0, 64, 0, true, -90F, -20F, true);
+        ctx.clientFlying(now++, true, 0, 64, 0, true, -90F, pitch, true);
     }
 
     private void attack() {
@@ -110,8 +111,8 @@ class SwimHitsTest {
     }
 
     /**
-     * Neither sprinting nor sneaking: from 1.14 a client under a low block crouches or lies by itself, so the world is asked,
-     * without its water. An older one has no such pose and is judged at once.
+     * Neither sprinting nor sneaking: from 1.14 a client under a low block crouches or lies by itself, and a 1.13 one that
+     * swam there stays down, so the world is asked, without its water. An older one only keeps the sneaking eye, which misses too.
      */
     @Test
     void aClientWithoutRoomIsJudgedWithItsEye() {
@@ -120,10 +121,9 @@ class SwimHitsTest {
                 int lowest = pose;
                 SwimHitsTest test = new SwimHitsTest();
                 test.start(protocol, STOP_SPRINTING);
-                boolean asks = protocol >= 477;
                 for (int i = 0; i < 20; i++) {
                     test.attack();
-                    assertEquals(asks, test.checks.hasQueued(), protocol + " " + pose);
+                    assertTrue(test.checks.hasQueued(), protocol + " " + pose);
                     test.checks.drain(new MotionView() {
                         @Override
                         public boolean clear(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
@@ -139,8 +139,29 @@ class SwimHitsTest {
                     });
                     test.tick();
                 }
-                assertEquals(asks && pose != SwimPose.OWN ? 0 : 20, test.checks.failedAttacks(CheckType.HITBOX_A),
+                assertEquals(protocol >= 404 && pose != SwimPose.OWN ? 0 : 20, test.checks.failedAttacks(CheckType.HITBOX_A),
                         protocol + " " + pose);
+            }
+        }
+    }
+
+    /** 1.9-1.13.2: under a low block the sneaking eye stays without the shift key. Aimed over the target's head from 1.62 only. */
+    @Test
+    void theSneakingEyeStaysUnderALowBlock() {
+        for (int protocol : new int[]{107, 340, 404}) {
+            for (boolean room : new boolean[]{true, false}) {
+                SwimHitsTest test = new SwimHitsTest();
+                test.start(protocol, STOP_SPRINTING);
+                test.pitch = -5.7F;
+                test.tick();
+                for (int i = 0; i < 20; i++) {
+                    test.attack();
+                    assertTrue(test.checks.hasQueued(), protocol + ", room " + room);
+                    test.checks.drain(world(room, new ArrayList<>()));
+                    test.tick();
+                }
+                assertEquals(room ? 20 : 0, test.checks.failedAttacks(CheckType.HITBOX_A),
+                        protocol + ", room " + room);
             }
         }
     }

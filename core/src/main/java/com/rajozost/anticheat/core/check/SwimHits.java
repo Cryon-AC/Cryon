@@ -8,9 +8,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 
 /**
- * Hits of a 1.13+ client that only the eye of a lower pose explains ({@link AttackResult#swimEye}). Its packets do not
- * tell it: any sprinting client may swim, and from 1.14 one without room for its box crouches or lies by itself. The
- * blocks do, so such a hit waits here until the main thread has looked around the attacker ({@link MotionView#lowestPose}),
+ * Hits of a 1.9+ client that only the eye of a lower pose explains ({@link AttackResult#swimEye}). Its packets do not
+ * tell it: from 1.13 any sprinting client may swim, and one without room for its box crouches or lies by itself (1.14+) or
+ * stays as low as it was. The blocks do, so such a hit waits here until the main thread has looked around the attacker ({@link MotionView#lowestPose}),
  * at most a tick, and is then judged without those eyes if there was no water and room to stand.
  *
  * <p>One writer (the network thread: {@link #add}, {@link #take}) and one answering thread ({@link #answer}, the main

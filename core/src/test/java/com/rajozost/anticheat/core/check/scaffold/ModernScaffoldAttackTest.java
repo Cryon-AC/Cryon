@@ -263,7 +263,7 @@ class ModernScaffoldAttackTest {
 
     /**
      * Without shift and without a sprint: a 1.14+ client crouches (1.27) or lies (0.4) where it has no room, so its clicks
-     * from that eye are judged by the world. Older ones have no such pose.
+     * from that eye are judged by the world. A 1.13 one that swam in stays down (0.4), an older one has neither eye.
      */
     @ParameterizedTest
     @EnumSource(Packets.class)
@@ -281,7 +281,9 @@ class ModernScaffoldAttackTest {
                         test.checks.drain(room(pose));
                         test.idle(how, 4);
                     }
-                    boolean own = protocol >= 477 && pose >= (eye == SWIM_EYE ? SwimPose.LYING : SwimPose.CROUCHED);
+                    // A 1.13 client that swam in stays down until it can stand.
+                    boolean own = protocol >= 477 ? pose >= (eye == SWIM_EYE ? SwimPose.LYING : SwimPose.CROUCHED)
+                            : protocol == V1_13_2 && eye == SWIM_EYE && pose != SwimPose.OWN;
                     assertEquals(own ? 0 : 20, test.checks.failures(CheckType.SCAFFOLD_B),
                             protocol + " " + pose + " " + eye + test.raised);
                 }

@@ -13,6 +13,7 @@ import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.SwimPose;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.LookVector;
@@ -131,10 +132,14 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         final int targetId;
         final double[] eye;
         /**
-         * The bottom of the eye box in the swimming pose, or NaN if {@link #eye} covers every pose: {@link #eye} has the
-         * upright ones, and an attack it proves is judged again with {@link #lowered} if {@link LowPose} allows it.
+         * The bottom of the eye box in the lowest pose, or NaN if {@link #eye} covers every pose: {@link #eye} has the ones
+         * the client's packets say, and an attack it proves is judged again with {@link #lowered} if {@link LowPose}
+         * allows it for the feet at {@code feetY}, {@code slack} off.
          */
         final double lowEye;
+        final double feetY;
+        final double slack;
+        final boolean maySwim;
         final double[][] targets;
         /** Unit look directions the client may have aimed along, 3 numbers each ({@code x, y, z}). */
         final double[] looks;
@@ -145,12 +150,16 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         final String name;
         final long pingNanos;
 
-        Query(long nanos, int targetId, double[] eye, double lowEye, double[][] targets, double[] looks, double reach,
-              long ackedSequence, boolean creative, UUID player, String name, long pingNanos) {
+        Query(long nanos, int targetId, double[] eye, double lowEye, double feetY, double slack, boolean maySwim,
+              double[][] targets, double[] looks, double reach, long ackedSequence, boolean creative, UUID player,
+              String name, long pingNanos) {
             this.nanos = nanos;
             this.targetId = targetId;
             this.eye = eye;
             this.lowEye = lowEye;
+            this.feetY = feetY;
+            this.slack = slack;
+            this.maySwim = maySwim;
             this.targets = targets;
             this.looks = looks;
             this.reach = reach;
@@ -161,18 +170,18 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             this.pingNanos = pingNanos;
         }
 
-        /** The same attack with the swimming pose among the ones the client may have picked from. */
+        /** The same attack with the lowest pose among the ones the client may have picked from. */
         Query lowered() {
             double[] all = eye.clone();
             all[1] = Math.min(all[1], lowEye);
-            return new Query(nanos, targetId, all, Double.NaN, targets, looks, reach, ackedSequence, creative, player, name,
-                    pingNanos);
+            return new Query(nanos, targetId, all, Double.NaN, feetY, slack, maySwim, targets, looks, reach, ackedSequence,
+                    creative, player, name, pingNanos);
         }
 
         /** True if the client may have picked from a lower pose than {@link #eye} covers. */
         boolean mayLie(BlockView blocks) {
-            return !Double.isNaN(lowEye) && LowPose.possible(blocks, (eye[0] + eye[3]) * 0.5D,
-                    lowEye + EYE_SLACK - AttackGeometry.SWIM_EYE_HEIGHT, (eye[2] + eye[5]) * 0.5D, ackedSequence);
+            return !Double.isNaN(lowEye) && LowPose.lowest(blocks, (eye[0] + eye[3]) * 0.5D, feetY,
+                    (eye[2] + eye[5]) * 0.5D, maySwim, slack, ackedSequence) != SwimPose.OWN;
         }
     }
 
@@ -306,9 +315,9 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
         }
         double[] eye = eyeBox(a, a.eyeSlack, new double[6]);
         double lowEye = Double.NaN;
-        if (a.poseByWorld) {
+        if (a.eyeLowest < a.eyeLow || a.maySwim) {
             eye[1] = a.eyeY + a.eyeLowUpright - a.eyeSlack - EYE_SLACK;
-            lowEye = a.eyeY + AttackGeometry.SWIM_EYE_HEIGHT - a.eyeSlack - EYE_SLACK;
+            lowEye = a.eyeY + a.eyeLowest - a.eyeSlack - EYE_SLACK;
         }
         double[][] targets = targetBoxes(target, box, a.targetBorder());
         if (!withinReach(eye, targets)) {
@@ -316,9 +325,9 @@ public final class WallChecks implements AttackListener, PlayerContext.TickListe
             // eye and target, so a far position the client claims would cost unbounded main-thread work.
             return null;
         }
-        return new Query(a.arrivalNanos, a.targetId, eye, lowEye, targets, looks(a), a.lookLimit(),
-                a.ackedSequenceAtArrival, a.reachLimit != AttackResult.SURVIVAL_REACH, player.uuid(), player.name(),
-                player.latency().medianRttNanos());
+        return new Query(a.arrivalNanos, a.targetId, eye, lowEye, a.eyeY, a.eyeSlack, a.maySwim, targets, looks(a),
+                a.lookLimit(), a.ackedSequenceAtArrival, a.reachLimit != AttackResult.SURVIVAL_REACH,
+                player.uuid(), player.name(), player.latency().medianRttNanos());
     }
 
     /** Network thread: attack on {@code targetId} may reach the server now ({@code q} null: not judgeable). */

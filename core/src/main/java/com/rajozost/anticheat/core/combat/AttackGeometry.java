@@ -144,8 +144,8 @@ public final class AttackGeometry {
     private boolean itemPick;
     // The attacker's pose facts for the next evaluation (setPose).
     private boolean swimPossible;
-    /** 1.14+ on a server whose blocks are looked up: the client crouches or lies by itself for want of room. */
-    private boolean crouches;
+    /** 1.9+: without room for its box the client has a lower pose than its shift key says ({@link SwimPose}). */
+    private boolean staysLow;
     private boolean forcedPossible;
     /** {@link #eyes} adds the poses the client's packets do not say ({@link #lowEyes}). */
     private boolean lowEyes;
@@ -166,7 +166,7 @@ public final class AttackGeometry {
         headYaw = Protocols.picksWithHeadYaw(protocol);
         skipsTicks = Protocols.skipsTicks(protocol, tickEnd);
         swims = Protocols.swims(protocol);
-        crouches = Protocols.crouchesUnderBlocks(protocol);
+        staysLow = Protocols.newerThan18(protocol);
         flyingShiftStands = Protocols.flyingShiftStands(protocol);
         itemPick = Protocols.picksWithItemRange(protocol);
         cachedLooks = -1;
@@ -202,10 +202,10 @@ public final class AttackGeometry {
 
     /**
      * Whether the world around the attacker is looked up for a hit only a lower pose explains ({@code SwimPose}): then a
-     * 1.14+ client may also have crouched or lain down for want of room.
+     * 1.9+ client may also have had one for want of room.
      */
     public void setWorldKnown(boolean known) {
-        forcedPossible = crouches && known;
+        forcedPossible = staysLow && known;
     }
 
     /** Whether the client may have had a lower pose than its packets say ({@link #setPose}, {@link #setWorldKnown}). */
@@ -275,7 +275,7 @@ public final class AttackGeometry {
         if (forced && n == 1 && !sneaking) {
             eyeHeights[n++] = sneakEye;
         }
-        if (swimPossible || forced) {
+        if (swimPossible || forced && swims) {
             eyeHeights[n++] = SWIM_EYE_HEIGHT;
         }
         return scaleCount == 0 || scaleCount == 1 && scales[0] == 1.0D ? n : scaled(n);
@@ -764,7 +764,8 @@ public final class AttackGeometry {
         out.eyeHigh = Math.max(eyeHeights[0], eyeHeights[eyeCount - 1]);
         // The swimming pose comes last, after one or two upright ones.
         out.eyeLowUpright = Math.min(eyeHeights[0], eyeHeights[Math.max(0, swimPossible ? eyeCount - 2 : eyeCount - 1)]);
-        out.poseByWorld = swims;
+        // How low its pose can be where the world leaves no room, or in water.
+        out.eyeLowest = swims ? SWIM_EYE_HEIGHT : staysLow ? sneakEye : Double.NaN;
         out.maySwim = swimPossible;
         out.pickBorder = border;
         out.itemPick = itemPick;

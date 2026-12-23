@@ -28,6 +28,7 @@ Release by release against Grim, ViaVersion's settings, ViaFabricPlus and the op
 | Sneaking eye | ≤1.13.2 / 1.14+ | `1.62F - 0.08F` / `1.27F` | 1.14+ crouching pose, `withEyeHeight(1.27F)` |
 | Crouching while flying | 1.14+ | standing pose | `updatePlayerPose`: `isShiftKeyDown() && !abilities.flying` |
 | Swimming eye | 1.13+ | `0.4F` | swimming pose; swimming needs sprinting in water |
+| No room for the standing box | ≤1.13.2 / 1.14+ | the box and eye it has stay (sneaking 1.65 and 1.54, 1.13 also swimming 0.6 and 0.4), without the shift key / it crouches (1.5, 1.27) or lies (0.6, 0.4) by itself | `EntityPlayer.updateSize` sets a box only where it fits, `getEyeHeight` asks the height / `Player.updatePlayerPose` |
 | Sneak state at an attack | 1.9+ | the last one sent | a change of the shift key is sent in the tick that made it, after that tick's attacks, and the pose changes in the same tick; the next tick picks with it (`LocalPlayer.tick`, `Player.updatePlayerPose`) |
 | Pick yaw | ≤1.10 / 1.11+ | head yaw (previous tick) / current | 1.9-1.10 `EntityLivingBase.getLook(1.0F)` uses `rotationYawHead` (MC-67665); 1.11+ `LocalPlayer` overrides it (`getViewYRot`: current yaw unless riding) |
 | Look formula | ≤1.12.2 / 1.13+ | `getVectorForRotation` / `calculateViewVector` | 1.13+: `(sin(-yaw) cos(pitch), -sin(pitch), cos(-yaw) cos(pitch))`, no half turn |
@@ -707,9 +708,10 @@ What `AttackGeometry` measures a hit from, by what the packets prove (Reach, Hit
   within a block of the player's box (it was set in the tick before, from where the player stood a tick earlier), or a
   block in the way of a standing player. Neither: the hit is judged without that eye. A block that changed or is not
   known to the client, or more hits than fit: judged with it, as before.
-- **No room (1.14+, 2026-12-23)**. A client under a block 1.5 to 1.8 above its feet crouches (eye 1.27) and under a lower
-  one lies (0.4), without shift or sprint, and no packet says so. Its hits wait in the same way (`lowestPose`), without
-  the water for a client that does not sprint. Before, they were judged from the standing eye and could fail Hitbox.
+- **No room (2026-12-23)**. A 1.14+ client under a block 1.5 to 1.8 above its feet crouches (eye 1.27) and under a lower
+  one lies (0.4), without shift or sprint, and no packet says so. A 1.9-1.13.2 client that sneaked in keeps its eye at
+  1.54 after the shift key, a 1.13 one that swam in at 0.4. Their hits wait in the same way (`lowestPose`), without the
+  water for a client that does not sprint. Before, they were judged from the standing eye and could fail Hitbox.
 - A use's own flying packet (1.17+, the position and look repeated) is not counted as a tick: counting it hid a skipped
   one for a second.
 
@@ -869,8 +871,8 @@ catch-up allowed). A check judges as soon as no tick is left, and otherwise take
   yaw: 1.8.9's combinations of previous, current and tick-end rotation; 1.11+ the current rotation, and the previous one
   as well while a skipped tick is left for the click; 1.21.11+ also the previous yaw with the current pitch, the item
   pick), and the eye grown by the move threshold whenever the position may lie behind (a skipping client never has an
-  exact eye). A, B and C take every eye and rotation; a click only the eye of a lower pose explains (0.4 swimming; from
-  1.14 also 0.4 and 1.27 where the client has no room and lies or crouches by itself) waits (`PoseClicks`, 16 at most)
+  exact eye). A, B and C take every eye and rotation; a click only the eye of a lower pose explains (0.4 swimming;
+  also the ones a client has where a block leaves no room to stand, "No room" above) waits (`PoseClicks`, 16 at most)
   until the main thread has looked for water or a low ceiling around the player, as Reach and Hitbox do (`SwimPose`), and
   is judged without that eye if there was none. InteractA-E do the same. E judges clicks with one certain eye, and those of a sprinting 1.13+
   client that the upright eye hits; a look that only grazes the clicked cell's cube uses a skipped tick, where another
@@ -1101,7 +1103,8 @@ players, only flags. Facts, the comparison with Mojang's code and the measuremen
   state they were sent, which ViaVersion joins on the server (`serverside-blockconnections`).
 - Another player's box is 1.65 high while it sneaks for 1.9-1.13.2 clients, 1.5 for 1.14+; ViaVersion passes the flag.
 - The swimming pose (eye 0.4) needs water at the position the previous tick started with, or no room to stand
-  (`Entity.updateSwimming`, `Player.updatePlayerPose`): `SwimPose` asks the blocks, for the walls (`LowPose`) as for the reach.
+  (`Entity.updateSwimming`, `Player.updatePlayerPose`): `SwimPose` asks the blocks, for the walls (`LowPose`) as for the reach. Up to
+  1.12.2 the walls take the sneaking eye there, and the water counts only for a client that may sprint (from 2026-12-23).
 
 ## BadPackets and PacketOrder (from 2026-12-22)
 
@@ -1312,8 +1315,8 @@ Measured: `docs/checks/antifireball.md`.
   1.8 traces replayed as 1.9+.
 - Entity pushing: ViaVersion's `prevent-collision` (default on) turns the 1.9+ collision rule off for players; with
   it off, the 1.9+ push rules are not modelled separately from 1.8's.
-- The lower eyes (0.4 swimming or lying, 1.27 crouched without shift) are allowed only where a 1.13+ client that may
-  sprint can have swum (water within a block of its box) or a block is in the way of a standing one ("The eye of a 1.9+
+- The lower eyes (0.4 swimming or lying, 1.27 or 1.54 crouched without shift) are allowed only where a 1.13+ client that
+  may sprint can have swum (water within a block of its box) or a block is in the way of a standing one ("The eye of a 1.9+
   client"). There a dry sprinter still gets the swimming one.
 - A 1.9-1.21.1 client standing still and spamming swings while it digs has its FastBreakA ticks bounded only by the
   clock since its last flying packet (each span counts the ticks it may hold), not by its swings.

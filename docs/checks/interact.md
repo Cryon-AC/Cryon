@@ -76,8 +76,9 @@ counts a sneaking player as cover only where its crouching box (1.5) covers too,
 interaction is certainly one tick (a 1.9-1.21.1 client's others may have moved on through skipped ticks before it). A
 pick from inside the dug block hits it in every release.
 
-**Lower poses (A-E, 1.13+ clients, 2026-12-23).** A 1.14+ client without room for its box crouches (eye 1.27) or lies (0.4)
-by itself, a sprinting 1.13+ one may swim (0.4), and no packet says so. An interaction only such an eye explains waits
+**Lower poses (A-E, 1.9+ clients, 2026-12-23).** A 1.14+ client without room for its box crouches (eye 1.27) or lies (0.4)
+by itself, a 1.9-1.13.2 one keeps the lower eye it came in with (1.54 sneaking, 0.4 swimming), a sprinting 1.13+ one may
+swim (0.4), and no packet says so. An interaction only such an eye explains waits
 (`PoseClicks`, 16 at most) until the main thread has looked at the blocks the client had around it (`SwimPose`): 1.5
 blocks of room allow the crouching eye, less the lying one, water the lying one for a client that may sprint. Without
 them it fails as before, one tick later. Before, the crouched and lying player failed A, D and ScaffoldB (packet fuzzer,

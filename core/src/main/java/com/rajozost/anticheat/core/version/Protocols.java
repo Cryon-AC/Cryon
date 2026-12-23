@@ -133,7 +133,8 @@ public final class Protocols {
 
     /**
      * 1.14+ ({@code Player.updatePlayerPose}): without room for the box of its pose the client crouches, or lies down where
-     * the crouching box has none either, whatever its shift key.
+     * the crouching box has none either, whatever its shift key. A 1.9-1.13.2 client only stays as low as it was
+     * ({@link #lowestBox}), with the eye of that box.
      */
     public static boolean crouchesUnderBlocks(int protocol) {
         return protocol >= V1_14;

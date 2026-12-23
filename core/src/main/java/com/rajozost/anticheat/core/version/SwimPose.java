@@ -3,16 +3,18 @@ package com.rajozost.anticheat.core.version;
 import com.rajozost.anticheat.geometry.Aabb;
 
 /**
- * Whether a 1.13+ client can have had a lower pose than its packets say where it attacked or clicked a block, from the
- * blocks around it (docs/CLIENT-1.9.md): the swimming one (eye 0.4, box 0.6 high) or, from 1.14, the crouching one
- * without the shift key (eye 1.27, box 1.5). The pose a click is picked with was set in the tick before, in two cases:
+ * Whether a 1.9+ client can have had a lower pose than its packets say where it attacked or clicked a block, from the
+ * blocks around it (docs/CLIENT-1.9.md): the swimming one (1.13+, eye 0.4, box 0.6 high) or the crouching one without the
+ * shift key (eye 1.27, box 1.5; up to 1.13.2 1.54 and 1.65). The pose a click is picked with was set in the tick before,
+ * in two cases:
  * <ul>
  *   <li>Swimming ({@code Entity.updateSwimming}): sprinting and in water at the start of that tick, so where the client
  *       stood a tick earlier still: water within {@link #TICK_MOVE} of the attack's position.</li>
  *   <li>Crawling: no room for a higher box where it stood at the end of that tick, the attack's position (1.14+
  *       {@code Player.updatePlayerPose}: not even the crouching one, 1.5; 1.13 {@code EntityPlayer.updateSize}: a client
  *       that swam into a gap stays 0.6 high until its 1.8 box fits). The swimming box always has room, so what is in the
- *       way is higher than 0.6 above its feet. Where only the 1.8 box has no room a 1.14+ client crouches.</li>
+ *       way is higher than 0.6 above its feet. Where only the 1.8 box has no room a 1.14+ client crouches, and a
+ *       1.9-1.13.2 one that sneaked in keeps that box and its eye after the shift key.</li>
  * </ul>
  */
 public final class SwimPose {
@@ -33,7 +35,7 @@ public final class SwimPose {
 
     /** The lowest pose the client can have had: the one its packets say. */
     public static final int OWN = 0;
-    /** 1.14+: also the crouching one, without the shift key. */
+    /** Also the crouching one, without the shift key. */
     public static final int CROUCHED = 1;
     /** Also the swimming one. */
     public static final int LYING = 2;

@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.wall.BlockView;
+import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
@@ -139,6 +140,9 @@ class ModernInteractTest {
         // 1.13 sneaks with 1.54 (the crouching pose came with 1.14).
         start(Protocols.V1_13);
         crouchedDig();
+        // Its swimming eye would explain them: judged once the world has said there is room to stand.
+        assertEquals(0, checks.failures(CheckType.INTERACT_D));
+        answered();
         assertEquals(2, checks.failures(CheckType.INTERACT_D));
     }
 
@@ -411,11 +415,11 @@ class ModernInteractTest {
         assertEquals(0, checks.playerJudged());
     }
 
-    // ---- 1.14+ under a low block: the client crouches or lies by itself ----------------------------------------------
+    // ---- 1.9+ under a low block: a lower eye without a packet that says it --------------------------------------------
 
-    /** Digs the block at (3, y, 0), aimed 0.1 under its upper edge from {@code eye} over the feet: higher eyes look over it. */
+    /** Digs the block at (3, y, 0), aimed just under its upper edge from {@code eye} over the feet: higher eyes look over it. */
     private void digFrom(double eye, int y) {
-        pitch = (float) Math.toDegrees(Math.atan2(py + eye - (y + 0.9), 2.5));
+        pitch = (float) Math.toDegrees(Math.atan2(py + eye - (y + 0.99), 2.5));
         tick();
         tick();
         dig(3, y, 0);
@@ -423,18 +427,19 @@ class ModernInteractTest {
     }
 
     /**
-     * Digs only the crouching (1.27) or the swimming (0.4) eye explains: the client's own where a block leaves no room
-     * for the standing box (1.5 blocks high) or the crouching one either (1 high), a cheat's in the open and for a client
-     * without that pose.
+     * Digs only the crouching (1.27, up to 1.13.2 1.54) or the swimming (0.4) eye explains: the client's own where a block
+     * leaves no room for the standing box (1.5 blocks high) or the crouching one either (1 high), a cheat's in the open and
+     * for a client without that pose. A 1.13 client that swam in stays down under both.
      */
     @Test
     void digsFromALowerPoseAreJudgedByTheWorld() {
         double lying = (double) 0.4F;
         double crouching = (double) 1.27F;
+        double sneaking = SelfState.EYE_HEIGHT_SNEAKING;
         double standing = (double) 1.62F;
-        for (int protocol : new int[]{Protocols.V1_12, Protocols.V1_13, Protocols.V1_14, Protocols.V1_21_11}) {
+        for (int protocol : new int[]{Protocols.V1_9, Protocols.V1_12, Protocols.V1_13, Protocols.V1_14, Protocols.V1_21_11}) {
             for (int[] room : new int[][]{{0, 65}, {1, 66}, {0, 66}, {0, 256}}) {
-                for (double eye : new double[]{lying, crouching, standing}) {
+                for (double eye : new double[]{lying, crouching, sneaking, standing}) {
                     ModernInteractTest test = new ModernInteractTest();
                     test.start(protocol);
                     test.py = 64.0 + 0.5 * room[0];
@@ -443,7 +448,8 @@ class ModernInteractTest {
                         test.digFrom(eye, 65);
                     }
                     double height = room[1] - test.py;
-                    double lowest = protocol < Protocols.V1_14 || height >= 1.8 ? standing : height >= 1.5 ? crouching : lying;
+                    double lowest = height >= 1.8 ? standing : protocol < Protocols.V1_13 ? sneaking
+                            : protocol >= Protocols.V1_14 && height >= 1.5 ? crouching : lying;
                     String what = protocol + ", " + height + " high, eye " + eye + ": ";
                     assertEquals(eye >= lowest ? 0 : 20, test.checks.failures(CheckType.INTERACT_D), what + test.raised);
                     assertEquals(0, test.checks.failures(CheckType.INTERACT_C), what + test.raised);

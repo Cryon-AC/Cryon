@@ -15,7 +15,7 @@ import com.rajozost.anticheat.geometry.LookVector;
  *   <li>Eye: standing 1.62; sneaking 1.54, or the 1.14+ crouching pose's 1.27 (both while the sneak state may have
  *       changed since the pick, or while a 1.14+ player may fly: shift then keeps the standing pose); 1.13+ swims with
  *       the eye at 0.4 while it may sprint (the server does not know whether it is in water); 1.14+ without room for
- *       its pose crouches or lies by itself ({@link #lowerEye}).</li>
+ *       its pose crouches or lies by itself, and 1.9-1.13.2 stays as low as it was ({@link #lowerEye}).</li>
  *   <li>Position: exact after a flying packet with a position; within the release's move threshold (0.03, 2.0E-4 from
  *       1.18.2) when the last one omitted it, and always for a client that skips idle ticks (the pick's tick may have
  *       followed ticks that moved less than that without a packet).</li>
@@ -155,19 +155,24 @@ public final class BlockPick {
     }
 
     /**
-     * The eye height of a pose below the ones the client's packets say: {@link SwimPose#CROUCHED} or
-     * {@link SwimPose#LYING}; NaN if the release has no such pose here ({@code maySwim}: {@link #maySwim} at the click).
+     * The eye height of a pose below the ones the client's packets say: {@link SwimPose#CROUCHED} (1.9+) or
+     * {@link SwimPose#LYING} (1.13+); NaN if the release has no such pose.
      */
-    public double lowerEye(int pose, boolean maySwim) {
+    public double lowerEye(int pose) {
         if (pose == SwimPose.CROUCHED) {
-            return crouches ? sneakEye : Double.NaN;
+            return modern ? sneakEye : Double.NaN;
         }
-        return crouches || maySwim ? SWIM_EYE_HEIGHT : Double.NaN;
+        return swims ? SWIM_EYE_HEIGHT : Double.NaN;
+    }
+
+    /** The lowest eye height of a client whose world allows down to {@code pose}; NaN up to 1.8.9. */
+    public double lowestEye(int pose) {
+        return lowerEye(swims && pose >= poseNeeded(SwimPose.LYING) ? SwimPose.LYING : SwimPose.CROUCHED);
     }
 
     /**
-     * The pose the world must allow for the client's eye to have been the one of {@code pose}: a 1.13 client that swam
-     * into a gap stays as low as it was until its standing box fits.
+     * The pose the world must allow for the client's eye to have been the one of {@code pose}. Up to 1.13.2 a client that
+     * sneaked or swam into a gap stays as low as it was until its standing box fits.
      */
     public int poseNeeded(int pose) {
         return crouches ? pose : SwimPose.CROUCHED;

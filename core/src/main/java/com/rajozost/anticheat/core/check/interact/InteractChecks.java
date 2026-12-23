@@ -67,8 +67,8 @@ import java.util.function.Supplier;
  * threshold as slack on the eye, always for a client that skips idle ticks; InteractB with the release's pick border (0
  * from 1.9) and the crouching box of a sneaking player for a 1.14+ viewer, only where the span up to the interaction is
  * certainly one tick (the others' interpolation may have run on through skipped ticks). A pick from inside the dug
- * block hits it in every release. A judgement only the eye of a lower pose passes (a 1.13+ swimmer's; a 1.14+ client's
- * that crouches or lies by itself where a block leaves no room) waits for the main thread to look at the blocks around
+ * block hits it in every release. A judgement only the eye of a lower pose passes (a 1.13+ swimmer's; the one of a
+ * 1.14+ client that crouches or lies by itself, or a 1.9-1.13.2 one that stays low, where a block leaves no room) waits for the main thread to look at the blocks around
  * the player ({@link PoseClicks}), so no such eye counts in the open. ViaVersion drops off-hand block clicks and turns a
  * click without a block into a
  * face-255 {@code C08}, which is not judged; the cursor keeps the 1/16 quantisation.
@@ -120,7 +120,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         final UUID player;
         final String name;
         final long pingNanos;
-        /** 1.13+: how low {@link #eye} goes in the crouching and the swimming pose (NaN: not one of the release's). */
+        /** 1.9+: how low {@link #eye} goes if the world allows the crouching or the swimming pose. */
         double crouchedEye = Double.NaN;
         double lyingEye = Double.NaN;
         double feetY;
@@ -441,8 +441,8 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
                     q.feetY = eyeBaseY[i];
                     q.slack = unreported(i);
                     q.maySwim = maySwim[i];
-                    q.crouchedEye = eyeBaseY[i] + pick.lowerEye(SwimPose.CROUCHED, maySwim[i]) - q.slack - EYE_SLACK;
-                    q.lyingEye = eyeBaseY[i] + pick.lowerEye(SwimPose.LYING, maySwim[i]) - q.slack - EYE_SLACK;
+                    q.crouchedEye = eyeBaseY[i] + pick.lowestEye(SwimPose.CROUCHED) - q.slack - EYE_SLACK;
+                    q.lyingEye = eyeBaseY[i] + pick.lowestEye(SwimPose.LYING) - q.slack - EYE_SLACK;
                 }
                 queue.add(q);
                 queued.incrementAndGet();
@@ -753,7 +753,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         return best;
     }
 
-    // ---- 1.13+: what only the eye of a lower pose explains -----------------------------------------------------------
+    // ---- 1.9+: what only the eye of a lower pose explains ------------------------------------------------------------
 
     /** Looks from the eyes of the poses the client's packets say. */
     private void ownEyes(int i) {
@@ -764,7 +764,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
 
     /** Looks from the eye of {@code pose} instead. False if the client has no such pose below those. */
     private boolean lowerEye(int i, int pose) {
-        double height = lowers[i] ? pick.lowerEye(pose, maySwim[i]) : Double.NaN;
+        double height = lowers[i] ? pick.lowerEye(pose) : Double.NaN;
         if (!(height < eyeHeights[i * BlockPick.MAX_EYES])) {
             return false;
         }
@@ -1005,7 +1005,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         if (pose == SwimPose.OWN) {
             return false;
         }
-        if (pose == SwimPose.CROUCHED && q.crouchedEye == q.crouchedEye) {
+        if (pose == SwimPose.CROUCHED) {
             bottom = q.crouchedEye;
         }
         if (!(bottom < q.eye[1])) {

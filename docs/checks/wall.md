@@ -501,9 +501,10 @@ release (decompiled clients; `RayShapes.*(..., protocol)`, `AttackResult`, `Prot
   ahead certainly makes no corner, a gate's upper part when no cobblestone wall is at its ends, a wall's post when
   exactly one side of an axis is joined. A neighbour the client may not have had joins nothing.
 - **No shape on 1.9+:** flowers (drawn and traced with an offset per position).
-- **Swimming.** A 1.13+ client's eye may be 0.4 high while it sprints in water or lies under a low ceiling. The
-  proofs start from the upright eyes; an attack they prove is judged again with the low eye if there is water within a
-  block of the player, something in the way of a standing one, or a block the client may not have had (`SwimPose`). Asked
+- **Swimming and low ceilings.** A 1.13+ client's eye may be 0.4 high while it sprints in water or lies under a low
+  ceiling, and a 1.9-1.12.2 one keeps the sneaking eye there without the shift key. The proofs start from the upright
+  eyes; an attack they prove is judged again with the low eye if there is water within a block of the player (only if it
+  may sprint), something in the way of a standing one, or a block the client may not have had (`SwimPose`). Asked
   only for attacks that would fail, and again at the confirmation. WallB and WallE run on the network thread without
   the world and keep the low eye for every sprinting 1.13+ client.
 - **1.21.11+ with an item in hand.** The look only has to reach the target's box grown by 0.1 (ViaVersion's attack
