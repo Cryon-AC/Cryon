@@ -206,7 +206,7 @@ ignore boxes the rebuilt player box reaches by no more than `TOUCH` (a client he
      off the edge both stop dead). After a sneak hop from rest at an edge the legit air tick failed by 0.0014
      (`MovementPredictorTest.heldBackAtAnEdgeIsATie`: 67 failures, now 0; found by the 1.9+ harness of #308 on
      1.12.2). Now, where sneaking may hold a move back and an edge is within reach, the other inputs are tried for a
-     tie (`InputSearch.edgeMayHold`; a floor of full cubes as far as any input reaches stops early as before).
+     tie (`MoveReach.edgeMayHold`; a floor of full cubes as far as any input reaches stops early as before).
      New scenario `holes-sneak-flicker` (new keys every tick by holes a block deep).
 - `PhysicsOracleTest` and the 1.7 oracle now also compare `inWeb` and `inWater` (the flags the next tick starts from).
 
