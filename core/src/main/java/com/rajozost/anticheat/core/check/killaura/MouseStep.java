@@ -50,11 +50,6 @@ public final class MouseStep {
         return step > 0.0D;
     }
 
-    /** Bound on the error of {@link #step()} (of the samples' fit). */
-    double stepError() {
-        return stepError;
-    }
-
     /** Counts the times the step was replaced by a different one (sensitivity changed), not refined. */
     public int changes() {
         return changes;

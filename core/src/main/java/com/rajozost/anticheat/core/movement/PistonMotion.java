@@ -260,19 +260,6 @@ public final class PistonMotion implements BlockStates {
         }
     }
 
-    /**
-     * The server's own block arrived before the client's tile entities finished ({@code S23} on a moving block:
-     * {@code BlockPistonMoving.breakBlock} runs {@code clearPistonTileEntity}): every moving block is placed at once,
-     * without a push.
-     */
-    public void finishAll() {
-        for (int i = 0; i < moving; i++) {
-            if (tAlive[i]) {
-                finish(i);
-            }
-        }
-    }
-
     private void finishAt(int x, int y, int z) {
         int t = find(x, y, z);
         if (t >= 0) {

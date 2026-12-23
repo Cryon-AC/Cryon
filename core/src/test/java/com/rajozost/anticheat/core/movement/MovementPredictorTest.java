@@ -1028,7 +1028,7 @@ class MovementPredictorTest {
                 min = Math.min(min, o.minShare);
                 max = Math.max(max, o.maxShare);
             }
-            System.out.println(c + ": " + knockbacks + " knockbacks, VelocityD found " + found + ", share " + min
+            System.out.println(c + ": " + knockbacks + " knockbacks, found " + found + ", share " + min
                     + " .. " + max);
             results.append(String.format("%s %d/%d share %.3f..%.3f; ", c, found, knockbacks, min, max));
             ok &= found > knockbacks / 3 && max < 0.9;

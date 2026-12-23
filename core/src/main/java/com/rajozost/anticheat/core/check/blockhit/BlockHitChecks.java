@@ -221,16 +221,4 @@ public final class BlockHitChecks extends CheckFamily implements PlayerContext.I
     public long episodes() {
         return episodes;
     }
-
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
-    }
 }

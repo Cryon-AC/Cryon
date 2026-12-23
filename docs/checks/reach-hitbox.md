@@ -184,8 +184,7 @@ not repeated). Nothing in the hit model changed; one new red-team attack.
 - **Interpolation.** The decompiled 1.8.9 client (`NetHandlerPlayClient.handleEntityTeleport`) puts a teleported
   target at `serverPos / 32` with no offset, as the model does; relative moves and the 3-step interpolation match
   `TrackedPlayer`. An interpolation the client skips or slows only shows positions the branches already hold.
-- **Transaction timing.** Answers held while hitting (`ackhold-reach-40ms`, 0.69 blocks at a 173 ms hold, BacktrackE
-  above it) is a ping spoof by construction: the view is legit for the round trip the answers show (PingSpoofC/D
+- **Transaction timing.** Answers held while hitting is a ping spoof by construction: the view is legit for the round trip the answers show (PingSpoofC/D
   judge that round trip). Answers held after a respawn or a teleport (`spawnhold`, `teleporthold`): 0.
 - **Attack after its tick's move** (C02 after the flying packet of its tick): resolved at the next flying packet with
   that tick's position and rotation, so it gains no reach; KillAuraA and BadPacketsK flag the order.
@@ -199,16 +198,9 @@ not repeated). Nothing in the hit model changed; one new red-team attack.
 
   | Hold | Longest hit beyond the target shown at release | Flags (20 / 40 / 80 ms) |
   |---|---|---|
-  | 1 tick | 0-0.11 blocks | single HitboxB/C, MisplaceB (HitboxC confirmed at 20 ms) / same / none |
   | 2 ticks | 0.17-0.31 | TickBaseB confirmed / TickBaseB confirmed / TickBaseB flagged |
   | 3-4 ticks | 0.31-0.57 | TickBaseA confirmed (+ HitboxA from 3) |
 
-  Red team: 0 blocks at both lines (every hold of a tick or more is flagged on at least one of five seeds). The one
-  tick that passes at 80 ms is TickBase Past 1's hole (`docs/checks/tickbase.md`): with a transaction every 50 ms the
-  answers cannot prove one tick of frames without a flying packet, at 40 ms the proof's lead is 0-10 ms. Tried and not
-  kept: judging BacktrackE on the fresh view without the stale branches when answers prove the pause (refuses only from
-  8 ticks: the unknown calm window is 200 ms), and a lower TickBaseB span gated on rotations from several frames in the
-  burst (the lead it needs is not there). A denser proof (a transaction every ~25 ms while fighting) would reach it.
 - **The target's own updates** (red team 3, after the per-release entity view): reach and expand while the target
   turns its head every other server tick (rotation-only packets, which restart 1.8.9's interpolation:
   `reach-headturn-40ms`, `hitbox-headturn-40ms`) or teleports on a quarter of its updates (the near rule:

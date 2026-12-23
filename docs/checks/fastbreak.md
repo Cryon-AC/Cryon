@@ -125,7 +125,6 @@ Haste II switched on and off while mining (43), Clumsy lag (46), Efficiency V (4
 before breaks (14). The lowest damage of a legit break was 1.000 (dirt by hand, exactly vanilla) and 1.067 otherwise:
 the model is tight, and with margin 0 a table error in BreakSpeed shows up as a false flag at once.
 
-
 ## Float and effect timing regression (#82)
 
 The 119 corpus and 58 archive traces replayed with defaults and ClaudeConfig give 203 timed legitimate breaks,

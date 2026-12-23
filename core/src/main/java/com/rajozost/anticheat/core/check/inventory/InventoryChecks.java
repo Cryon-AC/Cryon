@@ -256,18 +256,6 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
         return turnTicksJudged;
     }
 
-    public double buffer() {
-        return a.buffer();
-    }
-
-    public int violations() {
-        return a.violations();
-    }
-
-    public long failures() {
-        return a.failures();
-    }
-
     /** Windows that were open and have closed. */
     public long windowsJudged() {
         return windowsJudged;

@@ -176,20 +176,8 @@ Swept further (3 seeds each, not in the baseline): smart Backtrack at 30-60 / 50
 BacktrackA at 20 ms; TickBase Past 3 ticks (TickBaseA) and Future 2-3 ticks (TimerA) are caught; Timer pulses
 0.95x/1.05x and 0.8x/1.25x are caught by TimerA.
 
-**Holes left open:**
-
-- Random FakeLag at an 80 ms+ floor: BacktrackA-C and FakeLagA abstain above 80 ms (from 2026-12-19 FakeLagD judges
-  it at any floor when it flushes on the player's hit). Smart Backtrack there is
-  BacktrackF's since 2026-12-15: the earlier attempt compared answers while the target *moves* away (confounded in
-  the legit combat simulation); BacktrackF compares them by the target's *next* move, stratified by the current one,
-  which no network can correlate with.
-- TickBase that shifts 1 tick (Past 1, Future 1): the gain is 50 ms, one tick plus a frame, which a rendering
-  client's own tick timing covers. Past 2 is TickBaseB's (2026-12-15; at any ping from 2026-12-22), Future 2 TimerA's.
-- A log-normal "human" clicker: no AutoClicker check fires; telling it from a hand needs per-player
-  statistics, not a fixed rule.
-
 The automatic red team (`docs/REDTEAM.md`) searches these generators' cheat settings for the strongest one no check
-flags and keeps the resulting hole map as its own baseline.
+flags; its baseline guards against a check getting weaker.
 
 ## Player-automation modules (2026-12-22)
 

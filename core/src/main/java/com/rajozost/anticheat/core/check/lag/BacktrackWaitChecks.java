@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.lag;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -60,7 +61,8 @@ import java.util.function.Supplier;
  *
  * <p>O(1) per packet, no allocation: a ring of the last {@value #RING} transactions and {@value #TARGETS} targets.
  */
-public final class BacktrackWaitChecks implements PlayerContext.TransactionListener, PlayerContext.EntityMoveListener,
+public final class BacktrackWaitChecks extends CheckFamily
+        implements PlayerContext.TransactionListener, PlayerContext.EntityMoveListener,
         PlayerContext.TickListener, AttackListener {
 
     static final int WINDOW = 600;
@@ -88,9 +90,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     static final long BURST_MS = 5L;
     private static final long BURST_NANOS = BURST_MS * MS;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.BACKTRACK_F);
+    private final SubCheck check = sub(CheckType.BACKTRACK_F);
     private final SplitHold split;
 
     // Per transaction (sequence modulo RING): which sequence the slot holds, its delay over the floor once answered,
@@ -139,8 +139,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     private double maxZ;
 
     public BacktrackWaitChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.BACKTRACK_F);
         this.split = new SplitHold(config, sink, check);
         java.util.Arrays.fill(slotSeq, -1L);
         java.util.Arrays.fill(slotBurst, -1L);
@@ -314,7 +313,7 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
         openN[prev][next] += 1.0D;
         openSum[prev][next] += x;
         pairs++;
-        CheckSettings s = config.get().get(CheckType.BACKTRACK_F);
+        CheckSettings s = settings(CheckType.BACKTRACK_F);
         double tSum = 0.0D;
         double diffSum = 0.0D;
         double skippedDiff = 0.0D;
@@ -413,18 +412,6 @@ public final class BacktrackWaitChecks implements PlayerContext.TransactionListe
     /** Its highest evidence (for the trace statistics). */
     public int splitEvidence() {
         return split.maxEvidence();
-    }
-
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
     }
 
     public static boolean judges(CheckType type) {

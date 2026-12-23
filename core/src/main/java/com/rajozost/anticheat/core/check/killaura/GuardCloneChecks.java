@@ -764,16 +764,4 @@ public final class GuardCloneChecks extends CheckFamily implements PlayerContext
     public long missedHits() {
         return missedHits;
     }
-
-    public long failures() {
-        return check.failures();
-    }
-
-    public int violations() {
-        return check.violations();
-    }
-
-    public double buffer() {
-        return check.buffer();
-    }
 }
