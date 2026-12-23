@@ -1,11 +1,11 @@
 # Grim benchmark baseline (GrimBenchmarkTest). ./gradlew :replay:grimBenchmark -Dgrim.update=true
 # family	cheat	ours caught	grim caught	legit	ours false alerts	grim false alerts
-family	Reach	16	16	15	144	0	0
-family	Hitbox	13	13	11	144	0	0
-family	Timer	29	27	13	144	0	0
-family	Lag	46	42	10	144	0	0
-family	PingSpoof	7	7	2	144	0	0
-family	AutoClicker	29	27	0	144	0	0
+family	Reach	16	16	15	151	0	0
+family	Hitbox	14	14	12	151	0	2
+family	Timer	29	27	13	151	0	0
+family	Lag	45	40	10	151	0	1
+family	PingSpoof	7	7	2	151	0	0
+family	AutoClicker	30	28	0	151	0	0
 # attack	family	ours	grim	open	kind
 attack	reach-100-40ms	Reach	0.000000	0.000000	-	cheat
 attack	reach-50-40ms	Reach	0.000000	0.000000	-	cheat

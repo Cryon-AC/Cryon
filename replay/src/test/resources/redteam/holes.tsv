@@ -177,6 +177,9 @@ serverlag-tps	15.000000	TPS under 20	tps 5	5/5	-
 serverlag-spikes	900.000000	ms stop	stallMs 900	5/5	-
 slowframes-fights	52.421875	fps under 60	fps 7.578	3/5	52.9: FakeLagA 16
 slowframes-stutter	155.000000	ms længste billede	longestMs 155	5/5	160: FakeLagA 5
+slowframes-heavy-ticks	29.000000	ms pr. tick	tickMs 29	3/5	30: BacktrackA 56
+lossy-line	4.843750	% tab	loss 4.844	5/5	4.922: BacktrackB 2
+lossy-line-proxy	10.000000	% tab	loss 10	5/5	-
 velocity-horizontal	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityB 41 VelocityF 46
 velocity-both	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 65 VelocityB 40 VelocityF 48
 velocity-vertical	0.390625	% knockback fjernet	kept 0.996	5/5	0.781: VelocityA 71

@@ -24,11 +24,11 @@ legit-player-lag-340ms.actrace	legit	AutoClickerH=1
 legit-player-02.actrace	legit	AutoClickerH=2
 reach-vape-3.25-lag-180ms-short.actrace	cheat	HitboxA=3 ReachB=3
 backtrack-vape-latency100.actrace	cheat	AutoClickerE=4 AutoClickerH=3 BacktrackA=102 BacktrackB=53 BacktrackE=28 BacktrackF=9
-backtrack-drip-delay100.actrace	cheat	AutoClickerH=1 AutoClickerJ=2 BacktrackA=8
+backtrack-drip-delay100.actrace	cheat	AutoClickerH=1 AutoClickerJ=2
 backtrack-drip-delay250.actrace	cheat	AimP=1 AutoClickerJ=7
 lagrange-drip-delay300-crashed.actrace	cheat	AutoClickerH=1 BacktrackE=9
 fakelag-vape-latency300.actrace	pending	AutoClickerH=1
-fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 AutoClickerH=3 AutoClickerI=2 BacktrackA=2 CriticalsC=9 CriticalsD=7 FakeLagC=32 TimerC=4
+fakelag-vape-dynamic300.actrace	cheat	AutoClickerE=3 AutoClickerH=3 AutoClickerI=2 CriticalsC=9 CriticalsD=7 FakeLagC=32 TimerC=4
 fakelag-drip-static200.actrace	pending	AutoClickerH=1
 fakelag-drip-static200-legit-flush.actrace	cheat	AimP=1 CriticalsC=4
 timer-drip-5.0-steps-200ms.actrace	cheat	TimerA=4713 TimerB=200 TimerC=4
@@ -47,7 +47,7 @@ legit-lag75-delta002-02.actrace	legit	-
 legit-drop4-delta002.actrace	legit	-
 aimassist-vape-adaptive-closest.actrace	pending	AimP=1
 killaura-vape-angle25-aimassist.actrace	cheat	AutoClickerD=49 AutoClickerI=31 HitboxA=4
-backtrack-drip-delay100-alfa-03.actrace	cheat	AimP=1 AutoClickerJ=9 BacktrackA=39
+backtrack-drip-delay100-alfa-03.actrace	cheat	AimP=1 AutoClickerJ=9 BacktrackA=33
 backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA=27
 backtrack-india-delay100-range2.01-3.25.actrace	cheat	AimP=1 BacktrackC=7 RefillB=2
 blink-vape-outgoing-alfa.actrace	cheat	BlinkB=8 BlinkF=3 FakeLagC=5
@@ -219,6 +219,9 @@ sim-backtrack-150	cheat	BacktrackE=56 BacktrackG=2
 sim-legit-net-long-fights	legit	-
 sim-legit-net-fights-12fps	legit	-
 sim-legit-net-fights-stutter	legit	-
+sim-legit-net-fights-heavy-ticks	legit	-
+sim-legit-net-tcp-loss	legit	-
+sim-legit-net-tcp-loss-proxy	legit	-
 sim-backtrack-30-long	cheat	BacktrackG=5
 sim-backtrack-50-long	cheat	BacktrackA=1 BacktrackG=5
 sim-backtrack-on-hit-300	cheat	BacktrackA=9 BacktrackB=7 BacktrackE=80

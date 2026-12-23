@@ -276,8 +276,7 @@ Found by these bots (2026-12-22), all fixed with a regression test:
 | TimerA forgot how long a 1.9+ client's frame was once it answered more than about two transactions a tick | TimerA confirmed after a freeze of 0.3 s in a fight |
 | Adaptive strictness tightened TimerA to 15 ms, under a slow client's frame (`TimerChecks.frameFloor`, #428) | TimerA confirmed for low-fps players another check had flagged |
 
-`LiveHumansTest.known()` lists what may still confirm: BacktrackG at exactly 20 fps (#402) and BacktrackA on the line that
-loses 2 % of the packets (fixed by #433).
+`LiveHumansTest.known()` lists what may still confirm: BacktrackG at exactly 20 fps (#402).
 
 ## Platform CPU (`LivePerfTest`, B4)
 

@@ -31,9 +31,11 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
   `NetworkSimulation.Clicker.HUMANIZED`, `PLAYBACK` (recorded hand clicks, `HandClicks`), `BUTTERFLY`, `DRAG`, `BURST`
   and `TICKS` (whole tick gaps, optional CPS limiter), `NetworkSimulation.groundShare` and `blockShare` (clicks that hit
   the ground, a tick of sword block after a click; 2026-12-22, #326), `NetworkSimulation.serverTickMs` / `serverStalls` / `serverCatchUp` (server lag),
-  `fightFps` / `longFramesPerSecond` / `longFrameMaxMs` (a client whose frame rate falls, or that stutters, in fights) and
-  `cheatOnTick` for Smart Backtrack too (2026-12-22, #131), the Backtracks `FLUSH_ON_HIT`, `SPLIT_BACKTRACK` and
-  `PULSE_BACKTRACK` with `postTransaction` (the transaction after a tick's moves, 2026-12-22, #336), `MovementSimulation.velocityHorizontal`
+  `fightFps` / `longFramesPerSecond` / `longFrameMaxMs` / `tickCostMs` (a client whose frame rate falls, that stutters,
+  or that works long on every tick in fights), `Link.tcp` / `Link.oneSegment` (lost packets sent again as TCP does, one
+  by one or a tick at a time) and `cheatOnTick` for Smart Backtrack too (2026-12-22, #131), the Backtracks
+  `FLUSH_ON_HIT`, `SPLIT_BACKTRACK` and `PULSE_BACKTRACK` with `postTransaction` (the transaction after a tick's moves,
+  2026-12-22, #336), `MovementSimulation.velocityHorizontal`
   / `velocityVertical`, and for the velocity duel (2026-12-20) `velocityChance` / `velocityGroundOnly` /
   `velocitySneakTap`, `kbHoldMs` / `kbHoldChance`, `jumpResetChance` / `jumpNoise`, `kbTimerSpeed` / `kbTimerTicks` /
   `kbTimerCatchUp`, `hitMin` / `hitRange` and `bracketKnockback` (a transaction right before and after each `S12`, as
@@ -390,6 +392,15 @@ frame delays the answers as a held packet does.
 |---|---|---|
 | A lower frame rate | down to **7.6 fps** (22 before #131, BacktrackA) | FakeLagA |
 | Six long frames a second | up to **155 ms** each | FakeLagA |
+| 12 fps, and every tick takes long | up to **29 ms** a tick (17 before, BacktrackA) | BacktrackA |
+
+`lossy-*` lose packets on the way to the player and send them again as TCP does (`Link.tcp`); behind a proxy that sends
+each tick as one packet (`Link.oneSegment`) every loss costs the same.
+
+| Lost packets (20 ms line) | Tolerated without a false flag | First false flag |
+|---|---|---|
+| Every packet on its own | up to **4.8 %** | BacktrackB |
+| Behind such a proxy | **≥ 10 %** (whole range; 0.6 before, BacktrackA) | - |
 
 ## Limits
 

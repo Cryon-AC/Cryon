@@ -1643,6 +1643,23 @@ final class RedTeam {
                     c.longFrameMinMs = (long) x[0] / 2;
                     c.longFrameMaxMs = (long) x[0];
                 }));
+        list.add(serverLag("slowframes-heavy-ticks", "Klientlag: 12 fps i kampe, og hvert tick tager lang tid",
+                "ms pr. tick", new Param("tickMs", 0, 60, true), new double[]{0}, new double[]{2}, x -> x[0],
+                (c, x) -> {
+                    c.fightFps = 12;
+                    c.tickCostMs = x[0];
+                }));
+        // The line loses packets and TCP sends them again: the answers behind them wait. Any flag is a false one.
+        for (boolean perTick : new boolean[]{false, true}) {
+            list.add(serverLag(perTick ? "lossy-line-proxy" : "lossy-line", "Pakketab på vej til spilleren, sendt igen af TCP"
+                    + (perTick ? ", bag en proxy, der sender hvert tick som én pakke" : ""), "% tab",
+                    new Param("loss", 0.0, 10.0, false), new double[]{0.0}, new double[]{0.1}, x -> x[0], (c, x) -> {
+                        c.transactions = 3;
+                        c.down.tcp = c.up.tcp = true;
+                        c.down.oneSegment = c.up.oneSegment = perTick;
+                        c.down.loss = x[0] / 100.0;
+                    }));
+        }
         // Velocity: the movement simulation's knockback, scaled.
         list.add(movement("velocity-horizontal", "Velocity, kun vandret knockback skåret", new double[]{1, 0}));
         list.add(movement("velocity-both", "Velocity, vandret og lodret skåret lige meget", new double[]{1, 1}));
