@@ -941,6 +941,19 @@ short outages would. A Blink that mixes in enough shorter ones is a lossy line t
 line that starts losing packets when the fight starts looks the same), and FakeLagB failed simulated lines at 120-250 ms
 with 3-5 % loss.
 
+**The first pair waits (2026-12-23, #461).** Two uplink stalls of 0.7-0.8 s within 30 s failed BlinkF once on a legit
+1.12.2 client in the packet fuzzer (`worlds`, seed 9005404). TCP cannot tell them from a short Blink: a Wi-Fi outage of
+half a second takes every retransmission in it, and the next one comes after 0.7-1.1 s. So the first failure of a series
+counts in the buffer but is reported with the next one, a third stall within 30 s or another Blink failure. Reported at
+once, as before: two stalls of 4 x the floor + 1,100 ms or more (more than three losses), a pair after another Blink
+failure, steady blinks, and a failure that confirms. What is confirmed, and when, does not change.
+
+- Fuzzer, 1.8.9, 4,682 seeds (156 hours): one such pair, nothing reported.
+- Corpus, archive and simulator: every BlinkF count unchanged, 0 legit.
+- What it costs: a cheat that blinks for 0.7-1.1 s exactly twice, more than 30 s from its next one, leaves no line in
+  the log. It was never confirmed for that. Red team: `blink-mixed-20ms` 446 → 461 ms, `blink-both-150ms` 808 → 816 ms
+  before the first flag, the other blink rows as before.
+
 **Server pauses (2026-11-28).** the owner failed BlinkF legit on mc-test (Oracle E2.1.Micro, 1 GB with swap): "807ms
 without ticks, then 17 ticks at once, 0.8s after another such stall (3 of 4 transactions on time)". A frozen game
 cannot bring 17 ticks, but only 4 transactions were written in those 0.8 s: one server tick (that server writes ~4 a
