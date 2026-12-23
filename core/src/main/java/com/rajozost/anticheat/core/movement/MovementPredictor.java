@@ -900,8 +900,9 @@ public final class MovementPredictor {
         dig.world = world;
         dig.either = true;
         heightAlone(world, t, inside | state.inside());
-        height.next(dig, t, state.onGround,
-                known && (state.inWeb || state.onLadder || state.bounced || state.inWater || state.inLava));
+        // The move out of a cobweb leaves no motion, whatever its height was.
+        height.next(dig, t, state.onGround, known && (state.inWeb || bestStartWeb || state.onLadder || state.bounced
+                || state.inWater || state.inLava));
         dig.either = false;
     }
 
@@ -1520,8 +1521,9 @@ public final class MovementPredictor {
                 readCap = cap;
                 capped = cappedBefore;
             } else {
-                // Out of runs: not every start was tried, so a miss is no proof.
-                shifted |= shiftRuns <= 0 || capped;
+                // Out of runs (not every start was tried), or a block that is not known in the way of one: a miss is no
+                // proof.
+                shifted |= shiftRuns <= 0 || capped || shiftUnknown;
             }
             judged &= !shifted;
         }
@@ -1568,8 +1570,8 @@ public final class MovementPredictor {
             double hx = t.x - start.x;
             double hz = t.z - start.z;
             double beyond = Math.sqrt(hx * hx + hz * hz) - maxFreeH - startSlack - motionSlackBefore;
-            if (beyond > EPSILON + LOOSE && !(cutAny && cutUncertain(w, t, striderFrom, striderTo, otherGround,
-                    stateGround, mayJump))) {
+            if (beyond > EPSILON + LOOSE && !(cutAny && meetsUnknown(w, t, Double.MAX_VALUE, striderFrom, striderTo,
+                    otherGround, stateGround, mayJump))) {
                 judged = true;
                 tolerance = EPSILON + LOOSE;
                 offset = beyond;
@@ -1584,6 +1586,12 @@ public final class MovementPredictor {
         }
         if (mixedDigs && offset > tolerance) {
             // One of two dug blocks broken and the other not: not tried, so a miss is no proof.
+            judged = false;
+        }
+        if (judged && offset > tolerance && t.exact && anyUncertain
+                && meetsUnknown(w, t, tolerance + LANDED, striderFrom, striderTo, otherGround, stateGround, mayJump)) {
+            // An input that ends no nearer met a block that is not known, which may be what stopped the client there or
+            // what it stepped up from.
             judged = false;
         }
         if (judged && offset > tolerance && !strict && !pinned && startSlack > 0.0D
@@ -3470,10 +3478,11 @@ public final class MovementPredictor {
 
     /**
      * Whether an input touches something not known on its way, the ones {@link #search} cut before their move included:
-     * what they would have met is only looked up when a verdict hangs on it.
+     * what they would have met is only looked up when a verdict hangs on it. Only those whose move, cut short or up a
+     * step, may end within {@code reach} of the client's position.
      */
-    private boolean cutUncertain(BlockStates w, Tick t, int striderFrom, int striderTo, boolean otherGround,
-            boolean stateGround, boolean mayJump) {
+    private boolean meetsUnknown(BlockStates w, Tick t, double reach, int striderFrom, int striderTo,
+            boolean otherGround, boolean stateGround, boolean mayJump) {
         boolean ground = start.onGround;
         int strider = start.depthStrider;
         int eff = effCombo;
@@ -3483,7 +3492,7 @@ public final class MovementPredictor {
             for (int g = 0; g <= (otherGround ? 1 : 0) && !uncertain; g++) {
                 start.onGround = g == 0 ? stateGround
                         : t.setbackGround == SETBACK_GROUND ? !stateGround : lastReportedGround;
-                uncertain = anyUncertain(w, t, mayJump);
+                uncertain = meetsUnknown(w, t, reach, mayJump);
             }
         }
         start.onGround = ground;
@@ -3493,7 +3502,7 @@ public final class MovementPredictor {
         return uncertain;
     }
 
-    private boolean anyUncertain(BlockStates w, Tick t, boolean mayJump) {
+    private boolean meetsUnknown(BlockStates w, Tick t, double reach, boolean mayJump) {
         for (int v = t.velocity == 2 ? 1 : 0; v <= (t.velocity == 0 ? 0 : 1 + t.velAlts); v++) {
             velCand = Math.max(0, v - 1);
             for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
@@ -3504,8 +3513,10 @@ public final class MovementPredictor {
                             boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
                             for (int j = 0; j <= jumpKeys(mayJump); j++) {
                                 for (int keys = 0; keys < 9; keys++) {
+                                    aim(trial, t, reach);
                                     run(w, t, trial, v > 0, k, preferTrig, (s == 0) == t.sprinting, item, j, keys);
-                                    if (trial.uncertain) {
+                                    trial.aimReach = Double.MAX_VALUE;
+                                    if (trial.uncertain && !trial.cut) {
                                         return true;
                                     }
                                 }
@@ -3810,15 +3821,17 @@ public final class MovementPredictor {
      * (a wall, a step, a floor edge under a sneak, ice, a ladder, a cobweb, a block that pushes the player out): from
      * each of ten starts around the edge of the slack, without and with the motion that way, the input is played, and
      * where it moves otherwise than from the middle, played again from the start that its miss asks for. No start inside
-     * a block the closest one is outside of: the client was never there, and a move out of a block meets nothing. Beside
-     * such a block the starts halfway up and down count too: over its edge, or under it. So do those that move to a
-     * floor or a ceiling: the one straight below may fall past its edge.
+     * a block the closest one is outside of: the client was never there, and a move out of a block meets nothing; the one
+     * against its side stands for it (a client that stopped just short of a step). Beside such a block the starts halfway
+     * up and down count too: over its edge, or under it. So do those that move to a floor or a ceiling: the one straight
+     * below may fall past its edge.
      */
     private boolean shiftedStart(BlockStates w, Tick t, int striderFrom, int striderTo, boolean otherGround,
             boolean stateGround, boolean mayJump) {
         boolean moved = start.motionX != state.motionX || start.motionY != state.motionY
                 || start.motionZ != state.motionZ;
         boolean found = false;
+        shiftUnknown = false;
         for (int a = 0; a < (dig.touched > 0 ? 2 : 1) && !found; a++) {
             // A block the client may have broken itself: with it there, and gone.
             dig.air = bestAir != (a == 1);
@@ -3861,6 +3874,7 @@ public final class MovementPredictor {
         shiftInBlock = !boxFree(w);
         shiftWeb = start.webNear(w, posSlack + LANDED);
         shiftSides = 0;
+        shiftWalls = 0;
         for (int a = 0; a < AROUND_X.length; a++) {
             place(w, posSlack * AROUND_X[a], posSlack * AROUND_Y[a], posSlack * AROUND_Z[a], 0.0D, 0.0D, 0.0D);
             if (a >= HALFWAY && (shiftSides & 1 << (a - HALFWAY & 7)) != 0
@@ -3871,6 +3885,14 @@ public final class MovementPredictor {
             }
             if (shiftInBlock || boxFree(w)) {
                 shiftSides |= 1 << a;
+            } else if (a < ABOVE) {
+                start.x = shiftX;
+                start.z = shiftZ;
+                start.slide(w, posSlack * AROUND_X[a], posSlack * AROUND_Z[a]);
+                boolean known = boxFree(w);
+                shiftWalls |= 1 << (known ? a : a + ABOVE);
+                wallX[a] = known ? start.x - shiftX : 0.0D;
+                wallZ[a] = known ? start.z - shiftZ : 0.0D;
             }
         }
         for (int ds = striderFrom; ds <= striderTo; ds++) {
@@ -3902,8 +3924,10 @@ public final class MovementPredictor {
         return false;
     }
 
-    // The middle of the starts shiftedStart tries, their motion, the sides that are not inside a block (bits), and
-    // whether the middle is; a cobweb near them: the one a start stands in caught the client.
+    // The middle of the starts shiftedStart tries, their motion, the sides that are not inside a block (bits), those of
+    // the first eight that are and how far that way its side is (or, eight bits on, those in a block that is not known),
+    // and whether the middle is inside one; a cobweb near them: the one a start stands in caught the client. Whether a
+    // start that reaches the client met a block that is not known.
     private double shiftX;
     private double shiftY;
     private double shiftZ;
@@ -3911,7 +3935,11 @@ public final class MovementPredictor {
     private double shiftMotionY;
     private double shiftMotionZ;
     private int shiftSides;
+    private int shiftWalls;
+    private final double[] wallX = new double[ABOVE];
+    private final double[] wallZ = new double[ABOVE];
     private boolean shiftInBlock;
+    private boolean shiftUnknown;
     private boolean shiftWeb;
 
     /** {@link #start} moved from the middle by {@code (dx, dy, dz)}, with {@code (kx, ky, kz)} more motion. */
@@ -4066,17 +4094,19 @@ public final class MovementPredictor {
         double moveZ = middle.z - shiftZ;
         for (int d = posSlack > 0.0D ? 0 : AROUND_X.length; d < 2 * AROUND_X.length; d++) {
             int a = d % AROUND_X.length;
-            if ((shiftSides & 1 << a) == 0) {
+            boolean unknown = a < ABOVE && (shiftWalls & 1 << a + ABOVE) != 0;
+            boolean wall = unknown || a < ABOVE && (shiftWalls & 1 << a) != 0;
+            if (!wall && (shiftSides & 1 << a) == 0) {
                 continue;
             }
             if (spent()) {
                 return false;
             }
             // The second time around with the motion the client can have had that way as well.
-            double hidden = d < AROUND_X.length ? 0.0D : motionSlack;
-            double sx = posSlack * AROUND_X[a];
+            double hidden = d < AROUND_X.length ? 0.0D : unknown ? posSlack + motionSlack : motionSlack;
+            double sx = wall ? wallX[a] : posSlack * AROUND_X[a];
             double sy = posSlack * AROUND_Y[a];
-            double sz = posSlack * AROUND_Z[a];
+            double sz = wall ? wallZ[a] : posSlack * AROUND_Z[a];
             double ax = hidden * AROUND_X[a];
             double ay = hidden * AROUND_Y[a];
             double az = hidden * AROUND_Z[a];
@@ -4084,10 +4114,16 @@ public final class MovementPredictor {
             place(w, sx, sy, sz, ax, ay, az);
             aim(trial, t, cutsMoves ? posSlack + hidden + tolerance + LANDED : Double.MAX_VALUE);
             run(w, t, trial, vel, k, preferTrig, sprintSpeed, item, j, keys);
+            if (trial.uncertain && !cutsMoves) {
+                // Only a start that may reach the client.
+                aim(trial, t, posSlack + hidden + tolerance + LANDED);
+                run(w, t, trial, vel, k, preferTrig, sprintSpeed, item, j, keys);
+            }
             trial.aimReach = Double.MAX_VALUE;
             if (trial.cut) {
                 continue;
             }
+            shiftUnknown |= trial.uncertain;
             if (within(trial.x - start.x - moveX - ax, trial.y - start.y - moveY - ay, trial.z - start.z - moveZ - az,
                     JUMP_LANDED)) {
                 continue;

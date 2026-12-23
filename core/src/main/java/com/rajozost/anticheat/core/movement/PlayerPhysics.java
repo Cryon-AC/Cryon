@@ -3394,6 +3394,14 @@ public final class PlayerPhysics {
         return lowest;
     }
 
+    /** Only the position, {@code (dx, dz)} on: up to the first wall on the way, along x and z each. */
+    public void slide(BlockStates w, double dx, double dz) {
+        collideAll(w, x - HALF_WIDTH, y + SWEEP_HAIR, z - HALF_WIDTH, x + HALF_WIDTH, y + HEIGHT - SWEEP_HAIR,
+                z + HALF_WIDTH, dx, 0.0D, dz);
+        x += cX;
+        z += cZ;
+    }
+
     /**
      * {@link InputRule#STOP}: true if no block's collision box (and no block not known) lies within {@code margin} sideways of the box
      * swept from this position to {@code (toX, toY, toZ)}. The floor and ceiling the box only touches do not count
