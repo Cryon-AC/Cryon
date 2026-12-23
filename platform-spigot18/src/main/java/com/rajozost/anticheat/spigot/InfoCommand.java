@@ -897,7 +897,8 @@ final class InfoCommand {
         FlushChecks flush = session.check(FlushChecks.class);
         if (flush != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " FakeLagD %d of %d stalls ended by an own attack,"
-                    + " %d failed / %d flags", flush.hits(), flush.judged(), flush.failures(), flush.violations()));
+                    + " %d judged by reach, %d attacks late in a frame, %d failed / %d flags", flush.hits(), flush.judged(),
+                    flush.reachStalls(), flush.lateAttacks(), flush.failures(), flush.violations()));
         }
         TickBaseChecks tickBase = session.check(TickBaseChecks.class);
         if (tickBase != null) {

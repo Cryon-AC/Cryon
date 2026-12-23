@@ -1619,7 +1619,8 @@ public final class CheckService implements ViolationSink {
         session.register(new BacktrackWaitChecks(cfg, sink));
         // BacktrackG: the fastest answer per second while fighting against the calm level, over several fights.
         session.register(new BacktrackStepChecks(cfg, sink));
-        // FakeLagD: stalls whose burst ends with the player's only attack, against the player's own clicking.
+        // FakeLagD: stalls that end with the player's only attack, or during which the target comes into reach, more often
+        // than chance; attacks behind the first tick of a frame.
         session.register(new FlushChecks(cfg, sink));
         session.register(new KillAuraChecks(cfg, sink, session.camera()));
         session.register(new AuraBaitChecks(cfg, sink));
