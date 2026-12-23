@@ -11,7 +11,7 @@ accounts that are not banned. A match of `alts.alert-score` points (default 60) 
 |---|---|---|
 | Same IP (one of the 4 latest) | Bukkit `getAddress()` (real IP behind BungeeCord with ip-forward), HMAC-SHA256 with `alts.key` | +60 |
 | Same /24 (IPv4) or /48 (IPv6), otherwise | same | +20 |
-| Same sensitivity (mouse step within 0.3 %) | `MouseStep` from pitch changes out of combat (`CalmMouseStep`) | +25 (100 %: +6); over 2 % difference: -20 |
+| Same sensitivity (mouse step within 0.3 %) | `MouseStep` from pitch changes out of combat (KillAuraD's estimate) | +25 (100 %: +6); over 2 % difference: -20 |
 | Same Forge mod list | `FML\|HS` ModList, sorted | +15 |
 | Same brand | `MC\|Brand` | +8 (`vanilla`: +1) |
 | Same language | `C15` locale | +8 (`en_us`/`en_gb`: +2); different: -10 |

@@ -431,11 +431,12 @@ sim-aura-post	cheat	BadPacketsK=538 HitboxA=10 KillAuraA=566
 sim-aura-sprint-packets	cheat	BadPacketsF=568 HitboxA=20 KillAuraA=619
 sim-aura-multi	cheat	AutoClickerA=8 AutoClickerC=5 HitboxA=572
 sim-aura-piercing	cheat	AimH=2 AutoClickerA=6 AutoClickerC=7 WallB=242 WallE=320
-sim-aura-visible	cheat	AimH=4 AimM=4 KillAuraF=1
-sim-aura-silent	cheat	AimH=5 AimM=3 KillAuraF=3 KillAuraI=18
+sim-aura-visible	cheat	AimH=4 AimM=4 KillAuraD=15 KillAuraF=1
+sim-aura-silent	cheat	AimH=5 AimM=3 KillAuraD=17 KillAuraF=3 KillAuraI=18
+sim-aura-smooth-unrounded	cheat	AimM=1 KillAuraD=11
 sim-aura-gcd	cheat	AimM=3 KillAuraF=1
-sim-aura-switch-silent	cheat	AimH=115 BadPacketsV=7 KillAuraF=12 KillAuraI=4 KnockbackDisplaceB=99 KnockbackDisplaceC=4
-sim-aura-switch-fast	cheat	AimH=473 AimM=1 KillAuraG=494 KnockbackDisplaceC=7
+sim-aura-switch-silent	cheat	AimH=115 BadPacketsV=7 KillAuraD=18 KillAuraF=12 KillAuraI=4 KnockbackDisplaceB=99 KnockbackDisplaceC=4
+sim-aura-switch-fast	cheat	AimH=473 AimM=1 KillAuraD=16 KillAuraG=494 KnockbackDisplaceC=7
 sim-aura-switch-gcd-60	cheat	AimH=173 AimM=1 KillAuraF=25 KnockbackDisplaceB=134
 sim-potionsaver	cheat	BadPacketsY=96
 sim-freecam-cancel	cheat	BadPacketsY=148

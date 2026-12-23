@@ -44,7 +44,7 @@ final class CheckFileValues {
     static final String[] REMOVED_CHECKS = {"BacktrackD", "CombatScoreA", "AimJ", "AimO", "AimA", "AimB", "AimC",
             "AimD", "AimE", "AimF", "AimG", "AimI", "AimK", "AimL", "AimN", "AutoClickerF",
             "AutoRespawnA", "BlinkA", "BlinkC", "FakeLagB", "FastBowA", "FastEatA", "FastLadderA", "FlyA", "FlyB",
-            "HitboxC", "KeepSprint", "KeepSprintA", "KeepSprintB", "KillAuraB", "KillAuraD", "KillAuraK",
+            "HitboxC", "KeepSprint", "KeepSprintA", "KeepSprintB", "KillAuraB", "KillAuraK",
             "KillAuraL", "KillAuraN", "KnockbackDelayA",
             "KnockbackDisplaceA", "LagScoreA", "NoSlow", "NoSlowA", "NoSlowB", "RegenA", "ScaffoldG", "ShiftA",
             "SpeedA", "SpeedB", "SpeedC", "SprintB", "SprintC", "StepA", "StepB", "TimerC", "VelocityA", "VelocityB", "VelocityC", "VelocityD", "VelocityF", "VelocityH",

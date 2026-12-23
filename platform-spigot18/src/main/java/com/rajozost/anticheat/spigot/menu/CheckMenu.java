@@ -1568,6 +1568,7 @@ public final class CheckMenu implements Listener {
                 + " was: the client showed it moved.");
         CHECK_TEXT.put(CheckType.MISPLACE_B, "Now and then a hit a little over reach, remembered over hundreds of hits.");
         CHECK_TEXT.put(CheckType.KILLAURA_A, "Attack packets in an order vanilla never sends.");
+        CHECK_TEXT.put(CheckType.KILLAURA_D, "Combat rotation not made by a mouse.");
         CHECK_TEXT.put(CheckType.KILLAURA_E, "Hit while the sword was blocking (AutoBlock) or in the same tick as a block.");
         CHECK_TEXT.put(CheckType.KILLAURA_F, "Turned 15+ degrees in one tick exactly onto a player and stopped (aura snap).");
         CHECK_TEXT.put(CheckType.WALL_A, "Attack through a solid wall.");

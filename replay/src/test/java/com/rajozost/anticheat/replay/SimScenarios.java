@@ -1078,10 +1078,17 @@ final class SimScenarios {
                 p -> p.aura = KillAuraSimulation.Aura.MULTI));
         s.add(aura("sim-aura-piercing", "WallB", "hits both players in one line", 365,
                 p -> p.aura = KillAuraSimulation.Aura.MULTI_ALIGNED));
-        s.add(aura("sim-aura-visible", "AimH", "camera locked onto the target", 366,
+        s.add(aura("sim-aura-visible", "KillAuraD,AimH", "camera locked onto the target", 366,
                 p -> p.aura = KillAuraSimulation.Aura.ROTATE_VISIBLE));
-        s.add(aura("sim-aura-silent", "AimH", "target rotation in the packets only", 367,
+        s.add(aura("sim-aura-silent", "KillAuraD,AimH", "target rotation in the packets only", 367,
                 p -> p.aura = KillAuraSimulation.Aura.ROTATE_SILENT));
+        s.add(aura("sim-aura-smooth-unrounded", "KillAuraD", "smoothed aim without whole mouse steps", 385, p -> {
+            p.aura = KillAuraSimulation.Aura.SMOOTH;
+            p.smoothMin = 0.05D;
+            p.smoothMax = 0.15D;
+            p.smoothNoiseDeg = 1.0D;
+            p.smoothUnrounded = true;
+        }));
         s.add(aura("sim-aura-gcd", "AimM", "locked onto the target in whole mouse steps", 368,
                 p -> p.aura = KillAuraSimulation.Aura.ROTATE_GCD));
         s.add(aura("sim-aura-switch-silent", "KillAuraF,KnockbackDisplaceB", "silent switch aura, second player behind", 369,

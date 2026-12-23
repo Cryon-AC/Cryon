@@ -1,4 +1,4 @@
-# KillAuraA, KillAuraE, KillAuraF, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraM
+# KillAuraA, KillAuraD, KillAuraE, KillAuraF, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraM
 
 Kill aura picks targets and attacks them for the player: any player in range or chosen ones, several at once, through
 walls, without looking at them. Hits through walls are WallA's job (`docs/checks/wall.md`). Each check below judges one
@@ -10,6 +10,7 @@ only).
 | Check | Fails when | Judged per | Magnitude |
 |---|---|---|---|
 | KillAuraA | an attack sits where a 1.8.9 client never puts one: no arm swing directly before it, after a sprint/sneak change of its own tick, after its tick's flying packet ("post"), or in the middle of a dig | attack | 1 |
+| KillAuraD | a stretch of a fight holds rotations that are not whole mouse steps of the player's own sensitivity, while the movement around it is | combat rotation (a failed stretch counts once) | mean offset, in steps |
 | KillAuraE | an attack while an item is in use (sword block, bow, eating, drinking), in the tick of a release, or after an item use in its tick (AutoBlock) | attack | 1 |
 | KillAuraF | a yaw turn of 15+ degrees in one tick ends within 0.15 degrees of a player's centre, the next tick turns at most 1 degree, and one of the two ticks has an attack (aura snap) | turn of 15+ degrees with a player 1-6 blocks away | 1 |
 | KillAuraM | 3 different players attacked within 10 ticks, each attack with its own swing, by a player who turns from one to the next for longer than a hand keeps it up (switch aura) | client tick with attacks | 1 |
@@ -21,7 +22,7 @@ only separates 8% of the aura attacks (more than 45 degrees off at 2 blocks or m
 is HitboxA's job (`docs/checks/reach-hitbox.md`); on the Vape traces below it is what catches an aura that does not
 rotate.
 
-Code: `core/.../check/killaura/` (`KillAuraChecks` for A, E and J, `InteractVector` for J's hit point, `CalmMouseStep` and `MouseStep` for the mouse step, `SnapCheck`
+Code: `core/.../check/killaura/` (`KillAuraChecks` for A, E and J, `InteractVector` for J's hit point, `RotationCheck` and `MouseStep` for D, `SnapCheck`
 for F).
 
 ## KillAuraA: packet order
@@ -101,16 +102,39 @@ holds two. A hand has to swing the crosshair from one player to the next, stop i
   autoclicker 005 with 3 targets in 37 ticks. `CorpusTest` asserts 0 failures on every trace.
 - Wanted: a legit FFA/teamfight trace with 3+ opponents close together.
 
-## The mouse step
+## KillAuraD: rotations a mouse cannot make
 
-Every frame turns the camera by whole multiples of `0.15 * f1` degrees, with `f = sensitivity * 0.6 + 0.2` and
-`f1 = f * f * f * 8` (M5). The rotation between two flying packets is therefore a whole number of steps (0.0096 degrees
-at 0% sensitivity, 0.6144 at 200%; up to 1.2 accepted for sensitivities set in `options.txt`), up to the float rounding
-of each frame. AimH and AimP need the player's step. `CalmMouseStep` feeds `MouseStep` the pitch changes outside combat
-(no attack on an entity the client knows within 20 ticks; pitch is clamped to +-90 degrees, so its rounding stays tiny).
-The step is the largest one that nearly every one of the last 32 samples is a whole multiple of, refined by least
-squares, from 24 samples on. A smaller step that is itself one of the samples and fits more of them wins. A stray
-fraction that is not itself a sample (a zoom) leaves the larger step.
+**Mouse step.** Every frame turns the camera by whole multiples of `0.15 * f1` degrees, with
+`f = sensitivity * 0.6 + 0.2` and `f1 = f * f * f * 8` (M5). The rotation between two flying packets is therefore a
+whole number of steps (0.0096 degrees at 0% sensitivity, 0.6144 at 200%; up to 1.2 accepted for sensitivities set in
+`options.txt`), up to the float rounding of each frame. An aura
+that aims by computing the angle to its target sends arbitrary floats. `MouseStep` learns the player's step from pitch
+changes outside combat (pitch is clamped to +-90 degrees, so its rounding stays tiny): the largest step that nearly
+every one of the last 32 samples is a whole multiple of, refined by least squares, from 24 samples on. From 2026-12-06
+(external review) a smaller step that is itself one of the samples and fits more of them wins: one single-step change
+among 2-4-step ones (0.95 of 32 leaves one out) locked the estimate onto twice the step, which made every one-step
+rotation ambiguous for KillAuraD. A stray fraction that is not itself a sample (a zoom) still leaves the larger step.
+
+**Calm and combat.** Each tick's rotation is classified once the attacks of the following 20 ticks are known: combat if
+an attack lies within 2 ticks, calm if none lies within 20. Only attacks on an entity the client knows (a tracked
+player or mob) count (2026-12-20, review): a swing and a `C02` on an unknown id every 20 ticks made every tick combat,
+so the sensitivity was never learnt and KillAuraD never judged. The server ignores such attacks. A rotation is on (whole steps on every usable axis), off,
+or ambiguous (a whole number of half or third steps, which a wrong estimate would also produce; never off). An off calm
+rotation means the camera is not driven by the mouse alone right now (cinematic camera, OptiFine zoom, a sensitivity
+change, or an aura aiming before it attacks): the check disarms until 10 on-rotations were seen again.
+
+**Runs.** Off combat rotations of at least one step are collected into a run; rotations in between (pauses in a fight)
+neither join nor end it. A run is judged only after 4 on-rotations in a row followed it, so it is bounded on both sides
+by plain mouse movement. It is dropped, not failed, if it has fewer than 6 usable angle changes, glides like a smoothed
+camera (consecutive changes keep their direction), or is made of whole steps of another sensitivity (a zoom that
+scales the mouse). A run that crosses a server-set rotation (any `S08`, respawn), spectator mode or a change of the
+learned step is dropped too. A fight that goes on for 200 ticks (10 s) without plain mouse movement is judged at that
+point and a new run starts. A failed run is one failure, however many rotations it holds; passes are the on-rotations
+in combat while armed.
+
+Pitch is the main axis. Yaw is used only while its magnitude keeps float rounding below an eighth of a step (yaw is
+unbounded; at 3,000,000 degrees one float ulp is 0.25 degrees). Pitch within 15 degrees of +-90 is not used, since a
+frame inside the tick may have been clamped.
 
 ## KillAuraE: attacks while blocking (2026-11-17)
 
@@ -280,13 +304,13 @@ players (`HumanHand`), up to two flicks a second: 0 of 900, 13 single failures i
 `SnapTest`, `sim19-crystalaura-inexact`, `sim19-legit-crystal-flick`, `sim19-legit-crystal-human`.
 
 **Buffer.** A failure weighs 2, threshold 2.5: the second is confirmed. Alerts only, ban-vl 0. Bypassed by an aura that
-keeps the rotation on the target (KillAuraF), returns more than 5 degrees off the camera, turns back slowly or over 3+ ticks, or jumps mostly in pitch (the gain
+keeps the rotation on the target (KillAuraF/D), returns more than 5 degrees off the camera, turns back slowly or over 3+ ticks, or jumps mostly in pitch (the gain
 onto the target is measured in yaw: a camera at the floor with the yaw already within 10 degrees of the target).
 
 ## AimAssist: what the traces show (2026-11-18)
 
 Vape AimAssist (`aimassist-vape-adaptive-closest`, `killaura-vape-angle25-aimassist`) moves the camera in whole
-mouse steps and pulls gently. Measured against 90+ traces of human aim (combat ticks only):
+mouse steps (KillAuraD cannot see it) and pulls gently. Measured against 90+ traces of human aim (combat ticks only):
 median aim error 1.7-2.3 degrees vs 2.9-12 for humans, and up to 17 rotating ticks within 0.1 degrees of the centre
 per 40 ticks vs at most 7 for humans. Both separations vanish once ticks where the target stands still are left out
 (a human micro-adjusting on a still target looks the same), and the lag of corrections (aim error to next turn) is the
@@ -504,37 +528,39 @@ As for the other checks: every failed event is reported (staff alert with `cryon
 `violations.log`), and a per-player buffer decides whether it is **confirmed**. A failure adds
 `1 + min(1, magnitude / 0.25)`, a pass removes `decay`, and a failure that leaves the buffer at or above `threshold` is
 confirmed. A fails with magnitude 1 (weight 2), so a second failure within 30 passes of the first is
-confirmed. `/ac info <player>` shows failures, flags and buffers.
+confirmed. D's weight grows with how far off the run's rotations were. `/ac info <player>` shows failures, flags and buffers.
 
-| Setting | KillAuraA | KillAuraE | KillAuraF |
-|---|---|---|---|
-| threshold | 2.5 | 2.5 | 3.5 |
-| decay (per pass) | 0.05 | 0.05 | 0.05 |
-| margin | not used | not used | 0.0 (degrees taken off the 0.15 landing window) |
+| Setting | KillAuraA | KillAuraD | KillAuraE | KillAuraF |
+|---|---|---|---|---|
+| threshold | 2.5 | 2.5 | 2.5 | 3.5 |
+| decay (per pass) | 0.05 | 0.05 | 0.05 | 0.05 |
+| margin | not used | 0.0 (fraction of a step a rotation may be off) | not used | 0.0 (degrees taken off the 0.15 landing window) |
 
 ## Measured (2026-10-20)
 
 **Real traces** (PaperSpigot 1.8.8 test server, Vape v4, default settings). `failed / confirmed`; in brackets the events
-judged. HitboxA (geometry) is listed because it is what catches these Vape settings.
+judged (attacks, combat rotations). HitboxA (geometry) is listed because it is what catches these Vape settings. "Step not
+learned": fewer than 24 calm pitch changes in the trace (these recordings start in the fight).
 
-| Trace | Attacks | KillAuraA | HitboxA | First confirmed attack |
-|---|---|---|---|---|
-| legit PvP, player A | 393 | 0 / 0 (393) | 0 / 0 | none |
-| legit PvP, player B | 192 | 0 / 0 (192) | 0 / 0 | none |
-| legit ~200 ms (Clumsy), 25 min | 447 | 0 / 0 (447) | 0 / 0 | none |
-| legit vs a player, ~340 ms (Clumsy) | 230 | 0 / 0 (230) | 0 / 0 | none |
-| legit vs a player, ~18 ms | 256 | 0 / 0 (256) | 0 / 0 | none |
-| 5 reach traces (Vape, Drip) | 685 | 0 / 0 | see reach-hitbox.md | |
-| KillAura 360 degrees, range 4.2 | 708 | 0 / 0 (708) | 513 / 512 | 2 |
-| Hitboxes 2x | 335 | 0 / 0 (335) | 247 / 246 | 2 |
-| test 1: KillAura through a wall | 117 | 0 / 0 (117) | 32 / 31 | 33 |
-| test 2: 2 targets behind a wall, angle 90 then 360 | 472 | 0 / 0 (476) | 248 / 246 | 2 |
-| test 3: 2 targets | 144 | 0 / 0 (144) | 94 / 93 | 2 |
-| test 4: low angle (90 down to ~20 degrees), ~180 ms | 425 | 0 / 0 (425) | 245 / 244 | 10 |
-| test 5: as test 4, 16 ms | 227 | 0 / 0 (227) | 118 / 116 | 3 |
+| Trace | Attacks | KillAuraA | KillAuraD | HitboxA | First confirmed attack |
+|---|---|---|---|---|---|
+| legit PvP, player A | 393 | 0 / 0 (393) | 0 / 0 (745) | 0 / 0 | none |
+| legit PvP, player B | 192 | 0 / 0 (192) | 0 / 0 (489) | 0 / 0 | none |
+| legit ~200 ms (Clumsy), 25 min | 447 | 0 / 0 (447) | 0 / 0 (11) | 0 / 0 | none |
+| legit vs a player, ~340 ms (Clumsy) | 230 | 0 / 0 (230) | 0 / 0 (128) | 0 / 0 | none |
+| legit vs a player, ~18 ms | 256 | 0 / 0 (256) | step not learned | 0 / 0 | none |
+| 5 reach traces (Vape, Drip) | 685 | 0 / 0 | 0 / 0 (666) | see reach-hitbox.md | |
+| KillAura 360 degrees, range 4.2 | 708 | 0 / 0 (708) | step not learned | 513 / 512 | 2 |
+| Hitboxes 2x | 335 | 0 / 0 (335) | step not learned | 247 / 246 | 2 |
+| test 1: KillAura through a wall | 117 | 0 / 0 (117) | step not learned | 32 / 31 | 33 |
+| test 2: 2 targets behind a wall, angle 90 then 360 | 472 | 0 / 0 (476) | step not learned | 248 / 246 | 2 |
+| test 3: 2 targets | 144 | 0 / 0 (144) | step not learned | 94 / 93 | 2 |
+| test 4: low angle (90 down to ~20 degrees), ~180 ms | 425 | 0 / 0 (425) | 0 / 0 (472) | 245 / 244 | 10 |
+| test 5: as test 4, 16 ms | 227 | 0 / 0 (227) | 0 / 0 (129) | 118 / 116 | 3 |
 
 Vape v4 as configured here sends attacks in vanilla order (swing first, inside the tick) and sends no aim rotation of
-its own. So A sees nothing in these traces; HitboxA catches the attacks whose look ray misses the target, those on a
+its own: the rotations judged in tests 4 and 5 are the player's mouse (all whole steps). So A and D see nothing in these
+traces; HitboxA catches the attacks whose look ray misses the target, those on a
 second player in the same tick among them.
 
 **How small an aura angle is caught** (tests 4 and 5, 652 attacks, by the horizontal angle between the sent look and
@@ -558,7 +584,7 @@ camera, packet handling at frame start; server-side wire log only). Legit: 21 pr
 hours with 250 ms ping and 80 ms jitter, 20-400 fps with stutters, 16 cps at 20 fps, cinematic camera all the time or
 during fights, OptiFine zoom (smoothing and mouse-scaling), sensitivity changes, sensitivity 0% and 200%, server
 teleports, respawn, yaw near 3,000,000, no sprint, fights of 30-60 s. **0 failures** in 144,350 judged attacks
-(KillAuraA). A 20-seed run of the same
+(KillAuraA) and 271,571 combat rotations (KillAuraD). A 20-seed run of the same
 profiles gave 0 too.
 
 Auras, 10 seeds x 2 min each; seconds from the start of the first fight, worst seed:
@@ -568,23 +594,29 @@ Auras, 10 seeds x 2 min each; seconds from the start of the first fight, worst s
 | no swing | KillAuraA | 5,560 / 5,560 attacks | 0.6 s | 0.8 s |
 | post (attacks after the flying packet) | KillAuraA | 5,731 / 5,780 attacks | 0.2 s | 0.7 s |
 | sprint reset before every attack | KillAuraA | 5,780 / 5,780 attacks | 0.2 s | 0.6 s |
+| visible rotations onto the target | KillAuraD | 168 runs, holding 11,898 of 12,250 combat rotations | 6.9 s | 14.6 s |
+| silent rotations (flying packet only) | KillAuraD | 168 runs, holding 12,018 of 12,251 | 6.9 s | 14.6 s |
+| rotations rounded to the mouse step ("GCD fix") | KillAuraD | 0 (by construction) | | |
 
-The rotating auras of the same simulation are confirmed by AimH, AimM or KillAuraF in every run
-(`ViaAimSimulationTest`).
+In fights of 30-60 s (10 seeds x 5 min) the rotating auras fail KillAuraD 298 times each, about once per 200 ticks of
+fighting. `sim-aura-smooth-unrounded` (smoothed aim without whole mouse steps) is confirmed by KillAuraD alone.
 
 ## Limitations
 
+- KillAuraD needs about 24 calm pitch changes (a few seconds of looking around outside fights) before it judges
+  anything, and re-learns after a sensitivity change. It judges a fight when plain mouse movement follows it, so its
+  first alert comes at the end of a fight (up to 15 s to confirmed in the simulation).
 - KillAuraA catches a post aura only when a transaction answer lands between the attack and the next flying packet.
-- KillAuraA still judges riding players, and no riding trace exists yet.
+- KillAuraA and KillAuraD still judge riding players, and no riding trace exists yet.
 - 1.9+ clients (ViaVersion, from 2026-12-21): KillAuraA (the swing directly after the attack, from 2026-12-22 the whole
-  order) and KillAuraI (only on spans proven one tick) as version branches, only flags; from 2026-12-22 also KillAuraF, G
+  order) and KillAuraI (only on spans proven one tick) as version branches, only flags; from 2026-12-22 also KillAuraD, F, G
   and M with the tick gap of each flying packet (KillAuraF and G: a one-frame snap of a 1.11+ client at a low frame rate is not
   judged), and (#390) KillAuraE, J and KillAuraA's attack in the middle of a dig, with the use a 1.9+ client surely goes
   on with (`SureUse`). Facts, rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and AutoClicker" and "Aim".
 
 ## Modern servers (from 2026-12-22)
 
-On a modern server (`docs/design/multi-server-version.md`; behind `-Dcryon.modernServer=true`, only flags) A, F, G, I
+On a modern server (`docs/design/multi-server-version.md`; behind `-Dcryon.modernServer=true`, only flags) A, D, F, G, I
 and M and every Aim check judge 1.20.5+ clients by the same version branches, on what that server itself says:
 
 - **Turns by the server.** `ClientboundPlayerRotationPacket` (1.21.2+) turns the player without a teleport id and is
@@ -602,7 +634,7 @@ E and J need the modern shield and item uses (phase 5).
 Measured:
 
 - `PacketFuzzTest.modernServer`, 2,000 connections of 1.20.5-26.4 clients (about 66 hours of play, with `/rotate`, look-at,
-  scale and reach changes): 0 flags of KillAuraA, I and M. The fuzzer's mouse is no hand, so it says nothing
+  scale and reach changes): 0 flags of KillAuraA, D, I and M. The fuzzer's mouse is no hand, so it says nothing
   about F, G and Aim.
 - `ModernServerAuraTest` (simulated hands and auras, 1.20.5 and 1.21.11): every legit profile and mouse x 3 seeds without
   a failure; every aura of the 1.9+ aim simulation, no swing (A) among them, confirmed. It does not turn
@@ -616,5 +648,5 @@ Measured:
 Studied for ideas only, no code copied. NoCheatPlus (GPLv3): `NoSwing`, the multi-target `Angle` heuristic, `Visible`
 (hits through blocks by ray tracing the server's world; WallA proves a wall instead and tracks what the client had).
 Hawk (GPLv3): `FightMulti` (several entities in one tick), `FightSynchronized` (attacks timed with movement packets) and
-occlusion checks. GrimAC (GPLv3): packet-order checks (`PacketOrder`, `Post`; the idea of an attack while using an item for KillAuraE) and the aim processor's sensitivity estimate from the greatest common divisor of rotation changes, which `MouseStep`
+occlusion checks. GrimAC (GPLv3): packet-order checks (`PacketOrder`, `Post`; the idea of an attack while using an item for KillAuraE) and the aim processor's sensitivity estimate from the greatest common divisor of rotation changes, which KillAuraD
 replaces with a fit of the vanilla step formula over calm pitch changes only.

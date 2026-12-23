@@ -102,8 +102,8 @@ final class FrozenPitchCheck {
         boolean frozen = usable && havePrev && pitch == prevPitch && pitch > -90.0F && pitch < 90.0F
                 && tick - lastAttackTick <= COMBAT_TICKS;
         double dYaw = Math.IEEEremainder((double) yaw - (double) prevYaw, 360.0D);
-        if (step <= 0.0D && usable && havePrev && Math.abs(pitch) < 90.0D - CalmMouseStep.CLAMP_GUARD
-                && Math.abs(prevPitch) < 90.0D - CalmMouseStep.CLAMP_GUARD) {
+        if (step <= 0.0D && usable && havePrev && Math.abs(pitch) < 90.0D - RotationCheck.CLAMP_GUARD
+                && Math.abs(prevPitch) < 90.0D - RotationCheck.CLAMP_GUARD) {
             double dPitch = Math.abs((double) pitch - (double) prevPitch);
             if (dPitch > 2.0D * MouseStep.PITCH_TOLERANCE) {
                 anyStep.add(dPitch);

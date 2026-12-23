@@ -4,7 +4,7 @@ Heuristics on combat rotations. AimH judges while the player attacked within the
 rotation, spectator/camera spans and riding are skipped. Alerts and `violations.log` only (ban-vl 0). AimA to G, I to L,
 N and O are gone (`docs/checks/removed.md`); their ids are not reused.
 
-One-tick snaps onto the
+GCD (rotations that are not whole mouse steps of the player's sensitivity) is KillAuraD; one-tick snaps onto the
 target are KillAuraF; jump-to-target-and-back is KillAuraG (`docs/checks/killaura.md`).
 
 ## AimAssist ideas tested 2026-11-30, not built
@@ -33,7 +33,7 @@ steps ("GCD fix") do not hide it.
 
 **Rule.** In combat (an attack within 20 ticks), with the attacked player 1-6 blocks away, every tick whose previous
 yaw was at least 5 degrees off the player's centre and that turned towards it joins a run if one least-squares share
-`k` (0.05-0.95) explains every turn of the run within one mouse step (`killaura.md`, "The mouse step") plus 0.01 degree.
+`k` (0.05-0.95) explains every turn of the run within one mouse step (KillAuraD's learnt step) plus 0.01 degree.
 5 such turns in a row fail. Not judged before the mouse step is known (calm rotations first), on server rotations,
 target changes, riding or spectator.
 
@@ -236,7 +236,7 @@ turn neither count nor end it. Only the reflex windows take from the buffer.
 
 **Limit and the mouse step.** 12 tracking ticks, or 80 per degree of mouse step when that is more: a coarse step (0.61
 degrees at 200 %) leaves a hand's small vertical wobble under one count for longer, and a flat 12 failed the simulated
-hand there. The step is the calm step, raised to the run's smallest yaw turn (whole counts, so never below the
+hand there. The step is KillAuraD's calm step, raised to the run's smallest yaw turn (whole counts, so never below the
 real step) up to twice the calm step and 0.6144. While no calm step is known, one is learnt from every pitch change of
 the player (`MouseStep`); while neither is known the limit is 97. Limits: 12 at 100 % or below, 17 at 120 %, 31 at 160 %,
 50 at 200 %.

@@ -20,11 +20,15 @@ public final class MouseStep {
      * mouse moved, for about 80 such frames. The real corpus stays below a sixth of it.
      */
     public static final double PITCH_TOLERANCE = 3.0e-4D;
+    /** Yaw is unbounded, so its rounding grows with its magnitude: this many ulps of the larger yaw. */
+    static final int YAW_TOLERANCE_ULPS = 64;
     static final int CAPACITY = 32;
     static final int MIN_SAMPLES = 24;
     static final double MIN_FIT = 0.95D;
     private static final int MAX_DIVISOR = 64;
     private static final int BASES = 3;
+    /** {@link #commonStep} tries the smallest value divided by at most this many steps. */
+    private static final int MAX_COMMON_DIVISOR = 2048;
 
     private final double[] samples = new double[CAPACITY];
     /** Scratch for {@link #smallest}. */
@@ -33,6 +37,7 @@ public final class MouseStep {
     private int next;
     private int addedSinceFit;
     private double step;
+    private double stepError;
     private int changes;
     private int fits;
 
@@ -83,6 +88,18 @@ public final class MouseStep {
         search();
     }
 
+    /** Distance in degrees from {@code delta} to the nearest whole multiple of {@code step / divisor}. */
+    double residual(double delta, int divisor) {
+        double s = step / divisor;
+        double k = Math.rint(delta / s);
+        return Math.abs(delta - k * s);
+    }
+
+    /** Tolerance for {@code delta}: the rounding allowance plus the estimate's error times the number of steps. */
+    double tolerance(double delta, double rounding) {
+        return rounding + Math.abs(delta) / step * stepError;
+    }
+
     private void search() {
         double best = 0.0D;
         double bestError = 0.0D;
@@ -125,6 +142,7 @@ public final class MouseStep {
                 changes++;
             }
             step = best;
+            stepError = bestError;
             fits++;
         }
     }
@@ -175,6 +193,70 @@ public final class MouseStep {
             }
         }
         return fit;
+    }
+
+    /**
+     * True if all {@code n} values (positive angle changes, each with its own rounding allowance) are whole multiples
+     * of one step between {@link #MIN_STEP} and {@link #MAX_STEP}: the changes a mouse makes at some sensitivity. The
+     * smallest value fixes the candidate steps; each further value, in ascending order, must fit within its rounding
+     * plus the candidate's remaining error, and refines the candidate by least squares. Random angles of an aura fit
+     * with a chance of roughly {@code (2 * rounding / step)^(n - 1)} per candidate, so a handful of values settles it.
+     */
+    static boolean commonStep(double[] values, double[] rounding, int n) {
+        return commonStep(values, rounding, n, new double[n], new double[n]);
+    }
+
+    /** {@link #commonStep(double[], double[], int)} sorting into the given scratch arrays (at least {@code n} long). */
+    static boolean commonStep(double[] values, double[] rounding, int n, double[] v, double[] r) {
+        if (n == 0) {
+            return false;
+        }
+        for (int i = 0; i < n; i++) {
+            // Insertion sort, ascending by value.
+            int j = i;
+            while (j > 0 && v[j - 1] > values[i]) {
+                v[j] = v[j - 1];
+                r[j] = r[j - 1];
+                j--;
+            }
+            v[j] = values[i];
+            r[j] = rounding[i];
+        }
+        int maxDivisor = Math.min(MAX_COMMON_DIVISOR, (int) Math.floor((v[0] + r[0]) / MIN_STEP));
+        for (int k = 1; k <= maxDivisor; k++) {
+            if (v[0] / k > MAX_STEP) {
+                continue;
+            }
+            if (fitsProgressively(v, r, n, k)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean fitsProgressively(double[] v, double[] r, int n, int k) {
+        double num = k * v[0];
+        double den = (double) k * k;
+        double sumMultiples = k;
+        double maxRounding = r[0];
+        double s = v[0] / k;
+        for (int i = 1; i < n; i++) {
+            double m = Math.rint(v[i] / s);
+            if (m < 1.0D) {
+                return false;
+            }
+            // Least-squares error bound so far: |sum(m e)| / sum(m^2) with |e| <= the largest rounding.
+            double error = maxRounding * sumMultiples / den;
+            if (Math.abs(v[i] - m * s) > r[i] + m * error) {
+                return false;
+            }
+            num += m * v[i];
+            den += m * m;
+            sumMultiples += m;
+            maxRounding = Math.max(maxRounding, r[i]);
+            s = num / den;
+        }
+        return s >= MIN_STEP && s <= MAX_STEP;
     }
 
     private double[] smallest(int n, double[] out) {

@@ -334,7 +334,7 @@ class ViaTraceTest {
                 ctx.clientVersion(0L, protocol);
             }
             ctx.addListeners(new KillAuraChecks(CheckConfig::defaults, v -> {
-                if (v.check.family().equals("Aim") || v.check == CheckType.KILLAURA_F
+                if (v.check.family().equals("Aim") || v.check == CheckType.KILLAURA_D || v.check == CheckType.KILLAURA_F
                         || v.check == CheckType.KILLAURA_G || v.check == CheckType.KILLAURA_M) {
                     failed.merge(v.check, 1, Integer::sum);
                 }

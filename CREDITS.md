@@ -72,7 +72,7 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 | AutoBlockA, AutoBlockB | `checks/impl/packetorder/PacketOrderI.java` | Idea only, no code copied. Own rules from the 1.8.9 client: B judges release and `C08` in one tick in both orders; A (not in Grim) tracks the sword block across ticks and fails any `C08` while it surely still goes on, with the client-side ends (slot change, window click, server stack replacement, creative) that end a use without a packet. |
 | BadPacketsV | `AimModulo360` | A yaw that jumps by whole turns. Ours also requires the jump to land within 30° of n·360 from a calm tick. |
 | KillAuraE | Packet-order checks | An attack while using an item. |
-| Mouse step (AimH, AimP) | Aim processor (sensitivity from the GCD of rotation changes) | Replaced with a fit of the vanilla sensitivity step formula over calm pitch changes only. |
+| KillAuraD | Aim processor (sensitivity from the GCD of rotation changes) | Replaced with a fit of the vanilla sensitivity step formula over calm pitch changes only. |
 | KillAuraJ | BadPackets checks on `INTERACT_AT` | Hit vector inside the hitbox. Ours is stricter: the point must lie on the surface of the expanded box, `INTERACT_AT` and `INTERACT` must come as a pair, and no right click while an item is in use. |
 | AimA-E, KillAuraF (snap) | Aim processor | Rotation heuristics on combat rotations and how exactly a large turn ends on the target. Own statistics and limits from our trace corpus. |
 | NukerB | `breaking/AirLiquidBreak.java` | Idea only, no code copied: digging air or a liquid. Ours judges only a block the client had settled (`BlockSync`) and the click's own START/FINISH. |

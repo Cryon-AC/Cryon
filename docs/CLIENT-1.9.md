@@ -570,7 +570,7 @@ with ViaVersion on the proxy through `LateViaCombat` and `LateViaKillAura`):
   pair `INTERACT_AT`, `INTERACT` (26.1+ sends one packet, which ViaVersion splits: not judged). The hit point lies on the
   box without the 0.1 margin (1.21.11+ also with it), at the height of any pose; a ray from inside the box gives the
   eye, so a near attacker's point inside it proves nothing.
-- The aim checks of KillAuraChecks (KillAuraF, G, M, AimH, M, P): "Aim" below.
+- The aim checks of KillAuraChecks (KillAuraD, F, G, M, AimH, M, P): "Aim" below.
 
 KillAuraA's swing rule is Grim's `PacketOrderB` for 1.9+ (an attack whose next packet, answers aside, is not its
 swing), here behind ViaVersion on a 1.8 server. Grim has no autoclicker or triggerbot check to compare with.
@@ -821,7 +821,7 @@ Facts (decompiled clients, the "Mouse turn" to "Clicks" rows above):
 Checks (`KillAuraChecks.aimTick` with the tick gap, version branches, only flags; the Aim family is in
 `CheckService.viaFlagOnly`):
 
-- Windows "within N ticks" (combat, fight and attack windows of KillAuraF/G/M, AimH, M, P) count the most
+- Windows "within N ticks" (combat, fight and attack windows of KillAuraD/F/G/M, AimH, M, P) count the most
   ticks a span may hold. Runs of consecutive ticks
   (AimH, M, P) start again after a span that may hold skipped
   ticks; KillAuraF and G judge an attack after the snap or jump only where it surely came within their window.
@@ -839,7 +839,7 @@ Measured:
 
   | Check | 1.8.9 | 1.12.2 | 1.16.5 | 1.20.1 | 1.21.1 | 1.21.4 (tick end) |
   |---|---|---|---|---|---|---|
-  | KillAuraM, AimM, P | 0 | 0 | 0 | 0 | 0 | 0 |
+  | KillAuraD, M, AimM, P | 0 | 0 | 0 | 0 | 0 | 0 |
   | KillAuraF / G | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 1 / 0 |
   | AimH | 72 | 56 | 47 | 51 | 56 | 58 |
 
@@ -847,7 +847,7 @@ Measured:
   tuned on real traces), so the test holds every release to 1.8.9's count on the same profiles and seeds (within 4 runs
   or a third). Before the 1.11+ frame rule KillAuraF failed 20-24 times at 8-21 FPS on 1.20.1-1.21.4 (1.8.9: 1 in 10
   seeds).
-- Auras on every release (2 seeds each): rotating visibly or silently confirmed by AimH, AimM or KillAuraF, a switch aura by
+- Auras on every release (2 seeds each): rotating visibly or silently confirmed by KillAuraD, a switch aura by
   KillAuraF/G, a smoothing assist over the frames by AimM, a yaw-only assist and one on a human hand by
   AimP.
 - `ViaAimRulesTest`: the one-frame rules (1.11 and 1.21.1 not judged, 1.8.9 and 1.9 judged, a re-aiming tick judged).
@@ -1336,7 +1336,7 @@ Measured: `docs/checks/antifireball.md`.
   shifted by the jump (`adjustInterpolationTargetFromDeltas`); the hull the model judges on does not hold that shift.
 - Aim on 1.13+: no real trace yet; the numbers come from the simulation with each release's decompiled mouse code.
   With fractional cursor deltas (macOS, Wayland)
-  the mouse step is not learnt, and the checks that need it (AimH, AimP's frozen pitch,
+  the mouse step is not learnt, and the checks that need it (KillAuraD, AimP's frozen pitch,
   KnockbackDisplaceC) judge less.
 - BadPacketsF, K, L and PacketOrderA, C need spans proven one tick: a skipped tick shadows the next second of spans
   (`SkippedTicks`), so an idle 1.9-1.21.1 client is judged less than a 1.8.9 one.
