@@ -16,7 +16,6 @@ import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
-import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
@@ -24,7 +23,6 @@ import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChec
 import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
-import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.fastbow.FastBowChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
@@ -136,27 +134,9 @@ class ScoreboardTest {
                 return true;
             }
         };
-        SpeedChecks speed = new SpeedChecks(cfg, sink);
-        MotionView calmNoBlocks = new MotionView() {
-            @Override
-            public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-                return false;
-            }
-
-            @Override
-            public boolean calm(double a, double b, double c, double d, double e, double f, long acked) {
-                return true;
-            }
-
-            @Override
-            public boolean plainFloor(double x, double y, double z, long acked) {
-                return true;
-            }
-        };
         KnockbackDelayChecks knockbackDelay = new KnockbackDelayChecks(cfg, sink);
         KnockbackDisplaceChecks knockbackDisplace = new KnockbackDisplaceChecks(cfg, sink);
         FastBreakChecks fastBreak = new FastBreakChecks(cfg, sink);
-        FlyChecks fly = new FlyChecks(cfg, sink);
         PingSpoofChecks pingSpoof = new PingSpoofChecks(cfg, sink);
         BadPacketsChecks badPackets = new BadPacketsChecks(cfg, sink);
         EntityWallChecks entityWalls = new EntityWallChecks(cfg, sink);
@@ -203,9 +183,6 @@ class ScoreboardTest {
             ctx.addItemUseListener(noSlow);
             ctx.addFlagListener(noSlow);
             ctx.addTickListener((p, nanos) -> noSlow.drain(plainOpenAir));
-            ctx.addTickListener(speed);
-            ctx.addMotionListener(speed);
-            ctx.addTickListener((p, nanos) -> speed.drain(calmNoBlocks));
             ctx.addMotionListener(knockbackDelay);
             ctx.addTransactionListener(knockbackDelay);
             ctx.addTickListener(knockbackDelay);
@@ -216,7 +193,6 @@ class ScoreboardTest {
             ctx.addMotionListener(fastBreak);
             ctx.addAttackListener(entityWalls);
             ctx.addTickListener(entityWalls);
-            ctx.addTickListener(fly);
             ctx.addKeepAliveListener(pingSpoof);
             ctx.addTransactionListener(badPackets);
             ctx.addTickListener(badPackets);
@@ -240,8 +216,6 @@ class ScoreboardTest {
             ctx.addMotionListener(blockHit);
             ctx.addTransactionListener(blockHit);
             ctx.addTickListener(blockHit);
-            ctx.addMotionListener(fly);
-            ctx.addTickListener((p, nanos) -> fly.drain(plainOpenAir));
             ctx.addItemUseListener(fastBow);
             ctx.addTickListener(fastBow);
             ctx.addFlagListener(fastBow);

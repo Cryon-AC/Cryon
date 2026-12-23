@@ -486,7 +486,7 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   `legit-water-fall-alfa-01`, now 0; `PlayerPhysicsTest.movingIntoWaterPushesAfterTheMove`).
   The same trace showed FlyA flagging the climb out of water (+0.06 to +0.33 from the ground): the motion came from
   the previous tick's water test, outside the judged box. FlyA's box now also holds where the previous tick started
-  (`docs/checks/fly.md`).
+  (FlyA was removed on 2026-12-23).
 - Traces with blocks (recorded from 2026-11-17) have not been replayed yet: the first ones decide the real-world
   numbers. Water, lava, ladders, soul sand and ice are modelled; from 2026-12-20 the physics oracle proves the model
   equal to vanilla's movement code on them (below), real traces with them are still few.

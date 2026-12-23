@@ -75,7 +75,7 @@ class VersionHoldTest {
         assertTrue(hold.admit(v(CheckType.PREDICTION_A), now));
         // The movement families too, but not KeepSprint, which needs the attack speed ViaVersion writes on the proxy.
         assertTrue(hold.admit(v(CheckType.SPRINT_A), now));
-        assertTrue(hold.admit(v(CheckType.SPEED_A), now));
+        assertTrue(hold.admit(v(CheckType.NOSLOW_A), now));
         assertTrue(hold.admit(v(CheckType.PHASE_A), now));
         assertTrue(hold.admit(v(CheckType.CRITICALS_A), now));
         assertTrue(hold.admit(v(CheckType.NOSLOW_A), now));

@@ -83,7 +83,7 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | CheatStrafe | every move 20 degrees beside the view, a direction no keys give | PredictionA |
 | CheatStep | up and down full blocks in one tick, without a jump | PredictionA |
 | CheatNoStop | sprints without telling the server | PredictionA |
-| CheatFly | hovers after jumps | FlyA/B, PredictionA, GroundSpoof |
+| CheatFly | hovers after jumps | PredictionA, GroundSpoof |
 | CheatPhase | HClip through a 1-block wall | PhaseA/B, PredictionA |
 | CheatAirPlace | C08 against an air block | ScaffoldF |
 | CheatScaffold | walks backwards placing under itself, no rotation | ScaffoldA-C/E |
@@ -144,7 +144,7 @@ own corrections from its console ("<name> moved wrongly!", "moved too quickly!")
 Fails when:
 - a legit bot is set back (before the start or while playing), gets an `S08` while playing that is neither one of our
   setbacks nor a logged server correction, or is flagged by a check that sets back with the default config
-  (`LiveLagTest.SETBACK_CHECKS`: TimerA, SpeedA, FlyA/B, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB, D-F;
+  (`LiveLagTest.SETBACK_CHECKS`: TimerA, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB, D-F;
   not GroundSpoofA, which does not mitigate by default);
 - a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
   held it more than 0.05 higher than its twin; Phase ends past the wall; the fighter pair's anti-knockback bot is held
@@ -221,10 +221,10 @@ release (`Protocols`, `docs/CLIENT-1.9.md`):
   `minecraft:sprinting`) from the server.
 
 Judged counts (`BlockCheckCounts`): before the bots leave, the test reads `/ac info <bot> verbose` of every moving
-legit bot and fails if PredictionA, SpeedA, FlyA or PhaseA judged less than one tick per second for a version, or
+legit bot and fails if PredictionA or PhaseA judged less than one tick per second for a version, or
 InteractA nothing for a version whose bots build. A check that does not know the client's blocks judges nothing and
-flags nothing, so only the counts show it. With `Session.followsBlocks()` false for 1.9+, PredictionA and SpeedA judge
-0 ticks and the test fails; FlyA, PhaseA and InteractA read the server's world and go on judging.
+flags nothing, so only the counts show it. With `Session.followsBlocks()` false for 1.9+, PredictionA judges
+0 ticks and the test fails; PhaseA and InteractA read the server's world and go on judging.
 
 Worlds (`ModernChunks`): chunk data of each format (1.12 values spanning longs; 1.16 packed per long with heightmap
 NBT and biome array; 1.18+ paletted block and biome containers per section, NBT without root name from 1.20.2), block

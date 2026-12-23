@@ -1743,9 +1743,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.INTERACT_E, "Dug a face of a block that faces away from its eye (Nuker, packet miner).");
         CHECK_TEXT.put(CheckType.FASTPLACE_C, "Clicked at a fixed beat every 2nd or 3rd tick many times in a row (held button: every 4th).");
         CHECK_TEXT.put(CheckType.FASTPLACE_B, "Clicked two different blocks in the same tick.");
-        CHECK_TEXT.put(CheckType.SPEED_A, "Moved further in a tick than the keys and speed allow.");
-        CHECK_TEXT.put(CheckType.FLY_A, "Moved up or down in the air against gravity.");
-        CHECK_TEXT.put(CheckType.FLY_B, "Reported being on the ground with nothing to stand on.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_A, "Answered a keep-alive after a transaction sent later.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_B, "Answered a keep-alive the server never sent.");
         CHECK_TEXT.put(CheckType.PINGSPOOF_E, "The in-game ping is far above the ping from the server list right before join (constant FakeLag/Backtrack, also behind TCPShield).");
@@ -1798,7 +1795,6 @@ public final class CheckMenu implements Listener {
                 + "move at all. Catches tracking auras and aim assists, also ones that only help the player's own hand.");
         CHECK_TEXT.put(CheckType.AIM_G, "The mouse sensitivity in combat differed from out of combat (AimAssist with its own GCD).");
         CHECK_TEXT.put(CheckType.BADPACKETS_I, "Released an item (C07) it was not using (fake unblock, NoSlow spam).");
-        CHECK_TEXT.put(CheckType.AUTORESPAWN_A, "Respawn under 20 ticks after death: the death screen's buttons only work after 20 ticks (AutoRespawn).");
         CHECK_TEXT.put(CheckType.ANTIFIREBALL_A, "Hit a fireball from beyond reach or without looking at it.");
         CHECK_TEXT.put(CheckType.ANTIFIREBALL_B, "Hit a blaze's small fireball or a wither skull, which no crosshair can hit.");
         CHECK_TEXT.put(CheckType.VEHICLE_A, "Boat or mount hung in the air, rose or fell as vanilla physics does not (BoatFly).");

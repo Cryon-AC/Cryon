@@ -43,15 +43,15 @@ public final class ModernMovementSimulation {
         NO_JUMP_DELAY,
         /** Walks on into a wall that stopped it on the ground, as if it were not there (Phase/NoClip): PhaseA/B. */
         PHASE,
-        /** Walks and sprints 35 % faster on the ground (Speed): SpeedA. */
+        /** Walks and sprints 35 % faster on the ground (Speed): PredictionA. */
         SPEED,
         /** Turns its whole motion towards the keys in the air (Strafe/Bhop): SpeedB. */
         STRAFE,
         /** Moves at sprint speed while it tells the server it walks (NoStop): SpeedC. */
         SILENT_SPRINT,
-        /** Stops falling for some ticks in the air (Fly/Hover): FlyA. */
+        /** Stops falling for some ticks in the air (Fly/Hover): PredictionA. */
         HOVER,
-        /** As {@link #HOVER}, claiming to stand on the ground (Fly with ground spoof): FlyB. */
+        /** As {@link #HOVER}, claiming to stand on the ground (Fly with ground spoof): PredictionA. */
         AIR_GROUND,
         /** Steps up a whole block in one tick (Step): StepA. */
         STEP,

@@ -15,9 +15,15 @@ config or a violation history that still names one is read without an error. How
 | KnockbackDisplaceA | yaw flick in the hit's packet | KnockbackDisplaceB, C |
 | HitboxC | edge hits over time | HitboxA, B, MisplaceB (keeps its aim readings) |
 | VelocityD | the share of the knockback taken | PredictionA (the share is in its detail) |
-| SpeedB, SpeedC, StepA, StepB | strafe direction, sprint speed without sprint, step height | PredictionA, SpeedA, WTapC |
+| SpeedB, SpeedC, StepA, StepB | strafe direction, sprint speed without sprint, step height | PredictionA, WTapC |
 | FastEatA, FastBowA, RegenA | eating, drawing and healing on extra ticks | TimerA, BadPacketsE |
+| FlyA, FlyB, SpeedA | gravity in the air, ground claimed over air, speed above the keys' most | PredictionA (every move against the whole of vanilla's physics), GroundSpoofA, B (claimed ground) |
+| AutoRespawnA | a respawn before the death screen's buttons work | nothing: it gives no advantage in a fight |
 | ShiftA | a cheat switched on mid-session | the checks on that cheat |
+
+FlyA, FlyB, SpeedA and AutoRespawnA followed on 2026-12-23, when the movement prediction had taken over: of 82 replays
+that SpeedA confirmed PredictionA confirms 80, and of 27 for FlyA 24. The others are a trace without blocks, which the
+prediction cannot judge, and claimed ground, which GroundSpoofA or B confirms.
 
 Seven more were on the list and stay, because each is the only one that catches an attack. The last six had no row in the
 simulator, so the measurement could not see them; they have one now.

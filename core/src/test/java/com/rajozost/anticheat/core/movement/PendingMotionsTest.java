@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.core.check.speed;
+package com.rajozost.anticheat.core.movement;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
