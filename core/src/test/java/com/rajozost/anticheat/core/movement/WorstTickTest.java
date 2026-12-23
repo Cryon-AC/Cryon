@@ -16,6 +16,24 @@ class WorstTickTest {
     private static final int[] ROUGH = {0, 0, 44, 1, 79, 0, 53, 85, 0, 30, 0, 65, 0, 9, 88, 0, 165, 0};
     /** With a block the server does not know. */
     private static final int[] UNSURE = {0, 0, 44, 1, 79, 0, 53, 85, 0, 30, 0, 65, 0, 9, 88, 0, 165, 0, -1};
+    /** Water and lava, still and flowing (every level), with steps and walls between. */
+    private static final int[] LIQUIDS = liquids();
+    /** The releases whose liquids push, sink or lift in their own way. */
+    private static final int[] LIQUID_PROTOCOLS = {5, Protocols.V1_8, 340, 404, 498, 754, 767};
+
+    private static int[] liquids() {
+        int[] states = new int[24];
+        for (int level = 0; level < 8; level++) {
+            states[level] = 9 << 4 | level;
+            states[8 + level] = (level % 3 == 0 ? 11 : 9) << 4 | level;
+        }
+        states[17] = 44 << 4;
+        states[18] = 1 << 4;
+        states[20] = 85 << 4;
+        states[21] = 9 << 4 | 8;
+        states[22] = 9 << 4 | 3;
+        return states;
+    }
 
     private int reads;
 
@@ -34,6 +52,22 @@ class WorstTickTest {
                     worst = Math.max(worst, worst(rough, protocol, pending, seed));
                 }
                 // The input that reaches the cap is played to its end, and the chosen one is followed after it.
+                assertTrue(worst <= 1.05D * MovementPredictor.MAX_READS,
+                        worst + " block reads in one tick, protocol " + protocol + ", " + pending + " knockbacks");
+            }
+        }
+    }
+
+    /** The same in a pool: a tick in a liquid looks at its flow, its surface and the eyes as well. */
+    @Test
+    void theWorstTickInAPoolStaysUnderTheCap() {
+        for (int protocol : LIQUID_PROTOCOLS) {
+            BlockStates pool = world(protocol, LIQUIDS, 1, false);
+            for (int pending : new int[]{0, 1, 1 + MovementPredictor.MAX_VELOCITY_ALTS}) {
+                int worst = 0;
+                for (int seed = 0; seed < 4; seed++) {
+                    worst = Math.max(worst, worst(pool, protocol, pending, seed));
+                }
                 assertTrue(worst <= 1.05D * MovementPredictor.MAX_READS,
                         worst + " block reads in one tick, protocol " + protocol + ", " + pending + " knockbacks");
             }
@@ -127,12 +161,28 @@ class WorstTickTest {
      */
     @Test
     void cutInputsChangeNoVerdict() {
+        lockstep(PROTOCOLS, 40, 20_000, 300, (protocol, seed, r) ->
+                world(protocol, seed % 2 == 0 ? UNSURE : ROUGH, 1 + r.nextInt(5), seed % 4 == 0));
+    }
+
+    /** The push of a flow comes before the move, from 1.16 one that depends on the motion before it. */
+    @Test
+    void cutInputsChangeNoVerdictInLiquids() {
+        lockstep(LIQUID_PROTOCOLS, 20, 10_000, 100, (protocol, seed, r) ->
+                world(protocol, LIQUIDS, seed % 3, seed % 4 == 0));
+    }
+
+    private interface Worlds {
+        BlockStates of(int protocol, int seed, Random r);
+    }
+
+    private static void lockstep(int[] protocols, int seeds, int minJudged, int minMissed, Worlds worlds) {
         int judged = 0;
         int missed = 0;
-        for (int protocol : PROTOCOLS) {
-            for (int seed = 0; seed < 40; seed++) {
+        for (int protocol : protocols) {
+            for (int seed = 0; seed < seeds; seed++) {
                 Random r = new Random(31L * protocol + seed);
-                BlockStates world = world(protocol, seed % 2 == 0 ? UNSURE : ROUGH, 1 + r.nextInt(5), seed % 4 == 0);
+                BlockStates world = worlds.of(protocol, seed, r);
                 MovementPredictor cuts = new MovementPredictor();
                 MovementPredictor plays = new MovementPredictor();
                 plays.cutsMoves = false;
@@ -150,7 +200,7 @@ class WorstTickTest {
                 }
             }
         }
-        assertTrue(judged > 20_000 && missed > 300, judged + " judged, " + missed + " missed");
+        assertTrue(judged > minJudged && missed > minMissed, judged + " judged, " + missed + " missed");
     }
 
     private static String verdict(MovementPredictor p) {
@@ -171,7 +221,8 @@ class WorstTickTest {
                     return 1 << 4;
                 }
                 int h = Math.floorMod(x * 7 + z * 3 + (y - 1) * 5, ids.length * (dense ? 1 : 1 + sparse));
-                return y <= 1 + (dense ? 0 : 2) && h < ids.length ? ids[h] < 0 ? UNKNOWN : ids[h] << 4 : 0;
+                return y <= 1 + (dense ? 0 : 2) && h < ids.length
+                        ? ids[h] < 0 ? UNKNOWN : ids == LIQUIDS ? ids[h] : ids[h] << 4 : 0;
             }
 
             @Override
@@ -249,6 +300,7 @@ class WorstTickTest {
                 p.motionZ *= 0.6D;
             }
             p.tick(w, forward, strafe, jump, item);
+            p.endPose(w);
             if (r.nextInt(25) == 0) {
                 // A cheat's move, or a push the server does not know of.
                 p.x += 0.2D * r.nextGaussian();

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.interact;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -9,6 +10,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.ClientBlocks;
 import com.rajozost.anticheat.core.version.BlockPick;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
@@ -44,7 +46,8 @@ import java.util.function.Supplier;
  *
  * <p>Network thread. Fixed arrays, at most {@value #MAX_PENDING} clicks a tick, up to 48 rays per click.
  */
-public final class ClickPointChecks implements PlayerContext.BlockClickListener, PlayerContext.DigListener,
+public final class ClickPointChecks extends CheckFamily
+        implements PlayerContext.BlockClickListener, PlayerContext.DigListener,
         PlayerContext.InteractListener, PlayerContext.CrystalListener, PlayerContext.TickListener {
 
     static final int MAX_PENDING = 8;
@@ -69,9 +72,7 @@ public final class ClickPointChecks implements PlayerContext.BlockClickListener,
     private static final int CRYSTALS = 64;
     private static final int NO_NUMBER = Integer.MIN_VALUE;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.INTERACT_F);
+    private final SubCheck check = sub(CheckType.INTERACT_F);
     private final BlockPick pick = new BlockPick();
 
     // The clicks of the current tick, with the state of their arrival.
@@ -140,9 +141,17 @@ public final class ClickPointChecks implements PlayerContext.BlockClickListener,
     private boolean pushed;
     private long judged;
 
+    /** What the client sees, null where nobody follows it (a replay): it may put its player back ({@link #fromBefore}). */
+    private final ClientBlocks client;
+    private final double[] back = new double[3 * 8];
+
     public ClickPointChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        this(config, sink, null);
+    }
+
+    public ClickPointChecks(Supplier<CheckConfig> config, ViolationSink sink, ClientBlocks client) {
+        super(config, sink, CheckType.INTERACT_F);
+        this.client = client;
     }
 
     @Override
@@ -174,7 +183,7 @@ public final class ClickPointChecks implements PlayerContext.BlockClickListener,
         }
         int number = wrong;
         wrong = NO_NUMBER;
-        CheckSettings s = config.get().get(CheckType.INTERACT_F);
+        CheckSettings s = settings(CheckType.INTERACT_F);
         if (s.enabled) {
             check.failWeighted(player, s, sink, 1D, 1D, numberDetail("used an item", number));
         }
@@ -259,14 +268,14 @@ public final class ClickPointChecks implements PlayerContext.BlockClickListener,
         boolean creative = player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, false);
         aimed[i] = face >= 0 && face <= DIG && self.hasPosition() && self.hasLook() && !player.selfPossiblyRiding()
                 && !player.gameMode().possiblyAtPick(GameModeTracker.SPECTATOR, false)
-                && (modern == null || modern.scale().latest() == modern.scale().applied());
+                && (modern == null || modern.scale().sure());
         if (!aimed[i]) {
             return i;
         }
         pick.follow(player);
-        eyes[3 * i] = self.x();
-        eyes[3 * i + 1] = self.y();
-        eyes[3 * i + 2] = self.z();
+        eyes[3 * i] = self.baseX();
+        eyes[3 * i + 1] = self.baseY();
+        eyes[3 * i + 2] = self.baseZ();
         slacks[i] = pick.positionSlack(self) + ROUNDING;
         scales[i] = modern == null ? 1D : modern.scale().applied();
         double reach = creative ? InteractChecks.CREATIVE_REACH : InteractChecks.SURVIVAL_REACH;
@@ -289,21 +298,22 @@ public final class ClickPointChecks implements PlayerContext.BlockClickListener,
             return;
         }
         pending = 0;
-        CheckSettings s = config.get().get(CheckType.INTERACT_F);
+        CheckSettings s = settings(CheckType.INTERACT_F);
         if (!s.enabled) {
             return;
         }
         boolean blind = player.rotationForcedThisTick() || player.cameraAwayThisTick();
         for (int i = 0; i < n; i++) {
-            judge(player, s, i, aimed[i] && !blind);
+            judge(player, s, i, aimed[i] && !blind, nanos);
         }
     }
 
-    private void judge(PlayerContext player, CheckSettings s, int i, boolean aimKnown) {
+    private void judge(PlayerContext player, CheckSettings s, int i, boolean aimKnown, long nanos) {
         float yaw = player.self().yaw();
         float pitch = player.self().pitch();
         boolean dig = faces[i] == DIG;
-        boolean onRay = !aimKnown || (dig ? enters(player, i, yaw, pitch) : measure(player, i, yaw, pitch));
+        boolean onRay = !aimKnown || (dig ? enters(player, i, yaw, pitch) : measure(player, i, yaw, pitch))
+                || fromBefore(player, i, yaw, pitch, nanos);
         if (aimKnown) {
             judged++;
         }
@@ -331,6 +341,34 @@ public final class ClickPointChecks implements PlayerContext.BlockClickListener,
         if (aimKnown && onRay && !dig) {
             sines &= fits;
         }
+    }
+
+    /**
+     * As {@link #measure} and {@link #enters}, from where the client may have put its player back to before the click: the
+     * server refused a block, and what stood there before collides with the player ({@link ClientBlocks#returns}).
+     */
+    private boolean fromBefore(PlayerContext player, int i, float yaw, float pitch, long nanos) {
+        int n = client == null ? 0 : client.returns(player.latency().ackedSequence(), nanos, back);
+        if (n == 0) {
+            return false;
+        }
+        double missed = off;
+        double far = beyond;
+        boolean piston = pushed;
+        double slack = slacks[i];
+        // The place is the last one sent, which the player may have left by less than it sends.
+        slacks[i] = pick.threshold() + ROUNDING;
+        for (int k = 0; k < n; k++) {
+            System.arraycopy(back, 3 * k, eyes, 3 * i, 3);
+            if (faces[i] == DIG ? enters(player, i, yaw, pitch) : measure(player, i, yaw, pitch)) {
+                return true;
+            }
+        }
+        slacks[i] = slack;
+        off = missed;
+        beyond = far;
+        pushed = piston;
+        return false;
     }
 
     private String describe(int i) {
@@ -493,10 +531,6 @@ public final class ClickPointChecks implements PlayerContext.BlockClickListener,
         middleYaw = yaw;
         middlePitch = pitch;
         return !again;
-    }
-
-    public double buffer() {
-        return check.buffer();
     }
 
     /** Clicks whose point was judged. */

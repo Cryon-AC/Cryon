@@ -130,6 +130,7 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Backtrack on a mob (zombie), fighting the whole session, 80 / 20 ms | **306 / 294 ms** (≥ 500 before 2026-12-20) | | BacktrackE |
 | Backtrack with filler attacks on a never-spawned id, 80 / 20 ms | **8 / 8 ms** (294 at 80 ms before 2026-12-20) | | BacktrackG |
 | Backtrack, 100 ms line | **12 ms** (4 before 2026-12-22, 60 before G judged floors over 80 ms) | | BacktrackG |
+| Backtrack as a 1.12.2 or 1.21.11 client at a sword's cooldown pace, still with the mouse still for half of the fight (2026-12-22, #376): constant / on a zombie without a pause / selective | **8 ms / 294 and 204 ms / closed** (a zombie: ≥ 500 before 1.9+ clients' hits on mobs counted) | | BacktrackG / BacktrackE / HitboxB |
 | Ack-only hold (answers held, view fresh), reach where a lagging client would still hit, 40 ms | **0.69 blocks** on the longest hit (9 % of hits over 3.0, hold 173 ms) | reach 3.96 | BacktrackE |
 | Spawn answer held, reach meanwhile, 40 ms | **closed** (0.019 caught; unjudged before 2026-12-20) | | HitboxB |
 | Teleport answer (`C06`) held, reach meanwhile, 40 ms | **closed** (0.051 caught; unjudged before 2026-12-20) | | BacktrackE, HitboxB, ReachA |
@@ -339,6 +340,8 @@ search's resolution on all three releases; the jump reset module and rare long h
 this, a held knockback passed on every release (KnockbackDelay was not registered for 1.9+).
 2026-12-23: `via-velocity-jumpreset-1.21.11` went from 16.9 % to 19.5 % (1.8.9: 19.8 %). What held it lower was one false
 VelocityB: the module only jumps, and a sprint jump that reaches a ceiling only with its boost was taken for a cut.
+With the simulated client in vanilla's pose under low blocks the same five fights give 25 %: VelocityI decides them by
+one or two knockbacks.
 
 ## Scaffold, telly, keep-Y, eagle and tower (2026-12-21, #126)
 

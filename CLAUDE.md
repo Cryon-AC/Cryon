@@ -172,6 +172,8 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   alle overflader, tick for tick (1E-9), og som legit 1.8.9-klient end-to-end gennem PredictionA, dens slægtninge og
   Timer (`VanillaClientTest`: 0 fejl, 0 flag; en 3 % hurtigere klient skal fanges). Nyt fysik-fund: scenarie i
   `live-test/src/oracle/.../Scenario.java`.
+- `VanillaRecordingsTest`: pakker og positioner fra 11 rigtige klienter (1.12.2-1.21.11, `core/src/test/resources/vanilla/`,
+  ingen Mojang-kode) afspillet i `VanillaClientRun`: vanilla = 0 flag, ændrede klienter fanges (`docs/CLIENT-1.9.md`).
 - Køretøjs-orakel (`./gradlew :live-test:oracle20Test`, Java 17, `docs/checks/vehicle.md`): Mojangs 1.20.1-båd, -hest,
   -gris og -strider med en rytter mod VehicleA-C (kun moderne servere; fakta i `docs/CLIENT-VEHICLES.md`).
 - `PacketFuzzTest` (`docs/FUZZ.md`; 24 seeds i `:replay:test`, `./gradlew :replay:fuzz` 300 i eget CI-job): seed-baseret
@@ -237,4 +239,4 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   checks kobles på, aldrig pr. pakke); 1.8.8 bit-identisk og lige så hurtig.
 - Netværksopsætninger (direkte, egen proxy, klassisk TCPShield, Sentry Tunnel) og hvilke lag-checks de bevarer:
   `docs/NETWORK.md`.
-- Øvrige docs: `docs/design/phase0-architecture.md`, `docs/REPLAY.md`, `docs/reference/client-1.8.9.md`, `docs/research/`.
+- Øvrige docs: `docs/REPLAY.md`, `docs/reference/client-1.8.9.md`, `docs/research/`.

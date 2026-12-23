@@ -113,7 +113,7 @@ Corpus and simulator baseline unchanged.
 `TrackedPlayer.emit` was 71 % of all packet CPU in the load test with 199 visible players (JFR). Three changes, none
 of which changes a single bit a check reads:
 - Branches live in one `double[]` (7 per branch: position, target, radius) and one `long[]` (updates applied and
-  interpolation steps left) instead of 18 arrays. The next generation is built in one `TrackedPlayer.Generation` per
+  interpolation steps left) instead of 18 arrays. The next generation is built in one `Generation` per
   viewer, shared by its player and mob trackers (they tick one after the other), instead of a second set of arrays in
   every tracked entity.
 - The nearest-compatible scan only visits successors with the same update count, steps left and target: they are

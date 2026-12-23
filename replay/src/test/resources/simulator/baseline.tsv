@@ -11,9 +11,9 @@ reach-drip-4.09.actrace	cheat	AimP=1 HitboxA=3 ReachA=24 ReachB=21
 killaura-vape-360.actrace	cheat	AutoClickerA=21 AutoClickerD=56 AutoClickerE=24 AutoClickerI=31 HitboxA=525 HitboxB=8 KillAuraI=8 ReachA=101 ReachB=245
 hitbox-vape-2x.actrace	cheat	HitboxA=248 HitboxB=1 MisplaceB=1 ReachA=74 ReachB=159
 legit-highping-200ms-25min.actrace	legit	-
-timer-vape-2.0-to-slow.actrace	cheat	TimerA=452 TimerB=67
-timer-drip-5.0-to-slow-200ms.actrace	cheat	TimerA=2312 TimerB=47
-timer-drip-mixed-pulses.actrace	cheat	TimerA=479 TimerB=42
+timer-vape-2.0-to-slow.actrace	cheat	TimerA=452 TimerB=65
+timer-drip-5.0-to-slow-200ms.actrace	cheat	TimerA=2312 TimerB=46
+timer-drip-mixed-pulses.actrace	cheat	TimerA=479 TimerB=40
 timer-vape-slow-to-10.actrace	cheat	AutoClickerI=1 TimerA=1037 TimerB=166 TimerC=2
 killaura-vape-wall.actrace	cheat	HitboxA=33 KillAuraI=5
 killaura-vape-2targets-angle90-360.actrace	cheat	AutoClickerA=31 AutoClickerH=3 HitboxA=250 KillAuraB=230 KillAuraI=3 WallE=9
@@ -256,8 +256,8 @@ sim-bypass-transaction-delay-60-tick	cheat	PingSpoofG=22
 sim-disabler-transaction-drop	cheat	BadPacketsA=11
 sim-disabler-transaction-stop	cheat	BadPacketsB=12 HitboxA=72
 sim-disabler-keepalive-drop	cheat	PingSpoofA=432
-sim-bypass-timer-pulse	cheat	TickBaseB=2 TimerA=408 TimerB=641
-sim-bypass-timer-pulse-balanced	cheat	TickBaseB=2 TimerA=741 TimerB=526
+sim-bypass-timer-pulse	cheat	TickBaseB=2 TimerA=408 TimerB=622
+sim-bypass-timer-pulse-balanced	cheat	TickBaseB=2 TimerA=741 TimerB=512
 sim-bypass-timer-pulse-mild	cheat	TimerA=73 TimerB=15
 sim-bypass-tickbase-charge	cheat	TimerA=24 TimerC=1
 sim-bypass-tickbase-past	cheat	TickBaseA=51
@@ -269,7 +269,7 @@ sim-bypass-tickbase-future-2	cheat	TimerA=52
 sim-bypass-tickbase-past-150ms	cheat	TickBaseB=47
 sim-bypass-tickbase-part	cheat	FakeLagD=2 TickBaseA=46
 sim-bypass-tickbase-spread	cheat	FakeLagD=46 TickBaseB=55
-sim-bypass-timerrange	cheat	TickBaseB=2 TimerA=2 TimerB=17
+sim-bypass-timerrange	cheat	TickBaseB=2 TimerA=2 TimerB=15
 sim-bypass-autoclicker-lognormal	cheat	-
 sim-autoclicker-fixed-10cps	cheat	AutoClickerG=29 AutoClickerH=6
 sim-autoclicker-fixed-7cps	cheat	AutoClickerG=23 AutoClickerH=3
@@ -366,7 +366,7 @@ sim-tower-motion	cheat	TowerA=1379
 sim-legit-pots	legit	-
 sim-legit-pots-150ms	legit	-
 sim-autopot	cheat	AutoPotA=70 AutoPotB=70 AutoPotC=4 BadPacketsK=68 PacketOrderC=70
-sim-autopot-spread	cheat	AutoPotC=3
+sim-autopot-spread	cheat	AutoPotC=3 PacketOrderC=60
 sim-legit-soup	legit	-
 sim-autosoup	cheat	AutoPotA=75 AutoPotC=4 PacketOrderC=75 PacketOrderD=75
 sim-legit-refill	legit	-
@@ -472,8 +472,9 @@ sim19-legit-crystal-human	legit	-
 sim19-crystalaura	cheat	AutoClickerA=1 AutoClickerB=35 AutoClickerD=74 AutoClickerE=34 AutoClickerH=5 AutoClickerI=43 AutoClickerJ=4 BadPacketsV=3 CrystalAuraA=260 FastPlaceA=422 InteractF=45 KillAuraG=1 KillAuraI=5
 sim19-crystalaura-random-delay	cheat	AutoClickerH=4 BadPacketsV=25 CrystalAuraA=1251 InteractF=37 KillAuraG=31
 sim19-crystalaura-1.12	cheat	AutoClickerB=32 AutoClickerD=56 AutoClickerH=1 AutoClickerI=31 BadPacketsV=7 CrystalAuraA=180 FastPlaceA=364 InteractF=859 KillAuraI=7
-sim19-crystal-triggerbot	cheat	CrystalAuraA=10 KillAuraI=4
-sim19-crystalaura-slow	cheat	BadPacketsV=205 CrystalAuraA=756 InteractF=1 KillAuraG=281
+sim19-crystal-triggerbot	cheat	CrystalAuraA=9 KillAuraI=4
+sim19-crystal-triggerbot-paced	cheat	CrystalAuraA=22
+sim19-crystalaura-slow	cheat	BadPacketsV=205 CrystalAuraA=755 InteractF=1 KillAuraG=281
 sim19-crystalaura-no-rotations	cheat	InteractF=277
 sim19-crystalaura-offhand	cheat	AutoClickerJ=11 BadPacketsV=81 InteractF=1615 KillAuraG=218
 sim19-crystalaura-inexact	cheat	BadPacketsV=170 KillAuraG=243
@@ -483,6 +484,9 @@ sim19-legit-anchor-fast-jitter	legit	-
 sim19-anchoraura	cheat	AnchorAuraA=288
 sim19-anchoraura-random-delay	cheat	AnchorAuraA=303 PacketOrderC=789
 sim19-anchoraura-slow	cheat	AnchorAuraA=33
+sim19-legit-anchor-wheel	legit	-
+sim19-anchoraura-ready	cheat	AnchorAuraA=69
+sim19-anchor-macro	cheat	AnchorAuraA=72
 sim19-legit-totem	legit	-
 sim19-legit-totem-screen	legit	-
 sim19-legit-totem-hold-1.12	legit	-
@@ -492,8 +496,9 @@ sim19-legit-totem-panic	legit	-
 sim19-legit-totem-own-anchors	legit	-
 sim19-autototem	cheat	AutoTotemA=81
 sim19-autototem-random-delay	cheat	AutoTotemA=36
-sim19-autototem-slow	cheat	AutoTotemA=21
+sim19-autototem-slow	cheat	AutoTotemA=21 InventoryWalkB=328 RefillB=1
 sim19-autototem-hotbar	cheat	AutoTotemA=49
+sim19-autototem-inventory	cheat	RefillA=272
 sim-legit-sprint-lane	legit	-
 sim-legit-sprint-lane-150ms	legit	-
 sim-legit-sparring	legit	-

@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
 import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.latency.TickRate;
+import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -17,9 +18,11 @@ import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.self.StaleUse;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
+import com.rajozost.anticheat.core.tracking.Generation;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
+import com.rajozost.anticheat.core.tracking.PutBacks;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.IdleSkips;
 import com.rajozost.anticheat.core.tracking.SkipClock;
@@ -87,7 +90,7 @@ public final class PlayerContext implements ConnectionEvents {
     private final LatencyTracker latency = new LatencyTracker();
     private final SelfState self = new SelfState();
     /** Both trackers are ticked one after the other on the connection thread, so they build branches in one place. */
-    private final TrackedPlayer.Generation branchScratch = new TrackedPlayer.Generation();
+    private final Generation branchScratch = new Generation();
     private final EntityTracker entities = new EntityTracker(branchScratch);
     /** Mobs of a {@link MobSizes#tracked} type, for Reach/Hitbox on mobs (players stay in {@link #entities}). */
     private final EntityTracker mobs = new EntityTracker(branchScratch);
@@ -110,7 +113,6 @@ public final class PlayerContext implements ConnectionEvents {
     static final int MAX_MOBS = 96;
     /** Mobs beyond {@link #MAX_MOBS} kept as a box each; beyond this, the rest of a mob farm is not judged. */
     static final int MAX_MOB_HULLS = 1024;
-    private boolean trackMobs = true;
     private final GameModeTracker gameMode = new GameModeTracker();
     /** The world border as the client has it at each tick (S44), for the prediction world. */
     private final ClientBorder border = new ClientBorder();
@@ -327,6 +329,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** The transactions written before the last packet that may have changed the stack in hand, and before the last S09. */
     private long handSeq = -1;
     private long serverSlotSeq = -1;
+    /** Sequence written before the last S01 or S07: the client's new player starts in slot 0. */
+    private long newPlayerSeq = -1;
     /** {@code FoodStats.needFood}: below it. */
     private static final int FULL_FOOD = 20;
     /** The last food level written (S06), -1 for none, and the transaction before the one that made a full client hungry. */
@@ -390,6 +394,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** The server's protocol ({@link #serverVersion}); 47 for 1.8.8. Set before any packet, read when checks attach. */
     private volatile int serverProtocol = Protocols.V1_8;
     private ModernSelf modernSelf;
+    /** Null for a client that is never put back ({@link Protocols#putsBack}). */
+    private PutBacks putBacks;
     /** A modern server's rotations without a teleport; null on a 1.8.8 server. */
     private ServerTurns turns;
     /** A modern server's tick rate as this client has it; null until the server sends one (1.8.8 never does). */
@@ -1391,6 +1397,11 @@ public final class PlayerContext implements ConnectionEvents {
             // Where the tick starts: World.isInsideBorder reads the position before the move.
             border.tick(nanos, latency.ackedSequence(), self.hasPosition(), self.x(), self.z(), legacyClient());
         }
+        if (putBacks != null && !teleportAnswer) {
+            putBacks.beforeTick(self, hasPos, x, y, z, latency.ackedSequence(),
+                    teleports.answers() != answersAtTickEnd, latency.ackedSequence() <= serverMotionSeq + 2,
+                    !self.positionExact() || skippedBeforeTick != 0);
+        }
         // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
         self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround, teleportAnswer);
         if (hasPos) {
@@ -1748,6 +1759,10 @@ public final class PlayerContext implements ConnectionEvents {
                 digging = diggingBeforeStart;
             }
         }
+        if (putBacks != null && !BlockShapes.passable(blockId)) {
+            putBacks.changed(x, y, z, isDoor(blockId) ? 1 : 0, reachesUp(blockId) ? 1.5D : 1.0D, true, self,
+                    latency.sentSequence());
+        }
         for (DigListener listener : listeners.dig) {
             try {
                 listener.onDigTarget(this, x, y, z, blockId, itemId, efficiency);
@@ -1757,8 +1772,22 @@ public final class PlayerContext implements ConnectionEvents {
         }
     }
 
+    private static boolean isDoor(int blockId) {
+        return blockId == 64 || blockId == 71 || blockId >= 193 && blockId <= 197;
+    }
+
+    /** Fences, walls and fence gates; also any block 1.8 does not know. */
+    private static boolean reachesUp(int blockId) {
+        return blockId == 85 || blockId == 113 || blockId == 139 || blockId == 107 || blockId >= 183 && blockId <= 192
+                || blockId < 0 || blockId > 197;
+    }
+
     @Override
     public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
+        if (putBacks != null) {
+            // A door, gate or trapdoor it may have opened; a door changes both halves.
+            putBacks.changed(x, y, z, 1, 1.5D, false, self, latency.sentSequence());
+        }
         for (PlaceListener listener : listeners.place) {
             try {
                 listener.onPlaceTarget(this, x, y, z, cursorX, cursorY, cursorZ);
@@ -2168,6 +2197,11 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
+        if (!Protocols.putsBack(protocol)) {
+            putBacks = null;
+        } else if (putBacks == null) {
+            putBacks = new PutBacks();
+        }
         if (clientPackets > 0) {
             unprovenSpans = SkippedTicks.WINDOW;
         }
@@ -2199,12 +2233,13 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientInput(long nanos, int flags) {
         inputReported = true;
-        inputUnsure = false;
         if ((flags & InputKeys.STATE) == 0 && respawnPending && respawnInput != INPUT_NEW) {
             // A client sends its keys only when they change: the same ones again are a new player's first. With two
-            // respawns on the way they may be the first one's.
-            respawnInput = respawnsPending == 1 && (flags & InputKeys.ALL) == inputKeys ? INPUT_NEW : INPUT_EITHER;
+            // respawns on the way they may be the first one's, and so they may right after one that left them unsure.
+            respawnInput = respawnsPending == 1 && !inputUnsure && (flags & InputKeys.ALL) == inputKeys ? INPUT_NEW
+                    : INPUT_EITHER;
         }
+        inputUnsure = false;
         inputKeys = flags & InputKeys.ALL;
         if ((flags & InputKeys.STATE) == 0 && protocol >= Protocols.V1_21_6) {
             // ViaVersion makes a sneak action of the key only where it differs from what it holds, and it forgets that
@@ -2291,7 +2326,8 @@ public final class PlayerContext implements ConnectionEvents {
      * True if this tick's position is farther from the last sent one than a tick after a skipped tick can move
      * ({@link IdleSkips}): the client sent a flying packet for every tick since. Only while nothing but its own
      * movement moved it: certainly not riding or allowed to fly, and every server move of the player (velocity,
-     * explosion, teleport, death, respawn) processed before the last position it sent. Never on a modern server, where
+     * explosion, teleport, death, respawn) processed before the last position it sent, and not to where it may be put back
+     * out of a block it changed ({@link PutBacks}), which moves one that stood still. Never on a modern server, where
      * more moves a player (riptide, wind charges, elytra, its attributes) than is followed yet.
      */
     private boolean movedTooFarForSkip(double x, double y, double z) {
@@ -2320,7 +2356,10 @@ public final class PlayerContext implements ConnectionEvents {
         boolean maySprint = !self.sprintKnown() || self.sprinting();
         double most = IdleSkips.maxMoveAfterSkip(Protocols.movementThresholdSquared(protocol),
                 Math.max(moveAttribute, moveAttributeBefore), maySprint, mayJump, pushers);
-        return moved > most * most;
+        // From where it may be put back it may jump at once, whatever its height says.
+        return moved > most * most && (putBacks == null || !putBacks.mayLeave(self.x(), self.y(), self.z(), x, z,
+                mayJump ? most : IdleSkips.maxMoveAfterSkip(Protocols.movementThresholdSquared(protocol),
+                        Math.max(moveAttribute, moveAttributeBefore), maySprint, true, pushers)));
     }
 
     private static final double[] POSE_HEIGHTS = {(double) 1.8F, (double) 1.5F, (double) 0.6F};
@@ -2552,7 +2591,7 @@ public final class PlayerContext implements ConnectionEvents {
         mobs.forget(entityId);
         mobHulls.forget(entityId);
         entitySpawned(entityId, nanos);
-        if (!trackMobs && type != MobSizes.ENDER_CRYSTAL || !MobSizes.tracked(type, protocol())) {
+        if (!MobSizes.tracked(type, protocol())) {
             return;
         }
         if (mobs.size() >= MAX_MOBS) {
@@ -2880,6 +2919,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverRespawn(long nanos) {
+        newPlayerSeq = latency.sentSequence();
         charge.newPlayer(latency.sentSequence());
         fireballs.clear();
         life.respawn(latency.sentSequence());
@@ -2959,6 +2999,7 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverJoinGame(long nanos, int entityId) {
+        newPlayerSeq = latency.sentSequence();
         charge.newPlayer(latency.sentSequence());
         fireballs.clear();
         loadingTicks = 0;
@@ -3554,6 +3595,14 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /**
+     * True if the client may have changed its slot for the server after it answered transaction {@code acked}: it had not
+     * proven by then that it processed the last {@code S09}, respawn or join.
+     */
+    public boolean serverMayHaveChangedSlotAfter(long acked) {
+        return acked <= serverSlotSeq || acked <= newPlayerSeq;
+    }
+
+    /**
      * Valid during {@link FlagCause#HELD_ITEM} callbacks: the {@code C09} names the slot the client's last {@code C09}
      * named. {@code PlayerControllerMP.syncCurrentPlayItem} sends one only when the slot changed (a server {@code S09}
      * changes the client's slot, not the controller's, so its echo is a change too).
@@ -3661,18 +3710,6 @@ public final class PlayerContext implements ConnectionEvents {
     /** Mobs this client knows about (see {@link MobSizes}); separate from the players in {@link #entities()}. */
     public EntityTracker mobs() {
         return mobs;
-    }
-
-    /**
-     * Whether mobs are tracked and attacks on them judged. Off for clients translated by Via: other versions give the
-     * same mob other sizes.
-     */
-    public void setTrackMobs(boolean track) {
-        trackMobs = track;
-        if (!track) {
-            mobs.clear();
-            mobHulls.clear();
-        }
     }
 
     public GameModeTracker gameMode() {
@@ -4038,6 +4075,19 @@ public final class PlayerContext implements ConnectionEvents {
     /** Teleport answers matched so far: each is a frame-start packet, sent from the client's packet handler. */
     public long teleportAnswers() {
         return teleports.answers();
+    }
+
+    /**
+     * The times something other than its own move placed the client: {@link #teleportAnswers} and the ticks that fit a
+     * client put back out of a block ({@link PutBacks}).
+     */
+    public long placements() {
+        return teleports.answers() + (putBacks == null ? 0L : putBacks.count());
+    }
+
+    /** During {@link TickListener} callbacks: where the client may have been put back before this tick, or null. */
+    public PutBacks putBack() {
+        return putBacks != null && putBacks.possible() ? putBacks : null;
     }
 
     /**

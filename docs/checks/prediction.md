@@ -127,7 +127,7 @@ server (attributes, effects, respawn). Every case has a simulated legit client w
 | Attribute and Jump Boost kept over `S07` | new entity: default attribute, no effects, the copied sprint flag without its modifier | no flags after a world change, a BungeeCord switch or death with Speed/Jump Boost |
 | Slowness VII+ gave a negative speed | clamped to 0 | freeze plugins (Slowness 7-255) |
 | Jump Boost amplifier `max(0, a + 1)` | signed (128-255 negative) | "no jump" plugins (Jump Boost 128/250) with sprint jumps |
-| Depth Strider from the boots, the server's armor at once | the highest on any armor piece; every level tried for 40 ticks after a change | enchanted helmets; armor swaps in water |
+| Depth Strider from the boots, the server's armor at once | the highest on any armor piece; the levels it had in the last 40 ticks tried after a change | enchanted helmets; armor swaps in water |
 | At most 2 hit slowdowns per tick | 8 | a Knockback sword clicked 3+ times in one tick |
 | 0-8 slowdowns tried for every tick with 8 attacks | 0-1 unless a Knockback item was on the hotbar at an attack in the last 200 ticks (`attackTargetEntityWithCurrentItem`: only knockback `i > 0` slows, the first stops the sprint) | an attack flood multiplying the search by 9 (performance, no detection change) |
 | Ladder meta 6-15 read as north | `EnumFacing.getFront(meta % 6)` | invalid metas from world editors |
@@ -162,6 +162,11 @@ the packet arrives until the server's answer has been processed, whatever checks
   only; a tick neither explains is not judged then. `MovementPredictor`'s `DugBlockTest`: a web broken in the walk and
   restored after 8 ticks, or kept broken, is judged with 0 failures; a NoWeb client walking through a web it never dug
   fails.
+- 1.19+: the client keeps its own change until the answer to its action (ViaVersion sends it two ticks later, on a proxy
+  at once), and is moved back to where it dug if the block that comes back meets it (`CLIENT-1.9.md`,
+  `tracking.PutBacks`). The tick starts from there or from where it was. Measured with the real 1.19.4 and 1.21.11
+  clients digging down where the server refuses it: 15 of 15 runs of 600 ticks were flagged before
+  (3-4 times a run), nothing flags them now (`VanillaRecordingsTest.refusedDigsFlagNothing`).
 - Right click on a block (`C08`): the clicked block, its upper and lower neighbour (doors toggle both halves, also
   trapdoors, fence gates, cake), the block next to the clicked face and the one above it (placing, doors, tall
   plants), and for a bed the four blocks around it.
@@ -724,8 +729,9 @@ within a slack. No margin changed; the state after a left-out tick is now what t
   times the friction (0 on an axis a block stopped), and the move is at most from one edge of the 0.03 to the other. So
   the next tick starts at the last sent position with no motion, plus 0.03 of position and 0.033 of motion on plain
   ground (0.059 on ice or in the air). Not in liquids, webs, flight or within that 0.03 of a ladder or slime, where the
-  position does not show the motion; a sneak at an edge keeps 0.15 more. 1.9+: at least 0.08 more, because others push
-  the player after its move.
+  position does not show the motion; a sneak at an edge keeps 0.15 more, and one at an edge in the air (1.16.2+) all it
+  had: a knockback is still behind it at the top of the arc, where the client moves too little to send
+  (`KnockedAtEdgeTest`). 1.9+: at least 0.08 more, because others push the player after its move.
 - **The height alone** (`OpenHeight`): with no block within 0.1 of the box, the first tick off the ground is the full jump
   or one tick of gravity, and every later one follows from the one before, whatever the keys and wherever in the slack
   the client was, on 1.8.9 and every 1.9+ release (`StandingStartTest`).
@@ -900,7 +906,7 @@ Before: only a confirmed failure (buffer 3) set back, to the last position on th
 | Where to | Where the closest 1.8.9 input ends in the failed tick (the engine's `best`). A legit player with those keys would stand there, so the setback takes exactly what the cheat gained, and nothing more. The position is computed through the collisions, so it is never inside a block. From #172: when a knockback is under way (a server velocity refused, cut or taken in the last 10 ticks, or one reaching the client before the setback), the target is where a legit client without keys that took it stands when the client gets the setback; see "Setback along a knockback" below. |
 | Motion | The input's motion after the move is sent as `S12` right after `S08` (PacketEvents, not `setVelocity`), components below 0.005 as 0. A fall keeps falling; knockback the client refused must be taken. Velocities the prediction has not seen the client take (pending, or written after the last drained tick) are applied to it in order (`S12` sets, `S27` adds), and void after the answer: the `S08` zeroed them, the `S12` carries them (#78; before, a knockback written while a setback was in flight was lost). A target that was run on (#172) has applied those the client got before the `S08` in their own tick; the `S12` carries only the rest. |
 | Hold | The target is held from the first failure until the client answers the teleport (at most 40 ticks): the ticks the client managed to send before `S08` are computed from the cheated state and must not move the target. More failures meanwhile send no new teleport. |
-| The answer | The tick after the answer to its own setback is judged (before: never). The position and motion are known; the client's on-ground is its own (a teleport does not touch it): a target on the ground tries both (and a jump), a target in the air only air, so a setback never gives an air jump. From #78 it is judged strictly (tolerance 1E-5) from its first tick: the server set the whole state. Before, the answer started the learning phase (`SETTLED` ticks with 0.01 + slack), so a cheat within that kept its gain every setback, and the next target started from there (low gravity at 1 tick of delay: targets up to 1.40 above the floor, legit 1.25). |
+| The answer | The tick after the answer to its own setback is judged (before: never). The position and motion are known; the client's on-ground is its own (a teleport does not touch it): a target on the ground tries both (and a jump), a target in the air never a jump, so a setback never gives an air jump, but a client that last reported the ground may move and slow down as on it for that tick (#370: judged as in the air only, a client that landed before the setback arrived failed again and was set back again, for seconds after the cheat had stopped). Known: a 1.9+ client without keys that a setback puts so low that it lands in the next tick, exactly where it last reported, sends nothing for that landing; its next jump then fails and is set back once more (1 of 120 simulated runs, only after a real setback). From #78 it is judged strictly (tolerance 1E-5) from its first tick: the server set the whole state. Before, the answer started the learning phase (`SETTLED` ticks with 0.01 + slack), so a cheat within that kept its gain every setback, and the next target started from there (low gravity at 1 tick of delay: targets up to 1.40 above the floor, legit 1.25). |
 | Other checks | Speed, Fly, NoSlow, TimerA and others use PredictionA's target while it is held; otherwise the last safe position as before. |
 
 Simulator (`PredictionSetbackTest`, a server that sets back and a 1.8.9 client with 0-5 ticks of delay):
@@ -1071,6 +1077,9 @@ Found by it (1): with the boots not known (a trace, or right after a boots chang
 landed on the position in water was followed, and its friction (0.546 to 0.8) left another motion than the client's;
 after three settled ticks PredictionA failed a legit swimmer against a pool wall (12 ticks, up to 0.005). Now a water
 tick with the level not known keeps the motion unsettled (`STRIDER_SLACK` 0.2): judged loosely, never strictly.
+Since 2026-12-22 only where the start is not exact: from an exact start every level that lands is a start of the next
+tick (`MAX_LEVEL_STARTS`), and after a correction each level's own motion is one (`striderStarts`), so the level is an
+input like the keys and the tick is judged strictly.
 
 Found by it (2): walking on slime the client is on the ground every other tick (a landing bounces 0.0784 up, which
 gravity eats; the next tick starts with no vertical motion, moves 0 and is in the air). The position never shows which

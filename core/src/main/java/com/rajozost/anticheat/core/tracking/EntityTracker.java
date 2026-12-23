@@ -18,17 +18,17 @@ public final class EntityTracker {
     private int serverProtocol = Protocols.V1_8;
     private final int[] removalScratch = new int[64];
     /** Where each entity's next generation of branches is built in turn. */
-    private final TrackedPlayer.Generation generation;
+    private final Generation generation;
 
     public EntityTracker() {
-        this(new TrackedPlayer.Generation());
+        this(new Generation());
     }
 
     /**
      * A tracker that builds its entities' branches in {@code generation}, which other trackers ticked on the same
      * thread (never at the same time) may share.
      */
-    public EntityTracker(TrackedPlayer.Generation generation) {
+    public EntityTracker(Generation generation) {
         this.generation = generation;
     }
 

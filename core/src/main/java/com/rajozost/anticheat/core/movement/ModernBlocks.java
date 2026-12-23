@@ -6,10 +6,11 @@ import com.rajozost.anticheat.core.version.Protocols;
  * The blocks a 1.9+ client (ViaVersion) moves against, as far as {@link PlayerPhysics} plays them for its release:
  * only blocks whose box and effect on movement {@link PlayerPhysics} and {@link BlockShapes} know for that release are
  * passed on, every other block is {@link #UNKNOWN}, so a tick that touches it is uncertain and not judged
- * (PredictionA). Passed on: air, full cubes, blocks without a box, slabs, carpet, ice and packed ice, barrier, ladders,
- * vines, snow layers, soul sand, fences, walls, panes and iron bars, stairs, chests, ender chests, doors, trapdoors and
- * farmland; 1.13+ shapes that ViaVersion computes from the neighbours are judged by {@link BlockShapes} only where
- * they are known ({@link #VIA_JOINS}). Moving pistons are unknown too.
+ * (PredictionA). Passed on: air, full cubes, blocks without a box, slabs, carpet, ice and packed ice, slime, barrier,
+ * ladders, vines, snow layers, soul sand, fences, walls, panes and iron bars, stairs, chests, ender chests, doors,
+ * trapdoors and farmland, liquids and cobwebs ({@link #liquids(int)}: not for 1.13). 1.13+ shapes that ViaVersion
+ * computes from the neighbours are judged by {@link BlockShapes} only where they are known ({@link #VIA_JOINS}). Moving
+ * pistons are unknown too.
  *
  * <p>One per player, reused: {@link #of} only swaps the world it reads. Allocation-free.
  */
@@ -23,17 +24,20 @@ public final class ModernBlocks implements PredictionWorld {
 
     /** Ids passed on for every 1.9+ release. */
     private static final boolean[] KEPT = new boolean[256];
+    /** Liquids and cobweb: passed on where {@link #liquids(int)}. */
+    private static final boolean[] LIQUID = new boolean[256];
 
     static {
         for (int id = 0; id < 256; id++) {
             KEPT[id] = BlockShapes.passable(id) || BlockShapes.fullCube(id);
         }
+        for (int id : new int[] {8, 9, 10, 11, 30}) {
+            LIQUID[id] = true;
+            KEPT[id] = false;
+        }
         int[] out = {
-            8, 9, 10, 11, // liquids
-            30, // cobweb
             51, // fire (1.9+: no box either, but its effects are not modelled)
             119, // end portal
-            165, // slime
         };
         for (int id : out) {
             KEPT[id] = false;
@@ -91,6 +95,7 @@ public final class ModernBlocks implements PredictionWorld {
 
     private PredictionWorld world;
     private int protocol = Protocols.V1_9;
+    private boolean liquids;
     private int via;
 
     /** This view over {@code world} for a client of {@code protocol}, nothing known of ViaVersion's settings. */
@@ -105,6 +110,7 @@ public final class ModernBlocks implements PredictionWorld {
     public ModernBlocks of(PredictionWorld world, int protocol, int via) {
         this.world = world;
         this.protocol = protocol;
+        this.liquids = liquids(protocol);
         this.via = via;
         return this;
     }
@@ -125,7 +131,7 @@ public final class ModernBlocks implements PredictionWorld {
             return a == UNKNOWN || b == UNKNOWN ? UNKNOWN : state;
         }
         int id = (state & ~OR_AIR) >>> 4;
-        return kept(id) && !lowSnow(state, protocol) && !unmapped(state, protocol) ? state : UNKNOWN;
+        return kept(id, liquids(protocol)) && !lowSnow(state, protocol) && !unmapped(state, protocol) ? state : UNKNOWN;
     }
 
     /**
@@ -156,8 +162,13 @@ public final class ModernBlocks implements PredictionWorld {
         return protocol >= Protocols.V1_13 && (state & ~OR_AIR) >>> 4 == SNOW && (state & 7) == 0;
     }
 
-    private static boolean kept(int id) {
-        return id >= 0 && id < 256 && KEPT[id];
+    private static boolean kept(int id, boolean liquids) {
+        return id >= 0 && id < 256 && (KEPT[id] || liquids && LIQUID[id]);
+    }
+
+    /** The releases whose liquids and cobweb {@link PlayerPhysics} plays: all but 1.13, the first with swimming. */
+    private static boolean liquids(int protocol) {
+        return protocol < Protocols.V1_13 || Protocols.modernCollision(protocol);
     }
 
     @Override
@@ -179,7 +190,7 @@ public final class ModernBlocks implements PredictionWorld {
             return mapped;
         }
         int id = (state & ~OR_AIR) >>> 4;
-        if (!kept(id) || lowSnow(state, protocol) || unmapped(state, protocol)) {
+        if (!kept(id, liquids) || lowSnow(state, protocol) || unmapped(state, protocol)) {
             return UNKNOWN;
         }
         if (id == VINE && lostVine(x, y, z) || openTrapdoor(state) && ladderBelow(x, y, z)) {
@@ -226,6 +237,11 @@ public final class ModernBlocks implements PredictionWorld {
     }
 
     @Override
+    public int serverState(int x, int y, int z) {
+        return map(world.serverState(x, y, z), protocol);
+    }
+
+    @Override
     public int protocol() {
         return protocol;
     }
@@ -250,6 +266,11 @@ public final class ModernBlocks implements PredictionWorld {
         return world.columnLoaded(x, z);
     }
 
+    @Override
+    public boolean ultraWarm() {
+        return world.ultraWarm();
+    }
+
     /** The 1.8 client's wall (as before it was split from {@link #state}); the 1.9+ border is not modelled apart. */
     @Override
     public int borderWall(int x, int z) {
@@ -271,10 +292,10 @@ public final class ModernBlocks implements PredictionWorld {
         world.clientHaste(amplifier);
     }
 
-    /** Not known: a 1.9+ client gets its boots from the translator (water is not modelled for it anyway). */
+    /** 1.9+ reads the boots only. */
     @Override
     public int depthStrider() {
-        return -1;
+        return world.bootsStrider();
     }
 
     @Override

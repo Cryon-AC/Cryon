@@ -64,9 +64,6 @@ public final class AttackGeometry {
     /** Lunar's newer Fast Math table ({@code ModernFastMath}). */
     public static final int TRIG_MODERN = 3;
     public static final int ALL_TRIG = (1 << TRIG_VANILLA) | (1 << TRIG_FAST) | (1 << TRIG_PRECISE) | (1 << TRIG_MODERN);
-    /** Research hooks (ReachStatsTest): trig implementations tried (bit per TRIG_*) and the Reach/Hitbox slack. */
-    public static int trigModes = ALL_TRIG;
-    public static double reachSlack = REACH_SLACK;
     private static final double MAX_EXPANSION = 3.0D;
     private static final double EXPANSION_PRECISION = 1.0e-4D;
 
@@ -307,7 +304,7 @@ public final class AttackGeometry {
 
     private double pointDistance(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
                                  boolean sneaking, boolean sneakUncertain, TrackedPlayer target, double margin) {
-        double slack = omission(positionExact) + reachSlack + margin;
+        double slack = omission(positionExact) + REACH_SLACK + margin;
         int eyeCount = eyes(sneaking, sneakUncertain);
         double best = Double.POSITIVE_INFINITY;
         for (int c = 0; c < target.branchCount(); c++) {
@@ -353,7 +350,7 @@ public final class AttackGeometry {
             return Double.NaN;
         }
         tight.expand(border);
-        double slack = omission(positionExact) + reachSlack + attackMargin();
+        double slack = omission(positionExact) + REACH_SLACK + attackMargin();
         int eyeCount = eyes(sneaking, sneakUncertain);
         double best = Double.POSITIVE_INFINITY;
         for (int e = 0; e < eyeCount; e++) {
@@ -381,7 +378,7 @@ public final class AttackGeometry {
 
     /**
      * Rotation-free lower bound on the distance from any eye in the box {@code eye} (min x, y, z, max x, y, z of eye
-     * points) to the hitbox {@code minX..maxZ} grown by the pick border, less {@code slack}, {@link #reachSlack} and an
+     * points) to the hitbox {@code minX..maxZ} grown by the pick border, less {@code slack}, {@link #REACH_SLACK} and an
      * item pick's margin ({@link #minPointDistance}): the gap between the two boxes on each axis. For eyes and targets
      * only known to lie in a box (a rider: its vehicle's tracked positions). No allocation.
      */
@@ -390,7 +387,7 @@ public final class AttackGeometry {
         double gx = Math.max(0.0D, Math.max(minX - border - eye[3], eye[0] - maxX - border));
         double gy = Math.max(0.0D, Math.max(minY - border - eye[4], eye[1] - maxY - border));
         double gz = Math.max(0.0D, Math.max(minZ - border - eye[5], eye[2] - maxZ - border));
-        return Math.max(0.0D, Math.sqrt(gx * gx + gy * gy + gz * gz) - slack - reachSlack - attackMargin());
+        return Math.max(0.0D, Math.sqrt(gx * gx + gy * gy + gz * gz) - slack - REACH_SLACK - attackMargin());
     }
 
     /** The omission slack of the attacker's eye: 0 for an exact position, else the movement threshold. */
@@ -401,7 +398,7 @@ public final class AttackGeometry {
     /**
      * Smallest distance from the eye heights of the sneak state ({@link #evaluate}'s) to a right click's hit point
      * ({@code C02 INTERACT_AT}, relative to the target's position on the client) over every target candidate, less each
-     * candidate's radius, the omission slack, {@link #reachSlack} and {@link #HIT_POINT_SLACK}. The client's mouse-over
+     * candidate's radius, the omission slack, {@link #REACH_SLACK} and {@link #HIT_POINT_SLACK}. The client's mouse-over
      * puts the hit point on its look ray at most the entity reach from the eye, so a legitimate value never exceeds it.
      * A hit point that is not a finite number (no client computes one) is infinitely far.
      */
@@ -411,7 +408,7 @@ public final class AttackGeometry {
         if (!(Float.isFinite(hitX) && Float.isFinite(hitY) && Float.isFinite(hitZ))) {
             return Double.POSITIVE_INFINITY;
         }
-        double slack = omission(positionExact) + reachSlack + HIT_POINT_SLACK;
+        double slack = omission(positionExact) + REACH_SLACK + HIT_POINT_SLACK;
         int eyeCount = eyes(sneaking, sneakUncertain);
         double best = Double.POSITIVE_INFINITY;
         for (int c = 0; c < target.branchCount(); c++) {
@@ -445,7 +442,7 @@ public final class AttackGeometry {
                                       float prevYaw, float prevPitch, float curYaw, float curPitch,
                                       float tickYaw, float tickPitch, TrackedPlayer target,
                                       float hitX, float hitY, float hitZ) {
-        double slack = omission(positionExact) + reachSlack + HIT_POINT_SLACK;
+        double slack = omission(positionExact) + REACH_SLACK + HIT_POINT_SLACK;
         int eyeCount = eyes(sneaking, sneakUncertain);
         int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
         // The item pick's entry into the grown box, for the two heights the client may show the target with.
@@ -830,7 +827,7 @@ public final class AttackGeometry {
     private void evaluateEyes(double eyeBaseX, double eyeBaseY, double eyeBaseZ, int fromEye, int toEye, int lookCount,
                               double positionSlack, PickTarget target, double border, double reachLimit,
                               AttackResult out) {
-        double expansion = border + reachSlack;
+        double expansion = border + REACH_SLACK;
         double margin = attackMargin();
         for (int c = 0; c < out.targetCandidates; c++) {
             // A merged candidate stands for every position within its radius: grow the box by it.
@@ -892,7 +889,7 @@ public final class AttackGeometry {
                             continue;
                         }
                         if (item) {
-                            itemBox.copyFrom(tight).expand(ITEM_BORDER + reachSlack);
+                            itemBox.copyFrom(tight).expand(ITEM_BORDER + REACH_SLACK);
                         }
                         double need = Intersections.requiredExpansionRounded(ex, ey, ez, lx, ly, lz,
                                 item ? itemBox : box, positionSlack, Double.MAX_VALUE, MAX_EXPANSION,
@@ -921,7 +918,7 @@ public final class AttackGeometry {
     private double itemDistance(double ex, double ey, double ez, double lx, double ly, double lz, double grow,
                                 boolean exact, double slack) {
         itemReal.copyFrom(tight).expand(grow);
-        itemBox.copyFrom(itemReal).expand(ITEM_BORDER + reachSlack);
+        itemBox.copyFrom(itemReal).expand(ITEM_BORDER + REACH_SLACK);
         if (Intersections.rayEntryDistanceRounded(ex, ey, ez, lx, ly, lz, itemBox, slack, rounded)
                 == Intersections.MISS) {
             return Intersections.MISS;
@@ -930,7 +927,7 @@ public final class AttackGeometry {
         if (d == Intersections.MISS) {
             d = Intersections.pointDistance(ex, ey, ez, itemReal) - slack;
         }
-        return Math.max(0.0D, d - reachSlack - ITEM_MARGIN);
+        return Math.max(0.0D, d - REACH_SLACK - ITEM_MARGIN);
     }
 
     /**
@@ -1065,7 +1062,7 @@ public final class AttackGeometry {
 
     /**
      * Fills {@link #lookX}/{@link #lookY}/{@link #lookZ} with every distinct look vector the client may have aimed
-     * with, each through every trig implementation in {@link #trigModes}: the rotations a client holds at mouse-over,
+     * with, each through every trig implementation in {@link #ALL_TRIG}: the rotations a client holds at mouse-over,
      * never a mix no client has. Pitch is live, so it is the current one with every yaw candidate: previous (vanilla
      * head yaw), current (mouse-delay fix) and the previous tick-ending one when a teleport answer replaced the
      * previous; plus the whole previous tick-ending rotation in that case. Entry 0 is the strict vanilla one
@@ -1081,7 +1078,7 @@ public final class AttackGeometry {
     private int looks(float prevYaw, float prevPitch, float curYaw, float curPitch, float tickYaw, float tickPitch) {
         // One attack asks for the same rotations up to four times (evaluate, the fresh view, the hit point, HitSelectA's
         // pick probe): the vectors of the last call are kept. Keyed by the bits, so -0.0 and 0.0 stay apart.
-        int modes = trigModes;
+        int modes = ALL_TRIG;
         if (cachedLooks >= 0 && modes == lookModes && idleTicks == lookIdleTicks
                 && Float.floatToRawIntBits(prevYaw) == lookKey[0] && Float.floatToRawIntBits(prevPitch) == lookKey[1]
                 && Float.floatToRawIntBits(curYaw) == lookKey[2] && Float.floatToRawIntBits(curPitch) == lookKey[3]
@@ -1208,7 +1205,7 @@ public final class AttackGeometry {
                                       float tickYaw, float tickPitch, double[] points, int offset, int count,
                                       double halfWidth, double height) {
         double slack = omission(positionExact);
-        double expansion = border + slack + reachSlack;
+        double expansion = border + slack + REACH_SLACK;
         int lookCount = looks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch);
         int eyeCount = eyes(sneaking, sneakUncertain);
         double best = Intersections.MISS;
@@ -1251,7 +1248,7 @@ public final class AttackGeometry {
     public double pointDistanceToPoints(double eyeBaseX, double eyeBaseY, double eyeBaseZ, boolean positionExact,
                                         boolean sneaking, boolean sneakUncertain, double[] points, int offset, int count,
                                         double halfWidth, double height) {
-        double slack = omission(positionExact) + reachSlack + attackMargin();
+        double slack = omission(positionExact) + REACH_SLACK + attackMargin();
         int eyeCount = eyes(sneaking, sneakUncertain);
         double best = Double.POSITIVE_INFINITY;
         for (int i = 0; i < count; i++) {

@@ -187,6 +187,25 @@ class RespawnKeysTest {
         assertKeys(answered(ctx), true, HELD, true, false);
     }
 
+    /** The old player's last keys, then the same ones from the new player, which another respawn replaces meanwhile. */
+    @Test
+    void theSameKeysAfterUnsureOnesMayBeOfThePlayerBefore() {
+        for (int protocol : new int[] {Protocols.V1_21_2, Protocols.V1_21_5, Protocols.V1_21_11}) {
+            PlayerContext ctx = modern(protocol, 0);
+            ctx.clientInput(5L, InputKeys.FORWARD);
+            answered(ctx);
+            assertEquals(false, ctx.inputReported(), "" + protocol);
+            ctx.serverRespawnKeeps(9L, 0);
+            ctx.serverRespawn(9L);
+            ctx.clientInput(10L, InputKeys.FORWARD);
+            ctx.serverTransaction(11L, 0, (short) -3, false);
+            ctx.clientTransaction(12L, 0, (short) -3, true);
+            assertEquals(false, ctx.inputReported(), "" + protocol);
+            ctx.clientInput(13L, 0);
+            assertEquals(true, ctx.inputReported(), "" + protocol);
+        }
+    }
+
     /** The keys of the first new player are not the second one's, whether they came before or after its packet. */
     @Test
     void keysBetweenTwoRespawnsAreOpenUntilTheNextOnes() {
