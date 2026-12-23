@@ -15,7 +15,6 @@ clients through ViaRewind judged by 1.7.10's own rules. Every check models the e
 float rounding) and is tuned against a corpus of real legit and cheat traces, so the defaults are strict without
 flagging legitimate players.
 
-Design: [`docs/design/phase0-architecture.md`](docs/design/phase0-architecture.md) ·
 Client facts: [`docs/reference/client-1.8.9.md`](docs/reference/client-1.8.9.md) ·
 Progress: [`STATUS.md`](STATUS.md) · The 24 checks: [`docs/CHECKS.md`](docs/CHECKS.md) · Measurements: [`docs/checks/`](docs/checks/)
 

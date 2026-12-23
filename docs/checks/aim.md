@@ -68,8 +68,54 @@ kinds: AimH confirms 77 instead of 97, some aim check 342 instead of 353. No red
 A wider scan since (420 such fights over 140 sensitivities from 28 to 200 %): 4 confirmed, all of one hand
 (`legit-player-lag75-190ms`) at 100-139 %.
 
-**Not caught:** smoothing with a share that varies more than a mouse step's worth per tick, or a capped constant turn
-speed.
+**Not caught by this rule:** smoothing with a share that varies more than a mouse step's worth per tick (the second rule
+below), or a capped constant turn speed.
+
+### Second rule: a turn onto a player at full speed from its first tick (2026-12-22, #243)
+
+Code: `TurnStartCheck` (own buffer, same `AimH` settings), run by `KillAuraChecks`; unit tests `TurnStartTest`;
+simulated aura and hand `AuraSimulation` (core `testFixtures`).
+
+**Idea.** The first rule needs one fixed share. Smoothing that draws a new share every tick, towards a point that
+wanders over the player, leaves no tick-to-tick pattern, plays whole mouse counts out over the frames, and passed every
+Aim check. It still turns by a share of the *whole* angle in its very first tick, so that tick is the fastest of the
+turn. A hand starts somewhere inside a tick and has to speed up: its largest turn comes in the second tick or later.
+
+**Rule.** A move is a row of ticks whose yaw turns 1+ degree the same way after a tick that did not. It is judged when
+it turned 25+ degrees, 15+ of them in one tick, ended on a player 1-6 blocks away (inside the box plus 2 degrees) and
+that player was attacked during it or within 20 ticks. It started at full speed when its first tick is its largest turn
+and covered at least the share of the move that the second covered of the rest. It started as a hand's when the largest
+turn came 1-3 ticks later. Anything else says nothing: a hand's quick flick with a correction behind it, or a flick over
+in two ticks (a real one covered 97 % in its first). While 7 of the last 12 judged moves started at full speed, each such
+move fails. A failure weighs 2.25 against AimH's threshold (4), and every other judged move takes its decay (0.01): the
+second failure confirms. Alerts only, as AimH.
+
+A tick closer than 35 ms to the one before leaves the move out: below about 40 FPS a tick gets the mouse of one frame or
+of two, and a hand can seem fastest at once. A server rotation, riding, spectator or an unknown look drops the move.
+
+**Measured (2026-12-22, corpus + archive):**
+
+| Moves | At full speed | Most in 12 | AimH |
+|---|---|---|---|
+| Real, 48 traces without an aim cheat (legit, network, reach and velocity tests) | 1 of 204 | 1 | 0 failures |
+| Real, Vape HitFlick 180 degrees / a snapping aura / Vape AimAssist | 9 of 25 / 3 of 4 / 2 of 7 | 6 / 3 / 2 | 0 (short traces) |
+| Simulated hand (`AuraSimulation`), 10 profiles (20-240 FPS, 1-3 opponents), 24 sessions of 10 minutes each | 1-13 % | 3 | 0 of 240 sessions |
+| The 14 hands of #305, fitted to the legit corpus, against the same moving opponents, 30-240 FPS, 12 sessions of 10 minutes each | 0-8 % | 6 (the fastest hand at 30 FPS; the others up to 4) | 0 of 840 sessions |
+| Simulated aura, random share 0.2-0.4 to 0.5-1.0, wandering, random or multipoint aim | 63-87 % | 12 | confirmed in 142 of 144 sessions of 10 minutes, half of them within 4 |
+| Same, share 0.1-0.6 | 53 % | 12 | confirmed in 43 of 48 |
+
+**The limits.** The first version judged turns of 20 degrees with 12 in one tick. The fitted hands showed why that is
+too little: the two fastest have a correction of 12-20 degrees done in little more than a tick, so 15-26 % of their
+judged turns started at full speed. At 25 and 15 degrees the worst hand is at 8 % and the auras rise. At 8 % the window
+confirms 0.003 failures per 1,000 judged turns, at 12 % 0.03; ten minutes of steady fighting hold 10-30 of them.
+
+The simulated hand follows the corpus: movement time by turn size (25 degrees 3 ticks, 52 degrees 6, 95 degrees 9),
+landing error (median 5 degrees), reaction time.
+
+Red team `aura-random-share` (new, ten minutes of fights): 0.28 of the angle per tick is the most the search finds without
+a flag, 0.49 without this rule; none of five new seeds passes either.
+
+**Wanted:** a legit fight at about 30 FPS, and a real aura or aim assist with a random share.
 
 ## AimJ and AimO: now part of AimP (2026-12-22)
 
@@ -268,7 +314,8 @@ with a confirmed Aim/KillAura violation (`AimSmoothingShapesTest`):
 | momentum, share 1, momentum 0.24, smooth noise | 4 | 17 (AimM, KillAuraI) |
 | share 0.88, smooth noise, 4 counts | 2 | 19 (AimM) |
 
-**Open:** AimM: a smoothed assist towards a wandering aim point is not yet separated from a hand; research notes are private.
+A smoothed aura towards a wandering aim point is AimH's second rule since 2026-12-22 (sessions of ten minutes; two
+minutes hold too few turns). Research notes on what is left are private.
 
 ## 1.9+ clients (2026-12-22)
 

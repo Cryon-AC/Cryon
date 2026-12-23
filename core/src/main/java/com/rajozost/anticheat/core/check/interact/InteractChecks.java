@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.interact;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.MouseStep;
@@ -53,7 +54,8 @@ import java.util.function.Supplier;
  * <p>Network thread: fixed arrays for at most {@value #MAX_PENDING} interactions per tick; a query for the main thread
  * is allocated per interaction (a few per second at most), at most {@value #MAX_QUEUED} wait.
  */
-public final class InteractChecks implements PlayerContext.PlaceListener, PlayerContext.DigListener,
+public final class InteractChecks extends CheckFamily
+        implements PlayerContext.PlaceListener, PlayerContext.DigListener,
         PlayerContext.TickListener, PlayerContext.PacketFieldListener {
 
     static final int MAX_PENDING = 8;
@@ -130,14 +132,12 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         }
     }
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
     private final EntityWallChecks.Occluders occluders;
-    private final SubCheck wallCheck = new SubCheck(CheckType.INTERACT_A);
-    private final SubCheck playerCheck = new SubCheck(CheckType.INTERACT_B);
-    private final SubCheck reachCheck = new SubCheck(CheckType.INTERACT_C);
-    private final SubCheck lookCheck = new SubCheck(CheckType.INTERACT_D);
-    private final SubCheck faceCheck = new SubCheck(CheckType.INTERACT_E);
+    private final SubCheck wallCheck = sub(CheckType.INTERACT_A);
+    private final SubCheck playerCheck = sub(CheckType.INTERACT_B);
+    private final SubCheck reachCheck = sub(CheckType.INTERACT_C);
+    private final SubCheck lookCheck = sub(CheckType.INTERACT_D);
+    private final SubCheck faceCheck = sub(CheckType.INTERACT_E);
     // InteractD, silent rotations: the looks of the last RING ticks, whether a dig came in each, and whether the look
     // was the client's own.
     private static final int RING = 32;
@@ -222,8 +222,8 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     }
 
     public InteractChecks(Supplier<CheckConfig> config, ViolationSink sink, EntityWallChecks.Occluders occluders) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.INTERACT_A, CheckType.INTERACT_B, CheckType.INTERACT_C,
+                CheckType.INTERACT_D, CheckType.INTERACT_E);
         this.occluders = occluders;
     }
 
@@ -326,7 +326,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
         reach[i] = player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, legacy) ? CREATIVE_REACH : SURVIVAL_REACH;
         acked[i] = player.latency().ackedSequence();
         arrival[i] = pendingNanos;
-        if (config.get().get(CheckType.INTERACT_B).enabled) {
+        if (settings(CheckType.INTERACT_B).enabled) {
             // A client that skips idle ticks may have moved the others on through ticks without a flying packet before
             // this one, which the model only follows at the next: players are covers only where the span is certainly
             // one tick, end crystals (never moved) always.
@@ -396,7 +396,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
      * slack and {@code margin}) lies behind the plane of the face the {@code C07} named. O(1) per dig, no allocation.
      */
     private void judgeFaces(PlayerContext player, int n, boolean forced) {
-        CheckSettings s = config.get().get(CheckType.INTERACT_E);
+        CheckSettings s = settings(CheckType.INTERACT_E);
         if (n == 0 || !s.enabled || forced || player.cameraAwayThisTick()) {
             return;
         }
@@ -524,7 +524,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
             devYaw = Math.max(devYaw, Math.abs(dy));
             devPitch = Math.max(devPitch, Math.abs(ringPitch[q] - pitch));
         }
-        CheckSettings s = config.get().get(CheckType.INTERACT_D);
+        CheckSettings s = settings(CheckType.INTERACT_D);
         if (devYaw < ScaffoldChecks.RETURN_YAW_MIN + s.margin || devPitch < ScaffoldChecks.RETURN_PITCH_MIN + s.margin) {
             return;
         }
@@ -786,7 +786,7 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
      * (same marks, same teleport grace). Call from the thread that may read {@code blocks}, once per server tick.
      */
     public void drain(BlockView blocks, long now, long serverTeleportNanos, long mark, long markDone) {
-        CheckSettings s = config.get().get(CheckType.INTERACT_A);
+        CheckSettings s = settings(CheckType.INTERACT_A);
         for (Iterator<Query> it = proven.iterator(); it.hasNext(); ) {
             Query q = it.next();
             if (q.mark == 0) {
@@ -868,35 +868,6 @@ public final class InteractChecks implements PlayerContext.PlaceListener, Player
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
         return type.family().equals("Interact") && type != CheckType.INTERACT_F;
-    }
-
-    private SubCheck sub(CheckType type) {
-        switch (type) {
-            case INTERACT_A:
-                return wallCheck;
-            case INTERACT_B:
-                return playerCheck;
-            case INTERACT_C:
-                return reachCheck;
-            case INTERACT_D:
-                return lookCheck;
-            case INTERACT_E:
-                return faceCheck;
-            default:
-                throw new IllegalArgumentException(type.id() + " is not an Interact check");
-        }
-    }
-
-    public double buffer(CheckType type) {
-        return sub(type).buffer();
-    }
-
-    public int violations(CheckType type) {
-        return sub(type).violations();
-    }
-
-    public long failures(CheckType type) {
-        return sub(type).failures();
     }
 
     /** InteractA: interactions judged against the blocks (main thread). */

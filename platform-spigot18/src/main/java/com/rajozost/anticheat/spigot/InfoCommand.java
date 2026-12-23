@@ -464,7 +464,8 @@ final class InfoCommand {
         if (totems != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " AutoTotemA %d refills after a pop judged,"
                             + " evidence %.1f of 13.8; %d failed / %d flags (buffer %.2f)", totems.judged(),
-                    totems.evidence(), totems.failures(), totems.violations(), totems.buffer()));
+                    totems.evidence(), totems.failures(CheckType.AUTOTOTEM_A),
+                    totems.violations(CheckType.AUTOTOTEM_A), totems.buffer(CheckType.AUTOTOTEM_A)));
         }
         AutoToolChecks autoTool = session.check(AutoToolChecks.class);
         if (autoTool != null) {
@@ -508,7 +509,7 @@ final class InfoCommand {
         ClickPointChecks clicks = session.check(ClickPointChecks.class);
         if (clicks != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " InteractF: %d clicks on blocks judged,"
-                    + " buffer %.2f", clicks.judged(), clicks.buffer()));
+                    + " buffer %.2f", clicks.judged(), clicks.buffer(CheckType.INTERACT_F)));
         }
         InteractChecks interact = session.check(InteractChecks.class);
         if (interact != null) {
@@ -881,7 +882,8 @@ final class InfoCommand {
         FlushChecks flush = session.check(FlushChecks.class);
         if (flush != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " FakeLagD %d of %d stalls ended by an own attack,"
-                    + " %d failed / %d flags", flush.hits(), flush.judged(), flush.failures(), flush.violations()));
+                    + " %d judged by reach, %d attacks late in a frame, %d failed / %d flags", flush.hits(), flush.judged(),
+                    flush.reachStalls(), flush.lateAttacks(), flush.failures(), flush.violations()));
         }
         TickBaseChecks tickBase = session.check(TickBaseChecks.class);
         if (tickBase != null) {

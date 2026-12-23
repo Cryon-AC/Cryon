@@ -288,6 +288,7 @@ public final class Session {
         // OutboundBridge reports the server's echoes of the own flag byte (S1C index 0) from the first packet on.
         context.serverSelfFlags(System.nanoTime(), -1);
         this.fullChecks = nativeClient || context.legacyClient();
+        this.blocks = BlockFeed.of(engine, context);
         this.viaHere = Protocols.newerThan18(protocol);
     }
 
@@ -313,6 +314,15 @@ public final class Session {
     }
 
     private boolean startedLate;
+    /** Modern servers: which blocks the client sees, or null if they are not followed. */
+    private final BlockFeed blocks;
+
+    /** Modern servers: the client's own attributes without their modifiers, by {@code ConnectionEvents.ATTRIBUTE_}. */
+    final double[] attributeBase = {Double.NaN, Double.NaN, Double.NaN, Double.NaN};
+
+    BlockFeed blocks() {
+        return blocks;
+    }
 
     /** The player was online before this session began: what the server told the client until then is unknown. */
     boolean startedLate() {
@@ -321,6 +331,9 @@ public final class Session {
 
     void startedLate(boolean late) {
         startedLate = late;
+        if (blocks != null && !late) {
+            blocks.newWorld();
+        }
     }
 
     /** Modern servers: who rides what for this client. Network thread only. */

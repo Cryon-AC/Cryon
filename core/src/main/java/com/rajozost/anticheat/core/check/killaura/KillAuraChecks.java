@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.noslow.SureUse;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
@@ -108,6 +109,14 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
      * (one transaction per tick, often more; the same bound as NoSlow and PredictionA).
      */
     static final int CONSUME_TRANSACTIONS = 30;
+    /** Buffer a full failure adds ({@link SubCheck#fail}). */
+    private static final double FULL = 2.0D;
+    /**
+     * How much an attack of a 1.9+ client says about KillAuraA's order, failed or passed, where only the packets' timing
+     * proves its span one tick ({@link #failTick}). Players sneak and sprint in the ticks they stand still in all the
+     * time, so a timing that errs shows a failure now and then: ten confirm.
+     */
+    private static final double BY_TIMING = 0.125D;
 
     private final Supplier<CheckConfig> config;
     private final ViolationSink sink;
@@ -126,6 +135,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private final CorrectionCheck correction = new CorrectionCheck();
     private final ReflexCheck reflex = new ReflexCheck();
     private final SwitchAimCheck switchAim = new SwitchAimCheck();
+    private final TurnStartCheck turnStart = new TurnStartCheck();
     private final CameraWatch camera;
 
     // Attacks resolved in the current tick.
@@ -542,7 +552,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         int noSwingNow = (int) Math.min(MAX_TICK_ATTACKS, noSwing - noSwingSeen);
         noSwingSeen = noSwing;
         if (Protocols.swingsAfterAttack(player.protocol())) {
-            modernTick(player, cfg, unknown, spectator, forced, noSwingNow);
+            modernTick(player, cfg, unknown, spectator, forced, noSwingNow, nanos);
             return;
         }
         if (count > 0 && !unknown) {
@@ -551,7 +561,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         }
         openDig(player, unknown);
         judgeUses(player, cfg, unknown, spectator, true);
-        aimTick(player, cfg, unknown, spectator, forced, 0, unknown || spectator);
+        aimTick(player, cfg, unknown, spectator, forced, 0, unknown || spectator, nanos);
         count = 0;
         knownAttack = false;
         firstPlayer = -1;
@@ -615,7 +625,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
      * across spans of one tick. KillAuraI ({@code triggerUnknown}: its span is not judged) runs between them.
      */
     private void aimTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean spectator, boolean forced,
-                         int gap, boolean triggerUnknown) {
+                         int gap, boolean triggerUnknown, long nanos) {
         rotation.onTick(player, cfg, sink, knownAttack, unknown, forced, gap);
         // SnapCheck only counts an attack on the player it snapped onto (a tracked one).
         snap.onTick(player, cfg, targets, count, unknown, forced, gap, sink);
@@ -629,24 +639,25 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 rotation.step(), sink);
         switchAim.onTick(player, cfg.get(CheckType.KILLAURA_N), firstPlayer, unknown, forced, gap, rotation.step(),
                 sink);
+        turnStart.onTick(player, cfg.get(CheckType.AIM_H), firstPlayer, unknown || spectator, forced, gap, nanos, sink);
     }
 
     /**
      * A 1.9+ client (ViaVersion), as a version branch: KillAuraA with the 1.9+ order (each attack directly followed by
-     * its swing, {@link PlayerContext#attacksWithoutSwing}), KillAuraB on a span proven to be one tick
-     * ({@link PlayerContext#skippedBeforeTick}: several ticks without a flying packet may each pick another player),
-     * KillAuraI with the release's pick on such spans, and the aim checks with the span's tick gap ({@link #aimTick}).
-     * KillAuraA's open dig, KillAuraE and KillAuraJ as for 1.8.9, with the use a 1.9+ client surely goes on with
-     * ({@link SureUse}); what a release or use forbids in its own tick needs a span of one tick.
+     * its swing, {@link PlayerContext#attacksWithoutSwing}; the rest of 1.8.9's order on a span proven to be one tick),
+     * KillAuraB on such a span ({@link PlayerContext#skippedBeforeTick}: several ticks without a flying packet may each
+     * pick another player), KillAuraI with the release's pick on such spans, and the aim checks with the span's tick gap
+     * ({@link #aimTick}). KillAuraA's open dig, KillAuraE and KillAuraJ as for 1.8.9, with the use a 1.9+ client surely
+     * goes on with ({@link SureUse}); what a release or use forbids in its own tick needs a span of one tick.
      */
     private void modernTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean spectator,
-                            boolean forced, int noSwing) {
+                            boolean forced, int noSwing, long nanos) {
+        boolean oneTick = player.skippedBeforeTick() == 0;
         // ViaVersion (1.16+) drops swings while a window the server opened is open in its view, which starts before the
         // client processed the S2D: that tick's attacks are not judged.
         if (!unknown && !player.swingMayBeDroppedInTick()) {
-            judgeModernOrder(player, cfg.get(CheckType.KILLAURA_A), noSwing);
+            judgeModernOrder(player, cfg.get(CheckType.KILLAURA_A), noSwing, oneTick, forced);
         }
-        boolean oneTick = player.skippedBeforeTick() == 0;
         if (count > 0 && !unknown && oneTick) {
             judgeTargets(player, cfg.get(CheckType.KILLAURA_B), forced);
         }
@@ -657,21 +668,37 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 trigger.check(), sink);
         openDig(player, unknown);
         judgeUses(player, cfg, unknown, spectator, oneTick);
-        aimTick(player, cfg, unknown, spectator, forced, player.tickGap(), unknown || spectator || !oneTick);
+        aimTick(player, cfg, unknown, spectator, forced, player.tickGap(), unknown || spectator || !oneTick, nanos);
         count = 0;
         knownAttack = false;
         firstPlayer = -1;
         firstCrystal = -1;
     }
 
-    /** KillAuraA for 1.9+: every attack of the tick passes, but those that came without their swing. */
-    private void judgeModernOrder(PlayerContext player, CheckSettings s, int noSwing) {
+    /**
+     * KillAuraA for 1.9+: an attack fails that came without its swing, or after a sprint or sneak change or before a
+     * transaction or teleport answer of the same tick. As in 1.8.9 {@code Minecraft.handleKeybinds} attacks before
+     * {@code LocalPlayer.tick} sends the changes and the flying packet, and the client handles server packets only
+     * before a frame's ticks. In a span that may hold a tick without a flying packet, the change or the attack may
+     * belong to that one, so the order says nothing there, for the player or against.
+     */
+    private void judgeModernOrder(PlayerContext player, CheckSettings s, int noSwing, boolean oneTick, boolean forced) {
         if (!s.enabled) {
             return;
         }
-        for (int i = noSwing; i < count; i++) {
+        double weight = player.tickCertain() ? 1.0D : oneTick ? BY_TIMING : 0.0D;
+        for (int i = 0; i < count; i++) {
+            int flags = orderFlags[i];
+            if ((flags & NO_SWING) != 0) {
+                continue;
+            }
             judgedAttacks++;
-            order.pass(s);
+            flags &= forced ? AFTER_ACTION : AFTER_ACTION | POST;
+            if (flags == 0) {
+                order.passWeighted(s, weight);
+            } else if (weight > 0.0D) {
+                failTick(order, player, s, FULL * weight, orderDetail(targets[i], flags));
+            }
         }
         for (int i = 0; i < noSwing; i++) {
             judgedAttacks++;
@@ -694,18 +721,36 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 order.pass(s);
                 continue;
             }
-            StringBuilder detail = new StringBuilder("attack #").append(targets[i]);
-            if ((flags & NO_SWING) != 0) {
-                detail.append(" without arm swing");
-            }
-            if ((flags & AFTER_ACTION) != 0) {
-                detail.append((flags & NO_SWING) != 0 ? "," : "").append(" after sprint/sneak change in same tick");
-            }
-            if ((flags & POST) != 0) {
-                detail.append((flags & (NO_SWING | AFTER_ACTION)) != 0 ? "," : "")
-                        .append(" sent after its tick's movement packet");
-            }
-            order.fail(player, s, sink, 1.0D, detail.toString());
+            order.fail(player, s, sink, 1.0D, orderDetail(targets[i], flags));
+        }
+    }
+
+    private static String orderDetail(int target, int flags) {
+        StringBuilder detail = new StringBuilder("attack #").append(target);
+        if ((flags & NO_SWING) != 0) {
+            detail.append(" without arm swing");
+        }
+        if ((flags & AFTER_ACTION) != 0) {
+            detail.append((flags & NO_SWING) != 0 ? "," : "").append(" after sprint/sneak change in same tick");
+        }
+        if ((flags & POST) != 0) {
+            detail.append((flags & (NO_SWING | AFTER_ACTION)) != 0 ? "," : "")
+                    .append(" sent after its tick's movement packet");
+        }
+        return detail.toString();
+    }
+
+    /**
+     * A failure that holds only if its span was one tick. Where only the packets' timing says so (a 1.9+ client,
+     * {@link PlayerContext#tickCertain} false) it can be wrong, when the delay falls by a tick just where the client
+     * skipped one: it adds to the buffer, but is reported only once that confirms.
+     */
+    private void failTick(SubCheck check, PlayerContext player, CheckSettings s, double weight, String detail) {
+        Violation v = check.failDeferred(player, s, weight, 1.0D, detail);
+        if (v.confirmed || player.tickCertain()) {
+            check.report(sink, v);
+        } else {
+            check.drop(v);
         }
     }
 
@@ -784,7 +829,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 // A crystal that was hit first may be gone for the second click (HitCrystals).
                 if (targets[i] != targets[j] && known[i] && known[j] && !opensUp[i]
                         && ackedAtArrival[i] == ackedAtArrival[j] && answersAtArrival[i] == answersAtArrival[j]) {
-                    multi.fail(player, s, sink, 1.0D, String.format(
+                    failTick(multi, player, s, FULL, String.format(
                             "attacked #%d and #%d in one tick (%d attacks)", targets[i], targets[j], count));
                     return;
                 }
@@ -844,20 +889,22 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 || type == CheckType.KILLAURA_N || type.family().equals("Aim");
     }
 
+    /** AimH has two rules with a buffer each: the fuller one. */
     public double buffer(CheckType type) {
-        return sub(type).buffer();
+        double buffer = sub(type).buffer();
+        return type == CheckType.AIM_H ? Math.max(buffer, turnStart.check().buffer()) : buffer;
     }
 
     /** Failures that left the buffer at or above the threshold (confirmed violations). */
     public int violations(CheckType type) {
-        return sub(type).violations();
+        return sub(type).violations() + (type == CheckType.AIM_H ? turnStart.check().violations() : 0);
     }
 
     /**
      * Failed events (attacks for A, ticks for B, runs of combat rotations for D), whether or not they were confirmed.
      */
     public long failures(CheckType type) {
-        return sub(type).failures();
+        return sub(type).failures() + (type == CheckType.AIM_H ? turnStart.check().failures() : 0L);
     }
 
     /** Combat rotations that were not whole mouse steps, in the runs KillAuraD failed. */
@@ -893,7 +940,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
             case AIM_P:
                 return reflex.judged();
             case AIM_H:
-                return aim.judgedProportional();
+                return aim.judgedProportional() + turnStart.judged();
             default:
                 throw new IllegalArgumentException(type.id() + " is not judged by KillAuraChecks");
         }
@@ -902,6 +949,16 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     /** AimM: the largest share minus momentum of any judged window (research), or -Infinity. */
     public double correctionScore() {
         return correction.maxScore();
+    }
+
+    /** AimH: the most of {@value TurnStartCheck#WINDOW} judged turns in a row that started at full speed (research). */
+    public int mostFullStarts() {
+        return turnStart.mostFull();
+    }
+
+    /** AimH: turns onto an attacked player whose start was judged (research). */
+    public long judgedStarts() {
+        return turnStart.judged();
     }
 
     /** AimP: the largest score of any judged window or run of windows (research), or -Infinity. */

@@ -204,6 +204,8 @@ public interface ConnectionEvents {
     int ATTRIBUTE_SCALE = 1;
     /** {@link #serverEntityAttribute}: {@code block_interaction_range}, how far this client may click a block. */
     int ATTRIBUTE_BLOCK_RANGE = 2;
+    /** {@link #serverEntityAttribute}: {@code step_height}, how high this client steps up without a jump. */
+    int ATTRIBUTE_STEP_HEIGHT = 3;
 
     /**
      * The value of an entity's attribute after its modifiers, from {@code ClientboundUpdateAttributesPacket} of a modern

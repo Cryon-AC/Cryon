@@ -85,4 +85,24 @@ class ModernMovementLegitTest {
         }
         assertTrue(failures.isEmpty(), String.join("\n", failures));
     }
+
+    /**
+     * The uplink stands still for longer than the second of packets that bounds the skipped ticks, then all of it arrives
+     * at once: by arrival times every span of that burst is one tick ({@code SkippedTicks}). Until 2026-12-22 a tick that
+     * 1.9-1.18 had not sent in there (moved less than 0.03) failed PredictionA, SpeedB and FlyA, in 14 of these 24 runs.
+     */
+    @Test
+    void legitClientAfterLongUplinkStallsFailsNothing() {
+        List<String> failures = new ArrayList<>();
+        for (int protocol : new int[] {Protocols.V1_9, 340, 498, 754, 763, Protocols.V1_21}) {
+            for (long seed = 1; seed <= 4; seed++) {
+                Outcome o = run(protocol, seed, Cheat.NONE, false, sim -> sim.uplinkStall = 2_000_000_000L);
+                assertTrue(o.prediction.judged() > TICKS / 4, protocol + " judged " + o.prediction.judged());
+                if (!o.flags.isEmpty()) {
+                    failures.add(protocol + " seed " + seed + " " + o.flags + " " + o.details);
+                }
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
 }

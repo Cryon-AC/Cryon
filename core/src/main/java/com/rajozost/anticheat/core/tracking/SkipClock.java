@@ -11,8 +11,8 @@ import com.rajozost.anticheat.core.PlayerContext;
  *
  * <p>Two bounds, both true for every client whose ticks follow its clock:
  * <ul>
- *   <li>against the window's anchors ({@link SkippedTicks#allowance}), once it is full: exact to a delay that falls by
- *       {@link SkippedTicks#SLACK_NANOS} at once;</li>
+ *   <li>against the window's anchors ({@link SkippedTicks#allowance}), once it is full and while one of them came in
+ *       time: exact to a delay that falls by {@link SkippedTicks#SLACK_NANOS} at once;</li>
  *   <li>against the client's own clock, as TimerA's: every packet and every taken tick is 50 ms of the client's time,
  *       which starts no earlier than the last transaction it answered ({@link PlayerContext#clientClock}) and ends
  *       before the packet arrives, less the ticks one frame may catch up. Packets held back and sent in pairs raise the
@@ -50,7 +50,7 @@ public final class SkipClock {
         if (player.tickGap() == 0 && ticks.anchored()) {
             return 0;
         }
-        return left(ticks, ticks.arrival() + SkippedTicks.SLACK_NANOS, Math.max(clock, ticks.floorBefore()), nanos);
+        return left(ticks, ticks.allowed(), ticks.floorBefore(), nanos);
     }
 
     /** Between flying packets: the most skipped ticks still left before a packet at {@code nanos}. */
@@ -59,14 +59,20 @@ public final class SkipClock {
         if (player.tickGapAt(nanos) == 0 && ticks.anchored()) {
             return 0;
         }
-        return left(ticks, ticks.allowance(nanos), Math.max(clock, ticks.floor()), nanos);
+        return left(ticks, ticks.allowance(nanos, player.latency().answeredNanos(nanos)), ticks.floor(), nanos);
     }
 
-    private int left(SkippedTicks ticks, double allowance, double used, long nanos) {
+    private int left(SkippedTicks ticks, double allowance, double floor, long nanos) {
         // The span's own tick runs too.
         double own = Math.floor(((double) nanos + CATCH_UP - time) / OWN_TICK) - 1.0D;
-        // With few anchors yet, every one of them may have come late.
-        double most = ticks.anchored() ? Math.floor((allowance - used) / TICK) : MANY;
+        double most = MANY;
+        if (allowance == Double.POSITIVE_INFINITY) {
+            // Every anchor came late, so what was taken against them says nothing.
+            clock = Double.NEGATIVE_INFINITY;
+        } else if (ticks.anchored()) {
+            most = Math.floor((allowance - Math.max(clock, floor)) / TICK);
+        }
+        // Else with few anchors yet, every one of them may have come late.
         return (int) Math.max(0.0D, Math.min(most, own));
     }
 
