@@ -282,8 +282,7 @@ SprintA 464/486; sprint while hungry: SprintA 365/326; Speed: PredictionA 838/10
 
 ## Not judged (followed, not compared)
 
-Creative, spectator, riding, dead, a pending teleport (the server drops the client's moves until it answers; followed
-from 2026-12-22, so that the tick after the answer is judged, see "Round 2" below), a boat or minecart whose box may be where the move went (their collision boxes; from 2026-12-04 the box swept from the last sent position to this one, against each entity's box grown by 1 block plus 10 ticks of its speed for the client's interpolation; before, any within 4 blocks; from 2026-12-20 every boat and minecart within 8 blocks is kept exactly up to 1,024, the rest as one union box: before, 17 or more made every tick unjudged; also from 2026-12-20 only where the player's box meets one or is within its 0.2 push, and one at rest for 3 s grown by 5/32 instead of 1 block),
+Creative, spectator, riding, dead, a boat or minecart whose box may be where the move went (their collision boxes; from 2026-12-04 the box swept from the last sent position to this one, against each entity's box grown by 1 block plus 10 ticks of its speed for the client's interpolation; before, any within 4 blocks; from 2026-12-20 every boat and minecart within 8 blocks is kept exactly up to 1,024, the rest as one union box: before, 17 or more made every tick unjudged; also from 2026-12-20 only where the player's box meets one or is within its 0.2 push, and one at rest for 3 s grown by 5/32 instead of 1 block),
 more than 4 distinct velocity prefixes in one tick (before 2026-12-20 any two velocities at once, see "Skipped windows"), several attribute snapshots that may each be the last one handled (an attribute snapshot and a Jump Boost change both maybe handled: the 4 combinations are tried from 2026-12-20; one alone both ways from 2026-12-05, `Tick.effectAlt`), a block that is not loaded or not
 settled on the client (`BlockSync`, recent block events), unknown block ids and a piston's moving blocks while
 the client may be moving them (3 ticks after it handled the `S24`, see below).
@@ -715,6 +714,39 @@ walked there; in a cobweb the moves are too short to tell).
 
 Known and left: the arrows a bow needs are the server's count (an arrow on its way changes the kind); a plugin that takes
 a meal back in the tick the client starts it, without an `S06`.
+
+### Round 4: the tick after a left-out position (2026-12-23)
+
+1.8.9 leaves out a position that moved 0.03 or less, so after standing still the start of the next move is only known to
+within a slack. No margin changed; the state after a left-out tick is now what the client can have:
+
+- **The motion behind a left-out tick is its move.** After any tick on open ground or in the air the motion is the move
+  times the friction (0 on an axis a block stopped), and the move is at most from one edge of the 0.03 to the other. So
+  the next tick starts at the last sent position with no motion, plus 0.03 of position and 0.033 of motion on plain
+  ground (0.059 on ice or in the air). Not in liquids, webs, on ladders, slime or in flight, where the position does not
+  show the motion; a sneak at an edge keeps 0.15 more. 1.9+: at least 0.08 more, because others push the player after
+  its move.
+- **The height alone** (`OpenHeight`): with no block within 0.1 of the box, the first tick off the ground is the full jump
+  or one tick of gravity, and every later one follows from the one before, whatever the keys and wherever in the slack
+  the client was, on 1.8.9 and every 1.9+ release (`StandingStartTest`).
+- **A teleport on its way changes nothing for the client**: its ticks are judged like any other until it answers.
+- **Where the two sides of the slack are not alike** (a wall, a step, a floor edge under a sneak, ice, a ladder, a cobweb,
+  a block whose corner pushes the player out) the tick is played from ten starts around the slack, with and without the
+  motion the client can have had that way, and a tick one of them explains is followed from that start. Position, motion
+  and miss share the one tolerance, so in open space this finds nothing the tolerance does not allow. No start inside a
+  block: a move out of one meets nothing. Flat open ground is recognised first (one pass over the cells), and the played
+  moves come from a budget of 4,000, refilled by 40 a tick: a client that provokes them in every tick costs 30 % more
+  block reads (`FarPositionTest`).
+- A teleport next to the last sent position: 1.8.9 measures its 0.03 from the position it last *sent*, so a tick that
+  walks from the teleport back to it is left out however far it went. Its motion stays as unknown as before.
+- A step up from a start not exactly known leaves no vertical motion, a jump to the same height does: the client's
+  on-ground tells them apart.
+- 1.16.2+: a sneak that holds the player at an edge in the air keeps the motion behind it, as one on the ground does.
+
+Legit knockbacks that still failed, from simulated players (seeds in
+`ModernMovementChecksTest.rareLegitKnockbacksFailNothing` and `MovementSimulationTest.rareLegitStatesFailNothing`): a sneak
+in the air held back at an edge the closest start had passed (PredictionA, 1.16.2+), a start beside a vine, and
+VelocityA/B under a ceiling's edge (`docs/checks/velocity.md`).
 
 ## Physics oracle (2026-12-20)
 
