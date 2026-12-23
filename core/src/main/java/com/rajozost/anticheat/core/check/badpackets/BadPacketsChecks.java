@@ -260,7 +260,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             return;
         }
         if (player.respawns() != tickRespawns || player.possiblyDead(player.latency().ackedSequence())
-                || player.selfPossiblyRiding() || player.cameraMayBeAway()) {
+                || player.selfPossiblyRiding() || player.camera().cameraMayBeAway()) {
             silenceArmed = false;
             return;
         }
@@ -342,10 +342,10 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         }
         heldItemThisTick = true;
         judgedSlots++;
-        int slot = player.slotPacket();
+        int slot = player.hand().slotPacket();
         if (slot < 0 || slot > 8) {
             judge(player, C, "held item slot " + slot + " (the hotbar is 0-8)");
-        } else if (player.slotRepeated()) {
+        } else if (player.hand().slotRepeated()) {
             judge(player, D, "held item change to slot " + slot + ", the slot it already sent");
         } else {
             pass(D);
@@ -373,17 +373,17 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         lastTick = nanos;
         judgePackets(player, oneTick, maybeUse);
         endSilence(player);
-        int dead = player.deadActionThisTick();
+        int dead = player.order().deadActionThisTick();
         if (dead > 0) {
             judge(player, N, DEAD_NAMES[dead] + " while dead (the death screen was open)");
         }
-        int strayDig = player.strayDigThisTick();
+        int strayDig = player.digs().strayDigThisTick();
         if (strayDig >= 0) {
             judge(player, X, strayDig == ConnectionEvents.DIG_ABORT
                     ? "aborted digging (C07 ABORT) with no dig started since its last ABORT or FINISH"
                     : "finished digging (C07 FINISH) twice with no dig started in between");
         }
-        int abilities = player.illegalAbilitiesThisTick();
+        int abilities = player.abilities().illegalAbilitiesThisTick();
         if (abilities >= 0) {
             judge(player, O, String.format("sent abilities (flying %b, may fly %b) without being allowed to fly",
                     (abilities & 2) != 0, (abilities & 4) != 0));
@@ -504,7 +504,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
 
     /** G: sprinting at a tick end while blocking; judged once the next tick shows no silent end (C09, click in hand). */
     private void judgeSprintBlock(PlayerContext player) {
-        boolean silentEnd = heldItemThisTick || player.handClicksThisTick() > 0;
+        boolean silentEnd = heldItemThisTick || player.window().handClicksThisTick() > 0;
         heldItemThisTick = false;
         if (sprintBlockPending) {
             sprintBlockPending = false;
@@ -514,7 +514,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
                         + " ticks after the block started)");
             }
         }
-        if (player.handClicksThisTick() > 0 || player.latency().ackedSequence() >= blockEndSeq) {
+        if (player.window().handClicksThisTick() > 0 || player.latency().ackedSequence() >= blockEndSeq) {
             // A click on the slot in hand may move the sword away, which ends the block without a packet; so does the
             // server packet that replaced it once the client may have processed it.
             blocking = false;
@@ -535,8 +535,8 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
 
     /** H: world actions while a window was certainly open; a failure waits for a new proof of the window. */
     private void judgeWindowActions(PlayerContext player) {
-        int actions = player.windowWorldActionsThisTick();
-        boolean proven = player.windowProofsThisTick() > 0;
+        int actions = player.window().worldActionsThisTick();
+        boolean proven = player.window().proofsThisTick() > 0;
         if (actions == 0) {
             if (proven) {
                 windowArmed = true;
@@ -548,10 +548,10 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             return;
         }
         windowArmed = false;
-        int kind = player.windowWorldAction();
+        int kind = player.window().worldAction();
         String what = kind == PlayerContext.WORLD_ATTACK ? "attacked" : kind == PlayerContext.WORLD_SWING
                 ? "swung its arm" : kind == PlayerContext.WORLD_DIG ? "started digging" : "clicked a block or item";
-        judge(player, H, what + " with window " + player.openWindow() + " open"
+        judge(player, H, what + " with window " + player.window().openWindow() + " open"
                 + (actions > 1 ? " (" + actions + " actions this tick)" : ""));
     }
 
@@ -579,21 +579,21 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         // player can skip one flying packet, and a camera on another entity sends none.
         // On a client that skips idle ticks the action may come from an earlier tick of the span, which sent no
         // flying packet, so an answer after it proves nothing unless the span is one tick.
-        int post = player.postActionThisTick();
-        if (oneTick && post >= 0 && !forced && !player.cameraAwayThisTick()) {
+        int post = player.order().postActionThisTick();
+        if (oneTick && post >= 0 && !forced && !player.camera().cameraAwayThisTick()) {
             postTicks++;
             judge(player, K, ORDER_NAMES[post] + " sent after its tick's movement packet");
         } else if (oneTick) {
             pass(K);
         }
         if (selfAttacks > 0) {
-            if (!player.cameraAwayThisTick() && !spectator) {
+            if (!player.camera().cameraAwayThisTick() && !spectator) {
                 judge(player, C, "attacked itself (#" + player.selfEntityId() + ")");
             }
             selfAttacks = 0;
         }
         if (selfInteracts > 0) {
-            if (!player.cameraAwayThisTick() && !spectator) {
+            if (!player.camera().cameraAwayThisTick() && !spectator) {
                 judge(player, C, "right-clicked itself (#" + player.selfEntityId() + ")");
             }
             selfInteracts = 0;
@@ -674,7 +674,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         // so a whole-turn jump from a quiet tick is a rotation computed in [-180, 180] (atan2) and sent as is. A frame
         // that hangs is the exception: MouseHelper adds up the mouse meanwhile and one tick gets all of it.
         double turn = (double) yaw - lastYaw;
-        if (rotationKnown && !forced && !riding && !player.cameraAwayThisTick()) {
+        if (rotationKnown && !forced && !riding && !player.camera().cameraAwayThisTick()) {
             if (turnKnown && !afterGap) {
                 judgedTurns++;
                 double turns = Math.rint(turn / 360.0D);
@@ -827,7 +827,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
 
     @Override
     public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
-        int action = player.clickAction();
+        int action = player.window().clickAction();
         if (action == PlayerContext.NO_ACTION || !Protocols.clickCarriesCounter(player.protocol())) {
             // 1.17+: the click carries a state id; ViaVersion writes 0 as its number.
             return;
@@ -839,7 +839,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             windowCounter.forget();
             return;
         }
-        if (player.clickDropped()) {
+        if (player.window().clickDropped()) {
             // A click dropped by CrasherB moved the counter of a window not known here: this click learns it again.
             inventoryCounter.forget();
             windowCounter.forget();

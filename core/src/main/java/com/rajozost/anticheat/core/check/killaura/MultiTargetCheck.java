@@ -138,7 +138,7 @@ final class MultiTargetCheck {
 
     /**
      * Closes a tick; a tick whose rotation or camera is unknown clears the window. {@code gap}: the most ticks beyond
-     * one since the last call ({@link PlayerContext#tickGap}); {@link #tick} counts the most ticks, so the window holds
+     * one since the last call ({@link TickSpans#tickGap}); {@link #tick} counts the most ticks, so the window holds
      * only attacks surely within {@link #WINDOW} ticks.
      */
     void onTick(PlayerContext player, CheckConfig cfg, boolean unknown, boolean forced, int gap, ViolationSink sink) {

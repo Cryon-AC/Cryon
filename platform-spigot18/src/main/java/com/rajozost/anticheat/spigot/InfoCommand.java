@@ -54,7 +54,8 @@ final class InfoCommand {
                 : session.fullChecks() ? version + " via ViaRewind, all checks"
                 : version + ", via-translated, " + VIA_CHECKS
                 + (ctx.skipsTicks() ? ", skips idle ticks" : "")
-                + (ctx.inputReported() ? ", keys read (" + ctx.inputPackets() + " input packets; JumpA, InventoryWalkC,"
+                + (ctx.keys().inputReported() ? ", keys read (" + ctx.keys().inputPackets()
+                + " input packets; JumpA, InventoryWalkC,"
                 + " SprintA and RefillA/B judge them)" : ""))
                 + "; version from " + session.versionSource() + ")");
         ClientChecks client = session.check(ClientChecks.class);
@@ -77,7 +78,7 @@ final class InfoCommand {
         sender.sendMessage(ChatColor.WHITE + " client tick " + ctx.self().tick() + ", tracked players "
                 + ctx.entities().size() + ", pending teleports " + ctx.pendingTeleports()
                 + ", unanswered teleports " + ctx.unansweredTeleports()
-                + ", attacks without swing " + ctx.attacksWithoutSwing()
+                + ", attacks without swing " + ctx.clicks().attacksWithoutSwing()
                 + ", game mode " + ctx.gameMode().latest()
                 + ", impossible hits cancelled " + session.penalties.cancelledAttacks());
         HitHold hold = session.hitHold();

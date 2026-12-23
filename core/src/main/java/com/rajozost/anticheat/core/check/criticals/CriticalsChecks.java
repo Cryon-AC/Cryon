@@ -224,7 +224,7 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         if (pending != 0) {
             expireEvidence(player);
         }
-        boolean attacked = player.attacksThisTick() > 0;
+        boolean attacked = player.clicks().attacksThisTick() > 0;
         if (attacked) {
             lastAttackTick = tick;
         }
@@ -234,8 +234,8 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
             lag(player, nanos, unsure, true, true);
         } else if (!player.tickStatusOnly()) {
             // The translator's idle packets come from its own clock: no ticks for D.
-            gaps.onTick(true, player.protocol(), player.self(), player.attacksThisTick(), unsure);
-            lag(player, nanos, unsure, gaps.adjacent(), gaps.adjacentInOpenAir() || player.slidOn());
+            gaps.onTick(true, player.protocol(), player.self(), player.clicks().attacksThisTick(), unsure);
+            lag(player, nanos, unsure, gaps.adjacent(), gaps.adjacentInOpenAir() || player.spans().slidOn());
         }
         packets(player, nanos, attacked, unsure, skips);
         if (!Protocols.newerThan18(player.protocol())) {
@@ -378,9 +378,9 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
             return;
         }
         // A client that skips idle ticks counts them too; a use rotation may have been a tick's only packet (1.21+).
-        long uses = player.useTicks();
+        long uses = player.uses().useTicks();
         ticksSinceSent += 1 + (int) Math.min(FORCED_SEND_TICKS, uses - useTicks)
-                + (skips ? player.skippedBeforeTick() : 0);
+                + (skips ? player.spans().skippedBeforeTick() : 0);
         useTicks = uses;
         if (ticksSinceSent > FORCED_SEND_TICKS + 1) {
             ticksSinceSent = FORCED_SEND_TICKS + 1;

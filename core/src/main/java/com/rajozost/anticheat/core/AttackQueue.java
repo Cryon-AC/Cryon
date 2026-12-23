@@ -158,7 +158,7 @@ final class AttackQueue {
         boolean calm = calmJitter.calm(nanos);
         boolean paused = false;
         // Most ticks end here: nothing has waited longer than the smallest window.
-        if (floor >= 0 && latency.oldestPendingAgeNanos(nanos) > floor + PlayerContext.freshToleranceNanos) {
+        if (floor >= 0 && latency.oldestPendingAgeNanos(nanos) > floor + FreshWindow.freshToleranceNanos) {
             long window = window(nanos, floor);
             long dated = tickDated;
             if (dated < nanos && latency.oldestPendingAgeNanos(dated) > floor + window) {
@@ -167,8 +167,8 @@ final class AttackQueue {
             fresh = Math.max(acked, latency.sequenceSentBy(dated - floor - window));
             // A bad line's window forgets its calm in a long fight and falls back to the unknown one: its calm pauses
             // count from there on, not only those beyond the window it had then.
-            paused = fresh > acked || calm && window > PlayerContext.unknownWindowNanos
-                    && latency.sequenceSentBy(dated - floor - PlayerContext.unknownWindowNanos) > acked;
+            paused = fresh > acked || calm && window > FreshWindow.unknownWindowNanos
+                    && latency.sequenceSentBy(dated - floor - FreshWindow.unknownWindowNanos) > acked;
         }
         boolean held = fresh > acked;
         if (held && !heldTick) {
@@ -183,14 +183,14 @@ final class AttackQueue {
     /** How far beyond its floor round trip this client may answer now (see {@link #freshView}). */
     private long window(long nanos, long floor) {
         long calm = calmJitter.allowanceNanos(nanos, floor);
-        long window = Math.max(PlayerContext.freshToleranceNanos, calm < 0
-                ? PlayerContext.unknownWindowNanos : Math.min(PlayerContext.maxCalmAllowanceNanos, calm));
-        if (floor > PlayerContext.highFloorNanos) {
+        long window = Math.max(FreshWindow.freshToleranceNanos, calm < 0
+                ? FreshWindow.unknownWindowNanos : Math.min(FreshWindow.maxCalmAllowanceNanos, calm));
+        if (floor > FreshWindow.highFloorNanos) {
             // A slow line: holds grow with the round trip, and more so while its own calm jitter is unknown.
-            window = Math.max(window, calm < 0 ? Math.min(PlayerContext.maxCalmAllowanceNanos,
-                    PlayerContext.unknownWindowNanos + (long) ((floor - PlayerContext.highFloorNanos)
-                            * PlayerContext.highFloorUnknownWindowPerFloor))
-                    : (long) (floor * PlayerContext.highFloorWindowPerFloor));
+            window = Math.max(window, calm < 0 ? Math.min(FreshWindow.maxCalmAllowanceNanos,
+                    FreshWindow.unknownWindowNanos + (long) ((floor - FreshWindow.highFloorNanos)
+                            * FreshWindow.highFloorUnknownWindowPerFloor))
+                    : (long) (floor * FreshWindow.highFloorWindowPerFloor));
         }
         return window;
     }
@@ -305,7 +305,7 @@ final class AttackQueue {
         if (freshSeq <= acked) {
             return dated;
         }
-        long oldSeq = latency.sequenceSentBy(cutoff - PlayerContext.interpolationNanos);
+        long oldSeq = latency.sequenceSentBy(cutoff - FreshWindow.interpolationNanos);
         pendingFreshCount[slot] = target.freshView(freshSeq, oldSeq, oldSeq <= acked, pendingFresh,
                 slot * MAX_FRESH_POINTS * 4, MAX_FRESH_POINTS);
         return dated;
@@ -345,7 +345,7 @@ final class AttackQueue {
             low |= modern.lowPosePossible(latency.sentSequence());
             geometry.setScale(modern.scale());
         }
-        geometry.setPose(low, owner.possiblyMayFly());
+        geometry.setPose(low, owner.abilities().possiblyMayFly());
         // A modern server's blocks are not looked up (CombatChecks.onAttack).
         geometry.setWorldKnown(modern == null);
     }
@@ -433,7 +433,8 @@ final class AttackQueue {
                     r.status = AttackResult.Status.NO_ATTACKER_STATE;
                 } else {
                     r.status = AttackResult.Status.DEGRADED;
-                    r.minPointDistance = owner.anyRiding(pendingTargets[i]) || owner.cameraAwayThisTick() ? Double.NaN
+                    r.minPointDistance = owner.anyRiding(pendingTargets[i])
+                            || owner.camera().cameraAwayThisTick() ? Double.NaN
                             : hullDistance(hull);
                 }
             } else if (target == null) {
@@ -453,7 +454,8 @@ final class AttackQueue {
                 // Only the nearest point of every box the client can show is known (ReachB); NaN while the eye or the
                 // target may be on a vehicle or the camera elsewhere (review 2026-12-20: degraded hits went unjudged).
                 r.status = AttackResult.Status.DEGRADED;
-                r.minPointDistance = owner.anyRiding(pendingTargets[i]) || owner.cameraAwayThisTick() ? Double.NaN
+                r.minPointDistance = owner.anyRiding(pendingTargets[i])
+                        || owner.camera().cameraAwayThisTick() ? Double.NaN
                         : geometry.hullPointDistance(self.baseX(), self.baseY(), self.baseZ(), self.positionExact(),
                         sneaking, sneakUncertain, target);
             } else if (owner.pendingTeleports() > 0 && freshSeq >= 0 && owner.oldestTeleportSeq() < freshSeq) {
@@ -465,7 +467,7 @@ final class AttackQueue {
                 // Judged by ReachB on where the vehicles put the riders (NaN: not boundable, not judged).
                 r.status = AttackResult.Status.VEHICLE;
                 r.minPointDistance = ridingReach.distance(pendingTargets[i], target);
-            } else if (owner.cameraAwayThisTick()) {
+            } else if (owner.camera().cameraAwayThisTick()) {
                 r.status = AttackResult.Status.CAMERA;
             } else if (target == evaluated && sneaking == evaluatedSneaking) {
                 r.status = evaluatedStatus;
@@ -501,7 +503,7 @@ final class AttackQueue {
             r.spectatorPossible = gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy, freshSeq);
             r.swung = pendingSwung[i];
             r.afterEntityAction = pendingAfterAction[i];
-            r.charge = AttackCharge.settle(pendingCharge[i], owner.tickGap());
+            r.charge = AttackCharge.settle(pendingCharge[i], owner.spans().tickGap());
             r.ackedSequenceAtArrival = pendingAcked[i];
             r.teleportAnswersAtArrival = pendingAnswers[i];
             r.heldNanos = pendingHeld[i];
@@ -559,7 +561,7 @@ final class AttackQueue {
      */
     private void freshDistances(AttackResult r, int i, int fresh, boolean sneaking, boolean sneakUncertain,
                                 float curYaw, float curPitch, TrackedPlayer target) {
-        boolean mayFly = owner.possiblyMayFly();
+        boolean mayFly = owner.abilities().possiblyMayFly();
         geometry.setPose(false, mayFly);
         double ray = freshRay(i, fresh, sneaking, sneakUncertain, curYaw, curPitch, target);
         double point = freshPoint(i, fresh, sneaking, sneakUncertain, target);
@@ -611,7 +613,7 @@ final class AttackQueue {
             return;
         }
         if (!fireball.pickable()) {
-            owner.fireballHit(fireball.type(), Double.NaN, Double.NaN, reachLimit);
+            owner.fireballHits().fireballHit(fireball.type(), Double.NaN, Double.NaN, reachLimit);
             return;
         }
         // A second hit in a span of several ticks: the client's own copy may have flown off since the first.
@@ -619,7 +621,8 @@ final class AttackQueue {
         fireball.onOwnHit();
         if (movedByHit || !fireball.possiblyShown() || owner.legacyClient() || !self.hasPosition() || !self.hasLook()
                 || owner.teleportedAfterPick(pendingAnswers[i]) || owner.pendingTeleports() > 0
-                || owner.anyRiding(pendingTargets[i]) || owner.cameraAwayThisTick() || !owner.skippedTicksBounded()
+                || owner.anyRiding(pendingTargets[i]) || owner.camera().cameraAwayThisTick()
+                || !owner.spans().skippedTicksBounded()
                 || pendingStalled[i] || freshSeq > latency.ackedSequence()) {
             return;
         }
@@ -628,7 +631,7 @@ final class AttackQueue {
                 sneakAtArrival ? pendingSneaking[i] : self.sneaking(), !sneakAtArrival && self.eyeHeightUncertain(),
                 self.yaw(), self.pitch(), curYaw, curPitch, self.tickYaw(), self.tickPitch(), fireball,
                 Fireballs.PICK_BORDER, reachLimit, f);
-        owner.fireballHit(fireball.type(), f.reachExpansion, f.minRayDistance, reachLimit);
+        owner.fireballHits().fireballHit(fireball.type(), f.reachExpansion, f.minRayDistance, reachLimit);
     }
 
     /** True if the next attack would not fit the queue ({@link #MAX_PENDING_ATTACKS}). */
@@ -670,7 +673,7 @@ final class AttackQueue {
             r.status = AttackResult.Status.NO_ATTACKER_STATE;
         } else if (owner.anyRiding(entityId)) {
             r.status = AttackResult.Status.VEHICLE;
-        } else if (owner.cameraAwayThisTick()) {
+        } else if (owner.camera().cameraAwayThisTick()) {
             r.status = AttackResult.Status.CAMERA;
         } else if (target.degraded()) {
             r.status = AttackResult.Status.DEGRADED;
@@ -688,7 +691,7 @@ final class AttackQueue {
         r.spectatorPossible = gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy);
         r.swung = swung;
         r.afterEntityAction = afterEntityAction;
-        r.charge = AttackCharge.settle(charge, owner.tickGapAt(nanos));
+        r.charge = AttackCharge.settle(charge, owner.spans().tickGapAt(nanos));
         r.ackedSequenceAtArrival = latency.ackedSequence();
         r.teleportAnswersAtArrival = teleportAnswers;
         dispatch(r);
@@ -759,7 +762,7 @@ final class AttackQueue {
                 r.status = AttackResult.Status.DEGRADED;
             } else if (owner.anyRiding(id)) {
                 r.status = AttackResult.Status.VEHICLE;
-            } else if (owner.cameraAwayThisTick()) {
+            } else if (owner.camera().cameraAwayThisTick()) {
                 r.status = AttackResult.Status.CAMERA;
             } else {
                 pose();
@@ -859,7 +862,7 @@ final class AttackQueue {
                 || !self.hasPosition() || !self.hasLook() || !geometry.exact(self.positionExact())
                 || owner.pendingTeleports() > 0
                 || owner.teleportedAfterPick(owner.teleportAnswers()) || owner.anyRiding(entityId)
-                || owner.cameraAwayThisTick() || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
+                || owner.camera().cameraAwayThisTick() || gameMode.possiblyAtPick(GameModeTracker.SPECTATOR, legacy)) {
             return false;
         }
         pose();

@@ -143,7 +143,7 @@ class RideEndTest {
         t += 150_000_000L;
         x = 40.0D;
         footTick();
-        assertTrue(ctx.skippedBeforeTick() > 0);
+        assertTrue(ctx.spans().skippedBeforeTick() > 0);
     }
 
     /** The other vehicle's rider keeps riding, and so does the player. */

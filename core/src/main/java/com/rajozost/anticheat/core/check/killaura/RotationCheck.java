@@ -75,7 +75,7 @@ final class RotationCheck {
     private final boolean[] attack = new boolean[LINE];
     /**
      * Ticks the client may have run without a flying packet before each one, summed from the first
-     * ({@link PlayerContext#tickGap}; always 0 for a client that ends every tick with one): the most ticks between two
+     * ({@link TickSpans#tickGap}; always 0 for a client that ends every tick with one): the most ticks between two
      * records is their distance plus the difference of these.
      */
     private final long[] gaps = new long[LINE];
@@ -109,7 +109,7 @@ final class RotationCheck {
     /**
      * {@code unknown}: the span since the previous flying packet is not judged (spectator mode, or the camera on
      * another entity, see {@link KillAuraChecks}). {@code gap}: the most ticks beyond one that span may hold
-     * ({@link PlayerContext#tickGap}). Its turn is still one tick's: a tick without a flying packet did not turn.
+     * ({@link TickSpans#tickGap}). Its turn is still one tick's: a tick without a flying packet did not turn.
      */
     void onTick(PlayerContext player, CheckConfig cfg, ViolationSink sink, boolean attacked, boolean unknown,
                 boolean forced, int gap) {

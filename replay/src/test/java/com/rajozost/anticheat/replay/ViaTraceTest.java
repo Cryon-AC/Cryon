@@ -160,27 +160,27 @@ class ViaTraceTest {
             ctx.addListeners(block);
             ctx.addTickListener((p, nanos) -> {
                 info[0]++;
-                if (p.skippedBeforeTick() == 0) {
+                if (p.spans().skippedBeforeTick() == 0) {
                     info[1]++;
                 }
-                if (p.attacksThisTick() > 0) {
+                if (p.clicks().attacksThisTick() > 0) {
                     info[2]++;
-                    if (p.skippedBeforeTick() == 0) {
+                    if (p.spans().skippedBeforeTick() == 0) {
                         info[3]++;
                     }
                 }
-                info[4] += p.attacksThisTick();
-                info[5] += p.clicksThisTick();
+                info[4] += p.clicks().attacksThisTick();
+                info[5] += p.clicks().clicksThisTick();
             });
             reader.replay(ctx);
             System.out.printf("via reach-via-foxtrotplayer: %d ticks, %d one-tick spans; %d attack ticks, %d one-tick;"
                     + " %d attacks, %d clicks, %d without swing; click intervals of unknown length %d; AutoBlock"
                     + " judged %d clicks, %d release ticks; KillAuraE %d attacks, KillAuraJ %d right clicks;"
                     + " failures %s%n",
-                    info[0], info[1], info[2], info[3], info[4], info[5], ctx.attacksWithoutSwing(),
+                    info[0], info[1], info[2], info[3], info[4], info[5], ctx.clicks().attacksWithoutSwing(),
                     clicker.unknownIntervals(), block.judgedClicks(), block.judgedTicks(),
                     aura.judged(CheckType.KILLAURA_E), aura.judged(CheckType.KILLAURA_J), failed);
-            assertEquals(0L, ctx.attacksWithoutSwing(), "every attack swung");
+            assertEquals(0L, ctx.clicks().attacksWithoutSwing(), "every attack swung");
             for (CheckType type : new CheckType[] {CheckType.KILLAURA_A, CheckType.KILLAURA_E, CheckType.KILLAURA_J}) {
                 assertEquals(0, failed.getOrDefault(type, 0).intValue(), type.id());
             }

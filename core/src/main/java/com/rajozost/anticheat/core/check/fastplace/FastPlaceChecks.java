@@ -73,7 +73,7 @@ public final class FastPlaceChecks extends CheckFamily implements PlayerContext.
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         boolean skipping = player.skipsTicks();
-        if (player.cameraAwayThisTick()) {
+        if (player.camera().cameraAwayThisTick()) {
             // Clicks of many ticks may have arrived without flying packets between them.
             endRun();
             lastClickTick = Long.MIN_VALUE;

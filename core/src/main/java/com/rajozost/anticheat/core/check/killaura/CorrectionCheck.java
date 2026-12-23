@@ -69,7 +69,7 @@ final class CorrectionCheck {
 
     /**
      * Called once per tick-ending flying with the first player attacked in the tick, or -1. {@code gap}: the most ticks
-     * beyond one since the last call ({@link PlayerContext#tickGap}); the attack windows count the most ticks, and a
+     * beyond one since the last call ({@link TickSpans#tickGap}); the attack windows count the most ticks, and a
      * call after a gap only starts a run (the ticks of a row must follow each other).
      */
     void onTick(PlayerContext player, CheckSettings s, int attacked, boolean unknown, boolean forced, int gap,

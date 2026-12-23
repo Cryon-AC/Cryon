@@ -123,7 +123,7 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
             // ViaVersion's idle packet for a 1.9+ client: no tick of its own; the tick's attacks wait for the next one.
             return;
         }
-        boolean forced = player.rotationForcedThisTick() || player.cameraAwayThisTick();
+        boolean forced = player.rotationForcedThisTick() || player.camera().cameraAwayThisTick();
         float yaw = player.self().yaw();
         if (pending && !forced && historyCount >= 2 && usable[slot(1)] && attackYaw == yaws[slot(1)]) {
             judge(player, yaw, nanos);
@@ -132,7 +132,7 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
         feedMouse(player, forced, yaw, nanos);
         yaws[historyNext] = yaw;
         arrivals[historyNext] = nanos;
-        spans[historyNext] = 1 + Math.min(player.tickGap(), MAX_HOLD_TICKS_C);
+        spans[historyNext] = 1 + Math.min(player.spans().tickGap(), MAX_HOLD_TICKS_C);
         usable[historyNext] = !forced && player.self().hasLook();
         historyNext = (historyNext + 1) % HISTORY;
         historyCount = Math.min(HISTORY, historyCount + 1);
@@ -286,7 +286,7 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
         boolean headYaw = Protocols.picksWithHeadYaw(protocol);
         // C: from 1.11 the flicked yaw is not the aim when the attack's tick is the one that sent the yaw after it
         // (proven one tick).
-        boolean judgeC = headYaw || player.oneTick();
+        boolean judgeC = headYaw || player.spans().oneTick();
         // The turned yaw may have been held for some ticks before the hit (Vape HitFlick): the yaw before the flick is
         // the first one further back that is not near the yaw of the hit.
         int hold = 1;

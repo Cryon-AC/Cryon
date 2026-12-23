@@ -262,7 +262,7 @@ changes is what a vanilla client of the release sends (`docs/CLIENT-1.9.md`). On
   movement packet may belong to a later tick after a skipped one, and an answer may be followed by skipped ticks: a tick
   on the way down is judged only where it is proven adjacent to the one before (`TickGaps`, a fall), and ViaVersion's idle
   filler is no tick. The ticks it is compared with need no proof: the way up, and the ground while the player slides on
-  from its last sent move (`PlayerContext.slidOn`). One that was skipped after all only raises their share.
+  from its last sent move (`TickSpans.slidOn`). One that was skipped after all only raises their share.
 - **E**: PredictionA's movement code of the release (jump, step, cutoffs, climbing) predicts the hop.
 
 Measured: `ModernCriticalsTest` (1.9, 1.12.2, 1.18.1, 1.18.2, 1.20.4, 1.21.1 and 1.21.4, with and without ViaVersion's

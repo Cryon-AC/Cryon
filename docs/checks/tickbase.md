@@ -105,6 +105,6 @@ proof as a TickBase pause. Hold 2 ticks: TickBaseB; 3+: TickBaseA confirmed. Mea
 TickBaseA and B judge 1.9+ clients as a version branch, only flags. A 1.9-1.21.1 client sends nothing for a tick in which
 nothing changed, so the due tick of the proof may have run there. No later tick makes up for one that ran: such a pause counts
 when every tick of it was made up, or as on 1.8.9 when the first move after it is too far for a tick after an idle one
-(`PlayerContext.tickGap` 0). A TickBase that loses ticks is missed there while it does not run. Simulated
+(`TickSpans.tickGap` 0). A TickBase that loses ticks is missed there while it does not run. Simulated
 matrix (charge, past, future, past by 2 ticks in aimed fights, 1.12.2-1.21.4 with and without the idle packet):
 caught as on 1.8.9, 0 legit confirmations. `docs/CLIENT-1.9.md`, "Lag families".

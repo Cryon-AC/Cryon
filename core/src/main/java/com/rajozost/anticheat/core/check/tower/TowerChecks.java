@@ -196,7 +196,7 @@ public final class TowerChecks extends CheckFamily
         long acked = player.latency().ackedSequence();
         return ticksSinceMotion < MOTION_GRACE_TICKS || acked <= motionSeq
                 || Math.max(jumpLevel, acked > jumpSeq ? 0 : jumpLevelBefore) >= 2
-                || player.possiblyMayFly()
+                || player.abilities().possiblyMayFly()
                 || player.gameMode().possibly(GameModeTracker.CREATIVE)
                 || player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 || player.riding().possiblyRiding(player.selfEntityId(), acked);

@@ -70,12 +70,12 @@ public final class JumpChecks extends CheckFamily implements PlayerContext.TickL
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        if (!player.inputReported()) {
+        if (!player.keys().inputReported()) {
             // A 1.8 client, or one whose keys are not read: nothing to judge (the stream reports them from its start).
             return;
         }
         CheckSettings s = settings(CheckType.JUMP_A);
-        long stillUses = player.stillUseRotations();
+        long stillUses = player.uses().stillUseRotations();
         long extra = stillUses - uses;
         uses = stillUses;
         long answers = player.placements();
@@ -89,20 +89,20 @@ public final class JumpChecks extends CheckFamily implements PlayerContext.TickL
         }
         SelfState self = player.self();
         if (!s.enabled || !player.tickEndReported() || moved || !self.hasPosition()
-                || player.pendingTeleports() > 0 || player.possiblyMayFly()
+                || player.pendingTeleports() > 0 || player.abilities().possiblyMayFly()
                 || player.riding().riding(player.selfEntityId())) {
             forget();
             return;
         }
         // Never fewer ticks than the client ran: each use rotation may have stood for a tick of its own.
         tick += 1L + Math.max(0L, extra);
-        int keys = player.inputKeys();
+        int keys = player.keys().inputKeys();
         double y = self.y();
         boolean ground = self.onGround();
         if (prevKnown && prevGround && !ground && (keys & InputKeys.JUMP) != 0 && jumpRise(y - prevY)) {
             jumps++;
             long since = tick - lastJump;
-            boolean heldThroughout = held && (player.inputKeysThroughout() & InputKeys.JUMP) != 0;
+            boolean heldThroughout = held && (player.keys().inputKeysThroughout() & InputKeys.JUMP) != 0;
             if (lastJump != NONE && heldThroughout && since < JUMP_DELAY) {
                 earlyJumps++;
                 early++;
@@ -117,7 +117,7 @@ public final class JumpChecks extends CheckFamily implements PlayerContext.TickL
             }
             lastJump = tick;
             held = true;
-        } else if ((player.inputKeysThroughout() & InputKeys.JUMP) == 0) {
+        } else if ((player.keys().inputKeysThroughout() & InputKeys.JUMP) == 0) {
             held = false;
         }
         prevKnown = true;

@@ -579,7 +579,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
 
     /** The client surely uses its item in the tick that just ended. */
     private boolean surelyUsing(PlayerContext player, long acked) {
-        return use.surely(player, acked) && player.openWindow() == -1;
+        return use.surely(player, acked) && player.window().openWindow() == -1;
     }
 
     @Override
@@ -590,7 +590,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     @Override
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
         echoes.onFlagPacket(cause, target, player.latency().sentSequence());
-        if (cause != PlayerContext.FlagCause.HELD_ITEM || player.reportedSlot() == sureSlot) {
+        if (cause != PlayerContext.FlagCause.HELD_ITEM || player.hand().reportedSlot() == sureSlot) {
             return;
         }
         // A number key or the wheel stopped the use before the last tick's move; its C09 follows that flying packet.
@@ -618,7 +618,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
                 || Protocols.blindnessStopsSprint(protocol) && (blindConfirmed || blindPending || blindSeq >= 0))) {
             return false;
         }
-        if (player.legacyClient() || acked <= player.newEntitySeq() || player.movementAttacksThisTick() > 0
+        if (player.legacyClient() || acked <= player.newEntitySeq() || player.clicks().movementAttacksThisTick() > 0
                 || sinceStart >= SPRINT_TICKS) {
             return false;
         }
@@ -634,8 +634,8 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         // split the same stack) and finishes it while the client already eats again. Until the client has processed
         // that finish (S19 + S2F, a server end in flight) or the S06 (sent from the next flying packet), it eats at
         // its old food level. Or the server's hand is another item, or empty, and the client does not know it yet.
-        if (kind != ConnectionEvents.USE_NONE || foodSeq >= 0 || player.handMayDiffer()
-                || UsableItems.dependsOnClient(player.usedItemId())) {
+        if (kind != ConnectionEvents.USE_NONE || foodSeq >= 0 || player.hand().handMayDiffer()
+                || UsableItems.dependsOnClient(player.hand().usedItemId())) {
             // A use after an end starts again; a server end still in flight may or may not cancel it (the client
             // may have processed it before the click): kept possible either way.
             itemPossible = true;
@@ -698,8 +698,8 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
                 fillers = Math.min(fillers + 1, MovementPredictor.MAX_GHOSTS);
                 return;
             }
-            ghosts = Math.min(fillers + player.maySkipBeforeTick(), MovementPredictor.MAX_GHOSTS);
-            oneTick = fillers + player.skippedBeforeTick() == 0;
+            ghosts = Math.min(fillers + player.spans().maySkipBeforeTick(), MovementPredictor.MAX_GHOSTS);
+            oneTick = fillers + player.spans().skippedBeforeTick() == 0;
             fillers = 0;
             // The client sends its sneak and sprint changes in the ticks it skips too: two or more since the last
             // flying packet passed through the other state, which a skipped tick may have run with.
@@ -771,7 +771,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         if (self.sneaking()) {
             flags |= SNEAK;
         }
-        if (player.attacksThisTick() > 0) {
+        if (player.clicks().attacksThisTick() > 0) {
             ticksSinceAttack = 0;
         } else if (ticksSinceAttack < Integer.MAX_VALUE) {
             ticksSinceAttack++;
@@ -849,8 +849,8 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         }
         // Open at the end of the last tick and of this one, proven (C16 or a click) since it opened; or
         // proven in this tick and not closed: runTick opens and clicks screens before the move, with the keys released.
-        boolean windowOpen = player.windowCertainlyOpen();
-        boolean windowProof = player.windowProofsThisTick() > 0;
+        boolean windowOpen = player.window().certainlyOpen();
+        boolean windowProof = player.window().proofsThisTick() > 0;
         if (windowProof) {
             windowArmed = true;
         }
@@ -867,7 +867,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
         if ((itemPossible && !modern || modern && oneTick) && surelyUsing(player, acked)) {
             flags |= ITEM_SURE;
         }
-        sureSlot = player.reportedSlot();
+        sureSlot = player.hand().reportedSlot();
         if (itemEndSeq >= 0 && acked > itemEndSeq) {
             itemEndSeq = -1;
             itemEnded = true;
@@ -921,7 +921,7 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
             qAcked[i] = acked;
             qNanos[i] = nanos;
             qItem[i] = item;
-            qAttacks[i] = player.movementAttacksThisTick();
+            qAttacks[i] = player.clicks().movementAttacksThisTick();
             qWalk[i] = speed.walk();
             qSprint[i] = speed.sprint();
             qJump[i] = jump.level();

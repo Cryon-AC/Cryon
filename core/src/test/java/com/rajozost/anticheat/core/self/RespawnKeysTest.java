@@ -79,8 +79,8 @@ class RespawnKeysTest {
     }
 
     private static void assertKeys(PlayerContext ctx, boolean known, int keys, boolean sneaking, boolean sprinting) {
-        assertEquals(known, ctx.inputReported());
-        assertEquals(keys, ctx.inputKeys());
+        assertEquals(known, ctx.keys().inputReported());
+        assertEquals(keys, ctx.keys().inputKeys());
         assertEquals(sneaking, ctx.self().sneaking());
         assertEquals(sprinting, ctx.self().sprinting());
     }
@@ -164,7 +164,7 @@ class RespawnKeysTest {
         ctx.serverRespawn(9L);
         ctx.serverTransaction(10L, 0, (short) -3, false);
         ctx.clientTransaction(11L, 0, (short) -3, true);
-        assertEquals(HELD, ctx.inputKeys());
+        assertEquals(HELD, ctx.keys().inputKeys());
     }
 
     /** Keys sent between the respawn packet and the client's answer are the old player's or the new one's. */
@@ -175,7 +175,7 @@ class RespawnKeysTest {
         assertKeys(answered(ctx), false, InputKeys.SHIFT, true, false);
         assertEquals(true, ctx.self().keysUnsure());
         ctx.clientInput(8L, InputKeys.FORWARD);
-        assertEquals(true, ctx.inputReported());
+        assertEquals(true, ctx.keys().inputReported());
         // None held: the new player starts with none too.
         ctx = modern(Protocols.V1_21_11, 0);
         ctx.clientInput(5L, 0);
@@ -194,15 +194,15 @@ class RespawnKeysTest {
             PlayerContext ctx = modern(protocol, 0);
             ctx.clientInput(5L, InputKeys.FORWARD);
             answered(ctx);
-            assertEquals(false, ctx.inputReported(), "" + protocol);
+            assertEquals(false, ctx.keys().inputReported(), "" + protocol);
             ctx.serverRespawnKeeps(9L, 0);
             ctx.serverRespawn(9L);
             ctx.clientInput(10L, InputKeys.FORWARD);
             ctx.serverTransaction(11L, 0, (short) -3, false);
             ctx.clientTransaction(12L, 0, (short) -3, true);
-            assertEquals(false, ctx.inputReported(), "" + protocol);
+            assertEquals(false, ctx.keys().inputReported(), "" + protocol);
             ctx.clientInput(13L, 0);
-            assertEquals(true, ctx.inputReported(), "" + protocol);
+            assertEquals(true, ctx.keys().inputReported(), "" + protocol);
         }
     }
 
@@ -221,10 +221,10 @@ class RespawnKeysTest {
                     ctx.clientInput(5L, HELD);
                 }
                 answered(ctx);
-                assertEquals(false, ctx.inputReported(), protocol + " " + second);
+                assertEquals(false, ctx.keys().inputReported(), protocol + " " + second);
                 ctx.clientInput(8L, InputKeys.FORWARD);
-                assertEquals(true, ctx.inputReported(), protocol + " " + second);
-                assertEquals(InputKeys.FORWARD, ctx.inputKeys(), protocol + " " + second);
+                assertEquals(true, ctx.keys().inputReported(), protocol + " " + second);
+                assertEquals(InputKeys.FORWARD, ctx.keys().inputKeys(), protocol + " " + second);
             }
         }
     }

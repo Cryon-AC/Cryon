@@ -70,7 +70,7 @@ final class SilentAimCheck {
     private double crystalX;
     private double crystalZ;
     private boolean crystal1;
-    /** {@link PlayerContext#tickGap} of tick 1: the most ticks beyond one between ticks 0 and 1. */
+    /** {@link TickSpans#tickGap} of tick 1: the most ticks beyond one between ticks 0 and 1. */
     private int gap1;
 
     // A judged jump waiting for the return: ticks since the jump (0: none), its rotations and the camera's turn.
@@ -95,7 +95,7 @@ final class SilentAimCheck {
     private long judged;
 
     /**
-     * {@code gap}: the most ticks beyond one since the last call ({@link PlayerContext#tickGap}). A tick without a
+     * {@code gap}: the most ticks beyond one since the last call ({@link TickSpans#tickGap}). A tick without a
      * flying packet did not turn, so the jump is still one tick's turn and a skipped tick after it held the jumped
      * rotation; an attack counts for the tick after the jump only if that span is one tick, the camera's path only
      * over spans of one tick, and a return only within {@value #MAX_HOLD} held ticks for sure.

@@ -73,7 +73,7 @@ final class FrozenPitchCheck {
 
     /**
      * @param attacked the first known player attacked in this tick, or -1
-     * @param gap      the most ticks beyond one since the last call ({@link PlayerContext#tickGap}): the fight window
+     * @param gap      the most ticks beyond one since the last call ({@link TickSpans#tickGap}): the fight window
      *                 counts the most ticks; the ticks skipped kept the look, so the run goes on, but the bearing moved
      *                 over all of them and this tick cannot track
      * @param step     the mouse step learnt from calm pitch changes (degrees), or 0 while unknown

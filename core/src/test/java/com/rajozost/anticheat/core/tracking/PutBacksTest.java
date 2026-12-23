@@ -30,7 +30,7 @@ class PutBacksTest {
         player.addTickListener((p, n) -> {
             backX = p.putBack() == null ? Double.NaN : p.putBack().x();
             backY = p.putBack() == null ? Double.NaN : p.putBack().y();
-            skipped = p.skippedBeforeTick();
+            skipped = p.spans().skippedBeforeTick();
         });
         return player;
     }

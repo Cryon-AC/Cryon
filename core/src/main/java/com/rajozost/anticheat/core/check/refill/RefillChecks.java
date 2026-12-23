@@ -97,7 +97,8 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
             CheckSettings s = settings(CheckType.REFILL_A);
             if (s.enabled && ticksSinceFailure < 0) {
                 ticksSinceFailure = 0;
-                unopened.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, describe(player.clickedItem(), slot, mode)
+                unopened.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT,
+                        describe(player.window().clickedItem(), slot, mode)
                         + " in the inventory without opening it");
             }
             return;
@@ -111,14 +112,15 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
             }
             long elapsed = nanos - openNanos;
             boolean fast = ticks <= FAST_TICKS && elapsed <= FAST_MS * MS;
-            if (fast && ticks + hiddenTicks + player.ticksEndedBeforeClick(nanos) > FAST_TICKS) {
+            if (fast && ticks + hiddenTicks + player.spans().ticksEndedBeforeClick(nanos) > FAST_TICKS) {
                 // Ticks may have run without a flying packet: neither fast nor slow for sure.
                 return;
             }
             opensJudged++;
             if (fast) {
                 reaction.fail(player, s, sink, 0.0D, String.format("%s %d tick%s (%.0f ms) after opening the"
-                        + " inventory", describe(player.clickedItem(), slot, mode), ticks, ticks == 1 ? "" : "s",
+                        + " inventory", describe(player.window().clickedItem(), slot, mode), ticks,
+                        ticks == 1 ? "" : "s",
                         elapsed / 1e6));
             } else {
                 reaction.pass(s);
@@ -129,7 +131,7 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (ticksSinceOpen >= 0) {
-            hiddenTicks += player.tickGap();
+            hiddenTicks += player.spans().tickGap();
             if (++ticksSinceOpen > 200) {
                 ticksSinceOpen = -1;
             }

@@ -55,7 +55,7 @@ two items work as one. For a 1.9+ client the switch also resets the attack charg
 tick, and no item of the slot it left was used, placed or dug with since the last hit (a rod, food or a block between
 two hits is a reason to switch). `margin` (14) or more switched hits of the last 16 fail every further one; threshold
 2.5, decay 0.25 per hit without a switch: the third failure is confirmed. Alerts and log only. A 1.9+ client that skips idle ticks: a switch counts only where the span to the hit is one tick
-(`PlayerContext.likelyGap`), otherwise the hit is left out. O(1) per packet, 16 booleans per player.
+(`TickSpans.likelyGap`), otherwise the hit is left out. O(1) per packet, 16 booleans per player.
 
 | Measured | Hits on players | In a switch's tick | Most of 16 |
 |---|---|---|---|

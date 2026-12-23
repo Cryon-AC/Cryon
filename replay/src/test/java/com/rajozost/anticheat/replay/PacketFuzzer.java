@@ -3520,7 +3520,8 @@ final class PacketFuzzer {
         }
         String wrong = sprintKnown && self.sprinting() != (k.a != 0) ? "sprint " + self.sprinting()
                 : !self.keysUnsure() && self.sneaking() != (k.b != 0) ? "sneak " + self.sneaking()
-                : keys && core.inputReported() && core.inputKeys() != k.c ? "keys " + core.inputKeys() + " of " + k.c : null;
+                : keys && core.keys().inputReported()
+                && core.keys().inputKeys() != k.c ? "keys " + core.keys().inputKeys() + " of " + k.c : null;
         if (wrong != null && ++stateErrors == 1) {
             firstStateError = String.format(java.util.Locale.ROOT, "%.3f s: %s", t / 1e9, wrong);
         }

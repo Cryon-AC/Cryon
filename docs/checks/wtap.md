@@ -191,7 +191,7 @@ resets"). Only flags. The rules above stay; what differs:
   (a false WTapE flag), at most 7 with it.
 - **A stop without a reason** is PredictionA's NoStop rule (`input-rules.md`), with each release's own reasons.
 - **Skipped ticks.** WTapA leaves out a fast reset with room for a skipped tick; WTapD and WTapE judge a reset only when
-  every tick from the hit to the start is proven or the player slid on through it (`PlayerContext.likelyGap`: a tick
+  every tick from the hit to the start is proven or the player slid on through it (`TickSpans.likelyGap`: a tick
   without a packet moves less than the threshold, and a player who moved well over it slides on). A module that holds
   its packets back at each hit so that ticks seem skipped is caught as without: 0, 35, 60 and 90 ms late on 1.9, 1.12.2,
   1.16.2 and 1.21 (`modulesWithDelayedHitsFail`).

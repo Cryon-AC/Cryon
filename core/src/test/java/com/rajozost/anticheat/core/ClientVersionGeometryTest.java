@@ -146,9 +146,9 @@ class ClientVersionGeometryTest {
         assertEquals(Double.POSITIVE_INFINITY, attack(0F).minRayDistance, "turned away in the hit's own tick");
         teleport();
         assertEquals(3.04375D - 2.0E-4D, attack(0F).minRayDistance, 1.0e-5D, "may be the hidden tick's hit");
-        assertEquals(1, ctx.tickGap());
+        assertEquals(1, ctx.spans().tickGap());
         assertEquals(Double.POSITIVE_INFINITY, attack(90F).minRayDistance);
-        assertEquals(0, ctx.tickGap());
+        assertEquals(0, ctx.spans().tickGap());
 
         ctx.serverEntityRelativeMove(now++, TARGET, 96, 0, 0, true);
         sync();
@@ -169,7 +169,7 @@ class ClientVersionGeometryTest {
         teleport();
         tick();
         assertEquals(1, ctx.entities().get(TARGET).branchCount());
-        assertEquals(0, ctx.tickGap());
+        assertEquals(0, ctx.spans().tickGap());
     }
 
     /** An S08 to where the player stands, facing +x, and its answer. */

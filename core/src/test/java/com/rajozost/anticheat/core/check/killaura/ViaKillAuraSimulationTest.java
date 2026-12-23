@@ -91,7 +91,7 @@ class ViaKillAuraSimulationTest {
                                 r.aura.judged(CheckType.KILLAURA_A),
                                 r.aura.judged(CheckType.KILLAURA_I), r.stats.skippedTicks, r.stats.ticks,
                                 r.clicker.unsureSpans(), r.clicker.unknownIntervals(), r.clicker.clicks(),
-                                r.ctx.attacksWithoutSwing());
+                                r.ctx.clicks().attacksWithoutSwing());
                     }
                 }
             }
@@ -126,7 +126,8 @@ class ViaKillAuraSimulationTest {
             p.durationMs = 30_000;
             Run r = run(p, protocol, 1);
             assertTrue(r.stats.attacks > 0);
-            assertEquals(r.stats.attacks, r.ctx.attacksWithoutSwing(), protocol + ": every attack without its swing");
+            assertEquals(r.stats.attacks, r.ctx.clicks().attacksWithoutSwing(),
+                    protocol + ": every attack without its swing");
             assertTrue(r.aura.violations(CheckType.KILLAURA_A) > 0, protocol + ": confirmed");
         }
     }

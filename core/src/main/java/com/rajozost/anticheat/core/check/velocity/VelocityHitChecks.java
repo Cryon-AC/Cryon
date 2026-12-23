@@ -164,7 +164,8 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
         }
         // A client that skips idle ticks: hits from an earlier frame may be a skipped tick's, unless none was skipped.
         boolean merged = skips && earlierHits > 0 && !gaps.adjacent();
-        boolean usable = player.self().hasPosition() && !player.selfPossiblyRiding() && player.cameraEntityId() < 0
+        boolean usable = player.self().hasPosition() && !player.selfPossiblyRiding()
+                && player.camera().cameraEntityId() < 0
                 && !player.possiblyDead(acked) && !unclearThisTick && !merged;
         earlierHits = 0;
         int slot = (int) (tick & (HISTORY - 1));

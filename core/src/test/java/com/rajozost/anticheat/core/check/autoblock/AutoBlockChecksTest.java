@@ -112,7 +112,7 @@ class AutoBlockChecksTest {
         // Up to 1.8.9 the inventory key's own tick releases the item: no click while it is in use.
         block();
         tick();
-        ctx.clientWindowClick(t, 0, 36 + ctx.heldSlot(), 2, 3);
+        ctx.clientWindowClick(t, 0, 36 + ctx.hand().heldSlot(), 2, 3);
         tick();
         block();
         tick();
@@ -129,7 +129,7 @@ class AutoBlockChecksTest {
         block();
         tick();
         // The server replaced the stack in hand (durability, ItemUseFix): the client ends the use on its own.
-        ctx.serverSetSlot(t, 0, 36 + ctx.heldSlot());
+        ctx.serverSetSlot(t, 0, 36 + ctx.hand().heldSlot());
         tick();
         block();
         tick();

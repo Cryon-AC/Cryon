@@ -9,7 +9,7 @@ only a run of early jumps no hand makes fails there. Until 2026-12-23 that was J
 
 A 1.21.2+ client sends its keys (`PLAYER_INPUT`, on change, after the tick's movement and before its movement packet;
 `LocalPlayer.tick`). ViaVersion drops the packet for a 1.8 server, so Cryon reads it in front of ViaVersion
-(`ViaInputTap`, `PlayerContext.inputKeys`, `docs/CLIENT-1.9.md`). Then NoJumpDelay is exact and needs no prediction
+(`ViaInputTap`, `KeyInput.inputKeys`, `docs/CLIENT-1.9.md`). Then NoJumpDelay is exact and needs no prediction
 (`check/jump/JumpChecks`, Via on this server only):
 
 - 1.21.11 `LivingEntity.aiStep`: the delay counts down first; a ground jump needs the key (`jumping =
@@ -22,8 +22,8 @@ A 1.21.2+ client sends its keys (`PLAYER_INPUT`, on change, after the tick's mov
   motion (knockback, a bounce), honey or water only hide a jump, and a hidden jump only makes the next look later.
 - Ticks: one flying packet per tick (ViaVersion 5.13+'s tick end, `PlayerContext.tickEndReported`); a use rotation
   that was a still tick's only flying packet counts as a tick of its own, each of them
-  (`PlayerContext.stillUseRotations`: never too few ticks). A key released in such a tick is seen
-  (`PlayerContext.inputKeysThroughout`, the keys held in every input state of the span).
+  (`UseTicks.stillUseRotations`: never too few ticks). A key released in such a tick is seen
+  (`KeyInput.inputKeysThroughout`, the keys held in every input state of the span).
 - Teleports, respawns, riding, a possible flight (`S39`) and creative/spectator (both may fly) start over.
 - Each early jump fails (weight 1, `margin` adds early jumps in a row that still pass); a counted jump that waited
   passes. Flag only (`Punisher.viaFlagOnly`), as every 1.9+ branch.

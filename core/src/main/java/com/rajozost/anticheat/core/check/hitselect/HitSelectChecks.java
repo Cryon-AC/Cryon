@@ -76,7 +76,7 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
     private long kbTick = -1;
     /** Silent ticks when the client processed the hit of {@link #kbTick}. */
     private int silentAtKb;
-    /** {@link #gaps} before the span {@link #kbTick} closed, and {@link PlayerContext#skipClockFloor} at it. */
+    /** {@link #gaps} before the span {@link #kbTick} closed, and {@link TickSpans#skipClockFloor} at it. */
     private long kbGaps;
     private double kbFloor;
     /** Ticks of the last silences that lasted {@link #firstSilent} or more; negative: not ended by a click. */
@@ -95,14 +95,14 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
     private long scanAcked;
 
     private long tick;
-    /** Ticks beyond one the spans so far may have held ({@link PlayerContext#tickGap}), summed. */
+    /** Ticks beyond one the spans so far may have held ({@link TickSpans#tickGap}), summed. */
     private long gaps;
     /** {@link #gaps} before the span this tick closes. */
     private long gapsBefore;
     private final int[] targetIds = new int[TARGETS];
     /** Tick of the last hit that landed, or that may have. */
     private final long[] landedTicks = new long[TARGETS];
-    /** {@link #gapsBefore} and {@link PlayerContext#skipClockFloor} at that hit. */
+    /** {@link #gapsBefore} and {@link TickSpans#skipClockFloor} at that hit. */
     private final long[] landedGaps = new long[TARGETS];
     private final double[] landedFloor = new double[TARGETS];
     /** That hit may have landed or not (its age was a range around {@link #RESIST_TICKS}). */
@@ -116,7 +116,7 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
     private boolean sampleOpen;
     private int sampleTarget;
     private long sampleStart;
-    /** {@link #gapsBefore} and {@link PlayerContext#skipClockFloor} at the sample's hit. */
+    /** {@link #gapsBefore} and {@link TickSpans#skipClockFloor} at the sample's hit. */
     private long sampleGaps;
     private double sampleFloor;
     /** Samples left out because their age was a range (skipped ticks). */
@@ -156,14 +156,14 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         gapsBefore = gaps;
-        gaps += player.likelyGap();
+        gaps += player.spans().likelyGap();
         if (!player.skipsTicks() || !player.tickStatusOnly()) {
             // Not for the translator's idle packet, which is no tick of the client.
             tick++;
         }
         boolean usable = player.self().hasPosition() && !player.selfPossiblyRiding()
-                && player.cameraEntityId() < 0;
-        boolean clicked = player.clicksThisTick() > 0 || knownAttacks > 0;
+                && player.camera().cameraEntityId() < 0;
+        boolean clicked = player.clicks().clicksThisTick() > 0 || knownAttacks > 0;
         if (sampleOpen) {
             long age = tick - sampleStart;
             // clickMouse sends C02 on what the mouse-over holds: a swing alone while every legitimate look held the
@@ -172,7 +172,7 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
             if (!usable) {
                 sampleOpen = false;
             } else if (clicked && !fake) {
-                long most = age + player.skippedSince(gaps - sampleGaps, sampleFloor);
+                long most = age + player.spans().skippedSince(gaps - sampleGaps, sampleFloor);
                 int late = RESIST_TICKS + slack(player);
                 // A range counts where all of it is early, on time or late.
                 if (most == age || most < RESIST_TICKS || age > late || age >= RESIST_TICKS && most <= late) {
@@ -202,7 +202,7 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
             if (age >= RESIST_TICKS) {
                 landedTicks[slot] = tick;
                 landedGaps[slot] = gapsBefore;
-                landedFloor[slot] = player.skipClockFloor();
+                landedFloor[slot] = player.spans().skipClockFloor();
                 landedUnsure[slot] = false;
                 if (usable && certainlyInReach(player, id)) {
                     sampleOpen = true;
@@ -212,11 +212,11 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
                     sampleFloor = landedFloor[slot];
                 }
             } else if (landedUnsure[slot]
-                    || age + player.skippedSince(gaps - landedGaps[slot], landedFloor[slot]) >= RESIST_TICKS) {
+                    || age + player.spans().skippedSince(gaps - landedGaps[slot], landedFloor[slot]) >= RESIST_TICKS) {
                 // It may have landed: the next sure one is 10 ticks after it.
                 landedTicks[slot] = tick;
                 landedGaps[slot] = gapsBefore;
-                landedFloor[slot] = player.skipClockFloor();
+                landedFloor[slot] = player.spans().skipClockFloor();
                 landedUnsure[slot] = true;
             }
         }
@@ -242,13 +242,13 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
                 kbTick = tick;
                 silentAtKb = silent;
                 kbGaps = gapsBefore;
-                kbFloor = player.skipClockFloor();
+                kbFloor = player.spans().skipClockFloor();
             }
         }
         if (kbTick >= 0) {
             int react = (int) (tick - kbTick);
             if (clicked) {
-                if (react > FIRST_REACT || react + player.skippedSince(gaps - kbGaps, kbFloor) <= FIRST_REACT) {
+                if (react > FIRST_REACT || react + player.spans().skippedSince(gaps - kbGaps, kbFloor) <= FIRST_REACT) {
                     judgeFirst(player, react);
                 }
                 ended(silentAtKb + react);

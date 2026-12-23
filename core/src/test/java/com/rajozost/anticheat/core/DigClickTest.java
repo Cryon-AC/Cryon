@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** {@link PlayerContext#digging()} follows {@code PlayerControllerMP.isHittingBlock}, so later swings count as clicks. */
+/** {@link DigState#digging()} follows {@code PlayerControllerMP.isHittingBlock}, so later swings count as clicks. */
 class DigClickTest {
 
     private static final int STONE = 1;
@@ -27,7 +27,7 @@ class DigClickTest {
         if (legacy) {
             ctx.clientVersion(0, 5);
         }
-        ctx.addTickListener((p, nanos) -> clicks.add(p.clicksThisTick()));
+        ctx.addTickListener((p, nanos) -> clicks.add(p.clicks().clicksThisTick()));
         ctx.serverJoinGame(0, 1);
         tick();
     }
@@ -59,7 +59,7 @@ class DigClickTest {
         ctx.clientSwing(t++);
         dig(ConnectionEvents.DIG_START, TALL_GRASS);
         tick();
-        assertFalse(ctx.digging(), "clickBlock breaks hardness 0 at once and sends no ABORT later");
+        assertFalse(ctx.digs().digging(), "clickBlock breaks hardness 0 at once and sends no ABORT later");
         assertEquals(10 - 6, clicksOverIdleTicks());
     }
 
@@ -69,11 +69,11 @@ class DigClickTest {
         ctx.clientSwing(t++);
         dig(ConnectionEvents.DIG_START, STONE);
         tick();
-        assertTrue(ctx.digging());
+        assertTrue(ctx.digs().digging());
         assertEquals(0, clicksOverIdleTicks(), "holding the button on stone swings every tick");
         dig(ConnectionEvents.DIG_ABORT, STONE);
         tick();
-        assertFalse(ctx.digging());
+        assertFalse(ctx.digs().digging());
         assertEquals(10 - 6, clicksOverIdleTicks());
     }
 
@@ -136,11 +136,11 @@ class DigClickTest {
         dig(ConnectionEvents.DIG_ABORT, STONE);
         dig(ConnectionEvents.DIG_START, TALL_GRASS);
         tick();
-        assertTrue(ctx.digging());
+        assertTrue(ctx.digs().digging());
         assertEquals(0, clicksOverIdleTicks());
         dig(ConnectionEvents.DIG_FINISH, STONE);
         tick();
-        assertFalse(ctx.digging());
+        assertFalse(ctx.digs().digging());
     }
 
     @Test
@@ -153,7 +153,7 @@ class DigClickTest {
         ctx.clientSwing(t++);
         dig(ConnectionEvents.DIG_START, STONE);
         tick();
-        assertFalse(ctx.digging());
+        assertFalse(ctx.digs().digging());
         assertEquals(10 - 6, clicksOverIdleTicks());
     }
 
@@ -164,7 +164,7 @@ class DigClickTest {
         ctx.clientSwing(t++);
         dig(ConnectionEvents.DIG_START, SLIME);
         tick();
-        assertTrue(ctx.digging());
+        assertTrue(ctx.digs().digging());
     }
 
     /** The left clicks of a tick with these packets: S swing, s START, a ABORT, f FINISH, r release, d drop, h attack. */
@@ -211,8 +211,8 @@ class DigClickTest {
     private void startLeft(int protocol) {
         ctx.clientVersion(0, protocol);
         ctx.addTickListener((p, nanos) -> {
-            left = p.leftClicksThisTick();
-            clicks.add(p.clicksThisTick());
+            left = p.clicks().leftClicksThisTick();
+            clicks.add(p.clicks().clicksThisTick());
         });
         ctx.serverJoinGame(0, 1);
         tick();
@@ -288,7 +288,7 @@ class DigClickTest {
         dig(ConnectionEvents.DIG_START, STONE);
         tick();
         ctx.serverJoinGame(t++, 1);
-        assertFalse(ctx.digging());
+        assertFalse(ctx.digs().digging());
     }
 
     @Test
@@ -298,6 +298,6 @@ class DigClickTest {
         dig(ConnectionEvents.DIG_START, STONE);
         tick();
         ctx.serverRespawn(t++);
-        assertTrue(ctx.digging(), "resetBlockRemoving sends the ABORT after the respawn");
+        assertTrue(ctx.digs().digging(), "resetBlockRemoving sends the ABORT after the respawn");
     }
 }

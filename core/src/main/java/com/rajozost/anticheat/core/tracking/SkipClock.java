@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 
 /**
  * The skipped ticks one line of evidence has already used, for a client that skips idle ticks. {@link
- * PlayerContext#tickGap} says how many ticks a span may hold beyond its own, but one tick left out shows in the gaps of
+ * TickSpans#tickGap} says how many ticks a span may hold beyond its own, but one tick left out shows in the gaps of
  * up to {@link SkippedTicks#WINDOW} packets after it. A check that needs a span to hold several ticks (two blocks dug, a
  * break finished in fewer packets than it takes) takes them here, and each counts once: the same accounting as an
  * entity branch's skip clock ({@link SkippedTicks}). What no clock can pay for, the client did not have the ticks for.
@@ -46,8 +46,8 @@ public final class SkipClock {
 
     /** In a tick listener: the most skipped ticks still left for the span the flying packet at {@code nanos} closed. */
     public int most(PlayerContext player, long nanos) {
-        SkippedTicks ticks = player.skippedTicks();
-        if (player.tickGap() == 0 && ticks.anchored()) {
+        SkippedTicks ticks = player.spans().skippedTicks();
+        if (player.spans().tickGap() == 0 && ticks.anchored()) {
             return 0;
         }
         return left(ticks, ticks.allowed(), ticks.floorBefore(), nanos);
@@ -55,8 +55,8 @@ public final class SkipClock {
 
     /** Between flying packets: the most skipped ticks still left before a packet at {@code nanos}. */
     public int mostAt(PlayerContext player, long nanos) {
-        SkippedTicks ticks = player.skippedTicks();
-        if (player.tickGapAt(nanos) == 0 && ticks.anchored()) {
+        SkippedTicks ticks = player.spans().skippedTicks();
+        if (player.spans().tickGapAt(nanos) == 0 && ticks.anchored()) {
             return 0;
         }
         return left(ticks, ticks.allowance(nanos, player.latency().answeredNanos(nanos)), ticks.floor(), nanos);
@@ -98,7 +98,7 @@ public final class SkipClock {
 
     /** After the tick-ending flying packet, in its tick listener. */
     public void settle(PlayerContext player) {
-        SkippedTicks ticks = player.skippedTicks();
+        SkippedTicks ticks = player.spans().skippedTicks();
         if (ticks.counted()) {
             clock = Math.max(Math.min(clock, ticks.now()), ticks.floor());
             time += OWN_TICK;

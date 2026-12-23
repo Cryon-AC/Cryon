@@ -87,7 +87,7 @@ class ModernAuraTest {
     }
 
     private long noSwing() {
-        return ctx.attacksWithoutSwing();
+        return ctx.clicks().attacksWithoutSwing();
     }
 
     @Test
@@ -108,7 +108,7 @@ class ModernAuraTest {
         ctx.clientAttack(now + 1, A);
         tick();
         assertEquals(1L, noSwing());
-        assertEquals(A, ctx.noSwingTarget());
+        assertEquals(A, ctx.clicks().noSwingTarget());
         assertEquals(1, failed.getOrDefault(CheckType.KILLAURA_A, 0));
     }
 
@@ -239,14 +239,14 @@ class ModernAuraTest {
                 attack(B);
             }
             flying(now + 5);
-            assertTrue(ctx.skippedBeforeTick() > 0, "packet " + i + " of the burst");
+            assertTrue(ctx.spans().skippedBeforeTick() > 0, "packet " + i + " of the burst");
         }
         // Its last packets were sent as the stall ended, and the next ones in time: they bound the spans as before.
         for (int i = 0; i < 3; i++) {
             sync();
             tick();
         }
-        assertEquals(0, ctx.skippedBeforeTick());
+        assertEquals(0, ctx.spans().skippedBeforeTick());
     }
 
     /** One sprint change before the attack of the same tick, as a sprint-reset aura sends them. */
@@ -265,7 +265,7 @@ class ModernAuraTest {
                 t.sprintReset();
                 t.attack(A);
                 t.run();
-                assertTrue(t.ctx.tickCertain());
+                assertTrue(t.ctx.spans().tickCertain());
             }
             assertEquals(5, t.failed(CheckType.KILLAURA_A), "protocol " + protocol);
             assertEquals(4, t.aura.violations(CheckType.KILLAURA_A), "each certain tick is a full failure");

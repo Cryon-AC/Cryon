@@ -302,7 +302,7 @@ public final class ClickPointChecks extends CheckFamily
         if (!s.enabled) {
             return;
         }
-        boolean blind = player.rotationForcedThisTick() || player.cameraAwayThisTick();
+        boolean blind = player.rotationForcedThisTick() || player.camera().cameraAwayThisTick();
         for (int i = 0; i < n; i++) {
             judge(player, s, i, aimed[i] && !blind, nanos);
         }

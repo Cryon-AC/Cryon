@@ -180,9 +180,9 @@ final class TraceCommand {
                 if (ctx.viaSettingsReported()) {
                     writer.clientViaSettings(now, ctx.viaSettings());
                 }
-                if (ctx.inputReported()) {
+                if (ctx.keys().inputReported()) {
                     // The keys held now: the client sends them again only when they change.
-                    writer.clientInput(now, InputKeys.STATE | ctx.inputKeys());
+                    writer.clientInput(now, InputKeys.STATE | ctx.keys().inputKeys());
                 }
                 // The S1C echoes of the own flags are reported from here on (PredictionA's sprint stops).
                 writer.serverSelfFlags(now, -1);
@@ -228,8 +228,8 @@ final class TraceCommand {
                         writer.serverAttachEntity(now, m.entityId(), ctx.riding().vehicle(m.entityId()));
                     }
                 });
-                if (ctx.cameraEntityId() != -1 && ctx.cameraEntityId() != ctx.selfEntityId()) {
-                    writer.serverCamera(now, ctx.cameraEntityId());
+                if (ctx.camera().cameraEntityId() != -1 && ctx.camera().cameraEntityId() != ctx.selfEntityId()) {
+                    writer.serverCamera(now, ctx.camera().cameraEntityId());
                 }
                 writer.serverGameMode(now, ctx.gameMode().applied());
                 if (ctx.gameMode().latest() != ctx.gameMode().applied()) {
