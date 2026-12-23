@@ -1,5 +1,0 @@
-name: Cryon-Proxy
-main: com.rajozost.anticheat.proxy.bungee.BungeeProbePlugin
-version: ${version}
-author: the owner
-description: Lets Cryon's BlinkG judge Blink In behind BungeeCord (reads the proxy's TCP send queue to each client).

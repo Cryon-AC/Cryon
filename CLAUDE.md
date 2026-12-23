@@ -13,7 +13,7 @@ blokformer: `C/check/wall/RayShapes`; PredictionA og PhaseC/D kun på blokke `C/
 geometri (`C/version/Protocols`, `AttackGeometry.setVersion`; fakta fra
 dekompilerede klienter i `docs/CLIENT-1.9.md`); ticks uden flying-pakke følges af `C/tracking/SkippedTicks` og
 `IdleSkips` (hvert angreb dømmes, `docs/checks/reach-hitbox.md`). GPL-3.0.
-Versionen: PacketEvents (Via på serveren) eller proxyen (`P/ClientVersions`: `vv:proxy_details`/Cryon-Proxy;
+Versionen: PacketEvents (Via på serveren) eller proxyen (`P/ClientVersions`: `vv:proxy_details`;
 violations holdes til da). Protokolnumre og navne: `C/version/Protocols`.
 Læs dette kort i stedet for at læse kernefilerne i fuld længde; find resten med `rg` og læs kun linjeintervaller.
 Samarbejde mellem holdene (roller, labels `team-1` til `team-4`, claims, review, privacy): `AGENTS.md`.
@@ -25,8 +25,7 @@ Repos: `Cryon-AC/Cryon` (offentligt) og `Cryon-AC/Cryon-data` (privat: rå trace
 - Plugin-navn `Cryon` (før `AntiCheat189`: `plugins/AntiCheat189` flyttes ved første start, `anticheat.*` er aliaser i
   plugin.yml); kommando `/cryon` (alias `/ac`, `P/CryonCommand`), permissions `cryon.*` (`P/Permissions`).
 - Java 8-bytecode (`options.release = 8`), server på Java 8, CI på JDK 17. Gradle Kotlin DSL, `./gradlew build`.
-- Moduler (`settings.gradle.kts`): `geometry`, `core`, `replay`, `platform-spigot18`, `proxy-protocol`, `platform-proxy`,
-  `live-test`.
+- Moduler (`settings.gradle.kts`): `geometry`, `core`, `replay`, `platform-spigot18`, `live-test`.
 
 ## Moduler
 | Modul | Indhold |
@@ -35,9 +34,7 @@ Repos: `Cryon-AC/Cryon` (offentligt) og `Cryon-AC/Cryon-data` (privat: rå trace
 | `core/` | Platform-uafhængig model + alle checks. Ingen Bukkit. |
 | `replay/` | Trace-format/writer/reader, `ConnectionEventsTee`, `ReplayRecorder`, `TraceReport`, corpus + alle replay-tests. |
 | `platform-spigot18/` | Bukkit-plugin: PacketEvents-bro, `CheckService`, `/ac`, menu, `config.yml`, viewer. |
-| `proxy-protocol/` | BlinkG-proxyens wire-format + HMAC (`ProbeProtocol`). |
 | `live-test/` | Live-test (`docs/LIVE-TEST.md`): protokol-47-bots (`Bot`, `script/`), `TestServer` (Paper 1.8.8), `LiveServerTest`, `LivePerfTest`. |
-| `platform-proxy/` | `Cryon-Proxy`: BungeeCord (Java 8) + Velocity (source set `velocity`, Java 11; lokalt kun med `-Pvelocity`, API'et ligger på repo.papermc.io). |
 
 Stier: `C = core/src/main/java/com/rajozost/anticheat/core`, `P = platform-spigot18/src/main/java/com/rajozost/anticheat/spigot`.
 
@@ -129,7 +126,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 
 ## Config
 - `platform-spigot18/src/main/resources/config.yml`: `checks: {}` + sektioner (client, alerts, rating, mitigation,
-  anti-esp, guard-clone, blinkg-proxy, drain-threads, history, alts, punishment, discord, migrations, ...).
+  anti-esp, drain-threads, history, alts, punishment, migrations, ...).
 - `config.yml` gemmer kun serverejerens afvigelser (`P/CheckFileValues`: `checks.<Check>.<key>` for hele checket,
   `checks.<Check>.rules.<regel>.<key>` for én regel; gamle `checks.<id>` flyttes ved start); standarder står kun i koden. `C/check/CheckConfig` er immutable og udskiftes samlet ved reload.
 - Skift af en standard: gammel værdi i `CheckService.RETIRED_DEFAULTS`. Presets: `P/menu/Preset`, `C/check/ClaudeConfig`.
@@ -202,7 +199,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 
 ## CI og levering
 - `.github/workflows/build.yml`, parallelle jobs: Jar (artifact `Cryon-build<run>-<sha7>`: jar
-  `Cryon-0.1.0-build<run>-<sha7>.jar` + `Cryon-Proxy-0.1.0-build<run>-<sha7>.jar`; lokalt
+  `Cryon-0.1.0-build<run>-<sha7>.jar`; lokalt
   `0.1.0-SNAPSHOT`), Unit-tests, Corpus og simulator (summary + PR-kommentar med flyttede flag mod `main`),
   Testdækning (`coverage-build<run>`), Belastningstest, Live-test (`live-test-build<run>`: rapporter, server-log,
   violations.log, traces). Kompilering fra Gradles build-cache; tests kører altid, dog springer en PR uden ændringer i
@@ -216,7 +213,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Discord #dev-log (offentlig, engelsk): `.github/workflows/devlog.yml` (dagligt + ved tags), stil og regler i
   `docs/DEVLOG-STYLE.md`. PR-titler på engelsk, eller en `Devlog: <engelsk sætning>`-linje i PR-teksten.
 - Discord test-builds (`.github/workflows/testbuild.yml`, `.github/scripts/testbuild*`): højst ét om dagen, lige efter
-  det daglige dev-log: nyeste grønne build af `main` med begge jars vedhæftet (springes over, hvis det allerede er
+  det daglige dev-log: nyeste grønne build af `main` med jaren vedhæftet (springes over, hvis det allerede er
   postet); hånd-kørsel poster altid. Webhook kun fra secret `DISCORD_TESTBUILD_WEBHOOK`. Rolle-ping: Tester
   (`DISCORD_TESTER_ROLE_ID`) ved det daglige opslag (manuelt `ping=always` til betaer), Dev Log
   (`DISCORD_DEVLOG_ROLE_ID`) ved hvert dev-log-opslag.

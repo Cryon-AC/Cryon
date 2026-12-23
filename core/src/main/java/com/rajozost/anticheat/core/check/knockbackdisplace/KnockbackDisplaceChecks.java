@@ -17,53 +17,9 @@ import java.util.function.Supplier;
 
 /**
  * KnockbackDisplaceB and C: the yaw the server knocks the target back with was turned away for just the hit. See
- * {@code docs/checks/knockback-displace.md}.
- *
- * <h2>Model</h2>
- * {@code EntityHuman.attack} pushes the target along the attacker's yaw for every knockback level (sprinting counts as
- * one): {@code -sin(yaw) * level * 0.5, 0.1, cos(yaw) * level * 0.5}. The server uses the yaw of the last flying packet
- * before the {@code C02}. The 1.8.9 client aims with that same yaw ({@code rotationYawHead}, client reference T6), and
- * clients with a mouse delay fix with the one sent at the end of the attack's tick. Knockback Displace (Slinky: Right,
- * Left, Random, Strafe; Angle 45-180) sends a yaw turned by the angle just before the hit and returns to the real one
- * in the next packet, so the hit still aims where the player looks while the knockback goes sideways.
- *
- * <p>An attack <b>fails</b> when all of these hold:
- * <ul>
- *   <li>the yaw at the attack is a flick: it turned at least {@code margin} degrees from the yaw one tick before, and
- *       at least as far back in the attack's tick;</li>
- *   <li>the flick returned: the net turn over the two ticks is at most {@value #RETURN_SHARE} of the smaller one;</li>
- *   <li>the ray along the flicked yaw misses the target while another legitimate ray (the yaw after the attack) hits
- *       it. A vanilla client aims along the flicked yaw, so it cannot have hit with it.</li>
- * </ul>
- * <h2>KnockbackDisplaceB: a held flick</h2>
- * Vape HitFlick turns the yaw 2-3 ticks before the hit (with a sprint reset in between), holds it and returns in the
- * hit's tick. The yaw before the flick is then the first one further back that is more than
- * {@value #HOLD_TOLERANCE} deg from the hit's yaw, at most {@value #MAX_HOLD_TICKS} ticks back. The three
- * conditions above apply to a flick held for 2+ ticks.
- *
- * <h2>KnockbackDisplaceC: a flick no mouse made</h2>
- * A legit hitflick (looking away, snapping onto the target and clicking in one tick with a mouse delay fix) sends the
- * same yaws as a displacing client, so B cannot tell them apart. A mouse can only turn by whole steps of the
- * player's sensitivity ({@link MouseStep}); a client that adds its angle to the real yaw and takes it off again turns
- * by the angle plus mouse movement. KnockbackDisplaceC fails a returned flick (held up to {@value #MAX_HOLD_TICKS_C}
- * ticks, at least {@code margin} degrees, the flicked ray missing) whose jump away or jump back is not whole steps.
- * A smoothed camera (cinematic, OptiFine zoom) or an aim assist is off the steps on small turns too: a flick is judged
- * only when every small turn ({@value #SMALL_TURN} deg or less) in the {@value #ARM_TICKS} ticks before it was whole
- * steps.
- *
- * <p>Ticks in which the server may have set the rotation (S08, respawn) or the camera was on another entity are not
- * judged. Every other evaluated attack on a player passes and removes {@code decay}.
- *
- * <h2>1.9+ clients</h2>
- * The server knocks back with the yaw of the last flying packet before the attack for every client. Up to 1.10 the
- * client also aims with it (the head yaw, MC-67665), so B and C judge as for 1.8.9. From 1.11 it aims with the yaw it sends
- * after the attack ({@code Protocols.picksWithHeadYaw}): a hand that looks away for a tick and snaps back to hit sends
- * the yaws of a displacing client, so B (the flicked ray missing) does not judge it, and C judges the added angle
- * without them when the attack's tick is proven to be the one that sent the yaw after it ({@link PlayerContext#oneTick}). C
- * needs whole mouse steps, which every release turns by. 1.13-1.20.4 round once per cursor event and, at one count per
- * event, always the same way: every event a mouse can have sent in the time of the turn may be off by half an ulp
- * ({@link #eventRounding}). Holds are counted in the most ticks they may span (a 1.9-1.21.1
- * client sends nothing in an idle tick), and ViaVersion's idle packet is no tick.
+ * {@code docs/checks/knockback-displace.md}. <h2>Model</h2> {@code EntityHuman.attack} pushes the target along the
+ * attacker's yaw for every knockback level (sprinting counts as one):
+ * {@code -sin(yaw) * level * 0.5, 0.1, cos(yaw) * level * 0.5}.
  */
 public final class KnockbackDisplaceChecks extends CheckFamily implements AttackListener, PlayerContext.TickListener {
 

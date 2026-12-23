@@ -22,7 +22,6 @@ import java.util.function.Supplier;
  *   <li>E: chat, commands or tab completions faster than keys give</li>
  *   <li>F: creative packets outside creative, a tab completion longer than the chat field</li>
  * </ul>
- * A flood reports at most once a second. O(1) per packet; allocates only when it reports.
  */
 public final class CrasherChecks extends CheckFamily {
 

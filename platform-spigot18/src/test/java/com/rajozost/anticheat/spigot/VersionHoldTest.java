@@ -83,7 +83,6 @@ class VersionHoldTest {
         // LateViaCombat has instances of its own for these.
         assertFalse(hold.admit(v(CheckType.KILLAURA_F), now));
         assertFalse(hold.admit(v(CheckType.AUTOCLICKER_A), now));
-        assertTrue(hold.admit(v(CheckType.KILLAURA_L), now));
         assertTrue(hold.admit(v(CheckType.CRASHER_A), now));
         assertTrue(hold.admit(v(CheckType.CLIENT_E), now));
         // Scaffold, Tower and FastPlace from #303.

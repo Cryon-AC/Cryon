@@ -27,8 +27,6 @@ import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
-import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
-import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
@@ -146,13 +144,11 @@ final class BenchSession {
                 new BacktrackStepChecks(CFG, out),
                 new FlushChecks(CFG, out),
                 new KillAuraChecks(CFG, out, camera),
-                new AuraBaitChecks(CFG, out),
                 new InventoryChecks(CFG, out),
                 new CriticalsChecks(CFG, out),
                 new LagChecks(CFG, out),
                 walls,
                 entityWalls,
-                new GuardCloneChecks(CFG, out, entityWalls, EntityWallChecks.Occluders.PACKETS_ONLY),
                 velocity,
                 keepSprint,
                 noSlow,

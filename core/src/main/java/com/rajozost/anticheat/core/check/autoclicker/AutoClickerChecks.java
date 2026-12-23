@@ -13,20 +13,6 @@ import java.util.function.Supplier;
 /**
  * AutoClicker, judged on clicks per client tick ({@link PlayerContext#leftClicksThisTick()}), so lag and packet bursts
  * change nothing. How each rule was tuned is in {@code docs/checks/autoclicker.md}.
- * <ul>
- *   <li>A: more than {@code margin} clicks a second over {@link #WINDOW_TICKS} or {@link #SHORT_TICKS} ticks</li>
- *   <li>B: slow gaps that never follow each other, as a hand's do</li>
- *   <li>C: a burst above {@code margin} clicks a second over {@link #BURST_TICKS} ticks</li>
- *   <li>D: too large a share of gaps of exactly one tick</li>
- *   <li>E: {@link #TIGHT_MIN_CPS}+ clicks a second with no double click and no long gap</li>
- *   <li>G: the same steadiness at {@link #STEADY_MIN_CPS}-{@link #STEADY_MAX_CPS} clicks a second</li>
- *   <li>H: the same shortest and longest gap block after block</li>
- *   <li>I: runs of a click in every tick, again and again</li>
- *   <li>J: slow gaps that stop dead at a longest one</li>
- * </ul>
- * The windows outlast pauses, but a hand comes back rested and steadier, so over a break of {@link #BREAK_TICKS}+ ticks
- * the rhythm rules ask for several times the evidence. Clients that skip idle ticks (1.9-1.21.1) may hide ticks in a gap:
- * such a gap counts only where that cannot make a hand look like a clicker ({@link #unknownInterval}).
  */
 public final class AutoClickerChecks extends CheckFamily implements PlayerContext.TickListener {
 

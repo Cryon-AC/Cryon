@@ -11,7 +11,7 @@ tasks.named<Test>("test") {
     if (System.getProperty("margins.audit") != null) maxHeapSize = "4g"
     listOf(
         "simulator.update", "traces.pseudonymize", "traces.rename", "simulator.base", "scoreboard",
-        "scoreboard.out", "prediction.traces", "hsdump", "hsdump.out", "adaptive.off", "margins.audit",
+        "scoreboard.out", "prediction.traces", "adaptive.off", "margins.audit",
         "margins.audit.match", "margins.audit.threads", "margins.audit.out", "margins.audit.shard", "simulator.dump",
         "simulator.dump.match", "load.players", "load.visible", "load.ticks", "load.spread", "load.warmup", "load.drainThreads", "load.modern", "fuzz.world",
         "fuzz.seed", "fuzz.seeds", "fuzz.offset", "fuzz.ticks", "fuzz.memory.ticks", "fuzz.budget", "bridge.debug",

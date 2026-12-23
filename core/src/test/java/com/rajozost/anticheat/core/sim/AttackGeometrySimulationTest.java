@@ -731,12 +731,9 @@ class AttackGeometrySimulationTest {
      * Red team: a reach cheat on a client that skips idle ticks leaves out flying packets on purpose while it runs (one
      * a second, or every fifth), so the server cannot know its ticks from the packets (until 2026-12-21 every hit after
      * such a gap was dropped). Every hit is judged. Sprinting, the moves prove no vanilla client skipped those ticks
-     * ({@code IdleSkips}): the view follows a tick per packet and most hits beyond 3.0 are caught. Walking moves too
-     * little to prove it: the skipped ticks stay optional, each branch only as many as the time between its packets
-     * allows ({@code SkippedTicks}). Measured (2026-12-21, 4 networks up to 300 ms and 120 ms of jitter, 3 seeds):
-     * sprinting 66/57/40 % at 3.3 and 82/74/55 % at 3.6, walking 66/43/20 % and 82/66/42 % (no gap / every 20 / every
-     * 5 ticks); before 2026-12-21 every hit after such a gap was dropped (0 %). Grim's 1.9+ rules on the same streams:
-     * 30/29/22, 51/49/40, 34/28/17 and 53/48/40 % ({@code GrimViaComparisonTest}).
+     * ({@code IdleSkips}): the view follows a tick per packet and most hits beyond 3.0 are caught. Walking, the
+     * skipped ticks stay optional, each branch only as many as the time between its packets allows
+     * ({@code SkippedTicks}).
      */
     @Test
     void reachCheatLeavingOutTicksIsStillCaught() {

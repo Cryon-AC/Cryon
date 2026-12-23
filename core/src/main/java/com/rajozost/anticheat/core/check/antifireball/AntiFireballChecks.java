@@ -12,21 +12,7 @@ import com.rajozost.anticheat.geometry.Intersections;
 
 import java.util.function.Supplier;
 
-/**
- * AntiFireball modules hit incoming fireballs by themselves. See {@code docs/checks/antifireball.md}.
- *
- * <ul>
- *   <li><b>AntiFireballA</b>: a hit on a large fireball no crosshair of the tick could have picked. The 1.8.9
- *       mouse-over picks an entity only where the look meets its box, grown by {@code getCollisionBorderSize} (1.0 for
- *       a fireball), within 3.0 blocks of the eye (6.0 in creative). Judged with Reach's geometry against every
- *       position the client may show the fireball at ({@link Fireballs}); the first hit of each fireball counts, as
- *       the client deflects it itself afterwards.</li>
- *   <li><b>AntiFireballB</b>: a hit on a small fireball or a wither skull. Both return false from
- *       {@code canBeCollidedWith}, so no mouse-over ever picks them; a module that hits every {@code EntityFireball}
- *       does.</li>
- * </ul>
- * Both are exact: a failure weighs 2 and the second is confirmed. O(1) per tick, no allocation unless one fails.
- */
+/** AntiFireball modules hit incoming fireballs by themselves. See {@code docs/checks/antifireball.md}. */
 public final class AntiFireballChecks extends CheckFamily implements PlayerContext.TickListener {
 
     private static final double WEIGHT = 2.0D;

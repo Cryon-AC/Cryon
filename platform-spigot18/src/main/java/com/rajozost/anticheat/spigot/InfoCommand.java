@@ -1,7 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.Check;
-import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.movement.InputRule;
@@ -9,7 +8,6 @@ import com.rajozost.anticheat.core.punish.BanRules;
 import com.rajozost.anticheat.core.punish.BanTracker;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
-import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
@@ -212,7 +210,6 @@ final class InfoCommand {
         StringBuilder line = new StringBuilder(" " + combat.evaluatedAttacks() + " attacks checked:");
         for (CheckType type : CheckType.values()) {
             if (type.family().equals("Timer") || KillAuraChecks.judges(type) || LagChecks.judges(type)
-                    || AuraBaitChecks.judges(type)
                     || AutoClickerChecks.judges(type) || InventoryChecks.judges(type)
                     || KeepSprintChecks.judges(type) || NoSlowChecks.judges(type) || KnockbackDelayChecks.judges(type)
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
@@ -264,22 +261,6 @@ final class InfoCommand {
             }
             double step = aura.mouseStep();
             b.append(step > 0 ? String.format(Locale.ROOT, " mouse step %.5f deg", step) : " mouse step not learned yet");
-            AuraBaitChecks bait = session.check(AuraBaitChecks.class);
-            if (bait != null) {
-                b.append(String.format(Locale.ROOT, "; KillAuraK %d baits shown, %d hits, %d failed (%d behind, %d snap) / %d flags"
-                        + " (buffer %.2f)", bait.baits(), bait.hits(), bait.failures(), bait.behindFailures(),
-                        bait.snapFailures(), bait.violations(), bait.buffer()));
-            }
-            com.rajozost.anticheat.core.check.killaura.GuardCloneChecks clone = session.check(GuardCloneChecks.class);
-            if (clone != null) {
-                b.append(String.format(Locale.ROOT, "; KillAuraL %d clones, %d hits, %d judged (%d open, %d aimed through the"
-                        + " guard, %d with no look ray on it), %d failed (%d with WallB, %d Wall gaps) / %d flags (buffer %.2f), %d clones untouched"
-                        + " while WallB failed%s",
-                        clone.clones(), clone.hits(), clone.judged(), clone.openHits(), clone.aimedThrough(),
-                        clone.missedHits(), clone.failures(),
-                        clone.wallConfirmed(), clone.wallGaps(), clone.violations(), clone.buffer(),
-                        clone.wallWithoutHit(), clone.active() ? ", clone shown now" : ""));
-            }
             sender.sendMessage(ChatColor.WHITE + b.toString());
         }
         LagChecks lag = session.check(LagChecks.class);
@@ -616,7 +597,7 @@ final class InfoCommand {
                         pingSpoof.failures(CheckType.PINGSPOOF_C), pingSpoof.violations(CheckType.PINGSPOOF_C),
                         pingSpoof.buffer(CheckType.PINGSPOOF_C)));
             } else {
-                sender.sendMessage(ChatColor.WHITE + " PingSpoofC no kernel samples (needs Linux, or Cryon-Proxy behind a proxy)");
+                sender.sendMessage(ChatColor.WHITE + " PingSpoofC no kernel samples (needs Linux and a direct connection)");
             }
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " PingSpoofD %d transactions with a kernel proof, longest"
                             + " hold %.0f ms, %d failed / %d flags (buffer %.2f)", pingSpoof.holdJudged(),

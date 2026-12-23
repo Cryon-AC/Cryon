@@ -1,6 +1,6 @@
 # Click/mouse coupling, click timing and Fitts' law (2026-12-17)
 
-Items F3 (coupling between the clicking and the aiming hand), C6 (Vape Extra/Extra+ and Slinky butterfly) and F4
+Items F3 (coupling between the clicking and the aiming hand) and F4
 (Fitts' law for aim) of the improvement list. Measured on every trace we have: corpus, archive, the project's trace
 folder and all uploaded zips, 213 distinct traces after removing duplicates. **Result: no check built.** None of the
 signals separates hands from clickers (or aim assist from aim) with a margin; the one hand signature found shows up
@@ -46,14 +46,6 @@ show it (one of them in a single trace at 6 CPS). Per trace it needs about 2,000
 for a standard error of 0.02-0.03, and the closest clicker trace (`hitbox-vape-lag75`, +0.043) sits next to the
 lowest hand trace (+0.050).
 
-## C6: Vape Extra/Extra+ and Slinky butterfly
-
-AutoClickerH (2026-12-15) now catches Vape Extra+ 004/006 and Slinky butterfly/jitter 14. Still not caught: Vape
-Extra+ 003 and 007 and alfa's light clicker in fights. 003 and 007 were recorded with a still mouse, so no coupling
-measure can judge them; alfa's clicker runs at 11-15 CPS, and with no hand trace above 11 CPS (above) every interval
-statistic that flags it is untested against a human at that rate. Lowering AutoClickerF's 600 windows has the same
-problem: its hand reference at 12.5+ CPS may be a clicker.
-
 ## F4: Fitts' law
 
 An acquisition starts with the yaw 2+ hitbox half-widths (`atan(0.4 / distance)`) off the attacked player and ends
@@ -77,7 +69,7 @@ and AimP (reflexes; AimJ until 2026-12-22) remain the aim-assist checks.
 
 ## What would unblock it
 
-- **F3 and C6:** the same player, same mouse and sensitivity, two traces each: 2 min PvP clicking by hand as fast as
+- **F3:** the same player, same mouse and sensitivity, two traces each: 2 min PvP clicking by hand as fast as
   they normally fight (12-16 CPS if they can), then 2 min with Vape Extra+ (and Slinky butterfly) at the same CPS.
   From at least three players besides delta002, including one jitter clicker and one butterfly clicker. That tests
   whether "mouse slows at the click" holds for every hand and gives the first hand references above 11 CPS.

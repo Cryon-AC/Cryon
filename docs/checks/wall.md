@@ -143,14 +143,6 @@ Not judged:
 | decay (per pass) | 0.05 |
 | margin | not used |
 
-## Measured (2026-10-20)
-
-Traces carry no blocks, so WallA cannot be replayed on them (`TraceReport` leaves it out). It is covered by unit tests
-only (`WallGeometryTest`, `WallChecksTest`, `BlockSyncTest`): walls, gaps, corners, sneaking, creative distance, a block
-the client may not have had yet, a wall a plugin set just before the check looked, chunk unloads, overflow, a camera on
-another entity, and leaving spectator mode. In the Vape v4 wall tests (tests 1 and 2 in `killaura.md`) HitboxA caught
-the attacks whose look ray missed the target (32 of 117 and 248 of 472). WallA requires more testing.
-
 ## Live test
 
 1. Build a wall of stone, dirt, planks or wool, at least 2 blocks high and wide enough to cover the other player. Wait
@@ -253,15 +245,6 @@ candidates.
 | decay (per pass) | 0.05 |
 | margin | not used |
 
-## Measured (2026-10-26)
-
-Traces carry no blocks; corpus replay skips WallC as it does WallA. The owner's trace above, replayed with the wall and
-floor he described (stone x -26..-24 at z = -1 and x = -25 at z 0, y 60..62; floor y 55..59): 341 attacks, WallA 69
-failed, WallC 272 judged / 272 failed, so every attack is caught by one of them. Unit tests (`BeamGeometryTest`,
-`WallChecksTest`): aiming down through the wall's top and up through a ceiling fails, aiming past the edge passes, a
-removed block opens the proof, and a soundness test on 3000 random rubble walls checks every proof against about a
-million sampled rays.
-
 ## Live test
 
 1. Stand on top of a 3-high stone wall with a player at its foot on the other side; KillAura. Then the other way: the
@@ -328,30 +311,6 @@ neighbourhood from 2.7-4.2 blocks away with `World.rayTrace(start, end, false, f
 box of the table through a face vanilla does not skip must be stopped no later than 1E-4 after that entry:
 **812 states, 436,960 rays, 0 failures**, latest stop 7.7E-5 after an entry. The comparison can fail: every box grown
 by 0.02 is caught for 812 of 812 states.
-
-## Measured (2026-12-20)
-
-- Unit tests (`WallDTest`, `ShapedGeometryTest`, `RayShapesTest`): a fence row, a pane window, a cobweb wall and a
-  closed door fail WallD only; tall grass the eye looks over, an open line of sight, a fence row's end the attacker
-  aims past, unsynced blocks and a block gone before the confirming drain pass. 1,500 random worlds of shaped rubble:
-  every sampled line or ray of a proven attack enters a box through a face vanilla does not skip, at least 1E-4 before
-  the target (587 proofs rotation-free, 185 of them on a shape's near face; 1,093 along the look).
-- Simulator (`SimScenarios`, world written as trace blocks, target strafing 2.6 blocks away): a 2-high fence wall
-  (20 ms) WallD 454, a 2-high glass pane wall (200 ms, jitter 30) 405, a cobweb over upside-down stairs 417; legit
-  over a 1-high fence row and tall grass (300 ms, jitter 40) and over slabs and a 1-high pane row (80 ms): 0 flags.
-- Traces with blocks: corpus 190 attacks (two traces, 0 WallD failures); all 176 traces in the owner's folders 1,025
-  attacks judged, 0 WallD failures. No trace yet has a legit fight across fences, panes, slabs or plants.
-- Cheat trace (2026-12-21, corpus `walld-killaura-rose-bush`, 20 ms): KillAura on a player who stands in a rose bush
-  (a 2-high double plant, full-block ray box in both halves) in a corner between full blocks, the attacker one block
-  lower and about 2 blocks away. The attacker tried by hand first and could not hit (the bush stops the ray). 76
-  attacks, 73 fail WallD (confirmed at the second); no other check flags the trace. The 3 that pass are hits vanilla
-  can make: the attacker's eye inside the bush (vanilla's trace leaves the bush through its far face, behind the
-  target's near face), and twice the target's head above the bush top mid-jump.
-- Cost per judged attack (`WallChecks.drain`, JDK 17, one core, with the open-line shortcut above): open line of
-  sight 0.9 µs, tall grass and slabs below the eye line 0.8 µs, a 1-high fence the eye looks over 0.7 µs, a proven
-  fence wall 4.2 µs (the full search). Block reads: the `BlockCache` answers each cell once per attack; only a door,
-  a data-dependent shape (slab, stairs, trapdoor, ...) costs a Bukkit `Block` object, the connecting blocks read four
-  neighbour ids.
 
 ## Limitations
 
@@ -436,17 +395,6 @@ Players on one level hide each other from every eye, so this matters only when t
 | decay (per pass) | 0.05 |
 | margin | not used |
 
-## Measured (2026-10-26)
-
-Corpus replay: 0 WallB failures in every trace. Judged: 247 attacks in `killaura-vape-2targets-angle90-360` (two
-targets, never one behind the other), 10 in `fakelag-drip-static200`, 1 in `legit-player-lag-340ms`; 12 attacks were
-skipped with the eye inside a player box. No trace yet has a cheat attacking through a player, and no legit trace has
-3+ players fighting close together. Needed: see the trace checklist in the PR.
-
-`wallb-killaura-through-player` (the owner, 2026-10-26, KillAura through a player in front, attacker standing still
-against it): before the standing-still rule 7 judged / 7 failed (169 skipped with the eye "inside" the player in
-front); after it 166 judged / 166 failed, 165 violations. Live: a dead player and a spectator in front gave no WallB.
-
 ## Live test
 
 1. Three players in survival, in a line: attacker, cover 1-2 blocks in front, target 1-2 blocks behind the cover.
@@ -484,20 +432,6 @@ WallE judges the look, as WallC does for walls (`PlayerCovers.hiddenAlong`, in `
 | margin | not used |
 
 Flag and log only (`NO_BAN`, `NO_MITIGATE`).
-
-## Measured (2026-12-20)
-
-- Unit tests (`EntityWallChecksTest`): the look through the middle of a player half in front of the target fails
-  WallE (WallB passes); aiming at the visible part beside it passes; a cover that may have moved is judged by the part
-  both positions share; looking away from the target is not judged; WallE and WallB each work with the other off.
-- Corpus: `killaura-vape-2targets-angle90-360` (Vape KillAura, two targets) 171 judged, 9 failed (WallE=9 in the
-  simulator baseline, nothing else moved); every other trace 0 failures. All 176 traces in the owner's folders: 193
-  attacks judged, the same 9 failures, 0 on legit traces. Few legit attacks are judged (a fight with a third player
-  close to the line of sight): needs traces of legit fights with 3+ players close together.
-- Cost: only for attacks with another player between the eye and the target that WallB did not prove; at most 27
-  directions, each a part split as WallB's. WallB and WallE together: 3.3 µs and no allocation per attack past a player
-  who stands partly in front of the target (`CoverAllocationTest`; 3.6 µs and 4,160 bytes until 2026-12-22, when the
-  splits of each proof got one scratch per check).
 
 ## Live test
 
@@ -549,29 +483,6 @@ in every state the client can hold. 1.14.4, 1.16.5 and 1.21.11 (server jars, `Vo
 send): 49,596 cases each, 0 deviations. 1.9.4, 1.11.2 and 1.12.2 (`getSelectedBoundingBox`/`collisionRayTrace` with
 random neighbours): 415,975 cases each, 0 deviations. 1.13.2 is read from the decompiled client only.
 `RayShapesVersionTest` keeps the results.
-
-## Measured (`ViaWallFightTest`)
-
-Simulated fights with each release's tick, look and pick code among random blocks of 28 kinds, and beside another
-player who sneaks now and then; six network profiles (0-300 ms, jitter to 200 ms), ViaVersion with and without joins.
-12 seeds per profile:
-
-| Release | Legit attacks judged | Failures | Through blocks: WallA/C + WallD | Fights caught | Through a player: WallB/E | Fights caught |
-|---|---|---|---|---|---|---|
-| 1.8.9 | 88,290 | 0 | 456 + 4,326 | 70 of 72 | 3,506 | 71 of 72 |
-| 1.9 | 75,103 | 0 | 445 + 2,478 | 66 of 72 | 1,361 | 70 of 72 |
-| 1.11.2 | 76,428 | 0 | 593 + 2,787 | 67 of 72 | 1,489 | 71 of 72 |
-| 1.12.2 | 77,474 | 0 | 404 + 3,130 | 71 of 72 | 1,631 | 71 of 72 |
-| 1.13.2 | 237,317 | 0 | 302 + 1,573 | 65 of 72 | 1,372 | 70 of 72 |
-| 1.14.4 | 238,325 | 0 | 566 + 1,334 | 68 of 72 | 1,228 | 70 of 72 |
-| 1.16.5 | 240,263 | 0 | 460 + 1,661 | 61 of 72 | 1,279 | 69 of 72 |
-| 1.20.1 | 242,782 | 0 | 556 + 2,353 | 69 of 72 | 1,691 | 70 of 72 |
-| 1.21.1 | 244,675 | 0 | 422 + 2,005 | 68 of 72 | 1,611 | 72 of 72 |
-| 1.21.4 | 264,366 | 0 | 476 + 2,800 | 69 of 72 | 2,488 | 71 of 72 |
-| 1.21.11 | 266,409 | 0 | 537 + 2,571 | 71 of 72 | 2,739 | 72 of 72 |
-
-A fight is 75 s with only a few attacks through something. The drain costs the same per attack as for 1.8.9. No real
-trace of a 1.9+ client among blocks yet.
 
 ## Limitations
 

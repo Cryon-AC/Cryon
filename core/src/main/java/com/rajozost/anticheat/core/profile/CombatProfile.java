@@ -7,21 +7,10 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 
 /**
- * Long-term combat profile of one player (staff information, never a check): how far the hits reach and how many
- * left clicks hit. A closet cheat that stays under every limit (reach 3.0 on every hit, an aura that never misses)
- * still moves these shares far from the server's other players, which {@link ProfileStore} compares across sessions.
- * See {@code docs/checks/profile.md}.
- *
- * <p>Outcome (F7, from 2026-12-17): what the fights gave, whatever the method. Left clicks in fights against a player
- * and the attacks among them, sorted by the opponent's distance, speed and the angle off the crosshair (a reach cheat
- * hits far, an aura hits fast targets and wide angles about as well as close ones). Built for FFA: a click without an
- * attack is put on the player nearest the crosshair within 6 blocks (the one it was aimed at, whoever was hit last),
- * and nothing depends on who hit whom first (knockback does not say from whom). Compared with the
- * player's own close-range accuracy and the server's players at the same ping by {@link OutcomeScore}.
- *
- * <p>One instance per session counts on the network thread; {@link #snapshot()} copies the counters (another thread
- * may read a count one hit behind, which a profile over thousands of hits does not notice). O(1) per packet, no
- * allocation.
+ * Long-term combat profile of one player (staff information, never a check): how far the hits reach and how many left
+ * clicks hit. A closet cheat that stays under every limit (reach 3.0 on every hit, an aura that never misses) still
+ * moves these shares far from the server's other players, which {@link ProfileStore} compares across sessions. See
+ * {@code docs/checks/profile.md}.
  */
 public final class CombatProfile implements AttackListener, PlayerContext.TickListener {
 

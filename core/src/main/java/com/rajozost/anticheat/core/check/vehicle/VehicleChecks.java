@@ -14,27 +14,9 @@ import java.util.Locale;
 import java.util.function.Supplier;
 
 /**
- * VehicleA-C: a boat, horse, pig or strider its rider moves as no client does. See {@code docs/checks/vehicle.md}.
- *
- * <p>On a modern server the client that steers a vehicle runs its movement and sends where it ended
- * ({@code ServerboundMoveVehiclePacket}), once a tick; the server only refuses moves of more than ten blocks or into
- * blocks. On a 1.8.8 server the server moves every vehicle, so these checks never get a move there.
- * <ul>
- *   <li><b>VehicleA</b>, flight: with nothing but air around it for some ticks in a row, a vehicle's fall follows from the
- *       last one exactly. A boat over land also never rises: it takes no step, and nothing but water lifts it.</li>
- *   <li><b>VehicleB</b>, speed: in that same free air the horizontal move is the last one with its drag plus one push,
- *       a boat's exactly along its look. Elsewhere no move is longer than the last one allows on the slipperiest block
- *       around, and where the client's blocks are not certain on blue ice.</li>
- *   <li><b>VehicleC</b>, packets: more than one move in a tick (what a vehicle timer or teleport splits its way into), a
- *       move while the client certainly rides nothing, and a move after the server put the vehicle back that the client
- *       never answered.</li>
- * </ul>
- * <p>Not judged: a tick near something that pushes or bounces ({@link VehicleWorld#ODD}, {@link VehicleWorld#CROWDED}),
- * the first move of a ride, and vehicles whose movement is not modelled. A motion the server sends counts as well as the
- * vehicle's own until the client has certainly taken it.
- *
- * <p>The network thread copies each move into a ring of {@value #QUEUE} (made with the first ride); VehicleA and B are
- * judged in {@link #drain}. No allocation unless something is reported.
+ * VehicleA-C: a boat, horse, pig or strider its rider moves as no client does. See {@code docs/checks/vehicle.md}. The
+ * network thread copies each move into a ring of {@value #QUEUE} (made with the first ride); VehicleA and B are judged
+ * in {@link #drain}.
  */
 public final class VehicleChecks extends CheckFamily implements PlayerContext.VehicleListener,
         PlayerContext.TickListener {

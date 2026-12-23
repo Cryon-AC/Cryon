@@ -14,7 +14,7 @@ alone, no ban (`ban-vl 0`), no mitigation.
 | ClientF | The Forge version in the mod list belongs to another Minecraft version than the protocol the client joined with. | `Forge <version>` in the `FML\|HS` ModList against the protocol. |
 | ClientG | The settings packet is not written by 1.8.9, or never came. | `C15 ClientSettings`, see below. |
 | ClientH | The brand names a client (Lunar) whose own channel never came: a borrowed brand. | `client.brand-channels` against `REGISTER`. |
-| ClientI | Findings A-H together reach `client.score-threshold` points: one alert with every reason, also to Discord. | Sum of points. |
+| ClientI | Findings A-H together reach `client.score-threshold` points: one alert with every reason. | Sum of points. |
 
 ClientD reasons (each at most once per session):
 - `vanilla` as the brand, but `FML|HS` registered (Forge hiding itself).
@@ -47,8 +47,7 @@ registered channel contains the right side 100 ticks after the brand. Lunar regi
 `Lunar-Client`/`lunarclient:pm`) on every join; a cheat borrowing Lunar's brand to look legit does not.
 
 ClientI: points per finding (A/B/C/F 3, H 2, each D and G reason 1, E 0). At `client.score-threshold` (default 3) one
-alert per session with every reason so far (at most 8). It is sent to Discord (`discord.alerts`), also when
-`discord.confirmed-only` is on. No ban, no mitigation. `score-threshold: 0` turns ClientI off.
+alert per session with every reason so far (at most 8).  No ban, no mitigation. `score-threshold: 0` turns ClientI off.
 
 Not included: GCD/sensitivity as a fingerprint of specific cheat clients (no measured data to compare with; the Aim
 checks cover the rotations themselves), and anything that requires seeing the client's screen or process. Injected
@@ -77,17 +76,13 @@ LiquidBounce and Raven forks) that joins as 1.9+ is therefore alerted on where a
 
 ### ViaVersion on the proxy (from 2026-12-20)
 With ViaVersion on BungeeCord/Velocity instead of this server, the server only sees the proxy's 1.8 connection
-(protocol 47 for everyone), so a 1.21 client would be judged by the 1.8.9 rules. `ClientVersions` asks the proxy:
+(protocol 47 for everyone), so a 1.21 client would be judged by the 1.8.9 rules. `ClientVersions` reads what the proxy says:
 - **ViaVersion's player details** (`vv:proxy_details`): ViaVersion on Velocity sends them to the backend after each
   server join (`send-player-details: true`, the default), a JSON object with the client's `version` (protocol) and
   `versionName` (`ViaDetails`). Read only behind a proxy (`bungeecord: true` in spigot.yml), only while the version is
   pending; not passed to the Client checks (it is the proxy's word, not the client's).
-- **Cryon-Proxy** (`blinkg-proxy.secret` set): the backend asks once per session, the proxy answers with the
-  client's protocol at the proxy (`Player.getProtocolVersion()` / `getPendingConnection().getVersion()`), signed
-  with the shared secret (`ProbeProtocol` types 5/6). This answer wins: behind a proxy without ViaVersion a client
-  could write `vv:proxy_details` itself, and the log says so when the two differ.
 
-Until one of them answers, at most 2 s after the session's first tick, the session's violations are held (at most 64,
+Until that arrives, at most 2 s after the session's first tick, the session's violations are held (at most 64,
 `VersionHold`). Then:
 - 1.8 (or no answer): the held violations are judged as they would have been.
 - 1.7 (ViaRewind on the proxy): judged too; every check uses 1.7.10's rules from then on (`PlayerContext.clientVersion`,
@@ -102,11 +97,10 @@ Until one of them answers, at most 2 s after the session's first tick, the sessi
 
 The startup log names the setup it found (`Client versions: ...`: ViaVersion on this server, behind a proxy, or no
 ViaVersion), and the first client the proxy's ViaVersion names. `/ac info <player>` shows the version and where it
-came from (the login, ViaVersion on the proxy, Cryon-Proxy).
+came from (the login, ViaVersion on the proxy).
 
-Known gaps: with ViaVersion on the proxy, `send-player-details: false` and no Cryon-Proxy, the server cannot
-learn the version and judges every client as 1.8. ViaVersion 5 has no BungeeCord build; on BungeeCord only
-Cryon-Proxy names the version.
+Known gaps: with ViaVersion on the proxy, `send-player-details: false`, the server cannot
+learn the version and judges every client as 1.8. ViaVersion 5 has no BungeeCord build.
 
 Known false positives: ClientE is not cheating in itself (a legit 1.7 or 1.20 player also gives ClientE); hence alert
 only and ban-vl 0. ClientF requires a mod list from another version than the connection, which a legit client does not

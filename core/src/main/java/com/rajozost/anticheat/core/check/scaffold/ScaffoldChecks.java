@@ -27,49 +27,6 @@ import java.util.function.Supplier;
 /**
  * ScaffoldA, ScaffoldB and ScaffoldC: block clicks ({@code C08} with a face) whose target the 1.8.9 client could not
  * have picked. See {@code docs/checks/scaffold.md}.
- *
- * <p>The client picks the clicked block once at the start of the tick ({@code Minecraft.runTick}, "pick":
- * {@code EntityRenderer.getMouseOver(1.0F)}): a ray from the eye at the end of the previous tick (the last reported
- * position, plus 1.62, 1.54 sneaking) along {@code getLook(1.0F)} ({@code rotationYawHead}, i.e. the yaw of the previous
- * tick, and the live pitch, which is sent at the end of this tick), up to the block reach (4.5, 5.0 in creative). The
- * {@code C08} carries the block, the face the ray entered and the hit point inside the block as three bytes
- * ({@code (int) (f * 16.0F)}), so the true hit point lies in a 1/16 cube.
- * <ul>
- *   <li><b>ScaffoldA</b>: the eye is behind the clicked face (on the inner side of its plane through the hit point).
- *       A ray cannot enter a face from behind. Rotation-free. Skipped while the eye may be inside the clicked block
- *       (tall grass, sugar cane at head height), where the ray starts inside it.</li>
- *   <li><b>ScaffoldB</b>: no ray from either eye height along any candidate rotation (yaw of the previous or this tick,
- *       pitch of this or the previous tick) passes through the hit point. Scaffold and place modules that click
- *       without turning, or turn a tick late. Skipped when the server set the rotation since the last tick, and
- *       while the eye may be inside the clicked block.</li>
- *   <li><b>ScaffoldC</b>: the hit point is farther from the eye than the block reach (BlockReach, far place).</li>
- *   <li><b>ScaffoldD</b>: around the click the look turned at least {@value #SNAP_MIN} degrees to a look held 1 to 3
- *       ticks and turned back as far the next tick (silent rotations that face the block only for the click).
- *       Judged 4 ticks after the click, when the return can be seen; skipped while the server sets the look.</li>
- *   <li><b>ScaffoldF</b>: the clicked block was air, a liquid or fire on the client's screen ({@link #clickedBlock},
- *       main thread): the ray never stops there (AirPlace, LiquidPlace, place packets built by hand).</li>
- *   <li><b>ScaffoldG</b>: two click ticks in a row (at most {@value #ANCHOR_GAP} ticks apart) turned the look by the
- *       same yaw and pitch change of {@value #TURN_MIN} degrees or more, to a ten-thousandth of a degree, and the turn
- *       spans enough mouse steps that a hand rarely repeats it (rotations computed to the block; supplements D and E,
- *       which see a turn and return or the same point).</li>
- *   <li><b>ScaffoldH</b>: the hit point is not on the face the click names, for a full cube or a slab-like box the
- *       client held ({@link #clickedBlock}, {@link #ownBlockClicked}, main thread): the pick's hit lies on the entered
- *       face, so its cursor byte along that face's axis is the face's sixteenth (0 or 16 on a cube). A and B build
- *       the face from the cursor and cannot see it.</li>
- *   <li><b>ScaffoldE</b>: a click hits the same point (to {@value #ANCHOR_EXACT} block) of the same face as the
- *       previous click although the previous look, cast from the new eye, misses its 1/16 cell by
- *       {@value #ANCHOR_SHIFT} or more, for the second time in a row (aim computed to a fixed point of the block:
- *       centre, corner, edge; one repeat is chance). Only clicks on the cube's face (cursor 0 or 16 along its axis):
- *       a smaller shape's face lies elsewhere.</li>
- *   <li><b>ScaffoldI</b>: the look came back bit for bit to a look it had at most {@value #RETURN_WINDOW} ticks
- *       before, after turning at least {@value #RETURN_YAW_MIN} degrees in yaw and {@value #RETURN_PITCH_MIN} in pitch
- *       away for a block click (silent rotations that hand the camera's own look back; D sees only 1-tick turns).</li>
- * </ul>
- * Slack: 0.03 when the last flying packet omitted the position, plus 0.01 for float rounding and non-vanilla trig.
- * Judged in the flying packet that ends the click's tick (its rotation is needed); nothing is judged while the
- * player may ride or look through another entity. O(1) per click (at most 72 ray tests: 2 eyes, 3 yaws, 3 pitches,
- * 4 trig variants; a second, measuring pass only on a ScaffoldB failure), no allocation until a report; at most
- * {@value #MAX_PENDING} clicks per tick are kept.
  */
 public final class ScaffoldChecks extends CheckFamily
         implements PlayerContext.PlaceListener, PlayerContext.TickListener {

@@ -8,29 +8,8 @@ import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 /**
- * AimP's sign of an aim assist that turns the yaw only, with the hand off the mouse: the yaw follows the attacked player
- * tick after tick while the pitch does not move at all. Its turns can be whole mouse steps, so the GCD checks see a mouse;
- * but a hand that tracks a player across the screen moves the mouse along a slanted, wobbling line, and the 1.8.9
- * client applies every vertical count to the pitch ({@code EntityRenderer.updateCameraAndRender},
- * {@code Entity.setAngles}).
- *
- * <p>A run: consecutive ticks in a fight (an attack on the same player within {@value #COMBAT_TICKS} ticks) whose pitch
- * is the exact float of the tick before, not clamped at +-90 (a hand that pushes the view past straight up or down
- * leaves the pitch there while the yaw turns). A tick of the run <b>tracks</b> when the player's horizontal bearing
- * from the eye ({@value #MIN_DISTANCE}-{@value #MAX_DISTANCE} blocks away, client view, first branch) moved by at least
- * {@value #MIN_BEARING} degrees since the tick before, the yaw turned the same way, and the yaw now lies inside the
- * player's box seen from the eye ({@code atan(0.4 / distance)} of the bearing). A tick whose yaw turned and ended off
- * the box, or with the target out of range, is <b>off</b> target. Every <i>limit</i> tracking ticks of one run with at
- * most half as many off-target ticks fail; the limit is {@value #TICKS}, or {@value #TICKS_PER_STEP_DEGREE} ticks per
- * degree of mouse step when that is more (see {@link #limit}). A server rotation, riding, spectator, an unknown look,
- * another target, the end of the fight or any pitch change ends the run; ticks without a yaw turn neither count nor end
- * it. Failures go into {@link ReflexCheck}'s buffer; only its windows pass. No allocation after construction;
- * one {@code atan2}, one {@code atan} and one square root per fight tick.
- *
- * <p>Measured 2026-12-21 on the 180 corpus and archive traces (every one of them with a human hand on the mouse): at
- * most 6 tracking ticks in one run. One legit player (~200 ms, 25 min) swings the yaw for 140 ticks with a frozen pitch
- * (pure sideways mouse moves while circling a player at 0.2-1.8 blocks); its yaw is off the box on almost every turn.
- * The simulated hand at 200 % sensitivity reaches 20 (limit 50 there). See {@code docs/checks/aim.md}.
+ * AimP's sign of an aim assist that turns the yaw only, with the hand off the mouse: the yaw follows the attacked
+ * player tick after tick while the pitch does not move at all.
  */
 final class FrozenPitchCheck {
 
@@ -86,7 +65,6 @@ final class FrozenPitchCheck {
     private int failedInRun;
 
     private int longestRun;
-    private double longestRunYaw;
     private long judged;
 
     FrozenPitchCheck(SubCheck check) {
@@ -181,7 +159,6 @@ final class FrozenPitchCheck {
         yawPath += Math.abs(dYaw);
         if (tracked > longestRun) {
             longestRun = tracked;
-            longestRunYaw = yawPath;
         }
         int limit = limit(step);
         if (tracked >= (failedInRun + 1) * limit && 2 * off <= tracked) {
@@ -223,11 +200,6 @@ final class FrozenPitchCheck {
     /** Runs with {@value #JUDGED} or more tracking ticks (research). */
     long judged() {
         return judged;
-    }
-
-    /** The yaw turned on the tracking ticks of the longest run, in degrees (research). */
-    double longestRunYaw() {
-        return longestRunYaw;
     }
 
     /** The step learnt from every pitch change while the calm one was unknown, or 0 (research). */

@@ -83,8 +83,7 @@ The rules follow the release (`docs/CLIENT-1.9.md`); 1.9+ only flags.
 - **Legit**: 0 broken rules on the corpus (`PredictionTraceTest`, 1,973 judged ticks on legit traces, 2,858 on the
   others, where 110 broke one: KeepSprint 23, NoJumpDelay 87), in the packet fuzzer's vanilla clients, and for Mojang's own movement code: `VanillaClientTest` with
   seeds 0-11 and 20000-20399 of every scenario and mix of server events, and `oracle17Test` for 1.7.10.
-- **Red team** (PredictionA without the checks above): NoSlow and Sprint while eating fail in the first tick, as before.
-  `nojumpdelay` keeps its hole of 6 ticks between jumps, `nojumpdelay-random` too, `sneak-sprint` its 2 %. KeepSprint on
+- **Red team** (PredictionA without the checks above): NoSlow and Sprint while eating fail in the first tick, as before. KeepSprint on
   recorded traces: `keepsprint.md`.
 - `nojumpdelay-ceiling-01` (Vape): 87 failures, 84 of them flags, the first after 3.4 s.
 

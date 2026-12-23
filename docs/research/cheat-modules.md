@@ -40,7 +40,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | HitSelect | RV VS | `sim-hitselect-10`, `hitselect-10` | HitSelectA/B | ✅ |
 | AutoClicker (jitter, butterfly, drag, "human") | LB LBn RV VS AU MT | `sim-autoclicker-*`, `clicker-*` | AutoClickerA-J | ✅ |
 | BlockHit, AutoBlock (legit) | RV VS | `sim-legit-blockhit-*`, `wtap-blockhit` | BlockHitA (packets held while blocking), AutoBlockA/B; a plain block after the hit is what a hand does | ✅ |
-| AntiBot, Teams (target filters) | all | bait and guard-clone probes (live) | KillAuraK/L | ✅ #244 |
+| AntiBot, Teams (target filters) | all | none: a target filter sends nothing | - | - |
 | AutoPot, AutoHeal, AutoGapple, AutoPotion | LB FDP RV VS AU WU MT | `sim-autopot`, `sim-autopot-spread` | AutoPotA-C, PacketOrderC, BadPacketsK | ✅ |
 | AutoSoup, AutoHead | LB FDP WU | `sim-autosoup` | AutoPotA, PacketOrderC | ✅ |
 | BowAimbot (silent), ProjectileAimbot, Quiver, Trueshot | LB LBn FDP MT WU | `sim-bowaimbot-silent` | FastBowB | ✅ |

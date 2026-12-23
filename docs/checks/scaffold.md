@@ -54,17 +54,6 @@ bridge judged as 1.8.9 fails ScaffoldB about 130 times a run.
 - ScaffoldB is skipped in a tick where the server set the rotation (S08 or respawn).
 - Nothing is judged while riding, in a possible spectator mode, or while the camera may be on another entity (S43).
 
-## Measured
-
-No trace in the corpus has `placeTarget` records yet (they were recorded before FastPlace, PR #70), so nothing is
-measured on real play. Unit tests: 3,000 random vanilla picks (floor and wall, every yaw/pitch, random positions)
-pass; a rotation change between ticks (previous yaw, live pitch) passes; a face above the head, a click while looking
-straight ahead, and a click 4.9 blocks away fail. 0 failures on all corpus traces (they have no block clicks with
-targets).
-
-Several big anticheats judge place rotation, face and reach; this is our own implementation from the 1.8.9 client code
-and the attack model already in `AttackGeometry`, no code copied.
-
 ## Buffer and cost
 
 A failure adds `1 + min(1, miss / w)` (w = 0.5 block for A and B, 1 block for C); a passed click removes `decay`.

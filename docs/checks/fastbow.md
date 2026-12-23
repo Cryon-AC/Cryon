@@ -24,8 +24,7 @@ traces) there are 5,099 ticks with a jump ≥20°; two human ones came back with
 before a release, and twice, before it is confirmed.
 
 **False positives.** A human flicking ≥20° and back within 2° in exactly the tick before the release (rare, see
-above). No silent bow traces yet; simulated in `FastBowAimTest`. Non-silent bow aim (the camera follows the target) is
-not caught here.
+above). No silent bow traces yet; simulated in `FastBowAimTest`.
 
 ## 1.9+ clients (2026-12-22)
 

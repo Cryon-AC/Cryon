@@ -93,8 +93,6 @@ cannot be rewritten it is sent unchanged and the error is logged once.
 - A player whose `PlayerInfo` arrives after its spawn packet (some vanish or NPC plugins) gets no stand and shows the
   fake name over its head until it is spawned again.
 - A real player named like `fake-name` puts every other player in that player's team for the client.
-- KillAuraL's guard clone (off by default) is sent with the guard's real name, so an aura could tell it from the
-  guard while `names` is on.
 - **Item and armor types are not hidden**: the client renders the same equipment packet a cheat reads, so a
   diamond chestplate must be sent as one.
 - Damage values of non-damageable items are kept: a held potion still shows its type (needed for rendering).

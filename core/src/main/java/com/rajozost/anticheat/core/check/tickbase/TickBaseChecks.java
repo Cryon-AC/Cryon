@@ -15,35 +15,6 @@ import java.util.function.Supplier;
 /**
  * TickBaseA, TickBaseB: a frame of the game skipped a tick that was due, the skipped ticks were made up faster than 20
  * per second, and the client hit with them. See {@code docs/checks/tickbase.md}.
- *
- * <p>TickBase pauses the client's ticks while it keeps rendering (and answering the server), then runs the banked ticks
- * at once to close the distance to a target and hit first. TimerA does not see it: the burst only spends time the
- * transaction clock proved, exactly like a vanilla catch-up after a freeze. What a freeze cannot give is <em>proof that
- * a frame skipped a due tick</em>. Vanilla handles packets at the start of a frame, then runs every tick that is due,
- * and a tick is due at most 50 ms after the one before it (62 ms right after a freeze of over 1 s, {@link #tickNanos}).
- * With {@code floor} the line's fastest round trip:
- * <ol>
- * <li>an answer to a transaction written at {@code s1}, with {@code s1 + floor} at least a tick after the last flying
- * packet arrived, is from a frame in which the next tick was due;</li>
- * <li>an answer to one written at {@code s2}, with {@code s2 + floor} after the first answer arrived, is from a later
- * frame than that.</li>
- * </ol>
- * Both answers without a flying packet before the second one: the first frame skipped its tick. TCP keeps the client's
- * order and delays only add to the round trip, so no hitch, jitter or loss gives this, only a floor that is higher than
- * the line's real one. Both steps therefore need {@value #ALLOWANCE_MS} ms more, plus the floor's own spread
- * ({@code LatencyTracker.floorSpreadNanos}) and TickBaseB's {@code margin}, or, without any allowance, only answers that
- * came promptly (at most {@value #PROMPT_EXCESS_MS} ms over the floor), transactions written at least every
- * {@value #MAX_WRITE_GAP_MS} ms, and {@code lead + floor >= }{@value #PROMPT_SPAN_MS} ms (+ {@code margin}).
- *
- * <p>A dead, respawning or teleported player and an unloaded chunk have frames without ticks too, but no ticks to make
- * up. So the pause counts when at least one of its ticks was made up, at once or within {@value #CATCH_UP_MS} ms
- * ({@value #FULL_BURST} of them when it holds a respawn, a teleport or another camera; every one on a client that skips
- * idle ticks, unless its move proves that it skipped none: a due tick with nothing to send leaves no packet, but no later
- * tick makes up for it), and the client attacks before
- * that or within {@value #ATTACK_AFTER_MS} ms after. The failure is TickBaseA's when the server wrote the last answered
- * transaction {@value #LEAD_MS} ms (+ {@code margin}) or more after the pause's first answer arrived ({@code lead}), else
- * TickBaseB's (a pause of 2 ticks, or longer ones at a high ping). O(1) per packet (O(30) in a proven pause), no
- * allocation unless it reports.
  */
 public final class TickBaseChecks extends CheckFamily implements PlayerContext.TickListener,
         PlayerContext.TransactionListener, AttackListener {

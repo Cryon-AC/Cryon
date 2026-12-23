@@ -6,7 +6,6 @@ import com.rajozost.anticheat.core.alt.AltRecord;
 import com.rajozost.anticheat.core.alt.AltStore;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
-import com.rajozost.anticheat.core.notify.DiscordPayload;
 import com.rajozost.anticheat.core.perf.Perf;
 import org.bukkit.BanEntry;
 import org.bukkit.BanList;
@@ -45,7 +44,7 @@ import java.util.concurrent.TimeUnit;
  * Alt linking: every account's fingerprint ({@link AltRecord}: brand, Forge mods, client settings, mouse step, ping
  * and keyed hashes of its addresses) is kept in {@code alts.dat}; a new or changed fingerprint is compared with every
  * banned account, and a ban with every account not banned. A match of {@code alts.alert-score} points tells staff
- * (chat, console, violations.log, Discord). Information only: nobody is banned for a match.
+ * (chat, console, violations.log). Information only: nobody is banned for a match.
  *
  * <p>The main thread samples online players every {@value #SAMPLE_SECONDS} s (a few field reads each; a sample is
  * sent only when it changed) and reads the server's ban lists every {@value #BAN_SYNC_SECONDS} s. Hashing, matching
@@ -93,7 +92,6 @@ public final class AltService {
     private volatile int strongScore = DEFAULT_STRONG_SCORE;
     private volatile long retentionMillis = TimeUnit.DAYS.toMillis(DEFAULT_RETENTION_DAYS);
     private volatile long bannedRetentionMillis = TimeUnit.DAYS.toMillis(DEFAULT_BANNED_RETENTION_DAYS);
-    private volatile boolean discord = true;
     private volatile boolean ready;
 
     AltService(Plugin plugin, CheckService checks) {
@@ -103,14 +101,12 @@ public final class AltService {
     }
 
     /** Main thread, from {@link CheckService#load()}. */
-    void configure(boolean enabled, int alertScore, int strongScore, int retentionDays, int bannedRetentionDays,
-                   boolean discord) {
+    void configure(boolean enabled, int alertScore, int strongScore, int retentionDays, int bannedRetentionDays) {
         this.enabled = enabled;
         this.alertScore = Math.max(1, alertScore);
         this.strongScore = Math.max(this.alertScore, strongScore);
         this.retentionMillis = TimeUnit.DAYS.toMillis(Math.max(1, retentionDays));
         this.bannedRetentionMillis = TimeUnit.DAYS.toMillis(Math.max(retentionDays, bannedRetentionDays));
-        this.discord = discord;
     }
 
     public boolean enabled() {
@@ -279,8 +275,7 @@ public final class AltService {
         Map<UUID, Integer> done = reported.computeIfAbsent(r.id, k -> new HashMap<>());
         if (store.ipBanned(r) && done.put(r.id, 2) == null) {
             String text = r.name + " plays from an IP-banned address";
-            main(() -> alert(text, r.name + " " + r.id + " ALT ip-banned-address", r.name + ": IP-banned address",
-                    "Account", r.name, "Trace", "same IP as an IP ban"));
+            main(() -> alert(text, r.name + " " + r.id + " ALT ip-banned-address"));
         }
         for (AltStore.Match m : store.matches(r, true, false, alertScore, 3)) {
             int band = m.score >= strongScore ? 2 : 1;
@@ -296,9 +291,7 @@ public final class AltService {
                     + m.other.name + " banned " + date(m.other.bannedMillis) + " for " + m.other.banReason + ")";
             String log = r.name + " " + r.id + " ALT of=" + m.other.name + " " + m.other.id + " score=" + m.score
                     + " traits=" + traits;
-            main(() -> alert(chat, log, r.name + " is a " + level + " alt of " + m.other.name, "Points",
-                    String.valueOf(m.score), "Shared", traits, "Banned account", m.other.name + " ("
-                            + m.other.banReason + ")"));
+            main(() -> alert(chat, log));
         }
     }
 
@@ -331,8 +324,7 @@ public final class AltService {
             }
             String text = list.toString();
             main(() -> alert(ChatColor.AQUA + r.name + ChatColor.GOLD + " banned; possible alts: " + ChatColor.WHITE
-                            + text, r.name + " " + id + " ALT-SCAN " + text, r.name + " banned: possible alts",
-                    "Accounts", text));
+                            + text, r.name + " " + id + " ALT-SCAN " + text));
         });
     }
 
@@ -460,11 +452,8 @@ public final class AltService {
 
     // ---- plumbing --------------------------------------------------------------------------------------------------
 
-    private void alert(String chat, String log, String title, String... fields) {
+    private void alert(String chat, String log) {
         checks.altAlert(ChatTheme.PREFIX + chat, log);
-        if (discord) {
-            checks.discord().embed(title, "Only a trace, not proof.", DiscordPayload.ORANGE, fields);
-        }
     }
 
     private static String date(long millis) {

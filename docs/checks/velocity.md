@@ -398,8 +398,7 @@ VelocityJ): the move before it started on the floor, so its motion carries the f
 
 ## VelocityI: a jump in the knockback tick far more often than in the tick before (2026-12-20)
 
-VelocityE is silenced by one early jump in its 50-knockback window, so a jump-reset module that also jumps at random in
-fights passes it at any reset rate. A hand jumps in the knockback tick only by anticipating the hit, and anticipation that hits the tick misses it
+Catches a jump-reset module that also jumps at random in fights, which VelocityE does not judge. A hand jumps in the knockback tick only by anticipating the hit, and anticipation that hits the tick misses it
 by one about as often; a module adds a spike in exactly the tick the client applies `S12`.
 
 - **Observed** per knockback VelocityE places (same window, usable ticks, the height known: positions sent, or left out

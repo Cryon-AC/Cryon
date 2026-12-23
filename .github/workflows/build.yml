@@ -44,7 +44,6 @@ jobs:
           name: ${{ steps.name.outputs.artifact }}
           path: |
             platform-spigot18/build/libs/*.jar
-            platform-proxy/build/libs/*.jar
 
   unit:
     name: Unit-tests

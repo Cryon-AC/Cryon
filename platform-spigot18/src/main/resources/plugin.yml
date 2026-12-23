@@ -19,9 +19,6 @@ permissions:
   cryon.alerts:
     description: Receive Cryon's alerts in chat.
     default: op
-  cryon.lasthit:
-    description: A guard for KillAuraL's clone (guard-clone.guard-permissions); attackers of guards get a clone.
-    default: false
   cryon.bypass:
     description: Never auto-banned or set back by Cryon (hits are still cancelled).
     default: false
@@ -39,11 +36,6 @@ permissions:
     default: false
     children:
       cryon.alerts: true
-  anticheat.lasthit:
-    description: Old name of cryon.lasthit.
-    default: false
-    children:
-      cryon.lasthit: true
   anticheat.bypass:
     description: Old name of cryon.bypass.
     default: false

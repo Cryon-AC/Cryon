@@ -18,32 +18,13 @@ import java.util.function.Supplier;
 
 /**
  * Criticals the player's fall did not earn. The client's rules, the 1.9+ branches and all measurements:
- * {@code docs/checks/criticals.md}. Every flying packet that is not a teleport answer counts as a tick, so packets a cheat
- * inserts count here as they do for the server.
- * <ul>
- *   <li><b>CriticalsA</b>: a position closer to the last one than the client's send threshold, fewer than
- *       {@link #FORCED_SEND_TICKS} ticks after it ({@link #tooSoon} for clients that skip idle ticks).</li>
- *   <li><b>CriticalsB</b>: exactly back at the last ground height ({@link #GROUND_EPSILON}) with
- *       {@code onGround=false}; a client that comes down on a surface reports the ground.</li>
- *   <li><b>CriticalsC</b> (1.7 and 1.8 only): the falls of jumps with an attack run slower than real time, as the median
- *       of the last {@link #PHASES} falls, and slower than the stretches on the ground ({@link #slowness}). Lag slows a
- *       few falls, or the ground too; jitter makes as many falls faster, which gives its size ({@link #noise}).</li>
- *   <li><b>CriticalsD</b>: ticks held back on the way down while their attacks came through. A tick is held when its
- *       flying packet comes {@link #SPLIT_MS} (+ {@code margin}) or more after its attack or behind a transaction
- *       answer, or {@link #SILENT_MS} (+ {@code margin}) or more after an answer that found it due. Packet loss does that
- *       in the air and on the ground alike, so the air's share must be {@link #MIN_AIR_RATE}, {@link #HELD_RATIO} times
- *       the ground's and {@link #HELD_SIGMAS} deviations above it. A client that skips idle ticks is judged only where
- *       the fall proves the ticks adjacent ({@link TickGaps#adjacent}).</li>
- * </ul>
- * A and B fail only within {@link #ATTACK_WINDOW_TICKS} ticks of an attack, once per attack. Nothing is judged around a
- * teleport or while possibly riding.
+ * {@code docs/checks/criticals.md}. Every flying packet that is not a teleport answer counts as a tick, so packets a
+ * cheat inserts count here as they do for the server.
  */
 public final class CriticalsChecks extends CheckFamily implements PlayerContext.TickListener,
         PlayerContext.TransactionListener, AttackListener {
 
     static final double TICK_MS = 50.0D;
-    /** {@code onUpdateWalkingPlayer}: squared distance the position must exceed to be sent. */
-    static final double MIN_SENT_MOVE_SQ = 9.0E-4D;
     /** The client sends its position at least every 20 ticks; one tick of slack for the counter's order. */
     static final int FORCED_SEND_TICKS = 19;
     static final int ATTACK_WINDOW_TICKS = 8;

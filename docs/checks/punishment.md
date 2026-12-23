@@ -79,18 +79,6 @@ more evidence until then. Mitigation (cancelled hits, setback) runs as normal wh
 - `/ac banwave` (queue and next wave), `run` (everyone now), `cancel <player>`, `add <player> [reason]` (manual, runs at
   the next wave), `clear`, `on|off`. Menu: Settings → Ban waves (click on/off, shift-click run now).
 
-## Discord webhook
-
-`discord.enabled` + `discord.webhook-url` (default off). One daemon thread posts; game and network threads only put a
-string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and mentioned).
-
-- Alerts: the same line as the chat alert (after `alerts.cooldown-ms`), batched into one message every `batch-seconds`
-  (10). `confirmed-only` (default on) and `min-player-percent` filter. Rating rises are sent too.
-- Bans: an embed when queued, at every ban (reason, last flag, ban no.) and at every wave (names).
-- Rate limit: at most one post per 2 s; HTTP 429 pauses for `retry_after`. 401/403/404 stop posting until `/ac reload`.
-- `allowed_mentions` is empty: a player name can never ping @everyone. https URLs only.
-- `/ac discord` (status), `test`, `on|off`. Menu: Settings → Discord webhook.
-
 ## Setback
 
 - Safe position: every server tick when the player stands on the ground (the client's onGround), is not flying, not
