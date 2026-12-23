@@ -56,6 +56,32 @@ class GoneBlocksTest {
         assertTrue(client.z > 1.6D && client.z < 1.71D, "at the wall: " + client.z);
     }
 
+    /** The floor is dug under a sneak: only a move that reaches the carpet, which the checks do not know, is not held. */
+    @Test
+    void aCarpetNotKnownLetsASneakGoOverTheEdge() {
+        int walked = 0;
+        for (int i = 0; i < 88; i++) {
+            int gone = 1 + i % 11;
+            int[] now = {0};
+            BlockStates known = (x, y, z) -> y != 0 ? 0 : x > 0 ? 171 << 4 : now[0] < gone ? STONE : 0;
+            BlockStates seen = (x, y, z) -> y == 0 && x > 0 ? BlockStates.UNKNOWN : known.state(x, y, z);
+            GoneBlocksTest run = new GoneBlocksTest();
+            run.stand(1.0D);
+            run.client.x = 0.2D + 0.008D * (i / 11);
+            run.client.yaw = -90.0F;
+            run.client.sneaking = true;
+            run.t.yaw = -90.0F;
+            run.t.sneaking = true;
+            for (; now[0] < 14; now[0]++) {
+                double from = run.client.x;
+                // Another key than in the tick before, whose move ends short of the carpet.
+                run.tick(known, seen, now[0] == gone - 1 ? 0 : 1, false);
+                walked += now[0] == gone && run.client.x > from && run.client.y < 1.0D ? 1 : 0;
+            }
+        }
+        assertTrue(walked > 0);
+    }
+
     private void stand(double y) {
         client.x = 0.5D;
         client.y = y;

@@ -3044,7 +3044,7 @@ public final class MovementPredictor {
                                             }
                                         }
                                     }
-                                    if (trial.uncertain && (faces != 0 || trial.unsureMotion)) {
+                                    if (trial.uncertain && (faces != 0 || trial.unsureMotion || trial.edged)) {
                                         unsureInput |= trial.unsureMotion;
                                         // It may have ended there, free of walls or with the other on-ground (a jump
                                         // under a ceiling steps back down).

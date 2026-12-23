@@ -112,7 +112,8 @@ class BlockChangesTest {
         "web dig+late | 111",
         "doors-trapdoors dig+place+click+refuse+others+late+jitter | 102",
         "web dig+place | 301",
-        "terrain dig+place+click+refuse+others+late+jitter | 314"
+        "terrain dig+place+click+refuse+others+late+jitter | 314",
+        "shapes dig+place+click+refuse+others+late+jitter | 412"
     };
 
     @TestFactory
@@ -614,6 +615,12 @@ class BlockChangesTest {
             float cx = r.nextInt(16) / 16.0F;
             float cy = r.nextInt(16) / 16.0F;
             float cz = r.nextInt(16) / 16.0F;
+            int next = Block.getId(world.getType(p.shift(side)).getBlock());
+            if (item == 78 && next != 0 && (next < 8 || next > 11) && next != 78) {
+                // ItemSnow goes on to the cell behind a block that is no room for it. The server sends that one to nobody,
+                // so a refused layer stays there for good.
+                return;
+            }
             if (item == 0) {
                 tally.clicks++;
             } else {
