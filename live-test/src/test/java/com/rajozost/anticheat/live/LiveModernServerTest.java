@@ -142,7 +142,7 @@ class LiveModernServerTest {
     }
 
     private static void flags(Violations v, List<String> problems, StringBuilder report) {
-        v.entries.removeIf(e -> byChance(e.line));
+        v.entries.removeIf(e -> byChance(e.check + e.line.substring(e.line.indexOf(" count="))));
         for (Map.Entry<ModernClient.Cheat, List<String>> e : CHEATS.entrySet()) {
             Map<String, Integer> seen = v.byCheck(e.getKey().name());
             report.append("- ").append(e.getKey()).append(": ").append(seen).append('\n');

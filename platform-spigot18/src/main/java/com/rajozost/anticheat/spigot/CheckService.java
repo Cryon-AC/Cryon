@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -482,11 +483,46 @@ public final class CheckService implements ViolationSink {
 
     /** Writes the five {@link CheckSettings} values of one check; defaults are left out of the file. */
     private static void writeSettings(FileConfiguration file, CheckType type, CheckSettings value) {
-        CheckFileValues.set(file, type, "enabled", value.enabled);
-        CheckFileValues.set(file, type, "alerts", value.alerts);
-        CheckFileValues.set(file, type, "threshold", value.threshold);
-        CheckFileValues.set(file, type, "decay", value.decay);
-        CheckFileValues.set(file, type, "margin", value.margin);
+        write(file, type, "enabled", value.enabled);
+        write(file, type, "alerts", value.alerts);
+        write(file, type, "threshold", value.threshold);
+        write(file, type, "decay", value.decay);
+        write(file, type, "margin", value.margin);
+    }
+
+    /** Only what changes is written, so a check that is off as a whole does not end up with a switch per rule. */
+    private static void write(FileConfiguration file, CheckType type, String key, Object value) {
+        if (!CheckFileValues.same(CheckFileValues.value(file, type, key), value)) {
+            CheckFileValues.set(file, type, key, value);
+        }
+    }
+
+    /** Applies everything under {@code checks:}; {@code nextRules} holds the general auto-ban settings. */
+    private void readChecks(FileConfiguration file, BanRules nextRules) {
+        CheckConfig next = CheckConfig.defaults();
+        for (CheckType type : CheckType.values()) {
+            try {
+                next = next.with(type, new CheckSettings((Boolean) CheckFileValues.value(file, type, "enabled"),
+                        (Boolean) CheckFileValues.value(file, type, "alerts"),
+                        (Double) CheckFileValues.value(file, type, "threshold"),
+                        (Double) CheckFileValues.value(file, type, "decay"),
+                        (Double) CheckFileValues.value(file, type, "margin")));
+            } catch (IllegalArgumentException e) {
+                plugin.getLogger().warning("Invalid settings for " + Check.label(type) + " (" + e.getMessage()
+                        + "); using defaults.");
+            }
+        }
+        Punishments nextPunishments = Punishments.defaults();
+        for (CheckType type : CheckType.values()) {
+            nextPunishments = nextPunishments
+                    .withMitigate(type, (Boolean) CheckFileValues.value(file, type, "mitigate"))
+                    .withSetbackVl(type, (Integer) CheckFileValues.value(file, type, "setback-vl"));
+            nextRules = nextRules.withBanVl(type, (Integer) CheckFileValues.value(file, type, "ban-vl"))
+                    .withWeight(type, (Double) CheckFileValues.value(file, type, "ban-weight"));
+        }
+        config = next;
+        punishments = nextPunishments;
+        banRules = nextRules;
     }
 
     /** True while config.yml does not parse: nothing is saved, so the owner's file is never overwritten. */
@@ -529,19 +565,32 @@ public final class CheckService implements ViolationSink {
             plugin.reloadConfig();
         }
         FileConfiguration file = plugin.getConfig();
-        boolean migrated = false;
+        if (!configBroken) {
+            CheckFileValues.backupBeforeMerge(file, target, plugin.getLogger()::info);
+        }
+        boolean migrated = CheckFileValues.moveOldIds(file, plugin.getLogger()::info);
         if (!file.getBoolean(DISPLACE_OFF_MIGRATION, false)) {
             // Once: KnockbackDisplace is off until it works properly live (the owner, 2026-11-17). Only once, so an owner
             // who turns one on again keeps it on.
             for (CheckType type : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_B,
                     CheckType.KNOCKBACK_DISPLACE_C}) {
-                String path = "checks." + type.id() + ".enabled";
+                String path = CheckFileValues.path(type, "enabled");
                 if (file.isSet(path) && file.getBoolean(path)) {
                     file.set(path, false);
                     plugin.getLogger().info("config.yml: " + path + " set to false (KnockbackDisplace is off for now)");
                 }
             }
             file.set(DISPLACE_OFF_MIGRATION, true);
+            migrated = true;
+        }
+        // PredictionA's setback was off until legit traces with blocks had measured the check; once, it goes on.
+        if (!file.getBoolean(PREDICTION_SETBACK_MIGRATION)) {
+            String path = CheckFileValues.path(CheckType.PREDICTION_A, "mitigate");
+            if (file.isSet(path) && !file.getBoolean(path)) {
+                file.set(path, true);
+                plugin.getLogger().info("config.yml: " + path + " was the old default false, now true");
+            }
+            file.set(PREDICTION_SETBACK_MIGRATION, true);
             migrated = true;
         }
         if (CheckFileValues.migrate(file, RETIRED_DEFAULTS, plugin.getLogger()::info)) {
@@ -575,16 +624,6 @@ public final class CheckService implements ViolationSink {
                         + " (1.9+ clients are kicked; set it to false to let them in)");
             }
             file.set(VERSION_KICK_MIGRATION, true);
-            migrated = true;
-        }
-        // PredictionA's setback was off until legit traces with blocks had measured the check; once, it goes on.
-        if (!file.getBoolean(PREDICTION_SETBACK_MIGRATION)) {
-            String path = "checks." + CheckType.PREDICTION_A.id() + ".mitigate";
-            if (file.isSet(path) && !file.getBoolean(path)) {
-                file.set(path, true);
-                plugin.getLogger().info("config.yml: " + path + " was the old default false, now true");
-            }
-            file.set(PREDICTION_SETBACK_MIGRATION, true);
             migrated = true;
         }
         // The owner, 2026-11-17: impossible and lagged hits are dropped by default. Once, so an owner who turns one off
@@ -629,24 +668,6 @@ public final class CheckService implements ViolationSink {
         if (migrated) {
             save();
         }
-        CheckConfig next = CheckConfig.defaults();
-        for (CheckType type : CheckType.values()) {
-            ConfigurationSection s = file.getConfigurationSection("checks." + type.id());
-            CheckSettings d = CheckConfig.defaultSettings(type);
-            if (s == null) {
-                continue;
-            }
-            try {
-                next = next.with(type, new CheckSettings(s.getBoolean("enabled", d.enabled),
-                        s.getBoolean("alerts", d.alerts), s.getDouble("threshold", d.threshold),
-                        s.getDouble("decay", d.decay), s.getDouble("margin", d.margin)));
-            } catch (IllegalArgumentException e) {
-                plugin.getLogger().warning("Invalid settings for " + type.id() + " (" + e.getMessage()
-                        + "); using defaults.");
-            }
-        }
-        config = next;
-        Punishments nextPunishments = Punishments.defaults();
         BanRules.Mode mode = BanRules.Mode.parse(file.getString("punishment.mode", "simple"));
         if (mode == null) {
             plugin.getLogger().warning("punishment.mode must be simple or advanced; using simple.");
@@ -659,19 +680,7 @@ public final class CheckService implements ViolationSink {
                         file.getDouble("punishment.advanced.flag-factor", BanRules.DEFAULT_FLAG_FACTOR),
                         file.getDouble("punishment.advanced.combo-bonus", BanRules.DEFAULT_COMBO_BONUS),
                         file.getLong("punishment.memory-minutes", BanRules.DEFAULT_MEMORY_MINUTES));
-        for (CheckType type : CheckType.values()) {
-            String path = "checks." + type.id() + ".";
-            nextPunishments = nextPunishments.withMitigate(type, file.getBoolean(path + "mitigate",
-                    (Boolean) CheckFileValues.defaultValue(type, "mitigate")))
-                    .withSetbackVl(type, file.getInt(path + "setback-vl",
-                            (Integer) CheckFileValues.defaultValue(type, "setback-vl")));
-            nextRules = nextRules
-                    .withBanVl(type, file.getInt(path + "ban-vl", (Integer) CheckFileValues.defaultValue(type, "ban-vl")))
-                    .withWeight(type, file.getDouble(path + "ban-weight",
-                            (Double) CheckFileValues.defaultValue(type, "ban-weight")));
-        }
-        punishments = nextPunishments;
-        banRules = nextRules;
+        readChecks(file, nextRules);
         List<Long> steps = new ArrayList<>();
         for (Object o : file.getList("punishment.escalation", new ArrayList<>())) {
             try {
@@ -788,25 +797,8 @@ public final class CheckService implements ViolationSink {
         if (checks == null) {
             return;
         }
-        java.util.Set<String> keys = new java.util.HashSet<>(java.util.Arrays.asList(CheckFileValues.KEYS));
-        for (String id : checks.getKeys(false)) {
-            CheckType type = CheckType.byId(id);
-            if (type == null || !type.id().equals(id)) {
-                plugin.getLogger().warning("config.yml: checks." + id + " is not a check ID"
-                        + (type != null ? " (did you mean " + type.id() + "?)" : "") + "; ignored.");
-                continue;
-            }
-            ConfigurationSection s = checks.getConfigurationSection(id);
-            if (s == null) {
-                plugin.getLogger().warning("config.yml: checks." + id + " is not a section; ignored.");
-                continue;
-            }
-            for (String key : s.getKeys(false)) {
-                if (!keys.contains(key)) {
-                    plugin.getLogger().warning("config.yml: checks." + id + "." + key + " is not a check setting ("
-                            + String.join(", ", CheckFileValues.KEYS) + "); ignored.");
-                }
-            }
+        for (String problem : CheckFileValues.unknown(checks)) {
+            plugin.getLogger().warning("config.yml: " + problem + "; ignored.");
         }
     }
 
@@ -852,7 +844,7 @@ public final class CheckService implements ViolationSink {
         writeSettings(plugin.getConfig(), type, value);
         save();
         config = config.with(type, value);
-        plugin.getLogger().info(actor + " changed " + type.id() + ": " + value);
+        plugin.getLogger().info(actor + " changed " + Check.label(type) + ": " + value);
     }
 
     /** Replaces the settings of several checks with one save of {@code config.yml} (menu bulk actions). */
@@ -1192,7 +1184,44 @@ public final class CheckService implements ViolationSink {
         CheckFileValues.set(plugin.getConfig(), type, "mitigate", value);
         save();
         punishments = punishments.withMitigate(type, value);
-        plugin.getLogger().info(actor + " set " + type.id() + " mitigate " + (value ? "on" : "off"));
+        plugin.getLogger().info(actor + " set " + Check.label(type) + " mitigate " + (value ? "on" : "off"));
+    }
+
+    /**
+     * Sets one of {@link CheckFileValues#COMMON_KEYS} for a whole check ({@code checks.<check>.<key>}); null takes its
+     * rules back to their defaults. Saves and applies it.
+     */
+    public void setCheck(Check check, String key, Object value, String actor) {
+        setChecks(java.util.Collections.singletonList(check), key, value, actor);
+    }
+
+    /** {@link #setCheck} for several checks with one save. */
+    public void setChecks(List<Check> all, String key, Object value, String actor) {
+        StringBuilder names = new StringBuilder();
+        for (Check check : all) {
+            CheckFileValues.setCheck(plugin.getConfig(), check, key, value);
+            names.append(names.length() == 0 ? "" : ", ").append(check.label());
+        }
+        save();
+        readChecks(plugin.getConfig(), banRules);
+        plugin.getLogger().info(actor + " set " + names + " " + key + " "
+                + (value == null ? "default" : String.valueOf(value)));
+    }
+
+    /** Whether {@code rule} has a ban VL of its own by default; the others never ban unless the owner sets one. */
+    public static boolean bansByDefault(CheckType rule) {
+        return (Integer) CheckFileValues.defaultValue(rule, "ban-vl") > 0;
+    }
+
+    /** Whether at least one rule of {@code check} runs. */
+    public boolean enabled(Check check) {
+        CheckConfig cfg = config;
+        for (CheckType rule : check.rules()) {
+            if (cfg.get(rule).enabled) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Auto-ban rules (mode, ban-vl and weight per check, score); read on network threads. */
@@ -1206,7 +1235,7 @@ public final class CheckService implements ViolationSink {
         CheckFileValues.set(plugin.getConfig(), type, "ban-vl", value);
         save();
         banRules = banRules.withBanVl(type, value);
-        plugin.getLogger().info(actor + " set " + type.id() + " ban-vl " + value);
+        plugin.getLogger().info(actor + " set " + Check.label(type) + " ban-vl " + value);
     }
 
     /** Advanced mode: points per confirmed violation of {@code type} (0 = never counts). */
@@ -1215,7 +1244,7 @@ public final class CheckService implements ViolationSink {
         CheckFileValues.set(plugin.getConfig(), type, "ban-weight", value);
         save();
         banRules = banRules.withWeight(type, value);
-        plugin.getLogger().info(actor + " set " + type.id() + " ban-weight " + value);
+        plugin.getLogger().info(actor + " set " + Check.label(type) + " ban-weight " + value);
     }
 
     public void setBanMode(BanRules.Mode value, String actor) {
@@ -1765,7 +1794,7 @@ public final class CheckService implements ViolationSink {
             // A session that never learned its player (#206): nothing below can attribute it. Reported once.
             if (!warnedNoPlayer) {
                 warnedNoPlayer = true;
-                plugin.getLogger().warning("Dropped a " + v.check.id() + " violation without a player UUID");
+                plugin.getLogger().warning("Dropped a " + Check.label(v.check) + " violation without a player UUID");
             }
             return;
         }
@@ -1866,15 +1895,16 @@ public final class CheckService implements ViolationSink {
         if (!config.get(v.check).alerts) {
             return;
         }
-        long[] last = lastAlert.computeIfAbsent(v.player, k -> new long[CheckType.values().length]);
-        int i = v.check.ordinal();
+        long[] last = lastAlert.computeIfAbsent(v.player, k -> new long[2 * Check.values().length]);
+        // One cooldown per check, whichever of its rules fired, but a weak flag never hides a confirmed one.
+        int i = 2 * Check.of(v.check).ordinal() + (v.confirmed ? 1 : 0);
         if (last[i] != 0L && now - last[i] < alertCooldownNanos) {
             return;
         }
         last[i] = now;
         StringBuilder m = new StringBuilder(160);
         m.append(ChatTheme.PREFIX).append(ChatColor.AQUA).append(v.playerName).append(ChatColor.WHITE)
-                .append(" failed ").append(v.confirmed ? ChatColor.RED : ChatColor.GOLD).append(v.check.id())
+                .append(" failed ").append(v.confirmed ? ChatColor.RED : ChatColor.GOLD).append(Check.label(v.check))
                 .append(ChatColor.WHITE).append(" x").append(v.count).append(v.confirmed ? ChatColor.RED + " !" : "")
                 .append(test ? ChatColor.GRAY + " [test]" : "").append(' ')
                 .append(severityColor(severity)).append(severity.label);
@@ -2147,7 +2177,8 @@ public final class CheckService implements ViolationSink {
     }
 
     private static String format(Violation v) {
-        return v.playerName + " " + v.player + " " + v.check.id() + " count=" + v.count + " confirmed=" + v.confirmed
+        return v.playerName + " " + v.player + " " + Check.of(v.check).label() + "(" + Check.rule(v.check) + ") count="
+                + v.count + " confirmed=" + v.confirmed
                 + String.format(Locale.ROOT, " buffer=%.2f magnitude=%.4f ping=%s ", v.buffer, v.magnitude,
                 v.pingNanos < 0 ? "-" : String.format(Locale.ROOT, "%.1fms", v.pingNanos / 1e6)) + v.detail;
     }

@@ -266,6 +266,9 @@ standalone's once); no thread may be left behind by the reloads (by name; Bukkit
 come and go on their own). LiveHelper's `livepipe`
 prints each player's netty handler names. Report: `live-packetevents-report.md`.
 
+The first server also starts with a `config.yml` from before the 24 checks (`MenuTour`): its values must have moved with
+`config-before-merge.yml` beside it, and an operator opens every check in `/ac menu` and turns one off and on.
+
 The plugin loads after a standalone PacketEvents (`softdepend`), so the order on every connection is fixed:
 `decompress, pe-decoder-cryon, pe-decoder-packetevents, decoder` and
 `compress, pe-encoder-cryon, pe-encoder-packetevents, encoder`. Inbound we read each packet before every

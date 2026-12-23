@@ -5,6 +5,7 @@ import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.github.retrooper.packetevents.util.TimeStampMode;
 import io.github.retrooper.packetevents.factory.spigot.SpigotPacketEventsBuilder;
+import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.wall.RayShapes;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -276,9 +277,18 @@ public final class AntiCheatPlugin extends JavaPlugin {
         mainTick.start();
         StringBuilder active = new StringBuilder();
         StringBuilder off = new StringBuilder();
-        for (CheckType type : CheckType.values()) {
-            StringBuilder to = checks.config().get(type).enabled ? active : off;
-            to.append(to.length() == 0 ? "" : ", ").append(type.id());
+        for (Check check : Check.values()) {
+            StringBuilder rulesOff = new StringBuilder();
+            for (CheckType rule : check.rules()) {
+                if (!checks.config().get(rule).enabled) {
+                    rulesOff.append(rulesOff.length() == 0 ? "" : " ").append(Check.rule(rule));
+                }
+            }
+            StringBuilder to = checks.enabled(check) ? active : off;
+            to.append(to.length() == 0 ? "" : ", ").append(check.label());
+            if (to == active && rulesOff.length() > 0) {
+                to.append(" (without ").append(rulesOff).append(')');
+            }
         }
         getLogger().info("Checks active: " + active + ". Off: " + (off.length() == 0 ? "none" : off.toString()) + ". "
                 + "Auto-ban: " + checks.autoBan() + ", cancel hits: " + checks.cancelHits() + ", setback: "

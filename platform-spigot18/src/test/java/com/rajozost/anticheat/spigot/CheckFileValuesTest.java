@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
 import java.io.InputStreamReader;
 import java.io.Reader;
@@ -68,8 +69,8 @@ class CheckFileValuesTest {
         List<String> log = new ArrayList<>();
         CheckFileValues.migrate(file, retired(), log::add);
         List<String> expected = new ArrayList<>();
-        expected.add("ReachA.alerts = false");
-        expected.add("TimerA.ban-vl = 7");
+        expected.add("Reach.rules.A.alerts = false");
+        expected.add("Timer.rules.A.ban-vl = 7");
         assertEquals(expected, left(file));
         // The long config still lists BacktrackD and CombatScoreA (removed): their removal is logged too.
         assertTrue(log.contains("config.yml: checks.BacktrackD removed, that check no longer exists (STATUS.md)"),
@@ -77,7 +78,7 @@ class CheckFileValuesTest {
         assertTrue(log.contains("config.yml: checks.CombatScoreA removed, that check no longer exists (STATUS.md)"),
                 log.toString());
         assertFalse(file.isSet("checks.CombatScoreA"));
-        assertTrue(log.stream().anyMatch(l -> l.startsWith("config.yml: checks.ReachB.threshold was the old default 2.5")),
+        assertTrue(log.stream().anyMatch(l -> l.startsWith("config.yml: checks.Reach.rules.B.threshold was the old default 2.5")),
                 log.toString());
     }
 
@@ -88,11 +89,11 @@ class CheckFileValuesTest {
         file.set(CheckFileValues.SHORT_CONFIG_MIGRATION, true);
         file.set("checks.KnockbackDisplaceC.enabled", false);
         assertTrue(CheckFileValues.migrate(file, retired(), s -> { }));
-        assertFalse(file.isSet("checks.KnockbackDisplaceC.enabled"));
+        assertFalse(file.isSet("checks.KillAura.rules.KnockbackDisplaceC.enabled"));
         assertEquals(retired().length, file.getInt(CheckFileValues.RETIRED_MIGRATION));
-        file.set("checks.KnockbackDisplaceC.enabled", false);
+        file.set("checks.KillAura.rules.KnockbackDisplaceC.enabled", false);
         assertFalse(CheckFileValues.migrate(file, retired(), s -> { }));
-        assertFalse(file.getBoolean("checks.KnockbackDisplaceC.enabled", true));
+        assertFalse(file.getBoolean("checks.KillAura.rules.KnockbackDisplaceC.enabled", true));
     }
 
     /** A retired check's values are removed, owner changes too: the check no longer runs. */
@@ -122,7 +123,7 @@ class CheckFileValuesTest {
         file.set("checks.ReachA.enabled", false);
         List<String> log = new ArrayList<>();
         assertTrue(CheckFileValues.migrate(file, retired(), log::add));
-        assertEquals(java.util.Collections.singleton("ReachA"), file.getConfigurationSection("checks").getKeys(false));
+        assertEquals(java.util.Collections.singletonList("Reach.rules.A.enabled = false"), left(file));
         for (String id : CheckFileValues.REMOVED_CHECKS) {
             assertTrue(log.contains("config.yml: checks." + id + " removed, that check no longer exists (STATUS.md)"), id);
         }
@@ -144,12 +145,12 @@ class CheckFileValuesTest {
     void writingTheDefaultRemovesTheKeyAndEmptySection() {
         YamlConfiguration file = new YamlConfiguration();
         CheckFileValues.set(file, CheckType.REACH_A, "alerts", false);
-        assertFalse(file.getBoolean("checks.ReachA.alerts", true));
+        assertFalse(file.getBoolean("checks.Reach.rules.A.alerts", true));
         CheckFileValues.set(file, CheckType.REACH_A, "alerts", true);
-        assertNull(file.get("checks.ReachA"));
+        assertNull(file.get("checks.Reach"));
         // 0 and 0.0 are the same default.
         CheckFileValues.set(file, CheckType.BLINK_D, "ban-weight", 0);
-        assertNull(file.get("checks.BlinkD"));
+        assertNull(file.get("checks.Blink"));
     }
 
     @Test
@@ -160,22 +161,22 @@ class CheckFileValuesTest {
             for (String key : CheckFileValues.KEYS) {
                 Object value = CheckFileValues.defaultValue(type, key);
                 CheckFileValues.set(file, type, key, value);
-                assertFalse(file.isSet("checks." + type.id() + "." + key));
+                assertFalse(file.isSet(CheckFileValues.path(type, key)));
                 Object changed = value instanceof Boolean ? !((Boolean) value)
                         : ((Number) value).doubleValue() + 1.0D;
                 CheckFileValues.set(file, type, key, changed);
-                assertTrue(CheckFileValues.same(file.get("checks." + type.id() + "." + key), changed));
+                assertTrue(CheckFileValues.same(file.get(CheckFileValues.path(type, key)), changed));
             }
         }
         YamlConfiguration reloaded = new YamlConfiguration();
         reloaded.loadFromString(file.saveToString());
         for (CheckType type : CheckType.values()) {
             for (String key : CheckFileValues.KEYS) {
-                String path = "checks." + type.id() + "." + key;
+                String path = CheckFileValues.path(type, key);
                 assertTrue(CheckFileValues.same(file.get(path), reloaded.get(path)), path);
                 CheckFileValues.set(reloaded, type, key, CheckFileValues.defaultValue(type, key));
             }
-            assertNull(reloaded.get("checks." + type.id()));
+            assertNull(reloaded.get("checks." + Check.of(type).label() + ".rules." + Check.rule(type)));
         }
         assertTrue(left(reloaded).isEmpty());
         assertEquals(123, reloaded.getInt("alerts.cooldown-ms"));
@@ -188,9 +189,9 @@ class CheckFileValuesTest {
         CheckFileValues.set(file, type, "alerts", false);
         CheckFileValues.set(file, type, "enabled", false);
         CheckFileValues.set(file, type, "alerts", CheckFileValues.defaultValue(type, "alerts"));
-        assertFalse(file.isSet("checks.ReachA.alerts"));
-        assertTrue(file.isSet("checks.ReachA.enabled"));
-        assertFalse(file.getBoolean("checks.ReachA.enabled", true));
+        assertFalse(file.isSet("checks.Reach.rules.A.alerts"));
+        assertTrue(file.isSet("checks.Reach.rules.A.enabled"));
+        assertFalse(file.getBoolean("checks.Reach.rules.A.enabled", true));
     }
 
 
@@ -204,4 +205,158 @@ class CheckFileValuesTest {
         assertTrue(CheckFileValues.same(2, 2.0D));
     }
 
+    /** What a rule ran with before the checks were gathered: its own section or the default. */
+    private static Object before(ConfigurationSection file, CheckType type, String key) {
+        Object own = file.get("checks." + type.id() + "." + key, null);
+        return own == null ? CheckFileValues.defaultValue(type, key) : own;
+    }
+
+    private static YamlConfiguration current() throws Exception {
+        YamlConfiguration file = new YamlConfiguration();
+        file.set(CheckFileValues.SHORT_CONFIG_MIGRATION, true);
+        file.set(CheckFileValues.RETIRED_MIGRATION, retired().length);
+        return file;
+    }
+
+    /** Whatever an owner had set, every rule runs with exactly the values it had before. */
+    @Test
+    void gatheringTheChecksChangesNoValue() throws Exception {
+        java.util.Random random = new java.util.Random(24);
+        for (int round = 0; round < 150; round++) {
+            YamlConfiguration file = current();
+            double share = random.nextDouble();
+            boolean allOff = random.nextInt(4) == 0;
+            for (CheckType type : CheckType.values()) {
+                for (String key : CheckFileValues.KEYS) {
+                    Object standard = CheckFileValues.defaultValue(type, key);
+                    if (random.nextDouble() < share) {
+                        file.set("checks." + type.id() + "." + key, standard instanceof Boolean
+                                ? (Object) (!allOff && random.nextBoolean())
+                                : standard instanceof Integer ? (Object) random.nextInt(30)
+                                : (Object) (random.nextInt(30) / 10.0D));
+                    }
+                }
+            }
+            YamlConfiguration old = new YamlConfiguration();
+            old.loadFromString(file.saveToString());
+            assertTrue(CheckFileValues.migrate(file, retired(), s -> { }));
+            YamlConfiguration saved = new YamlConfiguration();
+            saved.loadFromString(file.saveToString());
+            for (CheckType type : CheckType.values()) {
+                assertFalse(saved.isSet("checks." + type.id()), type.id());
+                for (String key : CheckFileValues.KEYS) {
+                    Object was = before(old, type, key);
+                    Object is = CheckFileValues.value(saved, type, key);
+                    assertTrue(CheckFileValues.same(is, was), type.id() + "." + key + " was " + was + ", is " + is);
+                }
+            }
+            assertEquals(java.util.Collections.emptyList(),
+                    CheckFileValues.unknown(saved.contains("checks") ? saved.getConfigurationSection("checks")
+                            : saved.createSection("checks")));
+            assertFalse(CheckFileValues.migrate(saved, retired(), s -> { }));
+        }
+    }
+
+    @Test
+    void aCheckIsOffOnlyIfAllItsRulesWere() throws Exception {
+        YamlConfiguration file = current();
+        for (CheckType rule : Check.WALL.rules()) {
+            file.set("checks." + rule.id() + ".enabled", false);
+        }
+        file.set("checks.ReachA.enabled", false);
+        CheckFileValues.migrate(file, retired(), s -> { });
+        assertEquals(java.util.Arrays.asList("Reach.rules.A.enabled = false", "Wall.enabled = false"),
+                left(file).stream().sorted().collect(java.util.stream.Collectors.toList()));
+    }
+
+    /** An old name pasted in later still works; a value the rule already has wins. */
+    @Test
+    void anOldNameMovesAtAnyTime() throws Exception {
+        YamlConfiguration file = current();
+        file.set(CheckFileValues.MERGE_MIGRATION, true);
+        file.set("checks.MisplaceA.margin", 0.5D);
+        file.set("checks.ReachA.margin", 0.1D);
+        file.set("checks.Reach.rules.A.margin", 0.2D);
+        List<String> log = new ArrayList<>();
+        assertTrue(CheckFileValues.migrate(file, retired(), log::add));
+        assertEquals(0.5D, CheckFileValues.value(file, CheckType.MISPLACE_A, "margin"));
+        assertEquals(0.2D, CheckFileValues.value(file, CheckType.REACH_A, "margin"));
+        assertTrue(log.contains("config.yml: checks.MisplaceA is now checks.Reach.rules.MisplaceA"), log.toString());
+    }
+
+    @Test
+    void aSwitchedOffCheckKeepsItsRulesAndOneCanBeTurnedOnAlone() {
+        YamlConfiguration file = new YamlConfiguration();
+        CheckFileValues.set(file, CheckType.WALL_B, "enabled", false);
+        CheckFileValues.setCheck(file, Check.WALL, "enabled", false);
+        for (CheckType rule : Check.WALL.rules()) {
+            assertEquals(false, CheckFileValues.value(file, rule, "enabled"));
+        }
+        CheckFileValues.setCheck(file, Check.WALL, "enabled", true);
+        assertEquals(java.util.Collections.singletonList("Wall.rules.B.enabled = false"), left(file));
+        CheckFileValues.setCheck(file, Check.WALL, "enabled", false);
+        CheckFileValues.set(file, CheckType.WALL_C, "enabled", true);
+        for (CheckType rule : Check.WALL.rules()) {
+            assertEquals(rule == CheckType.WALL_C, CheckFileValues.value(file, rule, "enabled"), rule.id());
+        }
+        // The last rule goes off too, then the whole check on: all of its rules, not none.
+        CheckFileValues.set(file, CheckType.WALL_C, "enabled", false);
+        CheckFileValues.setCheck(file, Check.WALL, "enabled", true);
+        assertTrue(left(file).isEmpty(), left(file).toString());
+    }
+
+    @Test
+    void aBanVlForACheckLeavesItsSilentRulesSilent() {
+        YamlConfiguration file = new YamlConfiguration();
+        for (Check check : Check.values()) {
+            CheckFileValues.setCheck(file, check, "ban-vl", 7);
+            CheckFileValues.setCheck(file, check, "ban-weight", 9.0D);
+        }
+        int silent = 0;
+        for (CheckType rule : CheckType.values()) {
+            boolean bans = (Integer) CheckFileValues.defaultValue(rule, "ban-vl") > 0;
+            silent += bans ? 0 : 1;
+            assertEquals(bans ? 7 : 0, CheckFileValues.value(file, rule, "ban-vl"), rule.id());
+            if ((Double) CheckFileValues.defaultValue(rule, "ban-weight") == 0.0D) {
+                assertEquals(0.0D, CheckFileValues.value(file, rule, "ban-weight"), rule.id());
+            }
+        }
+        assertTrue(silent > 0);
+        // A rule's own value wins, also when it is the default the check's value replaced.
+        Object standard = CheckFileValues.defaultValue(CheckType.REACH_A, "ban-vl");
+        CheckFileValues.set(file, CheckType.REACH_A, "ban-vl", standard);
+        assertEquals(standard, CheckFileValues.value(file, CheckType.REACH_A, "ban-vl"));
+        CheckFileValues.setCheck(file, Check.REACH, "ban-vl", null);
+        assertEquals(standard, CheckFileValues.value(file, CheckType.REACH_B, "ban-vl"));
+    }
+
+    @Test
+    void mistakesAreNamed() {
+        YamlConfiguration file = new YamlConfiguration();
+        file.set("checks.reach.enabled", false);
+        file.set("checks.reachb.enabled", false);
+        file.set("checks.Aim.margin", 1);
+        file.set("checks.Wall.rules.Z.margin", 1);
+        file.set("checks.Wall.rules.A.margins", 1);
+        file.set("checks.Fly.enabled", false);
+        List<String> problems = CheckFileValues.unknown(file.getConfigurationSection("checks"));
+        assertEquals(6, problems.size(), problems.toString());
+        assertTrue(problems.contains("checks.reach is not a check (did you mean Reach?)"), problems.toString());
+        assertTrue(problems.contains("checks.reachb is not a check (did you mean checks.Reach.rules.B?)"));
+        assertTrue(problems.contains("checks.Aim.margin belongs to a rule (checks.Aim.rules.<rule>.margin)"));
+        assertTrue(problems.get(3).startsWith("checks.Wall.rules.Z is not a rule (A, B"), problems.toString());
+    }
+
+    @Test
+    void theFileIsCopiedOnceBeforeTheMove(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        java.nio.file.Path target = dir.resolve("config.yml");
+        java.nio.file.Files.write(target, "checks:\n  ReachA:\n    alerts: false # mine\n".getBytes(StandardCharsets.UTF_8));
+        YamlConfiguration file = YamlConfiguration.loadConfiguration(target.toFile());
+        CheckFileValues.backupBeforeMerge(file, target.toFile(), s -> { });
+        java.nio.file.Path copy = dir.resolve(CheckFileValues.BACKUP);
+        assertTrue(new String(java.nio.file.Files.readAllBytes(copy), StandardCharsets.UTF_8).contains("# mine"));
+        java.nio.file.Files.write(target, "checks: {}\n".getBytes(StandardCharsets.UTF_8));
+        CheckFileValues.backupBeforeMerge(file, target.toFile(), s -> { });
+        assertTrue(new String(java.nio.file.Files.readAllBytes(copy), StandardCharsets.UTF_8).contains("# mine"));
+    }
 }

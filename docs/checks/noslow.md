@@ -47,11 +47,14 @@ use while the client moves at full speed.
 | `C08` face 255 with a sword | in use until ended |
 | `C08` with a bow and an arrow in the inventory (or creative) | in use until ended |
 | `C08` with food (hunger 18 or less; golden apple always), drinkable potion, milk | in use for the next 30 transactions the client answers (the server finishes after 32 ticks and only then sends `S19`) |
-| `C08` with food at hunger 19 | not judged: the client may still see 20 and not eat |
+| `C08` with food at hunger 19 | not judged: the client may still see 20 and not eat (also at 18 or less until it has answered past the `S06` that made it hungry) |
 | `C08` with anything else (rod, snowball, block, splash potion, empty bow) | not in use |
-| `C07` release, `C09` to another slot, `S09`, respawn | ended |
+| `C07` release, `C09` to another slot, `S09` to another slot, respawn | ended |
+| `S09` to the slot in hand | nothing by itself; a use before it is not sure any more (a switch of the client's own just before it is never reported) |
 | `C07` drop (Q) | nothing by itself: `EntityPlayerSP.dropOneItem` only sends the packet, the client keeps using the item until the server's `S2F` for the smaller stack replaces it (next row). Eat + jump + drop is full speed from that tick on, not before (2026-11-18) |
-| `S2F` for the held hotbar slot (any hotbar slot while the held slot is unknown), `S2F` in another window, `S30` | ended: the client compares the stack in hand by identity and stops when it is replaced |
+| `S2F` for the held hotbar slot, `S30` | ended: the client compares the stack in hand by identity and stops when it is replaced |
+| `S2F` for any hotbar slot while the held slot is unknown, `S2F` in another window | may have ended: not judged until the next use |
+| `S2F` for a slot the client switches to before it arrives | ends a use of that slot when it arrives |
 
 `C08` uses without a `traceItemUse` record (traces before this check) are never judged.
 

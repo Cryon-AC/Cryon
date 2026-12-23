@@ -84,7 +84,8 @@ a one-block gap (the 1.8 server sets a 1.8-high player back out of blocks).
   detects the method at startup (log line `Client versions: this server's ViaVersion ...`) and reports it per session
   (`ConnectionEvents.clientTickEnd`, trace record 68); a proxy's ViaVersion is never assumed to do it. A teleport
   answer counts as the movement of its tick (`markMovementReceived`): after a teleport to the last sent position the
-  tick has no flying packet of its own. From 5.13.1 (#5178) a dead player's flying packets stop after 20 ticks.
+  tick has no flying packet of its own; PredictionA tries that idle tick once per answer
+  (`PlayerContext.answersHideTicks`). From 5.13.1 (#5178) a dead player's flying packets stop after 20 ticks.
 - **A tick end proves no player tick** (1.21.2+, `PlayerContext.tickEndAlone`). 1.21.4+ `LocalPlayer.tick` runs only
   once `hasClientLoaded`: after every join and respawn the player hangs where the teleport put it, neither falling nor
   taking knockback, until its section is compiled (up to 1.21.8 59 ticks at most, `clientLoadedTimeoutTimer`; from

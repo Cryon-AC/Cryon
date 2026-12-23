@@ -26,7 +26,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * cheat must be flagged and a legit walker not; every connection carries our handlers exactly once (and the
  * standalone's once, when it is there); then three {@code /reload}s with nobody online must leave no extra handlers
  * and no extra threads (by name, beyond Bukkit's async pool and the JDK's keep-alive timer), and a reach cheat
- * joining afterwards must be flagged again. {@code -Dlive.scenario=packetevents};
+ * joining afterwards must be flagged again. The first server starts with an old config.yml and has its menu opened
+ * ({@link MenuTour}). {@code -Dlive.scenario=packetevents};
  * report {@code live-test/build/live/live-packetevents-report.md}.
  */
 class LivePacketEventsTest {
@@ -65,7 +66,7 @@ class LivePacketEventsTest {
                 if (standalone) {
                     server.standalonePacketEvents();
                 } else {
-                    server.oldDataFolder();
+                    server.oldDataFolder(MenuTour.OLD_CONFIG);
                 }
                 server.start(null);
                 if (!standalone) {
@@ -77,6 +78,7 @@ class LivePacketEventsTest {
                     if (!moved) {
                         found.add("plugins/AntiCheat189 was not moved to plugins/Cryon");
                     }
+                    MenuTour.run(server, found, report);
                 }
                 run(server, standalone, found, report);
                 server.close();
