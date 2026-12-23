@@ -171,6 +171,8 @@ public final class PlayerPhysics {
     public boolean crouched;
     /** Fall distance as the client counts it (float up to 1.21.4), NaN not known. 1.16.2+: a sneak edge in the air. */
     public double fallDistance = Double.NaN;
+    /** How far the client's may be from {@link #fallDistance}: ticks it left out rose and fell unseen. */
+    public double fallSlack;
     /** Pitch in degrees: a swimming 1.13+ client sinks or rises along its look. */
     public float pitch;
     /**
@@ -264,11 +266,18 @@ public final class PlayerPhysics {
         grazed = o.grazed;
         protocol = o.protocol;
         crouched = o.crouched;
+        frictionPick = o.frictionPick;
         fallDistance = o.fallDistance;
+        fallSlack = o.fallSlack;
         heldSupport = o.heldSupport;
         supportX = o.supportX;
         supportY = o.supportY;
         supportZ = o.supportZ;
+        supportSplit = o.supportSplit;
+        thereX = o.thereX;
+        thereZ = o.thereZ;
+        goneX = o.goneX;
+        goneZ = o.goneZ;
         lastMoveX = o.lastMoveX;
         lastMoveZ = o.lastMoveZ;
         pitch = o.pitch;
@@ -314,6 +323,7 @@ public final class PlayerPhysics {
             body = first.body;
             if (inWater) {
                 fallDistance = 0.0D;
+                fallSlack = 0.0D;
             }
             if (inLava) {
                 fallDistance = protocol >= Protocols.V1_21_5 ? fallDistance * 0.5D
@@ -708,6 +718,7 @@ public final class PlayerPhysics {
             }
             if (Protocols.newerThan18(protocol)) {
                 fallDistance = 0.0D;
+                fallSlack = 0.0D;
             }
             ladderHeld = flying && motionY != free;
         }
@@ -1836,8 +1847,18 @@ public final class PlayerPhysics {
             }
             return false;
         }
-        double left = protocol >= Protocols.V1_21_5 ? step - fallDistance : (double) (STEP_F - (float) fallDistance);
-        return fallDistance < step && !canFall(w, 0.0D, 0.0D, left);
+        boolean above = groundAfterFall(w, fallDistance);
+        if (fallSlack > 0.0D) {
+            double other = above ? fallDistance + fallSlack : Math.max(0.0D, fallDistance - fallSlack);
+            uncertain |= groundAfterFall(w, other) != above;
+        }
+        return above;
+    }
+
+    private boolean groundAfterFall(BlockStates w, double fall) {
+        double step = (double) STEP_F;
+        double left = protocol >= Protocols.V1_21_5 ? step - fall : (double) (STEP_F - (float) fall);
+        return fall < step && !canFall(w, 0.0D, 0.0D, left);
     }
 
     private static final float STEP_F = 0.6F;
@@ -2021,6 +2042,7 @@ public final class PlayerPhysics {
             z += rz;
         }
         heldSupport = false;
+        supportSplit = false;
         lastMoveX = rx;
         lastMoveZ = rz;
         boolean xClip = Protocols.clipByEpsilon(protocol) ? Math.abs(rx - ox) >= (double) 1.0E-5F : ox != rx;
@@ -2044,6 +2066,11 @@ public final class PlayerPhysics {
             // The jump key against the sinking of a liquid leaves a rest (or none) whose sign decides the on-ground.
             uncertain = true;
         }
+        if (stepped && oy < 0.0D && Math.abs(oy - ry) < 1.0E-9D && protocol < Protocols.V1_21) {
+            // Stepped off the edge it was landing on and all the way down again: whether that sum is the fall it wanted
+            // to the last bit decides the on-ground, and a motion followed from positions is not known to that bit.
+            uncertain = true;
+        }
         if (!inWater && protocol != Protocols.V1_21_4
                 && !(dry && Math.abs(rx) <= 0.7D && Math.abs(rz) <= 0.7D && ry <= 0.2D && ry >= -1.0D)) {
             // LivingEntity.checkFallDamage: a player not in water is tested, and pushed, again where the move ended.
@@ -2051,6 +2078,7 @@ public final class PlayerPhysics {
         }
         if (onGround) {
             fallDistance = 0.0D;
+            fallSlack = 0.0D;
         } else if (ry < 0.0D && !(inWater && protocol >= Protocols.V1_21_5)) {
             fallDistance = protocol >= Protocols.V1_21_5 ? fallDistance - (double) (float) ry
                     : protocol >= Protocols.V1_18_2 ? (double) ((float) fallDistance - (float) ry)
@@ -2130,14 +2158,14 @@ public final class PlayerPhysics {
         return it && (s & BlockStates.OR_AIR) != 0 ? -1 : it ? 1 : 0;
     }
 
-    /** {@link #is} of the blocks at height {@code by} the supporting block (1.20+) may be over. */
+    /** {@link #is} of the block at height {@code by} in the column of the supporting block (1.20+). */
     private int isSupport(BlockStates w, int by, int id) {
         supportCells(w);
         int first = is(w.state(supportX0, by, supportZ0), id);
         for (int i = supportX0; i <= supportX1; i++) {
             for (int k = supportZ0; k <= supportZ1; k++) {
                 if (is(w.state(i, by, k), id) != first) {
-                    return -1;
+                    return supportCell(w) ? is(w.state(heldX, by, heldZ), id) : -1;
                 }
             }
         }
@@ -2206,6 +2234,23 @@ public final class PlayerPhysics {
     private double supportX;
     private double supportY;
     private double supportZ;
+    private int heldX;
+    private int heldZ;
+    /**
+     * 1.20+: the last move ended over a block the client may have broken, and which block held it up hangs on it: its
+     * column with that block there, and with it gone ({@link #splitSupport}). The next friction comes from the one it
+     * was then, whether the block has come back since or not.
+     */
+    private boolean supportSplit;
+    private int thereX;
+    private int thereZ;
+    private int goneX;
+    private int goneZ;
+    /**
+     * 1.20+, a block under the box the client may have broken: it held the client up in the last tick (1), or was gone
+     * then (2); 0 not known.
+     */
+    int frictionPick;
     private int supportX0;
     private int supportX1;
     private int supportZ0;
@@ -2501,6 +2546,7 @@ public final class PlayerPhysics {
         if (fluid.found) {
             inWater = true;
             fallDistance = 0.0D;
+            fallSlack = 0.0D;
             if (!flying) {
                 flowPush(fluid.flowX * 0.014D, fluid.flowY * 0.014D, fluid.flowZ * 0.014D);
             }
@@ -2632,6 +2678,7 @@ public final class PlayerPhysics {
         if (web && !flying) {
             inWeb = true;
             fallDistance = 0.0D;
+            fallSlack = 0.0D;
         }
     }
 
@@ -2775,11 +2822,13 @@ public final class PlayerPhysics {
 
     /**
      * 1.9+: the block at {@link Protocols#frictionY}. From 1.20 friction comes from the block that supports the box
-     * ({@code mainSupportingBlockPos}), which may be another column than the centre's: a box over cells of different
-     * friction is uncertain.
+     * ({@code mainSupportingBlockPos}), which may be another column than the centre's ({@link #supportFriction}).
      */
     private float slipperinessModern(BlockStates w) {
         int by = Protocols.frictionY(protocol, y);
+        if (supportSplit) {
+            return pickFriction(friction(w.state(thereX, by, thereZ)), friction(w.state(goneX, by, goneZ)));
+        }
         float f = friction(w.state(floor(x), by, floor(z)));
         if (protocol >= Protocols.V1_20) {
             supportCells(w);
@@ -2787,12 +2836,112 @@ public final class PlayerPhysics {
             for (int i = supportX0; i <= supportX1; i++) {
                 for (int k = supportZ0; k <= supportZ1; k++) {
                     if (friction(w.state(i, by, k)) != f) {
-                        uncertain = true;
+                        return supportFriction(w, by);
                     }
                 }
             }
         }
         return f;
+    }
+
+    /**
+     * How much more or less of its move along the ground a client that starts up to {@code off} beside this one may
+     * keep: the widest difference of the frictions there (the edge of ice).
+     */
+    float frictionBeside(BlockStates w, double off) {
+        int by = Protocols.newerThan18(protocol) ? Protocols.frictionY(protocol, y) : floor(y) - 1;
+        // 1.20+: any block under the box may be the one that holds it up.
+        double side = protocol >= Protocols.V1_20 ? HALF_WIDTH + off : off;
+        float least = 1.0F;
+        float most = 0.0F;
+        for (int i = floor(x - side); i <= floor(x + side); i++) {
+            for (int k = floor(z - side); k <= floor(z + side); k++) {
+                int s = w.state(i, by, k);
+                float f = s == BlockStates.UNKNOWN ? 0.6F : slipperiness(BlockStates.first(s) >>> 4);
+                least = Math.min(least, f);
+                most = Math.max(most, f);
+            }
+        }
+        return (most - least) * 0.91F;
+    }
+
+    /** After a tick: keeps the supporting block with the blocks the client may have broken there and gone. */
+    void splitSupport(BlockStates w, MovementPredictor.DigView dig) {
+        boolean air = dig.air;
+        boolean unsure = uncertain;
+        uncertain = false;
+        dig.air = false;
+        boolean found = supportCell(w);
+        thereX = found ? heldX : floor(x);
+        thereZ = found ? heldZ : floor(z);
+        dig.air = true;
+        found = supportCell(w);
+        goneX = found ? heldX : floor(x);
+        goneZ = found ? heldZ : floor(z);
+        dig.air = air;
+        supportSplit = !uncertain && (thereX != goneX || thereZ != goneZ);
+        uncertain = unsure;
+    }
+
+    /** The friction of the block that held the client up, over blocks of more than one. */
+    private float supportFriction(BlockStates w, int by) {
+        if (!supportCell(w.there())) {
+            uncertain = true;
+            return 0.6F;
+        }
+        float there = friction(w.state(heldX, by, heldZ));
+        if (!supportCell(w)) {
+            // Nothing else held it up.
+            return there;
+        }
+        return pickFriction(there, friction(w.state(heldX, by, heldZ)));
+    }
+
+    private float pickFriction(float there, float gone) {
+        uncertain |= there != gone && frictionPick == 0;
+        return frictionPick == 2 ? gone : there;
+    }
+
+    /**
+     * 1.20+ {@code Entity.checkSupportingBlock} after the last move: the block under the box whose centre is nearest, or
+     * with none there, under the box moved back. Its column is {@link #heldX}, {@link #heldZ}; false: none.
+     */
+    private boolean supportCell(BlockStates w) {
+        double px = heldSupport ? supportX : x;
+        double py = heldSupport ? supportY : y;
+        double pz = heldSupport ? supportZ : z;
+        return supportCell(w, px, py, pz, 0.0D, 0.0D) || supportCell(w, px, py, pz, lastMoveX, lastMoveZ);
+    }
+
+    private boolean supportCell(BlockStates w, double px, double py, double pz, double backX, double backZ) {
+        double minX = px - HALF_WIDTH - backX;
+        double maxX = px + HALF_WIDTH - backX;
+        double minZ = pz - HALF_WIDTH - backZ;
+        double maxZ = pz + HALF_WIDTH - backZ;
+        double best = Double.MAX_VALUE;
+        // Of two as near the last one in BlockPos.compareTo: y, z, x.
+        for (int j = floor(py - 1.0E-6D) - 1; j <= floor(py); j++) {
+            for (int k = floor(minZ); k <= floor(maxZ); k++) {
+                for (int i = floor(minX); i <= floor(maxX); i++) {
+                    boxes.clear();
+                    BlockShapes.collect(w, i, j, k, minX, py - 1.0E-6D, minZ, maxX, py, maxZ, boxes);
+                    uncertain |= boxes.uncertain();
+                    if (boxes.size() == 0) {
+                        continue;
+                    }
+                    double dx = i + 0.5D - px;
+                    double dy = j + 0.5D - py;
+                    double dz = k + 0.5D - pz;
+                    double d = dx * dx + dy * dy + dz * dz;
+                    if (d <= best) {
+                        best = d;
+                        heldX = i;
+                        heldZ = k;
+                    }
+                }
+            }
+        }
+        return best < Double.MAX_VALUE;
     }
 
     /** Slipperiness of a state (not known: the first one's and the tick is uncertain). */
@@ -3093,17 +3242,31 @@ public final class PlayerPhysics {
      * move the wall stopped there would have left none.
      */
     int wallsAhead(BlockStates w) {
+        return wallsAhead(w, this);
+    }
+
+    /** {@link #wallsAhead(BlockStates)}, also a wall the body touched on its way {@code from} there. */
+    int wallsAhead(BlockStates w, PlayerPhysics from) {
         boolean before = uncertain;
         box();
+        double backX = from.x - x;
+        double backY = from.y - y;
+        double backZ = from.z - z;
+        double minX = bMinX + Math.min(0.0D, backX) + TOUCH;
+        double minY = bMinY + Math.min(0.0D, backY) + TOUCH;
+        double minZ = bMinZ + Math.min(0.0D, backZ) + TOUCH;
+        double maxX = bMaxX + Math.max(0.0D, backX) - TOUCH;
+        double maxY = bMaxY + Math.max(0.0D, backY) - TOUCH;
+        double maxZ = bMaxZ + Math.max(0.0D, backZ) - TOUCH;
         int ahead = 0;
         if (motionX != 0.0D) {
-            collide(w, motionX > 0.0D ? bMaxX : bMinX - TOUCH, bMinY + TOUCH, bMinZ + TOUCH,
-                    motionX > 0.0D ? bMaxX + TOUCH : bMinX, bMaxY - TOUCH, bMaxZ - TOUCH);
+            collide(w, motionX > 0.0D ? bMaxX : bMinX - TOUCH, minY, minZ,
+                    motionX > 0.0D ? bMaxX + TOUCH : bMinX, maxY, maxZ);
             ahead = boxes.size() > 0 ? 1 : 0;
         }
         if (motionZ != 0.0D) {
-            collide(w, bMinX + TOUCH, bMinY + TOUCH, motionZ > 0.0D ? bMaxZ : bMinZ - TOUCH, bMaxX - TOUCH,
-                    bMaxY - TOUCH, motionZ > 0.0D ? bMaxZ + TOUCH : bMinZ);
+            collide(w, minX, minY, motionZ > 0.0D ? bMaxZ : bMinZ - TOUCH, maxX, maxY,
+                    motionZ > 0.0D ? bMaxZ + TOUCH : bMinZ);
             ahead |= boxes.size() > 0 ? 2 : 0;
         }
         uncertain = before;

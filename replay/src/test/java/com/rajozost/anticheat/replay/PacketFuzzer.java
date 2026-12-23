@@ -405,6 +405,8 @@ final class PacketFuzzer {
      */
     private boolean firstOfFrame = true;
     private boolean using;
+    /** {@link #using} is the shield in the off hand. */
+    private boolean shieldUp;
     private int useLeft;
     private boolean digging;
     private boolean digKey;
@@ -1609,8 +1611,8 @@ final class PacketFuzzer {
                     }
                     break;
                 case D_SLOT:
-                    // EntityPlayer.onUpdate: another item in the hand ends the sword's block; a shield is in the off hand.
-                    using &= modern || slot == (int) a;
+                    // EntityPlayer.onUpdate: the item in use is not the one held any more, unless it is in the off hand.
+                    using &= shieldUp || slot == (int) a;
                     slot = (int) a;
                     break;
                 case D_VELOCITY:
@@ -1822,6 +1824,7 @@ final class PacketFuzzer {
         useRotation(at);
         send(at, Pk.offhand(ConnectionEvents.OFFHAND_USE, SHIELD, ConnectionEvents.USE_BLOCK, 0));
         using = true;
+        shieldUp = true;
         useLeft = 5 + n.nextInt(35);
     }
 
@@ -2401,6 +2404,7 @@ final class PacketFuzzer {
         sync(at);
         send(at, Pk.use(SWORD, ConnectionEvents.USE_BLOCK));
         using = true;
+        shieldUp = false;
         useLeft = 5 + r.nextInt(35);
     }
 

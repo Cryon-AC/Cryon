@@ -99,6 +99,10 @@ public final class ModernMovementSimulation {
     public final Arena arena;
     /** Holds the jump key all the time (bunny hops; under the ceiling the jump delay sets the pace). */
     public boolean holdJump;
+    /** Mostly stands still: a few steps, then 3-10 s without a key but a jump now and then. */
+    public boolean stands;
+    /** A poor line: now and then a packet, either way, is 100-400 ms late, and those after it wait for it. */
+    public boolean stalls;
     /** The ceiling over every open cell of the arena, not only one side. */
     public boolean ceilingAll;
     /**
@@ -207,9 +211,16 @@ public final class ModernMovementSimulation {
     private final Random pr;
     /** The velocity cheat's own random numbers. */
     private final Random vr;
+    /** The poor connection's and the standing victim's own random numbers. */
+    private final Random or;
     /** Nanos the way to the server stands still for, every 5-25 s; then everything it held arrives at once. 0: never. */
     public long uplinkStall;
     private final Random sr;
+    /**
+     * A line of 300 ms with 80 ms of jitter that loses 3 % of the packets, each way: what follows a lost one waits for
+     * it to be sent again. The delay on the way up may then fall by a tick just as the one on the way down rises.
+     */
+    public boolean lossyLine;
     private long stallStart = -1;
     private long stallEnd = -1;
     /** Server packets on their way to the client: {deliver nanos, kind, a, b, c}. */
@@ -285,6 +296,7 @@ public final class ModernMovementSimulation {
         this.ur = new Random(seed * 104_729L + protocol);
         this.pr = new Random(seed * 104_729L + protocol);
         this.vr = new Random(seed * 1_299_709L + protocol);
+        this.or = new Random(seed * 15_485_863L + protocol);
         this.cl = new Random(seed * 15_485_863L + protocol);
         this.sr = new Random(seed * 32_452_843L + protocol);
         this.via = via;
@@ -489,8 +501,8 @@ public final class ModernMovementSimulation {
                     food = (int) p[2];
                 }
             }
-            long at = Math.max(lastArrival + 4, clientT + half + JITTER_STEP * r.nextInt(4));
-            at = Math.max(at, held(clientT));
+            long at = Math.max(lastArrival + 4, clientT + half + JITTER_STEP * r.nextInt(4) + stall());
+            at = Math.max(Math.max(at, held(clientT)), clientT + lossy());
             serverUntil(at);
             for (int a = 0; a < answerCount; a++) {
                 sink.clientTransaction(at, 0, answers[a], true);
@@ -502,7 +514,7 @@ public final class ModernMovementSimulation {
                 idleLeft--;
                 forward = 0;
                 strafe = 0;
-                jump = false;
+                jump = stands && or.nextInt(25) == 0;
             } else {
                 if (r.nextInt(8) == 0) {
                     forward = r.nextInt(4) == 0 ? r.nextInt(3) - 1 : 1;
@@ -521,9 +533,9 @@ public final class ModernMovementSimulation {
                 if (r.nextInt(40) == 0) {
                     sprintKey = !sprintKey || r.nextInt(3) != 0;
                 }
-                if (r.nextInt(60) == 0) {
+                if (r.nextInt(stands ? 12 : 60) == 0) {
                     // Stands still without turning: the ticks a 1.9+ client sends nothing.
-                    idleLeft = 5 + r.nextInt(30);
+                    idleLeft = 5 + r.nextInt(30) + (stands ? 55 + or.nextInt(120) : 0);
                     sneak = false;
                 }
                 yaw += (float) (r.nextGaussian() * 10.0);
@@ -679,10 +691,6 @@ public final class ModernMovementSimulation {
                 if (client.y - yBefore > 0.41D) {
                     jumpResets++;
                 }
-                forward = keptForward;
-                strafe = keptStrafe;
-                jump = keptJump;
-                sprintKey = keptSprintKey;
             }
             if (cheat == Cheat.STEP && grounded && client.collidedHorizontally) {
                 step(client, bx, bz);
@@ -700,6 +708,13 @@ public final class ModernMovementSimulation {
             }
             minorLast = client.collidedHorizontally
                     && minor(yaw, strafe, forward, client.x - bx, client.z - bz);
+            if (resetNow) {
+                // Only now: the wall is minor or not by the keys of the move it took.
+                forward = keptForward;
+                strafe = keptStrafe;
+                jump = keptJump;
+                sprintKey = keptSprintKey;
+            }
             prevSneak = sneak;
             prevSprint = sprint;
             ticks++;
@@ -1301,8 +1316,20 @@ public final class ModernMovementSimulation {
 
     /** When a packet written at {@code sent} reaches the client: after the ping and some jitter, in order. */
     private long arrival(long sent) {
-        long when = Math.max(lastDelivery, sent + half + JITTER_STEP * r.nextInt(3));
+        long when = Math.max(lastDelivery, sent + Math.max(half + JITTER_STEP * r.nextInt(3) + stall(), lossy()));
         lastDelivery = when;
         return when;
+    }
+
+    /** The delay of a packet on {@link #lossyLine}, or 0. */
+    private long lossy() {
+        if (!lossyLine) {
+            return 0L;
+        }
+        return (110_000L + sr.nextInt(80_000) + (sr.nextInt(100) < 3 ? 450_000L : 0L)) * 1_000L;
+    }
+
+    private long stall() {
+        return stalls && or.nextInt(80) == 0 ? (100 + or.nextInt(300)) * 1_000_000L : 0L;
     }
 }

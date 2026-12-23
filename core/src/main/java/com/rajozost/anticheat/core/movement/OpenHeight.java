@@ -160,12 +160,36 @@ final class OpenHeight {
             ground = t.onGround;
         } else {
             moved = Double.NaN;
-            // A landing without its position (less than the threshold): the height is not known to the last digit.
+            // A landing without its position (less than the threshold): the height is not known to the last digit. Nor
+            // after a step that ended above the floor (up to 1.13.2: onto a carpet in a fall), which it then sinks to.
             ground &= t.onGround;
+            known &= !lastExact || !ground || onFloor(w);
         }
         lastExact = t.exact;
         // With the blocks of this tick: a chunk that comes before the next one does not change the motion it made.
         fell = known && falls(w, t.protocol, x, y, z);
+    }
+
+    /** The top of a block is right under the feet at the last sent position. */
+    private boolean onFloor(BlockStates w) {
+        double minX = x - PlayerPhysics.HALF_WIDTH;
+        double maxX = x + PlayerPhysics.HALF_WIDTH;
+        double minZ = z - PlayerPhysics.HALF_WIDTH;
+        double maxZ = z + PlayerPhysics.HALF_WIDTH;
+        int y1 = PlayerPhysics.floor(y);
+        boxes.clear();
+        for (int bx = PlayerPhysics.floor(minX); bx <= PlayerPhysics.floor(maxX); bx++) {
+            for (int bz = PlayerPhysics.floor(minZ); bz <= PlayerPhysics.floor(maxZ); bz++) {
+                // Fences and walls reach half a block into the cell above.
+                for (int by = PlayerPhysics.floor(y - HAIR) - 1; by <= y1; by++) {
+                    int state = w.state(bx, by, bz);
+                    if (state != 0) {
+                        BlockShapes.collect(w, bx, by, bz, minX, y - HAIR, minZ, maxX, y, maxZ, boxes);
+                    }
+                }
+            }
+        }
+        return boxes.size() > 0;
     }
 
     /**
