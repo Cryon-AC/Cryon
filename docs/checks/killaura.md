@@ -994,4 +994,4 @@ replaces with a fit of the vanilla step formula over calm pitch changes only.
 at once, also outside combat and with KillAuraK disabled. The result comes after 2 s: HIT from behind/with a snap (with
 angles), HIT but not judged, or NOT hit. At most one per player every 15 seconds. Outside combat the bait is often
 the only target nearby, so an aura hits it even more surely. `/ac probe <player> velocity` sends one velocity probe
-(small visible jump, needs VelocityA) and reports whether the client took the jump.
+(small visible jump, needs PredictionA) and reports whether the client took the jump.

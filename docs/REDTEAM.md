@@ -62,10 +62,9 @@ The attacks are searched side by side, one per core (`-Dredteam.threads=<n>`). E
   (`-Dredteam.budget`). Deterministic: same code, same holes.
 - **Measured advantage** (FakeLag): the hits flush a FakeLag's buffer, so the setting overstates the hold. The
   advantage is the longest hold every seed actually reached (`NetworkSimulation.holds()`).
-- **Floor** (aim, velocity): `KillAuraSimulation`'s hand is a model, and its vanilla profile already raises AimH
+- **Floor** (aim): `KillAuraSimulation`'s hand is a model, and its vanilla profile already raises AimH
   a few times; a setting passes when no check raises more than 2 above the vanilla profile on the same seeds
-  (summed). The vanilla `MovementSimulation` walk raises VelocityC once in 5 seeds (on main after #328),
-  so velocity uses the same floor with 0 slack.
+  (summed).
   PredictionA has no floor: any PredictionA flag on a vanilla setting is a false flag and fails the run. The `*-omit`
   attacks therefore leave positions out only with the cheat on (before 2026-12-22 the omission was in the vanilla
   setting too, and PredictionA's catches disappeared in the floor), and `position-omit` tries the omission alone.
@@ -138,14 +137,14 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Timer, constant | 0.08 % | speed 1.001 | TimerA |
 | Timer, slow (from join) | 1.16 % slower | speed 0.988 | TimerB |
 | Timer, slow behind short Blink holds | 1.17 % slower (holds over 800 ms, which TimerB forgives as freezes, are caught) | speed 0.988, hold 106 ms every 1.9 s | TimerB, BlinkB |
-| Velocity (horizontal, vertical or both) | **closed** (0.4 % caught; 0.8 % before 2026-12-23) | | PredictionA, VelocityA/B/F |
+| Velocity (horizontal, vertical or both) | **closed** (0.4 % caught; 0.8 % before 2026-12-23) | | PredictionA |
 | Timer around knockback (slow after the hit, caught up after) | **9.7 ms** of knockback stretched (caught on 5 new seeds; 7.8 ms before the reference prior counted independent windows, #239; 93 ms before KnockbackDelayD, 2026-12-20) | speed 0.838 for 1 tick, catch-up 1.94 | KnockbackDelayD |
-| Sprint jump's 0.2 without a jump on knockbacks 0.42+ up (sprint hits, KB plugins) | **closed** (7.3 % of the horizontal knockback; PredictionA caught it, VelocityB did not) | | PredictionA, VelocityB/D |
-| Velocity on HCF knockback, burning, Punch II at itself | **closed** (0.4 % caught) | | PredictionA, VelocityB/D |
+| Sprint jump's 0.2 without a jump on knockbacks 0.42+ up (sprint hits, KB plugins) | **closed** (7.3 % of the horizontal knockback; since 2026-12-20) | | PredictionA |
+| Velocity on HCF knockback, burning, Punch II at itself | **closed** (0.4 % caught) | | PredictionA |
 | Jump reset module with random jumps in fights | **20 % of knockbacks reset** (caught on 5 new seeds; every knockback before VelocityI) | chance 0.83, 4 % random jumps | VelocityI |
 | Knockback Delay, rare long holds | **7.7 ms** per knockback (1 s on 0.8 % of them; 39 ms, 1 s on 4 %, before KnockbackDelayC) | holdMs 1000, chance 0.008 | KnockbackDelayC |
-| Velocity on part of the hits (Chance), only on the ground, behind a sneak tap in the knockback tick | **closed** (0.4-0.8 % caught) | | PredictionA, VelocityB/D |
-| Velocity cut one or more ticks after the knockback tick, horizontal or vertical, with and without PredictionA (2026-12-21) | **closed** (0.4 % caught) | | PredictionA, VelocityD; VelocityC/J without PredictionA |
+| Velocity on part of the hits (Chance), only on the ground, behind a sneak tap in the knockback tick | **closed** (0.4-0.8 % caught) | | PredictionA |
+| Velocity cut one or more ticks after the knockback tick, horizontal or vertical (2026-12-21) | **closed** (0.4 % caught) | | PredictionA |
 | Aim smoothing through whole mouse counts spread over every frame (AimAssist style) | **0.136 of the angle per tick** (caught on the 5 new seeds; any share, 100 %, before AimM) | share 0.10-0.13, 2.1° noise | AimM |
 | Aim smoothing at a constant speed (linear), over the frames | **5.5 degrees per tick** (AimM confirms it in 18 of 20 10-minute sessions) | 5.47°/tick, smooth noise | AimM |
 | Aim smoothing along an eased (Bezier) path, over the frames | **0.28 of the angle per tick** (a 4-tick path; 4 of 20 10-minute sessions caught) | | AimM |
@@ -175,8 +174,8 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Speed with every other position left out | **closed** (0.12 % faster caught; 2.1 % before 2026-12-22) | | PredictionA |
 | Sneaking at full speed (sneak reported 70 % of the time) | **closed** | | PredictionA |
 | Movement as motion (team-3, 2026-12-20): NoSlow with an item in use, AirSpeed, bhop boost, sneak speed, glide, HighJump, Spider, lift in water | **0** (the first step up already fails), judged by every movement family | | PredictionA |
-| Sprint while sneaking (sprint reported and kept while the sneak scales the input) | **2 % of sneak ticks** (caught on 5 new seeds; every sneak tick, 100 %, before the rule) | share 0.02 | PredictionA, NoSlowA |
-| Burst after standing still | **0.009 blocks** (0.014 caught; "0.009 caught" until 2026-12-22 was one false PredictionA failure of the legit part) | | VelocityB |
+| Sprint while sneaking (sprint reported and kept while the sneak scales the input) | **2 % of sneak ticks** (caught on 5 new seeds; every sneak tick, 100 %, before the rule) | share 0.02 | PredictionA |
+| Burst after standing still | **0.009 blocks** (0.014 caught; "0.009 caught" until 2026-12-22 was one false PredictionA failure of the legit part) | | PredictionA |
 | Sprint reset, W up 4-6 ticks after a stop in the hit tick (2026-12-21) | **100 % of hits** (a double tap explains each start) | | - |
 | Blockhit after the hit (sword blocked 0-1 tick after it for 1-2 ticks) | **100 % of hits** (hands block the same way) | | - |
 | HitSelect on the server's hurt time, 14 ticks (2026-12-21) | **100 % of hits** (a hand hit-selecting on the red flash clicks as late, as regularly) | | - |
@@ -187,7 +186,8 @@ Ordered by how much is left. "Next step" is the smallest stronger setting the se
 | Sprint reset in the hit tick, W up 1-3 at random | **60 % of hits** (31 % before 2026-12-21, #171) | | WTapD |
 | Sprint reset in the hit tick, W up 1 tick (Vape) | **31 % of hits** (10 % before 2026-12-21, #171; Vape's own resets are 39-77 % fast) | | WTapA |
 
-What it means:
+What it means (VelocityA, B, C, D, F, H and J, KeepSprintA/B, NoSlowA and FastLadderA, named in the older measurements, are
+PredictionA's since 2026-12-23: `docs/checks/removed.md`; the `-open` attacks, which switched it off, went with them):
 
 - **Velocity in a duel** (2026-12-20, `MovementSimulation` with a hit every 14-25 ticks, PredictionA and VelocityD
   judging too): partial reduction on some hits, only on the ground or behind a sneak tap is caught from 0.4-0.8 %.

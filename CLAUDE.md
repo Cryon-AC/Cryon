@@ -2,9 +2,9 @@
 
 Server-side anticheat til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) og 1.7.10 via ViaRewind (protokol 4/5,
 1.7.10's regler, `docs/CLIENT-1.7.md`). 1.9+ via ViaVersion får kun Reach/Hitbox/Misplace, Wall, Timer, Velocity, KillAura,
-AutoClicker, AutoBlock, KeepSprint, Criticals (A, B, D, E), Aim, PredictionA, lag-familierne (Backtrack,
-FakeLag, Blink, TickBase, PingSpoof, KnockbackDelay), KnockbackDisplace, GroundSpoof/Jump/Sprint/FastLadderA,
-Phase, NoSlow, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets, PacketOrder,
+AutoClicker, AutoBlock, Criticals (A, B, D, E), Aim, PredictionA, lag-familierne (Backtrack,
+FakeLag, Blink, TickBase, PingSpoof, KnockbackDelay), KnockbackDisplace, GroundSpoof/Jump/Sprint,
+Phase, Scaffold, Tower, FastPlace, FastBreak, AutoTool, Interact, Nuker, BadPackets, PacketOrder,
 inventar-familierne (InventoryWalk A/B, ChestStealer, Refill, AutoPot, FastBow), WTap, BlockHit,
 HitSelect, AutoFish, HorseJump og AntiFireball (som versionsgrene, kun flag: `CheckService.VIA_FLAG_ONLY`;
 sværdblok: `C/version/SwordBlocking`; attack charge: `C/combat/AttackCharge`; blokvalg: `C/version/BlockPick`;
@@ -49,7 +49,7 @@ PacketEvents (netty-tråd)
                                                                  └─> ReplayRecorder (.actrace)     violations ─> ViolationSink
 P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/ParallelDrain over lanes):
   P/Pinger (transaktioner, én netty-opgave pr. event loop) → P/WallService: drain() af Phase, Prediction, Wall,
-  Interact, Velocity, KeepSprint, NoSlow mod Bukkit-verdenen (BukkitBlockView, BukkitPredictionWorld, BukkitMotionView)
+  Interact, Sprint mod Bukkit-verdenen (BukkitBlockView, BukkitPredictionWorld, BukkitMotionView)
   → P/ReplayService: blokke om flaggede spillere (P/TraceBlocks, læst i lanes).
 ```
 - `P/ViaInputTap`: Netty-handler lige foran ViaVersions `via-decoder` (kun Via på serveren, 1.21.2+): læser

@@ -7,7 +7,7 @@ Code: `core/.../check/knockbackdelay/KnockbackDelayChecks`; judged on the networ
 
 Knockback Delay (Slinky: Distance on target 2-8, Chance, Max delay 50-1000 ms; only in the air, looking at a player,
 mouse pressed, holding a weapon) keeps the player's old motion for a while after it is hit, so it can keep comboing.
-A client that holds only the `S12` lets the transactions around it through and fails VelocityA/B (the velocity was
+A client that holds only the `S12` lets the transactions around it through and fails PredictionA (the velocity was
 certainly applied once the next transaction was answered, and the move does not show it). To pass those it has to hold
 **every** inbound packet from the `S12` on, transactions too. That is what the checks here
 measure. KnockbackDelayA, which judged holds above 21 ms, was removed on 2026-12-23: B judges the same knockbacks from

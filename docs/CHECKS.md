@@ -23,7 +23,7 @@ an alert names it in brackets: `Reach (A)`, `Aim (KillAuraD)`. `violations.log` 
 | Velocity | Takes less knockback than the server sent, or takes it late. | VelocityE, VelocityG, VelocityI; KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE |
 | HitTiming | Hits, blocks or resets its sprint with a timing no hand keeps (WTap, HitSelect, BlockHit). | BlockHitA; HitSelectA, HitSelectB; WTapA, WTapB, WTapD, WTapE |
 | Criticals | Critical hits without a real fall. | CriticalsA, CriticalsB, CriticalsC, CriticalsD, CriticalsE |
-| Movement | Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall, ladders and mounts. | FastLadderA; GroundSpoofA, GroundSpoofB; HorseJumpA; JumpA; PredictionA; SprintA; VehicleA, VehicleB |
+| Movement | Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall, NoSlow, KeepSprint, less knockback, ladders and mounts. | GroundSpoofA, GroundSpoofB; HorseJumpA; JumpA; PredictionA; SprintA; VehicleA, VehicleB |
 | Phase | Moves into or through blocks (Phase, NoClip, VClip). | PhaseA, PhaseB, PhaseC, PhaseD |
 | InventoryWalk | Walks, turns or sprints with an inventory open. | InventoryWalkA, InventoryWalkB, InventoryWalkC, InventoryWalkD |
 | Timer | The client runs faster or slower than 20 ticks per second, or saves ticks up (TickBase). | TimerA, TimerB; TickBaseA, TickBaseB |

@@ -176,7 +176,7 @@ Read in ViaVersion `29e220a` (5.13.x) and the decompiled 1.9.4, 1.12.2, 1.16.5, 
 | Mechanic | What reaches this server | Judged by |
 |---|---|---|
 | Sword blocking (shields) | A 1.8 sword block (`C08` face 255, `C07` release). What blocks on the client is ViaVersion's doing: 1.9-1.21.3 a shield it puts in the off hand (`shield-blocking`, default on; `no-delay-shield-blocking` forwards the main hand's `USE_ITEM`, else the off hand's; `show-shield-when-sword-in-hand` keeps the shield while a sword is held), taken away at every release, drop and other use and given back with the next block through its own packets; 1.21.4 (ViaVersion 5.2.1+) the sword as a consumable with the block animation; 1.21.5+ (5.3.0+) the sword with `blocks_attacks`. With `shield-blocking` off a 1.9-1.21.3 sword blocks nothing on the client and sends a `C08` every 4 ticks while the key is held. | AutoBlockA/B (`SwordBlocking`, `docs/checks/autoblock.md`) |
-| Attack cooldown | No damage effect (1.8 server). ViaVersion's attack speed 20 (above) makes the charge full a tick after each attack. On the client the charge (above 0.9) decides whether a sprint hit slows the attacker to 0.6 and stops its sprint. | KeepSprintA/B (`AttackCharge`, below) |
+| Attack cooldown | No damage effect (1.8 server). ViaVersion's attack speed 20 (above) makes the charge full a tick after each attack. On the client the charge (above 0.9) decides whether a sprint hit slows the attacker to 0.6 and stops its sprint. | PredictionA's KeepSprint rule (`AttackCharge`, below) |
 | Crits | Decided by the 1.8 server from the client's own movement packets (falling, not on the ground); the 1.9+ client's own crit rule (charge, not sprinting) only draws particles. | CriticalsA, B, D, E (`docs/checks/criticals.md`, "1.9+ clients") |
 | Shield warm-up, axe disables a shield, sweep attacks, mace smash | Server-side 1.9+ rules: never run here. | - |
 | Offhand swap (`F`), totems | `PLAYER_ACTION` status 6 is cancelled by ViaVersion, and the client swaps only when the server says so (`handleKeybinds` sends the packet, nothing else). A click on the off-hand slot is sent as a throw (`-999`) and the slot wiped. No totem exists. | - |
@@ -197,7 +197,7 @@ byte does not have, and starts one with whatever is in its main hand when the by
 - The byte of a use that was shorter than the round trip arrives after its release: the client uses the item again and,
   the key being up, sends a second `C07` without a `C08` (BadPacketsI); with the key down it uses without a `C08`.
 - Once the client answered the transaction after a byte that turned the bit on, it surely uses something, a sword it
-  cannot block with included (NoSlowA/B).
+  cannot block with included (NoSlow).
 
 ### The attack charge (`AttackCharge`, from 2026-12-22)
 
@@ -249,7 +249,7 @@ border: `docs/checks/blockhit.md`, `hitselect.md`.
 
 ## Timer and Velocity (from 2026-12-21)
 
-TimerA/B/C and VelocityA-C, E-J judge 1.9+ clients in the same engine as 1.8.9, with the release's facts above
+TimerA/B, VelocityE/G/I and PredictionA judge 1.9+ clients in the same engine as 1.8.9, with the release's facts above
 (`Protocols.motionCutoff`, `horizontalCutoffByLength`, `collisionAxesByMagnitude`, `sneakEdgeInAir`). Clients that skip
 idle ticks (1.9-1.21.1, 1.21.2+ before ViaVersion 5.13) are judged on what a skipped tick can and cannot hide
 (`core/.../version/TickGaps.java`, per check):
@@ -378,7 +378,7 @@ the tick is as near as those differ, and one that touched an unknown block leave
 knockback moves the client past the threshold in the tick it takes it, so a refused knockback after an idle span is
 still a miss.
 
-From 2026-12-22 the input rules (`docs/checks/input-rules.md`), GroundSpoofA/B, FastLadderA, CriticalsE and PhaseA-D
+From 2026-12-22 the input rules (`docs/checks/input-rules.md`), GroundSpoofA/B, CriticalsE and PhaseA-D
 judge 1.9+ too (below); KillAuraH and the NoFall debt still read 1.8.9 rules the branches do not have. Only flags: `CheckService.VIA_FLAG_ONLY` (no ban; a setback
 only with `mitigation.setback-newer-clients`).
 
@@ -465,7 +465,7 @@ water: PredictionA fails each within a second.
 
 ## GroundSpoof, FastLadder and the input rules (from 2026-12-22)
 
-GroundSpoofA/B, FastLadderA and PredictionA's input rules (`docs/checks/input-rules.md`) judge what the prediction
+GroundSpoofA/B and PredictionA's input rules (`docs/checks/input-rules.md`) judge what the prediction
 proves, so they run on the release's own; their rules, read from the decompiled clients (`LocalPlayer.aiStep`, `Entity.move`,
 `LivingEntity.handleOnClimbable`), per release:
 
@@ -483,8 +483,6 @@ proves, so they run on the release's own; their rules, read from the decompiled 
 - **Sprint after a wall**: not after idle ticks the client may have run (the last of them sets the collision); 1.18+ a wall is proven
   only if no input that ends there (its keys within 10 degrees of the move are run with every knockback, item, jump,
   speed and hit choice) left a minor collision.
-- **FastLadderA**: a climb after idle ticks may rise the move threshold more. Ladders and vines are unknown blocks in
-  `ModernBlocks` until their branch lands, so it judges nothing on 1.9+ yet.
 - **GroundSpoofA/B**: no change; the 1.9+ registration has no NoFall debt (`setFallDebt`).
 
 Measured (`ModernMovementChecksTest`, `ModernMovementSimulation`: a packet-level client of 13 releases 1.9-1.21.11,
@@ -505,8 +503,7 @@ the shapes `ModernBlocks` models; flag only, no glitch guard (`docs/checks/phase
 
 ## NoSlow (from 2026-12-22)
 
-NoSlowA and PredictionA's NoSlow rule judge every 1.9+ client with the 1.8.9 model (`docs/checks/noslow.md`), flag only. The slowdown is the
-same 0.2 on both inputs in every release (`LocalPlayer.aiStep`; 1.21.5+ `modifyInput`, with the same length for a
+PredictionA's NoSlow rule (`docs/checks/input-rules.md`) judges every 1.9+ client, flag only. The slowdown is the same 0.2 on both inputs in every release (`LocalPlayer.aiStep`; 1.21.5+ `modifyInput`, with the same length for a
 diagonal). The branches:
 
 | Rule | 1.8.9 | 1.9+ |
@@ -514,7 +511,7 @@ diagonal). The branches:
 | Sprint while using | stops before the move | the same up to 1.13.2 and in 1.21.4; 1.14-1.21.3 and 1.21.5+ sprint on (only no start), with the sprint's speed and jump boost |
 | When a use is sure (`SureUse`) | from the `C08` | from the `C08` for a bow, food, a drink and a sword that blocks itself (1.21.4+, ViaVersion 5.2.1+), unless a flag byte without the bit is under way; otherwise, and for the shield of 1.9-1.21.3, once the client answered past the flag byte with the bit |
 | What ends it | `C07`, `C09`, a server packet for the stack | also the flag byte without the bit, a window click that may move the stack, a drop |
-| Cutoff, idle ticks, pushing, floor | | as Speed (above): no verdict on a span that may hold idle ticks (NoSlowA also the one after), near players and mobs, or on a floor that is not plain under the whole box |
+| Cutoff, idle ticks, pushing, floor | | as Speed (above): no verdict on a span that may hold idle ticks, near players and mobs, or on a floor that is not plain under the whole box |
 | Slime | | no verdict on the move after the one that ended on it, which slime slowed by more than friction |
 | Sneak edge | on the ground, 0.3 at once | from 1.16.2 in the air too; from 1.14 the slowdown follows the pose, so the first tick of the shift key may keep a full sprint jump's motion |
 

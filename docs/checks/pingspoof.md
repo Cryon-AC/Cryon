@@ -377,7 +377,7 @@ judged. Once T1 is answered (or later), the knockback is judged: ahead fails wit
 Threshold 2.5, decay 0.05: the second knockback ahead confirms. 8 pending knockbacks at most (ring, oldest dropped).
 O(1) per tick, no allocation.
 
-**Where it does not judge.** Knockback under 0.1 up, a knockback the client cancels (AntiKB: VelocityA/B), a jump in
+**Where it does not judge.** Knockback under 0.1 up, a knockback the client cancels (AntiKB: PredictionA), a jump in
 the tick that takes the knockback (the jump sets 0.42), knockback while riding or in a teleport. A hold under one
 client tick is caught only when a tick falls inside it.
 
@@ -399,7 +399,7 @@ Red team: PingSpoof 94 ms → 0 ms (4 ms already caught by PingSpoofH); PingSpoo
 ms. Simulator: `sim-legit-net-knockback`, `-bad` (150 ms, jitter 40, 3 % loss, bursts, 15 fps) and the 1.7 copy 0;
 `sim-pingspoof-94-knockback` PingSpoofH 91, `sim-transaction-delay-30-knockback` PingSpoofH 23.
 
-**Known false positive risks.** A client mod that applies `S12` off the game thread (it would fail VelocityA/B too).
+**Known false positive risks.** A client mod that applies `S12` off the game thread (it would fail PredictionA too).
 Works the same behind TCPShield, BungeeCord and Velocity: only the order inside the player's own stream counts. Alerts
 only, ban-vl 0.
 

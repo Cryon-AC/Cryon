@@ -106,7 +106,7 @@ stop (a blockhit: see below). WTapD keeps a ring of the last 20 resets, WTapE th
   sprint bit on, processed while the client is not sprinting, sets the flag, and `onUpdateWalkingPlayer` sends START
   with no key. With echo reports (`serverSelfFlags`, live since 2026-12-19): possible in a tick that answered the
   transaction before it but not the one after. Without (older traces, the simulators): guessed from every START, echoed
-  within 3 transactions after the one written before it (as KeepSprintA guesses).
+  within 3 transactions after the one written before it.
 
 **WTapD** (*locked*): stop in the hit tick, start explained by neither. When `margin` (18) of the last 20 resets are
 locked, every further locked one fails (weight 1, threshold 2.5, decay 1 per other reset).

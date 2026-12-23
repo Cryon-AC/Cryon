@@ -73,15 +73,15 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | LegitChest | `ChestUser`: opens a full chest, shift-clicks stacks out | 0 flags, 2+ stacks |
 | LegitTabbedOut20, LegitTabbedOut10 | no input, frames capped to a steady 20 / 10 fps (unfocused FPS limit, `Bot.steadyFrames`): locked to the server's ticks | 0 flags (PingSpoofG flagged this live before 2026-12-19, FakeLagB at 10 fps in run 801) |
 | CheatReach | reach 3.4-3.75 | ReachA/B or Hitbox |
-| CheatKeepSprint | no sprint stop or ×0.6 on hits | KeepSprintA/B |
-| CheatVelocity | ignores own S12 (hit by VeloHitter) | VelocityA-D/F |
+| CheatKeepSprint | no sprint stop or ×0.6 on hits | PredictionA |
+| CheatVelocity | ignores own S12 (hit by VeloHitter) | PredictionA |
 | CheatAura | swings at two players at once | KillAuraA/B, HitboxA |
 | CheatGhostEater | eats golden apples, flicks the slot out and back, hits meanwhile | KillAuraE, and no meal with a landed hit finished (`item-use-fix`) |
 | LegitEater | a Fighter that eats a golden apple between two exchanges | 0 flags, 4+ apples eaten |
 | CheatWallAura | hits a dummy in a stone cell through the wall (2 s old at the start), and clicks the wall and starts and cancels digs at it in between (`Bot.dig`) | WallA |
 | Cheat360Aura | `AllRoundAura`: hits a dummy in front of it and, without turning, any other player its AntiBot takes for real (`Bot.notReal`: entity id, tab-list ping, armor, a move on the ground) | KillAuraK (switched on for this test), 1+ bait hit, none left out by the AntiBot |
 | CheatTimer | timer 1.05 | TimerA-C |
-| CheatNoSlow | blocks with a sword while sprinting at full speed | NoSlowA/B, PredictionA |
+| CheatNoSlow | blocks with a sword while sprinting at full speed | PredictionA |
 | CheatBlink | holds every packet 2.5 s out of 6 | Blink/FakeLag |
 | CheatStrafe | every move 20 degrees beside the view, a direction no keys give | PredictionA |
 | CheatStep | up and down full blocks in one tick, without a jump | PredictionA |
@@ -158,7 +158,7 @@ own corrections from its console ("<name> moved wrongly!", "moved too quickly!")
 Fails when:
 - a legit bot is set back (before the start or while playing), gets an `S08` while playing that is neither one of our
   setbacks nor a logged server correction, or is flagged by a check that sets back with the default config
-  (`LiveLagTest.SETBACK_CHECKS`: TimerA, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB, D-F;
+  (`LiveLagTest.SETBACK_CHECKS`: TimerA, PhaseA/B, PredictionA, InventoryWalkA, BlinkB, D-F;
   not GroundSpoofA, which does not mitigate by default);
 - a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
   held it more than 0.05 higher than its twin; Phase ends past the wall, or stood behind it in any tick; the fighter pair's anti-knockback bot is held
