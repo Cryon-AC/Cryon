@@ -118,9 +118,6 @@ class PredictionTraceTest {
                 label, prediction.groundJudged(), prediction.groundFailures(CheckType.GROUNDSPOOF_A),
                 prediction.groundViolations(CheckType.GROUNDSPOOF_A), prediction.groundFailures(CheckType.GROUNDSPOOF_B),
                 prediction.groundViolations(CheckType.GROUNDSPOOF_B)));
-        System.out.println(String.format("VELD %-52s %-6s %s judged %5d failed %3d flags %3d", name, label,
-                world.recorded() ? "blocks" : "infer ", prediction.knockbackJudged(), prediction.knockbackFailures(),
-                prediction.knockbackViolations()));
         System.out.println(String.format("JUMP %-52s %-6s jumps %4d within 3 %4d waited %4d longest %3d failed %3d flags %3d",
                 name, label, prediction.groundJumps(), prediction.shortJumps(), prediction.waitedJumps(),
                 prediction.longestJumpStreak(),
@@ -165,7 +162,6 @@ class PredictionTraceTest {
             if (world.recorded()) {
                 // With the real blocks a legit trace has nothing to blame a miss on.
                 assertEquals(0, prediction.failures(), "PredictionA failed legit " + name);
-                assertEquals(0, prediction.knockbackFailures(), "VelocityD failed legit " + name);
             }
         }
         if (expected.contains("JumpA")) {

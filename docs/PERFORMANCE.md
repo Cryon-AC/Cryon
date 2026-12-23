@@ -348,7 +348,7 @@ check code changed (corpus, simulator and live test as before).
 
 - `ReplayBench`: the corpus's legit traces (69,252 client ticks; `-p set=all` adds the cheat traces) replayed through
   `BenchSession`, which wires every check `CheckService.attach` registers for a native 1.8 client in its order (as
-  `ServerLoadTest` does, plus ShiftA) and runs the main-thread drains after every client tick against the trace's
+  `ServerLoadTest` does) and runs the main-thread drains after every client tick against the trace's
   blocks. `-p family=<X>` registers only one check class (simple name without `Checks`: `Wall`, `Prediction`,
   `Combat`, `HitValidator`, ...); `none` is the context alone (trace decoding, `PlayerContext`, entity tracking, the
   test's block world) and `all` everything. A family's cost is its row minus `none`.
@@ -371,13 +371,13 @@ PredictionA's tick (`Prediction`), reach and hitbox (`Combat`, `HitValidator`), 
 (`BacktrackWait`, `BacktrackStep`, `Lag`), `Wall`, `KillAura`, `TrackedPlayerBench` and `ModernMovementBench`
 (`protocol=340,767 client=legit,worst`) against
 `replay/src/jmh/resources/jmh-budget.properties`, per Java major version. The build fails if a time rises more than
-10 % or an allocation more than 10 % + 2 B. Time is compared as a ratio to `family=none` measured in the same run, so
-the runner's speed cancels out; allocation is measured in separate short forks with escape analysis off
+10 % or an allocation more than 10 % + 2 B. Times are compared as measured, against the base commit on the same machine;
+allocation is measured in separate short forks with escape analysis off
 (`-XX:-DoEscapeAnalysis`) and compared as measured. With escape analysis on, what C2 removes depends on compile order:
 `family=all` measured 369-434 B per tick between runs of the same code on one machine. With it off, the figure is every allocation the code makes (`all` 496 B, `none`
 332 B on main e0382b4) and identical to the tenth of a byte across runs and CPU counts, so an allocation failure is a
-new allocation, even one C2 might hide on some runs. Over its time budget, everything is measured once more and the
-better run counts. A run whose own error (JMH's 99.9 % interval) is above 10 % cannot tell 10 % apart, so its error is
+new allocation, even one C2 might hide on some runs. Over its time budget, everything is measured once more, and a time
+fails only if it is over both times. A run whose own error (JMH's 99.9 % interval) is above 10 % cannot tell 10 % apart, so its error is
 allowed on top: `ModernMovementBench` compiles to 31 or 39 µs per tick, by fork (run 463: a base with one of each,
 ±17 %, failed a head that had not ±17 %, failed a head that had not touched it). On CI every `ReplayBench` and `TrackedPlayerBench` row is within 5 %, so
 their limit stays 10 %. Two forks that agree on the slower code still missed the budget by 19 % (run 506, base and head
@@ -386,18 +386,32 @@ with the same plugin code; the base's own two forks 14.7 and 21.6 µs; `-Xbatch`
 same on every machine, may rise 10 %; its time may rise 50 %, for a simulation that itself becomes much dearer (the
 code it shares with 1.8 is held to 10 % by `ReplayBench family=Prediction`).
 
-Only one machine's numbers are comparable. Between two GitHub runners the same code's time ratios differed by up to
-39 % (`TrackedPlayerBench lag=0` 0.019 and 0.027, `KillAura` 1.49 and 1.79), and the runner's JDK 17 allocated about
-50 B per tick more in `family=all` than this container's (546.7 and 497.4; `none` and every single family matched to
-1 B). So the CI job first measures the base commit (the PR's base, or the previous `main`) on its own runner
+Only one machine's times are comparable. Between two GitHub runners even the ratios between the same code's rows differed
+by up to 39 % (`TrackedPlayerBench lag=0` 0.019 and 0.027 of `none`, `KillAura` 1.49 and 1.79), and the runner's JDK 17
+allocated about 50 B per tick more in `family=all` than this container's (546.7 and 497.4; `none` and every single family
+matched to 1 B). So the CI job first measures the base commit (the PR's base, or the previous `main`) on its own runner
 (`-Pbudget=update -Pbudget.file=<file>`) and checks the head against that (`-Pbudget.file=<file>`), time and
-allocation. Where the base has no benchmarks, or on a manual run, it checks against the committed file with
-`-Pbudget.time=report`: allocation only, time shown. The committed JDK 17 values come from a CI run, JDK 21 from a
-container. The job takes about twice as long (two measurements). Between three runs on one machine
-the time ratios moved by up to 7 % (`Lag` 1.04-1.14), so a time failure close to 10 % should be rerun before it is
-believed; allocation failures are real. Every row includes the base (about 1.5 µs per tick), so the time budget
+allocation. Where the base has no benchmarks, or on a manual run, it checks against the committed file, which holds no
+times: allocation only, time shown. The committed JDK 17 values come from a CI run, JDK 21 from a container. The job takes
+about twice as long (two measurements).
+
+Until 2026-12-22 every time was divided by `family=none` of its own run. On main 67f73630 that one row was slow in the
+base (86.3 ms, slower than `Combat`, which does strictly more; 78.3 in the head), so ten of the eleven others were 10-22 %
+over budget while their times had not moved (`Combat` 81.6 and 81.5 ms, `Wall` 86.5 and 87.0). Over 97 CI runs,
+base and head compared three ways:
+
+| Compared | Median row's difference | 99 % within | A row 12 % slower: caught | 15 % | 20 % |
+|---|---:|---:|---:|---:|---:|
+| divided by `none` | 1.1 % | 14.0 % | 81 % | 92 % | 97 % |
+| divided by the median of all rows | 0.8 % | 9.3 % | 84 % | 96 % | 99.5 % |
+| as measured | 0.9 % | 9.8 % | 86 % | 96 % | 99 % |
+
+As measured also sees what any division hides: the shared context, and every row with it, getting slower. One row in about
+230 was more than 10 % over by chance in a single measurement, hence the second; `JmhBudgetTest` holds that run. A time
+failure close to 10 % can still be chance; allocation failures are real. Every row includes the base (about 1.5 µs per tick), so the time budget
 catches a family that becomes about 150 ns per tick dearer, not 10 % of a family that costs 50 ns. After a
-deliberate change: `./gradlew :replay:jmhBudget -Pbudget=update` and commit the file. A Java version without values
+deliberate change in allocation: `./gradlew :replay:jmhBudget -Pbudget=update` and commit the file. To judge time locally:
+`-Pbudget=update -Pbudget.file=/tmp/base.properties` on `main`, then `-Pbudget.file=/tmp/base.properties` on the branch. A Java version without values
 (the first CI run on a new JDK) is only reported.
 
 Per family, legit traces, JDK 21, 4 cores, before the WallA/C change below (`none` = 1,078 ns and 159 B per tick;
@@ -590,6 +604,27 @@ the changes of the pull requests merged into the batch after 9d1e30e; no 1.9+ bo
 | packets in, per packet | 40.7 and 42.3 µs | 40.9 and 42.8 µs |
 | main-thread allocation per tick | 67 KB | 48 and 53 KB |
 
+### 1.9-1.21 clients on a live server (2026-12-22)
+
+`LivePerfTest` with `-Dlive.perf.clients=340,754,763,769 -Dlive.perf.bots=60` (Paper 1.8.8 with ViaVersion 5.13.1 on Java
+21, 45 s); 1.8.9 bots on the same server (`-Dlive.perf.via=true`) for comparison. One run each.
+
+| | main thread per tick | `PredictionChecks` per call | packets in, per packet |
+|---|---|---|---|
+| 1.8.9, main 9f8d5d3 | 3.3 ms | 29 µs | 42.9 µs |
+| 1.8.9, now | 2.8 ms | 13 µs | 41.9 µs |
+| 1.9+, main 9f8d5d3 | 14.2 ms | 376 µs | 56.2 µs |
+| 1.9+, blocks followed | 5.0 ms | 98 µs | 43.2 µs |
+| 1.9+, blocks followed, now | 2.4 ms | 17 µs | 40.0 µs |
+
+- "Blocks followed": the bridge recorded chunks and block changes only for clients with the wall checks, so every block was
+  unknown to a 1.9+ client's PredictionA: it tried every input (about 480 simulations a tick) and never judged. That
+  condition is fixed in a pull request of its own; without it the "1.9+, now" row does not hold.
+- "Now": on open flat ground the search stops at the first input that lands exactly (`MovementPredictor.floorDecides`).
+  Before, every tick on the floor tried all 36 inputs (72 for a 1.9+ client, whose item use is not known), because a
+  clipped move can hide another state. There only the fall is clipped, the same for all of them. `FloorSearchTest` holds
+  every verdict against the full search.
+
 ### 26.3 viewers' queue of steps (2026-12-22)
 
 A 26.3 viewer's branch is a queue of steps (`StepRows`, 93 doubles: 3 KB for an entity with up to 4 branches and
@@ -605,3 +640,26 @@ what two runs differ by. A CPU profile finds no hot spot in Cryon's code: its li
 threads take extra (about 90 us per player and tick, a third of it `PlayerContext.clientFlying`). The rest is
 PacketEvents around every outgoing packet, the ping per tick and its answer. Limits: a flat world, clients without
 physics, and only the checks of `CheckService.attachModern`.
+
+## Live server after #380, #386, #389, #391 (2026-12-22)
+
+60 fighting bots on Paper 1.8.8 (Java 21, ViaVersion), 45 s, one run per row; the machine's noise is about 10-15 %.
+
+| main at | Clients | Main thread per tick | PredictionChecks per call | Client packet |
+|---|---|---|---|---|
+| 9f8d5d37 | 1.8.9 | 3.3 ms | 29 us | 42.9 us |
+| 43670815 | 1.8.9 | 1.9 ms | 10.5 us | 36.1 us |
+| 9f8d5d37 | 1.12.2-1.21.4 | 14.2 ms | 376 us | 56.2 us |
+| 43670815 | 1.12.2-1.21.4 | 2.7 ms | 16.2 us | 40.1 us |
+
+Then, on top of 43670815:
+
+- `/ac perf detail` booked the whole motion drain on `VelocityChecks`. Each check now has its own time, and setting up
+  the view is `BukkitMotionView`. Shares for 1.8.9: PredictionA 22 %, KillAura 14 %, Speed 7 %, Phase 6 %, Velocity 5 %,
+  Timer 4 %; every other class at most 3 %.
+- SpeedA-C scan for boats and minecarts last, and only when a tick exceeds a limit or a buffer is above 0; a plain pass
+  changes no verdict. The scans take a global lock (`EntityScans`) that the drain lanes wait for. Main-thread allocation
+  42 -> 35 KB per tick (1.9+: 56 -> 47). The time per tick did not change measurably (1.9 and 2.1 ms).
+- The replay buffer's doubling arrays wasted up to half their size; with chunks the live heap after 95 s was
+  172 -> 166 MB (about 100 KB per player). Heap with against without the plugin: about 100 MB for 60 players, part of it
+  fixed (PacketEvents' registries). It levels off after a few minutes; no leak in 7 minutes.

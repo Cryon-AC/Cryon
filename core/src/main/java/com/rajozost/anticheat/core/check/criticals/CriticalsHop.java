@@ -55,7 +55,7 @@ public final class CriticalsHop {
 
     public void tick(MovementPredictor p, MovementPredictor.Tick t, CheckSettings s, ViolationSink sink, UUID uuid,
                      String name, long pingNanos) {
-        if (t.unknown || t.reset) {
+        if (t.unknown || t.pending || t.reset) {
             reset();
             return;
         }

@@ -28,10 +28,13 @@ Progress: [`STATUS.md`](STATUS.md) · Checks: [`docs/checks/`](docs/checks/)
 - **Movement:** full 1.8.9 movement prediction (PredictionA) with setbacks, Speed, Fly, Step, Phase, Jump, NoSlow,
   GroundSpoof, Sprint, HorseJump. Vehicle flight and speed for modern servers are built, not yet active.
 - **Player/world:** InventoryWalk, ChestStealer, AutoPot, Refill, FastBreak, FastPlace, Nuker, Scaffold,
-  Tower, FastEat, FastBow, Regen, AutoFish, AutoRespawn, Interact, BadPackets, Crasher, client brand checks.
+  Tower, FastBow, AutoFish, AutoRespawn, Interact, BadPackets, Crasher, client brand checks.
 - **Anti-ESP:** hides other players' health, effects, gear details and (optionally) names from cheat clients.
 
 ## Project status
+
+Developed with the help of AI. Every change is tested against recorded fights, simulated cheats and bots on a real
+Paper 1.8.8 test server.
 
 Cryon is not yet proven on a live server with real players. Read this before you rely on it:
 

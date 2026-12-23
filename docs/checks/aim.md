@@ -55,62 +55,6 @@ a player strafing in a perfect circle around a still target (AimC). Both need th
 row. Wanted: Slinky KillAura smooth (S5/S6), AimAssist from other clients against a moving target, and a legit
 trace with cinematic camera in combat.
 
-## AimF: crosshair that never crosses through the target (2026-11-30, reworked 2026-12-19)
-
-A hand that moves the crosshair towards a player's centre now and then carries on past it; an aim assist pulls
-towards the centre while the crosshair is near the player, so it slides in and stays on its own side. Code:
-`OvershootCheck`; unit tests `AimAssistTest`.
-
-**Approach.** In combat (an attack within 20 ticks), the attacked player 1-6 blocks away (client view, first branch),
-the yaw at least 4 degrees off the centre of the player (at close range that is still inside the hitbox). It ends
-within 11 ticks when the yaw is within the hitbox (`atan(0.4 / distance)` of the centre) or has crossed the centre.
-Only slow ends are judged: the yaw turned less than half a hitbox half-width in that tick (a fast flick crosses for
-anyone). It **crosses through** if, in that tick or the 7 after it, the yaw lies more than **half** a hitbox
-half-width past the centre on the other side. A server rotation, another target, riding, spectator or an unknown look
-drops it.
-
-**Rule.** Of the last **150** judged approaches, at most **4** cross through: failure (the window starts over).
-Otherwise each approach passes. Buffer as AimA-E (a failure weighs 2, threshold 3.5): a second failure within 25
-approaches of the refilled window is confirmed.
-
-**Why 150 and half a half-width (2026-12-19).** Live false positive: alfa (legit) "crossed through the target in only
-1 of 30 slow approaches (legit: at least 2)". The old rule (past the far edge, at most 1 of 30) rested on 15 legit
-traces whose least was exactly 2. alfa's own Drip velocity/backtrack traces (aim untouched by the cheat) cross the far
-edge in only 7-14 %, Vape AimAssist in 0-3 %: at 30 approaches that cannot be told apart, and the old rule failed
-alfa's style about once per 40 approaches. Measured with `AimOvershootDumpTest` (every slow approach of corpus,
-archive and project traces; worst case = block bootstrap of a trace's approaches to 200,000):
-
-| Crossed through = past the centre by | Least legit share (83 traces without aim cheats) | Vape AimAssist adaptive / angle 25 / KillAura low angle |
-|---|---|---|
-| a whole half-width (old) | 7.2 % (alfa `velocity-drip-h0`) | 0 % / 2.3 % / 2.7 % |
-| half a half-width (new) | 14.5 % (alfa `velocity-drip-h0`), Charli LEGITCPS 16.7 % | 2.8 % / 7.0 % / 2.7 % |
-
-| Rule | Worst legit trace, failures per 1,000 approaches | AimAssist adaptive / angle 25 / low angle: median approaches to the first failure |
-|---|---|---|
-| old: past a half-width, at most 1 of 30 | 23.6 | 29 / 29 / 29 |
-| past half a half-width, at most 3 of 120 | 0.105 | 119 / 1034 / 139 |
-| **past half a half-width, at most 4 of 150** | **0.020** | **149 / ~1000 / 149** |
-| past half a half-width, at most 5 of 150 | 0.065 | 149 / 942 / 149 |
-
-A fight gives 30-55 slow approaches a minute, so AimF judges after 3-5 minutes of fighting and catches an
-adaptive-style assist within 5-10 minutes; a fast assist (angle 25) is left to KillAuraI/AutoClicker. The corpus
-AimAssist traces are 36-43 approaches long, so AimF no longer judges them (simulator: AimF 1 -> 0 on Vape AimAssist
-adaptive/angle 25 and KillAura low angle 180 ms, and on alfa's/Charli's Drip velocity, lagrange and backtrack traces,
-the Vape KeepSprint 0.65 live2 and Hitbox lag75 traces). CombatScoreA (removed 2026-12-21) lost the aim evidence on the same traces
-(alfa velocity h0 delay3 24 -> 11, Charli test3 23 -> 10, lagrange 15 -> 3). 0 legit failures before and after.
-Wanted: 10+ minutes of fighting with Vape AimAssist (own clicks) and the same player legit (AA1/AA2 in
-`/mnt/project-files/traces/AIMASSIST-TRACES.md`).
-
-Tried and dropped: counting only approaches that start outside the hitbox leaves 2-4 approaches per Vape trace;
-splitting by distance or entry speed does not separate alfa from the assist (both cross the centre least when the
-target drifts into a still crosshair).
-
-**Review (2026-12-20).** A swing + attack on an entity id nobody has (or a player the client has not spawned) once per
-approach made the attacked target unknown and dropped every approach; the same attack every 6 ticks kept AimJ's runs
-too short to judge. AimF, AimI, AimP, KillAuraG and KillAuraN now follow the first player of the tick's attacks that the
-client knows (`AimEvasionTest`). **Not caught:** an assist that carries the crosshair half a half-width past the centre
-on purpose on 1 approach in 20 (5 % > the 4 of 150 allowed): the crosshair never leaves the player.
-
 ## AimG: sensitivity only changes in fights (2026-11-30)
 
 `RotationCheck` (KillAuraD) learns the mouse step from calm pitch changes (no attack within 20 ticks). AimG learns a
@@ -192,6 +136,8 @@ Smoothing cheats make 4-34 runs per 1,000 at 100 %. So every judged turn that do
 run weighs 2 up to a step of 0.155 degree (about 102 %) and `2 x (0.155 / step)^2` above it, and the threshold is 4:
 three runs within about 200 judged turns confirm. The cost, in 432 short simulated smoothing sessions of all
 kinds: AimH confirms 77 instead of 97, some aim check 342 instead of 353. No red team hole grew. `AimSensitivityTest`.
+A wider scan since (420 such fights over 140 sensitivities from 28 to 200 %): 4 confirmed, all of one hand
+(`legit-player-lag75-190ms`) at 100-139 %.
 
 **Not caught by this rule:** smoothing with a share that varies more than a mouse step's worth per tick (the second rule
 below), or a capped constant turn speed (exact repeats of that speed are AimD).
@@ -331,14 +277,14 @@ options.txt whose single frame of whole counts misses a change by more than 40 u
 one left is locked (0 % and 200 % have `f1` exactly 64 apart: the larger is kept). 3 misses in the last 8 start over.
 Every corpus player sits exactly on a slider position (alfa 30/142 and 20/142, delta002 20, Charli 62, Bravo1 30).
 
-**Rule.** Per formula, telling turns in fights (an attack within 20 ticks) fill windows of 32; a window fails when
-`margin` (0.875, 28 of 32) landed on the formula's float. A formula is judged only once the player's own calm turns
+**Rule.** Per formula, telling turns in fights (an attack within 20 ticks) fill windows of 24; a window fails when
+`margin` (0.875, 21 of 24) landed on the formula's float. A formula is judged only once the player's own calm turns
 missed its float 4 times by a few ulps (any calm turn) and at most 75 % of the last 16 telling calm turns landed on
 it: a client that itself turns once per tick in that arithmetic never misses and is never judged. A failure weighs 2,
 threshold 3.5, decay 0.01: a second failed window within 50 passes confirms. Alerts only, ban-vl 0, no mitigation.
 Cost: up to 6 float formulas per axis per tick, no allocation.
 
-**Measured (2026-12-19, corpus + archive, 178 traces):**
+**Measured (2026-12-19, corpus + archive, 178 traces, windows of 32; today's numbers below):**
 
 | Run | AimK |
 |---|---|
@@ -350,10 +296,23 @@ The 4-6 traces not confirmed have under ~10 s of calm (the formula is never arme
 that differs from vanilla at that sensitivity fails and confirms; a client turning once per tick by a formula is never
 judged; a sensitivity change is found again.
 
-**Margin tried at 25 of 32 (2026-12-22), kept at 28.** Legit windows of the corpus hold at most 18, but the simulated
-hand reaches 21-28 at some sensitivities (106 %, 150-200 %): there a turn spread over a few frames often rounds to the
-float of the fix. Since then a window must also lie four standard deviations over the share of the player's own calm
-turns on that float (`byChance`); at most sensitivities that stays under 28.
+**Turns the mouse makes itself (2026-12-22).** A hand that keeps to a strafing player turns by the same few counts tick
+after tick, and every frame rounds the same count the same way. At some sensitivities three or four single counts add up
+to exactly the fix's float, so the same turn "matched" every time: up to 32 of 32 at 150 %, more than the player's calm
+turns (60 %) allow for. A turn now tells only if fewer than half of the ways to spread its counts evenly over 2 to 8 frames
+land on the fix's float (`framesMakeIt`). About a tenth of the telling turns go, so the window shrank from 32 to 24 turns
+at the same share. A window must still lie four standard deviations over the share of the player's own calm turns on that
+float (`byChance`).
+
+| | 32 turns, before | 24 turns, now |
+|---|---|---|
+| Legit: 14 fitted hands against a strafing player, 140 sensitivities (28-200 %), 60-240 FPS, 420 fights of 10 minutes | 50 failures in 23 fights, 12 confirmed | 0 failures |
+| Every trace as recorded (corpus + archive, 187) | 0 of 2,143 windows failed | 0 of 2,616 windows failed, most 13 of 24 |
+| Legit: the fitted and the default hand at every slider position (1,144 fights, 89,000 windows) | | 4 windows of 20 or more, none over that player's own limit |
+| GCD fix on the recorded fights, float formulas (149 runs each) | 37-39 confirmed, median 41-45 s | 38-40 confirmed, median 39-40 s |
+| Same, `(float) (a ± k * f1 * 0.15D)` | 32, 61 s | 32, 57 s |
+| Same, double sensitivity | 45-46, 20-21 s | 45-46, 18-19 s |
+| GCD fix at 27 sensitivities, 5 minutes of fighting, every formula: turns of up to 40 counts a tick | 131 of 139 confirmed | 132 |
 
 **Sensitivity search (2026-12-20).** A calm pitch change that no candidate makes at all (no whole count of any
 sensitivity) is skipped: it neither misses nor rules anything out. Before, tiny pitch nudges (0.0055 degrees every 4th
@@ -625,6 +584,17 @@ with a confirmed Aim/KillAura violation (`AimSmoothingShapesTest`):
 
 A smoothed aura towards a wandering aim point is AimH's second rule since 2026-12-22 (sessions of ten minutes; two
 minutes hold too few turns). Research notes on what is left are private.
+
+**AimD from 130 % up, against a strafing player (2026-12-22, open).** The fitted hands turn more evenly there than the
+default hand: 6 of 112 ten-minute fights at 130-200 % end with a confirmed AimD (three of them one hand; every player
+in the corpus is at 87 % or lower). A higher limit costs auras of a fixed speed (3-20 degrees a tick, 360 fights of 3 minutes):
+
+| Equal turns of 20 | 9 (now) | 10 | 11 | 12 |
+|---|---|---|---|---|
+| Hands, confirmed of 112 | 6 | 2 | 1 | 0 |
+| Auras, confirmed of 360 | 230 | 212 | 196 | 187 |
+
+The limit stays until a legit trace at 150-200 % shows whether a real hand does it.
 
 **AimD at high sensitivity (false flag, fixed).** At 150-200 % sensitivity one mouse step is 0.33-0.61 degree, so
 AimD's "turns of half a degree" are one or two counts, and a hand tracking a target turns by the same few counts tick

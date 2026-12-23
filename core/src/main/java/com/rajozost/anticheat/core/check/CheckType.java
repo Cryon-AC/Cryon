@@ -19,11 +19,6 @@ public enum CheckType {
      * the player shows no reach that only longer reach explains (Hitboxes with a small value).
      */
     HITBOX_B("Hitbox", "B", "look ray reaches the hitbox within reach only if it is grown"),
-    /**
-     * Edge hits over time: hits that connect only with a box grown by no more than HitboxA/B forgive, or only through a
-     * look interpretation (yaw source, trig) the player's own hits have ruled out.
-     */
-    HITBOX_C("Hitbox", "C", "repeated hits on the edge of a slightly grown hitbox"),
     /** Attack packets in an order the 1.8.9 client never sends: no arm swing, after sprint/sneak, or after the tick. */
     KILLAURA_A("KillAura", "A", "attack packet order a vanilla client never sends"),
     /** Two different players attacked in one client tick. */
@@ -77,16 +72,11 @@ public enum CheckType {
     BACKTRACK_G("Backtrack", "G", "fastest answer slower in fight after fight"),
     /** Outbound packets held back and released in bursts again and again while attacking. */
     FAKELAG_A("FakeLag", "A", "own packets held back while fighting"),
-    /** Own packets held back again and again for seconds, flushed every few ticks (LagRange, short FakeLag). */
-    FAKELAG_B("FakeLag", "B", "own packets held back in short bursts for seconds"),
     /** A keep-alive answered ahead of an own transaction written before it, while held ticks kept coming. */
     FAKELAG_C("FakeLag", "C", "keep-alive answered ahead of own packets held back"),
     /** Own packets held until an own attack and flushed with it, stall after stall (FakeLag flush on attack). */
     FAKELAG_D("FakeLag", "D", "own packets held until an own attack, then sent with it"),
-    /** Own packets held back for a second or more while the client kept ticking and receiving (Blink). */
-    BLINK_A("Blink", "A", "own packets held back while the game kept running"),
     BLINK_B("Blink", "B", "own packets held back while the connection was proven to work"),
-    BLINK_C("Blink", "C", "own packets held back for the same fixed time again and again"),
     /** Own packets held back for the same fraction of a second again and again, back to back (short fixed Blink). */
     BLINK_D("Blink", "D", "own packets held back for the same short time many times in a row"),
     /** Own packets held back for 2 s or more while the client handled the server's packets on time (long Blink). */
@@ -101,11 +91,6 @@ public enum CheckType {
     VELOCITY_B("Velocity", "B", "took less horizontal knockback than sent"),
     /** In the air after knockback, the horizontal motion did not follow from the tick before (a delayed cut). */
     VELOCITY_C("Velocity", "C", "knockback cut short in the air"),
-    /**
-     * A tick no 1.8.9 input explains (PredictionA, fully known state) that the same inputs explain with only a share of
-     * the knockback: at walls, in water, on the ground, or cut up to 10 ticks after it.
-     */
-    VELOCITY_D("Velocity", "D", "took only part of the knockback (movement engine)"),
     /**
      * Jump resets in the exact knockback tick, again and again, without the early jumps a human's anticipation gives
      * (a jump-reset module answering the packet).
@@ -146,11 +131,6 @@ public enum CheckType {
      * for 5 judgements in a row (140 intervals): a hand that fast adds a double click or a longer gap.
      */
     AUTOCLICKER_E("AutoClicker", "E", "fast clicks with no human outlier gaps"),
-    /**
-     * Over all the player's sessions (the long-term profile), too large a share of AutoClickerE's 12.5+ clicks/s
-     * windows have at most 2 outlier intervals: a randomised clicker that never stays tight long enough for E.
-     */
-    AUTOCLICKER_F("AutoClicker", "F", "fast clicks too regular over many sessions"),
     /**
      * 5-10.5 clicks per second whose 100 click intervals vary at most {@code margin} ticks² more than whole ticks force,
      * for 8 judgements in a row (170 intervals): a fixed delay with a few milliseconds of jitter.
@@ -212,9 +192,7 @@ public enum CheckType {
      * knockbacks than the connection's own rate of such frozen holds on its other answer pairs explains.
      */
     KNOCKBACK_DELAY_E("KnockbackDelay", "E", "froze and held its own knockback back far more often than it lags"),
-    /** The yaw the server knocks the target back with was turned away for just the hit and turned back after. */
-    KNOCKBACK_DISPLACE_A("KnockbackDisplace", "A", "turned its yaw away only for the hit"),
-    /** As KnockbackDisplaceA, with the turned yaw held for 2-10 ticks before the hit (Vape HitFlick). */
+    /** Yaw turned away 2-5 ticks before the hit and back in its tick (Vape HitFlick). */
     KNOCKBACK_DISPLACE_B("KnockbackDisplace", "B", "held its yaw turned away until the hit"),
     /** A returned flick around a hit whose turns away and back were an angle added to the mouse's own yaw. */
     KNOCKBACK_DISPLACE_C("KnockbackDisplace", "C", "turned its yaw away for the hit by an angle no mouse made"),
@@ -256,18 +234,10 @@ public enum CheckType {
     INTERACT_D("Interact", "D", "dug a block it was not looking at"),
     /** A tick's horizontal move needed a longer input than the 1.8.9 keys give, after the motion and friction. */
     SPEED_A("Speed", "A", "moved faster than its keys allow"),
-    /** A tick's horizontal input pointed in a direction none of the eight key combinations give at its yaw. */
-    SPEED_B("Speed", "B", "moved in a direction its keys cannot give"),
-    /** A tick moved with more input than walking while the client said it was not sprinting (NoStop, WTap modules). */
-    SPEED_C("Speed", "C", "moved at sprint speed while not sprinting"),
     /** A move in the air (or a takeoff or landing) that 1.8.9 gravity and collisions do not explain, in open air. */
     FLY_A("Fly", "A", "moved up or down against gravity"),
     /** On the ground according to its flying packet, with nothing under the feet that could hold it. */
     FLY_B("Fly", "B", "claimed ground with nothing to stand on"),
-    /** A move from the ground to the ground that rose more than the 0.6 step height (Step). */
-    STEP_A("Step", "A", "stepped up higher than a block step"),
-    /** A move from the ground to the ground that sank faster than the 0.0784 a tick on the ground gives (ReverseStep). */
-    STEP_B("Step", "B", "stepped down faster than gravity on the ground"),
     /** A keep-alive answered after a transaction the server wrote later than it (keep-alive answers held back). */
     PINGSPOOF_A("PingSpoof", "A", "keep-alive answered after a later transaction"),
     /** A keep-alive answer whose id the server never sent (made up, or answered twice). */
@@ -386,14 +356,8 @@ public enum CheckType {
     REFILL_A("Refill", "A", "clicked in the inventory without opening it"),
     /** First click in the own inventory faster than a human reacts to it opening. */
     REFILL_B("Refill", "B", "clicked in the inventory faster than a human reacts to it opening"),
-    /** Ate or drank with ticks beyond real time; the 1.8 server counts eating per flying packet (FastEat). */
-    FASTEAT_A("FastEat", "A", "ate with more ticks than real time allows"),
-    /** Drew a bow with ticks beyond real time; the 1.8 server counts the draw per flying packet (FastBow). */
-    FASTBOW_A("FastBow", "A", "drew a bow with more ticks than real time allows"),
     /** Bow released aimed by a rotation the camera never had: jumped for one tick and straight back (silent aim). */
     FASTBOW_B("FastBow", "B", "rotation jumped away for a bow release and straight back"),
-    /** Regenerated with ticks beyond real time; the 1.8 server regenerates per flying packet (Regen). */
-    REGEN_A("Regen", "A", "regenerated with more ticks than real time allows"),
     /** Placed blocks under itself, one level higher each, faster than a jump can rise (Tower). */
     TOWER_A("Tower", "A", "towered up faster than a jump rises"),
     /** Skipped ticks while frames kept running, then made them up faster than normal and hit (TickBase). */
@@ -466,18 +430,8 @@ public enum CheckType {
     CRASHER_D("Crasher", "D", "position or rotation not a number or outside the world"),
     /** Chat messages, commands or tab completions beyond what typing or clicking sends (chat/command flood). */
     CRASHER_E("Crasher", "E", "chat, command or tab-complete flood"),
-    /** Aim heuristic: combat yaw turns with a constant non-zero acceleration (linear easing), 4 ticks in a row. */
-    AIM_A("Aim", "A", "aim turned with constant acceleration"),
-    /** Aim heuristic: combat yaw turns that shrink or grow by the same factor (exponential easing), 4 in a row. */
-    AIM_B("Aim", "B", "aim eased by a constant factor"),
-    /** Aim heuristic: yaw follows the attacked player's angle within 0.05 degrees, 4 ticks in a row. */
-    AIM_C("Aim", "C", "aim tracked the target exactly"),
     /** Aim heuristic: 6 of 20 combat yaw turns are the exact same float. */
     AIM_D("Aim", "D", "repeated identical aim turns"),
-    /** Aim heuristic: pitch aims at the same height on the target at changing distances, 3 times in 200 ticks. */
-    AIM_E("Aim", "E", "aim locked to one height on the target"),
-    /** AimAssist: of 30 slow approaches towards the attacked player, at most 1 crosses through it (legit: 2+). */
-    AIM_F("Aim", "F", "crosshair settled on targets without crossing through them (aim assist)"),
     /** AimAssist: the mouse step (sensitivity) of pitch changes near fights differs from the one outside them. */
     AIM_G("Aim", "G", "mouse sensitivity changed only during fights (aim assist)"),
     /** Aim smoothing: 5 yaw turns in a row are the same share of the angle left to the target, within a mouse step. */
@@ -487,7 +441,7 @@ public enum CheckType {
     // AimJ (the turn's correlation with the target's moves peaked at 0-1 ticks) and AimO (the yaw tracked with a frozen
     // pitch) went into AimP on 2026-12-22. The IDs are never reused.
     /**
-     * GCD fix: in fights, 28 of 32 turns whose float tells land on the float of a turn applied once per tick by whole
+     * GCD fix: in fights, 21 of 24 turns whose float tells land on the float of a turn applied once per tick by whole
      * mouse steps, not on the one a mouse makes frame by frame.
      */
     AIM_K("Aim", "K", "aim turned by whole mouse steps once per tick, not frame by frame like a mouse (GCD fix)"),
@@ -520,8 +474,6 @@ public enum CheckType {
     PINGSPOOF_G("PingSpoof", "G", "transaction answers held back while keep-alives pass (only C0F delayed)"),
     /** A tick that moved by a knockback arrived before the answer to the transaction written ahead of the S12. */
     PINGSPOOF_H("PingSpoof", "H", "moved by a knockback before answering the transaction sent ahead of it"),
-    /** Backtrack, FakeLag, Blink and PingSpoof failures of 2+ checks that add up to more than one confirmed check. */
-    LAGSCORE_A("LagScore", "A", "several lag checks failed just below their limits together"),
     // CombatScoreA ("several combat measurements at the edge of legit together") was removed 2026-12-21 (the owner):
     // every cheat trace it flagged is flagged by another check. The ID is never reused.
     /** Switched to the tool for the block in the tick digging started, 2 digs in a row (AutoTool). */
@@ -531,11 +483,6 @@ public enum CheckType {
     /** Climbed a ladder or vine faster than 1.8.9 climbs (FastLadder). */
     FASTLADDER_A("FastLadder", "A", "climbed a ladder or vine faster than possible"),
     /**
-     * Reach, aim, accuracy, clicks and ping each compared with the player's own earlier minutes (CUSUM): two or more
-     * of them shifted towards cheating at the same time (a cheat switched on mid-session).
-     */
-    SHIFT_A("Shift", "A", "several measurements changed at once against the player's own earlier minutes"),
-    /**
      * A right click's hit point ({@code C02 INTERACT_AT}, relative to where the client showed the target) is on no
      * legitimate look ray from any position the client could have shown the target at: the client showed it
      * somewhere else (Misplace) or aimed along a ray it did not send.
@@ -543,7 +490,7 @@ public enum CheckType {
     MISPLACE_A("Misplace", "A", "block-hit point shows the target where no legitimate view had it"),
     /**
      * Hits beyond reach under the player's own aim interpretation, counted over a long window: the reach a small
-     * Misplace (target drawn a little closer) gives now and then, which ReachA, HitboxB and HitboxC each see too
+     * Misplace (target drawn a little closer) gives now and then, which ReachA and HitboxB each see too
      * rarely to confirm.
      */
     MISPLACE_B("Misplace", "B", "hits a little beyond reach now and then over a long time (small misplace)"),

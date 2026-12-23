@@ -1,0 +1,225 @@
+package com.rajozost.anticheat.core;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+/** The stack in the client's hand while the packet that changes it (S2F, S30, S09, S06) is on its way. */
+class HandOnItsWayTest {
+
+    private static final int HOTBAR = 36;
+    private static final int SWORD = 276;
+    private static final int APPLE = 322;
+
+    private final PlayerContext ctx = new PlayerContext(new UUID(0, 1), "t");
+    private final List<String> events = new ArrayList<>();
+    private int sent;
+    private int answered;
+    private long now;
+
+    HandOnItsWayTest() {
+        ctx.addItemUseListener(new PlayerContext.ItemUseListener() {
+            @Override
+            public void onItemUse(PlayerContext player, int kind) {
+                events.add("use");
+            }
+
+            @Override
+            public void onItemUseEnd(PlayerContext player, boolean fromServer) {
+                events.add(fromServer ? "server-end" : "client-end");
+            }
+
+            @Override
+            public void onItemUseMayEnd(PlayerContext player) {
+                events.add("may-end");
+            }
+
+            @Override
+            public void onItemUseMayGoOn(PlayerContext player) {
+                events.add("may-go-on");
+            }
+
+            @Override
+            public void onServerSlot(PlayerContext player) {
+                events.add("server-slot");
+            }
+        });
+        ctx.serverJoinGame(now, 1);
+    }
+
+    private void transaction() {
+        ctx.serverTransaction(++now, 0, (short) -++sent, false);
+    }
+
+    private void answerAll() {
+        while (answered < sent) {
+            ctx.clientTransaction(++now, 0, (short) -++answered, true);
+        }
+    }
+
+    private void tick() {
+        ctx.clientFlying(++now, true, 0.5D, 64.0D, 0.5D, true, 0.0F, 0.0F, true);
+    }
+
+    /** The client holds {@code slot}, by its own report. */
+    private void held(int slot) {
+        transaction();
+        ctx.serverHeldItemChange(++now, slot);
+        transaction();
+        answerAll();
+        ctx.clientHeldItemChange(++now, slot);
+        tick();
+        tick();
+        events.clear();
+        assertFalse(ctx.handMayDiffer());
+        assertFalse(ctx.handItemMayDiffer());
+    }
+
+    @Test
+    void aDropIsAnsweredAfterTheNextTransaction() {
+        held(0);
+        ctx.clientDigging(++now, ConnectionEvents.DIG_DROP_ITEM);
+        assertTrue(ctx.handMayDiffer());
+        transaction();
+        answerAll();
+        assertTrue(ctx.handMayDiffer());
+        transaction();
+        answerAll();
+        assertFalse(ctx.handMayDiffer());
+    }
+
+    @Test
+    void theSlotInHandSetAgainEndsNoUse() {
+        held(2);
+        ctx.serverHeldItemChange(++now, 2);
+        assertEquals(Arrays.asList("server-slot"), events);
+        // A switch of the client's own before it is never reported: another item until it has arrived.
+        assertTrue(ctx.handItemMayDiffer());
+        transaction();
+        answerAll();
+        assertFalse(ctx.handItemMayDiffer());
+        events.clear();
+        ctx.serverHeldItemChange(++now, 3);
+        assertEquals(Arrays.asList("server-end", "server-slot"), events);
+    }
+
+    @Test
+    void aSlotOfAnotherWindowMayBeTheOneInHand() {
+        held(0);
+        ctx.serverSetSlot(++now, 0, HOTBAR + 1);
+        assertEquals(new ArrayList<String>(), events);
+        ctx.serverSetSlot(++now, 5, 40);
+        assertEquals(Arrays.asList("may-end"), events);
+        ctx.serverSetSlot(++now, 0, HOTBAR);
+        assertEquals(Arrays.asList("may-end", "server-end"), events);
+    }
+
+    @Test
+    void aSlotOnItsWayWhenTheClientSwitchesToIt() {
+        held(0);
+        transaction();
+        ctx.serverSetSlot(++now, 0, HOTBAR + 4);
+        assertEquals(Long.MAX_VALUE, ctx.handChangeSeq());
+        transaction();
+        ctx.clientHeldItemChange(++now, 4);
+        // Written after the first of the two: the client may have it from that one's answer on.
+        assertEquals(sent - 1, ctx.handChangeSeq() - ctx.latency().ackedSequence() + answered);
+        assertTrue(ctx.handMayDiffer());
+        answerAll();
+        assertEquals(Long.MAX_VALUE, ctx.handChangeSeq());
+        assertFalse(ctx.handMayDiffer());
+    }
+
+    /** A sword worn every few ticks over a slow line: always one on its way, and each with its own answer. */
+    @Test
+    void severalOnTheirWayAreEachTheirOwn() {
+        held(0);
+        transaction();
+        ctx.serverSetSlot(++now, 0, HOTBAR);
+        transaction();
+        transaction();
+        ctx.serverSetSlot(++now, 0, HOTBAR);
+        transaction();
+        long first = ctx.handChangeSeq();
+        ctx.clientTransaction(++now, 0, (short) -++answered, true);
+        assertEquals(first, ctx.handChangeSeq());
+        ctx.clientTransaction(++now, 0, (short) -++answered, true);
+        assertEquals(first + 2, ctx.handChangeSeq());
+        answerAll();
+        assertEquals(Long.MAX_VALUE, ctx.handChangeSeq());
+        transaction();
+        for (int i = 0; i < 40; i++) {
+            ctx.serverSetSlot(++now, 0, HOTBAR);
+        }
+        assertEquals(ctx.latency().ackedSequence(), ctx.handChangeSeq());
+    }
+
+    @Test
+    void aSwitchTakenBackWithinATickLetsTheUseGoOn() {
+        held(1);
+        ctx.serverHeldItemChange(++now, 6);
+        transaction();
+        answerAll();
+        events.clear();
+        // The S09's slot and the key back, a tick apart: the stack in use never left the hand when a tick looked.
+        ctx.clientHeldItemChange(++now, 6);
+        tick();
+        ctx.clientHeldItemChange(++now, 1);
+        assertTrue(events.contains("may-go-on"), events.toString());
+    }
+
+    @Test
+    void aSwitchHeldForLongerDoesNot() {
+        held(1);
+        ctx.serverHeldItemChange(++now, 6);
+        transaction();
+        answerAll();
+        events.clear();
+        ctx.clientHeldItemChange(++now, 6);
+        tick();
+        tick();
+        ctx.clientHeldItemChange(++now, 1);
+        assertFalse(events.contains("may-go-on"), events.toString());
+    }
+
+    @Test
+    void hungerOnItsWay() {
+        ctx.serverHealth(++now, 20.0F, 20);
+        transaction();
+        answerAll();
+        assertTrue(ctx.mayBeFull());
+        ctx.serverHealth(++now, 20.0F, 19);
+        assertTrue(ctx.mayBeFull());
+        transaction();
+        answerAll();
+        assertFalse(ctx.mayBeFull());
+    }
+
+    @Test
+    void anotherItemOnItsWay() {
+        held(0);
+        ctx.serverSlotItem(++now, 0, HOTBAR, SWORD);
+        ctx.serverSetSlot(now, 0, HOTBAR);
+        transaction();
+        answerAll();
+        assertFalse(ctx.handItemMayDiffer());
+        // The same item again (its durability) is no other one; an apple is.
+        ctx.serverSlotItem(++now, 0, HOTBAR, SWORD);
+        ctx.serverSetSlot(now, 0, HOTBAR);
+        assertFalse(ctx.handItemMayDiffer());
+        assertTrue(ctx.handMayDiffer());
+        ctx.serverSlotItem(++now, 0, HOTBAR, APPLE);
+        ctx.serverSetSlot(now, 0, HOTBAR);
+        assertTrue(ctx.handItemMayDiffer());
+        transaction();
+        answerAll();
+        assertFalse(ctx.handItemMayDiffer());
+    }
+}

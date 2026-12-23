@@ -4,7 +4,7 @@ A real PaperSpigot 1.8.8 server (build 445, Java 8) with the plugin (PacketEvent
 bots over protocol 47. Module `live-test/`. Runs as its own CI job (`Live-test (rigtig server)`) on every push and PR.
 
 ```
-LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 37 bots, 60 s
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 41 bots, 60 s
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...          # B4: platform CPU
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lag -Dlive.java=...           # setbacks under lag, 29 bots
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=...  # shaded PacketEvents, /reload
@@ -26,6 +26,8 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.only` | all | comma list of bot names (a cheat bot and its dummy) |
 | `live.fps` | 60 | bot frame rate |
 | `live.perf.bots`, `live.perf.seconds` | 40, 30 | perf scenario: bots (fighter/target pairs 16 blocks apart), measured window |
+| `live.perf.clients` | 47 | perf scenario: protocols the bot pairs get in turn; 340, 754, 763, 769 join through ViaVersion on `live.java17` |
+| `live.perf.via` | false | perf scenario: that server for 1.8.9 bots too |
 | `live.perf.baseline` | true | perf scenario: `false` skips the plain-Paper run (when profiling the plugin) |
 | `live.lag.seconds` | 60 | lag scenario: play time |
 | `live.serverArgs` | none | extra JVM options for the server, e.g. `-XX:StartFlightRecording=...` |
@@ -76,6 +78,9 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | CheatTimer | timer 1.05 | TimerA-C |
 | CheatNoSlow | blocks with a sword while sprinting at full speed | NoSlowA/B, PredictionA |
 | CheatBlink | holds every packet 2.5 s out of 6 | Blink/FakeLag |
+| CheatStrafe | every move 20 degrees beside the view, a direction no keys give | PredictionA |
+| CheatStep | up and down full blocks in one tick, without a jump | PredictionA |
+| CheatNoStop | sprints without telling the server | PredictionA |
 | CheatFly | hovers after jumps | FlyA/B, PredictionA, GroundSpoof |
 | CheatPhase | HClip through a 1-block wall | PhaseA/B, PredictionA |
 | CheatAirPlace | C08 against an air block | ScaffoldF |
@@ -84,6 +89,7 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | CheatSlotClick | every 2 s a window click on slot 60 of its own 45-slot inventory (`Bot.rawWindowClick`); the server log must show no `Error executing task` | CrasherB |
 | LegitRejoin | `Dummy`, disconnects and joins again at 20 s and 40 s | 0 flags, 2+ rejoins |
 | LegitRespawn | `Dummy`, killed at 10 s and 30 s | 0 flags, 2+ respawns |
+| LegitPlatform | no input, steady 19 fps; every 6 s a teleport and the platform under it in one server tick, then down again and the platform taken away | 0 flags, 12+ commands (#422) |
 
 Dummies (ReachDummy, SprintDummy, VeloHitter, AuraDummyA/B) are legit and must stay at 0 too. A creeping phase (0.05 a
 tick into the wall) is no test: vanilla's own check already pulls any box deeper than 0.0625 back.
@@ -136,8 +142,8 @@ own corrections from its console ("<name> moved wrongly!", "moved too quickly!")
 Fails when:
 - a legit bot is set back (before the start or while playing), gets an `S08` while playing that is neither one of our
   setbacks nor a logged server correction, or is flagged by a check that sets back with the default config
-  (`LiveLagTest.SETBACK_CHECKS`: TimerA, SpeedA/B, FlyA/B, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB-F;
-  not SpeedC, GroundSpoofA, which do not mitigate by default, nor the log-only StepA/B, BlinkA);
+  (`LiveLagTest.SETBACK_CHECKS`: TimerA, SpeedA, FlyA/B, PhaseA/B, PredictionA, NoSlowA, InventoryWalkA, BlinkB, D-F;
+  not GroundSpoofA, which does not mitigate by default);
 - a cheat is not caught, never set back, ends more than 1 block farther along its course than its twin, or the server
   held it more than 0.05 higher than its twin; Phase ends past the wall; the fighter pair's anti-knockback bot is held
   less than 70 % of its twin's horizontal way per knockback taken (`LiveLagTest.PUSH_PER_HIT`; the net way depends on
@@ -201,7 +207,7 @@ release (`Protocols`, `docs/CLIENT-1.9.md`):
   otherwise nothing; 1.21.4 ends every tick with `CLIENT_TICK_END` and sends `PLAYER_INPUT` when the keys change,
   before the sprint/sneak commands.
 - Physics: the core's `PlayerPhysics` with the release's own movement branches (`ClientWorld.protocol`), so PredictionA
-  and VelocityD judge these bots too.
+  judges these bots too.
 - Combat: attack, then swing; the sprint hit's slowdown only with the attack charged above 0.9 (ViaVersion gives the
   attack speed 20, so it always is); the pick without the 0.1 border, with the current yaw, 1.21.4 with the 1.13+ look
   formula.
@@ -274,7 +280,8 @@ The same jar on Paper 1.21.11 (build 133, SHA-256 checked, kept in the cache fol
   9 clicks a second with human gaps) and hit only what their own pick finds within their reach. Meanwhile `/rotate` turns
   them, absolutely, relatively and to face the other; every such rotation the client answered must be in its session.
   After 15 s `/attribute` gives one of them a reach of 4.5 and the other a scale of 1.6. At least 90 % of their hits must
-  be judged, some from beyond 3 blocks, and none flagged (a single unconfirmed AimD, equal turns by chance, is no flag).
+  be judged, some from beyond 3 blocks, and none flagged (one unconfirmed failure of a check in
+  `CHANCE` in the test, such as AimD on equal turns by chance, is no flag).
 - Ten clients cheat. Each must be flagged by its own check (first in `CHEATS`), and by no check that its cheat does not
   explain:
 

@@ -81,11 +81,11 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 
 | Generator | Families counted | Patterns |
 |---|---|---|
-| `VanillaCombatSimulation` (1.8.9 mouse-over, interpolation, send rules) | Reach, Hitbox, Timer, Backtrack, FakeLag, Blink, PingSpoof, LagScore, Crasher | legit at 40 / 150 (jitter 80) / 300 ms; Reach 3.4 and 4.0 |
+| `VanillaCombatSimulation` (1.8.9 mouse-over, interpolation, send rules) | Reach, Hitbox, Timer, Backtrack, FakeLag, Blink, PingSpoof, Crasher | legit at 40 / 150 (jitter 80) / 300 ms; Reach 3.4 and 4.0 |
 | `NetworkSimulation` (packet timing over the line, strafing target) | as above + AutoClicker | legit: clean, 2 % loss, Wi-Fi power-save bursts, freeze + low fps, 300 ms + 1 % loss; constant 200 ms delay (pending: that is ping); Backtrack 150, Backtrack on hit 300, FakeLag 300, Blink 0.6 (every 4 and 8 s) / 1 / 2 s, Timer 1.03 / 1.1 / 0.8, 20 CPS; legit 80 ms and 150 ms + bursts; bypass modes (below) |
 | `KillAuraSimulation` with `Profile.human` (a hand and clicks fitted to a legit corpus trace, `docs/HUMAN-MODEL.md`; opponents stand still) | Aim, KillAura, Reach, Hitbox, Misplace, AutoClicker | legit only: each of the 14 fitted hands with its trace's clicks (or another player's), 40/80/150 ms, 60-240 fps, 2-12 s fights; `NetworkSimulation.Clicker.HUMAN`: each of the 7 fitted clickers in 6-15 s fights (network scope) |
 | `KillAuraSimulation` with `SprintReset` / `hitSelectWait` (1.8.9 click, sprint and flying order, mouse-over; a 9-12 CPS hand; `reportSelfFlags`: the server's echo of the own flags, as live servers report it) | WTap, HitSelect | legit: hand W-tap (9 and 12 CPS), double-tap sprinter (exact toggle timer), blockhitting hand, two 30-minute stress hands (`resetRepeat`: a rhythm; `handDelays`: the most hit-locked and the most regular delay measured); sprint reset module (perfect, random hold with and without echo reports, fixed delay), HitSelect 10 ticks |
-| `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, ChestStealer, WTap, FastEat, Regen, FastBow, AutoFish, AutoRespawn, HorseJump, AutoBlock, AntiFireball, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag, LagScore | legit by hand: pots (40 and 150 ms), soup, refill, a chest (40 and 150 ms), eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms, with and without the AutoFishB baits), deaths (40 and 300 ms), a horse, standing, server teleports, fireballs hit back (40 and 150 ms) and a blaze's; the player-automation modules below |
+| `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, ChestStealer, WTap, FastBow, AutoFish, AutoRespawn, HorseJump, AutoBlock, AntiFireball, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag | legit by hand: pots (40 and 150 ms), soup, refill, a chest (40 and 150 ms), eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms, with and without the AutoFishB baits), deaths (40 and 300 ms), a horse, standing, server teleports, fireballs hit back (40 and 150 ms; also as 1.12.2, 1.21.1, 1.21.4 and 1.21.11 clients, `Config.protocol`) and a blaze's; the player-automation modules below |
 
 `NetworkSimulation.Config.timerSpeed` (added for the simulator) runs the client's ticks every `50 / timerSpeed` ms.
 
@@ -113,7 +113,7 @@ Findings from the first run (2026-12-08):
   `docs/checks/backtrack-fakelag.md` (a lost segment on a slow line holds beyond any window that still catches
   Backtrack); allowed as `known`, held at 5 by the baseline.
 - `sim-blink-600`: Blink that holds own packets (keep-alive answers pass) for 0.6 s every 4 s while standing still
-  raised no Blink check. 1 s and 2 s are caught (BlinkC/F, BlinkC/E). Fixed the same day: BlinkD judges stalls of
+  raised no Blink check. 1 s and 2 s are caught (BlinkF, BlinkE). Fixed the same day: BlinkD judges stalls of
   500 ms+ without the back-to-back chain (60 s window), now 23; `sim-blink-600-every-8s` added (6).
 - 2026-12-19: the simulator's Blink sent the keep-alive answers it let through *behind* the held packets, so every
   `sim-blink-*` was in fact a Slinky blink (all held). `blinkHoldsKeepAlives` now chooses: on (Slinky) the four
@@ -169,8 +169,8 @@ BacktrackA at 20 ms; TickBase Past 3 ticks (TickBaseA) and Future 2-3 ticks (Tim
   which no network can correlate with.
 - TickBase that shifts 1 tick (Past 1, Future 1): the gain is 50 ms, one tick plus a frame, which a rendering
   client's own tick timing covers. Past 2 is TickBaseB's (2026-12-15; at any ping from 2026-12-22), Future 2 TimerA's.
-- A log-normal "human" clicker: no AutoClicker check fires; telling it from a hand needs per-player statistics
-  (AutoClickerF's long-term profile is the place), not a fixed rule.
+- A log-normal "human" clicker: no AutoClicker check fires; telling it from a hand needs per-player
+  statistics, not a fixed rule.
 
 The automatic red team (`docs/REDTEAM.md`) searches these generators' cheat settings for the strongest one no check
 flags and keeps the resulting hole map as its own baseline.
@@ -193,10 +193,10 @@ fishing with baits.
 | `refill-simulated` | the same with "simulate inventory": open, click and close in one tick | RefillB 69 |
 | `cheststealer` | ChestStealer: the first click in the first tick the window is seen, then one every 150-200 ms | ChestStealerA 35 |
 | `cheststealer-instant` | ChestStealer with delay 0: every item in the first tick | ChestStealerA 43, ChestStealerB 38, ChestStealerC 6 |
-| `fastuse-instant`, `-ncp` | FastUse Instant (35 flying packets and the release in the use tick), NCP (20 after 14 ticks) | FastEatA 13 / 12, TimerA 450 / 235, BadPacketsE 26 / 12 |
-| `fastuse-timer` | FastUse with the game timer at 1.22x while eating | FastEatA 12, TimerA 64 |
-| `regen-100`, `-10` | Regen: 100 / 10 extra flying packets per tick while health is below 18 | RegenA 41 / 43, TimerA, BadPacketsE |
-| `fastbow` | FastBow: use, 20 look packets and release every tick the bow is held | FastBowA 335, TimerA, BadPacketsD/E/I, AutoBlockA |
+| `fastuse-instant`, `-ncp` | FastUse Instant (35 flying packets and the release in the use tick), NCP (20 after 14 ticks) | TimerA 450 / 235, BadPacketsE 26 / 12 |
+| `fastuse-timer` | FastUse with the game timer at 1.22x while eating | TimerA 64 |
+| `regen-100`, `-10` | Regen: 100 / 10 extra flying packets per tick while health is below 18 | TimerA, BadPacketsE |
+| `fastbow` | FastBow: use, 20 look packets and release every tick the bow is held | TimerA, BadPacketsD/E/I, AutoBlockA |
 | `bowaimbot-silent` | BowAimbot, silent: the tick before the release looks 30-60 degrees away | FastBowB 21 |
 | `autofish` | AutoFish: reels in the tick after the bite, casts again 500 ms later | AutoFishA 44 |
 | `autofish-baits` | the same with the plugin's silent baits (2-5 s after a cast, at most every 20-40 s) | AutoFishA 39, AutoFishB 15 |
@@ -219,6 +219,7 @@ fishing with baits.
 | `antifireball` | AntiFireball: hits large fireballs within 4.5 blocks, silent rotation | AntiFireballA 62 |
 | `antifireball-no-rotate` | the same with rotations off | AntiFireballA 67 |
 | `antifireball-small` | the same against a blaze's small fireballs | AntiFireballB 63 |
+| `sim19-antifireball-*` | the three on 1.12.2, 1.21.1, 1.21.4 and 1.21.11 clients (each release's fireball flight, idle ticks not sent) | AntiFireballA or B |
 
 AutoFishB's bait is a `serverFishSignal` record (`FISH_BAIT`); `CorpusTest` calls `baitSent` on it as `FishBaitService` does, judging the invisible variants only (silent, move).
 `InventoryChecks` (InventoryWalkA-C) runs in `CorpusTest` and the simulator from 2026-12-22; it moved no flag on the
@@ -238,6 +239,12 @@ a red team attack. 32 patterns cover them now:
 - The rest (`AutomationSimulation.Module`): disablers, hits with the inventory open, while dead or on a removed player,
   AutoBlock per tick, ignored teleports, sprinting while blocking, digs without a swing, mixed window clicks, AutoTool,
   AutoWeapon and crashers.
+
+- `TimingScenarios`: attacks only one rule sees, which looked redundant until they had a row: `sim-kbdelay-15`
+  (KnockbackDelayB), `sim-kbdelay-frozen-250` (KnockbackDelayE), `sim-criticals-timer-0.8` (CriticalsC),
+  `sim-velocity-attack-reduce` (VelocityG), `sim-aim-other-sensitivity` (AimG) and, over `KillAuraSimulation`,
+  `sim-aim-linear-counts` (AimN); each model of `TimingScenarios` also runs as a legit player (`sim-legit-knockback`,
+  `-jump-hits`, `-knockback-hits`, `-sensitivity`). A new check needs a pattern here for each attack it is there for.
 
 What one check adds: `./gradlew :replay:consolidation` writes which checks fire, confirm and come first for every trace
 and red team attack to `replay/build/consolidation/`. `-Dchecks.off=<ids>` runs it, or `:replay:redTeam`, without

@@ -142,8 +142,10 @@ public final class ModernClient implements Connection.Listener {
     private float pitch;
     private float sentYaw;
     private float sentPitch;
-    /** Ticks since the last position was sent. */
-    private int still;
+    /** {@code LocalPlayer.xLast}, {@code yLast} and {@code zLast}: the last position a tick sent. */
+    private double[] sentPosition = new double[3];
+    /** Ticks since then. */
+    private int positionReminder;
     /** The tick {@link #work} started in, -1 when it is not at it. */
     private volatile int working = -1;
     private int sequence;
@@ -335,6 +337,11 @@ public final class ModernClient implements Connection.Listener {
             selfId = in.readInt();
             range = 3.0D;
             scale = nextScale = 1.0F;
+            // A new LocalPlayer, which has sent nothing.
+            sentPosition = new double[3];
+            sentYaw = 0.0F;
+            sentPitch = 0.0F;
+            positionReminder = 0;
         } else if (id == S_ADD_ENTITY) {
             int entity = in.readVarInt();
             UUID uuid = in.readUuid();
@@ -626,37 +633,39 @@ public final class ModernClient implements Connection.Listener {
         scale = nextScale;
         sneak(t);
         if (t % 200 < 150) {
-            // A fighter runs, 0.2 blocks a tick.
+            // A fighter runs, 0.2 blocks a tick, and stands 50 of 200 ticks.
             boolean fighting = opponent != null;
             double a = fighting ? t / 5.0 : t / 20.0;
             position = new double[]{c[0] + Math.sin(a), c[1], c[2] + Math.cos(a) - 1};
             if (!fighting) {
                 yaw += hand.wander();
             }
-            still = 20;
-        } else {
-            still++;
         }
-        still = sendPosition(still);
+        sendPosition();
         connection.send(C_TICK_END, new Buf());
         sentTicks++;
     }
 
     /**
-     * {@code LocalPlayer.sendPosition}: the position when it changed or after 20 ticks without one, the rotation when it
-     * changed. Returns the ticks since the last position.
+     * {@code LocalPlayer.sendPosition}: the position when it is more than 2.0E-4 from the last one a tick sent (the
+     * answer to a teleport is none of those) or after 20 ticks without one, the rotation when it changed.
      */
-    private int sendPosition(int still) throws IOException {
+    private void sendPosition() throws IOException {
+        double dx = position[0] - sentPosition[0];
+        double dy = position[1] - sentPosition[1];
+        double dz = position[2] - sentPosition[2];
+        boolean moved = ++positionReminder >= 20 || dx * dx + dy * dy + dz * dz > 2.0E-4D * 2.0E-4D;
         boolean turned = yaw != sentYaw || pitch != sentPitch;
-        if (still >= 20) {
+        if (moved) {
             connection.send(turned ? C_POSITION_LOOK : C_POSITION, (turned ? feet(position).writeFloat(yaw).writeFloat(pitch)
                     : feet(position)).writeByte(1));
+            sentPosition = position;
+            positionReminder = 0;
         } else if (turned) {
             connection.send(C_LOOK, new Buf().writeFloat(yaw).writeFloat(pitch).writeByte(1));
         }
         sentYaw = yaw;
         sentPitch = pitch;
-        return still >= 20 ? 0 : still;
     }
 
     private static Buf feet(double[] p) {

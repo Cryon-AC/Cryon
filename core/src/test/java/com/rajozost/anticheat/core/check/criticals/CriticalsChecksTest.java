@@ -311,6 +311,27 @@ class CriticalsChecksTest {
         }
     }
 
+    /** A shaky line blurs the frames in the tick intervals (packet fuzzer seed 5000404: 32 fps). */
+    @Test
+    void lowFrameRatesOnAShakyLinePassC() {
+        for (double fps : new double[]{12, 18, 22, 25, 28, 30, 32, 34, 36, 40, 45, 52, 60, 75, 144}) {
+            for (int jitter : new int[]{12, 18, 25}) {
+                int failed = 0;
+                for (int seed = 1; seed <= 20; seed++) {
+                    Result legit = simulate(1.0D, 0, seed, fps * (0.98D + 0.002D * seed), jitter, true);
+                    assertEquals(0, legit.checks.violations(CheckType.CRITICALS_C),
+                            fps + " fps, jitter " + jitter + ": " + legit);
+                    failed += legit.checks.failures(CheckType.CRITICALS_C) > 0 ? 1 : 0;
+                }
+                assertTrue(failed <= 1, failed + " of 20 failed at " + fps + " fps, jitter " + jitter);
+                // A slow timer is still later than a frame.
+                Result slow = simulate(0.8D, 250, 3, fps, jitter, true);
+                assertTrue(slow.checks.violations(CheckType.CRITICALS_C) > 0,
+                        fps + " fps, jitter " + jitter + ": " + slow);
+            }
+        }
+    }
+
     @Test
     void slowTimersFailCAtEveryFrameRate() {
         for (double fps : new double[]{20, 22, 25.5D, 28, 30, 33, 36, 45, 52, 60, 75, 144}) {

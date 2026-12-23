@@ -283,28 +283,6 @@ class FlyChecksTest {
         assertTrue(jump.confirmedB > 0, "air jump with ground spoof: " + jump.details);
     }
 
-    @Test
-    void stepIsCaught() {
-        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "step");
-        List<Violation> seen = new ArrayList<>();
-        FlyChecks checks = new FlyChecks(CheckConfig::defaults, seen::add);
-        ctx.addTickListener(checks);
-        ctx.addMotionListener(checks);
-        ctx.serverJoinGame(0L, SELF);
-        double y = FLOOR;
-        long t = 0;
-        // Walking up stairs and slabs (0.5) and down by the ground motion passes; Step 1.0 and ReverseStep fail.
-        double[] moves = {0, 0, 0.5, 0, 0.5, 0, (double) 0.6F, 0, FlyChecks.RESET_MOTION, 0, 1.0, 0, 1.0, 0, -0.5, 0, -1.0};
-        for (double dy : moves) {
-            y += dy;
-            t += TICK;
-            ctx.clientFlying(t, true, 0.0, y, 0.0, true, 0.0F, 0.0F, true);
-        }
-        assertEquals(2, checks.stepFailures(CheckType.STEP_A), seen.toString());
-        assertEquals(2, checks.stepFailures(CheckType.STEP_B), seen.toString());
-        assertTrue(checks.stepViolations(CheckType.STEP_A) > 0);
-    }
-
     /**
      * 2026-12-09, join-timer trace: right after the join the client stands in a chunk it has not loaded and falls a
      * constant 0.098 from its first move; a slower fall in the same ticks still fails.

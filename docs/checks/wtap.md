@@ -14,16 +14,6 @@ server's sprint flag), so players release W and press it again. Seven checks cov
 | WTapD | WTap modules that stop in the hit tick and start 1-3 ticks later (random hold) | 18 of the last 20 resets after a sprinting hit on a player stopped in the hit tick itself and started again without a double tap or the server's echo to explain it. |
 | WTapE | WTap modules with a fixed "delay after attack" (in ticks) on every hit | 40 resets in a row stopped the same number of ticks (1+) after the hit. |
 
-## SpeedC: details
-
-`EntityPlayerSP.onLivingUpdate` sets the sprint state (and so the speed attribute) before the movement, and
-`onUpdateWalkingPlayer` reports it after. On the ground, the tick's own sprint packets are therefore the state the
-movement used: input at most `0.1 x (1 + 0.2 x Speed) x 0.16277136 / 0.546^3` instead of sprint's `0.13 x ...`. In the
-air the input is `jumpMovementFactor`, which `EntityPlayer.onLivingUpdate` sets *after* the movement: there the
-previous tick's state applies (the first version without that failed 1 tick after every STOP in the air on legit
-traces; fixed). The sprint jump boost is not allowed in a non-sprint tick. Same model, collision rules and exceptions as
-SpeedA; only judged once a sprint packet has shown the state (not when a trace starts in the middle of a session).
-
 ## WTapB: details (NoStop)
 
 `EntityPlayerSP.onUpdateWalkingPlayer` only sends `START_SPRINTING` when `isSprinting() != serverSprintState` and then

@@ -49,7 +49,7 @@ class BanTrackerTest {
         BanRules rules = BanRules.DEFAULT;
         BanTracker t = new BanTracker();
         for (int i = 1; i < 1000; i++) {
-            assertNull(t.record(CheckType.KNOCKBACK_DISPLACE_A, true, i * SEC, rules));
+            assertNull(t.record(CheckType.KNOCKBACK_DISPLACE_B, true, i * SEC, rules));
         }
     }
 

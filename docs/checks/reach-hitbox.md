@@ -1,4 +1,6 @@
-# ReachA, ReachB, ReachC, ReachD, HitboxA, HitboxB, HitboxC, HitboxD
+# ReachA, ReachB, ReachC, ReachD, HitboxA, HitboxB, HitboxD
+
+Some checks named in the measurements below are gone since 2026-12-22: [removed.md](removed.md).
 
 All three read the same `AttackResult` (`core/.../combat/AttackGeometry.java`): for every attack, the most
 favourable legitimate interpretation of where the attacker's 1.8.9 client looked from, where it looked and where it
@@ -321,7 +323,7 @@ HitboxB; current per-trace numbers are printed by `CorpusTest`.
 Legit maxima: favourable ray 2.992, nearest point 2.970, required expansion 0, reach expansion 0 (2026-10-25, all 13 legit corpus traces).
 Since the exact look vectors (2026-11-18): favourable ray 2.9967, nearest point 2.9923, 0 legit failures (14 legit traces with attacks).
 
-## HitboxC: edge hits over time (2026-12-08)
+## The aim reading a player's hits narrow to (was HitboxC, removed 2026-12-22; MisplaceB judges on it)
 
 HitboxA/B judge each hit on the union of every legitimate interpretation: both yaw sources (previous tick, vanilla
 head yaw; current tick, mouse-delay fix) times four trig tables (vanilla, OptiFine Fast Math, precise, Lunar). A real

@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.sim.HumanClicks;
 import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -77,14 +78,14 @@ final class SimScenarios {
      * out.
      */
     static final String[] COMBAT_SCOPE = {"Reach", "Hitbox", "Misplace", "Timer", "Backtrack", "FakeLag", "Blink",
-            "PingSpoof", "LagScore", "Crasher", "Shift"};
+            "PingSpoof", "Crasher"};
     /**
      * {@link NetworkSimulation}: packet timing over the line (ping, jitter, loss, bursts, freezes, lag cheats, timer)
      * and the hit geometry are exact; the player stands still, ignores knockback and aims by atan2, so movement,
      * velocity, aim and packet-content checks are out (of BadPackets only the transaction and teleport order is exact).
      */
     static final String[] NETWORK_SCOPE = {"Reach", "Hitbox", "Misplace", "Timer", "Backtrack", "FakeLag", "Blink",
-            "PingSpoof", "LagScore", "AutoClicker", "Crasher", "TickBase",
+            "PingSpoof", "AutoClicker", "Crasher", "TickBase",
             "BadPacketsA", "BadPacketsB", "BadPacketsM"};
 
     /** {@code scope} names families, or single checks by ID. */
@@ -99,7 +100,7 @@ final class SimScenarios {
 
     /** {@link NetworkSimulation} with blocks between the players ({@code Config.blocks}): the wall checks too. */
     static final String[] WALL_SCOPE = {"Wall", "Reach", "Hitbox", "Misplace", "Timer", "Backtrack", "FakeLag", "Blink",
-            "PingSpoof", "LagScore", "AutoClicker", "Crasher", "TickBase"};
+            "PingSpoof", "AutoClicker", "Crasher", "TickBase"};
 
     private SimScenarios() {
     }
@@ -117,6 +118,45 @@ final class SimScenarios {
                 0.6, 3.05));
         s.add(combat("sim-reach-4.0-120ms", "cheat", "ReachA,ReachB", "reach 4.0, only hits beyond 3.3, 120 ms", 5, 4.0,
                 120, 30, 0.6, 3.3));
+
+        // Attacks only one timing rule sees (2026-12-22: the rules looked redundant, because no scenario had them).
+        s.add(new Scenario("sim-legit-knockback", "legit", "-", "-", "a knockback every 700 ms, 40 ms",
+                TimingScenarios.KNOCKBACK_SCOPE, out -> TimingScenarios.heldKnockback(out, 401, 0, false)));
+        s.add(new Scenario("sim-kbdelay-15", "cheat", "KnockbackDelayB", "-", "holds every knockback 15 ms",
+                TimingScenarios.KNOCKBACK_SCOPE, out -> TimingScenarios.heldKnockback(out, 402, 15, false)));
+        s.add(new Scenario("sim-kbdelay-frozen-250", "cheat", "KnockbackDelayE", "-",
+                "stops ticking and holds every knockback 250 ms", TimingScenarios.KNOCKBACK_SCOPE,
+                out -> TimingScenarios.heldKnockback(out, 403, 250, true)));
+        s.add(new Scenario("sim-legit-jump-hits", "legit", "-", "-", "jumps and hits, 40 ms, jitter 15",
+                TimingScenarios.FALL_SCOPE, out -> TimingScenarios.slowFalls(out, 404, 1.0D)));
+        s.add(new Scenario("sim-criticals-timer-0.8", "cheat", "CriticalsC", "-",
+                "game at 0.8x on the way down, caught up on the ground (Slinky)", TimingScenarios.FALL_SCOPE,
+                out -> TimingScenarios.slowFalls(out, 405, 0.8D)));
+        s.add(new Scenario("sim-legit-knockback-hits", "legit", "-", "-", "9 cps by hand, faster after each knockback",
+                TimingScenarios.KNOCKBACK_HIT_SCOPE, out -> TimingScenarios.hitsInTheKnockbackTick(out, 406, 9, 0)));
+        s.add(new Scenario("sim-velocity-attack-reduce", "cheat", "VelocityG", "-",
+                "9 cps and a hit in every knockback tick (x0.6 of the knockback)", TimingScenarios.KNOCKBACK_HIT_SCOPE,
+                out -> TimingScenarios.hitsInTheKnockbackTick(out, 407, 9, 1)));
+
+        s.add(new Scenario("sim-legit-sensitivity", "legit", "-", "-", "50 % sensitivity in and out of fights",
+                TimingScenarios.MOUSE_SCOPE, out -> TimingScenarios.mouseSteps(out, 408, 0.5D, 0.5D)));
+        s.add(new Scenario("sim-aim-other-sensitivity", "cheat", "AimG", "-",
+                "turns rounded to 60 % sensitivity in fights, the player's is 50 %", TimingScenarios.MOUSE_SCOPE,
+                out -> TimingScenarios.mouseSteps(out, 409, 0.5D, 0.6D)));
+        s.add(new Scenario("sim-aim-linear-counts", "cheat", "AimN", "-",
+                "linear assist in whole mouse counts, spread over the frames", new String[]{"Aim", "KillAura"}, out -> {
+            KillAuraSimulation.Profile p = new KillAuraSimulation.Profile().aura(KillAuraSimulation.Aura.SMOOTH);
+            p.durationMs = 300_000;
+            p.fightMinMs = 30_000;
+            p.fightMaxMs = 60_000;
+            p.smoothShape = KillAuraSimulation.SmoothShape.LINEAR;
+            p.smoothMin = 0.12D;
+            p.smoothMax = 0.4D;
+            p.smoothNoiseDeg = 0.05D;
+            p.smoothMouseCounts = true;
+            p.smoothFrames = true;
+            new KillAuraSimulation(p, 3).run(out);
+        }));
 
         // The network: a player fighting a strafing target over a clean or bad line, with and without lag cheats.
         s.add(network("sim-legit-net-clean", "legit", "-", "20 ms, jitter 5", 11, c -> { }));
@@ -256,13 +296,13 @@ final class SimScenarios {
                     c.blinkEveryMs = 8_000;
                     c.blinkHoldsKeepAlives = true;
                 }));
-        s.add(network("sim-blink-1000", "cheat", "BlinkC,BlinkF", "holds all own packets 1 s every 4 s (Slinky)", 24,
+        s.add(network("sim-blink-1000", "cheat", "BlinkF", "holds all own packets 1 s every 4 s (Slinky)", 24,
                 c -> {
                     c.cheat = NetworkSimulation.Cheat.BLINK;
                     c.cheatMs = 1000;
                     c.blinkHoldsKeepAlives = true;
                 }));
-        s.add(network("sim-blink-2000", "cheat", "BlinkC,BlinkE", "holds all own packets 2 s every 4 s (Slinky)", 25,
+        s.add(network("sim-blink-2000", "cheat", "BlinkE", "holds all own packets 2 s every 4 s (Slinky)", 25,
                 c -> {
                     c.cheat = NetworkSimulation.Cheat.BLINK;
                     c.cheatMs = 2000;
@@ -596,13 +636,13 @@ final class SimScenarios {
 
         // One cheat, one family (2026-12-20): a block-hit's hit point names the cheat, so the other families stay quiet
         // (CombatAttribution); "-ID" = must not report a single attack.
-        s.add(combat("sim-reach-3.14-blockhit", "cheat", "ReachA,ReachC,-HitboxA,-HitboxB,-HitboxC,-HitboxD,-MisplaceA",
+        s.add(combat("sim-reach-3.14-blockhit", "cheat", "ReachA,ReachC,-HitboxA,-HitboxB,-HitboxD,-MisplaceA",
                 "reach 3.14 (ray and right clicks), block-hits on 15 % of ticks, 40 ms", 85, 40, 15, c -> {
                     c.reach = 3.14;
                     c.interactReach = 3.14;
                     c.rightClickChance = 0.15;
                 }));
-        s.add(combat("sim-reach-movedbox-0.14-blockhit", "cheat", "ReachA,ReachD,-HitboxA,-HitboxB,-HitboxC,-HitboxD,"
+        s.add(combat("sim-reach-movedbox-0.14-blockhit", "cheat", "ReachA,ReachD,-HitboxA,-HitboxB,-HitboxD,"
                 + "-MisplaceA,-MisplaceB", "reach by a box moved 0.14 towards the player (Drip Lite), block-hits on 15 %"
                 + " of ticks, 40 ms", 86, 40, 15, c -> {
                     c.boxShift = 0.14;
@@ -619,11 +659,11 @@ final class SimScenarios {
                     c.rightClickChance = 0.15;
                 }));
 
-        // ShiftA: 6.7 min of the same fight, and the same with a closet aura (aim noise 2.0 -> 0.4 deg, click chance
+        // 6.7 min of the same fight, and the same with a closet aura (aim noise 2.0 -> 0.4 deg, click chance
         // 0.6 -> 0.9, reach 3.0 -> 3.1) switched on after 4 min.
         s.add(combat("sim-legit-combat-long", "legit", "-", "vanilla reach 3.0, 60 ms, 6.7 min", 91, 60, 20,
                 c -> c.ticks = 8000));
-        s.add(combat("sim-shift-closet-aura", "cheat", "ShiftA", "aura switched on after 4 min: aim noise 2.0 -> 0.4,"
+        s.add(combat("sim-shift-closet-aura", "cheat", "HitboxB", "aura switched on after 4 min: aim noise 2.0 -> 0.4,"
                 + " clicks 0.6 -> 0.9, reach 3.0 -> 3.1, 60 ms", 92, 60, 20, c -> {
                     c.ticks = 8000;
                     c.switchTick = 4800;
@@ -791,21 +831,21 @@ final class SimScenarios {
                     c.jitterMs = 100;
                     c.fps = 30;
                 }));
-        s.add(automation("sim-fastuse-instant", "cheat", "FastEatA,TimerA,BadPacketsE", "FastUse Instant: 35 flying packets and the release in"
+        s.add(automation("sim-fastuse-instant", "cheat", "TimerA,BadPacketsE", "FastUse Instant: 35 flying packets and the release in"
                 + " the use tick", 311, Activity.EAT, Module.FASTUSE_INSTANT, c -> { }));
-        s.add(automation("sim-fastuse-ncp", "cheat", "FastEatA,TimerA,BadPacketsE", "FastUse NCP: 20 flying packets and the release after 14"
+        s.add(automation("sim-fastuse-ncp", "cheat", "TimerA,BadPacketsE", "FastUse NCP: 20 flying packets and the release after 14"
                 + " ticks", 312, Activity.EAT, Module.FASTUSE_NCP, c -> { }));
-        s.add(automation("sim-fastuse-timer", "cheat", "FastEatA,TimerA", "FastUse with the game timer at 1.22x while eating", 313,
+        s.add(automation("sim-fastuse-timer", "cheat", "TimerA", "FastUse with the game timer at 1.22x while eating", 313,
                 Activity.EAT, Module.FASTUSE_TIMER, c -> { }));
         s.add(automation("sim-legit-regen", "legit", "-", "hurt now and then, natural regeneration", 314, Activity.REGEN,
                 Module.NONE, c -> { }));
-        s.add(automation("sim-regen-100", "cheat", "RegenA,TimerA,BadPacketsE", "Regen: 100 extra flying packets per tick while hurt", 315,
+        s.add(automation("sim-regen-100", "cheat", "TimerA,BadPacketsE", "Regen: 100 extra flying packets per tick while hurt", 315,
                 Activity.REGEN, Module.REGEN, c -> { }));
-        s.add(automation("sim-regen-10", "cheat", "RegenA,TimerA,BadPacketsE", "Regen: 10 extra flying packets per tick while hurt", 316,
+        s.add(automation("sim-regen-10", "cheat", "TimerA,BadPacketsE", "Regen: 10 extra flying packets per tick while hurt", 316,
                 Activity.REGEN, Module.REGEN, c -> c.packets = 10));
         s.add(automation("sim-legit-bow", "legit", "-", "bow drawn 0.8-1.8 s by hand", 317, Activity.BOW, Module.NONE,
                 c -> { }));
-        s.add(automation("sim-fastbow", "cheat", "FastBowA,TimerA,BadPacketsD,BadPacketsI", "FastBow: use, 20 look packets and release every tick held",
+        s.add(automation("sim-fastbow", "cheat", "TimerA,BadPacketsD,BadPacketsI", "FastBow: use, 20 look packets and release every tick held",
                 318, Activity.BOW, Module.FASTBOW, c -> { }));
         s.add(automation("sim-bowaimbot-silent", "cheat", "FastBowB", "BowAimbot, silent: the tick before the release looks"
                 + " 30-60 deg away", 319, Activity.BOW, Module.BOWAIMBOT_SILENT, c -> { }));
@@ -982,6 +1022,34 @@ final class SimScenarios {
                 c -> c.durationMs = 300_000));
         s.add(automation("sim-antifireball-small", "cheat", "AntiFireballB", "AntiFireball against a blaze: hits small"
                 + " fireballs", 358, Activity.SMALL_FIREBALLS, Module.ANTIFIREBALL, c -> c.durationMs = 300_000));
+        // 1.9+ clients: each way a release flies a fireball, idle ticks without a packet, a proxy that eats the tick end.
+        s.add(fireballs19("sim19-legit-fireballs-1.12.2", "legit", "-", "1.12.2, 150 ms, jitter 50, 144 fps, turning half"
+                + " the time", 401, 340, Module.NONE, c -> {
+                    c.pingMs = 150;
+                    c.jitterMs = 50;
+                    c.fps = 144;
+                    c.mouseShare = 0.5D;
+                }));
+        s.add(fireballs19("sim19-legit-fireballs-1.21.1", "legit", "-", "1.21.1, standing still between the fireballs", 402,
+                Protocols.V1_21, Module.NONE, c -> { }));
+        s.add(fireballs19("sim19-legit-fireballs-1.21.4", "legit", "-", "1.21.4, 150 ms, jitter 50", 403,
+                Protocols.V1_21_4, Module.NONE, c -> {
+                    c.pingMs = 150;
+                    c.jitterMs = 50;
+                }));
+        s.add(fireballs19("sim19-legit-fireballs-1.21.11-proxy", "legit", "-", "1.21.11 behind ViaVersion on a proxy (no"
+                + " tick end), turning", 404, Protocols.V1_21_11, Module.NONE, c -> {
+                    c.tickEnd = false;
+                    c.mouseShare = 0.85D;
+                }));
+        s.add(fireballs19("sim19-antifireball-1.12.2", "cheat", "AntiFireballA", "sim-antifireball on 1.12.2, turning", 405,
+                340, Module.ANTIFIREBALL, c -> c.mouseShare = 0.85D));
+        s.add(fireballs19("sim19-antifireball-no-rotate-1.21.1", "cheat", "AntiFireballA", "sim-antifireball-no-rotate on"
+                + " 1.21.1, turning", 406, Protocols.V1_21, Module.ANTIFIREBALL_NO_ROTATE, c -> c.mouseShare = 0.85D));
+        s.add(fireballs19("sim19-antifireball-1.21.11", "cheat", "AntiFireballA", "sim-antifireball on 1.21.11", 407,
+                Protocols.V1_21_11, Module.ANTIFIREBALL, c -> { }));
+        s.add(fireballs19("sim19-antifireball-small-1.21.4", "cheat", "AntiFireballB", "sim-antifireball-small on 1.21.4", 408,
+                Protocols.V1_21_4, Module.ANTIFIREBALL, c -> c.activity = Activity.SMALL_FIREBALLS));
         s.add(automation("sim-legit-deaths", "legit", "-", "killed every 30 s, respawn button by hand", 322,
                 Activity.DEATHS, Module.NONE, c -> c.durationMs = 300_000));
         s.add(automation("sim-legit-deaths-300ms", "legit", "-", "the same on a 300 ms line, jitter 100", 327,
@@ -1323,9 +1391,9 @@ final class SimScenarios {
      * respawn and horse rules it models, the packet content and order (its flying packets follow
      * {@code onUpdateWalkingPlayer}) and the packet-timing families are counted.
      */
-    static final String[] AUTOMATION_SCOPE = {"AutoPot", "Refill", "ChestStealer", "WTap", "InventoryWalk", "FastEat", "Regen", "FastBow", "AutoFish",
+    static final String[] AUTOMATION_SCOPE = {"AutoPot", "Refill", "ChestStealer", "WTap", "InventoryWalk", "FastBow", "AutoFish",
             "AutoRespawn", "HorseJump", "AntiFireball", "AutoBlock", "BadPackets", "PacketOrder", "Timer", "TickBase", "Blink",
-            "PingSpoof", "FakeLag", "LagScore", "Crasher", "KillAuraJ", "KillAuraM", "AutoTool"};
+            "PingSpoof", "FakeLag", "Crasher", "KillAuraJ", "KillAuraM", "AutoTool"};
 
     private static Scenario automation(String name, String label, String expected, String notes, long seed,
                                        Activity activity, Module module, Consumer<AutomationSimulation.Config> tweak) {
@@ -1336,6 +1404,16 @@ final class SimScenarios {
             c.module = module;
             tweak.accept(c);
             new AutomationSimulation(c, sink).run();
+        });
+    }
+
+    /** Five minutes of fireballs for a 1.9+ client of this protocol. */
+    private static Scenario fireballs19(String name, String label, String expected, String notes, long seed, int protocol,
+                                        Module module, Consumer<AutomationSimulation.Config> tweak) {
+        return automation(name, label, expected, notes, seed, Activity.FIREBALLS, module, c -> {
+            c.protocol = protocol;
+            c.durationMs = 300_000;
+            tweak.accept(c);
         });
     }
 

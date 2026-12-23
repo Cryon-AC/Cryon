@@ -63,16 +63,11 @@ class LagSignalStatsTest {
     private static void run(File file, PrintWriter out) throws Exception {
         long[] now = {0, -1};
         out.println("F\t" + file.getPath());
-        ViolationSink[] score = new ViolationSink[1];
         ViolationSink log = v -> {
             String fam = v.check.family();
-            if (fam.equals("Backtrack") || fam.equals("FakeLag") || fam.equals("Blink") || fam.equals("PingSpoof")
-                    || fam.equals("LagScore")) {
+            if (fam.equals("Backtrack") || fam.equals("FakeLag") || fam.equals("Blink") || fam.equals("PingSpoof")) {
                 out.printf("V\t%.2f\t%s\t%s\t%.2f\t%.3f%n", (now[0] - now[1]) / 1e9, v.check.id(), v.confirmed ? "C" : "-",
                         v.buffer, v.magnitude);
-            }
-            if (score[0] != null) {
-                score[0].onViolation(v);
             }
         };
         long warm = Long.getLong("lagsignal.warmup", 0L);
@@ -83,10 +78,6 @@ class LagSignalStatsTest {
                     now[1] = nanos;
                 }
             });
-            com.rajozost.anticheat.core.check.lagscore.LagScoreChecks lagScore =
-                    new com.rajozost.anticheat.core.check.lagscore.LagScoreChecks(CheckConfig::defaults, log, ctx);
-            score[0] = lagScore;
-            ctx.addTickListener(lagScore);
             ViolationSink sink = log;
             CombatChecks combat = new CombatChecks(CheckConfig::defaults, sink);
             LagChecks lag = new LagChecks(CheckConfig::defaults, sink);

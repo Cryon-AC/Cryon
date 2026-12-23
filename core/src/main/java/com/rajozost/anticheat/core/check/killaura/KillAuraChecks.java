@@ -130,7 +130,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     private CrystalRhythmCheck crystals;
     private final MultiTargetCheck multiTick = new MultiTargetCheck();
     private final AimHeuristics aim = new AimHeuristics();
-    private final OvershootCheck overshoot = new OvershootCheck();
     private final SilentAimCheck silent = new SilentAimCheck();
     private final AimSpreadCheck spread = new AimSpreadCheck();
     private final AimStatisticsCheck statistics = new AimStatisticsCheck();
@@ -258,7 +257,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     public void onAttack(PlayerContext player, AttackResult a) {
         if (a.status != AttackResult.Status.UNKNOWN_TARGET && a.status != AttackResult.Status.NOT_ON_CLIENT) {
             aim.onAttack(a.targetId);
-            overshoot.onAttack(a.targetId);
             if (firstPlayer < 0) {
                 firstPlayer = a.targetId;
             }
@@ -613,7 +611,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     }
 
     /**
-     * The aim checks (KillAuraD, F, G, M, N, AimA-O) for one tick. {@code gap}: the most ticks beyond one since the
+     * The aim checks (KillAuraD, F, G, M, N and Aim) for one tick. {@code gap}: the most ticks beyond one since the
      * previous call ({@link PlayerContext#tickGap}, 0 for a client that ends every tick with a flying packet). A tick
      * without a flying packet did not turn, so each call's turn is one tick's; the checks count ticks with it, judge
      * what lies within a number of ticks only where it surely does, and join turns into runs of consecutive ticks only
@@ -628,7 +626,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         digStarted = false;
         multiTick.onTick(player, cfg, unknown, forced, gap, sink);
         aim.onTick(player, cfg, knownAttack, unknown, forced, gap, rotation.step(), sink);
-        overshoot.onTick(player, cfg.get(CheckType.AIM_F), firstPlayer >= 0, unknown, forced, gap, sink);
         silent.onTick(player, cfg, firstPlayer, unknown, forced, gap, sink);
         spread.onTick(player, cfg.get(CheckType.AIM_I), firstPlayer, unknown, forced, sink);
         statistics.onTick(player, cfg.get(CheckType.AIM_N), knownAttack, unknown, forced, gap, rotation.step(),
@@ -875,15 +872,9 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return statistics.check();
             case AIM_P:
                 return reflex.check();
-            case AIM_A:
-            case AIM_B:
-            case AIM_C:
             case AIM_D:
-            case AIM_E:
             case AIM_H:
                 return aim.check(type);
-            case AIM_F:
-                return overshoot.check();
             case AIM_G:
                 return rotation.shiftCheck();
             case AIM_K:
@@ -957,16 +948,10 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
                 return statistics.judged();
             case AIM_P:
                 return reflex.judged();
-            case AIM_A:
-            case AIM_B:
-            case AIM_C:
             case AIM_D:
-            case AIM_E:
                 return aim.judged();
             case AIM_H:
                 return aim.judgedProportional() + turnStart.judged();
-            case AIM_F:
-                return overshoot.judged();
             case AIM_G:
                 return rotation.judgedShifts();
             case AIM_K:

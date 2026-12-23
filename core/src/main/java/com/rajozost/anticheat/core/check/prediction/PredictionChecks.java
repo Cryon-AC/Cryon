@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.prediction;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.UsableItems;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
@@ -12,6 +13,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.criticals.CriticalsHop;
 import com.rajozost.anticheat.core.check.noslow.SureUse;
 import com.rajozost.anticheat.core.movement.ClientFlight;
+import com.rajozost.anticheat.core.movement.ClientJumpBoost;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.movement.ModernBlocks;
@@ -100,8 +102,16 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int FLY_SPEED_UNSURE = 1 << 12;
     /** One other attribute or Jump Boost may hold in this tick: both are tried (MovementPredictor.Tick#effectAlt). */
     private static final int EFFECT_ALT = 1 << 13;
+    /** {@link MovementPredictor.Tick#maybeAnswer}. */
+    private static final int MAYBE_ANSWER = 1 << 21;
+    /** {@link MovementPredictor.Tick#resetDoubt}, two bits. */
+    private static final int RESET_DOUBT = 22;
     /** With EFFECT_ALT: the attribute and Jump Boost are each unsure, the 4 combinations are tried (Tick#effectMix). */
     private static final int EFFECT_MIX = 1 << 18;
+    /** {@link MovementPredictor.Tick#pending}. */
+    private static final int TELEPORT_PENDING = 1 << 19;
+    /** What was known of the client before this tick is void: a new player entity, a teleport without its answer. */
+    private static final int FORGET = 1 << 20;
     /** NoSlowB: the client surely uses its item in this tick (see {@link #surelyUsing}). */
     private static final int ITEM_SURE = 1 << 14;
     /** InventoryWalkC: a proven window was on the client's screen for the whole tick (as InventoryWalkB decides it). */
@@ -143,8 +153,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private long blindSeq = -1;
     /**
      * After the client stopped sprinting, the server may still echo its earlier sprint state back in the player's own
-     * metadata ({@code S1C}), which sets the client's flag again without the start rules: judged once the client
-     * answered a transaction written after the server processed the stop.
+     * metadata ({@code S1C}), which sets the client's flag again without the start rules. Where the trace has no such
+     * flags ({@link PlayerContext#selfFlagsReported}): judged once the client answered a transaction written after the
+     * server processed the stop.
      */
     private long sprintStopSeq = -1;
     /** The shift key of the tick before (1.14+: this tick's crouching pose). */
@@ -161,17 +172,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
 
     // ---- network thread ---------------------------------------------------------------------------------------------
     private long lastTeleportAnswers;
+    private int lastNewEntities;
+    private long lastLostTeleports;
     /** The client's movement speed attribute (S20 snapshots, new entities, its own sprint modifier). */
     private final ClientSpeed speed = new ClientSpeed();
     /** The client's {@code isFlying} and fly speed (S39, C13, new entities). */
     private final ClientFlight flight = new ClientFlight();
-    /**
-     * Jump Boost amplifier + 1 as the client holds it: the S1D amplifier is a signed byte, so 128-255 jump lower
-     * ({@code EntityLivingBase.jump} adds {@code (amplifier + 1) * 0.1}). {@code S1E} and a new entity clear it.
-     */
-    private int jumpLevel;
-    private int jumpPending;
-    private long jumpSeq = -1;
+    /** The client's Jump Boost (S1D, S1E, new entities). */
+    private final ClientJumpBoost jump = new ClientJumpBoost();
     private boolean lastSprint;
     private boolean itemPossible;
     /** NoSlowB (network thread): the use the client surely holds, as in NoSlowA. */
@@ -191,6 +199,18 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final double[] qRSX = new double[MAX_QUEUED];
     private final double[] qRSY = new double[MAX_QUEUED];
     private final double[] qRSZ = new double[MAX_QUEUED];
+    /** {@link MovementPredictor.Tick#resetKeeps} of a tick after a teleport answer. */
+    private final int[] qKeeps = new int[MAX_QUEUED];
+    /**
+     * Of a tick after a teleport answer: the serial ({@link #vSerial}) of the first velocity written after the teleport,
+     * and per axis of the first one whose motion no answered teleport has cleared.
+     */
+    private final long[] qHandled = new long[MAX_QUEUED];
+    /** The serial of the first velocity written after an S08 the client has not answered: not handled in the tick. */
+    private final long[] qLater = new long[MAX_QUEUED];
+    private final long[] qClearedX = new long[MAX_QUEUED];
+    private final long[] qClearedY = new long[MAX_QUEUED];
+    private final long[] qClearedZ = new long[MAX_QUEUED];
     private final float[] qYaw = new float[MAX_QUEUED];
     private final long[] qAcked = new long[MAX_QUEUED];
     private final long[] qNanos = new long[MAX_QUEUED];
@@ -224,7 +244,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final double[] vY = new double[MAX_VELOCITIES];
     private final double[] vZ = new double[MAX_VELOCITIES];
     private final boolean[] vAdds = new boolean[MAX_VELOCITIES];
-    /** Push order of each velocity ({@link #velocitiesPushed} at its push), to void those a setback replaced. */
+    /** Push order of each velocity ({@link #velocitiesPushed} at its push), to void those a teleport cleared. */
     private final long[] vSerial = new long[MAX_VELOCITIES];
     private int vHead;
     private int vSize;
@@ -239,7 +259,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private final LegacyBlocks legacyWorld = new LegacyBlocks();
     /**
      * The client's protocol. A 1.9+ client (ViaVersion) is predicted by its release's movement code
-     * ({@link PlayerPhysics} version branches) in {@link #modernWorld}; PredictionA, VelocityD and the movement checks with
+     * ({@link PlayerPhysics} version branches) in {@link #modernWorld}; PredictionA and the movement checks with
      * a version branch judge it (see {@link #drain}).
      */
     private volatile int protocol = Protocols.V1_8;
@@ -266,11 +286,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** {@link #vTick} of each pending velocity: when the client gets it ({@link #project}). */
     private final long[] pTick = new long[MAX_VELOCITIES];
     private int pSize;
-    /**
-     * Velocities pushed before this serial were folded into the S12 sent after the setback in flight
-     * ({@link #takeSetbackTarget}): void once the client answered that setback (its S08 zeroed them). -1 none.
-     */
-    private long sbVoidBefore = -1;
+    /** The serial of the first velocity written after the last setback was taken (its own S12, if one was sent). */
+    private long sbNext = -1;
     private volatile UUID uuid;
     private volatile String name;
     private volatile long pingNanos;
@@ -299,9 +316,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     public void setMoveOwner(MoveOwner owner) {
         this.moveOwner = owner;
     }
-    // VelocityD (main thread)
-    private final SubCheck velocityD = new SubCheck(CheckType.VELOCITY_D);
-    private long kbJudged;
     private long judged;
     private double maxOffset;
     private double maxPassed;
@@ -352,7 +366,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     }
 
     public static boolean judges(CheckType type) {
-        return type == CheckType.PREDICTION_A || type == CheckType.VELOCITY_D || type == CheckType.JUMP_A
+        return type == CheckType.PREDICTION_A || type == CheckType.JUMP_A
                 || type == CheckType.SPRINT_A
                 || type == CheckType.NOSLOW_B
                 || type == CheckType.INVENTORY_WALK_C
@@ -438,16 +452,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         // Speed and Slowness reach the client's movement only through the S20 that follows ({@link ClientSpeed}).
         if (effectId == JUMP_BOOST) {
             // -1 is also the removal (S1E): level 0 either way.
-            setJump(player.latency().ackedSequence(), amplifier + 1, player.latency().sentSequence());
+            jump.server(player.latency().ackedSequence(), amplifier + 1, player.latency().sentSequence());
         }
-    }
-
-    private void setJump(long acked, int level, long seq) {
-        if (jumpSeq >= 0 && acked > jumpSeq) {
-            jumpLevel = jumpPending;
-        }
-        jumpPending = level;
-        jumpSeq = seq;
     }
 
     @Override
@@ -486,7 +492,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (speed.respawns(player.respawns(), player.respawnsOnly(), player.lastRespawnSeq(),
                 player.latency().sentSequence())) {
             // The new entity has no effects: Jump Boost comes back only with a new S1D.
-            setJump(player.latency().ackedSequence(), 0, speed.newEntitySeq());
+            jump.server(player.latency().ackedSequence(), 0, speed.newEntitySeq());
             flight.newEntity(speed.newEntitySeq());
             foodConfirmed = 20;
             foodSeq = -1;
@@ -543,7 +549,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     @Override
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
         echoes.onFlagPacket(cause, target, player.latency().sentSequence());
-        if (cause != PlayerContext.FlagCause.HELD_ITEM || player.heldSlot() == sureSlot) {
+        if (cause != PlayerContext.FlagCause.HELD_ITEM || player.reportedSlot() == sureSlot) {
             return;
         }
         // A number key or the wheel stopped the use before the last tick's move; its C09 follows that flying packet.
@@ -586,10 +592,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         // NONE can be food the server just filled to 20: after a Q-drop the server eats its first use on (the drop
         // split the same stack) and finishes it while the client already eats again. Until the client has processed
         // that finish (S19 + S2F, a server end in flight) or the S06 (sent from the next flying packet), it eats at
-        // its old food level.
-        long acked = player.latency().ackedSequence();
-        boolean finishInFlight = itemEndSeq >= 0 && acked <= itemEndSeq;
-        if (kind != ConnectionEvents.USE_NONE || foodSeq >= 0 || finishInFlight) {
+        // its old food level. Or the server's hand is another item, or empty, and the client does not know it yet.
+        if (kind != ConnectionEvents.USE_NONE || foodSeq >= 0 || player.handMayDiffer()
+                || UsableItems.dependsOnClient(player.usedItemId())) {
             // A use after an end starts again; a server end still in flight may or may not cancel it (the client
             // may have processed it before the click): kept possible either way.
             itemPossible = true;
@@ -610,8 +615,30 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
     }
 
+    @Override
+    public void onItemUseMayEnd(PlayerContext player) {
+        // Not sure any more, but still possible: with the item's slowdown or without, both are tried.
+        use.end(player, true);
+    }
+
+    @Override
+    public void onItemUseMayGoOn(PlayerContext player) {
+        itemPossible = true;
+        itemEnded = false;
+        itemEndSeq = -1;
+    }
+
+    @Override
+    public void onServerSlot(PlayerContext player) {
+        use.slotSet();
+    }
+
     private boolean itemEnded;
     private long itemEndSeq = -1;
+    /** The position last reported in a tick. */
+    private double reportedX = Double.NaN;
+    private double reportedY = Double.NaN;
+    private double reportedZ = Double.NaN;
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
@@ -651,7 +678,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         boolean teleported = player.teleportAnswers() != lastTeleportAnswers;
         lastTeleportAnswers = player.teleportAnswers();
         boolean usable = self.hasPosition() && self.hasLook() && player.selfEntityId() != -1
-                && player.pendingTeleports() == 0
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !player.riding().possiblyRiding(player.selfEntityId(), acked)
@@ -660,7 +686,18 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             flags |= UNKNOWN;
         }
         if (teleported) {
-            flags |= RESET;
+            flags |= RESET | player.teleportAnswerDoubt() << RESET_DOUBT;
+        }
+        if (player.maybeTeleportAnswer()) {
+            flags |= MAYBE_ANSWER;
+        }
+        if (player.pendingTeleports() > 0) {
+            flags |= TELEPORT_PENDING;
+        }
+        if (player.newEntities() != lastNewEntities || player.lostTeleports() != lastLostTeleports) {
+            lastNewEntities = player.newEntities();
+            lastLostTeleports = player.lostTeleports();
+            flags |= FORGET;
         }
         if (self.positionExact()) {
             flags |= EXACT;
@@ -687,21 +724,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         // (EntityLivingBase.collideWithNearbyEntities runs only on the server, which sends no velocity for it), so a
         // fight at close range moves the client exactly as alone. Ticks there are judged.
         checkRespawn(player);
-        // Jump Boost the client has certainly processed is the level; one it may be processing is either.
-        boolean effectUnsure = false;
-        if (jumpSeq >= 0) {
-            if (acked > jumpSeq) {
-                jumpLevel = jumpPending;
-                jumpSeq = -1;
-            } else if (acked == jumpSeq && jumpPending != jumpLevel) {
-                effectUnsure = true;
-            }
-        }
+        jump.tick(acked);
+        boolean effectUnsure = jump.levels() > 1;
         // A stop may be the server's sprint-off echo, which leaves the sprint modifier on, and a start its sprint-on
         // echo, which leaves it off (ClientSpeed, SprintEchoes).
+        boolean startEcho = !lastSprint && sprint
+                && echoes.possibleStart(player.selfFlagsReported(), acked, prevTickAcked);
         speed.tick(acked, sprint, lastSprint && !sprint
-                        && echoes.possible(player.selfFlagsReported(), acked, prevTickAcked),
-                !lastSprint && sprint && echoes.possibleStart(player.selfFlagsReported(), acked, prevTickAcked));
+                && echoes.possible(player.selfFlagsReported(), acked, prevTickAcked), startEcho);
         flight.tick(acked);
         if (flight.speedUnsure() && (flight.mask() & ClientFlight.FLYING) != 0) {
             flags |= FLY_SPEED_UNSURE;
@@ -713,8 +743,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             altWalk = speed.unsureValue(false);
             altSprint = speed.unsureValue(true);
         }
-        if (speedUnsure && (Float.isNaN(altWalk) || Float.isNaN(altSprint))) {
-            // Several attribute snapshots may each be the last handled: followed, not judged.
+        if (jump.levels() > 2 || speedUnsure && (Float.isNaN(altWalk) || Float.isNaN(altSprint))) {
+            // Several attribute snapshots or Jump Boosts may each be the last handled: followed, not judged.
             flags |= EFFECT_UNSURE;
         } else if (effectUnsure && speedUnsure) {
             // An S20 and an S1D both maybe handled (in either order, so each alone too): every combination.
@@ -733,8 +763,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             sprintStopSeq = player.latency().sentSequence();
         }
         settleBlind(acked);
-        if (sprint && !lastSprint && blindConfirmed && (blindSeq < 0 || blindPending)
-                && (sprintStopSeq < 0 || acked > sprintStopSeq)) {
+        if (sprint && !lastSprint && blindConfirmed && (blindSeq < 0 || blindPending) && !startEcho
+                && (player.selfFlagsReported() || sprintStopSeq < 0 || acked > sprintStopSeq)) {
             flags |= BLIND_START;
         }
         settleFood(acked);
@@ -774,7 +804,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if ((itemPossible && !modern || modern && ghosts == 0) && surelyUsing(player, acked)) {
             flags |= ITEM_SURE;
         }
-        sureSlot = player.heldSlot();
+        sureSlot = player.reportedSlot();
         if (itemEndSeq >= 0 && acked > itemEndSeq) {
             itemEndSeq = -1;
             itemEnded = true;
@@ -791,15 +821,26 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             int i = (int) (written % MAX_QUEUED);
             qFlags[i] = flags;
+            // The context counts the velocities from the join, this check from where it was registered.
+            long unseen = player.serverMotions() - velocitiesPushed;
+            long later = player.pendingTeleportMotions();
+            qLater[i] = later == Long.MAX_VALUE ? later : later - unseen;
             if (teleported) {
                 // The client answered a teleport before this tick: it moved from there.
                 qRX[i] = player.teleportAnswerX();
                 qRY[i] = player.teleportAnswerY();
                 qRZ[i] = player.teleportAnswerZ();
-                // Omitted after the answer, a position is within 0.03 of the last one reported in a tick (SelfState).
-                qRSX[i] = self.baseX();
-                qRSY[i] = self.baseY();
-                qRSZ[i] = self.baseZ();
+                // Omitted after the answer, a position is within 0.03 of the last one reported in a tick (SelfState);
+                // so is every idle tick's before one with a position.
+                boolean omitted = !self.positionExact();
+                qRSX[i] = omitted ? self.baseX() : reportedX;
+                qRSY[i] = omitted ? self.baseY() : reportedY;
+                qRSZ[i] = omitted ? self.baseZ() : reportedZ;
+                qKeeps[i] = player.teleportAnswerKeeps();
+                qHandled[i] = player.teleportAnswerMotions() - unseen;
+                qClearedX[i] = player.teleportClearedX() - unseen;
+                qClearedY[i] = player.teleportClearedY() - unseen;
+                qClearedZ[i] = player.teleportClearedZ() - unseen;
             }
             qX[i] = self.x();
             qY[i] = self.y();
@@ -811,10 +852,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             qAttacks[i] = player.movementAttacksThisTick();
             qWalk[i] = speed.walk();
             qSprint[i] = speed.sprint();
-            qJump[i] = jumpLevel;
+            qJump[i] = jump.level();
             qAltWalk[i] = altWalk;
             qAltSprint[i] = altSprint;
-            qAltJump[i] = effectUnsure ? jumpPending : jumpLevel;
+            qAltJump[i] = jump.alt();
             qFly[i] = flight.mask();
             qFlySpeed[i] = flight.speed();
             qFlyToggle[i] = flight.toggle();
@@ -826,6 +867,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             qGhosts[i] = ghosts;
             written++;
         }
+        reportedX = self.baseX();
+        reportedY = self.baseY();
+        reportedZ = self.baseZ();
     }
 
 
@@ -849,7 +893,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings groundA = config.get().get(CheckType.GROUNDSPOOF_A);
         CheckSettings groundB = config.get().get(CheckType.GROUNDSPOOF_B);
         boolean ground = groundA.enabled || groundB.enabled;
-        CheckSettings kb = config.get().get(CheckType.VELOCITY_D);
         CheckSettings sprintSettings = config.get().get(CheckType.SPRINT_A);
         CheckSettings sprintB = config.get().get(CheckType.SPRINT_B);
         CheckSettings sprintC = config.get().get(CheckType.SPRINT_C);
@@ -860,7 +903,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         CheckSettings fastLadder = config.get().get(CheckType.FASTLADDER_A);
         CheckSettings wtapC = config.get().get(CheckType.WTAP_C);
         if (modern) {
-            // 1.9+: PredictionA, VelocityD, JumpA, GroundSpoofA/B, SprintA-C, WTapC, FastLadderA, CriticalsE and NoSlowB,
+            // 1.9+: PredictionA, JumpA, GroundSpoofA/B, SprintA-C, WTapC, FastLadderA, CriticalsE and NoSlowB,
             // each with the release's rule (the ticks a skipping client may have run without a packet, the sprint rules
             // of its aiStep, the flag byte that ends an item use). The rest read 1.8.9 rules the version branches do
             // not have yet (the window proofs, the fight's move fix).
@@ -883,7 +926,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             holdTick();
             ladderTick(world, fastLadder);
-            if (!s.enabled && !jumps && !ground && !kb.enabled && !sprintSettings.enabled
+            if (!s.enabled && !jumps && !ground && !sprintSettings.enabled
                     && !sprintB.enabled && !sprintC.enabled && !fix.enabled && !critE.enabled && !noSlowB.enabled
                     && !invWalk.enabled && !wtapC.enabled) {
                 predictor.forget();
@@ -897,9 +940,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
             consumeVelocity();
             recordState();
-            if (kb.enabled) {
-                knockbackTick(kb);
-            }
             if (jumps) {
                 jumpTick(jumpSettings);
             }
@@ -959,7 +999,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         long j = read - 1;
         int i = (int) (j % STATES);
         MovementPredictor p = predictor;
-        if (tick.unknown) {
+        if (tick.unknown || tick.pending) {
             stTick[i] = -1L;
             return;
         }
@@ -1018,7 +1058,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private void jumpTick(CheckSettings s) {
         drained += 1 + predictor.idleBound();
         MovementPredictor.Tick t = tick;
-        if (t.unknown || t.reset) {
+        if (t.unknown || t.pending || t.reset) {
             lastJump = NO_JUMP;
             jumpStreak = 0;
         } else {
@@ -1133,7 +1173,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      */
     private void sprintTick(CheckSettings s) {
         MovementPredictor.Tick t = tick;
-        if (t.unknown) {
+        if (t.unknown || t.pending) {
             return;
         }
         String detail;
@@ -1317,7 +1357,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         if (t.reset) {
             moveFix.reset();
         }
-        int keys = t.unknown || mayFly || !t.exact || !fight ? -1 : predictor.certainKeys();
+        int keys = t.unknown || t.pending || mayFly || !t.exact || !fight ? -1 : predictor.certainKeys();
         int r = moveFix.tick(t.yaw, keys, predictor.forward(), predictor.strafe());
         if (r == MoveFixTracker.OTHER) {
             killAuraH.pass(s);
@@ -1479,6 +1519,10 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         world.clientHaste(qHaste[i] - 1);
         world.at(acked, qNanos[i]);
         t.unknown = (flags & UNKNOWN) != 0 || world.flying();
+        t.pending = (flags & TELEPORT_PENDING) != 0;
+        if ((flags & FORGET) != 0) {
+            predictor.forget();
+        }
         t.protocol = world.protocol();
         t.ghosts = qGhosts[i] & 0xFF;
         t.ghostSneakEither = (qGhosts[i] & GHOST_SNEAK_EITHER) != 0;
@@ -1487,8 +1531,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         fight = (flags & FIGHT) != 0;
         blindStart = (flags & BLIND_START) != 0;
         t.reset = (flags & RESET) != 0;
-        // The teleport answer: the client stood there, its motion cleared (only absolute S08s are answers).
-        t.resetMotionZero = true;
+        t.resetKeeps = qKeeps[i];
+        t.resetDoubt = flags >> RESET_DOUBT & 3;
+        t.maybeAnswer = (flags & MAYBE_ANSWER) != 0;
         t.resetX = qRX[i];
         t.resetY = qRY[i];
         t.resetZ = qRZ[i];
@@ -1564,7 +1609,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             answeredAt = read;
         }
         t.setbackGround = !answer ? 0 : sbSentGround ? MovementPredictor.SETBACK_GROUND : MovementPredictor.SETBACK_AIR;
-        t.noJudge = (flags & (EFFECT_UNSURE | FLY_SPEED_UNSURE)) != 0 || t.reset && !answer;
+        t.noJudge = (flags & (EFFECT_UNSURE | FLY_SPEED_UNSURE)) != 0;
         if (!t.unknown && t.exact) {
             // A boat or minecart the move may have touched: the box swept from the last sent position to this one
             // (the platform grows each entity's box by how far the client's copy of it may be). Its box only matters
@@ -1621,11 +1666,26 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             vHead = (vHead + 1) % MAX_VELOCITIES;
             vSize--;
         }
-        if (answer && sbVoidBefore >= 0) {
-            // The S08 of the answered setback zeroed every velocity written before it; the S12 after it carries them.
-            int keep = 0;
-            for (int k = 0; k < pSize; k++) {
-                if (pSerial[k] < sbVoidBefore) {
+        if (t.reset) {
+            clearVelocities(i, answer);
+        }
+        offerVelocities(t, acked, qLater[i]);
+    }
+
+    /**
+     * The teleport answered before tick {@code i} of the ring: the client handled every velocity written before it, and
+     * its S08 cleared the motion of its absolute axes ({@code handlePlayerPosLook}), so nothing of them is owed there.
+     * That goes for this check's setback too ({@code setback}): the S12 after its S08 carries them.
+     */
+    private void clearVelocities(int i, boolean setback) {
+        int keep = 0;
+        for (int k = 0; k < pSize; k++) {
+            long serial = pSerial[k];
+            boolean cx = serial < qClearedX[i];
+            boolean cy = serial < qClearedY[i];
+            boolean cz = serial < qClearedZ[i];
+            if (cx && cy && cz) {
+                if (setback) {
                     // Kept for the ghost (project, replayFrom): a legit client hit the same way, never set back, took
                     // it when it arrived (before the S08). Its tick is before the answer, so a replay from the answer
                     // does not take it again (the S12 after the S08 carries it).
@@ -1642,42 +1702,42 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                     takenZ[r] = pZ[k];
                     takenAdds[r] = pAdds[k];
                     takenTick[r] = read - 1;
-                    continue;
                 }
-                pSeq[keep] = pSeq[k];
-                pArrive[keep] = pArrive[k];
-                pX[keep] = pX[k];
-                pY[keep] = pY[k];
-                pZ[keep] = pZ[k];
-                pAdds[keep] = pAdds[k];
-                pSerial[keep] = pSerial[k];
-                pTick[keep] = pTick[k];
-                keep++;
+                continue;
             }
-            // Written in order, so the voided ones were the oldest: the optional prefix shrinks by as many.
-            velOptional = Math.max(0, velOptional - (pSize - keep));
-            pSize = keep;
-            sbVoidBefore = -1;
+            pSeq[keep] = serial < qHandled[i] ? Long.MIN_VALUE : pSeq[k];
+            pArrive[keep] = pArrive[k];
+            pX[keep] = cx ? 0.0D : pX[k];
+            pY[keep] = cy ? 0.0D : pY[k];
+            pZ[keep] = cz ? 0.0D : pZ[k];
+            pAdds[keep] = pAdds[k];
+            pSerial[keep] = serial;
+            pTick[keep] = pTick[k];
+            keep++;
         }
-        offerVelocities(t, acked);
+        // Written in order, so the cleared ones were the oldest: the optional prefix shrinks by as many.
+        velOptional = Math.max(0, velOptional - (pSize - keep));
+        pSize = keep;
     }
 
     /**
      * The velocities this tick may have applied. The client handles the pending ones in write order before its move
      * (an {@code S12} sets the motion, an {@code S27} adds to it), each from the tick it answered the transaction
      * written before it ({@code seq <= acked}: maybe) and certainly once it answered a later one ({@code seq < acked}).
+     * One written after a teleport ({@code later} and on) it handles after its answer to that.
      * So it applied a prefix of them in this tick: none (only while nothing beyond {@link #velOptional} is certain),
      * or through any index from the newest certain one to the newest eligible one. Each prefix's motion is a
-     * candidate; prefixes that leave the same motion are one (two identical knockbacks: either taken). The newest is
+     * candidate; prefixes that leave the same motion are one (two identical knockbacks: either taken). A prefix also
+     * counts without the ones at its head an earlier tick may have taken ({@link #velOptional}). The newest is
      * {@code Tick.vel*}, older ones {@code Tick.alt*}; more than {@link MovementPredictor#MAX_VELOCITY_ALTS} + 1
      * distinct ones are followed (the newest ones) but not judged.
      */
-    private void offerVelocities(MovementPredictor.Tick t, long acked) {
+    private void offerVelocities(MovementPredictor.Tick t, long acked, long later) {
         t.velocity = 0;
         t.velAlts = 0;
         int eligible = -1;
         int forced = -1;
-        for (int k = 0; k < pSize; k++) {
+        for (int k = 0; k < pSize && pSerial[k] < later; k++) {
             if (pSeq[k] <= acked) {
                 eligible = k;
                 if (pSeq[k] < acked) {
@@ -1695,65 +1755,71 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         // Nothing owed beyond what an earlier tick may have taken already (it ended alike with and without).
         boolean none = forced < velOptional;
         int from = Math.max(forced, 0);
-        boolean adds = true;
-        double x = 0.0D;
-        double y = 0.0D;
-        double z = 0.0D;
-        for (int b = 0; b <= eligible; b++) {
-            if (pAdds[b]) {
-                x += pX[b];
-                y += pY[b];
-                z += pZ[b];
-            } else {
-                adds = false;
-                x = pX[b];
-                y = pY[b];
-                z = pZ[b];
-            }
-            cAdds[b] = adds;
-            cX[b] = x;
-            cY[b] = y;
-            cZ[b] = z;
-        }
         boolean overflow = false;
         int count = 0;
-        for (int b = eligible; b >= from; b--) {
-            if (cAdds[b] && cX[b] == 0.0D && cY[b] == 0.0D && cZ[b] == 0.0D) {
-                // Explosions that push nothing: the same as none.
-                none = true;
-                noneThrough = Math.max(noneThrough, b);
-                continue;
-            }
-            int same = -1;
-            for (int c = 0; c < count; c++) {
-                int k = choiceHi[c + 1];
-                if (cAdds[k] == cAdds[b] && cX[k] == cX[b] && cY[k] == cY[b] && cZ[k] == cZ[b]) {
-                    same = c;
-                    break;
+        // Those at the head an earlier tick may have taken are in its motion then: an explosion after them adds its push
+        // alone. Every number of them left out, down to none.
+        for (int skip = 0; skip <= Math.min(velOptional, eligible); skip++) {
+            boolean adds = true;
+            double x = 0.0D;
+            double y = 0.0D;
+            double z = 0.0D;
+            for (int b = skip; b <= eligible; b++) {
+                if (pAdds[b]) {
+                    x += pX[b];
+                    y += pY[b];
+                    z += pZ[b];
+                } else {
+                    adds = false;
+                    x = pX[b];
+                    y = pY[b];
+                    z = pZ[b];
                 }
+                cAdds[b] = adds;
+                cX[b] = x;
+                cY[b] = y;
+                cZ[b] = z;
             }
-            if (same >= 0) {
-                choiceLo[same + 1] = b;
-                continue;
+            for (int b = eligible; b >= Math.max(from, skip); b--) {
+                if (cAdds[b] && cX[b] == 0.0D && cY[b] == 0.0D && cZ[b] == 0.0D) {
+                    // Explosions that push nothing: the same as none.
+                    none = true;
+                    noneThrough = Math.max(noneThrough, b);
+                    continue;
+                }
+                int same = -1;
+                for (int c = 0; c < count && same < 0; c++) {
+                    boolean a = c == 0 ? t.velocityAdds : t.altAdds[c - 1];
+                    if (a == cAdds[b] && (c == 0 ? t.velX : t.altX[c - 1]) == cX[b]
+                            && (c == 0 ? t.velY : t.altY[c - 1]) == cY[b]
+                            && (c == 0 ? t.velZ : t.altZ[c - 1]) == cZ[b]) {
+                        same = c;
+                    }
+                }
+                if (same >= 0) {
+                    choiceLo[same + 1] = Math.min(choiceLo[same + 1], b);
+                    choiceHi[same + 1] = Math.max(choiceHi[same + 1], b);
+                    continue;
+                }
+                if (count > MovementPredictor.MAX_VELOCITY_ALTS) {
+                    overflow = true;
+                    continue;
+                }
+                choiceLo[count + 1] = b;
+                choiceHi[count + 1] = b;
+                if (count == 0) {
+                    t.velocityAdds = cAdds[b];
+                    t.velX = cX[b];
+                    t.velY = cY[b];
+                    t.velZ = cZ[b];
+                } else {
+                    t.altAdds[count - 1] = cAdds[b];
+                    t.altX[count - 1] = cX[b];
+                    t.altY[count - 1] = cY[b];
+                    t.altZ[count - 1] = cZ[b];
+                }
+                count++;
             }
-            if (count > MovementPredictor.MAX_VELOCITY_ALTS) {
-                overflow = true;
-                continue;
-            }
-            choiceLo[count + 1] = b;
-            choiceHi[count + 1] = b;
-            if (count == 0) {
-                t.velocityAdds = cAdds[b];
-                t.velX = cX[b];
-                t.velY = cY[b];
-                t.velZ = cZ[b];
-            } else {
-                t.altAdds[count - 1] = cAdds[b];
-                t.altX[count - 1] = cX[b];
-                t.altY[count - 1] = cY[b];
-                t.altZ[count - 1] = cZ[b];
-            }
-            count++;
         }
         velocityChoices = count + 1;
         if (count == 0) {
@@ -1800,7 +1866,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** Per candidate (1 the newest, from 2 the alternatives): the first and last prefix that leaves its motion. */
     private final int[] choiceLo = new int[MovementPredictor.MAX_VELOCITY_ALTS + 2];
     private final int[] choiceHi = new int[MovementPredictor.MAX_VELOCITY_ALTS + 2];
-    /** Scratch: the motion each prefix of the pending velocities leaves. */
+    /** Scratch: the motion each prefix of the pending velocities leaves (from the one not left out). */
     private final boolean[] cAdds = new boolean[MAX_VELOCITIES];
     private final double[] cX = new double[MAX_VELOCITIES];
     private final double[] cY = new double[MAX_VELOCITIES];
@@ -1861,7 +1927,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
      * in 1.8.9 {@code BlockSlime.onFallenUpon}; water, lava, cobweb and ladders clear the fall on both sides.
      */
     private void fallTick(PredictionWorld world, MovementPredictor.Tick t) {
-        if (t.unknown || t.reset || !predictor.followed() || mayFly) {
+        if (t.unknown || t.pending || t.reset || !predictor.followed() || mayFly) {
             // Flying: the client is let fly only while the server lets it (EntityPlayer.fall deals nothing while
             // capabilities.allowFlying), so a fall is only counted from where the flight ended.
             resetFall();
@@ -1918,7 +1984,6 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         return owedDamage;
     }
 
-    /** Drops the velocity the prediction applied and every older one. */
     /**
      * Drops the velocities the tick took. Of the choices that ended where the chosen one did, the client certainly
      * applied what all of them applied: dropped. What only some applied stays, not owed ({@link #velOptional}): the
@@ -1940,7 +2005,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         int through;
         int optional;
         if (p.knockbackFound() && p.knockbackIgnored()) {
-            // A miss that ignored every velocity (VelocityD): the owed ones are gone.
+            // A miss that ignored every velocity: the owed ones are gone.
             through = velocityForced;
             optional = velocityForced;
         } else {
@@ -1997,48 +2062,13 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         pSize -= n;
     }
 
-    /**
-     * VelocityD: a strict tick PredictionA fails that a share of the knockback explains (see
-     * {@link MovementPredictor#knockbackFound}); a velocity taken in full in a strict tick takes {@code decay} off.
-     */
-    private void knockbackTick(CheckSettings s) {
-        MovementPredictor p = predictor;
-        if (!p.knockbackFound()) {
-            if (p.usedVelocity() && p.judged() && p.strict() && p.offset() <= p.tolerance()) {
-                kbJudged++;
-                velocityD.pass(s);
-            }
-            return;
-        }
-        kbJudged++;
-        double share = Math.min(p.knockbackH(), p.knockbackV());
-        double missing = 1.0D - share;
-        if (missing <= s.margin) {
-            return;
-        }
+    /** How a failed tick that a share of the knockback explains took it ({@link MovementPredictor#knockbackFound}). */
+    private static String knockbackShare(MovementPredictor p) {
         String what = p.knockbackExplosion() ? "explosion push" : "knockback";
-        String detail = p.knockbackIgnored()
-                ? String.format("ignored the %s (off %.4f with it)", what, p.offset())
-                : String.format("took %.0f%% horizontal / %.0f%% vertical %s%s (off %.4f with all of it)",
-                        p.knockbackH() * 100.0D, p.knockbackV() * 100.0D, what,
-                        p.knockbackTick() > 0 ? ", cut " + p.knockbackTick() + " ticks after" : "", p.offset());
-        velocityD.failWeighted(uuid, name, pingNanos, s, sink, 1.0D + missing, missing, detail);
-    }
-
-    public long knockbackJudged() {
-        return kbJudged;
-    }
-
-    public long knockbackFailures() {
-        return velocityD.failures();
-    }
-
-    public int knockbackViolations() {
-        return velocityD.violations();
-    }
-
-    public double knockbackBuffer() {
-        return velocityD.buffer();
+        return p.knockbackIgnored() ? "; ignored the " + what
+                : String.format("; took %.0f%% horizontal / %.0f%% vertical %s%s", p.knockbackH() * 100.0D,
+                        p.knockbackV() * 100.0D, what,
+                        p.knockbackTick() > 0 ? ", cut " + p.knockbackTick() + " ticks after" : "");
     }
 
     private void fail(CheckSettings s, double excess) {
@@ -2054,6 +2084,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 predictor.predictedX(), predictor.predictedY(), predictor.predictedZ(), predictor.forward(),
                 predictor.strafe(), predictor.jumped() ? ", jump" : "", predictor.usedVelocity() ? ", velocity" : "",
                 predictor.groundMismatch() ? ", ground differs" : "");
+        if (predictor.knockbackFound()) {
+            detail += knockbackShare(predictor);
+        }
         if (t.exact && moveOwner != null && moveOwner.owns(t.x, t.y, t.z)) {
             predictionA.failQuietly(s, weight);
             return;
@@ -2305,7 +2338,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             g.motionY = 0.0D;
             g.motionZ = 0.0D;
             g.onGround = sbSentGround;
-            g.exactBox = true;
+            g.placed();
         } else {
             int i = (int) ((from - 1L) % STATES);
             if (from < 1L || stTick[i] != from - 1L) {
@@ -2661,7 +2694,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
             }
         }
         synchronized (lock) {
-            sbVoidBefore = velocitiesPushed;
+            sbNext = velocitiesPushed;
             for (int k = 0; k < vSize; k++) {
                 int i = (vHead + k) % MAX_VELOCITIES;
                 if (vSerial[i] < from || skip && setbackS12(vSerial[i])) {
@@ -2691,14 +2724,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
         if (out[3] != 0.0D || out[4] != 0.0D || out[5] != 0.0D) {
             // The S12 sent after the S08 is the next velocity written.
-            setbackS12[setbackS12Next] = sbVoidBefore;
+            setbackS12[setbackS12Next] = sbNext;
             setbackS12Next = (setbackS12Next + 1) % setbackS12.length;
         }
         // The S12 sent after the S08 is the next velocity written: the target's own motion, not a knockback, unless it
         // carries one (written before it, or the motion of a target run on along one): refused, it runs the next
         // target on too.
         if (!projected && !folded && (out[3] != 0.0D || out[4] != 0.0D || out[5] != 0.0D)) {
-            ownSerials[ownNext] = sbVoidBefore;
+            ownSerials[ownNext] = sbNext;
             ownNext = (ownNext + 1) % ownSerials.length;
         }
         return true;
@@ -2711,11 +2744,11 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     public void setbackNotSent() {
         sentExactTick = -1L;
         int last = (setbackS12Next + setbackS12.length - 1) % setbackS12.length;
-        if (setbackS12[last] == sbVoidBefore) {
+        if (setbackS12[last] == sbNext) {
             setbackS12[last] = -1L;
         }
         int own = (ownNext + ownSerials.length - 1) % ownSerials.length;
-        if (ownSerials[own] == sbVoidBefore) {
+        if (ownSerials[own] == sbNext) {
             ownSerials[own] = -1L;
         }
     }

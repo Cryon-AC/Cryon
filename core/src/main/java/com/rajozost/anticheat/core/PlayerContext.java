@@ -57,8 +57,8 @@ public final class PlayerContext implements ConnectionEvents {
     public static final int RELATIVE_PITCH = 0x10;
     /** {@code S1C} flag byte: the player uses an item ({@code Entity.setEating}). */
     private static final int FLAG_USING_ITEM = 0x10;
-    /** X, Y and Z bits of the S08 relative-flags field. */
-    private static final int RELATIVE_POSITION_FLAGS = 0x07;
+    /** X (1), Y (2) and Z (4) bits of the S08 relative-flags field. */
+    public static final int RELATIVE_POSITION = 0x07;
     /** C07 actions START_DESTROY_BLOCK, ABORT_DESTROY_BLOCK, STOP_DESTROY_BLOCK. */
     private static final int DIG_START = 0;
     private static final int DIG_ABORT = 1;
@@ -198,6 +198,9 @@ public final class PlayerContext implements ConnectionEvents {
     private final WindowState window = new WindowState();
     /** Sequence written before the last packet that moved the player from the server (velocity, explosion, S08). */
     private long serverMotionSeq = Long.MIN_VALUE;
+    private int newEntities;
+    /** Own velocities written ({@code S12} for this player, {@code S27}). */
+    private long serverMotions;
     /** When the last velocity or explosion for this player was written ({@code nanos} of its event). */
     private long serverMotionNanos = Long.MIN_VALUE;
     /**
@@ -238,6 +241,8 @@ public final class PlayerContext implements ConnectionEvents {
     private boolean entityActionThisTick;
     /** Left clicks (arm swings that are not part of digging or placing) since the previous tick-ending flying. */
     private int clicksThisTick;
+    /** {@link #leftClicksThisTick()}, set at the flying packet that ends the span. */
+    private int leftClicksThisTick;
     /** Attack packets since the previous tick-ending flying. */
     private int attacksThisTick;
     private int hiddenAttacksThisTick;
@@ -288,6 +293,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** Client ticks since the last digging packet; swings this close to one are block hits, not clicks. */
     private int ticksSinceDig = Integer.MAX_VALUE;
     private boolean placeSwingPending;
+    /** {@link #clientPackets} of the last {@code C0A}. */
+    private long swingPacket = -1L;
     /**
      * {@link #clientPackets} of a 1.9+ item use ({@code C08} face 255): a swing directly after it is the use's
      * ({@code startUseItem}: a use that succeeds swings, e.g. a snowball held down every 4 ticks), not a click.
@@ -304,6 +311,28 @@ public final class PlayerContext implements ConnectionEvents {
     private int usedData;
     /** Hotbar slot the client holds as of the last C09/S09 in wire order, or -1 before the first one. */
     private int heldSlot = -1;
+    private long dropSeq = -1;
+    /** The transactions written before the last packet that may have changed the stack in hand, and before the last S09. */
+    private long handSeq = -1;
+    private long serverSlotSeq = -1;
+    /** {@code FoodStats.needFood}: below it. */
+    private static final int FULL_FOOD = 20;
+    /** The last food level written (S06), -1 for none, and the transaction before the one that made a full client hungry. */
+    private int foodSent = -1;
+    private long hungrySeq = -1;
+    /** The slot the client reported before the one an S09 gave it, and the tick of that report. */
+    private int echoFrom = -1;
+    private long echoTick = -2L;
+    /**
+     * The hotbar slots of the {@code S2F}s the client has not certainly processed, oldest first, each with the
+     * transaction written before it. {@code slotChangeLost}: that of the newest one the ring had no room for.
+     */
+    private static final int SLOT_CHANGES = 32;
+    private final int[] slotChanged = new int[SLOT_CHANGES];
+    private final long[] slotChangeSeq = new long[SLOT_CHANGES];
+    private int slotChangeHead;
+    private int slotChangeCount;
+    private long slotChangeLost = -1;
     /**
      * The slot of the client's last {@code C09}, raw, as {@code PlayerControllerMP.currentPlayerItem} holds it, or -1
      * while unknown (after a join, which traces also write mid-session).
@@ -365,6 +394,9 @@ public final class PlayerContext implements ConnectionEvents {
      */
     private int lastDig = -1;
     private final ResumedDig resumedDig = new ResumedDig();
+    private final LeftClicks leftClicks = new LeftClicks();
+    /** {@link #clientPackets} at the last {@code C07} drop of a 1.9+ client; -1 for none. */
+    private long dropPacket = -1L;
     /** A C07 ABORT ({@code 1}) or FINISH ({@code 2}) sent this span that no dig of the client allows, or -1. */
     private int strayDigThisTick = -1;
     /** AntiFireball: this tick's judged hits on large fireballs and the worst of them (AttackQueue.judgeFireball). */
@@ -572,6 +604,25 @@ public final class PlayerContext implements ConnectionEvents {
         void onItemUseEnd(PlayerContext player, boolean fromServer);
 
         /**
+         * A server packet changed a stack that may be the one in hand: a slot of another window (which holds the hotbar at
+         * indices of its own), or of the hotbar while the slot in hand is not known. The use may go on after it.
+         */
+        default void onItemUseMayEnd(PlayerContext player) {
+            onItemUseEnd(player, true);
+        }
+
+        /** The use the last end stopped may go on after all: the client is back in the slot an {@code S09} took it from. */
+        default void onItemUseMayGoOn(PlayerContext player) {
+        }
+
+        /**
+         * The server wrote an {@code S09}, also one to the slot in hand. Until the client has processed it, a switch of the
+         * client's own may stop the use without a {@code C09}: the {@code S09} takes it back before it reports the slot.
+         */
+        default void onServerSlot(PlayerContext player) {
+        }
+
+        /**
          * 1.9+ clients: the server's flag byte for the player itself ({@code S1C}), {@code using} its bit 0x10. ViaVersion
          * turns the bit into the client's hand state ({@code EntityPacketRewriter1_9.handleEntityData}), and the client
          * starts or stops its item use by it ({@code LocalPlayer.onSyncedDataUpdated}, 1.9-1.21.11) when it processes
@@ -595,9 +646,23 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     private void itemUseEnd(boolean fromServer) {
+        if (fromServer) {
+            handSeq = latency.sentSequence();
+        }
         for (ItemUseListener listener : listeners.itemUse) {
             try {
                 listener.onItemUseEnd(this, fromServer);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+    }
+
+    private void itemUseMayEnd() {
+        handSeq = latency.sentSequence();
+        for (ItemUseListener listener : listeners.itemUse) {
+            try {
+                listener.onItemUseMayEnd(this);
             } catch (Throwable failure) {
                 ListenerFailures.failed(listener, failure);
             }
@@ -984,6 +1049,10 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverHealth(long nanos, float health, int food) {
+        if (foodSent >= FULL_FOOD && food < FULL_FOOD) {
+            hungrySeq = latency.sentSequence();
+        }
+        foodSent = food;
         for (HealthListener listener : listeners.health) {
             try {
                 listener.onHealth(this, health, food, nanos);
@@ -1088,14 +1157,17 @@ public final class PlayerContext implements ConnectionEvents {
             // been spent looking through another entity if such a camera packet was not certainly processed then.
             movedEveryTick = hasPos && (skipsTicks() || useTickThisTick) && movedTooFarForSkip(x, y, z);
             boolean anchored = true;
+            int skipped = 0;
+            double skipAllowance = 0.0D;
             if (skipsTicks()) {
                 // Ticks run since the previous flying packet without one of their own come before this tick's
                 // mouse-over, so before its clicks and attacks are resolved.
                 long answered = latency.answeredNanos(nanos);
-                int skipped = movedEveryTick ? 0 : mostTicksSince(nanos, 0L);
+                skipped = movedEveryTick ? 0 : mostTicksSince(nanos, 0L);
                 anchored = movedEveryTick || skippedTicks.anchored();
                 skippedTicks.arrive(nanos, answered);
-                coverSkippedTicks(skipped, skippedTicks.allowed());
+                skipAllowance = skippedTicks.allowed();
+                coverSkippedTicks(skipped, skipAllowance);
                 if (!hasLook || yaw != self.yaw() || pitch != self.pitch() || protocol < Protocols.V1_17) {
                     skippedTicks.record(nanos, answered);
                 }
@@ -1118,8 +1190,12 @@ public final class PlayerContext implements ConnectionEvents {
                     && UseRotations.candidate(protocol, self, x, y, z, onGround);
             tickStatusOnly = !hasPos && !hasLook && onGround == (skipsTicks() ? self.tickGround() : self.onGround());
             oneTick = anchored && skippedBeforeTick == 0;
+            int leftClicksOfSpan = leftClicks.end(this, resumedDig, attacksThisTick + hiddenAttacksThisTick,
+                    hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
             clicksThisTick = resumedDig.clicks(this, clicksThisTick, attacksThisTick + hiddenAttacksThisTick,
                     hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch());
+            // On a modern server the end of a dig is only inferred (endUnseenDig): there the clicks clear of a dig count.
+            leftClicksThisTick = modernSelf == null ? leftClicksOfSpan : clicksThisTick;
             slidBefore = sliding;
             sliding = hasPos && self.hasPosition() && slides(x - self.x(), z - self.z());
             // A click without a dig: did the tick's mouse-over certainly hold the probed player (HitSelectA)?
@@ -1128,7 +1204,7 @@ public final class PlayerContext implements ConnectionEvents {
                     oneTick);
             attacks.onTick(nanos);
             // The fireballs as the frame's packets left them (before its ticks), for this tick's mouse-over.
-            fireballs.beforePick(latency.ackedSequence());
+            fireballs.beforePick(latency.ackedSequence(), skipped, skipAllowance);
             attacks.resolve(hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(), oneTick);
             fireballs.advance();
             double viewerX = self.hasPosition() ? self.x() : Double.NaN;
@@ -1147,6 +1223,7 @@ public final class PlayerContext implements ConnectionEvents {
             riding.onTick(latency.ackedSequence());
             ackedAtEntityTick = latency.ackedSequence();
             if (skipsTicks()) {
+                fireballs.settleClock(skippedTicks.now(), skippedTicks.floor());
                 entities.settleClock(skippedTicks.now(), skippedTicks.floor());
                 mobs.settleClock(skippedTicks.now(), skippedTicks.floor());
                 decoys.settleClock(skippedTicks.now(), skippedTicks.floor());
@@ -1222,6 +1299,7 @@ public final class PlayerContext implements ConnectionEvents {
             postActionThisTick = -1;
             deadActionThisTick = -1;
             illegalAbilitiesThisTick = -1;
+            teleports.endTick();
             strayDigThisTick = -1;
             fireballHitsThisTick = 0;
             unpickableHitThisTick = -1;
@@ -1397,6 +1475,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientSwing(long nanos) {
         clientPackets++;
+        swingPacket = clientPackets;
         boolean ofAttack = swingFollows();
         charge.onSwing();
         orderAction(ORDER_SWING);
@@ -1410,8 +1489,13 @@ public final class PlayerContext implements ConnectionEvents {
         } else if (useSwingPacket == clientPackets - 1L) {
             // A 1.9+ item use, or a 1.15+ right click on an entity, that succeeded swings right after it.
             useSwingPacket = -1L;
-        } else if (ofAttack && modernSelf != null || !digging && ticksSinceDig > DIG_SWING_TICKS) {
-            clicksThisTick++;
+        } else {
+            if (dropPacket != clientPackets - 1L) {
+                leftClicks.swing(digging);
+            }
+            if (ofAttack && modernSelf != null || !digging && ticksSinceDig > DIG_SWING_TICKS) {
+                clicksThisTick++;
+            }
         }
     }
 
@@ -1431,6 +1515,7 @@ public final class PlayerContext implements ConnectionEvents {
                 strayDigThisTick = action;
             }
             lastDig = action;
+            leftClicks.dig(action, gameMode.possibly(GameModeTracker.CREATIVE));
             if (action == DIG_START) {
                 resumedDig.started();
             } else if (action == DIG_ABORT || Protocols.keepsBrokenBlock(protocol)) {
@@ -1459,6 +1544,9 @@ public final class PlayerContext implements ConnectionEvents {
             flagPacket(nanos, FlagCause.RELEASE_ITEM, -1);
             itemUseEnd(false);
         } else if (action == DIG_DROP_STACK || action == DIG_DROP_ITEM) {
+            dropSeq = latency.sentSequence();
+            // From 1.15 Q swings right after a drop (Minecraft.handleKeybinds); 1.8.9 only sends the C07.
+            dropPacket = Protocols.newerThan18(protocol) ? clientPackets : -1L;
             ownStackChange();
         }
         // A drop (Q) does not end the use on the client: EntityPlayerSP.dropOneItem only sends the C07. The use ends
@@ -1907,6 +1995,7 @@ public final class PlayerContext implements ConnectionEvents {
                 flagPoses && Protocols.othersShrink(protocol));
         entities.setVersion(protocol);
         mobs.setVersion(protocol);
+        fireballs.setVersion(protocol);
         decoys.setSneakBoxes(Protocols.othersCrouch(protocol), Protocols.othersShrink(protocol));
         decoys.setVersion(protocol);
     }
@@ -1943,10 +2032,15 @@ public final class PlayerContext implements ConnectionEvents {
     /** Resolves the attacks that wait, aimed with this look, at a packet that does not end their tick. */
     private void resolveBeforeTickEnd(long nanos, float yaw, float pitch) {
         cameraAwayThisTick = cameraMayBeAway();
+        int skipped = 0;
+        double skipAllowance = 0.0D;
         if (skipsTicks()) {
             // Not an anchor (it may not end a tick); the next flying packet counts this span again.
-            coverSkippedTicksUntil(nanos);
+            skipped = mostTicksSince(nanos, 0L);
+            skipAllowance = skippedTicks.allowance(nanos, latency.answeredNanos(nanos));
+            coverSkippedTicks(skipped, skipAllowance);
         }
+        fireballs.beforePick(latency.ackedSequence(), skipped, skipAllowance);
         attacks.resolve(yaw, pitch, false);
     }
 
@@ -1980,10 +2074,12 @@ public final class PlayerContext implements ConnectionEvents {
             if (skipsTicks()) {
                 // A tick without a flying packet of its own if it is one: it counts against the skip clocks.
                 double allowance = skippedTicks.allowance(nanos, latency.answeredNanos(nanos));
+                fireballs.optionalTick(allowance);
                 entities.optionalTick(latency.ackedSequence(), viewerX, viewerZ, allowance);
                 mobs.optionalTick(latency.ackedSequence(), viewerX, viewerZ, allowance);
                 decoys.optionalTick(latency.ackedSequence(), viewerX, viewerZ, allowance);
             } else {
+                fireballs.optionalTick(Double.POSITIVE_INFINITY);
                 entities.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
                 mobs.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
                 decoys.optionalTick(latency.ackedSequence(), viewerX, viewerZ);
@@ -2245,7 +2341,7 @@ public final class PlayerContext implements ConnectionEvents {
             entitySpawned(entityId, nanos);
             if (Fireballs.isFireball(type)) {
                 fireballs.onSpawn(entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ,
-                        latency.sentSequence());
+                        latency.sentSequence(), skippedTicks.floor());
             }
         }
     }
@@ -2276,8 +2372,7 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverEntityRotation(long nanos, int entityId, boolean onGround) {
         if (fireballs.any()) {
-            // The 1.8.9 client puts it at the server position (handleEntityMovement), as a move of 0 does.
-            fireballs.onMove(entityId, 0, 0, 0, latency.sentSequence());
+            fireballs.onRotation(entityId, latency.sentSequence());
         }
         TrackedPlayer player = entities.onRotation(entityId, latency.sentSequence());
         if (mobHulls.size() > 0) {
@@ -2362,13 +2457,15 @@ public final class PlayerContext implements ConnectionEvents {
         serverMotionSeq = latency.sentSequence();
         // Every S08 sets the client's rotation (relative flags add to it, and setRotation wraps yaw to +-360).
         recordServerRotation();
-        if ((relativeFlags & RELATIVE_POSITION_FLAGS) != 0) {
-            // Relative positions cannot be matched to an exact answer; treat the attacker state as unknown until the
-            // next full position. Relative rotation flags do not matter: the position is still absolute.
-            self.reset();
-            return;
+        int flags = relativeFlags;
+        if ((flags & RELATIVE_POSITION) != 0 && legacyClient()) {
+            // 1.7.10's S08 has no relative axes: ViaRewind adds the last position the client reported.
+            x += (flags & 1) != 0 ? self.baseX() : 0.0D;
+            y += (flags & 2) != 0 ? self.baseY() : 0.0D;
+            z += (flags & 4) != 0 ? self.baseZ() : 0.0D;
+            flags &= ~RELATIVE_POSITION;
         }
-        teleports.add(latency.sentSequence(), x, y, z, yaw, pitch, relativeFlags);
+        teleports.add(latency.sentSequence(), x, y, z, yaw, pitch, flags, serverMotions);
     }
 
     @Override
@@ -2376,11 +2473,11 @@ public final class PlayerContext implements ConnectionEvents {
                                float yaw, float pitch, int relativeFlags) {
         serverMotionSeq = latency.sentSequence();
         recordServerRotation();
-        if ((relativeFlags & RELATIVE_POSITION_FLAGS) != 0) {
+        if ((relativeFlags & RELATIVE_POSITION) != 0) {
             self.reset();
         }
         // Also a relative one: its id, not its position, tells the answer.
-        teleports.addWithId(latency.sentSequence(), id);
+        teleports.addWithId(latency.sentSequence(), id, serverMotions);
     }
 
     @Override
@@ -2493,6 +2590,7 @@ public final class PlayerContext implements ConnectionEvents {
     /** The client processed the last S07: what follows comes from its new player entity. */
     private void respawnProcessed() {
         respawnPending = false;
+        newEntities++;
         loadingTicks = 0;
         teleports.respawnProcessed();
         if (Protocols.respawnKeepsKeys(protocol())) {
@@ -2587,6 +2685,7 @@ public final class PlayerContext implements ConnectionEvents {
         digging = false;
         lastDig = -1;
         resumedDig.ended();
+        leftClicks.newController();
         startPending = false;
         // A new player (rotation 0/0, reporting from 0, 0, 0). The session starts in PlayerJoinEvent, after JoinGame: an
         // S08 a spawn plugin wrote earlier in that event is applied (and answered) unseen, before any transaction the
@@ -2653,6 +2752,7 @@ public final class PlayerContext implements ConnectionEvents {
         }
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
+        serverMotions++;
         // NetHandlerPlayClient.handleEntityVelocity: setVelocity(vel / 8000.0D); 1.21.9+ gets it rounded.
         double x = velX / 8000.0D;
         double y = velY / 8000.0D;
@@ -2676,6 +2776,7 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverExplosion(long nanos, float motionX, float motionY, float motionZ) {
         serverMotionSeq = latency.sentSequence();
         serverMotionNanos = nanos;
+        serverMotions++;
         for (MotionListener listener : listeners.motion) {
             try {
                 listener.onServerExplosion(this, motionX, motionY, motionZ);
@@ -2779,6 +2880,14 @@ public final class PlayerContext implements ConnectionEvents {
         orderAction(ORDER_HELD_ITEM);
         // The same slot again keeps the stack in hand, and with it the server's item use.
         boolean changed = heldSlot < 0 || slot != heldSlot;
+        // An S09 took the client to another slot and a key took it back before the tick looked at the stack in use: it
+        // reports both, a tick apart, and the use goes on.
+        long tick = self.tick() - packetAnswers();
+        boolean back = slot == echoFrom && tick - echoTick == 1L;
+        if (!changed && slot != lastSlotPacket) {
+            echoFrom = lastSlotPacket;
+            echoTick = tick;
+        }
         // syncCurrentPlayItem sends C09 only when the slot differs from the last one it sent.
         slotRepeated = lastSlotPacket >= 0 && slot == lastSlotPacket;
         slotPacket = slot;
@@ -2791,6 +2900,15 @@ public final class PlayerContext implements ConnectionEvents {
         flagPacket(nanos, FlagCause.HELD_ITEM, -1);
         if (changed && !offhandUse) {
             itemUseEnd(false);
+            if (back) {
+                for (ItemUseListener listener : listeners.itemUse) {
+                    try {
+                        listener.onItemUseMayGoOn(this);
+                    } catch (Throwable failure) {
+                        ListenerFailures.failed(listener, failure);
+                    }
+                }
+            }
         }
     }
 
@@ -2929,10 +3047,21 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void serverHeldItemChange(long nanos, int slot) {
         charge.onServerHeldItemChange(slot, latency.sentSequence());
-        if (slot >= 0 && slot <= 8) {
-            heldSlot = slot;
+        if (slot < 0 || slot > 8) {
+            return;
         }
-        itemUseEnd(true);
+        serverSlotSeq = latency.sentSequence();
+        if (slot != heldSlot) {
+            heldSlot = slot;
+            itemUseEnd(true);
+        }
+        for (ItemUseListener listener : listeners.itemUse) {
+            try {
+                listener.onServerSlot(this);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
     }
 
     @Override
@@ -2966,13 +3095,31 @@ public final class PlayerContext implements ConnectionEvents {
             // The stack on the cursor.
             return;
         }
-        // Another window holds the hotbar at other indices: any change may replace the stack in hand.
-        boolean hand = windowId != 0 || (heldSlot < 0
-                ? slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT : slot == HOTBAR_FIRST_SLOT + heldSlot)
-                || offhandUse && slot == OFFHAND_SLOT;
-        if (hand) {
-            itemUseEnd(true);
+        if (windowId == 0 && slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT) {
+            slotChange(slot - HOTBAR_FIRST_SLOT);
         }
+        if (offhandUse && slot == OFFHAND_SLOT || windowId == 0 && heldSlot >= 0 && slot == HOTBAR_FIRST_SLOT + heldSlot) {
+            itemUseEnd(true);
+        } else if (windowId != 0 || heldSlot < 0 && slot >= HOTBAR_FIRST_SLOT && slot <= HOTBAR_LAST_SLOT) {
+            // Another window holds the hotbar at other indices: any change may replace the stack in hand.
+            itemUseMayEnd();
+        }
+    }
+
+    private void slotChange(int slot) {
+        long acked = latency.ackedSequence();
+        while (slotChangeCount > 0 && acked > slotChangeSeq[slotChangeHead]) {
+            slotChangeHead = (slotChangeHead + 1) % SLOT_CHANGES;
+            slotChangeCount--;
+        }
+        if (slotChangeCount == SLOT_CHANGES) {
+            slotChangeLost = slotChangeSeq[slotChangeHead];
+            slotChangeHead = (slotChangeHead + 1) % SLOT_CHANGES;
+            slotChangeCount--;
+        }
+        int i = (slotChangeHead + slotChangeCount++) % SLOT_CHANGES;
+        slotChanged[i] = slot;
+        slotChangeSeq[i] = latency.sentSequence();
     }
 
     @Override
@@ -3018,6 +3165,11 @@ public final class PlayerContext implements ConnectionEvents {
         return swungThisTick;
     }
 
+    /** {@link #clientPackets()} of the last {@code C0A}, -1 before the first. */
+    public long lastSwingPacket() {
+        return swingPacket;
+    }
+
     /** Valid during {@link TickListener} callbacks: a {@code C0A} arrived in the tick that just ended. */
     public boolean swungInTick() {
         return swungInTick;
@@ -3039,6 +3191,56 @@ public final class PlayerContext implements ConnectionEvents {
     /** The hotbar slot (0-8) the client holds in wire order, or -1 before the first slot change was seen. */
     public int heldSlot() {
         return heldSlot;
+    }
+
+    /**
+     * The transaction after which the client's stack in hand may be replaced by a slot packet on its way, also one
+     * written while the server took another slot for the one in hand; {@link Long#MAX_VALUE} with none on its way.
+     */
+    public long handChangeSeq() {
+        long acked = latency.ackedSequence();
+        if (acked <= slotChangeLost) {
+            return acked;
+        }
+        for (int k = 0; k < slotChangeCount; k++) {
+            int i = (slotChangeHead + k) % SLOT_CHANGES;
+            if (slotChanged[i] == heldSlot && acked <= slotChangeSeq[i]) {
+                return slotChangeSeq[i];
+            }
+        }
+        return Long.MAX_VALUE;
+    }
+
+    /**
+     * The slot of the client's last {@code C09}, or -1. The client also reports the slot an {@code S09} gave it, in the
+     * next tick ({@code syncCurrentPlayItem}), and a switch of its own just before that is never reported.
+     */
+    public int reportedSlot() {
+        return lastSlotPacket;
+    }
+
+    /**
+     * True if the client may hold another stack than the one the server has in the player's hand: a packet that changes it
+     * is on its way, or the client dropped from it (Q). {@code EntityPlayerSP.dropOneItem} only sends the {@code C07}, and
+     * the client keeps the stack until the server's {@code S2F}, written after the next transaction at the latest.
+     */
+    public boolean handMayDiffer() {
+        long acked = latency.ackedSequence();
+        return acked <= handSeq || dropSeq >= 0 && acked < dropSeq + 2 || handChangeSeq() != Long.MAX_VALUE;
+    }
+
+    /** True if the client may not be hungry ({@code FoodStats.needFood}): it has not processed an S06 that says so. */
+    public boolean mayBeFull() {
+        return foodSent >= FULL_FOOD || latency.ackedSequence() <= hungrySeq;
+    }
+
+    /**
+     * True if the client may hold another item than the one the server has in the player's hand: an {@code S09}, or a slot
+     * packet with another item, is on its way.
+     */
+    public boolean handItemMayDiffer() {
+        long acked = latency.ackedSequence();
+        return acked <= serverSlotSeq || acked <= (heldSlot < 0 ? handSeq : charge.otherItemSeq(heldSlot));
     }
 
     /**
@@ -3402,6 +3604,14 @@ public final class PlayerContext implements ConnectionEvents {
     }
 
     /**
+     * True when the ticks the client may have run without a flying packet are known within limits: always for one that
+     * ends every tick with one, else once a window of flying packets bounds them ({@link SkippedTicks#anchored}).
+     */
+    boolean skippedTicksBounded() {
+        return !skipsTicks() || skippedTicks.anchored() && unprovenSpans == 0 && skippedBeforeTick < UNBOUNDED_GAP;
+    }
+
+    /**
      * Valid during {@link TickListener} callbacks: the most ticks beyond one that the span since the previous
      * tick-ending flying packet may hold, for checks that count ticks; 0 when it is one tick
      * ({@link #skippedBeforeTick}). Always 0 for a client that ends every tick with a flying packet (1.8, 1.21.2+ with
@@ -3517,6 +3727,69 @@ public final class PlayerContext implements ConnectionEvents {
     /** Teleport answers matched so far: each is a frame-start packet, sent from the client's packet handler. */
     public long teleportAnswers() {
         return teleports.answers();
+    }
+
+    /**
+     * During {@link TickListener} callbacks: the axes ({@link #RELATIVE_POSITION} bits) whose motion every teleport
+     * answered since the last tick left alone, relative ones ({@code handlePlayerPosLook} clears the motion of an
+     * absolute axis only). All of them if none was answered.
+     */
+    public int teleportAnswerKeeps() {
+        return teleports.answerKeeps();
+    }
+
+    /** During {@link TickListener} callbacks: the tick's packet may have been the last teleport's answer instead. */
+    public boolean maybeTeleportAnswer() {
+        return teleports.maybeAnswer();
+    }
+
+    /** During {@link TickListener} callbacks after an answer: {@code MovementPredictor.Tick#resetDoubt}. */
+    public int teleportAnswerDoubt() {
+        return teleports.answerDoubt();
+    }
+
+    /**
+     * Own velocities ({@link #serverMotions}) written before the teleport answered last: the client handled them before
+     * it.
+     */
+    public long teleportAnswerMotions() {
+        return teleports.answerMotions();
+    }
+
+    /** Own velocities written before the last answered teleport with an absolute x: it cleared what they set of it. */
+    public long teleportClearedX() {
+        return teleports.clearedX();
+    }
+
+    public long teleportClearedY() {
+        return teleports.clearedY();
+    }
+
+    public long teleportClearedZ() {
+        return teleports.clearedZ();
+    }
+
+    /**
+     * Own velocities written before the first teleport the client has not answered ({@link Long#MAX_VALUE} with none):
+     * it handles its packets in order, so none written later has reached it.
+     */
+    public long pendingTeleportMotions() {
+        return teleports.pendingMotions();
+    }
+
+    /** Teleports given up without an answer matched to them: where the client went, and when, is not known. */
+    public long lostTeleports() {
+        return teleports.lost();
+    }
+
+    /** Respawns the client has processed: a change means that its packets come from a new player entity. */
+    public int newEntities() {
+        return newEntities;
+    }
+
+    /** Own velocities written so far ({@code S12} for this player, {@code S27}), counted before the listeners run. */
+    public long serverMotions() {
+        return serverMotions;
     }
 
     /**
@@ -3716,6 +3989,14 @@ public final class PlayerContext implements ConnectionEvents {
     /** Valid during {@link TickListener} callbacks: left clicks of this tick, without digging and placing swings. */
     public int clicksThisTick() {
         return clicksThisTick;
+    }
+
+    /**
+     * Valid during {@link TickListener} callbacks: every left click of this tick, also those on a block and right after
+     * a release or a dig ({@link LeftClicks}), which {@link #clicksThisTick()} leaves out.
+     */
+    public int leftClicksThisTick() {
+        return leftClicksThisTick;
     }
 
     /** Valid during {@link TickListener} callbacks: ticks since the last dig packet ({@code C07}), 0 for this tick's. */
