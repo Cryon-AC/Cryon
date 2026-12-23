@@ -1,0 +1,149 @@
+package com.rajozost.anticheat.spigot;
+
+import com.rajozost.anticheat.core.check.Check;
+import com.rajozost.anticheat.core.check.Violation;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * {@code violations.log}, written by one thread of its own: network threads only queue a line, and a flood is dropped and
+ * counted, never waited for.
+ */
+final class ViolationLog {
+
+    private final JavaPlugin plugin;
+    /** violations.log lines waiting for the writer thread; beyond this a flood is dropped (counted), never queued. */
+    static final int LOG_QUEUE_MAX = 4096;
+    /** Writer-queue slots only state saves ({@link #runOnWriter}) may take, so a violation flood never drops one. */
+    static final int STATE_SLOTS = 64;
+    /** A full or stopped writer queue; thrown without a stack trace, so a flood allocates nothing for it. */
+    private static final RejectedExecutionException WRITER_FULL = new RejectedExecutionException("writer queue full") {
+        @Override
+        public synchronized Throwable fillInStackTrace() {
+            return this;
+        }
+    };
+    private final AtomicLong droppedLines = new AtomicLong();
+    private final ThreadPoolExecutor logWriter = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(LOG_QUEUE_MAX), r -> {
+        Thread t = new Thread(r, "Cryon-violation-log");
+        t.setDaemon(true);
+        return t;
+    }, (r, executor) -> {
+        throw WRITER_FULL;
+    });
+    // Writer thread only.
+    private BufferedWriter log;
+    private final SimpleDateFormat logTime = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
+
+    ViolationLog(JavaPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    /**
+     * The violations.log writer thread (one thread: tasks run in order), for state saves. Never dropped for a flood of
+     * lines ({@link #STATE_SLOTS}); false only once the writer has stopped, and the task is then not run.
+     */
+    boolean runOnWriter(Runnable task) {
+        try {
+            logWriter.execute(task);
+            return true;
+        } catch (RejectedExecutionException e) {
+            return false;
+        }
+    }
+
+    /** Any thread: the line is formatted and written on the writer thread, never on a network thread. */
+    void write(Violation v, String note) {
+        writeLine(System.currentTimeMillis(), v, note);
+    }
+
+    private static String format(Violation v) {
+        return v.playerName + " " + v.player + " " + Check.of(v.check).label() + "(" + Check.rule(v.check) + ") count="
+                + v.count + " confirmed=" + v.confirmed
+                + String.format(Locale.ROOT, " buffer=%.2f magnitude=%.4f ping=%s ", v.buffer, v.magnitude,
+                v.pingNanos < 0 ? "-" : String.format(Locale.ROOT, "%.1fms", v.pingNanos / 1e6)) + v.detail;
+    }
+
+    /**
+     * Queues one line ({@code v} formatted with {@code text} as a note, or {@code text}). The file is flushed once the queue is empty, not per
+     * line, so a burst of violations costs one write. A full queue drops lines and says how many in the next line.
+     */
+    void writeLine(long millis, Violation v, String text) {
+        if (logWriter.getQueue().remainingCapacity() <= STATE_SLOTS) {
+            droppedLines.incrementAndGet();
+            return;
+        }
+        try {
+            queueLine(millis, v, text);
+        } catch (RejectedExecutionException e) {
+            droppedLines.incrementAndGet();
+        }
+    }
+
+    private void queueLine(long millis, Violation v, String text) {
+        logWriter.execute(() -> {
+            try {
+                if (log == null) {
+                    File file = new File(plugin.getDataFolder(), "violations.log");
+                    log = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file, true),
+                            StandardCharsets.UTF_8), 1 << 14);
+                }
+                String time = logTime.format(new Date(millis));
+                long dropped = droppedLines.getAndSet(0L);
+                if (dropped > 0) {
+                    log.write(time + " " + dropped + " lines dropped (log queue full)");
+                    log.newLine();
+                }
+                log.write(time);
+                log.write(' ');
+                log.write(v != null ? (text == null ? format(v) : format(v) + " [" + text + "]") : text);
+                log.newLine();
+                if (logWriter.getQueue().isEmpty()) {
+                    log.flush();
+                }
+            } catch (IOException e) {
+                plugin.getLogger().warning("Cannot write violations.log: " + e);
+            }
+        });
+    }
+    /** Every queued line runs first; past 2 s the rest is dropped. False if the writer is still busy. */
+    boolean stop() {
+        logWriter.shutdown();
+        try {
+            if (logWriter.awaitTermination(2, TimeUnit.SECONDS)) {
+                return true;
+            }
+            logWriter.shutdownNow();
+            return logWriter.awaitTermination(1, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /** Only once {@link #stop} returned true: the file belongs to the writer until then. */
+    void close() {
+        try {
+            if (log != null) {
+                log.close();
+            }
+        } catch (IOException ignored) {
+            // Shutting down.
+        }
+    }
+}

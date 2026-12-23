@@ -1,6 +1,6 @@
 # Punishment: cancel hits, setback and auto-ban
 
-Only **confirmed** violations (buffer ≥ threshold) are punished. The code is in `CheckService.punish` (network thread,
+Only **confirmed** violations (buffer ≥ threshold) are punished. The code is in `Punisher.punish` (network thread,
 O(1), no allocation before a ban), `WallService.guard` (setback on the main thread) and `Punishments` (settings per
 check).
 

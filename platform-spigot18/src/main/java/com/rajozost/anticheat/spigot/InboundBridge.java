@@ -228,8 +228,8 @@ final class InboundBridge implements PacketListener {
                 b.invalid++;
             }
         }
-        if (flood && checks.punishments().mitigate(CheckType.CRASHER_A)
-                || invalid && checks.punishments().mitigate(CheckType.CRASHER_B)) {
+        if (flood && checks.rules().punishments().mitigate(CheckType.CRASHER_A)
+                || invalid && checks.rules().punishments().mitigate(CheckType.CRASHER_B)) {
             event.setCancelled(true);
             return true;
         }
@@ -342,7 +342,7 @@ final class InboundBridge implements PacketListener {
         CrasherChecks crasher = session.check(CrasherChecks.class);
         if (crasher != null && crasher.onPacket(session.context(), now)) {
             // CrasherA: beyond any burst a client can send. Neither the checks nor (with mitigation) the server see it.
-            if (checks.punishments().mitigate(CheckType.CRASHER_A)) {
+            if (checks.rules().punishments().mitigate(CheckType.CRASHER_A)) {
                 event.setCancelled(true);
             }
             return;
@@ -366,7 +366,7 @@ final class InboundBridge implements PacketListener {
             if (crasher != null && crasher.onFlying(session.context(), hasPos, loc.getX(), loc.getY(), loc.getZ(), hasLook,
                     loc.getYaw(), loc.getPitch())) {
                 // CrasherD: not a number or outside the world; kept out of the checks' models either way (also off).
-                if (checks.punishments().mitigate(CheckType.CRASHER_D) && crasher.numbersOn()) {
+                if (checks.rules().punishments().mitigate(CheckType.CRASHER_D) && crasher.numbersOn()) {
                     event.setCancelled(true);
                 }
                 return;
@@ -385,7 +385,7 @@ final class InboundBridge implements PacketListener {
                 ForgeProbe.send(event.getUser());
             }
             TimerChecks timer = session.check(TimerChecks.class);
-            if (timer != null && timer.takeExcessTick() && checks.timerDrop() && session.fullChecks()) {
+            if (timer != null && timer.takeExcessTick() && checks.settings().timerDrop() && session.fullChecks()) {
                 // A tick beyond real time (TimerA): the server never runs it, so timer gives no extra movement, eating,
                 // regeneration or bow ticks. Judged and recorded above like any other. Not for Via clients (only
                 // flagged there).
@@ -404,7 +404,7 @@ final class InboundBridge implements PacketListener {
                     // one tick there.)
                     event.setCancelled(true);
                     session.countCancelledAttack();
-                } else if (checks.shouldCancelAttack(session, now)) {
+                } else if (checks.hits().shouldCancelAttack(session, now)) {
                     // Still judged and reported by the checks; only the server never applies it.
                     event.setCancelled(true);
                     session.countCancelledAttack();
@@ -431,7 +431,7 @@ final class InboundBridge implements PacketListener {
                     failed = BookPayloads.judge(crasher, session.context(), msg.getData());
                 }
                 if (failed) {
-                    if (checks.punishments().mitigate(CheckType.CRASHER_C)) {
+                    if (checks.rules().punishments().mitigate(CheckType.CRASHER_C)) {
                         event.setCancelled(true);
                     }
                     return;
@@ -450,7 +450,7 @@ final class InboundBridge implements PacketListener {
             }
         } else if (type == PacketType.Play.Client.UPDATE_SIGN) {
             if (crasher != null && crasher.onPayload(session.context(), now, CrasherChecks.PAYLOAD_SIGN)
-                    && checks.punishments().mitigate(CheckType.CRASHER_C)) {
+                    && checks.rules().punishments().mitigate(CheckType.CRASHER_C)) {
                 event.setCancelled(true);
             }
         } else if (type == PacketType.Play.Client.CHAT_MESSAGE || type == PacketType.Play.Client.TAB_COMPLETE) {
@@ -459,12 +459,12 @@ final class InboundBridge implements PacketListener {
                 int kind = type == PacketType.Play.Client.TAB_COMPLETE ? CrasherChecks.CHAT_TAB
                         : new WrapperPlayClientChatMessage(event).getMessage().startsWith("/")
                         ? CrasherChecks.CHAT_COMMAND : CrasherChecks.CHAT_MESSAGE;
-                if (crasher.onChat(session.context(), now, kind) && checks.punishments().mitigate(CheckType.CRASHER_E)) {
+                if (crasher.onChat(session.context(), now, kind) && checks.rules().punishments().mitigate(CheckType.CRASHER_E)) {
                     event.setCancelled(true);
                 } else if (kind == CrasherChecks.CHAT_TAB && crasher.onTabText(session.context(),
                         new WrapperPlayClientTabComplete(event).getText().length(),
                         session.versionPending() || creativePossible(session))
-                        && checks.punishments().mitigate(CheckType.CRASHER_F)) {
+                        && checks.rules().punishments().mitigate(CheckType.CRASHER_F)) {
                     // CrasherF: longer than GuiChat's field; every tab completion runs on the main thread.
                     event.setCancelled(true);
                 }
@@ -472,7 +472,7 @@ final class InboundBridge implements PacketListener {
         } else if (type == PacketType.Play.Client.CREATIVE_INVENTORY_ACTION) {
             // CrasherF: the client sends it only in creative; the server ignores it otherwise (after decoding the item).
             if (crasher != null && crasher.onCreativeAction(session.context(), creativePossible(session))
-                    && checks.punishments().mitigate(CheckType.CRASHER_F)) {
+                    && checks.rules().punishments().mitigate(CheckType.CRASHER_F)) {
                 event.setCancelled(true);
             }
         } else if (type == PacketType.Play.Client.ANIMATION) {
@@ -577,7 +577,7 @@ final class InboundBridge implements PacketListener {
                     session.context().gameMode().possibly(GameModeTracker.CREATIVE),
                     session.windowSlots(click.getWindowId()))) {
                 // CrasherB: a click the client never sends (a wrong button throws on the server's main thread).
-                if (checks.punishments().mitigate(CheckType.CRASHER_B)) {
+                if (checks.rules().punishments().mitigate(CheckType.CRASHER_B)) {
                     event.setCancelled(true);
                 }
                 return;

@@ -146,7 +146,7 @@ public final class Session {
     private final PlayerEntities playerEntities = new PlayerEntities();
     private final NameTags nameTags = new NameTags();
     private volatile boolean spoofNames;
-    // Punishment (CheckService.punish): confirmed violations per CheckType ordinal this session, and what they set off
+    // Punishment (Punisher.punish): confirmed violations per CheckType ordinal this session, and what they set off
     // (auto-ban counters live in CheckService's BanTracker per UUID, across rejoins).
     private final AtomicIntegerArray confirmedVl = new AtomicIntegerArray(CheckType.values().length);
     private volatile long cancelHitsUntil = Long.MIN_VALUE;
@@ -504,7 +504,7 @@ public final class Session {
     /**
      * True for the clients every check is built for: 1.8.x, and 1.7 through ViaRewind (the checks follow 1.7.10 where
      * it differs, {@link PlayerContext#legacyClient}). 1.9+ through ViaVersion get the checks with version branches
-     * (CheckService.attach), a client of unknown version only Reach/Hitbox.
+     * (CheckRegistry.attach), a client of unknown version only Reach/Hitbox.
      */
     public boolean fullChecks() {
         return fullChecks;
@@ -731,7 +731,7 @@ public final class Session {
         return true;
     }
 
-    /** This player's adaptive strictness (F9), or null before {@code CheckService.attach}. */
+    /** This player's adaptive strictness (F9), or null before {@code CheckRegistry.attach}. */
     public AdaptiveStrictness strictness() {
         return strictness;
     }

@@ -83,7 +83,7 @@ the slot differs from the previous click's. Free: repeats on one slot (butterfly
 (`mode` 5, one packet per painted slot), double-click collects (`mode` 6), middle clicks, clicks outside the window;
 the clicks of a release that ChestStealerB excuses count as 2. Not in creative. `margin` adds clicks to the 15.
 
-**Log only (2026-12-21).** No alert, no mitigation, no ban (`CheckService.LOG_ONLY`); failures go to
+**Log only (2026-12-21).** No alert, no mitigation, no ban; failures go to
 `violations.log`, `/ac lookup` and telemetry. No legit trace of fast looting exists yet, and a hand can pass 15: a
 clicker at 16+ cps (butterfly and drag clicking, which the owner counts as legit) who sweeps the mouse over a full
 chest puts every press on a new slot (`ChestStealerChecksTest.fastSweepingClickerFailsCSoCIsLogOnly`). Each session
@@ -115,7 +115,7 @@ client that skips idle ticks (1.9-1.21.1; it sends no flying packet while it sta
 click by the `S2D`'s send time only (at most 50 ms after the send less the fastest round trip), B only spans proven
 one tick, and C moves its second on by the most ticks each span may hold, so the window never covers more than a
 second.
-Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`CheckService.viaFlagOnly`).
+Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks". Only flags for 1.9+ (`Punisher.viaFlagOnly`).
 
 ## False positives and traces
 

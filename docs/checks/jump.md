@@ -26,7 +26,7 @@ A 1.21.2+ client sends its keys (`PLAYER_INPUT`, on change, after the tick's mov
   (`PlayerContext.inputKeysThroughout`, the keys held in every input state of the span).
 - Teleports, respawns, riding, a possible flight (`S39`) and creative/spectator (both may fly) start over.
 - Each early jump fails (weight 1, `margin` adds early jumps in a row that still pass); a counted jump that waited
-  passes. Flag only (`CheckService.viaFlagOnly`), as every 1.9+ branch.
+  passes. Flag only (`Punisher.viaFlagOnly`), as every 1.9+ branch.
 
 Measured (`JumpChecksTest`, a client running 1.21.11's rule): held key under a ceiling 0.7 above the head (lands after
 5 ticks) 0 failures in 600 ticks, NoJumpDelay there 99 early jumps and flagged (6 ticks after the last); open-field

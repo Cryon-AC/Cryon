@@ -74,14 +74,14 @@ must follow the project migration policy.
 
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
-| `alerts.cooldown-ms` | `0` | Minimum interval for the same player/check staff alert; nonnegative milliseconds; log retains failures. | `CheckService` |
+| `alerts.cooldown-ms` | `0` | Minimum interval for the same player/check staff alert; nonnegative milliseconds; log retains failures. | `ServerSettings` |
 
 ## `rating`
 
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
-| `rating.half-life-minutes` | `5` | Evidence half-life; minimum 0.5 minutes. | `CheckService` |
-| `rating.alerts` | `true` | Notify staff on rating milestones; boolean. | `CheckService` |
+| `rating.half-life-minutes` | `5` | Evidence half-life; minimum 0.5 minutes. | `ServerSettings` |
+| `rating.alerts` | `true` | Notify staff on rating milestones; boolean. | `ServerSettings` |
 
 ## `adaptive`
 
@@ -105,24 +105,24 @@ must follow the project migration policy.
 
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
-| `mitigation.validate-hits` | `true` | Refuse hits through walls; boolean. Refusing hits by reach and aim is not active yet, whatever is set. | `CheckService` |
-| `mitigation.cancel-impossible-hits` | `true` | Reject proven impossible hits; boolean. | `CheckService` |
-| `mitigation.cancel-lagged-hits` | `true` | Reject proven lagged hits; boolean. | `CheckService` |
-| `mitigation.sword-block-fix` | `true` | End stale sword blocks on relevant actions; boolean. | `CheckService` |
-| `mitigation.item-use-fix` | `true` | End a meal, drink or bow draw the server goes on with when the player attacks in it; boolean. | `CheckService` |
-| `mitigation.cancel-hits` | `true` | Allow configured combat-check hit cancellation; boolean. | `CheckService` |
-| `mitigation.cancel-hits-ms` | `2000` | Cancellation duration; nonnegative milliseconds. | `CheckService` |
-| `mitigation.cps-cap` | `false` | Enable separate CPS rate cap; boolean. | `CheckService` |
-| `mitigation.cps-cap-limit` | `17` | Attack rate limit; 5–40 clicks/s, clamped. | `CheckService` |
-| `mitigation.setback` | `true` | Allow configured movement setbacks; boolean. | `CheckService` |
-| `mitigation.setback-first-fail` | `true` | PredictionA setback on first proven failure; boolean. | `CheckService` |
+| `mitigation.validate-hits` | `true` | Refuse hits through walls; boolean. Refusing hits by reach and aim is not active yet, whatever is set. | `ServerSettings` |
+| `mitigation.cancel-impossible-hits` | `true` | Reject proven impossible hits; boolean. | `ServerSettings` |
+| `mitigation.cancel-lagged-hits` | `true` | Reject proven lagged hits; boolean. | `ServerSettings` |
+| `mitigation.sword-block-fix` | `true` | End stale sword blocks on relevant actions; boolean. | `ServerSettings` |
+| `mitigation.item-use-fix` | `true` | End a meal, drink or bow draw the server goes on with when the player attacks in it; boolean. | `ServerSettings` |
+| `mitigation.cancel-hits` | `true` | Allow configured combat-check hit cancellation; boolean. | `ServerSettings` |
+| `mitigation.cancel-hits-ms` | `2000` | Cancellation duration; nonnegative milliseconds. | `ServerSettings` |
+| `mitigation.cps-cap` | `false` | Enable separate CPS rate cap; boolean. | `ServerSettings` |
+| `mitigation.cps-cap-limit` | `17` | Attack rate limit; 5–40 clicks/s, clamped. | `ServerSettings` |
+| `mitigation.setback` | `true` | Allow configured movement setbacks; boolean. | `ServerSettings` |
+| `mitigation.setback-first-fail` | `true` | PredictionA setback on first proven failure; boolean. | `ServerSettings` |
 | `mitigation.setback-loop.max-unanswered` | `3` | Setbacks the client has not processed (answered, or passed with the transaction after it) before more are held back until it processes one; 1–32, clamped. | `SetbackRules` |
 | `mitigation.setback-loop.window-seconds` | `5` | Only setbacks sent within this window count toward the limit; ≥0 seconds, 0 = all since the last processed one. | `SetbackRules` |
 | `mitigation.setback-resync-blocks` | `true` | Before each setback's `S08`, send the world's 3x3x3 around the target again (`S22`; settled blocks stay settled via `BlockSync.resent`; ghosts and moving pistons skipped); boolean. | `WallService` |
 | `mitigation.setback-keep-rotation` | `true` | Setbacks (safe position, PredictionA, Blink) send their `S08` with relative yaw/pitch 0, so the client keeps its own look instead of snapping to the server's last known rotation; not for 1.7 clients; boolean. | `WallService`, `OutboundBridge` |
-| `mitigation.setback-newer-clients` | `false` | The movement checks set 1.9-1.21 clients (ViaVersion) back too; off: they only flag them; boolean. | `CheckService` |
-| `mitigation.timer-drop` | `true` | Drop proven excess TimerA ticks; boolean. | `CheckService` |
-| `mitigation.blink-setback` | `true` | Allow configured Blink setbacks; boolean. | `CheckService` |
+| `mitigation.setback-newer-clients` | `false` | The movement checks set 1.9-1.21 clients (ViaVersion) back too; off: they only flag them; boolean. | `ServerSettings` |
+| `mitigation.timer-drop` | `true` | Drop proven excess TimerA ticks; boolean. | `ServerSettings` |
+| `mitigation.blink-setback` | `true` | Allow configured Blink setbacks; boolean. | `ServerSettings` |
 
 ## `velocity-probe`
 
@@ -130,9 +130,9 @@ must follow the project migration policy.
 
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
-| `velocity-probe.enabled` | `false` | Enable server-side velocity probing; boolean. | `CheckService` |
-| `velocity-probe.interval-seconds` | `60` | Nominal randomized probe interval; minimum 10 seconds. | `CheckService` |
-| `velocity-probe.vertical` | `0.15` | Vertical probe velocity; 0.1–0.42 blocks/tick, clamped. | `CheckService` |
+| `velocity-probe.enabled` | `false` | Enable server-side velocity probing; boolean. | `ServerSettings` |
+| `velocity-probe.interval-seconds` | `60` | Nominal randomized probe interval; minimum 10 seconds. | `ServerSettings` |
+| `velocity-probe.vertical` | `0.15` | Vertical probe velocity; 0.1–0.42 blocks/tick, clamped. | `ServerSettings` |
 
 ## `replay`
 
@@ -228,7 +228,7 @@ must follow the project migration policy.
 
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
-| `punishment.auto-ban` | `false` | Enable automatic bans; boolean; keep off until approved. | `CheckService` |
+| `punishment.auto-ban` | `false` | Enable automatic bans; boolean; keep off until approved. | `ServerSettings` |
 | `punishment.mode` | `"simple"` | simple per-check counts or advanced weighted scoring. | `BanRules` |
 | `punishment.simple.count-flags` | `false` | Allow unconfirmed flags to count in simple mode; boolean. | `BanRules` |
 | `punishment.advanced.ban-score` | `100` | Points needed for advanced automatic ban; minimum 1. | `BanRules` |
@@ -236,9 +236,9 @@ must follow the project migration policy.
 | `punishment.advanced.flag-factor` | `0.0` | Fraction of weight for unconfirmed flags; 0–1. | `BanRules` |
 | `punishment.advanced.combo-bonus` | `0.25` | Cross-family bonus factor; nonnegative. | `BanRules` |
 | `punishment.memory-minutes` | `30` | Idle expiry of punishment counters; minimum 1 minute. | `BanRules` |
-| `punishment.ban-minutes` | `15` | Default ban length; nonnegative minutes, 0 permanent. | `CheckService` |
-| `punishment.escalation` | `[]` | Ordered list of ban durations (minutes); 0 permanent, empty uses ban-minutes. | `CheckService` |
-| `punishment.ban-command` | `"ban {player} [Cryon] Unfair advantage ({check})"` | Console command template for permanent ban; {player}, {check}, {vl}, {detail}, {reason} supported. | `CheckService` |
+| `punishment.ban-minutes` | `15` | Default ban length; nonnegative minutes, 0 permanent. | `ServerSettings` |
+| `punishment.escalation` | `[]` | Ordered list of ban durations (minutes); 0 permanent, empty uses ban-minutes. | `ServerSettings` |
+| `punishment.ban-command` | `"ban {player} [Cryon] Unfair advantage ({check})"` | Console command template for permanent ban; {player}, {check}, {vl}, {detail}, {reason} supported. | `ServerSettings` |
 | `punishment.ban-wave.enabled` | `false` | Queue auto-bans for a wave; boolean. | `BanService` |
 | `punishment.ban-wave.interval-minutes` | `60` | Wave base spacing; minimum 1 minute. | `BanWave` |
 | `punishment.ban-wave.random-minutes` | `30` | Additional randomized spacing; nonnegative minutes. | `BanWave` |
@@ -275,10 +275,10 @@ must follow the project migration policy.
 
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
-| `migrations.knockback-displace-off` | `true` | Internal completed-migration marker; boolean, do not edit. | `CheckService` |
+| `migrations.knockback-displace-off` | `true` | Internal completed-migration marker; boolean, do not edit. | `ConfigMigrations` |
 | `migrations.short-config` | `true` | Internal sparse-config migration marker; boolean, do not edit. | `CheckFileValues` |
-| `migrations.client-version-kick` | `true` | Internal version-gate migration marker; boolean, do not edit. | `CheckService` |
-| `migrations.prediction-a-setback` | `true` | Internal setback migration marker; boolean, do not edit. | `CheckService` |
-| `migrations.cancel-hits-on` | `true` | Internal hit cancellation migration marker; boolean, do not edit. | `CheckService` |
-| `migrations.anti-esp-names-on` | `true` | Internal name-shield migration marker; boolean, do not edit. | `CheckService` |
+| `migrations.client-version-kick` | `true` | Internal version-gate migration marker; boolean, do not edit. | `ConfigMigrations` |
+| `migrations.prediction-a-setback` | `true` | Internal setback migration marker; boolean, do not edit. | `ConfigMigrations` |
+| `migrations.cancel-hits-on` | `true` | Internal hit cancellation migration marker; boolean, do not edit. | `ConfigMigrations` |
+| `migrations.anti-esp-names-on` | `true` | Internal name-shield migration marker; boolean, do not edit. | `ConfigMigrations` |
 | `migrations.retired-defaults` | `52` | Internal applied default migration version; nonnegative integer, do not edit. | `CheckFileValues` |

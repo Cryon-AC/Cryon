@@ -229,7 +229,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                     if (adaptive == null) {
                         return;
                     }
-                    boolean clean = sessions >= checks.strictnessSettings().cleanSessions
+                    boolean clean = sessions >= checks.settings().strictnessSettings().cleanSessions
                             && (h == null || h.confirmed() == 0L);
                     adaptive.setHistory(h == null ? 0 : h.peakRating(), h == null ? 0L : h.peakRatingMillis(),
                             System.currentTimeMillis(), clean);
@@ -421,7 +421,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 if (!(sender instanceof Player)) {
                     sender.sendMessage(ChatColor.RED + "Only players receive alerts in chat.");
                 } else {
-                    boolean on = checks.toggleAlerts(((Player) sender).getUniqueId());
+                    boolean on = checks.alerts().toggleAlerts(((Player) sender).getUniqueId());
                     sender.sendMessage(ChatColor.WHITE + "Alerts " + (on ? "on" : "off"));
                 }
                 return true;
@@ -476,7 +476,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 } else {
                     checks.applyClaudeConfig(sender.getName());
                     sender.sendMessage(ChatColor.WHITE + ClaudeConfig.NAME + " applied (auto-ban is "
-                            + (checks.autoBan() ? "on" : "off") + ").");
+                            + (checks.settings().autoBan() ? "on" : "off") + ").");
                 }
                 return true;
             case "banwave":
@@ -964,7 +964,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
 
     /** {@code /ac checks}: the checks; {@code /ac checks <check>}: that check's rules. */
     private void listChecks(CommandSender sender, String[] args) {
-        CheckConfig cfg = checks.config();
+        CheckConfig cfg = checks.rules().config();
         if (args.length > 1) {
             Check check = Check.byName(args[1]);
             if (check == null) {
@@ -1003,10 +1003,10 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         boolean on;
         if (check != null) {
-            on = !checks.enabled(check);
-            checks.setCheck(check, "enabled", on, "command");
+            on = !checks.rules().enabled(check);
+            checks.rules().setCheck(check, "enabled", on, "command");
         } else {
-            on = checks.toggle(rule);
+            on = checks.rules().toggle(rule);
         }
         sender.sendMessage(ChatColor.WHITE + (check != null ? check.label() : Check.label(rule)) + " is now "
                 + (on ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF"));
@@ -1088,7 +1088,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
         String player = args.length >= 2 ? args[1] : null;
         java.util.List<File> files = replays.list(player);
-        listReplays(sender, files, "Auto-replay " + (checks.replayEnabled() ? "on" : "off") + ", "
+        listReplays(sender, files, "Auto-replay " + (checks.settings().replayEnabled() ? "on" : "off") + ", "
                 + files.size() + " saved" + (player == null ? "" : " for " + player) + " in plugins/"
                 + plugin.getName() + "/replays (newest first):");
         sender.sendMessage(ChatColor.GRAY + " /ac replays keep <nr> moves one to replays/" + ReplayService.SAVED
@@ -1151,10 +1151,11 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             case "off":
             case "fra":
                 boolean on = sub.equals("on") || sub.equals("til");
-                checks.setTestMode(on, sender.getName());
+                checks.settings().setTestMode(on, sender.getName());
                 sender.sendMessage(ChatColor.WHITE + "Test mode " + (on ? ChatColor.GREEN + "on" : ChatColor.RED
                         + "off") + ChatColor.WHITE + (on ? ": every flag from every player (also unconfirmed) saves "
-                        + checks.replaySettings().beforeSeconds + " s before and " + checks.replaySettings().afterSeconds
+                        + checks.settings().replaySettings().beforeSeconds
+                        + " s before and " + checks.settings().replaySettings().afterSeconds
                         + " s after in " + folder + "." : "."));
                 return;
             case "list":
@@ -1175,7 +1176,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 replays.clearTests(n -> sender.sendMessage(ChatColor.WHITE + "Deleted " + n + " test replays."));
                 return;
             default:
-                ReplaySettings s = checks.replaySettings();
+                ReplaySettings s = checks.settings().replaySettings();
                 int count = replays.listTests(null).size();
                 sender.sendMessage(ChatColor.WHITE + "Test mode " + (s.testMode ? ChatColor.GREEN + "on"
                         : ChatColor.RED + "off") + ChatColor.WHITE + ", " + count + " test replays in " + folder

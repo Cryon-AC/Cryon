@@ -248,7 +248,7 @@ slabs, stairs and in water with blocks recorded.
 
 The critical is still the 1.8 server's: in the air with a fall above 0, both from the client's movement packets. The
 1.9+ client's own rule (charge above 0.9, not sprinting) only draws particles, so the attack charge plays no part. What
-changes is what a vanilla client of the release sends (`docs/CLIENT-1.9.md`). Only flags (`CheckService.viaFlagOnly`).
+changes is what a vanilla client of the release sends (`docs/CLIENT-1.9.md`). Only flags (`Punisher.viaFlagOnly`).
 
 - **A**: the release's move threshold (0.03, from 1.18.2 0.0002). A client that skips idle ticks (1.9-1.21.1; 1.21.2+
   before ViaVersion 5.13) still repeats its position after 20 ticks, but the ticks it ran without a packet are not seen.
