@@ -1716,14 +1716,15 @@ public final class MovementPredictor {
             posSlack = omit;
             boolean pushed = Protocols.newerThan18(t.protocol);
             double longest = omit + (t.ghosts > 0 ? Math.max(startSlack, omit) : startSlack);
-            // A sneak that holds the player at an edge keeps the motion behind it.
-            double edge = best.onGround && (t.sneaking || start.sneaking) ? EDGE_SLACK : 0.0D;
+            // A sneak that holds the player at an edge keeps the motion behind it. The floor is looked at now: a block
+            // placed before the next position hides the edge (bridging).
+            double edge = best.onGround && (t.sneaking || start.sneaking) && !plainFloorUnder(w) ? EDGE_SLACK : 0.0D;
             motionSlack = DRAG * longest + edge;
             if (pushed) {
                 motionSlack = Math.max(motionSlack, 2.0D * omit + 0.08D);
             }
             // The friction is that of the ground before the tick, the bound is used where it is still the same floor.
-            leftOutMove = bestStartGround && best.onGround && !pushed ? longest : -1.0D;
+            leftOutMove = bestStartGround && best.onGround && !pushed && edge == 0.0D ? longest : -1.0D;
             return;
         }
         double mx = best.x - start.x;
