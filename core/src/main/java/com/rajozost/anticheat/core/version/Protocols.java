@@ -36,6 +36,7 @@ public final class Protocols {
     public static final int V1_19_4 = 762;
     public static final int V1_20 = 763;
     public static final int V1_20_2 = 764;
+    public static final int V1_20_3 = 765;
     public static final int V1_20_5 = 766;
     public static final int V1_21 = 767;
     public static final int V1_21_2 = 768;
@@ -854,6 +855,11 @@ public final class Protocols {
      */
     public static boolean confirmsWithPosition(int serverProtocol) {
         return serverProtocol >= V26_3;
+    }
+
+    /** 1.20.3+: the client ticks as {@code /tick} says; ViaBackwards tells an older one nothing, which goes on at 20. */
+    public static boolean followsTickRate(int protocol) {
+        return protocol >= V1_20_3;
     }
 
     /** 26.3+ servers give every move and position sync of an entity as steps with their ticks ({@code VecDelta}). */

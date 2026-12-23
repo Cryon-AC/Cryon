@@ -254,6 +254,24 @@ class PacketFuzzTest {
         return MODERN[(int) Math.floorMod(seed, (long) MODERN.length)];
     }
 
+    /**
+     * Clients older than any modern server (ViaBackwards), and than the one they play on: one per step in the facts of
+     * {@link #VERSIONS}, on servers before and after those that state steps (26.3) and hear of sneaking late (1.21.6).
+     */
+    static final Client[] OLDER = {
+            new Client(Protocols.V1_9, Protocols.V1_20_5), new Client(210, Protocols.V1_21_11),
+            new Client(340, Protocols.V1_21_11), new Client(404, Protocols.V1_21_5),
+            new Client(498, Protocols.V1_21_11), new Client(578, Protocols.V1_21),
+            new Client(736, Protocols.V26_3), new Client(754, Protocols.V1_21_11),
+            new Client(756, Protocols.V1_21_11), new Client(Protocols.V1_18_2, Protocols.V1_20_5),
+            new Client(760, Protocols.V26_1), new Client(763, Protocols.V1_21_11),
+            new Client(765, Protocols.V1_21_11), new Client(Protocols.V1_21, Protocols.V1_21_11),
+            new Client(Protocols.V1_21_4, Protocols.V26_3), new Client(Protocols.V1_20_5, Protocols.V26_3)};
+
+    static Client older(long seed) {
+        return OLDER[(int) Math.floorMod(seed, (long) OLDER.length)];
+    }
+
     /** Open false positives of {@link #modernServer}, as {@link #KNOWN}. */
     static final Map<String, Known> KNOWN_MODERN = new TreeMap<>();
 
@@ -802,6 +820,17 @@ class PacketFuzzTest {
             }
         }
         assertTrue(missed.isEmpty(), "teleport answers not caught:\n  " + String.join("\n  ", missed));
+    }
+
+    /** {@link #modernServer} for the clients of older releases ({@link #OLDER}, one per seed). */
+    @Test
+    void modernServerOlderClients() {
+        vanillaRuns("Modern server, older clients", "modernServerOlderClients", 6_000_001, seed -> {
+            Client c = older(seed);
+            long kind = seed / OLDER.length % 4;
+            c = kind == 1L ? new Client(c.protocol, c.server, true) : c;
+            return kind == 2L ? c.withWorldEvents() : c;
+        }, KNOWN_MODERN);
     }
 
     /** {@link #modernServer} while an operator uses {@code /tick rate}, {@code freeze} and {@code step} all along. */

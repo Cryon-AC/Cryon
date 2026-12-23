@@ -390,6 +390,10 @@ public final class SelfState {
         sneakToldLate = late;
     }
 
+    public boolean sneakToldLate() {
+        return sneakToldLate;
+    }
+
     /** 1.7 client: see {@link #eyeHeightUncertain}. */
     public void setLegacyEye(boolean legacyEye) {
         this.legacyEye = legacyEye;

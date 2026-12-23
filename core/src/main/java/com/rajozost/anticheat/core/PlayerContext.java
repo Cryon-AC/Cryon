@@ -1726,6 +1726,12 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void clientEntityAction(long nanos, int action) {
+        if (self.sneakToldLate() && (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING)) {
+            // ViaBackwards' own packet (PlayerPacketsTickTask), anywhere between the client's.
+            self.onEntityAction(action, ACTION_START_SNEAKING, ACTION_STOP_SNEAKING,
+                    ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
+            return;
+        }
         clientPackets++;
         orderAction(ORDER_ENTITY_ACTION);
         if (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING
@@ -2009,6 +2015,9 @@ public final class PlayerContext implements ConnectionEvents {
 
     @Override
     public void serverTickRate(long nanos, float rate, boolean frozen) {
+        if (!Protocols.followsTickRate(protocol)) {
+            return;
+        }
         if (tickRate == null) {
             tickRate = new TickRate();
         }
@@ -2030,6 +2039,9 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
+        if (!Protocols.followsTickRate(protocol)) {
+            tickRate = null;
+        }
         if (clientPackets > 0) {
             unprovenSpans = SkippedTicks.WINDOW;
         }

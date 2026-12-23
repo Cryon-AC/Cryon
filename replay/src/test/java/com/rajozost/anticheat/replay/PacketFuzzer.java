@@ -376,6 +376,12 @@ final class PacketFuzzer {
     private double cTargetHeight = PlayerPhysics.HEIGHT;
     private float cTargetScale = 1.0F;
     private float cTargetNextScale = 1.0F;
+    /** The server's attributes reach this client; one before 1.20.5 has 3 blocks and no scale (ViaBackwards). */
+    private final boolean ranged;
+    /** ViaBackwards' {@code PlayerStorage}: the sneak state it heard, and the one the server got with the keys. */
+    private boolean heardSneak;
+    private boolean toldSneak;
+    private final boolean sneakToldLate;
     /** This client's own eye and reach as the server set them. */
     private float selfScale = 1.0F;
     private float selfNextScale = 1.0F;
@@ -493,6 +499,8 @@ final class PacketFuzzer {
         this.digRandom = new Random(~seed * 0x9E3779B97F4A7C15L + mode.ordinal());
         this.keys = tickEnd && namedAfter == 0L && Protocols.playerInputPacketId(protocol) >= 0;
         this.keySneaks = protocol >= Protocols.V1_21_6;
+        this.ranged = Protocols.hasRangeAndScale(protocol);
+        this.sneakToldLate = Protocols.sneakToldLate(protocol, server);
     }
 
     /** Writes the whole connection to {@code out}. */
@@ -728,6 +736,11 @@ final class PacketFuzzer {
         }
         // The plugin's Pinger: a transaction at the start of every tick.
         transaction(t);
+        if (heardSneak != toldSneak) {
+            // PlayerPacketsTickTask: the keys of a client before 1.21.2, as ViaBackwards guesses them.
+            toldSneak = heardSneak;
+            sneakAction(toldSneak, t);
+        }
         if (serverTicks % 40 == 0) {
             keepAliveId = r.nextInt();
             sink.serverKeepAlive(t + 1, keepAliveId);
@@ -880,6 +893,15 @@ final class PacketFuzzer {
     private void turnPlayer(long t) {
         postTransaction = true;
         count(K_ROTATION);
+        if (server >= Protocols.V1_21_2 && protocol < Protocols.V1_21_2 && n.nextInt(3) > 0) {
+            // EntityPacketRewriter1_21_2: a point to look at for the client, and an answer in its name at once.
+            float toYaw = n.nextFloat() * 360.0F - 180.0F;
+            float toPitch = n.nextFloat() * 90.0F - 45.0F;
+            sink.serverRotation(t, toYaw, toPitch, 0);
+            sink.clientFlying(t, false, 0.0D, 0.0D, 0.0D, true, toYaw, toPitch, false);
+            down(t, D_FACE, 0, Math.nextUp(toPitch), 0, 0, Math.nextUp(toYaw));
+            return;
+        }
         if (server < Protocols.V1_21_2 || protocol < Protocols.V1_21_2 || n.nextInt(3) == 0) {
             sink.serverRotation(t, 0.0F, 0.0F, ConnectionEvents.ROTATION_LOOK_AT);
             down(t, D_FACE, 0, n.nextFloat() * 90.0F - 45.0F, 0, 0, n.nextFloat() * 360.0F - 180.0F);
@@ -1074,7 +1096,11 @@ final class PacketFuzzer {
     /** {@code handleRespawn}: a new world and a new player, which knows of the old one what the packet keeps. */
     private void clientNewWorld(int kept) {
         chunksHere = false;
-        deadHoldingKeys = false;
+        if (deadHoldingKeys) {
+            deadHoldingKeys = false;
+            p.sprinting = sentSprint;
+            p.sneaking = sentSneak;
+        }
         if (kept == KEEPS_ALL) {
             tickTimer.newLevel(); // another dimension; after a death it is the same one
         }
@@ -1508,7 +1534,10 @@ final class PacketFuzzer {
                     send(at, Pk.flying(false, 0, 0, 0, true, yaw, pitch, false));
                     break;
                 case D_FACE:
-                    // handleLookAt: no packet.
+                    // handleLookAt: no packet. (ViaBackwards tells a client before 1.13 nothing.)
+                    if (protocol < Protocols.V1_13) {
+                        break;
+                    }
                     yaw = qYaw;
                     pitch = (float) b;
                     headYaw = yaw;
@@ -1517,23 +1546,28 @@ final class PacketFuzzer {
                     target.rotation();
                     break;
                 case D_POSE:
-                    cTargetHeight = a == ConnectionEvents.POSE_CROUCHING ? 1.5F : a == ConnectionEvents.POSE_SWIMMING
-                            ? 0.6F : PlayerPhysics.HEIGHT;
+                    cTargetHeight = a == ConnectionEvents.POSE_CROUCHING ? crouchingHeight()
+                            : a == ConnectionEvents.POSE_SWIMMING && protocol >= Protocols.V1_13 ? 0.6F
+                            : PlayerPhysics.HEIGHT;
                     break;
                 case D_SCALE:
-                    cTargetNextScale = (float) b;
+                    cTargetNextScale = ranged ? (float) b : 1.0F;
                     break;
                 case D_SELF_SCALE:
-                    selfNextScale = (float) b;
+                    selfNextScale = ranged ? (float) b : 1.0F;
                     break;
                 case D_RANGE:
-                    entityReach = b;
+                    entityReach = ranged ? b : ENTITY_REACH;
                     break;
                 case D_TICK_STATE:
-                    tickTimer.state((float) b, a != 0L);
+                    if (Protocols.followsTickRate(protocol)) {
+                        tickTimer.state((float) b, a != 0L);
+                    }
                     break;
                 case D_TICK_STEP:
-                    tickTimer.steps = (int) a;
+                    if (Protocols.followsTickRate(protocol)) {
+                        tickTimer.steps = (int) a;
+                    }
                     break;
                 case D_DESTROY:
                     cTarget = false;
@@ -1784,7 +1818,9 @@ final class PacketFuzzer {
         } else if (hit.type == Hit.BLOCK) {
             send(at, Pk.place(hit.x, hit.y, hit.z, hit.face, 8, 8, 8, SWORD));
         }
-        useRotation(at);
+        if (!onModern || Protocols.useSendsPosition(Math.min(protocol, server))) {
+            useRotation(at);
+        }
         send(at, Pk.use(SWORD, ConnectionEvents.USE_NONE));
         if (hit.type == Hit.ENTITY) {
             send(at, Pk.offhand(ConnectionEvents.OFFHAND_INTERACT, -1, ConnectionEvents.USE_NONE, TARGET));
@@ -1792,7 +1828,9 @@ final class PacketFuzzer {
         } else if (hit.type == Hit.BLOCK) {
             send(at, Pk.offhand(ConnectionEvents.OFFHAND_USE_ON, SHIELD, ConnectionEvents.USE_NONE, 0));
         }
-        useRotation(at);
+        if (!onModern || Protocols.useSendsPosition(Math.min(protocol, server))) {
+            useRotation(at);
+        }
         send(at, Pk.offhand(ConnectionEvents.OFFHAND_USE, SHIELD, ConnectionEvents.USE_BLOCK, 0));
         using = true;
         useLeft = 5 + n.nextInt(35);
@@ -1890,6 +1928,11 @@ final class PacketFuzzer {
             syncedSlot = slot;
             send(at, Pk.held(slot));
         }
+    }
+
+    /** Another player's box while it sneaks: {@code Avatar.POSES}, before 1.14 {@code EntityPlayer.updateSize}. */
+    private double crouchingHeight() {
+        return Protocols.othersCrouch(protocol) ? 1.5F : Protocols.othersShrink(protocol) ? 1.65F : PlayerPhysics.HEIGHT;
     }
 
     /** {@link #teleports}: at times it jumps on the spot, and the server sets it back to where it was some ticks ago. */
@@ -3466,7 +3509,7 @@ final class PacketFuzzer {
             stateKnown++;
         }
         String wrong = sprintKnown && self.sprinting() != (k.a != 0) ? "sprint " + self.sprinting()
-                : !self.keysUnsure() && self.sneaking() != (k.b != 0) ? "sneak " + self.sneaking()
+                : !self.keysUnsure() && !sneakToldLate && self.sneaking() != (k.b != 0) ? "sneak " + self.sneaking()
                 : keys && core.inputReported() && core.inputKeys() != k.c ? "keys " + core.inputKeys() + " of " + k.c : null;
         if (wrong != null && ++stateErrors == 1) {
             firstStateError = String.format(java.util.Locale.ROOT, "%.3f s: %s", t / 1e9, wrong);
@@ -3518,6 +3561,11 @@ final class PacketFuzzer {
                 count(K_DIG);
                 return true;
             case Pk.ACTION:
+                if (sneakToldLate && (k.a == ConnectionEvents.ACTION_START_SNEAKING
+                        || k.a == ConnectionEvents.ACTION_STOP_SNEAKING)) {
+                    heardSneak = k.a == ConnectionEvents.ACTION_START_SNEAKING;
+                    return true;
+                }
                 if (k.a != 2 && k.a != 5) {
                     sink.clientEntityAction(t, (int) k.a);
                 }

@@ -818,7 +818,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             return;
         }
         long bound = answers == 0 ? ticks(CATCH_UP_NANOS) : nanos - answerNanos + Math.max(0L, answerRtt - minRttNanos);
-        if (player.tickRate() == null || answers == 0 || nanos - placeNanos > SAME_ANSWERS_NANOS) {
+        if (player.serverProtocol() == Protocols.V1_8 || answers == 0 || nanos - placeNanos > SAME_ANSWERS_NANOS) {
             answers++;
             placeNanos = nanos;
             frames[(int) (answers % ANSWERS)] = bound;
