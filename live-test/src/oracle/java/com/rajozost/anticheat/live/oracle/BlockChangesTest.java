@@ -107,7 +107,12 @@ class BlockChangesTest {
     private static final String[] RARE = {
         "water others | 21",
         "water place+refuse | 26",
-        "ice dig+place+click+refuse+others+late+jitter | 39"
+        "ice dig+place+click+refuse+others+late+jitter | 39",
+        "shapes place+refuse | 101",
+        "web dig+late | 111",
+        "doors-trapdoors dig+place+click+refuse+others+late+jitter | 102",
+        "web dig+place | 301",
+        "terrain dig+place+click+refuse+others+late+jitter | 314"
     };
 
     @TestFactory

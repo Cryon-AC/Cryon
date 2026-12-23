@@ -1616,6 +1616,12 @@ public final class MovementPredictor {
             motionSlack = MAX_SLACK;
             altStartCount = 0;
         }
+        if (!judged && t.exact && offset > tolerance) {
+            // A miss that proves nothing: the client did what was not tried, so its motion is not the followed one's.
+            settle = 0;
+            motionSlack = MAX_SLACK;
+            altStartCount = 0;
+        }
         // InputRule.WALL: EntityPlayerSP.onLivingUpdate stops the sprint before the move when the last move hit a wall
         // (isCollidedHorizontally), after any start, so a tick reported sprinting had no wall clip the tick before.
         // "Hit a wall" only when the last tick was strict, landed exactly, and no input that missed every wall ends
@@ -1697,7 +1703,7 @@ public final class MovementPredictor {
         if (t.maybeAnswer && t.exact) {
             maybeAnswered(t);
         }
-        ownTick = !t.reset && !t.maybeAnswer;
+        ownTick = !t.reset && !t.maybeAnswer && !best.uncertain;
         lastReportedGround = t.onGround;
         lastSprinting = t.sprinting;
         lastSneaking = t.sneaking;

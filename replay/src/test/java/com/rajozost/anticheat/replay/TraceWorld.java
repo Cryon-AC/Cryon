@@ -5,6 +5,8 @@ import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 
+import java.util.function.LongSupplier;
+
 /**
  * The blocks of a trace for PredictionA. A trace from 2026-11-17 on carries the server's blocks around the player
  * ({@code traceBlock}): a cell is known once it was written or lies well inside the area scanned around a position the
@@ -33,6 +35,8 @@ final class TraceWorld implements PredictionWorld {
     private static final int COVERED_AIR = -2;
     private static final int FLAGGED = -3;
     private boolean recorded;
+    /** The trace carries the boxes the platform read ({@link #scan}). */
+    private boolean scanned;
     /** {@link #flat}. */
     private boolean flat;
     /** The full block the client last stood on, as the y of its feet, for {@link #flat}. */
@@ -170,6 +174,7 @@ final class TraceWorld implements PredictionWorld {
 
     void scan(int x0, int y0, int z0, int x1, int y1, int z1) {
         recorded = true;
+        scanned = true;
         for (int x = x0; x <= x1; x++) {
             for (int z = z0; z <= z1; z++) {
                 for (int y = y0; y <= y1; y++) {
@@ -179,6 +184,33 @@ final class TraceWorld implements PredictionWorld {
                     }
                 }
             }
+        }
+    }
+
+    /** A trace's block, column and box records into this world; {@code sent}: the last transaction sent. */
+    class Records extends NoOpConnectionEvents {
+        private final LongSupplier sent;
+
+        Records(LongSupplier sent) {
+            this.sent = sent;
+        }
+
+        @Override
+        public void traceBlock(long nanos, int x, int y, int z, int state) {
+            block(x, y, z, state);
+        }
+
+        @Override
+        public void traceChunk(long nanos, int kind, int chunkX, int chunkZ) {
+            chunk(kind, chunkX, chunkZ, sent.getAsLong());
+        }
+
+        @Override
+        public void traceScan(long nanos, boolean reset, int x0, int y0, int z0, int x1, int y1, int z1) {
+            if (reset) {
+                forgetBlocks();
+            }
+            scan(x0, y0, z0, x1, y1, z1);
         }
     }
 
@@ -269,6 +301,10 @@ final class TraceWorld implements PredictionWorld {
         int bz = floor(z);
         if (columnsInferred && onGround) {
             inferColumns(bx, bz);
+        }
+        if (scanned) {
+            // The trace names the boxes itself. A burst of positions may run ahead of them: those cells are not known yet.
+            return;
         }
         if (recorded) {
             for (int i = -3; i <= 3; i++) {

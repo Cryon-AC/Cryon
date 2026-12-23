@@ -887,6 +887,11 @@ counted as air before the dig (the plugin's `BlockSync` does not know it then, a
   it unjudged (`jumpHidden`). Fuzzer, 1.8.9: positions sent and not judged 4.6 % of all ticks to 3.5 %, judged loosely
   5.9 % to 4.9 %. Red team, 0.005 blocks added to the second or third position after a stop (`burst-second`, `-third`):
   1 and 393 PredictionA flags to 521 and 1,018 (`ShownMotionTest`).
+- **What the last move met may be gone.** A cobweb slows and a ladder lifts the move after the one that touched it, and a
+  sneak held at an edge keeps the motion behind it, also when the client digs the block in between. The height rules and the
+  bound on a left-out move looked only at the blocks of the tick itself. And a lily pad (1/64 high) is a floor off the grid
+  of 1/16 that tells where a block not known may have stopped a player. `GoneBlocksTest`; `BlockChangesTest`, 48 new
+  seeds of every scenario: 0 failures, 3 before.
 - **1.9+: a key tapped in the first of two idle ticks** (fuzzer, filled 6040152: walked back, tapped forward, let go).
   Two idle ticks were tried with one input for both, or with none or the last keys in the first. A miss near enough now
   tries every key there (`IdleKeysTest.aTapInTheFirstIdleTickIsFollowed`).
