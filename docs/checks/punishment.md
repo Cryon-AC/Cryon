@@ -160,6 +160,11 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
   covered: another check's failure (FlyA on the last gliding tick) sent it, and the client, standing on the ground by
   then, jumped from it (#340: y 6.420 against 5.249, 1 of 24 glide bots in a minute, 0 of 72 since). A target from a tick before the
   last teleport the client processed now counts as stale too (`PredictionChecks.setbackStale`).
+- Nor does it come from a tick the client sent while a teleport was on its way to it (`PredictionChecks.setbackBeyond`,
+  #486): the server takes no move until the client stands at that teleport, so the target would be a place the player
+  never reached there. It mattered on lines whose answer takes over 2 s, where PredictionA lets its first target go: the
+  next failure, on the far side of a wall, became a target there. Such a setback goes to the safe position. Live
+  (`LagPhaseSlow1-3`, a 3 s line): 5 of 16 Phase bots stood past their wall before, 0 of 17 since.
 - Loop limit (`mitigation.setback-loop`, `SetbackGovernor`): at most `max-unanswered` (3) setbacks the client has not
   processed within `window-seconds` (5); then none until it processes a teleport (any, also a server one), logged at
   most once a minute. Processed = answered, or passed: the client answered the transaction after it without the

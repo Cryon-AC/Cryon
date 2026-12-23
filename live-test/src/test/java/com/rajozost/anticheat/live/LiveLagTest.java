@@ -52,6 +52,10 @@ class LiveLagTest {
         new LagProxy.Profile("300 ms", 150, 30, 2.0D),
     };
 
+    /** An answer takes longer than {@code PredictionChecks.SETBACK_HOLD_TICKS} (2 s). */
+    static final LagProxy.Profile SLOW = new LagProxy.Profile("3 s", 1500, 100, 2.0D);
+    private static final int SLOW_WALLS = 3;
+
     /**
      * The checks that set back with the default config: {@code Punishments.kind} SETBACK, minus those that do not
      * mitigate by default ({@code CheckService.NO_MITIGATE}, {@code LOG_ONLY}). A flag of any
@@ -258,14 +262,12 @@ class LiveLagTest {
                 l.give("iron_sword", 1);
             }
         }
-        // ---- Phase through a 1-block wall at 300 ms: must end on its own side ----
-        Lagged phase = new Lagged("LagPhase6", false, 3000.5, 0.5, -90.0F, Cheats.phase(3003, 0.5), worst,
-                "PhaseA", "PhaseB", "PredictionA");
-        phase.setup.add("fill 3003 " + GROUND + " -3 3003 " + (GROUND + 2) + " 4 stone");
-        phase.measure = Measure.WALL;
-        phase.wallX = 3003;
-        phase.seed = seed++;
-        r.add(phase);
+        // ---- Phase through a 1-block wall at 300 ms: never stands on the other side ----
+        r.add(phase("LagPhase6", 0, worst, seed++));
+        // ---- the same where an answer takes longer than PredictionA holds its target (#486) ----
+        for (int k = 1; k <= SLOW_WALLS; k++) {
+            r.add(phase("LagPhaseSlow" + k, 100 * k, SLOW, 486L + k));
+        }
         // ---- anti-knockback at 300 ms against a legit target with the same hitter ----
         Lagged velo = new Lagged("LagVelocity6", false, 3103.5, 0.5, 90.0F, Cheats.velocity(), worst,
                 "VelocityA", "VelocityB", "VelocityC", "VelocityF", "PredictionA");
@@ -400,10 +402,22 @@ class LiveLagTest {
         return to;
     }
 
+    /** A Phase bot in front of its own 1-block wall at x 3003. */
+    private static Lagged phase(String name, int z, LagProxy.Profile line, long seed) {
+        Lagged phase = new Lagged(name, false, 3000.5, z + 0.5, -90.0F, Cheats.phase(3003, z + 0.5), line,
+                "PhaseA", "PhaseB", "PredictionA");
+        phase.setup.add("fill 3003 " + GROUND + " " + (z - 3) + " 3003 " + (GROUND + 2) + " " + (z + 4) + " stone");
+        phase.measure = Measure.WALL;
+        phase.wallX = 3003;
+        phase.seed = seed;
+        return phase;
+    }
+
     private static final Pattern SETBACKS = Pattern.compile(
             "hits cancelled after a confirmed combat check .*setbacks (\\d+)(?: \\((.*)\\))?");
     private static final Pattern LIVEPOS = Pattern.compile(
-            "LIVEPOS (\\S+) (-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+)(?: (\\d+) ([0-9.]+) (-?[0-9.]+) (-?[0-9.]+))?");
+            "LIVEPOS (\\S+) (-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+)(?: (\\d+) ([0-9.]+) (-?[0-9.]+) (-?[0-9.]+)"
+                    + " (-?[0-9.]+))?");
 
     @Test
     void lag() throws Exception {
@@ -803,8 +817,10 @@ class LiveLagTest {
             case WALL:
                 if (s[0] >= role.wallX) {
                     problems.add(String.format(Locale.ROOT, "ended past the wall at x %.2f", s[0]));
+                } else if (s[8] >= role.wallX + 1) {
+                    problems.add(String.format(Locale.ROOT, "stood past the wall at x %.2f", s[8]));
                 }
-                return String.format(Locale.ROOT, "x %.2f, wall %d", s[0], role.wallX);
+                return String.format(Locale.ROOT, "x %.2f, at most %.2f, wall %d", s[0], s[8], role.wallX);
             case PUSHED: {
                 if (twin == null || twin.server == null) {
                     problems.add("no twin " + role.twin);
@@ -873,9 +889,12 @@ class LiveLagTest {
      * apart), so it shows as several; a single late one is a check's memory of the cheat: TimerA's buffer (decay 0.002
      * per tick, cap twice the threshold) keeps a timer cheat confirmed for about a minute after it stops, so one
      * failure from a lag burst confirms again (seen live: 1.03x, 7.5 s after the stop; its twin had no failure at
-     * all).
+     * all). A line of {@link #SLOW} is still answering the play itself then.
      */
     static String loop(Lagged role) {
+        if (role.profile == SLOW) {
+            return null;
+        }
         int setbacks = role.setbacksEnd - role.setbacksSettled;
         int s08 = role.s08End - role.s08Settled;
         int allowed = role.legit ? 0 : 1;
@@ -901,7 +920,7 @@ class LiveLagTest {
     /** Console lines worth reading next to the report: warnings, errors and the plugin's own notes, not alerts. */
     static final Pattern CONSOLE = Pattern.compile("WARN|ERROR|SEVERE|Setbacks for|moved (wrongly|too quickly)");
 
-    /** Every player's server-side position and highest y since {@code livepos reset}: name to x, y, z, max y. */
+    /** Every player's server-side position and highest y since {@code livepos reset}: name to x, y, z, max y, ..., max x. */
     static Map<String, double[]> positions(TestServer server) throws IOException, InterruptedException {
         int from = server.lines();
         server.command("livepos");
@@ -911,7 +930,7 @@ class LiveLagTest {
         for (int i = 0; i < lines.size() && i <= end - from; i++) {
             Matcher m = LIVEPOS.matcher(lines.get(i));
             if (m.find()) {
-                double[] at = new double[8];
+                double[] at = new double[9];
                 for (int k = 0; k < at.length; k++) {
                     String g = m.group(k + 2);
                     at[k] = g == null ? Double.NaN : Double.parseDouble(g);
