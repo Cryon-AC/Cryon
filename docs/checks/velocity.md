@@ -47,7 +47,9 @@ A vertical miss needs open air around every tick of the window, not only around 
 For 10 ticks after a knockback, every tick whose move and the move before it started in the air must follow from the
 previous displacement: x/z times 0.91 (friction is chosen from onGround *before* the move), times 0.6 per sprinting
 attack, plus at most one air input of 0.026. Catches cheats that keep the first tick and cut the knockback a few
-ticks later (Vape `Ticks`, Drip `Delay Ticks`). Judged only when the space around both moves is clear.
+ticks later (Vape `Ticks`, Drip `Delay Ticks`). Judged only when the space around both moves is clear: from 1E-6 above
+the feet (`MotionView.INSET`; before 2026-12-23 from 0.001, so a block whose top was 0.0003 over the feet of a player
+falling beside it stopped the move unseen, one legit fight in 150; KeepSprint, NoSlow and Sprint too).
 
 ## A jump in the knockback tick
 

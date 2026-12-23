@@ -237,6 +237,8 @@ public final class MovementPredictor {
          * 2 one of them must be applied.
          */
         public int velAlts;
+        /** Behind those, prefixes that only an idle tick before this one may have taken ({@link #ghosts}). */
+        public int idleAlts;
         public final boolean[] altAdds = new boolean[MAX_VELOCITY_ALTS];
         public final double[] altX = new double[MAX_VELOCITY_ALTS];
         public final double[] altY = new double[MAX_VELOCITY_ALTS];
@@ -1183,8 +1185,9 @@ public final class MovementPredictor {
         boolean ghostUsed = false;
         ghostSeen = false;
         boolean ghostTried = false;
-        // From a start only known to within the slack, an idle run that ends a little nearer proves nothing.
-        double enough = fuzzy ? Math.min(looseSlack, omit) : LANDED;
+        // From a start only known to within the slack, an idle run that ends a little nearer proves nothing, unless it
+        // passed the wall this one met.
+        double enough = fuzzy && !best.collidedHorizontally ? Math.min(looseSlack, omit) : LANDED;
         if (t.ghosts > 0 && t.exact && pistonVariants == 0 && this.bestScore <= enough) {
             // Landed without idle ticks; one may still have run unseen (held at an edge, or at rest with a motion
             // too small to move it past the threshold), leaving another motion than the one followed.
@@ -1758,6 +1761,7 @@ public final class MovementPredictor {
             }
             if ((offset > LANDED || shifted || startOthers != 0) && !strict && !pinned) {
                 wallUnsure(w);
+                ceilingUnsure(w, t);
             }
             if (trial.liftEither) {
                 otherStart |= OTHER_LIFT;
@@ -1780,6 +1784,8 @@ public final class MovementPredictor {
                 // The closest input was lifted at a wall, or was not: the client may have done the other.
                 otherStart = OTHER_LIFT;
                 liftedY = best.otherMotionY;
+            } else if (!strict && !pinned) {
+                ceilingUnsure(w, t);
             }
             missed = true;
         }
@@ -1962,6 +1968,22 @@ public final class MovementPredictor {
         }
     }
 
+    /**
+     * The same for a ceiling whose edge lies within the slack of the start: the client's head met it, which ended the
+     * rise, or passed beside it, and a knockback of 0.36 ends within 0.01 of a 1.65 high sneaker's ceiling either way.
+     */
+    private void ceilingUnsure(BlockStates w, Tick t) {
+        double beside = t.ghosts > 0 ? Math.max(posSlack, omit) : posSlack;
+        double rise = best.wantedY;
+        if (rise <= 0.0D || beside == 0.0D || best.flying || start.flying || start.inWeb || best.inWeb || start.inWater
+                || start.inLava || best.inWater || best.inLava || best.onLadder || best.endsOnLadder(w)
+                || !start.ceilingEdge(w, rise, beside + LANDED)) {
+            return;
+        }
+        otherStart |= OTHER_LIFT;
+        liftedY = state.motionY > 0.0D ? -0.08D * DRAG : (rise - 0.08D) * DRAG;
+    }
+
     /** After a tick whose position the client left out: {@link #state} becomes the chosen tick, within {@link #posSlack}. */
     private void followLeftOut(BlockStates w, Tick t, double bestScore, double startSlack, boolean pistonsNear) {
         // Judged as how far beyond the 0.03 sphere around the last sent position the closest tick ends.
@@ -1987,6 +2009,11 @@ public final class MovementPredictor {
             // A sneak that holds the player at an edge keeps the motion behind it. The floor is looked at now: a block
             // placed before the next position hides the edge (bridging).
             double edge = best.onGround && (t.sneaking || start.sneaking) && !plainFloorUnder(w) ? EDGE_SLACK : 0.0D;
+            if (edge > 0.0D && best.edged) {
+                // A knockback behind it is far more than the keys' motion.
+                state.motionX = best.motionX;
+                state.motionZ = best.motionZ;
+            }
             motionSlack = DRAG * longest + edge;
             if (pushed) {
                 motionSlack = Math.max(motionSlack, 2.0D * omit + 0.08D);
@@ -2134,33 +2161,96 @@ public final class MovementPredictor {
 
     /**
      * {@link #ghostSearch} with a velocity taken in the first idle tick: a push smaller than the movement threshold (an
-     * explosion far away), or one that stops a fall. The ticks after it go on without one. A knockback up is never idle.
+     * explosion far away), one that stops a fall, or one up against a ceiling. The ticks after it go on without one, or
+     * the next push comes with the tick itself.
      */
     private boolean idlePush(BlockStates w, Tick t, int starts, boolean flyFirst, boolean groundSetback) {
         int pending = t.velocity;
         boolean used = false;
-        for (int c = 0; c <= t.velAlts; c++) {
-            boolean adds = c == 0 ? t.velocityAdds : t.altAdds[c - 1];
+        int last = t.velAlts + t.idleAlts;
+        for (int c = 0; c <= last; c++) {
             for (int si = 0; si <= starts && this.bestScore > LANDED; si++) {
+                PlayerPhysics from = si == 0 ? state : altStarts[si - 1];
                 PlayerPhysics p = idleFirst;
-                p.copyFrom(si == 0 ? state : altStarts[si - 1]);
-                p.motionX = (adds ? p.motionX : 0.0D) + (c == 0 ? t.velX : t.altX[c - 1]);
-                p.motionY = (adds ? p.motionY : 0.0D) + (c == 0 ? t.velY : t.altY[c - 1]);
-                p.motionZ = (adds ? p.motionZ : 0.0D) + (c == 0 ? t.velZ : t.altZ[c - 1]);
-                if (p.motionY > omit || p.motionY < -omit && !p.onGround) {
+                p.copyFrom(from);
+                push(p, t, c);
+                if (p.motionY > omit && !p.touchesCeiling(w) || p.motionY < -omit && !p.onGround) {
                     continue;
                 }
-                t.velocity = 0;
-                boolean here = idleRuns(p, w, t, flyFirst, preferTrig, groundSetback, Math.min(t.ghosts, MAX_GHOSTS), -1,
-                        lastSprinting);
-                t.velocity = pending;
-                if (here) {
-                    used = true;
-                    tieMask = 1 << (c + 1);
+                if (c <= t.velAlts) {
+                    t.velocity = 0;
+                    boolean here = idleRuns(p, w, t, flyFirst, preferTrig, groundSetback,
+                            Math.min(t.ghosts, MAX_GHOSTS), -1, lastSprinting);
+                    t.velocity = pending;
+                    if (here) {
+                        used = true;
+                        tieMask = 1 << (c + 1);
+                    }
+                }
+                if (c > 0 && this.bestScore > LANDED) {
+                    p.copyFrom(from);
+                    push(p, t, c);
+                    int alts = t.velAlts;
+                    after(t, c);
+                    used |= idleRuns(p, w, t, flyFirst, preferTrig, groundSetback, Math.min(t.ghosts, MAX_GHOSTS), -1,
+                            lastSprinting);
+                    if (this.bestScore <= LANDED) {
+                        // The tick's velocities are the ones left from here on.
+                        return true;
+                    }
+                    t.velocity = pending;
+                    restore(t, alts);
                 }
             }
         }
         return used;
+    }
+
+    /** Adds the velocity choice {@code c} of {@code t} to the motion of {@code p}, or sets it. */
+    private static void push(PlayerPhysics p, Tick t, int c) {
+        boolean adds = c == 0 ? t.velocityAdds : t.altAdds[c - 1];
+        p.motionX = (adds ? p.motionX : 0.0D) + (c == 0 ? t.velX : t.altX[c - 1]);
+        p.motionY = (adds ? p.motionY : 0.0D) + (c == 0 ? t.velY : t.altY[c - 1]);
+        p.motionZ = (adds ? p.motionZ : 0.0D) + (c == 0 ? t.velZ : t.altZ[c - 1]);
+    }
+
+    private final double[] pushes = new double[3 * (MAX_VELOCITY_ALTS + 1)];
+
+    /** Leaves {@code t} the velocities that came after its choice {@code c}: the longer prefixes, without its own. */
+    private void after(Tick t, int c) {
+        t.velocity = 2;
+        double x = t.altX[c - 1];
+        double y = t.altY[c - 1];
+        double z = t.altZ[c - 1];
+        int left = Math.min(c - 1, t.velAlts);
+        for (int d = 0; d <= left; d++) {
+            pushes[3 * d] = d == 0 ? t.velX : t.altX[d - 1];
+            pushes[3 * d + 1] = d == 0 ? t.velY : t.altY[d - 1];
+            pushes[3 * d + 2] = d == 0 ? t.velZ : t.altZ[d - 1];
+            if (t.altAdds[c - 1] && (d == 0 ? t.velocityAdds : t.altAdds[d - 1])) {
+                velocity(t, d, pushes[3 * d] - x, pushes[3 * d + 1] - y, pushes[3 * d + 2] - z);
+            }
+        }
+        t.velAlts = left;
+    }
+
+    private void restore(Tick t, int alts) {
+        for (int d = 0; d <= t.velAlts; d++) {
+            velocity(t, d, pushes[3 * d], pushes[3 * d + 1], pushes[3 * d + 2]);
+        }
+        t.velAlts = alts;
+    }
+
+    private static void velocity(Tick t, int d, double x, double y, double z) {
+        if (d == 0) {
+            t.velX = x;
+            t.velY = y;
+            t.velZ = z;
+        } else {
+            t.altX[d - 1] = x;
+            t.altY[d - 1] = y;
+            t.altZ[d - 1] = z;
+        }
     }
 
     /**

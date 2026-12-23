@@ -500,7 +500,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
         double margin = HALF_WIDTH + 0.05D;
         double[] box = {
                 Math.min(ppX, Math.min(prevX, self.baseX())) - margin, Math.min(ppY, Math.min(prevY, self.baseY()))
-                        + Protocols.insideMargin(protocol),
+                        + MotionView.INSET,
                 Math.min(ppZ, Math.min(prevZ, self.baseZ())) - margin,
                 Math.max(ppX, Math.max(prevX, self.baseX())) + margin,
                 Math.max(ppY, Math.max(prevY, self.baseY())) + PLAYER_HEIGHT + 0.05D,

@@ -1837,6 +1837,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private void offerVelocities(MovementPredictor.Tick t, long acked, long later) {
         t.velocity = 0;
         t.velAlts = 0;
+        t.idleAlts = 0;
         int eligible = -1;
         int forced = -1;
         for (int k = 0; k < pSize && pSerial[k] < later; k++) {
@@ -1930,6 +1931,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         }
         t.velocity = none ? 1 : 2;
         t.velAlts = count - 1;
+        if (t.ghosts > 0) {
+            offerIdle(t, from);
+        }
         if (overflow) {
             // More distinct prefixes than are tried: followed, not judged.
             t.noJudge = true;
@@ -2092,6 +2096,32 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     /** Fall damage (half hearts) GroundSpoofA landings owed in total. */
     public long owedDamage() {
         return owedDamage;
+    }
+
+    /**
+     * The prefixes this tick cannot end with, because a later one is certain: a client that skips idle ticks may have
+     * taken them in one ({@code Tick.idleAlts}), and the rest in the tick itself.
+     */
+    private void offerIdle(MovementPredictor.Tick t, int from) {
+        boolean adds = true;
+        double x = 0.0D;
+        double y = 0.0D;
+        double z = 0.0D;
+        int n = t.velAlts;
+        for (int b = 0; b < from && n < MovementPredictor.MAX_VELOCITY_ALTS; b++) {
+            adds &= pAdds[b];
+            x = (pAdds[b] ? x : 0.0D) + pX[b];
+            y = (pAdds[b] ? y : 0.0D) + pY[b];
+            z = (pAdds[b] ? z : 0.0D) + pZ[b];
+            if (!adds || x != 0.0D || y != 0.0D || z != 0.0D) {
+                t.altAdds[n] = adds;
+                t.altX[n] = x;
+                t.altY[n] = y;
+                t.altZ[n] = z;
+                n++;
+            }
+        }
+        t.idleAlts = n - t.velAlts;
     }
 
     /**

@@ -153,17 +153,10 @@ class ModernVelocityTest {
         }
     }
 
-    /**
-     * What an idle tick the client does not send hides, one in hundreds of fights each: an explosion that stops a fall
-     * (1.9 1029, 1.9 1035), its keys (1.12.2 1022), a jump whose rise a step took (1.12.2 1042) and the ice it slid onto
-     * (1.13.2 1076). The third column is the share of knockbacks the player jumps in, in percent.
-     */
-    @Test
-    void whatAnIdleTickHidesFailsNothing() {
-        int[][] runs = {{Protocols.V1_9, 1029, 60}, {Protocols.V1_9, 1035, 60}, {340, 1022, 60}, {340, 1042, 30},
-                {404, 1076, 30}};
-        for (int[] r : runs) {
-            Outcome o = run(r[0], r[1], false, sim -> {
+    /** Legit fights ({@code protocol, seed, share of knockbacks the player jumps in, in percent}) that failed once. */
+    private static void nothingFails(int[][] fights) {
+        for (int[] r : fights) {
+            Outcome o = run(r[0], r[1], Protocols.sendsTickEnd(r[0]), sim -> {
                 legit(sim, 3);
                 sim.jumpResetChance = r[2] / 100.0D;
             });
@@ -171,6 +164,34 @@ class ModernVelocityTest {
             o.flags.remove(CheckType.VELOCITY_I);
             assertTrue(o.flags.isEmpty(), r[0] + " seed " + r[1] + " " + o.flags + " " + o.details);
         }
+    }
+
+    /**
+     * What an idle tick the client does not send hides: an explosion that stops a fall, one up against a ceiling, the
+     * first of two pushes, the keys, a jump whose rise a step took, the ice or the end of a wall the player slid to.
+     */
+    @Test
+    void whatAnIdleTickHidesFailsNothing() {
+        nothingFails(new int[][] {{Protocols.V1_9, 1029, 60}, {Protocols.V1_9, 1035, 60}, {404, 2108, 0}, {754, 2130, 30},
+                {340, 2096, 0}, {340, 1022, 60}, {340, 1042, 30}, {404, 1076, 30}, {754, 2105, 30}});
+    }
+
+    /** From a start not exactly known the head met a ceiling's edge or passed beside it. */
+    @Test
+    void aCeilingsEdgeWithinTheSlackFailsNothing() {
+        nothingFails(new int[][] {{Protocols.V1_9, 2078, 0}, {Protocols.V1_9, 2081, 30}});
+    }
+
+    /** A sneaker stood still at an edge with a knockback behind it, and jumped. */
+    @Test
+    void aKnockbackBehindASneakEdgeFailsNothing() {
+        nothingFails(new int[][] {{754, 2189, 30}, {767, 2197, 0}});
+    }
+
+    /** The feet end less than 0.001 under the top of a block beside the player, which stops it like any other. */
+    @Test
+    void fallingCloseBesideABlockFailsNothing() {
+        nothingFails(new int[][] {{Protocols.V1_9, 2115, 0}, {340, 2223, 0}, {404, 2024, 0}, {498, 2150, 30}});
     }
 
     /** A cheat of {@link ModernMovementSimulation} and the family that must flag it on every release. */

@@ -173,7 +173,7 @@ public final class SprintChecks implements PlayerContext.TickListener, PlayerCon
             int i = (head + size) % MAX_QUEUED;
             int b = i * 6;
             boxes[b] = Math.min(px, x) - HALF_WIDTH - MARGIN;
-            boxes[b + 1] = Math.min(py, y) + Protocols.insideMargin(player.protocol());
+            boxes[b + 1] = Math.min(py, y) + MotionView.INSET;
             boxes[b + 2] = Math.min(pz, z) - HALF_WIDTH - MARGIN;
             boxes[b + 3] = Math.max(px, x) + HALF_WIDTH + MARGIN;
             boxes[b + 4] = Math.max(py, y) + HEIGHT + MARGIN;
