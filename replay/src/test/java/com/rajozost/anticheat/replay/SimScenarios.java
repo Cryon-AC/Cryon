@@ -1256,6 +1256,8 @@ final class SimScenarios {
             c.hotbar = true;
         }));
 
+        s.addAll(CoverageScenarios.all());
+
         // 1.7.10 clients through ViaRewind (protocol 5, no INTERACT_AT): every check judges them.
         List<Scenario> legacy = new ArrayList<>();
         for (Scenario base : s) {
@@ -1560,8 +1562,8 @@ final class SimScenarios {
         });
     }
 
-    private static Scenario bridge(String name, String label, String expected, String known, String notes, long seed,
-                                   BridgeSimulation.Technique technique, Consumer<BridgeSimulation> tweak) {
+    static Scenario bridge(String name, String label, String expected, String known, String notes, long seed,
+                           BridgeSimulation.Technique technique, Consumer<BridgeSimulation> tweak) {
         return new Scenario(name, label, expected, known, notes, RedTeam.BUILD_SCOPE, sink -> {
             BridgeSimulation sim = new BridgeSimulation(seed, 6_000, technique, sink);
             tweak.accept(sim);

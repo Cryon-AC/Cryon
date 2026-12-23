@@ -489,6 +489,47 @@ sim19-autototem	cheat	AutoTotemA=81
 sim19-autototem-random-delay	cheat	AutoTotemA=36
 sim19-autototem-slow	cheat	AutoTotemA=21
 sim19-autototem-hotbar	cheat	AutoTotemA=49
+sim-legit-sprint-lane	legit	-
+sim-legit-sprint-lane-150ms	legit	-
+sim-legit-sparring	legit	-
+sim-legit-sparring-150ms	legit	-
+sim-legit-sparring-300ms	legit	-
+sim-legit-sort-inventory	legit	-
+sim-invmove-sprint	cheat	InventoryWalkA=66 InventoryWalkD=90
+sim-invmove-sprint-150ms	cheat	InventoryWalkA=67 InventoryWalkD=91
+sim-aura-lets-go-late	cheat	BadPacketsU=117
+sim-autosoup-while-dead	cheat	AutoPotA=36 BadPacketsN=36 PacketOrderC=36 PacketOrderD=36
+sim-fly-toggled	cheat	BadPacketsO=24
+sim-disabler-input	cheat	BadPacketsP=3599 HorseJumpA=67
+sim-spectator-teleport	cheat	BadPacketsW=25
+sim-crasher-far	cheat	CrasherD=120 TimerA=115 TimerC=1
+sim-invmanager-compact	cheat	PacketOrderE=21
+sim-antifireball-small-no-rotate	cheat	AntiFireballB=65
+sim-legit-status-ping	legit	-
+sim-legit-status-ping-tabbed-out	legit	-
+sim-legit-join-ping	legit	-
+sim-constant-delay-200-status-ping	cheat	PingSpoofE=5
+sim-constant-delay-100-join-ping	cheat	PingSpoofF=5
+sim-pingspoof-150-join-ping	cheat	HitboxA=160 HitboxB=32 PingSpoofF=5
+sim-legit-duel	legit	-
+sim-knockback-timer-0.73	cheat	KnockbackDelayD=180
+sim-knockback-timer-0.8	cheat	KnockbackDelayD=144
+sim-scaffold-expand-3	cheat	ScaffoldA=2010 ScaffoldD=9 ScaffoldE=21 ScaffoldI=169
+sim-scaffold-expand-6	cheat	FastPlaceA=218 ScaffoldA=2375 ScaffoldC=1622 ScaffoldD=6 ScaffoldE=393 ScaffoldI=132
+sim-scaffold-expand-6-keepy	cheat	FastPlaceA=8 ScaffoldA=2159 ScaffoldB=5 ScaffoldC=2137 ScaffoldE=1286 ScaffoldI=4
+sim-scaffold-airplace	cheat	ScaffoldD=1512 ScaffoldF=1716 ScaffoldG=774 ScaffoldI=420
+sim-scaffold-airplace-expand	cheat	ScaffoldB=144 ScaffoldF=2084 ScaffoldI=136
+sim-fastplace-delay-3	cheat	FastPlaceC=1978
+sim-hitselect-first-hit	cheat	HitSelectB=9
+sim-hitselect-first-hit-150ms	cheat	HitSelectB=8
+sim-blink-block	cheat	BadPacketsI=2 BlinkD=48 BlinkF=65 BlockHitA=22
+sim-aura-three-targets-200ms	cheat	KillAuraM=299
+sim-legit-mining	legit	-
+sim-legit-mining-150ms	legit	-
+sim-nuker-face-down	cheat	InteractE=449
+sim-nuker-face-up	cheat	InteractE=506
+sim-packetmine-rebreak	cheat	BadPacketsX=597 NukerB=521
+sim-legit-walk	legit	-
 sim17-legit-combat-40ms	legit	-
 sim17-legit-combat-150ms-jitter	legit	-
 sim17-reach-3.4	cheat	ReachA=168 ReachB=143

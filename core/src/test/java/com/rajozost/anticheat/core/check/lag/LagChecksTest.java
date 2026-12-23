@@ -530,14 +530,25 @@ class LagChecksTest {
      * {@code kernelAcks}: a client that holds what it received (Blink In) has acknowledged it.
      */
     private static LagChecks inbound(long ping, long holdFrom, long holdTo, boolean frozen, boolean kernelAcks) {
+        return inbound(ping, new long[][]{{holdFrom, holdTo}}, frozen, kernelAcks, new ArrayList<>());
+    }
+
+    /** The same with several holds; {@code refused} takes the ticks (ms) in which a hit would be refused. */
+    private static LagChecks inbound(long ping, long[][] holds, boolean frozen, boolean kernelAcks,
+                                     List<Long> refused) {
         List<long[]> events = new ArrayList<>(); // {ms, kind (0 tick, 1 server tx, 2 answer, 3 sample), id}
         short id = -1;
         for (long t = 0; t < 20_000; t += 50) {
-            if (!frozen || t < holdFrom || t >= holdTo) {
+            boolean ticks = true;
+            long handled = t + ping;
+            for (long[] hold : holds) {
+                ticks &= !frozen || t < hold[0] || t >= hold[1];
+                handled = t + ping >= hold[0] && t + ping < hold[1] ? hold[1] : handled;
+            }
+            if (ticks) {
                 events.add(new long[]{t + 25 + ping, 0, 0});
             }
             events.add(new long[]{t, 1, id});
-            long handled = t + ping >= holdFrom && t + ping < holdTo ? holdTo : t + ping;
             events.add(new long[]{handled + ping, 2, id});
             id--;
         }
@@ -554,6 +565,9 @@ class LagChecksTest {
         for (long[] e : events) {
             long nanos = e[0] * MS;
             if (e[1] == 0) {
+                if (checks.heldInbound(ctx, nanos)) {
+                    refused.add(e[0]);
+                }
                 ctx.clientFlying(nanos, true, 0, 64, 0, true, 0, 0, true);
             } else if (e[1] == 1) {
                 ctx.serverTransaction(nanos, 0, (short) e[2], false);
@@ -574,6 +588,31 @@ class LagChecksTest {
                         "ping " + ping + " hold " + length);
             }
         }
+    }
+
+    /** Blink In in one fight, 1.5 s every 4 s: a failure each, confirmed by the second. */
+    @Test
+    void repeatedInboundHoldsAreConfirmedBlinkG() {
+        long[][] holds = {{4_000, 5_500}, {8_000, 9_500}, {12_000, 13_500}, {16_000, 17_500}};
+        for (long ping : new long[]{4, 30}) {
+            LagChecks checks = inbound(ping, holds, false, true, new ArrayList<>());
+            assertEquals(holds.length, checks.failures(CheckType.BLINK_G), "ping " + ping);
+            assertTrue(checks.violations(CheckType.BLINK_G) >= holds.length - 1,
+                    "ping " + ping + " confirmed " + checks.violations(CheckType.BLINK_G));
+        }
+    }
+
+    /** The hits BlinkG refuses: from its proof (500 ms past the floor, seen twice) until the client answers again. */
+    @Test
+    void hitsAreRefusedFromTheProofToTheReleaseBlinkG() {
+        List<Long> refused = new ArrayList<>();
+        assertEquals(1, inbound(4, new long[][]{{5_000, 8_000}}, false, true, refused).failures(CheckType.BLINK_G));
+        assertTrue(refused.size() > 40, "refused in " + refused.size() + " ticks");
+        assertTrue(refused.get(0) >= 5_500 && refused.get(0) <= 5_800, "first refused at " + refused.get(0));
+        assertTrue(refused.get(refused.size() - 1) <= 8_004, "last refused at " + refused.get(refused.size() - 1));
+        refused.clear();
+        assertEquals(0, inbound(4, new long[][]{{5_000, 8_000}}, false, false, refused).failures(CheckType.BLINK_G));
+        assertTrue(refused.isEmpty(), "a network that lags refuses nothing: " + refused);
     }
 
     @Test

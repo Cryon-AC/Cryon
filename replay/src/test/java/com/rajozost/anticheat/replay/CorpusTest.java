@@ -597,9 +597,7 @@ class CorpusTest {
             ctx.addTickListener(knockbackDisplace);
             ctx.addDigListener(fastBreak);
             ctx.addTickListener(fastBreak);
-            ctx.addFlagListener(autoTool);
-            ctx.addDigListener(autoTool);
-            ctx.addTickListener(autoTool);
+            ctx.addListeners(autoTool);
             ctx.addMotionListener(fastBreak);
             ctx.addPlaceListener(fastPlace);
             ctx.addTickListener(fastPlace);
@@ -618,14 +616,7 @@ class CorpusTest {
             ctx.addTickListener(entityWalls);
             ctx.addListeners(pingSpoof);
             ctx.addListeners(knockbackOrder);
-            ctx.addTransactionListener(badPackets);
-            ctx.addTickListener(badPackets);
-            ctx.addFlagListener(badPackets);
-            ctx.addItemUseListener(badPackets);
-            ctx.addTeleportAnswerListener(badPackets);
-            ctx.addVehicleListener(badPackets);
-            ctx.addWindowListener(badPackets);
-            ctx.addPacketFieldListener(badPackets);
+            ctx.addListeners(badPackets);
             ctx.addVehicleListener(horseJump);
             ctx.addTickListener(horseJump);
             ctx.addTickListener(fireball);
@@ -643,19 +634,12 @@ class CorpusTest {
             ctx.addFlagListener(packetOrder);
             ctx.addTickListener(packetOrder);
             ctx.addWindowListener(packetOrder);
-            ctx.addFlagListener(autoBlock);
-            ctx.addItemUseListener(autoBlock);
-            ctx.addPlaceListener(autoBlock);
-            ctx.addTickListener(autoBlock);
+            ctx.addListeners(autoBlock);
             ctx.addWindowListener(stealer);
             ctx.addTransactionListener(stealer);
             ctx.addTickListener(stealer);
             ctx.addPlaceListener(stealer);
-            ctx.addFlagListener(autoPot);
-            ctx.addPlaceListener(autoPot);
-            ctx.addDigListener(autoPot);
-            ctx.addTickListener(autoPot);
-            ctx.addHealthListener(autoPot);
+            ctx.addListeners(autoPot);
             ctx.addWindowListener(refill);
             ctx.addTickListener(refill);
             ctx.addItemUseListener(fastBow);
@@ -688,7 +672,7 @@ class CorpusTest {
             ctx.addListeners(modernRefill);
             ctx.addListeners(keyedSprint);
             ctx.addTickListener((p, nanos) -> keyedSprint.drain(noSlowView));
-            ctx.addTickListener(inventory);
+            ctx.addListeners(inventory);
             ConnectionEventsTee feed = new ConnectionEventsTee(ctx, new CrasherFeed(ctx, crasher) {
                 @Override
                 public void serverAbilities(long nanos, int flags, float flySpeed, float walkSpeed) {

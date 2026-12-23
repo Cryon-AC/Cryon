@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BoxList;
+import com.rajozost.anticheat.core.movement.MoveFixTracker;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 
 import java.util.Random;
@@ -417,6 +418,35 @@ public final class MovementSimulation {
     public int rideEvery;
     /** Rides ended. */
     public int rides;
+    /**
+     * A fight beside the walk: swings at an opponent next to it and hits every this many ticks (0: nobody there), not
+     * with a screen open or an item in use. A hit while sprinting takes 40 % off the motion
+     * ({@code EntityPlayer.attackTargetEntityWithCurrentItem}); the sprint key is held, so the sprint goes on.
+     */
+    public int hitEvery;
+    /**
+     * KillAura with silent rotations in that fight: the server sees the camera's yaw turned by a sweep of about this many
+     * degrees a tick, and by a snap to another target now and then (0: the camera's). The player aims at nothing, so the
+     * camera itself turns a tenth as much.
+     */
+    public double auraTurn;
+    /**
+     * That aura's "movement fix": the keys turned back to the nearest of the eight directions, so that the client still
+     * walks where its camera points.
+     */
+    public boolean moveFix;
+    /**
+     * Criticals by mini jumps: on the ground, a motion up of this much instead of a jump, and the hit once it falls (0:
+     * none).
+     */
+    public double hopMotion;
+    /** Hits on the opponent, and those out of a mini jump. */
+    public int hits;
+    public int hopHits;
+    private static final int OPPONENT = 7;
+    private float auraOffset;
+    private boolean hopping;
+    private double lastRise;
     private final PlayerPhysics dry = new PlayerPhysics();
 
     public MovementSimulation(long seed, int ticks, Cheat cheat, ConnectionEvents sink) {
@@ -784,6 +814,9 @@ public final class MovementSimulation {
         sink.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
         // Hungry enough to eat, full enough to sprint (a hungry hub: only while allowed to fly).
         sink.serverHealth(nanos, 20.0F, hungry ? 4 : 12);
+        if (hitEvery > 0) {
+            sink.serverSpawnPlayer(nanos, OPPONENT, 2 * 32, 64 * 32, 16);
+        }
         if (hub) {
             // The join's S39, handled with the join: may fly.
             sink.serverAbilities(nanos, ALLOW, 0.05F, 0.1F);
@@ -873,6 +906,7 @@ public final class MovementSimulation {
         int goalLeft = 0;
         int screenLeft = 0;
         int nextScreen = 60 + r.nextInt(80);
+        float camera = auraTurn > 0.0D ? 0.1F : 1.0F;
         for (int i = 0; i < ticks; i++) {
             double tickStep = step;
             if (slowLeft > 0) {
@@ -1074,6 +1108,9 @@ public final class MovementSimulation {
             if (opened) {
                 sink.clientStatus(at, ConnectionEvents.STATUS_OPEN_INVENTORY);
             }
+            if (hitEvery > 0) {
+                hit(p, at, i, blocking || screen);
+            }
             if (--goalLeft <= 0) {
                 goal = r.nextInt(GOALS.length / 2 + 2);
                 goalLeft = 100 + r.nextInt(200);
@@ -1085,14 +1122,24 @@ public final class MovementSimulation {
                 float want = (float) Math.toDegrees(Math.atan2(-gx, gz));
                 float diff = want - yaw;
                 diff -= 360.0F * Math.round(diff / 360.0F);
-                yaw += diff * 0.3F + (float) (r.nextGaussian() * 4.0);
+                yaw += (diff * 0.3F + (float) (r.nextGaussian() * 4.0)) * camera;
                 if (r.nextInt(4) > 0) {
                     forward = 1;
                     strafe = 0;
                 }
             } else if (!screen) {
-                yaw += (float) (r.nextGaussian() * 12.0);
+                yaw += (float) (r.nextGaussian() * 12.0) * camera;
                 pitch = Math.max(-30, Math.min(60, pitch + (float) (r.nextGaussian() * 3.0)));
+            }
+            float seen = yaw;
+            if (auraTurn > 0.0D && !screen) {
+                auraOffset += (float) (cr.nextGaussian() * (cr.nextInt(12) == 0 ? 120.0D : auraTurn));
+                seen = yaw + auraOffset;
+                if (moveFix && (keyForward != 0 || keyStrafe != 0)) {
+                    int keys = nearestKeys(MoveFixTracker.keyAngle(keyForward, keyStrafe) - auraOffset);
+                    keyForward = keys / 3 - 1;
+                    keyStrafe = keys % 3 - 1;
+                }
             }
             // An item in use now and then, never with a screen open: the sword blocked for 0.5-2 s (C08 use, C07
             // release), or food eaten until the server says it is done (EntityPlayer.onUpdate finishes the use only on
@@ -1178,7 +1225,7 @@ public final class MovementSimulation {
             if (p.flying) {
                 flyingTicks++;
             }
-            p.yaw = yaw;
+            p.yaw = seen;
             p.airSprinting = p.sprinting;
             p.sprinting = sprint;
             p.sneaking = keySneak;
@@ -1235,6 +1282,10 @@ public final class MovementSimulation {
                     phantomCuts++;
                     phantomRemoved += 1.0D - Math.sqrt(p.motionX * p.motionX + p.motionZ * p.motionZ) / h;
                 }
+            }
+            if (hopping && p.onGround) {
+                p.motionY = hopMotion;
+                keyJump = false;
             }
             sinceKb = sinceKnockback;
             motionCheat(p, keyForward, keyStrafe, keyJump, keySneak, slowed);
@@ -1494,7 +1545,8 @@ public final class MovementSimulation {
             if (cheat == Cheat.NOFALL && !p.onGround && p.motionY < 0) {
                 ground = true;
             }
-            sink.clientFlying(at + 1, hasPos, sentX, sentY, sentZ, true, yaw, pitch, ground);
+            sink.clientFlying(at + 1, hasPos, sentX, sentY, sentZ, true, seen, pitch, ground);
+            lastRise = p.y - by;
             if (hub && toggled) {
                 // The plugin's PlayerToggleFlightEvent: flight cancelled and taken away, the player launched along
                 // its look.
@@ -1556,6 +1608,45 @@ public final class MovementSimulation {
                         (int) (srvMotionY * 8000.0D), (int) (srvMotionZ * 8000.0D));
             }
         }
+    }
+
+    /** {@code Minecraft.clickMouse} on the opponent, before the tick's move: every {@link #hitEvery} ticks. */
+    private void hit(PlayerPhysics p, long at, int i, boolean busy) {
+        boolean due = i % hitEvery == 0;
+        if (hopMotion > 0.0D) {
+            // The module: a mini jump when the hit is due, the hit in the tick after it began to fall.
+            hopping = p.onGround ? due && !busy : hopping;
+            due = hopping && !p.onGround && lastRise < 0.0D;
+        }
+        if (!due || busy) {
+            return;
+        }
+        if (hopping) {
+            hopping = false;
+            hopHits++;
+        }
+        hits++;
+        sink.clientSwing(at);
+        sink.clientAttack(at, OPPONENT);
+        if (p.sprinting) {
+            p.motionX *= 0.6D;
+            p.motionZ *= 0.6D;
+        }
+    }
+
+    /** The keys (forward and strafe, -1 to 1, as {@code (forward + 1) * 3 + strafe + 1}) nearest to an angle. */
+    private static int nearestKeys(double angle) {
+        int nearest = 0;
+        double best = Double.MAX_VALUE;
+        for (int keys = 0; keys < 9; keys++) {
+            double off = keys == 4 ? Double.MAX_VALUE
+                    : Math.abs(MoveFixTracker.wrap(MoveFixTracker.keyAngle(keys / 3 - 1, keys % 3 - 1) - angle));
+            if (off < best) {
+                best = off;
+                nearest = keys;
+            }
+        }
+        return nearest;
     }
 
     /**
