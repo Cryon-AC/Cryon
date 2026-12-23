@@ -15,7 +15,6 @@ value and who it came from are stored in `plugins/Cryon/margins.properties` (`Ma
 | `reach.ray` shortest ray at a hit within 3.0 | ReachA | 3.0 blocks |
 | `reach.point` closest point at a hit within 3.0 | HitboxA | 3.0 blocks |
 | `prediction.offset` largest offset on an accepted tick | PredictionA | (the tolerance varies per tick) |
-| `fly.miss` largest FlyA offset in open air | FlyA | `margin` |
 | `knockback.hold` longest hold after knockback | KnockbackDelayA | 21 ms + `margin` |
 | `cps.5s` / `cps.1s` highest click rate over 5 s / clicks in one second | AutoClickerA | `margin` (5 s) |
 | `ping.excess` game ping above network ping | PingSpoofC | `margin` |

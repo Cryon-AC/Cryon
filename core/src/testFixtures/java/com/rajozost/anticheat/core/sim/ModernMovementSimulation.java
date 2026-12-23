@@ -43,15 +43,15 @@ public final class ModernMovementSimulation {
         NO_JUMP_DELAY,
         /** Walks on into a wall that stopped it on the ground, as if it were not there (Phase/NoClip): PhaseA/B. */
         PHASE,
-        /** Walks and sprints 35 % faster on the ground (Speed): SpeedA. */
+        /** Walks and sprints 35 % faster on the ground (Speed): PredictionA. */
         SPEED,
         /** Turns its whole motion towards the keys in the air (Strafe/Bhop): PredictionA. */
         STRAFE,
         /** Moves at sprint speed while it tells the server it walks (NoStop): PredictionA. */
         SILENT_SPRINT,
-        /** Stops falling for some ticks in the air (Fly/Hover): FlyA. */
+        /** Stops falling for some ticks in the air (Fly/Hover): PredictionA. */
         HOVER,
-        /** As {@link #HOVER}, claiming to stand on the ground (Fly with ground spoof): FlyB. */
+        /** As {@link #HOVER}, claiming to stand on the ground (Fly with ground spoof): PredictionA. */
         AIR_GROUND,
         /** Steps up a whole block in one tick (Step): PredictionA. */
         STEP,
@@ -211,7 +211,13 @@ public final class ModernMovementSimulation {
     private final Random pr;
     /** The velocity cheat's own random numbers. */
     private final Random vr;
+    /** The poor connection's and the standing victim's own random numbers. */
+    private final Random or;
+    /** Nanos the way to the server stands still for, every 5-25 s; then everything it held arrives at once. 0: never. */
+    public long uplinkStall;
     private final Random sr;
+    private long stallStart = -1;
+    private long stallEnd = -1;
     /** Server packets on their way to the client: {deliver nanos, kind, a, b, c}. */
     private final ArrayDeque<long[]> toClient = new ArrayDeque<>();
     private long nextServer;
@@ -285,8 +291,9 @@ public final class ModernMovementSimulation {
         this.ur = new Random(seed * 104_729L + protocol);
         this.pr = new Random(seed * 104_729L + protocol);
         this.vr = new Random(seed * 1_299_709L + protocol);
-        this.sr = new Random(seed * 15_485_863L + protocol);
+        this.or = new Random(seed * 15_485_863L + protocol);
         this.cl = new Random(seed * 15_485_863L + protocol);
+        this.sr = new Random(seed * 32_452_843L + protocol);
         this.via = via;
         this.arena = new Arena(seed, features);
     }
@@ -490,6 +497,7 @@ public final class ModernMovementSimulation {
                 }
             }
             long at = Math.max(lastArrival + 4, clientT + half + JITTER_STEP * r.nextInt(4) + stall());
+            at = Math.max(at, held(clientT));
             serverUntil(at);
             for (int a = 0; a < answerCount; a++) {
                 sink.clientTransaction(at, 0, answers[a], true);
@@ -501,7 +509,7 @@ public final class ModernMovementSimulation {
                 idleLeft--;
                 forward = 0;
                 strafe = 0;
-                jump = stands && sr.nextInt(25) == 0;
+                jump = stands && or.nextInt(25) == 0;
             } else {
                 if (r.nextInt(8) == 0) {
                     forward = r.nextInt(4) == 0 ? r.nextInt(3) - 1 : 1;
@@ -522,7 +530,7 @@ public final class ModernMovementSimulation {
                 }
                 if (r.nextInt(stands ? 12 : 60) == 0) {
                     // Stands still without turning: the ticks a 1.9+ client sends nothing.
-                    idleLeft = 5 + r.nextInt(30) + (stands ? 55 + sr.nextInt(120) : 0);
+                    idleLeft = 5 + r.nextInt(30) + (stands ? 55 + or.nextInt(120) : 0);
                     sneak = false;
                 }
                 yaw += (float) (r.nextGaussian() * 10.0);
@@ -1285,6 +1293,18 @@ public final class ModernMovementSimulation {
         }
     }
 
+    /** The end of the uplink stall running at {@code now}, or 0. */
+    private long held(long now) {
+        if (uplinkStall == 0) {
+            return 0;
+        }
+        if (now >= stallEnd) {
+            stallStart = now + (5 + sr.nextInt(20)) * 1_000_000_000L;
+            stallEnd = stallStart + uplinkStall;
+        }
+        return now >= stallStart ? stallEnd : 0;
+    }
+
     private void deliver(long sent, int kind, long a, long b, long c) {
         toClient.add(new long[] {arrival(sent), kind, a, b, c});
     }
@@ -1297,6 +1317,6 @@ public final class ModernMovementSimulation {
     }
 
     private long stall() {
-        return stalls && sr.nextInt(80) == 0 ? (100 + sr.nextInt(300)) * 1_000_000L : 0L;
+        return stalls && or.nextInt(80) == 0 ? (100 + or.nextInt(300)) * 1_000_000L : 0L;
     }
 }

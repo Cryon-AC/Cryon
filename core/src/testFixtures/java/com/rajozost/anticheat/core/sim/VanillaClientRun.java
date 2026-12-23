@@ -5,14 +5,12 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
-import com.rajozost.anticheat.core.check.fly.FlyChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
-import com.rajozost.anticheat.core.check.speed.SpeedChecks;
 import com.rajozost.anticheat.core.check.sprint.SprintChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
@@ -128,8 +126,6 @@ public final class VanillaClientRun implements VanillaClient.Output {
         PhaseChecks phase = new PhaseChecks(() -> config, sink);
         prediction.setMoveOwner(phase);
         NoSlowChecks noSlow = new NoSlowChecks(() -> config, sink, 0);
-        SpeedChecks speed = new SpeedChecks(() -> config, sink);
-        FlyChecks fly = new FlyChecks(() -> config, sink);
         VelocityChecks velocity = new VelocityChecks(() -> config, sink);
         KeepSprintChecks keepSprint = new KeepSprintChecks(() -> config, sink);
         player.addListeners(new TimerChecks(() -> config, sink));
@@ -143,8 +139,6 @@ public final class VanillaClientRun implements VanillaClient.Output {
             player.addListeners(new InventoryWalkChecks(() -> config, sink));
             player.addListeners(sprint);
         }
-        player.addListeners(speed);
-        player.addListeners(fly);
         player.addListeners(noSlow);
         player.addTickListener(phase);
         player.addTickListener(prediction);
@@ -162,8 +156,6 @@ public final class VanillaClientRun implements VanillaClient.Output {
             velocity.drain(arena);
             keepSprint.drain(arena);
             noSlow.drain(arena);
-            speed.drain(arena);
-            fly.drain(arena);
             if (sprinting != null) {
                 sprinting.drain(arena);
             }
@@ -727,12 +719,6 @@ public final class VanillaClientRun implements VanillaClient.Output {
         }
 
         @Override
-        public boolean calm(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
-                long ackedSequence) {
-            return all(minX, minY, minZ, maxX, maxY, maxZ, id -> !(id >= 8 && id <= 11) && id != 30 && id != 88);
-        }
-
-        @Override
         public boolean plainFloor(double x, double y, double z, long ackedSequence) {
             return !slippery(placed(floor(x), floor(y) - 1, floor(z)) >>> 4);
         }
@@ -752,27 +738,8 @@ public final class VanillaClientRun implements VanillaClient.Output {
         }
 
         @Override
-        public boolean stuck(double x, double y, double z, long ackedSequence) {
-            int by = floor(y + 0.5D);
-            for (int i = 0; i < 4; i++) {
-                double cx = x + ((i & 1) == 0 ? -0.21D : 0.21D);
-                double cz = z + ((i & 2) == 0 ? -0.21D : 0.21D);
-                if (!all(cx, by, cz, cx, by + 1, cz, id -> id == 0)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        @Override
         public boolean solidFloor(double minX, double minZ, double maxX, double maxZ, double y, long ackedSequence) {
             return all(minX, y - 0.001D, minZ, maxX, y - 0.001D, maxZ, BlockShapes::fullCube);
-        }
-
-        @Override
-        public boolean unsupported(double minX, double minZ, double maxX, double maxZ, double minY, double maxY,
-                long ackedSequence) {
-            return all(minX, floor(minY) - 1, minZ, maxX, maxY, maxZ, id -> id == 0);
         }
     }
 }

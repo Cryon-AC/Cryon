@@ -165,7 +165,7 @@ the packet arrives until the server's answer has been processed, whatever checks
 - 1.19+: the client keeps its own change until the answer to its action (ViaVersion sends it two ticks later, on a proxy
   at once), and is moved back to where it dug if the block that comes back meets it (`CLIENT-1.9.md`,
   `tracking.PutBacks`). The tick starts from there or from where it was. Measured with the real 1.19.4 and 1.21.11
-  clients digging down where the server refuses it: SpeedA flagged 15 of 15 runs of 600 ticks before
+  clients digging down where the server refuses it: 15 of 15 runs of 600 ticks were flagged before
   (3-4 times a run), nothing flags them now (`VanillaRecordingsTest.refusedDigsFlagNothing`).
 - 1.9+ clients send nothing for a tick that stays where it was, which a sneaking one does at the edge of a block it
   dug. Such idle ticks are tried with the block there and gone; if that decides where they end or with what motion, the
@@ -498,7 +498,7 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   `legit-water-fall-alfa-01`, now 0; `PlayerPhysicsTest.movingIntoWaterPushesAfterTheMove`).
   The same trace showed FlyA flagging the climb out of water (+0.06 to +0.33 from the ground): the motion came from
   the previous tick's water test, outside the judged box. FlyA's box now also holds where the previous tick started
-  (`docs/checks/fly.md`).
+  (FlyA was removed on 2026-12-23).
 - Traces with blocks (recorded from 2026-11-17) have not been replayed yet: the first ones decide the real-world
   numbers. Water, lava, ladders, soul sand and ice are modelled; from 2026-12-20 the physics oracle proves the model
   equal to vanilla's movement code on them (below), real traces with them are still few.

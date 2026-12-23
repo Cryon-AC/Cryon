@@ -21,7 +21,6 @@ public final class BlockCache implements BlockView {
     private int stamp;
     private int entries;
     private BlockView view;
-    private long lookups;
     private boolean shapes;
 
     /** Forgets every answer; later calls ask {@code view}. Counts full cubes only until {@link #shapes(boolean)}. */

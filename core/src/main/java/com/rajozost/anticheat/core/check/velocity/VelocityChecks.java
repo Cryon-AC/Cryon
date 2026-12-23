@@ -181,12 +181,12 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     static final double DRAG = (double) 0.98F;
     /**
      * VelocityJ: blocks a vertical move in the air may be off the client's own gravity with all three positions sent
-     * (double arithmetic on both sides; FlyA measured 1.3e-14 on every trace).
+     * (double arithmetic on both sides; 1.3e-14 measured on every trace).
      */
     static final double VERTICAL_EPSILON = 1.0e-6D;
     /**
      * In a chunk the client has not loaded the motion is -0.1 before the drag ({@code moveEntityWithHeading}): accepted
-     * for this many ticks after a teleport or respawn, as FlyA does.
+     * for this many ticks after a teleport or respawn.
      */
     static final double UNLOADED_MOTION = -0.1D * DRAG;
     static final int UNLOADED_TICKS = 200;

@@ -1,6 +1,9 @@
 package com.rajozost.anticheat.core.movement;
 
-/** The block states a client sees, as 1.8 sends them: {@code id << 4 | data}, 0 for air. */
+/**
+ * The block states a client sees: as 1.8 sends them ({@code id << 4 | data}), or on a modern server those of its
+ * {@link BlockTable}; 0 for air on both.
+ */
 public interface BlockStates {
 
     /** Not known (chunk not loaded or not sent): the movement engine does not judge a tick that touches it. */
@@ -14,7 +17,7 @@ public interface BlockStates {
 
     /**
      * Set on a state the client may hold, or hold {@link #second} instead, both not air (a door it may have toggled
-     * itself, a block another player changed between two shapes): bits 16-27 carry the other state. The movement
+     * itself, a block another player changed between two shapes): bits 16-28 carry the other state. The movement
      * engine tries both, as for {@link #OR_AIR}. Never set together with {@link #OR_AIR}, never on {@link #UNKNOWN}.
      * Build it with {@link #either}.
      */
@@ -46,6 +49,14 @@ public interface BlockStates {
     default int protocol() {
         return legacy() ? com.rajozost.anticheat.core.version.Protocols.V1_7_6
                 : com.rajozost.anticheat.core.version.Protocols.V1_8;
+    }
+
+    /**
+     * On a modern server the blocks {@link #state} names from {@link BlockTable#FIRST} up, whose boxes are already those
+     * of the client's release; null where the states are 1.8's.
+     */
+    default BlockTable table() {
+        return null;
     }
 
     /**
@@ -108,7 +119,8 @@ public interface BlockStates {
 
     /**
      * {@code state} or {@code other} ({@code id << 4 | data} each, or {@link #UNKNOWN}): the one state if they are the
-     * same, {@link #OR_AIR} if one is air, else {@link #OR_STATE} ({@link #UNKNOWN} for an id 1.8 does not have).
+     * same, {@link #OR_AIR} if one is air, else {@link #OR_STATE} ({@link #UNKNOWN} for an id that neither 1.8 nor a
+     * table has).
      */
     static int either(int state, int other) {
         if (state == UNKNOWN || other == UNKNOWN) {
@@ -123,7 +135,7 @@ public interface BlockStates {
         if (state == 0) {
             return other | OR_AIR;
         }
-        if (state > 0xFFF || other > 0xFFF) {
+        if (state > 0x1FFF || other > 0x1FFF) {
             return UNKNOWN;
         }
         return state | OR_STATE | other << 16;
@@ -141,6 +153,6 @@ public interface BlockStates {
 
     /** The other state of a {@link #twoStates} {@code s}: air for {@link #OR_AIR}. */
     static int second(int s) {
-        return (s & OR_STATE) != 0 ? s >>> 16 & 0xFFF : 0;
+        return (s & OR_STATE) != 0 ? s >>> 16 & 0x1FFF : 0;
     }
 }

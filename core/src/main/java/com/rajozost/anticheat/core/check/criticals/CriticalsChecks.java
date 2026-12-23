@@ -17,76 +17,26 @@ import java.util.Arrays;
 import java.util.function.Supplier;
 
 /**
- * CriticalsA, CriticalsB (packet criticals), CriticalsC (timer criticals) and CriticalsD (lag criticals) for one
- * player. Runs as a {@link PlayerContext.TickListener}: every flying packet that is not a teleport answer is one call,
- * so packets a cheat inserts into a tick each count as a tick here, as they do for the server. See
- * {@code docs/checks/criticals.md}.
- *
- * <h2>CriticalsA: a position the client would not have sent</h2>
- * {@code onUpdateWalkingPlayer} includes the position only when it moved more than {@code sqrt(9.0E-4)} from the last
- * position it sent, or 20 ticks after it (client reference M2). The comparison is on the same doubles that go on the
- * wire, so a position packet within that distance of the previous one, fewer than {@link #FORCED_SEND_TICKS} ticks
- * later, was not made by a 1.8.9 client. Packet criticals need such steps: offsets like 1.1E-5 or 1.0E-6 that give
- * the server a fall without fall damage.
- *
- * <h2>CriticalsB: back at ground height without landing</h2>
- * A client moving down onto the height it last stood at is stopped there by that surface, and
- * {@code onGround = isCollidedVertically && motionY < 0} is then true. A packet with {@code onGround=false} at exactly
- * the last ground height, below the previous position and near the ground spot, only happens if the surface is gone
- * and the fall ended on that height to the {@link #GROUND_EPSILON} by chance. Packet criticals ("0.0625, 0") return
- * to the ground height in the air.
- *
- * <p>A and B only fail when an attack is at most {@link #ATTACK_WINDOW_TICKS} ticks away (a "max delay" of 300 ms is
- * six ticks); evidence for one attack counts once. Not judged while a teleport is unanswered, in the tick after a
- * teleport answer (the teleport zeroes the motion, so that tick stays at the teleport height in the air), or while
- * possibly riding.
- *
- * <h2>CriticalsC: slower ticks on the way down while fighting</h2>
- * Timer criticals (Slinky) slow the client's timer on the way down after a jump (longer falls, more critical hits),
- * then may speed it up on the ground to pay the time back ("boost"). TimerB only sees the net balance, which the boost
- * brings back towards zero, and TimerA allows up to 550 ms of catch-up after a client fell behind, which is what the
- * boost looks like. The client processes packets every frame whatever its timer, so the client clock lower bound of
- * the timer checks (write time of the latest answered transaction) runs in real time. For each jump with an attack,
- * the time from the top of the jump (the last tick before the first one going down) to the landing tick, divided by
- * 50 ms per tick, is the fall's slowness: only the way down, so the normal way up does not dilute it. Time is the
- * lower of clock progress and arrival time progress (see {@link #slowness}). Ground stretches in combat are measured
- * the same way. CriticalsC fails when the median of the last {@link #PHASES} falls is at least {@code margin} slower
- * than real time and than the median ground stretch: lag spikes and the vanilla slow-down after a freeze are in a few
- * falls, or on the ground too.
- *
- * <h2>CriticalsD: an attack let through while the movement was held</h2>
- * The server gives a critical when the last position it got was falling. Lag criticals (Slinky "Packets", "entirely lag
- * based") hold the client's flying packets once it falls and let the attacks through, so the server still sees the
- * fall when the client has landed. Two 1.8.9 facts make that visible. (1) {@code clickMouse} runs in {@code runTick}
- * shortly before the world tick that sends the flying packet, so an attack is followed by its tick's flying packet
- * within a millisecond and nothing else in between: transaction answers are sent from the scheduled tasks at the
- * start of a frame, before its ticks. (2) {@code runGameLoop} updates the timer, answers the transactions, then runs
- * the ticks that are due: a client that answered more than a tick after its last flying packet ticks right after the
- * answer. A tick is held when its attack is followed by its flying packet {@link #SPLIT_MS} (+ {@code margin}) or
- * more later or with an answer in between ("split"), or when an answer came more than a tick after the last flying
- * packet and the next tick followed it {@link #SILENT_MS} (+ {@code margin}) or more later ("silent"). A frozen client
- * answers in the frame that runs its late ticks; a stalled uplink delivers the answer and the tick behind it together.
- * A lost packet does split ticks (TCP holds what follows until it is resent), but on the way down and elsewhere alike:
- * a held tick on the way down (a critical; "air" below, the way up counts with the ground) fails, next to an attack,
- * when the share of held ticks in the air is at least
- * {@link #MIN_AIR_RATE}, {@link #HELD_RATIO} times the share on the ground and {@link #HELD_SIGMAS} deviations above
- * it: a few lost packets in the air by chance are none. Not around teleports or riding.
- *
- * <h2>1.9+ clients (ViaVersion)</h2>
- * The server's critical rule is its own (1.8), so only the client's send rule differs ({@code LocalPlayer.sendPosition},
- * {@code docs/CLIENT-1.9.md}):
+ * Criticals the player's fall did not earn. The client's rules, the 1.9+ branches and all measurements:
+ * {@code docs/checks/criticals.md}. Every flying packet that is not a teleport answer counts as a tick, so packets a cheat
+ * inserts count here as they do for the server.
  * <ul>
- *   <li>A: the release's move threshold ({@link Protocols#movementThresholdSquared}: 0.03, from 1.18.2 0.0002). A client
- *   that skips idle ticks ({@link PlayerContext#skipsTicks}) still sends its position after 20 ticks, also those it
- *   ran without a packet, so its reminder is told by time ({@link #tooSoon}). For the others a use-item rotation that
- *   may have been its tick's only packet counts as a tick ({@link PlayerContext#useTicks}).</li>
- *   <li>B: unchanged (a landing is the same collision and onGround on every release).</li>
- *   <li>C: 1.8 and 1.7 only.</li>
- *   <li>D: for a client that skips idle ticks a tick is judged only when the fall proves it came right after the
- *   previous packet ({@link TickGaps#adjacent}): an attack in an idle tick is followed by the next tick's packet. The
- *   translator's idle packets are no ticks. Ground ticks cannot be proven, so the ground share is the prior alone.
- *   1.21.2+ clients whose translator ends every tick are judged as 1.8.</li>
+ *   <li><b>CriticalsA</b>: a position closer to the last one than the client's send threshold, fewer than
+ *       {@link #FORCED_SEND_TICKS} ticks after it ({@link #tooSoon} for clients that skip idle ticks).</li>
+ *   <li><b>CriticalsB</b>: exactly back at the last ground height ({@link #GROUND_EPSILON}) with
+ *       {@code onGround=false}; a client that comes down on a surface reports the ground.</li>
+ *   <li><b>CriticalsC</b> (1.7 and 1.8 only): the falls of jumps with an attack run slower than real time, as the median
+ *       of the last {@link #PHASES} falls, and slower than the stretches on the ground ({@link #slowness}). Lag slows a
+ *       few falls, or the ground too.</li>
+ *   <li><b>CriticalsD</b>: ticks held back on the way down while their attacks came through. A tick is held when its
+ *       flying packet comes {@link #SPLIT_MS} (+ {@code margin}) or more after its attack or behind a transaction
+ *       answer, or {@link #SILENT_MS} (+ {@code margin}) or more after an answer that found it due. Packet loss does that
+ *       in the air and on the ground alike, so the air's share must be {@link #MIN_AIR_RATE}, {@link #HELD_RATIO} times
+ *       the ground's and {@link #HELD_SIGMAS} deviations above it. A client that skips idle ticks is judged only where
+ *       the fall proves the ticks adjacent ({@link TickGaps#adjacent}).</li>
  * </ul>
+ * A and B fail only within {@link #ATTACK_WINDOW_TICKS} ticks of an attack, once per attack. Nothing is judged around a
+ * teleport or while possibly riding.
  */
 public final class CriticalsChecks extends CheckFamily implements PlayerContext.TickListener,
         PlayerContext.TransactionListener, AttackListener {

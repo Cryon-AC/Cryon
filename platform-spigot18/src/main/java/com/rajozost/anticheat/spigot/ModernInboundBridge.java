@@ -104,6 +104,9 @@ final class ModernInboundBridge implements PacketListener {
                             flying.isOnGround())) {
                 // Maybe one before a use-item packet (UseRotations): a 1.20.5-1.20.6 client's own, or ViaVersion's for
                 // a 1.21+ client on such a server. The next packet tells.
+                if (session.blocks() != null) {
+                    session.blocks().aimed(loc.getYaw(), loc.getPitch());
+                }
                 return;
             }
             if (!answer) {
@@ -246,6 +249,9 @@ final class ModernInboundBridge implements PacketListener {
             sink.clientClickPoint(now, offHand, at.getX(), at.getY(), at.getZ(), face, cursor.getX(), cursor.getY(),
                     cursor.getZ());
         }
+        if (session.blocks() != null) {
+            session.blocks().usedOn(player, slot(session, use.getHand()), at, face, use.getSequence(), now);
+        }
         if (offHand) {
             sink.clientOffhand(now, ConnectionEvents.OFFHAND_USE_ON,
                     session.engine().heldItemId(player, ServerEngine.SLOT_OFFHAND), ConnectionEvents.USE_NONE,
@@ -263,7 +269,10 @@ final class ModernInboundBridge implements PacketListener {
         ConnectionEvents sink = session.sink();
         InteractionHand hand = use.getHand();
         sequence(session, use.getSequence(), now);
-        int slot = hand == InteractionHand.OFF_HAND ? ServerEngine.SLOT_OFFHAND : session.heldSlot();
+        int slot = slot(session, hand);
+        if (session.blocks() != null) {
+            session.blocks().used(player, slot, use.getYaw(), use.getPitch(), use.getSequence(), now);
+        }
         int item = session.engine().heldItemId(player, slot);
         int kind = session.engine().itemUse(player, slot);
         if (hand == InteractionHand.OFF_HAND) {
@@ -280,6 +289,10 @@ final class ModernInboundBridge implements PacketListener {
         if (Math.min(session.protocol(), session.engine().protocol()) >= Protocols.V1_19) {
             session.sink().clientBlockSequence(now, sequence);
         }
+    }
+
+    private static int slot(Session session, InteractionHand hand) {
+        return hand == InteractionHand.OFF_HAND ? ServerEngine.SLOT_OFFHAND : session.heldSlot();
     }
 
     private static int sixteenths(float cursor) {
@@ -306,6 +319,10 @@ final class ModernInboundBridge implements PacketListener {
         sink.clientDigging(now, id);
         if ((action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING)
                 && player instanceof Player) {
+            if (session.blocks() != null) {
+                session.blocks().dug(player, dig.getBlockPosition(), action == DiggingAction.FINISHED_DIGGING,
+                        dig.getSequence(), now);
+            }
             session.engine().digTarget(sink, now, (Player) player, session.heldSlot(), dig.getBlockPosition());
         }
     }

@@ -43,8 +43,6 @@ com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.GOLD_PLATE:Lo
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.IRON_PLATE:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.LONG_GRASS:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.NETHER_FENCE:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.PISTON_EXTENSION:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.PISTON_MOVING_PIECE:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.RAILS:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.REDSTONE_TORCH_OFF:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.REDSTONE_TORCH_ON:Lorg/bukkit/Material;	missing
@@ -52,13 +50,11 @@ com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.RED_ROSE:Lorg
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.SAPLING:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.SIGN_POST:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.STANDING_BANNER:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.STATIONARY_LAVA:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.STATIONARY_WATER:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.STONE_PLATE:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.SUGAR_CANE_BLOCK:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.WALL_BANNER:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.WALL_SIGN:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.WEB:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.WOOD_BUTTON:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.WOOD_PLATE:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.YELLOW_FLOWER:Lorg/bukkit/Material;	missing

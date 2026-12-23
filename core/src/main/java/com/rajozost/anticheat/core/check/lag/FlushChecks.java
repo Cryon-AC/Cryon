@@ -8,18 +8,25 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.latency.LatencyTracker;
+import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.geometry.Aabb;
+import com.rajozost.anticheat.geometry.Intersections;
 
 import java.util.function.Supplier;
 
 /**
- * FakeLagD: own packets held until an own attack, then flushed with it. See {@code docs/checks/backtrack-fakelag.md}.
+ * FakeLagD: own ticks held back until the hit, then sent at once with it. See {@code docs/checks/backtrack-fakelag.md}.
  *
- * <p>A FakeLag that flushes on attack (LiquidBounce, Vape, Drip LagRange, HitFlick with Blink) holds every own packet
- * and sends the held ticks the moment the player attacks: the burst that ends the stall has one attack, in its last
- * tick. The network does not know what a packet holds. A lost uplink segment, a Wi-Fi stall or a server that reads
- * late release on a timer of their own, so the last tick of a stall's burst is a random tick of the player's own click
- * stream. A frozen client handles the clicks made during the freeze in the first tick it catches up, not the last.
- *
+ * <p>A FakeLag that flushes on attack (LiquidBounce, Vape, Drip LagRange, HitFlick with Blink) or a LagRange that holds
+ * its packets, or the whole client, while a target walks up lets go when it pays. The network, a Wi-Fi stall, a server
+ * that reads late and a frame hitch do not know what a packet holds or where a target is. Three signs, each on its own:
+ * <ol>
+ * <li><b>The attack ends the stall.</b> The burst that ends it has one attack, in its last tick. The network releases on
+ * a timer of its own, so its last tick is a random tick of the player's own click stream; a frozen client handles the
+ * clicks made during the freeze in the first tick it catches up, not the last.
  * <p>So the null hypothesis needs no model of the connection, only the player's own clicking: the chance that a random
  * fighting tick has an attack and none in the {@code N - 1} ticks before it is the share of fighting ticks that do
  * ({@code q(N)}, counted per player, with a prior at its bound {@code 1 / N} and capped there). For each stall of
@@ -27,14 +34,29 @@ import java.util.function.Supplier;
  * packets before its last tick, and ended in a fighting tick, the hit (the burst's only attack in its last tick) and
  * {@code q(N)} go into a ring of the last {@value #WINDOW} such stalls. A hit fails when the ring holds
  * {@value #MIN_HITS}+ hits (plus the check's margin) and so many that a Poisson count with the ring's expected hits
- * reaches it with a chance of {@value #TAIL} or less.
+ * reaches it with a chance of {@value #TAIL} or less. The packet minimum keeps out TCP's own releases: a lost segment is
+ * resent after three duplicate ACKs or when a later segment is SACKed, so the attack's packets can release a stall only
+ * when few packets went out behind the lost one.</li>
+ * <li><b>The target comes into reach during the stall</b>, stall after stall, far more often than during as many ticks
+ * of the fight at any other time ({@link ReachStalls}): fails at a chance of 10^-{@value #REACH_LOG} (margin on top),
+ * and the next failure needs new stalls. Only for clients that send a packet every tick: one that skips idle ticks
+ * (1.9+) has gaps while the player stands and waits for the target.</li>
+ * <li><b>The attack comes behind the first tick of a frame.</b> Vanilla handles packets at the start of a frame, then
+ * runs every tick that is due, and reads the mouse once per frame: every click of a frame is in its first tick. An
+ * answer to a transaction written at {@code s} is from a frame that began after {@code s + floor} (the line's fastest
+ * round trip), counted from when the last flying packet before the answer arrived. If that is {@code k} ticks or more,
+ * the next {@code k} flying packets are all that frame's, and an attack behind the first of them is no click: an aura
+ * or a triggerbot in a client that froze, or ticks held in a queue that lets the answers pass. As in TickBase, delays
+ * only shorten the proven time; it needs {@value #ALLOWANCE_MS} ms more, plus the floor's own spread. Only for 1.8
+ * clients (1.7 answers inside its ticks, 1.9+ is not verified), and not for {@value #SLOW_TIMER_MS} ms after a silence
+ * of over {@value #FREEZE_MS} ms, which can slow the vanilla timer (client reference M6). One failure per stall.</li>
+ * </ol>
  *
- * <p>The packet minimum keeps out TCP's own releases: a lost segment is resent after three duplicate ACKs or when a
- * later segment is SACKed, so the attack's packets can release a stall only when few packets went out behind the
- * lost one. Works at any floor (the test is on the order of packets, not their delay). O(1) per tick, O(20) per
- * attack, no allocation.
+ * <p>Works at any floor (the signs are the order of packets and the target's place, not delays). O(1) per tick, O(20)
+ * per attack, O(64) per stall, no allocation unless it reports.
  */
-public final class FlushChecks implements PlayerContext.TickListener, AttackListener {
+public final class FlushChecks implements PlayerContext.TickListener, PlayerContext.TransactionListener,
+        AttackListener {
 
     /** A stall: no flying packet for this long. */
     static final int MIN_GAP_MS = 100;
@@ -58,8 +80,18 @@ public final class FlushChecks implements PlayerContext.TickListener, AttackList
     static final double PRIOR_TICKS = 200.0D;
     /** The counts are halved when the fighting ticks pass this (~20 minutes of fighting), so they follow the player. */
     static final double HALVE_AT_TICKS = 24_000.0D;
+    /** Chance (log10, negated) of so many stalls with the target coming into reach at which that sign fails. */
+    static final double REACH_LOG = 4.0D;
+    static final int ALLOWANCE_MS = 5;
+    /** Own transactions answered before the floor is trusted (about 10 s): the first seconds of a session are slow. */
+    static final int MIN_ANSWERS = 200;
+    /** The most ticks one vanilla frame runs. */
+    static final int FRAME_TICKS = 10;
+    static final int FREEZE_MS = 500;
+    static final int SLOW_TIMER_MS = 10_000;
     private static final double FULL_WEIGHT_MS = 500.0D;
     private static final long MS = 1_000_000L;
+    private static final long TICK_NANOS = 50L * MS;
 
     private final Supplier<CheckConfig> config;
     private final SubCheck check = new SubCheck(CheckType.FAKELAG_D);
@@ -97,6 +129,24 @@ public final class FlushChecks implements PlayerContext.TickListener, AttackList
     private long judged;
     private long hits;
 
+    /** The player attacked last, in which tick, and whether it came into reach during the stalls. */
+    private int target = -1;
+    private long targetTick = Long.MIN_VALUE / 2;
+    private final ReachStalls reach = new ReachStalls();
+    private final Aabb box = new Aabb();
+
+    // The last answered own transaction: its number, when it was written, the last flying packet that arrived before the
+    // answer and the flying packets since.
+    private long answered;
+    private long answerSent;
+    private long flyingBeforeAnswer = Long.MIN_VALUE;
+    private int ticksSinceAnswer;
+    /** Arrival of the last flying packet or answer: a frozen game sends neither. */
+    private long lastHeard = Long.MIN_VALUE;
+    private long timerSlowUntil;
+    private boolean burstLateAttack;
+    private long lateAttacks;
+
     public FlushChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this.config = config;
         this.sink = sink;
@@ -106,6 +156,29 @@ public final class FlushChecks implements PlayerContext.TickListener, AttackList
     public void onAttack(PlayerContext player, AttackResult result) {
         // Resolved at the flying packet that ends the attack's tick, before that tick's listeners run.
         attackInTick = true;
+        if (player.entities().get(result.targetId) != null) {
+            if (result.targetId != target) {
+                target = result.targetId;
+                reach.retarget();
+            }
+            targetTick = tick;
+        }
+    }
+
+    @Override
+    public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
+        heard(nanos);
+        answered = sequence;
+        answerSent = nanos - rttNanos;
+        flyingBeforeAnswer = lastFlying;
+        ticksSinceAnswer = 0;
+    }
+
+    private void heard(long nanos) {
+        if (lastHeard == Long.MIN_VALUE || nanos - lastHeard > FREEZE_MS * MS) {
+            timerSlowUntil = nanos + SLOW_TIMER_MS * MS;
+        }
+        lastHeard = nanos;
     }
 
     @Override
@@ -119,6 +192,7 @@ public final class FlushChecks implements PlayerContext.TickListener, AttackList
         long gap = lastFlying == Long.MIN_VALUE ? 0L : nanos - lastFlying;
         lastFlying = nanos;
         tick++;
+        heard(nanos);
         boolean combat = attacked || tick - lastAttackTick <= COMBAT_TICKS;
         if (burst) {
             if (gap <= BURST_MS * MS) {
@@ -133,6 +207,8 @@ public final class FlushChecks implements PlayerContext.TickListener, AttackList
         }
         if (!burst && gap >= MIN_GAP_MS * MS) {
             burst = true;
+            burstLateAttack = false;
+            reach.stallBegins();
             burstGap = gap;
             burstTicks = 1;
             burstLastAttacked = attacked;
@@ -143,6 +219,10 @@ public final class FlushChecks implements PlayerContext.TickListener, AttackList
             burstPacketsBeforeLast = burstFirstPackets - 1;
         }
         lastTickPackets = player.clientPackets();
+        if (attacked && burst && burstTicks > 1 && !burstLateAttack) {
+            judgeLateAttack(player, nanos);
+        }
+        ticksSinceAnswer++;
         // The player's own clicking, every tick (stall or not: under the null hypothesis a stall changes nothing).
         if (combat) {
             combatTicks++;
@@ -161,10 +241,70 @@ public final class FlushChecks implements PlayerContext.TickListener, AttackList
                 patternTicks[n] *= 0.5D;
             }
         }
+        boolean fighting = tick - targetTick <= ReachStalls.FIGHT_TICKS && !player.skipsTicks();
+        reach.tick(fighting ? targetDistance(player) : Double.NaN);
+    }
+
+    /** Eye to the nearest point of the target's box as the client shows it (grown by the pick border), NaN if unknown. */
+    private double targetDistance(PlayerContext player) {
+        TrackedPlayer t = target < 0 ? null : player.entities().get(target);
+        SelfState self = player.self();
+        if (t == null || t.degraded() || !self.hasPosition()) {
+            return Double.NaN;
+        }
+        double border = Protocols.pickBorder(player.protocol());
+        double nearest = Double.POSITIVE_INFINITY;
+        for (int b = 0; b < t.branchCount(); b++) {
+            t.branchBox(b, box).expand(border + t.branchRadius(b));
+            nearest = Math.min(nearest, Intersections.pointDistance(self.x(), self.eyeY(), self.z(), box));
+        }
+        return nearest;
+    }
+
+    /** Third sign: the tick that just ended with an attack was certainly not the first of its frame. */
+    private void judgeLateAttack(PlayerContext player, long nanos) {
+        if (ticksSinceAnswer < 1 || ticksSinceAnswer >= FRAME_TICKS || answered < MIN_ANSWERS
+                || flyingBeforeAnswer == Long.MIN_VALUE || nanos - timerSlowUntil < 0L
+                || player.legacyClient() || Protocols.newerThan18(player.protocol())) {
+            return;
+        }
+        LatencyTracker latency = player.latency();
+        long floor = latency.floorNanos(nanos);
+        long proven = answerSent + floor - flyingBeforeAnswer;
+        if (proven < (ticksSinceAnswer + 1) * TICK_NANOS + ALLOWANCE_MS * MS
+                + latency.floorSpreadNanos(nanos, floor)) {
+            return;
+        }
+        burstLateAttack = true;
+        lateAttacks++;
+        CheckSettings s = config.get().get(CheckType.FAKELAG_D);
+        if (s.enabled) {
+            fail(player, s, String.format("attack in tick %d of a frame that began %.0fms after the last tick; a click is"
+                    + " always in the first", ticksSinceAnswer + 1, proven / 1e6));
+        }
+    }
+
+    private void fail(PlayerContext player, CheckSettings s, String detail) {
+        check.failWeighted(player, s, sink, 1.0D + Math.min(1.0D, burstGap / 1e6 / FULL_WEIGHT_MS), burstGap / 1e6,
+                detail);
+    }
+
+    /** Second sign: the target came into reach during this stall, as during too many of the last ones. */
+    private void judgeReach(PlayerContext player) {
+        double log = reach.stallEnded(burstTicks);
+        CheckSettings s = config.get().get(CheckType.FAKELAG_D);
+        if (log > -REACH_LOG - s.margin || !s.enabled) {
+            return;
+        }
+        fail(player, s, String.format("%.0fms without ticks, and the target came into reach meanwhile, as in %d of the last"
+                + " %d stalls; %.1f expected (chance 10^%.1f)", burstGap / 1e6, reach.hits(), reach.stalls(),
+                reach.expected(), log));
+        reach.forget();
     }
 
     private void finishBurst(PlayerContext player) {
         burst = false;
+        judgeReach(player);
         if (burstTicks < MIN_TICKS || !burstCombat
                 || burstPacketsBeforeLast - burstFirstPackets + 1 < MIN_PACKETS_BEFORE) {
             return;
@@ -197,10 +337,9 @@ public final class FlushChecks implements PlayerContext.TickListener, AttackList
         if (tail > TAIL || !s.enabled) {
             return;
         }
-        check.failWeighted(player, s, sink, 1.0D + Math.min(1.0D, burstGap / 1e6 / FULL_WEIGHT_MS), burstGap / 1e6,
-                String.format("%.0fms without ticks (floor %s), then %d ticks at once, the only attack in the last;"
-                        + " %d of the last %d stalls ended so, %.1f expected from the player's clicking", burstGap / 1e6,
-                        burstFloor < 0 ? "-" : String.format("%.0fms", burstFloor / 1e6), burstTicks, h, ringCount, expected));
+        fail(player, s, String.format("%.0fms without ticks (floor %s), then %d ticks at once, the only attack in the last;"
+                + " %d of the last %d stalls ended so, %.1f expected from the player's clicking", burstGap / 1e6,
+                burstFloor < 0 ? "-" : String.format("%.0fms", burstFloor / 1e6), burstTicks, h, ringCount, expected));
     }
 
     /** P(X >= h) for X Poisson with mean {@code mean}. O(h), no allocation. */
@@ -220,6 +359,16 @@ public final class FlushChecks implements PlayerContext.TickListener, AttackList
 
     public long hits() {
         return hits;
+    }
+
+    /** Stalls judged by whether the target came into reach during them. */
+    public long reachStalls() {
+        return reach.judged();
+    }
+
+    /** Stalls with an attack proven to be behind the first tick of a frame. */
+    public long lateAttacks() {
+        return lateAttacks;
     }
 
     public long failures() {

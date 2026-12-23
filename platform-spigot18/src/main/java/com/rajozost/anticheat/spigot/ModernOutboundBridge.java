@@ -79,6 +79,7 @@ final class ModernOutboundBridge implements PacketListener {
     /** 26.3+: an entity's moves and position syncs are paths of steps with their ticks. */
     private final boolean steps;
     private final boolean entities;
+    private final boolean blocks;
 
     ModernOutboundBridge(SessionRegistry sessions, int serverProtocol) {
         this.sessions = sessions;
@@ -86,6 +87,7 @@ final class ModernOutboundBridge implements PacketListener {
         this.windows = new ModernWindows(serverProtocol);
         this.steps = Protocols.statesSteps(serverProtocol);
         this.entities = tracksEntities(serverProtocol);
+        this.blocks = sessions.engine().blocks() != null;
     }
 
     /** Whether the bridge follows other players on such a server, so that attacks can be judged. */
@@ -156,6 +158,9 @@ final class ModernOutboundBridge implements PacketListener {
                 break;
             case RESPAWN:
                 session.riders().clear();
+                if (session.blocks() != null) {
+                    session.blocks().newWorld();
+                }
                 WrapperPlayServerRespawn respawn = new WrapperPlayServerRespawn(event);
                 sink.serverRespawnKeeps(now, respawn.getKeptData());
                 sink.serverRespawn(now);
@@ -305,6 +310,9 @@ final class ModernOutboundBridge implements PacketListener {
                 }
                 break;
             default:
+                if (session.blocks() != null) {
+                    session.blocks().sent(event, type, now);
+                }
                 break;
         }
     }
@@ -345,7 +353,7 @@ final class ModernOutboundBridge implements PacketListener {
             case UPDATE_ATTRIBUTES:
                 return entities;
             default:
-                return false;
+                return blocks && BlockFeed.reads(type);
         }
     }
 
@@ -535,7 +543,8 @@ final class ModernOutboundBridge implements PacketListener {
             Attribute a = p.getAttribute();
             int attribute = a == Attributes.SCALE ? ConnectionEvents.ATTRIBUTE_SCALE
                     : self && a == Attributes.ENTITY_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_ENTITY_RANGE
-                    : self && a == Attributes.BLOCK_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_BLOCK_RANGE : -1;
+                    : self && a == Attributes.BLOCK_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_BLOCK_RANGE
+                    : self && a == Attributes.STEP_HEIGHT ? ConnectionEvents.ATTRIBUTE_STEP_HEIGHT : -1;
             if (attribute != -1) {
                 if (self) {
                     session.ownAttributes.set(attribute, p.calcValue(), p.getValue());
