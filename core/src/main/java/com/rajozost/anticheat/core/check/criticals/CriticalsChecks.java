@@ -211,6 +211,8 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
     private int groundCount;
     private int groundNext;
     private long airPhases;
+    /** The value of {@link #airPhases} when CriticalsC last failed one. */
+    private long lastJudgedFall;
     private double lastAirMedian = Double.NaN;
     private double maxExcess = Double.NaN;
     private boolean hasLastY;
@@ -612,12 +614,13 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
         double excess = Math.min(airMedian - 1.0D, airMedian - groundMedian);
         maxExcess = Double.isNaN(maxExcess) ? excess : Math.max(maxExcess, excess);
         double least = excess < s.margin ? s.margin : Math.max(s.margin, NOISE_FACTOR * noise());
-        if (excess >= least) {
-            double weight = 1.0D + Math.min(1.0D, (excess - least) / Math.max(0.05D, s.margin));
+        if (excess >= least || excess >= s.margin && airPhases - lastJudgedFall >= PHASES) {
+            lastJudgedFall = airPhases;
+            double weight = 1.0D + Math.min(1.0D, Math.max(0.0D, excess - least) / Math.max(0.05D, s.margin));
             judge(player, C, weight, excess * 100.0D, String.format(
                     "ticks on the way down %.0f%% slower (median of %d jumps), ground %.0f%%",
                     (airMedian - 1.0D) * 100.0D, PHASES, (groundMedian - 1.0D) * 100.0D));
-        } else {
+        } else if (excess < s.margin) {
             decay(C);
         }
     }
@@ -693,8 +696,9 @@ public final class CriticalsChecks extends CheckFamily implements PlayerContext.
 
     /**
      * How much the line's jitter moves one fall (share of its time). A fall of 6 ticks is timed by its first and last
-     * packet, so 20 ms of jitter moves it by 7 %. It makes as many falls faster than real time as slower; a slow timer
-     * makes none faster, however few falls it slows. So the falls below real time measure the line alone.
+     * packet, so 20 ms of jitter moves it by 7 %. It makes as many falls faster than real time as slower, so the falls
+     * below real time measure it. A timer that catches up in some falls makes those too: what this noise explains still
+     * fails, once per {@link #PHASES} falls.
      */
     private double noise() {
         int count = airCount;

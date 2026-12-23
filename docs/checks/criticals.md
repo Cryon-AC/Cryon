@@ -103,37 +103,37 @@ At most 1 of 40 sessions still has a single failure. The cost, share of 60 s fig
 
 **The line's noise (2026-12-23, #489).** A fall of 6 ticks is timed by its first and last packet, so 20-30 ms of jitter
 moves it by 7-10 %, and the median of ten passes 4 % by chance. The next fall is judged on nine of the same ten, so it
-usually confirmed. Jitter makes as many falls faster than real time as slower; a slow timer makes none faster, however
-few falls it slows. So the falls below real time measure the line alone: 16 % of the last 40 falls lie one deviation or
-more below it (with fewer than 16 falls the ways up of the last jumps are read too), and the excess must be at least
-twice that deviation, about five deviations of a median of ten. On a calm line that is under the margin, which is
-unchanged.
+usually confirmed. Jitter makes as many falls faster than real time as slower, so the falls below real time measure it:
+16 % of the last 40 falls lie one deviation or more below it (with fewer than 16 falls the ways up of the last jumps are
+read too). An excess of at least twice that deviation, about five deviations of a median of ten, fails with every fall,
+as before. One over the margin that the noise could explain fails once per ten new falls, and only an excess under the
+margin decays the buffer. The margin is unchanged.
+
+The second rule is there because a timer writes the noise too: one that slows three falls of four and catches up in the
+fourth passed for a line with jitter as long as such an excess never failed (review of #490).
 
 Legit corpus fights with at least 12 falls, every client packet later by what a worse uplink adds (jitter of 20, 30 and
-60 ms, two Wi-Fi lines, mobile, 0.3-3 % loss), 90 draws a line. The same fights with the falls slowed and caught up on
-the ground, on the same lines:
+60 ms, two Wi-Fi lines, mobile, 0.3-3 % loss), 90 draws a line. The same fights with the falls slowed, and caught up on
+the ground or in every fourth fall, on the same lines. Failed / confirmed:
 
-| Replays | Failed, before and after | Confirmed, before and after |
-|---|---|---|
-| legit, 11,726 | 158 and 16 | 58 and 4 |
-| 0.95x, 1,976 | 1,371 and 951 | 1,179 and 752 |
-| 0.9x, 1,976 | 1,940 and 1,599 | 1,911 and 1,554 |
-| 0.8x, 1,976 | 1,976 and 1,812 | 1,976 and 1,798 |
+| Replays | Before | #490 | Now |
+|---|---|---|---|
+| legit, 11,713 | 158 / 58 | 16 / 4 | 158 / 4 |
+| 0.95x, 1,963 | 1,362 / 1,171 | 945 / 746 | 1,362 / 761 |
+| 0.9x, 1,963 | 1,927 / 1,898 | 1,588 / 1,543 | 1,927 / 1,558 |
+| 0.8x, 1,963 | 1,963 / 1,963 | 1,800 / 1,786 | 1,963 / 1,797 |
+| 0.7x, 1,963 | 1,963 / 1,963 | 1,659 / 1,643 | 1,963 / 1,807 |
+| 0.9x, every fourth fall 1.15x, 1,963 | 1,445 / 1,244 | 731 / 521 | 1,445 / 638 |
+| 0.8x, every fourth fall 1.3x, 1,963 | 1,896 / 1,816 | 1,267 / 1,168 | 1,896 / 1,328 |
+| 0.7x, every fourth fall 1.6x, 1,963 | 1,963 / 1,961 | 1,314 / 1,291 | 1,963 / 1,480 |
 
-What 0.8x loses is nearly all in one fight, which was on a very bad line already when it was recorded (Clumsy Lag 75
-with 3 % drops): a fall reads 0.6 to 1.5 there without any timer. Simulated as above, 60 and 144 fps, 600 legit fights
-and 80 of each speed a line, confirmed before and after:
+So on bad lines fewer slow timers are confirmed than before; every one that failed still fails. What 0.8x loses is nearly
+all in one fight (151 of 166), which was on a very bad line already when it was recorded (Clumsy Lag 75 with 3 % drops):
+a fall reads 0.6 to 1.5 there without any timer. On a calm line (1 and 15 ms of jitter) the timers with a fast fourth
+fall are confirmed in 240 of 240 simulated fights.
 
-| Jitter | Legit | 0.95x | 0.9x | 0.8x |
-|---|---|---|---|---|
-| 15 ms or less | 0 | 80 | 80 | 80 |
-| 30 ms | 2 and 0 | 77 | 80 | 80 |
-| 60 ms | 7 and 1 | 47 and 27 | 80 | 80 |
-| 100 ms | 41 and 1 | 55 and 10 | 80 and 72 | 80 |
-
-With only 55 % of the falls slowed, 0.8x and slower are still confirmed in every fight, 0.9x in 36 of 40 at 60 ms.
-Drip FakeLag Static 200 with Flush loses its 4 CriticalsC flags: its holds make falls shorter as well as longer, which is
-no timer.
+Drip FakeLag Static 200 with Flush has 1 CriticalsC flag instead of 4, and Drip LagRange 302 has 4 instead of 8: their
+holds make falls shorter as well as longer, which is no timer.
 
 ## CriticalsD: attacks let through while the movement is held
 
