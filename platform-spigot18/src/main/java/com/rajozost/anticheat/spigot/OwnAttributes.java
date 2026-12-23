@@ -6,8 +6,9 @@ import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * The scale, both reaches and the step height a modern server told its client about itself, with the values they have
- * without modifiers: a respawn that keeps no attributes ({@link ConnectionEvents#RESPAWN_KEEPS_ATTRIBUTES}, a death) gives the
- * client a new player with those, and the server repeats only what differs on its own new player. Network thread.
+ * without modifiers: a respawn that keeps no attributes ({@link ConnectionEvents#RESPAWN_KEEPS_ATTRIBUTES}, a death)
+ * gives the client a new player with those, and the server repeats only what differs on its own new player. Network
+ * thread.
  */
 final class OwnAttributes {
 
