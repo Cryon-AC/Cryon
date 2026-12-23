@@ -227,14 +227,14 @@ sim-timer-0.8	cheat	TimerB=435
 sim-autoclicker-20cps	cheat	AutoClickerA=105 AutoClickerD=108 AutoClickerE=104 AutoClickerI=58
 sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=3 BacktrackF=5 LagScoreA=8
 sim-bypass-smart-backtrack-always	cheat	BacktrackA=200 BacktrackE=7 BacktrackF=5 FakeLagB=6 LagScoreA=10
-sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=108 BacktrackB=3 BacktrackE=1 BacktrackF=3 LagScoreA=5
+sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=107 BacktrackB=6 BacktrackE=2 BacktrackF=5 LagScoreA=8
 sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=5
 sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=3
 sim-bypass-random-fakelag	cheat	FakeLagA=12 FakeLagD=6 LagScoreA=4
 sim-bypass-lagrange-hold	cheat	FakeLagA=3 FakeLagD=19 LagScoreA=9
-sim-bypass-lagrange-sleep	cheat	FakeLagA=22 FakeLagD=16 LagScoreA=16
+sim-bypass-lagrange-sleep	cheat	FakeLagA=11 FakeLagD=17 LagScoreA=8
 sim-bypass-lagrange-sleep-150ms	cheat	FakeLagD=14
-sim-bypass-lagrange-aura	cheat	FakeLagA=31 FakeLagD=53 LagScoreA=25
+sim-bypass-lagrange-aura	cheat	FakeLagA=37 FakeLagD=55 LagScoreA=26
 sim-legit-net-strafing-stalls	legit	-
 sim-bypass-pingspoof-500	cheat	HitboxA=310 HitboxB=1 HitboxC=11
 sim-bypass-pingspoof-keepalive-500	cheat	PingSpoofA=478
@@ -246,16 +246,16 @@ sim-disabler-keepalive-drop	cheat	PingSpoofA=432
 sim-bypass-timer-pulse	cheat	TickBaseB=2 TimerA=425 TimerB=588
 sim-bypass-timer-pulse-balanced	cheat	TickBaseB=2 TimerA=749 TimerB=477
 sim-bypass-timer-pulse-mild	cheat	TimerA=77 TimerB=11
-sim-bypass-tickbase-charge	cheat	TimerA=25 TimerC=1
-sim-bypass-tickbase-past	cheat	FakeLagD=29 TickBaseA=53
-sim-bypass-tickbase-future	cheat	TimerA=191
+sim-bypass-tickbase-charge	cheat	TimerA=27
+sim-bypass-tickbase-past	cheat	TickBaseA=51
+sim-bypass-tickbase-future	cheat	TimerA=204
 sim-bypass-tickbase-past-1	cheat	-
 sim-bypass-tickbase-future-1	cheat	TimerA=37
-sim-bypass-tickbase-past-2	cheat	FakeLagD=3 TickBaseB=23
-sim-bypass-tickbase-future-2	cheat	TimerA=90
-sim-bypass-tickbase-past-150ms	cheat	FakeLagD=30 TickBaseB=55
-sim-bypass-tickbase-part	cheat	FakeLagD=36 TickBaseA=52
-sim-bypass-tickbase-spread	cheat	FakeLagD=43 TickBaseB=55
+sim-bypass-tickbase-past-2	cheat	TickBaseB=28
+sim-bypass-tickbase-future-2	cheat	TimerA=88
+sim-bypass-tickbase-past-150ms	cheat	TickBaseB=47
+sim-bypass-tickbase-part	cheat	FakeLagD=2 TickBaseA=46
+sim-bypass-tickbase-spread	cheat	FakeLagD=46 TickBaseB=55
 sim-bypass-timerrange	cheat	TickBaseB=2 TimerA=8 TimerB=14
 sim-bypass-autoclicker-lognormal	cheat	-
 sim-autoclicker-fixed-10cps	cheat	AutoClickerG=29 AutoClickerH=6

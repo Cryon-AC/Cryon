@@ -165,7 +165,7 @@ public final class NetworkSimulation {
 
     /** How the client decides to attack while fighting and in reach. */
     public enum Clicker {
-        /** {@code attackChance} per tick. */
+        /** {@code attackChance} per tick; the clicks of the ticks a frame catches up are all in its first. */
         CHANCE,
         /**
          * LiquidBounce nextgen clicker ("Human"): log-normal press intervals (sigma 0.45) around a CPS drawn per combo
@@ -1174,18 +1174,20 @@ public final class NetworkSimulation {
                     tickBase = t - 10 * tickMs;
                     due = 10;
                 }
+                clickTicks = (int) due;
                 for (long k = 0; k < due; k++) {
                     tickBase += tickMs;
-                    firstOfFrame = k == 0;
                     tick(t);
                 }
-                firstOfFrame = true;
             }
         }
     }
 
-    /** The tick is its frame's first: LWJGL reads the mouse once per frame, so later ticks have no clicks. */
-    private boolean firstOfFrame = true;
+    /**
+     * CHANCE clicker: the due ticks whose clicks the next tick handles. LWJGL reads the mouse once per frame, so a
+     * frame's first tick has all of its clicks and the later ones none.
+     */
+    private int clickTicks;
 
     /** The client's main thread handles what it has received by {@code t}: answers go out, updates set the target. */
     private void handleReceived(long t) {
@@ -1249,10 +1251,12 @@ public final class NetworkSimulation {
             } else {
                 misses = n;
             }
-        } else if (inReach && fighting(t) && !inside(cfg.slowFrames, t)
-                && random.nextDouble() < cfg.attackChance && firstOfFrame) {
-            attacks = 1;
+        } else if (inReach && fighting(t) && !inside(cfg.slowFrames, t)) {
+            for (int i = 0; i < clickTicks; i++) {
+                attacks += random.nextDouble() < cfg.attackChance ? 1 : 0;
+            }
         }
+        clickTicks = 0;
         if (forceAttack && inReach && fighting(t)) {
             attacks = Math.max(attacks, 1);
             forceAttack = false;
@@ -1807,6 +1811,7 @@ public final class NetworkSimulation {
             pausedTicks -= back;
             forceAttack = true;
         }
+        clickTicks = due;
         for (int k = 0; k < due; k++) {
             if (skipTicks > 0 && t > lastShift) {
                 skipTicks--;
