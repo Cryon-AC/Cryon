@@ -40,9 +40,10 @@ public final class HitPointResult {
     /**
      * The box the client's pick traced, for {@link AttackGeometry#hitPointMadeUp} and
      * {@link AttackGeometry#outsideAxis}: its release's pick border ({@link AttackGeometry#border()}) and the target's
-     * height as the client shows it ({@code TrackedPlayer.height}). 1.8's until set.
+     * half width and height as the client shows it ({@code TrackedPlayer.halfWidth}, {@code height}). 1.8's until set.
      */
     public double border = Aabb.COLLISION_BORDER;
+    public double halfWidth = Aabb.PLAYER_HALF_WIDTH;
     public double height = Aabb.PLAYER_HEIGHT;
 
     public void reset() {
@@ -55,6 +56,7 @@ public final class HitPointResult {
         targetCandidates = 0;
         spectatorPossible = false;
         border = Aabb.COLLISION_BORDER;
+        halfWidth = Aabb.PLAYER_HALF_WIDTH;
         height = Aabb.PLAYER_HEIGHT;
     }
 }

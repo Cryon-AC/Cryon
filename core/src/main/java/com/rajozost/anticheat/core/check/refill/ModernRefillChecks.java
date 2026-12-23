@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.refill;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -39,9 +40,9 @@ import java.util.function.Supplier;
  * </ul>
  * O(1) per packet, no allocation unless it reports.
  */
-public final class ModernRefillChecks implements PlayerContext.WindowListener, PlayerContext.TickListener,
-        PlayerContext.FlagListener, PlayerContext.InteractListener, PlayerContext.DigListener,
-        PlayerContext.PlaceListener {
+public final class ModernRefillChecks extends CheckFamily implements PlayerContext.WindowListener,
+        PlayerContext.TickListener, PlayerContext.FlagListener, PlayerContext.InteractListener,
+        PlayerContext.DigListener, PlayerContext.PlaceListener {
 
     private static final long MS = 1_000_000L;
     private static final int OWN_INVENTORY = 0;
@@ -50,10 +51,8 @@ public final class ModernRefillChecks implements PlayerContext.WindowListener, P
     private static final int NO_SLOT = Integer.MIN_VALUE;
     private static final int MODE_DRAG = 5;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck unopened = new SubCheck(CheckType.REFILL_A);
-    private final SubCheck reaction = new SubCheck(CheckType.REFILL_B);
+    private final SubCheck unopened = sub(CheckType.REFILL_A);
+    private final SubCheck reaction = sub(CheckType.REFILL_B);
 
     /** A click showed window 0 open and nothing closed it since. */
     private boolean open;
@@ -82,8 +81,7 @@ public final class ModernRefillChecks implements PlayerContext.WindowListener, P
     private long opensJudged;
 
     public ModernRefillChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.REFILL_A, CheckType.REFILL_B);
     }
 
     // ---- world actions ---------------------------------------------------------------------------------------------
@@ -164,7 +162,7 @@ public final class ModernRefillChecks implements PlayerContext.WindowListener, P
     @Override
     public void onWindowClose(PlayerContext player, boolean fromServer) {
         if (!fromServer && heldKeys != 0) {
-            CheckSettings s = config.get().get(CheckType.REFILL_A);
+            CheckSettings s = settings(CheckType.REFILL_A);
             if (s.enabled) {
                 unopened.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, RefillChecks.describe(heldItem, heldSlot,
                         heldMode) + " in the inventory and closed it in one tick with " + InputKeys.names(heldKeys)
@@ -206,7 +204,7 @@ public final class ModernRefillChecks implements PlayerContext.WindowListener, P
                 heldSlot = slot;
                 heldMode = mode;
             } else {
-                unopened.pass(config.get().get(CheckType.REFILL_A));
+                unopened.pass(settings(CheckType.REFILL_A));
             }
         }
     }
@@ -216,7 +214,7 @@ public final class ModernRefillChecks implements PlayerContext.WindowListener, P
             // Sends its slots at once when the button is let go.
             return;
         }
-        CheckSettings s = config.get().get(CheckType.REFILL_B);
+        CheckSettings s = settings(CheckType.REFILL_B);
         if (!s.enabled) {
             return;
         }
@@ -261,17 +259,5 @@ public final class ModernRefillChecks implements PlayerContext.WindowListener, P
 
     private SubCheck check(CheckType type) {
         return type == CheckType.REFILL_A ? unopened : reaction;
-    }
-
-    public long failures(CheckType type) {
-        return check(type).failures();
-    }
-
-    public int violations(CheckType type) {
-        return check(type).violations();
-    }
-
-    public double buffer(CheckType type) {
-        return check(type).buffer();
     }
 }

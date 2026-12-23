@@ -178,6 +178,12 @@ an idle tick, so A and C are judged only on spans proven one tick (`TickSpans`, 
 in which ViaVersion's `cancel-swing-in-inventory` (1.16+) may have dropped the swing (a window the server opened was
 open in its view). `PacketOrderVersionTest`; 300 fuzzer version seeds without a flag.
 
+**PacketOrderA, a crystal that was hit (1.9+, 2026-12-22).** The widely used "crystal optimizer" mods take an end
+crystal out of the client's world at the hit and pick again, so the tick's right click meets the block or the player
+behind it. A hit on an end crystal therefore names no target when it is the tick's first (`HitCrystals`); a block or
+another entity clicked before it still conflicts, and so do two things clicked after it. Without the rule every simulated
+legit crystal fight with such a mod was flagged within seconds.
+
 **PacketOrderC, slot changes between clicks (1.9+, 2026-12-22).** `Minecraft.handleKeybinds` reads the hotbar keys, then
 every attack click, then every use click, then pick block, then a held use, and every use sets `rightClickDelay` to 4,
 which rules the held one out for that tick. So no slot change lies between two attacks, between two uses, or between a

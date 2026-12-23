@@ -67,9 +67,10 @@ class AttackGeometryTest {
         assertEquals(Double.POSITIVE_INFINITY,
                 g.minHitPointDistance(0.0D, 0.0D, 0.0D, true, false, false, target(), Float.NaN, 1.0F, 0.0F));
         assertEquals(Double.POSITIVE_INFINITY, AttackGeometry.hitPointOutsidePlayerBox(0.0F, Float.NaN, 0.0F, 0.1D,
-                Aabb.PLAYER_HEIGHT));
+                Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT));
         assertEquals(Double.POSITIVE_INFINITY,
-                AttackGeometry.hitPointOutsidePlayerBox(Float.POSITIVE_INFINITY, 1.0F, 0.0F, 0.1D, Aabb.PLAYER_HEIGHT));
+                AttackGeometry.hitPointOutsidePlayerBox(Float.POSITIVE_INFINITY, 1.0F, 0.0F, 0.1D,
+                        Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT));
     }
 
     /** The look vectors of the last rotations are reused: a second attack's rotations never see the first's. */
@@ -107,8 +108,8 @@ class AttackGeometryTest {
         // Behind the box (the side away from the attacker): never.
         assertEquals(Double.POSITIVE_INFINITY,
                 AttackGeometry.movedEntry(-0.5, 1.0, 0.0, -1, 0, 0, 0.1, 0.0, half, -0.1, 1.9));
-        assertEquals(0, AttackGeometry.outsideAxis(0.5F, 1.0F, 0.1F, 0.1, 1.8));
-        assertEquals(1, AttackGeometry.outsideAxis(0.1F, 1.95F, 0.1F, 0.1, 1.8));
-        assertEquals(2, AttackGeometry.outsideAxis(0.1F, 1.0F, -0.45F, 0.1, 1.8));
+        assertEquals(0, AttackGeometry.outsideAxis(0.5F, 1.0F, 0.1F, 0.1, 0.3, 1.8));
+        assertEquals(1, AttackGeometry.outsideAxis(0.1F, 1.95F, 0.1F, 0.1, 0.3, 1.8));
+        assertEquals(2, AttackGeometry.outsideAxis(0.1F, 1.0F, -0.45F, 0.1, 0.3, 1.8));
     }
 }

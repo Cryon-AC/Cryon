@@ -8,7 +8,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** The scale and reach of the new player after a respawn that keeps no attributes. */
+/** The scale and both reaches of the new player after a respawn that keeps no attributes. */
 class OwnAttributesTest {
 
     private static final int SELF = 1;
@@ -40,6 +40,24 @@ class OwnAttributesTest {
         assertEquals(true, own.newPlayer(ctx, 2L, SELF, Protocols.V1_21_11));
         assertEquals(4.0D, range(ctx));
         assertEquals(false, own.newPlayer(ctx, 5L, SELF, Protocols.V1_21_11));
+    }
+
+    @Test
+    void theReachToBlocksFollowsTheSameRules() {
+        PlayerContext ctx = player(Protocols.V1_21_11);
+        OwnAttributes own = new OwnAttributes();
+        set(own, ctx, ConnectionEvents.ATTRIBUTE_BLOCK_RANGE, 8.0D, 5.0D); // a base of 5 and a modifier
+        assertEquals(true, own.newPlayer(ctx, 2L, SELF, Protocols.V1_21_11));
+        assertEquals(3.0D, range(ctx)); // answers the respawn's transaction
+        assertEquals(5.0D, ctx.modernSelf().blockRange());
+
+        ctx = player(Protocols.V1_20_5);
+        own = new OwnAttributes();
+        set(own, ctx, ConnectionEvents.ATTRIBUTE_BLOCK_RANGE, 8.0D, 5.0D);
+        assertEquals(true, own.newPlayer(ctx, 2L, SELF, Protocols.V1_20_5));
+        assertEquals(3.0D, range(ctx));
+        assertEquals(4.5D, ctx.modernSelf().blockRange());
+        assertEquals(false, own.newPlayer(ctx, 5L, SELF, Protocols.V1_20_5));
     }
 
     @Test

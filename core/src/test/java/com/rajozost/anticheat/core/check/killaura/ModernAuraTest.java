@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.killaura;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -190,6 +191,27 @@ class ModernAuraTest {
         ctx.clientSwing(now + 4);
         tick();
         assertEquals(0, ctx.skippedBeforeTick());
+        assertEquals(1, failed.getOrDefault(CheckType.KILLAURA_B, 0));
+    }
+
+    /** A mod that removes a crystal at the hit picks again: the next hit meets who stands behind it. */
+    @Test
+    void whoStandsBehindACrystalThatWasHitPassesB() {
+        start(340);
+        ctx.serverEntitySpawn(now, 70, ConnectionEvents.SPAWN_END_CRYSTAL, 3.5D, 64D, 0.5D);
+        sync();
+        ctx.clientAttack(now + 1, 70);
+        ctx.clientSwing(now + 2);
+        ctx.clientAttack(now + 3, B);
+        ctx.clientSwing(now + 4);
+        tick();
+        assertEquals(0, ctx.skippedBeforeTick());
+        assertEquals(0, failed.getOrDefault(CheckType.KILLAURA_B, 0));
+        ctx.clientAttack(now + 1, B);
+        ctx.clientSwing(now + 2);
+        ctx.clientAttack(now + 3, 70);
+        ctx.clientSwing(now + 4);
+        tick();
         assertEquals(1, failed.getOrDefault(CheckType.KILLAURA_B, 0));
     }
 

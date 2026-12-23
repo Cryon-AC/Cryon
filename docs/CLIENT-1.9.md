@@ -504,7 +504,7 @@ with ViaVersion on the proxy through `LateViaCombat` and `LateViaKillAura`):
 - **KillAuraA**: the swing must come directly after the attack; a transaction answer may come
   between, any other packet breaks the pair (`PlayerContext.swingFollows`). 1.21.11+ spectators are exempt.
 - **KillAuraB**: two players in one tick, judged only where the span is proven one tick
-  (`skippedBeforeTick() == 0`).
+  (`skippedBeforeTick() == 0`). An end crystal hit first is no second target (`HitCrystals`).
 - **KillAuraI** (triggerbot): the mouse-over with the release's pick (no border, its look formula and pick yaw, standing,
   sneaking and swimming eyes, the eye grown by the move threshold), judged only on proven one-tick spans; for 1.21.11+
   also the item pick (from 2026-12-22, "The 1.21.11+ item pick").
@@ -970,8 +970,11 @@ Rules:
   (`InboundBridge`: `Session.markFlying` only for the client's own packets).
 - FakeLagA: a stall of a client that skips idle ticks counts only when its burst holds at least two ticks (an idle span
   ends with one packet). BacktrackA counts fight and calm time only over spans without a gap above 110 ms.
-- BacktrackG keeps the calm answers that came in a tick gap of a client that skips idle ticks: a stall there can only
-  lift the calm level, which hides a step and never makes one.
+- BacktrackG leaves out answers that a client freeze held back. For a client that skips idle ticks an answer shows that
+  it runs as well as a tick does: it stands still in a fight without a tick for up to a second, but answers in every
+  frame, and a frozen one answers nothing. How long its frames are is read from its ticks' arrival (a gap of two ticks
+  counts only when the next one follows at once, otherwise a tick was left out), and from its answers' when it is too
+  still to send enough of them.
 - PingSpoofA for 1.19.4+: a keep-alive answered after a later transaction counts only when a flying packet came between
   the first transaction answer that overtook it and its own answer; without one it may be a frozen window's deferral.
 - PingSpoofG: an overtake that closed without the skipped-frame proof counts for a client that skips idle ticks only
@@ -1087,9 +1090,10 @@ Checks (version branches, only flags, also with ViaVersion on the proxy through 
 - **L**: the release's threshold (0.03, 2.0E-4 from 1.18.2), the reference only over spans proven one tick; a
   use-shaped packet is neither judged nor the reference, at most every other tick-ending packet.
 - **Q**: canaries for 1.7-1.16.5; ViaVersion's click answer is not judged. **S**: not judged from 1.17.
-- **PacketOrderA**, **C**: judged on spans proven one tick. **B**: not judged in a tick ViaVersion may have dropped the
-  swing in. KillAuraA follows the same swing rule. **D**: only an attack in the tick the client closed a window; from
-  1.13, where input comes between the ticks, only when that tick holds a window click too (`docs/checks/packetorder.md`).
+- **PacketOrderA**, **C**: judged on spans proven one tick; an end crystal hit first is no target of A
+  (`HitCrystals`). **B**: not judged in a tick ViaVersion may have dropped the swing in. KillAuraA follows the same swing
+  rule. **D**: only an attack in the tick the client closed a window; from 1.13, where input comes between the ticks,
+  only when that tick holds a window click too (`docs/checks/packetorder.md`).
 
 Measured: `BadPacketsVersionTest`, `PacketOrderVersionTest` (each branch passes vanilla and still fails the cheat in a
 one-tick span); packet fuzzer, 300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of BadPackets and

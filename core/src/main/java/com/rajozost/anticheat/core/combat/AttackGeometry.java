@@ -524,18 +524,20 @@ public final class AttackGeometry {
 
     /**
      * HitboxD: how far a right click's hit point (relative to the target's position on the client) lies outside a
-     * player's vanilla box ({@code height}: the crouching one for a 1.14+ viewer, {@code TrackedPlayer.height}) grown by
-     * the pick border ({@link #border()}), the box {@code getMouseOver} intersects. The hit point is on that box's surface
-     * (the exit face when the eye is inside it), or inside it when the client shows a smaller box (a dead or sleeping
-     * player), never outside. Rounded to the float the packet carries, less {@link #HIT_POINT_SLACK}; never below 0;
+     * player's vanilla box ({@code half} and {@code height}: {@code TrackedPlayer.halfWidth} and {@code height}, the
+     * crouching one for a 1.14+ viewer, scaled by a 1.20.5+ server's {@code scale} attribute) grown by the pick border
+     * ({@link #border()}), the box {@code getMouseOver} intersects. The hit point is on that box's surface (the exit face
+     * when the eye is inside it), or inside it when the client shows a smaller box (a dead or sleeping player), never
+     * outside. Rounded to the float the packet carries, less {@link #HIT_POINT_SLACK}; never below 0;
      * infinite for a hit point that is not a finite number.
      */
-    public static double hitPointOutsidePlayerBox(float hitX, float hitY, float hitZ, double border, double height) {
+    public static double hitPointOutsidePlayerBox(float hitX, float hitY, float hitZ, double border, double half,
+                                                  double height) {
         if (!(Float.isFinite(hitX) && Float.isFinite(hitY) && Float.isFinite(hitZ))) {
             return Double.POSITIVE_INFINITY;
         }
-        double half = Aabb.PLAYER_HALF_WIDTH + border;
-        double out = Math.max(Math.abs(hitX) - half, Math.abs(hitZ) - half);
+        double side = half + border;
+        double out = Math.max(Math.abs(hitX) - side, Math.abs(hitZ) - side);
         out = Math.max(out, Math.max(hitY - (height + border), -border - hitY));
         return Math.max(0.0D, out - HIT_POINT_SLACK);
     }
@@ -553,15 +555,16 @@ public final class AttackGeometry {
      * target's absolute position. Every other point is the surface of some box a client traced, the vanilla one or a
      * grown or moved one (HitboxD, ReachD).
      */
-    public static boolean hitPointMadeUp(float hitX, float hitY, float hitZ, double border, double height) {
+    public static boolean hitPointMadeUp(float hitX, float hitY, float hitZ, double border, double half,
+                                         double height) {
         if (!(Float.isFinite(hitX) && Float.isFinite(hitY) && Float.isFinite(hitZ))) {
             return true;
         }
-        double out = hitPointOutsidePlayerBox(hitX, hitY, hitZ, border, height);
+        double out = hitPointOutsidePlayerBox(hitX, hitY, hitZ, border, half, height);
         if (out > 0.0D) {
             return out > MAX_MOVE;
         }
-        return !onSurface(hitX, hitY, hitZ, Aabb.PLAYER_HALF_WIDTH + border, -border, height + border)
+        return !onSurface(hitX, hitY, hitZ, half + border, -border, height + border)
                 && !onSurface(hitX, hitY, hitZ, DEAD_HALF_WIDTH + border, -border, DEAD_HEIGHT + border);
     }
 
@@ -643,13 +646,13 @@ public final class AttackGeometry {
         if (!(Float.isFinite(hitX) && Float.isFinite(hitY) && Float.isFinite(hitZ))) {
             return Double.POSITIVE_INFINITY;
         }
-        double out = hitPointOutsidePlayerBox(hitX, hitY, hitZ, border, target.height());
+        double out = hitPointOutsidePlayerBox(hitX, hitY, hitZ, border, target.halfWidth(), target.height());
         if (out <= 0.0D) {
             return 0.0D;
         }
         int eyeCount = eyes(sneaking, sneakUncertain);
         double omitted = omission(positionExact);
-        double half = Aabb.PLAYER_HALF_WIDTH + border + HIT_POINT_SLACK;
+        double half = target.halfWidth() + border + HIT_POINT_SLACK;
         double bottom = -border - HIT_POINT_SLACK;
         double top = target.height() + border + HIT_POINT_SLACK;
         double best = Double.POSITIVE_INFINITY;
@@ -729,14 +732,14 @@ public final class AttackGeometry {
      * The face of the vanilla box (0: x, 1: y, 2: z) a right click's hit point lies farthest beyond, for
      * {@link #hitPointOutsidePlayerBox}; -1 for a point that is not finite.
      */
-    public static int outsideAxis(float hitX, float hitY, float hitZ, double border, double height) {
+    public static int outsideAxis(float hitX, float hitY, float hitZ, double border, double half, double height) {
         if (!(Float.isFinite(hitX) && Float.isFinite(hitY) && Float.isFinite(hitZ))) {
             return -1;
         }
-        double half = Aabb.PLAYER_HALF_WIDTH + border;
-        double x = Math.abs(hitX) - half;
+        double side = half + border;
+        double x = Math.abs(hitX) - side;
         double y = Math.max(hitY - (height + border), -border - hitY);
-        double z = Math.abs(hitZ) - half;
+        double z = Math.abs(hitZ) - side;
         return x >= y && x >= z ? 0 : y >= z ? 1 : 2;
     }
 

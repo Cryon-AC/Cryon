@@ -32,7 +32,8 @@ final class InteractVector {
      * box-moving Reach module, judged with the geometry by HitboxD and ReachD.
      */
     static boolean madeUp(float x, float y, float z) {
-        return AttackGeometry.hitPointMadeUp(x, y, z, Aabb.COLLISION_BORDER, Aabb.PLAYER_HEIGHT);
+        return AttackGeometry.hitPointMadeUp(x, y, z, Aabb.COLLISION_BORDER, Aabb.PLAYER_HALF_WIDTH,
+                Aabb.PLAYER_HEIGHT);
     }
 
     /**
@@ -45,7 +46,8 @@ final class InteractVector {
             return false;
         }
         return !near || !(Float.isFinite(x) && Float.isFinite(y) && Float.isFinite(z))
-                || AttackGeometry.hitPointOutsidePlayerBox(x, y, z, Aabb.COLLISION_BORDER, Aabb.PLAYER_HEIGHT) > 0.0D;
+                || AttackGeometry.hitPointOutsidePlayerBox(x, y, z, Aabb.COLLISION_BORDER, Aabb.PLAYER_HALF_WIDTH,
+                Aabb.PLAYER_HEIGHT) > 0.0D;
     }
 
     /**
@@ -59,11 +61,11 @@ final class InteractVector {
             return madeUp(x, y, z, near);
         }
         double border = Protocols.pickBorder(protocol);
-        if (!AttackGeometry.hitPointMadeUp(x, y, z, border, Aabb.PLAYER_HEIGHT)) {
+        if (!AttackGeometry.hitPointMadeUp(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT)) {
             return false;
         }
         if (!(Float.isFinite(x) && Float.isFinite(y) && Float.isFinite(z))
-                || AttackGeometry.hitPointOutsidePlayerBox(x, y, z, border, Aabb.PLAYER_HEIGHT) > 0.0D) {
+                || AttackGeometry.hitPointOutsidePlayerBox(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT) > 0.0D) {
             return true;
         }
         if (near) {

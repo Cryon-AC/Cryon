@@ -156,6 +156,20 @@ An operator uses `/tick rate`, `freeze` and `step` all along on a third of the l
 The client's position-and-look packets are compared by their order among the client's packets only: one is held until the
 client's next packet tells whether it was a use's, past what the server writes meanwhile.
 
+## Fights with crystals, anchors and totems (`PvpBridgeFuzzTest`)
+
+The three simulated fights of `CrystalAuraA`, `AnchorAuraA` and `AutoTotemA` as packets through the bridges, 1.16.5 to 26.4
+clients on a 1.21.11 server, hands at 7-14 clicks a second, with what `PvpEvents` adds: a respawn and teleport in the
+middle of the fight (the crystals gone, or sent again), crystals that leave the player's sight and come back, and crystals
+placed with the off hand. 12 seeds for each fight in `:platform-spigot18:test`; `-Dpvp.fuzz.seeds=1000` for a sweep.
+
+- **Legit**: 0 flags of the three in 3,000 fights, and none of `InteractF` in the crystal and totem fights (the anchor
+  simulation does not say where its clicks met the block). Half the world changes start the block predictions from 1 again.
+- **Module**: still flagged in every fight.
+- **Broken**: one event in 100 lost, repeated or swapped: no exception, and four times the length does not grow the session.
+
+Jitter stays below 4 ms and anchors at 65 ms or more between clicks: a hand beyond that is the rules' own open question.
+
 ## Known false positives (`PacketFuzzTest.KNOWN`)
 
 Reported under the vanilla report, not failed, but capped: on CI's run (300 seeds) more flagged seeds than the cap
@@ -173,6 +187,7 @@ None (2026-12-22, CI's 300 version seeds).
 
 | Finding | Where | Proof |
 |---|---|---|
+| BlinkF on two uplink stalls of 0.7-0.8 s within 30 s (`worlds`, seed 9005404, 1.12.2): one short outage of the line looks like one short Blink | `LagChecks`: the first pair of a series is reported with the next Blink failure only (#461) | `LagChecksTest.aFirstPairOfShortStallsWaitsForMore`; 0 reported in 4,682 seeds |
 | A world change in a sprint: a 1.7-1.15 client starts sprinting again without a stop (WTapB, 11 of 200 seeds) | The first sprint action of a new player entity has none before it | `WTapChecksTest.sprintThroughAWorldChangeStartsAgain` |
 | A 1.16+ client keeps what it last sent of sneak and sprint through a respawn; the model reset both (PredictionA, 37 of 300 seeds) | `Protocols.respawnKeepsKeys` | `RespawnKeysTest` |
 | A 1.16.4+ client falls with gravity in a column it has not got (`ClientLevel.hasChunk` is always true); the model sank it at 0.1 | `PlayerPhysics`; 1.13-1.16.3 not judged there | `MissingChunkTest.aNewClientFallsInAMissingColumn` |
@@ -180,7 +195,7 @@ None (2026-12-22, CI's 300 version seeds).
 | A click in flight while the server closed the window (S2E, S07) left it open for InventoryWalkA (8 of 1000 seeds) | `windowCertainlyOpen` | `InventoryChecksTest.clickInFlightWhenTheServerClosesTheWindowOpensNothing` |
 | Replays never settled the columns of a trace: after its first column record every cell was unknown, and counted as open for VelocityB/C/J, KeepSprintA and NoSlowA | `CorpusTest` sets the acked sequence every tick; a column that is not certain is not open | `worlds`: 0 of 1000 seeds after |
 | BacktrackE after a TCP stall in a fight (31 of 1,300 vanilla seeds, 9-13 of 300 version seeds): a downlink stall shows the target late as a hold does, an uplink stall longer than two retransmission timeouts is judged by arrival | The held view is followed tick by tick (`TrackedPlayer.fresh`), and one hold weighs 0.2 unless it lasts or the client begins to hold more often in its fights than its line does while calm (`HoldRate`, #132) | `HeldViewTest`, `HoldRateTest`; 0 of 3,000 vanilla and 1,800 version seeds after |
-| BacktrackG at 12 CPS on a jittery line (seed 251): the fastest of 8 answers next to the fastest of 40 | `BacktrackStepChecks`: a second with few answers after its hits uses all its fighting answers (#336) | `BacktrackStepChecksTest.quickClicksOnAJitteryLineNeverFail` (fails before) |
+| BacktrackG at 12 CPS on a jittery line (seed 251): the fastest of 8 answers next to the fastest of 40 | `BacktrackStepChecks`: a second with few answers after its hits uses all its fighting answers (#336); since #440 blocks of 24 answers | `BacktrackStepChecksTest.quickClicksOnAJitteryLineNeverFail` (fails before) |
 | 1.9-1.21.1 behind a proxy with ViaVersion: its idle filler ended the client's tick for every check, also between an attack or a dig and its swing (PacketOrderB, PredictionA, HitboxA/B, BadPacketsK/T, FlyA, ScaffoldB: 26 flags in 300 seeds) | Dropped in `PlayerContext.clientFlying` | `IdleFillerTest`, `AttackGeometrySimulationTest.translatorsIdlePacketsFailNothing`; `filled` 300 seeds after: one PredictionA failure of a rounding (`KNOWN_FILLED`) |
 | Teleports, 1.9+: the first tick after an answer in place touches no ground (the S08 took the motion) and may be too short for a position, so the client itself sends a status-only packet with the answer's ground; it was taken for ViaVersion's filler (TimerA in 2-6 of 10 runs). The same for a 1.21.2+ client's own packet when it begins or stops to touch a wall | `SelfState.stoodAtAnswer`, `TimerChecks.onIdlePacket` | `TimerModernClientTest`, `teleports` |
 | Teleports: a dig during setbacks in place. The tick after one answer looks like the next answer (PacketOrderB), and on 1.9+ an answer cut an idle tick's swing from its dig | An answer goes out before the frame's ticks, so a packet after an action of the tick is the tick's own (`TeleportQueue.onFlying`); a swing is kept over an answer | `TeleportHandlingTest`, `teleports` |
@@ -188,7 +203,7 @@ None (2026-12-22, CI's 300 version seeds).
 | Teleports: more than 16 places in flight (a server catching up) lost the first | `TeleportQueue` holds 64 | `TeleportHandlingTest` |
 | Teleports: InteractD took the eye from the teleport's place where the client had left out a position near the one it reported before | `SelfState.baseX/Y/Z` in `InteractChecks` and `WallChecks.eyeBox` | `teleports` |
 | InteractD: a coarse mouse (steps of 0.20-0.44 degrees) came back to the exact look of a dig by chance (4 of 1,200 seeds, one failure each, 0 confirmed); ScaffoldI has the same rule for block clicks | `MouseStep.returnWeight` (#325): such a return counts only with another one within a minute | `MouseStepTest`, `InteractReturnTest`, `ScaffoldChecksTest`; 0 of 600 seeds after |
-| BacktrackG flagged fights at 12 and 15 fps after calm play at 173 (seed 87, 1 of 300): under 20 fps frames and server ticks beat, so even a second's fastest answer waits up to a tick | `BacktrackStepChecks`: such seconds count for the 60 ms rule only, unless the calm ones were as slow (#323) | `BacktrackStepChecksTest.aLowFrameRateOnlyInFightsNeverFails` (fails before); 0 of 300 seeds after |
+| BacktrackG flagged fights at 12 and 15 fps after calm play at 173 (seed 87, 1 of 300): under 20 fps frames and server ticks beat, so even a second's fastest answer waits up to a tick | `BacktrackStepChecks`: such seconds count for the 60 ms rule only, unless the calm ones were as slow (#323); since #440 the frame's length is read from the ticks' arrival and added to the limit | `BacktrackStepChecksTest.aLowFrameRateOnlyInFightsNeverFails` (fails before); 0 of 300 seeds after |
 | A hit on the opponent in front of an aborted block, the button held on: back on the block the client digs on without a START, and AutoClickerI read a swing a tick as clicks (4 of 300 vanilla seeds once the generator hits in the middle of digs) | `ResumedDig`: only a START or the FINISH ends the resumed dig (#323) | `DigClickTest`, `AutoClickerChecksTest`; 0 of 600 seeds after |
 | Generator: teleported entities (S18) were lifted 1/64 block, which only 1.7.10 does (1,124 ticks outside the tracked view, 1 MisplaceA flag) | `PacketFuzzer` | `trackedViewHoldsWhatTheClientShows`: 0 misses after |
 | WallChecks held the last attack's look proofs (up to 32 candidates times 64 parts, about 70 kB) until the next one (versions memory, seed 5000003) | `WallChecks.dropBeams` (#323) | `versionsMemory`: 57,934 → 71,708 units before, within the limit after |

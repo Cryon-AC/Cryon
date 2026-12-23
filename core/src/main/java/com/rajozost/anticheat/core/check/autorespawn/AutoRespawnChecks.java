@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.autorespawn;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -38,14 +39,12 @@ import java.util.function.Supplier;
  * death packet to the respawn's arrival less the fastest recent round trip, and {@value #BUTTON_TICKS} ticks take at
  * least 19 tick lengths less the length of the frame that opened it (its ticks run at once).
  */
-public final class AutoRespawnChecks implements PlayerContext.HealthListener, PlayerContext.DeathListener,
-        PlayerContext.TickListener, PlayerContext.StatusListener, PlayerContext.TransactionListener {
+public final class AutoRespawnChecks extends CheckFamily implements PlayerContext.HealthListener,
+        PlayerContext.DeathListener, PlayerContext.TickListener, PlayerContext.StatusListener,
+        PlayerContext.TransactionListener {
 
     /** {@code GuiGameOver.updateScreen} enables the buttons when its counter reaches 20. */
     public static final int BUTTON_TICKS = 20;
-
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
 
     /** Transaction sequence written before the first death packet ({@code S1C}, {@code S19} or {@code S06}), or -1 while alive. */
     private long deathSeq = -1;
@@ -71,12 +70,11 @@ public final class AutoRespawnChecks implements PlayerContext.HealthListener, Pl
     /** 1.9+: the client answered a transaction written after the death. */
     private boolean deathHandled;
     private long judged;
-    private final SubCheck a = new SubCheck(CheckType.AUTORESPAWN_A);
+    private final SubCheck a = sub(CheckType.AUTORESPAWN_A);
     private int fewestTicks = Integer.MAX_VALUE;
 
     public AutoRespawnChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.AUTORESPAWN_A);
     }
 
     @Override
@@ -133,7 +131,7 @@ public final class AutoRespawnChecks implements PlayerContext.HealthListener, Pl
         // One judgement per death: the server's respawn S06 (health 20) arms the next.
         long seq = deathSeq;
         deathSeq = -1;
-        CheckSettings s = config.get().get(CheckType.AUTORESPAWN_A);
+        CheckSettings s = settings(CheckType.AUTORESPAWN_A);
         if (!s.enabled || seq < 0) {
             return;
         }

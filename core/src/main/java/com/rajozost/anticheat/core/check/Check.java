@@ -17,7 +17,7 @@ public enum Check {
     HITBOX("Hitbox", "Hits that only land because the target's hitbox was made bigger.", "Hitbox"),
     KILLAURA("KillAura", "Attacks in an order, at targets or with turns no real client makes (KillAura,"
             + " AutoBlock, KnockbackDisplace).",
-            "KillAura", "AutoBlock", "KnockbackDisplace", "BadPacketsG", "AutoToolB"),
+            "KillAura", "AutoBlock", "KnockbackDisplace", "CrystalAura", "AnchorAura", "BadPacketsG", "AutoToolB"),
     AIM("Aim", "Rotations made by an aimbot or aim assist instead of a mouse.",
             "Aim", "KillAuraD", "KillAuraN"),
     WALL("Wall", "Hits through blocks or through another player.", "Wall"),
@@ -52,7 +52,7 @@ public enum Check {
     BLOCKBREAK("BlockBreak", "Digs or uses blocks too fast, too many at once or through walls (FastBreak,"
             + " Nuker, AutoTool).", "FastBreak", "Nuker", "Interact", "AutoTool"),
     AUTOITEM("AutoItem", "Uses items and inventories faster than a human (ChestStealer, AutoPot, Refill,"
-            + " AutoFish).", "ChestStealer", "Refill", "AutoPot", "FastBow", "AutoFish", "AutoRespawn"),
+            + " AutoFish).", "ChestStealer", "Refill", "AutoPot", "FastBow", "AutoFish", "AutoRespawn", "AutoTotem"),
     BADPACKETS("BadPackets", "Sends packets, or an order of packets, a vanilla client never sends.",
             "BadPackets", "PacketOrder", "VehicleC"),
     CRASHER("Crasher", "Sends packets that only exist to lag or crash the server.", "Crasher"),

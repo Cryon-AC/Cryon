@@ -107,4 +107,5 @@ tasks.named<Test>("test") {
     }
     System.getProperty("serverapi.update")?.let { systemProperty("serverapi.update", it) }
     System.getProperty("bridge.fuzz.seeds")?.let { systemProperty("bridge.fuzz.seeds", it) }
+    System.getProperty("pvp.fuzz.seeds")?.let { systemProperty("pvp.fuzz.seeds", it) }
 }
