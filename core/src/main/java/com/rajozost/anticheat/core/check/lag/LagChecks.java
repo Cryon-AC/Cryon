@@ -81,7 +81,9 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     /**
      * A cheat holds for its configured delay every time, a bad connection for whatever the loss costs. When the last
      * {@value #STEADY_HOLDS} combat holds of BacktrackA all lasted {@value #STEADY_MIN_ANSWERS}+ answers and their
-     * excess differs by at most {@value #STEADY_SPREAD_MS} ms, they only have to come as often as in calm play.
+     * excess differs by at most {@value #STEADY_SPREAD_MS} ms, the baseline only needs {@value #STEADY_RATIO}x, and its
+     * prior counts as {@value #STEADY_PRIOR_SECONDS} s: a line that pauses for the same time again and again (a Wi-Fi
+     * scan) holds in and out of combat alike.
      *
      * <p>Unless a lost packet costs just that. TCP sends it again a round trip after a later one was written: at once if
      * the same tick wrote more, a tick later if it did not (or if a proxy sends each tick as one packet). So every loss
@@ -95,6 +97,8 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
     static final int STEADY_HOLDS = 6;
     static final int STEADY_MIN_ANSWERS = 3;
     static final long STEADY_SPREAD_MS = 15L;
+    static final double STEADY_RATIO = 1.5D;
+    static final double STEADY_PRIOR_SECONDS = 10.0D;
     static final long RESEND_SLACK_MS = 3L;
     /** A row of holds let go at once: the answers of each arrive within this (a frame, and what the line splits). */
     static final long AT_ONCE_MS = 25L;
@@ -1419,9 +1423,10 @@ public final class LagChecks implements PlayerContext.TickListener, PlayerContex
         // Both rates are estimates from a few holds: a line that loses packets stalls two or three times in the first
         // seconds of a fight now and then. So even a connection that held ratio times as often as in calm play would
         // hardly ever hold this many times in the same time by chance (Poisson).
-        double calmRate = (calmRateHolds[i] + CALM_PRIOR_HOLDS) / (calmSeconds + CALM_PRIOR_SECONDS);
+        double calmRate = (calmRateHolds[i] + CALM_PRIOR_HOLDS)
+                / (calmSeconds + (steady ? STEADY_PRIOR_SECONDS : CALM_PRIOR_SECONDS));
         double usual = calmRate * combatSeconds;
-        return steady ? combatRateHolds[i] >= usual
+        return steady ? combatRateHolds[i] >= STEADY_RATIO * usual
                 : chanceOf(Math.round(combatRateHolds[i]), (i == 0 ? BACKTRACK_RATIO : FAKELAG_RATIO) * usual) < CHANCE;
     }
 

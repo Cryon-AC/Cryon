@@ -376,6 +376,27 @@ class LagNetworkSimulationTest {
         }
     }
 
+    /** A line that pauses for the same time every six seconds (a Wi-Fi scan) does so in and out of fights (#509). */
+    @Test
+    void equalPausesAreNoBacktrack() {
+        long[][] pauses = new long[50][];
+        for (int i = 0; i < pauses.length; i++) {
+            pauses[i] = new long[]{1_000 + i * 6_000L, 1_015 + i * 6_000L};
+        }
+        for (int pauseMs : new int[]{160, 220, 300}) {
+            for (int seed = 1; seed <= 12; seed++) {
+                Config c = new Config();
+                c.seed = seed;
+                longFights(c);
+                c.down.baseMs = c.up.baseMs = 20;
+                c.down.burstsPerSecond = 300;
+                c.down.burstMinMs = c.down.burstMaxMs = pauseMs;
+                c.down.burstWindows = pauses;
+                assertNull(run(c).get(CheckType.BACKTRACK_A), pauseMs + " ms, seed " + seed);
+            }
+        }
+    }
+
     @Test
     void chanceOfHoldsIsThePoissonTail() {
         assertEquals(1.0D, LagChecks.chanceOf(0, 0.6D), 1e-12);

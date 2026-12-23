@@ -251,9 +251,9 @@ combat holds had to beat `ratio x calm rate` by 3 standard deviations, which say
 expected: three where 0.6 are usual passed, and chance gives those one time in 43. BacktrackA and FakeLagA now take the
 Poisson chance itself: fail when a connection that holds `ratio` times as often as in calm play would hold this many
 times in the same time with a chance under 0.5 %. The test is stricter for few holds and looser for many, so the ratios
-came down (BacktrackA 4 to 3, FakeLagA 3 to 2.5), and the prior for the calm rate counts as 5 s instead of 10. BacktrackA's
-steady holds only have to come as often as in calm play (was 1.5x), which with the new prior is about as much as before for
-a player who fights from the first second.
+came down (BacktrackA 4 to 3, FakeLagA 3 to 2.5), and the prior for the calm rate counts as 5 s instead of 10. The rule
+for steady holds stays (1.5x, 10 s): a Wi-Fi scan pauses a line for the same time again and again, in and out of combat
+alike, and at 1x half of its fights would fail.
 
 Five-minute sessions with seven fights, seeds not used to choose the numbers, failed / confirmed:
 
@@ -267,7 +267,8 @@ Five-minute sessions with seven fights, seeds not used to choose the numbers, fa
 | BacktrackA | Before | Now |
 |---|---|---|
 | The same legit lines | 4 / 0 of 16,920 | 0 |
-| Backtrack on hit and in pulses, 0-2 % loss: confirmed | 581 | 617 |
+| Backtrack on hit and in pulses, 0-2 % loss: confirmed | 581 | 597 |
+| Legit, equal pauses of 160-300 ms every 1-8 s | 66 / 37 of 1,296 | the same |
 
 Every real cheat trace is still caught. Left: 1 of 600 legit sessions on lossy lines still fails FakeLagA. Requires more
 testing.
