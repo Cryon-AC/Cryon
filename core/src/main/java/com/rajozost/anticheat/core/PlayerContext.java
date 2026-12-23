@@ -236,6 +236,8 @@ public final class PlayerContext implements ConnectionEvents {
     private int noSwingTarget = -1;
     /** Ticks the client may have run without a flying packet before the last one (0: its span was one tick). */
     private int skippedBeforeTick;
+    /** {@link #maySkipBeforeTick()}. */
+    private int maySkipBeforeTick;
     /** {@link #oneTick}. */
     private boolean oneTick;
     /** {@link #likelyGap}: whether the last tick-ending flying packet moved the player too far for it to skip the next. */
@@ -1316,6 +1318,7 @@ public final class PlayerContext implements ConnectionEvents {
                 long answered = latency.answeredNanos(nanos);
                 skipped = movedEveryTick ? 0 : mostTicksSince(nanos, 0L);
                 anchored = movedEveryTick || skippedTicks.anchored();
+                boolean steady = movedEveryTick || skippedTicks.steady(nanos, answered);
                 skippedTicks.arrive(nanos, answered);
                 skipAllowance = skippedTicks.allowed();
                 coverSkippedTicks(skipped, skipAllowance);
@@ -1325,9 +1328,11 @@ public final class PlayerContext implements ConnectionEvents {
                 // else: a tick with two position-and-look packets, its own and one for a use that ViaVersion cancelled
                 // (tickMaybeUse); a tick alone sends a look only when it turned. Counting both would hide a skipped tick.
                 skippedBeforeTick = skipped;
+                maySkipBeforeTick = steady ? skipped : skipped + 1;
                 if (unprovenSpans > 0) {
                     unprovenSpans--;
                     skippedBeforeTick = UNBOUNDED_GAP;
+                    maySkipBeforeTick = UNBOUNDED_GAP;
                 }
             } else {
                 skipped = hiddenTicks();
@@ -1336,6 +1341,7 @@ public final class PlayerContext implements ConnectionEvents {
                     coverHiddenTicks(skipped);
                 }
                 skippedBeforeTick = skipped;
+                maySkipBeforeTick = skipped;
             }
             cameraAwayThisTick = cameraMayBeAway();
             if (loadingTicks >= 0 && (hasPos || hasLook || ++loadingTicks >= Protocols.worldLoadTicks(protocol))) {
@@ -3937,6 +3943,16 @@ public final class PlayerContext implements ConnectionEvents {
      */
     public int skippedBeforeTick() {
         return skippedBeforeTick;
+    }
+
+    /**
+     * {@link #skippedBeforeTick} for checks that fail a single tick: one more, unless the move itself proves that none was
+     * skipped ({@link #movedEveryTick}) or the line is steady enough for the bound to hold
+     * ({@link SkippedTicks#steady}). On a line that loses packets both ways the bound is a tick too low for one span with
+     * a skipped tick in 300; this one for 7 of 395,000 on 16 simulated networks ({@code SkippedTicksSimulationTest}).
+     */
+    public int maySkipBeforeTick() {
+        return maySkipBeforeTick;
     }
 
     /** {@link #tickGap} when nothing bounds the ticks the span may hold ({@link #unprovenSpans}). */

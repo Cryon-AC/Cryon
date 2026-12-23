@@ -678,7 +678,7 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
                 fillers = Math.min(fillers + 1, MovementPredictor.MAX_GHOSTS);
                 return;
             }
-            ghosts = Math.min(fillers + player.skippedBeforeTick(), MovementPredictor.MAX_GHOSTS);
+            ghosts = Math.min(fillers + player.maySkipBeforeTick(), MovementPredictor.MAX_GHOSTS);
             fillers = 0;
             // The client sends its sneak and sprint changes in the ticks it skips too: two or more since the last
             // flying packet passed through the other state, which a skipped tick may have run with.

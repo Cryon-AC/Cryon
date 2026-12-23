@@ -107,6 +107,29 @@ class ModernMovementLegitTest {
     }
 
     /**
+     * 300 ms with jitter and 3 % of the packets lost each way: the delay on the way up may fall by a tick just as the
+     * one on the way down rises, and a skipped tick then arrives as if there were none. At the top of a jump it moves less
+     * than 0.03, and the tick after it failed PredictionA in 21 of 594 such runs until 2026-12-23 (the first five). The
+     * last two: a knockback whose answer came more than eight ticks late, applied against a wall (VelocityB).
+     */
+    @Test
+    void legitClientOnALineThatLosesPacketsFailsNothing() {
+        List<String> failures = new ArrayList<>();
+        int[][] runs = {{107, 1}, {107, 32}, {498, 8}, {754, 4}, {754, 12}, {767, 239}, {107, 293}};
+        for (int[] run : runs) {
+            Outcome o = run(run[0], run[1], Cheat.NONE, false, sim -> {
+                sim.lossyLine = true;
+                sim.holdJump = run[1] % 2 == 0;
+            });
+            assertTrue(o.prediction.judged() > TICKS / 4, run[0] + " judged " + o.prediction.judged());
+            if (!o.flags.isEmpty()) {
+                failures.add(run[0] + " seed " + run[1] + " " + o.flags + " " + o.details);
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
+    /**
      * 1.14+ on ladders and vines under a low ceiling with the jump key held: within 10 ticks of the last jump it does
      * not jump, but still climbs ({@code (horizontalCollision || jumping) && onClimbable()}). Each run failed
      * PredictionA before that was tried (38 of 680 such runs).

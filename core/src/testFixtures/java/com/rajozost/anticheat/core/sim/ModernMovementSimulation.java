@@ -216,6 +216,11 @@ public final class ModernMovementSimulation {
     /** Nanos the way to the server stands still for, every 5-25 s; then everything it held arrives at once. 0: never. */
     public long uplinkStall;
     private final Random sr;
+    /**
+     * A line of 300 ms with 80 ms of jitter that loses 3 % of the packets, each way: what follows a lost one waits for
+     * it to be sent again. The delay on the way up may then fall by a tick just as the one on the way down rises.
+     */
+    public boolean lossyLine;
     private long stallStart = -1;
     private long stallEnd = -1;
     /** Server packets on their way to the client: {deliver nanos, kind, a, b, c}. */
@@ -497,7 +502,7 @@ public final class ModernMovementSimulation {
                 }
             }
             long at = Math.max(lastArrival + 4, clientT + half + JITTER_STEP * r.nextInt(4) + stall());
-            at = Math.max(at, held(clientT));
+            at = Math.max(Math.max(at, held(clientT)), clientT + lossy());
             serverUntil(at);
             for (int a = 0; a < answerCount; a++) {
                 sink.clientTransaction(at, 0, answers[a], true);
@@ -1311,9 +1316,17 @@ public final class ModernMovementSimulation {
 
     /** When a packet written at {@code sent} reaches the client: after the ping and some jitter, in order. */
     private long arrival(long sent) {
-        long when = Math.max(lastDelivery, sent + half + JITTER_STEP * r.nextInt(3) + stall());
+        long when = Math.max(lastDelivery, sent + Math.max(half + JITTER_STEP * r.nextInt(3) + stall(), lossy()));
         lastDelivery = when;
         return when;
+    }
+
+    /** The delay of a packet on {@link #lossyLine}, or 0. */
+    private long lossy() {
+        if (!lossyLine) {
+            return 0L;
+        }
+        return (110_000L + sr.nextInt(80_000) + (sr.nextInt(100) < 3 ? 450_000L : 0L)) * 1_000L;
     }
 
     private long stall() {

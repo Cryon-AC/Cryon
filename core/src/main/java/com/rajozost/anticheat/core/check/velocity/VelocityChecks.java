@@ -1707,6 +1707,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             if (unknown || p.candidates == 0) {
                 return;
             }
+            if (m > s.margin && droppedMayExplain(view, j, p.droppedMiss, s.margin)) {
+                return;
+            }
             miss = m;
         } else if (!clearBox(view, j) || j.slowed(view) || j.type == CheckType.VELOCITY_A && j.d1 < 0.0D
                 && !view.alone(j.box[0], j.box[1], j.box[2], j.box[3], j.box[4], j.box[5])) {
@@ -1773,6 +1776,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             return;
         }
         boolean cut = e > fs.margin;
+        if (cut && droppedMayExplain(view, j, p.droppedExact, fs.margin)) {
+            return;
+        }
         if (!cut && p.anySneak) {
             // As VelocityB: a sneaking knockback only counts when cut.
             return;
@@ -1901,6 +1907,11 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         int z = x + 6;
         return view.solidFloor(Math.min(b[x], b[z]), Math.min(b[x + 2], b[z + 2]), Math.max(b[x + 3], b[z + 3]),
                 Math.max(b[x + 5], b[z + 5]), p.candFloor[i * 3 + 1], acked);
+    }
+
+    /** Whether a tick there was no room for ({@link Pending#drop}), {@code miss} off at least, may be the one. */
+    private static boolean droppedMayExplain(MotionView view, Judgement j, double miss, double margin) {
+        return j.axes.dropped && (miss <= margin || !clear(view, j.axes.droppedBox, 0, j));
     }
 
     private static boolean clear(MotionView view, double[] box, int at, Judgement j) {
@@ -2061,59 +2072,57 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double horizontalH;
         int horizontalAttacks;
 
-        /** Every tick the velocity may have arrived in: miss on both axes, on x, on z, and the two sweeps. */
+        /**
+         * Every tick the velocity may have arrived in: miss on both axes, on x, on z, and the two sweeps. One slot more
+         * than are kept, for the one that comes when they are full.
+         */
         int candidates;
         /** Per candidate: miss on both axes, x, z (any input up to the bound), then the exact ones (VelocityF). */
-        final double[] candMiss = new double[MAX_CANDIDATES * CAND_VALUES];
+        final double[] candMiss = new double[(MAX_CANDIDATES + 1) * CAND_VALUES];
         /** Per candidate: the x sweep's box, then the z sweep's (6 values each). */
-        final double[] candBoxes = new double[MAX_CANDIDATES * 12];
+        final double[] candBoxes = new double[(MAX_CANDIDATES + 1) * 12];
         /** The candidate started on the ground, standing at the floor position (the exact input needs its block). */
-        final boolean[] candGround = new boolean[MAX_CANDIDATES];
+        final boolean[] candGround = new boolean[MAX_CANDIDATES + 1];
         /** The candidate started sneaking on the ground: judged only on a full floor ({@link MotionView#solidFloor}). */
-        final boolean[] candSneak = new boolean[MAX_CANDIDATES];
+        final boolean[] candSneak = new boolean[MAX_CANDIDATES + 1];
         /** The sneaking candidate's positions were both sent. */
-        final boolean[] candSneakJudgeable = new boolean[MAX_CANDIDATES];
+        final boolean[] candSneakJudgeable = new boolean[MAX_CANDIDATES + 1];
         /**
          * A client that skips idle ticks may have taken the velocity in a tick it did not send, and that axis alone
          * would not have moved it past the move threshold: it cannot prove the tick (see {@code cuts}).
          */
-        final boolean[] candIdleX = new boolean[MAX_CANDIDATES];
-        final boolean[] candIdleZ = new boolean[MAX_CANDIDATES];
+        final boolean[] candIdleX = new boolean[MAX_CANDIDATES + 1];
+        final boolean[] candIdleZ = new boolean[MAX_CANDIDATES + 1];
         /** Network thread: a candidate started sneaking on the ground. Main thread: one of them had no full floor. */
         boolean anySneak;
         boolean sneakUnknown;
-        final double[] candFloor = new double[MAX_CANDIDATES * 3];
+        final double[] candFloor = new double[(MAX_CANDIDATES + 1) * 3];
         /** Main thread: whether each candidate's x and z sweeps were clear. */
         final boolean[] clearX = new boolean[MAX_CANDIDATES];
         final boolean[] clearZ = new boolean[MAX_CANDIDATES];
+        /**
+         * Ticks that did not fit ({@link #drop}): one of them may explain the move, unless each is off on the axis the
+         * velocity is larger on, with the space of all their sweeps along it clear.
+         */
+        boolean dropped;
+        double droppedMiss;
+        double droppedExact;
+        final double[] droppedBox = new double[6];
 
+        /** How far off candidate {@code i} is at least: by one axis alone, as the other may be blocked. */
         private double lowestMiss(int i) {
-            return Math.min(candMiss[i * CAND_VALUES + 1], candMiss[i * CAND_VALUES + 2]);
+            return Math.max(0.0D, Math.min(candMiss[i * CAND_VALUES + 1], candMiss[i * CAND_VALUES + 2]));
+        }
+
+        /** Where the larger axis' miss is in a candidate's values: 1 for x, 2 for z. */
+        private int larger() {
+            return Math.abs(vx) > Math.abs(vz) ? 1 : 2;
         }
 
         void candidate(double both, double x, double z, double exactBoth, double exactX, double exactZ,
                        double[] boxX, double[] boxZ, boolean ground, double fx, double fy, double fz,
                        boolean sneak, boolean sneakJudgeable, boolean idleX, boolean idleZ) {
             int i = candidates;
-            if (i == MAX_CANDIDATES) {
-                // Keep the ones that may come closest: a blocked axis leaves the other one alone, so a tick counts
-                // by the lower of its single-axis misses (each at most the miss on both axes).
-                int worst = 0;
-                double worstLow = lowestMiss(0);
-                for (int k = 1; k < MAX_CANDIDATES; k++) {
-                    double low = lowestMiss(k);
-                    if (low > worstLow) {
-                        worst = k;
-                        worstLow = low;
-                    }
-                }
-                if (worstLow <= Math.min(x, z)) {
-                    return;
-                }
-                i = worst;
-            } else {
-                candidates++;
-            }
             int k = i * CAND_VALUES;
             candMiss[k] = both;
             candMiss[k + 1] = x;
@@ -2132,6 +2141,55 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             candFloor[i * 3] = fx;
             candFloor[i * 3 + 1] = fy;
             candFloor[i * 3 + 2] = fz;
+            if (i < MAX_CANDIDATES) {
+                candidates++;
+                return;
+            }
+            // Keep the ones that may come closest. The small axis of a velocity along the other one fits every tick, so
+            // among those that fit alike the larger axis tells.
+            int at = larger();
+            int worst = i;
+            for (int c = i - 1; c >= 0; c--) {
+                double more = lowestMiss(c) - lowestMiss(worst);
+                if (more > 0.0D
+                        || more == 0.0D && candMiss[c * CAND_VALUES + at] > candMiss[worst * CAND_VALUES + at]) {
+                    worst = c;
+                }
+            }
+            drop(worst, at);
+            if (worst != i) {
+                System.arraycopy(candMiss, k, candMiss, worst * CAND_VALUES, CAND_VALUES);
+                System.arraycopy(candBoxes, i * 12, candBoxes, worst * 12, 12);
+                System.arraycopy(candFloor, i * 3, candFloor, worst * 3, 3);
+                candGround[worst] = candGround[i];
+                candSneak[worst] = candSneak[i];
+                candSneakJudgeable[worst] = candSneakJudgeable[i];
+                candIdleX[worst] = candIdleX[i];
+                candIdleZ[worst] = candIdleZ[i];
+            }
+        }
+
+        /** Leaves candidate {@code i} out, but not what it may explain. */
+        private void drop(int i, int at) {
+            // An edge or a tick that was not sent explains it, whatever the axis says.
+            boolean open = candSneak[i] || (at == 1 ? candIdleX[i] : candIdleZ[i]);
+            double miss = open ? 0.0D : candMiss[i * CAND_VALUES + at];
+            // The exact lengths need the floor's block (cuts).
+            double exact = open || candGround[i] ? 0.0D : candMiss[i * CAND_VALUES + at + 3];
+            int box = i * 12 + (at - 1) * 6;
+            if (!dropped) {
+                dropped = true;
+                droppedMiss = miss;
+                droppedExact = Double.isNaN(exact) ? 0.0D : exact;
+                System.arraycopy(candBoxes, box, droppedBox, 0, 6);
+                return;
+            }
+            droppedMiss = Math.min(droppedMiss, miss);
+            droppedExact = Double.isNaN(exact) ? 0.0D : Math.min(droppedExact, exact);
+            for (int n = 0; n < 3; n++) {
+                droppedBox[n] = Math.min(droppedBox[n], candBoxes[box + n]);
+                droppedBox[n + 3] = Math.max(droppedBox[n + 3], candBoxes[box + n + 3]);
+            }
         }
         /** Share of the horizontal knockback the best-fitting tick moved along it (NaN before one). */
         double taken = Double.NaN;
@@ -2151,6 +2209,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             horizontalH = 0.0D;
             horizontalAttacks = 0;
             candidates = 0;
+            dropped = false;
             anySneak = false;
             sneakUnknown = false;
             taken = Double.NaN;

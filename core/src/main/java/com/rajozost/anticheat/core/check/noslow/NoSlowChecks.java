@@ -296,7 +296,7 @@ public final class NoSlowChecks implements PlayerContext.TickListener, PlayerCon
                 fillers = Math.min(fillers + 1, MovementPredictor.MAX_GHOSTS);
                 return;
             }
-            idle = fillers + player.skippedBeforeTick() > 0;
+            idle = fillers + player.maySkipBeforeTick() > 0;
             fillers = 0;
         }
         ghosts = idle;
