@@ -4,13 +4,18 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation.SprintReset;
+import com.rajozost.anticheat.core.sim.AnchorSimulation;
 import com.rajozost.anticheat.core.sim.AutomationSimulation;
 import com.rajozost.anticheat.core.sim.AutomationSimulation.Activity;
 import com.rajozost.anticheat.core.sim.AutomationSimulation.Module;
 import com.rajozost.anticheat.core.sim.BridgeSimulation;
+import com.rajozost.anticheat.core.sim.CrystalSimulation;
+import com.rajozost.anticheat.core.sim.CrystalSimulation.Aura;
+import com.rajozost.anticheat.core.sim.CrystalSimulation.Hand;
 import com.rajozost.anticheat.core.sim.HumanClicks;
 import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
+import com.rajozost.anticheat.core.sim.TotemSimulation;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -43,11 +48,19 @@ final class SimScenarios {
         final String notes;
         /** Check families the generator models faithfully; violations of other checks are not counted. */
         final String[] scope;
+        /** The client's protocol: 1.9+ ones are wired as {@code CheckService.attach} wires them. */
+        final int protocol;
         private final Consumer<ConnectionEvents> generator;
         private byte[] bytes;
 
         Scenario(String name, String label, String expected, String known, String notes, String[] scope,
                  Consumer<ConnectionEvents> generator) {
+            this(name, label, expected, known, notes, scope, Protocols.V1_8, generator);
+        }
+
+        Scenario(String name, String label, String expected, String known, String notes, String[] scope, int protocol,
+                 Consumer<ConnectionEvents> generator) {
+            this.protocol = protocol;
             this.name = name;
             this.known = known;
             this.scope = scope;
@@ -1051,6 +1064,158 @@ final class SimScenarios {
         s.add(automation("sim-perfect-horse-jump", "cheat", "HorseJumpA", "PerfectHorseJump: full power whatever the key", 325,
                 Activity.HORSE, Module.PERFECT_HORSE_JUMP, c -> { }));
 
+        // 1.9+ clients that fight with end crystals and respawn anchors (CrystalSimulation, AnchorSimulation).
+        s.add(crystal("sim19-legit-crystal-rhythm", "legit", "-", "1.21.11, right and left in turn, tuned to its ping", 401,
+                Protocols.V1_21_11, Hand.RHYTHM, Aura.NONE, c -> { }));
+        s.add(crystal("sim19-legit-crystal-spam-1.12", "legit", "-", "1.12, both buttons spammed, 80 ms ping, jitter", 402,
+                Protocols.V1_12, Hand.SPAM, Aura.NONE, c -> {
+                    c.oneWay = 40D;
+                    c.jitter = 4D;
+                }));
+        s.add(crystal("sim19-legit-crystal-hold", "legit", "-", "1.21.5, use held down, left spammed, 30 fps", 403,
+                Protocols.V1_21_5, Hand.HOLD, Aura.NONE, c -> c.fps = 30D));
+        s.add(crystal("sim19-legit-crystal-track-swing", "legit", "-", "1.21.11, a hand that follows a ping of 60-140 ms"
+                + " changing every 2 s", 404, Protocols.V1_21_11, Hand.TRACK, Aura.NONE, c -> {
+                    c.oneWay = 30D;
+                    c.swing = 40D;
+                    c.spread = 6D;
+                }));
+        s.add(crystal("sim19-legit-crystal-react-proxy", "legit", "-", "1.20 behind a proxy, waits for each crystal", 405,
+                Protocols.V1_20, Hand.REACT, Aura.NONE, c -> c.proxy = true));
+        s.add(crystal("sim19-legit-crystal-flick", "legit", "-", "1.21.11 with a crystal optimizer, flicks between two"
+                + " blocks and back twice a second", 429, Protocols.V1_21_11, Hand.TRACK, Aura.NONE, c -> {
+                    c.flicks = 0.1D;
+                    c.optimizer = true;
+                }));
+        s.add(crystal("sim19-legit-crystal-human", "legit", "-", "1.21.11 with a crystal optimizer, aimed by a hand fitted"
+                + " to a real player", 431, Protocols.V1_21_11, Hand.TRACK, Aura.NONE, c -> {
+                    c.human = HumanHand.CORPUS[0];
+                    c.flicks = 0.03D;
+                    c.optimizer = true;
+                }));
+        s.add(crystal("sim19-crystalaura", "cheat", "CrystalAuraA", "1.21.11, places and hits on four"
+                + " blocks around it as soon as it can", 406, Protocols.V1_21_11, Hand.RHYTHM, Aura.FULL,
+                c -> c.jitter = 3D));
+        s.add(crystal("sim19-crystalaura-random-delay", "cheat", "CrystalAuraA", "1.21.11, a random extra"
+                + " tick before each hit and each place", 407, Protocols.V1_21_11, Hand.RHYTHM, Aura.FULL, c -> {
+                    c.jitter = 4D;
+                    c.hitDelayMax = 1;
+                    c.placeDelayMax = 1;
+                }));
+        s.add(crystal("sim19-crystalaura-1.12", "cheat", "CrystalAuraA", "1.12, the same aura on a client that"
+                + " skips idle ticks", 408, Protocols.V1_12, Hand.RHYTHM, Aura.FULL, c -> c.jitter = 4D));
+        s.add(crystal("sim19-crystal-triggerbot", "cheat", "CrystalAuraA", "1.21.11, the hand places and aims, the module"
+                + " hits", 409, Protocols.V1_21_11, Hand.RHYTHM, Aura.BREAK, c -> {
+                    c.jitter = 4D;
+                    c.rotate = false;
+                }));
+        s.add(crystal("sim19-crystalaura-slow", "cheat", "CrystalAuraA", "1.21.11, 4-12 ticks before each hit and each place,"
+                + " turns by whole mouse steps", 422, Protocols.V1_21_11, Hand.RHYTHM, Aura.FULL, c -> {
+                    c.hitDelayMin = c.placeDelayMin = 4;
+                    c.hitDelayMax = c.placeDelayMax = 12;
+                    c.mouseStep = 0.15D;
+                }));
+        s.add(crystal("sim19-crystalaura-no-rotations", "cheat", "InteractF", "1.21.11, the hand aims, the module clicks the"
+                + " middle of the block 4-12 ticks later", 423, Protocols.V1_21_11, Hand.RHYTHM, Aura.FULL, c -> {
+                    c.hitDelayMin = c.placeDelayMin = 4;
+                    c.hitDelayMax = c.placeDelayMax = 12;
+                    c.rotate = false;
+                    c.middle = true;
+                }));
+        s.add(crystal("sim19-crystalaura-offhand", "cheat", "InteractF", "1.21.11, 3-6 ticks before each hit and each place,"
+                + " one degree off, the off hand's click alone", 428, Protocols.V1_21_11, Hand.RHYTHM, Aura.FULL, c -> {
+                    c.hitDelayMin = c.placeDelayMin = 3;
+                    c.hitDelayMax = c.placeDelayMax = 6;
+                    c.aimError = 1D;
+                    c.offhandOnly = true;
+                }));
+        s.add(crystal("sim19-crystalaura-inexact", "cheat", "KillAuraG", "1.21.11, 3-6 ticks before each hit and each place,"
+                + " one degree off", 430, Protocols.V1_21_11, Hand.RHYTHM, Aura.FULL, c -> {
+                    c.hitDelayMin = c.placeDelayMin = 3;
+                    c.hitDelayMax = c.placeDelayMax = 6;
+                    c.aimError = 1D;
+                }));
+        s.add(anchor("sim19-legit-anchor", "legit", "-", "1.21.11, anchors by hand, 50 ms from key to click", 410, c -> {
+            c.gap = 50D;
+            c.spread = 10D;
+        }));
+        s.add(anchor("sim19-legit-anchor-roll", "legit", "-",
+                "1.21.11, slot keys rolled under a burst of clicks 80 ms apart", 414, c -> {
+                    c.gap = 80D;
+                    c.spread = 12D;
+                    c.lead = 20D;
+                }));
+        s.add(anchor("sim19-legit-anchor-fast-jitter", "legit", "-", "1.21, slot keys rolled under clicks 65 ms apart, 30 ms"
+                + " jitter", 425, c -> {
+                    c.protocol = Protocols.V1_21;
+                    c.gap = 65D;
+                    c.spread = 12D;
+                    c.lead = 20D;
+                    c.jitter = 30D;
+                }));
+        s.add(anchor("sim19-anchoraura", "cheat", "AnchorAuraA", "places, charges and sets off in three ticks",
+                411, c -> c.delayMin = c.delayMax = 1));
+        s.add(anchor("sim19-anchoraura-random-delay", "cheat", "AnchorAuraA", "0-2 ticks between the clicks", 412, c -> {
+            c.delayMin = 0;
+            c.delayMax = 2;
+        }));
+        s.add(anchor("sim19-anchoraura-slow", "cheat", "AnchorAuraA", "3 ticks between the clicks, always", 413,
+                c -> c.delayMin = c.delayMax = 3));
+
+        // Totems of undying that pop, and an off hand filled again (TotemSimulation).
+        s.add(totem("sim19-legit-totem", "legit", "-", "1.21.11, slot key and swap key once it sees the pop", 415,
+                c -> { }));
+        s.add(totem("sim19-legit-totem-screen", "legit", "-", "1.20, inventory open and the mouse on a totem, 170 ms"
+                + " from pop to key, 80 ms ping", 416, c -> {
+                    c.protocol = Protocols.V1_20;
+                    c.hand = TotemSimulation.Hand.SCREEN;
+                    c.reaction = 170D;
+                    c.spread = 20D;
+                    c.oneWay = 40D;
+                    c.jitter = 4D;
+                }));
+        s.add(totem("sim19-legit-totem-hold-1.12", "legit", "-", "1.12, the swap key held for seconds at a time, 30 fps", 417,
+                c -> {
+                    c.protocol = Protocols.V1_12;
+                    c.hand = TotemSimulation.Hand.HOLD;
+                    c.fps = 30D;
+                }));
+        s.add(totem("sim19-legit-totem-spam", "legit", "-", "1.21.5, the swap key pressed all the time", 418, c -> {
+            c.protocol = Protocols.V1_21_5;
+            c.hand = TotemSimulation.Hand.SPAM;
+        }));
+        s.add(totem("sim19-legit-totem-hotbar", "legit", "-", "1.21.11, takes the next totem from the hotbar, slots changed"
+                + " all the time", 423, c -> {
+                    c.hotbar = true;
+                    c.scroll = 1D;
+                }));
+        s.add(totem("sim19-legit-totem-panic", "legit", "-", "1.21, the swap key pressed 2-5 times around every hit", 426,
+                c -> {
+                    c.protocol = Protocols.V1_21;
+                    c.hand = TotemSimulation.Hand.PANIC;
+                }));
+        s.add(totem("sim19-legit-totem-own-anchors", "legit", "-", "1.21.11, pops itself with anchors and swaps 80 ms after"
+                + " its click", 427, c -> {
+                    c.own = 1D;
+                }));
+        s.add(totem("sim19-autototem", "cheat", "AutoTotemA", "swap key in the tick that saw the pop", 419,
+                c -> c.delayMin = c.delayMax = 0));
+        s.add(totem("sim19-autototem-random-delay", "cheat", "AutoTotemA", "1.20, 0-2 ticks later", 420, c -> {
+            c.protocol = Protocols.V1_20;
+            c.delayMin = 0;
+            c.delayMax = 2;
+        }));
+        s.add(totem("sim19-autototem-slow", "cheat", "AutoTotemA", "clicks the totem into the off-hand slot 4 ticks later,"
+                + " always", 421, c -> {
+                    c.delayMin = c.delayMax = 4;
+                    c.clicks = true;
+                }));
+        s.add(totem("sim19-autototem-hotbar", "cheat", "AutoTotemA", "takes a totem from the hotbar 0-1 ticks later", 424, c -> {
+            c.delayMin = 0;
+            c.delayMax = 1;
+            c.hotbar = true;
+        }));
+
         // 1.7.10 clients through ViaRewind (protocol 5, no INTERACT_AT): every check judges them.
         List<Scenario> legacy = new ArrayList<>();
         for (Scenario base : s) {
@@ -1389,6 +1554,52 @@ final class SimScenarios {
             c.durationMs = 300_000;
             tweak.accept(c);
         });
+    }
+
+    /**
+     * {@link CrystalSimulation} models a 1.9+ client's clicks, picks and slots tick by tick; its aim is not a human's, so
+     * the checks that count what an aim does are out ({@code CrystalPvpTest} has them).
+     */
+    static final String[] CRYSTAL_SCOPE = {"CrystalAura", "AnchorAura", "KillAuraA", "KillAuraB", "KillAuraG",
+            "KillAuraI", "AutoClicker", "FastPlace", "FastBreak", "AutoTool", "Nuker", "InteractB", "InteractC", "InteractF",
+            "BadPackets", "PacketOrder"};
+
+    private static Scenario crystal(String name, String label, String expected, String notes, long seed, int protocol,
+                                    Hand hand, Aura aura, Consumer<CrystalSimulation.Config> tweak) {
+        return new Scenario(name, label, expected, "-", notes, CRYSTAL_SCOPE, protocol, sink -> {
+            CrystalSimulation.Config c = new CrystalSimulation.Config();
+            c.seed = seed;
+            c.protocol = protocol;
+            c.hand = hand;
+            c.aura = aura;
+            tweak.accept(c);
+            new CrystalSimulation(c, sink).run();
+        });
+    }
+
+    /** {@link AnchorSimulation}: a player that stands still; only its slot keys and clicks are modelled. */
+    static final String[] ANCHOR_SCOPE = {"CrystalAura", "AnchorAura", "AutoClicker", "BadPackets", "PacketOrder"};
+
+    private static Scenario anchor(String name, String label, String expected, String notes, long seed,
+                                   Consumer<AnchorSimulation.Config> tweak) {
+        return new Scenario(name, label, expected, "-", notes, ANCHOR_SCOPE, Protocols.V1_21_11, sink -> {
+            AnchorSimulation.Config c = new AnchorSimulation.Config();
+            c.seed = seed;
+            tweak.accept(c);
+            new AnchorSimulation(c, sink).run();
+        });
+    }
+
+    /** {@link TotemSimulation}: a player that stands still; only its swap key and off-hand clicks are modelled. */
+    static final String[] TOTEM_SCOPE = {"AutoTotem", "CrystalAura", "AnchorAura", "PacketOrder"};
+
+    private static Scenario totem(String name, String label, String expected, String notes, long seed,
+                                  Consumer<TotemSimulation.Config> tweak) {
+        TotemSimulation.Config config = new TotemSimulation.Config();
+        config.seed = seed;
+        tweak.accept(config);
+        return new Scenario(name, label, expected, "-", notes, TOTEM_SCOPE, config.protocol,
+                sink -> new TotemSimulation(config, sink).run());
     }
 
     private static Scenario network(String name, String label, String expected, String notes, long seed,

@@ -16,6 +16,8 @@ import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
+import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
+import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
@@ -62,6 +64,8 @@ import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
+import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
 import com.rajozost.anticheat.core.rating.CheatRating;
 import com.rajozost.anticheat.core.rating.CheckProfile;
 import com.rajozost.anticheat.core.rating.LinkQuality;
@@ -321,6 +325,9 @@ class CorpusTest {
             case "HitSelect":
             case "AutoFish":
             case "HorseJump":
+            case "CrystalAura":
+            case "AnchorAura":
+            case "AutoTotem":
                 return true;
             default:
                 return WTapChecks.judges(t) || VelocityChecks.judges(t) || VelocityHitChecks.judges(t)
@@ -488,6 +495,12 @@ class CorpusTest {
             ctx.addListeners(checks);
             ctx.addAttackListener(validator);
             ctx.addListeners(timer);
+            if (via) {
+                ctx.addListeners(new CrystalAuraChecks(cfg, rate));
+                ctx.addListeners(new AnchorAuraChecks(cfg, rate));
+                ctx.addListeners(new AutoTotemChecks(cfg, rate));
+                ctx.addListeners(new ClickPointChecks(cfg, rate));
+            }
             ctx.addAttackListener(killAura);
             ctx.addTickListener(killAura);
             ctx.addFlagListener(killAura);

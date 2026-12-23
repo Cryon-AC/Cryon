@@ -3,9 +3,9 @@ package com.rajozost.anticheat.core.check.badpackets;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -172,10 +172,10 @@ import java.util.function.Supplier;
  * <p>Each failure adds 2 (threshold 2.5: the second one within 10 judged packets is confirmed). O(1) per answer and per
  * tick (the round-trip scan only runs once the age is already over the limit); allocates only when it reports.
  */
-public final class BadPacketsChecks implements PlayerContext.TransactionListener, PlayerContext.TickListener,
-        PlayerContext.FlagListener, PlayerContext.ItemUseListener, PlayerContext.TeleportAnswerListener,
-        PlayerContext.VehicleListener, PlayerContext.WindowListener, PlayerContext.PacketFieldListener,
-        PlayerContext.InteractListener {
+public final class BadPacketsChecks extends CheckFamily implements PlayerContext.TransactionListener,
+        PlayerContext.TickListener, PlayerContext.FlagListener, PlayerContext.ItemUseListener,
+        PlayerContext.TeleportAnswerListener, PlayerContext.VehicleListener, PlayerContext.WindowListener,
+        PlayerContext.PacketFieldListener, PlayerContext.InteractListener {
 
     /** BadPacketsE: {@code positionUpdateTicks >= 20} sends a position, so at most 20 ticks in a row omit it. */
     static final int MAX_NO_POSITION_TICKS = 21;
@@ -258,10 +258,6 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private static final long MS = 1_000_000L;
     private static final double B_FULL_WEIGHT_MS = 2000.0D;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-
-    private final SubCheck[] checks = SubCheck.of(TYPES);
     private long judged;
     private long judgedTicks;
     private long judgedSlots;
@@ -379,14 +375,13 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     private long maxExcessNanos;
 
     public BadPacketsChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, TYPES);
     }
 
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         judged++;
-        CheckSettings s = config.get().get(CheckType.BADPACKETS_A);
+        CheckSettings s = settings(CheckType.BADPACKETS_A);
         checks[0].pass(s);
         judgeSilence(player, nanos - rttNanos, nanos);
     }
@@ -449,7 +444,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
 
     @Override
     public void onTransactionAnomaly(PlayerContext player, int skipped, short actionId, long nanos) {
-        CheckSettings s = config.get().get(CheckType.BADPACKETS_A);
+        CheckSettings s = settings(CheckType.BADPACKETS_A);
         if (!s.enabled || player.latency().hasOverflowed()) {
             return;
         }
@@ -584,7 +579,7 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
                         : "ignored a teleport or a rotation (answered a later ping without answering it)");
             }
         }
-        CheckSettings s = config.get().get(CheckType.BADPACKETS_B);
+        CheckSettings s = settings(CheckType.BADPACKETS_B);
         checks[1].pass(s);
         LatencyTracker latency = player.latency();
         if (s.enabled) {
@@ -863,12 +858,12 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     }
 
     private void pass(int i) {
-        CheckSettings s = config.get().get(TYPES[i]);
+        CheckSettings s = settings(TYPES[i]);
         checks[i].pass(s);
     }
 
     private void judge(PlayerContext player, int i, String detail) {
-        CheckSettings s = config.get().get(TYPES[i]);
+        CheckSettings s = settings(TYPES[i]);
         if (s.enabled) {
             fail(player, i, s, 2.0D, 1.0D, detail);
         }
@@ -879,15 +874,6 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------
-
-    private static int index(CheckType type) {
-        for (int i = 0; i < TYPES.length; i++) {
-            if (TYPES[i] == type) {
-                return i;
-            }
-        }
-        throw new IllegalArgumentException(type.id() + " is not a BadPackets check");
-    }
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
@@ -1347,17 +1333,5 @@ public final class BadPacketsChecks implements PlayerContext.TransactionListener
     /** BadPacketsB: largest unanswered age above the round trip seen while ticking, once it passed the limit's age. */
     public long maxExcessNanos() {
         return maxExcessNanos;
-    }
-
-    public double buffer(CheckType type) {
-        return checks[index(type)].buffer();
-    }
-
-    public int violations(CheckType type) {
-        return checks[index(type)].violations();
-    }
-
-    public long failures(CheckType type) {
-        return checks[index(type)].failures();
     }
 }

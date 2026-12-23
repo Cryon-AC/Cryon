@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.autofish;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -45,8 +46,9 @@ import java.util.function.Supplier;
  * The reaction took at most the time from writing the bite to that arrival less the fastest recent round trip (each way
  * took at least its share of it), and it fails up to {@value #FAST_MS} ms; the windows above are their ticks' length.
  */
-public final class AutoFishChecks implements PlayerContext.FishListener, PlayerContext.TransactionListener,
-        PlayerContext.TickListener, PlayerContext.ItemUseListener, PlayerContext.FlagListener {
+public final class AutoFishChecks extends CheckFamily implements PlayerContext.FishListener,
+        PlayerContext.TransactionListener, PlayerContext.TickListener, PlayerContext.ItemUseListener,
+        PlayerContext.FlagListener {
 
     /** Fastest reaction (client ticks after hearing the bite) that fails. */
     static final int FAST_TICKS = 1;
@@ -57,13 +59,11 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
     private static final long MS = 1_000_000L;
     private static final long TICK_NANOS = 50L * MS;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
     /** AutoFishB: a reel-in this many client ticks after the bait was heard, at most, took the bait. */
     public static final int BAIT_WINDOW_TICKS = 10;
 
-    private final SubCheck check = new SubCheck(CheckType.AUTOFISH_A);
-    private final SubCheck baitCheck = new SubCheck(CheckType.AUTOFISH_B);
+    private final SubCheck check = sub(CheckType.AUTOFISH_A);
+    private final SubCheck baitCheck = sub(CheckType.AUTOFISH_B);
 
     /** Transaction written before the last bite the client has not answered past yet, or -1. */
     private long biteSeq = -1;
@@ -98,8 +98,7 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
     public static final int BAIT_VOIDED = -2;
 
     public AutoFishChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B);
     }
 
     @Override
@@ -293,7 +292,7 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
     /** {@code ticks}: the reel-in's reaction to the bait, or -1 when the bait was left alone. */
     private void judgeBait(PlayerContext player, int ticks) {
         report(ticks);
-        CheckSettings s = config.get().get(CheckType.AUTOFISH_B);
+        CheckSettings s = settings(CheckType.AUTOFISH_B);
         if (!s.enabled || !baitCounts) {
             return;
         }
@@ -309,7 +308,7 @@ public final class AutoFishChecks implements PlayerContext.FishListener, PlayerC
 
     /** {@code ticks}: the client ticks counted, or -1 for a client judged by time. */
     private void judge(PlayerContext player, int ticks, boolean fast, long elapsedNanos) {
-        CheckSettings s = config.get().get(CheckType.AUTOFISH_A);
+        CheckSettings s = settings(CheckType.AUTOFISH_A);
         if (!s.enabled) {
             return;
         }

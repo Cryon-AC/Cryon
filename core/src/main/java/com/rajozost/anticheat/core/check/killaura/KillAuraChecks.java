@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.check.noslow.SureUse;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.combat.HitCrystals;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -141,7 +142,10 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
      * server ignores it, so it must not move their target or break their runs.
      */
     private int firstPlayer = -1;
+    /** The same for an end crystal of a 1.9+ client. */
+    private int firstCrystal = -1;
     private final int[] targets = new int[MAX_TICK_ATTACKS];
+    private final boolean[] opensUp = new boolean[MAX_TICK_ATTACKS];
     private final int[] orderFlags = new int[MAX_TICK_ATTACKS];
     /** The client knows the target (KillAuraB): any status but an unknown id or one it has not spawned. */
     private final boolean[] known = new boolean[MAX_TICK_ATTACKS];
@@ -259,6 +263,10 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         }
         int i = count++;
         targets[i] = a.targetId;
+        opensUp[i] = mob != null && HitCrystals.opensUp(player, a.targetId);
+        if (opensUp[i] && firstCrystal < 0) {
+            firstCrystal = a.targetId;
+        }
         // KillAuraB holds whatever the geometry (degraded, held, a vehicle, a mob): one mouse-over per tick.
         known[i] = a.status != AttackResult.Status.UNKNOWN_TARGET && a.status != AttackResult.Status.NOT_ON_CLIENT
                 || mob != null && mob.spawnedOnClient(player.latency().ackedSequence());
@@ -547,6 +555,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         count = 0;
         knownAttack = false;
         firstPlayer = -1;
+        firstCrystal = -1;
     }
 
     /**
@@ -614,7 +623,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         digStarted = false;
         multiTick.onTick(player, cfg, unknown, forced, gap, sink);
         aim.onTick(player, cfg, knownAttack, unknown, forced, gap, rotation.step(), sink);
-        silent.onTick(player, cfg, firstPlayer, unknown, forced, gap, sink);
+        silent.onTick(player, cfg, firstPlayer >= 0 ? firstPlayer : firstCrystal, unknown, forced, gap, sink);
         correction.onTick(player, cfg.get(CheckType.AIM_M), firstPlayer, unknown || spectator, forced, gap, sink);
         reflex.onTick(player, cfg.get(CheckType.AIM_P), firstPlayer, unknown || spectator, forced, gap,
                 rotation.step(), sink);
@@ -652,6 +661,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         count = 0;
         knownAttack = false;
         firstPlayer = -1;
+        firstCrystal = -1;
     }
 
     /** KillAuraA for 1.9+: every attack of the tick passes, but those that came without their swing. */
@@ -771,7 +781,8 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         judgedTicks++;
         for (int i = 0; i < count; i++) {
             for (int j = i + 1; j < count; j++) {
-                if (targets[i] != targets[j] && known[i] && known[j]
+                // A crystal that was hit first may be gone for the second click (HitCrystals).
+                if (targets[i] != targets[j] && known[i] && known[j] && !opensUp[i]
                         && ackedAtArrival[i] == ackedAtArrival[j] && answersAtArrival[i] == answersAtArrival[j]) {
                     multi.fail(player, s, sink, 1.0D, String.format(
                             "attacked #%d and #%d in one tick (%d attacks)", targets[i], targets[j], count));

@@ -86,6 +86,9 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 | `KillAuraSimulation` with `Profile.human` (a hand and clicks fitted to a legit corpus trace, `docs/HUMAN-MODEL.md`; opponents stand still) | Aim, KillAura, Reach, Hitbox, Misplace, AutoClicker | legit only: each of the 14 fitted hands with its trace's clicks (or another player's), 40/80/150 ms, 60-240 fps, 2-12 s fights; `NetworkSimulation.Clicker.HUMAN`: each of the 7 fitted clickers in 6-15 s fights (network scope) |
 | `KillAuraSimulation` with `SprintReset` / `hitSelectWait` (1.8.9 click, sprint and flying order, mouse-over; a 9-12 CPS hand; `reportSelfFlags`: the server's echo of the own flags, as live servers report it) | WTap, HitSelect | legit: hand W-tap (9 and 12 CPS), double-tap sprinter (exact toggle timer), blockhitting hand, two 30-minute stress hands (`resetRepeat`: a rhythm; `handDelays`: the most hit-locked and the most regular delay measured); sprint reset module (perfect, random hold with and without echo reports, fixed delay), HitSelect 10 ticks |
 | `AutomationSimulation` (a standing 1.8.9 player: `runTick`'s packet order, `onUpdateWalkingPlayer`'s position and rotation rules, the join and server teleports; a 1.8.8 server that advances item use, bow draw and regeneration per flying packet) | AutoPot, Refill, ChestStealer, WTap, FastBow, AutoFish, HorseJump, AutoBlock, AntiFireball, BadPackets, PacketOrder, Timer, TickBase, Blink, PingSpoof, FakeLag | legit by hand: pots (40 and 150 ms), soup, refill, a chest (40 and 150 ms), eating (40 and 300 ms), regeneration, bow, fishing (40 and 150 ms, with and without the AutoFishB baits), deaths (40 and 300 ms), a horse, standing, server teleports, fireballs hit back (40 and 150 ms; also as 1.12.2, 1.21.1, 1.21.4 and 1.21.11 clients, `Config.protocol`) and a blaze's; the player-automation modules below |
+| `CrystalSimulation` (a 1.9-1.21.11 player on a modern server who places and hits end crystals: the client in frames, its keys and clicks per tick, the server's tick, explosions that drop frames, ping swings, an own proxy) | CrystalAura, AnchorAura, AutoClicker, BadPackets, FastPlace, KillAura, PacketOrder | legit by hand: in turn, spamming, use held down, following a swinging ping, waiting for each crystal; a crystal aura (also with random and long delays and on 1.12) and a crystal triggerbot |
+| `AnchorSimulation` (a 1.16-1.21.11 player on a modern server who places, charges and sets off respawn anchors) | as above | legit by hand: key and click in turn, and slot keys rolled under a burst of clicks; anchor auras |
+| `TotemSimulation` (a 1.11-26.4 player on a modern server whose totems pop: the client in frames, the swap key in ticks or on a screen, key repeats) | AutoTotem, AnchorAura, CrystalAura, PacketOrder | legit by hand: slot key and swap key once it sees the pop, the mouse on a totem in the open inventory, the swap key held or pressed all the time, totems taken from the hotbar; AutoTotem and AutoDoubleHand modules |
 
 `NetworkSimulation.Config.timerSpeed` (added for the simulator) runs the client's ticks every `50 / timerSpeed` ms.
 
@@ -219,6 +222,21 @@ fishing with baits.
 | `antifireball-no-rotate` | the same with rotations off | AntiFireballA 67 |
 | `antifireball-small` | the same against a blaze's small fireballs | AntiFireballB 63 |
 | `sim19-antifireball-*` | the three on 1.12.2, 1.21.1, 1.21.4 and 1.21.11 clients (each release's fireball flight, idle ticks not sent) | AntiFireballA or B |
+| `sim19-crystalaura` | CrystalAura, 1.21.11: places and hits on four blocks around it as soon as it can | CrystalAuraA 260, also AutoClickerA, AutoClickerB, AutoClickerD, AutoClickerE, AutoClickerH, AutoClickerI, AutoClickerJ, BadPacketsV, FastPlaceA, InteractF, KillAuraG, KillAuraI |
+| `sim19-crystalaura-random-delay` | the same with a random extra tick before each hit and each place | CrystalAuraA 1251, also AutoClickerH, BadPacketsV, InteractF, KillAuraG |
+| `sim19-crystalaura-1.12` | the same aura on a 1.12 client, which skips idle ticks | CrystalAuraA 180, also AutoClickerB, AutoClickerD, AutoClickerH, AutoClickerI, BadPacketsV, FastPlaceA, InteractF, KillAuraI |
+| `sim19-crystal-triggerbot` | the hand places and aims, the module hits | CrystalAuraA 10, also KillAuraI |
+| `sim19-crystalaura-slow` | CrystalAura with 4-12 ticks before each hit and each place, turns by whole mouse steps | CrystalAuraA 756, also BadPacketsV, InteractF, KillAuraG |
+| `sim19-crystalaura-no-rotations` | CrystalAura that never turns: the hand aims, the module clicks the middle of the block 4-12 ticks later | InteractF 277 |
+| `sim19-crystalaura-offhand` | CrystalAura that sends the off hand's click alone, 3-6 ticks before each hit and each place, one degree off | InteractF 1615, also AutoClickerJ, BadPacketsV, KillAuraG |
+| `sim19-crystalaura-inexact` | CrystalAura with 3-6 ticks before each hit and each place, one degree off | KillAuraG 243, also BadPacketsV |
+| `sim19-anchoraura` | AnchorAura: places, charges and sets off a tick apart | AnchorAuraA 288 |
+| `sim19-anchoraura-random-delay` | the same with 0-2 ticks between the clicks | AnchorAuraA 303, also PacketOrderC |
+| `sim19-anchoraura-slow` | the same with 3 ticks between the clicks, always | AnchorAuraA 33 |
+| `sim19-autototem` | AutoTotem: swap key in the tick that saw the pop | AutoTotemA 81 |
+| `sim19-autototem-random-delay` | the same 0-2 ticks later, on 1.20 | AutoTotemA 36 |
+| `sim19-autototem-slow` | clicks the totem into the off-hand slot 4 ticks later, always | AutoTotemA 21 |
+| `sim19-autototem-hotbar` | AutoDoubleHand: takes a totem from the hotbar 0-1 ticks after the pop | AutoTotemA 49 |
 
 AutoFishB's bait is a `serverFishSignal` record (`FISH_BAIT`); `CorpusTest` calls `baitSent` on it as `FishBaitService` does, judging the invisible variants only (silent, move).
 `InventoryChecks` (InventoryWalkA-C) runs in `CorpusTest` and the simulator from 2026-12-22; it moved no flag on the

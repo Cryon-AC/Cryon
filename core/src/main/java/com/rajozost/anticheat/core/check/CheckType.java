@@ -343,7 +343,7 @@ public enum CheckType {
     TICKBASE_A("TickBase", "A", "skipped ticks while running, then made them up and hit"),
     /** TickBaseA's pause with a shorter lead: 2 ticks, or more at a high ping. */
     TICKBASE_B("TickBase", "B", "skipped ticks while running (short pause), then made them up and hit"),
-    /** Rotation jumped onto the attacked player only for the attack and straight back (silent aura). */
+    /** Rotation jumped onto the attacked player, on 1.9+ also an end crystal, only for the attack and straight back. */
     KILLAURA_G("KillAura", "G", "turned onto its target only for the attack and straight back"),
     /** Keys turned against every turn of the sent yaw: the walk follows a hidden camera (Movement fix). */
     /** Every click next to a player hit, though the crosshair kept leaving it: clicks only on target (triggerbot). */
@@ -481,7 +481,15 @@ public enum CheckType {
     /** Modern servers: more speed than the last tick's motion, the ground and the keys give. */
     VEHICLE_B("Vehicle", "B", "moved a boat or mount faster than it can go"),
     /** Modern servers: vehicle moves no client tick sends, or a move the server took back and the client ignored. */
-    VEHICLE_C("Vehicle", "C", "sent vehicle moves no client sends");
+    VEHICLE_C("Vehicle", "C", "sent vehicle moves no client sends"),
+    /** Hits and places end crystals sooner than a hand can answer to them, or aims at their exact middle. */
+    CRYSTALAURA_A("CrystalAura", "A", "placed, hit or aimed at end crystals as no hand can"),
+    /** Three clicks and two slot changes within 2 ticks, or exactly as many ticks apart every time. */
+    ANCHORAURA_A("AnchorAura", "A", "placed, charged and set off respawn anchors as no hand can"),
+    /** A new totem in a hand within 2 ticks of the client seeing one pop, or exactly as many ticks after every pop. */
+    AUTOTOTEM_A("AutoTotem", "A", "had a new totem in hand after a pop as no hand can"),
+    /** Modern servers: a right click on a block whose point, hand or prediction number the game never sends. */
+    INTERACT_F("Interact", "F", "clicked or dug a block as the game never does");
 
     private final String family;
     private final String letter;

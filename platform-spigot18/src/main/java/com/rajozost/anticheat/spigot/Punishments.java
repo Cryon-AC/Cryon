@@ -90,6 +90,10 @@ public final class Punishments {
             case INTERACT_C:
             case INTERACT_D:
             case INTERACT_E:
+            case INTERACT_F:
+            case CRYSTALAURA_A:
+            case ANCHORAURA_A:
+            case AUTOTOTEM_A:
             case AUTOFISH_A:
             case AUTOFISH_B:
             case JUMP_A:

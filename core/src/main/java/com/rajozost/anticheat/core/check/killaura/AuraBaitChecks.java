@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -41,7 +42,7 @@ import java.util.function.Supplier;
  *
  * <p>O(1) per tick while a bait is shown; nothing otherwise. Allocates only when it reports.
  */
-public final class AuraBaitChecks implements PlayerContext.TickListener {
+public final class AuraBaitChecks extends CheckFamily implements PlayerContext.TickListener {
 
     /** Blocks behind the player's feet, along the look's horizontal direction. */
     public static final double BAIT_DISTANCE = 2.2D;
@@ -55,8 +56,6 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
     /** Half the 1.8 player's height: the angle is measured to the middle of its box. */
     private static final double BAIT_MID = 0.9D;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
     private final Vec3 look = new Vec3();
 
     private int baitId = Integer.MIN_VALUE;
@@ -74,7 +73,7 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
     private boolean unknownView;
     private boolean judgedThisBait;
 
-    private final SubCheck k = new SubCheck(CheckType.KILLAURA_K);
+    private final SubCheck k = sub(CheckType.KILLAURA_K);
     private long behindFailures;
     private long snapFailures;
     private long baits;
@@ -83,8 +82,7 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
     private Consumer<String> report;
 
     public AuraBaitChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.KILLAURA_K);
     }
 
     /**
@@ -105,7 +103,7 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
         this.report = report;
         if (baits > 0 && !judgedThisBait) {
             // The previous bait was never hit: the buffer loses decay.
-            k.pass(config.get().get(CheckType.KILLAURA_K));
+            k.pass(settings(CheckType.KILLAURA_K));
         }
         baitId = entityId;
         baitX = x;
@@ -217,7 +215,7 @@ public final class AuraBaitChecks implements PlayerContext.TickListener {
                         + " been in view)", minBefore, lastAngle));
             }
         }
-        CheckSettings s = config.get().get(CheckType.KILLAURA_K);
+        CheckSettings s = settings(CheckType.KILLAURA_K);
         boolean behind = lastAngle >= LAST_ANGLE;
         if (!s.enabled || unknownView || Double.isNaN(lastAngle) || minBefore < HIDDEN_ANGLE || !behind && !snap) {
             return;

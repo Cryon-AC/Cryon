@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.pingspoof;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -28,8 +29,8 @@ import java.util.function.Supplier;
  * written after it answered), unless a tick after the answer moved by it again, where a vanilla client would have.
  * O(8) per tick and answer, no allocation.
  */
-public final class KnockbackOrderChecks implements PlayerContext.MotionListener, PlayerContext.TickListener,
-        PlayerContext.TransactionListener {
+public final class KnockbackOrderChecks extends CheckFamily implements PlayerContext.MotionListener,
+        PlayerContext.TickListener, PlayerContext.TransactionListener {
 
     /** Velocities judged: at least this up (blocks per tick); smaller ones can be lost in the client's own motion. */
     static final double MIN_UP = 0.1D;
@@ -47,9 +48,7 @@ public final class KnockbackOrderChecks implements PlayerContext.MotionListener,
     /** Its tick and the next both moved as the knockback, the first before the answer. */
     private static final int EARLY = 2;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.PINGSPOOF_H);
+    private final SubCheck check = sub(CheckType.PINGSPOOF_H);
 
     // Velocities in flight, oldest first (a ring of CAPACITY).
     private final long[] seq = new long[CAPACITY];
@@ -74,8 +73,7 @@ public final class KnockbackOrderChecks implements PlayerContext.MotionListener,
     private long ahead;
 
     public KnockbackOrderChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.PINGSPOOF_H);
     }
 
     @Override
@@ -208,7 +206,7 @@ public final class KnockbackOrderChecks implements PlayerContext.MotionListener,
     }
 
     private void resolve(PlayerContext player, int i) {
-        CheckSettings s = config.get().get(CheckType.PINGSPOOF_H);
+        CheckSettings s = settings(CheckType.PINGSPOOF_H);
         if (early[i] == EARLY && !cleared[i]) {
             judged++;
             ahead++;

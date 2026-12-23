@@ -82,6 +82,9 @@ A tick in which the client may have applied a server teleport or respawn is not 
 attacks). The design's extra condition (§5.C, "only if both targets cannot be on one ray") was dropped in review: a ray
 through two players still selects only the nearer one (T3). It had let 82 of 230 two-target ticks of test 2 pass.
 
+On 1.9+ a hit on an end crystal opens up what is behind it (`HitCrystals`, `docs/checks/packetorder.md`): the pair of
+that crystal and a target hit after it is not judged; a target hit before the crystal, and two targets after it, are.
+
 ## KillAuraM: several targets within half a second (2026-12-06)
 
 A switch aura with a short switch delay (100-300 ms) alternates targets between ticks, so KillAuraB (one tick) never
@@ -312,6 +315,14 @@ return the closest legit return on all corpus, archive and project traces is aga
 return is 11.6 degrees, so 5 keeps more than half of that gap (`SilentAimTest` `returnWithinFiveDegreesFails`). The old
 standard 2 is in `RETIRED_DEFAULTS`.
 
+**End crystals (1.9+, 2026-12-22).** An end crystal the client hits counts like a player, its box 2 blocks wide: a
+crystal aura shows the server a look at the crystal only for the tick of the hit, however long it waits and however
+roughly it aims. `CrystalSimulation`: an aura with 3-6 ticks before every click, one degree off, is confirmed in 40 of 40
+fights, 7 s (median) after the start; hands that fight with crystals 0 of 1,580, also hands that flick between two blocks
+up to five times a second (at most 13 single failures in 3,195 turns onto a crystal). Aimed by the hands fitted to real
+players (`HumanHand`), up to two flicks a second: 0 of 900, 13 single failures in 8,062 turns. No real trace yet.
+`SnapTest`, `sim19-crystalaura-inexact`, `sim19-legit-crystal-flick`, `sim19-legit-crystal-human`.
+
 **Buffer.** A failure weighs 2, threshold 2.5: the second is confirmed. Alerts only, ban-vl 0. Bypassed by an aura that
 keeps the rotation on the target (KillAuraF/D), returns more than 5 degrees off the camera, turns back slowly or over 3+ ticks, or jumps mostly in pitch (the gain
 onto the target is measured in yaw: a camera at the floor with the yaw already within 10 degrees of the target).
@@ -505,7 +516,8 @@ before the `C08` block, so the server sees an entity right click, but they build
    An interior point is not made up either while the attacker's eye may be inside a box moved towards it (its ray
    leaves through the far face, inside the vanilla box).
    On a modern server the box is the target's own, from the pose and scale the server stated: inside it, a point must
-   lie on that box's surface. While a change of either is in flight only a point outside every box is made up.
+   lie on that box's surface. While a change of either is in flight only a point outside every box is made up
+   (2026-12-22, found by the fuzzer: a right click on a player scaled below 1 failed).
 3. `rightClickMouse` is not called while an item is in use, nor in a tick that releases one (the same rule as
    KillAuraE for attacks). Two right clicks in one tick after a `C08` are vanilla (two presses of the use key).
 

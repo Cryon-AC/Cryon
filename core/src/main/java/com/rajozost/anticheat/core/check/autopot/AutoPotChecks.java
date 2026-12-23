@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.autopot;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -61,9 +62,9 @@ import java.util.function.Supplier;
  * the use's rotation. AutoPotB fails any other one (exact, no {@code margin}), at any angle. Riding (a boat turns its
  * passenger after the keys) and {@value #FORCED_GRACE_TICKS} ticks after a server rotation are not judged.
  */
-public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerContext.PlaceListener,
-        PlayerContext.DigListener, PlayerContext.TickListener, PlayerContext.HealthListener,
-        PlayerContext.UseRotationListener {
+public final class AutoPotChecks extends CheckFamily implements PlayerContext.FlagListener,
+        PlayerContext.PlaceListener, PlayerContext.DigListener, PlayerContext.TickListener,
+        PlayerContext.HealthListener, PlayerContext.UseRotationListener {
 
     static final float MIN_JUMP_DEGREES = 20.0F;
     /** AutoPotB, 1.17+: ticks after a server rotation a use is not judged (the client may still load chunks). */
@@ -88,11 +89,9 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     /** AutoPotC: the share is judged every this many heals of all sessions. */
     static final long LONG_TERM_STEP = 10;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck order = new SubCheck(CheckType.AUTOPOT_A);
-    private final SubCheck rotation = new SubCheck(CheckType.AUTOPOT_B);
-    private final SubCheck reaction = new SubCheck(CheckType.AUTOPOT_C);
+    private final SubCheck order = sub(CheckType.AUTOPOT_A);
+    private final SubCheck rotation = sub(CheckType.AUTOPOT_B);
+    private final SubCheck reaction = sub(CheckType.AUTOPOT_C);
     private final TickSpans spans = new TickSpans();
 
     private static final String[] USES = {null, "attack", "item use", "block click"};
@@ -145,8 +144,7 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     private volatile long priorReflexHeals;
 
     public AutoPotChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.AUTOPOT_A, CheckType.AUTOPOT_B, CheckType.AUTOPOT_C);
     }
 
     @Override
@@ -234,7 +232,7 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
         if (!judged) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.AUTOPOT_B);
+        CheckSettings s = settings(CheckType.AUTOPOT_B);
         if (!s.enabled) {
             return;
         }
@@ -304,7 +302,7 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
         if (total % LONG_TERM_STEP != 0 || total < LONG_TERM_MIN) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.AUTOPOT_C);
+        CheckSettings s = settings(CheckType.AUTOPOT_C);
         if (!s.enabled) {
             return;
         }
@@ -355,7 +353,7 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
         if (used == 0 || skip) {
             return;
         }
-        CheckSettings s = config.get().get(CheckType.AUTOPOT_A);
+        CheckSettings s = settings(CheckType.AUTOPOT_A);
         if (!s.enabled) {
             return;
         }
@@ -376,7 +374,7 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
         boolean spansOneTick = oneTick && oneTickLast;
         oneTickLast = oneTick;
         if (useAfterLast && have0 && have1 && !skip && !forced && !forcedLast && spansOneTick) {
-            CheckSettings s = config.get().get(CheckType.AUTOPOT_B);
+            CheckSettings s = settings(CheckType.AUTOPOT_B);
             if (s.enabled) {
                 usesJudged++;
                 float jump = distance(yaw1, pitch1, yaw0, pitch0);
@@ -425,21 +423,5 @@ public final class AutoPotChecks implements PlayerContext.FlagListener, PlayerCo
     /** Item uses judged by AutoPotB. */
     public long usesJudged() {
         return usesJudged;
-    }
-
-    public long failures(CheckType type) {
-        return sub(type).failures();
-    }
-
-    public int violations(CheckType type) {
-        return sub(type).violations();
-    }
-
-    public double buffer(CheckType type) {
-        return sub(type).buffer();
-    }
-
-    private SubCheck sub(CheckType type) {
-        return type == CheckType.AUTOPOT_A ? order : type == CheckType.AUTOPOT_B ? rotation : reaction;
     }
 }

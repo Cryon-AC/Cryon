@@ -1695,6 +1695,9 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.PACKETORDER_A, "Hit/right-clicked an entity and a block, or two different things, in the same tick (vanilla: one crosshair target per tick). Aura + Scaffold/Nuker, multi-aura.");
         CHECK_TEXT.put(CheckType.PACKETORDER_C, "Switched hotbar slot where a 1.8.9 client never sends it (only at the tick start or right before an attack, dig or use). NoSlow and AutoBlock switch modes.");
         CHECK_TEXT.put(CheckType.PACKETORDER_D, "Opened the inventory, dropped an item or clicked a window in an order no tick sends, or fought in the tick a window closed (AutoArmor, InventoryCleaner, AutoPot, ChestStealer).");
+        CHECK_TEXT.put(CheckType.CRYSTALAURA_A, "Places and hits end crystals the moment the last one is gone or the new one is there, before a hand can react, or aims at their exact middle.");
+        CHECK_TEXT.put(CheckType.ANCHORAURA_A, "Places, charges and sets off respawn anchors within 2 ticks, or in exactly the same ticks every time.");
+        CHECK_TEXT.put(CheckType.AUTOTOTEM_A, "Has a new totem in hand within 2 ticks of seeing one pop, or exactly as many ticks after every pop.");
         CHECK_TEXT.put(CheckType.PACKETORDER_E, "Picked up and shift-clicked items in the same tick (vanilla: all clicks of a tick see the same shift key). AutoArmor, InventoryCleaner, Refill.");
         CHECK_TEXT.put(CheckType.PACKETORDER_B, "Dug (START/FINISH) without an arm swing in the same tick (vanilla always swings). Packet Nuker, FastBreak, GhostHand.");
         CHECK_TEXT.put(CheckType.AUTOTOOL_A, "Switched to the tool in the tick digging started, twice or more in a row.");
@@ -1727,6 +1730,8 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.INTERACT_B, "Used or dug a block through another player.");
         CHECK_TEXT.put(CheckType.INTERACT_C, "Dug a block further away than 4.5 blocks.");
         CHECK_TEXT.put(CheckType.INTERACT_D, "Dug a block it was not looking at.");
+        CHECK_TEXT.put(CheckType.INTERACT_F, "Clicked or dug a block as the game never does: past its look, out of reach,"
+                + " with the off hand alone or with a made-up packet (modern servers).");
         CHECK_TEXT.put(CheckType.INTERACT_E, "Dug a face of a block that faces away from its eye (Nuker, packet miner).");
         CHECK_TEXT.put(CheckType.FASTPLACE_C, "Clicked at a fixed beat every 2nd or 3rd tick many times in a row (held button: every 4th).");
         CHECK_TEXT.put(CheckType.FASTPLACE_B, "Clicked two different blocks in the same tick.");

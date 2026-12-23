@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.tickbase;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -44,8 +45,8 @@ import java.util.function.Supplier;
  * TickBaseB's (a pause of 2 ticks, or longer ones at a high ping). O(1) per packet (O(30) in a proven pause), no
  * allocation unless it reports.
  */
-public final class TickBaseChecks implements PlayerContext.TickListener, PlayerContext.TransactionListener,
-        AttackListener {
+public final class TickBaseChecks extends CheckFamily implements PlayerContext.TickListener,
+        PlayerContext.TransactionListener, AttackListener {
 
     static final int LEAD_MS = 100;
     static final int PROMPT_SPAN_MS = 75;
@@ -76,10 +77,8 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
     private static final long TICK_NANOS = 50L * MS;
     private static final long NONE = Long.MIN_VALUE;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck check = new SubCheck(CheckType.TICKBASE_A);
-    private final SubCheck shortPause = new SubCheck(CheckType.TICKBASE_B);
+    private final SubCheck check = sub(CheckType.TICKBASE_A);
+    private final SubCheck shortPause = sub(CheckType.TICKBASE_B);
 
     private long lastSent = NONE;
     private long lastSequence = NONE;
@@ -135,8 +134,7 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
     }
 
     TickBaseChecks(Supplier<CheckConfig> config, ViolationSink sink, Floor floor) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.TICKBASE_A, CheckType.TICKBASE_B);
         this.floor = floor;
     }
 
@@ -171,7 +169,7 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
     }
 
     private long marginNanos(CheckType type) {
-        return Math.round(config.get().get(type).margin * MS);
+        return Math.round(settings(type).margin * MS);
     }
 
     /** The proof that a frame skipped a due tick, from the answers since the last flying packet (class comment). */
@@ -210,8 +208,8 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
         if (episode) {
             makeUp(player, nanos);
         } else {
-            check.pass(config.get().get(CheckType.TICKBASE_A));
-            shortPause.pass(config.get().get(CheckType.TICKBASE_B));
+            check.pass(settings(CheckType.TICKBASE_A));
+            shortPause.pass(settings(CheckType.TICKBASE_B));
         }
         if (skipped.proven || prompt.proven && writesDense && maxExcess <= PROMPT_EXCESS_MS * MS
                 && lead + floorNanos >= PROMPT_SPAN_MS * MS + marginNanos(CheckType.TICKBASE_B)) {
@@ -292,7 +290,7 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
     private void finish(PlayerContext player) {
         episode = false;
         CheckType type = episodeLong ? CheckType.TICKBASE_A : CheckType.TICKBASE_B;
-        CheckSettings s = config.get().get(type);
+        CheckSettings s = settings(type);
         if (!attacked || !s.enabled || ahead < needed) {
             return;
         }
@@ -304,22 +302,6 @@ public final class TickBaseChecks implements PlayerContext.TickListener, PlayerC
     /** Pauses with proof that a frame skipped a due tick, judged or not. */
     public long episodes() {
         return episodes;
-    }
-
-    public long failures(CheckType type) {
-        return sub(type).failures();
-    }
-
-    public int violations(CheckType type) {
-        return sub(type).violations();
-    }
-
-    public double buffer(CheckType type) {
-        return sub(type).buffer();
-    }
-
-    private SubCheck sub(CheckType type) {
-        return type == CheckType.TICKBASE_B ? shortPause : check;
     }
 
     public static boolean judges(CheckType type) {

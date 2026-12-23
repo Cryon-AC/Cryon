@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.combat.HitCrystals;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.TickSpans;
@@ -58,7 +59,8 @@ import java.util.function.Supplier;
  *       count. AutoArmor, InventoryCleaner, Refill and ChestStealer modules that mix both. Not judged in creative (its
  *       inventory screen makes up its own clicks).</li>
  * </ul>
- * Exact: no margin. Not judged in a tick the camera may have been on another entity or spectator mode is possible.
+ * Exact: no margin. A hit on an end crystal names no target for A: widely used mods remove it at once and pick again
+ * ({@link HitCrystals}). Not judged in a tick the camera may have been on another entity or spectator mode is possible.
  * 1.9+ (version branches, {@code docs/CLIENT-1.9.md}): a span between two flying packets may hold several ticks of a
  * client that skips idle ticks, each with its own pick and its own {@code updateController}, so A and C are judged only
  * on spans of one tick ({@link TickSpans}); B is not judged in a tick ViaVersion may have dropped the swing in
@@ -170,7 +172,9 @@ public final class PacketOrderChecks implements PlayerContext.DigListener, Playe
             clickPhase("an attack");
             afterClose(player, "an attack", true);
             attackedThisTick = true;
-            entity(ATTACK, id);
+            if (entityKind != NONE || blockKind != NONE || !HitCrystals.opensUp(player, id)) {
+                entity(ATTACK, id);
+            }
         } else if (cause == PlayerContext.FlagCause.USE_ITEM) {
             syncAction(player, "an item use", INTERACT);
             clickPhase("an item use (C08)");

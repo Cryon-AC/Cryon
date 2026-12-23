@@ -101,12 +101,14 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   består af regler = `CheckType`, som dømmer hver for sig og beholder deres ID i traces, telemetri, historik og docs.
   Navn i alerts: `Check.label(type)` = `Reach (A)` / `Reach (MisplaceA)`; i `violations.log`: `Reach(A)`.
 - ID = familie + bogstav (`ReachA`, `TimerB`). Et udgivet ID skifter aldrig betydning; ny algoritme = nyt bogstav.
-- Skabelon (fx `C/check/timer/TimerChecks.java`):
+- Skabelon (`C/check/CheckFamily` har config, sink, `SubCheck` pr. regel og `failures/violations/buffer(type)`):
   ```java
-  public final class TimerChecks implements PlayerContext.TickListener {
-      private final SubCheck[] checks = SubCheck.of(CheckType.TIMER_A, CheckType.TIMER_B);
-      public TimerChecks(Supplier<CheckConfig> config, ViolationSink sink) { ... }
-      public void onClientTick(PlayerContext player, long nanos) { ... checks[i].pass(s) / .fail(...) / .failWeighted(...) }
+  public final class FastBowChecks extends CheckFamily implements PlayerContext.TickListener {
+      private final SubCheck check = sub(CheckType.FASTBOW_B);
+      public FastBowChecks(Supplier<CheckConfig> config, ViolationSink sink) { super(config, sink, CheckType.FASTBOW_B); }
+      public void onClientTick(PlayerContext player, long nanos) {
+          CheckSettings s = settings(CheckType.FASTBOW_B); ... check.pass(s) / .fail(...) / .failWeighted(...)
+      }
   }
   ```
 - `C/check/SubCheck`: al buffer-logik. Fejl lægger `1 + min(1, magnitude/0.25)` (eller egen vægt) til, cap
