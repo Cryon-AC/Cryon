@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * A switch aura over two players (red team, 2026-12-20): KillAuraB needs both in one tick and KillAuraM three players,
  * so neither sees it. What catches it is the rotation: a silent or visible snap onto each target in turn (KillAuraG
  * for one or two ticks per target, KillAuraF from about four), with or without rounding to mouse steps, 25-70 degrees
- * apart. A smoothed switch is the aim-smoothing hole (AimM, red team {@code aim-smoothing-frames}), not a switch one.
+ * apart. A smoothed switch is AimM's.
  */
 class SwitchAuraTest {
 

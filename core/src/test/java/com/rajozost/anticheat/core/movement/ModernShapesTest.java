@@ -20,7 +20,6 @@ class ModernShapesTest {
 
     static final int[] RELEASES = {Protocols.V1_9, Protocols.V1_10, Protocols.V1_11, 340, Protocols.V1_13,
         Protocols.V1_14, Protocols.V1_16_2, Protocols.V1_20_5, Protocols.V1_21_11};
-    static final int UNCERTAIN_ANY = -1;
     static final String UNCERTAIN = "uncertain";
 
     /** Oak stairs: facing 0 east, 1 west, 2 south, 3 north; 4 upside down. */

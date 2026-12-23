@@ -339,10 +339,6 @@ public final class Connection implements Closeable {
         out.write(frame.array(), 0, frame.readable());
     }
 
-    public boolean isClosed() {
-        return closed;
-    }
-
     @Override
     public void close() {
         closed = true;

@@ -126,8 +126,6 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
   taken.
 - Backtrack research: Grim issue #1080, LiquidBounce issues #5168 and #8115, Slinky's Backtrack documentation,
   AntiFakeLag's Modrinth page (descriptions only).
-- KillAuraK's bait and the live test's AntiBot: the options of LiquidBounce legacy's `AntiBot` (GPL-3.0) and which of
-  them are on by default. No code taken.
 - PacketOrderD, clicks in the tick a window closes: TotemGuard's `InventoryF`
   ([Bram1903/TotemGuard](https://github.com/Bram1903/TotemGuard), GPL-3.0; idea only, no code copied). Theirs rests on
   the 1.21 client's `missTime`; ours on the empty input queues of the 1.7.10-1.12.2 clients, which no click-delay mod
@@ -191,7 +189,6 @@ for reading only (Vineflower); no Minecraft code is in this project.
 | [Adventure](https://github.com/KyoriPowered/adventure) 4.26.1, [examination](https://github.com/KyoriPowered/examination) 1.3.0 | MIT | PacketEvents' text and NBT types. Shaded unchanged, relocated to `com.rajozost.anticheat.libs.kyori`; their license texts ship in the jar under `META-INF/licenses/`. |
 | [bStats Metrics](https://github.com/Bastian/bstats-metrics) (inside `packetevents-spigot`) | MIT | Bundled by PacketEvents in its own jar and shaded with it (relocated to `com.rajozost.anticheat.libs.packetevents.impl.bstats`). Cryon never starts it, so no metrics are sent; the license text ships in the jar under `META-INF/licenses/bstats-MIT.txt`. |
 | Spigot/Bukkit API 1.8.8 | GPL-3.0 (Bukkit) | Server API, `compileOnly`. |
-| BungeeCord API, Velocity API | BSD-3-Clause, MIT | Proxy plugin APIs, `compileOnly`. |
 | JUnit 5 | EPL-2.0 | Tests only. |
 | [JMH](https://github.com/openjdk/jmh) 1.37 | GPL-2.0 with Classpath Exception | Benchmarks only (`replay/src/jmh/`). |
 | SnakeYAML 1.33, Guava 17.0, Commons Lang 2.6 | Apache-2.0 | Tests only (the Bukkit config classes need them on the test classpath). |

@@ -20,41 +20,6 @@ import java.util.function.Supplier;
 
 /**
  * FakeLagD: own ticks held back until the hit, then sent at once with it. See {@code docs/checks/backtrack-fakelag.md}.
- *
- * <p>A FakeLag that flushes on attack (LiquidBounce, Vape, Drip LagRange, HitFlick with Blink) or a LagRange that holds
- * its packets, or the whole client, while a target walks up lets go when it pays. The network, a Wi-Fi stall, a server
- * that reads late and a frame hitch do not know what a packet holds or where a target is. Three signs, each on its own:
- * <ol>
- * <li><b>The attack ends the stall.</b> The burst that ends it has one attack, in its last tick. The network releases on
- * a timer of its own, so its last tick is a random tick of the player's own click stream; a frozen client handles the
- * clicks made during the freeze in the first tick it catches up, not the last.
- * <p>So the null hypothesis needs no model of the connection, only the player's own clicking: the chance that a random
- * fighting tick has an attack and none in the {@code N - 1} ticks before it is the share of fighting ticks that do
- * ({@code q(N)}, counted per player, with a prior at its bound {@code 1 / N} and capped there). For each stall of
- * {@value #MIN_GAP_MS} ms or more whose burst brought {@value #MIN_TICKS}+ ticks, {@value #MIN_PACKETS_BEFORE}+ client
- * packets before its last tick, and ended in a fighting tick, the hit (the burst's only attack in its last tick) and
- * {@code q(N)} go into a ring of the last {@value #WINDOW} such stalls. A hit fails when the ring holds
- * {@value #MIN_HITS}+ hits (plus the check's margin) and so many that a Poisson count with the ring's expected hits
- * reaches it with a chance of {@value #TAIL} or less. The packet minimum keeps out TCP's own releases: a lost segment is
- * resent after three duplicate ACKs or when a later segment is SACKed, so the attack's packets can release a stall only
- * when few packets went out behind the lost one.</li>
- * <li><b>The target comes into reach during the stall</b>, stall after stall, far more often than during as many ticks
- * of the fight at any other time ({@link ReachStalls}): fails at a chance of 10^-{@value #REACH_LOG} (margin on top),
- * and the next failure needs new stalls. Only for clients that send a packet every tick: one that skips idle ticks
- * (1.9+) has gaps while the player stands and waits for the target.</li>
- * <li><b>The attack comes behind the first tick of a frame.</b> Vanilla handles packets at the start of a frame, then
- * runs every tick that is due, and reads the mouse once per frame: every click of a frame is in its first tick. An
- * answer to a transaction written at {@code s} is from a frame that began after {@code s + floor} (the line's fastest
- * round trip), counted from when the last flying packet before the answer arrived. If that is {@code k} ticks or more,
- * the next {@code k} flying packets are all that frame's, and an attack behind the first of them is no click: an aura
- * or a triggerbot in a client that froze, or ticks held in a queue that lets the answers pass. As in TickBase, delays
- * only shorten the proven time; it needs {@value #ALLOWANCE_MS} ms more, plus the floor's own spread. Only for 1.8
- * clients (1.7 answers inside its ticks, 1.9+ is not verified), and not for {@value #SLOW_TIMER_MS} ms after a silence
- * of over {@value #FREEZE_MS} ms, which can slow the vanilla timer (client reference M6). One failure per stall.</li>
- * </ol>
- *
- * <p>Works at any floor (the signs are the order of packets and the target's place, not delays). O(1) per tick, O(20)
- * per attack, O(64) per stall, no allocation unless it reports.
  */
 public final class FlushChecks extends CheckFamily
         implements PlayerContext.TickListener, PlayerContext.TransactionListener,

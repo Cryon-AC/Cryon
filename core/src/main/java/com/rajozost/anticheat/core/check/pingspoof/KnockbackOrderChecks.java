@@ -13,21 +13,8 @@ import java.util.function.Supplier;
 
 /**
  * PingSpoofH: a knockback shown in a tick that arrived before the answer to the transaction written ahead of it. See
- * {@code docs/checks/pingspoof.md}.
- *
- * <p>The server writes an own transaction right before the player's {@code S12} (OutboundBridge). The 1.8.9 client
- * handles both on its game thread, in that order, at the start of a frame (1.7.10: of a tick): it answers the
- * transaction there and moves by the velocity in its next tick. Its packets reach the server in the order it wrote
- * them. So the answer always arrives before the first tick that moved by the knockback, whatever the ping, loss, frame
- * rate or proxy. A client that holds its answers back while its ticks go out (PingSpoof, a transaction delay) sends
- * the knockback tick ahead of them.
- *
- * <p>The knockback tick is recognised exactly: its y moved by the velocity's y (the client sends its box's minY, so the
- * difference is exact to rounding) and the next tick's by {@code (y - 0.08) * 0.98}, the vanilla air drag. Only
- * velocities of {@value #MIN_UP}+ up are judged. A tick an earlier velocity that was already answered explains is that
- * velocity's. A knockback matched before its answer fails once the client certainly handled it (the transaction
- * written after it answered), unless a tick after the answer moved by it again, where a vanilla client would have.
- * O(8) per tick and answer, no allocation.
+ * {@code docs/checks/pingspoof.md}. The 1.8.9 client handles both on its game thread, in that order, at the start of a
+ * frame (1.7.10: of a tick): it answers the transaction there and moves by the velocity in its next tick.
  */
 public final class KnockbackOrderChecks extends CheckFamily implements PlayerContext.MotionListener,
         PlayerContext.TickListener, PlayerContext.TransactionListener {

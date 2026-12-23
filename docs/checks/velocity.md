@@ -213,7 +213,7 @@ the air), others too late (no jump at all).
   reset fail. Weight 1, threshold 2.5, every other recorded knockback takes `decay` (0.1). Alerts only, ban-vl 0.
   O(1) per tick, fixed arrays; the 50-entry count runs once per knockback.
 
-**Measured** (all 169 traces in `/mnt/project-files/traces`, `ScoreboardTest`):
+**Measured** (all 169 traces in `/mnt/project-files/traces`):
 
 | Trace | Ground knockbacks | Resets | Early | VelocityE |
 |---|---|---|---|---|
@@ -398,8 +398,7 @@ VelocityJ): the move before it started on the floor, so its motion carries the f
 
 ## VelocityI: a jump in the knockback tick far more often than in the tick before (2026-12-20)
 
-VelocityE is silenced by one early jump in its 50-knockback window, so a jump-reset module that also jumps at random in
-fights passes it at any reset rate. A hand jumps in the knockback tick only by anticipating the hit, and anticipation that hits the tick misses it
+Catches a jump-reset module that also jumps at random in fights, which VelocityE does not judge. A hand jumps in the knockback tick only by anticipating the hit, and anticipation that hits the tick misses it
 by one about as often; a module adds a spike in exactly the tick the client applies `S12`.
 
 - **Observed** per knockback VelocityE places (same window, usable ticks, the height known: positions sent, or left out
@@ -431,7 +430,7 @@ every knockback it gets on the ground and jumps at random in the ticks between):
 Hands: a near-perfect resetter (60 % / 20 % / 20 %) and one aiming with -3..+3 ticks of error (300 seeds each), bunny
 hops with the key held 10 / 33 / 70 % of the time and a resetter who also hops (100 seeds each): 0 failures, lowest
 tail 10^0 (the test fails below 10^-2). Red team (`velocity-jumpreset`, `MovementSimulation` duel with its random
-walker, inventory and bunny hops). Traces (175, `ScoreboardTest`): 0 on every legit trace;
+walker, inventory and bunny hops). Traces (175): 0 on every legit trace;
 Drip Lite Legit (`velocity-driplite-legit-c76-zombie`, a jump-reset module, VelocityE 11 / 9) and Drip Legit
 (`velocity-drip-legit-alfa`) 0 (VelocityE's). Up to 2026-12-23 the first had 2 unconfirmed failures: a knockback the player
 took standing still counted only when it jumped, so its 28 resets of 61 (46 %) looked like 28 of 47 (60 %).

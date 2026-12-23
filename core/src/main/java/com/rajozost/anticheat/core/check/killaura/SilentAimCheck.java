@@ -23,8 +23,8 @@ import com.rajozost.anticheat.core.version.Protocols;
  *
  * <p>Judged per such jump onto the attacked player, 1-6 blocks away horizontally, with the jumped yaw inside the
  * player's hitbox seen from the eye (half-width 0.4 incl. the 0.1 border). Not judged across a server rotation, while
- * riding, spectating or with the camera on another entity. Not seen: a jump made mostly in pitch (the gain is measured
- * in yaw). Measured on all traces (2026-12-20): the closest legit return after such a jump is 11.6 degrees (delta002
+ * riding, spectating or with the camera on another entity. The gain is measured
+ * in yaw. Measured on all traces (2026-12-20): the closest legit return after such a jump is 11.6 degrees (delta002
  * hit-flick); default margin 5 (2 until the 2026-12-20 review). O(1) per tick plus one target lookup per judged jump; no allocation unless it reports.
  *
  * <p>For a 1.9+ client an end crystal counts like a player, its box being 2 blocks wide: a crystal aura shows the server

@@ -16,36 +16,6 @@ import java.util.function.Supplier;
 /**
  * TowerA: blocks placed under the player, each one level higher, in fewer client ticks than a jump can carry the player
  * up. See {@code docs/checks/tower.md}.
- *
- * <p>A tower placement is a click on the top face of block {@code (x, y, z)} while the player's box (the last sent
- * position, as the client's own {@code canBlockBePlaced} sees it) overlaps that column and its feet are at or above
- * {@code y + 2}, the top of the new block. A run is a chain of such placements, each one level above the last and
- * stacked on a block the run placed: in one column, or in the columns next to it under the same player (a tower two
- * blocks wide, built one column after the other; a block no higher than the run's top there keeps the run). The
- * player must be above every new block, so the run rises only as fast as the 1.8.9 player can:
- * <pre>
- *   jump (0.42F) feet per air tick: 0.42, 0.7532, 1.0013, 1.1661, 1.2492, 1.2522, 1.1767, 1.0247, lands at 1.0
- * </pre>
- * The click of tick {@code t} uses the position sent in tick {@code t - 1}, so a level can be placed from the 3rd air
- * tick's click to the landing tick's click, and the next jump starts the tick after landing: one level per jump, at
- * least {@value #MIN_GAP} ticks between two placements and {@value #PERIOD} more for every further level (8 ticks per
- * block). Jump Boost I peaks below 2 blocks with a longer arc, so the same bound holds; Jump Boost II+ is not judged.
- * Climbing and swimming only rise slower. A run fails when its last 2, 3 or 4 placements, or all since its first, took
- * fewer ticks than that ({@code margin} ticks are taken off the requirement): the first gap is {@value #MIN_GAP} ticks
- * instead of {@value #PERIOD}, so a tower a tick per level too fast only shows over a longer run.
- *
- * <p>PredictionA does not judge ticks while a block the client placed itself is not yet confirmed by the server, which
- * is every tick of a fast tower; TowerA closes that hole with tick counting alone (no timing, lag does not matter).
- * Not judged, and the run restarts: a teleport, a server velocity or explosion until 40 ticks after the client applied
- * it, a rise faster than a jump in one tick (slime bounce: the first boost, the ticks of its throw, and a new boost
- * {@value #BOOST_WINDOW} ticks or more after the last; a clip up between blocks keeps the run), riding, creative/spectator, flight allowed (S39), Jump
- * Boost II+.
- *
- * <p>1.9+ clients ({@code docs/CLIENT-1.9.md}) jump the same arc: the motion cutoff of 0.003 keeps the apex tick's
- * 0.003 rise the 1.8.9 client zeroes, which the arc above already counts, so the bound is theirs too. A client that
- * skips idle ticks ({@link PlayerContext#tickGap}, the apex tick of a jump without turning is one) is counted from each
- * of the run's placements with the most ticks it can have skipped since, each once ({@link SkipClock}). O(1) per
- * packet, no allocation unless it reports.
  */
 public final class TowerChecks extends CheckFamily
         implements PlayerContext.PlaceListener, PlayerContext.TickListener,

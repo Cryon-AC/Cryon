@@ -15,32 +15,6 @@ import java.util.function.Supplier;
 /**
  * RefillA and RefillB: the own inventory (window 0) used without opening it, or faster than a hand. See
  * {@code docs/checks/refill.md}.
- *
- * <ul>
- *   <li><b>RefillA</b>: a click ({@code C0E}) in window 0 with no {@code C16} since the inventory was last closed
- *       ({@code C0D}, the server's {@code S2E}, another window opened, respawn). {@code Minecraft.runTick} sends
- *       {@code C16 OPEN_INVENTORY_ACHIEVEMENT} right before {@code displayGuiScreen(new GuiInventory)}, so every own
- *       inventory a 1.8.9 client clicks in was announced. Refill/InventoryFill modules that move potions or soup to
- *       the hotbar without opening the screen fail it. Exact; one failure (weight 2) per closed span, the
- *       second is confirmed; a span also ends at every close and {@value #SPAN_TICKS} client ticks after its failure,
- *       so an InvManager that never opens (with or without {@code C0D}) is confirmed at its second burst. A close by
- *       the server ({@code S2E}, another {@code S2D}) counts once the client answered a transaction written after it.
- *       Not judged before the first C16 or close of the session (a trace or a plugin reload may start with the
- *       inventory open), or in creative.</li>
- *   <li><b>RefillB</b>: the first click after {@code C16} came at most {@value #FAST_TICKS} client tick and
- *       {@value #FAST_MS} ms later (as ChestStealerA): the screen opens in the C16's tick, the mouse starts at its
- *       centre, and a human needs 150 ms or more to see it and reach a slot. A click pressed just before the screen
- *       appeared lands once, so a failure adds 1 and a slower first click removes {@code decay}: the third fast
- *       inventory in a row is confirmed.</li>
- * </ul>
- * 1.9+ clients (ViaVersion): 1.9-1.11.2 send the C16 as 1.8.9 does ({@link Protocols#announcesInventory}), so RefillA
- * judges them alike; 1.12+ open the own inventory without a packet ({@link ModernRefillChecks}). RefillB counts every
- * tick such a client may have run without a flying packet ({@link PlayerContext#tickGap}): a first click that may be
- * fast or slow is not judged.
- *
- * <p>The alert names the module from the item the click carries ({@link PlayerContext#clickedItem()}) and the slot:
- * armour or an armour slot (5-8) is AutoArmor, a potion or soup is Refill, anything else InvManager.
- * O(1) per packet, no allocation unless it reports.
  */
 public final class RefillChecks extends CheckFamily implements PlayerContext.WindowListener,
         PlayerContext.TickListener {

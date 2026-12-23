@@ -13,67 +13,7 @@ import com.rajozost.anticheat.core.version.TickSpans;
 import java.util.function.Supplier;
 
 /**
- * ChestStealerA, B and C: container windows emptied faster than a hand can. See
- * {@code docs/checks/cheststealer.md}.
- *
- * <ul>
- *   <li><b>ChestStealerA</b> (reaction): the first click in a container window the server opened ({@code S2D}) came
- *       at most {@value #FAST_TICKS} client tick and {@value #FAST_MS} ms after the client handled the window. The
- *       client handles {@code S2D} and answers the transaction written after it in one frame, and reads the mouse in
- *       {@code runTick} afterwards (as AutoFishA). A human needs to see the window and move the mouse to a slot: 150 ms
- *       or more. One fast first click can be a click pressed just before the window appeared (LWJGL queues it), so a
- *       failure adds 1 and a slower first click removes {@code decay}: the third fast window in a row is
- *       confirmed. Only a window the server opened within {@value #OPEN_AFTER_CLICK_MS} ms after a block click
- *       ({@code C08} with a face: a chest, furnace, hopper ...) is judged. A plugin menu opened from an NPC
- *       ({@code C02} interact), a command or an item in the air comes with no block click, and the server may open
- *       it at once after the click that led to it, so a fast first click there is no proof (the owner, 2026-11-22: false
- *       flag on an NPC menu). A first click that arrives before the client answered the transaction written after the
- *       {@code S2D} (that answer came a frame later, or the client held it back) is judged from the {@code S2D}'s send
- *       time instead: the client cannot have handled the window before it was sent plus a one-way trip, so the time
- *       from the send to the click, less the fastest round trip of the last 30 s ({@code floorNanos}), is the
- *       longest the reaction can have been. At most {@value #PRE_ANSWER_FAST_MS} ms fails like a fast first click; a
- *       longer bound proves nothing and is not judged.</li>
- *   <li><b>ChestStealerB</b> (burst): {@value #BURST_SLOTS} or more shift-clicks ({@code mode 1}) on different slots in
- *       one client tick, besides one double-click release. A hand moves the mouse between slots; butterfly clicking
- *       gives at most two presses in a tick. The one vanilla burst is the release of a shift double click
- *       ({@code GuiContainer.mouseReleased}): every slot of the hovered inventory whose stack is the item of the latest
- *       shift-click ({@code shiftClickedSlot}), in slot order, in one frame. The usual way holds a stack on the cursor:
- *       the two presses send nothing, the first release shift-clicks the slot once and the second release sends the
- *       burst, so no click repeats a slot. With an empty cursor both presses shift-click the slot, and the second one
- *       takes the item again from the slot, so a burst only follows when the first left a stack there. Each click of
- *       the burst carries the stack it moved, or none where nothing could move ({@code Container.slotClick},
- *       {@code transferStackInSlot}). At the end of each tick the item on the most different slots, together with
- *       every slot whose click moved nothing, is therefore taken as the release when it spans two slots or more; the
- *       tick's other slots are judged as in any tick, so four other items still fail. Decided at the end of the tick,
- *       so the order of the clicks in it (a frame hitch delivers several presses at once) does not matter. The stack
- *       a click carries is checked by the server: one that differs from what the click moved there makes the server
- *       refuse it ({@code S32} not accepted) and drop the window's next clicks until the client answers
- *       ({@code Container.getCanCraft}); an answer before the refusal is BadPacketsQ. Item ids only: stacks of one id
- *       with another damage value (potions) count as one item. Traces from before the item records keep the old
- *       excuse: two shift-clicks on one slot within {@value #DOUBLE_CLICK_TICKS} ticks excuse the next burst.</li>
- *   <li><b>ChestStealerC</b> (rate, provisional, 2026-12-20): more than {@value #RATE_LIMIT} clicks on a new slot
- *       within {@value #RATE_TICKS} client ticks (one second), in any window. Counted are clicks a hand aims with the
- *       mouse: pick up, shift-click, number key and drop key on a slot (modes 0, 1, 2, 4); a click on the slot the
- *       previous one hit is free (butterfly repeats move nothing new), and so are drags (mode 5, one packet per slot
- *       painted) and double-click collects (mode 6). The clicks of a shift double-click release (those ChestStealerB
- *       excuses) count as two; the tick's other clicks count as usual. One second over the limit fails. Counted in
- *       client ticks, so lag that bunches the packets changes nothing. One failure per window (weight 2), the second
- *       window is confirmed; a window closed after 8+ counted clicks without
- *       failing removes {@code decay}. Provisional and without alerts: no legit trace of fast looting yet, and a
- *       butterfly or drag clicker who sweeps the mouse over a full chest may put each press on a new slot, over 15 a
- *       second. Catches stealers, Refill and InvManager with a start delay and one click per tick (20 per second),
- *       which A and B miss.</li>
- * </ul>
- * 1.9+ clients (ViaVersion): a 1.13+ client handles the screen's mouse in GLFW callbacks between ticks, so a click
- * belongs to the span between two flying packets as a 1.8.9 click belongs to its tick. A client that skips idle ticks
- * ({@link PlayerContext#skipsTicks}, 1.9-1.21.1) sends no flying packet while it stands still at a chest, so its ticks
- * are not counted: ChestStealerA judges its first click from the {@code S2D}'s send time (the bound above, whether or
- * not the answer came), ChestStealerB judges only spans proven one tick ({@link TickSpans}), and ChestStealerC moves
- * its second on by the most ticks each span may hold ({@link PlayerContext#skippedBeforeTick}), so the counted window
- * never covers more than a second.
- *
- * <p>At most {@value #TICK_CLICKS} steps per click, and {@value #TICK_CLICKS}^2/2 at the end of a tick with a burst; no
- * allocation unless it reports.
+ * ChestStealerA, B and C: container windows emptied faster than a hand can. See {@code docs/checks/cheststealer.md}.
  */
 public final class ChestStealerChecks extends CheckFamily
         implements PlayerContext.WindowListener, PlayerContext.TransactionListener,

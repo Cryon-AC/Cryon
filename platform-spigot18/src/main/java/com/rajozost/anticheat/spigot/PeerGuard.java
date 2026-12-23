@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.proxyprobe;
+package com.rajozost.anticheat.spigot;
 
 import java.net.Inet4Address;
 import java.net.Inet6Address;
@@ -42,7 +42,7 @@ import java.util.UUID;
  * <p>Thread-safe (synchronized). Called once per player per second or less, never per packet; an address is hashed
  * only the first time it is seen and when it is marked shared.
  */
-public final class PeerGuard {
+final class PeerGuard {
 
     /** Why a peer is or is not judged. */
     public enum Verdict {

@@ -21,34 +21,6 @@ import java.util.function.Supplier;
 /**
  * ClientA-F: what the client says about itself in plugin messages ({@code C17 CustomPayload}). See
  * {@code docs/checks/client.md}.
- *
- * <ul>
- *   <li>ClientA: the brand ({@code MC|Brand}, sent once by {@code NetHandlerPlayClient.handleJoinGame}) contains a
- *       forbidden name.</li>
- *   <li>ClientB: the Forge mod list ({@code FML|HS} ModList, answered to our handshake probe) has a forbidden mod.</li>
- *   <li>ClientC: a forbidden plugin channel was registered ({@code REGISTER}) or used.</li>
- *   <li>ClientD: the brand does not fit the client: {@code vanilla} with Forge's channels registered, {@code fml,forge}
- *       without them, vanilla in another spelling, two brands, unprintable text, a malformed mod list, or no brand at
- *       all from a 1.8 client (vanilla, Forge, OptiFine always send one).</li>
- *   <li>ClientE: the client joined as 1.9+ through ViaVersion, which most checks judge by its own release's rules but
- *       only with alerts, or with an unknown version, which only ReachA/B and HitboxA/B judge (1.8 and, from
- *       2026-12-13, 1.7 through ViaRewind get every check), so staff see every one;
- *       {@code client-version.kick} (on by default from 2026-12-16) keeps them out.</li>
- *   <li>ClientF: the Forge in the mod list belongs to another Minecraft version than the protocol the client joined
- *       with: a 1.8.9 Forge client that a built-in version switcher (ViaMCP) sends in as 1.7 or 1.9+ to escape the
- *       1.8 checks, or a mod list copied from another version.</li>
- *   <li>ClientG: the settings packet ({@code C15}) is not one the 1.8.9 client writes: a locale that is no language
- *       code, a view distance outside the slider (2-32), a skin-part bit 1.8.9 does not have, or no settings at all
- *       ({@code handleJoinGame} always sends them before the brand). A packet-level spoofer gives itself away here.</li>
- *   <li>ClientH: the brand names a client (Lunar) whose own channel never came: a cheat that borrows a legit client's
- *       brand to hide.</li>
- *   <li>ClientI: the tells above together reach {@code client.score-threshold} points; one alert with every reason,
- *       once per session; the platform sends it to Discord also with {@code confirmed-only}.</li>
- * </ul>
- *
- * <p>Everything here is the client's own word: a cheat can send any brand, mod list and channels. A hit is evidence,
- * never proof, so every finding is reported once and none is confirmed alone. Plugin messages are rare (a handful per
- * join); the tick hook costs one branch once the join is settled.
  */
 public final class ClientChecks extends CheckFamily implements PlayerContext.TickListener {
 

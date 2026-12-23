@@ -18,15 +18,12 @@ import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
-import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
-import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
-import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
@@ -74,7 +71,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  *       and its 1.20.5+ clients ({@link #MODERN}), with the checks {@code CheckService.attachModern} registers.</li>
  * </ul>
  * Besides {@link CorpusTest#run}'s checks, every run carries the ones it leaves out ({@link #EXTRA}): PredictionA and
- * its relatives, Phase, Inventory, AuraBait, GuardClone and Client.
+ * its relatives, Phase, Inventory and Client.
  * {@code -Dfuzz.seeds=N} sets the number of seeds (default 24), {@code -Dfuzz.seed=S} runs one seed, {@code
  * -Dfuzz.ticks=T} the ticks per seed. A failing seed writes its trace to {@code build/fuzz/} for {@code
  * :replay:traceSummary}; {@code build/fuzz-report.md} lists every run.
@@ -566,8 +563,8 @@ class PacketFuzzTest {
     /**
      * The checks {@link CorpusTest#run} leaves out, wired as {@code CheckService.attach} and {@code WallService} wire
      * them (WallService drains Phase before PredictionA, which leaves Phase's moves to it): PredictionA (with
-     * its input rules, GroundSpoof, ...) and PhaseA-D in the fuzzer's recorded world, Inventory,
-     * AuraBait, GuardClone (with a quiet WallB of its own) and Client. ClientChecks reads plugin messages and the
+     * its input rules, GroundSpoof, ...) and PhaseA-D in the fuzzer's recorded world, Inventory
+     * and Client. ClientChecks reads plugin messages and the
      * settings packet, which traces do not carry: fed here from the seed, at the join, as the 1.8.9 client sends them
      * ({@code C15} then {@code MC|Brand} "vanilla"); under chaos any channel, brand and settings, now and then again.
      * Their violations are recorded with the rest, but do not feed the run's rating or adaptive strictness.
@@ -579,9 +576,6 @@ class PacketFuzzTest {
         final PhaseChecks phase;
         final ClientChecks client;
         final InventoryChecks inventory;
-        final AuraBaitChecks auraBait;
-        final EntityWallChecks quietWallB;
-        final GuardCloneChecks guardClone;
         private final Random r;
         private final boolean chaos;
         private PlayerContext ctx;
@@ -597,9 +591,6 @@ class PacketFuzzTest {
             prediction.setMoveOwner(phase);
             client = new ClientChecks(cfg, () -> ClientRules.DEFAULTS, sink, version.protocol, null);
             inventory = new InventoryChecks(cfg, sink);
-            auraBait = new AuraBaitChecks(cfg, sink);
-            quietWallB = new EntityWallChecks(cfg, v -> { });
-            guardClone = new GuardCloneChecks(cfg, sink, quietWallB, EntityWallChecks.Occluders.PACKETS_ONLY);
         }
 
         void attach(PlayerContext ctx) {
@@ -613,9 +604,6 @@ class PacketFuzzTest {
             });
             ctx.addListeners(client);
             ctx.addListeners(inventory);
-            ctx.addListeners(auraBait);
-            ctx.addListeners(quietWallB);
-            ctx.addListeners(guardClone);
             ctx.addListeners(phase);
             ctx.addListeners(prediction);
             // WallService's drain, once per tick here: the world as the server has it, Phase first.

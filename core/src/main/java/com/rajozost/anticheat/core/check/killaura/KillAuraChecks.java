@@ -22,69 +22,12 @@ import com.rajozost.anticheat.geometry.Aabb;
 import java.util.function.Supplier;
 
 /**
- * KillAuraA (packet order), KillAuraB (two targets in one tick), KillAuraD (combat rotations not made by a mouse,
- * see {@link RotationCheck}), KillAuraE (attacks while blocking), KillAuraF (snaps onto a player, see
- * {@link SnapCheck}) and KillAuraG (silent aim, see {@link SilentAimCheck}), KillAuraM (several targets within half a second, see
+ * KillAuraA (packet order), KillAuraB (two targets in one tick), KillAuraD (combat rotations not made by a mouse, see
+ * {@link RotationCheck}), KillAuraE (attacks while blocking), KillAuraF (snaps onto a player, see {@link SnapCheck})
+ * and KillAuraG (silent aim, see {@link SilentAimCheck}), KillAuraM (several targets within half a second, see
  * {@link MultiTargetCheck}) for one player. Runs on the player's network thread as both an {@link AttackListener},
  * which collects the attacks of a tick, and a {@link PlayerContext.TickListener}, which judges them once the tick has
- * ended. See {@code docs/checks/killaura.md}.
- *
- * <h2>KillAuraA</h2>
- * A 1.8.9 client sends attacks only from {@code Minecraft.clickMouse}: an arm swing ({@code C0A}) directly followed
- * by the attack ({@code C02}), in the key handling at the start of a tick, before {@code onUpdateWalkingPlayer} sends
- * that tick's sprint/sneak changes ({@code C0B}) and its flying packet. Packets from the server are handled only at
- * the start of a frame, before its ticks, so transaction and teleport answers never fall inside a tick (client
- * reference T3, T4, M1, M3, P1). An attack fails if it had no swing directly before it, came after a sprint/sneak
- * change of its own tick, or was followed by a transaction or teleport answer before the flying packet that closed its
- * tick (it was sent after its tick's flying packet: a "post" aura). The last one is not judged in a tick where a
- * server teleport or respawn may have been applied, since a freshly spawned player can skip one flying packet.
- *
- * <p>An attack also fails if the block the client was breaking stayed open through it (1.8.x). The mouse-over that gave
- * the attack its entity is still the tick's when {@code sendClickBlockToController} runs after the clicks: it is no
- * block, so {@code resetBlockRemoving} sends {@code C07 ABORT} in the attack's own tick (left out only while an item is
- * in use, i.e. after a {@code C08} of that tick). So a START in an earlier tick, an attack in a tick without a
- * {@code C07} or {@code C08}, and then an ABORT or FINISH with no START between them (which shows the dig was open: a
- * block broken at once leaves none) never come from vanilla: an aura next to a nuker or bed breaker. A dig resumed after
- * its ABORT ({@code isHittingBlock} false) sends none and is not judged.
- *
- * <h2>KillAuraB</h2>
- * Every attack in one tick uses the one mouse-over computed at the start of that tick (T3), so it hits one entity.
- * Two different entities the client knows (players, also degraded, held or riding, and tracked mobs it has spawned)
- * attacked between the same two flying packets, with no transaction or teleport answer between the attacks (same
- * frame), fail. The rule holds whatever the geometry; until 2026-12-20 (review) only evaluated players were judged.
- *
- * <h2>KillAuraE</h2>
- * {@code Minecraft.runTick} handles clicks at the start of a tick: while an item is in use it may release it
- * ({@code C07 RELEASE_USE_ITEM}) and drops every attack click of that tick; otherwise it handles the attack clicks
- * first and the use clicks ({@code C08}) after them. So an attack fails if a release came in its tick (before or after
- * it), a {@code C08} came before it in its tick, or a sword block or bow draw started in an earlier tick is surely still
- * going: no release or slot change since, from 1.9 no window click that may have moved the stack in hand (up to 1.8.9
- * opening the inventory sends the release first), and no server packet that may have replaced the stack in hand
- * ({@code S2F}, {@code S30}, {@code S09}, death; also one the client may have processed only after it sent the use). Eating and drinking are judged the same way, but the server ends them by itself: only while the client has
- * answered at most {@link #CONSUME_TRANSACTIONS} transactions past the {@code C08}. In creative mode only the first two
- * are judged: the client may replace the stack in hand on its own, which ends the use without a packet.
- *
- * <p>The server ends a use only when the stack in hand differs at its own player tick, so a slot change out and back
- * within one server tick, or an inventory it resends, ends the client's meal but not its own. An attack also fails if
- * the server's flag byte still says "using" {@link #GHOST_TICKS} transactions and ticks after the client's meal ended
- * with no {@code C08} since, once that happened in {@link #GHOST_MEALS} meals and at least half of all.
- *
- * <p>Not judged: a span between two flying packets that may hold several ticks, because the client's camera may have
- * been on another entity ({@link CameraWatch}; no flying packets then), or attacks while the client may have been in
- * spectator mode at either end of the span.
- *
- * <h2>KillAuraJ</h2>
- * A right click on an entity is sent only by {@code Minecraft.rightClickMouse}: {@code C02 INTERACT_AT} with the hit
- * point of the tick's mouse-over, then at once {@code C02 INTERACT} on the same entity (a player's {@code interactAt}
- * is false), and nothing else in between: the client answers keep-alives from its network thread, so only those can
- * slip between the two. {@code runTick} calls {@code rightClickMouse} only while no item is in use, and not in a tick
- * that releases one. So a right click fails if its INTERACT has no INTERACT_AT on the same entity directly before it,
- * an INTERACT_AT on a player has no INTERACT directly after it, the hit point is one no ray-traced box gives (inside
- * the player's box off its surface, far outside it, not a number: {@link InteractVector#madeUp}), it came in the tick of
- * a release, or while a use from an earlier tick is surely still going (as for KillAuraE). Auras'
- * "interact" AutoBlock modes send these packets themselves, often with the target's absolute position or (0, 0, 0) as
- * the hit point, or INTERACT alone. A hit point just outside the box is the surface of a grown or moved box (Hitboxes,
- * a box-moving Reach): HitboxD and ReachD judge it, so one cheat is not reported as two (since 2026-12-20).
+ * ended.
  */
 public final class KillAuraChecks implements AttackListener, PlayerContext.TickListener,
         PlayerContext.FlagListener, PlayerContext.ItemUseListener, PlayerContext.PlaceListener,
@@ -984,11 +927,6 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
     /** AimP: the step learnt from every pitch change while the calm one was unknown, or 0 (research). */
     public double frozenPitchFallbackStep() {
         return reflex.frozenPitch().fallbackStep();
-    }
-
-    /** AimP: the yaw turned on the tracking ticks of that run, in degrees (research). */
-    public double longestFrozenPitchRunYaw() {
-        return reflex.frozenPitch().longestRunYaw();
     }
 
     /** The estimated mouse step in degrees, or 0 while unknown. */

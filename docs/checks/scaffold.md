@@ -54,17 +54,6 @@ bridge judged as 1.8.9 fails ScaffoldB about 130 times a run.
 - ScaffoldB is skipped in a tick where the server set the rotation (S08 or respawn).
 - Nothing is judged while riding, in a possible spectator mode, or while the camera may be on another entity (S43).
 
-## Measured
-
-No trace in the corpus has `placeTarget` records yet (they were recorded before FastPlace, PR #70), so nothing is
-measured on real play. Unit tests: 3,000 random vanilla picks (floor and wall, every yaw/pitch, random positions)
-pass; a rotation change between ticks (previous yaw, live pitch) passes; a face above the head, a click while looking
-straight ahead, and a click 4.9 blocks away fail. 0 failures on all corpus traces (they have no block clicks with
-targets).
-
-Several big anticheats judge place rotation, face and reach; this is our own implementation from the 1.8.9 client code
-and the attack model already in `AttackGeometry`, no code copied.
-
 ## Buffer and cost
 
 A failure adds `1 + min(1, miss / w)` (w = 0.5 block for A and B, 1 block for C); a passed click removes `decay`.
@@ -269,7 +258,7 @@ turns about 180 degrees in yaw and 50 in pitch. A 180-degree turn key (yaw only)
 **Measured.**
 - Bridging simulator, legit (`BridgeSimulationTest`, 60 seeds of 5 minutes each per technique: ninja, speed, telly,
   tower; 123,885 clicks): 0 ScaffoldI failures.
-- Bridging simulator, modules (`-Dbridge.module`, 3 seeds each): snap 4,502 flags, smooth turns at 100 deg/tick
+- Bridging simulator, modules (3 seeds each): snap 4,502 flags, smooth turns at 100 deg/tick
   1,295, telly from the 1st or 3rd air tick 1,509 / 846, keep-Y 2,607, GCD fix 1,283, with the human steering the
   camera on 5 % / 20 % of the ticks 1,029 / 451. Keep rotation (never back) is not seen (ScaffoldD catches some of it).
 - Red team (`docs/REDTEAM.md`): the silent, telly, keep-Y and GCD-fix holes went from 95-154 placements per minute
@@ -282,7 +271,7 @@ turns about 180 degrees in yaw and 50 in pitch. A 180-degree turn key (yaw only)
 
 **Cost.** A ring of 32 looks and click flags. On a tick that changed the look while a click lies in the window:
 a scan of up to 30 float pairs; the excursion's size is measured only on an exact match. No allocation unless a
-failure is reported. `ScaffoldChecks` per client tick (`-Dbridge.bench=true`, best of 200 replays, JDK 21): legit
+failure is reported. `ScaffoldChecks` per client tick (best of 200 replays, JDK 21): legit
 telly bridge 110-160 ns with ScaffoldI, 50-80 ns without; a module's trace (a failure and its report every few ticks)
 300-360 ns, 16-150 ns without.
 
@@ -291,10 +280,7 @@ telly bridge 110-160 ns with ScaffoldI, 50-80 ns without; a module's trace (a fa
 `BridgeSimulation` (core `testFixtures`) plays a 1.8.9 client bridging and towering: vanilla physics, pick, clicks,
 sends and mouse steps, a 25-100 ms line with jitter (details in `docs/REDTEAM.md`). `BridgeSimulationTest` asserts
 that every legit technique fails nothing in the building scope on 6 seeds each, PredictionA included (the replay
-world knows the player's own placements as `BlockSync` does). Research knobs: `-Dbridge.sweep=TELLY:1-60` (seeds of
-one technique), `-Dbridge.module="SCAFFOLD rotations=SMOOTH turnSpeed=100 aim=RANDOM;..."` (module settings by
-field name), `-Dbridge.debug=true -Dbridge.seed=4 -Dbridge.technique=TELLY` (one line per tick),
-`-Dbridge.bench=true` (cost).
+world knows the player's own placements as `BlockSync` does).
 
 Legit sweeps, 60 seeds of 5 minutes per technique, after the ScaffoldE/ScaffoldG change from #146 (see their
 sections): 0 flags in the building scope on ninja, speed, telly and tower bridging (ScaffoldI 0 of 123,885 clicks,
