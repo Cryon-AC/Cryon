@@ -347,13 +347,12 @@ class CorpusTest {
         TimerChecks timer = new TimerChecks(cfg, rate);
         KillAuraChecks killAura = new KillAuraChecks(cfg, rate);
         LagChecks lag = new LagChecks(cfg, rate);
-        // Traces carry no blocks: judged as if in open air, which is stricter than the plugin.
         JumpResetChecks velocity = new JumpResetChecks(cfg, rate);
         AutoClickerChecks clicker = new AutoClickerChecks(cfg, rate);
         CriticalsChecks criticals = new CriticalsChecks(cfg, rate);
         // 1.9+: sword blocks as a server with ViaVersion's default settings gives them.
         int swords = via ? SwordBlocking.SHIELD_PATCH | SwordBlocking.SWORD_ITEM : 0;
-        // The test server's floors are plain blocks (no ice or slime).
+        // Traces without blocks: judged as if in open air, stricter than the plugin, on plain blocks (no ice or slime).
         MotionView plainOpenAir = new MotionView() {
             @Override
             public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
