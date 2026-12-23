@@ -185,7 +185,13 @@ class ModernVelocityTest {
     /** A sneaker stood still at an edge with a knockback behind it, and jumped. */
     @Test
     void aKnockbackBehindASneakEdgeFailsNothing() {
-        nothingFails(new int[][] {{754, 2189, 30}, {767, 2197, 0}});
+        nothingFails(new int[][] {{754, 2189, 30}, {767, 2197, 0}, {754, 2453, 30}, {754, 2471, 0}});
+    }
+
+    /** 1.14+ sprints on while it eats: the input is the sprint's x0.2. */
+    @Test
+    void aKnockbackWhileEatingInASprintFailsNothing() {
+        nothingFails(new int[][] {{774, 2061, 0}});
     }
 
     /** The feet end less than 0.001 under the top of a block beside the player, which stops it like any other. */

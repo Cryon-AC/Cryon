@@ -763,6 +763,9 @@ within a slack. No margin changed; the state after a left-out tick is now what t
 - A step up from a start not exactly known leaves no vertical motion, a jump to the same height does: the client's
   on-ground tells them apart.
 - 1.16.2+: a sneak that holds the player at an edge in the air keeps the motion behind it, as one on the ground does.
+  From a start not exactly known that motion is not known either, and the client's fall distance, which decides whether
+  the edge holds, is only known within what the ticks it left out may have risen and fallen: where that decides, the
+  tick is not judged.
 
 Legit knockbacks that still failed, from simulated players (seeds in
 `ModernMovementChecksTest.rareLegitKnockbacksFailNothing` and `MovementSimulationTest.rareLegitStatesFailNothing`): a sneak

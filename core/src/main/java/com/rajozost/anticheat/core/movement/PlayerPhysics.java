@@ -171,6 +171,8 @@ public final class PlayerPhysics {
     public boolean crouched;
     /** Fall distance as the client counts it (float up to 1.21.4), NaN not known. 1.16.2+: a sneak edge in the air. */
     public double fallDistance = Double.NaN;
+    /** How far the client's may be from {@link #fallDistance}: ticks it left out rose and fell unseen. */
+    public double fallSlack;
     /** Pitch in degrees: a swimming 1.13+ client sinks or rises along its look. */
     public float pitch;
     /**
@@ -266,6 +268,7 @@ public final class PlayerPhysics {
         crouched = o.crouched;
         frictionPick = o.frictionPick;
         fallDistance = o.fallDistance;
+        fallSlack = o.fallSlack;
         heldSupport = o.heldSupport;
         supportX = o.supportX;
         supportY = o.supportY;
@@ -319,6 +322,7 @@ public final class PlayerPhysics {
             body = first.body;
             if (inWater) {
                 fallDistance = 0.0D;
+                fallSlack = 0.0D;
             }
             if (inLava) {
                 fallDistance = protocol >= Protocols.V1_21_5 ? fallDistance * 0.5D
@@ -610,6 +614,7 @@ public final class PlayerPhysics {
             }
             if (Protocols.newerThan18(protocol)) {
                 fallDistance = 0.0D;
+                fallSlack = 0.0D;
             }
             ladderHeld = flying && motionY != free;
         }
@@ -1704,8 +1709,17 @@ public final class PlayerPhysics {
             }
             return false;
         }
-        double left = protocol >= Protocols.V1_21_5 ? step - fallDistance : (double) (STEP_F - (float) fallDistance);
-        return fallDistance < step && !canFall(w, 0.0D, 0.0D, left);
+        boolean above = groundAfterFall(w, fallDistance);
+        if (fallSlack > 0.0D && groundAfterFall(w, above ? fallDistance + fallSlack : fallDistance - fallSlack) != above) {
+            uncertain = true;
+        }
+        return above;
+    }
+
+    private boolean groundAfterFall(BlockStates w, double fall) {
+        double step = (double) STEP_F;
+        double left = protocol >= Protocols.V1_21_5 ? step - fall : (double) (STEP_F - (float) fall);
+        return fall < step && !canFall(w, 0.0D, 0.0D, left);
     }
 
     private static final float STEP_F = 0.6F;
@@ -1920,6 +1934,7 @@ public final class PlayerPhysics {
         }
         if (onGround) {
             fallDistance = 0.0D;
+            fallSlack = 0.0D;
         } else if (ry < 0.0D && !(inWater && protocol >= Protocols.V1_21_5)) {
             fallDistance = protocol >= Protocols.V1_21_5 ? fallDistance - (double) (float) ry
                     : protocol >= Protocols.V1_18_2 ? (double) ((float) fallDistance - (float) ry)
@@ -2387,6 +2402,7 @@ public final class PlayerPhysics {
         if (fluid.found) {
             inWater = true;
             fallDistance = 0.0D;
+            fallSlack = 0.0D;
             if (!flying) {
                 flowPush(fluid.flowX * 0.014D, fluid.flowY * 0.014D, fluid.flowZ * 0.014D);
             }
@@ -2518,6 +2534,7 @@ public final class PlayerPhysics {
         if (web && !flying) {
             inWeb = true;
             fallDistance = 0.0D;
+            fallSlack = 0.0D;
         }
     }
 

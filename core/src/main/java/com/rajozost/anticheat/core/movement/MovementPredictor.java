@@ -1516,6 +1516,7 @@ public final class MovementPredictor {
             idleBound = 0;
         }
         if (ghostUsed || ghostSeen) {
+            addFallSlack(omit);
             // Idle ticks may have run before it (one run of several that end alike, or none): the motion is not
             // certain, and states tied from this start are not all it may have left.
             altStartCount = 0;
@@ -1703,6 +1704,13 @@ public final class MovementPredictor {
             settle = 0;
             motionSlack = Math.max(motionSlack * SLACK_DECAY, start.inWater && Protocols.swims(t.protocol)
                     ? SWIM_EDGE_SLACK * Math.max(1.0D, t.sprintSpeed / 0.13D) : EDGE_SLACK);
+            if (offset > LANDED) {
+                // The closest tick stayed clear of the edge: its motion may go on behind it, a knockback's too.
+                double hiddenX = best.motionX - trial.motionX;
+                double hiddenZ = best.motionZ - trial.motionZ;
+                motionSlack = Math.min(MAX_SLACK,
+                        Math.max(motionSlack, Math.sqrt(hiddenX * hiddenX + hiddenZ * hiddenZ) + EDGE_SLACK));
+            }
             if (!exactStart && mayJump && offset > LANDED) {
                 // From a start the client left out: a jump the slack hid leaves up to 0.42 more (as below).
                 motionSlack = MAX_SLACK;
@@ -1984,6 +1992,13 @@ public final class MovementPredictor {
         liftedY = state.motionY > 0.0D ? -0.08D * DRAG : (rise - 0.08D) * DRAG;
     }
 
+    /** In the air: the client may have fallen up to {@code by} more or less than {@link #state} did. */
+    private void addFallSlack(double by) {
+        if (!state.onGround) {
+            state.fallSlack += by;
+        }
+    }
+
     /** After a tick whose position the client left out: {@link #state} becomes the chosen tick, within {@link #posSlack}. */
     private void followLeftOut(BlockStates w, Tick t, double bestScore, double startSlack, boolean pistonsNear) {
         // Judged as how far beyond the 0.03 sphere around the last sent position the closest tick ends.
@@ -2020,6 +2035,7 @@ public final class MovementPredictor {
             }
             // The friction is that of the ground before the tick, the bound is used where it is still the same floor.
             leftOutMove = bestStartGround && best.onGround && !pushed && edge == 0.0D ? longest : -1.0D;
+            addFallSlack(posSlack);
             return;
         }
         double mx = best.x - start.x;
@@ -2035,6 +2051,7 @@ public final class MovementPredictor {
         double dy = state.y - sentY;
         double dz = state.z - sentZ;
         posSlack = omit + Math.sqrt(dx * dx + dy * dy + dz * dz);
+        addFallSlack(posSlack);
         motionSlack = Math.max(slack, 2.0D * omit + 0.08D + Math.sqrt(mx * mx + my * my + mz * mz));
         if (start.inWater || start.inLava || liquidWithin(w, start, startSlack)) {
             // In a liquid an input against a wall climbs out (0.3 up after the move), one that stays clear does

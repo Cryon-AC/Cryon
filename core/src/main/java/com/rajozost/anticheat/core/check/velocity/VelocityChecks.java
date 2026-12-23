@@ -1388,7 +1388,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
      * with an item in use ({@code EntityPlayerSP}), x0.98 ({@code EntityLivingBase.onLivingUpdate}), normalised to at
      * least 1 and scaled by the friction: on the ground the movement speed attribute x {@link #PLAIN_FLOOR_FACTOR}
      * (only the attributes the client may hold; the sprint modifier only with forward held, since sprinting stops
-     * without it, unless the server's modifier is still on), in the air {@link #AIR_FACTOR} or
+     * without it, unless the server's modifier is still on; 1.14+ also with sneak or an item), in the air {@link #AIR_FACTOR} or
      * {@link #AIR_FACTOR_SPRINT}. False when the attribute is not known (a speed snapshot that may or may not have
      * been processed): then only the bound is used.
      */
@@ -1415,8 +1415,9 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 boolean diagonal = (c & 1) != 0;
                 boolean forward = (c & 2) != 0;
                 if (ground) {
-                    // Sprinting needs forward held without sneak or item (EntityPlayerSP.onLivingUpdate).
-                    boolean sprint = (forward && mi == 0) || serverSprint;
+                    // Sprinting needs forward held, up to 1.13.2 without sneak or item (EntityPlayerSP.onLivingUpdate).
+                    boolean sprint = forward && !(sneaking && Protocols.sneakStopsSprint(protocol))
+                            && !(item && Protocols.itemUseStopsSprint(protocol)) || serverSprint;
                     addMagnitude(c, clientSpeed.walk() * PLAIN_FLOOR_FACTOR, key, diagonal);
                     addMagnitude(c, clientSpeed.maxWalk() * PLAIN_FLOOR_FACTOR, key, diagonal);
                     if (sprint) {

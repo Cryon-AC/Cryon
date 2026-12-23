@@ -238,7 +238,7 @@ A real 1.8.9 input has only a few lengths (`Entity.moveFlying`, client float ari
 | Keys | x0.98 (`onLivingUpdate`); straight or diagonal (a diagonal is normalised, a straight key is not: 0.98 vs 1.0 of the friction) |
 | Sneak (`MovementInputFromOptions`) | x0.3, only if the player may sneak in the tick |
 | Item in use (`EntityPlayerSP`: block hit, eating, bow) | x0.2, only while a `C08` use may still be active (as PredictionChecks) |
-| Ground friction | movement speed attribute (`ClientSpeed`: walk, sprint, Speed, plugin walk speeds) x 0.16277136 / (0.6 x 0.91)^3; the sprint modifier only with forward held and no sneak/item (sprinting stops without it) |
+| Ground friction | movement speed attribute (`ClientSpeed`: walk, sprint, Speed, plugin walk speeds) x 0.16277136 / (0.6 x 0.91)^3; the sprint modifier only with forward held and no sneak/item (sprinting stops without it; a 1.14+ client sprints on with both) |
 | Air | 0.02 or 0.026 (`jumpMovementFactor`) |
 
 So a cut of a few percent no longer passes as "half a W": a player facing the attacker who releases the keys (or a
