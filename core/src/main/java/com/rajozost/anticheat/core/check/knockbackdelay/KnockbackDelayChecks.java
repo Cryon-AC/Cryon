@@ -31,7 +31,8 @@ import java.util.function.Supplier;
  * is measured on every other pair of neighbouring answers, which gives the connection's own rate of such holds
  * (decayed over about {@value #BASELINE_PAIRS} pairs). A delayed knockback <b>fails</b> when at least
  * {@value #MIN_DELAYED} of the last {@value #RECENT} knockbacks were delayed and that share is at least
- * {@value #RATIO} times the connection's rate. A bad connection holds packets at any time; the cheat holds them when
+ * {@value #RATIO} times the connection's rate, and so many are chance at that rate less often than
+ * 10 to the {@value #MOST_CHANCE}. A bad connection holds packets at any time; the cheat holds them when
  * it is hit. A knockback that was not delayed removes {@code decay}.
  *
  * <h2>KnockbackDelayB: short delays</h2>
@@ -39,7 +40,8 @@ import java.util.function.Supplier;
  * onset is about 0 (median), a held one's the delay every time. A knockback is <b>slowed</b> when its onset is above
  * {@value #SMALL_ONSET_MS} ms plus {@code margin} with smooth ticks (the onset longer than the longest gap by that much
  * beyond one tick). It fails when at least {@value #MIN_SLOWED} of the last {@value #RECENT} knockbacks were slowed
- * and that share is at least {@value #SMALL_RATIO} times the connection's own rate of such onsets.
+ * and that share is at least {@value #SMALL_RATIO} times the connection's own rate of such onsets, with A's limit on
+ * chance.
  *
  * <h2>KnockbackDelayC: rare long holds</h2>
  * A hold on a few knockbacks only (a second on one in 25) never makes {@value #MIN_DELAYED} of {@value #RECENT}. A
@@ -93,6 +95,8 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
     static final double MIN_VELOCITY = 0.1D;
     static final int RECENT = 10;
     static final int MIN_DELAYED = 3;
+    /** A and B: log10 of the most that so many held knockbacks of {@value #RECENT} may be chance at the line's own rate. */
+    static final double MOST_CHANCE = -3.0D;
     static final double RATIO = 2.0D;
     static final long SMALL_ONSET_MS = 8L;
     static final int MIN_SLOWED = 4;
@@ -450,7 +454,8 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
         }
         double baseline = (holds + PRIOR_HOLDS) / (pairs + PRIOR_PAIRS);
         double share = recentHeld / (double) RECENT;
-        if (recentHeld < MIN_DELAYED || share < RATIO * baseline) {
+        if (recentHeld < MIN_DELAYED || share < RATIO * baseline
+                || VelocityHitChecks.log10Tail(RECENT, recentHeld, baseline) > MOST_CHANCE) {
             return;
         }
         double weight = 1.0D + Math.min(1.0D, onset / 1e6 / FULL_WEIGHT_AT_MS);
@@ -479,7 +484,8 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
         }
         double baseline = (slows + PRIOR_HOLDS) / (pairs + PRIOR_PAIRS);
         double share = recentSlowed / (double) RECENT;
-        if (recentSlowed < MIN_SLOWED || share < SMALL_RATIO * baseline) {
+        if (recentSlowed < MIN_SLOWED || share < SMALL_RATIO * baseline
+                || VelocityHitChecks.log10Tail(RECENT, recentSlowed, baseline) > MOST_CHANCE) {
             return;
         }
         double weight = 1.0D + Math.min(1.0D, onset / 1e6 / FULL_WEIGHT_AT_MS);

@@ -29,16 +29,30 @@ the answer itself, not only to the newest flying (2026-12-21, below).
 
 The same onset is measured on every other pair of neighbouring answers (about 25 per second), which gives the
 connection's own rate of such holds (decayed over ~3,000 pairs, prior 1 in 200). A held knockback **fails** when at
-least 3 of the last 10 knockbacks were held and that share is at least 2x the connection's rate. A bad connection
+least 3 of the last 10 knockbacks were held, that share is at least 2x the connection's rate, and that many are too
+many for chance at that rate (below; since 2026-12-22). A bad connection
 holds packets at any time; the cheat holds them exactly when it is hit. A Backtrack hold already running when the
 `S12` arrives delays v too and is not counted (that is BacktrackA's).
+
+### Too many for chance (2026-12-22, #441)
+
+On a line with jitter 4-6 % of all answer pairs are held. Then 3 of 10 knockbacks are held by chance about once per 100
+windows, and 2x the rate is only one of ten: a long fight on such a line confirmed A or B now and then. So the binomial
+tail of the held ones among 10, at the connection's rate, must also be 10^-3 or less (`MOST_CHANCE`, as C and E do over
+100 knockbacks). At a rate of 0.5 % (a clean line) 3 of 10 still fail, at 5 % it takes 5.
+
+Measured on 180 traces of legit bots on lines with jitter: 4.1 % of 4,661 knockback pairs held, 5.9 % of the other pairs,
+so the knockback itself does not cause it. A failed 10 times before, 0 now; B 1; confirmed 0. Simulator and the red
+team's KnockbackDelay attacks: unchanged. Cost: on a line that holds 5 % of its answers a cheat must hold 5 of 10
+knockbacks to fail A, where 3 were enough.
 
 ## KnockbackDelayB: short holds
 
 A hold of a few ms is inside one knockback's jitter, but not in ten: a vanilla onset has a median of about 0 ms, a
 held one the delay every time. A knockback is **slowed** when its onset is above 8 ms + `margin` with smooth ticks (the
 onset longer than the longest tick gap by 8 ms beyond one tick). It **fails** when at least 4 of the last 10
-knockbacks were slowed and that share is at least 2x the connection's own rate of such onsets. Same buffer rules and defaults as KnockbackDelayA.
+knockbacks were slowed, that share is at least 2x the connection's own rate of such onsets and too many for chance.
+Same buffer rules and defaults as KnockbackDelayA.
 
 ## KnockbackDelayC: rare long holds (2026-12-20)
 
@@ -247,8 +261,8 @@ and v+1 in different frames. Now v goes out in the velocity's own flush. Live te
 
 ## Known false-positive risks
 
-- A connection whose inbound holds happen to line up with knockbacks. The 2x baseline and 3-of-10 rule are the
-  guard; one held knockback alone never fails. Clumsy Lag 75 (vel-legit-lag75) is the closest legit trace: it fails
+- A connection whose inbound holds happen to line up with knockbacks. The 2x baseline, the 3-of-10 rule and the
+  chance limit are the guard; one held knockback alone never fails. Clumsy Lag 75 (vel-legit-lag75) is the closest legit trace: it fails
   one step below the defaults.
 - Server lag right after a hit only delays the server's own writes (v+1 is written later and its round trip starts
   later), so it does not create an onset.
