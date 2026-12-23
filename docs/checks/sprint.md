@@ -117,7 +117,8 @@ tick before its movement packet (`sendIsSprintingIfNeeded`), after the keys (`Lo
 - With food certainly 6 or less (an `S06` the client answered a transaction after; it never changes its food itself)
   and no possible flight, any sprinting tick fails, in water too.
 - Weight 1 per tick; a sprinting tick with the forward key passes (`decay` 0.02). Riding, a possible flight, teleports,
-  respawns (food back to 20) and a sprint state never sent since the last reset are not judged. Flag only.
+  respawns (food back to 20), a world that still loads (the new player has the old one's sprint and does not tick) and a
+  sprint state never sent since the last reset are not judged. Flag only.
 
 Measured (`SprintChecksTest`, a client running 1.21.11's rules): 30 rounds of walking, strafing, W+S and diagonal
 sprinting: 0 failures in over 400 judged sprinting ticks; OmniSprint (left+sprint) every tick; water never judged; hunger fails only once the

@@ -385,7 +385,7 @@ public final class KillAuraChecks implements AttackListener, PlayerContext.TickL
         // ViaVersion splits.
         boolean pairs = !player.legacyClient() && player.protocol() < Protocols.V26_1;
         int flags = at || !pairs ? 0 : J_NO_AT;
-        if (at && playerTarget && InteractVector.madeUp(player.protocol(), x, y, z, !player.self().hasPosition()
+        if (at && playerTarget && InteractVector.madeUp(player.protocol(), target, x, y, z, !player.self().hasPosition()
                 || AttackGeometry.eyeMayBeInMovedBox(player.self().baseX(), player.self().baseZ(), target))) {
             flags |= J_POINT;
         }

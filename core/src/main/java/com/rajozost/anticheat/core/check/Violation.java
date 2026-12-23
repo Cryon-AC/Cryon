@@ -39,7 +39,7 @@ public final class Violation {
 
     @Override
     public String toString() {
-        return String.format("%s failed %s x%d%s (%s, buffer %.2f, ping %s)", playerName, check.id(), count,
+        return String.format("%s failed %s x%d%s (%s, buffer %.2f, ping %s)", playerName, Check.label(check), count,
                 confirmed ? " confirmed" : "", detail, buffer, pingNanos < 0 ? "-" : String.format("%.0fms", pingNanos / 1e6));
     }
 }

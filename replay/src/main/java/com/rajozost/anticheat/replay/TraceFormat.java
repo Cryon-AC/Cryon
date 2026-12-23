@@ -264,6 +264,9 @@ public final class TraceFormat {
      */
     public static final byte SERVER_ROTATION = 91;
 
+    /** {@code byte kept}: what the next respawn keeps (from 2026-12-22). See {@code ConnectionEvents.serverRespawnKeeps}. */
+    public static final byte SERVER_RESPAWN_KEEPS = 96;
+
     /**
      * {@code int entityId, byte kind, float width, float height, float speed, double gravity}: the vehicle this client
      * moves itself (modern servers, from 2026-12-22). See {@code ConnectionEvents.serverVehicle}.

@@ -173,6 +173,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverRespawnKeeps(long nanos, int kept) {
+        first.serverRespawnKeeps(nanos, kept);
+        second.serverRespawnKeeps(nanos, kept);
+    }
+
+    @Override
     public void serverRespawn(long nanos) {
         first.serverRespawn(nanos);
         second.serverRespawn(nanos);

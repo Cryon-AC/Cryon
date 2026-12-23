@@ -74,7 +74,7 @@ class BanTrackerTest {
         BanTracker.Verdict v = t.record(CheckType.REACH_A, true, 4 * SEC, rules);
         assertNotNull(v);
         assertTrue(v.summary.startsWith("score "), v.summary);
-        assertTrue(v.summary.contains("ReachA"), v.summary);
+        assertTrue(v.summary.contains("Reach (A)"), v.summary);
     }
 
     @Test
@@ -106,7 +106,7 @@ class BanTrackerTest {
         }
         BanTracker.Verdict v = mixed.record(CheckType.KEEPSPRINT_A, true, 5 * MS, rules);
         assertNotNull(v);
-        assertTrue(v.summary.contains("VelocityB") && v.summary.contains("KeepSprintA"), v.summary);
+        assertTrue(v.summary.contains("Velocity (B)") && v.summary.contains("KeepSprint (A)"), v.summary);
     }
 
     @Test
