@@ -107,10 +107,17 @@ class ModernUseAttackTest {
                 if (tickEnd && !Protocols.sendsTickEnd(protocol)) {
                     continue;
                 }
-                Outcome o = run(protocol, 7, cheat, tickEnd, VIA, VIA);
-                assertTrue(o.sim.cheatTicks > 20, protocol + " cheated " + o.sim.cheatTicks);
-                if (o.flags(type) < share * o.sim.cheatTicks) {
-                    missed.add(protocol + (tickEnd ? "+end" : "") + ": " + o.flags(type) + " of " + o.sim.cheatTicks);
+                // Two runs: how many hits of one run come while a server packet hides the use varies (0.40-0.83).
+                int flags = 0;
+                int cheated = 0;
+                for (long seed = 7; seed <= 8; seed++) {
+                    Outcome o = run(protocol, seed, cheat, tickEnd, VIA, VIA);
+                    flags += o.flags(type);
+                    cheated += o.sim.cheatTicks;
+                }
+                assertTrue(cheated > 40, protocol + " cheated " + cheated);
+                if (flags < share * cheated) {
+                    missed.add(protocol + (tickEnd ? "+end" : "") + ": " + flags + " of " + cheated);
                 }
             }
         }

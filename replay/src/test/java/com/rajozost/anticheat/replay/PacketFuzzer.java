@@ -621,10 +621,16 @@ final class PacketFuzzer {
         if (allowFlying) {
             sink.serverAbilities(t, ALLOW, 0.05F, 0.1F);
         }
-        for (int x = -R - 2; x < R + 2 && !onModern; x++) {
-            for (int z = -R - 2; z < R + 2; z++) {
+        // All of the chunks it loads (chunks), as a knockback carries the client past R now and then: a cell of them
+        // left out reads as air, so past R + 2 only the blocks are named.
+        for (int x = -R - 2 >> 4 << 4; x < ((R + 1 >> 4) + 1) << 4 && !onModern; x++) {
+            for (int z = -R - 2 >> 4 << 4; z < ((R + 1 >> 4) + 1) << 4; z++) {
+                boolean near = x >= -R - 2 && x < R + 2 && z >= -R - 2 && z < R + 2;
                 for (int y = 62; y <= 70; y++) {
-                    sink.traceBlock(t, x, y, z, world.state(x, y, z));
+                    int state = world.state(x, y, z);
+                    if (near || state != 0) {
+                        sink.traceBlock(t, x, y, z, state);
+                    }
                 }
             }
         }
@@ -1692,9 +1698,12 @@ final class PacketFuzzer {
         steer();
         hop();
         boolean sneakBefore = p.sneaking;
+        // 1.14+: under a low block it crouches (1) or crawls (2) by itself, its eye with it.
+        int pose = modern && Protocols.modernCollision(protocol) ? p.body & 3 : 0;
         // 1.7.10: posY is the eye, minY + 1.62 - ySize (1.54 while sneaking, rising back over a few ticks after).
         float eye = legacy ? 1.62F - p.ySize
-                : sneakBefore ? modern ? (float) Protocols.sneakEyeHeight(protocol) : 1.54F : 1.62F;
+                : pose == 2 ? 0.4F
+                : sneakBefore || pose == 1 ? modern ? (float) Protocols.sneakEyeHeight(protocol) : 1.54F : 1.62F;
         if (onModern) {
             eye *= selfScale;
         }
@@ -2493,6 +2502,9 @@ final class PacketFuzzer {
         sprintsAtWalkSpeed &= sprint;
         p.moveSpeed = (float) (0.10000000149011612D * (sprint && !sprintsAtWalkSpeed ? 1.3000000119209290D : 1.0D));
         p.tick(world, keyForward, keyStrafe, keyJump, slowed);
+        if (modern) {
+            p.endPose(world);
+        }
         crouchedPose = keySneak && !(p.flying && Protocols.flyingShiftStands(protocol));
         if (p.flying && p.onGround) {
             // Landing stops the flight (onLivingUpdate after the move).

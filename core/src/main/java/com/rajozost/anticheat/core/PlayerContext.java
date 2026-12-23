@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.fastbreak.BreakSpeed;
 import com.rajozost.anticheat.core.latency.CalmJitter;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.latency.TickRate;
+import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.movement.LegacyBlocks;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -21,6 +22,7 @@ import com.rajozost.anticheat.core.tracking.Generation;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
+import com.rajozost.anticheat.core.tracking.PutBacks;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.IdleSkips;
 import com.rajozost.anticheat.core.tracking.SkipClock;
@@ -392,6 +394,8 @@ public final class PlayerContext implements ConnectionEvents {
     /** The server's protocol ({@link #serverVersion}); 47 for 1.8.8. Set before any packet, read when checks attach. */
     private volatile int serverProtocol = Protocols.V1_8;
     private ModernSelf modernSelf;
+    /** Null for a client that is never put back ({@link Protocols#putsBack}). */
+    private PutBacks putBacks;
     /** A modern server's rotations without a teleport; null on a 1.8.8 server. */
     private ServerTurns turns;
     /** A modern server's tick rate as this client has it; null until the server sends one (1.8.8 never does). */
@@ -1393,6 +1397,11 @@ public final class PlayerContext implements ConnectionEvents {
             // Where the tick starts: World.isInsideBorder reads the position before the move.
             border.tick(nanos, latency.ackedSequence(), self.hasPosition(), self.x(), self.z(), legacyClient());
         }
+        if (putBacks != null && !teleportAnswer) {
+            putBacks.beforeTick(self, hasPos, x, y, z, latency.ackedSequence(),
+                    teleports.answers() != answersAtTickEnd, latency.ackedSequence() <= serverMotionSeq + 2,
+                    !self.positionExact() || skippedBeforeTick != 0);
+        }
         // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
         self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround, teleportAnswer);
         if (hasPos) {
@@ -1750,6 +1759,10 @@ public final class PlayerContext implements ConnectionEvents {
                 digging = diggingBeforeStart;
             }
         }
+        if (putBacks != null && !BlockShapes.passable(blockId)) {
+            putBacks.changed(x, y, z, isDoor(blockId) ? 1 : 0, reachesUp(blockId) ? 1.5D : 1.0D, true, self,
+                    latency.sentSequence());
+        }
         for (DigListener listener : listeners.dig) {
             try {
                 listener.onDigTarget(this, x, y, z, blockId, itemId, efficiency);
@@ -1759,8 +1772,22 @@ public final class PlayerContext implements ConnectionEvents {
         }
     }
 
+    private static boolean isDoor(int blockId) {
+        return blockId == 64 || blockId == 71 || blockId >= 193 && blockId <= 197;
+    }
+
+    /** Fences, walls and fence gates; also any block 1.8 does not know. */
+    private static boolean reachesUp(int blockId) {
+        return blockId == 85 || blockId == 113 || blockId == 139 || blockId == 107 || blockId >= 183 && blockId <= 192
+                || blockId < 0 || blockId > 197;
+    }
+
     @Override
     public void placeTarget(long nanos, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
+        if (putBacks != null) {
+            // A door, gate or trapdoor it may have opened; a door changes both halves.
+            putBacks.changed(x, y, z, 1, 1.5D, false, self, latency.sentSequence());
+        }
         for (PlaceListener listener : listeners.place) {
             try {
                 listener.onPlaceTarget(this, x, y, z, cursorX, cursorY, cursorZ);
@@ -2170,6 +2197,11 @@ public final class PlayerContext implements ConnectionEvents {
     @Override
     public void clientVersion(long nanos, int protocol) {
         this.protocol = protocol;
+        if (!Protocols.putsBack(protocol)) {
+            putBacks = null;
+        } else if (putBacks == null) {
+            putBacks = new PutBacks();
+        }
         if (clientPackets > 0) {
             unprovenSpans = SkippedTicks.WINDOW;
         }
@@ -2294,7 +2326,8 @@ public final class PlayerContext implements ConnectionEvents {
      * True if this tick's position is farther from the last sent one than a tick after a skipped tick can move
      * ({@link IdleSkips}): the client sent a flying packet for every tick since. Only while nothing but its own
      * movement moved it: certainly not riding or allowed to fly, and every server move of the player (velocity,
-     * explosion, teleport, death, respawn) processed before the last position it sent. Never on a modern server, where
+     * explosion, teleport, death, respawn) processed before the last position it sent, and not to where it may be put back
+     * out of a block it changed ({@link PutBacks}), which moves one that stood still. Never on a modern server, where
      * more moves a player (riptide, wind charges, elytra, its attributes) than is followed yet.
      */
     private boolean movedTooFarForSkip(double x, double y, double z) {
@@ -2323,7 +2356,10 @@ public final class PlayerContext implements ConnectionEvents {
         boolean maySprint = !self.sprintKnown() || self.sprinting();
         double most = IdleSkips.maxMoveAfterSkip(Protocols.movementThresholdSquared(protocol),
                 Math.max(moveAttribute, moveAttributeBefore), maySprint, mayJump, pushers);
-        return moved > most * most;
+        // From where it may be put back it may jump at once, whatever its height says.
+        return moved > most * most && (putBacks == null || !putBacks.mayLeave(self.x(), self.y(), self.z(), x, z,
+                mayJump ? most : IdleSkips.maxMoveAfterSkip(Protocols.movementThresholdSquared(protocol),
+                        Math.max(moveAttribute, moveAttributeBefore), maySprint, true, pushers)));
     }
 
     private static final double[] POSE_HEIGHTS = {(double) 1.8F, (double) 1.5F, (double) 0.6F};
@@ -4039,6 +4075,19 @@ public final class PlayerContext implements ConnectionEvents {
     /** Teleport answers matched so far: each is a frame-start packet, sent from the client's packet handler. */
     public long teleportAnswers() {
         return teleports.answers();
+    }
+
+    /**
+     * The times something other than its own move placed the client: {@link #teleportAnswers} and the ticks that fit a
+     * client put back out of a block ({@link PutBacks}).
+     */
+    public long placements() {
+        return teleports.answers() + (putBacks == null ? 0L : putBacks.count());
+    }
+
+    /** During {@link TickListener} callbacks: where the client may have been put back before this tick, or null. */
+    public PutBacks putBack() {
+        return putBacks != null && putBacks.possible() ? putBacks : null;
     }
 
     /**

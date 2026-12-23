@@ -7,9 +7,11 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
+import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.velocity.MotionView;
+import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import net.minecraft.server.AttributeModifier;
 import net.minecraft.server.AxisAlignedBB;
@@ -219,7 +221,7 @@ class VanillaClientTest {
     }
 
     /**
-     * PredictionA (and its relatives) and the Timer checks on one connection, joined as the server joins a player: the
+     * PredictionA (and its relatives), Phase, NoSlow and the Timer checks on one connection, joined as the server joins a player: the
      * join's packets, attributes and teleport, one transaction, answered with the teleport's C06 half a tick later.
      */
     static final class Judge {
@@ -250,10 +252,13 @@ class VanillaClientTest {
             ctx.addMotionListener(noSlow);
             ctx.addItemUseListener(noSlow);
             ctx.addFlagListener(noSlow);
+            PhaseChecks phase = new PhaseChecks(() -> cfg, sink);
+            ctx.addTickListener(phase);
             Clear clear = new Clear(world);
             ctx.addTickListener((p, n) -> {
                 prediction.drain(world);
                 noSlow.drain(clear);
+                phase.drain((x, y, z, acked) -> BlockShapes.fullCube(world.state(x, y, z) >>> 4), world, false);
             });
 
             ctx.serverJoinGame(nanos, SELF);

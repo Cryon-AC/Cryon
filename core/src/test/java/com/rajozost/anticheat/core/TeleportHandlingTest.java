@@ -159,6 +159,74 @@ class TeleportHandlingTest {
         assertEquals(0, ctx.unansweredTeleports());
     }
 
+    /**
+     * Live test of #370, 1.16.5 at 200 ms: Spigot writes two S08s at join, the first before the session exists. The
+     * client answered it, fell in its unloaded chunk (each fall was refused by an S08) and only then answered the
+     * second, so every answer after it was taken one teleport early. The last one, between two ticks that stood still,
+     * was judged as a tick: its onGround false made the client's next status packet one "that changes nothing" (TimerA).
+     */
+    @Test
+    void answersShiftedByAnUnseenJoinTeleportAreNoTicks() {
+        for (int protocol : new int[]{47, 754}) {
+            PlayerContext c = new PlayerContext(UUID.randomUUID(), "t");
+            List<Long> ticks = new ArrayList<>();
+            c.clientVersion(0, protocol);
+            c.addTickListener((p, nanos) -> ticks.add(nanos));
+            c.serverPlayerPosLook(0, 3, 4, 3, 135F, 10F, 0); // the second join S08
+            c.clientFlying(1, true, 3, 4, 3, true, 135F, 10F, false); // the answer to the first
+            c.clientFlying(2, true, 3, 4, 3, true, 135F, 10F, false); // its next tick
+            c.clientFlying(3, true, 3, 3.921599998474121, 3, false, 0F, 0F, false); // falls
+            c.serverPlayerPosLook(4, 3, 4, 3, 135F, 10F, 0);
+            c.serverTransaction(5, 0, (short) -1, false);
+            c.serverPlayerPosLook(6, 3, 4, 3, 135F, 10F, 0);
+            c.serverTransaction(7, 0, (short) -2, false);
+            c.clientFlying(8, true, 3, 4, 3, true, 135F, 10F, false); // the answer to the second join S08
+            c.clientFlying(9, true, 3, 4, 3, false, 0F, 0F, false); // its next tick
+            c.clientFlying(10, false, 0, 0, 0, false, 0F, 0F, true); // lands
+            int before = ticks.size();
+            c.clientFlying(11, true, 3, 4, 3, true, 135F, 10F, false); // the answer to the first refused fall
+            assertEquals(before, ticks.size(), "protocol " + protocol);
+            assertEquals(true, c.self().tickGround(), "protocol " + protocol);
+            c.clientTransaction(12, 0, (short) -1, true);
+            c.clientFlying(13, true, 3, 4, 3, true, 135F, 10F, false); // the answer to the second
+            c.clientTransaction(14, 0, (short) -2, true);
+            assertEquals(before, ticks.size(), "protocol " + protocol);
+            assertEquals(0, c.pendingTeleports());
+            assertEquals(0, c.unansweredTeleports());
+        }
+    }
+
+    /** The same with three refused falls in one server tick (1.20.1): the extra answer comes right after another one. */
+    @Test
+    void answerAfterAnswersShiftedByAnUnseenJoinTeleportIsNoTick() {
+        for (int protocol : new int[]{47, 763}) {
+            PlayerContext c = new PlayerContext(UUID.randomUUID(), "t");
+            List<Long> ticks = new ArrayList<>();
+            c.clientVersion(0, protocol);
+            c.addTickListener((p, nanos) -> ticks.add(nanos));
+            c.serverPlayerPosLook(0, 3, 4, 3, 135F, 10F, 0); // the second join S08
+            c.clientFlying(1, true, 3, 4, 3, true, 135F, 10F, false); // the answer to the first
+            c.clientFlying(2, true, 3, 4, 3, true, 135F, 10F, false); // its next tick
+            c.clientFlying(3, true, 3, 3.921599998474121, 3, false, 0F, 0F, false); // falls
+            for (int i = 0; i < 3; i++) {
+                c.serverPlayerPosLook(4, 3, 4, 3, 135F, 10F, 0);
+            }
+            c.serverTransaction(5, 0, (short) -1, false);
+            c.clientFlying(8, true, 3, 4, 3, true, 135F, 10F, false); // the answer to the second join S08
+            c.clientFlying(9, true, 3, 4, 3, false, 0F, 0F, false); // its next tick
+            c.clientFlying(10, false, 0, 0, 0, false, 0F, 0F, true); // lands
+            int before = ticks.size();
+            for (int i = 0; i < 3; i++) {
+                c.clientFlying(11 + i, true, 3, 4, 3, true, 135F, 10F, false); // the answers to the three
+            }
+            assertEquals(before, ticks.size(), "protocol " + protocol);
+            assertEquals(true, c.self().tickGround(), "protocol " + protocol);
+            c.clientTransaction(14, 0, (short) -1, true);
+            assertEquals(0, c.pendingTeleports());
+            assertEquals(0, c.unansweredTeleports());
+        }
+    }
+
     /** A C06 in the earlier teleport's rotation is its late answer even when a teleport to the same place waits. */
     @Test
     void lateAnswerInTheEarlierRotationIsNotTheNextTeleportsAnswer() {
