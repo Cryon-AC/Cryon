@@ -1,8 +1,10 @@
 # PhaseA, PhaseB, PhaseC, PhaseD
 
 Code: `core/.../check/phase/PhaseChecks` (positions queued on the network thread, judged on the main thread by
-`WallService` through `BukkitBlockView`, the same block view WallA uses). 1.8.x clients, 1.7 (PhaseA/B) and from
-2026-12-22 1.9+ as version branches (flag only, below). New check: alerts,
+`WallService` through `BukkitBlockView`, the same block view WallA uses): `MoveReader` and `MoveQueue` are the network
+thread's half, `MoveJudge` picks the rule, `CubeSweep` is PhaseA/B, `ShapeSweep` PhaseC/D (both `Sweep`, the client's
+order of axes, from a `Reference`), `WaitingMoves` holds failures for a later drain, `GlitchGuard` finds glitch phases.
+1.8.x clients, 1.7 (PhaseA/B) and from 2026-12-22 1.9+ as version branches (flag only, below). New check: alerts,
 `violations.log` and setback on (`mitigate: true`), no ban (`ban-vl: 0`) until live play has measured it.
 
 Idea borrowed (not code) from collision-based anticheats such as Grim: replay the client's own collision rule instead of
@@ -195,7 +197,8 @@ From 2026-12-22 PhaseA-D also judge native clients on a modern server, only flag
 of every block it has (`BlockTable`), as the client sees them (`ClientBlocks`, `ClientWorld`):
 
 - The box and the step height are the client's own: the `scale` and `step_height` attributes the server sent. The ticks
-  around a change are not judged, nor those in a bed or dead (a 0.2 box).
+  around a change are not judged, nor those in a bed or dead (a 0.2 box). A move that waits for a later drain keeps
+  the size it was made with (from 2026-12-23: a small player's was judged as a full one's, a rare false flag at a wall).
 - `BlockSync`'s 3 s after a change are gone: each cell is known again as soon as the client has answered.
 - From 1.19 the client puts its player back by itself: when the server refuses a dig the player had walked into, the
   block that comes back collides with it, and it stands where it stood at the click again (`ClientLevel.syncBlockState`).

@@ -1,10 +1,12 @@
 package com.rajozost.anticheat.core.check.phase;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.wall.BlockView;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -16,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -29,8 +32,8 @@ class PhaseChecksTest {
 
     private static final long TICK = 50_000_000L;
     private static final int SELF = 7;
-    private static final double W = PhaseChecks.HALF_WIDTH;
-    private static final double H = PhaseChecks.HEIGHT;
+    private static final double W = PlayerBox.HALF_WIDTH;
+    private static final double H = PlayerBox.HEIGHT;
 
     /** A world of full cubes, which PhaseChecks sees, and bottom slabs, which it does not (they only collide). */
     static final class World implements BlockView {
@@ -176,7 +179,7 @@ class PhaseChecksTest {
                 double sy = dy;
                 double sz = dz;
                 double[] saved = b;
-                double step = PhaseChecks.STEP_HEIGHT;
+                double step = PlayerBox.STEP_HEIGHT;
                 List<double[]> l2 = collisions(w, start, ox, step, oz);
                 double[] b4 = start;
                 double[] b5 = new double[]{start[0] + Math.min(0, ox), start[1], start[2] + Math.min(0, oz),
@@ -708,6 +711,34 @@ class PhaseChecksTest {
             }
             return out;
         }
+    }
+
+    /** The moves behind one that waits keep the size the client had: half a player gets closer to a wall. */
+    @Test
+    void aSmallPlayerStaysSmallWhileAMoveWaits() {
+        World world = new World();
+        boolean[] recorded = new boolean[1];
+        world.set(1, 82, 0);
+        Drained d = new Drained((x, y, z, acked) -> x == 2 || world.has(x, y, z) && !recorded[0]);
+        d.ctx.serverVersion(0L, Protocols.V1_21_11);
+        d.ctx.clientVersion(0L, Protocols.V1_21_11);
+        d.ctx.serverEntityAttribute(0L, SELF, ConnectionEvents.ATTRIBUTE_SCALE, 0.5F);
+        d.ctx.serverTransaction(0L, 0, (short) -1, false);
+        d.ctx.clientTransaction(1L, 0, (short) -1, true);
+        d.marks.stuck = true;
+        for (double x : new double[] {0.3D, 0.6D, 0.9D, 1.2D, 1.5D, 1.8D}) {
+            d.send(x, 82.0D, 0.5D);
+            d.drain();
+        }
+        assertTrue(d.checks.waiting(), "the block the server has ahead of the client");
+        recorded[0] = true;
+        d.marks.stuck = false;
+        d.drain();
+        d.drain();
+        d.drain();
+        assertEquals(new ArrayList<>(), d.details());
+        assertFalse(d.checks.waiting());
+        assertEquals(4, d.checks.judged());
     }
 
     /**
