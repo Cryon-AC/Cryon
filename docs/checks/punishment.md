@@ -186,4 +186,4 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
 - Auto-ban is off by default. Test players with cheats must have `cryon.bypass` or have auto-ban turned off.
 - Advanced mode with `flag-factor > 0` also counts unconfirmed flags; the corpus has 0 legit flags on all checks that
   are replayed (Timer, WallA/C, SpeedB and FlyB are not replayed on legit).
-- Needs a live test.
+- Requires more testing.
