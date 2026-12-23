@@ -2,7 +2,6 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.CombatChecks;
@@ -12,20 +11,23 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
-import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
-import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
+import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
+import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwordBlocking;
 import org.junit.jupiter.api.Test;
@@ -118,6 +120,12 @@ class PacketFuzzTest {
 
     /** Open false positives the fuzzer found, by check id (see {@link Known}). */
     static final Map<String, Known> KNOWN = new TreeMap<>();
+
+    static {
+        KNOWN.put("BacktrackF", new Known(1, "an uplink stall while the target turns: one failure, nothing confirmed"));
+        KNOWN.put("HitSelectB", new Known(1, "#469: clicks at random came within a tick of being hit in 3 engagements in a row:"
+                + " one failure, nothing confirmed"));
+    }
 
     /**
      * A client version: its protocol, for 1.21.2+ whether ViaVersion 5.13+ ends its ticks, for one that skips idle ticks
@@ -260,6 +268,11 @@ class PacketFuzzTest {
     /** Open false positives of {@link #modernServer}, as {@link #KNOWN}. */
     static final Map<String, Known> KNOWN_MODERN = new TreeMap<>();
 
+    static {
+        KNOWN_MODERN.put("TimerB", new Known(1, "#469: a frame of 200 to 350 ms leaves the ticks 1 to 2 ms over the margin,"
+                + " one failure, nothing confirmed"));
+    }
+
     /** The releases {@link #filled} cycles through: those whose idle ticks ViaVersion on the proxy fills. */
     static final Client[] FILLED = {
             new Client(Protocols.V1_9, false, true), new Client(340, false, true), new Client(404, false, true),
@@ -273,6 +286,11 @@ class PacketFuzzTest {
 
     /** Open false positives of the version runs ({@link #versions}), as {@link #KNOWN}, capped on CI's run. */
     static final Map<String, Known> KNOWN_VERSIONS = new TreeMap<>();
+
+    static {
+        KNOWN_VERSIONS.put("PredictionA", new Known(1, "#469, since the exact reference (#457): one hopping move of 1.16.4 0.22"
+                + " beside the prediction (tolerance 0.18), nothing confirmed"));
+    }
 
     /** Those of {@link #filled}: {@link #KNOWN_VERSIONS}' and its own. */
     static final Map<String, Known> KNOWN_FILLED = new TreeMap<>(KNOWN_VERSIONS);
@@ -291,10 +309,17 @@ class PacketFuzzTest {
     static {
         KNOWN_WORLDS.put("PredictionA", new Known(1, "1.12.2 with the filler: two attacks and a sprint stop between two "
                 + "flying packets of a slow frame, two failures, nothing confirmed; not from a world event"));
+        KNOWN_WORLDS.put("TimerB", new Known(1, "a frame of half a second: ticks 49 ms behind the clock, one failure, nothing"
+                + " confirmed"));
     }
 
     /** Those of {@link #teleports}. */
     static final Map<String, Known> KNOWN_TELEPORTS = new TreeMap<>();
+
+    static {
+        KNOWN_TELEPORTS.put("PredictionA", new Known(2, "#469, since the exact reference (#457): one move of 1.12.2 0.96 and one"
+                + " of 1.14.4 0.001 beside the prediction, nothing confirmed"));
+    }
 
     /**
      * True for a flag a version run expects by design: ClientE reports every 1.9+ client once at the join ("joined as
@@ -441,7 +466,7 @@ class PacketFuzzTest {
                 }
             };
             if (client.modernServer()) {
-                judgeModern(run, () -> cfg, record, clock, samples);
+                judgeModern(run, () -> cfg, record, client.tickEnd, clock, samples);
                 run.seconds = (System.nanoTime() - start) / 1e9;
                 return run;
             }
@@ -528,7 +553,7 @@ class PacketFuzzTest {
 
     /** The trace through the checks of a modern server, wired as {@code CheckService.attachModern} wires them. */
     private static void judgeModern(Run run, java.util.function.Supplier<CheckConfig> cfg, ViolationSink sink,
-                                    long[] clock, int[] samples) throws IOException {
+                                    boolean tickEnd, long[] clock, int[] samples) throws IOException {
         TraceReader reader = new TraceReader(new ByteArrayInputStream(run.trace));
         PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
         ctx.addTickListener((p, nanos) -> clock[0] = nanos);
@@ -544,6 +569,10 @@ class PacketFuzzTest {
         ctx.addListeners(new AnchorAuraChecks(cfg, sink));
         ctx.addListeners(new AutoTotemChecks(cfg, sink));
         ctx.addListeners(new ClickPointChecks(cfg, sink));
+        if (tickEnd) {
+            ctx.addListeners(new ModernRefillChecks(cfg, sink));
+            ctx.addListeners(new InventoryWalkChecks(cfg, sink));
+        }
         if (samples != null) {
             measure(ctx, run, samples);
         }

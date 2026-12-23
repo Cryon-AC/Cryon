@@ -1507,7 +1507,8 @@ public final class BlockSync {
                 return -1;
             }
             if (broken || afterDig && (flags & BROKE) == 0) {
-                return 0;
+                return answeredEarly && ackedSequence <= b[SEQ] + held && b[DIG_STATE] > 0
+                        ? (int) b[DIG_STATE] | OR_AIR : 0;
             }
             // Not yet broken on the client: the block it dug at, as the world held it when the dig arrived. A dig that
             // finished had not broken it at an earlier START either (the client never digs at air).
@@ -1539,6 +1540,28 @@ public final class BlockSync {
         this.legacy = legacy;
     }
 
+    /**
+     * The transactions after a click, a dig or its echo within which the answer that ends a 1.19+ client's own block
+     * change is there: ViaVersion sends it two ticks after the action, each tick starts with a transaction, and a
+     * knockback adds its own.
+     */
+    private static final int ANSWER_WITHIN = 5;
+
+    /** {@link #ANSWER_WITHIN} for a 1.19+ client, 0 for one that takes every block packet at once. */
+    private volatile int held;
+    /** The answer may also come before the server has handled the action (ViaVersion on the proxy). */
+    private volatile boolean answeredEarly;
+
+    /**
+     * 1.19+ ({@code Protocols.putsBack}): the client keeps the block it changed itself, whatever block packets say, until
+     * the answer to its action, and takes the server's state then ({@code BlockStatePredictionHandler}). {@code proxy}:
+     * ViaVersion on the proxy answers at once, so the old state comes back before the server's own packet.
+     */
+    public void predicts(boolean predicts, boolean proxy) {
+        held = predicts ? ANSWER_WITHIN : 0;
+        answeredEarly = predicts && proxy;
+    }
+
     /** {@link ClickEffects#activation} on the block the client sees. */
     private int activation(int state, boolean here, boolean above) {
         return ClickEffects.activation(legacy && state >>> 4 == 167 ? 96 << 4 | (state & 15) : state, here, above);
@@ -1566,9 +1589,10 @@ public final class BlockSync {
      * <li>after one toggling click whose echoes all carry the toggled shape: that;</li>
      * <li>otherwise either of the two.</li>
      * </ul>
+     * A 1.19+ client ({@link #predicts}): either of the two until the answer to the last click, then the world's state.
      * Not known if the world or a state sent is neither of the two, or for two clicks on a cake.
      */
-    private static int activatedState(long[] b, long flags, int s0, int world, int act, long ackedSequence,
+    private int activatedState(long[] b, long flags, int s0, int world, int act, long ackedSequence,
             long tickNanos) {
         long clicks = act == ClickEffects.TOGGLES && ClickEffects.activation(s0, false, true) == ClickEffects.TOGGLES
                 ? b[ACT_HERE] + b[ACT_ABOVE] : b[ACT_HERE];
@@ -1590,6 +1614,11 @@ public final class BlockSync {
             return s0;
         }
         boolean afterAll = tickNanos - b[LAST_ACT] >= 0;
+        if (held > 0) {
+            // Its own flip until the answer to the last click, then the server's state.
+            return !afterAll || ackedSequence <= b[SEQ] + held ? BlockStates.either(t0, s0)
+                    : b[ACT_ECHO] < 0 || ClickEffects.sameShape((int) b[LAST_STATE], world) ? world : -1;
+        }
         if (afterAll && b[ACT_ECHO] >= 0 && ackedSequence > b[SEQ] && b[NANOS] - b[LAST_CLICK] > 0) {
             return ClickEffects.sameShape((int) b[LAST_STATE], world) ? world : -1;
         }
@@ -1610,13 +1639,13 @@ public final class BlockSync {
      * state once the client has handled the echo; where it did not place, the world's state if the client could not
      * have placed there either (not replaceable); else not known.
      */
-    private static int placedState(long[] b, long flags, int world, long ackedSequence, long tickNanos) {
+    private int placedState(long[] b, long flags, int world, long ackedSequence, long tickNanos) {
         if ((flags & PLACED) == 0 && b[PLACE_STATE] > 0 && ClickEffects.airLike(world >>> 4)
                 && (flags & SENT_MIXED) == 0 && ((flags & SENT_SOLID) == 0 || b[SENT_STATE] == world)
                 && ((flags & SENT_AIR) == 0 || world == 0)) {
             // Not placed (refused, or not handled yet) where the client could place: the world's state before the
             // first click and once the client has handled the echo of the last one, the placed block or that between.
-            if (tickNanos - b[FIRST_DIG] < 0 || b[ECHO_SEQ] >= 0 && ackedSequence > b[ECHO_SEQ]) {
+            if (tickNanos - b[FIRST_DIG] < 0 || b[ECHO_SEQ] >= 0 && ackedSequence > b[ECHO_SEQ] + held) {
                 return world;
             }
             return (int) b[PLACE_STATE] | OR_AIR;

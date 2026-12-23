@@ -41,8 +41,9 @@ import com.rajozost.anticheat.geometry.Vec3;
  * attack's span was certainly one tick ({@link #setSpan}).
  *
  * <p>The swimming eye explains almost any hit up to 1.22 blocks above or below the box, and every sprinting client may
- * swim as far as its packets tell. So {@link #evaluate} takes it apart from the other eyes: a hit only it explains keeps
- * what the others measured ({@link AttackResult#swimEye}), for the check that asks the world whether there was water.
+ * swim as far as its packets tell; a 1.9+ client may also have a lower pose for want of room, which they do not tell
+ * either. So {@link #evaluate} takes those eyes apart from the others: a hit only they explain keeps what the others
+ * measured ({@link AttackResult#swimEye}), for the check that asks the world whether there was water or a low ceiling.
  */
 public final class AttackGeometry {
 
@@ -140,6 +141,11 @@ public final class AttackGeometry {
     private boolean itemPick;
     // The attacker's pose facts for the next evaluation (setPose).
     private boolean swimPossible;
+    /** 1.9+: without room for its box the client has a lower pose than its shift key says ({@link SwimPose}). */
+    private boolean staysLow;
+    private boolean forcedPossible;
+    /** {@link #eyes} adds the poses the client's packets do not say ({@link #lowEyes}). */
+    private boolean lowEyes;
     private boolean standPossible;
     /** The attack may belong to a tick without a flying packet ({@link #setSpan}, {@link #setHiddenTick}). */
     private boolean idleTicks;
@@ -158,6 +164,7 @@ public final class AttackGeometry {
         skipsTicks = Protocols.skipsTicks(protocol, tickEnd);
         idleTicks = skipsTicks;
         swims = Protocols.swims(protocol);
+        staysLow = Protocols.newerThan18(protocol);
         flyingShiftStands = Protocols.flyingShiftStands(protocol);
         itemPick = Protocols.picksWithItemRange(protocol);
         cachedLooks = -1;
@@ -191,9 +198,22 @@ public final class AttackGeometry {
         standPossible = flyingShiftStands && mayFly;
     }
 
-    /** Whether the swimming eye is among the ones measured ({@link #setPose}). */
-    public boolean maySwim() {
-        return swimPossible;
+    /**
+     * Whether the world around the attacker is looked up for a hit only a lower pose explains ({@code SwimPose}): then a
+     * 1.9+ client may also have had one for want of room.
+     */
+    public void setWorldKnown(boolean known) {
+        forcedPossible = staysLow && known;
+    }
+
+    /** Whether the client may have had a lower pose than its packets say ({@link #setPose}, {@link #setWorldKnown}). */
+    public boolean lowPossible() {
+        return swimPossible || forcedPossible;
+    }
+
+    /** Whether the distances that follow are measured from the eyes of those poses too. */
+    public void lowEyes(boolean on) {
+        lowEyes = on;
     }
 
     /**
@@ -244,7 +264,8 @@ public final class AttackGeometry {
 
     /**
      * Fills {@link #eyeHeights} with the eye heights the client may have picked with: the one of its sneak state, both
-     * while that state is uncertain or a 1.14+ client may fly, and the swimming one while it may swim. Returns how many.
+     * while that state is uncertain or a 1.14+ client may fly, and the swimming one while it may swim; with
+     * {@link #lowEyes} also those it has for want of room. Returns how many.
      */
     private int eyes(boolean sneaking, boolean sneakUncertain) {
         int n;
@@ -256,7 +277,11 @@ public final class AttackGeometry {
             eyeHeights[0] = sneaking ? sneakEye : SelfState.EYE_HEIGHT;
             n = 1;
         }
-        if (swimPossible) {
+        boolean forced = lowEyes && forcedPossible;
+        if (forced && n == 1 && !sneaking) {
+            eyeHeights[n++] = sneakEye;
+        }
+        if (swimPossible || forced && swims) {
             eyeHeights[n++] = SWIM_EYE_HEIGHT;
         }
         return scaleCount == 0 || scaleCount == 1 && scales[0] == 1.0D ? n : scaled(n);
@@ -748,7 +773,9 @@ public final class AttackGeometry {
         out.eyeHigh = Math.max(eyeHeights[0], eyeHeights[eyeCount - 1]);
         // The swimming pose comes last, after one or two upright ones.
         out.eyeLowUpright = Math.min(eyeHeights[0], eyeHeights[Math.max(0, swimPossible ? eyeCount - 2 : eyeCount - 1)]);
-        out.poseByWorld = swims;
+        // How low its pose can be where the world leaves no room, or in water.
+        out.eyeLowest = swims ? SWIM_EYE_HEIGHT : staysLow ? sneakEye : Double.NaN;
+        out.maySwim = swimPossible;
         out.pickBorder = border;
         out.itemPick = itemPick;
         out.lookFormula = lookFormula;
@@ -807,12 +834,15 @@ public final class AttackGeometry {
         out.targetCandidates = target.branchCount();
         bestExpansion = Double.POSITIVE_INFINITY;
         bestReachExpansion = Double.POSITIVE_INFINITY;
-        // The swimming eye comes last in eyes(): only a hit the others do not explain asks for it.
+        // The lower poses' eyes come last in eyes(): only a hit the others do not explain asks for them.
         int upright = swimPossible ? eyeCount - 1 : eyeCount;
         evaluateEyes(eyeBaseX, eyeBaseY, eyeBaseZ, 0, upright, lookCount, positionSlack, target, border, reachLimit,
                 out);
-        if (upright < eyeCount && out.minRayDistance > reachLimit) {
+        if (lowPossible() && out.minRayDistance > reachLimit) {
             out.keepUpright();
+            lowEyes = true;
+            eyeCount = eyes(sneaking, sneakUncertain);
+            lowEyes = false;
             evaluateEyes(eyeBaseX, eyeBaseY, eyeBaseZ, upright, eyeCount, lookCount, positionSlack, target, border,
                     reachLimit, out);
             out.markSwimEye();

@@ -9,7 +9,7 @@ Code: `core/.../check/packetorder/PacketOrderChecks.java`; unit tests `PacketOrd
 |---|---|---|
 | PacketOrderA | one tick names two different things the crosshair can point at: an entity (attack, `C02` right click) and a block (`C07` START/FINISH, `C08` with a position), or two different entities across attack and right click, or two different blocks across dig and block click | multi-aura, aura + Scaffold/Nuker/ChestAura in the same tick, AutoBlock that clicks a block while hitting |
 | PacketOrderB | a `C07` START or FINISH in a tick without a `C0A` arm swing | packet Nuker/FastBreak/GhostHand that send digs without the click |
-| PacketOrderC | a `C09` slot change after other actions of its tick that is not directly followed by the attack, right click, dig, release or `C08` it synced for | NoSlow and AutoBlock "switch" modes (`C09` to another slot and straight back) |
+| PacketOrderC | a `C09` slot change after other actions of its tick that is not directly followed by the attack, right click, dig, release or `C08` it synced for; up to 1.12.2 also a slot change alone in the tick after a click | NoSlow and AutoBlock "switch" modes (`C09` to another slot and straight back), AutoPot, AutoSoup, AutoTool and weapon swaps that put the old item back a tick later |
 | PacketOrderD | a `C16` open inventory after a swing, attack, right click, `C08`, release, dig, drop or window click/close of its tick; a `C07` drop after a swing, attack, right click, `C08`, release, dig or window click/close; a window click or close after the tick's `C16` or after its clicks; an attack, swing, right click, `C08` or dig after the tick's `C0D` | AutoArmor, InventoryCleaner, AutoPot and ChestStealer modules that open the inventory and click at once, drop and open around their own clicks, or fight on in the tick they close it |
 | PacketOrderE | one tick holds a pickup (`C0E` mode 0 on a slot, or the double click's mode 6) and a shift-click (mode 1) | AutoArmor, InventoryCleaner, Refill and ChestStealer modules that mix both kinds of click |
 
@@ -192,6 +192,19 @@ only a pick block could change the slot, on the client up to 1.21.3 (`Inventory.
 1.21.4. A drop is no click (it does not sync the slot), so a hotbar key and a drop before an attack pass. Judged on
 spans proven one tick, also while a block is dug (the held button digs after every click). This is an anchor aura that
 charges and sets off in one tick, or a weapon swap around a second hit. `PacketOrderVersionTest`; no trace yet.
+
+**PacketOrderC, the slot put back (1.7-1.12.2, 2026-12-23).** `runTick` sends the slot (`updateController`), then reads
+the wheel and the hotbar keys, then the clicks, and every attack, use and release sends the slot first. So after a click
+the client and the server agree, and the next key or notch is one of a later tick: it is sent by that tick's own click or
+at the start of the tick after it. A slot change at the start of the tick right after a click, with no click, dig, release
+or swing behind it, is no hand's. AutoPot, AutoSoup, AutoTool, AutoWeapon and rod modules do it when they put the old item
+back. Not judged: while an `S09`, a respawn or a join may have changed the slot, after a teleport or a stalled client (over
+75 ms between the two flying packets), in creative, adventure and spectator mode. Left: a pick block in the tick of a use,
+which moves the slot after the clicks; every slot change that is fine takes 0.05 off the buffer and one failure alone
+confirms nothing. From 1.13 the wheel turns between the ticks, so the rule stops there (`Protocols.wheelInTick`).
+886 slot changes in 52 legit and cheat 1.8.9 traces: 0 like it; the one trace that has two is a 1.9+ client with a wheel.
+300 fuzzed clients each on 1.8.9, 1.7.10-26.4, with world events and with teleports: 0 flags. (The fuzzer had its own slot
+order wrong: it read the key before it sent the slot, and sent a dig's START with a sync `clickBlock` does not do.)
 
 ## Modern servers (from 2026-12-22)
 

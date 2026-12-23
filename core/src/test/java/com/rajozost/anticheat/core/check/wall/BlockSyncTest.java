@@ -271,6 +271,40 @@ class BlockSyncTest {
         assertEquals(-1, sync.clientState(3, 64, 5, WEB, 8, LATER + S, LATER + 1));
     }
 
+    /**
+     * 1.19+ behind ViaVersion on the proxy: it answers the dig before the server has handled it, so the block comes back
+     * until the server's own packet.
+     */
+    @Test
+    void digAnsweredEarlyMayHaveBroughtTheBlockBack() {
+        sync.predicts(true, true);
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.blockDug(3, 64, 5, true, SANDSTONE, 7, LATER, 2);
+        sync.blockSent(3, 64, 5, 0, 8, LATER + S / 10, 7);
+        assertEquals(SANDSTONE | BlockSync.OR_AIR, sync.clientState(3, 64, 5, 0, 8, LATER + S, LATER + 1));
+        assertEquals(0, sync.clientState(3, 64, 5, 0, 14, LATER + S, LATER + 1));
+        // ViaVersion on the server answers after the server's packet.
+        sync.predicts(true, false);
+        assertEquals(0, sync.clientState(3, 64, 5, 0, 8, LATER + S, LATER + 1));
+    }
+
+    /** 1.19+: a gate it opened stays open, whatever the server's packet says, until the answer to the click. */
+    @Test
+    void ownFlipIsHeldUntilTheAnswer() {
+        int closed = 107 << 4;
+        int either = com.rajozost.anticheat.core.movement.BlockStates.either(closed | 4, closed);
+        sync.chunkLoaded(0, 0, 1, 0);
+        sync.blockClicked(3, 64, 5, BlockSync.ACTIVATE_HERE, 7, LATER, 2);
+        sync.blockSent(3, 64, 5, closed, 8, LATER + S / 20, 7);
+        // Up to 1.18.2 the packet that refuses it closes the gate.
+        assertEquals(closed, sync.clientState(3, 64, 5, closed, 9, LATER + S, LATER + S / 5));
+        sync.predicts(true, false);
+        assertEquals(closed, sync.clientState(3, 64, 5, closed, 9, LATER + S, LATER - 1));
+        assertEquals(either, sync.clientState(3, 64, 5, closed, 9, LATER + S, LATER + S / 5));
+        assertEquals(either, sync.clientState(3, 64, 5, closed, 13, LATER + S, LATER + S / 5));
+        assertEquals(closed, sync.clientState(3, 64, 5, closed, 14, LATER + S, LATER + S / 5));
+    }
+
     @Test
     void anyOtherChangeMakesADugBlockUnknown() {
         sync.chunkLoaded(0, 0, 1, 0);

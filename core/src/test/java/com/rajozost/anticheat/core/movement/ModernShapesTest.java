@@ -7,7 +7,9 @@ import static com.rajozost.anticheat.core.movement.ModernJoinsTest.Cells;
 import static com.rajozost.anticheat.core.movement.ModernJoinsTest.VIA;
 import static com.rajozost.anticheat.core.movement.ModernJoinsTest.boxes;
 import static com.rajozost.anticheat.core.movement.ModernJoinsTest.shape;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
@@ -156,5 +158,51 @@ class ModernShapesTest {
         assertEquals(false, BlockShapes.fullCube(60, Protocols.V1_10));
         assertEquals(true, BlockShapes.fullCube(1, Protocols.V1_21_11));
         assertEquals(BlockStates.UNKNOWN, ModernBlocks.map(60 << 4 | 8, Protocols.V1_13));
+    }
+
+    /**
+     * The sides {@code BlockState.isFaceSturdy} gives for each data value (bits: 1 north, 2 east, 4 south, 8 west), read
+     * from the 1.14.4, 1.16.5, 1.18.2, 1.20.4, 1.21.4 and 1.21.11 clients.
+     */
+    @Test
+    void sturdySidesAreTheClients() {
+        int[] releases = {498, 754, 758, 765, 769, 774};
+        int[] all = {15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15};
+        int[] none = new int[16];
+        int x = -1; // no such data
+        for (int p : releases) {
+            boolean from116 = p >= Protocols.V1_16;
+            for (int id : new int[] {1, 20, 165, 174}) {
+                assertSides(p, id, all);
+            }
+            for (int id : new int[] {8, 30, 44, 106, 171}) {
+                assertSides(p, id, none);
+            }
+            assertSides(p, 53, new int[] {2, 8, 4, 1, 2, 8, 4, 1, x, x, x, x, x, x, x, x});
+            assertSides(p, 65, new int[] {x, x, 4, 1, 2, 8, x, x, x, x, x, x, x, x, x, x});
+            assertSides(p, 78, from116 ? new int[] {0, 0, 0, 0, 0, 0, 0, 15, 0, 0, 0, 0, 0, 0, 0, 15} : none);
+            assertSides(p, 88, from116 ? all : none);
+        }
+    }
+
+    private static void assertSides(int protocol, int id, int[] expected) {
+        BoxList boxes = new BoxList();
+        ModernBlocks view = new ModernBlocks();
+        int[] sides = new int[16];
+        for (int meta = 0; meta < 16; meta++) {
+            if (expected[meta] < 0) {
+                sides[meta] = expected[meta];
+                continue;
+            }
+            BlockStates w = view.of(new Cells().put(0, 0, 0, id << 4 | meta), protocol, VIA);
+            for (int d = 0; d < 4; d++) {
+                boxes.clear();
+                if (BlockShapes.sturdySide(w, 0, 0, 0, id, meta, d, boxes)) {
+                    sides[meta] |= 1 << d;
+                }
+                assertFalse(boxes.uncertain(), Protocols.name(protocol) + " " + id + ":" + meta);
+            }
+        }
+        assertArrayEquals(expected, sides, Protocols.name(protocol) + " " + id);
     }
 }

@@ -105,4 +105,29 @@ class ModernMovementLegitTest {
         }
         assertTrue(failures.isEmpty(), String.join("\n", failures));
     }
+
+    /**
+     * 1.14+ on ladders and vines under a low ceiling with the jump key held: within 10 ticks of the last jump it does
+     * not jump, but still climbs ({@code (horizontalCollision || jumping) && onClimbable()}). Each run failed
+     * PredictionA before that was tried (38 of 680 such runs).
+     */
+    @Test
+    void heldJumpKeyOnALadderFailsNothing() {
+        List<String> failures = new ArrayList<>();
+        int[][] runs = {{498, 1031}, {754, 1019}, {757, 1003}, {758, 1021}, {763, 1038}, {767, 1031}, {768, 1010},
+                {769, 1031}, {774, 1039}};
+        for (int[] run : runs) {
+            int seed = run[1];
+            Outcome o = run(run[0], seed, Cheat.NONE, false, ModernClientSimulation.SURFACES
+                            | ModernClientSimulation.JOINS | (seed % 2 == 0 ? ModernClientSimulation.SHAPES : 0),
+                    ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES, sim -> {
+                        sim.holdJump = seed % 4 >= 2;
+                        sim.ceilingAll = seed % 4 == 3;
+                    });
+            if (!o.flags.isEmpty()) {
+                failures.add(run[0] + " seed " + seed + " " + o.flags + " " + o.details);
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
 }

@@ -124,10 +124,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     static final int CAND_VALUES = 3;
     static final double PLAYER_HEIGHT = 1.8D;
     static final double STEP_HEIGHT = 0.5D;
-    /** Shrinks the player's own box so blocks it only touches are not counted. */
-    static final double INSET = 0.001D;
     /**
-     * The same for its sides: {@code Entity.moveEntity} collides on any overlap, so a ceiling 0.0006 in over the box
+     * Taken off the sides of the player's own box: {@code Entity.moveEntity} collides on any overlap, so a ceiling 0.0006 in over the box
      * still stops a knockback. Only the rounding of a player standing against a wall is taken off.
      */
     static final double SIDE_INSET = 1.0E-6D;
@@ -193,7 +191,6 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private final double[] dirZ = new double[8];
     private final double[] boundMisses = new double[3];
     private final double[] sweepBoxX = new double[6];
-    private final double[] columnBox = new double[6];
     private final double[] sweepBoxZ = new double[6];
     private final double[] afterBox = new double[6];
     /** Main thread: the last box {@link #clearBox} asked the view about in this drain, and its answer. */
@@ -224,6 +221,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private boolean prevOnGround;
     private boolean prevSneaking;
     private long prevTeleportAnswers;
+    private long prevPlacements;
     private int attacksThisTick;
     // VelocityC: the tick before the previous one and the previous displacement.
     private boolean prevUsable;
@@ -241,6 +239,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private int afterKnockback;
     // The client's release (PlayerContext.protocol), read once per tick: motion cutoff, axis order, edge rule, skips.
     private int protocol = Protocols.V1_8;
+    /** Shrinks the player's own box so blocks it only touches are not counted. */
+    private double inset = Protocols.insideMargin(Protocols.V1_8);
     private double cutoff = 0.005D;
     private boolean cutByLength;
     private boolean axesByMagnitude;
@@ -255,6 +255,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
      * exactly this unless something stopped or raised it (a ceiling, a step up onto a slab or stair).
      */
     private double launchY = Double.NaN;
+    /** The space one tick's y move may have swept (network thread scratch). */
+    private final double[] columnBox = new double[6];
     /** VelocityJ: the last height judged and the one the client's gravity gives (network thread scratch). */
     private double verticalDy;
     private double verticalExpected;
@@ -407,7 +409,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         int attacks = attacksThisTick;
         attacksThisTick = 0;
         boolean usable = hasPrev && self.hasPosition() && self.hasLook()
-                && player.pendingTeleports() == 0 && player.teleportAnswers() == prevTeleportAnswers
+                && player.pendingTeleports() == 0 && player.placements() == prevPlacements
                 && !player.gameMode().possibly(GameModeTracker.CREATIVE)
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
                 && !(player.selfEntityId() != -1 && player.riding().possiblyRiding(player.selfEntityId(), acked))
@@ -478,6 +480,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         prevOnGround = self.onGround();
         prevSneaking = self.sneaking();
         prevTeleportAnswers = player.teleportAnswers();
+        prevPlacements = player.placements();
         prevAdjacentOpen = gaps.adjacentInOpenAir();
     }
 
@@ -494,6 +497,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         axesByMagnitude = Protocols.collisionAxesByMagnitude(now);
         sneakInAir = Protocols.sneakEdgeInAir(now);
         threshold = Protocols.movementThreshold(now);
+        inset = Protocols.insideMargin(now);
     }
 
     /**
@@ -629,11 +633,12 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double margin = HALF_WIDTH + 0.05D;
         double[] box = afterBox;
         box[0] = Math.min(ppX, Math.min(prevX, self.x())) - margin;
-        box[1] = Math.min(ppY, Math.min(prevY, self.y())) + INSET;
+        box[1] = Math.min(ppY, Math.min(prevY, self.y())) + inset;
         box[2] = Math.min(ppZ, Math.min(prevZ, self.z())) - margin;
         box[3] = Math.max(ppX, Math.max(prevX, self.x())) + margin;
         box[4] = Math.max(ppY, Math.max(prevY, self.y())) + PLAYER_HEIGHT + 0.05D;
         box[5] = Math.max(ppZ, Math.max(prevZ, self.z())) + margin;
+        self.addWebReach(protocol, box, margin, 0.0D, PLAYER_HEIGHT);
         return box;
     }
 
@@ -1001,7 +1006,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 double r = accel + (jumped || cutJump ? SPRINT_JUMP_BOOST : 0.0D) + slack;
                 // The y and x moves already happened: their observed size, plus what may be unreported.
                 double unreported = slack - EPSILON;
-                double y0 = prevY + Math.min(0.0D, dy) + INSET;
+                double y0 = prevY + Math.min(0.0D, dy) + inset;
                 // On the ground a blocked axis may step up and redo the move half a block higher.
                 double y1 = prevY + PLAYER_HEIGHT + Math.max(0.0D, dy) + unreported
                         + (prevOnGround ? STEP_HEIGHT : 0.0D);
@@ -1187,7 +1192,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
     private void column(Pending p, double jumpTop, double reach, double slack, double start, double[] out) {
         double up = Math.max(Math.max(p.vy, 0.0D), jumpTop) + 0.05D;
         // Down: the space the fall goes through, so a floor (or the block stood on) that stopped it is in the box.
-        double bottom = prevY + (p.vy < 0.0D ? p.vy - slack : INSET);
+        double bottom = prevY + (p.vy < 0.0D ? p.vy - slack : inset);
         if (reach < 0.0D) {
             out[0] = prevX - HALF_WIDTH - start + SIDE_INSET;
             out[1] = bottom;
@@ -1266,6 +1271,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         j.passed = miss <= 0.0D;
         j.magnitude = Math.max(0.0D, miss);
         j.acked = acked;
+        j.protocol = protocol;
         j.player = player.uuid();
         j.name = player.name();
         j.pingNanos = player.latency().medianRttNanos();
@@ -1430,8 +1436,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         Pending p = j.axes;
         p.sneakUnknown = false;
         for (int i = 0; i < p.candidates; i++) {
-            boolean x = clear(view, p.candBoxes, i * 12, j.acked);
-            boolean z = clear(view, p.candBoxes, i * 12 + 6, j.acked);
+            boolean x = clear(view, p.candBoxes, i * 12, j);
+            boolean z = clear(view, p.candBoxes, i * 12 + 6, j);
             if (p.candSneak[i] && (!p.candSneakJudgeable[i] || !sneakFloor(view, p, i, j.acked))) {
                 // Sneaking where an edge may have stopped it: neither axis tells.
                 x = false;
@@ -1504,8 +1510,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 Math.max(b[x + 5], b[z + 5]), p.candFloorY[i], acked);
     }
 
-    private static boolean clear(MotionView view, double[] box, int at, long acked) {
-        return view.clear(box[at], box[at + 1], box[at + 2], box[at + 3], box[at + 4], box[at + 5], acked);
+    private static boolean clear(MotionView view, double[] box, int at, Judgement j) {
+        return view.clear(box[at], box[at + 1], box[at + 2], box[at + 3], box[at + 4], box[at + 5], j.acked);
     }
 
     /**
@@ -1519,7 +1525,7 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
                 && b[3] == c[3] && b[4] == c[4] && b[5] == c[5]) {
             return clearResult;
         }
-        clearResult = clear(view, b, 0, j.acked);
+        clearResult = clear(view, b, 0, j);
         System.arraycopy(b, 0, c, 0, 6);
         clearView = view;
         clearAcked = j.acked;
@@ -1769,6 +1775,8 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
         double magnitude;
         final double[] box = new double[6];
         long acked;
+        /** The client's release: {@link MotionView#plainFloorFor}. */
+        int protocol;
         UUID player;
         String name;
         long pingNanos;
@@ -1824,10 +1832,11 @@ public final class VelocityChecks implements PlayerContext.TickListener, PlayerC
             if (Double.isNaN(floorX)) {
                 return true;
             }
-            if (!view.plainFloor(floorX - floorSlack, floorY, floorZ - floorSlack, acked)
-                    || floorSlack > 0.0D && (!view.plainFloor(floorX + floorSlack, floorY, floorZ - floorSlack, acked)
-                    || !view.plainFloor(floorX - floorSlack, floorY, floorZ + floorSlack, acked)
-                    || !view.plainFloor(floorX + floorSlack, floorY, floorZ + floorSlack, acked))) {
+            if (!view.plainFloorFor(protocol, floorX - floorSlack, floorY, floorZ - floorSlack, acked)
+                    || floorSlack > 0.0D
+                    && (!view.plainFloorFor(protocol, floorX + floorSlack, floorY, floorZ - floorSlack, acked)
+                    || !view.plainFloorFor(protocol, floorX - floorSlack, floorY, floorZ + floorSlack, acked)
+                    || !view.plainFloorFor(protocol, floorX + floorSlack, floorY, floorZ + floorSlack, acked))) {
                 return false;
             }
             return !sneakFloor || view.solidFloor(sneakMinX, sneakMinZ, sneakMaxX, sneakMaxZ, floorY, acked);

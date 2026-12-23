@@ -191,6 +191,8 @@ mitigation:
   # Setbacks keep the player's own look: the teleport turns the view by 0 instead of back to the server's last known
   # rotation (half a round trip old), so the camera never jerks on a setback. Not for 1.7 clients.
   setback-keep-rotation: true
+  # The movement checks set 1.9-1.21 clients (ViaVersion) back too. Off: they only flag them, whatever is set above.
+  setback-newer-clients: false
   # Timer mitigation: a movement packet that is one tick more than real time allows (a TimerA failure)
   # is dropped before the server handles it, so a timer client gets no extra server ticks: no extra movement steps,
   # faster eating, bow or regeneration. Lag bursts are never dropped (TimerA's catch-up allowance covers them; legit

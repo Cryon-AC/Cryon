@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -47,6 +48,7 @@ class EntityWallChecksTest {
     private long now;
     private short nextTransaction = -1;
     private float yaw = -90F;
+    private float pitch;
 
     EntityWallChecksTest() {
         ctx.addAttackListener(checks);
@@ -70,7 +72,7 @@ class EntityWallChecksTest {
     }
 
     private void tick() {
-        ctx.clientFlying(now += 50 * MS, true, 0.5, 64, 0.5, true, yaw, 0F, true);
+        ctx.clientFlying(now += 50 * MS, true, 0.5, 64, 0.5, true, yaw, pitch, true);
     }
 
     /** Turns to look at (x, z) at pitch 0 and holds it for two ticks. */
@@ -95,9 +97,14 @@ class EntityWallChecksTest {
         tick();
     }
 
-    /** Moves the cover with a teleport the client has certainly processed, then lets it settle. */
     private void moveCover(double x, double z) {
-        ctx.serverEntityTeleport(now, COVER, (int) Math.round(x * 32), 64 * 32, (int) Math.round(z * 32), true);
+        moveCover(x, 64.0D, z);
+    }
+
+    /** Moves the cover with a teleport the client has certainly processed, then lets it settle. */
+    private void moveCover(double x, double y, double z) {
+        ctx.serverEntityTeleport(now, COVER, (int) Math.round(x * 32), (int) Math.round(y * 32),
+                (int) Math.round(z * 32), true);
         roundTrip();
         for (int i = 0; i < 5; i++) {
             tick();
@@ -153,6 +160,58 @@ class EntityWallChecksTest {
         assertEquals(CheckType.WALL_E, raised.get(0).check);
         assertTrue(raised.get(0).detail.contains("aimed through player #8"), raised.get(0).detail);
         assertTrue(raised.get(1).confirmed);
+    }
+
+    /** A client of {@code protocol} that surely does not sprint (1.13+ could swim otherwise). */
+    private static EntityWallChecksTest walking(int protocol) {
+        EntityWallChecksTest t = new EntityWallChecksTest();
+        t.ctx.clientVersion(t.now, protocol);
+        t.ctx.clientEntityAction(t.now += MS, 3);
+        t.tick();
+        t.ctx.clientEntityAction(t.now += MS, 4);
+        t.tick();
+        // Answers in every tick: a client that may leave ticks out is then known to have left out none.
+        for (int i = 0; i < 5; i++) {
+            t.roundTrip();
+            t.tick();
+        }
+        return t;
+    }
+
+    /**
+     * The cover stands 0.9 higher. A standing eye (1.62) and 1.12's sneaking one (1.54) see only through it to the target;
+     * below 1.4 one sees under it. A 1.14+ client without room to stand has such an eye, and no packet says so.
+     */
+    @Test
+    void aCoverOnlyALowerPoseSeesUnderIsNoProof() {
+        for (int protocol : new int[]{47, 340, Protocols.V1_14, Protocols.V1_21_11}) {
+            EntityWallChecksTest t = walking(protocol);
+            t.moveCover(1.75, 64.90625, 0.5);
+            t.attack(TARGET);
+            t.attack(TARGET);
+            boolean proof = protocol < Protocols.V1_14;
+            assertEquals(proof ? 2 : 0, t.checks.failures(), Protocols.name(protocol));
+            assertEquals(proof ? 2 : 0, t.checks.judged(), Protocols.name(protocol));
+            // Half in the way, with the look through its middle.
+            t = walking(protocol);
+            t.moveCover(1.75, 64.90625, protocol == 47 ? 0.2 : 0.28);
+            t.pitch = 10F;
+            t.attack(TARGET);
+            t.attack(TARGET);
+            assertEquals(0, t.checks.failures(), Protocols.name(protocol));
+            assertEquals(proof ? 1 : 0, Math.min(1, t.checks.aimedFailures()), Protocols.name(protocol));
+        }
+    }
+
+    /** On one level every eye looks into the cover: a lower pose changes nothing. */
+    @Test
+    void aCoverOnTheSameLevelHidesTheTargetFromEveryPose() {
+        for (int protocol : new int[]{Protocols.V1_14, Protocols.V1_21_11}) {
+            EntityWallChecksTest t = walking(protocol);
+            t.moveCover(1.75, 0.5);
+            t.attack(TARGET);
+            assertEquals(1, t.checks.failures(), Protocols.name(protocol));
+        }
     }
 
     @Test

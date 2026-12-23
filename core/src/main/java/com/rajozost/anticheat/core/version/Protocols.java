@@ -30,6 +30,7 @@ public final class Protocols {
     public static final int V1_16_4 = 754;
     public static final int V1_16_2 = 751;
     public static final int V1_17 = 755;
+    public static final int V1_17_1 = 756;
     public static final int V1_18 = 757;
     public static final int V1_18_2 = 758;
     public static final int V1_19 = 759;
@@ -128,6 +129,15 @@ public final class Protocols {
     /** 1.13+: sprinting in water swims, with the swimming pose's eye height 0.4F. */
     public static boolean swims(int protocol) {
         return protocol >= V1_13;
+    }
+
+    /**
+     * 1.14+ ({@code Player.updatePlayerPose}): without room for the box of its pose the client crouches, or lies down where
+     * the crouching box has none either, whatever its shift key. A 1.9-1.13.2 client only stays as low as it was
+     * ({@link #lowestBox}), with the eye of that box.
+     */
+    public static boolean crouchesUnderBlocks(int protocol) {
+        return protocol >= V1_14;
     }
 
     /** 1.14+: shift while flying keeps the standing pose ({@code isShiftKeyDown() && !abilities.flying}). */
@@ -241,6 +251,27 @@ public final class Protocols {
         return protocol >= V1_16_2;
     }
 
+    /**
+     * 1.19+: the client puts a player inside a block back where it stood when it changed that block itself, once the
+     * server's answer brings the block back ({@code ClientLevel.syncBlockState}).
+     */
+    public static boolean putsBack(int protocol) {
+        return protocol >= V1_19;
+    }
+
+    /** 1.19+: no sneak edge while the move goes up ({@code maybeBackOffFromEdge}: {@code y <= 0}). */
+    public static boolean sneakEdgeOnlyDown(int protocol) {
+        return protocol >= V1_19;
+    }
+
+    /**
+     * 1.21.4 counts no fall distance on the client ({@code Entity.move}: {@code !isControlledByClient()}), so its sneak
+     * edge in the air holds however far it fell ({@link #sneakEdgeInAir}).
+     */
+    public static boolean countsFall(int protocol) {
+        return protocol != V1_21_4;
+    }
+
     // Movement (PredictionA's version branches, PlayerPhysics). Facts from Grim's version branches and the
     // decompiled clients (docs/CLIENT-1.9.md, CREDITS.md).
 
@@ -306,6 +337,14 @@ public final class Protocols {
      */
     public static boolean minorWallKeepsSprint(int protocol) {
         return protocol >= V1_18;
+    }
+
+    /**
+     * 1.14-1.18.1: a move stopped on both axes in a corner loses only its z motion ({@code Entity.move} puts back the
+     * x motion it had read before zeroing it), so the x motion builds up against the wall.
+     */
+    public static boolean cornerKeepsX(int protocol) {
+        return protocol >= V1_14 && protocol < V1_18_2;
     }
 
     /** How far below the box the sneak edge looks for ground: 1.0 up to 1.10, the step height 0.6F from 1.11. */
@@ -598,6 +637,15 @@ public final class Protocols {
     }
 
     /**
+     * Up to 1.12.2 the wheel turns the hotbar inside the tick, before its clicks, like the slot keys ({@code runTick}:
+     * {@code updateController} sends the slot, then {@code Mouse.next}, then the keys and clicks). From 1.13 it is
+     * {@code MouseHandler.onScroll}, between the ticks.
+     */
+    public static boolean wheelInTick(int protocol) {
+        return protocol < V1_13;
+    }
+
+    /**
      * Up to 1.11.2 the inventory key sends {@code C16 OPEN_INVENTORY_ACHIEVEMENT} right before it shows the own
      * inventory ({@code Minecraft.processKeyBinds}, as 1.8.9's {@code runTick}). 1.12 made the achievement an
      * advancement and dropped the action ({@code CPacketClientStatus.State}: respawn and stats only): the own inventory
@@ -840,5 +888,13 @@ public final class Protocols {
      */
     public static boolean teleportMayAddRotation(int protocol) {
         return protocol >= V1_9 && protocol < V1_15;
+    }
+
+    /**
+     * How far into a block the player's box must reach before the block does something to it (cobweb, lava;
+     * {@code Entity.checkInsideBlocks}): 0.001 up to 1.19.2, {@code 1.0E-7} from 1.19.3 and {@code 1.0E-5F} from 1.21.2.
+     */
+    public static double insideMargin(int protocol) {
+        return protocol >= V1_21_2 ? (double) 1.0E-5F : protocol >= V1_19_3 ? 1.0E-7D : 0.001D;
     }
 }

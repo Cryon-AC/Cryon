@@ -45,17 +45,17 @@ public final class ModernMovementSimulation {
         PHASE,
         /** Walks and sprints 35 % faster on the ground (Speed): PredictionA. */
         SPEED,
-        /** Turns its whole motion towards the keys in the air (Strafe/Bhop): SpeedB. */
+        /** Turns its whole motion towards the keys in the air (Strafe/Bhop): PredictionA. */
         STRAFE,
-        /** Moves at sprint speed while it tells the server it walks (NoStop): SpeedC. */
+        /** Moves at sprint speed while it tells the server it walks (NoStop): PredictionA. */
         SILENT_SPRINT,
         /** Stops falling for some ticks in the air (Fly/Hover): PredictionA. */
         HOVER,
         /** As {@link #HOVER}, claiming to stand on the ground (Fly with ground spoof): PredictionA. */
         AIR_GROUND,
-        /** Steps up a whole block in one tick (Step): StepA. */
+        /** Steps up a whole block in one tick (Step): PredictionA. */
         STEP,
-        /** Is on the floor a block below in the tick it walks off an edge (ReverseStep): StepB. */
+        /** Is on the floor a block below in the tick it walks off an edge (ReverseStep): PredictionA. */
         FAST_FALL,
         /** Turns the sprint off for 1-3 ticks every 1.5-3.5 s with the forward key down (NoStop sprint reset): WTapC. */
         NO_STOP,
@@ -674,6 +674,7 @@ public final class ModernMovementSimulation {
             }
             double yBefore = client.y;
             client.tick(w, forward, strafe, jump, item);
+            client.endPose(w);
             if (resetNow) {
                 if (client.y - yBefore > 0.41D) {
                     jumpResets++;
@@ -934,6 +935,8 @@ public final class ModernMovementSimulation {
         toServer.add(new long[] {at, IN_USE, item});
         usingShield = item == ConnectionEvents.USE_BLOCK && sword == SwordBlocking.VIA_SHIELD;
         usingSlot = slot;
+        // A stack replaced before the use began is the one it uses.
+        handReplaced = false;
         using = item != ConnectionEvents.USE_BLOCK || sword == SwordBlocking.VIA_SWORD || usingShield && shield;
         if (usingShield && !shield) {
             deliver(at, KIND_SHIELD, 1, 0, 0);

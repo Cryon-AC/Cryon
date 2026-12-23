@@ -88,6 +88,49 @@ class AnchorAuraChecksTest {
         }
     }
 
+    /** The next item is in hand a tick after each click, which no slot key can do: whatever it waits before the click. */
+    @Test
+    void readiedItemsAreCaughtAtAnyDelay() {
+        for (int[] delay : new int[][]{{1, 3}, {2, 4}, {3, 9}}) {
+            assertEquals(16, fights(16, c -> {
+                c.delayMin = delay[0];
+                c.delayMax = delay[1];
+                c.ready = true;
+                c.layout = new int[]{0, 4, 7};
+            }), delay[0] + "-" + delay[1]);
+        }
+        // The hand clicks, a macro changes the slot.
+        for (double cps : new double[]{6D, 9D, 13D}) {
+            assertEquals(16, fights(16, c -> {
+                c.macroCps = cps;
+                c.layout = new int[]{3, 0, 8};
+            }), cps + " clicks a second");
+        }
+    }
+
+    /** Slot keys right after the click, and a wheel that turns 2 to 4 slots right after it. */
+    @Test
+    void handsThatChangeSlotAfterTheClickNeverFlag() {
+        for (int[] layout : new int[][]{{0, 1, 2}, {0, 2, 4}, {0, 4, 8}, {5, 8, 3}}) {
+            for (double after : new double[]{10D, 30D, 40D, 47D, 55D, 70D}) {
+                fights(16, c -> {
+                    c.wheel = after;
+                    c.notch = c.seed % 2 == 0 ? 6D : 12D;
+                    c.gap = 60D + c.seed % 4 * 20D;
+                    c.spread = 5D + c.seed % 3 * 5D;
+                    c.layout = layout;
+                });
+                fights(16, c -> {
+                    c.gap = 80D + c.seed % 4 * 20D;
+                    c.lead = c.gap - after;
+                    c.spread = 5D + c.seed % 3 * 5D;
+                    c.layout = layout;
+                });
+            }
+        }
+        assertEquals(new ArrayList<Violation>(), raised);
+    }
+
     /** The same clicks on another block, or without knowing the item, are no anchor. */
     @Test
     void otherBlocksAreNotJudged() {

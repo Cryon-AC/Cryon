@@ -1,5 +1,8 @@
 package com.rajozost.anticheat.core.check.velocity;
 
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.core.version.SwimPose;
+
 /** The blocks around a player that the Velocity checks need, provided by the platform. */
 public interface MotionView {
 
@@ -43,12 +46,34 @@ public interface MotionView {
      * True if soul sand below a 1.15+ client whose feet are at {@code x, y, z} may have slowed it: from 1.15 the move
      * that ended there leaves 0.4 of its horizontal motion ({@code Entity.getBlockSpeedFactor}) also when only the block
      * at {@code floor(y - 0.5000001)} is soul sand (from 1.20 the one that supports the box, so any column under it):
-     * feet up to half a block above its cell, which neither {@link #calm} nor {@link #clear} looks into. When in doubt,
-     * true.
+     * feet up to half a block above its cell, which {@link #clear} does not look into. When in doubt, true.
      */
     default boolean soulSandUnder(double x, double y, double z, long ackedSequence) {
         return false;
     }
+
+    /**
+     * The floor a client of {@code protocol} that stood at {@code x, y, z} takes its friction (and a bounce) from is
+     * plain: {@link #plainFloor} up to 1.8, {@link #plainFloorUnder} from 1.9. From 1.20 the supporting block is the one
+     * the last move ended on, which a glide off its edge leaves up to that move behind: every column within
+     * {@link #SUPPORT_REACH} more.
+     */
+    default boolean plainFloorFor(int protocol, double x, double y, double z, long ackedSequence) {
+        if (!Protocols.newerThan18(protocol)) {
+            return plainFloor(x, y, z, ackedSequence);
+        }
+        if (protocol < Protocols.V1_20) {
+            return plainFloorUnder(x, y, z, ackedSequence);
+        }
+        // Four boxes 0.66 wide whose gaps are narrower than a block.
+        return plainFloorUnder(x - SUPPORT_REACH, y, z - SUPPORT_REACH, ackedSequence)
+                && plainFloorUnder(x + SUPPORT_REACH, y, z - SUPPORT_REACH, ackedSequence)
+                && plainFloorUnder(x - SUPPORT_REACH, y, z + SUPPORT_REACH, ackedSequence)
+                && plainFloorUnder(x + SUPPORT_REACH, y, z + SUPPORT_REACH, ackedSequence);
+    }
+
+    /** {@link #plainFloorFor}: a sprint jump's move. */
+    double SUPPORT_REACH = 0.62D;
 
     /**
      * True if no boat or minecart (the only entities with a collision box the 1.8.9 client collides with) is near a
@@ -86,5 +111,14 @@ public interface MotionView {
      */
     default boolean upright(double x, double y, double z, long ackedSequence) {
         return false;
+    }
+
+    /**
+     * The lowest pose a 1.13+ client whose feet were at {@code x, y, z}, at most {@code slack} off, can have had when it
+     * clicked a block ({@code SwimPose.lowest}); {@code maySwim}: it may sprint, so water counts too. When in doubt the
+     * swimming one.
+     */
+    default int lowestPose(double x, double y, double z, boolean maySwim, double slack, long ackedSequence) {
+        return upright(x, y, z, ackedSequence) ? SwimPose.OWN : SwimPose.LYING;
     }
 }

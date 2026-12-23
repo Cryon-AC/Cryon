@@ -3,8 +3,8 @@ package com.rajozost.anticheat.core.check.wall;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.version.SwimPose;
 
-/** {@link SwimPose} on the blocks of a {@link BlockView}: whether an attack may have been picked from the swimming pose. */
-final class LowPose {
+/** {@link SwimPose} on the blocks of a {@link BlockView}: whether an attack or a click may have been picked from a lower pose. */
+public final class LowPose {
 
     private static final int FLOWING_WATER = 8;
     private static final int WATER = 9;
@@ -15,6 +15,13 @@ final class LowPose {
     /** {@code x, y, z}: the attacker's feet. */
     static boolean possible(BlockView blocks, double x, double y, double z, long ackedSequence) {
         return SwimPose.possible(x, y, z, (bx, by, bz) -> cell(blocks.type(bx, by, bz, ackedSequence), by <= y));
+    }
+
+    /** {@link SwimPose#lowest}. {@code x, y, z}: the player's feet. */
+    public static int lowest(BlockView blocks, double x, double y, double z, boolean maySwim, double slack,
+                             long ackedSequence) {
+        return SwimPose.lowest(x, y, z, maySwim, slack,
+                (bx, by, bz) -> cell(blocks.type(bx, by, bz, ackedSequence), by <= y));
     }
 
     private static int cell(int id, boolean feet) {

@@ -76,8 +76,17 @@ been skipped, and from 1.21.11 the previous yaw with the current pitch: the item
 skips idle ticks never has an exact eye). InteractB uses the release's pick border (0 from 1.9) and, for a 1.14+ viewer,
 counts a sneaking player as cover only where its crouching box (1.5) covers too, and only where the span up to the
 interaction is certainly one tick (a 1.9-1.21.1 client's others may have moved on through skipped ticks before it). A
-pick from inside the dug block hits it in every release. Unit tests (`ModernInteractTest`): the 1.14+ crouching eye
-passes where 1.8's and 1.13's fail InteractD, a dig aimed with the previous rotation passes up to 1.10 and fails from
+pick from inside the dug block hits it in every release.
+
+**Lower poses (A-E, 1.9+ clients, 2026-12-23).** A 1.14+ client without room for its box crouches (eye 1.27) or lies (0.4)
+by itself, a 1.9-1.13.2 one keeps the lower eye it came in with (1.54 sneaking, 0.4 swimming), a sprinting 1.13+ one may
+swim (0.4), and no packet says so. An interaction only such an eye explains waits
+(`PoseClicks`, 16 at most) until the main thread has looked at the blocks the client had around it (`SwimPose`): 1.5
+blocks of room allow the crouching eye, less the lying one, water the lying one for a client that may sprint. Without
+them it fails as before, one tick later. Before, the crouched and lying player failed A, D and ScaffoldB (packet fuzzer,
+`teleports`), and every sprinting 1.13+ client got the swimming eye on dry ground too.
+
+Unit tests (`ModernInteractTest`): the 1.14+ crouching eye passes where 1.8's and 1.13's fail InteractD, a dig aimed with the previous rotation passes up to 1.10 and fails from
 1.11 (with the previous yaw alone it passes again from 1.21.11), a line through a player's 0.1 border fails InteractB on
 1.8 and passes from 1.9, random vanilla digs on 8 releases pass.
 
@@ -201,6 +210,9 @@ block past the look), threshold 2.5, decay 0.05 per clean click: 2 or 3 such cli
   server knows of the pose; not judged while a new scale is on its way.
 - A piston or a shulker box moves the player after its tick, up to 0.51 along one axis. A click that such a push explains
   weighs 0.25 instead (a push is at least 0.01, so the small misses of a module that turns are not excused).
+- A block that the server refuses and that comes back inside the player puts the client back to where it stood as it
+  changed that block, without a packet that tells it (`ClientBlocks.returns`). A click that fails from the last position
+  is measured from those places too.
 - Marlow's Crystal Optimizer 2 lets a main hand without a crystal meet the crystal it hides and the off hand the block
   behind it: an off hand's click alone passes after a right click on an end crystal in the same tick. Its other clicks use
   the game's own pick.

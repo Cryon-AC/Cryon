@@ -90,6 +90,26 @@ class LiveLagRulesTest {
                 fixedPair(76, 1.52D, 0.22D, 7.930D, 2.21D, 0.41D, 6.939D));
     }
 
+    /**
+     * CI: ViaVelo21 at 7.842 while the four legit twins with the same pushes reached 6.471 to 7.934, its own 6.868: how
+     * high a run gets is the line's luck. Another schedule's or a cheat's height does not count.
+     */
+    @Test
+    void theHighestPointIsThatOfAllTwinsOnTheSchedule() {
+        LiveLagTest.Lagged own = twinAt(6.868D, true, true);
+        assertEquals(7.934D, LiveLagTest.highest(own, Arrays.asList(own, twinAt(7.934D, true, true),
+                twinAt(9.0D, false, true), twinAt(9.0D, true, false))), 0.0D);
+        LiveLagTest.Lagged fighters = twinAt(6.2D, true, false);
+        assertEquals(6.2D, LiveLagTest.highest(fighters, Arrays.asList(fighters, own)), 0.0D);
+    }
+
+    private static LiveLagTest.Lagged twinAt(double maxY, boolean legit, boolean fixedKnockback) {
+        LiveLagTest.Lagged l = bot("LagFixedTwin6", legit);
+        l.fixedKnockback = fixedKnockback;
+        l.server = new double[] {0.5D, 4.0D, 0.5D, maxY, 122.0D, 270.0D, 0.42D, 2.3D};
+        return l;
+    }
+
     /** One push of the fixed schedule lifts a player this much: vanilla's vertical motion from 0.36. */
     @Test
     void onePushsRiseIsVanillas() {
@@ -112,7 +132,7 @@ class LiveLagRulesTest {
         LiveLagTest.Lagged twin = bot("LagFixedTwin6", true);
         twin.server = new double[] {0.5D, 4.0D, 0.5D, twinMaxY, 122.0D, 122.0D * twinWay, twinRise, 2.3D};
         List<String> problems = new ArrayList<>();
-        LiveLagTest.measure(fixed, twin, problems);
+        LiveLagTest.measure(fixed, twin, twinMaxY, problems);
         return problems.toString();
     }
 

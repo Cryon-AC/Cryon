@@ -268,7 +268,12 @@ class ClientVersionGeometryTest {
         double unknown = attack().minPointDistance;
         ctx.clientEntityAction(now++, STOP_SPRINTING);
         tick();
-        double standing = attack().minPointDistance;
+        // No packet says a 1.14+ client crouches or lies for want of room: the world does (standUp: there is room).
+        AttackResult stood = attack();
+        assertEquals(unknown, stood.minPointDistance, 1.0e-9D);
+        assertFalse(stood.maySwim);
+        stood.standUp();
+        double standing = stood.minPointDistance;
         assertTrue(unknown < standing - 0.5D, unknown + " / " + standing);
         ctx.clientEntityAction(now++, START_SPRINTING);
         tick();
@@ -276,6 +281,7 @@ class ClientVersionGeometryTest {
         assertTrue(swimming < standing - 0.5D, standing + " -> " + swimming);
         AttackResult hit = results.get(results.size() - 1);
         assertTrue(hit.swimEye);
+        assertTrue(hit.maySwim);
         hit.standUp();
         assertEquals(standing, hit.minPointDistance, 1.0e-9D, "out of water it stood");
     }
@@ -304,7 +310,9 @@ class ClientVersionGeometryTest {
         assertEquals(1.7D, attack().minRayDistance, 1.0e-5D);
         sync();
         tick();
-        assertEquals(Double.POSITIVE_INFINITY, attack().minRayDistance);
+        AttackResult over = attack();
+        over.standUp();
+        assertEquals(Double.POSITIVE_INFINITY, over.minRayDistance);
         ctx.serverEntityFlags(now++, TARGET, 0);
         assertEquals(1.7D, attack().minRayDistance, 1.0e-5D);
     }

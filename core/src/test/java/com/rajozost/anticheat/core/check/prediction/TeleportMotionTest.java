@@ -277,7 +277,7 @@ class TeleportMotionTest {
                 since = 0;
             }
             if (!tickEnd || moved || client.yaw != sentYaw || client.onGround != sentGround || !answered) {
-                ctx.clientFlying(nanos, moved, client.x, client.y, client.z, !tickEnd || client.yaw != sentYaw, client.yaw,
+                ctx.clientFlying(nanos, moved, client.x, client.y, client.z, client.yaw != sentYaw, client.yaw,
                         0.0F, client.onGround);
             } else {
                 hiddenTicks++;

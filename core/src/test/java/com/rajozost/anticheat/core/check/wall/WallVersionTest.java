@@ -178,6 +178,28 @@ class WallVersionTest {
         }
     }
 
+    /**
+     * A look only a lower eye has free, by a client that neither sprints nor sneaks: its own under a block that leaves no
+     * room to stand. 1.9-1.13.2 keep the sneaking eye there (1.54), 1.13 also the swimming one it came in with.
+     */
+    @Test
+    void aClientWithoutRoomLooksFromItsEye() {
+        for (int protocol : new int[]{47, 107, 340, 404, 498, 774}) {
+            for (boolean room : new boolean[]{true, false}) {
+                Fight f = new Fight(protocol, RayShapes.LINKS_ALL);
+                for (int z = -3; z <= 4; z++) {
+                    f.world.set(2, 65, z, 44 << 4 | 8);
+                }
+                if (!room) {
+                    f.world.set(0, 65, 0, 1 << 4);
+                }
+                f.attack();
+                assertEquals(protocol >= Protocols.V1_13 && !room ? 0 : 1, f.walls.shapeFailures(),
+                        Protocols.name(protocol) + ", room " + room);
+            }
+        }
+    }
+
     @Test
     void waterSeenOnlyAtTheConfirmationPasses() {
         Fight f = new Fight(774, RayShapes.LINKS_ALL);

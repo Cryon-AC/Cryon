@@ -1720,7 +1720,7 @@ public final class CheckService implements ViolationSink {
     /** What {@link #attachModern} registers, for the server log. */
     static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, KillAuraA, B, D, F, G, I, M and N, Aim,"
             + " AutoClicker, PacketOrderA-C, TimerA-C, PhaseA-D, BadPacketsA, B and M, CrystalAuraA, AnchorAuraA,"
-            + " AutoTotemA and InteractF";
+            + " AutoTotemA, InteractF, RefillA/B and InventoryWalkC";
 
     /**
      * A modern server ({@code docs/design/multi-server-version.md}): the checks whose rules and facts its bridges have so
@@ -1763,7 +1763,13 @@ public final class CheckService implements ViolationSink {
         }
         // Clicks on blocks by their exact point, hand and prediction number; O(1) per click.
         if (session.protocol() >= Protocols.V1_11) {
-            session.register(new ClickPointChecks(cfg, sink));
+            session.register(new ClickPointChecks(cfg, sink, session.blocks() == null ? null : session.blocks().client()));
+        }
+        // The own inventory clicked without its screen (AutoTotem, AutoArmor, Refill), however long the module waits: by
+        // the keys only a 1.21.2+ client on a server of its age sends, and by its last world action.
+        if (Protocols.sendsTickEnd(Math.min(session.engine().protocol(), session.protocol()))) {
+            session.register(new ModernRefillChecks(cfg, sink));
+            session.register(new InventoryWalkChecks(cfg, sink));
         }
     }
 
@@ -1988,10 +1994,11 @@ public final class CheckService implements ViolationSink {
      * decides the ban. O(1) without auto-ban, O(checks) with it; no allocation until a ban (and one tracker per player).
      */
     private void punish(Session session, Violation v) {
-        if (viaFlagOnly(session, v.check)) {
+        Punishments.Kind kind = Punishments.kind(v.check);
+        boolean flagOnly = viaFlagOnly(session, v.check);
+        if (flagOnly && !setbackRules.setsBackNewer(kind, session.engine().fullPlatform())) {
             return;
         }
-        Punishments.Kind kind = Punishments.kind(v.check);
         long now = System.nanoTime();
         if (kind == Punishments.Kind.SETBACK || kind == Punishments.Kind.FALL_DAMAGE) {
             session.markMoveFail(now);
@@ -2022,7 +2029,7 @@ public final class CheckService implements ViolationSink {
             }
             session.addConfirmed(v.check);
         }
-        if (!autoBan) {
+        if (!autoBan || flagOnly) {
             return;
         }
         BanRules rules = banRules;
@@ -2055,7 +2062,8 @@ public final class CheckService implements ViolationSink {
     /**
      * The families in {@link #VIA_FLAG_ONLY} on a 1.9+ client (ViaVersion, on this server or the proxy) only alert and
      * log: their version branches are new (CLAUDE.md: a new check is flag/log only), so no setback, hit cancel or ban
-     * comes from them. Neither from any check on a modern server.
+     * comes from them. {@code mitigation.setback-newer-clients} (off by default) lets the movement checks set back.
+     * Nor from any check on a modern server, whatever that switch says.
      */
     static boolean viaFlagOnly(Session session, CheckType check) {
         if (!session.engine().fullPlatform()) {

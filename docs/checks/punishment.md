@@ -128,6 +128,8 @@ string in a bounded queue (40 alerts, 32 ban messages; overflow is counted and m
 - TimerA, InventoryWalkA and NoSlowA judge the time, the window or the item, not the position: confirmed in a real fall,
   they do not lift the player to a safe position above it (the ledge it was knocked off); "would lift out of a fall" in
   `/ac info`. On the ground, or asked by a check that judges the position, the setback goes out as before.
+- 1.9-1.21 clients (ViaVersion) are only flagged unless `mitigation.setback-newer-clients` is on
+  (`docs/CLIENT-1.9.md`); then the same checks set them back by the same rules, but never cancel hits or ban.
 - A check that judges the position does not lift a player out of a real fall either (from 2026-12-22): the removed FlyA
   was confirmed in the second tick of a hover, PredictionA judges three ticks late, so a cheat that fell 11 blocks and
   hovered right above the ground was put back on the platform unhurt (15-16 times in 20 s on the real server). Now it

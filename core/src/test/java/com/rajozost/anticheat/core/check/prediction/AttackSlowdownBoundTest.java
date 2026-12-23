@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.prediction;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Random;
 import java.util.UUID;
 
 import com.rajozost.anticheat.core.PlayerContext;
@@ -12,15 +13,23 @@ import org.junit.jupiter.api.Test;
 /**
  * Without a Knockback item only the first attack of a tick slows the player (it stops the sprint), so a tick with
  * eight attacks is searched with 0 or 1 slowdowns, not 0 to 8: a client flooding attacks cannot multiply the search.
+ * Nor can one with a Knockback item that also changes its Depth Strider boots all the time.
  */
 class AttackSlowdownBoundTest {
 
     private static final class World implements com.rajozost.anticheat.core.movement.PredictionWorld {
         boolean knockback;
+        boolean water;
+        int strider;
 
         @Override
         public int state(int x, int y, int z) {
-            return y < 0 ? 1 << 4 : 0;
+            return y < 0 ? 1 << 4 : water && y < 3 ? 9 << 4 : 0;
+        }
+
+        @Override
+        public int depthStrider() {
+            return strider;
         }
 
         @Override
@@ -63,6 +72,44 @@ class AttackSlowdownBoundTest {
             nanos += 50_000_000L;
         }
         return checks.maxSimulations();
+    }
+
+    /** A client that changes between {@code levels} of Depth Strider boots all the time and answers nothing. */
+    private static long worstSwim(int protocol, int... levels) {
+        World world = new World();
+        world.knockback = true;
+        world.water = true;
+        PredictionChecks checks = new PredictionChecks(CheckConfig::defaults, v -> { });
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+        ctx.addTickListener(checks);
+        ctx.addMotionListener(checks);
+        ctx.addItemUseListener(checks);
+        ctx.addHealthListener(checks);
+        ctx.addTickListener((p, n) -> checks.drain(world));
+        ctx.clientVersion(0L, protocol);
+        ctx.serverJoinGame(0L, 1);
+        long nanos = 1_000_000_000L;
+        double x = 0.5;
+        Random random = new Random(5);
+        for (int i = 0; i < 400; i++) {
+            world.strider = levels[i / 5 % levels.length];
+            for (int a = 0; a < 8; a++) {
+                ctx.clientAttack(nanos, 2);
+            }
+            x += random.nextDouble() * 0.4;
+            ctx.clientFlying(nanos, true, x, 0.4 + random.nextDouble() * 0.4, 0.5, true, 0.0F, 0.0F, false);
+            nanos += 50_000_000L;
+        }
+        return checks.maxSimulations();
+    }
+
+    @Test
+    void changingDepthStriderBootsIsBounded() {
+        for (int protocol : new int[] {47, 340, 498, 754, 767, 774}) {
+            long one = worstSwim(protocol, 3);
+            long all = worstSwim(protocol, 0, 1, 2, 3);
+            assertTrue(one > 0 && all <= 3 * one, protocol + ": one level " + one + ", every level " + all);
+        }
     }
 
     @Test

@@ -132,6 +132,13 @@ final class TraceBlockView implements BlockView {
         return settled(x, y, z);
     }
 
+    /** The block the client certainly had, as {@code BukkitBlockView} reads it for the lower poses' room. */
+    @Override
+    public int type(int x, int y, int z, long ackedSequence) {
+        int state = y < 0 || y > 255 ? 0 : certainState(x, y, z);
+        return state < 0 ? -1 : state >> 4 & 0xFFF;
+    }
+
     @Override
     public boolean shapes() {
         return true;
