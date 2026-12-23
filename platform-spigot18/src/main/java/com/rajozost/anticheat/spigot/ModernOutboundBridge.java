@@ -11,6 +11,10 @@ import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.protocol.vector.positionpath.SteppedPositionPath;
+import com.github.retrooper.packetevents.protocol.vector.vecdelta.LinearVecDelta;
+import com.github.retrooper.packetevents.protocol.vector.vecdelta.SteppedVecDelta;
+import com.github.retrooper.packetevents.protocol.vector.vecdelta.VecDelta;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCamera;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState;
@@ -21,6 +25,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEn
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMoveAndRotation;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityStatus;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerHeldItemChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
@@ -43,6 +48,8 @@ import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 
+import java.util.List;
+
 /**
  * {@link OutboundBridge} of a modern server, its own class for the same reason as {@link ModernInboundBridge}: the
  * 1.8.8 bridge reads several packets straight from their 1.8 bytes. So far our pings, teleports, the server's
@@ -63,22 +70,27 @@ final class ModernOutboundBridge implements PacketListener {
     private static final int RELATIVE_Y = 2;
     private static final int RELATIVE_Z = 4;
 
+    /** {@code EntityEvent.TALISMAN_ACTIVATE}. */
+    private static final int TOTEM_POP = 35;
+
     private final SessionRegistry sessions;
     private final ModernWindows windows;
     private final int serverProtocol;
-    /** False on 26.3+, whose moves carry steps of their own ({@code tracking/StepRows}): not read yet. */
+    /** 26.3+: an entity's moves and position syncs are paths of steps with their ticks. */
+    private final boolean steps;
     private final boolean entities;
 
     ModernOutboundBridge(SessionRegistry sessions, int serverProtocol) {
         this.sessions = sessions;
         this.serverProtocol = serverProtocol;
         this.windows = new ModernWindows(serverProtocol);
+        this.steps = Protocols.statesSteps(serverProtocol);
         this.entities = tracksEntities(serverProtocol);
     }
 
     /** Whether the bridge follows other players on such a server, so that attacks can be judged. */
     static boolean tracksEntities(int serverProtocol) {
-        return serverProtocol < Protocols.V26_3;
+        return serverProtocol < Protocols.V26_4; // PacketEvents 2.14.0 reads servers up to 26.3
     }
 
     @Override
@@ -222,10 +234,18 @@ final class ModernOutboundBridge implements PacketListener {
                 break;
             }
             case ENTITY_RELATIVE_MOVE:
-                move(event, session, now, false);
+                if (steps) {
+                    steppedMove(event, session, now, false);
+                } else {
+                    move(event, session, now, false);
+                }
                 break;
             case ENTITY_RELATIVE_MOVE_AND_ROTATION:
-                move(event, session, now, true);
+                if (steps) {
+                    steppedMove(event, session, now, true);
+                } else {
+                    move(event, session, now, true);
+                }
                 break;
             case ENTITY_ROTATION:
                 if (follows(event, session)) {
@@ -237,8 +257,13 @@ final class ModernOutboundBridge implements PacketListener {
             case ENTITY_POSITION_SYNC:
                 if (follows(event, session)) {
                     WrapperPlayServerEntityPositionSync sync = new WrapperPlayServerEntityPositionSync(event);
-                    Vector3d to = sync.getValues().getPosition();
-                    sink.serverEntityPosition(now, sync.getId(), to.getX(), to.getY(), to.getZ(), true, sync.isOnGround());
+                    if (steps && sync.getPosition() instanceof SteppedPositionPath) {
+                        path(sink, now, sync, ((SteppedPositionPath) sync.getPosition()).getSteps());
+                    } else {
+                        Vector3d to = sync.getValues().getPosition();
+                        sink.serverEntityPosition(now, sync.getId(), to.getX(), to.getY(), to.getZ(), true,
+                                sync.isOnGround());
+                    }
                     OutboundBridge.schedulePostTransaction(event, session);
                 }
                 break;
@@ -247,6 +272,14 @@ final class ModernOutboundBridge implements PacketListener {
                     teleport(event, session, now);
                 }
                 break;
+            case ENTITY_STATUS: {
+                WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
+                if (status.getStatus() == TOTEM_POP && status.getEntityId() == session.context().selfEntityId()) {
+                    sink.serverTotemPop(now);
+                    OutboundBridge.schedulePostTransaction(event, session);
+                }
+                break;
+            }
             case DESTROY_ENTITIES: {
                 int[] ids = new WrapperPlayServerDestroyEntities(event).getEntityIds();
                 session.riders().removed(sink, now, ids);
@@ -298,6 +331,7 @@ final class ModernOutboundBridge implements PacketListener {
             case SET_SLOT:
             case SET_PLAYER_INVENTORY:
             case WINDOW_ITEMS:
+            case ENTITY_STATUS:
                 return true;
             case SPAWN_ENTITY:
             case ENTITY_RELATIVE_MOVE:
@@ -369,6 +403,83 @@ final class ModernOutboundBridge implements PacketListener {
         OutboundBridge.schedulePostTransaction(event, session);
     }
 
+    /**
+     * 26.3+: as {@link #move}, with the on-ground in the first bit of a VarInt that also counts the steps: each its ticks
+     * and its move from the one before, or none and one move for the type's update interval.
+     */
+    private static void steppedMove(PacketSendEvent event, Session session, long now, boolean rotates) {
+        if (event.getLastUsedWrapper() != null) {
+            unwrap(event, session, now, rotates);
+            return;
+        }
+        Object buf = event.getByteBuf();
+        int start = ByteBufHelper.readerIndex(buf);
+        try {
+            int id = ByteBufHelper.readVarInt(buf);
+            if (session.context().entities().get(id) == null) {
+                return;
+            }
+            int properties = ByteBufHelper.readVarInt(buf);
+            boolean onGround = (properties & 1) != 0;
+            int count = properties >>> 1;
+            for (int left = Math.max(1, count); left > 0; left--) {
+                if (count > 0) {
+                    session.sink().serverEntityStep(now, id, ByteBufHelper.readVarInt(buf), left > 1);
+                }
+                int dx = ByteBufHelper.readShort(buf);
+                int dy = ByteBufHelper.readShort(buf);
+                int dz = ByteBufHelper.readShort(buf);
+                session.sink().serverEntityDelta(now, id, dx, dy, dz, onGround);
+            }
+        } finally {
+            ByteBufHelper.readerIndex(buf, start);
+        }
+        OutboundBridge.schedulePostTransaction(event, session);
+    }
+
+    /** {@link #steppedMove} once another listener has read the packet. */
+    private static void unwrap(PacketSendEvent event, Session session, long now, boolean rotates) {
+        VecDelta delta;
+        int id;
+        boolean onGround;
+        if (rotates) {
+            WrapperPlayServerEntityRelativeMoveAndRotation move = new WrapperPlayServerEntityRelativeMoveAndRotation(event);
+            delta = move.getDelta();
+            id = move.getEntityId();
+            onGround = move.isOnGround();
+        } else {
+            WrapperPlayServerEntityRelativeMove move = new WrapperPlayServerEntityRelativeMove(event);
+            delta = move.getDelta();
+            id = move.getEntityId();
+            onGround = move.isOnGround();
+        }
+        if (session.context().entities().get(id) == null) {
+            return;
+        }
+        if (delta instanceof SteppedVecDelta) {
+            List<SteppedVecDelta.DeltaStep> path = ((SteppedVecDelta) delta).steps();
+            for (int i = 0; i < path.size(); i++) {
+                SteppedVecDelta.DeltaStep step = path.get(i);
+                session.sink().serverEntityStep(now, id, step.ticks(), i < path.size() - 1);
+                session.sink().serverEntityDelta(now, id, step.dxRaw(), step.dyRaw(), step.dzRaw(), onGround);
+            }
+        } else if (delta instanceof LinearVecDelta) {
+            LinearVecDelta line = (LinearVecDelta) delta;
+            session.sink().serverEntityDelta(now, id, line.dxRaw(), line.dyRaw(), line.dzRaw(), onGround);
+        }
+        OutboundBridge.schedulePostTransaction(event, session);
+    }
+
+    /** A position sync of a 26.3+ server that gives the way there: each step's place and its ticks. */
+    private static void path(ConnectionEvents sink, long now, WrapperPlayServerEntityPositionSync sync,
+                             List<SteppedPositionPath.Step> path) {
+        for (int i = 0; i < path.size(); i++) {
+            SteppedPositionPath.Step step = path.get(i);
+            sink.serverEntityStep(now, sync.getId(), step.tickOffset(), i < path.size() - 1);
+            sink.serverEntityPosition(now, sync.getId(), step.x(), step.y(), step.z(), true, sync.isOnGround());
+        }
+    }
+
     private static int steps(double blocks) {
         return (int) Math.round(blocks * DELTA_STEPS);
     }
@@ -423,7 +534,8 @@ final class ModernOutboundBridge implements PacketListener {
         for (WrapperPlayServerUpdateAttributes.Property p : attributes.getProperties()) {
             Attribute a = p.getAttribute();
             int attribute = a == Attributes.SCALE ? ConnectionEvents.ATTRIBUTE_SCALE
-                    : self && a == Attributes.ENTITY_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_ENTITY_RANGE : -1;
+                    : self && a == Attributes.ENTITY_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_ENTITY_RANGE
+                    : self && a == Attributes.BLOCK_INTERACTION_RANGE ? ConnectionEvents.ATTRIBUTE_BLOCK_RANGE : -1;
             if (attribute != -1) {
                 if (self) {
                     session.ownAttributes.set(attribute, p.calcValue(), p.getValue());

@@ -600,6 +600,11 @@ final class TeleportQueue {
         return answerKeeps;
     }
 
+    /** Whether the last two answers since the last tick came from one place. */
+    boolean answeredTwice() {
+        return answeredTwice;
+    }
+
     /** Whether the last flying packet, a tick's, may have been the answer to the last teleport instead. */
     boolean maybeAnswer() {
         return maybeAnswer;

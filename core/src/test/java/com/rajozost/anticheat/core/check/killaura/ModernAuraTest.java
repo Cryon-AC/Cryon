@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.killaura;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -167,6 +168,20 @@ class ModernAuraTest {
         assertEquals(0L, clicker.clicks());
     }
 
+    /** From 26.3 a use swings on the client's own screen only: a swing after it is a click. */
+    @Test
+    void aSwingAfterAUseIsAClickFrom263() {
+        start(Protocols.V26_3);
+        for (int i = 0; i < 40; i++) {
+            if (i % 4 == 0) {
+                ctx.clientBlockPlace(now + 1, i % 8 == 0 ? 255 : 1);
+                ctx.clientSwing(now + 2);
+            }
+            tick();
+        }
+        assertEquals(10L, clicker.clicks());
+    }
+
     @Test
     void twoTargetsInOneTickFailB() {
         start(340);
@@ -176,6 +191,27 @@ class ModernAuraTest {
         ctx.clientSwing(now + 4);
         tick();
         assertEquals(0, ctx.skippedBeforeTick());
+        assertEquals(1, failed.getOrDefault(CheckType.KILLAURA_B, 0));
+    }
+
+    /** A mod that removes a crystal at the hit picks again: the next hit meets who stands behind it. */
+    @Test
+    void whoStandsBehindACrystalThatWasHitPassesB() {
+        start(340);
+        ctx.serverEntitySpawn(now, 70, ConnectionEvents.SPAWN_END_CRYSTAL, 3.5D, 64D, 0.5D);
+        sync();
+        ctx.clientAttack(now + 1, 70);
+        ctx.clientSwing(now + 2);
+        ctx.clientAttack(now + 3, B);
+        ctx.clientSwing(now + 4);
+        tick();
+        assertEquals(0, ctx.skippedBeforeTick());
+        assertEquals(0, failed.getOrDefault(CheckType.KILLAURA_B, 0));
+        ctx.clientAttack(now + 1, B);
+        ctx.clientSwing(now + 2);
+        ctx.clientAttack(now + 3, 70);
+        ctx.clientSwing(now + 4);
+        tick();
         assertEquals(1, failed.getOrDefault(CheckType.KILLAURA_B, 0));
     }
 

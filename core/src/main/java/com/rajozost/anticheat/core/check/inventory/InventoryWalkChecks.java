@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.inventory;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -25,14 +26,12 @@ import java.util.function.Supplier;
  * screen opened); the sneak and sprint keys only from 1.21.9, before which a toggled one stays down behind a screen
  * ({@code ToggleKeyMapping.release} lets go of it from 1.21.9).
  */
-public final class InventoryWalkChecks implements PlayerContext.TickListener {
+public final class InventoryWalkChecks extends CheckFamily implements PlayerContext.TickListener {
 
     static final int MOVE_KEYS = InputKeys.FORWARD | InputKeys.BACKWARD | InputKeys.LEFT | InputKeys.RIGHT;
     static final int TOGGLE_KEYS = InputKeys.SHIFT | InputKeys.SPRINT;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-    private final SubCheck walkC = new SubCheck(CheckType.INVENTORY_WALK_C);
+    private final SubCheck walkC = sub(CheckType.INVENTORY_WALK_C);
 
     /** The previous tick ended with the window certainly open and the jump key down. */
     private boolean jumpHeld;
@@ -40,8 +39,7 @@ public final class InventoryWalkChecks implements PlayerContext.TickListener {
     private long keyTicks;
 
     public InventoryWalkChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, CheckType.INVENTORY_WALK_C);
     }
 
     /** The keys ({@code InputKeys}) a client of this 1.21.2+ protocol cannot hold in a tick with any screen open. */
@@ -58,7 +56,7 @@ public final class InventoryWalkChecks implements PlayerContext.TickListener {
             jumpHeld = false;
             return;
         }
-        CheckSettings s = config.get().get(CheckType.INVENTORY_WALK_C);
+        CheckSettings s = settings(CheckType.INVENTORY_WALK_C);
         if (!s.enabled) {
             return;
         }

@@ -177,6 +177,9 @@ public final class TraceReader {
                 sink.serverEntitySpawn(nanos, in.readInt(), in.readInt(), in.readDouble(), in.readDouble(),
                         in.readDouble());
                 break;
+            case TraceFormat.SERVER_ENTITY_STEP:
+                sink.serverEntityStep(nanos, in.readInt(), in.readByte(), in.readBoolean());
+                break;
             case TraceFormat.SERVER_ENTITY_DELTA:
                 sink.serverEntityDelta(nanos, in.readInt(), in.readShort(), in.readShort(), in.readShort(),
                         in.readBoolean());
@@ -266,6 +269,16 @@ public final class TraceReader {
                 break;
             case TraceFormat.SERVER_SPAWN_MOB:
                 sink.serverSpawnMob(nanos, in.readInt(), in.readShort(), in.readInt(), in.readInt(), in.readInt());
+                break;
+            case TraceFormat.CLIENT_CLICK_POINT:
+                sink.clientClickPoint(nanos, in.readBoolean(), in.readInt(), in.readInt(), in.readInt(),
+                        in.readUnsignedByte(), in.readFloat(), in.readFloat(), in.readFloat());
+                break;
+            case TraceFormat.CLIENT_BLOCK_SEQUENCE:
+                sink.clientBlockSequence(nanos, in.readInt());
+                break;
+            case TraceFormat.SERVER_TOTEM_POP:
+                sink.serverTotemPop(nanos);
                 break;
             case TraceFormat.CLIENT_OFFHAND:
                 sink.clientOffhand(nanos, in.readByte(), in.readShort(), in.readByte(), in.readInt(), in.readInt(),

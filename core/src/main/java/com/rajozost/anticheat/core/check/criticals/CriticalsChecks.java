@@ -2,9 +2,9 @@ package com.rajozost.anticheat.core.check.criticals;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
@@ -88,8 +88,8 @@ import java.util.function.Supplier;
  *   1.21.2+ clients whose translator ends every tick are judged as 1.8.</li>
  * </ul>
  */
-public final class CriticalsChecks implements PlayerContext.TickListener, PlayerContext.TransactionListener,
-        AttackListener {
+public final class CriticalsChecks extends CheckFamily implements PlayerContext.TickListener,
+        PlayerContext.TransactionListener, AttackListener {
 
     static final double TICK_MS = 50.0D;
     /** {@code onUpdateWalkingPlayer}: squared distance the position must exceed to be sent. */
@@ -183,9 +183,6 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
             CheckType.CRITICALS_D};
     private static final long MS = 1_000_000L;
 
-    private final Supplier<CheckConfig> config;
-    private final ViolationSink sink;
-
     private long tick;
     private long lastAttackTick = Long.MIN_VALUE / 2;
 
@@ -269,13 +266,9 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     /** How late the fall's last tick came against the least late one before it, and the most it was (ms). */
     private double fallLate;
     private double fallRise;
-    private long frameFalls;
-
-    private final SubCheck[] checks = SubCheck.of(TYPES);
 
     public CriticalsChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        this.config = config;
-        this.sink = sink;
+        super(config, sink, TYPES);
         Arrays.fill(steps, TICK_MS);
     }
 
@@ -355,7 +348,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
         if (unsure || previous == Long.MIN_VALUE || !adjacent) {
             return;
         }
-        double margin = config.get().get(CheckType.CRITICALS_D).margin;
+        double margin = settings(CheckType.CRITICALS_D).margin;
         boolean judged = false;
         boolean split = false;
         boolean silent = false;
@@ -636,7 +629,6 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
         if (ratio > 1.0D && frameExplains(fallRise)) {
             // Ticks on time that waited for the client's next frame look like this too.
             ratio = 1.0D;
-            frameFalls++;
         }
         air[airNext] = ratio;
         airNext = (airNext + 1) % PHASES;
@@ -649,7 +641,7 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
         double groundMedian = groundCount >= MIN_GROUND_PHASES ? median(ground, groundCount) : 1.0D;
         lastAirMedian = airMedian;
         lastGroundMedian = groundMedian;
-        CheckSettings s = config.get().get(CheckType.CRITICALS_C);
+        CheckSettings s = settings(CheckType.CRITICALS_C);
         double excess = Math.min(airMedian - 1.0D, airMedian - groundMedian);
         maxExcess = Double.isNaN(maxExcess) ? excess : Math.max(maxExcess, excess);
         if (excess >= s.margin) {
@@ -740,24 +732,15 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
     // ---- buffers -----------------------------------------------------------------------------------------------
 
     private void decay(int i) {
-        checks[i].pass(config.get().get(TYPES[i]));
+        checks[i].pass(settings(TYPES[i]));
     }
 
     private void judge(PlayerContext player, int i, double weight, double magnitude, String detail) {
-        CheckSettings s = config.get().get(TYPES[i]);
+        CheckSettings s = settings(TYPES[i]);
         if (!s.enabled) {
             return;
         }
         checks[i].failWeighted(player, s, sink, weight, magnitude, detail);
-    }
-
-    private static int index(CheckType type) {
-        for (int i = 0; i < TYPES.length; i++) {
-            if (TYPES[i] == type) {
-                return i;
-            }
-        }
-        throw new IllegalArgumentException(type.id() + " is not a criticals check");
     }
 
     /** True for the checks this class judges. */
@@ -766,32 +749,19 @@ public final class CriticalsChecks implements PlayerContext.TickListener, Player
         return type.family().equals("Criticals") && type != CheckType.CRITICALS_E;
     }
 
-    public double buffer(CheckType type) {
-        return checks[index(type)].buffer();
-    }
-
-    public int violations(CheckType type) {
-        return checks[index(type)].violations();
-    }
-
-    public long failures(CheckType type) {
-        return checks[index(type)].failures();
-    }
-
     /** CriticalsA/B/D evidence with no attack near it (not judged). */
     public long unattached(CheckType type) {
-        int i = index(type);
-        return i == C ? 0 : evidence[i].unattached;
+        for (int i = 0; i < TYPES.length; i++) {
+            if (TYPES[i] == type && i != C) {
+                return evidence[i].unattached;
+            }
+        }
+        return 0;
     }
 
     /** Air phases with an attack measured by CriticalsC. */
     public long airPhases() {
         return airPhases;
-    }
-
-    /** Falls slower than real time that the client's frame time explains. */
-    public long frameFalls() {
-        return frameFalls;
     }
 
     /** Latest median slowness of air phases (1.0 = real time), NaN before {@link #PHASES} were measured. */

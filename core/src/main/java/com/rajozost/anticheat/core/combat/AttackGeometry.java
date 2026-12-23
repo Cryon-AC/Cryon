@@ -144,9 +144,9 @@ public final class AttackGeometry {
     // The attacker's pose facts for the next evaluation (setPose).
     private boolean swimPossible;
     private boolean standPossible;
-    /** The attack's span was certainly one tick ({@link #setSpan}); only told for a client that skips idle ticks. */
-    private boolean oneTick;
-    private boolean lookOneTick;
+    /** The attack may belong to a tick without a flying packet ({@link #setSpan}, {@link #setHiddenTick}). */
+    private boolean idleTicks;
+    private boolean lookIdleTicks;
 
     /**
      * Uses the facts of the client's release ({@link Protocols}); 47 (1.8) and the 1.7 ones restore the defaults.
@@ -159,6 +159,7 @@ public final class AttackGeometry {
         lookFormula = Protocols.lookFormula(protocol);
         headYaw = Protocols.picksWithHeadYaw(protocol);
         skipsTicks = Protocols.skipsTicks(protocol, tickEnd);
+        idleTicks = skipsTicks;
         swims = Protocols.swims(protocol);
         flyingShiftStands = Protocols.flyingShiftStands(protocol);
         itemPick = Protocols.picksWithItemRange(protocol);
@@ -205,7 +206,15 @@ public final class AttackGeometry {
      * attack may then belong to a tick without a flying packet, which was aimed with the previous rotation.
      */
     public void setSpan(boolean oneTick) {
-        this.oneTick = oneTick;
+        idleTicks = skipsTicks && !oneTick;
+    }
+
+    /**
+     * After {@link #setSpan}, until the next one: a teleport answer in this span may have hidden the tick after it
+     * ({@code PlayerContext.answersHideTicks}), which was aimed with that answer's rotation.
+     */
+    public void setHiddenTick() {
+        idleTicks = true;
     }
 
     /** The release's pick border: 0.1 up to 1.8, 0 from 1.9. */
@@ -225,11 +234,11 @@ public final class AttackGeometry {
 
     /**
      * Whether the eye is exactly the reported position: for a client that sends no packet for an idle tick
-     * ({@link Protocols#skipsTicks}) only on a span of one tick ({@link #setSpan}), as the eye may otherwise have moved by
-     * less than the omission threshold since.
+     * ({@link Protocols#skipsTicks}, {@link #setHiddenTick}) only on a span of one tick ({@link #setSpan}), as the eye may
+     * otherwise have moved by less than the omission threshold since.
      */
     public boolean exact(boolean positionExact) {
-        return positionExact && (!skipsTicks || oneTick);
+        return positionExact && !idleTicks;
     }
 
     private double omission(boolean positionExact) {
@@ -508,18 +517,20 @@ public final class AttackGeometry {
 
     /**
      * HitboxD: how far a right click's hit point (relative to the target's position on the client) lies outside a
-     * player's vanilla box ({@code height}: the crouching one for a 1.14+ viewer, {@code TrackedPlayer.height}) grown by
-     * the pick border ({@link #border()}), the box {@code getMouseOver} intersects. The hit point is on that box's surface
-     * (the exit face when the eye is inside it), or inside it when the client shows a smaller box (a dead or sleeping
-     * player), never outside. Rounded to the float the packet carries, less {@link #HIT_POINT_SLACK}; never below 0;
+     * player's vanilla box ({@code half} and {@code height}: {@code TrackedPlayer.halfWidth} and {@code height}, the
+     * crouching one for a 1.14+ viewer, scaled by a 1.20.5+ server's {@code scale} attribute) grown by the pick border
+     * ({@link #border()}), the box {@code getMouseOver} intersects. The hit point is on that box's surface (the exit face
+     * when the eye is inside it), or inside it when the client shows a smaller box (a dead or sleeping player), never
+     * outside. Rounded to the float the packet carries, less {@link #HIT_POINT_SLACK}; never below 0;
      * infinite for a hit point that is not a finite number.
      */
-    public static double hitPointOutsidePlayerBox(float hitX, float hitY, float hitZ, double border, double height) {
+    public static double hitPointOutsidePlayerBox(float hitX, float hitY, float hitZ, double border, double half,
+                                                  double height) {
         if (!(Float.isFinite(hitX) && Float.isFinite(hitY) && Float.isFinite(hitZ))) {
             return Double.POSITIVE_INFINITY;
         }
-        double half = Aabb.PLAYER_HALF_WIDTH + border;
-        double out = Math.max(Math.abs(hitX) - half, Math.abs(hitZ) - half);
+        double side = half + border;
+        double out = Math.max(Math.abs(hitX) - side, Math.abs(hitZ) - side);
         out = Math.max(out, Math.max(hitY - (height + border), -border - hitY));
         return Math.max(0.0D, out - HIT_POINT_SLACK);
     }
@@ -537,15 +548,16 @@ public final class AttackGeometry {
      * target's absolute position. Every other point is the surface of some box a client traced, the vanilla one or a
      * grown or moved one (HitboxD, ReachD).
      */
-    public static boolean hitPointMadeUp(float hitX, float hitY, float hitZ, double border, double height) {
+    public static boolean hitPointMadeUp(float hitX, float hitY, float hitZ, double border, double half,
+                                         double height) {
         if (!(Float.isFinite(hitX) && Float.isFinite(hitY) && Float.isFinite(hitZ))) {
             return true;
         }
-        double out = hitPointOutsidePlayerBox(hitX, hitY, hitZ, border, height);
+        double out = hitPointOutsidePlayerBox(hitX, hitY, hitZ, border, half, height);
         if (out > 0.0D) {
             return out > MAX_MOVE;
         }
-        return !onSurface(hitX, hitY, hitZ, Aabb.PLAYER_HALF_WIDTH + border, -border, height + border)
+        return !onSurface(hitX, hitY, hitZ, half + border, -border, height + border)
                 && !onSurface(hitX, hitY, hitZ, DEAD_HALF_WIDTH + border, -border, DEAD_HEIGHT + border);
     }
 
@@ -627,13 +639,13 @@ public final class AttackGeometry {
         if (!(Float.isFinite(hitX) && Float.isFinite(hitY) && Float.isFinite(hitZ))) {
             return Double.POSITIVE_INFINITY;
         }
-        double out = hitPointOutsidePlayerBox(hitX, hitY, hitZ, border, target.height());
+        double out = hitPointOutsidePlayerBox(hitX, hitY, hitZ, border, target.halfWidth(), target.height());
         if (out <= 0.0D) {
             return 0.0D;
         }
         int eyeCount = eyes(sneaking, sneakUncertain);
         double omitted = omission(positionExact);
-        double half = Aabb.PLAYER_HALF_WIDTH + border + HIT_POINT_SLACK;
+        double half = target.halfWidth() + border + HIT_POINT_SLACK;
         double bottom = -border - HIT_POINT_SLACK;
         double top = target.height() + border + HIT_POINT_SLACK;
         double best = Double.POSITIVE_INFINITY;
@@ -713,14 +725,14 @@ public final class AttackGeometry {
      * The face of the vanilla box (0: x, 1: y, 2: z) a right click's hit point lies farthest beyond, for
      * {@link #hitPointOutsidePlayerBox}; -1 for a point that is not finite.
      */
-    public static int outsideAxis(float hitX, float hitY, float hitZ, double border, double height) {
+    public static int outsideAxis(float hitX, float hitY, float hitZ, double border, double half, double height) {
         if (!(Float.isFinite(hitX) && Float.isFinite(hitY) && Float.isFinite(hitZ))) {
             return -1;
         }
-        double half = Aabb.PLAYER_HALF_WIDTH + border;
-        double x = Math.abs(hitX) - half;
+        double side = half + border;
+        double x = Math.abs(hitX) - side;
         double y = Math.max(hitY - (height + border), -border - hitY);
-        double z = Math.abs(hitZ) - half;
+        double z = Math.abs(hitZ) - side;
         return x >= y && x >= z ? 0 : y >= z ? 1 : 2;
     }
 
@@ -1070,7 +1082,7 @@ public final class AttackGeometry {
         // One attack asks for the same rotations up to four times (evaluate, the fresh view, the hit point, HitSelectA's
         // pick probe): the vectors of the last call are kept. Keyed by the bits, so -0.0 and 0.0 stay apart.
         int modes = trigModes;
-        if (cachedLooks >= 0 && modes == lookModes && oneTick == lookOneTick
+        if (cachedLooks >= 0 && modes == lookModes && idleTicks == lookIdleTicks
                 && Float.floatToRawIntBits(prevYaw) == lookKey[0] && Float.floatToRawIntBits(prevPitch) == lookKey[1]
                 && Float.floatToRawIntBits(curYaw) == lookKey[2] && Float.floatToRawIntBits(curPitch) == lookKey[3]
                 && Float.floatToRawIntBits(tickYaw) == lookKey[4] && Float.floatToRawIntBits(tickPitch) == lookKey[5]) {
@@ -1083,7 +1095,7 @@ public final class AttackGeometry {
         lookKey[4] = Float.floatToRawIntBits(tickYaw);
         lookKey[5] = Float.floatToRawIntBits(tickPitch);
         lookModes = modes;
-        lookOneTick = oneTick;
+        lookIdleTicks = idleTicks;
         cachedLooks = computeLooks(prevYaw, prevPitch, curYaw, curPitch, tickYaw, tickPitch, modes);
         return cachedLooks;
     }
@@ -1092,7 +1104,7 @@ public final class AttackGeometry {
                              float tickPitch, int modes) {
         if (!headYaw) {
             int n = addLooks(curYaw, curPitch, true, 1 << YAW_CURRENT, 0, modes, false);
-            if (skipsTicks && !oneTick && (prevYaw != curYaw || prevPitch != curPitch)) {
+            if (idleTicks && (prevYaw != curYaw || prevPitch != curPitch)) {
                 n = addLooks(prevYaw, prevPitch, false, (1 << YAW_SOURCES) - 1, n, modes, false);
             }
             if (itemPick) {
@@ -1124,7 +1136,7 @@ public final class AttackGeometry {
         if (tickPitch != curPitch && (tickYaw != prevYaw || tickPitch != prevPitch)) {
             n = addLooks(tickYaw, tickPitch, false, (1 << YAW_SOURCES) - 1, n, modes, item);
         }
-        if (skipsTicks && !oneTick && prevPitch != curPitch) {
+        if (idleTicks && prevPitch != curPitch) {
             n = addLooks(prevYaw, prevPitch, false, (1 << YAW_SOURCES) - 1, n, modes, item);
         }
         return n;

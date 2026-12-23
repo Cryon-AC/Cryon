@@ -14,6 +14,7 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.teleport.RelativeFlag;
 import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.protocol.util.LpVector3d;
+import com.github.retrooper.packetevents.protocol.vector.positionpath.SteppedPositionPath;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.*;
@@ -50,7 +51,7 @@ final class ModernEncoder implements InvocationHandler {
             "serverEntityTeleport", "serverPlayerPosLook", "serverFishSignal", "serverSlotItem"));
 
     private static final Set<String> WAITS_FOR_THE_NEXT = new HashSet<>(Arrays.asList("traceUsedItem", "traceItemUse",
-            "clientBlockPlace", "clientUseRotation"));
+            "clientBlockPlace", "clientUseRotation", "clientClickPoint", "clientBlockSequence"));
 
     /** What the simulation sent and what the core got, in order, with their times. */
     final List<String> sent = new ArrayList<>();
@@ -61,9 +62,20 @@ final class ModernEncoder implements InvocationHandler {
     private final long offset;
     /** Whether the client ends each tick with a packet the server has. */
     private final boolean tickEnds;
+    /** The steps of the packet of a 26.3+ server that is not whole yet, and what the last step event said of the next. */
+    private final List<int[]> path = new ArrayList<>();
+    private final List<SteppedPositionPath.Step> places = new ArrayList<>();
+    private int stepTicks;
+    private boolean stepMore;
     private int stateId;
+    /** Of the next click, dig or use. */
+    private int sequence;
+    private float[] point;
     private boolean diggingPending;
     private int digAction;
+    /** A teleport's answer whose position is the next event ({@link Protocols#confirmsWithPosition}). */
+    private boolean confirmPending;
+    private int confirmId;
     private int placeFace = Integer.MIN_VALUE;
     /** What the next respawn packet keeps; it names the game mode too, so the event right after it is none of its own. */
     private int respawnKeeps;
@@ -133,7 +145,7 @@ final class ModernEncoder implements InvocationHandler {
         }
         packets++;
         encode(name, t, a);
-        if (between != null && !diggingPending && !WAITS_FOR_THE_NEXT.contains(name)) {
+        if (between != null && !diggingPending && !confirmPending && !WAITS_FOR_THE_NEXT.contains(name)) {
             between.accept(t);
         }
         return null;
@@ -172,7 +184,18 @@ final class ModernEncoder implements InvocationHandler {
                 interact(t, (int) a[1], (boolean) a[2], (float) a[3], (float) a[4], (float) a[5], 0);
                 break;
             case "clientSwing":
+                if (wire.has(PacketType.Play.Client.PUNCH)) {
+                    in(PacketType.Play.Client.PUNCH, t, b -> {
+                    });
+                    break;
+                }
                 in(PacketType.Play.Client.ANIMATION, t, b -> varInt(b, 0));
+                break;
+            case "clientClickPoint":
+                point = new float[]{(float) a[6], (float) a[7], (float) a[8]};
+                break;
+            case "clientBlockSequence":
+                sequence = (int) a[1];
                 break;
             case "clientOffhand":
                 offhand(t, (int) a[1], (int) a[2], (int) a[3], (int) a[4], (int) a[5], (int) a[6], (int) a[7]);
@@ -212,6 +235,11 @@ final class ModernEncoder implements InvocationHandler {
                 in(PacketType.Play.Client.KEEP_ALIVE, t, b -> b.writeLong((long) a[1]));
                 break;
             case "clientTeleportConfirm":
+                if (Protocols.confirmsWithPosition(wire.serverProtocol)) {
+                    confirmPending = true;
+                    confirmId = (int) a[1];
+                    break;
+                }
                 in(PacketType.Play.Client.TELEPORT_CONFIRM, t, b -> varInt(b, (int) a[1]));
                 break;
             case "clientHeldItemChange":
@@ -267,6 +295,9 @@ final class ModernEncoder implements InvocationHandler {
                     wire.send(new WrapperPlayServerPlayerRotation((float) a[1], ((int) a[3] & 0x08) != 0, (float) a[2],
                             ((int) a[3] & 0x10) != 0), t);
                 }
+                break;
+            case "serverTotemPop":
+                wire.send(new WrapperPlayServerEntityStatus(SimSelf.ID, 35), t);
                 break;
             case "serverTickRate":
                 wire.send(new WrapperPlayServerTickingState((float) a[1], (boolean) a[2]), t);
@@ -357,6 +388,10 @@ final class ModernEncoder implements InvocationHandler {
                         new Location((double) a[3], (double) a[4], (double) a[5], 0.0F, 0.0F), 0.0F, 0,
                         Vector3d.zero()), t);
                 break;
+            case "serverEntityStep":
+                stepTicks = (int) a[2];
+                stepMore = (boolean) a[3];
+                break;
             case "serverEntityDelta":
                 delta(t, (int) a[1], (int) a[2], (int) a[3], (int) a[4], (boolean) a[5]);
                 break;
@@ -375,6 +410,7 @@ final class ModernEncoder implements InvocationHandler {
             }
             case "serverEntityAttribute": {
                 Attribute attribute = (int) a[2] == ConnectionEvents.ATTRIBUTE_SCALE ? Attributes.SCALE
+                        : (int) a[2] == ConnectionEvents.ATTRIBUTE_BLOCK_RANGE ? Attributes.BLOCK_INTERACTION_RANGE
                         : Attributes.ENTITY_INTERACTION_RANGE;
                 wire.send(new WrapperPlayServerUpdateAttributes((int) a[1], Collections.singletonList(
                         new WrapperPlayServerUpdateAttributes.Property(attribute, (double) a[3],
@@ -394,6 +430,18 @@ final class ModernEncoder implements InvocationHandler {
 
     private void flying(long t, boolean pos, double x, double y, double z, boolean look, float yaw, float pitch,
                         boolean ground) {
+        if (confirmPending) {
+            confirmPending = false;
+            in(PacketType.Play.Client.TELEPORT_CONFIRM, t, b -> {
+                varInt(b, confirmId);
+                b.writeDouble(x);
+                b.writeDouble(y);
+                b.writeDouble(z);
+                b.writeFloat(yaw);
+                b.writeFloat(pitch);
+            });
+            return;
+        }
         boolean idle = tickEnds && !pos && !look && ground == wire.session.context().self().onGround();
         if (!idle || r.nextInt(4) == 0) {
             position(pos ? look ? PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION
@@ -497,12 +545,13 @@ final class ModernEncoder implements InvocationHandler {
     private void use(long t, int hand) {
         in(PacketType.Play.Client.USE_ITEM, t, b -> {
             varInt(b, hand);
-            varInt(b, stateId++);
+            varInt(b, sequence);
             if (wire.serverProtocol >= Protocols.V1_21) {
                 b.writeFloat(1.0F);
                 b.writeFloat(2.0F);
             }
         });
+        sequence = 0;
     }
 
     private void useOn(long t, int hand, int x, int y, int z, int face, float cx, float cy, float cz) {
@@ -510,25 +559,29 @@ final class ModernEncoder implements InvocationHandler {
             varInt(b, hand);
             block(b, x, y, z);
             varInt(b, face);
-            b.writeFloat(cx);
-            b.writeFloat(cy);
-            b.writeFloat(cz);
+            b.writeFloat(point == null ? cx : point[0]);
+            b.writeFloat(point == null ? cy : point[1]);
+            b.writeFloat(point == null ? cz : point[2]);
             b.writeBoolean(false);
             if (wire.serverProtocol >= Protocols.V1_21_2) {
                 b.writeBoolean(false);
             }
-            varInt(b, stateId++);
+            varInt(b, sequence);
         });
+        point = null;
+        sequence = 0;
     }
 
     private void dig(long t, int action, int x, int y, int z) {
         diggingPending = false;
         in(PacketType.Play.Client.PLAYER_DIGGING, t, b -> {
-            varInt(b, action);
+            // 26.3 has a CHANGE_DESTROY_DIRECTION right after START_DESTROY_BLOCK.
+            varInt(b, wire.serverProtocol >= Protocols.V26_3 && action > 0 ? action + 1 : action);
             block(b, x, y, z);
             b.writeByte(1);
-            varInt(b, stateId++);
+            varInt(b, sequence);
         });
+        sequence = 0;
     }
 
     private void action(long t, int action) {
@@ -557,7 +610,7 @@ final class ModernEncoder implements InvocationHandler {
             b.writeBytes(world);
             b.writeLong(5L);
             b.writeByte(mode);
-            b.writeByte(-1);
+            b.writeByte(wire.serverProtocol >= Protocols.V26_3 ? 0 : -1); // no earlier game mode
             b.writeBoolean(false);
             b.writeBoolean(false);
             b.writeBoolean(false);
@@ -570,19 +623,41 @@ final class ModernEncoder implements InvocationHandler {
     }
 
     private void delta(long t, int id, int dx, int dy, int dz, boolean ground) {
+        if (stepTicks > 0) {
+            path.add(new int[]{stepTicks, dx, dy, dz});
+            stepTicks = 0;
+            if (stepMore) {
+                return;
+            }
+        }
         boolean rotates = r.nextBoolean();
+        List<int[]> steps = new ArrayList<>(path);
+        path.clear();
         // Half of them have been read by another plugin's listener first.
         boolean read = r.nextBoolean();
         wire.send(rotates ? PacketType.Play.Server.ENTITY_RELATIVE_MOVE_AND_ROTATION
                 : PacketType.Play.Server.ENTITY_RELATIVE_MOVE, t, b -> {
             varInt(b, id);
-            b.writeShort(dx);
-            b.writeShort(dy);
-            b.writeShort(dz);
+            if (Protocols.statesSteps(wire.serverProtocol)) {
+                varInt(b, (ground ? 1 : 0) | steps.size() << 1);
+            }
+            for (int[] step : steps) {
+                varInt(b, step[0]);
+                b.writeShort(step[1]);
+                b.writeShort(step[2]);
+                b.writeShort(step[3]);
+            }
+            if (steps.isEmpty()) {
+                b.writeShort(dx);
+                b.writeShort(dy);
+                b.writeShort(dz);
+            }
             if (rotates) {
                 b.writeShort(r.nextInt());
             }
-            b.writeBoolean(ground);
+            if (!Protocols.statesSteps(wire.serverProtocol)) {
+                b.writeBoolean(ground);
+            }
         }, !read ? null : event -> {
             if (rotates) {
                 new WrapperPlayServerEntityRelativeMoveAndRotation(event);
@@ -593,6 +668,16 @@ final class ModernEncoder implements InvocationHandler {
     }
 
     private void entityPosition(long t, int id, Vector3d at, boolean base, boolean ground) {
+        if (stepTicks > 0) {
+            places.add(new SteppedPositionPath.Step(at, stepTicks));
+            stepTicks = 0;
+            if (!stepMore) {
+                wire.send(new WrapperPlayServerEntityPositionSync(id, new SteppedPositionPath(new ArrayList<>(places)),
+                        10.0F, 20.0F, ground), t);
+                places.clear();
+            }
+            return;
+        }
         if (wire.serverProtocol < Protocols.V1_21_2) {
             wire.send(new WrapperPlayServerEntityTeleport(id, at, 10.0F, 20.0F, ground), t);
         } else if (base) {

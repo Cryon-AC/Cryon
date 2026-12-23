@@ -27,6 +27,8 @@ CI's run. Output: `replay/build/fuzz-report.md` (CI step summary), the traces of
 |---|---|---|
 | `vanilla` | 1, 2, ... | No violation from any check the model covers (see "Not modelled"), except the capped known false positives; no exception; every requested packet type was sent. |
 | `trackedViewHoldsWhatTheClientShows` | 1, 2, ... | At the end of every tick the position the client shows the other player at lies in one of the tracked view's branches (`TrackedPlayer`), within 1e-9: Reach, Hitbox, Misplace and Backtrack are exact only while it does. 1,300 seeds, 3.06 million ticks: 0 misses. |
+| `trackedViewHoldsWhatAModernClientShows` | 8500001, ... | The same for every client of a modern server that ends its ticks: 1,000 seeds of each viewer that walks a server's stated steps, 0 misses. |
+| `trackedViewHoldsWhatATeleportedClientShows` | 7600001, ... | The same for every version, teleported about 280 times in two minutes: 3,000 seeds, 0 misses. |
 | `chaos` | 1000001, ... | Protocol-valid noise and a broken stream: nothing throws, nothing hangs (`fuzz.budget` s per seed; the stack of a hang is reported). Flags are expected. |
 | `memory` | 2000001, 2000002 | Chaos for `fuzz.memory.ticks`: the state reachable from the `PlayerContext` (its parts, listeners, checks; counted in elements, `ReachableState`) at the end is at most 10 % + 2,000 above its value at 1/3 of the run (12,000 ticks). At 6,000 ticks the buffers are not full yet: a 1.7.10 client with world events (11000002) holds 73,288 units there, then 82,689, 81,443, 82,333 and 82,717 at 24,000, 48,000, 72,000 and 96,000. |
 | `versions` | 3000001, ... | As `vanilla`, one client version per seed (`PacketFuzzTest.VERSIONS`, in turn); only the checks the plugin registers for that version count (`KNOWN_VERSIONS` capped); ClientE's report of every 1.9+ client is by design. |
@@ -100,7 +102,7 @@ one per step in the facts of `docs/CLIENT-1.9.md`. Every 15th seed is a 26.3 or 
 ## Modern servers
 
 `PacketFuzzer(..., server)` with the server's protocol plays a 1.20.5+ client on that server (`PacketFuzzTest.MODERN`:
-client and server from 1.20.5 to 26.4) as `ModernInboundBridge` and `ModernOutboundBridge` hand it to the core. Added to
+client and server from 1.20.5 to 26.4, 26.3 and 26.4 clients on a server that states steps among them) as `ModernInboundBridge` and `ModernOutboundBridge` hand it to the core. Added to
 the version's client: teleports with ids, confirmation and answer in one flush; `/rotate` and look-at; poses, `scale` and
 `entity_interaction_range` of both players; shields and swords in either hand; drops; blocks that break at once; double
 clicks; entity positions in 1/4096. `modernServer` (0 flags but `KNOWN_MODERN`), `modernServerChaos` (every field any
@@ -139,7 +141,7 @@ On a modern server the bridges themselves decide much of what the core gets, so 
 also written as packets: `ModernEncoder` turns each event into the bytes a vanilla client or server of that release sends
 (the client's by hand from its codecs, the server's by PacketEvents), `ModernWire` hands them to `ModernInboundBridge` and
 `ModernOutboundBridge`, and the core's events are compared with the sent ones, times included. Runs in
-`:platform-spigot18:test` (5 seeds for each of the 16 client and server pairs, six of them a newer client on an older modern server); `-Dbridge.fuzz.seeds=60` for a sweep.
+`:platform-spigot18:test` (5 seeds for each of the 18 client and server pairs, nine of them a newer client on an older modern server); `-Dbridge.fuzz.seeds=60` for a sweep.
 
 - **Legit**: every event arrives as it was sent, and no check flags (but BacktrackE, capped by `modernServer`). On half of
   the connections the player dies, respawns and changes worlds.
@@ -153,6 +155,20 @@ An operator uses `/tick rate`, `freeze` and `step` all along on a third of the l
 
 The client's position-and-look packets are compared by their order among the client's packets only: one is held until the
 client's next packet tells whether it was a use's, past what the server writes meanwhile.
+
+## Fights with crystals, anchors and totems (`PvpBridgeFuzzTest`)
+
+The three simulated fights of `CrystalAuraA`, `AnchorAuraA` and `AutoTotemA` as packets through the bridges, 1.16.5 to 26.4
+clients on a 1.21.11 server, hands at 7-14 clicks a second, with what `PvpEvents` adds: a respawn and teleport in the
+middle of the fight (the crystals gone, or sent again), crystals that leave the player's sight and come back, and crystals
+placed with the off hand. 12 seeds for each fight in `:platform-spigot18:test`; `-Dpvp.fuzz.seeds=1000` for a sweep.
+
+- **Legit**: 0 flags of the three in 3,000 fights, and none of `InteractF` in the crystal and totem fights (the anchor
+  simulation does not say where its clicks met the block). Half the world changes start the block predictions from 1 again.
+- **Module**: still flagged in every fight.
+- **Broken**: one event in 100 lost, repeated or swapped: no exception, and four times the length does not grow the session.
+
+Jitter stays below 4 ms and anchors at 65 ms or more between clicks: a hand beyond that is the rules' own open question.
 
 ## Known false positives (`PacketFuzzTest.KNOWN`)
 
@@ -171,6 +187,7 @@ None (2026-12-22, CI's 300 version seeds).
 
 | Finding | Where | Proof |
 |---|---|---|
+| BlinkF on two uplink stalls of 0.7-0.8 s within 30 s (`worlds`, seed 9005404, 1.12.2): one short outage of the line looks like one short Blink | `LagChecks`: the first pair of a series is reported with the next Blink failure only (#461) | `LagChecksTest.aFirstPairOfShortStallsWaitsForMore`; 0 reported in 4,682 seeds |
 | A world change in a sprint: a 1.7-1.15 client starts sprinting again without a stop (WTapB, 11 of 200 seeds) | The first sprint action of a new player entity has none before it | `WTapChecksTest.sprintThroughAWorldChangeStartsAgain` |
 | A 1.16+ client keeps what it last sent of sneak and sprint through a respawn; the model reset both (PredictionA, 37 of 300 seeds) | `Protocols.respawnKeepsKeys` | `RespawnKeysTest` |
 | A 1.16.4+ client falls with gravity in a column it has not got (`ClientLevel.hasChunk` is always true); the model sank it at 0.1 | `PlayerPhysics`; 1.13-1.16.3 not judged there | `MissingChunkTest.aNewClientFallsInAMissingColumn` |
@@ -178,7 +195,7 @@ None (2026-12-22, CI's 300 version seeds).
 | A click in flight while the server closed the window (S2E, S07) left it open for InventoryWalkA (8 of 1000 seeds) | `windowCertainlyOpen` | `InventoryChecksTest.clickInFlightWhenTheServerClosesTheWindowOpensNothing` |
 | Replays never settled the columns of a trace: after its first column record every cell was unknown, and counted as open for VelocityB/C/J, KeepSprintA and NoSlowA | `CorpusTest` sets the acked sequence every tick; a column that is not certain is not open | `worlds`: 0 of 1000 seeds after |
 | BacktrackE after a TCP stall in a fight (31 of 1,300 vanilla seeds, 9-13 of 300 version seeds): a downlink stall shows the target late as a hold does, an uplink stall longer than two retransmission timeouts is judged by arrival | The held view is followed tick by tick (`TrackedPlayer.fresh`), and one hold weighs 0.2 unless it lasts or the client begins to hold more often in its fights than its line does while calm (`HoldRate`, #132) | `HeldViewTest`, `HoldRateTest`; 0 of 3,000 vanilla and 1,800 version seeds after |
-| BacktrackG at 12 CPS on a jittery line (seed 251): the fastest of 8 answers next to the fastest of 40 | `BacktrackStepChecks`: a second with few answers after its hits uses all its fighting answers (#336) | `BacktrackStepChecksTest.quickClicksOnAJitteryLineNeverFail` (fails before) |
+| BacktrackG at 12 CPS on a jittery line (seed 251): the fastest of 8 answers next to the fastest of 40 | `BacktrackStepChecks`: a second with few answers after its hits uses all its fighting answers (#336); since #440 blocks of 24 answers | `BacktrackStepChecksTest.quickClicksOnAJitteryLineNeverFail` (fails before) |
 | 1.9-1.21.1 behind a proxy with ViaVersion: its idle filler ended the client's tick for every check, also between an attack or a dig and its swing (PacketOrderB, PredictionA, HitboxA/B, BadPacketsK/T, FlyA, ScaffoldB: 26 flags in 300 seeds) | Dropped in `PlayerContext.clientFlying` | `IdleFillerTest`, `AttackGeometrySimulationTest.translatorsIdlePacketsFailNothing`; `filled` 300 seeds after: one PredictionA failure of a rounding (`KNOWN_FILLED`) |
 | Teleports, 1.9+: the first tick after an answer in place touches no ground (the S08 took the motion) and may be too short for a position, so the client itself sends a status-only packet with the answer's ground; it was taken for ViaVersion's filler (TimerA in 2-6 of 10 runs). The same for a 1.21.2+ client's own packet when it begins or stops to touch a wall | `SelfState.stoodAtAnswer`, `TimerChecks.onIdlePacket` | `TimerModernClientTest`, `teleports` |
 | Teleports: a dig during setbacks in place. The tick after one answer looks like the next answer (PacketOrderB), and on 1.9+ an answer cut an idle tick's swing from its dig | An answer goes out before the frame's ticks, so a packet after an action of the tick is the tick's own (`TeleportQueue.onFlying`); a swing is kept over an answer | `TeleportHandlingTest`, `teleports` |
@@ -186,7 +203,7 @@ None (2026-12-22, CI's 300 version seeds).
 | Teleports: more than 16 places in flight (a server catching up) lost the first | `TeleportQueue` holds 64 | `TeleportHandlingTest` |
 | Teleports: InteractD took the eye from the teleport's place where the client had left out a position near the one it reported before | `SelfState.baseX/Y/Z` in `InteractChecks` and `WallChecks.eyeBox` | `teleports` |
 | InteractD: a coarse mouse (steps of 0.20-0.44 degrees) came back to the exact look of a dig by chance (4 of 1,200 seeds, one failure each, 0 confirmed); ScaffoldI has the same rule for block clicks | `MouseStep.returnWeight` (#325): such a return counts only with another one within a minute | `MouseStepTest`, `InteractReturnTest`, `ScaffoldChecksTest`; 0 of 600 seeds after |
-| BacktrackG flagged fights at 12 and 15 fps after calm play at 173 (seed 87, 1 of 300): under 20 fps frames and server ticks beat, so even a second's fastest answer waits up to a tick | `BacktrackStepChecks`: such seconds count for the 60 ms rule only, unless the calm ones were as slow (#323) | `BacktrackStepChecksTest.aLowFrameRateOnlyInFightsNeverFails` (fails before); 0 of 300 seeds after |
+| BacktrackG flagged fights at 12 and 15 fps after calm play at 173 (seed 87, 1 of 300): under 20 fps frames and server ticks beat, so even a second's fastest answer waits up to a tick | `BacktrackStepChecks`: such seconds count for the 60 ms rule only, unless the calm ones were as slow (#323); since #440 the frame's length is read from the ticks' arrival and added to the limit | `BacktrackStepChecksTest.aLowFrameRateOnlyInFightsNeverFails` (fails before); 0 of 300 seeds after |
 | A hit on the opponent in front of an aborted block, the button held on: back on the block the client digs on without a START, and AutoClickerI read a swing a tick as clicks (4 of 300 vanilla seeds once the generator hits in the middle of digs) | `ResumedDig`: only a START or the FINISH ends the resumed dig (#323) | `DigClickTest`, `AutoClickerChecksTest`; 0 of 600 seeds after |
 | Generator: teleported entities (S18) were lifted 1/64 block, which only 1.7.10 does (1,124 ticks outside the tracked view, 1 MisplaceA flag) | `PacketFuzzer` | `trackedViewHoldsWhatTheClientShows`: 0 misses after |
 | WallChecks held the last attack's look proofs (up to 32 candidates times 64 parts, about 70 kB) until the next one (versions memory, seed 5000003) | `WallChecks.dropBeams` (#323) | `versionsMemory`: 57,934 → 71,708 units before, within the limit after |

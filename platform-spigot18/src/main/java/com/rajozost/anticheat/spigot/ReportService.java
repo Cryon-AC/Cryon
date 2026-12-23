@@ -246,41 +246,10 @@ final class ReportService implements CommandExecutor, TabCompleter, Listener {
             if (player == null) {
                 continue;
             }
-            TraceBlocks b = blocks.get(id);
-            if (b == null) {
-                b = new TraceBlocks();
-                blocks.put(id, b);
-                r.takeBlocksReset();
-            } else if (r.takeBlocksReset()) {
-                // A new segment (or a snapshot) started over: its keyframe holds no blocks.
-                b.reset();
-            }
+            TraceBlocks b = TraceBlocks.of(blocks, id, r);
             player.getLocation(at);
-            int n = b.scan(player.getWorld(), at.getX(), at.getY(), at.getZ());
-            boolean box = b.takeNewBox();
-            boolean scanReset = b.boxReset();
-            int bx0 = b.boxX0();
-            int by0 = b.boxY0();
-            int bz0 = b.boxZ0();
-            int bx1 = b.boxX1();
-            int by1 = b.boxY1();
-            int bz1 = b.boxZ1();
-            if (n == 0 && !box) {
-                continue;
-            }
-            int[] cells = Arrays.copyOf(b.result(), n * 4);
-            ChannelHelper.runInEventLoop(s.user().getChannel(), () -> {
-                if (s.report() != r) {
-                    return;
-                }
-                long t = System.nanoTime();
-                if (box) {
-                    r.traceScan(t, scanReset, bx0, by0, bz0, bx1, by1, bz1);
-                }
-                for (int k = 0; k < cells.length; k += 4) {
-                    r.traceBlock(t, cells[k], cells[k + 1], cells[k + 2], cells[k + 3]);
-                }
-            });
+            b.prepare(player.getWorld(), at.getX(), at.getY(), at.getZ());
+            b.write(s, () -> s.report() == r, r);
         }
         at.setWorld(null);
     }
