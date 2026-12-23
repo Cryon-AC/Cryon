@@ -392,7 +392,7 @@ unchanged.
 
 **Measured** (simulator, `VanillaCombatSimulation` with a mob target): legit reach 3.0 on a zombie at 40 ms (1182
 hits), a spider at 150 ms with jitter 80 (1226) and an iron golem at 300 ms (1412): 0 failures. Reach 3.4 (only hits
-beyond 3.05): zombie ReachA 150 of 151, spider 105 of 122 (+ HitboxB 9). Needs a live test on mobs (`/ac trace` now
+beyond 3.05): zombie ReachA 150 of 151, spider 105 of 122 (+ HitboxB 9). Requires more testing on mobs (`/ac trace` now
 records them).
 
 ## ReachC: right clicks beyond reach (2026-12-11)
