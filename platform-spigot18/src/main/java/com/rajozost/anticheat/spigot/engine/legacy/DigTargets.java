@@ -42,15 +42,7 @@ final class DigTargets {
                 blockId = block.getTypeId();
                 state = blockId << 4 | (block.getData() & 0xF);
             }
-            PlayerInventory inventory = player.getInventory();
-            item = inventory.getItemInHand();
-            if (wireSlot >= 0 && wireSlot <= 8) {
-                ItemStack wire = inventory.getItem(wireSlot);
-                if (BreakSpeed.damage(blockId, id(wire), efficiency(wire))
-                        > BreakSpeed.damage(blockId, id(item), efficiency(item))) {
-                    item = wire;
-                }
-            }
+            item = item(player, wireSlot, blockId);
         } catch (RuntimeException e) {
             // A concurrent change on the main thread: unknown, never judged.
             blockId = -1;
@@ -58,6 +50,39 @@ final class DigTargets {
         }
         sink.digTarget(now, x, y, z, blockId, id(item), efficiency(item));
         return state;
+    }
+
+    /**
+     * True if a START at a block the server's world holds {@code state} at ({@link #write}'s answer) may break it at once
+     * on a survival client with up to {@code hasteLevel} levels of Haste, or if that is not known
+     * ({@link BreakSpeed#mayBreakAtOnce}).
+     */
+    static boolean mayBreakAtOnce(Player player, int wireSlot, int state, int hasteLevel, int protocol) {
+        if (state < 0) {
+            return true;
+        }
+        try {
+            ItemStack item = item(player, wireSlot, state >>> 4);
+            return BreakSpeed.mayBreakAtOnce(state >>> 4, id(item), efficiency(item), hasteLevel, protocol);
+        } catch (RuntimeException e) {
+            // A concurrent change on the main thread.
+            return true;
+        }
+    }
+
+    /** The faster, on this block, of the server's held item and the item in the slot the client holds in wire order. */
+    @SuppressWarnings("deprecation")
+    private static ItemStack item(Player player, int wireSlot, int blockId) {
+        PlayerInventory inventory = player.getInventory();
+        ItemStack item = inventory.getItemInHand();
+        if (wireSlot >= 0 && wireSlot <= 8) {
+            ItemStack wire = inventory.getItem(wireSlot);
+            if (BreakSpeed.damage(blockId, id(wire), efficiency(wire))
+                    > BreakSpeed.damage(blockId, id(item), efficiency(item))) {
+                return wire;
+            }
+        }
+        return item;
     }
 
     @SuppressWarnings("deprecation")

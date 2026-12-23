@@ -166,11 +166,15 @@ final class CoverageScenarios {
 
     /** Whom and when the player hits: HitSelect, BlockHit and KillAuraM. */
     private static void fights(List<Scenario> s) {
+        // Ten minutes: the module waits about once in 35 s here, and HitSelectB reports it at the 8th wait or so.
         s.add(cheat("sim-hitselect-first-hit", "HitSelectB", "HitSelect that waits for the first hit: no click next to the"
                 + " opponent until it hits, then one every other tick", 461, Activity.SPARRING, Module.WAIT_FOR_HIT,
-                c -> { }));
+                c -> c.durationMs = 600_000));
         s.add(cheat("sim-hitselect-first-hit-150ms", "HitSelectB", "the same on a 150 ms line, jitter 50, 144 fps", 462,
-                Activity.SPARRING, Module.WAIT_FOR_HIT, c -> line(c, 150, 50, 144)));
+                Activity.SPARRING, Module.WAIT_FOR_HIT, c -> {
+            line(c, 150, 50, 144);
+            c.durationMs = 600_000;
+        }));
         s.add(cheat("sim-blink-block", "BlockHitA", "Blink on block: holds its packets for 0.7 s every 2 s while it"
                 + " blocks", 463, Activity.SPARRING, Module.BLINK_BLOCK, c -> { }));
         s.add(cheat("sim-aura-three-targets-200ms", "KillAuraM", "switch aura over three players, a hit every 4 ticks", 464,

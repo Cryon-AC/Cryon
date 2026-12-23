@@ -48,18 +48,42 @@ in 20 hits in a row. Alerts only (ban-vl 0).
 loose. Under a clicker (or a hand that has been clicking all along) the first click comes 0-1 tick after the client has
 processed the knockback. A hand that waits must see the hit first: 150 ms+ = 3+ ticks.
 
-**Engagement.** The player stood 10+ ticks with another player certainly within 3 blocks (all lag branches) without
-clicking and without using an item; its own `S12` came and the client processed it (answered the transaction after
-it); the first click within 20 ticks decides it: *fast* at most 1 tick.
+**Engagement.** The player had stood 10+ ticks with another player certainly within 3 blocks (all lag branches) without
+clicking and without using an item when its client processed its own `S12` (answered the transaction after it); the
+first click within 20 ticks decides it: *fast* at most 1 tick. A silence that ended while the hit was still on its way is
+none.
 
-**Verdict.** 3 of the latest 4 engagements fast: each fast one fails (weight 1, threshold 2.5, decay 1 per slow one):
-confirmed at the 3rd fast failure.
+**The player's own silences (2026-12-23, #244).** A hand is silent next to a player for reasons of its own too: it rests
+a moment, or hits once per knockback. Its next click is due with or without a hit, so now and then it comes right after
+one. The check keeps how the last 64 silences of 10+ ticks ended, hit or not. Of those that lasted as long as this one
+it takes the share that ended by a click within the same 2 ticks (one in eight, with the weight of four silences, before
+any is known). Above 25 % a fast click tells little, and the engagement is not judged.
 
-**Measured (2026-11-24).** 0 failures; only 10 engagements in all traces meet the requirement (most players are already
-clicking before they are within reach). Simulated: waiting + click 0-1 tick is confirmed, reaction 3-6 ticks passes.
+**Verdict.** A fast engagement adds ln(0.7 / share) to the evidence, a slow one ln(0.3 / (1 - share)), which is below zero;
+the sum never falls below 0. 0.7 is a module's share of fast ones: all of them over a clicker at 12 CPS, 0.8 at 8 CPS,
+0.6 at 6. From ln(100,000) on each fast one fails (weight 1, threshold 2.5, decay 1 per slow one). Only confirmed failures
+are reported.
 
-**Known false positives (theoretical).** A hand that deliberately waits with the finger ready and happens to click in
-the tick after the hit 3 of 4 times. Alerts only (ban-vl 0).
+Until 2026-12-23 3 of the latest 4 engagements had to be fast, whatever the player's own silences were like, and the
+silence was counted when the server sent the hit. The legit PvP bots of the live test (#427) were flagged by that.
+
+**Measured (2026-12-23).** Simulated, 6,960 fights of 15 minutes (1,740 hours): hands at 6-13 CPS that rest 150-3,000 ms
+after 3-25 % of their clicks, and hands that hit every 10-20 ticks (spread 0.5-4) against an opponent with a rhythm of
+its own. 1 fight is flagged; the old rule flagged 918 of 1,740 (`FirstHitTest`). Reactions of 3-6 ticks: 0 failures. Real
+traces: 0 failures, and only 4 engagements beside 4,728 landed hits, because most players are clicking before they are
+within reach.
+
+The module is caught later than before. Flagged of 480 simulated fights (5 and 100 ms ping, waits of different lengths),
+by how often it has waited, and the wait it is reported at; in brackets the old rule:
+
+| Clicker under it | 25 waits | 50 | 100 | 200 | Reported at wait |
+|---|---|---|---|---|---|
+| 6 CPS | 210 (379) | 401 (468) | 463 (480) | 480 (480) | 22 (15) |
+| 8 CPS | 397 (476) | 470 (480) | 480 (480) | 480 (480) | 13 (8) |
+| 12 CPS | 468 (480) | 480 (480) | 480 (480) | 480 (480) | 9 (5) |
+
+**Known false positives (theoretical).** A hand whose clicks fall right after a hit by chance again and again, although
+its own silences seldom end that way (the 1 in 6,960 above). Alerts only (ban-vl 0).
 
 ## 1.9+ clients (from 2026-12-22)
 
@@ -83,6 +107,6 @@ The server is 1.8, so its hurt resistance and the module are the same. Only flag
 Measured (`ModernHitSelectTest`, 9 releases, with and without the tick end, pings of 20, 90 and 210 ms with 5, 25 and 60 ms
 of jitter): hands (a clicker, one on the knockback's rhythm of 10.8 ticks, one on the sword's 12.5; walking and standing)
 0 failures on 49,527 samples, at most 16 of 20 on time, 662 left out for skipped ticks. A module over 12 CPS is flagged
-within 80 seconds of fighting and one over 8 CPS within 5 minutes on every release and network. HitSelectB: 0 of 687
+within 80 seconds of fighting and one over 8 CPS within 5 minutes on every release and network. HitSelectB: 0 of 1,451
 hand engagements, the module flagged on every release while the player walks. Real traces (one 1.9+, five legit 1.8
 replayed as 1.21 and 1.21.2+): 0 failures.

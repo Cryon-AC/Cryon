@@ -4,7 +4,7 @@ A real PaperSpigot 1.8.8 server (build 445, Java 8) with the plugin (PacketEvent
 bots over protocol 47. Module `live-test/`. Runs as its own CI job (`Live-test (rigtig server)`) on every push and PR.
 
 ```
-LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 41 bots, 60 s
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.java=/path/to/java8/bin/java          # 45 bots, 60 s
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=perf -Dlive.java=...          # B4: platform CPU
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lag -Dlive.java=...           # setbacks under lag, 29 bots
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=vialag -Dlive.java17=...      # 1.12.2-1.21.4 bots, lag, setbacks on
@@ -78,6 +78,8 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | CheatAura | swings at two players at once | KillAuraA/B, HitboxA |
 | CheatGhostEater | eats golden apples, flicks the slot out and back, hits meanwhile | KillAuraE, and no meal with a landed hit finished (`item-use-fix`) |
 | LegitEater | a Fighter that eats a golden apple between two exchanges | 0 flags, 4+ apples eaten |
+| CheatWallAura | hits a dummy in a stone cell through the wall (2 s old at the start), and clicks the wall and starts and cancels digs at it in between (`Bot.dig`) | WallA |
+| Cheat360Aura | `AllRoundAura`: hits a dummy in front of it and, without turning, any other player its AntiBot takes for real (`Bot.notReal`: entity id, tab-list ping, armor, a move on the ground) | KillAuraK (switched on for this test), 1+ bait hit, none left out by the AntiBot |
 | CheatTimer | timer 1.05 | TimerA-C |
 | CheatNoSlow | blocks with a sword while sprinting at full speed | NoSlowA/B, PredictionA |
 | CheatBlink | holds every packet 2.5 s out of 6 | Blink/FakeLag |
@@ -94,8 +96,15 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | LegitRespawn | `Dummy`, killed at 10 s and 30 s | 0 flags, 2+ respawns |
 | LegitPlatform | no input, steady 19 fps; every 6 s a teleport and the platform under it in one server tick, then down again and the platform taken away | 0 flags, 12+ commands (#422) |
 
-Dummies (ReachDummy, SprintDummy, VeloHitter, AuraDummyA/B) are legit and must stay at 0 too. A creeping phase (0.05 a
-tick into the wall) is no test: vanilla's own check already pulls any box deeper than 0.0625 back.
+Dummies (ReachDummy, SprintDummy, VeloHitter, AuraDummyA/B, WallDummy, BaitDummy) are legit and must stay at 0 too. A
+creeping phase (0.05 a tick into the wall) is no test: vanilla's own check already pulls any box deeper than 0.0625 back.
+
+**Sunken bots.** After its teleport a bot sinks until its chunk arrives, and the server puts it back. Now and then one
+stays down: it ends up on the bedrock and does nothing (LegitFighter on `main`, LegitBuilder on a PR, both on
+2026-12-23). The likely reason, not measured: while the server is still loading the chunk itself it finds no blocks to
+collide with and accepts the move, and a player that already stands in blocks is never put back. So 3.5 s after the
+teleports every bot below the ground is teleported again and listed in the report; one that is still there at the start
+fails the run.
 
 The test fails on a legit flag, a cheat not caught, too little activity, a lost connection, or a plugin exception in
 the server log. Flags on legit bots that do not fail it (listed under "Flag på legit-bots, der ikke fejler testen"):
@@ -118,8 +127,11 @@ second time (confirmation needs five in a row). The VeloHitter's fixed 0.6 deg t
 
 The same server, plugin and bots, but every bot plays through its own `net/LagProxy`: a TCP relay on 127.0.0.1 that
 holds each read for the one-way delay plus jitter, and 2 % of reads for a retransmission on top (200-400 ms, the Linux
-minimum RTO and up). TCP stays in order: a held read holds everything behind it, so a loss is a stall and then a burst,
-never a reorder or a drop. Profiles: 100 ms (50 +-10 each way), 200 ms (100 +-20), 300 ms (150 +-30), all 2 % loss.
+minimum RTO and up). Reads within 25 ms of each other share the jitter, as packets that leave together do. Drawn for
+each read (until 2026-12-23), a tick of many packets arrived later than one of few, so the line got slower in every
+fight and BacktrackG took legit bots for a lag switch (#478). TCP stays in order: a held read holds everything behind
+it, so a loss is a stall and then a burst, never a reorder or a drop. Profiles: 100 ms (50 +-10 each way), 200 ms
+(100 +-20), 300 ms (150 +-30), all 2 % loss.
 Checked with an echo client at 300 ms, 400 messages: 0 out of order, RTT min 247, median 310, p95 576, max 729 ms.
 
 Bots (31), seeded per role:
@@ -153,10 +165,11 @@ Fails when:
   where the fighters stand), takes fewer than 10 knockbacks, or is held more than 0.05 higher than its twin;
 - the fixed pair's anti-knockback bot gets a setback for less than half of the pushes, moves less than 90 % of its
   twin's way per push with each of them, is lifted more per push than its twin on average, or is held more than one
-  push's arc (0.961) above the highest point of all the legit twins on the schedule. How many pushes get a setback (62-84 % over 11 runs) and how many
-  land in the air (the twin's own highest point: 6.80-7.38) are the line's luck, so neither the way per push (69-95 % of
-  the twin's in the same runs) nor the two highest points compare one to one; the way per setback (106-119 %) and the
-  mean rise (0.22-0.31 against 0.41-0.46) do;
+  push's arc (0.961) above the highest point a legit twin on the schedule got to, in this run or one before
+  (`LiveLagTest.HIGHEST_TWIN`). How many pushes get a setback (62-84 % over 11 runs) and how many land in the air (a
+  twin's own highest point: 6.47-8.67 over 107 of them) are the line's luck, so neither the way per push (69-95 % of the
+  twin's in the same runs) nor the two highest points compare one to one; the way per setback (106-119 %) and the mean
+  rise (0.22-0.31 against 0.41-0.46) do;
 - between the two counts a legit bot gets any setback or `S08`, or a cheat more than one of either (a setback loop:
   a loop repeats itself a round trip apart; a single late one is a check's memory, such as TimerA's buffer keeping a
   timer cheat confirmed for about a minute, and is listed in the report); any bot loses its connection; or the plugin
@@ -226,8 +239,10 @@ release (`Protocols`, `docs/CLIENT-1.9.md`):
   formula.
 - Other players (`RemotePlayer`): near teleports and rotation-only packets by the release ("Other entities" in
   `docs/CLIENT-1.9.md`); 1.8.9's rules gave legit 1.16.5 and 1.20.1 bots HitboxA failures no such client can cause.
-- Teleports confirmed before their answer, transactions answered as 1.12 transactions or 1.21.4 pongs, keep-alives
-  on the network thread, chunk batches acknowledged, `PLAYER_LOADED` after the first position (1.21.4), and the own
+- Teleports confirmed before their answer, and answered in the rotation the release stores (`Protocols.teleportYaw`:
+  1.19.3+ keeps the yaw as sent; the bots took it `% 360` on every release until 2026-12-23, so a server correction
+  several turns round gave a legit 1.20.1 bot BadPacketsJ and PredictionA), transactions answered as 1.12 transactions or
+  1.21.4 pongs, keep-alives on the network thread, chunk batches acknowledged, `PLAYER_LOADED` after the first position (1.21.4), and the own
   entity's sprint flag and movement speed attribute (1.21.4: registry id with the player's base 0.1, modifier
   `minecraft:sprinting`) from the server.
 

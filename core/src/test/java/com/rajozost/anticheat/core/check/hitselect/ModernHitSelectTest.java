@@ -130,23 +130,24 @@ class ModernHitSelectTest {
         assertTrue(judged[0] > 20000);
     }
 
-    /** Stands next to the target for 25 ticks, is hit, clicks {@code react} ticks after its client saw it. */
+    /** Stands next to the target for 35-64 ticks, is hit, clicks {@code react} ticks after its client saw it. */
     private static void engagement(ModernClient c, int react, boolean standing) {
-        for (int i = 0; i < 35; i++) {
+        for (int i = 35 + c.r.nextInt(30); i > 0; i--) {
             c.begin();
             end(c, standing);
         }
         c.hitPlayer();
+        boolean arrived = false;
         int clicks = 0;
         for (int i = 0; i < 60; i++) {
             c.begin();
-            if (c.sinceKnockback >= react && c.sinceKnockback < 1000 && (c.sinceKnockback - react) % 3 == 0
-                    && clicks < 10) {
+            arrived |= c.sinceKnockback == 0;
+            if (arrived && c.sinceKnockback >= react && (c.sinceKnockback - react) % 3 == 0 && clicks < 10) {
                 clicks++;
                 c.attack();
             }
-            // The knockback moves the client.
-            c.end(c.sinceKnockback < 8 ? 0.2D : 0.1D, c.sinceKnockback < 1000);
+            // The knockback moves the client (back and forth: it stays next to the target).
+            c.end(0.1D, c.sinceKnockback < 1000);
         }
     }
 

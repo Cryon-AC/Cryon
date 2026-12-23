@@ -12,8 +12,8 @@ import java.util.Set;
 
 /**
  * WallA's view of one player's world, main thread only. A block counts as a wall only if it is a type whose 1.8.9
- * ray-trace box is the whole block in every state, its chunk is loaded on the server, the client had settled on
- * it at the attack ({@link BlockSync}), and no block event touched it recently ({@link WallService}). WallD also asks
+ * ray-trace box is the whole block in every state, its chunk is loaded on the server, the client certainly held it at
+ * the attack ({@link BlockSync#held}), and no block event touched it recently ({@link WallService}). WallD also asks
  * the {@link RayShapes} of other blocks under the same rules (a door: both halves).
  */
 final class BukkitBlockView implements BlockView {
@@ -99,7 +99,7 @@ final class BukkitBlockView implements BlockView {
         if (id < 0 || id >= FULL_CUBE_IDS.length || !FULL_CUBE_IDS[id]) {
             return false;
         }
-        return sync.stable(x, y, z, ackedSequence, now) && !recent.changed(world, x, y, z, now);
+        return settled(x, y, z, id, ackedSequence);
     }
 
     @Override
@@ -125,7 +125,8 @@ final class BukkitBlockView implements BlockView {
         if (RayShapes.door(id)) {
             int data = world.getBlockAt(x, y, z).getData() & 0xF;
             int oy = (data & 8) != 0 ? y - 1 : y + 1;
-            if (oy < 0 || oy > 255 || world.getBlockTypeIdAt(x, oy, z) != id || !settled(x, oy, z, ackedSequence)) {
+            if (oy < 0 || oy > 255 || world.getBlockTypeIdAt(x, oy, z) != id
+                    || !settled(x, oy, z, id, ackedSequence)) {
                 return RayShapes.NONE;
             }
             shape = RayShapes.door(id << 4 | data, id << 4 | (world.getBlockAt(x, oy, z).getData() & 0xF), protocol,
@@ -150,7 +151,7 @@ final class BukkitBlockView implements BlockView {
         } else {
             shape = RayShapes.shape(id << 4, protocol);
         }
-        return shape != RayShapes.NONE && settled(x, y, z, ackedSequence) ? shape : RayShapes.NONE;
+        return shape != RayShapes.NONE && settled(x, y, z, id, ackedSequence) ? shape : RayShapes.NONE;
     }
 
     @Override
@@ -159,8 +160,11 @@ final class BukkitBlockView implements BlockView {
         if (y < 0 || y > 255) {
             return 0;
         }
-        return world.isChunkLoaded(x >> 4, z >> 4) && settled(x, y, z, ackedSequence) ? world.getBlockTypeIdAt(x, y, z)
-                : -1;
+        if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+            return -1;
+        }
+        int id = world.getBlockTypeIdAt(x, y, z);
+        return settled(x, y, z, id, ackedSequence) ? id : -1;
     }
 
     /**
@@ -169,14 +173,21 @@ final class BukkitBlockView implements BlockView {
      */
     @SuppressWarnings("deprecation")
     private int neighbour(int x, int y, int z, long ackedSequence) {
-        if (!world.isChunkLoaded(x >> 4, z >> 4) || !settled(x, y, z, ackedSequence)) {
+        if (!world.isChunkLoaded(x >> 4, z >> 4)) {
             return -1;
         }
         int id = world.getBlockTypeIdAt(x, y, z);
+        if (!settled(x, y, z, id, ackedSequence)) {
+            return -1;
+        }
         return RayShapes.linkData(id, protocol) ? id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF) : id << 4;
     }
 
-    private boolean settled(int x, int y, int z, long ackedSequence) {
-        return sync.stable(x, y, z, ackedSequence, now) && !recent.changed(world, x, y, z, now);
+    /**
+     * The client certainly held the block {@code id} the world holds: nothing changed it lately, but the client may have
+     * clicked it or started to dig it ({@link BlockSync#held}); a cheat that keeps clicking a wall is still judged on it.
+     */
+    private boolean settled(int x, int y, int z, int id, long ackedSequence) {
+        return sync.held(x, y, z, id, ackedSequence, now) && !recent.changed(world, x, y, z, now);
     }
 }
