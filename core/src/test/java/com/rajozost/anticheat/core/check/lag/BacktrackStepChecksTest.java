@@ -337,6 +337,25 @@ class BacktrackStepChecksTest {
         }
     }
 
+    /** Holds that come and go within a fight, and a FakeLag whose flushes hold the answers too. */
+    @Test
+    void holdsThatComeAndGoFail() {
+        for (NetworkSimulation.Cheat cheat : new NetworkSimulation.Cheat[]{NetworkSimulation.Cheat.SMART_BACKTRACK,
+                NetworkSimulation.Cheat.PULSE_BACKTRACK, NetworkSimulation.Cheat.FAKELAG}) {
+            for (Client client : new Client[]{Client.V1_8, Client.V1_12}) {
+                for (long seed : SEEDS) {
+                    BacktrackStepChecks g = run(client, seed, 20, c -> {
+                        c.movingTarget = true;
+                        c.cheat = cheat;
+                        c.cheatMs = 100;
+                    });
+                    assertTrue(g.failures() > 0, client + ", " + cheat + ", seed " + seed + ": " + g.steppedFights()
+                            + " of " + g.judgedFights() + " fights stepped");
+                }
+            }
+        }
+    }
+
     /** The live test's line: 150 ms, 15 ms jitter and 1 % loss each way (a legit 1.20.1 bot failed on it, #440). */
     private static Consumer<NetworkSimulation.Config> lossy(long seed, double chance) {
         Consumer<NetworkSimulation.Config> fights = fewHits(seed, 75);

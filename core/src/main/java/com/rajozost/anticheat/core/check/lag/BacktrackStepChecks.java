@@ -36,12 +36,14 @@ import java.util.function.Supplier;
  *
  * <p>An answer also waits for the client's next frame, so a frame rate that drops in fights lifts them all. The client's
  * ticks wait for the same frames, but not for a Backtrack: their arrival spreads by the frame's length ({@link
- * #frameWait}), and half of what it grew by is added to the limit. For a client too still to send ticks the answers' own
- * spread is read instead.
+ * #frameWait}), and half of the frame it shows is added to the limit. The answers' own spread is read too: as the ticks'
+ * for a client too still to send them, otherwise only where it more than doubled. A client that flushes its own packets
+ * every few ticks while fighting (FakeLag, {@link #flushed}) spreads them itself, so it gets neither that allowance nor
+ * the one for a lost segment.
  *
  * <p>Fails when a fight stands {@value #STEP_MS} ms (+ {@code margin}) above its calm level, as the {@value #FIGHTS}rd or
  * later and at least half of the fights of the last {@value #WINDOW_SECONDS} s, and all their blocks together stand as
- * much and {@value #SIGMAS} standard errors above theirs; or when it is the {@value #BIG_FIGHTS}nd fight of that window
+ * much and {@value #STEP_SIGMAS} standard error above theirs, and no less than {@value #SIGMAS} standard errors; or when it is the {@value #BIG_FIGHTS}nd fight of that window
  * {@value #BIG_STEP_MS} ms (+ {@code margin}) above it. Confirmed at once: several separate fights already.
  *
  * <p>O(1) per answer and tick, O({@value #BLOCK}) per block, O(n log n) in at most {@value #POOL} blocks per fight, no
@@ -68,7 +70,7 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     static final int QUEUED_MS = 100;
     /** Packets written at once. */
     static final int BURST_MS = 5;
-    /** Of a fight's ticks this share (percent) ends such a burst when own packets are flushed every few ticks. */
+    /** Of a fight's ticks this share (percent) ends a burst when own packets are flushed every few ticks. */
     static final int FLUSHED_PERCENT = 14;
     static final int CALM_FLUSHED_PERCENT = 4;
     static final int MIN_FLUSHED = 8;
@@ -87,15 +89,17 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
     static final int MIN_TICK_RUN = 8;
     static final int MIN_RUNS = 4;
     private static final int CALM_RUNS = 40;
-    /** One run's or block's spread strays from the next by half of it: 2.5 standard errors of their median, times √n. */
+    /** One run's or block's spread strays from the next by half of it: 1.6 standard errors of their median, times √n. */
     private static final double SPREAD_NOISE = 1D;
-    /** How much wider than its lower half the calm levels' spread may be read. */
+    /** How much wider than its lower half the calm levels' spread is read at most. */
     private static final float SKEW = 1.5F;
     /** Frames about as long as a tick drift against the ticks for seconds, so the blocks of a short fight wait alike. */
     private static final int LONG_FRAME_MS = 40;
     private static final float LONG_FRAMES = 1.4F;
     /** Nobody fights at under 10 fps. */
     private static final int LONGEST_FRAME_MS = 100;
+    /** The answers' own spread counts beside the ticks' only where both grew to more than this many times the calm one. */
+    private static final int BOTH_GREW = 2;
     private static final int CLUSTER = 64;
     /** The fight in progress and the last eight. */
     private static final int FIGHT_RING = 9;
@@ -538,7 +542,8 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             }
         }
         boolean ticks = runs >= MIN_RUNS && calmRuns >= MIN_RUNS;
-        double wait = ticks ? wait(median(runs), calmRunSum / calmRuns, runs) : 0;
+        double tickSpread = ticks ? median(runs) : 0;
+        double wait = ticks ? wait(tickSpread, calmRunSum / calmRuns, runs) : 0;
         int n = 0;
         double calmSum = 0;
         for (Fight f : fights) {
@@ -549,7 +554,11 @@ public final class BacktrackStepChecks implements PlayerContext.TransactionListe
             }
         }
         boolean still = !ticks || runs < 2 * blocks / 3;
-        return Math.max(wait, still ? wait(upperQuartile(n), calmSum / n, n) : wait(median(n), 2 * calmSum / n, n));
+        if (still) {
+            return Math.max(wait, wait(upperQuartile(n), calmSum / n, n));
+        }
+        return tickSpread > BOTH_GREW * calmRunSum / calmRuns
+                ? Math.max(wait, wait(median(n), BOTH_GREW * calmSum / n, n)) : wait;
     }
 
     /** Half a frame of F ms: an arrival that waits for one spreads by a variance of F²/12 more. */
