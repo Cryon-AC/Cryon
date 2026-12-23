@@ -71,4 +71,13 @@ public interface ServerEngine {
      * thread.
      */
     int digTarget(ConnectionEvents sink, long now, Player player, int wireSlot, Vector3i p);
+
+    /**
+     * True if a dig START at a block the server's world holds {@code state} at ({@link #digTarget}'s answer) may have
+     * broken it at once on a survival client of {@code protocol} with up to {@code hasteLevel} levels of Haste, or if
+     * that is not known. Network thread.
+     */
+    default boolean mayBreakAtOnce(Player player, int wireSlot, int state, int hasteLevel, int protocol) {
+        return true;
+    }
 }

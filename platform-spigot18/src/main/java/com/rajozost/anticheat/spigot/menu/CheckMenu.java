@@ -1768,7 +1768,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.KILLAURA_I, "Only clicks when the aim is on a player (triggerbot): no misses even when the target slides out, "
                 + "or only misses while the aim is on the target.");
         CHECK_TEXT.put(CheckType.KILLAURA_M, "Hit three different players within half a second, each hit with its own swing "
-                + "(switch aura).");
+                + "and faster than a hand can turn from one to the next (switch aura).");
         CHECK_TEXT.put(CheckType.KILLAURA_J, "Right-click on a player with packets a vanilla click cannot send (aura AutoBlock "
                 + "with interact).");
         CHECK_TEXT.put(CheckType.KILLAURA_K, "Hit a fake player that only it was shown behind its back in combat, without "

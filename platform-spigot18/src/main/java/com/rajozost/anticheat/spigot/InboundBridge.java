@@ -37,6 +37,7 @@ import com.github.retrooper.packetevents.protocol.player.User;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
+import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.ConnectionEvents;
@@ -651,11 +652,18 @@ final class InboundBridge implements PacketListener {
                     digPos.getY(), digPos.getZ(), dig.getBlockFaceId());
             sink.clientDigging(now, action.getId(ServerVersion.V_1_8_8));
             int state = -1;
+            // Whether a START may have broken the block at once on the client; a cancel never does.
+            boolean mayBreak = action != DiggingAction.CANCELLED_DIGGING;
             if (action == DiggingAction.START_DIGGING || action == DiggingAction.FINISHED_DIGGING) {
                 Object player = event.getPlayer();
                 if (player instanceof org.bukkit.entity.Player) {
                     state = engine.digTarget(sink, now, (org.bukkit.entity.Player) player,
                             session.context().heldSlot(), dig.getBlockPosition());
+                    mayBreak = action == DiggingAction.FINISHED_DIGGING
+                            || session.context().gameMode().possibly(GameModeTracker.CREATIVE)
+                            || engine.mayBreakAtOnce((org.bukkit.entity.Player) player,
+                                    session.context().heldSlot(), state, hasteLevel(session),
+                                    session.context().protocol());
                     if (state >= 0 && ScaffoldChecks.unpickable(state >>> 4)
                             && session.check(NukerChecks.class) != null) {
                         // NukerB: the server has no block there; before blockDug marks it, whether the client had one.
@@ -674,10 +682,16 @@ final class InboundBridge implements PacketListener {
                 // standing in it, then restored).
                 Vector3i p = dig.getBlockPosition();
                 session.blockSync().blockDug(p.getX(), p.getY(), p.getZ(),
-                        action == DiggingAction.FINISHED_DIGGING, state,
+                        action == DiggingAction.FINISHED_DIGGING, mayBreak, state,
                         session.context().latency().sentSequence(), now, session.context().latency().ackedSequence());
             }
         }
+    }
+
+    /** The most levels of Haste the client may have; without FastBreak's tracking, more than any it could. */
+    private static int hasteLevel(Session session) {
+        FastBreakChecks effects = session.check(FastBreakChecks.class);
+        return effects == null ? Short.MAX_VALUE : effects.hasteLevel(session.context());
     }
 
     /** The 1.8 {@code C0B} action id (0 sneak, 1 unsneak, 2 leave bed, 3/4 sprint, 5 riding jump, 6 horse inventory). */

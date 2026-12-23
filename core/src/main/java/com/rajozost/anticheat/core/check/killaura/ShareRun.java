@@ -80,6 +80,14 @@ final class ShareRun {
         return true;
     }
 
+    /**
+     * Whether the turns grew smaller as the angle closed, by more than twice what one may be off by. With a coarse mouse
+     * step an even sweep fits a share as well, and so does following a player who runs ahead of the crosshair.
+     */
+    boolean slowsDown(double step) {
+        return Math.abs(turns[0]) - Math.abs(turns[count - 1]) > 2.0D * (step + AimHeuristics.PROP_SLACK);
+    }
+
     /** The run's least-squares share. */
     double share() {
         return num / den;

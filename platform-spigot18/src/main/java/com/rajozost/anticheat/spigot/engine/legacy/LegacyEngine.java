@@ -64,4 +64,9 @@ public final class LegacyEngine implements ServerEngine {
     public int digTarget(ConnectionEvents sink, long now, Player player, int wireSlot, Vector3i p) {
         return DigTargets.write(sink, now, player, wireSlot, p);
     }
+
+    @Override
+    public boolean mayBreakAtOnce(Player player, int wireSlot, int state, int hasteLevel, int protocol) {
+        return DigTargets.mayBreakAtOnce(player, wireSlot, state, hasteLevel, protocol);
+    }
 }

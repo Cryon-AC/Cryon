@@ -31,10 +31,10 @@ import static org.junit.jupiter.api.Assertions.fail;
  * The live test (docs/LIVE-TEST.md): a real PaperSpigot 1.8.8 server with PacketEvents and the plugin's jar, and
  * scripted 1.8.9 bots side by side for {@code live.seconds} (default 60). Legit bots walk, sprint, jump, sneak, fight,
  * build and use a chest: every one must end with 0 violations. Cheat bots each change one thing (reach, timer, NoSlow,
- * Phase, AirPlace, Scaffold without rotation, Blink, Velocity, KeepSprint, Fly, multi-target aura): every one must be
- * flagged by a check of its kind. The plugin must not throw, and no bot may be kicked. Every bot is traced from its
- * join ({@code /ac trace}); the traces, the server log and {@code violations.log} are kept in
- * {@code live-test/build/live/} (CI uploads them), and {@code live-test-report.md} lists every flag.
+ * Phase, AirPlace, Scaffold without rotation, Blink, Velocity, KeepSprint, Fly, multi-target aura, aura through a wall,
+ * aura with an AntiBot): every one must be flagged by a check of its kind. The plugin must not throw, and no bot may be
+ * kicked. Every bot is traced from its join ({@code /ac trace}); the traces, the server log and {@code violations.log}
+ * are kept in {@code live-test/build/live/} (CI uploads them), and {@code live-test-report.md} lists every flag.
  */
 class LiveServerTest {
 
@@ -190,6 +190,23 @@ class LiveServerTest {
         legitEater.activityMin = 4;
         r.add(legitEater);
         r.add(new Role("EaterDummy", true, 703.5, GROUND, 100.5, 90.0F, target(703.5, 100.5)));
+        // Through a wall it keeps clicking and digging at; the dummy stands in a cell, so no hit moves it away.
+        Role wallAura = new Role("CheatWallAura", false, 600.9, GROUND, 200.5, -90.0F, Cheats.wallAura("WallDummy"),
+                "WallA");
+        for (String wall : new String[]{"602 %d 198 602 %d 202", "604 %d 198 604 %d 202", "603 %d 199 603 %d 199",
+                "603 %d 201 603 %d 201"}) {
+            wallAura.setup.add("fill " + String.format(Locale.ROOT, wall, GROUND, GROUND + 3) + " stone");
+        }
+        r.add(wallAura);
+        r.add(new Role("WallDummy", true, 603.5, GROUND, 200.5, 90.0F, new Dummy()));
+        // KillAuraK's bait must pass the aura's AntiBot: it wears what the player in front wears. The wall behind that one
+        // keeps it within reach.
+        r.add(new Role("CheatAllRoundAura", false, 700.5, GROUND, 200.5, -90.0F, Cheats.allRoundAura("BaitDummy"),
+                "KillAuraK"));
+        Role baitDummy = new Role("BaitDummy", true, 703.0, GROUND, 200.5, 90.0F, new Dummy());
+        baitDummy.setup.add("fill 704 " + GROUND + " 198 704 " + (GROUND + 2) + " 202 stone");
+        baitDummy.setup.add("replaceitem entity BaitDummy slot.armor.chest iron_chestplate");
+        r.add(baitDummy);
         r.add(new Role("CheatTimer", false, 400.5, GROUND, 0.5, 0.0F, Cheats.timer(400.5, 0.5, 1.05D),
                 "TimerA", "TimerB", "TimerC"));
         r.add(new Role("CheatNoSlow", false, 400.5, GROUND, 100.5, 0.0F, Cheats.noSlow(400.5, 100.5),
@@ -346,7 +363,8 @@ class LiveServerTest {
             if (helper != null) {
                 server.helper(Paths.get(helper));
             }
-            server.start(null);
+            // KillAuraK is off by default (its baits show in the tab list); here every fighter gets them.
+            server.start("checks:\n  KillAura:\n    rules:\n      K:\n        enabled: true\n");
             // Every bot is traced from its join (the trace is armed while it is offline).
             for (Role role : roles) {
                 server.command("ac trace " + role.name);

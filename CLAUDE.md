@@ -182,7 +182,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
   som CI måler først på samme runner (tid rå, og kun over i to målinger i træk; allokering målt med
   `-XX:-DoEscapeAnalysis`, så den er eksakt); uden base kun allokering mod
   `jmh-budget.properties` (`-Pbudget=update` efter bevidst ændring). Ny check-klasse: også i `BenchSession`.
-- Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + plugin, 41 scriptede 1.8.9-bots
+- Live-test (`LIVE_TEST=1`, `docs/LIVE-TEST.md`): rigtig Paper 1.8.8 + plugin, 45 scriptede 1.8.9-bots
   (legit = 0 flag, hver cheat fanget; kendte falske flag i `LiveServerTest.KNOWN`), og `LivePerfTest` (platformens CPU
   med/uden plugin, `-Dlive.scenario=perf`), `LivePacketEventsTest` (`-Dlive.scenario=packetevents`: alene og ved siden af
   standalone PacketEvents, handlers præcis én gang, 3× `/reload` uden ekstra tråde/handlers), `LiveModernServerTest`

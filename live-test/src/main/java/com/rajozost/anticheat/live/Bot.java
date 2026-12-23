@@ -955,6 +955,24 @@ public class Bot {
         return hand == usedStack || swingAfterAttack && hand != null && usedStack != null && hand[0] == usedStack[0];
     }
 
+    /**
+     * The attack key on the block under the crosshair, as {@code PlayerControllerMP} sends it: {@code C07} START with its
+     * swing ({@code start}), else the ABORT once the key is up. For cheats; the legit bots never dig. False if the
+     * crosshair is on no block.
+     */
+    public boolean dig(boolean start) {
+        if (hitBlock[0] == Integer.MIN_VALUE) {
+            return false;
+        }
+        syncHeldItem();
+        if (start) {
+            swing();
+        }
+        send(C_DIGGING, new Buf().writeByte(start ? 0 : 1).writePosition(hitBlock[0], hitBlock[1], hitBlock[2])
+                .writeByte(start ? hitBlock[3] : 0));
+        return true;
+    }
+
     private void stopUsingItem() {
         syncHeldItem();
         send(C_DIGGING, new Buf().writeByte(5).writePosition(0, 0, 0).writeByte(0));
@@ -1216,6 +1234,25 @@ public class Bot {
         return null;
     }
 
+    /**
+     * The closest player other than {@code except} within {@code reach} blocks that an aura's AntiBot takes for real, or
+     * null. It asks for what LiquidBounce legacy's asks for by default, and for its armor and ping options: an entity id
+     * a server hands out, a tab-list entry with a ping, armor, and a move on the ground.
+     */
+    public RemotePlayer realPlayer(double reach, RemotePlayer except) {
+        RemotePlayer best = null;
+        for (RemotePlayer r : players.values()) {
+            double d = Math.sqrt((r.x - p.x) * (r.x - p.x) + (r.z - p.z) * (r.z - p.z));
+            if (r != except && d <= reach && r.entityId >= 0 && r.entityId < 1_000_000_000 && r.armored && r.walked
+                    && tabPings.getOrDefault(entityUuids.get(r.entityId), 0) > 0) {
+                reach = d;
+                best = r;
+            }
+        }
+        return best;
+    }
+
+    private final Map<UUID, Integer> tabPings = new HashMap<>();
     private final Map<UUID, String> tabNames = new HashMap<>();
     private static final java.util.regex.Pattern TEXT = java.util.regex.Pattern.compile("\"text\":\"((?:[^\"\\\\]|\\\\.)*)\"");
 
@@ -1252,6 +1289,13 @@ public class Bot {
             case 0x02:
                 chat.add(in.readString());
                 break;
+            case 0x04: { // Entity Equipment: 0 is the hand, an item id of -1 no item
+                RemotePlayer r = players.get(in.readVarInt());
+                if (r != null && in.readShort() > 0) {
+                    r.armored |= in.readShort() >= 0;
+                }
+                break;
+            }
             case 0x06: { // Update Health
                 float now = in.readFloat();
                 healthLost += Math.max(0.0F, health - now);
@@ -1317,6 +1361,11 @@ public class Bot {
                         r.rotate();
                     } else {
                         r.move(in.readByte(), in.readByte(), in.readByte());
+                        if (id == 0x17) {
+                            in.readByte();
+                            in.readByte();
+                        }
+                        r.walked |= in.readBoolean();
                     }
                 }
                 break;
@@ -1485,7 +1534,7 @@ public class Bot {
                         }
                     }
                     in.readVarInt();
-                    in.readVarInt();
+                    tabPings.put(uuid, in.readVarInt());
                     if (in.readBoolean()) {
                         // Anti-ESP names: the profile carries the shared fake name, the display name the real one.
                         String shown = displayText(in.readString());
