@@ -19,10 +19,11 @@ import java.util.concurrent.locks.LockSupport;
  * {@code oneWayMs} plus jitter, and with {@code lossPercent} a read waits a retransmission on top (200-400 ms, as a
  * lost segment waits for the kernel's RTO). TCP is in order, so a held read holds every read after it: nothing is
  * reordered or dropped, a loss is a stall followed by a burst, as on a real link. Reads are the bytes that arrived
- * together (the server flushes each packet, so usually one packet, sometimes a few).
+ * together (the server flushes each packet, so usually one packet, sometimes a few). The jitter is that of the moment
+ * ({@link Jitter}): what the server writes in one tick is delayed alike, however many packets it is.
  *
  * <p>The bot connects to {@link #port} instead of the server; the server sees a connection from 127.0.0.1 as before.
- * Seeded: the same seed gives the same delays per read.
+ * Seeded: the same seed gives the same sequence of delays.
  */
 public final class LagProxy implements Closeable {
 
@@ -86,6 +87,37 @@ public final class LagProxy implements Closeable {
         accept.start();
     }
 
+    /**
+     * How much later or sooner than the line's delay a read arrives. Reads that leave together meet the same queues on the
+     * way and keep the same delay. Drawn for each read instead, a tick of many packets would arrive later than one of
+     * few (in order, each waits for the slowest before it), so every fight would slow the line down as a lag switch does
+     * (#478).
+     */
+    static final class Jitter {
+        /** Less than a tick, so that every tick of the server and of the client has a delay of its own. */
+        static final long TOGETHER_NANOS = 25_000_000L;
+        private final Random random;
+        private final double most;
+        private boolean drawn;
+        private long since;
+        private long nanos;
+
+        Jitter(Random random, int mostMs) {
+            this.random = random;
+            this.most = mostMs * 1_000_000.0D;
+        }
+
+        /** For a read at {@code now}. */
+        long at(long now) {
+            if (!drawn || now - since >= TOGETHER_NANOS) {
+                drawn = true;
+                since = now;
+                nanos = (long) (most * (2.0D * random.nextDouble() - 1.0D));
+            }
+            return nanos;
+        }
+    }
+
     /** One connection at a time (a bot that rejoins gets the next accept). */
     private void accept() {
         int n = 0;
@@ -117,6 +149,7 @@ public final class LagProxy implements Closeable {
             return;
         }
         Random random = new Random(seed);
+        Jitter jitter = new Jitter(random, profile.jitterMs);
         ArrayDeque<Object[]> queue = new ArrayDeque<>();
         Thread reader = new Thread(() -> {
             byte[] buf = new byte[1 << 16];
@@ -125,8 +158,7 @@ public final class LagProxy implements Closeable {
                 int r;
                 while ((r = in.read(buf)) >= 0) {
                     long now = System.nanoTime();
-                    double jitter = profile.jitterMs * (2.0D * random.nextDouble() - 1.0D);
-                    long delayNanos = (long) ((profile.oneWayMs + jitter) * 1_000_000.0D);
+                    long delayNanos = profile.oneWayMs * 1_000_000L + jitter.at(now);
                     if (random.nextDouble() * 100.0D < profile.lossPercent) {
                         delayNanos += (STALL_MIN_MS + random.nextInt(STALL_MAX_MS - STALL_MIN_MS + 1)) * 1_000_000L;
                         stalls.incrementAndGet();
@@ -192,6 +224,7 @@ public final class LagProxy implements Closeable {
 
     /** {@link #pump} with TCP's own loss recovery ({@link Profile#fastRetransmit}). */
     private void pumpFast(InputStream in, OutputStream out, Socket a, Socket b, String dir, Random random) {
+        Jitter jitter = new Jitter(random, profile.jitterMs);
         ArrayDeque<Segment> queue = new ArrayDeque<>();
         long oneWay = profile.oneWayMs * 1_000_000L;
         long timeout = 2 * oneWay + ("up".equals(dir) ? 300_000_000L : 200_000_000L);
@@ -201,9 +234,8 @@ public final class LagProxy implements Closeable {
                 int r;
                 while ((r = in.read(buf)) >= 0) {
                     long now = System.nanoTime();
-                    double jitter = profile.jitterMs * (2.0D * random.nextDouble() - 1.0D) * 1_000_000.0D;
                     Segment s = new Segment();
-                    s.due = now + Math.max(0L, oneWay + (long) jitter);
+                    s.due = now + Math.max(0L, oneWay + jitter.at(now));
                     s.data = java.util.Arrays.copyOf(buf, r);
                     if (random.nextDouble() * 100.0D < profile.lossPercent) {
                         s.due += timeout;
