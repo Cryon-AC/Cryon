@@ -49,7 +49,6 @@ public enum CheckType {
      * Over many seconds the client's ticks arrive ever earlier against their schedule (lowest arrival offset falls),
      * while the round trip does not: a slow timer (1-5%) that TimerA's per-tick lead does not reach yet.
      */
-    TIMER_C("Timer", "C", "client ticks slightly faster over a long time"),
     /** Inbound packets (transactions too) held back again and again while attacking, with the client's ticks smooth. */
     BACKTRACK_A("Backtrack", "A", "incoming packets held back while fighting"),
     /** Inbound packets held back for a large share of 10 s, with the client's ticks smooth; fighting or not. */
@@ -162,8 +161,6 @@ public enum CheckType {
     /** While using an item (sword block, bow, food, potion) the input moved the player further than 0.2x allows. */
     NOSLOW_A("NoSlow", "A", "not slowed while using an item"),
     NOSLOW_B("NoSlow", "B", "moved where only an input without the item-use slowdown leads (prediction)"),
-    /** Inbound packets held from the moment the player's own knockback arrived, again and again, with smooth ticks. */
-    KNOCKBACK_DELAY_A("KnockbackDelay", "A", "held its own knockback back"),
     /** Inbound packets held 15+ ms from the own knockback on, on nearly every knockback (short Knockback Delay). */
     KNOCKBACK_DELAY_B("KnockbackDelay", "B", "held its own knockback back a little, every time"),
     /**

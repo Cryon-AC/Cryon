@@ -223,7 +223,6 @@ class UseRotationsTest {
             x += 0.2D;
             ctx.clientFlying(now, true, x, 64.0D, 0.5D, true, yaw, 0F, true);
         }
-        return timer.failedTicks(CheckType.TIMER_A) + timer.failedTicks(CheckType.TIMER_B)
-                + timer.failedTicks(CheckType.TIMER_C);
+        return timer.failedTicks(CheckType.TIMER_A) + timer.failedTicks(CheckType.TIMER_B);
     }
 }

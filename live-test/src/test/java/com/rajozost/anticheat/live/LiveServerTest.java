@@ -191,7 +191,7 @@ class LiveServerTest {
         r.add(legitEater);
         r.add(new Role("EaterDummy", true, 703.5, GROUND, 100.5, 90.0F, target(703.5, 100.5)));
         r.add(new Role("CheatTimer", false, 400.5, GROUND, 0.5, 0.0F, Cheats.timer(400.5, 0.5, 1.05D),
-                "TimerA", "TimerB", "TimerC"));
+                "TimerA", "TimerB"));
         r.add(new Role("CheatNoSlow", false, 400.5, GROUND, 100.5, 0.0F, Cheats.noSlow(400.5, 100.5),
                 "NoSlowA", "NoSlowB", "PredictionA").give("iron_sword", 1));
         r.add(new Role("CheatBlink", false, 400.5, GROUND, 200.5, 0.0F, Cheats.blink(400.5, 200.5, 50, 120),

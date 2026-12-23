@@ -218,8 +218,7 @@ class LiveLagTest {
         LagProxy.Profile worst = PROFILES[PROFILES.length - 1];
         Runner timer = new Runner(0);
         timer.timer = 1.05D;
-        lane = course(r, "LagTimer6", "LagTimerTwin6", timer, new Runner(0), worst, seed++, lane, "TimerA", "TimerB",
-                "TimerC");
+        lane = course(r, "LagTimer6", "LagTimerTwin6", timer, new Runner(0), worst, seed++, lane, "TimerA", "TimerB");
         Runner noSlow = new Runner(0);
         noSlow.block = true;
         noSlow.noSlow = true;

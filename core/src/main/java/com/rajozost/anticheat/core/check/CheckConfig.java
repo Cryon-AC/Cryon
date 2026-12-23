@@ -22,7 +22,6 @@ public final class CheckConfig {
     public static final CheckSettings REACH_SETTINGS = new CheckSettings(true, true, 2.01D, 0.01D, 0.0D);
     public static final CheckSettings TIMER_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 50.0D);
     public static final CheckSettings TIMER_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 300.0D);
-    public static final CheckSettings TIMER_C_SETTINGS = new CheckSettings(true, true, 2.5D, 0.002D, 20.0D);
 
     /**
      * Lag checks judge hold episodes, decay per client tick like the timer checks, and margin is extra milliseconds of
@@ -197,12 +196,9 @@ public final class CheckConfig {
     public static final CheckSettings NOSLOW_B_SETTINGS = new CheckSettings(true, true, 6.0D, 0.25D, 0.0D);
 
     /**
-     * KnockbackDelayA judges every knockback whose two neighbouring answers arrived: decay is per knockback that was
+     * KnockbackDelayB judges every knockback whose two neighbouring answers arrived: decay is per knockback that was
      * not held, margin is extra milliseconds of hold required. See {@code docs/checks/knockback-delay.md}.
      */
-    public static final CheckSettings KNOCKBACK_DELAY_A_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
-
-    /** KnockbackDelayB: as KnockbackDelayA, for holds of {@code 15 + margin} ms on 8 of 10 knockbacks. */
     public static final CheckSettings KNOCKBACK_DELAY_B_SETTINGS = new CheckSettings(true, true, 2.5D, 0.25D, 0.0D);
 
     /**
@@ -495,8 +491,6 @@ public final class CheckConfig {
                 return TIMER_A_SETTINGS;
             case TIMER_B:
                 return TIMER_B_SETTINGS;
-            case TIMER_C:
-                return TIMER_C_SETTINGS;
             case BACKTRACK_A:
             case BACKTRACK_B:
             case BACKTRACK_C:
@@ -588,8 +582,6 @@ public final class CheckConfig {
                 return NOSLOW_A_SETTINGS;
             case NOSLOW_B:
                 return NOSLOW_B_SETTINGS;
-            case KNOCKBACK_DELAY_A:
-                return KNOCKBACK_DELAY_A_SETTINGS;
             case KNOCKBACK_DELAY_B:
                 return KNOCKBACK_DELAY_B_SETTINGS;
             case KNOCKBACK_DELAY_C:

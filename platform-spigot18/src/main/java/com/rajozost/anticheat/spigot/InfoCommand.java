@@ -235,14 +235,11 @@ final class InfoCommand {
         if (timer != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT,
                     " %d ticks checked: TimerA %d failed / %d flags (buffer %.2f); TimerB %d failed / %d flags"
-                            + " (buffer %.2f); TimerC %d failed / %d flags (buffer %.2f, lead %.0fms, max %.0fms)",
+                            + " (buffer %.2f)",
                     timer.evaluatedTicks(),
                     timer.failedTicks(CheckType.TIMER_A), timer.violations(CheckType.TIMER_A),
                     timer.buffer(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B),
-                    timer.violations(CheckType.TIMER_B), timer.buffer(CheckType.TIMER_B),
-                    timer.failedTicks(CheckType.TIMER_C), timer.violations(CheckType.TIMER_C),
-                    timer.buffer(CheckType.TIMER_C), timer.skewLeadNanos() / 1e6,
-                    Math.max(0L, timer.maxSkewLeadNanos()) / 1e6));
+                    timer.violations(CheckType.TIMER_B), timer.buffer(CheckType.TIMER_B)));
             sender.sendMessage(ChatColor.WHITE + " timer mitigation " + (checks.timerDrop() ? "on" : "off")
                     + ": " + session.droppedTicks() + " movement packets dropped (ticks beyond real time)");
         }
@@ -393,14 +390,10 @@ final class InfoCommand {
         }
         KnockbackDelayChecks knockbackDelay = session.check(KnockbackDelayChecks.class);
         if (knockbackDelay != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayA %d knockbacks judged, %d held (longest "
-                            + "%.0f ms), connection otherwise %.1f%%; %d failed / %d flags (buffer %.2f)",
-                    knockbackDelay.judged(), knockbackDelay.delayed(), knockbackDelay.maxOnsetMs(),
-                    100.0D * knockbackDelay.baselineShare(), knockbackDelay.failures(), knockbackDelay.violations(),
-                    knockbackDelay.buffer()));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayB %d held 15+ ms; %d failed / %d flags "
-                            + "(buffer %.2f)", knockbackDelay.slowed(),
-                    knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_B),
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayB %d knockbacks judged, %d held 8+ ms "
+                            + "(longest %.0f ms), connection otherwise %.1f%%; %d failed / %d flags (buffer %.2f)",
+                    knockbackDelay.judged(), knockbackDelay.slowed(), knockbackDelay.maxOnsetMs(),
+                    100.0D * knockbackDelay.baselineShare(), knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_B),
                     knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_B),
                     knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_B)));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayC %d of the last 100 held, lowest chance "

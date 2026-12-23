@@ -15,8 +15,7 @@ import com.rajozost.anticheat.core.version.TickGaps;
 import java.util.function.Supplier;
 
 /**
- * TimerA (client ticks faster than 20 per second), TimerB (slower) and TimerC (slightly faster over a long time) for
- * one player. Runs on the player's network
+ * TimerA (client ticks faster than 20 per second) and TimerB (slower) for one player. Runs on the player's network
  * thread as a {@link PlayerContext.TickListener}, so it sees exactly one call per client tick: teleport answers are
  * not ticks and never reach it (client reference M1, M4). See {@code docs/checks/timer.md}.
  *
@@ -64,11 +63,6 @@ import java.util.function.Supplier;
  * at most {@link #DIP_RATE_FACTOR} times what a client slowed by the modelled dip loses (the dip starts at 20% per
  * freeze and fades by a fifth per second), so a slow timer right after a freeze is not hidden by the whole second.
  *
- * <h2>TimerC</h2>
- * TimerA must wait until the extra ticks are ahead of the arrival time, about half a round trip plus its margin. The
- * lowest arrival offset against a 20 per second schedule shows the drift much sooner, because the uplink delay floor
- * is steady; see {@link #skew}. Measures what TimerA has not caught yet: ticks TimerA failed are not counted.
- *
  * <h2>1.21.2+ through ViaVersion</h2>
  * Judged only when each tick ends with a flying packet ({@code PlayerContext.clientTickEnd}). ViaVersion sends it for
  * a tick that sent no movement, and a teleport answer counts as that tick's movement: the tick after an answer may
@@ -81,8 +75,7 @@ import java.util.function.Supplier;
  * A tick that neither moved past the move threshold, turned nor changed onGround sends nothing (and a 1.21.2+ client
  * the same without the tick end). The same engine judges them, as a version branch: a skipped tick only makes the
  * client look slower, so TimerA (clamped to {@code clock}: idle time is never banked beyond one catch-up frame, as
- * after any stall) and TimerC (a skipped tick only raises the offset) need
- * nothing else. TimerB judges only ticks that the client's own motion proves came right after the previous packet
+ * after any stall) needs nothing else. TimerB judges only ticks that the client's own motion proves came right after the previous packet
  * ({@link TickGaps#adjacentInFreeFall}: a fall, proven free by the two moves before it, since a hover in flight or a
  * 1.13+ sink in water moves less than the threshold and may skip ticks; {@code PlayerContext.movedEveryTick}: a move
  * no tick after a skipped one can make). Any other tick keeps the balance and moves its clock up to the present, so time
@@ -100,8 +93,7 @@ import java.util.function.Supplier;
  * <h2>Modern servers</h2>
  * A 1.21.2+ client's own {@code CLIENT_TICK_END} is read there, so every tick is seen, a teleport answer is never one,
  * and nothing is given back for it. Ticks are as long as the server's {@code /tick} makes them ({@link TickRate}): TimerA
- * and TimerC count the shortest length the client may run, TimerB the longest, and a change starts all three again as
- * a join does. The server ticks no player for a packet, so no packet but a tick counts for TimerA.
+ * counts the shortest length the client may run, TimerB the longest, and a change starts both again as a join does. The server ticks no player for a packet, so no packet but a tick counts for TimerA.
  */
 public final class TimerChecks implements PlayerContext.TickListener, PlayerContext.TeleportAnswerListener,
         PlayerContext.TransactionListener, PlayerContext.UseRotationListener, PlayerContext.IdlePacketListener,
@@ -188,37 +180,20 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
      * per frame, and the frame that catches up starts by answering the queued transactions.
      */
     static final int CATCH_UP_TICKS = 10;
-    /** TimerC: the current offset (and round trip) floor is the lowest over this much arrival time. */
-    static final long SKEW_WINDOW_NANOS = 3_000_000_000L;
+    /** The frames of a client and how far its ticks lag are judged over this much arrival time. */
+    static final long LAG_WINDOW_NANOS = 8_000_000_000L;
+    /** A tick gap (arrival) this long is a stall: what the frames showed before it says nothing about them after it. */
+    static final long STALL_GAP_NANOS = 400_000_000L;
     /**
-     * TimerC: the epoch's anchor is the floor over its first this-much, and later follows every rise of the floor
-     * over this much: long enough that the lowest sample is near the true floor even at high jitter.
-     */
-    static final long SKEW_ANCHOR_NANOS = 8_000_000_000L;
-    /**
-     * TimerC: a tick gap (arrival) that may hide lost ticks (a frame over 500 ms loses ticks in Minecraft.Timer, a
-     * frame over 1 s all of them) starts a new epoch, so the offset step the lost ticks cause is forgiven.
-     */
-    static final long SKEW_BREAK_GAP_NANOS = 400_000_000L;
-    /**
-     * TimerC: share of the uplink spread (average offset above the floor) added to the margin, at most
-     * {@link #SKEW_SPREAD_CAP_NANOS}. The lowest of a few seconds of samples is further above the true floor the more
-     * the uplink jitters; a client adding jitter on purpose buys at most the cap.
-     */
-    static final double SKEW_SPREAD_SHARE = 0.3D;
-    static final long SKEW_SPREAD_CAP_NANOS = 60_000_000L;
-    /** TimerC: ticks the spread average spans (10 s). */
-    private static final int SKEW_SPREAD_TICKS = 200;
-    /**
-     * TimerC: a transaction answer this close before the next tick may have come in the frame that ran that tick (a
+     * A transaction answer this close before the next tick may have come in the frame that ran that tick (a
      * 1.8.9 client answers at the start of a frame, before the frame's ticks; a 1.7 client answers inside the tick)
      * and says nothing about the frame interval.
      */
     static final long SAME_FRAME_NANOS = 15_000_000L;
-    /** TimerC: the frame interval is at most the shortest of this many latest answer-to-tick gaps. */
+    /** The frame interval is at most the shortest of this many latest answer-to-tick gaps. */
     private static final int FRAME_GAPS = 32;
     /**
-     * TimerC: no answer-to-tick gap for this long without a stall (and at least {@link #TICK_FRAME_SAMPLES} answers):
+     * No answer-to-tick gap for this long without a stall (and at least {@link #TICK_FRAME_SAMPLES} answers):
      * every frame runs a tick (20 fps or less), or the frames are phase-locked to the server's ticks so the answers
      * keep landing in tick frames. Either way the room is a whole tick. It is also how late the room can be.
      */
@@ -265,13 +240,9 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     /** The shortest and longest tick the client may run ({@link TickRate}): 50 ms unless a modern server's /tick. */
     private long tickShort = TICK_NANOS;
     private long tickLong = TICK_NANOS;
-    /** {@link #tickShort} less the drift allowance: what a tick costs TimerA and TimerC. */
+    /** {@link #tickShort} less the drift allowance: what a tick costs TimerA. */
     private long tickCost = TICK_COST_A;
     private int seenRateChanges;
-    /** A modern server's client whose timer no freeze slows down: TimerC averages its jitter from the first tick on. */
-    private boolean steady;
-    /** Ticks in {@link #skewSpread} of a steady client, up to {@link #SKEW_SPREAD_TICKS}. */
-    private int spreadTicks;
 
     private boolean started;
     private long tickTime;
@@ -315,28 +286,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     private double dip;
     private long dipAt;
 
-    /** TimerC: ticks counted (TimerA's extra ticks excluded), epoch anchor and carried lead. */
-    private long skewTicks;
-    private long skewEpochStart;
-    private long skewAnchorOffset;
-    private long skewAnchorRtt;
-    private long skewCarried;
-    private long skewLead;
-    private long skewSpread;
-    /**
-     * TimerC continuous anchors: like the epoch's, but never reset at a tick gap (see {@link #skew}). Set when the
-     * first epoch's anchor is complete; {@code skewCaught} is what the failures counted as caught.
-     */
-    private boolean skewContinuous;
-    private long contAnchorOffset;
-    private long contAnchorRtt;
-    private long skewCaught;
-    /** Arrival time of the latest tick gap over {@link #SKEW_BREAK_GAP_NANOS}. */
-    private long skewGapAt;
     private long seenAckNanos;
-    /** TimerC: arrival of the newest answer when the previous tick was judged, and the ticks since that judgment. */
-    private long skewAnswerNanos;
-    private long skewUnjudged;
     /** Latest answer-to-tick gaps over {@link #SAME_FRAME_NANOS} (ring) and the answers in tick frames since. */
     private final long[] frameGaps = new long[FRAME_GAPS];
     private int frameGapCount;
@@ -344,26 +294,14 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     /** Start of the current run of answers right before a tick, and its length. */
     private long tickFrameSince;
     private int tickFrameSamples;
-    /** TimerC: how far the frame phase can move now ({@link #phaseRoom}), and its highest over 8 s (negated). */
-    private long frameRoom = TICK_NANOS;
-    private final MinWindow frameRooms = new MinWindow(SKEW_ANCHOR_NANOS);
-    /** Highest room over the time the continuous and the epoch's anchor came from, and until when it still rises. */
-    private long contRoom;
-    private long contRoomUntil;
-    private long epochRoom;
-    private long epochRoomUntil;
-    private long maxSkewLeadNanos = Long.MIN_VALUE;
-    private final MinWindow skewOffsets = new MinWindow(SKEW_WINDOW_NANOS);
-    private final MinWindow skewRtts = new MinWindow(SKEW_WINDOW_NANOS);
-    private final MinWindow skewOffsetsLong = new MinWindow(SKEW_ANCHOR_NANOS);
-    private final MinWindow skewRttsLong = new MinWindow(SKEW_ANCHOR_NANOS);
-
+    /** How far the frame phase can move ({@link #phaseRoom}), its highest over 8 s (negated). */
+    private final MinWindow frameRooms = new MinWindow(LAG_WINDOW_NANOS);
     /** Whether a tick of a client that skips idle ticks certainly came right after the previous one (TimerB). */
     private final TickGaps gaps = new TickGaps();
     private long gapAnswers;
     private int gapRespawns;
     /** 1.9+: how much later than the clock it proves a tick arrives, lowest over 8 s (TimerB). */
-    private final MinWindow lags = new MinWindow(SKEW_ANCHOR_NANOS);
+    private final MinWindow lags = new MinWindow(LAG_WINDOW_NANOS);
 
     /** Arrival gap before each of the last answers, as a bound of the frame it may have ended (ring). */
     private final long[] frames = new long[ANSWERS];
@@ -385,7 +323,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     private long usingSince;
     private int usesWhileUsing;
 
-    private final SubCheck[] checks = SubCheck.of(CheckType.TIMER_A, CheckType.TIMER_B, CheckType.TIMER_C);
+    private final SubCheck[] checks = SubCheck.of(CheckType.TIMER_A, CheckType.TIMER_B);
     private long evaluatedTicks;
     private long maxAheadNanos = Long.MIN_VALUE;
     private long maxSlowNanos = Long.MIN_VALUE;
@@ -449,7 +387,6 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         minRttNanos = rtt < minRttNanos ? rtt : Math.min(rtt, minRttNanos + MIN_RTT_RISE_NANOS);
         if (!started) {
             started = true;
-            steady = player.serverProtocol() != Protocols.V1_8 && Protocols.steadyTimer(player.protocol());
             tickTime = clock;
             lastClock = clock;
             lowestLag = nanos - clock;
@@ -459,7 +396,6 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             grantSequence = latency.ackedSequence();
             grantClock = clock;
             grantFreezeAllowance(player, nanos);
-            skewEpoch(nanos);
             return;
         }
         evaluatedTicks++;
@@ -473,172 +409,10 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         }
         fast(player, cfg, nanos, clock, latency.ackedSequence());
         slow(player, cfg, nanos, gap, returned, clock);
-        skew(player, cfg, nanos, gap, rtt, ack);
     }
 
     /**
-     * TimerC. {@code offset} = arrival time minus the tick's place in a 20 per second schedule (50 ms less the drift
-     * allowance per tick). For a client keeping real time it is its start time plus the uplink delay plus how late
-     * the frame ran the tick: all non-negative extras, so its floor over 3 s is flat, and lost ticks only raise it.
-     * A timer client's floor falls by its speed-up times the elapsed time. The lead is the fall of the floor since
-     * the anchor (the floor over the first 3 s), minus how much the round trip floor fell meanwhile (a shorter uplink
-     * lowers both). Ticks TimerA already failed are not counted.
-     *
-     * <p>Two anchors are kept and the larger lead counts. The epoch's anchor starts again after every tick gap that
-     * may hide lost ticks (what the epoch proved, never below 0, is carried). The continuous anchor is never reset:
-     * lost ticks and the timer dip after a freeze only raise the offset, so keeping the anchor across a gap can only
-     * lower the lead, and it follows every rise of the 8 s floor like the epoch's. Without it a client that left a
-     * gap over 400 ms every 3 s (a short Blink, a stalled frame) was never judged by TimerC at all.
-     *
-     * <p>Frame phase: a client at a steady frame rate (an FPS cap, {@code Display.sync} when tabbed out) runs every
-     * tick the same time late, by up to one frame interval (at most a tick). The floor carries that phase, and a
-     * late frame can move it (a frame two intervals late restarts the schedule; a slightly late one runs an extra
-     * tick on time). A fall of the phase looks like a timer of up to the phase room, once. So each anchor's lead
-     * forgives the highest room ({@link #phaseRoom}) measured over the time its floor came from, beyond the
-     * configured margin: 30 ms at 20 fps or less (and for 1.7 clients, which answer inside the tick), nothing at
-     * 60 fps or more. A timer gains that much once on the continuous anchor; an epoch carries its lead after the
-     * allowance, since a legitimate phase can move again after every gap.
-     *
-     * <p>Pairing: the lead is judged only at a tick with a new answer, from the floor of the ticks before it against
-     * the round trip of that answer. TCP keeps the order, so the answer was sent after those ticks. When a congested
-     * uplink clears at once, the ticks and answers queued behind it arrive together and both floors fall in send
-     * order; a tick judged against the answer before it was up to a tick ahead of the round trip's fall (uplink 150
-     * to 1000 ms slower for 15 s, then clear: up to 5 false failures in 5 x 3 min at 150 ms).
-     */
-    private void skew(PlayerContext player, CheckConfig cfg, long nanos, long gap, long rtt, long ack) {
-        if (excessTick) {
-            return;
-        }
-        skewTicks++;
-        if (gap > ticks(SKEW_BREAK_GAP_NANOS)) {
-            skewEpoch(nanos);
-            skewGapAt = nanos;
-        }
-        long offset = nanos - skewTicks * tickCost;
-        skewUnjudged++;
-        boolean answered = ack != skewAnswerNanos;
-        skewAnswerNanos = ack;
-        long priorFloor = skewOffsets.isEmpty() ? Long.MAX_VALUE : skewOffsets.min(nanos);
-        skewOffsets.add(nanos, offset);
-        skewRtts.add(nanos, rtt);
-        skewOffsetsLong.add(nanos, offset);
-        skewRttsLong.add(nanos, rtt);
-        // An anchor takes the highest room over the time its floor came from, and the room lags by up to 2 s.
-        if (nanos <= epochRoomUntil) {
-            epochRoom = Math.max(epochRoom, frameRoom);
-        }
-        if (nanos <= contRoomUntil) {
-            contRoom = Math.max(contRoom, frameRoom);
-        }
-        long window = ticks(SKEW_WINDOW_NANOS);
-        boolean anchoring = nanos - skewEpochStart < window;
-        if (anchoring) {
-            skewAnchorOffset = Math.min(skewAnchorOffset, offset);
-            skewAnchorRtt = Math.min(skewAnchorRtt, rtt);
-        }
-        if (!skewContinuous) {
-            // The first epoch hands its anchor over once it is complete (a tick that opens an epoch never fails
-            // TimerA, so it is set by then; checked anyway, an unset anchor must never become the continuous one).
-            if (anchoring || skewAnchorOffset == Long.MAX_VALUE) {
-                return;
-            }
-            skewContinuous = true;
-            contAnchorOffset = skewAnchorOffset;
-            contAnchorRtt = skewAnchorRtt;
-            contRoom = epochRoom;
-            contRoomUntil = epochRoomUntil;
-        }
-        long floor = skewOffsets.min(nanos);
-        long rttFloor = skewRtts.min(nanos);
-        long longFloor = skewOffsetsLong.min(nanos);
-        long longRttFloor = skewRttsLong.min(nanos);
-        if (!anchoring) {
-            // Not in the 3 s after a gap: the clump a stalled uplink delivers there is not jitter.
-            // A steady client's first seconds are not slowed by the join's freeze, which gives a 1.8 client room until
-            // the average has settled: there it is the plain average from the first tick on.
-            skewSpread += (offset - floor - skewSpread)
-                    / (steady && spreadTicks < SKEW_SPREAD_TICKS ? ++spreadTicks : SKEW_SPREAD_TICKS);
-        }
-        // The anchors follow every rise of the long floor: a client that kept real time banks neither the drift
-        // allowance nor a legitimate slow phase (the timer dip after a freeze, lost ticks) against a later timer.
-        // Over 8 s a rise is real, not one lucky window. A long gap empties the windows, so the continuous anchor
-        // rises only once 3 s of ticks after the latest gap are in them (the epoch's anchor rule).
-        if (nanos - skewGapAt >= window && longFloor > contAnchorOffset) {
-            contAnchorOffset = longFloor;
-            contRoom = -frameRooms.min(nanos);
-            contRoomUntil = nanos + TICK_FRAME_NANOS;
-        }
-        if (nanos - skewGapAt >= window) {
-            contAnchorRtt = Math.max(contAnchorRtt, longRttFloor);
-        }
-        // Cap with this tick's floor: the newest answer was sent before this tick, so a fall of the uplink lowers the
-        // offsets at least as far as the round trip, and only a round trip that fell alone is cut.
-        contAnchorRtt = rttDropAnchor(contAnchorRtt, rttFloor, contAnchorOffset - floor - skewCaught);
-        if (!anchoring) {
-            if (longFloor > skewAnchorOffset) {
-                skewAnchorOffset = longFloor;
-                epochRoom = -frameRooms.min(nanos);
-                epochRoomUntil = nanos + TICK_FRAME_NANOS;
-            }
-            skewAnchorRtt = Math.max(skewAnchorRtt, longRttFloor);
-            skewAnchorRtt = rttDropAnchor(skewAnchorRtt, rttFloor, skewAnchorOffset - floor);
-        }
-        if (!answered) {
-            return;
-        }
-        long covered = skewUnjudged;
-        skewUnjudged = 0;
-        // Judge the ticks before this one against the round trip of the newest answer, which was sent after them.
-        CheckSettings s = cfg.get(CheckType.TIMER_C);
-        long base = Math.round(s.margin * 1e6);
-        long lead = contAnchorOffset - priorFloor - skewCaught - Math.max(0L, contAnchorRtt - rttFloor)
-                - Math.max(0L, contRoom - base);
-        if (!anchoring) {
-            lead = Math.max(lead, skewCarried + skewAnchorOffset - priorFloor
-                    - Math.max(0L, skewAnchorRtt - rttFloor) - Math.max(0L, epochRoom - base));
-        }
-        skewLead = lead;
-        maxSkewLeadNanos = Math.max(maxSkewLeadNanos, skewLead);
-        if (!s.enabled) {
-            return;
-        }
-        long marginNanos = base + spreadAllowance();
-        // The buffer decays per tick, as when every tick was judged: the ticks since the last judgment passed with
-        // this one (at 4 fps one tick in five has a new answer). A failure still counts once per judgment.
-        checks[2].pass(s, covered - 1);
-        if (skewLead > marginNanos) {
-            // Count the extra tick as caught on both anchors, so every extra tick fails once.
-            skewCarried -= tickCost;
-            skewCaught += tickCost;
-            skewLead -= tickCost;
-            judge(player, s, 2, (lead - marginNanos) / 1e6, String.format(
-                    "ticks %.0fms ahead of schedule over %.0fs", lead / 1e6, (nanos - skewEpochStart) / 1e9));
-        } else {
-            decay(s, 2);
-        }
-    }
-
-    /**
-     * TimerC: an anchor's round trip, lowered so that the round trip's fall since the anchor is forgiven only as far as
-     * the offsets fell too (plus the uplink spread's share, as for the margin: the two floors are minima of different
-     * samples). A shorter uplink lowers both by the same amount; a shorter downlink (or answers no longer held back)
-     * lowers only the round trip and moves no tick earlier. Without the cap such a fall stayed forgivable for the rest
-     * of the session, and a timer started afterwards spent it unseen (a downlink 300 ms slower for 15 s, then a 1%
-     * timer at 150 ms: no TimerC failure at all, first alert by TimerA after 21 s). The lowered round trip is kept, so
-     * the surplus is not banked for a later fall of the offsets either.
-     */
-    private long rttDropAnchor(long anchorRtt, long rttFloor, long offsetFall) {
-        long room = Math.max(0L, offsetFall) + spreadAllowance();
-        return anchorRtt - rttFloor > room ? rttFloor + room : anchorRtt;
-    }
-
-    /** TimerC: what the uplink spread adds to the margin (see {@link #SKEW_SPREAD_SHARE}). */
-    private long spreadAllowance() {
-        return Math.min(SKEW_SPREAD_CAP_NANOS, Math.round(skewSpread * SKEW_SPREAD_SHARE));
-    }
-
-    /**
-     * TimerC: the first tick after a new answer, {@code frameGap} after it. An answer from a frame that ran no tick
+     * The first tick after a new answer, {@code frameGap} after it. An answer from a frame that ran no tick
      * is at least one frame interval older than the next tick. An answer right before a tick that came in a clump
      * (ticks held by the network arrive together with the answers) says nothing about the frames.
      */
@@ -651,7 +425,7 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             tickFrameSamples = 0;
         } else if (tickGap < SAME_FRAME_NANOS) {
             return;
-        } else if (tickGap > SKEW_BREAK_GAP_NANOS) {
+        } else if (tickGap > STALL_GAP_NANOS) {
             // A stall: the run has to show itself again after it.
             tickFrameSince = nanos;
             tickFrameSamples = 0;
@@ -661,12 +435,11 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
             // Every frame runs a tick now: older gaps are from a faster frame rate.
             frameGapCount = 0;
         }
-        frameRoom = phaseRoom();
-        frameRooms.add(nanos, -frameRoom);
+        frameRooms.add(nanos, -phaseRoom());
     }
 
     /**
-     * TimerC: how far the frame phase can move: the frame interval, at most a tick. An answer from a frame that ran
+     * How far the frame phase can move: the frame interval, at most a tick. An answer from a frame that ran
      * no tick is at least one interval older than the next tick, so the shortest of the latest such gaps bounds the
      * interval. At 20 fps or less every frame runs a tick and every answer comes right before one: no gap for 2 s
      * (or none yet), a whole tick.
@@ -681,26 +454,12 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
 
     /**
      * TimerA: the smallest margin this client can be held to, whatever is configured (adaptive strictness goes down to
-     * 15 ms): the highest {@link #phaseRoom} of the last {@link #SKEW_ANCHOR_NANOS}, since a tick waits for the next
+     * 15 ms): the highest {@link #phaseRoom} of the last {@link #LAG_WINDOW_NANOS}, since a tick waits for the next
      * frame, plus {@link #FRAME_JITTER_NANOS}; at most a tick, and a tick while no frame is known.
      */
     private long frameFloor(long nanos) {
         long lowest = frameRooms.min(nanos);
         return lowest >= 0L ? tickLong : Math.min(tickLong, FRAME_JITTER_NANOS - lowest);
-    }
-
-    private void skewEpoch(long nanos) {
-        if (skewContinuous) {
-            skewCarried = Math.max(0L, skewLead);
-        }
-        skewEpochStart = nanos;
-        skewAnchorOffset = Long.MAX_VALUE;
-        epochRoom = frameRoom;
-        epochRoomUntil = nanos + ticks(SKEW_WINDOW_NANOS) + TICK_FRAME_NANOS;
-        // The round trip floor just before the gap also counts, so holding answers across it gains nothing.
-        skewAnchorRtt = skewRtts.isEmpty() ? Long.MAX_VALUE : skewRtts.min(nanos);
-        // The windows are kept: the epoch is not judged until its own 3 s floor is complete, and older samples in
-        // the 8 s floor can only hold an anchor back. The continuous anchor needs them.
     }
 
     /** {@code nanos} of 50 ms ticks in ticks of {@link #tickLong}. */
@@ -718,22 +477,10 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         grantLength = 0;
         ticksSinceGrant = 0;
         windowLength = 0;
-        skewContinuous = false;
-        skewCarried = 0;
-        skewCaught = 0;
-        skewLead = 0;
-        skewTicks = 0;
-        skewUnjudged = 0;
-        spreadTicks = 0;
         frameGapCount = 0;
         tickFrameSamples = 0;
-        frameRoom = longest;
-        skewOffsets.restart(ticks(SKEW_WINDOW_NANOS));
-        skewRtts.restart(ticks(SKEW_WINDOW_NANOS));
-        skewOffsetsLong.restart(ticks(SKEW_ANCHOR_NANOS));
-        skewRttsLong.restart(ticks(SKEW_ANCHOR_NANOS));
-        frameRooms.restart(ticks(SKEW_ANCHOR_NANOS));
-        lags.restart(ticks(SKEW_ANCHOR_NANOS));
+        frameRooms.restart(ticks(LAG_WINDOW_NANOS));
+        lags.restart(ticks(LAG_WINDOW_NANOS));
     }
 
     /**
@@ -1112,9 +859,6 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         if (type == CheckType.TIMER_B) {
             return 1;
         }
-        if (type == CheckType.TIMER_C) {
-            return 2;
-        }
         throw new IllegalArgumentException(type.id() + " is not a timer check");
     }
 
@@ -1154,7 +898,6 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         return excessTick;
     }
 
-
     /**
      * Player ticks beyond real time since the session started: each one failed TimerA. Mostly client ticks (which timer
      * mitigation may drop); from a 1.9+ client also packets that are no ticks of its own but tick the player on the
@@ -1171,16 +914,6 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
     /** Largest TimerA lead over real time seen, after catch-up allowance (nanos; negative = always behind). */
     public long maxAheadNanos() {
         return maxAheadNanos;
-    }
-
-    /** TimerC lead at the last judged tick (nanos). */
-    public long skewLeadNanos() {
-        return skewLead;
-    }
-
-    /** Largest TimerC lead seen (nanos). */
-    public long maxSkewLeadNanos() {
-        return maxSkewLeadNanos;
     }
 
     /** Largest sustained TimerB balance seen (nanos; lowest over {@link #SLOW_WINDOW_NANOS}). */
@@ -1220,10 +953,6 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
                 length--;
             }
             return values[head];
-        }
-
-        boolean isEmpty() {
-            return length == 0;
         }
 
         void restart(long span) {

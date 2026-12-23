@@ -104,7 +104,7 @@ Alt kernen ved om én forbindelse. Implementerer `ConnectionEvents`. Dele (alle 
 - Skabelon (fx `C/check/timer/TimerChecks.java`):
   ```java
   public final class TimerChecks implements PlayerContext.TickListener {
-      private final SubCheck[] checks = SubCheck.of(CheckType.TIMER_A, CheckType.TIMER_B, CheckType.TIMER_C);
+      private final SubCheck[] checks = SubCheck.of(CheckType.TIMER_A, CheckType.TIMER_B);
       public TimerChecks(Supplier<CheckConfig> config, ViolationSink sink) { ... }
       public void onClientTick(PlayerContext player, long nanos) { ... checks[i].pass(s) / .fail(...) / .failWeighted(...) }
   }

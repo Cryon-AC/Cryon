@@ -780,7 +780,7 @@ class CorpusTest {
             } else if (KnockbackDelayChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d knockbacks, %d held, longest %.0fms)",
                         t.id(), knockbackDelay.failures(t), knockbackDelay.violations(t), knockbackDelay.judged(),
-                        knockbackDelay.delayed(), knockbackDelay.maxOnsetMs()));
+                        knockbackDelay.slowed(), knockbackDelay.maxOnsetMs()));
             } else if (KnockbackDisplaceChecks.judges(t)) {
                 summary.append(String.format(" %s %d/%d (%d hits, max flick %.1f, missed %.1f, added angles %d, step %.5f)",
                         t.id(), knockbackDisplace.failures(t), knockbackDisplace.violations(t),
@@ -1047,10 +1047,6 @@ class CorpusTest {
         if (!expected.contains("Timer")) {
             assertEquals(0, timer.failedTicks(CheckType.TIMER_A), "TimerA failed a tick without timer");
             assertEquals(0, timer.failedTicks(CheckType.TIMER_B), "TimerB failed a tick without timer");
-        }
-        if (label.equals("legit")) {
-            // Lag cheats (FakeLag holding ticks at an epoch start) may fail TimerC; legit play never.
-            assertEquals(0, timer.failedTicks(CheckType.TIMER_C), "TimerC failed a legit trace");
         }
         assertTrue(cancelled[0] <= checks.failedAttacks(CheckType.REACH_B),
                 "an attack cancelled at arrival must also fail ReachB");

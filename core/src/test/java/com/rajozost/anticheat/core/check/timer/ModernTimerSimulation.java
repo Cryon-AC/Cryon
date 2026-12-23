@@ -113,7 +113,6 @@ final class ModernTimerSimulation {
     static final class Result {
         long failedA;
         long failedB;
-        long failedC;
         long flags;
         /** Seconds from the cheat's start to the first confirmed violation, or -1. */
         double caughtAfter = -1;
@@ -122,17 +121,16 @@ final class ModernTimerSimulation {
         long flying;
         double maxAheadMs;
         double maxSlowMs;
-        double maxSkewMs;
 
         long failed() {
-            return failedA + failedB + failedC;
+            return failedA + failedB;
         }
 
         @Override
         public String toString() {
-            return String.format("A %d B %d C %d, %d flags, first after %.1f s (ticks %d, flying %d; ahead %.0f, behind "
-                    + "%.0f, skew %.0f ms)", failedA, failedB, failedC, flags, caughtAfter, ticks, flying, maxAheadMs,
-                    maxSlowMs, maxSkewMs);
+            return String.format("A %d B %d, %d flags, first after %.1f s (ticks %d, flying %d; ahead %.0f, behind "
+                    + "%.0f ms)", failedA, failedB, flags, caughtAfter, ticks, flying, maxAheadMs,
+                    maxSlowMs);
         }
     }
 
@@ -577,10 +575,8 @@ final class ModernTimerSimulation {
         r.ticks = ticks;
         r.failedA = timer.failedTicks(CheckType.TIMER_A);
         r.failedB = timer.failedTicks(CheckType.TIMER_B);
-        r.failedC = timer.failedTicks(CheckType.TIMER_C);
         r.maxAheadMs = timer.maxAheadNanos() / 1.0E6D;
         r.maxSlowMs = timer.maxSlowNanos() / 1.0E6D;
-        r.maxSkewMs = timer.maxSkewLeadNanos() / 1.0E6D;
         return r;
     }
 

@@ -43,7 +43,7 @@ public final class CheckProfile {
         clear(0.25D, CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A, CheckType.HITBOX_B,
                 CheckType.KILLAURA_D, CheckType.BACKTRACK_E);
         clear(200.0D, CheckType.BACKTRACK_A, CheckType.BACKTRACK_B, CheckType.BACKTRACK_C, CheckType.FAKELAG_A,
-                CheckType.KNOCKBACK_DELAY_A, CheckType.KNOCKBACK_DELAY_B);
+                CheckType.KNOCKBACK_DELAY_B);
         clear(2000.0D, CheckType.BLINK_B, CheckType.BADPACKETS_B);
         clear(20.0D, CheckType.FAKELAG_C, CheckType.PINGSPOOF_A);
         clear(50.0D, CheckType.BACKTRACK_G);
@@ -64,8 +64,8 @@ public final class CheckProfile {
         clear(100.0D, CheckType.PINGSPOOF_H);
         // A connection that stalls or bursts can make these fail without a cheat; the rest either do not depend on
         // timing or prove the connection worked while the packets were held (BlinkB/D, FakeLagC, BacktrackA/C).
-        lagSensitive(CheckType.TIMER_B, CheckType.TIMER_C, CheckType.FAKELAG_A, CheckType.BACKTRACK_B,
-                CheckType.KNOCKBACK_DELAY_A, CheckType.KNOCKBACK_DELAY_B,
+        lagSensitive(CheckType.TIMER_B, CheckType.FAKELAG_A, CheckType.BACKTRACK_B,
+                CheckType.KNOCKBACK_DELAY_B,
                 CheckType.KNOCKBACK_DELAY_C, CheckType.KNOCKBACK_DELAY_D, CheckType.KNOCKBACK_DELAY_E, CheckType.VELOCITY_A, CheckType.VELOCITY_B, CheckType.VELOCITY_C,
                 CheckType.VELOCITY_J, CheckType.BADPACKETS_B,
                 CheckType.CRITICALS_C, CheckType.CRITICALS_D, CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B,
@@ -83,7 +83,7 @@ public final class CheckProfile {
                 CheckType.BACKTRACK_C, CheckType.FAKELAG_A, CheckType.FAKELAG_C,
                 CheckType.BLINK_B, CheckType.BLINK_D, CheckType.BLINK_E, CheckType.BLINK_F, CheckType.BLINK_G, CheckType.VELOCITY_A, CheckType.VELOCITY_B,
                 CheckType.VELOCITY_C, CheckType.AUTOCLICKER_A, CheckType.AUTOCLICKER_B, CheckType.AUTOCLICKER_C,
-                CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B, CheckType.KNOCKBACK_DELAY_A,
+                CheckType.KEEPSPRINT_A, CheckType.KEEPSPRINT_B,
                 CheckType.KNOCKBACK_DELAY_B, CheckType.FASTBREAK_A);
     }
 

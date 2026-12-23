@@ -1595,8 +1595,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.WALL_E, "Attack aimed through another player: the look ray reaches that player first, so a vanilla hit lands on them.");
         CHECK_TEXT.put(CheckType.TIMER_A, "The client ticks faster than 20 per second.");
         CHECK_TEXT.put(CheckType.TIMER_B, "The client ticks slower than 20 per second.");
-        CHECK_TEXT.put(CheckType.TIMER_C, "The client's ticks keep arriving earlier than schedule over many seconds,"
-                + " without the ping dropping (slow timer at 1-5%).");
         CHECK_TEXT.put(CheckType.BACKTRACK_A, "Incoming packets held back during combat.");
         CHECK_TEXT.put(CheckType.BACKTRACK_B, "Incoming packets held back a large part of the time, also out of combat.");
         CHECK_TEXT.put(CheckType.BACKTRACK_C, "Incoming packets held back briefly from one hit to the next.");
@@ -1647,7 +1645,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.KEEPSPRINT_B, "Lost more speed than vanilla after a sprint hit.");
         CHECK_TEXT.put(CheckType.NOSLOW_A, "Not slowed down while using an item.");
         CHECK_TEXT.put(CheckType.NOSLOW_B, "No 1.8.9 movement with the item use's x0.2 explains the tick (prediction; also at walls, ice, water and knockback).");
-        CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_A, "Held back its own knockback.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_B, "Held back its knockback slightly, every time.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_C, "Holds back its knockback now and then, far more often than its "
                 + "connection lags (rare long holds).");

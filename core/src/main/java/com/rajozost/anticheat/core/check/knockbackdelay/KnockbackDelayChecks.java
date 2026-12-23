@@ -12,7 +12,7 @@ import com.rajozost.anticheat.core.version.TickGaps;
 import java.util.function.Supplier;
 
 /**
- * KnockbackDelayA: the client starts holding the server's packets exactly when it receives its own knockback. See
+ * KnockbackDelay: the client starts holding the server's packets exactly when it receives its own knockback. See
  * {@code docs/checks/knockback-delay.md}.
  *
  * <h2>Model</h2>
@@ -25,26 +25,20 @@ import java.util.function.Supplier;
  * VelocityA/B. So v is answered on time and v+1 only when the hold ends: the <em>onset</em>
  * {@code rtt(v+1) - rtt(v)} is the delay.
  *
- * <p>A knockback is <b>delayed</b> when its onset is above {@value #ONSET_MS} ms plus {@code margin} while the
- * client's flying packets kept coming (no gap above {@value #SMOOTH_GAP_MS} ms, and the onset longer than the
- * longest gap by {@value #ONSET_MS} ms beyond one tick: a frame hitch delays answers and ticks alike). The same onset
- * is measured on every other pair of neighbouring answers, which gives the connection's own rate of such holds
- * (decayed over about {@value #BASELINE_PAIRS} pairs). A delayed knockback <b>fails</b> when at least
- * {@value #MIN_DELAYED} of the last {@value #RECENT} knockbacks were delayed and that share is at least
- * {@value #RATIO} times the connection's rate, and so many are chance at that rate less often than
- * 10 to the {@value #MOST_CHANCE}. A bad connection holds packets at any time; the cheat holds them when
- * it is hit. A knockback that was not delayed removes {@code decay}.
- *
- * <h2>KnockbackDelayB: short delays</h2>
+ * <h2>KnockbackDelayB: every knockback a little late</h2>
  * A hold of 25 ms (Slinky's lowest Max delay) hides in the jitter of one knockback, not in ten: a vanilla client's
  * onset is about 0 (median), a held one's the delay every time. A knockback is <b>slowed</b> when its onset is above
- * {@value #SMALL_ONSET_MS} ms plus {@code margin} with smooth ticks (the onset longer than the longest gap by that much
- * beyond one tick). It fails when at least {@value #MIN_SLOWED} of the last {@value #RECENT} knockbacks were slowed
- * and that share is at least {@value #SMALL_RATIO} times the connection's own rate of such onsets, with A's limit on
- * chance.
+ * {@value #SMALL_ONSET_MS} ms plus {@code margin} while the client's flying packets kept coming (no gap above
+ * {@value #SMOOTH_GAP_MS} ms, and the onset longer than the longest gap by {@value #SMALL_ONSET_MS} ms beyond one tick:
+ * a frame hitch delays answers and ticks alike). The same onset is measured on every other pair of neighbouring
+ * answers, which gives the connection's own rate of such holds (decayed over about {@value #BASELINE_PAIRS} pairs). A
+ * slowed knockback <b>fails</b> when at least {@value #MIN_SLOWED} of the last {@value #RECENT} were slowed, that share
+ * is at least {@value #SMALL_RATIO} times the connection's rate, and so many are chance at that rate less often than 10
+ * to the {@value #MOST_CHANCE}. A bad connection holds packets at any time; the cheat holds them when it is hit. A
+ * knockback that was not slowed removes {@code decay}.
  *
  * <h2>KnockbackDelayC: rare long holds</h2>
- * A hold on a few knockbacks only (a second on one in 25) never makes {@value #MIN_DELAYED} of {@value #RECENT}. A
+ * A hold on a few knockbacks only (a second on one in 25) never makes {@value #MIN_SLOWED} of {@value #RECENT}. A
  * knockback is <b>held long</b> when its onset is above {@value #LONG_ONSET_MS} ms with smooth ticks: beyond the
  * jitter of neighbouring answers, so only a stall reaches it. The connection's rate of such holds on the other answer
  * pairs bounds how often lag can hold a knockback's pair (v and v+1 go out milliseconds apart, the other pairs about
@@ -64,16 +58,16 @@ import java.util.function.Supplier;
  *
  * <h2>KnockbackDelayE: holds behind a frozen client</h2>
  * A hold while the client also stopped ticking (a flying gap above {@value #SMOOTH_GAP_MS} ms, or the hold no longer
- * than the longest gap allows) is no evidence for A-C, but it used to count as a knockback that was not held and took
+ * than the longest gap allows) is no evidence for B or C, but it used to count as a knockback that was not held and took
  * their decay off: a cheat that freezes its own ticks for each hold passed every knockback (review 2026-12-20). Such a
- * <b>frozen hold</b> (onset above A's limit without smooth ticks) now never passes A-C. It has its own rate on the
+ * <b>frozen hold</b> (onset above {@value #ONSET_MS} ms without smooth ticks) now never passes B or C. It has its own rate on the
  * other answer pairs, where every frame hitch and lag spike lands (v and v+1 share a flush and a frame, so a legit
  * knockback pair is held less often than they are), and fails as C does: that many frozen holds among the last
  * {@value #LONG_WINDOW} knockbacks with a binomial tail below {@code 10^-margin} under that rate.
  *
  * <h2>1.9+ clients</h2>
  * A 1.9+ client (ViaVersion) answers transactions as 1.8.9 does, at the start of a frame before its ticks (1.17+ the
- * ping that ViaVersion turns into one), so A-C and E judge it unchanged. It sends no flying packet in a tick that left it
+ * ping that ViaVersion turns into one), so B, C and E judge it unchanged. It sends no flying packet in a tick that left it
  * where it was ({@code PlayerContext.skipsTicks}), so a hold while it stands still has no smooth ticks and counts for E,
  * on its knockbacks and its other answer pairs alike. ViaVersion's idle packets (proxy, or {@code nms-player-ticking:
  * false}) are written on the translator's clock and are not its ticks. D counts ticks, and a late tick of such a
@@ -88,17 +82,16 @@ import java.util.function.Supplier;
 public final class KnockbackDelayChecks implements PlayerContext.MotionListener, PlayerContext.TransactionListener,
         PlayerContext.TickListener {
 
-    public static final long ONSET_MS = 21L;
+    /** The onset of a frozen hold (KnockbackDelayE), beyond the jitter of neighbouring answers. */
+    static final long ONSET_MS = 21L;
     static final long SMOOTH_GAP_MS = 110L;
     static final long TICK_NANOS = 50_000_000L;
     /** Velocities smaller than this (blocks per tick) on both axes are not judged. */
     static final double MIN_VELOCITY = 0.1D;
     static final int RECENT = 10;
-    static final int MIN_DELAYED = 3;
-    /** A and B: log10 of the most that so many held knockbacks of {@value #RECENT} may be chance at the line's own rate. */
+    /** B: log10 of the most that so many held knockbacks of {@value #RECENT} may be chance at the line's own rate. */
     static final double MOST_CHANCE = -5.0D;
-    static final double RATIO = 2.0D;
-    static final long SMALL_ONSET_MS = 8L;
+    public static final long SMALL_ONSET_MS = 8L;
     static final int MIN_SLOWED = 4;
     static final double SMALL_RATIO = 2.0D;
     /** KnockbackDelayC: knockbacks remembered, and the onset of a long hold. */
@@ -155,18 +148,14 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
 
     // The connection's baseline, decayed per pair.
     private double pairs;
-    private double holds;
     private double slows;
     private double longHolds;
 
-    private final boolean[] recent = new boolean[RECENT];
     private final boolean[] recentSlow = new boolean[RECENT];
     private int recentNext;
     private int recentCount;
 
-    private final SubCheck a = new SubCheck(CheckType.KNOCKBACK_DELAY_A);
     private long judged;
-    private long delayed;
     private long maxOnsetNanos;
     private final SubCheck b = new SubCheck(CheckType.KNOCKBACK_DELAY_B);
     private long slowed;
@@ -400,29 +389,26 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
         startLate(player, knockback);
         if (pair) {
             long onset = rttNanos - lastAckRtt;
-            CheckSettings s = config.get().get(CheckType.KNOCKBACK_DELAY_A);
             CheckSettings b = config.get().get(CheckType.KNOCKBACK_DELAY_B);
-            long limit = ONSET_MS * MS + Math.round(s.margin * MS);
+            long limit = ONSET_MS * MS;
             long smallLimit = SMALL_ONSET_MS * MS + Math.round(b.margin * MS);
             long sent = nanos - rttNanos;
             boolean overLimit = onset > limit;
             boolean smooth = (overLimit || onset > LONG_ONSET_MS * MS)
                     && smooth(sent, nanos, onset, ONSET_MS * MS);
-            boolean held = overLimit && smooth;
             boolean overSmall = onset > smallLimit;
             boolean slow = overSmall && smooth(sent, nanos, onset, SMALL_ONSET_MS * MS);
             boolean longHold = onset > LONG_ONSET_MS * MS && smooth;
-            // Held while the client stopped ticking: no evidence for A-C, and no pass either (KnockbackDelayE).
+            // Held while the client stopped ticking: no evidence for B or C, and no pass either (KnockbackDelayE).
             boolean frozen = overLimit && !smooth;
             if (knockback) {
-                judge(player, s, held, frozen, onset);
+                judged++;
                 judgeSmall(player, b, slow, frozen || overSmall && !slow, onset);
                 judgeLong(player, config.get().get(CheckType.KNOCKBACK_DELAY_C), longHold, onset);
                 judgeFrozen(player, config.get().get(CheckType.KNOCKBACK_DELAY_E), frozen, onset);
             } else {
                 double keep = 1.0D - 1.0D / BASELINE_PAIRS;
                 pairs = pairs * keep + 1.0D;
-                holds = holds * keep + (held ? 1.0D : 0.0D);
                 slows = slows * keep + (slow ? 1.0D : 0.0D);
                 longHolds = longHolds * keep + (longHold ? 1.0D : 0.0D);
                 frozenHolds = frozenHolds * keep + (frozen ? 1.0D : 0.0D);
@@ -432,42 +418,10 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
         lastAckRtt = rttNanos;
     }
 
-    private void judge(PlayerContext player, CheckSettings s, boolean held, boolean frozen, long onset) {
-        judged++;
-        recent[recentNext] = held;
+    private void judgeSmall(PlayerContext player, CheckSettings s, boolean slow, boolean frozen, long onset) {
+        recentSlow[recentNext] = slow;
         recentNext = (recentNext + 1) % RECENT;
         recentCount = Math.min(RECENT, recentCount + 1);
-        if (!s.enabled) {
-            return;
-        }
-        if (!held) {
-            if (!frozen) {
-                a.pass(s);
-            }
-            return;
-        }
-        delayed++;
-        maxOnsetNanos = Math.max(maxOnsetNanos, onset);
-        int recentHeld = 0;
-        for (int k = 0; k < recentCount; k++) {
-            recentHeld += recent[k] ? 1 : 0;
-        }
-        double baseline = (holds + PRIOR_HOLDS) / (pairs + PRIOR_PAIRS);
-        double share = recentHeld / (double) RECENT;
-        if (recentHeld < MIN_DELAYED || share < RATIO * baseline
-                || VelocityHitChecks.log10Tail(RECENT, recentHeld, baseline) > MOST_CHANCE) {
-            return;
-        }
-        double weight = 1.0D + Math.min(1.0D, onset / 1e6 / FULL_WEIGHT_AT_MS);
-        a.failWeighted(player, s, sink, weight, onset / 1e6, String.format(
-                "packets held %.0fms from the knockback on with smooth ticks; %d of the last %d knockbacks "
-                        + "held, the connection otherwise %.1f%%",
-                onset / 1e6, recentHeld, RECENT, 100.0D * baseline));
-    }
-
-    private void judgeSmall(PlayerContext player, CheckSettings s, boolean slow, boolean frozen, long onset) {
-        // judge() already advanced recentNext and recentCount for this knockback.
-        recentSlow[(recentNext + RECENT - 1) % RECENT] = slow;
         if (!s.enabled) {
             return;
         }
@@ -478,6 +432,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
             return;
         }
         slowed++;
+        maxOnsetNanos = Math.max(maxOnsetNanos, onset);
         int recentSlowed = 0;
         for (int k = 0; k < recentCount; k++) {
             recentSlowed += recentSlow[k] ? 1 : 0;
@@ -580,21 +535,9 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
 
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.KNOCKBACK_DELAY_A || type == CheckType.KNOCKBACK_DELAY_B
+        return type == CheckType.KNOCKBACK_DELAY_B
                 || type == CheckType.KNOCKBACK_DELAY_C || type == CheckType.KNOCKBACK_DELAY_D
                 || type == CheckType.KNOCKBACK_DELAY_E;
-    }
-
-    public double buffer() {
-        return a.buffer();
-    }
-
-    public int violations() {
-        return a.violations();
-    }
-
-    public long failures() {
-        return a.failures();
     }
 
     /** Knockbacks whose onset could be measured (both answers arrived in order). */
@@ -616,7 +559,7 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
 
     private SubCheck sub(CheckType type) {
         return type == CheckType.KNOCKBACK_DELAY_B ? b : type == CheckType.KNOCKBACK_DELAY_C ? c
-                : type == CheckType.KNOCKBACK_DELAY_D ? d : type == CheckType.KNOCKBACK_DELAY_E ? e : a;
+                : type == CheckType.KNOCKBACK_DELAY_D ? d : e;
     }
 
     /** KnockbackDelayC: held knockbacks among the last {@value #LONG_WINDOW}, and the lowest log10 chance so far. */
@@ -669,11 +612,6 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
         return slowed;
     }
 
-    /** Knockbacks after which the packets were held. */
-    public long delayed() {
-        return delayed;
-    }
-
     /** Longest hold that began at a knockback, in milliseconds. */
     public double maxOnsetMs() {
         return maxOnsetNanos / 1e6;
@@ -681,6 +619,6 @@ public final class KnockbackDelayChecks implements PlayerContext.MotionListener,
 
     /** The connection's own share of answer pairs with such a hold, without knockback. */
     public double baselineShare() {
-        return pairs <= 0.0D ? 0.0D : holds / pairs;
+        return pairs <= 0.0D ? 0.0D : slows / pairs;
     }
 }

@@ -1081,7 +1081,7 @@ final class RedTeam {
         list.add(network("timer", "Timer, konstant hastighed", "% hurtigere", 20,
                 new Param[]{new Param("speed", 1.0, 1.2, false)}, new double[]{1.0}, new double[]{0.001},
                 x -> (x[0] - 1.0) * 100.0, (c, x) -> c.timerSpeed = x[0]));
-        // The same at 150 ms with jitter: TimerC's round-trip floors and spread allowance at a real distance.
+        // The same at 150 ms with jitter: half the round trip hides the first ticks.
         list.add(network("timer-150ms", "Timer, konstant hastighed", "% hurtigere", 150,
                 new Param[]{new Param("speed", 1.0, 1.2, false)}, new double[]{1.0}, new double[]{0.001},
                 x -> (x[0] - 1.0) * 100.0, (c, x) -> c.timerSpeed = x[0]));
