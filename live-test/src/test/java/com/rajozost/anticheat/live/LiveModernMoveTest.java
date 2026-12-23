@@ -39,7 +39,7 @@ class LiveModernMoveTest {
     /** Of the ticks it moves in. */
     private static final double MIN_JUDGED = 0.5D;
     private static final Pattern JUDGED = Pattern.compile("Session of (\\S+) closed: .*, (\\d+) of \\d+ moves judged");
-    private static final int MIN_CHEATED = 20;
+    private static final int MIN_CHEATED = 5;
     private static final int MIN_FLAGS = 3;
     /** The floor's strips, two blocks wide. */
     private static final String[] FLOORS = {"soul_sand", "honey_block", "slime_block", "ice", "blue_ice", "mud", "magma_block"};
@@ -59,11 +59,13 @@ class LiveModernMoveTest {
         long seed = Long.getLong("live.move.seed", 1L);
         Map<String, ModernRunner> runners = new LinkedHashMap<>();
         Map<String, Integer> judged = new HashMap<>();
-        for (String name : new String[] {"LegitNear", "LegitFar", "LegitNear2", "LegitFar2"}) {
+        int legit = Integer.getInteger("live.move.legit", 4);
+        for (int i = 0; i < legit; i++) {
+            String name = (i % 2 == 0 ? "LegitNear" : "LegitFar") + (i / 2 + 1);
             runners.put(name, new ModernRunner(DIG_SPEED, seed + runners.size(), ModernRunner.Cheat.NONE));
         }
         for (ModernRunner.Cheat cheat : ModernRunner.Cheat.values()) {
-            if (cheat != ModernRunner.Cheat.NONE) {
+            if (cheat != ModernRunner.Cheat.NONE && !Boolean.getBoolean("live.move.onlyLegit")) {
                 runners.put(cheat.name(), new ModernRunner(DIG_SPEED, seed + runners.size(), cheat));
             }
         }

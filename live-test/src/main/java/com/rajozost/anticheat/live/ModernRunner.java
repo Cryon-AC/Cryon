@@ -381,7 +381,7 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
         if (p.x != x || p.y != y || p.z != z) {
             walked++;
         }
-        note(tick + ": keys " + keys + " yaw " + yaw + (player.using() ? " uses" : "") + (player.sprinting() ? " sprints" : "")
+        note(tick + ": keys " + keys + " yaw " + yaw + " pitch " + pitch + (player.using() ? " uses" : "") + (player.sprinting() ? " sprints" : "")
                 + " at " + p.x + " " + p.y + " " + p.z + " motion " + p.motionX + " " + p.motionY + " " + p.motionZ
                 + (p.onGround ? " ground" : "") + (p.collidedHorizontally ? " wall" : "") + (p.inWater ? " water" : "")
                 + " speed " + p.moveSpeed + " body " + p.body + (player.unsure() ? " UNSURE" : ""));
@@ -406,6 +406,11 @@ public final class ModernRunner extends ModernBuilder implements ModernWorld.Bod
     @Override
     public float yaw(int tick, float now) {
         return yaw;
+    }
+
+    @Override
+    public float pitch(float now) {
+        return pitch;
     }
 
     // ---- Where it builds -------------------------------------------------------------------------------------------

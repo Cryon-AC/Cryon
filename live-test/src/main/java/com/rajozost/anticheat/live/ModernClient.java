@@ -124,6 +124,10 @@ public final class ModernClient implements Connection.Listener {
         /** Where it looks after the tick, {@code now} being where the mouse of a fight left it. */
         float yaw(int tick, float now);
 
+        default float pitch(float now) {
+            return now;
+        }
+
         /** The player's move of the tick, after the clicks: null if it stands still. */
         default Move move(int tick) {
             return null;
@@ -771,6 +775,7 @@ public final class ModernClient implements Connection.Listener {
             sprint(script.sprints());
             position = c;
             yaw = script.yaw(t, yaw);
+            pitch = script.pitch(pitch);
             if (move != null) {
                 position = move.feet;
                 sendPosition((move.onGround ? 1 : 0) | (move.wall ? 2 : 0));

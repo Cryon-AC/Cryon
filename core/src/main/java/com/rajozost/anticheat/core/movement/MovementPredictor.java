@@ -192,6 +192,10 @@ public final class MovementPredictor {
         public float sprintSpeed = (float) (0.1D * 1.3D);
         /** The attribute may hold the other sprint state (the server's S20 replaced the client's modifiers). */
         public boolean speedEither;
+        /** 1.14+: the client may have handled the server's own flags without the sprint before it, and sprints again. */
+        public boolean sprintTold;
+        /** 1.14+: the client may have handled the server's own flags before it that say it swims. */
+        public boolean swimTold;
         public int jumpBoost;
         /**
          * The client may have handled an attribute snapshot or a Jump Boost change in this tick or not: both are tried,
@@ -952,6 +956,21 @@ public final class MovementPredictor {
         if (!landed && PlayerPhysics.otherBody(start.body) != start.body) {
             int body = start.body;
             start.body = PlayerPhysics.otherBody(body);
+            landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+            start.body = body;
+        }
+        if (!landed && t.sprintTold && start.airSprinting
+                && (start.body & (PlayerPhysics.SWIMS | PlayerPhysics.EYES_WET)) != 0) {
+            // The server's own flags took the sprint before the tick, and the swim with it; the client, whose sprint
+            // key is down, sprints again in the same tick without a word, but swims only from the next one on.
+            start.airSprinting = false;
+            landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
+            start.airSprinting = true;
+        }
+        if (!landed && t.swimTold && start.airSprinting && (start.body & PlayerPhysics.SWIMS) == 0) {
+            // Or they told a client that swims no more that it does: it goes on where it sprints in water.
+            int body = start.body;
+            start.body |= PlayerPhysics.SWIMS;
             landed |= search(w, t, striderFrom, striderTo, otherGround, stateGround, mayJump);
             start.body = body;
         }

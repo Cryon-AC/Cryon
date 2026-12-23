@@ -30,7 +30,7 @@ tasks.named<Test>("test") {
     systemProperty("live.plugin", pluginJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.helper", helperJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.dir", layout.buildDirectory.dir("live").get().asFile.absolutePath)
-    listOf("live.java", "live.modernJava", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.perf.clients", "live.perf.via", "live.lag.seconds", "live.humans.seconds", "live.humans.debug", "live.humans.blocks", "live.java17", "live.only", "live.blocks.seconds", "live.blocks.seed", "live.phase.seconds", "live.phase.seed", "live.move.seconds", "live.move.seed", "live.wall.seconds", "live.wall.seed", "live.fps", "live.serverArgs")
+    listOf("live.java", "live.modernJava", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.perf.clients", "live.perf.via", "live.lag.seconds", "live.humans.seconds", "live.humans.debug", "live.humans.blocks", "live.java17", "live.only", "live.blocks.seconds", "live.blocks.seed", "live.phase.seconds", "live.phase.seed", "live.move.seconds", "live.move.seed", "live.move.legit", "live.move.onlyLegit", "live.wall.seconds", "live.wall.seed", "live.fps", "live.serverArgs")
         .forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     System.getenv("LIVE_JAVA")?.let { systemProperty("live.java", it) }
     System.getenv("LIVE_MODERN_JAVA")?.let { systemProperty("live.modernJava", it) }

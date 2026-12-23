@@ -244,7 +244,8 @@ public final class ModernWorld {
     int state(int x, int y, int z) {
         int[][] c = columns.get(column(x >> 4, z >> 4));
         int s = (y >> 4) - MIN_SECTION;
-        return c == null || s < 0 || s >= SECTIONS ? 0 : c[s][(y & 15) << 8 | (z & 15) << 4 | x & 15];
+        return c == null || s < 0 || s >= SECTIONS ? 0
+                : c[s].length == 1 ? c[s][0] : c[s][(y & 15) << 8 | (z & 15) << 4 | x & 15];
     }
 
     /** {@code startPredicting}: the number for the packet; what is {@link #set} until {@link #predicted} is a prediction. */
@@ -269,7 +270,13 @@ public final class ModernWorld {
         if (c == null || old == state) {
             return;
         }
-        c[(y >> 4) - MIN_SECTION][(y & 15) << 8 | (z & 15) << 4 | x & 15] = state;
+        int s = (y >> 4) - MIN_SECTION;
+        if (c[s].length == 1) {
+            int all = c[s][0];
+            c[s] = new int[4096];
+            Arrays.fill(c[s], all);
+        }
+        c[s][(y & 15) << 8 | (z & 15) << 4 | x & 15] = state;
         log(x, z, "shows " + x + " " + y + " " + z + " " + (states == null ? "" : states.name(state))
                 + (predicting ? " by its own " + sequence : ""));
         for (int i = 0; joins && i < SIDES.length; i++) {
@@ -430,14 +437,13 @@ public final class ModernWorld {
         columns.put(column(chunkX, chunkZ), sections);
     }
 
-    /** {@code PalettedContainer.read}: the data's length is not sent, it follows from the bits. */
+    /** {@code PalettedContainer.read}: the data's length is not sent, it follows from the bits. One value for all: only it. */
     private static int[] container(Buf in, int size, int paletteBits) {
         int bits = in.readUnsignedByte();
-        int[] out = new int[size];
         if (bits == 0) {
-            Arrays.fill(out, in.readVarInt());
-            return out;
+            return new int[] {in.readVarInt()};
         }
+        int[] out = new int[size];
         int[] palette = null;
         if (bits <= paletteBits) {
             palette = new int[in.readVarInt()];

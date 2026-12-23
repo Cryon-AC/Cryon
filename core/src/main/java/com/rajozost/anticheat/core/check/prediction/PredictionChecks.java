@@ -138,6 +138,9 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
     private static final int RELEASED = 1 << 25;
     /** A modern server: an entity may have pushed the client's player in this tick, or stood in its way. */
     private static final int PUSHED = 1 << 26;
+    /** {@link MovementPredictor.Tick#sprintTold} and {@link MovementPredictor.Tick#swimTold}. */
+    private static final int SPRINT_TOLD = 1 << 27;
+    private static final int SWIM_TOLD = 1 << 28;
     /** Ticks a Riptide throw is followed without a rule for it: {@code TridentItem.releaseUsing} spins for 20. */
     private static final int SPIN_TICKS = 22;
     /** WTapC is enabled: {@link #load} only asks the prediction for stops then (main thread). */
@@ -816,6 +819,14 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         settleFood(acked);
         if (lastSprint && !sprint && stopUnexplained(player, acked, ghosts != 0)) {
             flags |= STOP_FREE;
+        }
+        if (sprint && Protocols.modernCollision(protocol)) {
+            if (echoes.possible(player.selfFlagsReported(), acked, prevTickAcked)) {
+                flags |= SPRINT_TOLD;
+            }
+            if (echoes.possibleSwim(acked, prevTickAcked)) {
+                flags |= SWIM_TOLD;
+            }
         }
         echoes.tickEnd(sprint, acked);
         prevTickAcked = acked;
@@ -1660,6 +1671,8 @@ public final class PredictionChecks implements PlayerContext.TickListener, Playe
         t.onGround = (flags & GROUND) != 0;
         t.sprinting = (flags & SPRINT) != 0;
         t.sneaking = (flags & SNEAK) != 0;
+        t.sprintTold = (flags & SPRINT_TOLD) != 0;
+        t.swimTold = (flags & SWIM_TOLD) != 0;
         t.itemUse = qItem[i];
         t.itemSure = (flags & ITEM_SURE) != 0;
         t.windowSure = (flags & WINDOW_SURE) != 0;
