@@ -336,6 +336,10 @@ public final class PlayerContext implements ConnectionEvents {
     private long hungrySeq = -1;
     /** The slot the client reported before the one an S09 gave it, and the tick of that report. */
     private int echoFrom = -1;
+    /** The slot the client held before the S09s on their way to it. */
+    private int slotBefore = -1;
+    /** The slot of the last S09 until the client reports it (a C09 already on its way overwrites {@link #heldSlot}). */
+    private int serverSlot = -1;
     private long echoTick = -2L;
     /**
      * The hotbar slots of the {@code S2F}s the client has not certainly processed, oldest first, each with the
@@ -668,6 +672,16 @@ public final class PlayerContext implements ConnectionEvents {
         for (ItemUseListener listener : listeners.itemUse) {
             try {
                 listener.onItemUseEnd(this, fromServer);
+            } catch (Throwable failure) {
+                ListenerFailures.failed(listener, failure);
+            }
+        }
+    }
+
+    private void itemUseMayGoOn() {
+        for (ItemUseListener listener : listeners.itemUse) {
+            try {
+                listener.onItemUseMayGoOn(this);
             } catch (Throwable failure) {
                 ListenerFailures.failed(listener, failure);
             }
@@ -2696,10 +2710,10 @@ public final class PlayerContext implements ConnectionEvents {
         recordServerRotation();
         int flags = relativeFlags;
         if ((flags & RELATIVE_POSITION) != 0 && legacyClient()) {
-            // 1.7.10's S08 has no relative axes: ViaRewind adds the last position the client reported.
-            x += (flags & 1) != 0 ? self.baseX() : 0.0D;
-            y += (flags & 2) != 0 ? self.baseY() : 0.0D;
-            z += (flags & 4) != 0 ? self.baseZ() : 0.0D;
+            // 1.7.10's S08 has no relative axes: ViaRewind adds the last position the client sent, in a tick or an answer.
+            x += (flags & 1) != 0 ? self.x() : 0.0D;
+            y += (flags & 2) != 0 ? self.y() : 0.0D;
+            z += (flags & 4) != 0 ? self.z() : 0.0D;
             flags &= ~RELATIVE_POSITION;
         }
         teleports.add(latency.sentSequence(), x, y, z, yaw, pitch, flags, serverMotions);
@@ -3165,9 +3179,14 @@ public final class PlayerContext implements ConnectionEvents {
         // reports both, a tick apart, and the use goes on.
         long tick = self.tick() - packetAnswers();
         boolean back = slot == echoFrom && tick - echoTick == 1L;
-        if (!changed && slot != lastSlotPacket) {
+        long acked = latency.ackedSequence();
+        // A report sent before the S09 can have reached the client is its own, not the echo.
+        if ((!changed || slot == serverSlot) && slot != lastSlotPacket && acked >= serverSlotSeq) {
             echoFrom = lastSlotPacket;
             echoTick = tick;
+        }
+        if (acked > serverSlotSeq) {
+            serverSlot = -1;
         }
         // syncCurrentPlayItem sends C09 only when the slot differs from the last one it sent.
         slotRepeated = lastSlotPacket >= 0 && slot == lastSlotPacket;
@@ -3176,6 +3195,7 @@ public final class PlayerContext implements ConnectionEvents {
         slotPacketCount = clientPackets;
         if (slot >= 0 && slot <= 8) {
             heldSlot = slot;
+            slotBefore = slot;
         }
         int item = nextUsedItem;
         nextUsedItem = -1;
@@ -3184,13 +3204,7 @@ public final class PlayerContext implements ConnectionEvents {
         if (changed && !offhandUse) {
             itemUseEnd(false);
             if (back) {
-                for (ItemUseListener listener : listeners.itemUse) {
-                    try {
-                        listener.onItemUseMayGoOn(this);
-                    } catch (Throwable failure) {
-                        ListenerFailures.failed(listener, failure);
-                    }
-                }
+                itemUseMayGoOn();
             }
         }
         if (changed && item == ITEM_TOTEM) {
@@ -3342,10 +3356,19 @@ public final class PlayerContext implements ConnectionEvents {
         if (slot < 0 || slot > 8) {
             return;
         }
+        if (latency.ackedSequence() > serverSlotSeq) {
+            slotBefore = heldSlot;
+        }
         serverSlotSeq = latency.sentSequence();
+        serverSlot = slot;
         if (slot != heldSlot) {
             heldSlot = slot;
             itemUseEnd(true);
+            if (slot == slotBefore) {
+                // Away and back while neither had arrived: a client that gets both before one tick never sees another
+                // stack in its hand, and the use goes on.
+                itemUseMayGoOn();
+            }
         }
         for (ItemUseListener listener : listeners.itemUse) {
             try {
