@@ -152,15 +152,41 @@ class ModernCriticalsTest {
         for (int protocol : SKIPPING) {
             for (boolean fillers : new boolean[]{false, true}) {
                 for (long delay : new long[]{100, 200, 300}) {
-                    CriticalsChecks c = fight(protocol, false, fillers, delay, 0.0D, 1);
+                    CriticalsChecks c = fight(protocol, false, fillers, delay, 1.0D, false, 0.0D, 1);
                     assertTrue(c.violations(CheckType.CRITICALS_D) > 0, Protocols.name(protocol) + " held " + delay
                             + (fillers ? " with idle packets" : ""));
                 }
             }
         }
         for (long delay : new long[]{100, 200, 300}) {
-            CriticalsChecks c = fight(769, true, false, delay, 0.0D, 1);
+            CriticalsChecks c = fight(769, true, false, delay, 1.0D, false, 0.0D, 1);
             assertTrue(c.violations(CheckType.CRITICALS_D) > 0, "1.21.4 tick end, held " + delay);
+        }
+    }
+
+    /** Half the falls held, from 200 ms on with the answers too. */
+    @Test
+    void lagCriticalsOnHalfTheFallsFailD() {
+        for (int protocol : SKIPPING) {
+            for (long delay : new long[]{50, 200}) {
+                int confirmed = 0;
+                for (int seed = 0; seed < 20; seed++) {
+                    confirmed += fight(protocol, false, true, delay, 0.5D, delay > 100, 0.0D, seed)
+                            .violations(CheckType.CRITICALS_D) > 0 ? 1 : 0;
+                }
+                assertTrue(confirmed >= 16, Protocols.name(protocol) + " held " + delay + ": " + confirmed + " of 20");
+            }
+        }
+    }
+
+    /** A line that loses one packet in twenty splits ticks on the ground and on the way up as in the fall. */
+    @Test
+    void packetLossPassesD() {
+        for (int protocol : SKIPPING) {
+            for (int seed = 0; seed < 20; seed++) {
+                CriticalsChecks c = fight(protocol, false, true, 0, 0.0D, false, 0.05D, seed);
+                assertEquals(0, c.violations(CheckType.CRITICALS_D), Protocols.name(protocol) + " seed " + seed);
+            }
         }
     }
 
@@ -169,7 +195,8 @@ class ModernCriticalsTest {
         for (int protocol : SKIPPING) {
             for (boolean fillers : new boolean[]{false, true}) {
                 for (int seed = 0; seed < 10; seed++) {
-                    CriticalsChecks c = fight(protocol, false, fillers, 0, seed < 5 ? 0.0D : 0.03D, seed);
+                    CriticalsChecks c = fight(protocol, false, fillers, 0, 0.0D, false, seed < 5 ? 0.0D : 0.03D,
+                            seed);
                     String name = Protocols.name(protocol) + " seed " + seed + (fillers ? " with idle packets" : "");
                     assertEquals(0, c.failures(CheckType.CRITICALS_D), name);
                     assertEquals(0, c.failures(CheckType.CRITICALS_A), name);
@@ -179,7 +206,7 @@ class ModernCriticalsTest {
             }
         }
         for (int seed = 0; seed < 10; seed++) {
-            CriticalsChecks c = fight(769, true, false, 0, seed < 5 ? 0.0D : 0.03D, seed);
+            CriticalsChecks c = fight(769, true, false, 0, 0.0D, false, seed < 5 ? 0.0D : 0.03D, seed);
             assertEquals(0, c.failures(CheckType.CRITICALS_D), "1.21.4 tick end seed " + seed);
             assertEquals(0, c.failures(CheckType.CRITICALS_A), "1.21.4 tick end seed " + seed);
         }
@@ -190,13 +217,13 @@ class ModernCriticalsTest {
      * jumps straight up without moving, ground spells standing still. Frames every 10 ms answer the transactions, then
      * run the due ticks; a tick sends what its release sends (nothing when idle unless {@code tickEnd}: then the
      * translator's status-only packet). With {@code fillers} the translator sends a status-only packet whenever no
-     * flying packet arrived for 50 ms (its idle task). {@code holdMs > 0}: every fall holds the flying packets after its
-     * first one that long while attacks go through. {@code loss}: chance per packet that it is
-     * lost: TCP holds it and what follows until it is resent 60-260 ms later, so an attack can arrive that much before
-     * its tick's flying packet.
+     * flying packet arrived for 50 ms (its idle task). {@code holdMs > 0}: a {@code share} of the falls holds the
+     * flying packets after its first one (with {@code holdAll} the answers too) that long while attacks go through.
+     * {@code loss}: chance per packet that it is lost: TCP holds it and what follows until it is resent 60-260 ms
+     * later, so an attack can arrive that much before its tick's flying packet.
      */
-    private static CriticalsChecks fight(int protocol, boolean tickEnd, boolean fillers, long holdMs, double loss,
-                                         long seed) {
+    private static CriticalsChecks fight(int protocol, boolean tickEnd, boolean fillers, long holdMs, double share,
+                                         boolean holdAll, double loss, long seed) {
         Random random = new Random(seed);
         double thresholdSq = Protocols.movementThresholdSquared(protocol);
         // {arrival, kind, a, b, c}: 0 tx sent, 1 answer, 2 position, 3 attack, 4 status-only, 5 no position (look)
@@ -218,6 +245,7 @@ class ModernCriticalsTest {
         double y = 64;
         double motion = 0;
         double speed = 0.25D;
+        boolean walking = true;
         boolean onGround = true;
         int groundTicks = 0;
         boolean heldThisJump = false;
@@ -242,7 +270,11 @@ class ModernCriticalsTest {
                     stallUntil = Math.max(t, stallUntil) + 60 + random.nextInt(200);
                     uplink = stallUntil + 10;
                 }
-                events.add(new long[]{uplink * MS, 1, downlink.get(next)[1], 0, 0});
+                if (holding && holdAll) {
+                    held.add(new long[]{100_000L, 1, downlink.get(next)[1], 0, 0});
+                } else {
+                    events.add(new long[]{uplink * MS, 1, downlink.get(next)[1], 0, 0});
+                }
                 next++;
             }
             while (nextTick <= t) {
@@ -253,10 +285,14 @@ class ModernCriticalsTest {
                         motion = 0.42D;
                         groundTicks = 0;
                         heldThisJump = false;
-                        speed = random.nextBoolean() ? 0.25D : 0.0D;
+                        walking = random.nextBoolean();
                     } else if (groundTicks == 1) {
-                        speed = random.nextBoolean() ? 0.25D : 0.0D;
+                        walking = random.nextBoolean();
                     }
+                }
+                speed = speed * (onGround ? 0.546D : 0.91D) + (walking ? onGround ? 0.127D : 0.026D : 0.0D);
+                if (speed < 0.003D) {
+                    speed = 0.0D;
                 }
                 x += speed;
                 if (motion != 0 || !onGround) {
@@ -270,8 +306,10 @@ class ModernCriticalsTest {
                 }
                 if (holdMs > 0 && !onGround && falling && !heldThisJump) {
                     heldThisJump = true;
-                    holdUntil = t + holdMs;
-                    holding = true;
+                    if (random.nextDouble() < share) {
+                        holdUntil = t + holdMs;
+                        holding = true;
+                    }
                 }
                 if (random.nextInt(3) == 0) {
                     if (random.nextDouble() < loss) {
