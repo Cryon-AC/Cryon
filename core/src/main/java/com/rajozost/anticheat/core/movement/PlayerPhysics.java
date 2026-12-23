@@ -270,6 +270,11 @@ public final class PlayerPhysics {
         supportX = o.supportX;
         supportY = o.supportY;
         supportZ = o.supportZ;
+        supportSplit = o.supportSplit;
+        thereX = o.thereX;
+        thereZ = o.thereZ;
+        goneX = o.goneX;
+        goneZ = o.goneZ;
         lastMoveX = o.lastMoveX;
         lastMoveZ = o.lastMoveZ;
         pitch = o.pitch;
@@ -1879,6 +1884,7 @@ public final class PlayerPhysics {
             z += rz;
         }
         heldSupport = false;
+        supportSplit = false;
         lastMoveX = rx;
         lastMoveZ = rz;
         boolean xClip = Protocols.clipByEpsilon(protocol) ? Math.abs(rx - ox) >= (double) 1.0E-5F : ox != rx;
@@ -2066,6 +2072,16 @@ public final class PlayerPhysics {
     private double supportZ;
     private int heldX;
     private int heldZ;
+    /**
+     * 1.20+: the last move ended over a block the client may have broken, and which block held it up hangs on it: its
+     * column with that block there, and with it gone ({@link #splitSupport}). The next friction comes from the one it
+     * was then, whether the block has come back since or not.
+     */
+    private boolean supportSplit;
+    private int thereX;
+    private int thereZ;
+    private int goneX;
+    private int goneZ;
     /**
      * 1.20+, a block under the box the client may have broken: it held the client up in the last tick (1), or was gone
      * then (2); 0 not known.
@@ -2644,6 +2660,9 @@ public final class PlayerPhysics {
      */
     private float slipperinessModern(BlockStates w) {
         int by = Protocols.frictionY(protocol, y);
+        if (supportSplit) {
+            return pickFriction(friction(w.state(thereX, by, thereZ)), friction(w.state(goneX, by, goneZ)));
+        }
         float f = friction(w.state(floor(x), by, floor(z)));
         if (protocol >= Protocols.V1_20) {
             supportCells(w);
@@ -2659,6 +2678,24 @@ public final class PlayerPhysics {
         return f;
     }
 
+    /** After a tick: keeps the supporting block with the blocks the client may have broken there and gone. */
+    void splitSupport(BlockStates w, MovementPredictor.DigView dig) {
+        boolean air = dig.air;
+        boolean unsure = uncertain;
+        uncertain = false;
+        dig.air = false;
+        boolean found = supportCell(w);
+        thereX = found ? heldX : floor(x);
+        thereZ = found ? heldZ : floor(z);
+        dig.air = true;
+        found = supportCell(w);
+        goneX = found ? heldX : floor(x);
+        goneZ = found ? heldZ : floor(z);
+        dig.air = air;
+        supportSplit = !uncertain && (thereX != goneX || thereZ != goneZ);
+        uncertain = unsure;
+    }
+
     /** The friction of the block that held the client up, over blocks of more than one. */
     private float supportFriction(BlockStates w, int by) {
         if (!supportCell(w.there())) {
@@ -2670,7 +2707,10 @@ public final class PlayerPhysics {
             // Nothing else held it up.
             return there;
         }
-        float gone = friction(w.state(heldX, by, heldZ));
+        return pickFriction(there, friction(w.state(heldX, by, heldZ)));
+    }
+
+    private float pickFriction(float there, float gone) {
         uncertain |= there != gone && frictionPick == 0;
         return frictionPick == 2 ? gone : there;
     }

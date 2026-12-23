@@ -1762,6 +1762,12 @@ public final class MovementPredictor {
             dig.air = bestAir;
             this.webUnsure = other >= 0 && (other == 1) != state.inWeb;
         }
+        if (dig.touched > 0 && t.protocol >= Protocols.V1_20 && state.onGround) {
+            state.splitSupport(w, dig);
+            for (int i = 0; i < altStartCount; i++) {
+                altStart(i).splitSupport(w, dig);
+            }
+        }
         if (flightOpen) {
             // A cobweb does not catch a flying player (EntityPlayer.setInWeb), and whether it flew is not known.
             state.flying = false;
@@ -3971,7 +3977,7 @@ public final class MovementPredictor {
      * The world with every two-state block ({@link BlockStates#OR_AIR}, {@link BlockStates#OR_STATE}) as its first
      * state or as its other one ({@link #air}); counts the distinct such blocks a search touched (up to 2).
      */
-    private static final class DigView implements BlockStates {
+    static final class DigView implements BlockStates {
         /** Shared-bounds block kinds: chest, trapped chest, anvil. */
         static final int KINDS = 3;
         static final int[] VARIANTS = {BlockShapes.CHEST_VARIANTS, BlockShapes.CHEST_VARIANTS,
