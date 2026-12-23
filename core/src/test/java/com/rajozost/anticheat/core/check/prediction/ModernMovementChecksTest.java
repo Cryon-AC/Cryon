@@ -126,6 +126,49 @@ class ModernMovementChecksTest {
         return out;
     }
 
+    /**
+     * 1.14+ on ladders and vines under a low ceiling with the jump key held: within 10 ticks of the last jump it does
+     * not jump, but still climbs ({@code (horizontalCollision || jumping) && onClimbable()}). Each run failed
+     * PredictionA before that was tried (38 of 680 such runs).
+     */
+    @Test
+    void heldJumpKeyOnALadderFailsNothing() {
+        failNothing(true, new int[][] {{498, 1031}, {754, 1019}, {757, 1003}, {758, 1021}, {763, 1038}, {767, 1031},
+                {768, 1010}, {769, 1031}, {774, 1039}});
+    }
+
+    /**
+     * Knockbacks that 1 of 300 random runs met: a jump in the same tick that hides it (PredictionA, VelocityD), a step
+     * under a ceiling only a sprint jump reached (VelocityB), a ceiling that stopped another tick of its window than the
+     * closest (VelocityA), taken while the motion was still learned (PredictionA), a start 0.03 off that a sneak held
+     * back over an edge (PredictionA) or that was off the vine (107), a wall the client just did not reach (498).
+     */
+    @Test
+    void rareLegitKnockbacksFailNothing() {
+        failNothing(false, new int[][] {{754, 142}, {757, 38}, {757, 82}, {757, 106}, {763, 162}, {768, 115},
+                {774, 153}, {498, 2009}});
+        failNothing(true, new int[][] {{107, 1052}, {757, 5012}});
+    }
+
+    /** Legit runs of {release, seed}; the seed decides the jump key, the ceiling and the shapes. */
+    private static void failNothing(boolean surfaces, int[][] runs) {
+        List<String> failures = new ArrayList<>();
+        for (int[] run : runs) {
+            int seed = run[1];
+            int features = !surfaces ? 0 : ModernClientSimulation.SURFACES | ModernClientSimulation.JOINS
+                    | (seed % 2 == 0 ? ModernClientSimulation.SHAPES : 0);
+            Outcome o = run(run[0], seed, Cheat.NONE, false, features,
+                    surfaces ? ModernBlocks.VIA_JOINS | ModernBlocks.VIA_VINES : 0, sim -> {
+                        sim.holdJump = seed % 4 >= 2;
+                        sim.ceilingAll = seed % 4 == 3;
+                    });
+            if (!o.flags.isEmpty()) {
+                failures.add(run[0] + " seed " + seed + " " + o.flags + " " + o.details);
+            }
+        }
+        assertTrue(failures.isEmpty(), String.join("\n", failures));
+    }
+
     @Test
     void noFallIsGroundSpoofA() {
         expect(Cheat.NOFALL, CheckType.GROUNDSPOOF_A);
