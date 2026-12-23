@@ -582,6 +582,7 @@ class LiveHumansTest {
             StringBuilder manifest = new StringBuilder(
                     "file\tbehaviour\tclient\tlink\trtt_ms\tjitter_ms\tloss_pct\tseed\tfps\tsensitivity\tseconds"
                             + "\tactivity\tfailures\tconfirmed\n");
+            StringBuilder windows = new StringBuilder();
             report.append("## ").append(title).append(humans.size())
                     .append(" bots, ").append(seconds).append(" s)\n\n");
             report.append("| Bot | Klient | Adfærd | Link | FPS | Aktivitet | Fejl (ubekræftet) | Bekræftet | Resultat |\n")
@@ -631,6 +632,10 @@ class LiveHumansTest {
                     file = "-"; // control cheats are not part of the legit corpus
                 } else if (trace != null) {
                     Files.copy(trace, corpus.resolve(file), StandardCopyOption.REPLACE_EXISTING);
+                    if (confirmed > 0) {
+                        windows.append("\n").append(x.name).append(":\n")
+                                .append(String.join("\n", FlagWindow.of(trace))).append('\n');
+                    }
                 } else {
                     problems.add(x.name + ": no trace written");
                     file = "-";
@@ -661,6 +666,9 @@ class LiveHumansTest {
                 for (String p : problems) {
                     report.append("- ").append(p.replace("|", "\\|")).append('\n');
                 }
+            }
+            if (windows.length() > 0) {
+                report.append("\n### Omkring flagene\n\n```").append(windows).append("```\n");
             }
             report.append("\nTraces: artifact `live-test-build<run>`, `").append(outName).append("/corpus/` (manifest.tsv). Alle bots er")
                     .append(" syntetiske (scriptede klienter), ingen rigtige spillere.\n");
