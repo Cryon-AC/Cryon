@@ -776,6 +776,55 @@ class TimerChecksTest {
         }
     }
 
+    /**
+     * A client that lost two or three ticks (a world change) and hitches soon after. The gap gives the balance two ticks'
+     * worth at once, and at the first of the ticks that catch up only one of them is off it again: judged there, with
+     * everything older than {@link TimerChecks#SLOW_WINDOW_NANOS} forgotten, it was a slow client (packet fuzzer, world
+     * changes; 14 of 60 simulated five-minute sessions with a world change a minute and a hitch every 5 s).
+     */
+    @Test
+    void aHitchSoonAfterLostTicksIsNotASlowTimer() {
+        for (int ping : new int[]{10, 75, 200}) {
+            for (int lost = 2; lost <= 3; lost++) {
+                for (int later : new int[]{2, 10, 30}) {
+                    for (int hitch = 2; hitch <= 9; hitch++) {
+                        assertEquals(0, hitchAfterLoss(ping, lost, later, hitch), ping + " ms, " + lost + " ticks lost, "
+                                + later + " ticks later a hitch of " + hitch + " ticks");
+                    }
+                }
+            }
+        }
+    }
+
+    /** TimerB failures of a 1.8.9 client on a steady line: tick {@code n} arrives {@code ping} after the server's. */
+    private static long hitchAfterLoss(int ping, int lost, int later, int hitch) {
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "hitch");
+        TimerChecks checks = new TimerChecks(CheckConfig::defaults, v -> { });
+        ctx.addTickListener(checks);
+        long ms = 1_000_000L;
+        int lossAt = 700; // the join's freeze allowance (30 s) has ended
+        int hitchAt = lossAt + lost + later;
+        for (int n = 0; n < hitchAt + hitch + 100; n++) {
+            ctx.serverTransaction(n * 50L * ms, 0, (short) (-1 - n), false);
+            int tick = n - ping / 50;
+            if (tick < 0 || tick >= hitchAt && tick < hitchAt + hitch) {
+                continue;
+            }
+            // The frame after the hitch answers everything that waited, then catches up on the ticks.
+            long at = (tick * 50L + ping) * ms;
+            int from = tick == hitchAt + hitch ? hitchAt : tick;
+            for (int i = from; i <= tick; i++) {
+                ctx.clientTransaction(at, 0, (short) (-1 - i), true);
+            }
+            for (int i = from; i <= tick; i++) {
+                if (i < lossAt || i >= lossAt + lost) {
+                    ctx.clientFlying(at + ms, false, 0, 0, 0, false, 0, 0, true);
+                }
+            }
+        }
+        return checks.failedTicks(CheckType.TIMER_B);
+    }
+
     /** Two minutes of a full downlink (a download), then it empties: the lag may be old, but it is still the line's. */
     @Test
     void aLongCongestionThatEndsIsNotASlowTimer() {

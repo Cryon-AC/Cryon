@@ -52,8 +52,9 @@ import java.util.function.Supplier;
  * most that can be: how much later than ever before on this connection the tick came after {@code clock}. The balance's
  * floor lies that much deeper, so only what the client really lost can take it above zero. The balance starts at its
  * floor, and the check judges its lowest value over the last {@link #SLOW_WINDOW_NANOS}: a jump of the clock that the
- * ticks run meanwhile cancel in the same moment is not a slow client. Outside the freeze allowance's lifetime the
- * margin is cut to {@link #CALM_MARGIN_SHARE} of the setting.
+ * ticks run meanwhile cancel in the same moment is not a slow client. The balance holds until the next tick: after a
+ * gap longer than the window the value from before it still counts, as the ticks that catch up come right behind the
+ * first. Outside the freeze allowance's lifetime the margin is cut to {@link #CALM_MARGIN_SHARE} of the setting.
  *
  * <p>Long freezes: a frame more than 1 s after the previous one makes {@code Minecraft.Timer.updateTimer} skip its
  * clock sync bookkeeping, so the next sync measures a ratio across the freeze and pulls {@code timeSyncAdjustment}
@@ -1075,8 +1076,15 @@ public final class TimerChecks implements PlayerContext.TickListener, PlayerCont
         return ticks(SLOW_FLOOR_NANOS) - waiting - uncredited;
     }
 
-    /** Adds a value to the sliding window and returns the window's minimum. */
+    /**
+     * Adds a value to the sliding window and returns the window's minimum. A value holds until the next tick: after a
+     * gap longer than the window the one from before it still counts, since of the ticks that catch up only the first
+     * has come.
+     */
     private long windowMin(long nanos, long value) {
+        if (windowLength > 0) {
+            windowNanos[(windowHead + windowLength - 1) % WINDOW_SIZE] = nanos;
+        }
         while (windowLength > 0 && windowValues[(windowHead + windowLength - 1) % WINDOW_SIZE] >= value) {
             windowLength--;
         }
