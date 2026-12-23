@@ -24,8 +24,7 @@ class LagTraceTest {
     @Test
     void badConnectionIsNotBacktrack() throws IOException {
         LagChecks lag = replay("legit-delta002-badwifi.actrace");
-        // Only the spikes that no frame of the client explains are counted (76; before #131 every one, over 100).
-        assertTrue(lag.combatHolds(CheckType.BACKTRACK_A) > 50, "the trace should still show its spikes");
+        assertTrue(lag.combatHolds(CheckType.BACKTRACK_A) > 100, "the trace should still show its spikes");
         assertEquals(0, lag.failures(CheckType.BACKTRACK_A));
         assertEquals(0, lag.failures(CheckType.FAKELAG_A));
     }

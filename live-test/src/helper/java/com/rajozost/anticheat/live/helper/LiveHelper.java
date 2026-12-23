@@ -58,6 +58,7 @@ public final class LiveHelper extends JavaPlugin implements Listener {
     private int kbFlip;
     private int kbWait;
     private int kbPushes;
+    private LiveBlocks blocks;
 
     /** The knockback one player took. */
     static final class Took {
@@ -172,6 +173,10 @@ public final class LiveHelper extends JavaPlugin implements Listener {
             reconfigure();
             return true;
         }
+        if (command.getName().equalsIgnoreCase("livestates") || command.getName().equalsIgnoreCase("liveblocks")) {
+            blocks(command.getName().equalsIgnoreCase("livestates"), args);
+            return true;
+        }
         if (command.getName().equalsIgnoreCase("livekb")) {
             if (args.length >= 7 && args[0].equalsIgnoreCase("start")) {
                 String[] gaps = args[1].split(",");
@@ -216,6 +221,23 @@ public final class LiveHelper extends JavaPlugin implements Listener {
         }
         getLogger().info("LIVEPOS end");
         return true;
+    }
+
+    /** {@code livestates <file>}, {@code liveblocks start <arguments of LiveBlocks>}, {@code liveblocks stop}. */
+    private void blocks(boolean states, String[] args) {
+        try {
+            if (states) {
+                LiveBlocks.states(args[0]);
+                getLogger().info("LIVESTATES written");
+            } else if (args[0].equals("start")) {
+                blocks = new LiveBlocks(this, args);
+                getLogger().info("LIVEBLOCKS started");
+            } else {
+                getLogger().info("LIVEBLOCKS stopped: " + blocks.stop());
+            }
+        } catch (ReflectiveOperationException | java.io.IOException e) {
+            getLogger().severe("LIVEBLOCKS " + e);
+        }
     }
 
     /**

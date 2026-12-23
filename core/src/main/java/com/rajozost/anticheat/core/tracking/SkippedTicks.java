@@ -23,6 +23,13 @@ package com.rajozost.anticheat.core.tracking;
  * the per-anchor bound above, minus the ticks the branch already took since that anchor. After the real tick a
  * branch's clock is at most this packet's {@link #now} and at least {@link #floor}, the earliest {@code c} in the
  * window (anchors older than the window allow nothing). O({@link #WINDOW}) per flying packet, no allocation.
+ *
+ * <p>Arrival times alone do not show whether such an anchor is left. After an uplink stall of more than a second the last
+ * anchor sent before it leaves the window, and every packet of the burst that follows looks like one tick, however many
+ * the client skipped. So each anchor keeps the server time the client had answered by then
+ * ({@code LatencyTracker.answeredNanos}): the bound holds if {@link #VOUCHING} anchors were not further behind that than
+ * this packet, give or take {@link #SLACK_NANOS} ({@link #sure}). Where it does not hold, the client's answers bound the
+ * span instead ({@link #most}).
  */
 public final class SkippedTicks {
 
@@ -38,19 +45,30 @@ public final class SkippedTicks {
      */
     public static final long SLACK_NANOS = 20_000_000L;
 
+    /**
+     * Anchors that must not have come further behind than a packet for its {@link #bound} to be {@link #sure}. How far a
+     * packet is behind is off by up to a tick, as the client answers the server's ticks once a frame: at a low frame rate
+     * a single anchor can look in time while the delay falls by a tick per packet. Measured (2026-12-22, 18 simulated
+     * networks at 12-250 fps, 1.8 million spans that held a skipped tick): called one tick 181,192 times by arrival times
+     * alone, 5,113 with one such anchor, 342 with three.
+     */
+    private static final int VOUCHING = 3;
+
     private final long[] arrivals = new long[WINDOW];
+    /** The server time the client had answered by each arrival. */
+    private final long[] answers = new long[WINDOW];
     private long recorded;
     /** Arrival of the first flying packet: clocks count from it, so they stay small and exact as doubles. */
     private long origin;
     private double now;
     private double floor;
-    private double arrival;
+    private double allowed;
     private double floorBefore;
     private boolean counted;
 
     /**
      * Before the flying packet arriving at {@code nanos} is {@link #record}ed: the most ticks the client can have run
-     * without a flying packet since the previous one.
+     * without a flying packet since the previous one, as long as one anchor came in time ({@link #most} where none did).
      */
     public int bound(long nanos) {
         if (recorded == 0) {
@@ -75,6 +93,38 @@ public final class SkippedTicks {
     }
 
     /**
+     * The {@link #bound} of the flying packet arriving at {@code nanos}, for proofs: true also where the delay fell since
+     * every anchor. {@code answered} is the server time the client had answered by then. The client ran no more ticks
+     * since the previous packet than the server time it answered in between holds, and one more, as it answers up to a
+     * tick late: at least 1 there, so nothing but a bound that is {@link #sure} calls a span one tick.
+     */
+    public int most(int bound, long nanos, long answered) {
+        if (sure(nanos, answered)) {
+            return bound;
+        }
+        long since = answered - answers[(int) ((recorded - 1) % WINDOW)];
+        return (int) Math.max(Math.max(1, bound), Math.min(Integer.MAX_VALUE, (since + SLACK_NANOS) / TICK_NANOS));
+    }
+
+    /**
+     * Whether {@link #bound} holds for that packet. False if fewer than {@link #VOUCHING} anchors came no further behind
+     * the server (plus {@link #SLACK_NANOS}): the delay fell since the others, and the time since them hides as many
+     * ticks. With fewer anchors than that, all must.
+     */
+    boolean sure(long nanos, long answered) {
+        long behind = nanos - answered + SLACK_NANOS;
+        int anchors = (int) Math.min(recorded, WINDOW);
+        int missing = Math.min(anchors, VOUCHING);
+        for (int back = 1; back <= anchors && missing > 0; back++) {
+            int anchor = (int) ((recorded - back) % WINDOW);
+            if (arrivals[anchor] - answers[anchor] <= behind) {
+                missing--;
+            }
+        }
+        return missing == 0;
+    }
+
+    /**
      * The clock of a flying packet arriving at {@code nanos} that would be recorded next: its arrival less a tick for
      * every packet recorded before it. Equal for packets sent a tick apart with the same delay; it grows by a tick for
      * every tick run without a packet, and moves with the delay.
@@ -83,18 +133,22 @@ public final class SkippedTicks {
         return recorded == 0 ? 0.0D : (double) (nanos - origin - TICK_NANOS * recorded);
     }
 
-    /** The latest skip clock ({@link TrackedPlayer}) at which a branch may still take a skipped tick before {@code nanos}. */
-    public double allowance(long nanos) {
-        return clock(nanos) + SLACK_NANOS;
+    /**
+     * The latest skip clock ({@link TrackedPlayer}, {@link SkipClock}) that may still take a skipped tick before a packet
+     * arriving at {@code nanos}, with the client's answers up to {@code answered}: infinite where no anchor holds
+     * ({@link #sure}), as the clocks count from those.
+     */
+    public double allowance(long nanos, long answered) {
+        return sure(nanos, answered) ? clock(nanos) + SLACK_NANOS : Double.POSITIVE_INFINITY;
     }
 
     /**
      * The client answered a teleport at {@code nanos}: before its first flying packet the only anchor there is, for
      * ticks it runs without one from the start and for a stall of its first packets.
      */
-    public void answered(long nanos) {
+    public void answered(long nanos, long answered) {
         if (recorded == 0) {
-            record(nanos);
+            record(nanos, answered);
         }
     }
 
@@ -102,20 +156,21 @@ public final class SkippedTicks {
      * A flying packet arrived at {@code nanos}, its {@link #bound} taken: {@link #record} follows if it ends a tick of its
      * own.
      */
-    public void arrive(long nanos) {
-        arrival = clock(nanos);
+    public void arrive(long nanos, long answered) {
+        allowed = allowance(nanos, answered);
         floorBefore = floor;
         counted = false;
     }
 
-    /** A flying packet that ends a tick arrived at {@code nanos}. */
-    public void record(long nanos) {
+    /** A flying packet that ends a tick arrived at {@code nanos}; the client had answered up to {@code answered} by then. */
+    public void record(long nanos, long answered) {
         if (recorded == 0) {
             origin = nanos;
         }
         counted = true;
         now = clock(nanos);
         arrivals[(int) (recorded % WINDOW)] = nanos;
+        answers[(int) (recorded % WINDOW)] = answered;
         recorded++;
         int anchors = (int) Math.min(recorded, WINDOW);
         double least = Double.POSITIVE_INFINITY;
@@ -136,9 +191,9 @@ public final class SkippedTicks {
         return floor;
     }
 
-    /** {@link #clock} of the packet that last {@link #arrive}d. */
-    public double arrival() {
-        return arrival;
+    /** {@link #allowance} of the packet that last {@link #arrive}d. */
+    public double allowed() {
+        return allowed;
     }
 
     /** {@link #floor} when the last packet {@link #arrive}d: over the anchors its {@link #bound} counted from. */

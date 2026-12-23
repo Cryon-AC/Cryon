@@ -76,9 +76,12 @@ final class ModernHand {
         pitch = Math.max(-90.0F, Math.min(90.0F, pitch + Math.round(aim.turnPitch / DEGREES_PER_COUNT) * DEGREES_PER_COUNT));
     }
 
-    /** How far a hand that follows nobody turns in one tick, in degrees. */
+    /**
+     * How far a hand that follows nobody turns in one tick, in degrees. Not one of a few values: the second after a fight
+     * is still judged, and with 8 of them one in five had 6 equal turns in 20 (AimD).
+     */
     float wander() {
-        return (3 + random.nextInt(8)) * DEGREES_PER_COUNT;
+        return (3 + random.nextInt(40)) * DEGREES_PER_COUNT;
     }
 
     /** The clicks of one tick of 50 ms. */

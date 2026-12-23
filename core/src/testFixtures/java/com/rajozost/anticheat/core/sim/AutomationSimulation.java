@@ -76,7 +76,24 @@ public final class AutomationSimulation {
          */
         FIREBALLS,
         /** The same with a blaze's small fireballs, which no crosshair picks: turns to them and swings. */
-        SMALL_FIREBALLS
+        SMALL_FIREBALLS,
+        /**
+         * Sprints up and down the stone lane. Every 1-3 s it blocks with the sword for 0.2-1.5 s, opens the inventory
+         * as {@link #INVENTORY_WALK} does, or right-clicks a compass and picks an item in the menu the server opens: each
+         * takes the forward input away, so the client stops sprinting in that tick and starts again once it is over.
+         */
+        SPRINT_LANE,
+        /**
+         * Fights the player standing in front of it, 4 to 8 clicks a second, the camera a few whole turns round. The
+         * other one leaves the client's world every 8-20 s (killed, warped away) for 3-6 s and hits back while it is
+         * there; it kills now and then, and the player respawns by hand.
+         */
+        SPARRING,
+        /**
+         * Sorts its inventory every 4-9 s: some visits pick stacks up and put them down, some shift-click, with the
+         * odd second click in the same tick; then closes it.
+         */
+        SORT_INVENTORY
     }
 
     /**
@@ -184,7 +201,7 @@ public final class AutomationSimulation {
         CRASHER_CLICK,
         /** Position crasher: a position that is not a number, every second. */
         CRASHER_NAN,
-        /** KillAura that takes the next of three players at every hit, one hit every other tick. */
+        /** KillAura that takes the next of three players at every hit, one every other tick ({@code moduleDelayMs}). */
         AURA_THREE_TARGETS,
         /** AutoTool: switches to the pickaxe in the tick it starts to dig, and back after the block. */
         AUTOTOOL,
@@ -193,7 +210,26 @@ public final class AutomationSimulation {
         /** PotionSaver: no flying packets for 15 s of every 30 s, everything else goes on. */
         POTION_SAVER,
         /** Freecam that cancels every movement packet: 45 s of every 90 s. */
-        FREECAM_CANCEL
+        FREECAM_CANCEL,
+        /** KillAura that lets go of its target only 2 s after the client removed it from the world. */
+        AURA_LETS_GO_LATE,
+        /** HitSelect "wait for first hit": no click until the opponent's hit, then the clicker for 1.5 s, and again. */
+        WAIT_FOR_HIT,
+        /**
+         * Blink on block, every 2 s: the client blocks, then holds everything it sends for 0.7 s. On its own screen it
+         * lets go of the block at once and hits; the server sees it block until the packets come out.
+         */
+        BLINK_BLOCK,
+        /** Fly: sets {@code isFlying} itself, so a {@code C13} goes out each time it is switched on or off, every 5-10 s. */
+        FLY,
+        /** Disabler, input mode on a horse: a second {@code C0C} with the largest float every tick. */
+        DISABLER_INPUT,
+        /** SpectatorTeleport outside spectator mode: one {@code C18} every 5-10 s. */
+        SPECTATOR_TELEPORT,
+        /** Position crasher: 5 positions far outside the world at once, every 5-10 s. */
+        CRASHER_FAR,
+        /** InvManager with compact on: the double click that gathers a stack and a shift-click in one tick. */
+        INVMANAGER_COMPACT
     }
 
     public static final class Config {
@@ -243,6 +279,8 @@ public final class AutomationSimulation {
     private static final int GOLDEN_APPLE = 322;
     private static final int BOW = 261;
     private static final int ROD = 346;
+    private static final int SWORD = 276;
+    private static final int COMPASS = 345;
 
     // Packets to the server.
     private static final int UP_FLYING = 0;
@@ -275,6 +313,7 @@ public final class AutomationSimulation {
     private static final int UP_BLOCK_DIG = 27;
     private static final int UP_RAW_CLICK = 28;
     private static final int UP_NAN = 29;
+    private static final int UP_STEER_MAX = 30;
     /** The player the aura modules with a target of their own aim at. */
     private static final int VICTIM = 60;
 
@@ -293,6 +332,8 @@ public final class AutomationSimulation {
     private static final int DOWN_BALL_MOVE = 11;
     private static final int DOWN_BALL_VELOCITY = 12;
     private static final int DOWN_BALL_DESTROY = 13;
+    private static final int DOWN_OPPONENT_SPAWN = 14;
+    private static final int DOWN_OPPONENT_GONE = 15;
     /** Items a chest holds (1.8 ids): stone, cobblestone, iron, diamond, golden apple, arrow, steak, potion. */
     private static final int[] CHEST_ITEMS = {1, 4, 265, 264, 322, 262, 364, 373};
 
@@ -455,6 +496,9 @@ public final class AutomationSimulation {
     private int serverSlot;
     private double serverX = 0.5D;
     private long nextTeleportAt = 5_000;
+    private boolean opponentHere;
+    /** When the opponent comes back, or leaves. */
+    private long opponentAt = 1_000;
 
     // Client.
     private double frameAt;
@@ -503,6 +547,26 @@ public final class AutomationSimulation {
     private float turnLeft;
     /** The tick an InvManager visits the inventory next, between the player's own openings. */
     private long moduleTick = 40;
+    /** SPRINT_LANE: {@code isSprinting()}, {@code serverSprintState} and {@code landMovementFactor} (a tick behind). */
+    private boolean sprinting;
+    private boolean sentSprinting;
+    private float moveSpeed = 0.1F;
+    /** SPARRING: whether the opponent is in the client's world, and the tick that changed. */
+    private boolean opponentSeen;
+    private long opponentTick;
+    /** SPARRING: the tick the client last lost health, and the tick the module began to wait for that. */
+    private long hurtTick = -1;
+    private long waitTick;
+    /** BLINK_BLOCK: what the client sends leaves it then at the earliest. */
+    private long blinkUntil;
+    /** Ticks the hand takes to notice that, and what is left of the turn it makes meanwhile. */
+    private int reaction = 8;
+    private float spinLeft;
+    /** SORT_INVENTORY: this visit's clicks are shift-clicks; whether a stack is on the cursor. */
+    private boolean shiftHeld;
+    private boolean carrying;
+    /** The module's switch (Fly). */
+    private boolean moduleOn;
     private boolean cast;
     private boolean jumpKey;
     private boolean prevJumpKey;
@@ -556,7 +620,7 @@ public final class AutomationSimulation {
                 }
             }
         }
-        if (cfg.activity == Activity.INVENTORY_WALK) {
+        if (cfg.activity == Activity.INVENTORY_WALK || cfg.activity == Activity.SPRINT_LANE) {
             // The lane: a stone floor from x -3 to 34.
             for (int x = -3; x <= 34; x++) {
                 for (int z = -2; z <= 2; z++) {
@@ -564,6 +628,10 @@ public final class AutomationSimulation {
                 }
             }
             yaw = -90.0F;
+        }
+        if (cfg.activity == Activity.SPARRING) {
+            // Two whole turns to the right since it joined.
+            yaw = 722.0F;
         }
         for (long t = 0; t < cfg.durationMs; t++) {
             long nanos = n0 + t * MS + 1;
@@ -636,6 +704,19 @@ public final class AutomationSimulation {
             sink.serverDestroyEntities(nanos, new int[]{VICTIM});
             postTransaction(t, nanos);
         }
+        if (cfg.activity == Activity.SPARRING && t >= opponentAt) {
+            if (opponentHere) {
+                opponentLeaves(t, nanos);
+                opponentAt = t + 3_000 + hand.nextInt(3_000);
+            } else {
+                // Two blocks in front of the player.
+                opponentHere = true;
+                sink.serverSpawnPlayer(nanos, VICTIM, 16, 64 * 32, 92);
+                send(down, t, DOWN_OPPONENT_SPAWN, 0);
+                postTransaction(t, nanos);
+                opponentAt = t + 8_000 + hand.nextInt(12_000);
+            }
+        }
         if (cfg.activity == Activity.FISH && hookOut) {
             if (biteAt >= 0 && t >= biteAt && biteUntil < 0) {
                 // The splash at the own hook (EntityFishHook.onUpdate), and the plugin's transaction after it.
@@ -659,6 +740,14 @@ public final class AutomationSimulation {
         }
     }
 
+    /** {@code EntityTrackerEntry}: the opponent's {@code S13}, with the plugin's transaction after it. */
+    private void opponentLeaves(long t, long nanos) {
+        opponentHere = false;
+        sink.serverDestroyEntities(nanos, new int[]{VICTIM});
+        send(down, t, DOWN_OPPONENT_GONE, 0);
+        postTransaction(t, nanos);
+    }
+
     private void hitsDue(long t, long nanos) {
         switch (cfg.activity) {
             case POTS:
@@ -676,6 +765,22 @@ public final class AutomationSimulation {
                 hurt(nanos, 4.0F + hand.nextInt(5));
                 send(down, t, DOWN_HEALTH, Float.floatToIntBits(health));
                 nextHitAt = t + 15_000 + hand.nextInt(10_000);
+                break;
+            case SPARRING:
+                // The opponent's hits: 1-3 every 15-30 ticks while it is there.
+                if (opponentHere) {
+                    float damage = 1.0F + hand.nextInt(5) * 0.5F;
+                    if (health - damage <= 0.0F) {
+                        die(t, nanos);
+                    } else {
+                        // EntityLivingBase.knockBack from the front: 0.4 up and 0.4 back.
+                        sink.serverEntityVelocity(nanos, SELF, 0, 3200, -3200);
+                        hurt(nanos, damage);
+                        send(down, t, DOWN_HEALTH, Float.floatToIntBits(health));
+                        postTransaction(t, nanos);
+                    }
+                }
+                nextHitAt = t + 50L * (15 + hand.nextInt(16));
                 break;
             case DEATHS:
                 // A fight every 25-40 s that kills: hits of 3-5 every 10-14 ticks.
@@ -700,7 +805,8 @@ public final class AutomationSimulation {
 
     private void hurt(long nanos, float damage) {
         // Kit PvP and regen: never below 2 (the pots and soup keep the player alive).
-        health = Math.max(cfg.activity == Activity.DEATHS ? 0.5F : 2.0F, health - damage);
+        health = Math.max(cfg.activity == Activity.DEATHS || cfg.activity == Activity.SPARRING ? 0.5F : 2.0F,
+                health - damage);
         sink.serverHealth(nanos, health, food);
     }
 
@@ -801,13 +907,19 @@ public final class AutomationSimulation {
                     serverDead = false;
                     health = 20.0F;
                     nextHitAt = t + 10_000;
+                    if (opponentHere) {
+                        // PlayerList.moveToWorld: untracked (S13) before the S07, tracked again a tick later.
+                        opponentLeaves(t, nanos);
+                        opponentAt = t + 50;
+                    }
                     sink.serverRespawn(nanos);
                     sink.serverGameMode(nanos, ConnectionEvents.GAME_MODE_SURVIVAL);
                     send(down, t, DOWN_RESPAWN, 0);
                     sink.serverHealth(nanos, health, food);
                     send(down, t, DOWN_HEALTH, Float.floatToIntBits(health));
-                    sink.serverPlayerPosLook(nanos, 0.5D, 64.0D, 0.5D, yaw, 8.0F, 0);
-                    send(down, t, new Packet(DOWN_TELEPORT, 0, 0, 0, yaw, 8.0F));
+                    float spawnYaw = cfg.activity == Activity.SPARRING ? 0.0F : yaw;
+                    sink.serverPlayerPosLook(nanos, 0.5D, 64.0D, 0.5D, spawnYaw, 8.0F, 0);
+                    send(down, t, new Packet(DOWN_TELEPORT, 0, 0, 0, spawnYaw, 8.0F));
                 }
                 break;
             case UP_CLICK:
@@ -827,13 +939,7 @@ public final class AutomationSimulation {
                 sink.clientBlockPlace(nanos, 2);
                 sink.placeTarget(nanos, 0, 64, 2, 8, 8, 0);
                 sink.clientSwing(nanos);
-                if (serverWindow == 0) {
-                    serverWindow = windowCounter % 100 + 1;
-                    windowCounter = serverWindow;
-                    sink.serverOpenWindow(nanos, serverWindow);
-                    sink.serverWindowItems(nanos, serverWindow);
-                    send(down, t, DOWN_OPEN_WINDOW, serverWindow);
-                }
+                openWindow(t, nanos);
                 break;
             case UP_ACTION:
                 sink.clientRawFields(nanos, ConnectionEvents.RAW_ENTITY_ACTION, (int) p.a, SELF, 0, 0, 0);
@@ -900,6 +1006,9 @@ public final class AutomationSimulation {
             case UP_NAN:
                 sink.clientFlying(nanos, true, Double.NaN, Double.NaN, Double.NaN, false, 0F, 0F, true);
                 break;
+            case UP_STEER_MAX:
+                sink.clientSteerVehicle(nanos, Float.MAX_VALUE, Float.MAX_VALUE, false, false);
+                break;
             case UP_RIDING_JUMP:
                 sink.clientRidingJump(nanos, (int) p.a);
                 break;
@@ -911,10 +1020,21 @@ public final class AutomationSimulation {
         }
     }
 
+    private void openWindow(long t, long nanos) {
+        if (serverWindow == 0) {
+            serverWindow = windowCounter % 100 + 1;
+            windowCounter = serverWindow;
+            sink.serverOpenWindow(nanos, serverWindow);
+            sink.serverWindowItems(nanos, serverWindow);
+            send(down, t, DOWN_OPEN_WINDOW, serverWindow);
+        }
+    }
+
     private void serverUse(Packet p, long t, long nanos) {
         int item = (int) p.a;
         int kind = item == GOLDEN_APPLE || item == SOUP ? ConnectionEvents.USE_CONSUME
-                : item == BOW ? ConnectionEvents.USE_BOW : ConnectionEvents.USE_NONE;
+                : item == BOW ? ConnectionEvents.USE_BOW : item == SWORD ? ConnectionEvents.USE_BLOCK
+                : ConnectionEvents.USE_NONE;
         sink.traceUsedItem(nanos, item, p.b);
         sink.traceItemUse(nanos, kind);
         sink.clientBlockPlace(nanos, ConnectionEvents.PLACE_FACE_USE_ITEM);
@@ -927,6 +1047,8 @@ public final class AutomationSimulation {
             // Kit servers: the soup heals at once and becomes a bowl.
             heal(nanos, t, 7.0F);
             sink.serverSetSlot(nanos, 0, 36 + serverSlot);
+        } else if (item == COMPASS) {
+            openWindow(t, nanos);
         } else if (item == GOLDEN_APPLE) {
             eatLeft = 32;
             eatSlot = serverSlot;
@@ -958,7 +1080,7 @@ public final class AutomationSimulation {
 
     private void send(ArrayDeque<Packet> queue, long t, Packet p) {
         double oneWay = cfg.pingMs / 2.0D + (net.nextDouble() - 0.5D) * cfg.jitterMs;
-        long at = t + Math.max(1L, Math.round(oneWay));
+        long at = (queue == up ? Math.max(t, blinkUntil) : t) + Math.max(1L, Math.round(oneWay));
         if (queue == up) {
             at = Math.max(at, upLast);
             upLast = at;
@@ -1011,6 +1133,12 @@ public final class AutomationSimulation {
                 case DOWN_BALL_DESTROY:
                     seeFireball(p);
                     break;
+                case DOWN_OPPONENT_SPAWN:
+                case DOWN_OPPONENT_GONE:
+                    opponentSeen = p.kind == DOWN_OPPONENT_SPAWN;
+                    opponentTick = tick;
+                    reaction = opponentSeen ? ticks(300, 800) : ticks(150, 400);
+                    break;
                 case DOWN_RESPAWN:
                     awaitingRespawn = false;
                     awaitingTeleport = true;
@@ -1058,8 +1186,11 @@ public final class AutomationSimulation {
             knownHealth = 0.0F;
             return;
         }
-        if (h < knownHealth && lowSeenTick < 0) {
-            lowSeenTick = tick;
+        if (h < knownHealth) {
+            hurtTick = tick;
+            if (lowSeenTick < 0) {
+                lowSeenTick = tick;
+            }
         }
         knownHealth = h;
         if (h >= 20.0F) {
@@ -1119,6 +1250,20 @@ public final class AutomationSimulation {
                 sendYaw = yaw;
                 sendPitch = pitch;
                 break;
+            case SPRINT_LANE:
+                sprintLane(t);
+                sendYaw = yaw;
+                sendPitch = pitch;
+                break;
+            case SPARRING:
+                spar(t);
+                sendYaw = yaw;
+                sendPitch = pitch;
+                break;
+            case SORT_INVENTORY:
+                sortInventory(t);
+                sendPitch = pitch;
+                break;
             case FIREBALLS:
             case SMALL_FIREBALLS:
                 fireball(t);
@@ -1130,6 +1275,7 @@ public final class AutomationSimulation {
                 lookAround();
                 sendPitch = pitch;
                 disabler(t);
+                toggled(t);
                 if (cfg.module == Module.DERP && t % 60_000 >= 20_000 && t % 60_000 < 40_000) {
                     derpYaw += 30.0F;
                     sendYaw = derpYaw;
@@ -1494,6 +1640,103 @@ public final class AutomationSimulation {
         motionX *= GROUND_FRICTION;
         if (Math.abs(motionX) < 0.005D) {
             motionX = 0.0D;
+        }
+    }
+
+    /**
+     * SPRINT_LANE: {@code EntityPlayerSP.onLivingUpdate} with W and the sprint key held: a screen takes the keys, an item
+     * in use scales the input by 0.2, and below 0.8 the sprint stops in that very tick ({@code C0B} before its flying
+     * packet). InventoryMove keeps the keys, and with them the sprint.
+     */
+    private void sprintLane(long t) {
+        if (step == 0) {
+            if ((laneDir > 0 && x > 30.0D) || (laneDir < 0 && x < 1.0D)) {
+                laneDir = -laneDir;
+            }
+            if (tick >= nextActionTick) {
+                int choice = hand.nextInt(3);
+                if (choice == 0) {
+                    out(t, UP_USE, SWORD, 0, 0);
+                    usingItem = true;
+                    step = 4;
+                    stepTick = tick + ticks(200, 1_500);
+                } else if (choice == 1) {
+                    out(t, UP_STATUS, ConnectionEvents.STATUS_OPEN_INVENTORY, 0, 0);
+                    inventoryOpen = true;
+                    step = 1;
+                    goal = hand.nextInt(4);
+                    stepTick = tick + ticks(300, 700);
+                } else {
+                    hold(t, 8);
+                    step = 5;
+                    stepTick = tick + ticks(150, 400);
+                }
+            }
+        } else if (tick >= stepTick) {
+            if (step == 1) {
+                if (goal-- > 0) {
+                    click(t);
+                    stepTick = tick + ticks(150, 400);
+                } else {
+                    out(t, UP_CLOSE, 0, 0, 0);
+                    inventoryOpen = false;
+                    step = 3;
+                    stepTick = tick + ticks(100, 300);
+                }
+            } else if (step == 4) {
+                out(t, UP_DIG, ConnectionEvents.DIG_RELEASE_USE_ITEM, 0, 0);
+                usingItem = false;
+                step = 0;
+                nextActionTick = tick + ticks(1_000, 3_000);
+            } else if (step == 5) {
+                out(t, UP_USE, COMPASS, 0, 0);
+                shownWindow = 0;
+                step = 6;
+            } else if (step == 6) {
+                // The menu comes a round trip after the click; the player runs on until then.
+                if (shownWindow != 0) {
+                    inventoryOpen = true;
+                    chestAction = 1;
+                    goal = 1 + hand.nextInt(2);
+                    step = 7;
+                    stepTick = tick + ticks(300, 900);
+                }
+            } else if (step == 7) {
+                if (goal-- > 0) {
+                    out(t, UP_CHEST_CLICK, chestAction++, hand.nextInt(27), COMPASS);
+                    stepTick = tick + ticks(200, 600);
+                } else {
+                    out(t, UP_CLOSE, shownWindow, 0, 0);
+                    inventoryOpen = false;
+                    step = 3;
+                    stepTick = tick + ticks(100, 300);
+                }
+            } else {
+                if (slot != SWORD_SLOT) {
+                    hold(t, SWORD_SLOT);
+                }
+                step = 0;
+                nextActionTick = tick + ticks(1_000, 3_000);
+            }
+        }
+        yaw = laneDir > 0 ? -90.0F : 90.0F;
+        // The keys are down unless a screen took them; the hand presses them again a moment after it closed.
+        boolean keys = !inventoryOpen && step != 3 || inventoryOpen && cfg.module == Module.INVMOVE;
+        float input = !keys ? 0.0F : usingItem ? 0.2F : 1.0F;
+        sprinting = input >= 0.8F;
+        motionX += (double) (input * 0.98F * moveSpeed * (0.16277136F
+                / (GROUND_FRICTION * GROUND_FRICTION * GROUND_FRICTION))) * laneDir;
+        x += motionX;
+        motionX *= GROUND_FRICTION;
+        if (Math.abs(motionX) < 0.005D) {
+            motionX = 0.0D;
+        }
+        // EntityPlayer.onLivingUpdate sets the speed for the next tick, after this one's move.
+        moveSpeed = sprinting ? 0.13F : 0.1F;
+        if (sprinting != sentSprinting) {
+            sentSprinting = sprinting;
+            out(t, UP_ACTION, sprinting ? ConnectionEvents.ACTION_START_SPRINTING
+                    : ConnectionEvents.ACTION_STOP_SPRINTING, 0, 0);
         }
     }
 
@@ -1903,9 +2146,10 @@ public final class AutomationSimulation {
                 }
                 break;
             case AURA_THREE_TARGETS:
-                if (tick % 2 == 0) {
+                long every = cfg.moduleDelayMs < 0 ? 2 : cfg.moduleDelayMs / 50;
+                if (tick % every == 0) {
                     out(t, UP_SWING, 0, 0, 0);
-                    out(t, UP_ATTACK, VICTIM + tick / 2 % 3, 0, 0);
+                    out(t, UP_ATTACK, VICTIM + tick / every % 3, 0, 0);
                 }
                 break;
             case AUTOTOOL:
@@ -1986,6 +2230,151 @@ public final class AutomationSimulation {
             default:
                 break;
         }
+    }
+
+    /** Modules that send packets of their own each time they are switched on or used, every 5-10 s. */
+    private void toggled(long t) {
+        if (tick < moduleTick) {
+            return;
+        }
+        switch (cfg.module) {
+            case FLY:
+                moduleOn = !moduleOn;
+                out(t, UP_ABILITIES, moduleOn ? 2 : 0, 0, 0);
+                break;
+            case SPECTATOR_TELEPORT:
+                out(t, UP_SPECTATE, 0, 0, 0);
+                break;
+            case CRASHER_FAR:
+                for (int i = 1; i <= 5; i++) {
+                    send(up, t, new Packet(UP_FLYING, 0, 1, 0, 0F, 0F).at(1.0E8D * i));
+                }
+                break;
+            default:
+                return;
+        }
+        moduleTick = tick + ticks(5_000, 10_000);
+    }
+
+    /** {@code Minecraft.clickMouse} with the crosshair on the opponent: the swing, then the hit. */
+    private void hit(long t) {
+        out(t, UP_SWING, 0, 0, 0);
+        out(t, UP_ATTACK, VICTIM, 0, 0);
+    }
+
+    /**
+     * SPARRING: by hand a click every 2-5 ticks while the opponent is there (two blocks ahead, the crosshair on it) and
+     * for a moment after it is gone, when a click on nothing blocks the next ones for 10 ticks; then the player looks
+     * once round. KillAura hits every second tick instead.
+     */
+    private void spar(long t) {
+        if (leftClickCounter > 0) {
+            leftClickCounter--;
+        }
+        long since = tick - opponentTick;
+        if (cfg.module == Module.AURA_LETS_GO_LATE) {
+            if ((opponentSeen || opponentTick > 0 && since < 40) && tick % 2 == 0) {
+                hit(t);
+            }
+        } else if (cfg.module == Module.WAIT_FOR_HIT) {
+            if (!opponentSeen || waitTick <= hurtTick && tick > hurtTick + 30) {
+                waitTick = tick;
+            } else if (waitTick <= hurtTick && (tick - hurtTick) % 2 == 1) {
+                hit(t);
+            }
+        } else if (cfg.module == Module.BLINK_BLOCK) {
+            blinkBlock(t, tick % 40);
+        } else if (spinLeft == 0.0F && leftClickCounter == 0 && tick >= nextClickTick
+                && (opponentSeen ? since >= reaction : since < reaction)) {
+            nextClickTick = tick + 2 + hand.nextInt(4);
+            if (opponentSeen) {
+                hit(t);
+            } else {
+                out(t, UP_SWING, 0, 0, 0);
+                leftClickCounter = 10;
+            }
+        }
+        if (!opponentSeen && opponentTick > 0 && since == reaction) {
+            // Looks round once: a whole turn to either side.
+            spinLeft = hand.nextBoolean() ? 360.0F : -360.0F;
+        }
+        if (spinLeft != 0.0F) {
+            float turn = Math.signum(spinLeft) * Math.min(Math.abs(spinLeft), 20.0F + hand.nextFloat() * 60.0F);
+            yaw += turn;
+            spinLeft -= turn;
+        } else {
+            // A hand on the mouse: never still, within 5 degrees of the opponent.
+            float front = Math.round(yaw / 360.0F) * 360.0F;
+            yaw = Math.max(front - 5.0F, Math.min(front + 5.0F, yaw + (hand.nextFloat() - 0.5F) * 3.0F));
+        }
+    }
+
+    /** BLINK_BLOCK, tick {@code phase} of its 40: the block, the hold from the next tick on, release and hits in it. */
+    private void blinkBlock(long t, long phase) {
+        if (!opponentSeen) {
+            return;
+        }
+        if (phase == 0) {
+            out(t, UP_SWORD_BLOCK, 0, 0, 0);
+        } else if (phase == 2) {
+            blinkUntil = t + 700;
+            out(t, UP_DIG, ConnectionEvents.DIG_RELEASE_USE_ITEM, 0, 0);
+        } else if (phase > 2 && phase < 16 && phase % 2 == 1) {
+            hit(t);
+        }
+    }
+
+    /**
+     * SORT_INVENTORY: a visit's clicks by hand, 100-350 ms apart: shift-clicks, now and then the double click with
+     * shift that moves every stack of its kind at once (several mode 1 clicks in one tick); or pickup clicks that take a
+     * stack up and put it down, now and then both in one tick.
+     */
+    private void sortInventory(long t) {
+        if (step == 0) {
+            if (tick >= nextActionTick) {
+                out(t, UP_STATUS, ConnectionEvents.STATUS_OPEN_INVENTORY, 0, 0);
+                step = 1;
+                shiftHeld = hand.nextBoolean();
+                goal = 2 + hand.nextInt(5);
+                stepTick = tick + ticks(300, 700);
+                moduleTick = tick + 3;
+            }
+            return;
+        }
+        if (cfg.module == Module.INVMANAGER_COMPACT && tick == moduleTick) {
+            clickMode(t, 6);
+            clickMode(t, 1);
+        }
+        if (tick < stepTick) {
+            return;
+        }
+        if (step == 2) {
+            out(t, UP_CLOSE, 0, 0, 0);
+            step = 0;
+            nextActionTick = tick + ticks(4_000, 9_000);
+            return;
+        }
+        if (shiftHeld) {
+            for (int i = hand.nextInt(4) == 0 ? 2 + hand.nextInt(3) : 1; i > 0; i--) {
+                clickMode(t, 1);
+            }
+        } else {
+            for (int i = hand.nextInt(8) == 0 ? 2 : 1; i > 0; i--) {
+                clickMode(t, 0);
+                carrying = !carrying;
+            }
+        }
+        if (--goal <= 0 && !carrying) {
+            step = 2;
+            stepTick = tick + ticks(200, 600);
+        } else {
+            stepTick = tick + ticks(100, 350);
+        }
+    }
+
+    /** A left click on a slot of the main inventory or the hotbar: mode 0 pickup, 1 shift-click, 6 double click. */
+    private void clickMode(long t, int mode) {
+        out(t, UP_RAW_CLICK, clickAction++, 9 + hand.nextInt(36), mode);
     }
 
     /**
@@ -2238,6 +2627,9 @@ public final class AutomationSimulation {
         if (deadFlying < 20) {
             // The dead player ticks on until deathTime reaches 20.
             deadFlying++;
+            if (cfg.module == Module.AUTOSOUP) {
+                soup(t);
+            }
             flying(t, yaw, pitch);
         }
     }
@@ -2272,5 +2664,8 @@ public final class AutomationSimulation {
         // EntityPlayerSP.onUpdate while riding: C05, then C0C with this tick's jump key.
         send(up, t, new Packet(UP_LOOK, 0, 0, 0, yaw, pitch));
         out(t, UP_STEER, jumpKey ? 1 : 0, 0, 0);
+        if (cfg.module == Module.DISABLER_INPUT) {
+            out(t, UP_STEER_MAX, 0, 0, 0);
+        }
     }
 }
