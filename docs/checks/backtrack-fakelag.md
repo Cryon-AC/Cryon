@@ -238,9 +238,8 @@ about 50 ms apart. A freeze in calm play no longer raises the calm rate either.
 | 64 lossy lines without hitches (0.5-4 %, 1.8.9 and 1.16.5) | 23 / 10 of 6,400 | 16 / 8 of 6,400 |
 | Legit corpus and archive over eleven worse lines | 3 / 3 of 5,368 | 3 / 2 of 5,368 |
 
-Every real cheat trace FakeLagA caught is still caught (`lagrange-drip-delay302` with 4 failures instead of 5). Simulated
-FakeLag, Blink and LagRange are caught as often on clean lines and more often on lossy ones, where a freeze in calm play
-no longer hides them.
+Every real cheat trace has the same FakeLagA failures as before. Simulated FakeLag, Blink and LagRange are caught as often
+on clean lines and more often on lossy ones, where a freeze in calm play no longer hides them.
 
 A LagRange that puts the client to sleep (`sim-bypass-lagrange-sleep`, `-aura`) is a client that froze, so FakeLagA no
 longer sees it. FakeLagD does, by when the client sleeps, with 17 and 55 flags as before: it is the only check that does,
