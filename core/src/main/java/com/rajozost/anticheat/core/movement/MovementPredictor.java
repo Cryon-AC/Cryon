@@ -443,6 +443,12 @@ public final class MovementPredictor {
     private boolean found;
     /** An input tried for this tick touched a block not known ({@link PlayerPhysics#uncertain}). */
     private boolean anyUncertain;
+    /** An input was left out as too far off ({@link PlayerPhysics#cut}): what it would have touched is not known. */
+    private boolean cutAny;
+    /** Tests play every input to its end with false. */
+    boolean cutsMoves = true;
+    /** What {@link #search} adds to the largest tolerance of a tick before it leaves an input out. */
+    private static final double CUT_MARGIN = 0.03D;
     /** The closest such an input may have ended to the sent position ({@link #reach}). */
     private double uncertainScore;
     /** An input's motion depends on a block not known ({@link PlayerPhysics#unsureMotion}). */
@@ -736,9 +742,73 @@ public final class MovementPredictor {
             height.forget();
         }
         shiftRuns = Math.min(SHIFT_RUNS, shiftRuns + SHIFT_RUNS_PER_TICK);
+        capped = false;
+        dig.reads = 0;
         run(world, t);
+        if (capped) {
+            giveUp(t);
+        }
         heightAlone(world, t);
         height.next(world, t);
+    }
+
+    /**
+     * Most blocks the inputs of one tick may read (about 2 ms): each input is a move among the blocks around the
+     * player, and every start, pending knockback, unsure item and unsure speed multiplies them. An ordinary tick reads
+     * some hundreds; a crowd's knockbacks beside stairs, or a client that asks for it, tens of thousands.
+     */
+    static final int MAX_READS = 40_000;
+    /** {@link #MAX_READS}; tests play every input with more. */
+    int readCap = MAX_READS;
+    /** The tick reached {@link #MAX_READS}: the likeliest inputs were tried, not all. */
+    private boolean capped;
+
+    /** Whether no more inputs are played in this tick; the first one always is, and the chosen one's follow-up. */
+    private boolean spent() {
+        if (dig.reads < readCap || !found) {
+            return false;
+        }
+        capped = true;
+        return true;
+    }
+
+    /**
+     * After a tick that reached {@link #MAX_READS}: nothing was proved, any of its knockbacks may have been taken, and
+     * the client's motion is learned from its next moves.
+     */
+    private void giveUp(Tick t) {
+        if (judged) {
+            judged = false;
+            judgedTicks--;
+            strictTicks -= strict ? 1 : 0;
+        }
+        wallCertain = false;
+        wallSprint = false;
+        sneakSprintChecked = false;
+        sneakSprint = false;
+        keysCertain = false;
+        wallFree = false;
+        forwardStop = false;
+        stopChecked = false;
+        groundJump = false;
+        knockbackFound = false;
+        altStartCount = 0;
+        settle = 0;
+        motionSlack = MAX_SLACK;
+        tieMask = t.velocity == 2 ? 0 : 1;
+        for (int v = 1; v <= 1 + t.velAlts && t.velocity != 0; v++) {
+            tieMask |= 1 << v;
+        }
+    }
+
+    /** Whether the last tick reached {@link #MAX_READS}. */
+    public boolean capped() {
+        return capped;
+    }
+
+    /** Blocks the last tick's inputs read. */
+    int reads() {
+        return dig.reads;
     }
 
     /**
@@ -870,6 +940,7 @@ public final class MovementPredictor {
         tieEndCount = 0;
         tieOverflow = false;
         anyUncertain = false;
+        cutAny = false;
         uncertainScore = Double.MAX_VALUE;
         unsureInput = false;
         faces = t.exact ? start.faces(t.x, t.y, t.z) : PlayerPhysics.ALL_FACES;
@@ -1245,7 +1316,7 @@ public final class MovementPredictor {
                 predictedZ = best.z;
             }
             // Out of runs: not every start was tried, so a miss is no proof.
-            shifted |= shiftRuns <= 0;
+            shifted |= shiftRuns <= 0 || capped;
             judged &= !shifted;
         }
         proofs(w, t, bestScore, striderFrom, striderTo, otherGround, stateGround, mayJump, mayFly, mixedDigs,
@@ -1265,7 +1336,8 @@ public final class MovementPredictor {
             double hx = t.x - start.x;
             double hz = t.z - start.z;
             double beyond = Math.sqrt(hx * hx + hz * hz) - maxFreeH - startSlack - motionSlackBefore;
-            if (beyond > EPSILON + LOOSE) {
+            if (beyond > EPSILON + LOOSE && !(cutAny && cutUncertain(w, t, striderFrom, striderTo, otherGround,
+                    stateGround, mayJump))) {
                 judged = true;
                 tolerance = EPSILON + LOOSE;
                 offset = beyond;
@@ -1944,6 +2016,9 @@ public final class MovementPredictor {
                         }
                         prepareIdle(ghost, t, sprint, sneak, trig);
                         for (int n = 1; n <= (run < 9 ? most : Math.min(most, MAX_HIT_GHOSTS)); n++) {
+                            if (spent()) {
+                                return improved;
+                            }
                             ghostPrev.copyFrom(ghost);
                             // The first one's pose comes from the tick before the run, whose sneak may be the other.
                             ghost.crouched = n == 1 ? from.sneaking : ghostPrev.sneaking;
@@ -2032,6 +2107,9 @@ public final class MovementPredictor {
                         int keys = run % 9;
                         if (sprint && FORWARD[keys] != 1 || u == 1 && FORWARD[keys] == 0 && STRAFE[keys] == 0) {
                             continue;
+                        }
+                        if (spent()) {
+                            return true;
                         }
                         ghost.copyFrom(from);
                         for (int k = run / 9; k > 0; k--) {
@@ -2152,6 +2230,14 @@ public final class MovementPredictor {
      */
     private boolean search(BlockStates w, Tick t, int striderFrom, int striderTo, boolean otherGround,
             boolean stateGround, boolean mayJump) {
+        // An input that ends farther off than the closest one, than any tolerance the tick may get (looseSlack, and
+        // the caller's margin) and than two sine tables differ changes nothing below but how far a move could go.
+        boolean cuts = cutsMoves && !start.flying && !trackFlight;
+        double told = Math.max(looseSlack, TRIG_GAP) + CUT_MARGIN;
+        double left = t.exact ? 0.0D : omit;
+        trial.aimX = t.exact ? t.x : sentX;
+        trial.aimY = t.exact ? t.y : sentY;
+        trial.aimZ = t.exact ? t.z : sentZ;
         for (int ds = striderFrom; ds <= striderTo; ds++) {
         start.depthStrider = ds;
         for (int g = 0; g <= (otherGround ? 1 : 0); g++) {
@@ -2179,7 +2265,19 @@ public final class MovementPredictor {
                                 }
                                 for (int n = 0; n < 9; n++) {
                                     int keys = n == 0 ? lastKeys : (n <= lastKeys ? n - 1 : n);
+                                    if (spent()) {
+                                        velCand = 0;
+                                        return false;
+                                    }
+                                    trial.aimReach = cuts ? Math.max(bestScore + 2.0D * LANDED, told) + left
+                                            : Double.MAX_VALUE;
                                     run(w, t, trial, vel, k, trig, sprintSpeed, item, j, keys);
+                                    trial.aimReach = Double.MAX_VALUE;
+                                    if (trial.cut) {
+                                        cutAny = true;
+                                        maxFreeH = Math.max(maxFreeH, trial.freeH);
+                                        continue;
+                                    }
                                     if (trial.flying && !trial.onGround && (t.fly & ClientFlight.FLYING) == 0) {
                                         // A C13 stop: a flying move must have landed (the stop is sent after it).
                                         continue;
@@ -2711,6 +2809,56 @@ public final class MovementPredictor {
         return min;
     }
 
+    /**
+     * Whether an input touches something not known on its way, the ones {@link #search} cut before their move included:
+     * what they would have met is only looked up when a verdict hangs on it.
+     */
+    private boolean cutUncertain(BlockStates w, Tick t, int striderFrom, int striderTo, boolean otherGround,
+            boolean stateGround, boolean mayJump) {
+        boolean ground = start.onGround;
+        int strider = start.depthStrider;
+        int eff = effCombo;
+        boolean uncertain = false;
+        for (int ds = striderFrom; ds <= striderTo && !uncertain; ds++) {
+            start.depthStrider = ds;
+            for (int g = 0; g <= (otherGround ? 1 : 0) && !uncertain; g++) {
+                start.onGround = g == 0 ? stateGround
+                        : t.setbackGround == SETBACK_GROUND ? !stateGround : lastReportedGround;
+                uncertain = anyUncertain(w, t, mayJump);
+            }
+        }
+        start.onGround = ground;
+        start.depthStrider = strider;
+        effCombo = eff;
+        velCand = 0;
+        return uncertain;
+    }
+
+    private boolean anyUncertain(BlockStates w, Tick t, boolean mayJump) {
+        for (int v = t.velocity == 2 ? 1 : 0; v <= (t.velocity == 0 ? 0 : 1 + t.velAlts); v++) {
+            velCand = Math.max(0, v - 1);
+            for (int k = 0; k <= Math.min(t.attacks, MAX_SLOWDOWNS); k++) {
+                for (int s = 0; s <= (t.speedEither ? 1 : 0); s++) {
+                    for (int e = 0; e < effects(t); e++) {
+                        effCombo = e;
+                        for (int u = 0; u <= (t.itemUse == 2 ? 1 : 0); u++) {
+                            boolean item = t.itemUse == 2 ? u == 0 : t.itemUse == 1;
+                            for (int j = 0; j <= jumpKeys(mayJump); j++) {
+                                for (int keys = 0; keys < 9; keys++) {
+                                    run(w, t, trial, v > 0, k, preferTrig, (s == 0) == t.sprinting, item, j, keys);
+                                    if (trial.uncertain) {
+                                        return true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     /** A liquid (or a block not known) overlapping the player's box grown by {@code margin} (a face touching is not). */
     private static boolean liquidWithin(BlockStates w, PlayerPhysics p, double margin) {
         int x0 = PlayerPhysics.floor(p.x - PlayerPhysics.HALF_WIDTH - margin);
@@ -3132,6 +3280,14 @@ public final class MovementPredictor {
         return false;
     }
 
+    /** The next tick of {@link #trial} matters only if it ends within {@code reach} of the sent position. */
+    private void aimTrial(Tick t, double reach) {
+        trial.aimX = t.x;
+        trial.aimY = t.y;
+        trial.aimZ = t.z;
+        trial.aimReach = reach;
+    }
+
     /** {@link #shiftedStart} with one input; {@link #start} and {@link #trial} are then the start and the tick. */
     private boolean explained(BlockStates w, Tick t, boolean vel, int k, boolean sprintSpeed, boolean item, int j,
             int keys) {
@@ -3140,7 +3296,17 @@ public final class MovementPredictor {
         }
         shiftRuns--;
         place(w, 0.0D, 0.0D, 0.0D, 0.0D, 0.0D, 0.0D);
+        // A cobweb or a push out of a block turns the move in the middle, maybe not beside it; so does a ladder.
+        aimTrial(t, cutsMoves && !shiftWeb && !shiftInBlock
+                ? 2.0D * (posSlack + motionSlack) + tolerance + SHIFT_LONGER : Double.MAX_VALUE);
         run(w, t, trial, vel, k, preferTrig, sprintSpeed, item, j, keys);
+        trial.aimReach = Double.MAX_VALUE;
+        if (trial.cut) {
+            if (!trial.onLadder) {
+                return false;
+            }
+            run(w, t, trial, vel, k, preferTrig, sprintSpeed, item, j, keys);
+        }
         double wayX = t.x - shiftX;
         double wayZ = t.z - shiftZ;
         double longest = trial.freeH;
@@ -3179,7 +3345,12 @@ public final class MovementPredictor {
             double az = hidden * AROUND_Z[a];
             shiftRuns--;
             place(w, sx, sy, sz, ax, ay, az);
+            aimTrial(t, cutsMoves ? posSlack + hidden + tolerance + LANDED : Double.MAX_VALUE);
             run(w, t, trial, vel, k, preferTrig, sprintSpeed, item, j, keys);
+            trial.aimReach = Double.MAX_VALUE;
+            if (trial.cut) {
+                continue;
+            }
             if (within(trial.x - start.x - moveX - ax, trial.y - start.y - moveY - ay, trial.z - start.z - moveZ - az,
                     JUMP_LANDED)) {
                 continue;
@@ -3546,6 +3717,9 @@ public final class MovementPredictor {
         }
     }
 
+    /** Where an input ends that was not played ({@link #spent}): outside of every world. */
+    private static final double FAR = 1.0E9D;
+
     private void runChosen(BlockStates w, Tick t, PlayerPhysics p) {
         velCand = usedCand;
         effCombo = bestEffCombo;
@@ -3556,6 +3730,14 @@ public final class MovementPredictor {
 
     private void run(BlockStates w, Tick t, PlayerPhysics p, boolean vel, int slowdowns, int trig,
                      boolean sprintSpeed, boolean item, int jump, int keys) {
+        if (spent()) {
+            // Ends nowhere near the client: no input is closer by it, and none lands.
+            p.copyFrom(start);
+            p.x = FAR;
+            p.uncertain = false;
+            p.cut = false;
+            return;
+        }
         run(w, t, p, vel, slowdowns, trig, sprintSpeed, item, jump, keys, 0.0D, 0.0D, 0.0D);
     }
 
@@ -4022,6 +4204,8 @@ public final class MovementPredictor {
         static final int[] VARIANTS = {BlockShapes.CHEST_VARIANTS, BlockShapes.CHEST_VARIANTS,
                 BlockShapes.ANVIL_VARIANTS};
         BlockStates world;
+        /** Blocks read since the tick began ({@link #MAX_READS}). */
+        int reads;
         boolean air;
         int touched;
         /**
@@ -4088,6 +4272,7 @@ public final class MovementPredictor {
 
         @Override
         public int state(int x, int y, int z) {
+            reads++;
             int s = world.state(x, y, z);
             if (!BlockStates.twoStates(s)) {
                 return s;

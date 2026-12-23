@@ -247,6 +247,7 @@ public final class PlayerPhysics {
         jumpKey = jump;
         boolean modern = Protocols.newerThan18(protocol);
         uncertain = false;
+        cut = false;
         bounced = false;
         bumped = false;
         edged = false;
@@ -808,6 +809,40 @@ public final class PlayerPhysics {
         return true;
     }
 
+    /**
+     * Where the caller looks for the tick's end, and how far from it an end still tells it something (any: the
+     * default). A tick that cannot end that near is {@link #cut} before its move, which reads most of its blocks:
+     * blocks only shorten a move, so it ends between the start and where its motion leads, or a step higher.
+     */
+    double aimX;
+    double aimY;
+    double aimZ;
+    double aimReach = Double.MAX_VALUE;
+    /** The tick ended before its move ({@link #aimReach}): only {@link #freeH} is known of it. */
+    boolean cut;
+
+    private boolean outOfReach(double dx, double dy, double dz) {
+        if (aimReach == Double.MAX_VALUE || uncertain) {
+            return false;
+        }
+        double ox = outside(aimX - x, dx, 0.0D);
+        double oy = outside(aimY - y, dy, STEP_HEIGHT);
+        double oz = outside(aimZ - z, dz, 0.0D);
+        if (ox * ox + oy * oy + oz * oz <= aimReach * aimReach) {
+            return false;
+        }
+        cut = true;
+        collidedHorizontally = false;
+        return true;
+    }
+
+    /** How far {@code way} is outside of every part of the move {@code d}, and of {@code more} past its upper end. */
+    private static double outside(double way, double d, double more) {
+        double low = Math.min(d, 0.0D);
+        double high = Math.max(d, 0.0D) + more;
+        return way < low ? low - way : way > high ? way - high : 0.0D;
+    }
+
     /** The move {@link #step} took. */
     private double movedX;
     private double movedY;
@@ -829,7 +864,7 @@ public final class PlayerPhysics {
             motionY = 0.0D;
             motionZ = 0.0D;
         }
-        if (tooFar(dx, dy, dz)) {
+        if (tooFar(dx, dy, dz) || outOfReach(dx, dy, dz)) {
             return;
         }
         double ox = dx;
@@ -1584,7 +1619,7 @@ public final class PlayerPhysics {
             inWeb = false;
             uncertain = true;
         }
-        if (tooFar(dx, dy, dz)) {
+        if (tooFar(dx, dy, dz) || outOfReach(dx, dy, dz)) {
             return;
         }
         // The pose: a box that meets a block above 0.6 is crouching (1.5) or crawling (0.6), not the standing box here.
