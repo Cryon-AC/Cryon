@@ -288,7 +288,7 @@ final class ModernOutboundBridge implements PacketListener {
                 }
                 break;
             case UPDATE_ATTRIBUTES:
-                if (follows(event, session)) {
+                if (Protocols.hasRangeAndScale(session.protocol()) && follows(event, session)) {
                     attributes(event, session, now);
                 }
                 break;
@@ -473,7 +473,8 @@ final class ModernOutboundBridge implements PacketListener {
 
     /**
      * Up to 1.21.1 how the server states a position. From 1.21.2 on only what a vehicle's riders and plugins get: axes
-     * may be relative (to the target of the running interpolation, which is the last position sent).
+     * may be relative (to the target of the running interpolation, which is the last position sent). A client before
+     * 1.21.2 takes the numbers as a position in any case: ViaBackwards passes them on as they are.
      */
     private void teleport(PacketSendEvent event, Session session, long now) {
         WrapperPlayServerEntityTeleport teleport = new WrapperPlayServerEntityTeleport(event);
@@ -481,7 +482,7 @@ final class ModernOutboundBridge implements PacketListener {
         double x = to.getX();
         double y = to.getY();
         double z = to.getZ();
-        boolean base = serverProtocol < Protocols.V1_21_2;
+        boolean base = serverProtocol < Protocols.V1_21_2 || session.protocol() < Protocols.V1_21_2;
         TrackedPlayer entity = session.context().entities().get(teleport.getEntityId());
         if (entity == null) {
             return;

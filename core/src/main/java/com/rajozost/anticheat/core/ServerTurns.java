@@ -38,13 +38,28 @@ final class ServerTurns {
     /** Whether this flying packet answers the oldest rotation, the client having answered {@code acked}. */
     boolean onFlying(long acked, int protocol, boolean hasPos, boolean hasLook, float yaw, float pitch,
                      boolean onGround) {
-        // An older client is told of a rotation by its translator, as a teleport to where it stands.
+        // An older client's translator may tell it of a rotation as a teleport to where it stands (else: toldForIt).
         if (count == 0 || !hasLook || onGround || hasPos && protocol >= Protocols.V1_21_2 || acked < seqs[0]
                 || !same(yaws[0], yaw) || !same(pitches[0], pitch) && !same(clamped(pitches[0]), pitch)) {
             return false;
         }
         removeFirst();
         answers++;
+        return true;
+    }
+
+    /**
+     * Whether this look packet is ViaBackwards' own answer for a client before 1.21.2, written as the rotation passes
+     * it: the client gets a point to look at ({@code EntityPacketRewriter1_21_2}), turns once that arrives and says so
+     * in its next tick.
+     */
+    boolean toldForIt(int protocol, float yaw, float pitch, boolean onGround) {
+        int last = count - 1;
+        if (last < 0 || onGround || protocol >= Protocols.V1_21_2 || !same(yaws[last], yaw)
+                || !same(pitches[last], pitch)) {
+            return false;
+        }
+        count = last;
         return true;
     }
 

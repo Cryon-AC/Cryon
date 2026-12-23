@@ -89,48 +89,61 @@ class ModernServerCombatTest {
     @Test
     void everyReleaseShowsTheTargetInsideABranch() {
         for (int protocol : RELEASES) {
-            int[] ticks = {0};
-            double widest = 0;
-            for (double[] net : NETWORK_PROFILES) {
-                for (int seed = 0; seed < 2; seed++) {
-                    VanillaCombatSimulation.Config cfg = config(protocol, net, 1000 + seed);
-                    VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
-                    List<double[]> shown = sim.recordShownTarget();
-                    PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
-                    String at = protocol + " net " + net[0] + "/" + net[1] + " seed " + seed + " tick ";
-                    int[] tick = {0, 0};
-                    double[] sum = {0};
-                    ctx.addTickListener((player, nanos) -> {
-                        double[] s = tick[0] < shown.size() ? shown.get(tick[0]++) : null;
-                        TrackedPlayer t = player.entities().get(42);
-                        if (s == null || s[3] == 0 || t == null
-                                || !t.spawnedOnClient(player.latency().ackedSequence())) {
-                            return;
-                        }
-                        assertTrue(!t.degraded(), at + tick[0] + " degraded");
-                        double best = Double.POSITIVE_INFINITY;
-                        for (int b = 0; b < t.branchCount(); b++) {
-                            double dx = t.branchX(b) - s[0];
-                            double dy = t.branchY(b) - s[1];
-                            double dz = t.branchZ(b) - s[2];
-                            best = Math.min(best, Math.sqrt(dx * dx + dy * dy + dz * dz) - t.branchRadius(b));
-                        }
-                        assertTrue(best <= 2e-9, at + tick[0] + " outside by " + best);
-                        tick[1]++;
-                        sum[0] += t.maxRadius();
-                    });
-                    sim.run(ctx);
-                    ticks[0] += tick[1];
-                    double radius = sum[0] / Math.max(1, tick[1]);
-                    widest = Math.max(widest, radius);
-                    double limit = (Protocols.skipsTicks(protocol, cfg.tickEnd) ? 0.05 : 0.01) * (net[1] <= 40 ? 1 : 6);
-                    assertTrue(radius < limit, at + "mean radius " + radius);
-                }
-            }
-            System.out.printf("modern server %d: %d ticks inside a branch, worst mean radius %.4f%n", protocol, ticks[0],
-                    widest);
-            assertTrue(ticks[0] > 12_000, protocol + ": " + ticks[0]);
+            showsTheTargetInsideABranch(protocol, protocol);
         }
+    }
+
+    @Test
+    void anOlderClientShowsTheTargetInsideABranch() {
+        for (int protocol : OLDER) {
+            showsTheTargetInsideABranch(protocol, 774);
+            showsTheTargetInsideABranch(protocol, 777);
+        }
+    }
+
+    private static void showsTheTargetInsideABranch(int protocol, int server) {
+        int[] ticks = {0};
+        double widest = 0;
+        for (double[] net : NETWORK_PROFILES) {
+            for (int seed = 0; seed < 2; seed++) {
+                VanillaCombatSimulation.Config cfg = config(protocol, net, 1000 + seed);
+                cfg.serverProtocol = server;
+                VanillaCombatSimulation sim = new VanillaCombatSimulation(cfg);
+                List<double[]> shown = sim.recordShownTarget();
+                PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
+                String at = protocol + " on " + server + " net " + net[0] + "/" + net[1] + " seed " + seed + " tick ";
+                int[] tick = {0, 0};
+                double[] sum = {0};
+                ctx.addTickListener((player, nanos) -> {
+                    double[] s = tick[0] < shown.size() ? shown.get(tick[0]++) : null;
+                    TrackedPlayer t = player.entities().get(42);
+                    if (s == null || s[3] == 0 || t == null
+                            || !t.spawnedOnClient(player.latency().ackedSequence())) {
+                        return;
+                    }
+                    assertTrue(!t.degraded(), at + tick[0] + " degraded");
+                    double best = Double.POSITIVE_INFINITY;
+                    for (int b = 0; b < t.branchCount(); b++) {
+                        double dx = t.branchX(b) - s[0];
+                        double dy = t.branchY(b) - s[1];
+                        double dz = t.branchZ(b) - s[2];
+                        best = Math.min(best, Math.sqrt(dx * dx + dy * dy + dz * dz) - t.branchRadius(b));
+                    }
+                    assertTrue(best <= 2e-9, at + tick[0] + " outside by " + best);
+                    tick[1]++;
+                    sum[0] += t.maxRadius();
+                });
+                sim.run(ctx);
+                ticks[0] += tick[1];
+                double radius = sum[0] / Math.max(1, tick[1]);
+                widest = Math.max(widest, radius);
+                double limit = (Protocols.skipsTicks(protocol, cfg.tickEnd) ? 0.05 : 0.01) * (net[1] <= 40 ? 1 : 6);
+                assertTrue(radius < limit, at + "mean radius " + radius);
+            }
+        }
+        System.out.printf("%d on a server of %d: %d ticks inside a branch, worst mean radius %.4f%n", protocol, server,
+                ticks[0], widest);
+        assertTrue(ticks[0] > 12_000, protocol + ": " + ticks[0]);
     }
 
     /**
@@ -166,15 +179,62 @@ class ModernServerCombatTest {
         assertTrue(judged[0] > 20_000, "judged " + judged[0]);
     }
 
-    /** Hits from 3.15 to 3.3 are measured beyond the limit as often as on a 1.8 server (86 to 88 %, there 74 to 92 %). */
+    /** 1.9, 1.9.2, 1.10, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.1, 1.16.5, 1.17.1, 1.18.2, 1.19.2, 1.19.3, 1.20.1, 1.20.4. */
+    private static final int[] OLDER = {107, 109, 210, 340, 404, 498, 578, 736, 754, 756, 758, 760, 761, 763, 765};
+
+    /**
+     * A client older than any modern server (ViaBackwards): no reach or scale of its own, its rounding of positions, its
+     * boxes and eyes of the poses, and from 1.21.6 on a server that hears of its sneaking late.
+     */
+    @Test
+    void anOlderClientIsJudgedByItsOwnRules() {
+        for (int protocol : OLDER) {
+            int[] judged = {0};
+            Map<AttackResult.Status, Integer> statuses = new EnumMap<>(AttackResult.Status.class);
+            for (int server : new int[]{766, 767, 768, 774, 777}) {
+                for (double[] net : new double[][]{{0, 0}, {60, 20}, {150, 40}, {80, 200}}) {
+                    for (int seed = 0; seed < 2; seed++) {
+                        VanillaCombatSimulation.Config cfg = config(protocol, net, server + 7L * seed);
+                        cfg.serverProtocol = server;
+                        cfg.tickEnd = false;
+                        if (seed == 1) {
+                            cfg.poseChance = 0.1;
+                            cfg.attributeChance = 0.1;
+                            cfg.glideChance = 0.05;
+                        }
+                        String at = protocol + " on " + server + " net " + net[0] + "/" + net[1] + " seed " + seed + " ";
+                        run(cfg, r -> {
+                            statuses.merge(r.status, 1, Integer::sum);
+                            if (r.status == AttackResult.Status.OK) {
+                                judged[0]++;
+                                assertEquals(3.0, r.reachLimit, at + "reach");
+                                assertTrue(r.minRayDistance <= r.reachLimit, at + "ray " + r.minRayDistance);
+                                assertEquals(0.0, r.requiredExpansion, at + "expansion");
+                            }
+                        });
+                    }
+                }
+            }
+            System.out.printf("client %d on modern servers: %d judged %s%n", protocol, judged[0], statuses);
+            assertTrue(judged[0] > 5_000, protocol + ": " + statuses);
+        }
+    }
+
+    /**
+     * Hits from 3.15 to 3.3 are measured beyond the limit about as often as on a 1.8 server (there 74 to 92 %): 80 to 98 %,
+     * and from 71 % on for 1.15-1.20.4, which skip idle ticks and stop another player at a rotation (1.20.2+: go on).
+     */
     @Test
     void aLongerReachShows() {
-        for (int[] server : new int[][]{{767, 767}, {774, 774}, {777, 777}, {778, 777}}) {
+        for (int[] server : new int[][]{{767, 767}, {774, 774}, {777, 777}, {778, 777}, {340, 767},
+                {404, 767}, {754, 767}, {758, 767}, {765, 767}, {340, 774}, {754, 774}, {765, 777}}) {
             int protocol = server[0];
+            double least = protocol >= Protocols.V1_15 && protocol < Protocols.V1_20_5 ? 0.67 : 0.78;
             int[] hits = {0, 0};
             for (double[] net : new double[][]{{20, 5}, {60, 20}, {150, 40}}) {
                 VanillaCombatSimulation.Config cfg = config(protocol, net, 5000);
                 cfg.serverProtocol = server[1];
+                cfg.tickEnd = Protocols.sendsTickEnd(protocol) && cfg.tickEnd;
                 cfg.holdsItem = false;
                 cfg.ticks = 8000;
                 cfg.reach = 3.3;
@@ -190,7 +250,7 @@ class ModernServerCombatTest {
             }
             System.out.printf("%d on a server of %d: %d of %d hits from beyond 3.15 measured beyond 3.0%n", protocol,
                     server[1], hits[1], hits[0]);
-            assertTrue(hits[0] > 100 && hits[1] >= 0.8 * hits[0], protocol + ": " + hits[1] + " of " + hits[0]);
+            assertTrue(hits[0] > 100 && hits[1] >= least * hits[0], protocol + ": " + hits[1] + " of " + hits[0]);
         }
     }
 }

@@ -129,6 +129,27 @@ public final class Protocols {
         return protocol >= V1_13;
     }
 
+    /** 1.20.5+: a server sets how far the client reaches and every player's scale; ViaBackwards drops both for others. */
+    public static boolean hasRangeAndScale(int protocol) {
+        return protocol >= V1_20_5;
+    }
+
+    /**
+     * 1.14+: a player's box follows the pose its server sends. Before, the client works out its own from the flags, and
+     * only where the new box is free of blocks ({@code EntityPlayer.updateSize}).
+     */
+    public static boolean boxFollowsPose(int protocol) {
+        return protocol >= V1_14;
+    }
+
+    /**
+     * Whether a server of 1.21.6+ hears late that the client sneaks: only its keys tell, and ViaBackwards makes those of
+     * a client before 1.21.2 on the server's next tick ({@code PlayerPacketsTickTask}), whatever the client sent since.
+     */
+    public static boolean sneakToldLate(int protocol, int serverProtocol) {
+        return serverProtocol >= V1_21_6 && protocol < V1_21_2;
+    }
+
     /** 1.14+: shift while flying keeps the standing pose ({@code isShiftKeyDown() && !abilities.flying}). */
     public static boolean flyingShiftStands(int protocol) {
         return protocol >= V1_14;
@@ -738,6 +759,22 @@ public final class Protocols {
      */
     public static boolean nearTeleportStays(int protocol) {
         return !legacy(protocol) && protocol < V1_16_2;
+    }
+
+    /** {@link #deltaBase}: the position in 1/4096 rounded down, kept as a whole number on every axis. */
+    public static final int BASE_WHOLE = 0;
+    /** {@link #deltaBase}: rounded down on the axes that move. */
+    public static final int BASE_DOWN = 1;
+    /** {@link #deltaBase}: rounded to the nearest on the axes that move. */
+    public static final int BASE_NEAREST = 2;
+
+    /**
+     * What a relative move in 1/4096 blocks is added to: up to 1.16.1 {@link #BASE_WHOLE} ({@code Entity.serverPosX},
+     * a long), 1.16.2-1.19.2 {@link #BASE_DOWN} ({@code ClientboundMoveEntityPacket.updateEntityPosition}), 1.19.3+
+     * {@link #BASE_NEAREST} ({@code VecDeltaCodec.decode}).
+     */
+    public static int deltaBase(int protocol) {
+        return protocol < V1_16_2 ? BASE_WHOLE : protocol < V1_19_3 ? BASE_DOWN : BASE_NEAREST;
     }
 
     /**

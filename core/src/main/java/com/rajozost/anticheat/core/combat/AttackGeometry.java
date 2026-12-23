@@ -139,6 +139,9 @@ public final class AttackGeometry {
     private boolean headYaw = true;
     private boolean skipsTicks;
     private boolean swims;
+    private boolean newer;
+    /** Whether {@link #setPose}'s low eye exists: from 1.13, and on a modern server from 1.9 ({@link #nativeServer}). */
+    private boolean lowEye;
     private boolean flyingShiftStands;
     private boolean itemPick;
     // The attacker's pose facts for the next evaluation (setPose).
@@ -161,6 +164,8 @@ public final class AttackGeometry {
         skipsTicks = Protocols.skipsTicks(protocol, tickEnd);
         idleTicks = skipsTicks;
         swims = Protocols.swims(protocol);
+        lowEye = swims;
+        newer = Protocols.newerThan18(protocol);
         flyingShiftStands = Protocols.flyingShiftStands(protocol);
         itemPick = Protocols.picksWithItemRange(protocol);
         cachedLooks = -1;
@@ -168,10 +173,12 @@ public final class AttackGeometry {
 
     /**
      * After {@link #setVersion}: the server is not 1.8, so ViaVersion gives the items no attack range and the client
-     * picks without them. An item that has one of its own (a plugin's; the spears' stab is no attack) is not modelled.
+     * picks without them (an item that has one of its own, a plugin's, is not modelled; the spears' stab is no attack),
+     * and every 1.9+ client may glide, with the eye of the low poses.
      */
-    public void nativeItems() {
+    public void nativeServer() {
         itemPick = false;
+        lowEye = newer;
         cachedLooks = -1;
     }
 
@@ -186,11 +193,11 @@ public final class AttackGeometry {
 
     /**
      * Pose facts for the evaluations that follow: {@code lowPossible} if the client may have the low pose's eye 0.4
-     * (sprinting, a 1.13+ client may swim), {@code mayFly} if it may fly (a 1.14+ client then may stand while shift is
+     * (sprinting, a 1.13+ client may swim; on a modern server also gliding and more), {@code mayFly} if it may fly (a 1.14+ client then may stand while shift is
      * down).
      */
     public void setPose(boolean lowPossible, boolean mayFly) {
-        swimPossible = swims && lowPossible;
+        swimPossible = lowEye && lowPossible;
         standPossible = flyingShiftStands && mayFly;
     }
 

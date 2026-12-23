@@ -1136,6 +1136,9 @@ public final class PlayerContext implements ConnectionEvents {
             }
             return;
         }
+        if (turns != null && hasLook && !hasPos && turns.toldForIt(protocol, yaw, pitch, onGround)) {
+            return; // the client has not turned yet
+        }
         clientPackets++;
         if (swingDue) {
             attackWithoutSwing();
@@ -1993,6 +1996,9 @@ public final class PlayerContext implements ConnectionEvents {
     public void serverVersion(long nanos, int protocol) {
         this.serverProtocol = protocol;
         modernSelf = protocol == Protocols.V1_8 ? null : new ModernSelf();
+        if (modernSelf != null) {
+            modernSelf.setVersion(this.protocol);
+        }
         turns = protocol == Protocols.V1_8 ? null : new ServerTurns();
     }
 
@@ -2029,6 +2035,9 @@ public final class PlayerContext implements ConnectionEvents {
         }
         self.setLegacyEye(legacyClient());
         attacks.setVersion(protocol, tickEnd, serverProtocol);
+        if (modernSelf != null) {
+            modernSelf.setVersion(protocol);
+        }
         charge.teleportAborts(Protocols.teleportAbortsDig(protocol));
         // A modern server sends the pose itself (serverEntityPose).
         boolean flagPoses = serverProtocol == Protocols.V1_8;

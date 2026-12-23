@@ -8,7 +8,7 @@ import com.rajozost.anticheat.core.version.Protocols;
  */
 final class UpdateRules {
 
-    private static final UpdateRules[] SHARED = new UpdateRules[4096];
+    private static final UpdateRules[] SHARED = new UpdateRules[16384];
 
     /** 1.8.9, and every client whose version is not known (yet). */
     static final UpdateRules V1_8 = of(Protocols.V1_8);
@@ -35,6 +35,8 @@ final class UpdateRules {
     final boolean weighted;
     /** {@link Protocols#statesSteps}, for a viewer that queues them: a move without ticks is a step of its interval. */
     final boolean statedSteps;
+    /** {@link Protocols#deltaBase}, on a server that sends moves in 1/4096 blocks. */
+    final int deltaBase;
 
     private UpdateRules(int protocol, int serverProtocol) {
         teleportLift = Protocols.teleportLift(protocol);
@@ -43,11 +45,21 @@ final class UpdateRules {
         lerpsByFraction = Protocols.lerpsByFraction(protocol);
         teleportSnapsFar = Protocols.teleportSnapsFar(protocol);
         keepsRestatedTarget = Protocols.keepsRestatedTarget(protocol);
-        teleportMayAddRotation = Protocols.teleportMayAddRotation(protocol);
+        teleportMayAddRotation = teleportMayAddRotation(protocol, serverProtocol);
         stepped = Protocols.steppedInterpolation(protocol);
         weighted = weighted(protocol, serverProtocol);
         queued = Protocols.queuedInterpolation(protocol) || weighted;
         statedSteps = queued && Protocols.statesSteps(serverProtocol);
+        deltaBase = deltaBase(protocol, serverProtocol);
+    }
+
+    /** Only ViaVersion adds one, which translates for a client newer than the server. */
+    private static boolean teleportMayAddRotation(int protocol, int serverProtocol) {
+        return serverProtocol == Protocols.V1_8 && Protocols.teleportMayAddRotation(protocol);
+    }
+
+    private static int deltaBase(int protocol, int serverProtocol) {
+        return serverProtocol == Protocols.V1_8 ? Protocols.BASE_NEAREST : Protocols.deltaBase(protocol);
     }
 
     private static boolean weighted(int protocol, int serverProtocol) {
@@ -67,11 +79,12 @@ final class UpdateRules {
                 | (Protocols.lerpsByFraction(protocol) ? 16 : 0)
                 | (Protocols.teleportSnapsFar(protocol) ? 32 : 0)
                 | (Protocols.keepsRestatedTarget(protocol) ? 64 : 0)
-                | (Protocols.teleportMayAddRotation(protocol) ? 128 : 0)
+                | (teleportMayAddRotation(protocol, serverProtocol) ? 128 : 0)
                 | (Protocols.steppedInterpolation(protocol) ? 256 : 0)
                 | (Protocols.queuedInterpolation(protocol) ? 512 : 0)
                 | (Protocols.queuedInterpolation(protocol) && Protocols.statesSteps(serverProtocol) ? 1024 : 0)
-                | (weighted(protocol, serverProtocol) ? 2048 : 0);
+                | (weighted(protocol, serverProtocol) ? 2048 : 0)
+                | deltaBase(protocol, serverProtocol) << 12;
         UpdateRules rules = SHARED[key];
         if (rules == null) {
             // A race only makes a second equal instance; both are immutable.

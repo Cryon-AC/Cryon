@@ -138,6 +138,12 @@ public final class TrackedPlayer implements PickTarget {
     private double height;
     /** A 1.14+ player's box in the crouching pose ({@code Player.POSES}: 0.6 by 1.5F). */
     public static final double CROUCHING_HEIGHT = (double) 1.5F;
+    /**
+     * A box around every place a viewer before 1.14 may show a sleeping player at, 0.2 wide and up to 0.4 off the middle
+     * of the bed's head where the server has it ({@code EntityPlayer.trySleep}).
+     */
+    private static final double BED_HALF_WIDTH = 0.5D;
+    private static final double LYING_HEIGHT = (double) 0.2F;
     /** A sneaking player's box in 1.9-1.13.2 ({@code EntityPlayer.updateSize}). */
     public static final double SNEAKING_HEIGHT = (double) 1.65F;
     /** Flag byte last sent ({@link #onFlags}), the transaction before its last sneak change, and if that is acked. */
@@ -151,6 +157,9 @@ public final class TrackedPlayer implements PickTarget {
     /** A modern server's pose and scale of this entity ({@link #onPose}, {@link #onScale}), as last sent. */
     private int shownPose;
     private float scale = 1.0F;
+    /** Whether the viewer's box follows them: {@link Protocols#boxFollowsPose}, {@link Protocols#hasRangeAndScale}. */
+    private boolean followsPose = true;
+    private boolean followsScale = true;
     /** While {@link #sizeSeq} is not negative: a pose or scale sent after that transaction may not be processed yet. */
     private long sizeSeq = -1L;
     /** The lowest height the client may show with those, 0 before any. */
@@ -176,6 +185,10 @@ public final class TrackedPlayer implements PickTarget {
 
     /** {@link #onStep}: what the next update of this entity says of itself. */
     private byte nextTicks;
+    /** The steps of the packet at hand that the viewer goes past ({@link #goesPast}), in 1/4096 blocks. */
+    private int pastX;
+    private int pastY;
+    private int pastZ;
     /** In {@link #ticks}: the update after it is of the same packet, so the client handles both at once. */
     private static final int MORE = 0x80;
     private static final int TICKS = 0x7F;
@@ -328,6 +341,9 @@ public final class TrackedPlayer implements PickTarget {
 
     /** The {@code scale} attribute ({@link ConnectionEvents#ATTRIBUTE_SCALE}), as {@link #onPose}. */
     public void onScale(double scale, long seqBefore) {
+        if (!followsScale) {
+            return;
+        }
         this.scale = (float) scale;
         resize(seqBefore);
         if (freshActive) {
@@ -356,10 +372,16 @@ public final class TrackedPlayer implements PickTarget {
 
     /** {@code EntityDimensions} of {@code Avatar.POSES}, scaled as {@code LivingEntity.getDimensions} does. */
     private double posedHalfWidth() {
+        if (!followsPose) {
+            return shownPose == ConnectionEvents.POSE_SLEEPING ? BED_HALF_WIDTH : Aabb.PLAYER_HALF_WIDTH;
+        }
         return (double) ((fixedBox() ? 0.2F : 0.6F * scale) / 2.0F);
     }
 
     private double posedHeight() {
+        if (!followsPose) {
+            return standingHeight;
+        }
         if (fixedBox()) {
             return (double) 0.2F;
         }
@@ -408,7 +430,8 @@ public final class TrackedPlayer implements PickTarget {
      */
     public double certainHeight() {
         if (lowHeight != 0.0D) {
-            return lowHeight; // a modern server's pose and scale
+            // A modern server's pose and scale; a client before 1.14 may still have the box of an earlier pose.
+            return followsPose ? lowHeight : LYING_HEIGHT;
         }
         if (poses) {
             return (flags & SNEAKING) != 0 || !flagsAcked ? CROUCHING_HEIGHT : standingHeight;
@@ -433,6 +456,8 @@ public final class TrackedPlayer implements PickTarget {
     /** As {@link #setVersion(int)} on a server of release {@code serverProtocol}. */
     void setVersion(int protocol, int serverProtocol) {
         rules = UpdateRules.of(protocol, serverProtocol);
+        followsPose = Protocols.boxFollowsPose(protocol);
+        followsScale = Protocols.hasRangeAndScale(protocol);
         if (rules.queued != (steps != null) || steps != null && rules.weighted != steps instanceof WeightRows) {
             queueSteps(rules.queued);
         }
@@ -532,22 +557,31 @@ public final class TrackedPlayer implements PickTarget {
     }
 
     /**
-     * A modern server's relative move, in 1/4096 blocks. An axis that moves is rounded to 1/4096 first, one that does
-     * not keeps its exact position ({@code VecDeltaCodec.decode}).
+     * A modern server's relative move, in 1/4096 blocks: added to the position as the viewer's release rounds it
+     * ({@link Protocols#deltaBase}). The steps of one packet that a viewer goes past reach it as one move.
      */
     void onDelta(int dx, int dy, int dz, long seq) {
-        serverX = decode(serverX, dx);
-        serverY = decode(serverY, dy);
-        serverZ = decode(serverZ, dz);
         if (goesPast()) {
+            pastX += dx;
+            pastY += dy;
+            pastZ += dz;
             return;
         }
+        serverX = decode(serverX, dx + pastX);
+        serverY = decode(serverY, dy + pastY);
+        serverZ = decode(serverZ, dz + pastZ);
+        pastX = pastY = pastZ = 0;
         enqueue(KIND_MOVE, seq);
         mirror(KIND_MOVE, seq);
     }
 
-    private static double decode(double base, int delta) {
-        return delta == 0 ? base : (Math.round(base * DELTA_STEPS) + delta) / DELTA_STEPS;
+    private double decode(double base, int delta) {
+        if (delta == 0 && rules.deltaBase != Protocols.BASE_WHOLE) {
+            return base;
+        }
+        double steps = base * DELTA_STEPS;
+        return ((rules.deltaBase == Protocols.BASE_NEAREST ? Math.round(steps) : Math.floor(steps)) + delta)
+                / DELTA_STEPS;
     }
 
     /**
@@ -556,6 +590,12 @@ public final class TrackedPlayer implements PickTarget {
      * ({@link UpdateRules#rotationOnly}).
      */
     public void onRotation(long seq) {
+        if (rules.deltaBase == Protocols.BASE_WHOLE) {
+            // Handled as a move of 0 (up to 1.14.4), and what the next move adds to (up to 1.16.1).
+            serverX = decode(serverX, 0);
+            serverY = decode(serverY, 0);
+            serverZ = decode(serverZ, 0);
+        }
         enqueue(KIND_ROTATION, seq);
         mirror(KIND_ROTATION, seq);
     }
@@ -757,6 +797,8 @@ public final class TrackedPlayer implements PickTarget {
         sneaked = from.sneaked;
         shownPose = from.shownPose;
         scale = from.scale;
+        followsPose = from.followsPose;
+        followsScale = from.followsScale;
         sizeSeq = from.sizeSeq;
         lowHeight = from.lowHeight;
         serverX = from.serverX;
@@ -2095,7 +2137,7 @@ public final class TrackedPlayer implements PickTarget {
 
     /** Whether a modern server told this player's pose or scale: {@link #halfWidth} and {@link #height} are of those. */
     public boolean sized() {
-        return lowHeight != 0.0D;
+        return followsPose && lowHeight != 0.0D;
     }
 
     /** Whether the client may still show an earlier pose or scale: the box is the larger of them. */

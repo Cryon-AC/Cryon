@@ -44,6 +44,7 @@ public final class SelfState {
     private float tickPitch;
 
     private boolean sneaking;
+    private boolean sneakToldLate;
     private long sneakChangedTick = Long.MIN_VALUE;
     private volatile boolean legacyEye;
     private boolean sprinting;
@@ -377,10 +378,16 @@ public final class SelfState {
     /**
      * True if the eye may be anywhere between the sneaking and the standing height: the sneak state changed this tick
      * (1.8), or in the last 12 ticks for a 1.7 client, whose {@code ySize} (0.2 while sneaking, times 0.4 per move)
-     * lowers the eye and decays over the ticks after the key is released.
+     * lowers the eye and decays over the ticks after the key is released; always for a client whose sneaking its server
+     * hears late ({@link #setSneakToldLate}).
      */
     public boolean eyeHeightUncertain() {
-        return sneakChangedWithin(legacyEye ? 12 : 1);
+        return sneakToldLate || sneakChangedWithin(legacyEye ? 12 : 1);
+    }
+
+    /** {@code Protocols.sneakToldLate}: the client may already sneak, or stand, without a word of it yet. */
+    public void setSneakToldLate(boolean late) {
+        sneakToldLate = late;
     }
 
     /** 1.7 client: see {@link #eyeHeightUncertain}. */

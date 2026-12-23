@@ -41,6 +41,10 @@ public final class ModernEngine implements ServerEngine {
 
     @Override
     public void start() {
+        // A client before 1.17 has no pings: ViaBackwards answers ours itself, at once, unless told to make them the
+        // window transactions that such a client answers (ViaBackwardsConfig.handlePingsAsInvAcknowledgements, read for
+        // every ping). Its latency, and with it what it saw, would be unknown.
+        System.setProperty("com.viaversion.handlePingsAsInvAcknowledgements", "true");
         ModernItems.load();
     }
 

@@ -192,6 +192,8 @@ public final class VanillaCombatSimulation {
         public double poseChance;
         /** Modern server: chance per odd server tick of a new scale for the target or the attacker, or a new reach. */
         public double attributeChance;
+        /** Modern server: chance per odd server tick that the attacker starts or stops gliding, as the server tells it. */
+        public double glideChance;
     }
 
     /** The blocks a client ray-traces. */
@@ -268,6 +270,16 @@ public final class VanillaCombatSimulation {
     private int ePose;
     private float eScale = 1.0F;
     private float eScaleNext = 1.0F;
+    /** A client before 1.14 shows a sleeping target up to 0.4 off its place ({@code EntityPlayer.trySleep}). */
+    private double eAsideX;
+    private double eAsideZ;
+    /** Own glide: told by the server, as the client has it, and its eye. */
+    private boolean glides;
+    private boolean cGlides;
+    private boolean cLowEye;
+    /** ViaBackwards' {@code PlayerStorage}: the sneak state it last heard, and the one it last told the server. */
+    private boolean trackedSneak;
+    private boolean toldSneak;
     private float eWidth = 0.6F;
     private float eHeight = 1.8F;
 
@@ -578,9 +590,59 @@ public final class VanillaCombatSimulation {
         final int pose = new int[]{ConnectionEvents.POSE_STANDING, ConnectionEvents.POSE_CROUCHING,
                 ConnectionEvents.POSE_SWIMMING, ConnectionEvents.POSE_FALL_FLYING,
                 ConnectionEvents.POSE_SLEEPING}[random.nextInt(5)];
+        final boolean roomless = random.nextInt(3) == 0;
         toClient(now, (s, n) -> s.serverEntityPose(n, TARGET_ID, pose), () -> {
             ePose = pose;
-            targetBox();
+            if (cfg.protocol < Protocols.V1_14) {
+                olderTargetBox(roomless);
+            } else {
+                targetBox();
+            }
+        });
+    }
+
+    /**
+     * {@code EntityPlayer.updateSize} (1.9-1.13.2), from the flags ViaBackwards makes of the pose: another box only where
+     * it is free of blocks. 1.7 and 1.8 know but the sleeping one.
+     */
+    private void olderTargetBox(boolean roomless) {
+        eAsideX = 0.0D;
+        eAsideZ = 0.0D;
+        eWidth = 0.6F;
+        if (ePose == ConnectionEvents.POSE_SLEEPING) {
+            eWidth = 0.2F;
+            eHeight = 0.2F;
+            double aside = random.nextBoolean() ? (double) 0.4F : -(double) 0.4F;
+            if (random.nextBoolean()) {
+                eAsideX = aside;
+            } else {
+                eAsideZ = aside;
+            }
+            return;
+        }
+        boolean older = !Protocols.newerThan18(cfg.protocol);
+        float height = older ? 1.8F : ePose == ConnectionEvents.POSE_FALL_FLYING
+                || ePose == ConnectionEvents.POSE_SWIMMING && cfg.protocol >= Protocols.V1_13 ? 0.6F
+                : ePose == ConnectionEvents.POSE_CROUCHING ? 1.65F : 1.8F;
+        if (!roomless || eHeight < 0.6F) {
+            eHeight = height;
+        }
+    }
+
+    /**
+     * The attacker starts to glide, or stops: with {@code EntityPlayer.updateSize} up to 1.13.2 its eye follows at the
+     * end of its next tick, and after a glide only where it has room to stand.
+     */
+    private void glide(long now) {
+        glides = !glides;
+        final int pose = glides ? ConnectionEvents.POSE_FALL_FLYING : random.nextBoolean()
+                ? ConnectionEvents.POSE_STANDING : ConnectionEvents.POSE_CROUCHING;
+        toClient(now, (s, n) -> s.serverEntityPose(n, SELF_ID, pose), () -> {
+            cGlides = pose == ConnectionEvents.POSE_FALL_FLYING
+                    || cfg.protocol < Protocols.V1_14 && cGlides && pose == ConnectionEvents.POSE_CROUCHING;
+            if (cfg.protocol >= Protocols.V1_14) {
+                cLowEye = cGlides;
+            }
         });
     }
 
@@ -590,6 +652,9 @@ public final class VanillaCombatSimulation {
         final int id = which == 2 ? TARGET_ID : SELF_ID;
         final int attribute = which == 0 ? ConnectionEvents.ATTRIBUTE_ENTITY_RANGE : ConnectionEvents.ATTRIBUTE_SCALE;
         toClient(now, (s, n) -> s.serverEntityAttribute(n, id, attribute, value), () -> {
+            if (cfg.protocol < Protocols.V1_20_5) {
+                return; // Protocol1_20_5To1_20_3 leaves both attributes out
+            }
             if (which == 0) {
                 cRange = value;
             } else if (which == 1) {
@@ -602,6 +667,9 @@ public final class VanillaCombatSimulation {
 
     /** {@code LivingEntity.tick}: a new scale reaches the box and the eye here ({@code refreshDirtyAttributes}). */
     private void tickScales() {
+        if (cfg.protocol < Protocols.V1_14) {
+            cLowEye = cGlides && Protocols.newerThan18(cfg.protocol);
+        }
         cScale = cScaleNext;
         if (eScale != eScaleNext) {
             eScale = eScaleNext;
@@ -635,6 +703,16 @@ public final class VanillaCombatSimulation {
     }
 
     private void serverTick(int tick, long now, short unused) {
+        if (Protocols.sneakToldLate(cfg.protocol, cfg.serverProtocol)) {
+            // PlayerPacketsTickTask: the keys of the client's last movement, with the sneak state heard since.
+            wire.add(new Timed(now, order++, (s, n) -> {
+                if (toldSneak != trackedSneak) {
+                    toldSneak = trackedSneak;
+                    s.clientEntityAction(n, toldSneak ? ConnectionEvents.ACTION_START_SNEAKING
+                            : ConnectionEvents.ACTION_STOP_SNEAKING);
+                }
+            }));
+        }
         // Own transaction at tick start; another right after this tick's entity updates if there were any
         // (the platform adapter sends one after each outbound burst of entity packets).
         sendTransaction(now);
@@ -687,6 +765,10 @@ public final class VanillaCombatSimulation {
                 if (random.nextDouble() < cfg.attributeChance) {
                     sent = true;
                     changeAttribute(now);
+                }
+                if (cfg.glideChance > 0 && random.nextDouble() < cfg.glideChance) {
+                    sent = true;
+                    glide(now);
                 }
             }
             if (sent && cfg.postTransaction) {
@@ -928,6 +1010,8 @@ public final class VanillaCombatSimulation {
                     bZ -= mz / md * cfg.boxShift;
                 }
             }
+            bX += eAsideX;
+            bZ += eAsideZ;
             double mobHalf = cfg.mobType >= 0 ? clientMobHalfWidth() : 0.0;
             double half = (double) (eWidth / 2.0F);
             Aabb box = (modernServer()
@@ -1065,7 +1149,12 @@ public final class VanillaCombatSimulation {
         }
         if (sneaking != sentSneaking) {
             final int action = sneaking ? ConnectionEvents.ACTION_START_SNEAKING : ConnectionEvents.ACTION_STOP_SNEAKING;
-            tickPacket(frameTime, (s, n) -> s.clientEntityAction(n, action));
+            if (Protocols.sneakToldLate(cfg.protocol, cfg.serverProtocol)) {
+                final boolean now = sneaking;
+                tickPacket(frameTime, (s, n) -> trackedSneak = now);
+            } else {
+                tickPacket(frameTime, (s, n) -> s.clientEntityAction(n, action));
+            }
             sentSneaking = sneaking;
         }
         headYaw = cYaw;
@@ -1175,8 +1264,8 @@ public final class VanillaCombatSimulation {
     }
 
     private double eyeHeight() {
-        if (cfg.swimming) {
-            return 0.4F;
+        if (cfg.swimming || cLowEye) {
+            return cScale == 1.0F ? (double) 0.4F : (double) (0.4F * cScale);
         }
         double eye = sneaking ? Protocols.sneakEyeHeight(cfg.protocol) : (double) 1.62F;
         return cScale == 1.0F ? eye : (double) ((float) eye * cScale);

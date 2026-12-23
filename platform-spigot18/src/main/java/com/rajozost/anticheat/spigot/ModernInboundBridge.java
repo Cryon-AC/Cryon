@@ -99,11 +99,11 @@ final class ModernInboundBridge implements PacketListener {
             }
             boolean answer = session.takeConfirmed();
             if (hasPos && hasLook && !answer
-                    && (session.protocol() < Protocols.V1_21 || session.engine().protocol() < Protocols.V1_21)
+                    && Protocols.useSendsPosition(Math.min(session.protocol(), session.engine().protocol()))
                     && session.offerUse(now, loc.getX(), loc.getY(), loc.getZ(), loc.getYaw(), loc.getPitch(),
                             flying.isOnGround())) {
-                // Maybe one before a use-item packet (UseRotations): a 1.20.5-1.20.6 client's own, or ViaVersion's for
-                // a 1.21+ client on such a server. The next packet tells.
+                // Maybe one before a use-item packet (UseRotations): a 1.17-1.20.6 client's own, or ViaVersion's for a
+                // 1.21+ client on a server before that. The next packet tells.
                 return;
             }
             if (!answer) {

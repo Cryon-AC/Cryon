@@ -2,10 +2,12 @@ package com.rajozost.anticheat.core.self;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.latency.SyncedValue;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * What only a modern server tells its client about itself and an attack depends on: how far it reaches, its scale and
- * its pose. Null in {@code PlayerContext} on a 1.8.8 server, where none of it exists. Network thread.
+ * its pose, as far as the client's release has them. Null in {@code PlayerContext} on a 1.8.8 server, where none of it
+ * exists. Network thread.
  */
 public final class ModernSelf {
 
@@ -19,11 +21,30 @@ public final class ModernSelf {
     /** 1 for a pose with the low eye (gliding, swimming, crawling, a riptide spin), else 0. */
     private final SyncedValue lowPose = new SyncedValue(0.0D);
     private int pose;
+    /** {@link Protocols#hasRangeAndScale}: else it hits up to 3 blocks away, in creative 6, and has no scale. */
+    private boolean ranged = true;
+    private boolean swims = true;
+    private boolean boxFollowsPose = true;
     /** Own pings sent when the client last started to glide. */
     private long glideSeq = Long.MIN_VALUE;
 
-    /** Returns false for an attribute that is none of these. */
+    /** The client's release: told before anything else of it is. */
+    public void setVersion(int protocol) {
+        ranged = Protocols.hasRangeAndScale(protocol);
+        swims = Protocols.swims(protocol);
+        boxFollowsPose = Protocols.boxFollowsPose(protocol);
+    }
+
+    /** Whether the server decides how far the client reaches ({@link #entityRange}). */
+    public boolean ranged() {
+        return ranged;
+    }
+
+    /** Returns false for an attribute that is none of these, or that the client does not get. */
     public boolean onAttribute(int attribute, double value, long seqBefore) {
+        if (!ranged) {
+            return false;
+        }
         if (attribute == ConnectionEvents.ATTRIBUTE_ENTITY_RANGE) {
             entityRange.set(value, seqBefore);
         } else if (attribute == ConnectionEvents.ATTRIBUTE_SCALE) {
@@ -37,12 +58,14 @@ public final class ModernSelf {
     /**
      * The server's pose for the client itself. The client works out its own, which the server follows with its packets:
      * an elytra start is seen at once ({@link #onGlide}); a crawl under a block that was just placed shows here up to a
-     * round trip late.
+     * round trip late. A client before 1.14 keeps the low box and eye of a glide or a swim until it has room to stand,
+     * one before 1.13 neither swims nor spins.
      */
     public void onPose(int pose, long seqBefore) {
         this.pose = pose;
-        boolean low = pose == ConnectionEvents.POSE_FALL_FLYING || pose == ConnectionEvents.POSE_SWIMMING
-                || pose == ConnectionEvents.POSE_SPIN_ATTACK;
+        boolean low = pose == ConnectionEvents.POSE_FALL_FLYING
+                || swims && (pose == ConnectionEvents.POSE_SWIMMING || pose == ConnectionEvents.POSE_SPIN_ATTACK)
+                || !boxFollowsPose && pose != ConnectionEvents.POSE_STANDING && lowPose.latest() > 0.0D;
         lowPose.set(low ? 1.0D : 0.0D, seqBefore);
     }
 
@@ -53,15 +76,21 @@ public final class ModernSelf {
 
     public void onAcked(long ackedSeq) {
         entityRange.onAcked(ackedSeq);
-        lowPose.onAcked(ackedSeq);
+        if (boxFollowsPose) {
+            lowPose.onAcked(ackedSeq);
+        }
     }
 
     /**
      * The client's tick ended: a scale it had processed is in its box and eye height from now on, not before
-     * ({@code LivingEntity.tick}: {@code refreshDirtyAttributes}, after the tick's attacks).
+     * ({@code LivingEntity.tick}: {@code refreshDirtyAttributes}, after the tick's attacks), and before 1.14 so is the
+     * pose ({@code EntityPlayer.updateSize}).
      */
     public void endTick(long ackedSeq) {
         scale.onAcked(ackedSeq);
+        if (!boxFollowsPose) {
+            lowPose.onAcked(ackedSeq);
+        }
     }
 
     /**

@@ -107,6 +107,23 @@ class ServerRotationTest {
         assertEquals(0, ctx.unansweredTeleports());
     }
 
+    /** ViaBackwards answers for a client before 1.21.2 as the rotation passes it: no word of the client. */
+    @Test
+    void theTranslatorsOwnAnswerIsNothingOfTheClient() {
+        join(Protocols.V1_20);
+        look(1, 10F, 5F, true);
+        ctx.serverRotation(1, 90F, 30F, 0);
+        look(1, 90F, 30F, false);
+        ping();
+        assertEquals(10F, ctx.self().yaw());
+        assertEquals(5F, ctx.self().pitch());
+        look(2, 90F, 30.000002F, true); // it looked at the point: a tick of its own
+        assertEquals(Arrays.asList(1L, 2L), ticks);
+        assertEquals(0, ctx.packetAnswers());
+        pong(id);
+        assertEquals(0, ctx.unansweredTeleports());
+    }
+
     /** {@code ClientboundPlayerLookAtPacket}: the client turns and sends nothing for it. */
     @Test
     void aPointToLookAtIsNotAnswered() {

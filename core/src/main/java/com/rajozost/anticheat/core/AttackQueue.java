@@ -96,9 +96,11 @@ final class AttackQueue {
      * A 1.9+ client: its eye at an attack is the one of the sneak state it last sent. It sends every change in the tick
      * that made it, after that tick's attacks (the pose follows in the same tick, docs/CLIENT-1.9.md), and picks the next
      * tick's target with it. So the state when the attack arrived is certain, and a client that toggles sneaking between
-     * its hits does not get both heights (0.35 apart from 1.14).
+     * its hits does not get both heights (0.35 apart from 1.14). Not so where the server hears of it late
+     * ({@link Protocols#sneakToldLate}): then either height may be the eye's.
      */
     private boolean sneakAtArrival;
+    private boolean maySwim;
 
     AttackQueue(PlayerContext owner, LatencyTracker latency, SelfState self, EntityTracker entities,
                 EntityTracker mobs, GameModeTracker gameMode, ContextListeners listeners) {
@@ -313,20 +315,24 @@ final class AttackQueue {
     /** The client's release and whether each of its ticks ends with a flying packet ({@link AttackGeometry#setVersion}). */
     void setVersion(int protocol, boolean tickEnd, int serverProtocol) {
         geometry.setVersion(protocol, tickEnd);
-        sneakAtArrival = Protocols.newerThan18(protocol);
+        boolean toldLate = Protocols.sneakToldLate(protocol, serverProtocol);
+        self.setSneakToldLate(toldLate);
+        sneakAtArrival = Protocols.newerThan18(protocol) && !toldLate;
+        maySwim = Protocols.swims(protocol);
         if (serverProtocol != Protocols.V1_8) {
-            geometry.nativeItems();
+            geometry.nativeServer();
         }
     }
 
     /**
      * How far the client may hit an entity, for a pick with everything written before transaction {@code processedSeq}
      * processed (-1: what it answered). 1.8 clients: 6.0 in creative ({@code PlayerControllerMP.extendedReach}), else
-     * 3.0, and ViaVersion gives newer ones the same; a modern server tells the client its reach.
+     * 3.0, as every client before 1.20.5, and ViaVersion gives newer ones the same; a modern server tells those their
+     * reach.
      */
     private double reach(boolean legacy, long processedSeq) {
         ModernSelf modern = owner.modernSelf();
-        if (modern != null) {
+        if (modern != null && modern.ranged()) {
             return modern.entityRange(processedSeq);
         }
         return gameMode.possiblyAtPick(GameModeTracker.CREATIVE, legacy, processedSeq)
@@ -338,13 +344,16 @@ final class AttackQueue {
      * the last tick began (the pose follows a tick later), and it may fly with the abilities.
      */
     private void pose() {
-        boolean low = maySprint();
         ModernSelf modern = owner.modernSelf();
         if (modern != null) {
-            low |= modern.lowPosePossible(latency.sentSequence());
             geometry.setScale(modern.scale());
         }
-        geometry.setPose(low, owner.possiblyMayFly());
+        geometry.setPose(lowPossible(), owner.possiblyMayFly());
+    }
+
+    private boolean lowPossible() {
+        ModernSelf modern = owner.modernSelf();
+        return maySwim && maySprint() || modern != null && modern.lowPosePossible(latency.sentSequence());
     }
 
     private boolean maySprint() {
@@ -534,7 +543,7 @@ final class AttackQueue {
         geometry.setPose(false, mayFly);
         double ray = freshRay(i, fresh, sneaking, sneakUncertain, curYaw, curPitch, target);
         double point = freshPoint(i, fresh, sneaking, sneakUncertain, target);
-        geometry.setPose(maySprint(), mayFly);
+        geometry.setPose(lowPossible(), mayFly);
         if (geometry.maySwim() && ray > r.reachLimit) {
             r.setFresh(ray, point, freshRay(i, fresh, sneaking, sneakUncertain, curYaw, curPitch, target),
                     freshPoint(i, fresh, sneaking, sneakUncertain, target));

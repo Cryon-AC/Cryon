@@ -5,8 +5,9 @@ import java.util.Random;
 
 /**
  * Where one client shows one other entity, by its own release's rules: written down from the decompiled clients (1.7.10,
- * 1.8.9, 1.9.4, 1.12.2, 1.14.4, 1.15.2, 1.16.1, 1.16.2, 1.16.5, 1.20.1, 1.20.2, 1.21.4, 1.21.5, 1.21.8, 1.21.9,
- * 1.21.11, 26.3, 26.4) with ViaRewind's and ViaVersion's packets, independently of the model under test
+ * 1.8.9, 1.9.4, 1.12.2, 1.14.4, 1.15.2, 1.16.1, 1.16.2, 1.16.5, 1.19.2, 1.19.3, 1.20.1, 1.20.2, 1.21.4, 1.21.5,
+ * 1.21.8, 1.21.9, 1.21.11, 26.3, 26.4) with the packets of ViaRewind, ViaVersion and ViaBackwards, independently of the
+ * model under test
  * ({@code TrackedPlayer}, {@code StepRows}, {@code UpdateRules}).
  */
 public final class ClientEntityView {
@@ -30,6 +31,13 @@ public final class ClientEntityView {
     private double serverX;
     private double serverY;
     private double serverZ;
+    /** Up to 1.16.1: the same in 1/4096 blocks. */
+    private long wholeX;
+    private long wholeY;
+    private long wholeZ;
+    private long sumX;
+    private long sumY;
+    private long sumZ;
     /** Steps left; for 26.4+ 1 while the interpolation runs. */
     private int inc;
 
@@ -55,6 +63,7 @@ public final class ClientEntityView {
 
     /** A 26.3+ server's paths as the client gets them: nothing starts at once, a move without steps is one interval. */
     private final boolean paths;
+    private final boolean modern;
     /** The steps of the packet being read: end and ticks. */
     private final ArrayDeque<double[]> path = new ArrayDeque<>();
 
@@ -65,6 +74,7 @@ public final class ClientEntityView {
     public ClientEntityView(int protocol, int serverProtocol, boolean mob, long rotationSeed) {
         this.protocol = protocol;
         this.paths = serverProtocol >= 777;
+        this.modern = serverProtocol != 47;
         this.updateInterval = mob ? 3 : 2;
         this.rotations = new Random(rotationSeed);
     }
@@ -79,6 +89,7 @@ public final class ClientEntityView {
         x = tx = sx;
         y = ty = sy;
         z = tz = sz;
+        whole();
         reset();
     }
 
@@ -90,16 +101,37 @@ public final class ClientEntityView {
 
     /** A step of a 26.3+ server's move ({@code VecDelta.Stepped}); {@code more}: the packet has another. */
     public void deltaStep(int ticks, boolean more, long dx, long dy, long dz) {
+        if (protocol < 777) {
+            olderDelta(more, dx, dy, dz);
+            return;
+        }
         decode(dx, dy, dz);
         pathStep(ticks, more);
     }
 
     /** A step of a 26.3+ server's position sync ({@code PositionPath.Stepped}). */
     public void syncStep(int ticks, boolean more, double sx, double sy, double sz) {
+        if (protocol < 777) {
+            if (!more) {
+                sync(sx, sy, sz); // only where it ends
+            }
+            return;
+        }
         serverX = sx;
         serverY = sy;
         serverZ = sz;
         pathStep(ticks, more);
+    }
+
+    /** A step of a move as {@code EntityPacketRewriter26_3} (ViaBackwards) gives them to a client before 26.3: added up. */
+    private void olderDelta(boolean more, long dx, long dy, long dz) {
+        sumX += dx;
+        sumY += dy;
+        sumZ += dz;
+        if (!more) {
+            delta(sumX, sumY, sumZ);
+            sumX = sumY = sumZ = 0L;
+        }
     }
 
     private void pathStep(int ticks, boolean more) {
@@ -133,6 +165,23 @@ public final class ClientEntityView {
     }
 
     private void decode(long dx, long dy, long dz) {
+        if (protocol < 751) {
+            // handleEntityMovement: serverPosX += packet.getX(), shown at serverPosX / 4096.0D.
+            wholeX += dx;
+            wholeY += dy;
+            wholeZ += dz;
+            serverX = (double) wholeX / 4096.0D;
+            serverY = (double) wholeY / 4096.0D;
+            serverZ = (double) wholeZ / 4096.0D;
+            return;
+        }
+        if (protocol < 761) {
+            // updateEntityPosition: packetToEntity(entityToPacket(position.x) + xa) on an axis that moves.
+            serverX = dx == 0L ? serverX : (double) (lfloor(serverX * 4096.0D) + dx) / 4096.0D;
+            serverY = dy == 0L ? serverY : (double) (lfloor(serverY * 4096.0D) + dy) / 4096.0D;
+            serverZ = dz == 0L ? serverZ : (double) (lfloor(serverZ * 4096.0D) + dz) / 4096.0D;
+            return;
+        }
         if (dx != 0L) {
             serverX = (double) (Math.round(serverX * 4096.0) + dx) / 4096.0;
         }
@@ -144,11 +193,24 @@ public final class ClientEntityView {
         }
     }
 
+    private static long lfloor(double v) {
+        long l = (long) v;
+        return v < (double) l ? l - 1L : l;
+    }
+
+    /** Up to 1.16.1 the position is kept in 1/4096 blocks ({@code setPacketCoordinates}). */
+    private void whole() {
+        wholeX = lfloor(serverX * 4096.0D);
+        wholeY = lfloor(serverY * 4096.0D);
+        wholeZ = lfloor(serverZ * 4096.0D);
+    }
+
     /** {@code ClientboundEntityPositionSyncPacket} (up to 1.21.1 {@code ClientboundTeleportEntityPacket}). */
     public void sync(double sx, double sy, double sz) {
         serverX = sx;
         serverY = sy;
         serverZ = sz;
+        whole();
         placeAt(sx, sy, sz);
     }
 
@@ -235,6 +297,9 @@ public final class ClientEntityView {
             return;
         }
         if (protocol < 573) {
+            if (modern) {
+                decode(0L, 0L, 0L);
+            }
             tx = serverX;
             ty = serverY;
             tz = serverZ;
