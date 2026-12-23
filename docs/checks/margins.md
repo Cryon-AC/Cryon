@@ -15,7 +15,7 @@ value and who it came from are stored in `plugins/Cryon/margins.properties` (`Ma
 | `reach.ray` shortest ray at a hit within 3.0 | ReachA | 3.0 blocks |
 | `reach.point` closest point at a hit within 3.0 | HitboxA | 3.0 blocks |
 | `prediction.offset` largest offset on an accepted tick | PredictionA | (the tolerance varies per tick) |
-| `knockback.hold` longest hold after knockback | KnockbackDelayA | 21 ms + `margin` |
+| `knockback.hold` longest hold after knockback | KnockbackDelayB | 8 ms + `margin` |
 | `cps.5s` / `cps.1s` highest click rate over 5 s / clicks in one second | AutoClickerA | `margin` (5 s) |
 | `ping.excess` game ping above network ping | PingSpoofC | `margin` |
 | `ping.hold` longest hold after kernel ACK | PingSpoofD | `margin` |
@@ -41,4 +41,4 @@ time, over corpus, archive and simulator patterns, and writes the strictest valu
 and the cheat failures it gains (`build/margin-audit.md` / `.tsv`, about 10 min for 16 checks with
 `-Dmargins.audit.threads=4`). `-Dsimulator.humanSeeds=n` plays every fitted human scenario (`docs/HUMAN-MODEL.md`) with
 n seeds. Not in CI. Last runs and their reading: `docs/research/margin-audit-2026-12-22.md` (Aim, KillAura, AutoClicker,
-with the human model) and `docs/research/margin-audit-2026-12-20.md` (every check).
+with the human model).

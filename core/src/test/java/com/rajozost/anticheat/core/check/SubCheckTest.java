@@ -57,8 +57,8 @@ class SubCheckTest {
     void manyPassesAtOnce() {
         UUID id = UUID.randomUUID();
         CheckSettings small = new CheckSettings(true, true, 2.5D, 0.002D, 0.0D);
-        SubCheck bulk = new SubCheck(CheckType.TIMER_C);
-        SubCheck single = new SubCheck(CheckType.TIMER_C);
+        SubCheck bulk = new SubCheck(CheckType.TIMER_A);
+        SubCheck single = new SubCheck(CheckType.TIMER_A);
         bulk.failWeighted(id, "p", 0L, small, v -> { }, 2.0D, 1.0D, "x");
         single.failWeighted(id, "p", 0L, small, v -> { }, 2.0D, 1.0D, "x");
         bulk.pass(small, 300L);
@@ -74,7 +74,7 @@ class SubCheckTest {
         assertEquals(0.0D, bulk.buffer(), "never below 0");
 
         CheckSettings none = new CheckSettings(true, true, 2.5D, 0.0D, 0.0D);
-        SubCheck kept = new SubCheck(CheckType.TIMER_C);
+        SubCheck kept = new SubCheck(CheckType.TIMER_A);
         kept.failWeighted(id, "p", 0L, none, v -> { }, 2.0D, 1.0D, "x");
         kept.pass(none, Long.MAX_VALUE);
         assertEquals(2.0D, kept.buffer(), "decay 0 keeps the buffer, in one step");

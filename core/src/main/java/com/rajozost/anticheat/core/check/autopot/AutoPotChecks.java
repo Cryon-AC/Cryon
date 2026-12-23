@@ -17,18 +17,6 @@ import java.util.function.Supplier;
 /**
  * Silent slot switches and rotations around an item use, exact per client tick. Measurements and the client's order of
  * keys, uses and slot packets: {@code docs/checks/autopot.md}.
- * <ul>
- *   <li><b>AutoPotA</b>: a slot change or a drop after a use or an attack in the same tick. The client reads the hotbar
- *       and drop keys before its attack and use loops, so it never does.</li>
- *   <li><b>AutoPotB</b>: a use sent after a tick that jumped {@value #MIN_JUMP_DEGREES} degrees or more, with the next
- *       tick back within {@code margin} degrees. A 1.17+ use carries its own rotation, and there the next flying packet
- *       must have exactly that one (not while riding or {@value #FORCED_GRACE_TICKS} ticks after a server rotation).</li>
- *   <li><b>AutoPotC</b>: the share of heals within {@value #REFLEX_TICKS} ticks of a health drop, over all sessions
- *       ({@link #setLongTermHeals}): judged from {@value #LONG_TERM_MIN} heals on, every {@value #LONG_TERM_STEP} new ones.</li>
- * </ul>
- * Not judged while the camera may be on another entity, around a server rotation, or in creative and spectator. For a
- * client that skips idle ticks A and B judge only spans proven one tick ({@link TickSpans}), and C counts the most ticks
- * a span may hold. O(1) per packet, no allocation unless it reports.
  */
 public final class AutoPotChecks extends CheckFamily implements PlayerContext.FlagListener,
         PlayerContext.PlaceListener, PlayerContext.DigListener, PlayerContext.TickListener,

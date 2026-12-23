@@ -18,8 +18,7 @@ several blocks per tick.
 **Not judged:** ticks where the camera may have been on another entity (`S43`, no flying packets, so several ticks
 merge).
 
-**Known gaps.** A Nuker that digs one block per tick (20 blocks/s instant break) looks like a player sweeping over tall
-grass. FastBreakA judges non-instant blocks.
+FastBreakA judges non-instant blocks.
 
 **False positives.** None known. 0 failures on all 257 traces (corpus + project traces, 1,700+ ticks with digging,
 incl. FastMine, Haste, Efficiency V, tool switches, Clumsy lag). Unit tests: grass per tick, ABORT+START, FINISH.

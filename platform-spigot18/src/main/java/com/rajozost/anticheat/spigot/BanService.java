@@ -2,7 +2,6 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.Violation;
-import com.rajozost.anticheat.core.notify.DiscordPayload;
 import com.rajozost.anticheat.core.punish.BanTracker;
 import com.rajozost.anticheat.core.punish.BanWave;
 import com.rajozost.anticheat.core.punish.Escalation;
@@ -24,7 +23,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Auto-bans of the {@link CheckService}: a verdict is banned now or queued for the next ban wave
- * ({@code punishment.ban-wave}), with the escalating length, the log line, the history, staff chat and Discord.
+ * ({@code punishment.ban-wave}), with the escalating length, the log line, the history and staff chat.
  */
 final class BanService {
 
@@ -108,10 +107,6 @@ final class BanService {
         service.staff(ChatTheme.PREFIX + ChatColor.AQUA
                 + entry.name + ChatColor.GOLD + (again ? " still in ban wave" : " added to ban wave") + ChatColor.WHITE
                 + " (" + entry.summary + "), next wave in " + when + ChatColor.GRAY + " (" + entry.last + ")");
-        if (!again) {
-            service.discord().embed(entry.name + " added to ban wave", "Banned at the next wave (in about " + when + ").",
-                    DiscordPayload.ORANGE, "Reason", entry.summary, "Last flag", entry.last, "By", entry.by);
-        }
         return true;
     }
 
@@ -158,14 +153,6 @@ final class BanService {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
         }
         service.staff(message);
-        service.discord().embed(entry.name + " banned (" + (minutes > 0 ? banLengthText(minutes) : "permanent") + ")", null,
-                DiscordPayload.RED, "Reason", entry.summary, "Last flag", entry.last, "Ban no.",
-                String.valueOf(priorBans + 1), "By", entry.by);
-    }
-
-    private static String banLengthText(long minutes) {
-        return minutes % 1440L == 0L ? (minutes / 1440L) + " d" : minutes % 60L == 0L ? (minutes / 60L) + " h"
-                : minutes + " min";
     }
 
     /** Main thread: loads the saved queue and starts the wave clock (checked every 30 s). */
@@ -224,8 +211,6 @@ final class BanService {
         service.staff(ChatTheme.PREFIX + ChatColor.RED
                 + "Ban wave: " + ChatColor.AQUA + names.size() + ChatColor.WHITE + " player(s) banned: "
                 + ChatColor.AQUA + String.join(", ", names));
-        service.discord().embed("Ban wave: " + names.size() + " player(s) banned", String.join(", ", names),
-                DiscordPayload.RED);
     }
 
     private File file() {

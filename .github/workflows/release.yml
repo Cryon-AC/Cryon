@@ -1,10 +1,10 @@
 name: Release
 run-name: Release ${{ github.event_name == 'push' && github.ref_name || format('v{0} (dry run)', inputs.version) }}
 
-# docs/RELEASING.md. A pushed tag v<major>.<minor>.<patch> on main builds Cryon-<version>.jar and
-# Cryon-Proxy-<version>.jar, writes the changelog from the PRs merged since the previous v* tag and opens a DRAFT
-# GitHub release with both jars; the owner reads it and presses Publish. By hand (Actions -> Release -> Run workflow)
-# it is a dry run: the same jars and changelog as an artifact, no tag and no release.
+# docs/RELEASING.md. A pushed tag v<major>.<minor>.<patch> on main builds Cryon-<version>.jar,
+# writes the changelog from the PRs merged since the previous v* tag and opens a DRAFT
+# GitHub release with the jar; the owner reads it and presses Publish. By hand (Actions -> Release -> Run workflow)
+# it is a dry run: the same jar and changelog as an artifact, no tag and no release.
 # The tagged commit must have a green "build" run (every test job), so a release is never cut from a red main.
 on:
   push:
@@ -68,13 +68,13 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Jars
+      - name: Jar
         env:
           RELEASE_VERSION: ${{ steps.v.outputs.version }}
         run: |
           ./gradlew assemble --no-daemon
           mkdir -p dist
-          cp "platform-spigot18/build/libs/Cryon-$RELEASE_VERSION.jar" "platform-proxy/build/libs/Cryon-Proxy-$RELEASE_VERSION.jar" dist/
+          cp "platform-spigot18/build/libs/Cryon-$RELEASE_VERSION.jar" dist/
           (cd dist && sha256sum *.jar > SHA256SUMS)
       - name: Changelog
         env:

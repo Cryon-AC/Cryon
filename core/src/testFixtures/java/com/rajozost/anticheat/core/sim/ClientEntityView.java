@@ -152,11 +152,6 @@ public final class ClientEntityView {
         placeAt(sx, sy, sz);
     }
 
-    /** {@code ClientboundTeleportEntityPacket} of 1.21.2+: the position codec keeps its base. */
-    public void teleportShown(double sx, double sy, double sz) {
-        placeAt(sx, sy, sz);
-    }
-
     // ---- packets (fixed point, 1/32)
 
     /** {@code S0C}/{@code S0F}. */

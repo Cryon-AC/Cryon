@@ -13,8 +13,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.velocity.MotionView;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 
 import org.junit.jupiter.api.Test;
@@ -44,27 +43,11 @@ class VelocityWindowTest {
     });
     /** The Velocity family on the same client (open flat ground, as {@link #world}). */
     final List<String> velocityFailures = new ArrayList<>();
-    private final VelocityChecks velocityChecks = new VelocityChecks(CheckConfig::defaults, v -> {
+    private final JumpResetChecks velocityChecks = new JumpResetChecks(CheckConfig::defaults, v -> {
         if (v.check.family().equals("Velocity")) {
             velocityFailures.add(this.tick + ": " + v.check + " " + v.detail);
         }
     });
-    private static final MotionView OPEN = new MotionView() {
-        @Override
-        public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
-            return b >= 0.0D;
-        }
-
-        @Override
-        public boolean plainFloor(double x, double y, double z, long acked) {
-            return true;
-        }
-
-        @Override
-        public boolean solidFloor(double minX, double minZ, double maxX, double maxZ, double feetY, long acked) {
-            return true;
-        }
-    };
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final PlayerPhysics client = new PlayerPhysics();
     private final ArrayDeque<Object[]> inFlight = new ArrayDeque<>();
@@ -89,7 +72,6 @@ class VelocityWindowTest {
         ctx.addHealthListener(checks);
         ctx.addTickListener((pc, n) -> checks.drain(world));
         ctx.addListeners(velocityChecks);
-        ctx.addTickListener((pc, n) -> velocityChecks.drain(OPEN));
         ctx.serverJoinGame(0L, 1);
         client.x = 0.5;
         client.y = 0.0;

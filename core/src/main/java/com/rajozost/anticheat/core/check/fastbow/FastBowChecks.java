@@ -15,17 +15,10 @@ import com.rajozost.anticheat.core.version.TickSpans;
 import java.util.function.Supplier;
 
 /**
- * FastBowB (silent bow aimbot): a bow release after a tick whose rotation jumped {@value #MIN_JUMP_DEGREES} degrees
- * or more from the tick before, and the release tick's rotation is back within {@code margin} degrees of that earlier
- * one (raw yaw, not wrapped). {@code runTick} sends the {@code C07} before the tick's flying packet, so the server shoots the arrow with the
- * previous flying packet's rotation: the jumped one, where the camera never was. Same rule as AutoPotB, for the
- * release. Not judged while the camera may be on another entity, after a server rotation, or in creative/spectator.
- * O(1), no allocation unless it reports. See {@code docs/checks/fastbow.md}.
- *
- * <p>1.9+ clients (ViaVersion) release the bow from {@code handleKeybinds} before the tick's movement packet, as 1.8.9.
- * A client that skips idle ticks
- * ({@link PlayerContext#skipsTicks}, 1.9-1.21.1) may send no flying packet for a tick: FastBowB judges a release only
- * when its span and the jump's span are proven one tick ({@link TickSpans}), as AutoPotB.
+ * FastBowB (silent bow aimbot): a bow release after a tick whose rotation jumped {@value #MIN_JUMP_DEGREES} degrees or
+ * more from the tick before, and the release tick's rotation is back within {@code margin} degrees of that earlier one
+ * (raw yaw, not wrapped). {@code runTick} sends the {@code C07} before the tick's flying packet, so the server shoots
+ * the arrow with the previous flying packet's rotation: the jumped one, where the camera never was.
  */
 public final class FastBowChecks extends CheckFamily implements PlayerContext.ItemUseListener,
         PlayerContext.TickListener, PlayerContext.FlagListener {

@@ -65,7 +65,7 @@ jacoco {
     toolVersion = "0.8.12"
 }
 
-val coverageProjects = subprojects.filter { it.name != "platform-proxy" && it.name != "live-test" }
+val coverageProjects = subprojects.filter { it.name != "live-test" }
 
 val jacocoReport by tasks.registering(JacocoReport::class) {
     description = "Aggregated JaCoCo coverage report for all modules' tests."

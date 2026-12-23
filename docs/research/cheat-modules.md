@@ -6,7 +6,7 @@ settings, mode names) of LiquidBounce legacy (1.8.9) and nextgen (1.20+), FDPCli
 Tenacity (1.8.9), Meteor, Wurst and Thunderhack (1.20+). Research only: no cheat code was read or taken.
 
 Profiles: `sim-*` is a `SimScenarios` pattern (`docs/SIMULATOR.md`, replayed on every build), a plain id is a `RedTeam`
-attack (`docs/REDTEAM.md`, `holes.tsv`), "unit" means the check's own core tests only. The red team keeps how much
+attack (`docs/REDTEAM.md`), "unit" means the check's own core tests only. The red team keeps how much
 of each cheat still passes; this map only says whether a module is played at all and what flags it.
 
 | Mark | Meaning |
@@ -34,14 +34,14 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | TickBase | LBn FDP | `sim-bypass-tickbase-*`, `tickbase-*`, `tickbank-*` (#264) | TickBaseA/B, TimerA | ✅ |
 | TimerRange | LBn FDP | `sim-bypass-timerrange` | TimerB | ✅ |
 | Criticals (Packet, NoGround, Jump, LowJump, Hop, Visual) | all | unit (`CriticalsHopTest`) | CriticalsA-E, GroundSpoofB | ⏳ #82 |
-| Velocity, AntiKnockback (Simple, Cancel, Reverse, Jump reset, Delay, transaction modes) | all | `velocity-*` (+ #258) | VelocityA-J, KnockbackDelayA-E, PredictionA | ✅ #248 |
+| Velocity, AntiKnockback (Simple, Cancel, Reverse, Jump reset, Delay, transaction modes) | all | `velocity-*` (+ #258) | VelocityA-J, KnockbackDelayB-E, PredictionA | ✅ #248 |
 | KeepSprint | LBn FDP RV | corpus `keepsprint-*` (Vape, Slinky; retain 0.6-1.0) | KeepSprintA/B | ✅ |
 | SuperKnockback, WTap, MoreKB (Packet, WTap, SprintTap) | LB LBn FDP RV | `sim-wtap-module-*`, `wtap-*` | WTapA-E | ✅ |
 | HitSelect | RV VS | `sim-hitselect-10`, `hitselect-10` | HitSelectA/B | ✅ |
 | AutoClicker (jitter, butterfly, drag, "human") | LB LBn RV VS AU MT | `sim-autoclicker-*`, `clicker-*` | AutoClickerA-J | ✅ |
 | BlockHit, AutoBlock (legit) | RV VS | `sim-legit-blockhit-*`, `wtap-blockhit` | AutoBlockA/B; a plain block after the hit is what a hand does | ✅ |
 | AutoBlock that holds packets (blink, lag) so the block stays up | not in the lists read | `sim-autoblock-*`, `autoblock-*` | BlockHitA, FakeLagD | ✅ red team #426 |
-| AntiBot, Teams (target filters) | all | bait and guard-clone probes (live) | KillAuraK/L | ✅ #244 |
+| AntiBot, Teams (target filters) | all | none: a target filter sends nothing | - | - |
 | AutoPot, AutoHeal, AutoGapple, AutoPotion | LB FDP RV VS AU WU MT | `sim-autopot`, `sim-autopot-spread` | AutoPotA-C, PacketOrderC, BadPacketsK | ✅ |
 | AutoSoup, AutoHead | LB FDP WU | `sim-autosoup` | AutoPotA, PacketOrderC | ✅ |
 | BowAimbot (silent), ProjectileAimbot, Quiver, Trueshot | LB LBn FDP MT WU | `sim-bowaimbot-silent` | FastBowB | ✅ |

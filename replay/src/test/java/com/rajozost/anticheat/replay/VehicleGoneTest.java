@@ -26,7 +26,7 @@ class VehicleGoneTest {
 
     private static final int TICKS = 6_000;
     /** The families that skip a riding player. BadPacketsR: steering without a vehicle. */
-    private static final String[] FAMILIES = {"NoSlow", "KeepSprint", "Criticals", "Tower"};
+    private static final String[] FAMILIES = {"Criticals", "Tower"};
 
     @Test
     void legitRidersFailNothing() throws IOException {
@@ -55,22 +55,12 @@ class VehicleGoneTest {
         predicted(Cheat.NOFALL, CheckType.GROUNDSPOOF_A);
         predicted(Cheat.INVMOVE, CheckType.PREDICTION_A);
         predicted(Cheat.OMNI_SPRINT, CheckType.PREDICTION_A);
-        replayed(Cheat.NOSLOW, CheckType.NOSLOW_A);
-        replayed(Cheat.VELOCITY, CheckType.VELOCITY_A);
     }
 
     private static void predicted(Cheat cheat, CheckType type) {
         int seen = 0;
         for (long seed = 11; seed <= 13; seed++) {
             seen += predicted(seed, cheat, 20).getOrDefault(type, 0);
-        }
-        assertTrue(seen > 0, cheat + " after a ride not flagged by " + type);
-    }
-
-    private static void replayed(Cheat cheat, CheckType type) throws IOException {
-        int seen = 0;
-        for (long seed = 11; seed <= 13; seed++) {
-            seen += replayed(seed, cheat, 20, type.family()).getOrDefault(type.id(), 0);
         }
         assertTrue(seen > 0, cheat + " after a ride not flagged by " + type);
     }

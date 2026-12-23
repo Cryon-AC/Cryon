@@ -7,14 +7,14 @@ publishes on its own.
 
 1. Wait until the newest **build** run on `main` is green (every job). The workflow refuses a commit without one.
 2. Dry run (optional): Actions → **Release** → Run workflow, version e.g. `0.2.0`, ref `main`. The artifact
-   `Cryon-0.2.0` holds both jars, `SHA256SUMS` and `CHANGELOG.md`; the run summary shows the changelog. No tag, no
+   `Cryon-0.2.0` holds the jar, `SHA256SUMS` and `CHANGELOG.md`; the run summary shows the changelog. No tag, no
    release.
 3. Tag the green commit and push the tag:
    ```
    git tag -a v0.2.0 -m "Cryon 0.2.0" <sha> && git push origin v0.2.0
    ```
-4. The workflow builds `Cryon-0.2.0.jar` and `Cryon-Proxy-0.2.0.jar` (`RELEASE_VERSION`, shown by `/ac version` and
-   in the startup log), writes the changelog and opens a **draft** release with the jars and `SHA256SUMS`.
+4. The workflow builds `Cryon-0.2.0.jar` (`RELEASE_VERSION`, shown by `/ac version` and
+   in the startup log), writes the changelog and opens a **draft** release with the jar and `SHA256SUMS`.
 5. Read the draft on the Releases page, edit the text if needed, and press **Publish release**.
 
 The same tag also starts the dev log's release post (`devlog.yml`, docs/DEVLOG-STYLE.md).

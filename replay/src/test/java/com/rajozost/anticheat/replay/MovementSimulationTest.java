@@ -59,7 +59,7 @@ class MovementSimulationTest {
         expect(Cheat.VELOCITY, CheckType.PREDICTION_A);
         expect(Cheat.TIMER, CheckType.TIMER_A);
         expect(Cheat.NOSLOW, InputRule.ITEM);
-        expect(Cheat.TIMER_SLOW, CheckType.TIMER_C);
+        expect(Cheat.TIMER_SLOW, CheckType.TIMER_A);
         expect(Cheat.NOWEB, CheckType.PREDICTION_A);
         expect(Cheat.GLIDE, CheckType.PREDICTION_A);
         expect(Cheat.AIRJUMP, CheckType.PREDICTION_A);
@@ -493,8 +493,8 @@ class MovementSimulationTest {
         tweak.accept(sim);
         sim.run();
         System.out.println(String.format((hub ? "HUB " + sim.doubleJumps + " jumps " + sim.flyingTicks + " flying "
-                + sim.allowedSprintTicks + " allowed sprint " : "") + "SIM %-12s seed %3d water %4d ladder %4d block %4d tp %2d judged %6d strict %6d failed %4d noslow %4d ladder judged %4d max %.6f flags %s %s", cheat, seed,
-                sim.waterTicks, sim.ladderTicks, sim.usingTicks, sim.teleports, prediction.judged(), prediction.strict(), prediction.failures(), prediction.judged(InputRule.ITEM), prediction.ladderJudged(), prediction.ladderMaxPassed(),
+                + sim.allowedSprintTicks + " allowed sprint " : "") + "SIM %-12s seed %3d water %4d ladder %4d block %4d tp %2d judged %6d strict %6d failed %4d noslow %4d flags %s %s", cheat, seed,
+                sim.waterTicks, sim.ladderTicks, sim.usingTicks, sim.teleports, prediction.judged(), prediction.strict(), prediction.failures(), prediction.judged(InputRule.ITEM),
                 flags, details));
         return flags;
     }

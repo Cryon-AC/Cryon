@@ -4,7 +4,7 @@ import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
 
 /**
- * The look rays one attack's mouse-over may have used, for proofs along the look (WallE, KillAuraL): the yaw of the
+ * The look rays one attack's mouse-over may have used, for proofs along the look (WallE): the yaw of the
  * previous, the attack's own and the last tick-ending packet, each with the three pitches, in every trig
  * implementation (Fast Math included), duplicates removed; and the eye box grown by the float rounding between those
  * implementations, as WallC's. Reused scratch, no allocation; one instance per check, network thread only.

@@ -46,7 +46,7 @@ packet is at most 6 ticks old, and while adventure or spectator mode is possible
 Why it matters: the server (1.8.8 `PlayerConnection`) only sets the held index on `C09`; `EntityHuman.t_` ends an item
 use only if the held stack differs when the player ticks. A switch to another slot and straight back in one tick keeps
 the server's sword block or eating, while this plugin's NoSlow model (and the client cheat) treat the use as ended,
-so NoSlowA skipped those ticks. Typical sends: `C09(slot+1) C09(slot)` before the flying packet every tick of an item
+so the NoSlow rule skips those ticks. Typical sends: `C09(slot+1) C09(slot)` before the flying packet every tick of an item
 use, or after a hit `C02, C09(other), C09(back), C08`.
 
 Not judged: ticks where the camera may have been another entity (no flying packets then) and ticks where spectator
@@ -69,9 +69,7 @@ every tick while eating, a swap after a hit and a `C09` before a drop fail; slot
 are not judged. Wanted: legit traces with fast hotbar scrolling in fights, and NoSlow/AutoBlock "switch" traces.
 
 **2026-12-20:** "mining" is `PlayerContext.digging()` (`isHittingBlock`): an instant break (grass) no longer turns slot
-judging off until the next slow dig ends. A `C09` directly followed by a hit on a bait or the guard clone (hidden from
-the checks) is that hit's sync, not a lone slot change: a legit hit on a clone that peeked out after a hotbar key no
-longer fails.
+judging off until the next slow dig ends.
 
 **2026-12-22:** the mining exception no longer covers a `C09` after a FINISH in the same tick: `onPlayerDamageBlock` syncs
 the slot before it digs, and nothing after it in the tick syncs. An AutoTool that takes the tool for the FINISH and

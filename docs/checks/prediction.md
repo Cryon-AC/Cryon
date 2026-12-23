@@ -555,7 +555,7 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   Found in test-mode auto-replay #9 on mc-test (alfa sprinting into a birch log while placing dirt against it, ping
   23 ms): the forward input hit the log, the strafe that missed by 0.0207 was judged. Offline the trace passes either
   way (the trace's blocks are never unknown); it is not in the corpus (attacks without entity snapshot).
-- Hits on entities only this client has (an aura bait, the KillAuraL guard clone, the `/ac probe lasthit` guard) are
+- Hits on entities only this client has (the bait and guard clone deleted 2026-12-23, still in old traces) were
   cancelled before the checks, but the client slows its sprint for them (x0.6) as for any hit. Before 2026-11-29 the
   prediction never tried that slowdown: test-mode replays #11-13 on mc-test (KillAura + AimAssist on the probe, ping
   23 ms) failed PredictionA 10, 6 and 2 times ("Slow", 0.035-0.06) and SpeedB with them. The bridge now records them as

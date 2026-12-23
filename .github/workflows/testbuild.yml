@@ -2,7 +2,7 @@ name: Test build
 run-name: Test build${{ github.event_name == 'workflow_dispatch' && (inputs.dry_run && ' (dry run)' || ' by hand') || '' }}
 
 # At most one test build a day in the Discord test-builds channel, right after the daily dev log: the newest build of
-# main whose jobs all passed, with the jars attached. Skipped when that build was already posted or when a post went out
+# main that also passed the daily checks (daily.yml), with the jars attached. Skipped when that build was already posted or when a post went out
 # in the last 12 hours (the dev log can still be hours late, so a longer window would lose days).
 # Webhook: repository secret DISCORD_TESTBUILD_WEBHOOK (never in the repo). By hand: Actions → Test build → Run
 # workflow; it always posts. The Tester role (secret DISCORD_TESTER_ROLE_ID) is pinged by ping=auto unless a post went
@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: "Run id of a green build run on main (the number in its URL; empty = the newest)"
+        description: "Run id of a green build run on main (the number in its URL; empty = the newest that passed the daily checks)"
         required: false
       ping:
         description: "Ping the Tester role: auto (no post in the last 12 hours), always (a beta worth testing), never"

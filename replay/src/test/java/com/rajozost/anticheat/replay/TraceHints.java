@@ -11,7 +11,7 @@ import com.rajozost.anticheat.core.check.velocity.MotionView;
  *   block face ({@code Entity.moveEntity} clips the box, the position is its centre), so a reported x or z exactly 0.3
  *   from a whole number shows a block on that face, in one of the cells the box touched along it. A box that reaches
  *   through the face beside one of those cells is not clear. Without this, a player knocked back
- *   along a wall fails VelocityB/C/F on the blocked axis, which the plugin, seeing the wall, never judges.</li>
+ *   along a wall looks like one in open air on the blocked axis.</li>
  *   <li><b>Flight.</b> The plugin's views refuse every box while the player may fly. The replay follows the trace's
  *   {@code S39} abilities, or, in a trace that holds none (the session missed the join packets), the client's own
  *   {@code C13}: a vanilla client sends it only when it starts or stops flying.</li>
@@ -100,21 +100,6 @@ final class TraceHints {
             @Override
             public boolean clear(double a, double b, double c, double d, double e, double f, long acked) {
                 return !mayFly(ctx) && !(walls && crossesWall(a, b, c, d, e, f)) && base.clear(a, b, c, d, e, f, acked);
-            }
-
-            @Override
-            public boolean plainFloor(double x, double y, double z, long acked) {
-                return base.plainFloor(x, y, z, acked);
-            }
-
-            @Override
-            public boolean alone(double a, double b, double c, double d, double e, double f) {
-                return base.alone(a, b, c, d, e, f);
-            }
-
-            @Override
-            public boolean solidFloor(double a, double b, double c, double d, double feetY, long acked) {
-                return !mayFly(ctx) && base.solidFloor(a, b, c, d, feetY, acked);
             }
         };
     }

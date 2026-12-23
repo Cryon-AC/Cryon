@@ -12,14 +12,13 @@ import java.util.Set;
  * dig or packet, never once when they are made, so what they report after that moment counts.
  *
  * <p>Not here: Reach, Hitbox, Misplace, BacktrackE, KillAura A to J, M and N, Aim and AutoClicker, which such a session
- * gets as new instances once its version is known; KeepSprint, which needs the attack speed ViaVersion writes on the
- * proxy.
+ * gets as new instances once its version is known.
  */
 public final class LateVersion {
 
     private static final Set<String> FAMILIES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "Client", "Crasher", "Timer", "Velocity",
-            "Prediction", "GroundSpoof", "Jump", "Sprint", "FastLadder", "Phase", "NoSlow",
+            "Prediction", "GroundSpoof", "Jump", "Sprint", "Phase",
             "Wall", "Criticals", "AutoBlock", "BlockHit", "WTap", "HitSelect",
             "Scaffold", "Tower", "FastPlace", "FastBreak", "AutoTool", "Interact", "Nuker",
             "BadPackets", "PacketOrder",
@@ -32,8 +31,7 @@ public final class LateVersion {
 
     /** Whether {@code check}'s reports count for a 1.9+ client whose version was named after the join. */
     public static boolean judged(CheckType check) {
-        // KillAuraK and L (bait, guard clone) are classes of their own; BacktrackE is judged with the hits.
-        return check != CheckType.BACKTRACK_E && FAMILIES.contains(check.family())
-                || check == CheckType.KILLAURA_K || check == CheckType.KILLAURA_L;
+        // BacktrackE is judged with the hits.
+        return check != CheckType.BACKTRACK_E && FAMILIES.contains(check.family());
     }
 }

@@ -71,21 +71,6 @@ within about 150 s is confirmed. Until 2026-12-22 `decay` was 0.05, which forgot
 exact, so there is no noise to forget (`sim-disabler-transaction-drop`). `margin` is unused. Cost: O(1) per answer, no memory beyond the existing
 pending ring, nothing allocated unless a failure is reported.
 
-## Measured BadPacketsB (2026-10-29)
-
-All 131 traces in `/mnt/project-files/traces` and the corpus: 0 failures, except Slinky Blink In 2.0 s (holds
-inbound packets 2 s at a time while ticking): 11 failures, 10 confirmed. `BadPacketsChecksTest`: a client that stops
-answering while ticking fails once; a 3 s freeze does not.
-
-## Measured BadPacketsA (2026-10-29)
-
-All 224 traces in `/mnt/project-files/traces` and the corpus (legit, Clumsy lag 75-340 ms and drop, the 25-minute
-200 ms trace, Backtrack, FakeLag, LagRange, Blink, Knockback Delay, Velocity, timer cheats): **578,465 transaction
-answers, 0 failures**. `CorpusTest` asserts 0 failures on every corpus trace.
-
-Synthetic (`BadPacketsChecksTest`): skipped answers, a repeated answer and a made-up id fail; the second failure is
-confirmed.
-
 ## Modern servers (from 2026-12-22)
 
 A, B and M also judge clients on a modern server (only flags): pings (`ClientboundPingPacket`, 1.17+) are answered on

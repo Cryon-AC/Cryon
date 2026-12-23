@@ -34,12 +34,9 @@ def payload(files):
     lines = ["The newest build of main. What changed is in the dev log.", "",
              "All tests passed. Commit `%s` · [build log](%s)" % (sha, run)]
     if files:
-        lines.append("Server: `%s`" % next((os.path.basename(f) for f in files if "Proxy" not in f), "?"))
-        proxy = [os.path.basename(f) for f in files if "Proxy" in f]
-        if proxy:
-            lines.append("Proxy (BungeeCord/Velocity): `%s`" % proxy[0])
+        lines.append("Server: `%s`" % os.path.basename(files[0]))
     else:
-        lines.append("The jars are too large for Discord: download them from the build log (Artifacts).")
+        lines.append("The jar is too large for Discord: download it from the build log (Artifacts).")
     embed = {"title": "Test build #%s" % number, "url": run, "description": "\n".join(lines), "color": COLOR,
              "footer": {"text": "Cryon · PacketEvents built in, one jar", "icon_url": LOGO}}
     return {"username": "Cryon", "avatar_url": LOGO, "allowed_mentions": {"parse": []}, "embeds": [embed]}

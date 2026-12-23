@@ -16,16 +16,15 @@ float rounding) and is tuned against a corpus of real legit and cheat traces, so
 flagging legitimate players.
 
 Client facts: [`docs/reference/client-1.8.9.md`](docs/reference/client-1.8.9.md) ·
-Progress: [`STATUS.md`](STATUS.md) · The 24 checks: [`docs/CHECKS.md`](docs/CHECKS.md) · Measurements: [`docs/checks/`](docs/checks/)
+Progress: [`STATUS.md`](STATUS.md) · The 22 checks: [`docs/CHECKS.md`](docs/CHECKS.md) · Measurements: [`docs/checks/`](docs/checks/)
 
 ## What it detects
 
-24 checks, each made of rules that look at one kind of cheat from different sides ([`docs/CHECKS.md`](docs/CHECKS.md)):
+22 checks, each made of rules that look at one kind of cheat from different sides ([`docs/CHECKS.md`](docs/CHECKS.md)):
 
-- **Combat:** Reach, Hitbox, KillAura (packet order, multi-target, rotations, triggerbot, AutoBlock, bait/clone
-  probes), Aim, Wall, AutoClicker, Criticals, KeepSprint, WTap, BlockHit, HitSelect, Velocity, Knockback delay and
+- **Combat:** Reach, Hitbox, KillAura (packet order, multi-target, rotations, triggerbot, AutoBlock), Aim, Wall, AutoClicker, Criticals, KeepSprint, WTap, BlockHit, HitSelect, Velocity, Knockback delay and
   displacement.
-- **Lag abuse:** Backtrack, FakeLag, Blink (optional proxy plugin for BungeeCord/Velocity), PingSpoof, Timer, TickBase.
+- **Lag abuse:** Backtrack, FakeLag, Blink, PingSpoof, Timer, TickBase.
 - **Movement:** full 1.8.9 movement prediction (PredictionA: speed, fly, step, spider, strafe) with setbacks, Phase, Jump, NoSlow,
   GroundSpoof, Sprint, HorseJump. Experimental, not active yet: vehicle flight and speed for modern servers.
 - **Player/world:** InventoryWalk, ChestStealer, AutoPot, Refill, FastBreak, FastPlace, Nuker, Scaffold,
@@ -68,13 +67,12 @@ If a legit player flags: with `cryon.report` (default: op; give it to trusted te
 ## Download
 
 **Releases** (recommended): the repository's [Releases](https://github.com/Cryon-AC/Cryon/releases) page has
-`Cryon-<version>.jar` (the server plugin), `Cryon-Proxy-<version>.jar` (the optional proxy plugin), their SHA-256 sums
-and a changelog. Every release is built from a commit on `main` whose full test suite passed
+`Cryon-<version>.jar`, its SHA-256 sum and a changelog. Every release is built from a commit on `main` whose full test suite passed
 ([`docs/RELEASING.md`](docs/RELEASING.md)).
 
 **Test builds:** every push and pull request is built by GitHub Actions. Open the repository's **Actions** tab, pick
 the newest green **build** run on `main`, and download the artifact `Cryon-build<run>-<sha>`. The zip contains
-`Cryon-0.1.0-build<run>-<sha>.jar` and `Cryon-Proxy-0.1.0-build<run>-<sha>.jar`.
+`Cryon-0.1.0-build<run>-<sha>.jar`.
 
 The version is shown in the startup log (`Build: ...`), by `/ac version` and in `/ac menu`.
 
@@ -86,8 +84,6 @@ The version is shown in the startup log (`Build: ...`), by `/ac version` and in 
 | `core` | Platform-independent model: latency, attacker state, other players as each client sees them, attack geometry. |
 | `replay` | Trace recording/replay of the normalized packet stream. |
 | `platform-spigot18` | Bukkit plugin: PacketEvents bridge, transaction pings, commands, menu, `config.yml`. |
-| `proxy-protocol` | Wire format and HMAC of the BlinkG proxy probe, shared by server and proxy. |
-| `platform-proxy` | `Cryon-Proxy`: one jar for BungeeCord and Velocity. |
 
 ## Build
 
@@ -96,9 +92,7 @@ The version is shown in the startup log (`Build: ...`), by `/ac version` and in 
 ```
 
 Requires JDK 17 (bytecode targets Java 8) and network access to Maven Central, `hub.spigotmc.org` and
-`repo.codemc.io`. The plugin jar is `platform-spigot18/build/libs/Cryon-<version>.jar`, the proxy jar
-`platform-proxy/build/libs/Cryon-Proxy-<version>.jar`. The Velocity part of the proxy jar is only built with
-`-Pvelocity` (its API lives on `repo.papermc.io`); CI always builds it.
+`repo.codemc.io`. The plugin jar is `platform-spigot18/build/libs/Cryon-<version>.jar`.
 
 ## Install
 
@@ -106,11 +100,9 @@ Requires JDK 17 (bytecode targets Java 8) and network access to Maven Central, `
    no separate plugin is needed, and another plugin's own PacketEvents (standalone or shaded, e.g. Grim) can stay.
    Coming from AntiCheat189 (the old name): delete the old `AntiCheat189-*.jar`; `plugins/AntiCheat189/` moves to
    `plugins/Cryon/` on the first start, and the old `anticheat.*` permissions keep working.
-2. Optional, for BlinkG behind a proxy: drop `Cryon-Proxy-<version>.jar` into the proxy's `plugins/` folder (it keeps
-   the secret from an old `AntiCheat189-Proxy` folder).
-3. Edit `plugins/Cryon/config.yml` if needed and run `/ac reload`. New checks only alert and log; automatic
+2. Edit `plugins/Cryon/config.yml` if needed and run `/ac reload`. New checks only alert and log; automatic
    bans are off unless `punishment.auto-ban` is turned on.
-4. Run `/ac menu` in game to see every check, its live numbers and its settings.
+3. Run `/ac menu` in game to see every check, its live numbers and its settings.
 
 ### First week on a server
 
@@ -132,7 +124,7 @@ Every command needs `cryon.admin` (default: op). Plain `/ac` opens the menu.
 | Command | What it does |
 |---|---|
 | `/ac menu` | Chest menu with every check by category (Combat, Movement, Lag, Players), toggles and settings. |
-| `/ac checks [check]` | Lists the 24 checks, or the rules of one with their settings. |
+| `/ac checks [check]` | Lists the 22 checks, or the rules of one with their settings. |
 | `/ac toggle <check>` | Turns a check (`Reach`) or one of its rules (`ReachA`) on or off (saved to `config.yml`). |
 | `/ac alerts` | Turns your own chat alerts on or off (receiving alerts needs `cryon.alerts`). |
 | `/ac reload` | Reloads `config.yml`. |
@@ -147,9 +139,8 @@ Every command needs `cryon.admin` (default: op). Plain `/ac` opens the menu.
 | `/ac alts <player>` | Accounts most like this one (client, settings, sensitivity, ping, hashed IP) ([`docs/checks/alts.md`](docs/checks/alts.md)). |
 | `/ac replays [player\|keep <nr>]` | Automatic replays saved around confirmed flags; `keep` stores one for good. |
 | `/ac test [on\|off\|list [player]\|zip\|clear]` | Test mode: every flag of every player saves a replay. |
-| `/ac probe <player> autofish\|killaura\|lasthit\|velocity` | Forces one decoy probe on a suspect, also with its check off. |
+| `/ac probe <player> autofish\|velocity` | Forces one decoy probe on a suspect, also with its check off. |
 | `/ac banwave [run\|cancel <player>\|add <player> [reason]\|clear\|on\|off]` | The ban wave queue ([`docs/checks/punishment.md`](docs/checks/punishment.md)). |
-| `/ac discord [test\|on\|off]` | The Discord webhook for alerts and bans. |
 | `/ac perf [reset\|detail [seconds]]` | CPU and memory the anticheat uses, in total or per check. |
 | `/ac margins [reset]` | The closest any legit player came to each limit. |
 | `/ac net [player]` | How each connection is classified and whether kernel TCP data can be read (BlinkG, PingSpoof). |
@@ -162,7 +153,6 @@ Every command needs `cryon.admin` (default: op). Plain `/ac` opens the menu.
 | `cryon.alerts` | op | Receive alerts in chat. |
 | `cryon.bypass` | false | Never auto-banned or set back (hits are still cancelled). |
 | `cryon.report` | op | `/cryon report [reason]`: sends the last minutes of one's own trace, pseudonymized ([`docs/REPORT.md`](docs/REPORT.md)). |
-| `cryon.lasthit` | false | Marks a guard for KillAuraL's clone (`guard-clone.guard-permissions`). |
 
 ## Configuration
 
@@ -176,16 +166,15 @@ main sections:
 
 | Section | Purpose |
 |---|---|
-| `checks.<Check>` | Only what you change. For one of the [24 checks](docs/CHECKS.md): `enabled`, `alerts`, `mitigate` (cancel hits or set back), `ban-vl`, `ban-weight`, `setback-vl`. For one of its rules (`checks.Reach.rules.A`) also `threshold` (buffer for a confirmed violation), `decay` and `margin` (extra tolerance beyond vanilla, default 0). `/ac checks <check>` lists the rules with their current values. |
+| `checks.<Check>` | Only what you change. For one of the [22 checks](docs/CHECKS.md): `enabled`, `alerts`, `mitigate` (cancel hits or set back), `ban-vl`, `ban-weight`, `setback-vl`. For one of its rules (`checks.Reach.rules.A`) also `threshold` (buffer for a confirmed violation), `decay` and `margin` (extra tolerance beyond vanilla, default 0). `/ac checks <check>` lists the rules with their current values. |
 | `client`, `client-version` | Forbidden brands, Forge mods and channels; what to do with non-1.8 clients joining through ViaVersion. |
 | `alerts`, `rating` | Alert cooldown in chat; the cheat rating (0-100 %) shown to staff. |
-| `mitigation` | Server-side hit validation, hit cancelling, Timer packet dropping, CPS cap. |
+| `mitigation` | Hit cancelling (server-side hit validation judges only walls so far, the rest is not active), Timer packet dropping, CPS cap. |
 | `anti-esp` | Hides other players' health, effects, gear details and (optionally) names from cheat clients. |
-| `guard-clone`, `velocity-probe` | Decoy probes for KillAura and Velocity. |
-| `blinkg-proxy`, `kernel-tcp` | BlinkG behind BungeeCord/Velocity (shared secret from the proxy plugin) and kernel TCP reading. |
+| `velocity-probe` | Decoy probe for Velocity. |
+| `kernel-tcp` | Kernel TCP reading for BlinkG and PingSpoofC/D. |
 | `replay`, `history`, `alts` | Automatic replays, flag history and alt tracking storage. |
 | `punishment` | Auto-ban (off by default), simple or weighted mode, ban command, ban waves. |
-| `discord` | Webhook URL (https only) for alerts and bans. |
 
 Defaults are as strict as the trace corpus allows with zero legit false positives. A new check only alerts and logs
 until it has been proven on live servers.
@@ -200,9 +189,10 @@ Real traces from the test server live in `replay/src/test/resources/corpus/` wit
 `CorpusTest` replays all of them on every build. To inspect one trace:
 
 ```
-java -cp replay/build/classes/java/main:core/build/classes/java/main:geometry/build/classes/java/main \
-  com.rajozost.anticheat.replay.TraceReport <file.actrace> [--attacks]
+./gradlew :replay:traceSummary -Dsummary=<absolute path to the .actrace>
 ```
+
+See [`docs/TRACE-SUMMARY.md`](docs/TRACE-SUMMARY.md).
 
 ## Contributing
 

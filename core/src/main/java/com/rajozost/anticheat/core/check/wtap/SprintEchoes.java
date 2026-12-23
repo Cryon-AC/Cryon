@@ -11,7 +11,7 @@ import com.rajozost.anticheat.core.PlayerContext;
  * processed between the client's answers to {@code j} and {@code j + 1}, so a tick may have processed it when its
  * acked sequence reached {@code j} and the previous tick's had not passed {@code j}.
  *
- * <p>Without reports (traces recorded before 2026-12-19) the echo is guessed as KeepSprintA does: every client packet
+ * <p>Without reports (traces recorded before 2026-12-19) the echo is guessed: every client packet
  * that may have changed the server's flags while the server may have been sprinting (an attack, a stop, sneaking, an
  * item use or slot change while it may not be), echoed within {@link #GUESS_TRANSACTIONS} transactions after the one
  * written before it, and only if the client was sprinting after it (it held the sprint key, so the hit did not stop it,
@@ -24,11 +24,11 @@ import com.rajozost.anticheat.core.PlayerContext;
  */
 public final class SprintEchoes {
 
-    /** Transactions after a flag packet within which the server has certainly echoed it (KeepSprintA's). */
+    /** Transactions after a flag packet within which the server has certainly echoed it. */
     static final int GUESS_TRANSACTIONS = 3;
     /**
      * Server ticks (one transaction each) between two hits on one target after which the second certainly found it
-     * vulnerable, so the server's sprint is certainly off after it (KeepSprintA's).
+     * vulnerable, so the server's sprint is certainly off after it.
      */
     static final int INVULNERABLE_TRANSACTIONS = 12;
     static final int MAX = 64;

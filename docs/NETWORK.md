@@ -8,9 +8,8 @@ client answers outside the game (PingSpoofE, PingSpoofF).
 |---|---|---|---|---|---|
 | Direct connection, Linux | yes | yes (RTO bound, ~10 ms) | yes | yes | yes |
 | TCPShield Sentry Tunnel (VXLAN), Linux | yes (expected, requires more testing) | yes | yes | yes | yes |
-| Own BungeeCord/Velocity with Cryon-Proxy (Linux, epoll) | yes | yes (exact `tcpi_rtt`) | yes | no | no |
 | Classic TCPShield (plugin or PROXY protocol), HAProxy, a host's DDoS proxy | no | no | no | no (TCPShield caches the server list) | yes |
-| Classic TCPShield in front of BungeeCord/Velocity | no | no | no | no | no |
+| BungeeCord/Velocity, with or without TCPShield | no | no | no | no | no |
 | Windows server | no | no | no | yes | yes |
 
 Everywhere: BlinkB/D-F, FakeLagA/C, BacktrackA-G, PingSpoofA/B/G.
@@ -19,7 +18,7 @@ Everywhere: BlinkB/D-F, FakeLagA/C, BacktrackA-G, PingSpoofA/B/G.
 
 Behind BungeeCord or Velocity, install ViaVersion (and ViaRewind for 1.7) on the 1.8.8 server. If Via runs only on the
 proxy, the proxy translates every client to protocol 47 before the server sees it, and the version is known only
-when the proxy names it (ViaVersion's `send-player-details` on Velocity, or Cryon-Proxy; up to 2 s after the
+when the proxy names it (ViaVersion's `send-player-details` on Velocity; up to 2 s after the
 join, `docs/checks/client.md`). Until then a client's flags wait; then 1.7 gets 1.7.10's rules and 1.9+ is kicked by
 `client-version.kick` or, with `kick: false`, judged by every check but KeepSprint from a second
 later. If the proxy never names it, every client is judged as 1.8.9. With `bungeecord: true` in spigot.yml and no ViaVersion on the
@@ -76,7 +75,6 @@ Backtrack/FakeLag/Blink suite abstains above an 80 ms floor, so a long detour mo
 Both work, and 1.9-1.21.1 clients are followed by the same packets in both: the idle packets a proxy's ViaVersion writes
 for skipped ticks are not counted as the client's (`docs/CLIENT-1.9.md`). With ViaVersion on this server, PacketEvents
 knows each client's version at login. With ViaVersion on the proxy, this server only sees 1.8; the version then comes
-from ViaVersion's player details (Velocity, `send-player-details: true`, the default) or from Cryon-Proxy's signed
-answer (`blinkg-proxy.secret`), and a client's flags wait up to 2 s after it joins for it. The startup log line
+from ViaVersion's player details (Velocity, `send-player-details: true`, the default), and a client's flags wait up to 2 s after it joins for it. The startup log line
 `Client versions: ...` names the setup, and `Client versions: ViaVersion runs on the proxy (first: ...)` appears when
 the first 1.9+ client is named by the proxy. Details in [`checks/client.md`](checks/client.md).

@@ -1,7 +1,6 @@
 # Classes outside the 1.8.8 engine that use Bukkit API a modern server (1.17.1 and 26.4.1 API) lacks or only supports for
 # pre-1.13 data. Written by ServerApiGuardTest (-Dserverapi.update=true); may only shrink. docs/design/multi-server-version.md
 # class	member or type	problem
-com.rajozost.anticheat.spigot.BanWaveCommand	org.bukkit.Bukkit.getServerName()Ljava/lang/String;	missing
 com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.Material.BURNING_FURNACE:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.Material.DOUBLE_STEP:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.Material.DOUBLE_STONE_SLAB2:Lorg/bukkit/Material;	missing
@@ -32,7 +31,6 @@ com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.Material.WORKBENCH:Lorg
 com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.Material.getId()I	legacy-only
 com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.World.getBlockTypeIdAt(III)I	missing
 com.rajozost.anticheat.spigot.BukkitBlockView	org.bukkit.block.Block.getData()B	legacy-only
-com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.BED_BLOCK:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.CARPET:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.COBBLE_WALL:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.BukkitMotionView	org.bukkit.Material.CROPS:Lorg/bukkit/Material;	missing
@@ -84,7 +82,6 @@ com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.GOLD_SWORD:Lorg
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.INK_SACK:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.REDSTONE_COMPARATOR:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.REDSTONE_TORCH_ON:Lorg/bukkit/Material;	missing
-com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.SIGN:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.SKULL_ITEM:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.STAINED_CLAY:Lorg/bukkit/Material;	missing
 com.rajozost.anticheat.spigot.menu.CheckMenu	org.bukkit.Material.STAINED_GLASS:Lorg/bukkit/Material;	missing

@@ -1,4 +1,4 @@
-# ScaffoldA-ScaffoldI
+# ScaffoldA-ScaffoldF, ScaffoldH, ScaffoldI
 
 Code: `core/.../check/scaffold/ScaffoldChecks` (`PlayerContext.PlaceListener`, `TickListener`). Native 1.8.x clients
 only. Uses the platform's `placeTarget` record (block position and cursor bytes of every `C08` with a face, added with
@@ -53,17 +53,6 @@ bridge judged as 1.8.9 fails ScaffoldB about 130 times a run.
   grass, sugar cane, a flower at head height) and leaves through any face.
 - ScaffoldB is skipped in a tick where the server set the rotation (S08 or respawn).
 - Nothing is judged while riding, in a possible spectator mode, or while the camera may be on another entity (S43).
-
-## Measured
-
-No trace in the corpus has `placeTarget` records yet (they were recorded before FastPlace, PR #70), so nothing is
-measured on real play. Unit tests: 3,000 random vanilla picks (floor and wall, every yaw/pitch, random positions)
-pass; a rotation change between ticks (previous yaw, live pitch) passes; a face above the head, a click while looking
-straight ahead, and a click 4.9 blocks away fail. 0 failures on all corpus traces (they have no block clicks with
-targets).
-
-Several big anticheats judge place rotation, face and reach; this is our own implementation from the 1.8.9 client code
-and the attack model already in `AttackGeometry`, no code copied.
 
 ## Buffer and cost
 
@@ -173,38 +162,6 @@ have no scan box and are not judged). +2 per failure, `decay` 0.05 per click on 
 real block, threshold 2.5: the second within 30 clicks is confirmed. Alerts, ban-vl 0. Cost: the click and one map
 lookup on the network thread, one block read per click on the main thread; fixed arrays (16 clicks per tick).
 
-## ScaffoldG: the same turn for every click (2026-12-19)
-
-**Rule.** For each tick with a block click, the turn of that tick (its look minus the previous tick's look, as floats)
-is compared with the turn of the last click tick, if both are 2° or more (yaw or pitch, `margin` adds to it) and lie at
-most 20 ticks apart. The same yaw and pitch change within 0.0001° (plus the float spacing at the yaw's size) fails: a
-rotation computed to the block each time (Scaffold with rotations, "keep rotation" snapping) turns by the same angle
-while the player walks straight; a hand moves the mouse by another number of steps in at least one axis. Supplements
-ScaffoldD (turn and return) and ScaffoldE (same 1/16 cell). Grim's `DuplicateRotPlace` compares yaw only; ours needs
-both axes equal, which keeps a hand that happens to repeat a yaw count from failing.
-
-**Buffer.** A repeat weighs 1, a different turn removes 0.5, threshold 2.5. Not judged across teleports, camera on
-another entity or riding.
-
-**Changed 2026-12-21 (#146, external review, bridging simulator in #39): only repeats a hand rarely makes.** A hand
-turns by whole mouse steps (`0.15 * (0.6 * sensitivity + 0.2)^3 * 8` degrees, 0.0096 to 1.2), so a turn of few steps
-repeats often: the simulator's telly bridge repeated 8 and 3 counts at a step of 0.363 deg (16 flags on 12 of 40
-seeds), the live `LegitBuilder` flagged once, and a player turning steadily with the pitch held still repeats the yaw
-count with a pitch change of 0 on both ticks (13 failures in 15 clicks in the unit test). A repeat now counts only if
-a hand repeats it by chance at most 1 in 32 times: per axis that turned, about `2 / steps` (a hand's turn per tick
-varies by some 15 %), an axis that stayed still counts 1. The step is bounded by the smallest single-axis look change
-of the last 30-60 s (a hand moves by whole steps; pitch at the 90 deg clamp and yaw beyond 3,600 deg left out), and is
-1.2 deg while none is seen. A repeat below the bar is neither a pass nor a failure. Off the mouse grid (a module that
-also moves the look by arbitrary small amounts) the bound is tiny and every repeat of 2 deg+ counts as before; a
-module that only snaps keeps the 1.2 deg bound, so its snaps count from about 14 deg on both axes, or 77 deg on one
-axis. Unit tests: `steadyTurnWithLevelPitchPassesScaffoldG`, `smallMouseCountRepeatsPassScaffoldG`,
-`computedTurnsOffTheMouseGridFailScaffoldG`, `sameTurnForEveryClickFailsScaffoldG` (40/-15 deg snaps).
-
-**Measured.** 352 trace files: only 20 click ticks with a turn of 2°+ after another such click (the corpus has little
-bridging), 0 failures. Unit tests: `ScaffoldChecksTest` (same turn fails, same yaw with another pitch passes, small
-turns not judged). **Needs** Scaffold cheat traces and legit bridging traces (god bridge, speed bridge with mouse
-movement) to confirm.
-
 ## ScaffoldH: the hit point is not on the named face (2026-12-20, #47)
 
 **Rule.** `Block.collisionRayTrace` returns the face the pick's ray entered and a hit point on that face of the block's
@@ -255,7 +212,7 @@ the turn in and out to be one tick each; ScaffoldI does not care how fast the mo
 **Buffer.** An exact return weighs 1, once per excursion; a click that no return covered within the window removes
 0.25. Threshold 4.5: about five returns with no more than a few uncovered clicks between them. Alerts and
 `violations.log` only, ban-vl 0, nothing cancelled. From 2026-12-22 (#325) the first return of a coarse mouse is held:
-if a hand with the player's mouse step (ScaffoldG's bound, `MouseStep`) makes it more often than 2e-5, it is no failure
+if a hand with the player's mouse step (`MouseStep`: at most the smallest single-axis look change of the last 30-60 s) makes it more often than 2e-5, it is no failure
 alone, and the next return within a minute counts for both. A module returns after every click, so it is confirmed at
 the same return as before.
 
@@ -269,7 +226,7 @@ turns about 180 degrees in yaw and 50 in pitch. A 180-degree turn key (yaw only)
 **Measured.**
 - Bridging simulator, legit (`BridgeSimulationTest`, 60 seeds of 5 minutes each per technique: ninja, speed, telly,
   tower; 123,885 clicks): 0 ScaffoldI failures.
-- Bridging simulator, modules (`-Dbridge.module`, 3 seeds each): snap 4,502 flags, smooth turns at 100 deg/tick
+- Bridging simulator, modules (3 seeds each): snap 4,502 flags, smooth turns at 100 deg/tick
   1,295, telly from the 1st or 3rd air tick 1,509 / 846, keep-Y 2,607, GCD fix 1,283, with the human steering the
   camera on 5 % / 20 % of the ticks 1,029 / 451. Keep rotation (never back) is not seen (ScaffoldD catches some of it).
 - Red team (`docs/REDTEAM.md`): the silent, telly, keep-Y and GCD-fix holes went from 95-154 placements per minute
@@ -282,7 +239,7 @@ turns about 180 degrees in yaw and 50 in pitch. A 180-degree turn key (yaw only)
 
 **Cost.** A ring of 32 looks and click flags. On a tick that changed the look while a click lies in the window:
 a scan of up to 30 float pairs; the excursion's size is measured only on an exact match. No allocation unless a
-failure is reported. `ScaffoldChecks` per client tick (`-Dbridge.bench=true`, best of 200 replays, JDK 21): legit
+failure is reported. `ScaffoldChecks` per client tick (best of 200 replays, JDK 21): legit
 telly bridge 110-160 ns with ScaffoldI, 50-80 ns without; a module's trace (a failure and its report every few ticks)
 300-360 ns, 16-150 ns without.
 
@@ -291,10 +248,7 @@ telly bridge 110-160 ns with ScaffoldI, 50-80 ns without; a module's trace (a fa
 `BridgeSimulation` (core `testFixtures`) plays a 1.8.9 client bridging and towering: vanilla physics, pick, clicks,
 sends and mouse steps, a 25-100 ms line with jitter (details in `docs/REDTEAM.md`). `BridgeSimulationTest` asserts
 that every legit technique fails nothing in the building scope on 6 seeds each, PredictionA included (the replay
-world knows the player's own placements as `BlockSync` does). Research knobs: `-Dbridge.sweep=TELLY:1-60` (seeds of
-one technique), `-Dbridge.module="SCAFFOLD rotations=SMOOTH turnSpeed=100 aim=RANDOM;..."` (module settings by
-field name), `-Dbridge.debug=true -Dbridge.seed=4 -Dbridge.technique=TELLY` (one line per tick),
-`-Dbridge.bench=true` (cost).
+world knows the player's own placements as `BlockSync` does).
 
 Legit sweeps, 60 seeds of 5 minutes per technique, after the ScaffoldE/ScaffoldG change from #146 (see their
 sections): 0 flags in the building scope on ninja, speed, telly and tower bridging (ScaffoldI 0 of 123,885 clicks,

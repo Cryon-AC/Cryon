@@ -1,7 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.Check;
-import com.rajozost.anticheat.core.check.killaura.GuardCloneChecks;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.movement.InputRule;
@@ -9,12 +8,9 @@ import com.rajozost.anticheat.core.punish.BanRules;
 import com.rajozost.anticheat.core.punish.BanTracker;
 import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
-import com.rajozost.anticheat.core.check.killaura.AuraBaitChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryChecks;
-import com.rajozost.anticheat.core.check.keepsprint.KeepSprintChecks;
-import com.rajozost.anticheat.core.check.noslow.NoSlowChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
@@ -59,7 +55,7 @@ import com.rajozost.anticheat.core.check.lag.LagChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -134,7 +130,8 @@ final class InfoCommand {
                 + ", game mode " + ctx.gameMode().latest()
                 + ", impossible hits cancelled " + session.cancelledAttacks());
         HitHold hold = session.hitHold();
-        sender.sendMessage(ChatColor.WHITE + " hit validation " + (checks.validateHits() ? "on" : "off")
+        sender.sendMessage(ChatColor.WHITE + " hit validation "
+                + (!checks.validateHits() ? "off" : HitHoldBridge.HOLD ? "on" : "walls only (holding hits is not active)")
                 + ": hits passed " + hold.passed + ", refused reach " + hold.refusedReach + ", hitbox "
                 + hold.refusedHitbox + ", backtrack " + hold.refusedBacktrack + ", wall " + hold.refusedWall + ", aimed through a wall " + hold.refusedAim
                 + ", no tick end " + hold.refusedOverflow);
@@ -212,9 +209,8 @@ final class InfoCommand {
         StringBuilder line = new StringBuilder(" " + combat.evaluatedAttacks() + " attacks checked:");
         for (CheckType type : CheckType.values()) {
             if (type.family().equals("Timer") || KillAuraChecks.judges(type) || LagChecks.judges(type)
-                    || AuraBaitChecks.judges(type)
                     || AutoClickerChecks.judges(type) || InventoryChecks.judges(type)
-                    || KeepSprintChecks.judges(type) || NoSlowChecks.judges(type) || KnockbackDelayChecks.judges(type)
+                    || KnockbackDelayChecks.judges(type)
                     || KnockbackDisplaceChecks.judges(type) || FastBreakChecks.judges(type)
                     || CriticalsChecks.judges(type)
                     || PingSpoofChecks.judges(type) || KnockbackOrderChecks.judges(type)
@@ -242,14 +238,11 @@ final class InfoCommand {
         if (timer != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT,
                     " %d ticks checked: TimerA %d failed / %d flags (buffer %.2f); TimerB %d failed / %d flags"
-                            + " (buffer %.2f); TimerC %d failed / %d flags (buffer %.2f, lead %.0fms, max %.0fms)",
+                            + " (buffer %.2f)",
                     timer.evaluatedTicks(),
                     timer.failedTicks(CheckType.TIMER_A), timer.violations(CheckType.TIMER_A),
                     timer.buffer(CheckType.TIMER_A), timer.failedTicks(CheckType.TIMER_B),
-                    timer.violations(CheckType.TIMER_B), timer.buffer(CheckType.TIMER_B),
-                    timer.failedTicks(CheckType.TIMER_C), timer.violations(CheckType.TIMER_C),
-                    timer.buffer(CheckType.TIMER_C), timer.skewLeadNanos() / 1e6,
-                    Math.max(0L, timer.maxSkewLeadNanos()) / 1e6));
+                    timer.violations(CheckType.TIMER_B), timer.buffer(CheckType.TIMER_B)));
             sender.sendMessage(ChatColor.WHITE + " timer mitigation " + (checks.timerDrop() ? "on" : "off")
                     + ": " + session.droppedTicks() + " movement packets dropped (ticks beyond real time)");
         }
@@ -264,22 +257,6 @@ final class InfoCommand {
             }
             double step = aura.mouseStep();
             b.append(step > 0 ? String.format(Locale.ROOT, " mouse step %.5f deg", step) : " mouse step not learned yet");
-            AuraBaitChecks bait = session.check(AuraBaitChecks.class);
-            if (bait != null) {
-                b.append(String.format(Locale.ROOT, "; KillAuraK %d baits shown, %d hits, %d failed (%d behind, %d snap) / %d flags"
-                        + " (buffer %.2f)", bait.baits(), bait.hits(), bait.failures(), bait.behindFailures(),
-                        bait.snapFailures(), bait.violations(), bait.buffer()));
-            }
-            com.rajozost.anticheat.core.check.killaura.GuardCloneChecks clone = session.check(GuardCloneChecks.class);
-            if (clone != null) {
-                b.append(String.format(Locale.ROOT, "; KillAuraL %d clones, %d hits, %d judged (%d open, %d aimed through the"
-                        + " guard, %d with no look ray on it), %d failed (%d with WallB, %d Wall gaps) / %d flags (buffer %.2f), %d clones untouched"
-                        + " while WallB failed%s",
-                        clone.clones(), clone.hits(), clone.judged(), clone.openHits(), clone.aimedThrough(),
-                        clone.missedHits(), clone.failures(),
-                        clone.wallConfirmed(), clone.wallGaps(), clone.violations(), clone.buffer(),
-                        clone.wallWithoutHit(), clone.active() ? ", clone shown now" : ""));
-            }
             sender.sendMessage(ChatColor.WHITE + b.toString());
         }
         LagChecks lag = session.check(LagChecks.class);
@@ -350,53 +327,16 @@ final class InfoCommand {
                     criticals.buffer(CheckType.CRITICALS_C), criticals.failures(CheckType.CRITICALS_D),
                     criticals.violations(CheckType.CRITICALS_D), criticals.buffer(CheckType.CRITICALS_D)));
         }
-        KeepSprintChecks keepSprint = session.check(KeepSprintChecks.class);
-        if (keepSprint != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KeepSprintA %d sprint hits, %d judged (%d passed), "
-                            + "%d failed / %d flags (buffer %.2f), most kept x%.2f; after a flag echo %d slowed, %d kept",
-                    keepSprint.sprintHits(), keepSprint.judged(), keepSprint.passes(), keepSprint.failures(),
-                    keepSprint.violations(), keepSprint.buffer(), keepSprint.maxKept(), keepSprint.echoPasses(),
-                    keepSprint.echoFailures()));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KeepSprintA not judged: %d next to blocks or with flight "
-                    + "allowed, %d on ice/slime or an unsettled floor", keepSprint.blockedHits(), keepSprint.floorHits()));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KeepSprintB %d judged (%d passed), %d failed / %d flags "
-                            + "(buffer %.2f), least kept x%.2f", keepSprint.judged(CheckType.KEEPSPRINT_B),
-                    keepSprint.passes(CheckType.KEEPSPRINT_B), keepSprint.failures(CheckType.KEEPSPRINT_B),
-                    keepSprint.violations(CheckType.KEEPSPRINT_B), keepSprint.buffer(CheckType.KEEPSPRINT_B),
-                    keepSprint.minKept()));
-        }
-        NoSlowChecks noSlow = session.check(NoSlowChecks.class);
-        if (noSlow != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " NoSlowA %d item uses (%d ticks in use), %d judged (%d "
-                            + "passed), %d failed / %d flags (buffer %.2f), most +%.3f; %d unknown, %d raced, %d slot "
-                            + "switches, %d at an edge; while using: %d attacks, %d new uses, %d sprint starts",
-                    noSlow.uses(), noSlow.usingTicks(), noSlow.judged(), noSlow.passes(), noSlow.failures(),
-                    noSlow.violations(), noSlow.buffer(), noSlow.maxExcess(), noSlow.unknownUses(), noSlow.racedUses(),
-                    noSlow.switchedTicks(), noSlow.edgeTicks(),
-                    noSlow.attacksWhileUsing(), noSlow.reusesWhileUsing(), noSlow.sprintsWhileUsing()));
-        }
-        VelocityChecks velocity = session.check(VelocityChecks.class);
+        JumpResetChecks velocity = session.check(JumpResetChecks.class);
         if (velocity != null) {
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " VelocityE %d exact jump resets, %d jumps 1-3 ticks early;"
                             + " %d failed / %d flags (buffer %.2f)", velocity.jumpResets(), velocity.earlyJumps(),
                     velocity.failures(CheckType.VELOCITY_E), velocity.violations(CheckType.VELOCITY_E),
                     velocity.buffer(CheckType.VELOCITY_E)));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " VelocityF %d knockbacks judged exactly, %d cut beyond the"
-                            + " keys; %d failed / %d flags (buffer %.2f)", velocity.cutJudged(), velocity.cuts(),
-                    velocity.failures(CheckType.VELOCITY_F), velocity.violations(CheckType.VELOCITY_F),
-                    velocity.buffer(CheckType.VELOCITY_F)));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " VelocityH %d knockbacks followed exactly in the air, %d"
-                            + " shaved; %d failed / %d flags (buffer %.2f)", velocity.afterJudged(), velocity.afterCuts(),
-                    velocity.failures(CheckType.VELOCITY_H), velocity.violations(CheckType.VELOCITY_H),
-                    velocity.buffer(CheckType.VELOCITY_H)));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " VelocityI %d ground ticks in the window, lowest chance "
                             + "10^%.1f; %d failed / %d flags (buffer %.2f)", velocity.jumpTimingTicks(),
                     velocity.jumpTimingLowestLog(), velocity.failures(CheckType.VELOCITY_I),
                     velocity.violations(CheckType.VELOCITY_I), velocity.buffer(CheckType.VELOCITY_I)));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " VelocityJ %d air ticks after knockback followed in height,"
-                            + " %d first air ticks after the ground; %d failed / %d flags (buffer %.2f)",
-                    velocity.verticalJudged(), velocity.groundAfterJudged(), velocity.failures(CheckType.VELOCITY_J),
-                    velocity.violations(CheckType.VELOCITY_J), velocity.buffer(CheckType.VELOCITY_J)));
         }
         VelocityHitChecks velocityHit = session.check(VelocityHitChecks.class);
         if (velocityHit != null) {
@@ -408,14 +348,10 @@ final class InfoCommand {
         }
         KnockbackDelayChecks knockbackDelay = session.check(KnockbackDelayChecks.class);
         if (knockbackDelay != null) {
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayA %d knockbacks judged, %d held (longest "
-                            + "%.0f ms), connection otherwise %.1f%%; %d failed / %d flags (buffer %.2f)",
-                    knockbackDelay.judged(), knockbackDelay.delayed(), knockbackDelay.maxOnsetMs(),
-                    100.0D * knockbackDelay.baselineShare(), knockbackDelay.failures(), knockbackDelay.violations(),
-                    knockbackDelay.buffer()));
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayB %d held 15+ ms; %d failed / %d flags "
-                            + "(buffer %.2f)", knockbackDelay.slowed(),
-                    knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_B),
+            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayB %d knockbacks judged, %d held 8+ ms "
+                            + "(longest %.0f ms), connection otherwise %.1f%%; %d failed / %d flags (buffer %.2f)",
+                    knockbackDelay.judged(), knockbackDelay.slowed(), knockbackDelay.maxOnsetMs(),
+                    100.0D * knockbackDelay.baselineShare(), knockbackDelay.failures(CheckType.KNOCKBACK_DELAY_B),
                     knockbackDelay.violations(CheckType.KNOCKBACK_DELAY_B),
                     knockbackDelay.buffer(CheckType.KNOCKBACK_DELAY_B)));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KnockbackDelayC %d of the last 100 held, lowest chance "
@@ -514,7 +450,7 @@ final class InfoCommand {
                     + scaffold.snapsJudged() + " with calm looks around, " + scaffold.anchorsJudged()
                     + " with moved aim, " + scaffold.clicksJudged() + " with the block known on the client, "
                     + scaffold.facesJudged() + " on a full cube judged for their hit point, "
-                    + scaffold.turnsJudged() + " turns compared, " + scaffold.returnsJudged()
+                    + scaffold.returnsJudged()
                     + " clicks checked for an exact look back):");
             for (CheckType type : CheckType.values()) {
                 if (ScaffoldChecks.judges(type)) {
@@ -576,9 +512,6 @@ final class InfoCommand {
                 }
             }
             sender.sendMessage(ChatColor.WHITE + input.toString());
-            sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " FastLadderA %d climbing ticks judged, highest legit rise "
-                            + "%.4f; %d failed / %d flags", prediction.ladderJudged(), prediction.ladderMaxPassed(),
-                    prediction.ladderFailures(), prediction.ladderViolations()));
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " KillAuraH %d of %d key changes fit Movement fix (most"
                             + " %d of 16 in a row); %d failed / %d flags (buffer %.2f)", prediction.moveFix().fits(),
                     prediction.moveFix().changes(), prediction.moveFix().maxWindow(), prediction.moveFixFailures(),
@@ -616,7 +549,7 @@ final class InfoCommand {
                         pingSpoof.failures(CheckType.PINGSPOOF_C), pingSpoof.violations(CheckType.PINGSPOOF_C),
                         pingSpoof.buffer(CheckType.PINGSPOOF_C)));
             } else {
-                sender.sendMessage(ChatColor.WHITE + " PingSpoofC no kernel samples (needs Linux, or Cryon-Proxy behind a proxy)");
+                sender.sendMessage(ChatColor.WHITE + " PingSpoofC no kernel samples (needs Linux and a direct connection)");
             }
             sender.sendMessage(ChatColor.WHITE + String.format(Locale.ROOT, " PingSpoofD %d transactions with a kernel proof, longest"
                             + " hold %.0f ms, %d failed / %d flags (buffer %.2f)", pingSpoof.holdJudged(),

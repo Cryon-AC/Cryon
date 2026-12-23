@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.proxyprobe;
+package com.rajozost.anticheat.spigot;
 
 import org.junit.jupiter.api.Test;
 

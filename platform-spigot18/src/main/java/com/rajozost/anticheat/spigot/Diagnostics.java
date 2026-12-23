@@ -15,7 +15,7 @@ import com.rajozost.anticheat.core.profile.ProfileStore;
 import com.rajozost.anticheat.core.profile.ProfileTotals;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
-import com.rajozost.anticheat.core.check.velocity.VelocityChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.history.PlayerHistory;
@@ -84,26 +84,18 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         return traceCommand;
     }
 
-    /** {@code /ac net} reads how each player's connection is classified. */
     /** The decoy probes {@code /ac probe} can force. */
-    void setDecoys(AuraBaitService aura, FishBaitService fish, VelocityProbe velocity) {
-        this.auraBaits = aura;
+    void setDecoys(FishBaitService fish, VelocityProbe velocity) {
         this.fishBaits = fish;
         this.velocityProbe = velocity;
     }
 
-    private AuraBaitService auraBaits;
-    private GuardCloneService guardClones;
-
-    void setGuardClones(GuardCloneService clones) {
-        this.guardClones = clones;
-    }
     private FishBaitService fishBaits;
     private VelocityProbe velocityProbe;
     /** Per target and probe: when it may be forced again (nanos). Main thread. */
     private final java.util.Map<String, Long> probeCooldown = new java.util.HashMap<>();
     static final long PROBE_COOLDOWN_SECONDS = 15L;
-    static final java.util.List<String> PROBES = java.util.Arrays.asList("autofish", "killaura", "lasthit", "velocity");
+    static final java.util.List<String> PROBES = java.util.Arrays.asList("autofish", "velocity");
 
     /**
      * {@code /ac probe <player> <probe>}: forces one decoy probe on a suspect, also with its check off, and sends the
@@ -112,8 +104,8 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private void probe(CommandSender sender, Player target, Session session, String[] args) {
         String kind = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "";
         if (!PROBES.contains(kind)) {
-            sender.sendMessage(ChatColor.WHITE + "/ac probe <player> autofish|killaura|lasthit|velocity: lasthit [seconds] = fake guard in front of you + the KillAuraL clone behind it (tests alone whether the aura picks the clone), autofish [levels|silent|move|"
-                    + "dip|splash|particles|real|pulse [size [ticks]]] = fake bite (silent and move are invisible, the others are tests; pulse without a size tries 0.01-0.12; silent = pulse 0.06 + silent splash), killaura = fake player behind the back for 3 ticks, velocity = small hop"
+            sender.sendMessage(ChatColor.WHITE + "/ac probe <player> autofish|velocity: autofish [levels|silent|move|"
+                    + "dip|splash|particles|real|pulse [size [ticks]]] = fake bite (silent and move are invisible, the others are tests; pulse without a size tries 0.01-0.12; silent = pulse 0.06 + silent splash), velocity = small hop"
                     + " (visible, ~0.2 block)");
             return;
         }
@@ -159,28 +151,6 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                         ? fishBaits.forcePulses(target, session, sender)
                         : fishBaits.force(target, session, sender, variant, Math.max(pulse, 0.0D), ticks);
                 sender.sendMessage(ChatTheme.PREFIX + "AutoFish bait on " + target.getName() + ": " + plan);
-            }
-        } else if (kind.equals("killaura")) {
-            problem = auraBaits == null ? "not ready" : auraBaits.force(target, sender);
-            if (problem == null) {
-                sender.sendMessage(ChatTheme.PREFIX + "KillAura bait shown to " + target.getName()
-                        + " (result in 2 s).");
-            }
-        } else if (kind.equals("lasthit")) {
-            int seconds = GuardCloneService.TEST_SECONDS;
-            if (args.length >= 4) {
-                try {
-                    seconds = Integer.parseInt(args[3]);
-                } catch (NumberFormatException e) {
-                    seconds = -1;
-                }
-            }
-            problem = guardClones == null ? "not ready" : seconds < 1 || seconds > GuardCloneService.MAX_TEST_SECONDS
-                    ? "seconds must be 1-" + GuardCloneService.MAX_TEST_SECONDS
-                    : guardClones.test(target, sender, seconds);
-            if (problem == null) {
-                sender.sendMessage(ChatTheme.PREFIX + "Guard clone test for " + target.getName() + ": fake guard 2.8"
-                        + " blocks in front, the clone behind it, for " + seconds + " s. Hit with the aura; the result follows.");
             }
         } else {
             problem = velocityProbe == null ? "not ready" : velocityProbe.force(target, sender);
@@ -268,14 +238,14 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
     }
 
-    /** The session's combat profile so far, with the knockback it took (VelocityChecks); null without a profile. */
+    /** The session's combat profile so far, with the knockback it took (JumpResetChecks); null without a profile. */
     static ProfileTotals profileSnapshot(Session session) {
         CombatProfile profile = session.check(CombatProfile.class);
         if (profile == null) {
             return null;
         }
         ProfileTotals t = profile.snapshot();
-        VelocityChecks velocity = session.check(VelocityChecks.class);
+        JumpResetChecks velocity = session.check(JumpResetChecks.class);
         if (velocity != null) {
             t.knockbacks = velocity.knockbacks();
             t.knockbackTaken = velocity.knockbackTaken();
@@ -512,9 +482,6 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             case "banwave":
             case "bw":
                 banWaves.banWave(sender, args);
-                return true;
-            case "discord":
-                banWaves.discord(sender, args);
                 return true;
             case "perf":
                 perf(sender, args);
@@ -777,15 +744,12 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             if (ping != null && ping.kernelSamples() > 0) {
                 rtt = String.format(Locale.ROOT, ", network ping %.0f ms, game ping %.0f ms above it",
                         ping.lastKernelRttNanos() / 1e6, ping.lastExcessNanos() / 1e6);
-            } else if (probe != null && probe.proxy() != null) {
-                rtt = ", the proxy has not measured (TCPShield/host in front of the proxy, or proxy not on Linux epoll)";
             } else {
                 rtt = "";
             }
             long statusRtt = session.context().statusRttNanos();
             String listPing = statusRtt > 0 ? String.format(Locale.ROOT, "; server list ping %.0f ms", statusRtt / 1e6)
-                    : session.statusPath() != null && session.statusPath() != com.rajozost.anticheat.proxyprobe.PeerGuard
-                    .Verdict.OWN ? "; server list ping not used: " + session.statusPath().text
+                    : session.statusPath() != null && session.statusPath() != PeerGuard.Verdict.OWN ? "; server list ping not used: " + session.statusPath().text
                     : "; no server list ping before join";
             sender.sendMessage(ChatColor.AQUA + " " + session.context().name() + p + ": " + path + rtt + listPing);
         }
@@ -998,7 +962,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
         }
     }
 
-    /** {@code /ac checks}: the 24 checks; {@code /ac checks <check>}: that check's rules. */
+    /** {@code /ac checks}: the checks; {@code /ac checks <check>}: that check's rules. */
     private void listChecks(CommandSender sender, String[] args) {
         CheckConfig cfg = checks.config();
         if (args.length > 1) {

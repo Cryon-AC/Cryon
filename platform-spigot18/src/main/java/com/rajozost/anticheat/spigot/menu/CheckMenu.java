@@ -201,11 +201,9 @@ public final class CheckMenu implements Listener {
                     new Tile(Check.CRITICALS, Material.NETHER_STAR, 0),
                     new Tile(Check.AUTOCLICKER, Material.GOLD_SWORD, 0),
                     new Tile(Check.VELOCITY, Material.SLIME_BALL, 0),
-                    new Tile(Check.KEEPSPRINT, Material.SUGAR, 0),
                     new Tile(Check.HITTIMING, Material.WATCH, 0)),
             new Category("Movement", Material.LEATHER_BOOTS, 0, "Movement against vanilla physics.", 21,
                     new Tile(Check.MOVEMENT, Material.FEATHER, 0),
-                    new Tile(Check.NOSLOW, Material.COOKED_BEEF, 0),
                     new Tile(Check.PHASE, Material.OBSIDIAN, 0),
                     new Tile(Check.INVENTORY_WALK, Material.CHEST, 0)),
             new Category("Lag", Material.REDSTONE_TORCH_ON, 0, "Packet timing: timer, held-back packets and"
@@ -277,7 +275,6 @@ public final class CheckMenu implements Listener {
     private static final int SETTINGS_VELOCITY_PROBE = 24;
     private static final int SETTINGS_REPLAY = 22;
     private static final int SETTINGS_BAN_WAVE = 29;
-    private static final int SETTINGS_DISCORD = 31;
 
     private static final int SHIELD_FIRST = 19;
 
@@ -774,9 +771,8 @@ public final class CheckMenu implements Listener {
                 "Click to turn " + (cancelHits ? "off" : "on"), stat("Status", onOff(cancelHits))), cancelHits));
         boolean validate = checks.validateHits();
         out.put(SETTINGS_VALIDATE_HITS, glow(button(Material.IRON_SWORD, 0, "Server decides hits",
-                "Every hit is held until the client's tick ends and recomputed on the server: only hits where the aim"
-                        + " hits the hitbox within 3.0 blocks get through. Reach and Hitboxes deal no damage, and hits"
-                        + " through full blocks (WallA/WallC) are cancelled.",
+                "Hits through full blocks (WallA/WallC) are cancelled. Recomputing reach and aim for every hit on the"
+                        + " server is not active yet: it requires more testing.",
                 "Click to turn " + (validate ? "off" : "on"), stat("Status", onOff(validate))), validate));
         boolean laggedHits = checks.cancelLaggedHits();
         out.put(SETTINGS_CANCEL_LAGGED_HITS, glow(button(Material.INK_SACK, laggedHits ? 10 : 1,
@@ -791,7 +787,7 @@ public final class CheckMenu implements Listener {
         boolean probe = checks.velocityProbe();
         out.put(SETTINGS_VELOCITY_PROBE, glow(button(Material.SLIME_BALL, 0, "Velocity probe",
                 "Every ~" + checks.velocityProbeIntervalSeconds() + " seconds a player out of combat gets a small"
-                        + " push upwards (about 0.2 block). VelocityA judges it as knockback, so AntiKB is caught without combat."
+                        + " push upwards (about 0.2 block). PredictionA judges it as knockback, so AntiKB is caught without combat."
                         + " Players may feel a small hop.",
                 "Click to turn " + (probe ? "off" : "on"), stat("Status", onOff(probe))), probe));
         boolean replay = checks.replayEnabled();
@@ -859,13 +855,6 @@ public final class CheckMenu implements Listener {
                         checks.banWave().nextWave() - System.currentTimeMillis())), "",
                 bullet("Click: turn " + (wave ? "off" : "on")),
                 bullet("Shift-click: run wave now (" + queued + ")")), wave));
-        boolean discordOn = checks.discordEnabled();
-        boolean discordOk = checks.discordActive();
-        out.put(SETTINGS_DISCORD, glow(button(Material.SIGN, 0, "Discord webhook", "Alerts (batched into one"
-                        + " message at a time) and bans are sent to a Discord channel. The URL is set in config.yml"
-                        + " (discord.webhook-url). Test with /ac discord test.",
-                "Click to turn " + (discordOn ? "off" : "on"), stat("Status", onOff(discordOn)),
-                stat("Webhook", discordOk ? "ok" : checks.discordHasUrl() ? "error" : "missing")), discordOn));
         long cooldown = checks.alertCooldownMillis();
         out.put(SETTINGS_COOLDOWN, button(Material.WATCH, 0, "Alert cooldown", "Shortest time between two"
                         + " chat alerts for the same player and check. Everything is still logged.",
@@ -883,8 +872,8 @@ public final class CheckMenu implements Listener {
                 SETTINGS_CPS_CAP, SETTINGS_VELOCITY_PROBE),
         SETBACKS("Setbacks", Material.FEATHER, 20, "Pulling cheaters back: setbacks for movement cheats, Blink and"
                 + " Timer.", SETTINGS_SETBACK, SETTINGS_SETBACK_FIRST, SETTINGS_BLINK_SETBACK, SETTINGS_TIMER_DROP),
-        ALERTS("Alerts", Material.PAPER, 22, "Who hears about a flag and when: chat cooldown, Discord and"
-                + " replays. Every flag is always written to violations.log.", SETTINGS_COOLDOWN, SETTINGS_DISCORD,
+        ALERTS("Alerts", Material.PAPER, 22, "Who hears about a flag and when: chat cooldown and"
+                + " replays. Every flag is always written to violations.log.", SETTINGS_COOLDOWN,
                 SETTINGS_REPLAY),
         PUNISHMENT("Punishment", Material.IRON_AXE, 24, "Auto-ban, ban length, ban command and ban waves. With"
                 + " auto-ban on, a player is banned when a check reaches its ban VL (simple) or the points reach the"
@@ -1498,12 +1487,6 @@ public final class CheckMenu implements Listener {
                     player.sendMessage(prefix() + "Ban waves " + onOff(on));
                 }
                 break;
-            case SETTINGS_DISCORD:
-                boolean d = !checks.discordEnabled();
-                checks.setDiscordEnabled(d, player.getName());
-                player.sendMessage(prefix() + "Discord webhook " + onOff(d) + (d && !checks.discordActive()
-                        ? ChatColor.RED + " (missing a valid discord.webhook-url in config.yml)" : ""));
-                break;
             case SETTINGS_COOLDOWN:
                 long next = nextCooldown(checks.alertCooldownMillis());
                 checks.setAlertCooldownMillis(next, player.getName());
@@ -1595,8 +1578,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.WALL_E, "Attack aimed through another player: the look ray reaches that player first, so a vanilla hit lands on them.");
         CHECK_TEXT.put(CheckType.TIMER_A, "The client ticks faster than 20 per second.");
         CHECK_TEXT.put(CheckType.TIMER_B, "The client ticks slower than 20 per second.");
-        CHECK_TEXT.put(CheckType.TIMER_C, "The client's ticks keep arriving earlier than schedule over many seconds,"
-                + " without the ping dropping (slow timer at 1-5%).");
         CHECK_TEXT.put(CheckType.BACKTRACK_A, "Incoming packets held back during combat.");
         CHECK_TEXT.put(CheckType.BACKTRACK_B, "Incoming packets held back a large part of the time, also out of combat.");
         CHECK_TEXT.put(CheckType.BACKTRACK_C, "Incoming packets held back briefly from one hit to the next.");
@@ -1619,19 +1600,10 @@ public final class CheckMenu implements Listener {
                 + " whatever the length and direction (repeated blink).");
         CHECK_TEXT.put(CheckType.BLINK_G, "The server's packets held back after the client's machine received them,"
                 + " while the player keeps ticking (Blink In). Linux and direct connection only (not behind a proxy).");
-        CHECK_TEXT.put(CheckType.VELOCITY_A, "Took less vertical knockback than sent.");
-        CHECK_TEXT.put(CheckType.VELOCITY_B, "Took less horizontal knockback than sent.");
-        CHECK_TEXT.put(CheckType.VELOCITY_C, "Knockback stopped too early in the air.");
         CHECK_TEXT.put(CheckType.VELOCITY_E, "Jumps exactly in the knockback tick again and again, but never too early "
                 + "(jump reset module, e.g. Drip Legit).");
-        CHECK_TEXT.put(CheckType.VELOCITY_F, "Takes slightly less knockback again and again and hides it in a key press "
-                + "no key gives (closet velocity, also in jump reset).");
         CHECK_TEXT.put(CheckType.VELOCITY_G, "Hits exactly in the tick the knockback lands, far more often than the player's "
                 + "own click rate allows (the hit cuts 40 % of the knockback: attack-reduce velocity).");
-        CHECK_TEXT.put(CheckType.VELOCITY_H, "Shaves a little off the knockback in the air ticks after it, again and "
-                + "again, in a way no key press explains (smooth/AAC-push anti-knockback).");
-        CHECK_TEXT.put(CheckType.VELOCITY_J, "Cuts the knockback a tick later, where VelocityC does not look: lands "
-                + "sooner than its gravity allows, or slows down in the first air tick after a hit on the ground.");
         CHECK_TEXT.put(CheckType.VELOCITY_I, "Jumps in the very tick the knockback lands far more often than a tick "
                 + "before it (jump reset module, also one that hops at random to hide it).");
         CHECK_TEXT.put(CheckType.AUTOCLICKER_A, "Clicks faster than the allowed rate.");
@@ -1647,10 +1619,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_B, "Turned the camera with an inventory open (the mouse does not steer the camera in a GUI).");
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_C, "Walked or jumped with an inventory open: the movement needs keys, which a GUI releases (InvMove).");
         CHECK_TEXT.put(CheckType.INVENTORY_WALK_D, "Clicked or closed a window while still sprinting: a GUI releases the keys in its first tick (InvMove).");
-        CHECK_TEXT.put(CheckType.KEEPSPRINT_A, "Kept its speed after a sprint hit.");
-        CHECK_TEXT.put(CheckType.KEEPSPRINT_B, "Lost more speed than vanilla after a sprint hit.");
-        CHECK_TEXT.put(CheckType.NOSLOW_A, "Not slowed down while using an item.");
-        CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_A, "Held back its own knockback.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_B, "Held back its knockback slightly, every time.");
         CHECK_TEXT.put(CheckType.KNOCKBACK_DELAY_C, "Holds back its knockback now and then, far more often than its "
                 + "connection lags (rare long holds).");
@@ -1687,7 +1655,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.SCAFFOLD_D, "Turned towards the block only for the click and straight back (silent rotations).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_E, "Hit the same point on every new block, even though the aim had to move (computed aim).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_F, "Clicked air, water, lava or fire, which the crosshair can never stop on (AirPlace, LiquidPlace).");
-        CHECK_TEXT.put(CheckType.SCAFFOLD_G, "Turned by exactly the same angle for block click after block click (computed rotations).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_H, "Clicked a point that is not on the block face it named (the block goes where the crosshair could not put it).");
         CHECK_TEXT.put(CheckType.SCAFFOLD_I, "Turned away to place a block and came back to exactly the same look as before (silent rotations).");
         CHECK_TEXT.put(CheckType.CLIENT_A, "The brand (MC|Brand) contains a banned client name.");
@@ -1705,7 +1672,6 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.PACKETORDER_B, "Dug (START/FINISH) without an arm swing in the same tick (vanilla always swings). Packet Nuker, FastBreak, GhostHand.");
         CHECK_TEXT.put(CheckType.AUTOTOOL_A, "Switched to the tool in the tick digging started, twice or more in a row.");
         CHECK_TEXT.put(CheckType.AUTOTOOL_B, "Switched to another slot in the tick of the hit in 14 of the last 16 hits on players.");
-        CHECK_TEXT.put(CheckType.FASTLADDER_A, "Climbed a ladder or vine faster than 0.1176 blocks per tick.");
         CHECK_TEXT.put(CheckType.NUKER_A, "Dug two or more different blocks in one tick (vanilla: one).");
         CHECK_TEXT.put(CheckType.NUKER_B, "Started or finished digging air, water, lava or fire, which the crosshair can never stop on.");
         CHECK_TEXT.put(CheckType.NUKER_C, "Finished or aborted a block other than the one it started (vanilla: always the started block).");
@@ -1746,7 +1712,7 @@ public final class CheckMenu implements Listener {
         CHECK_TEXT.put(CheckType.PINGSPOOF_F, "The in-game ping is far above the ping measured at login, before the client had a world (constant FakeLag/Backtrack, also on Direct Connect and behind TCPShield).");
         CHECK_TEXT.put(CheckType.PINGSPOOF_D, "Transaction answers held back long after the client's machine had"
                 + " received them, again and again (FakeLag only in fights). Low ping only.");
-        CHECK_TEXT.put(CheckType.PINGSPOOF_C, "The game's ping far above the network's own ping (the proxy's TCP measurement): packets held back in the client (FakeLag/Backtrack). Requires Cryon-Proxy.");
+        CHECK_TEXT.put(CheckType.PINGSPOOF_C, "The game's ping far above the network's own ping (the server's TCP measurement): packets held back in the client (FakeLag/Backtrack). Requires Linux and a direct connection.");
         CHECK_TEXT.put(CheckType.BADPACKETS_A, "Skipped transactions or answered one that was never sent.");
         CHECK_TEXT.put(CheckType.BADPACKETS_C, "Pitch over 90, hotbar slot outside 0-8, or a hit or right click on itself.");
         CHECK_TEXT.put(CheckType.BADPACKETS_D, "Sent the same rotation or the same hotbar slot again unchanged.");
@@ -1767,11 +1733,6 @@ public final class CheckMenu implements Listener {
                 + "swing, and went on turning from one to the next faster than a hand keeps up (switch aura).");
         CHECK_TEXT.put(CheckType.KILLAURA_J, "Right-click on a player with packets a vanilla click cannot send (aura AutoBlock "
                 + "with interact).");
-        CHECK_TEXT.put(CheckType.KILLAURA_K, "Hit a fake player that only it was shown behind its back in combat, without "
-                + "turning to it (360-degree aura). Off by default: sends a fake player to the client.");
-        CHECK_TEXT.put(CheckType.KILLAURA_L, "Hit a copy of a guard that only it was shown, behind the real guard, with the "
-                + "look through the guard or not on the copy at all: a vanilla client hits the guard in front (Prison aura "
-                + "with friends and lowest health). Hits where the copy peeks out pass. Off by default.");
         CHECK_TEXT.put(CheckType.KILLAURA_G, "The aim jumped onto the target only for the hit and exactly back (silent aura).");
         CHECK_TEXT.put(CheckType.AIM_H, "5 turns in a row were the same share of the angle left to the target (smoothing), or most turns onto a player were at full speed from their first tick.");
         CHECK_TEXT.put(CheckType.KILLAURA_N, "Turned smoothly (fixed share of the angle) onto a new target and then switched to it (smooth switch aura).");

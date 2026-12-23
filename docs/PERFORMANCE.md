@@ -228,76 +228,6 @@ Writes in `replay/build/`:
 histogram (`jcmd GC.class_histogram`) from the memory measurement. Profiling: add
 `-XX:StartFlightRecording=filename=rec.jfr,settings=profile` to `JAVA_TOOL_OPTIONS` and read with `jfr print`.
 
-## Measurements (101 traces, 178,405 ticks, JDK 21)
-
-| | CPU per tick | Allocation per tick | Heap per connection |
-|---|---|---|---|
-| Before (main @ cece596) | 4.0 µs | 722 B | 106 KB |
-| After PR 1 | 3.3 µs | 443 B | 97 KB |
-
-Per visible other player (`TrackedPlayer`, one per viewer and visible player, i.e. N² on a full server): about 10 KB
-before, about 1 KB after.
-
-## Review 2026-12-04 (119 traces, 196,954 ticks, JDK 21)
-
-Profiled with JFR over the whole corpus; only changes without behaviour change (`corpus-fingerprint.txt` byte-identical
-before and after, all tests green).
-
-| Checks alone, per client tick | CPU | Allocation |
-|---|---|---|
-| Whole corpus, before (main @ 87416c5) | 2.39 µs | 495 B |
-| Whole corpus, after | 1.93 µs | 208 B |
-| Legit traces only, before | 1.92 µs | 240 B |
-| Legit traces only, after | 1.63 µs | 84 B |
-
-`PerfGuardTest`: `alloc.checks` 495 → 200 B/tick on JDK 21 and 806 → 339 B/tick on CI's JDK 17; `alloc.prediction`
-11.8 → 3.4 (JDK 21) and 10.9 → 8.9 (JDK 17). Both baselines are lowered, so the gain is kept. Heap per connection
-unchanged (about 130 KB).
-
-What was changed:
-- KeepSprintA/B, VelocityA/B/C/F: the detail text (`String.format`) is only made when a verdict becomes a violation.
-  Before, it was formatted at every hit and every knockback candidate, also when the player passed (over half of all
-  allocation).
-- SpeedA/B/C and FlyA/B: the verdicts from the network thread to the main thread are reused (a pool that grows at most
-  to what was queued at once), and the box sits in the verdict: no allocation per tick during normal movement.
-- KeepSprint: the 8 input directions are computed once per verdict instead of in each of about 30 `miss` calls (same
-  expression, so bit-identical numbers); `axisCut` makes no arrays.
-- `LatencyTracker.medianRttNanos`: the window is kept sorted on every answer (binary search + move ≤ 64) instead of
-  sorting 64 numbers every time a check asks for a new round trip.
-- WallB (`PlayerCovers`, `EntityWallChecks`): eye and target boxes and cover boxes are reused; no lambda per hit.
-- KillAura `MouseStep`: reused scratch array.
-- VelocityChecks (2026-12-20): knockbacks in flight, candidate boxes and judgements are pooled, and judgements go to
-  the main thread and back through two lock-free single-producer rings (`SpscRing`) instead of a `synchronized`
-  queue: about 3.8 KB allocated per knockback on the network thread before, 0.5 B after (`VelocityAllocationTest`,
-  5,000 knockbacks with and without the checks). `PerfGuardTest` `alloc.checks` 249 → 239 B/tick (JDK 21).
-  From a second review the same day: VelocityB/F find the miss on both axes and on each axis alone in one pass (was six
-  calls a tick per velocity in flight), the eight key directions once per tick, and squared distances with one root
-  per result instead of one per direction and input length (bit-identical results); VelocityE counts its window as
-  outcomes enter and leave instead of rescanning 50.
-  From 2026-12-21 (VelocityJ, #124): the ticks after a knockback are judged by C, H and J with the same box, which the
-  main thread now asks the view about once per drain instead of up to three times. VelocityJ itself allocates nothing
-  per tick (its judgements are pooled: 0.5 B per knockback in `VelocityAllocationTest`, as before). `CorpusBench`
-  (121 traces, 198,310 ticks per round, two runs each): checks alone 2,781 / 2,929 ns per tick on `main`, 2,942 /
-  2,949 with VelocityJ (the noise between two runs of the same code is larger than the difference); allocation 239-241
-  B per tick on both.
-
-## Review 2026-12-20 (external review, 100-player target)
-
-- **PredictionA worst case**: corpus measured per predicted tick: mean 46 simulations, max 3,456 (`lagrange-drip-delay100-alfa`); 99.9 % under 2,048. The only multiplier a client controls for free is attacks per tick (slowdowns 0..8). 1.8.9 slows only attacks with knockback `i > 0` (Knockback level, +1 while sprinting) and the first stops the sprint, so without a Knockback item on the hotbar (seen at any attack in the last 200 ticks) a tick is searched with 0-1 slowdowns: 8 attacks cost 2x, not 9x (`AttackSlowdownBoundTest`). One tick may read at most 40,000 blocks (2026-12-23, below): a cheat cannot use that to go unjudged, because what it adds by itself (eight hits, an unsure item, two knockbacks) is mostly cut before the move (`WorstTickTest`). `/ac info` shows the most simulations one tick took.
-- **PredictionA, blocks per simulation** (2026-12-22, #237): the other factor of the worst case. A simulation reads every block on the way of the move it tries, so the prediction follows a client only through moves of up to 10 blocks and simulates none above 40 on an axis (`docs/checks/prediction.md`, Cost). Ordinary movement costs what it did: simulations per tick unchanged in `PerfGuardTest`.
-- **PredictionA, the worst tick** (2026-12-23): a client beside stairs, slabs, ice and fences that leaves positions out and then moves too far, with its item and its speed unsure, warm JVM, one tick at a time, protocol 47:
-
-  | Knockbacks it may have taken | Mean before | now | Worst before | now | Most block reads before | now |
-  |---|---|---|---|---|---|---|
-  | none | 0.24 ms | 0.07 ms | 6.0 ms | 1.0 ms | 163,428 | 40,344 |
-  | 1 | 0.70 ms | 0.23 ms | 16.8 ms | 1.6 ms | 327,576 | 42,482 |
-  | 8 | 3.15 ms | 1.26 ms | 19.1 ms | 4.1 ms | 543,231 | 45,805 |
-
-  Eight such players in one fight, each knocked back by all the others, in the same tick on one lane: mean 2.7 ms, p99 5.0 ms, worst 6.6 ms; with items and speeds unsure as well 6.3, 11.8 and 13.7 ms. Three things do it: an input that cannot end near the client stops before its move, what the blocks around a start do to every input from it is looked up once, and all inputs of a tick share a cap of 40,000 reads. The first two change no verdict (`WorstTickTest` plays them against the plain search); a tick that reaches the cap is possible, never a miss.
-- **BlockSync**: `chunks`, `blocks` and `ghosts` are `LongObjectMap`s (no boxed `Long` per lookup in the per-cell `clientState`); pruned block records are reused (up to 1,024) instead of a `new long[11]` per block change.
-- **Failures**: a check listener that throws on the network thread is reported (rate-limited, `FailureLog`) and the packet's other listeners still run (`ListenerFailures`; tests and replays still throw). One session's drain setup or setback failing no longer skips the other sessions.
-- **Not changed**: packet floods are already capped before the checks by CrasherA (200 a second, burst 2,000: packets beyond it reach no check). Bukkit reads on the drain lanes are by design (the main thread waits in `ParallelDrain`); `getLocation` now fills a lane's `Location`. `getBlockAt(..).getData()` stays for data-dependent blocks (Bukkit 1.8 has no other way to read the data), once per cell per tick.
-
 ## Platform layer on a real server (`LivePerfTest`, CI job `Live-test`)
 
 40 bots (fighter/target pairs 16 blocks apart) on PaperSpigot 1.8.8, once on plain Paper and once with PacketEvents +
@@ -319,37 +249,6 @@ Main thread per tick 1.50 → 3.67 ms; RSS 866 → 1032 MB. `/ac perf` in the sa
 main thread and 75 ms/s on the network threads: about half the measured extra is outside its timers (PacketEvents'
 own decoding and wrapping, Bukkit events, the per-tick transactions and their encoding). That gap is the next
 optimisation target.
-
-### Main thread: where the gap was (2026-12-19)
-
-Profiled with async-profiler on the plugin's server during `LivePerfTest` (`docs/LIVE-TEST.md`). The plugin's share of
-the main thread was two thirds auto-replay's block sampling, one third the drains, a little the transactions:
-
-- **Auto-replay blocks** (`ReplayService` → `TraceBlocks.scan`): for every player flagged in the last 30 s (any flag,
-  test checks too: on a fighting server nearly everyone, at most 16 a tick) every cell of a 9x9x8 box was read each
-  tick through `World.getBlockAt` (a chunk lookup that also touches the unload queue, per cell) and written into a
-  boxed `HashMap<Long, Integer>`: 44 % of the main thread's samples, and not in `/ac perf` at all. Now: the chunks
-  are looked up once per scan (at most 2 x 2), a cell that still holds what the last scan read there skips the map (a
-  16x16x16 window by position), and the map is a primitive `LongIntMap`. The same cells in the same order are written
-  (`TraceBlocksTest` checks it against the old scan over 40 random walks with changing blocks, chunks, worlds and
-  segment resets). The chunks are looked up on the main thread and the cells read on the drain lanes while it waits.
-- **Transactions**: 40 `sendPacket` calls a tick from the main thread, each a task on the connection's event loop
-  that wakes it (an `eventfd` write). Now the ids are decided on the main thread as before and the writes go in one
-  task per event loop (`Pinger`): 0.19 → 0.09 ms a tick at 40 players.
-- **`/ac perf`** only timed the drains and divided them by ticks plus hits (hit validation recorded a count per hit),
-  so it showed about half. Now every main-thread part is counted per server tick (above).
-
-Same machine, same load (40 bots, 4 cores, Java 8 server), plain Paper vs. Paper + PacketEvents + plugin:
-
-| | Server thread, plain | + plugin | Extra per tick | `/ac perf` main thread |
-|---|---:|---:|---:|---:|
-| Before (main @ 830b123) | 43 ms/s | 90 ms/s | 2.37 ms | 1.18 ms (drains only, per tick or hit) |
-| After | 42 ms/s | 69 ms/s | 1.35 ms (-43 %) | 2.21 ms (all of it, wall time) |
-
-`/ac perf` now shows more than the main thread's extra CPU: it is wall time, and the main thread waits (parked) while
-the lanes finish their drains. Its parts in that run: drains 1.61 ms, auto-replay blocks 0.46, transactions 0.09,
-other 0.05. What is left is the drains, half of it PredictionA's movement search on the lanes. Flags are unchanged: no
-check code changed (corpus, simulator and live test as before).
 
 ## JMH (2026-12-20, independent review)
 
@@ -375,7 +274,8 @@ tick. `CorpusBench` and `PerfGuardTest` wire 25 of the 55 check classes `CheckSe
 InteractA, ClientChecks, CrasherA, PacketOrder, ...; PredictionA only in `PerfGuardTest`), so they did not see the largest allocation
 below.
 
-**CI budget** (`./gradlew :replay:jmhBudget`, job `JMH-budget`): the packet path as the plugin wires it (`all`),
+**CI budget** (`./gradlew :replay:jmhBudget`, job `JMH-budget` in `daily.yml`, once a day on `main` and by hand on a
+branch): the packet path as the plugin wires it (`all`),
 PredictionA's tick (`Prediction`), reach and hitbox (`Combat`, `HitValidator`), the backtrack and lag history
 (`BacktrackWait`, `BacktrackStep`, `Lag`), `Wall`, `KillAura`, `TrackedPlayerBench` and `ModernMovementBench`
 (`protocol=340,767 client=legit,worst`) against
@@ -398,9 +298,9 @@ code it shares with 1.8 is held to 10 % by `ReplayBench family=Prediction`).
 Only one machine's times are comparable. Between two GitHub runners even the ratios between the same code's rows differed
 by up to 39 % (`TrackedPlayerBench lag=0` 0.019 and 0.027 of `none`, `KillAura` 1.49 and 1.79), and the runner's JDK 17
 allocated about 50 B per tick more in `family=all` than this container's (546.7 and 497.4; `none` and every single family
-matched to 1 B). So the CI job first measures the base commit (the PR's base, or the previous `main`) on its own runner
+matched to 1 B). So the CI job first measures the base commit (the last build of `main` that passed, or where the branch left `main`) on its own runner
 (`-Pbudget=update -Pbudget.file=<file>`) and checks the head against that (`-Pbudget.file=<file>`), time and
-allocation. Where the base has no benchmarks, or on a manual run, it checks against the committed file, which holds no
+allocation. Where the base has no benchmarks, it checks against the committed file, which holds no
 times: allocation only, time shown. The committed JDK 17 values come from a CI run, JDK 21 from a container. The job takes
 about twice as long (two measurements).
 
@@ -439,219 +339,6 @@ drain families include about 100 B/tick of the test's block world, which `none` 
 `TrackedPlayerBench`: 2.1 µs per entity tick at the branch limit (31.6 branches), 28 ns settled, 133 ns coarse at the
 limit; 0 B in every case.
 
-### PredictionA for 1.9+ clients (2026-12-21, #212)
-
-`ModernMovementBench` replays packets of `ModernClientSimulation` (core test fixtures; the client `ModernMovementTest`
-judges): 4 seeds x 2,500 client ticks in a walled 24 x 24 arena with random blocks every few cells, random keys every
-8 ticks, sneak, item use, hits and a knockback every 60 ticks or so, idle spells the 1.9+ client sends nothing for.
-One reused `MovementPredictor`, one op = one sent packet. `legit`: that client; `speed`: 1 % ground speed, so most
-ground ticks miss and are searched again from the skipped ticks the timing allows; `worst`: as `speed` with the timing
-bound at 20 skipped ticks on every packet. `protocol=47` is the same client and arena under the 1.8.9 code.
-
-JDK 21, 4 cores, 2 forks (B with escape analysis off):
-
-| Client | 1.8.9 (47) | 1.12.2 (340) | 1.21 (767) |
-|---|---:|---:|---:|
-| legit, ns per packet | 23,904 | 41,364 | 43,407 |
-| legit, ns per client tick (about) | 23,900 | 35,000 | 39,500 |
-| speed, ns per packet | 48,690 | 73,357 | 69,306 |
-| worst, ns per packet | 259,746 | 229,725 | 96,015 |
-| B per packet | 0.1-1.0 | 0.2-0.7 | 0.2-0.3 |
-
-The arena is harsher than play: the `Prediction` family on the corpus's legit traces costs about 7.7 µs per tick, the
-1.8.9 client here 24 µs. Per client tick a 1.9+ client costs 1.5-1.7x the 1.8.9 code in the same world (the 1.9+
-collision and step, the push-out probe, both item states tried). The bytes are the predictor's growable box lists
-filling (the 1.8.9 code shows the same), not a per-tick allocation.
-
-`worst` is a bound, not a rate a client can hold: the timing bound counts the ticks since the last packet
-(`skippedBeforeTick`, at most 20), so 20 on every packet means one packet a second. Over a second the idle-run search is
-bounded by the client ticks that passed, and one `worst` packet a second costs less than the 20 legit packets it
-replaces. Two exact cuts made for #212 (the same result on every simulated release): an idle run without keys is not
-tried again with the item in use (the item only scales the keys), and the 1.9+ push-out probe collects the cells under
-the four points once instead of four times.
-
-### WallA/WallC: allocation per attack (2026-12-20)
-
-The largest allocation left in the checks: with the test's block world subtracted, WallA/C allocated 287 B per client
-tick on legit traces, everything else together about 15. JFR: the look directions of every attack (`looks`: a
-`double[3]` per candidate, duplicates included, an `ArrayList`, two `float[]`, `toArray`) on the network thread, and
-`WallGeometry.prove` on the drain lanes (two `clone()` per split, a `Proof`, an `int[]` and a capturing lambda per
-target, a `Proof[]` and an eye box per attack), which is spent in full on a legit attack because nothing proves a wall.
-Now: the look directions are one flat `double[]` built in a scratch buffer (same order, same `==` dedupe); `prove`
-splits in a per-check `WallGeometry.Scratch` (per depth, the low half stays intact while it recurses) and allocates
-only when a proof is found (its parts are copies of the same numbers); the blockers, WallA's proof array and WallC's
-eye and direction are reused and copied only into a `Pending`. LineOfSight and PlayerCovers keep the old entry point.
-
-| | Wall, B per tick | Wall, ns per tick | ServerLoadTest 20 visible | 199 visible |
-|---|---:|---:|---:|---:|
-| Before | 287 | 586 | 5.21 MB/s (1,311 B per client tick) | 7.64 MB/s (1,924 B) |
-| After | 40 | about the same (noise) | 3.40 MB/s (855 B) | 5.89 MB/s (1,483 B) |
-
-The load test's flag fingerprints are identical before and after (`4569e832b18f4c5f`, `994d4284be487410`, 600 ticks),
-and the wall tests pass. What is left per attack: the `Query`, its eye box, target boxes (one `double[6]` per
-branch) and one look array, which wait in the queue and the hit gate and so cannot be reused without tracking who
-still holds them.
-
-## 100 players: profile and what it is made of (2026-12-21, #166)
-
-`ServerLoadTest` with 100 players (20 and 99 visible each, 600 ticks after 200 warm-up, JDK 21, 4 cores), JFR with
-`-XX:+DebugNonSafepoints` for exact lines. Runs vary by about 4 % (packets) and 15 % (main thread) between runs, so
-every number below is from several runs.
-
-| 100 players | Packets (network threads) | Main thread per tick | Heap per player |
-|---|---|---|---|
-| 20 visible each | 8.3-9.0 ms CPU per tick (0.17 core) | 4.8-5.2 ms (10 % of 50 ms) | 495 KB |
-| 99 visible each | 31.1-32.4 ms (0.63 core) | 4.6-5.2 ms | 721 KB |
-
-Where the CPU goes (share of all samples, 20 visible / 99 visible):
-
-1. **Entity tracking** (`TrackedPlayer.tick` → `emit` → `insert`): 44 % / 59 %. Each viewer keeps 25 branches per moving
-   player on average, about 53 successors a tick, and a successor is merged into the nearest one of its group (7 member
-   distances on average). The cost is the model, as measured on 2026-12-11. Three exact changes were measured, and none
-   was faster within the noise, so none is kept:
-   - the largest radius and the smallest update count kept while inserting;
-   - the square root taken only when the squares cannot decide;
-   - groups skipped by their bounding box.
-
-   The golden test (`TrackedPlayerGoldenTest`) and the fingerprints were unchanged in each.
-2. **The test's block world** (`TraceWorld.state`, test code): 17 % / 11 %, and half of the main-thread drain time. Three
-   hash lookups per cell read, where the plugin reads a per-tick array (`BukkitPredictionWorld`). This made the load
-   test overstate the main thread. It is now one map and one lookup with the same answers: main thread 4.98 → 4.27 ms
-   (20 visible) and 4.85 → 4.10 ms (99 visible), mean of 4-5 runs each. Heap per player 495 → 469 KB and 721 → 694 KB
-   (the world stays reachable from PredictionA's view of it). Fingerprints and the corpus are identical.
-3. **PredictionA's movement search** (`MovementPredictor.search`, `PlayerPhysics`): 28 % / 15 %, about half of it the
-   block reads above. The rest is the 45 simulations a tick (`sims.prediction` in `PerfGuardTest`).
-4. **KillAura's trigger scan** (`TriggerCheck.scan`): 2-4 %. It reads every branch of every entity each tick. Not
-   touched (KillAura is out of this work's scope).
-5. **`PlayerContext.entityMoved`** (BacktrackF's per-move listener): 3-5 %, and **`AttackQueue.resolve`** 2.5 %: small
-   per call, but run per move per viewer.
-
-Coarse tracking from 12 blocks instead of 24 (`EntityTracker.COARSE_DISTANCE`, 2026-12-21): packets 8.97 → 5.48 ms
-(-39 %) and 32.4 → 18.3 ms (-43 %), corpus and simulator unchanged. In the 99-visible load test it added one WallE
-flag. That is not a looser cover: `PlayerCovers` builds a cover from every branch's box shrunk by the branch's radius,
-so a coarse view only ever makes covers smaller, and the extra flag is a cover proven for every position the client
-may show (likely a player that, tracked exactly among 99 moving ones, ran out of compatible branches and was
-`degraded`, which is never a cover). The load test's other players are synthetic (the recorded attacker never saw
-them), so a proven cover there is not a legit player's flag. Readers only look within about 6 blocks: an entity coming from 12 blocks has had at least ten exact
-ticks (6 blocks at 0.6 a tick, sprint plus knockback) to shrink its extra radius to under 2 %.
-
-## Live profile, 60 bots in combat (2026-12-22, #226)
-
-`LivePerfTest` with 60 bots (`-Dlive.perf.bots=60`, JDK 8 server, 4 cores, bots on the same machine) and
-async-profiler on the server for 25 s of the measured window (`asprof -e itimer -i 1ms -t -o collapsed`).
-
-| Threads, ms CPU per second | Plain Paper | + PacketEvents + plugin | Extra |
-|---|---:|---:|---:|
-| Server thread | 48-50 | 73-74 | +24-26 |
-| Netty | 461-470 | 828-862 | +367-392 |
-| Cryon threads | 0 | 29-30 | +29-30 |
-
-Where the network threads' time goes (share of their samples, with the plugin):
-
-- **54 % `write()` syscalls of vanilla 1.8**: `NetworkManager` writes and flushes every packet on its own, one syscall
-  each. Plain Paper pays the same; our own flushes (transactions, name stands) are about 4 % of these writes.
-- **21 % PacketEvents listeners**, of which `InboundBridge` 14 % (`PlayerContext.clientFlying` 10 %: entity tracking
-  2.4 %, the tick listeners the rest) and `OutboundBridge` 5 % (entity moves into the model 2 %, anti-ESP 1 %).
-  Wrapper decoding, `Session.check` and the registry lookups are under 1 % together.
-- **3 % anti-ESP name stands** (`NameStand`): encoding the stand's own relative move. Its flush runs inside the
-  player packet's flush, so it costs no extra syscall.
-- PacketEvents re-encoded every packet a listener had read through a wrapper (`reEncodeByDefault(true)`, the
-  standalone plugin's default): 0.5 % of the network threads (`PacketWrapper.write`, 24 of 4,799 samples). Now
-  `false`: a packet is written again only where a listener changed it, which every change marks
-  (`markForReEncode`: anti-ESP's metadata, equipment, destroy and tab entries, the guard clone's attack). After: 3 of
-  5,069 samples. `HitHoldBridge` read `needsReEncode()` as "another plugin changed it", which was always true, so it
-  has never held an attack; `HitHoldBridge.HOLD` keeps that until holding is tested live (#247).
-
-Main thread: `/ac perf` 2.39-2.56 ms per tick at 60 players: drains 1.64 (PredictionA most of it), auto-replay
-blocks 0.53, transactions 0.16. Heap per player in `ServerLoadTest` (100 players, 20 visible): 539 KB; a fresh
-context with every check is 361 KB of it (JOL): PredictionA 75 KB, LagChecks 51 KB, the context 57 KB, KillAura
-29 KB, Timer 27 KB; the rest is the per-entity model of the players it sees.
-
-Conclusion: the platform layer has little left to cut. What the plugin adds on the network threads is the core's
-work (entity tracking and the checks, see the 100-player profile above); the largest single cost on them is vanilla's
-flush per packet, which a plugin should not change.
-### Entity tracking: the same-clock scan only where it is used (2026-12-22, #226)
-
-`TrackedPlayer.insert` looked for the nearest member with the same skip clock (a second compare and square root per
-member) on every insert, but only the coarse merge reads it. Now only with `coarse`. `TrackedPlayerBench` (lag 1, not
-coarse, 2 forks): 2,201 → 1,863 ns per entity tick (-15 %); coarse unchanged (121 ns). `ServerLoadTest` 100 players,
-99 visible: packets 15.8-17.0 → 14.6-16.1 ms per server tick, fingerprint identical (`f21bce6b2e7c595d`).
-Tried and dropped: remembering the last merge group (no gain); deferring the nearest root to after the scan (slower).
-
-### The 1.9-1.21 batch (#319) against main (2026-12-22)
-
-`ServerLoadTest`, 200 players, 20 visible, 1,200 ticks, Java 8, 4 cores, the two versions run in turn; main cdd3b21,
-batch 9d1e30e plus the changes below. A single run's CPU moves by up to 20 %, so read the times as "no difference
-found"; allocation and heap repeat within 2 %.
-
-| | main | batch |
-|---|---|---|
-| 1.8.9 only: allocation per client tick | 1,080 B | 1,053 B |
-| 1.8.9 only: heap per player | 466 KB | 488 KB |
-| 1.8.9 only: `ReplayBench family=all` (JDK 21, before the changes below) | 1,010 and 1,124 ms | 1,070 and 1,072 ms |
-| 30 % 1.9+: a 1.8.9 player per server tick, packets / drains | 84-87 / 77-80 µs | 84-91 / 64-70 µs |
-| 30 % 1.9+: a 1.9+ player per server tick, packets / drains | 85-86 / 63-65 µs | 103-115 / 64-65 µs |
-| 1.9+ only: heap per player | 317 KB | 398 KB |
-
-A 1.9+ player now passes over 20 more checks, which is its extra packet time and heap. Changed:
-- SpeedA-C and FlyA wrote their violation text on the network thread for every move beyond the limit, before the main
-  thread knew whether flight, water or a block explains it. A player who may fly (creative, spectator, `/fly`) exceeds
-  it every tick, so each tick formatted two or three strings nobody read. The text is now written when the check fails.
-  Packet allocation of a 1.9+ player (some of the fuzzer's fly): 440 → 60 B per tick; every violation text unchanged.
-- InteractA's ray buffer (7 KB for every player) is sized by the digs a player makes.
-- The heap figure no longer counts the test's own block world, which checks keep through the last view they read (in the
-  plugin that is the drain lane's view, shared by all players).
-
-The plugin itself on a live Paper 1.8.8 (`LivePerfTest`, 60 fighting 1.8.9 bots, 60 s, two runs each, `/ac perf`; before
-the changes of the pull requests merged into the batch after 9d1e30e; no 1.9+ bots):
-
-| | main | batch |
-|---|---|---|
-| main thread per server tick | 3.37 and 3.32 ms | 2.98 and 3.05 ms |
-| of which checks against the world | 2.39 and 2.38 ms | 2.37 and 2.25 ms |
-| of which blocks for auto-replays | 0.76 and 0.73 ms | 0.37 and 0.58 ms |
-| packets in, per packet | 40.7 and 42.3 µs | 40.9 and 42.8 µs |
-| main-thread allocation per tick | 67 KB | 48 and 53 KB |
-
-### 1.9-1.21 clients on a live server (2026-12-22)
-
-`LivePerfTest` with `-Dlive.perf.clients=340,754,763,769 -Dlive.perf.bots=60` (Paper 1.8.8 with ViaVersion 5.13.1 on Java
-21, 45 s); 1.8.9 bots on the same server (`-Dlive.perf.via=true`) for comparison. One run each.
-
-| | main thread per tick | `PredictionChecks` per call | packets in, per packet |
-|---|---|---|---|
-| 1.8.9, main 9f8d5d3 | 3.3 ms | 29 µs | 42.9 µs |
-| 1.8.9, now | 2.8 ms | 13 µs | 41.9 µs |
-| 1.9+, main 9f8d5d3 | 14.2 ms | 376 µs | 56.2 µs |
-| 1.9+, blocks followed | 5.0 ms | 98 µs | 43.2 µs |
-| 1.9+, blocks followed, now | 2.4 ms | 17 µs | 40.0 µs |
-
-- "Blocks followed": the bridge recorded chunks and block changes only for clients with the wall checks, so every block was
-  unknown to a 1.9+ client's PredictionA: it tried every input (about 480 simulations a tick) and never judged. That
-  condition is fixed in a pull request of its own; without it the "1.9+, now" row does not hold.
-- "Now": on open flat ground the search stops at the first input that lands exactly (`MovementPredictor.floorDecides`).
-  Before, every tick on the floor tried all 36 inputs (72 for a 1.9+ client, whose item use is not known), because a
-  clipped move can hide another state. There only the fall is clipped, the same for all of them. `FloorSearchTest` holds
-  every verdict against the full search.
-
-### 26.3 viewers' queue of steps (2026-12-22)
-
-A 26.3 viewer's branch is a queue of steps (`StepRows`, 93 doubles: 3 KB for an entity with up to 4 branches and
-12 KB at the limit of 16; only for viewers on 26.3). Isolated, 50 entities that move every second tick with the last
-update always unproven: beyond `COARSE_DISTANCE` 0.7-0.8 µs per entity tick (1.21.11: 0.2), nearer 3.0-8.1 µs with 6-13
-branches (1.21.11: 0.6-0.8); no allocation. In the simulator a near entity has 1-3 branches up to 20 ms of jitter.
-
-From 2026-12-23 a row holds 12 steps of 5 doubles (93 doubles: 744 bytes; `QueueRows`), and 26.4 viewers of a server that
-states its steps have one too (`WeightRows`). Isolated, 200 near entities that move every second tick, ns per entity tick,
-no allocation once the rows have grown:
-
-| Viewer on server | Every tick known | 1 tick in 20 unproven | Last update always unproven (branches) |
-|---|---|---|---|
-| 1.21.11 on 1.21.11 | 58 | 69 | 763 (16) |
-| 26.3 on 1.8 | 192 | 318 | 3,015 (6.4) |
-| 26.3 on 26.3 | 134 | 186 | 1,654 (6.5) |
-| 26.4 on 26.3 | 186 | 343 | 7,179 (16) |
-
 ## Modern server, 60 clients in combat (Paper 1.21.11, 2026-12-22)
 `LivePerfTest.modernPerf` (`-Dlive.scenario=modernperf -Dlive.perf.bots=60`): pairs of 1.21.11 clients that hit each
 other, plain Paper against Paper with the modern engine. One run, CPU ms per second over all threads: 1,371 without,
@@ -660,26 +347,3 @@ what two runs differ by. A CPU profile finds no hot spot in Cryon's code: its li
 threads take extra (about 90 us per player and tick, a third of it `PlayerContext.clientFlying`). The rest is
 PacketEvents around every outgoing packet, the ping per tick and its answer. Limits: a flat world, clients without
 physics, and only the checks of `CheckService.attachModern`.
-
-## Live server after #380, #386, #389, #391 (2026-12-22)
-
-60 fighting bots on Paper 1.8.8 (Java 21, ViaVersion), 45 s, one run per row; the machine's noise is about 10-15 %.
-
-| main at | Clients | Main thread per tick | PredictionChecks per call | Client packet |
-|---|---|---|---|---|
-| 9f8d5d37 | 1.8.9 | 3.3 ms | 29 us | 42.9 us |
-| 43670815 | 1.8.9 | 1.9 ms | 10.5 us | 36.1 us |
-| 9f8d5d37 | 1.12.2-1.21.4 | 14.2 ms | 376 us | 56.2 us |
-| 43670815 | 1.12.2-1.21.4 | 2.7 ms | 16.2 us | 40.1 us |
-
-Then, on top of 43670815:
-
-- `/ac perf detail` booked the whole motion drain on `VelocityChecks`. Each check now has its own time, and setting up
-  the view is `BukkitMotionView`. Shares for 1.8.9: PredictionA 22 %, KillAura 14 %, Speed 7 %, Phase 6 %, Velocity 5 %,
-  Timer 4 %; every other class at most 3 %.
-- SpeedA-C scan for boats and minecarts last, and only when a tick exceeds a limit or a buffer is above 0; a plain pass
-  changes no verdict. The scans take a global lock (`EntityScans`) that the drain lanes wait for. Main-thread allocation
-  42 -> 35 KB per tick (1.9+: 56 -> 47). The time per tick did not change measurably (1.9 and 2.1 ms).
-- The replay buffer's doubling arrays wasted up to half their size; with chunks the live heap after 95 s was
-  172 -> 166 MB (about 100 KB per player). Heap with against without the plugin: about 100 MB for 60 players, part of it
-  fixed (PacketEvents' registries). It levels off after a few minutes; no leak in 7 minutes.

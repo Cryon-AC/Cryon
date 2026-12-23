@@ -62,7 +62,7 @@ class LiveLagTest {
      * other check on a legit bot is listed in the table; {@code LiveServerTest} judges those without lag.
      */
     static final Pattern SETBACK_CHECKS = Pattern.compile(
-            "TimerA|Phase[A-D]|PredictionA|NoSlowA|InventoryWalkA|Blink[BD-F]");
+            "TimerA|Phase[A-D]|PredictionA|InventoryWalkA|Blink[BD-F]");
 
     /**
      * Known gaps, each open in its own issue: shown in the report, not failing the run. Remove an entry as soon as its
@@ -241,14 +241,13 @@ class LiveLagTest {
         LagProxy.Profile worst = PROFILES[PROFILES.length - 1];
         Runner timer = new Runner(0);
         timer.timer = 1.05D;
-        lane = course(r, "LagTimer6", "LagTimerTwin6", timer, new Runner(0), worst, seed++, lane, "TimerA", "TimerB",
-                "TimerC");
+        lane = course(r, "LagTimer6", "LagTimerTwin6", timer, new Runner(0), worst, seed++, lane, "TimerA", "TimerB");
         Runner noSlow = new Runner(0);
         noSlow.block = true;
         noSlow.noSlow = true;
         Runner blocking = new Runner(0);
         blocking.block = true;
-        lane = course(r, "LagNoSlow6", "LagBlockTwin6", noSlow, blocking, worst, seed++, lane, "NoSlowA",
+        lane = course(r, "LagNoSlow6", "LagBlockTwin6", noSlow, blocking, worst, seed++, lane,
                 "PredictionA");
         Runner glide = new Runner(0);
         glide.jumpEvery = 15;
@@ -270,7 +269,7 @@ class LiveLagTest {
         }
         // ---- anti-knockback at 300 ms against a legit target with the same hitter ----
         Lagged velo = new Lagged("LagVelocity6", false, 3103.5, 0.5, 90.0F, Cheats.velocity(), worst,
-                "VelocityA", "VelocityB", "VelocityC", "VelocityF", "PredictionA");
+                "PredictionA");
         velo.measure = Measure.PUSHED;
         velo.twin = "LagVeloTwin6";
         velo.seed = seed;
@@ -288,7 +287,7 @@ class LiveLagTest {
         // ---- the same at 300 ms, but the server sends both the same velocity on a fixed schedule (#235): hit the
         // same way, whatever a hitter would do, so the push and the height compare one to one ----
         Lagged fixed = new Lagged("LagVeloFixed6", false, 3300.5, 300.5, 90.0F, Cheats.velocity(), worst,
-                "VelocityA", "VelocityB", "VelocityC", "VelocityF", "PredictionA");
+                "PredictionA");
         fixed.measure = Measure.PUSHED;
         fixed.twin = "LagFixedTwin6";
         fixed.seed = seed + 2;
@@ -342,7 +341,7 @@ class LiveLagTest {
             Runner timer = new Runner(0);
             timer.timer = 1.05D;
             lane = course(r, "ViaTimer" + tags[k], "ViaTimerTwin" + tags[k], timer, new Runner(0), worst, seed++, lane,
-                    "TimerA", "TimerB", "TimerC");
+                    "TimerA", "TimerB");
             double wallZ = 0.5 + 100.0D * k;
             Lagged phase = new Lagged("ViaPhase" + tags[k], false, 3000.5, wallZ, -90.0F, Cheats.phase(3003, wallZ),
                     worst, "PhaseA", "PhaseB", "PhaseC", "PhaseD", "PredictionA");
@@ -354,7 +353,7 @@ class LiveLagTest {
             phase.seed = seed++;
             r.add(phase);
             Lagged fixed = new Lagged("ViaVelo" + tags[k], false, 3300.5, 300.5 + 200.0D * k, 90.0F, Cheats.velocity(),
-                    worst, "VelocityA", "VelocityB", "VelocityC", "VelocityF", "PredictionA");
+                    worst, "PredictionA");
             fixed.measure = Measure.PUSHED;
             fixed.twin = "ViaVeloTwin" + tags[k];
             fixed.seed = seed;

@@ -17,7 +17,7 @@ import java.util.function.Supplier;
  * VelocityG: hits timed into the knockback tick (attack-reduce velocity). See {@code docs/checks/velocity.md}.
  *
  * <p>A hit on a player in the tick the client applies its knockback multiplies the knockback's x/z by 0.6
- * ({@code EntityPlayer.attackTargetEntityWithCurrentItem}, V5), and VelocityA-F accept it, since a hand clicking in a
+ * ({@code EntityPlayer.attackTargetEntityWithCurrentItem}, V5), and PredictionA accepts it, since a hand clicking in a
  * fight does it now and then. Reduce modules (attack/hit "reduce" velocity modes) send that hit on purpose in exactly
  * that tick. A hand cannot: the client applies {@code S12} at the start of a frame and clicks in the same
  * {@code runTick} before the hurt is drawn, so whether a hand hits in that tick is its clicking rate at that moment, the
@@ -130,7 +130,7 @@ public final class VelocityHitChecks extends CheckFamily implements PlayerContex
 
     @Override
     public void onServerVelocity(PlayerContext player, double x, double y, double z) {
-        if (x * x + z * z < VelocityChecks.MIN_HORIZONTAL * VelocityChecks.MIN_HORIZONTAL) {
+        if (x * x + z * z < JumpResetChecks.MIN_HORIZONTAL * JumpResetChecks.MIN_HORIZONTAL) {
             return;
         }
         if (kbPending == MAX_PENDING) {
