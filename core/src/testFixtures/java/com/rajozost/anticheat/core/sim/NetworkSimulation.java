@@ -328,6 +328,8 @@ public final class NetworkSimulation {
         public long cheatMs = 100;
         /** BACKTRACK: it holds on for this long after a fight. */
         public long cheatAfterMs;
+        /** BACKTRACK: above 0 the hold is drawn anew from [cheatMinMs, cheatMs] this often. */
+        public long cheatRedrawMs;
         /** BLINK: a blink starts this often (ms). */
         public long blinkEveryMs = 4_000;
         /** BLINK: hold the keep-alive answers too (Slinky); off, they pass ahead of the held packets (Vape). */
@@ -1106,11 +1108,20 @@ public final class NetworkSimulation {
         return cfg.cheat == Cheat.SMART_BACKTRACK ? gateDelay : cfg.cheatMs;
     }
 
+    /** {@link Cheat#BACKTRACK}'s delay at {@code t}. */
+    private long hold(long t) {
+        if (cfg.cheatRedrawMs == 0) {
+            return cfg.cheatMs;
+        }
+        double share = new SplittableRandom(cfg.seed * 7_000_003L + t / cfg.cheatRedrawMs).nextDouble();
+        return cfg.cheatMinMs + (long) (share * (cfg.cheatMs - cfg.cheatMinMs + 1));
+    }
+
     /** When the client lets an incoming packet that arrived at {@code t} through, given the cheat. */
     private long cheatIn(long t) {
         switch (cfg.cheat) {
             case BACKTRACK:
-                return fighting(t) || cfg.cheatAfterMs > 0 && fighting(t - cfg.cheatAfterMs) ? t + cfg.cheatMs : t;
+                return fighting(t) || cfg.cheatAfterMs > 0 && fighting(t - cfg.cheatAfterMs) ? t + hold(t) : t;
             case PULSE_BACKTRACK:
                 // Held until the pulse at the latest: the pulse's own packets pass at once.
                 return !fighting(t) ? t : Math.min(t + cfg.cheatMs, t % cfg.pulseEveryMs < cfg.pulseOpenMs ? t

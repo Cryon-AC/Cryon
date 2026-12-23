@@ -463,6 +463,25 @@ class BacktrackStepChecksTest {
         }
     }
 
+    /** A hold drawn anew every few seconds spreads the fights' blocks more than the calm ones. */
+    @Test
+    void aBacktrackWhoseHoldChangesFails() {
+        for (Client client : Client.values()) {
+            for (long everyMs : new long[]{2_000, 3_000, 8_000}) {
+                for (long seed : SEEDS) {
+                    BacktrackStepChecks g = run(client, seed, 60, c -> {
+                        c.cheat = NetworkSimulation.Cheat.BACKTRACK;
+                        c.cheatMinMs = 20;
+                        c.cheatMs = 80;
+                        c.cheatRedrawMs = everyMs;
+                    });
+                    assertTrue(g.failures() > 0, client + ", every " + everyMs + " ms, seed " + seed + ": "
+                            + g.steppedFights() + " of " + g.judgedFights() + " fights stepped");
+                }
+            }
+        }
+    }
+
     /** At 20 fps the answers of a whole fight can wait alike for their frame, longer than those of the calm play did. */
     @Test
     void framesAsLongAsATickNeverFail() {

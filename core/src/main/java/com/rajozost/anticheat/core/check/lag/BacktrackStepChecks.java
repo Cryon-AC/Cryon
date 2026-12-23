@@ -47,6 +47,8 @@ public final class BacktrackStepChecks extends CheckFamily
     static final int MIN_BIG_BLOCKS = 2;
     /** The fights' own spread counts from this many blocks beyond the first of each. */
     static final int MIN_FREE_BLOCKS = 3;
+    /** The variance that waits for frames as long as a tick add at most: F²/12. */
+    static final double TICK_FRAMES = 50 * 50 / 12D;
     /** A line that moved over a fight was not in the middle all through it: what is left of the move, squared. */
     static final double MOVED_LEFT = 0.2D;
     /** The fewest runs of ticks, calm and in the fights, that say something. */
@@ -459,7 +461,7 @@ public final class BacktrackStepChecks extends CheckFamily
         // Frames about as long as a tick wait alike for seconds: the calm blocks may stray less than the fights' own.
         double variance = calmVariance / recent;
         if (blocks - recent >= MIN_FREE_BLOCKS) {
-            variance = Math.max(variance, strayed / (blocks - recent));
+            variance = Math.max(variance, Math.min(strayed / (blocks - recent), variance + TICK_FRAMES));
         }
         double error = standardError(variance, blocks, recent);
         if (settled > 0) {
